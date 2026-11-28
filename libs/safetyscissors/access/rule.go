@@ -22,7 +22,7 @@ type Request[P, T, D any] struct {
 }
 
 // When is a rule's condition. It reports whether the rule applies to the request; an
-// error makes [RuleSet.Judge] deny.
+// error makes [RuleSet.Authorize] fail.
 type When[P, T, D any] func(context.Context, Request[P, T, D]) (bool, error)
 
 // Rule permits or forbids one act when its condition holds. Build one with [Permit] or
@@ -33,6 +33,7 @@ type Rule[P, T, D any] struct {
 	description string
 	decision    verdict.Decision
 	permits     bool
+	hint        string
 	when        When[P, T, D]
 	scope       string
 }
@@ -48,6 +49,17 @@ func Permit[P, T, D any](name string, act Act, description string, when When[P, 
 func Forbid[P, T, D any](name string, act Act, decision verdict.Decision, description string, when When[P, T, D]) Rule[P, T, D] {
 	return Rule[P, T, D]{name: name, act: act, description: description, decision: decision, when: when}
 }
+
+// WithHint returns a copy of r whose verdicts carry hint, the one sentence telling the
+// caller how to clear them. Only a forbid answers with a verdict of its own, so a permit
+// never shows its hint.
+func (r Rule[P, T, D]) WithHint(hint string) Rule[P, T, D] {
+	r.hint = hint
+	return r
+}
+
+// Hint is the sentence [Rule.WithHint] gave the rule, or "".
+func (r Rule[P, T, D]) Hint() string { return r.hint }
 
 // Name is the rule's name, which its verdicts report under.
 func (r Rule[P, T, D]) Name() string { return r.name }

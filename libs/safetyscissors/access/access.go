@@ -101,17 +101,16 @@ func (s *RuleSet[P, T, D]) Rules() []Rule[P, T, D] {
 	return slices.Clone(s.rules)
 }
 
-// Judge answers r, never with a yes. An undeclared act or a failing condition errors
-// and comes with a deny. A holding deny-forbid denies. An act no permit allows is
-// denied, quoting each of its permits; an ask-forbid cannot soften that. Otherwise the
-// answer is the stricter holding ask-forbid, or the zero verdict, which defers.
-func (s *RuleSet[P, T, D]) Judge(ctx context.Context, r Request[P, T, D]) (verdict.Verdict, error) {
+// Authorize answers r, never with a yes. An undeclared act or a failing condition is an
+// error with the zero verdict, never a deny too. A holding deny-forbid denies. An act no
+// permit allows is denied, quoting each of its permits. Otherwise the answer is the
+// stricter holding ask-forbid, or the zero verdict, which defers.
+func (s *RuleSet[P, T, D]) Authorize(ctx context.Context, r Request[P, T, D]) (verdict.Verdict, error) {
 	if s == nil {
 		s = &RuleSet[P, T, D]{}
 	}
 	if _, ok := s.acts[r.Act]; !ok {
-		err := &UndeclaredActError{Act: r.Act}
-		return verdict.Verdict{Decision: verdict.Deny, Reason: err.Error()}, err
+		return verdict.Verdict{}, &UndeclaredActError{Act: r.Act}
 	}
 	var forbidden verdict.Verdict
 	for _, rule := range s.rules {
@@ -120,12 +119,12 @@ func (s *RuleSet[P, T, D]) Judge(ctx context.Context, r Request[P, T, D]) (verdi
 		}
 		holds, err := s.holds(ctx, rule, r)
 		if err != nil {
-			return refused(rule, err), err
+			return verdict.Verdict{}, err
 		}
 		if !holds {
 			continue
 		}
-		v := verdict.Verdict{Decision: rule.decision, Reason: rule.description, Rule: rule.name}
+		v := verdict.Verdict{Decision: rule.decision, Reason: rule.description, Rule: rule.name, Hint: rule.hint}
 		if rule.decision == verdict.Deny {
 			return v, nil
 		}
@@ -133,7 +132,7 @@ func (s *RuleSet[P, T, D]) Judge(ctx context.Context, r Request[P, T, D]) (verdi
 	}
 	permitted, err := s.permitted(ctx, r)
 	if err != nil {
-		return permitted, err
+		return verdict.Verdict{}, err
 	}
 	return verdict.Stricter(permitted, forbidden), nil
 }
@@ -148,7 +147,7 @@ func (s *RuleSet[P, T, D]) permitted(ctx context.Context, r Request[P, T, D]) (v
 		}
 		holds, err := s.holds(ctx, rule, r)
 		if err != nil {
-			return refused(rule, err), err
+			return verdict.Verdict{}, err
 		}
 		if holds {
 			return verdict.Verdict{}, nil
@@ -170,12 +169,8 @@ func (s *RuleSet[P, T, D]) holds(ctx context.Context, rule Rule[P, T, D], r Requ
 	return holds, nil
 }
 
-func refused[P, T, D any](rule Rule[P, T, D], err error) verdict.Verdict {
-	return verdict.Verdict{Decision: verdict.Deny, Reason: err.Error(), Rule: rule.name}
-}
-
-// UndeclaredActError is an act no scope declared, met by [RuleSet.Judge] or by a rule
-// joining the rule set. Rule and Scope name that rule, and are empty from Judge.
+// UndeclaredActError is an act no scope declared, met by [RuleSet.Authorize] or by a rule
+// joining the rule set. Rule and Scope name that rule, and are empty from Authorize.
 type UndeclaredActError struct {
 	Act   Act
 	Rule  string

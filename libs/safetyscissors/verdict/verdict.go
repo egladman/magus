@@ -86,6 +86,9 @@ type Verdict struct {
 	// report can tell one rule from another. "" reports under the seam that asked. See
 	// ValidateRuleName.
 	Rule string
+	// Hint is the one sentence telling the caller how to clear a deny or an ask, or ""
+	// when there is nothing to do.
+	Hint string
 }
 
 // reservedRuleNames are the seams an unnamed verdict reports under; a rule named after
@@ -143,10 +146,9 @@ func ValidateRuleName(name string) error {
 }
 
 // Stricter merges two verdicts on one call, keeping the stricter decision and its rule:
-// deny over ask over advise over defer. When both carry the same decision their reasons are both
-// kept, once each, so two rules that agree on a deny still explain themselves; the merge
-// reports under a's rule, or b's when a names none, since one verdict reports under one
-// rule.
+// deny over ask over advise over defer. On a tie both reasons and both hints are kept,
+// once each, so two rules that agree still explain themselves. The merge reports under
+// a's rule, or b's when a names none.
 func Stricter(a, b Verdict) Verdict {
 	switch {
 	case a.Decision.rank() > b.Decision.rank():
@@ -154,17 +156,22 @@ func Stricter(a, b Verdict) Verdict {
 	case b.Decision.rank() > a.Decision.rank():
 		return b
 	}
-	var reasons []string
-	for _, r := range []string{a.Reason, b.Reason} {
-		if r = strings.TrimSpace(r); r != "" && !slices.Contains(reasons, r) {
-			reasons = append(reasons, r)
-		}
-	}
 	rule := a.Rule
 	if rule == "" {
 		rule = b.Rule
 	}
-	return Verdict{Decision: a.Decision, Reason: strings.Join(reasons, "\n\n"), Rule: rule}
+	return Verdict{Decision: a.Decision, Reason: joinOnce(a.Reason, b.Reason), Rule: rule, Hint: joinOnce(a.Hint, b.Hint)}
+}
+
+// joinOnce joins the non-blank texts among a and b, a repeated one once.
+func joinOnce(a, b string) string {
+	var kept []string
+	for _, t := range []string{a, b} {
+		if t = strings.TrimSpace(t); t != "" && !slices.Contains(kept, t) {
+			kept = append(kept, t)
+		}
+	}
+	return strings.Join(kept, "\n\n")
 }
 
 // kebabCase lowercases s and inserts '-' at camelCase and letter/digit boundaries,

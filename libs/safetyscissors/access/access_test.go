@@ -74,7 +74,7 @@ func (s *supportDeskSuite) SetupTest() {
 }
 
 func (s *supportDeskSuite) judge(set *RuleSet[agent, ticket, int], who agent, what ticket, amount int) verdict.Verdict {
-	v, err := set.Judge(s.T().Context(), refundRequest{Principal: who, Act: refund, Target: what, Detail: amount})
+	v, err := set.Authorize(s.T().Context(), refundRequest{Principal: who, Act: refund, Target: what, Detail: amount})
 	s.Require().NoError(err)
 	return v
 }
@@ -144,18 +144,18 @@ func (s *supportDeskSuite) TestAnAskForbidNeverSoftensAMissingPermit() {
 	s.Contains(v.Reason, "refund-own-team")
 }
 
-func (s *supportDeskSuite) TestAnUndeclaredActErrorsAndDenies() {
-	v, err := s.set.Judge(s.T().Context(), refundRequest{Principal: alice(), Act: "void", Target: open()})
+func (s *supportDeskSuite) TestAnUndeclaredActErrorsWithNoVerdict() {
+	v, err := s.set.Authorize(s.T().Context(), refundRequest{Principal: alice(), Act: "void", Target: open()})
 	var undeclared *UndeclaredActError
 	s.Require().ErrorAs(err, &undeclared)
 	s.Equal(Act("void"), undeclared.Act)
-	s.Equal(verdict.Deny, v.Decision)
+	s.Equal(verdict.Verdict{}, v, "an error is never a deny too")
 }
 
 func (s *supportDeskSuite) TestFinanceDeclaresItsOwnAct() {
 	set, err := s.set.Extend(finance())
 	s.Require().NoError(err)
-	v, err := set.Judge(s.T().Context(), refundRequest{Principal: agent{Team: "finance"}, Act: chargeback, Target: open()})
+	v, err := set.Authorize(s.T().Context(), refundRequest{Principal: agent{Team: "finance"}, Act: chargeback, Target: open()})
 	s.Require().NoError(err)
 	s.Equal(verdict.Verdict{}, v)
 }
@@ -185,7 +185,7 @@ func (s *supportDeskSuite) TestExtendLeavesTheOldRuleSetUnchanged() {
 	s.Require().NoError(err)
 	s.Len(s.set.Rules(), len(before))
 	s.Equal(verdict.Ask, s.judge(s.set, alice(), open(), 600).Decision, "the old rule set never learns finance's forbid")
-	_, err = s.set.Judge(s.T().Context(), refundRequest{Act: chargeback})
+	_, err = s.set.Authorize(s.T().Context(), refundRequest{Act: chargeback})
 	var undeclared *UndeclaredActError
 	s.ErrorAs(err, &undeclared)
 }
@@ -251,7 +251,7 @@ func (s *researchPipelineSuite) SetupTest() {
 }
 
 func (s *researchPipelineSuite) judge(who string, act Act, d draft) verdict.Verdict {
-	v, err := s.set.Judge(s.T().Context(), draftRequest{Principal: researcher{Name: who}, Act: act, Target: d})
+	v, err := s.set.Authorize(s.T().Context(), draftRequest{Principal: researcher{Name: who}, Act: act, Target: d})
 	s.Require().NoError(err)
 	return v
 }

@@ -144,25 +144,35 @@ func (s *ruleSuite) TestARuleForAnUndeclaredActIsRefused() {
 	s.Equal(UndeclaredActError{Act: "void", Rule: "void-all", Scope: "support"}, *undeclared)
 }
 
-func (s *ruleSuite) TestAFailingConditionDeniesWithItsError() {
+func (s *ruleSuite) TestAFailingConditionErrorsWithNoVerdict() {
 	broken := errors.New("ledger unreachable")
 	set, err := New(supportScope(Forbid("ledger-hold", refund, verdict.Ask, "the ledger holds the ticket",
 		func(context.Context, refundRequest) (bool, error) { return false, broken })))
 	s.Require().NoError(err)
-	v, err := set.Judge(s.T().Context(), refundRequest{Act: refund})
+	v, err := set.Authorize(s.T().Context(), refundRequest{Act: refund})
 	s.Require().ErrorIs(err, broken)
 	var condition *ConditionError
 	s.Require().ErrorAs(err, &condition)
 	s.Equal("ledger-hold", condition.Rule)
 	s.Equal("support", condition.Scope)
-	s.Equal(verdict.Deny, v.Decision)
-	s.Equal("ledger-hold", v.Rule)
+	s.Equal(verdict.Verdict{}, v)
+}
+
+func (s *ruleSuite) TestAForbidsHintReachesItsVerdict() {
+	flagged := Forbid("flagged", refund, verdict.Deny, "a flagged ticket is never refunded",
+		func(context.Context, refundRequest) (bool, error) { return true, nil }).WithHint("unflag the ticket first")
+	set, err := New(supportScope(flagged))
+	s.Require().NoError(err)
+	v, err := set.Authorize(s.T().Context(), refundRequest{Act: refund})
+	s.Require().NoError(err)
+	s.Equal(verdict.Verdict{Decision: verdict.Deny, Reason: "a flagged ticket is never refunded", Rule: "flagged", Hint: "unflag the ticket first"}, v)
+	s.Equal("unflag the ticket first", set.Rules()[0].Hint())
 }
 
 func (s *ruleSuite) TestAnActWithNoPermitIsDenied() {
 	set, err := New(supportScope())
 	s.Require().NoError(err)
-	v, err := set.Judge(s.T().Context(), refundRequest{Act: refund})
+	v, err := set.Authorize(s.T().Context(), refundRequest{Act: refund})
 	s.Require().NoError(err)
 	s.Equal(verdict.Deny, v.Decision)
 	s.Contains(v.Reason, "no rule permits refund")
@@ -171,8 +181,8 @@ func (s *ruleSuite) TestAnActWithNoPermitIsDenied() {
 func (s *ruleSuite) TestANilRuleSetDeclaresNothing() {
 	var set *RuleSet[agent, ticket, int]
 	s.Nil(set.Rules())
-	v, err := set.Judge(s.T().Context(), refundRequest{Act: refund})
+	v, err := set.Authorize(s.T().Context(), refundRequest{Act: refund})
 	var undeclared *UndeclaredActError
 	s.Require().ErrorAs(err, &undeclared)
-	s.Equal(verdict.Deny, v.Decision)
+	s.Equal(verdict.Verdict{}, v)
 }

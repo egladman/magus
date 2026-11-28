@@ -17,7 +17,7 @@ type invoice struct {
 
 type pay = Request[clerk, invoice, struct{}]
 
-func ExampleRuleSet_Judge() {
+func ExampleRuleSet_Authorize() {
 	ownTeam := func(_ context.Context, r pay) (bool, error) { return r.Principal.Team == r.Target.Team, nil }
 	large := func(_ context.Context, r pay) (bool, error) { return r.Target.Total > 1000, nil }
 	audited := func(_ context.Context, r pay) (bool, error) { return r.Target.Team == "audit", nil }
@@ -53,7 +53,7 @@ func ExampleRuleSet_Judge() {
 		{Principal: clerk{Team: "ops"}, Act: "pay", Target: invoice{Team: "sales", Total: 200}},
 		{Principal: clerk{Team: "audit"}, Act: "pay", Target: invoice{Team: "audit", Total: 200}},
 	} {
-		v, err := withAudit.Judge(ctx, r)
+		v, err := withAudit.Authorize(ctx, r)
 		if err != nil {
 			fmt.Println(err)
 			return
