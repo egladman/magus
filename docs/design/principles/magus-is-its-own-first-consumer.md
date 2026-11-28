@@ -82,7 +82,7 @@ func ReadyCheckoutCommand(hook string) string {
 
 The hook is a general extension point, but Go appends this repository's
 script flags to whatever script a workspace declares. A workspace whose
-`scripts/setup.buzz` knows neither flag is told to pass both. The arguments
+setup script knows neither flag is told to pass both. The arguments
 belong in the declaration.
 
 ```go
