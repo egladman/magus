@@ -23,7 +23,7 @@ proofread:
     job/agent.go: {code-comment-sentence: 1}
     job/attempt.go: {code-comment-budget: 1, code-comment-sentence: 1, doc-path: 1}
     job/attest.go: {code-comment-budget: 1, code-comment-sentence: 4, provenance: 1}
-    job/authorize.go: {code-comment-budget: 10, code-comment-sentence: 22, comment-caps: 19, doc-path: 1}
+    job/authorize.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-caps: 12, doc-path: 1}
     job/authorize_test.go: {code-comment-sentence: 2}
     job/basis.go: {code-comment-sentence: 2}
     job/check.go: {code-comment-budget: 1, code-comment-sentence: 2}
@@ -98,4 +98,4 @@ proofread:
     tier/tier.go: {code-comment-budget: 1, code-comment-sentence: 1}
     verdict/judgment.go: {code-comment-sentence: 2}
     verdict/judgment_test.go: {code-comment-sentence: 1}
-    verdict/verdict.go: {code-comment-budget: 2, code-comment-sentence: 2}
+    verdict/verdict.go: {code-comment-budget: 1, code-comment-sentence: 1}
