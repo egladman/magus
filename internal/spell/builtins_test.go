@@ -189,7 +189,8 @@ func TestBuiltinCommentSyntax(t *testing.T) {
 	pySyn := m["python"].Syntax.Comments
 	require.NotNil(t, pySyn, "the python spell declares its comment syntax")
 	assert.Equal(t, []string{"type:", "noqa"}, pySyn.Directives)
-	assert.Nil(t, m["bash"].Syntax, "bash declares none on purpose: heredocs defeat the declaration shape")
+	require.NotNil(t, m["bash"].Syntax, "the bash spell declares its emit encodings")
+	assert.Nil(t, m["bash"].Syntax.Comments, "bash declares no comment syntax on purpose: heredocs defeat the declaration shape")
 }
 
 func TestBuiltinsHash_Format(t *testing.T) {
@@ -219,10 +220,12 @@ func TestGoSpell_TidyTarget(t *testing.T) {
 	// tidy actually applies the changes.
 	assert.Equal(t, spells.Op{
 		Command: spells.Command{
-			Bin:    "go",
-			Args:   []string{"mod", "tidy", "--diff"},
-			Edits:  []string{"go.mod", "go.sum"},
-			Charms: map[string]spells.Charm{"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}}},
+			Bin:            "go",
+			Args:           []string{"mod", "tidy", "--diff"},
+			Edits:          []string{"go.mod", "go.sum"},
+			PathScope:      []string{"{file}"},
+			PathScopeFiles: []string{"**/*", "!**/*"},
+			Charms:         map[string]spells.Charm{"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}}},
 		},
 		Doc: tidy.Doc,
 	}, tidy)

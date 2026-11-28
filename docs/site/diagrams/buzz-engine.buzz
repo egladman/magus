@@ -74,6 +74,8 @@ export fun buzzEngineDiagram() > result\Result::<diagram\Diagram> {
                 why: "the generic engine interface and its buzz adapter; the magusfile engine drives the session directly")
             .except([magus\graph().dir("internal/interp/mcpclient"), magus\graph().dir("internal/interp/transform")],
                 why: "the MCP client and transform workers run Buzz apart from the two hosts compared here")
+            .except([magus\graph().dir("internal/interp/replay")],
+                why: "the log `magus buzz --record` writes, which sits behind the interpreter's call seam and is the same for every host")
             .except(magus\graph().dirs("std/encoding/**", opts: magus\DirsOptions{ language = "go" }),
                 why: "the encoding host modules, wired through the trampolines like every module in the Host modules box")
             .except(magus\graph().dirs("std/termkit/**", opts: magus\DirsOptions{ language = "go" }),

@@ -76,4 +76,4 @@ proofread:
     probe/latency.go: {code-comment-budget: 1, code-comment-sentence: 3}
     probe/pilot.go: {code-comment-sentence: 3, comment-history: 1}
     probe/runs.go: {code-comment-sentence: 1}
-    split.buzz: {code-comment-budget: 3, code-comment-sentence: 4}
+    embed/split.buzz: {code-comment-budget: 3, code-comment-sentence: 4}

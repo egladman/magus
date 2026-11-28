@@ -713,7 +713,8 @@ func TestBuiltinStubSyntax(t *testing.T) {
 		require.NotNil(t, m[name].Syntax.Stubs, "%s declares stubs", name)
 		assert.Equal(t, w, *m[name].Syntax.Stubs, name)
 	}
-	assert.Nil(t, m["bash"].Syntax, "a spell that cannot declare a body honestly declares none")
+	require.NotNil(t, m["bash"].Syntax, "the bash spell declares its emit encodings")
+	assert.Nil(t, m["bash"].Syntax.Stubs, "a spell that cannot declare a body honestly declares none")
 }
 
 type discoveredSuite struct {

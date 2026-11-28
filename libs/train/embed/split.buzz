@@ -5,7 +5,7 @@ import "vcs";
 import "magus";
 import "crypto";
 import "encoding/json";
-import "embed/holdout";
+import "holdout";
 
 // The salt orders the provenance groups for the byte-capped holdout; a new version means
 // a new split, so the digest in gen/split.digest moves with it. The dev salt picks the

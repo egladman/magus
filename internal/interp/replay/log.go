@@ -27,9 +27,9 @@ type Log struct {
 	path string
 	lock *flock.Flock
 
-	mu   sync.Mutex
-	f    *os.File
-	open map[int]Call
+	mu     sync.Mutex
+	closed bool
+	open   map[int]Call
 	// imports is whether the record holds its imports line or the line saying why not.
 	imports bool
 	// syncs counts the line syncs, so a test can see which begin lines were flushed.
@@ -141,13 +141,9 @@ func openLog(path string, h Header) (*Log, error) {
 			}
 		}
 	}
-	r.f, err = os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, fmt.Errorf("replay: %w", err)
-	}
 	if fresh {
 		if err := r.append(h, true); err != nil {
-			return nil, errors.Join(err, r.f.Close())
+			return nil, err
 		}
 	}
 	return r, nil
@@ -207,11 +203,11 @@ func (r *Log) end(seq int, end callEnd, o outcome) error {
 func (r *Log) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.f == nil {
+	if r.closed {
 		return fmt.Errorf("replay: %s is already closed", r.path)
 	}
-	err := errors.Join(r.noteUnreadLocked(), r.f.Sync(), r.f.Close(), r.lock.Unlock())
-	r.f = nil
+	err := errors.Join(r.noteUnreadLocked(), syncFile(r.path), r.lock.Unlock())
+	r.closed = true
 	if err != nil {
 		return fmt.Errorf("replay: close %s: %w", r.path, err)
 	}
@@ -219,23 +215,33 @@ func (r *Log) Close() error {
 }
 
 func (r *Log) append(v any, sync bool) error {
-	if r.f == nil {
+	if r.closed {
 		return fmt.Errorf("replay: %s is closed", r.path)
 	}
 	b, err := codec.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("replay: %s: %w", r.path, err)
 	}
-	if _, err := r.f.Write(append(b, '\n')); err != nil {
+	var opts []codec.AppendOption
+	if !sync {
+		opts = append(opts, codec.WithoutSync())
+	}
+	if err := codec.AppendLines(r.path, [][]byte{b}, 0o644, opts...); err != nil {
 		return fmt.Errorf("replay: %s: %w", r.path, err)
 	}
 	if sync {
-		if err := r.f.Sync(); err != nil {
-			return fmt.Errorf("replay: sync %s: %w", r.path, err)
-		}
 		r.syncs++
 	}
 	return nil
+}
+
+// syncFile flushes the lines appended without a sync, so a closed record is on disk.
+func syncFile(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("replay: sync %s: %w", path, err)
+	}
+	return errors.Join(f.Sync(), f.Close())
 }
 
 // syncCount is how many lines append has synced.
@@ -355,7 +361,7 @@ func (r *Log) noteImports(digests map[string]string) error {
 // noteUnreadLocked says in the record that its imports never arrived, so a rerun
 // refuses instead of reading the absence as no imports.
 func (r *Log) noteUnreadLocked() error {
-	if r.imports || r.f == nil {
+	if r.imports || r.closed {
 		return nil
 	}
 	if err := r.append(unreadLine{Unread: "the run ended before its entry compiled"}, false); err != nil {

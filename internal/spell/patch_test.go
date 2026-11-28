@@ -414,9 +414,10 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			// tidy checks by default (--diff exits non-zero if go.mod/go.sum need
 			// changes — safe for CI gating); update applies the changes. update rather
 			// than rw because tidy re-resolves against the proxy.
-			"go-mod-tidy": {Command: spells.Command{Bin: "go", Args: []string{"mod", "tidy", "--diff"}, Edits: []string{"go.mod", "go.sum"}, Charms: map[string]spells.Charm{
-				"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}},
-			}}},
+			"go-mod-tidy": {Command: spells.Command{Bin: "go", Args: []string{"mod", "tidy", "--diff"}, Edits: []string{"go.mod", "go.sum"},
+				PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*", "!**/*"}, Charms: map[string]spells.Charm{
+					"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}},
+				}}},
 			"go-vet": {Command: spells.Command{Bin: "go", Args: []string{"vet", "-trimpath"}, TrailingArgs: []string{"./..."}, EnvKeys: goldenGoPlatformEnv,
 				PathScope:      []string{"./{dir}"},
 				PathScopeFiles: []string{"**/*.go", "!**/testdata/**", "!**/vendor/**", "!**/_*/**", "!**/.*/**", "!**/_*", "!**/.*"}}},
@@ -457,9 +458,10 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		Name:  "markdown",
 		Needs: []string{"**/*.md", "**/*.MD", "**/*.markdown", ".markdownlint.json", ".markdownlint.yaml", "dprint.json"},
 		Ops: map[string]spells.Op{
-			"dprint": {Command: spells.Command{Bin: "dprint", Args: []string{"check", "--config-discovery=ignore-descendants"}, Edits: []string{"**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"}, Charms: map[string]spells.Charm{
-				"rw": {Ops: []spells.PatchOp{{Op: "replace", Path: "/0", Value: "fmt"}}},
-			}}},
+			"dprint": {Command: spells.Command{Bin: "dprint", Args: []string{"check", "--config-discovery=ignore-descendants"}, Edits: []string{"**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"},
+				PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*", "!**/*"}, Charms: map[string]spells.Charm{
+					"rw": {Ops: []spells.PatchOp{{Op: "replace", Path: "/0", Value: "fmt"}}},
+				}}},
 			"markdownlint": {Command: spells.Command{Bin: "markdownlint", Args: []string{"**/*.md", "**/*.mdx"}}},
 			// "fix", not "rw": this op takes no paths, so under the workspace default
 			// charm every caller rewrote its whole tree. See the spell source.
@@ -800,6 +802,15 @@ func TestBuiltinsMatchGolden(t *testing.T) {
 		// Scopes is out of BuiltinsHash as well; spells/golang/spell_test.buzz
 		// pins the go spell's.
 		g.Scopes = nil
+		// Encodings each spell's spell_test.buzz pins; a Syntax holding only them compares as none.
+		if g.Syntax != nil {
+			syn := *g.Syntax
+			syn.Encodings = nil
+			g.Syntax = &syn
+			if syn.Comments == nil && syn.Stubs == nil && syn.Operators == nil && syn.Decisions == nil {
+				g.Syntax = nil
+			}
+		}
 		if len(g.Ops) > 0 {
 			ops := make(map[string]spells.Op, len(g.Ops))
 			for opName, op := range g.Ops {

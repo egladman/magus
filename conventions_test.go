@@ -906,6 +906,8 @@ var storeMechanicsAllowed = map[string]string{
 	"internal/cache/snapshot.go:Cache.snapshotOne":           "streams a blob into the CAS, hashing as it copies",
 	"internal/maintenance/build_lock.go:acquireGraphBuild":   "a graph build lock waits on the build it names and is held across a whole build",
 	"internal/maintenance/build_lock.go:tryGraphBuild":       "a graph build lock is held across a whole build, and a refused try names the holder",
+	"internal/interp/replay/log.go:claim":                    "a record's one-writer lock is held across the whole recorded run, and a refused claim names the holder",
+	"internal/interp/replay/interrupted.go:writerAlive":      "probes a record's writer lock without holding it",
 	"internal/queue/verdicts.go:VerdictDir.WritePlan":        "publishes a directory, not a file",
 	"internal/queue/verdicts.go:VerdictDir.RecordWithBundle": "publishes a directory, not a file",
 	"lock.go:projectLocker.acquire":                          "a project lock waits unbounded with a heartbeat: its holder is a build",

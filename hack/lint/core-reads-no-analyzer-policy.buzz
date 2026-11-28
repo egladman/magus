@@ -1,8 +1,9 @@
-// core-reads-no-analyzer-policy: analyzer policy lives beside its project, in the
-// analyzers.yaml each project owns, and is read only by the analyzer that judges
-// that project. The root module is the magus binary, so a Go file there that names
-// analyzers.yaml is reading or writing policy it must not hold. A nested module is
-// its own project and is out of scope.
+// core-reads-no-analyzer-policy: analyzer policy lives in each project's own
+// analyzers.yaml, read only by the analyzer that judges it. A root-module Go file
+// naming analyzers.yaml holds policy the magus binary must not. A nested module is
+// its own project.
+//
+// Tier 1, mechanical: a root-module Go file names analyzers.yaml.
 namespace corepolicy;
 
 import "assert";
@@ -19,11 +20,11 @@ export fun reads() > [str] {
 
 // nested reports whether f sits under a directory with its own go.mod below the
 // root. The root's go.mod is not counted, so the root module's files stay in scope.
-fun nested(f: Path) > bool !> any {
+fun nested(f: Path) > bool {
     var dir = fs\dirname(f.value);
     while (dir != "." and dir != "/" and dir != "") {
         final probe = if (f.base == "") dir + "/go.mod" else f.base + "/" + dir + "/go.mod";
-        if (fs\exists(probe)) {
+        if (fs\exists(probe) catch false) {
             return true;
         }
         dir = fs\dirname(dir);

@@ -9,7 +9,7 @@ import "embed/sources";
 import "embed/holdout";
 import "embed/pairs";
 import "embed/runlog";
-import "split" as splitter;
+import "embed/split" as splitter;
 
 import "magus/spell/go";
 
@@ -18,7 +18,7 @@ import "magus/spell/go";
 // (XDG_CACHE_HOME/magus-embed, else ~/.cache/magus-embed), which no cache entry records.
 magus\project({
     "spells": [go],
-    "sources": ["embed/inputs.yaml", "inputs.yaml", "config/*.yaml", "split.buzz", "gen/split.digest"],
+    "sources": ["embed/inputs.yaml", "inputs.yaml", "config/*.yaml", "embed/split.buzz", "gen/split.digest"],
     "targets": {
         "install": {"skip_cache": "downloads into the shared module cache, which no cache entry records"},
         "security": {"skip_cache": "reads the Go vulnerability database, which changes independently of this tree"},
