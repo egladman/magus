@@ -181,6 +181,9 @@ func denyContractSkew(ctx context.Context, deps Dependencies, at location, line 
 		}
 		return authorityRecovery(ctx, at, deps.lease, skew.Revision).full()
 	}
+	if reason, ok := denyPinnedMismatch(ctx, deps, at, line, d, skew); ok {
+		return reason
+	}
 	return denial{
 		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and %s carries %.12s; %s.",
 			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), skew.Binary, skew.TreeName(), skew.Tree, ward.RelinkAndStampAt(root)),

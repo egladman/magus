@@ -1,0 +1,93 @@
+package guard
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/egladman/magus/internal/contract"
+	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/job"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
+)
+
+// pinnedCheckout is the root of the checkout a live row works in, when the
+// running binary is the ./magus row pins there. Its bytes must still hash
+// to the pin. Any other binary leaves ok false.
+func pinnedCheckout(row jobtypes.Job) (root string, ok bool) {
+	w := row.Worktree
+	if pinnedAuthority(row) == "" || !w.Standing() || w.Binary == "" || w.BinaryDigest == "" ||
+		!sameFile(w.Binary, filepath.Join(w.Root, "magus")) {
+		return "", false
+	}
+	running, err := os.Executable()
+	if err != nil || !sameFile(running, w.Binary) {
+		return "", false
+	}
+	digest, err := job.BinaryDigest(w.Binary)
+	if err != nil || digest != w.BinaryDigest {
+		return "", false
+	}
+	return w.Root, true
+}
+
+// checkoutContract is the running binary's contract against the working tree
+// of row's pinned checkout. ok is false when [pinnedCheckout] finds none or
+// the tree's contract does not read, so the authority's comparison stands.
+func checkoutContract(row jobtypes.Job) (contract.Skew, bool) {
+	root, ok := pinnedCheckout(row)
+	if !ok {
+		return contract.Skew{}, false
+	}
+	skew, err := contract.Check(root)
+	return skew, err == nil
+}
+
+// denyPinnedMismatch refuses a leased line while the ./magus its row pins
+// carries neither its checkout's contract nor its authority's. The holder
+// still ends its row. ok is false when another binary judges.
+func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, line string, d Dialect, authority contract.Skew) (reason string, ok bool) {
+	row, found := leaseRow(ctx, at, deps.lease)
+	if !found {
+		return "", false
+	}
+	own, ok := checkoutContract(row)
+	if !ok {
+		return "", false
+	}
+	if endsRow(line, d, deps.lease) {
+		return "", true
+	}
+	why := onePerBase
+	fix := "and no script places a matching one here"
+	if placement, ok := placementLine(at.workspace, row); ok {
+		fix = fmt.Sprintf("the session that forked it places a matching one with `%s`, alone on its line", placement)
+	} else {
+		why += "\n" + noPlacementScript
+	}
+	return denial{
+		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and job %s's checkout %s carries %.12s and %s carries %.12s; %s.",
+			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), own.Binary, row.ID, own.Root, own.Tree,
+			authority.TreeName(), authority.Tree, fix),
+		Why: withPolicyNote(why, runPolicyNote(line, at)),
+	}.full(), true
+}
+
+// placementLine is the placement the workspace at root declares for row. It
+// runs from the checkout row was forked in, so it reads as a person runs it.
+// With no such checkout it keeps the placeholder [placementArgv] serves.
+func placementLine(root string, row jobtypes.Job) (string, bool) {
+	from := cmp.Or(row.ForkedIn, mainCheckout)
+	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(root), placementSituation, map[string]string{"lease": row.ID, "checkout": from})
+	if !ok {
+		return "", false
+	}
+	words := []string{shellWord(filepath.Join(from, "magus"))}
+	for _, a := range argv[1:] {
+		words = append(words, shellWord(a))
+	}
+	return strings.Join(words, " "), true
+}
