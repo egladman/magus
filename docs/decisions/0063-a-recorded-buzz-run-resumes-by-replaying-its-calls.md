@@ -48,7 +48,7 @@ prototype wrapped every reachable `directObj` and recorded name, argument digest
 result. A run crashed on its eighth call, inside a Buzz function. A fresh session ran
 the same source against the record: seven calls were answered from it with zero real
 invocations of `random`, `time`, `writeFile` and `readFile`, the open call ran again,
-two more ran live, and the final value equalled an uninterrupted run. A changed call was
+two more ran live, and the final value equaled an uninterrupted run. A changed call was
 refused by name: "recorded proto.count[b58d15e89a95], live proto.writeFile[fd12068182c3]"
 (**prototype**).
 
