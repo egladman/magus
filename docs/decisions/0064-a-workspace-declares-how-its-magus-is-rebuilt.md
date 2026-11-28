@@ -27,15 +27,15 @@ fork under another module path is told to install a release (**read**).
 **Go carries this repository's commands and flags** into every consumer's binary
 (**read**; counts **ran**, tests excluded):
 
-| what Go holds | where | uses |
-| --- | --- | --- |
-| `GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .` | `ward.BootstrapCommand` | 10 in 6 files |
-| `GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus` | `ward.RelinkAt` | 5 in 4 files |
-| an inline Buzz program importing `./hack/policy/stale` | `ward.RelinkAndStampAt` | 3 in 2 files |
-| the bootstrap aimed with `go -C` | `config.SourceCommand` | 3 in 2 files |
-| matchers for those lines | `bootstrapsMagus`, `recoversMagus`, `linksMagus` | the raw-tool deny |
-| `--here --verify-ready` and `--here`, appended to any declared hook | `config.ReadyCheckoutCommand`; `buildRemedy` in `internal/job/store.go` | 3 |
-| four rule texts saying "a checkout of magus" | `internal/guard/catalog.go` | the rule docs |
+| what Go holds                                                                | where                                                                   | uses              |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------- |
+| `GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .` | `ward.BootstrapCommand`                                                 | 10 in 6 files     |
+| `GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus`                | `ward.RelinkAt`                                                         | 5 in 4 files      |
+| an inline Buzz program importing `./hack/policy/stale`                       | `ward.RelinkAndStampAt`                                                 | 3 in 2 files      |
+| the bootstrap aimed with `go -C`                                             | `config.SourceCommand`                                                  | 3 in 2 files      |
+| matchers for those lines                                                     | `bootstrapsMagus`, `recoversMagus`, `linksMagus`                        | the raw-tool deny |
+| `--here --verify-ready` and `--here`, appended to any declared hook          | `config.ReadyCheckoutCommand`; `buildRemedy` in `internal/job/store.go` | 3                 |
+| four rule texts saying "a checkout of magus"                                 | `internal/guard/catalog.go`                                             | the rule docs     |
 
 **The same file states the rule this breaks**: "magus never guesses a workspace's own
 rebuild from its layout; a workspace that has one says so"
@@ -184,20 +184,20 @@ same commit. If a comparison gate reports a finding, a person adds the deviation
 
 ### State
 
-| item | enforcement | State |
-| --- | --- | --- |
-| `config.Checkout.Rebuild`; `config.LoadCheckout` replaces `CheckoutHookAt` | config tests beside `LoadAgents`'s: lenient past unknown keys, an error on bad YAML, an escaping path or a malformed entry | planned |
-| the guard reads `checkout:` at HEAD, a leased call at its row's authority | a guard case: an uncommitted `rebuild` edit exempts nothing | planned |
-| magus's own `magus.yaml` declares link, stamp and ready lines, each aimed with `-C {checkout}` | a test beside the stamp script that it runs no target | planned |
-| a declared fallback list is printed after the standard lines and exempt like them; only it passes `--no-cache` | a guard case: the remedy names both, the standard first | planned |
-| magus adds no argument to a declared line or hook | `ReadyCheckoutCommand` gone; `buildRemedy` prints the lines as declared | planned |
-| `ownSourceRoot`, `own` and the Go commands and matchers are deleted | `magus refs` finds none | planned |
-| the skew rules ask whether the tree carries a contract | a consumer fixture with a leased row is never refused | planned |
-| a declared line is exempt for the root and the integrator, refused to a leased worker | the `TestRankOwnBuild*` cases, moved to declared lines | planned |
-| the four catalog texts quote no command | the generated rule docs | planned |
-| a consumer sees only the release line | `ConsumerWorkspaceSuite`, widened to every denial | planned |
-| Go core names nothing of this repository; the remaining leaks only shrink meanwhile | the `core-names-nothing-of-this-repository` lint under `hack/lint` (#1026) | planned |
-| the break is recorded and ADR 0045 section 7 amended | the `changes/unreleased/` note; `adr-template` | planned |
+| item                                                                                                           | enforcement                                                                                                                | State   |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `config.Checkout.Rebuild`; `config.LoadCheckout` replaces `CheckoutHookAt`                                     | config tests beside `LoadAgents`'s: lenient past unknown keys, an error on bad YAML, an escaping path or a malformed entry | planned |
+| the guard reads `checkout:` at HEAD, a leased call at its row's authority                                      | a guard case: an uncommitted `rebuild` edit exempts nothing                                                                | planned |
+| magus's own `magus.yaml` declares link, stamp and ready lines, each aimed with `-C {checkout}`                 | a test beside the stamp script that it runs no target                                                                      | planned |
+| a declared fallback list is printed after the standard lines and exempt like them; only it passes `--no-cache` | a guard case: the remedy names both, the standard first                                                                    | planned |
+| magus adds no argument to a declared line or hook                                                              | `ReadyCheckoutCommand` gone; `buildRemedy` prints the lines as declared                                                    | planned |
+| `ownSourceRoot`, `own` and the Go commands and matchers are deleted                                            | `magus refs` finds none                                                                                                    | planned |
+| the skew rules ask whether the tree carries a contract                                                         | a consumer fixture with a leased row is never refused                                                                      | planned |
+| a declared line is exempt for the root and the integrator, refused to a leased worker                          | the `TestRankOwnBuild*` cases, moved to declared lines                                                                     | planned |
+| the four catalog texts quote no command                                                                        | the generated rule docs                                                                                                    | planned |
+| a consumer sees only the release line                                                                          | `ConsumerWorkspaceSuite`, widened to every denial                                                                          | planned |
+| Go core names nothing of this repository; the remaining leaks only shrink meanwhile                            | the `core-names-nothing-of-this-repository` lint under `hack/lint` (#1026)                                                 | planned |
+| the break is recorded and ADR 0045 section 7 amended                                                           | the `changes/unreleased/` note; `adr-template`                                                                             | planned |
 
 ### Principles checked
 
