@@ -416,8 +416,8 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			// than rw because tidy re-resolves against the proxy.
 			"go-mod-tidy": {Command: spells.Command{Bin: "go", Args: []string{"mod", "tidy", "--diff"}, Edits: []string{"go.mod", "go.sum"},
 				PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*", "!**/*"}, Charms: map[string]spells.Charm{
-				"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}},
-			}}},
+					"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}},
+				}}},
 			"go-vet": {Command: spells.Command{Bin: "go", Args: []string{"vet", "-trimpath"}, TrailingArgs: []string{"./..."}, EnvKeys: goldenGoPlatformEnv,
 				PathScope:      []string{"./{dir}"},
 				PathScopeFiles: []string{"**/*.go", "!**/testdata/**", "!**/vendor/**", "!**/_*/**", "!**/.*/**", "!**/_*", "!**/.*"}}},
@@ -460,8 +460,8 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		Ops: map[string]spells.Op{
 			"dprint": {Command: spells.Command{Bin: "dprint", Args: []string{"check", "--config-discovery=ignore-descendants"}, Edits: []string{"**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"},
 				PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*", "!**/*"}, Charms: map[string]spells.Charm{
-				"rw": {Ops: []spells.PatchOp{{Op: "replace", Path: "/0", Value: "fmt"}}},
-			}}},
+					"rw": {Ops: []spells.PatchOp{{Op: "replace", Path: "/0", Value: "fmt"}}},
+				}}},
 			"markdownlint": {Command: spells.Command{Bin: "markdownlint", Args: []string{"**/*.md", "**/*.mdx"}}},
 			// "fix", not "rw": this op takes no paths, so under the workspace default
 			// charm every caller rewrote its whole tree. See the spell source.

@@ -225,7 +225,7 @@ func TestGoSpell_TidyTarget(t *testing.T) {
 			Edits:          []string{"go.mod", "go.sum"},
 			PathScope:      []string{"{file}"},
 			PathScopeFiles: []string{"**/*", "!**/*"},
-			Charms: map[string]spells.Charm{"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}}},
+			Charms:         map[string]spells.Charm{"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}}},
 		},
 		Doc: tidy.Doc,
 	}, tidy)
