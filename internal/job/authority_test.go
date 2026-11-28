@@ -34,13 +34,19 @@ func (s *AuthorityRulesSuite) TestTheIntegratorAdvancesARowItLands() {
 }
 
 func (s *AuthorityRulesSuite) TestAWorkerAdvancesNotEvenItsOwnRow() {
-	v := s.advance(job.Actor{Lease: "w"})
-	s.Equal(verdict.Deny, v.Decision)
-	s.Equal("worker-advances", v.Rule)
-	s.Contains(v.Reason, "only the root advances a row's authority, or the integrator that lands it")
-	s.Equal("ask your orchestrator to make this write", v.Hint)
+	s.Equal(s.workerRefused(), s.advance(job.Actor{Lease: "w"}))
 }
 
 func (s *AuthorityRulesSuite) TestAnUnstampedCallerAdvancesNothing() {
-	s.Equal(verdict.Deny, s.advance(job.Actor{Unstamped: true}).Decision)
+	s.Equal(s.workerRefused(), s.advance(job.Actor{Unstamped: true}))
+}
+
+// workerRefused is the verdict every caller but the root and the integrator gets.
+func (s *AuthorityRulesSuite) workerRefused() verdict.Verdict {
+	return verdict.Verdict{
+		Decision: verdict.Deny,
+		Reason:   "only the root advances a row's authority, or the integrator that lands it, and a worker that moved its own would approve its own work",
+		Rule:     "worker-advances",
+		Hint:     "ask your orchestrator to make this write",
+	}
 }

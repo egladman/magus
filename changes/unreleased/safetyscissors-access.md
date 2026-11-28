@@ -1,4 +1,4 @@
-### Added
+### Changed
 
 - **`libs/safetyscissors/access` decides who may do what by attribute rules.** A
   `Request[P, T, D]` carries the caller's own principal, target and detail types. A
@@ -20,9 +20,6 @@
   live row lists the target in `Integrates`.
 - **`verdict.Verdict.Hint` is a refusal's fix in one sentence.** `verdict.Stricter`
   merges hints on a tie as it merges reasons. The Buzz `GuardVerdict` gains `hint`.
-
-### Changed
-
 - **Breaking: `job.RefusedError` carries a `verdict.Verdict`.** Its `Rule` and `Remedy`
   fields are gone; read `Verdict.Reason` and `Verdict.Hint`. The message a person sees
   is unchanged.
