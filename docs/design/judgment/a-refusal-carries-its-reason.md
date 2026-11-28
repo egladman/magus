@@ -26,6 +26,8 @@ bug; file it as one.
   page under [the diagnostics reference](../../reference/diagnostics.md).
 - A guard verdict carries `reason`, `rule` and `next_steps`, the command to run
   instead.
+- A `verdict.Verdict` carries its fix in `Hint`, and a job store refusal
+  (`job.RefusedError`) reads its next step from there.
 
 ## Good
 

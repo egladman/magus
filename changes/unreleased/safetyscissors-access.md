@@ -1,13 +1,31 @@
 ### Added
 
-- **`libs/safetyscissors/access` judges who may do what by attribute rules.** A
+- **`libs/safetyscissors/access` decides who may do what by attribute rules.** A
   `Request[P, T, D]` carries the caller's own principal, target and detail types. A
   `Rule` from `Permit` or `Forbid` names one act, a condition and a one-line
-  description. The package knows no role and imports nothing of magus.
+  description, and `Rule.WithHint` gives a forbid's verdict its fix. The package knows no
+  role and imports nothing of magus.
 - **A `RuleSet` grows add-only.** `New` and `RuleSet.Extend` join a `Scope` of acts and
   rules. A later scope permits only its own acts and may forbid any.
-- **`RuleSet.Judge` never answers yes.** A forbid beats a permit, and an act no permit
-  allows is denied with a reason listing each permit. Every error comes with a deny.
+- **`RuleSet.Authorize` never answers yes.** A forbid beats a permit, and an act no permit
+  allows is denied with a reason listing each permit. It returns a deny or an error,
+  never both.
 - **Typed refusals.** `*UndeclaredActError`, `*RedeclaredActError`,
   `*DuplicateRuleError`, `*DuplicateScopeError`, `*ForeignPermitError`,
   `*DeclarationError` and `*ConditionError`.
+- **`job.Authorizer` decides advancing a row's authority.** The `job` package declares
+  `Authorizer` with `Authorize`, and `*access.RuleSet` satisfies it. A store is given one
+  with `job.WithAuthorizer`, and a store given none refuses every `AsAdvance` write.
+  magus passes a rule set with two permits: the unbound root, and the integrator whose
+  live row lists the target in `Integrates`.
+- **`verdict.Verdict.Hint` is a refusal's fix in one sentence.** `verdict.Stricter`
+  merges hints on a tie as it merges reasons. The Buzz `GuardVerdict` gains `hint`.
+
+### Changed
+
+- **Breaking: `job.RefusedError` carries a `verdict.Verdict`.** Its `Rule` and `Remedy`
+  fields are gone; read `Verdict.Reason` and `Verdict.Hint`. The message a person sees
+  is unchanged.
+- **Breaking: `job.AuthorizeRow` refuses an `AsAdvance` write.** The library no longer
+  decides who advances a row: the store's `Authorizer` does. magus no longer lets an
+  integrator advance its own row unless its `Integrates` lists it.

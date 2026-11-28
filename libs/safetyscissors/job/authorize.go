@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
 // Actor is the party a job-store write is made by: the lease it is bound to.
@@ -70,46 +72,44 @@ const (
 	// AsClaim adds proved write paths: graded by the store's [StageAuthorize] hook, and
 	// the one write that appends to Claims. With no hook every claim is refused.
 	AsClaim
-	// AsAdvance is the one write after a fork that sets Authority. A bound caller may
-	// make it only on a row it lands (see [AuthorizeRow]).
+	// AsAdvance is the one write after a fork that sets Authority. The store's
+	// [Authorizer] decides it as [ActAdvance], and with none it is refused.
 	AsAdvance
 )
 
 // Graded reports whether the acting party's boundary applies to this write.
 func (g WriteKind) Graded() bool { return g != AsObservation && g != AsNarrowing }
 
-// RefusedError is a write the store would not apply, naming the rule, the actor it
-// applied to, and what the actor should do instead.
+// RefusedError is a write the store would not apply: the verdict that refused it and the
+// actor it applied to.
 //
-// A typed error rather than a string so a door can tell a refusal (the actor may not do
-// this) from a failure (the file would not open): the first is an answer about the
-// caller and the second is not.
+// A typed error lets a door tell a refusal, an answer about the caller, from a failure
+// such as a file that would not open.
 type RefusedError struct {
 	// Lease is the row the write targeted, and Actor the party that attempted it. The two
 	// differ whenever a worker writes a child, which is why the message names both.
 	Lease string
 	Actor Actor
-	// Rule is the sentence naming what was refused and why.
-	Rule string
-	// Remedy is what the actor does instead, empty when there is nothing to do: a refused
-	// bind wrote nothing, so there is no unresolved risk to report.
-	Remedy string
+	// Verdict is the refusal. Its Reason names what was refused and why. Its Hint is what
+	// the actor does instead, empty when there is nothing to do.
+	Verdict verdict.Verdict
 }
 
 func (e *RefusedError) Error() string {
+	reason := e.Verdict.Reason
 	msg := fmt.Sprintf("job: lease %s is bound to this session and row %s is what this targeted: %s",
-		e.Actor.Lease, e.Lease, e.Rule)
+		e.Actor.Lease, e.Lease, reason)
 	switch {
 	case e.Actor.Unstamped && e.Lease == "":
-		msg = "job: this call arrived with no lease stamped on it: " + e.Rule
+		msg = "job: this call arrived with no lease stamped on it: " + reason
 	case e.Actor.Unstamped:
 		msg = fmt.Sprintf("job: this call arrived with no lease stamped on it and row %s is what it targeted: %s",
-			e.Lease, e.Rule)
+			e.Lease, reason)
 	}
-	if e.Remedy == "" {
+	if e.Verdict.Hint == "" {
 		return msg
 	}
-	return fmt.Sprintf("%s, %s", msg, e.Remedy)
+	return fmt.Sprintf("%s, %s", msg, e.Verdict.Hint)
 }
 
 // unstampedRemedy is what a refused [Actor.Unstamped] caller is told to do. A caller
@@ -118,53 +118,23 @@ const unstampedRemedy = "send the lease you act under with the call, or make the
 
 // refuse builds the refusal for actor's attempt to WRITE lease id under rule.
 func refuse(actor Actor, id, rule string) error {
+	hint := "ask your orchestrator to make this write"
 	if actor.Unstamped {
-		return &RefusedError{Lease: id, Actor: actor, Rule: rule, Remedy: unstampedRemedy}
+		hint = unstampedRemedy
 	}
-	return &RefusedError{Lease: id, Actor: actor, Rule: rule, Remedy: "ask your orchestrator to make this write"}
+	return &RefusedError{Lease: id, Actor: actor, Verdict: verdict.Verdict{Decision: verdict.Deny, Reason: rule, Hint: hint}}
 }
 
-// landsRow reports whether actor holds an integration row that lands row id:
-// its own, or a branch its Integrates names.
-func landsRow(actor Actor, id string, rows []Job) bool {
-	if actor.Unstamped {
-		return false
-	}
-	i := slices.IndexFunc(rows, func(r Job) bool { return r.ID == actor.Lease })
-	if i < 0 || !rows[i].State.Live() || len(rows[i].Integrates) == 0 {
-		return false
-	}
-	return id == actor.Lease || slices.Contains(rows[i].Integrates, id)
-}
-
-// AuthorizeRow grades whether actor may turn prev into next on the row id, with rows
-// standing for the rest of the book (a child row's boundary is read from the parent's).
-//
-// THE ENFORCEMENT POINT, and it is here rather than in a shell rule because every write
-// door reaches the store and only one of them can be graded by a command pattern.
-//
-// An UNBOUND actor passes everything. A BOUND one may, on its own row, register the base
-// it landed on (which starts a declared row running, or one its ended session held), SHRINK
-// its write paths (which is how it releases one), and end itself in fail, no_return, or
-// exited. On any other row it may only CREATE a child of itself inside its own boundary,
-// or, as an [AsVerdict] write, pass a row below it. Widening a boundary, changing the
-// plan's shape, and grading its own row are the orchestrator's, which is the asymmetry the
-// whole rule exists for: a worker that can widen its own row has no boundary at all.
-//
-// An [AsClaim] write is the store's claim rule's to grade, so this refuses it: a claim
-// graded by nothing would be a widening anybody can make.
-//
-// spec compares the postconditions' checks, as [ChangedFields] does; an error from it refuses
-// the write.
+// AuthorizeRow grades actor turning prev into next on row id. Every write door reaches
+// it. An unbound actor passes everything. A bound one may register its base, shrink its
+// write paths and end its own row. Elsewhere it may only create a child inside its
+// boundary or pass a row below it. It refuses claims and advances, which others grade.
 func AuthorizeRow(actor Actor, id string, kind WriteKind, prev, next Job, exists bool, rows []Job, spec CheckSpec) error {
-	if kind == AsClaim {
+	switch kind {
+	case AsClaim:
 		return refuse(actor, id, "no claim rule grades a claim on this store, so none is accepted")
-	}
-	if kind == AsAdvance {
-		if !actor.Bound() || landsRow(actor, id, rows) {
-			return nil
-		}
-		return refuse(actor, id, "only the root advances a row's authority, or the integrator that lands it, and a worker that moved its own would approve its own work")
+	case AsAdvance:
+		return refuse(actor, id, "an advance is the store's Authorizer's to grade, and AuthorizeRow grades none")
 	}
 	if !actor.Bound() {
 		return nil

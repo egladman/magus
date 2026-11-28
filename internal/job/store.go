@@ -226,7 +226,13 @@ func (s *Store) open() *Store {
 		s.Store = job.Unopened(s.err)
 		return s
 	}
+	authority, err := authorityRules()
+	if err != nil {
+		s.Store = job.Unopened(err)
+		return s
+	}
 	opts := []job.Option{
+		job.WithAuthorizer(authority),
 		job.WithActor(s.Actor),
 		job.WithOrigin(func(ctx context.Context) job.Origin { return recorder.StampOrigin(ctx, job.Origin{}) }),
 		job.WithDenials(s.holderDenials),
@@ -331,7 +337,7 @@ func diagnose(err error) error {
 		return err
 	}
 	if refused, ok := errors.AsType[*job.RefusedError](err); ok && refused.Actor.Unstamped {
-		refused.Remedy = unstampedRemedy
+		refused.Verdict.Hint = unstampedRemedy
 		return err
 	}
 	if newer, ok := errors.AsType[*job.NewerWriterError](err); ok {

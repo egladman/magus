@@ -284,6 +284,11 @@ func (w *rowWrite) authorize(ctx context.Context) error {
 		e.By, e.At, e.Consumed = w.s.callerOrigin(ctx), w.now, 0
 	case w.kind == AsClaim && w.s.hook != nil:
 		// Only the caller's claim rule grades a claim; see [AsClaim].
+	case w.kind == AsAdvance:
+		if err := w.s.authorizeAdvance(ctx, w.actor, w.id, w.prev, w.f.Jobs); err != nil {
+			return w.s.wrap(err)
+		}
+		return nil
 	case w.kind.Graded():
 		if err := AuthorizeRow(w.actor, w.id, w.kind, w.prev, w.row, w.exists(), w.f.Jobs, w.s.checks.host()); err != nil {
 			return w.s.wrap(err)

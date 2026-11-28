@@ -8,6 +8,7 @@ import (
 
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
 
@@ -65,13 +66,16 @@ const unstampedRemedy = "send the lease you act under with the call (a baggage h
 
 // refuse builds the refusal for actor's attempt to WRITE lease id.
 func refuse(actor job.Actor, id, rule string) error {
+	return refuseWith(actor, id, rule, "ask your orchestrator to make this write")
+}
+
+// refuseWith is [refuse] telling a bound caller hint instead; an unstamped one is always
+// told [unstampedRemedy].
+func refuseWith(actor job.Actor, id, rule, hint string) error {
 	if actor.Unstamped {
-		return &job.RefusedError{Lease: id, Actor: actor, Rule: rule, Remedy: unstampedRemedy}
+		hint = unstampedRemedy
 	}
-	return &job.RefusedError{
-		Lease: id, Actor: actor, Rule: rule,
-		Remedy: "ask your orchestrator to make this write",
-	}
+	return &job.RefusedError{Lease: id, Actor: actor, Verdict: verdict.Verdict{Decision: verdict.Deny, Reason: rule, Hint: hint}}
 }
 
 // authorizeRow is [job.AuthorizeRow] with magus's rules added: a proved claim graded by

@@ -1431,7 +1431,7 @@ func (s *BinaryPinSuite) TestABoundWorkerPinsNothing() {
 	_, err := worker.PinBinary(s.T().Context(), "w1")
 	var refused *job.RefusedError
 	s.Require().ErrorAs(err, &refused)
-	s.Contains(refused.Rule, "a worker that pinned its own build would pick its judge")
+	s.Contains(refused.Verdict.Reason, "a worker that pinned its own build would pick its judge")
 }
 
 func (s *BinaryPinSuite) TestTheCacheCompactsToOneEntryPerPath() {
