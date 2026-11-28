@@ -40,6 +40,10 @@ func PrintOutputIdentityText(w io.Writer, desc types.OutputDescriptor, invArgs [
 		fmt.Fprintf(w, "error:   %s\n", desc.ErrMsg)
 	}
 	for _, n := range desc.FailedNeeds {
+		if n.Ref == "" {
+			fmt.Fprintf(w, "failed:  ctx.needs %s, run inline with no output of its own\n", n.Target)
+			continue
+		}
 		fmt.Fprintf(w, "failed:  ctx.needs %s, read it with %s\n", n.Target, hint.QueryOutput.With(n.Ref))
 	}
 	if desc.Attempt != "" {

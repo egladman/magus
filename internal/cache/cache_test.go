@@ -1908,6 +1908,33 @@ func (s *FailedNeedsRecordSuite) TestTheHintNamesALoneMemberAsBefore() {
 	s.Contains(out, "magus query output outeeeeeeeeeeee (lint-go, the ctx.needs member that failed)")
 }
 
+// A member that ran inline has no output of its own. The hint names it beside the
+// composer's attempt, the one output that holds its failure.
+func (s *FailedNeedsRecordSuite) TestTheHintNamesAMemberWithNoOutput() {
+	step, c := hintCache(s.T(), "package main // hint inline needs")
+	fn := func(context.Context) error {
+		return fmt.Errorf("ctx.needs: %w", errors.Join(
+			WrapNeedFailure(errors.New("tsc exited 2"), NeedMember{Target: "console:typecheck"}),
+			WrapNeedFailure(errors.New("vet found 1 issue"), NeedMember{Target: "vet"}),
+			WrapNeedFailure(errors.New("build broke"), NeedMember{Target: "go-build", Ref: "outeeeeeeeeeeee"}),
+		))
+	}
+
+	res, err := c.Run(withResolver(context.Background()), step, fn)
+	s.Require().Error(err)
+	_, d, err := c.outputs.ByRef(res.Ref)
+	s.Require().NoError(err)
+	s.Equal([]types.FailedNeed{{Target: "console:typecheck"}, {Target: "vet"}, {Target: "go-build", Ref: "outeeeeeeeeeeee"}}, d.FailedNeeds)
+
+	out := captureLog(s.T(), func() {
+		_, err = c.Run(withResolver(context.Background()), step, fn)
+		s.Require().Error(err)
+	})
+	s.Contains(out, "magus query output outeeeeeeeeeeee (go-build)")
+	s.Contains(out, fmt.Sprintf("magus query output %s (console:typecheck, vet, run inline with no output of its own)", d.Attempt))
+	s.Contains(out, "the ctx.needs members that failed")
+}
+
 // A run whose moved inputs are all declared updates is current at the tree it left, so it
 // records that tree's key. Any other moved input, a failure, or no move records none.
 func TestARunRecordsItsSettledKeyOnlyWhenEveryMovedInputIsADeclaredUpdate(t *testing.T) {

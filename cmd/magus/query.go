@@ -1054,13 +1054,18 @@ func openOutputRef(ctx context.Context, m *magus.Magus, ref string, o outputRefO
 }
 
 // noticeFailedNeeds names each ctx.needs member a composed target failed on, with the
-// command that reads its output. That output holds the findings the parent only restates.
+// command that reads its output when it recorded one. That output holds the findings the parent only restates.
 func noticeFailedNeeds(ctx context.Context, d magus.OutputDescriptor) {
 	article := "the"
 	if len(d.FailedNeeds) > 1 {
 		article = "a"
 	}
 	for _, n := range d.FailedNeeds {
+		if n.Ref == "" {
+			slog.InfoContext(ctx, fmt.Sprintf("%s failing step is %s, a ctx.needs member run inline; it has no output of its own, so the error above is all it left", article, n.Target),
+				attr.Notice(""), attr.Component("magus query output"))
+			continue
+		}
 		slog.InfoContext(ctx, fmt.Sprintf("%s failing step is %s, a ctx.needs member; its output is under its own ref:", article, n.Target),
 			attr.Notice(""), attr.Component("magus query output"), attr.Next(hint.QueryOutput.With(n.Ref)))
 	}

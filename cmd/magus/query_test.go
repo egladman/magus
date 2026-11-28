@@ -1103,6 +1103,79 @@ magus\project({"targets": {
 	}
 }
 
+// A member that runs inline records no output: a cross-project one, and every member of
+// a cacheable composer. The record still lists it, with no ref, and query output names it.
+func TestComposedTargetRecordsAMemberWithNoOutput(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
+	global = globalFlags{}
+	w := testkit.NewWorkspace(t)
+	w.Write("leaf/magusfile.buzz", `import "magus";
+export fun build(ctx: magus\Context, args: [str]) > void !> any {
+    throw "tsc exited 2";
+}
+`)
+	w.Magusfile(`import "magus";
+import "project/leaf";
+export fun lint_go(ctx: magus\Context, args: [str]) > void !> any {
+    throw "golangci found 3 issues";
+}
+export fun vet(ctx: magus\Context, args: [str]) > void !> any {
+    throw "go vet found 1 issue";
+}
+export fun vet_all(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(vet);
+}
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(lint_go, vet_all, leaf\build);
+}
+magus\project({"depends_on": ["leaf"], "targets": {"lint": {"skip_cache": "composes"}}})
+`)
+	m, err := magus.Open(context.Background(), w.Root(), magus.WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	require.Error(t, m.Run(ctx, []types.Target{{Path: ".", Name: "lint"}}))
+
+	key, _, err := m.ComputeTargetKey(ctx, ".", "lint", nil)
+	require.NoError(t, err)
+	ref := cache.PortableRef(key)
+	_, d, err := m.OutputByRef(ctx, ref)
+	require.NoError(t, err)
+	byTarget := map[string]string{}
+	for _, n := range d.FailedNeeds {
+		byTarget[n.Target] = n.Ref
+	}
+	require.Len(t, byTarget, 3, "%+v", d.FailedNeeds)
+	assert.NotEmpty(t, byTarget["lint-go"], "a step member names the ref its run stored")
+	assert.Contains(t, byTarget, "vet", "an inline member is listed, the deepest one under vet-all")
+	assert.Empty(t, byTarget["vet"])
+	assert.Contains(t, byTarget, "leaf:build", "a cross-project member is listed by project and target")
+	assert.Empty(t, byTarget["leaf:build"])
+
+	qctx := withMagus(testkit.WithEnvResolver(context.Background()), m)
+	stderr := captureStderr(t, func() {
+		require.NoError(t, queryOutputRef(qctx, "", ref, outputRefOpts{out: output.Options{Format: outputText}}))
+	})
+	assert.Contains(t, stderr, "a failing step is lint-go, a ctx.needs member; its output is under its own ref")
+	assert.Contains(t, stderr, "a failing step is vet, a ctx.needs member run inline; it has no output of its own")
+	assert.Contains(t, stderr, "a failing step is leaf:build, a ctx.needs member run inline; it has no output of its own")
+
+	stdout := captureStdout(t, func() {
+		require.NoError(t, queryOutputRef(qctx, "", ref, outputRefOpts{identity: true, out: output.Options{Format: outputText}}))
+	})
+	assert.Contains(t, stdout, "failed:  ctx.needs lint-go, read it with magus query output "+byTarget["lint-go"])
+	assert.Contains(t, stdout, "failed:  ctx.needs vet, run inline with no output of its own")
+	assert.Contains(t, stdout, "failed:  ctx.needs leaf:build, run inline with no output of its own")
+
+	stdout = captureStdout(t, func() {
+		require.NoError(t, queryOutputRef(qctx, "", ref, outputRefOpts{out: output.Options{Format: outputJSON}}))
+	})
+	assert.Contains(t, stdout, `"target": "leaf:build"`)
+	assert.NotContains(t, stdout, `"ref": ""`, "a member with no output carries no ref, not an empty one")
+}
+
 func TestQueryOutputTextPrintsNoErrorForAPassingRun(t *testing.T) {
 	t.Cleanup(snapshotGlobals())
 	global = globalFlags{}

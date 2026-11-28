@@ -122,10 +122,11 @@ func writeRecordProvenance(w io.Writer, rec types.StoredOutput) {
 	// of one, and the target is neutralized like the error. The command reads the member's
 	// output wherever the record came from, not here.
 	for _, n := range d.FailedNeeds {
+		target, _ := NeutralizeTerminal([]byte(n.Target), false)
 		if !IsMintedRef(n.Ref) {
+			fmt.Fprintf(w, "  failed:   ctx.needs %s, with no output of its own\n", target)
 			continue
 		}
-		target, _ := NeutralizeTerminal([]byte(n.Target), false)
 		fmt.Fprintf(w, "  failed:   ctx.needs %s; where the record was made, read it with %s\n", target, hint.QueryOutput.With(n.Ref))
 	}
 	if d.Attempt != "" {

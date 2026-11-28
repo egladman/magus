@@ -123,7 +123,7 @@ func TestOutputImportReadsTheFailedNeeds(t *testing.T) {
 	assert.ErrorContains(t, err, "line 1: failed_needs: longer than")
 }
 
-func TestOutputImportNamesOnlyAShapedFailedNeedRef(t *testing.T) {
+func TestOutputImportNamesOnlyAShapedFailedNeedsRef(t *testing.T) {
 	key := strings.Repeat("ab", 32)
 	rec := func(ref string) []byte {
 		b, err := jsonMarshalLine(types.StoredOutput{
@@ -146,8 +146,12 @@ func TestOutputImportNamesOnlyAShapedFailedNeedRef(t *testing.T) {
 	stderr.Reset()
 	require.NoError(t, PrintOutputRecords(bytes.NewReader(rec("x; rm -rf ~")), &stdout, &stderr))
 	assert.NotContains(t, stderr.String(), "rm -rf", "a ref no magus mints is never echoed as a command")
-	assert.NotContains(t, stderr.String(), "ctx.needs lint-go")
+	assert.Contains(t, stderr.String(), "ctx.needs lint-go<U+001B>[2J, with no output of its own", "a forged ref reads as no ref")
 	assert.Contains(t, stderr.String(), "ctx.needs go-build", "a forged member does not hide a real one")
+
+	stderr.Reset()
+	require.NoError(t, PrintOutputRecords(bytes.NewReader(rec("")), &stdout, &stderr))
+	assert.Contains(t, stderr.String(), "ctx.needs lint-go<U+001B>[2J, with no output of its own", "a member that ran inline is named without a command")
 }
 
 func TestOutputImportNeutralizesWhatItPrints(t *testing.T) {

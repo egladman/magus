@@ -45,6 +45,25 @@ func (s *NeedFailureSuite) TestWrapLeavesWhatItCannotName() {
 	s.Require().NoError(WrapNeedFailure(nil, NeedMember{Target: "lint", Ref: "outaaaaaaaaaaaa"}))
 
 	boom := errors.New("boom")
-	s.Same(boom, WrapNeedFailure(boom, NeedMember{Target: "lint"}), "a member whose output was not persisted has no ref to name")
+	s.Same(boom, WrapNeedFailure(boom, NeedMember{Ref: "outaaaaaaaaaaaa"}), "a member with no target names nothing")
 	s.Empty(needFailures(boom))
+}
+
+func (s *NeedFailureSuite) TestAMemberWithNoOutputIsListedWithoutARef() {
+	inline := WrapNeedFailure(errors.New("vet found 1 issue"), NeedMember{Target: "vet"})
+	cross := WrapNeedFailure(errors.New("tsc exited 2"), NeedMember{Target: "console:typecheck"})
+	step := WrapNeedFailure(errors.New("go build exited 1"), NeedMember{Target: "go-build", Ref: "outcccccccccccc"})
+
+	s.Equal([]types.FailedNeed{
+		{Target: "vet"},
+		{Target: "console:typecheck"},
+		{Target: "go-build", Ref: "outcccccccccccc"},
+	}, needFailures(fmt.Errorf("ctx.needs: %w", errors.Join(inline, cross, step))))
+}
+
+func (s *NeedFailureSuite) TestADeeperMemberWithNoOutputIsStillTheOneNamed() {
+	inline := WrapNeedFailure(errors.New("vet found 1 issue"), NeedMember{Target: "vet"})
+	outer := WrapNeedFailure(fmt.Errorf("ctx.needs: %w", inline), NeedMember{Target: "lint", Ref: "outcccccccccccc"})
+
+	s.Equal([]types.FailedNeed{{Target: "vet"}}, needFailures(outer))
 }

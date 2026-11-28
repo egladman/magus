@@ -1501,19 +1501,31 @@ func (r *composedRunner) interceptor(p *types.Project) targetInterceptorFunc {
 
 // inlineClaimer is the interceptor a cacheable body in p runs its ctx.needs
 // members under. Each runs inline and uncached, claiming for itself while
-// its composer's claim is lent. It records its own outcome.
+// its composer's claim is lent. It records no output: a failure names the
+// member without a ref.
 func (r *composedRunner) inlineClaimer(p *types.Project) targetInterceptorFunc {
 	return func(ctx context.Context, name string, invoke func(context.Context) error) error {
 		member := r.m.inlineStep(p, name, r.sizeClaims)
 		member.Under, _ = ctx.Value(composerKey{}).(string)
+		ref := types.TargetRef{Project: p.Path, Target: name}
 		// A member this run already reached, as a step or inline, is waited on.
 		// The wait holds nothing: the composer lent its claim and slots.
-		return runOnce(ctx, r.runs, types.TargetRef{Project: p.Path, Target: name}, func() error {
-			return r.m.cache.RunInline(ctx, member, func(ctx context.Context) error {
+		return runOnce(ctx, r.runs, ref, func() error {
+			err := r.m.cache.RunInline(ctx, member, func(ctx context.Context) error {
 				return recordInline(underComposer(ctx, member), p, name, invoke)
 			}, r.cacheOpts...)
+			return cache.WrapNeedFailure(err, cache.NeedMember{Target: memberName(member.Under, ref)})
 		})
 	}
+}
+
+// memberName is how the composer whose ref is composer names its member ref.
+// A member in the composer's own project goes by its target alone.
+func memberName(composer string, ref types.TargetRef) string {
+	if project, _, ok := strings.Cut(composer, ":"); ok && project == ref.Project {
+		return ref.Target
+	}
+	return ref.Ref()
 }
 
 // runOnce runs body unless another path of this run reached ref first.

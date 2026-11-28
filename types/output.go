@@ -56,9 +56,11 @@ func (r StoredOutput) Bytes() []byte {
 
 // FailedNeed is one ctx.needs member a composed target failed on, and the ref its
 // own run recorded: the deepest member when members compose further.
+// A member that ran inline records no output and has no Ref. That is every member
+// of a cached composer and every cross-project one; the composer's error holds it.
 type FailedNeed struct {
 	Target string `json:"target"`
-	Ref    string `json:"ref"`
+	Ref    string `json:"ref,omitempty"`
 }
 
 // OutputDescriptor is a stored target execution's identity and outcome, the metadata
