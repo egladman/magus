@@ -2,11 +2,11 @@
   "claims": {
     "calls": 0,
     "flow": 4,
-    "imports": 5
+    "imports": 6
   },
   "diagram": "lease-loop",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:f55515c5895f4a5a9d7318457af5e6a7bf2b9b05906b23f2274f0c135f3c9ad6",
+  "stamp": "sha256:9fdb7b16e6f4a5b691b67799b562caacc04d1dd88bf739845293a7e12d815d7c",
   "undrilled": []
 }
