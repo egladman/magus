@@ -87,8 +87,8 @@ then loops: verify, collecting the pass's results; on a pass, stop. Each failed 
 is decided:
 
 - a `types.OutputDriftError` on a step not yet retried is retried;
-- otherwise `cache.FailedNeeds` names the innermost members the error passed through,
-  or the step itself when none; each declared writer not yet repaired is repaired;
+- otherwise each failed declared writer that is the failure, or reaches it through its
+  static chain, and reaches no other such writer is repaired, unless it was already;
 - a target that is not a declared writer, or one that fails again after its repair,
   ends the loop with its error.
 
@@ -101,12 +101,13 @@ again; any change joins MGS3057 to the run's error, after a remaining failure's 
 
 ### 3. The member a failure names
 
-`cache.NeedMember` carries the project. `WrapNeedFailure` wraps whenever the member is
-named, and keeps every member the failure passed through. The inline interceptor wraps
-a failed member with its project and target, which covers cross-project members too.
-`cache.FailedNeeds` returns the innermost member on each branch of a joined error. The
-output descriptor still names the deepest member with a persisted log, so `magus query
-output` follows the same hops as before.
+The loop does not read the member an error names. A pass's failed results carry each
+failed target, and `failureSet` walks the static chain beneath each one: an original
+failure is one with no other failure beneath it, and its nearest writers are the failed
+declared writers at or above it. A member that ran inline is no result of its own, so
+only the step it ran under can be chosen. The output descriptor's `failed_needs` still
+lists each failed member that ran as its own step, with its persisted log, for `magus
+query output`.
 
 ### 4. The CLI
 
@@ -139,7 +140,7 @@ need made by a direct call the graph does not see) are a workspace's to sanction
 | item                                                                                    | State                        |
 | --------------------------------------------------------------------------------------- | ---------------------------- |
 | `declaresOwnWrite` and the declared-writer test                                         | done                         |
-| `NeedMember.Project`, wrapping every named member, the inline wrap, `cache.FailedNeeds` | done                         |
+| the failure set: originals and nearest writers from the static chain                    | done                         |
 | the repair loop in `RunCI`, its retry and its stops                                     | done                         |
 | the content snapshot of the working tree's changed paths                                | done                         |
 | MGS3057 `UncommittedRepair`                                                             | done                         |
