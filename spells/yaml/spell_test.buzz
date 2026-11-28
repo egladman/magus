@@ -1,0 +1,26 @@
+import "std";
+import "magus/spell";
+import "./spell" as yaml;
+
+test "yaml claims .yaml and .yml" {
+    final lang = yaml\mgs_getLanguage();
+    std\assert(lang.name == "yaml", message: "language name");
+    std\assert(lang.extensions.join(" ") == ".yaml .yml", message: "extensions");
+}
+
+test "yaml declares ident and string encodings" {
+    final encodings = yaml\mgs_getLanguage().syntax!.encodings;
+    std\assert(encodings.map(fun (i: int, e: Encoding) > str => e.name).join(" ") == "ident string", message: "names");
+    final ident = encodings[0];
+    std\assert(ident.pattern == "^[A-Za-z_][A-Za-z0-9_-]*$", message: "plain key");
+    final reserved = " {ident.reserved.join(" ")} ";
+    foreach (word in ["null", "True", "FALSE", "y", "yes", "No", "on", "OFF"]) {
+        std\assert(reserved.indexOf(" {word} ") != null, message: "{word} refused");
+    }
+    std\assert(ident.reserved.len() == 25, message: "core schema words and the 1.1 booleans");
+    final string = encodings[1];
+    std\assert(string.open == "\"" and string.close == "\"", message: "double quotes");
+    final escapes = string.escapes.map(fun (i: int, e: Escape) > str => "{e.text}={e.to}").join(" ");
+    std\assert(escapes == "\\=\\\\ \"=\\\" \n=\\n \r=\\r \t=\\t", message: "backslash, quote, newline, return, tab");
+    std\assert(string.control == "\\x\{hex2}", message: "other controls as \\xNN");
+}

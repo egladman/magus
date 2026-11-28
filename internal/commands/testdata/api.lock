@@ -531,6 +531,7 @@ spell harness/claude-code-mod
 spell harness/codex
 spell harness/cursor
 spell harness/opencode
+spell json
 spell latex
 spell markdown
 spell onepassword
@@ -538,7 +539,9 @@ spell podman
 spell python
 spell rust
 spell system-keychain
+spell toml
 spell typescript
+spell yaml
 store magus.event/v1alpha1
 store magus.output-record/v1alpha1
 store safetyscissors.job-result/v1alpha1

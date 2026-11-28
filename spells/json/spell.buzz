@@ -1,0 +1,28 @@
+import "magus/spell";
+
+export fun mgs_getName() > str { return "json"; }
+
+// RFC 8259 section 7: JSON has one string form, so a member name is that string held to an
+// identifier pattern. Its "unescaped" range excludes U+0000 to U+001F, which are written \u{hex4}.
+export fun mgs_getLanguage() > Language {
+    return Language{
+        name = "json",
+        extensions = [".json"],
+        syntax = Syntax{encodings = [
+            Encoding{name = "ident", pattern = "^[A-Za-z_][A-Za-z0-9_]*$", open = "\"", close = "\""},
+            Encoding{
+                name = "string",
+                open = "\"",
+                close = "\"",
+                escapes = [
+                    Escape{text = "\\", to = "\\\\"},
+                    Escape{text = "\"", to = "\\\""},
+                    Escape{text = "\n", to = "\\n"},
+                    Escape{text = "\r", to = "\\r"},
+                    Escape{text = "\t", to = "\\t"},
+                ],
+                control = "\\u\{hex4}",
+            },
+        ]},
+    };
+}

@@ -1,0 +1,24 @@
+import "std";
+import "magus/spell";
+import "./spell" as json;
+
+test "json claims .json" {
+    final lang = json\mgs_getLanguage();
+    std\assert(lang.name == "json", message: "language name");
+    std\assert(lang.extensions.join(" ") == ".json", message: "extensions");
+}
+
+test "json declares ident and string encodings" {
+    final encodings = json\mgs_getLanguage().syntax!.encodings;
+    std\assert(encodings.map(fun (i: int, e: Encoding) > str => e.name).join(" ") == "ident string", message: "names");
+    final ident = encodings[0];
+    std\assert(ident.open == "\"" and ident.close == "\"", message: "a member name is quoted");
+    std\assert(ident.pattern == "^[A-Za-z_][A-Za-z0-9_]*$", message: "ASCII name");
+    std\assert(ident.reserved.len() == 0, message: "a quoted true is a valid member name");
+    final string = encodings[1];
+    std\assert(string.open == "\"" and string.close == "\"", message: "double quotes");
+    final escapes = string.escapes.map(fun (i: int, e: Escape) > str => "{e.text}={e.to}").join(" ");
+    std\assert(escapes == "\\=\\\\ \"=\\\" \n=\\n \r=\\r \t=\\t", message: "backslash, quote, newline, return, tab");
+    std\assert(string.control == "\\u\{hex4}", message: "other controls as \\uNNNN");
+    std\assert(string.reserved.len() == 0, message: "any word is a valid string");
+}
