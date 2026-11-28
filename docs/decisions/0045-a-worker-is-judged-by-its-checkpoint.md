@@ -122,6 +122,8 @@ rule. A worker may run the product target and write the product path; its relink
 
 The contract digest stays. It compares the judging binary with the tree at the authority's
 revision, so a worker's own edit to `api.lock` is its work, not skew.
+A binary a live row pins in its own checkout also passes when it carries that checkout's
+contract, so a branch that changes the load contract is judged by the binary built from it.
 
 ### 5. The integrator relinks, re-pins and advances
 
