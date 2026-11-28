@@ -20,7 +20,7 @@ func TestSignatureAt_ModuleMethod(t *testing.T) {
 
 func TestTypedLoaderEditorMetadata(t *testing.T) {
 	const member = "progress\\newRotation"
-	const signature = member + "(name: RotationName) > int !> any"
+	const signature = member + "(name: RotationName) > result\\Result::<int>"
 	item, ok := findLabel(CompleteAt(member, len(member)), "newRotation")
 	require.True(t, ok)
 	assert.Equal(t, signature, item.Detail)

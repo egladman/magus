@@ -1,4 +1,4 @@
-package parsecache_test
+package parsecache
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/parsecache"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
 )
@@ -17,7 +16,7 @@ type DoorSuite struct{ suite.Suite }
 func TestDoorSuite(t *testing.T) { suite.Run(t, new(DoorSuite)) }
 
 func (s *DoorSuite) TestTokenizeReadsRawString() {
-	toks, err := parsecache.Tokenize(`r#"a "quoted" b"#`)
+	toks, err := Tokenize(`r#"a "quoted" b"#`)
 	s.Require().NoError(err)
 	s.Require().NotEmpty(toks)
 	s.Equal(token.String, toks[0].Kind)
@@ -25,7 +24,7 @@ func (s *DoorSuite) TestTokenizeReadsRawString() {
 }
 
 func (s *DoorSuite) TestParserParsesRawString() {
-	p, err := parsecache.Parser()
+	p, err := Parser()
 	s.Require().NoError(err)
 	_, err = p.ParseEmbedded(`final x = r"a\b";`)
 	s.NoError(err)
@@ -34,17 +33,17 @@ func (s *DoorSuite) TestParserParsesRawString() {
 }
 
 func (s *DoorSuite) TestParserSharesTheProcessCache() {
-	a, err := parsecache.Parser()
+	a, err := Parser()
 	s.Require().NoError(err)
-	b, err := parsecache.Parser()
+	b, err := Parser()
 	s.Require().NoError(err)
 	s.Same(a.Scanner, b.Scanner)
 	s.Same(a.Cache, b.Cache)
-	s.Same(parsecache.Shared(), a.Cache)
+	s.Same(Shared(), a.Cache)
 }
 
 func (s *DoorSuite) TestSessionCarriesBothOptions() {
-	opts, err := parsecache.Session()
+	opts, err := Session()
 	s.Require().NoError(err)
 	s.Len(opts, 2)
 }
@@ -57,14 +56,14 @@ func padded(src string) string {
 const rawSrc = `final x = r"a\b";`
 
 func (s *DoorSuite) TestParseCarriesTheScanner() {
-	_, err := parsecache.Parse(rawSrc)
+	_, err := Parse(rawSrc)
 	s.NoError(err)
 	_, err = buzz.Parse(rawSrc)
 	s.Error(err)
 }
 
 func (s *DoorSuite) TestTokenizeAndParserShareOneScanner() {
-	p, err := parsecache.Parser()
+	p, err := Parser()
 	s.Require().NoError(err)
 	toks, err := p.Scanner.Tokenize(`r"a"`)
 	s.Require().NoError(err)
@@ -72,7 +71,7 @@ func (s *DoorSuite) TestTokenizeAndParserShareOneScanner() {
 }
 
 func (s *DoorSuite) TestSessionExecsRawString() {
-	opts, err := parsecache.Session()
+	opts, err := Session()
 	s.Require().NoError(err)
 	sess := buzz.NewSession(context.Background(), append([]buzz.Option{buzz.WithEmbedded()}, opts...)...)
 	s.T().Cleanup(func() { _ = sess.Close() })
@@ -81,9 +80,9 @@ func (s *DoorSuite) TestSessionExecsRawString() {
 }
 
 func (s *DoorSuite) TestCacheNeverCrossesScanners() {
-	plain := buzz.Parser{Cache: parsecache.Shared()}
+	plain := buzz.Parser{Cache: Shared()}
 	for _, src := range []string{padded(rawSrc), padded(`final y = r"c\d";`)} {
-		_, err := parsecache.Parse(src)
+		_, err := Parse(src)
 		s.NoError(err)
 		_, err = plain.Parse(src)
 		s.Error(err, "a cached extended lex is never served to a plain parse")
@@ -91,6 +90,6 @@ func (s *DoorSuite) TestCacheNeverCrossesScanners() {
 	plainFirst := padded(`final z = r"e\f";`)
 	_, err := plain.Parse(plainFirst)
 	s.Error(err)
-	_, err = parsecache.Parse(plainFirst)
+	_, err = Parse(plainFirst)
 	s.NoError(err)
 }
