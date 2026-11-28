@@ -117,6 +117,25 @@ no-throw:
       hack/policy/stale.buzz: 1
       spells/golang/golangci.buzz: 2
 
+core-names-nothing-of-this-repository:
+  # file: lines naming this repository's paths, targets or flags
+  baseline:
+    internal/config/stale_remedy.go: 1
+    internal/doctor/checks.go: 1
+    internal/guard/bootstrap.go: 3
+    internal/guard/catalog.go: 12
+    internal/guard/clear_cache.go: 1
+    internal/guard/hook_checkout.go: 1
+    internal/guard/load_contract.go: 1
+    internal/guard/stale_binary.go: 3
+    internal/interp/bindings/project.go: 1
+    internal/job/isolation.go: 1
+    internal/job/store.go: 1
+    internal/job/worktree.go: 1
+    internal/ward/gorun.go: 1
+    internal/ward/version.go: 6
+    libs/testkit/environ.go: 1
+
 # An engineered zone: a path in this project whose complexity a measurement
 # licenses. reason is spec, performance or security; evidence names the files
 # that license it; budgets are the anchors the zone holds in place of the
