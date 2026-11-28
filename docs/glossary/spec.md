@@ -37,6 +37,7 @@ In the docs:
 
 - [D. Implement spec assembly in Go only, with no Buzz module](../decisions/0018-magus-assembles-oci-images.md#d-implement-spec-assembly-in-go-only-with-no-buzz-module)
 - [2026-11-13: the row is split into spec and status after all](../decisions/0043-job-records-are-buzz-data.md#2026-11-13-the-row-is-split-into-spec-and-status-after-all)
+- [MGS1066: a hole is not a name, a conversion and a spec](../reference/codes/magusfile/MGS1066.md#mgs1066-a-hole-is-not-a-name-a-conversion-and-a-spec)
 
 In the code (`magus refs <name>` lists every site):
 
