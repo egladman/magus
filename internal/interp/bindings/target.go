@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -727,11 +728,11 @@ func runBuzzDependencies(callCtx context.Context, targets map[string]vm.Callable
 	}
 	externals = dedupExternals(externals)
 	return cache.LendMachineClaim(callCtx, func(ctx context.Context) error {
-		if len(externals) == 0 {
-			return runNeedMembers(ctx, targets, gating, advisory, nil)
+		if !pooled(ctx) {
+			return runNeedMembersInOrder(ctx, targets, gating, advisory, externals)
 		}
-		// A cross-project member needs slots of its own. Yield once for the whole
-		// wait: a sibling yielding the same slot again would over-release it.
+		// Each member below would yield ctx's slot. Yield it once for them all:
+		// two members yielding one slot release it twice.
 		return proc.RunChildSync(ctx, cache.LimiterFromContext(ctx), func() error {
 			return runNeedMembers(budget.WithoutSlotHeld(ctx), targets, gating, advisory, externals)
 		})
@@ -740,29 +741,65 @@ func runBuzzDependencies(callCtx context.Context, targets map[string]vm.Callable
 
 // runNeedMembers dispatches the gating members, each advisory member and each
 // cross-project member at once and waits for all of them. The caller has lent
-// its machine claim.
+// its machine claim and yielded its slot.
 func runNeedMembers(ctx context.Context, targets map[string]vm.Callable, gating []string, advisory map[string]string, externals []externalTarget) error {
 	errs := make([]error, 1+len(externals))
 	var wg sync.WaitGroup
 	if len(gating) > 0 {
-		wg.Go(func() { errs[0] = awaitBuzzTargets(ctx, targets, gating) })
+		wg.Go(func() {
+			errs[0] = recoverMember(strings.Join(gating, ", "), func() error { return awaitBuzzTargets(ctx, targets, gating) })
+		})
 	}
 	for i, ref := range externals {
-		wg.Go(func() { errs[1+i] = crossDispatch(ctx, ref) })
+		wg.Go(func() {
+			errs[1+i] = recoverMember(fmt.Sprintf("%s:%s", ref.Project, ref.Target), func() error { return crossDispatch(ctx, ref) })
+		})
 	}
 	for name, reason := range advisory {
-		// Its own dispatch, so the warning names the one member that failed.
-		wg.Go(func() {
-			if err := awaitBuzzTargets(ctx, targets, []string{name}); err != nil {
-				// The member's own failure is already on the console; this says once why
-				// the composite carries on.
-				slog.With(attr.Component("magus")).WarnContext(ctx, "advisory target failed; the composite carries on",
-					slog.String("target", name), slog.String("reason", reason))
-			}
-		})
+		wg.Go(func() { runAdvisoryMember(ctx, targets, name, reason) })
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// runNeedMembersInOrder runs every member on the calling goroutine, one after
+// another. With no pool every target is a callable of the one VM running the
+// caller, and a VM runs one call at a time.
+func runNeedMembersInOrder(ctx context.Context, targets map[string]vm.Callable, gating []string, advisory map[string]string, externals []externalTarget) error {
+	errs := make([]error, 0, 1+len(externals))
+	errs = append(errs, awaitBuzzTargets(ctx, targets, gating))
+	for _, ref := range externals {
+		errs = append(errs, dispatchBuzzExternal(ctx, ref))
+	}
+	for _, name := range slices.Sorted(maps.Keys(advisory)) {
+		runAdvisoryMember(ctx, targets, name, advisory[name])
+	}
+	return errors.Join(errs...)
+}
+
+// runAdvisoryMember runs one advisory member in its own dispatch, so the
+// warning names the one member that failed. Its failure is never returned.
+func runAdvisoryMember(ctx context.Context, targets map[string]vm.Callable, name, reason string) {
+	err := recoverMember(name, func() error { return awaitBuzzTargets(ctx, targets, []string{name}) })
+	if err == nil {
+		return
+	}
+	// The member's own failure is already on the console; this says once why
+	// the composite carries on.
+	slog.With(attr.Component("magus")).WarnContext(ctx, "advisory target failed; the composite carries on",
+		slog.String("target", name), slog.String("reason", reason))
+}
+
+// recoverMember runs fn, the dispatch of the members named what, and returns
+// a panic in it as an error. A member goroutine has no VM above it to recover
+// one, so a panic left there would end the process.
+func recoverMember(what string, fn func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%s panicked: %v", what, r)
+		}
+	}()
+	return fn()
 }
 
 // dedupExternals drops repeated refs, keeping first-seen order.
@@ -820,12 +857,10 @@ func callerProject(ctx context.Context) *types.Project {
 // TargetRuns-deduped), else one after another. Either way every name runs and the
 // failures come back joined.
 func awaitBuzzTargets(callCtx context.Context, targets map[string]vm.Callable, names []string) error {
-	if src := interp.SourceFromContext(callCtx); src != nil {
-		if reg := buzz.PoolRegistryFromContext(callCtx); reg != nil {
-			key := src.Dir + "\x00buzz"
-			p := reg.Get(key, interp.NewBuzzWorkerFunc(src))
-			return p.Dispatch(callCtx, names, buzz.AncestorsFromContext(callCtx))
-		}
+	if pooled(callCtx) {
+		src := interp.SourceFromContext(callCtx)
+		p := buzz.PoolRegistryFromContext(callCtx).Get(src.Dir+"\x00buzz", interp.NewBuzzWorkerFunc(src))
+		return p.Dispatch(callCtx, names, buzz.AncestorsFromContext(callCtx))
 	}
 	var errs []error
 	for _, name := range names {
@@ -842,6 +877,11 @@ func awaitBuzzTargets(callCtx context.Context, targets map[string]vm.Callable, n
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// pooled reports whether ctx runs same-project members through a Buzz VM pool.
+func pooled(ctx context.Context) bool {
+	return interp.SourceFromContext(ctx) != nil && buzz.PoolRegistryFromContext(ctx) != nil
 }
 
 // matchBuzzTargets matches registered Buzz target names against ctx.glob's patterns
