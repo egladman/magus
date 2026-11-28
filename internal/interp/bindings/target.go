@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -430,6 +431,20 @@ func secretGrantArg(method string, args []vm.Value) (secrets.Grant, error) {
 // slots of its own), mirroring buzzDispatchViaPool. No-op when no coordinator/
 // workspace is in ctx (describe/parse), so the handle stays graph-only.
 func dispatchBuzzExternal(ctx context.Context, ref externalTarget) error {
+	if interp.CrossDispatchFromContext(ctx) == nil {
+		return nil
+	}
+	lim := cache.LimiterFromContext(ctx)
+	return cache.LendMachineClaim(ctx, func(ctx context.Context) error {
+		return proc.RunChildSync(ctx, lim, func() error {
+			return crossDispatch(budget.WithoutSlotHeld(ctx), ref)
+		})
+	})
+}
+
+// crossDispatch runs ref through the run's CrossDispatch on ctx as given: the
+// caller has already lent its claim and yielded its slot.
+func crossDispatch(ctx context.Context, ref externalTarget) error {
 	cd := interp.CrossDispatchFromContext(ctx)
 	if cd == nil {
 		return nil
@@ -446,45 +461,32 @@ func dispatchBuzzExternal(ctx context.Context, ref externalTarget) error {
 	// The real normalizer, not ToLower. Today's only producer of a cross ref already
 	// normalized it, so the two agree by luck; a producer that hands over a raw name
 	// would get goBuild -> gobuild here and dispatch a target that does not exist.
-	target := types.Normalize(ref.Target)
-	lim := cache.LimiterFromContext(ctx)
-	return cache.LendMachineClaim(ctx, func(ctx context.Context) error {
-		return proc.RunChildSync(ctx, lim, func() error {
-			return cd.Dispatch(budget.WithoutSlotHeld(ctx), dep, target)
-		})
-	})
+	return cd.Dispatch(ctx, dep, types.Normalize(ref.Target))
 }
 
-// buildBuzzNeeds returns ctx.needs(...), the one dependency primitive. Every
-// argument is a target function: a same-project exported target passed by
-// reference (ctx.needs(format)), a cross-project handle a project import binds
-// (ctx.needs(gopherbuzz.build)), or a LIST of target functions produced by
-// ctx.glob (ctx.needs(ctx.glob("*-generate"))). A string is never accepted:
-// a name pattern becomes handles through ctx.glob, so needs only ever sees target
-// functions and stays monomorphic. Same-project targets are awaited through the VM
-// pool / TargetRuns path (runBuzzDependencies); a cross-project handle dispatches via
-// CrossDispatch. A call that names no target at all (no argument, or only empty lists)
-// raises rather than succeeding having run nothing.
+// buildBuzzNeeds returns ctx.needs(...). Every argument is a target function, never
+// a string: ctx.glob turns a pattern into handles. All members of one call run
+// together and every failure is reported. A call naming no target raises.
 func buildBuzzNeeds(targets map[string]vm.Callable, exports map[string]vm.Value, ext *externalHandles) func(context.Context, []vm.Value) (vm.Value, error) {
 	return func(callCtx context.Context, args []vm.Value) (vm.Value, error) {
 		if rec := types.StepLogFromContext(callCtx); rec != nil {
 			return vm.Null, recordBuzzNeeds(callCtx, rec, targets, exports, ext, args)
 		}
 		var names []string
-		external := 0
-		// A cross-project handle dispatches at once, awaited via
-		// CrossDispatch rather than the same-project pool.
+		var externals []externalTarget
+		// Collected, not dispatched: every member runs in the one request below, so a
+		// failing cross-project member cannot stop the members after it.
 		err := eachNeed(targets, exports, ext, args,
 			func(name string) { names = append(names, name) },
 			func(ref externalTarget) error {
-				external++
-				return dispatchBuzzExternal(callCtx, ref)
+				externals = append(externals, ref)
+				return nil
 			})
 		if err != nil {
 			return vm.Null, err
 		}
 		// The same silent no-op ctx.glob refuses, reached by an empty list or no argument.
-		if len(names) == 0 && external == 0 {
+		if len(names) == 0 && len(externals) == 0 {
 			return vm.Null, errors.New("ctx.needs: names no target, pass a target function, a project import member, or a ctx.glob(...) that matches one")
 		}
 		// Park instead of blocking, WHEN a driver is there to resume us. What that buys
@@ -507,7 +509,7 @@ func buildBuzzNeeds(targets map[string]vm.Callable, exports map[string]vm.Value,
 			// at this call; uncaught, it is the body's, and the reporter reads the marker to tell a dependent
 			// restating its dependency's failure from a target failing on its own.
 			w.Request(func(runCtx context.Context) error {
-				if err := runBuzzDependencies(runCtx, targets, names); err != nil {
+				if err := runBuzzDependencies(runCtx, targets, names, externals); err != nil {
 					return fmt.Errorf("ctx.needs: %w", err)
 				}
 				return nil
@@ -519,7 +521,7 @@ func buildBuzzNeeds(targets map[string]vm.Callable, exports map[string]vm.Value,
 		// dependencies, and silently skipping them would be the worst failure this
 		// change could cause.
 		started := time.Now()
-		err = runBuzzDependencies(callCtx, targets, names)
+		err = runBuzzDependencies(callCtx, targets, names, externals)
 		types.DependencyWaitFromContext(callCtx).Add(time.Since(started))
 		if err != nil {
 			return vm.Null, fmt.Errorf("ctx.needs: %w", err)
@@ -689,17 +691,12 @@ func globMatchedNothing(exports map[string]vm.Value, patterns []string) error {
 	return errors.New(msg)
 }
 
-// runBuzzDependencies awaits the named same-project targets and returns unprefixed
-// errors so each caller attaches its own verb name.
-//
-// Members the magusfile declared `advisory` run after the rest and their failures are
-// reported rather than returned. This is the one place that policy can be read: a
-// target reached HERE is composed, and the same target named on the command line runs
-// through the scheduler instead, where its failure is what the caller asked for.
-// Running them last costs an advisory member its concurrency with the gating ones and
-// buys the attribution the report line needs.
-func runBuzzDependencies(callCtx context.Context, targets map[string]vm.Callable, names []string) error {
-	if len(names) == 0 {
+// runBuzzDependencies runs every member of one ctx.needs call together and returns
+// every gating failure joined, unprefixed. No member's failure stops another.
+// An advisory member's failure is logged, not returned: only a composed target
+// can read that policy.
+func runBuzzDependencies(callCtx context.Context, targets map[string]vm.Callable, names []string, externals []externalTarget) error {
+	if len(names) == 0 && len(externals) == 0 {
 		return nil
 	}
 	// The time this takes is the CALLING body's dependency time, and it is booked by
@@ -728,25 +725,58 @@ func runBuzzDependencies(callCtx context.Context, targets map[string]vm.Callable
 			}
 		}
 	}
-	if err := dispatchBuzzTargets(callCtx, targets, gating); err != nil {
-		return err
+	externals = dedupExternals(externals)
+	return cache.LendMachineClaim(callCtx, func(ctx context.Context) error {
+		if len(externals) == 0 {
+			return runNeedMembers(ctx, targets, gating, advisory, nil)
+		}
+		// A cross-project member needs slots of its own. Yield once for the whole
+		// wait: a sibling yielding the same slot again would over-release it.
+		return proc.RunChildSync(ctx, cache.LimiterFromContext(ctx), func() error {
+			return runNeedMembers(budget.WithoutSlotHeld(ctx), targets, gating, advisory, externals)
+		})
+	})
+}
+
+// runNeedMembers dispatches the gating members, each advisory member and each
+// cross-project member at once and waits for all of them. The caller has lent
+// its machine claim.
+func runNeedMembers(ctx context.Context, targets map[string]vm.Callable, gating []string, advisory map[string]string, externals []externalTarget) error {
+	errs := make([]error, 1+len(externals))
+	var wg sync.WaitGroup
+	if len(gating) > 0 {
+		wg.Go(func() { errs[0] = awaitBuzzTargets(ctx, targets, gating) })
 	}
-	for _, name := range names {
-		reason, ok := advisory[name]
-		if !ok {
+	for i, ref := range externals {
+		wg.Go(func() { errs[1+i] = crossDispatch(ctx, ref) })
+	}
+	for name, reason := range advisory {
+		// Its own dispatch, so the warning names the one member that failed.
+		wg.Go(func() {
+			if err := awaitBuzzTargets(ctx, targets, []string{name}); err != nil {
+				// The member's own failure is already on the console; this says once why
+				// the composite carries on.
+				slog.With(attr.Component("magus")).WarnContext(ctx, "advisory target failed; the composite carries on",
+					slog.String("target", name), slog.String("reason", reason))
+			}
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// dedupExternals drops repeated refs, keeping first-seen order.
+func dedupExternals(refs []externalTarget) []externalTarget {
+	seen := make(map[externalTarget]struct{}, len(refs))
+	out := refs[:0:0]
+	for _, ref := range refs {
+		if _, ok := seen[ref]; ok {
 			continue
 		}
-		// One dispatch per advisory member: a fan-out returns its members' failures
-		// joined, and the line below has to name the one target that earned it.
-		if err := dispatchBuzzTargets(callCtx, targets, []string{name}); err != nil {
-			// The member's own failure is already on the console; this says why the
-			// composite is carrying on regardless, once, in a line an orchestrator
-			// reading the gate can act on.
-			slog.With(attr.Component("magus")).WarnContext(callCtx, "advisory target failed; the composite carries on",
-				slog.String("target", name), slog.String("reason", reason))
-		}
+		seen[ref] = struct{}{}
+		out = append(out, ref)
 	}
-	return nil
+	return out
 }
 
 // advisoryMembers maps those of names the calling project declared `advisory` to the
@@ -786,18 +816,9 @@ func callerProject(ctx context.Context) *types.Project {
 	return ws.Get(filepath.ToSlash(rel))
 }
 
-// dispatchBuzzTargets awaits names: via the Buzz VM pool when one is in ctx (parallel,
-// TargetRuns-deduped), else inline sequential. The caller's machine claim is lent for the
-// wait (cache.LendMachineClaim).
-func dispatchBuzzTargets(callCtx context.Context, targets map[string]vm.Callable, names []string) error {
-	if len(names) == 0 {
-		return nil
-	}
-	return cache.LendMachineClaim(callCtx, func(callCtx context.Context) error {
-		return awaitBuzzTargets(callCtx, targets, names)
-	})
-}
-
+// awaitBuzzTargets runs names through the Buzz VM pool when one is in ctx (parallel,
+// TargetRuns-deduped), else one after another. Either way every name runs and the
+// failures come back joined.
 func awaitBuzzTargets(callCtx context.Context, targets map[string]vm.Callable, names []string) error {
 	if src := interp.SourceFromContext(callCtx); src != nil {
 		if reg := buzz.PoolRegistryFromContext(callCtx); reg != nil {
@@ -806,19 +827,21 @@ func awaitBuzzTargets(callCtx context.Context, targets map[string]vm.Callable, n
 			return p.Dispatch(callCtx, names, buzz.AncestorsFromContext(callCtx))
 		}
 	}
+	var errs []error
 	for _, name := range names {
 		fn, ok := targets[name]
 		if !ok {
-			return types.DiagnosticErrorf(types.UnknownTarget, "unknown target %q", name)
+			errs = append(errs, types.DiagnosticErrorf(types.UnknownTarget, "unknown target %q", name))
+			continue
 		}
 		if fn == nil {
 			continue
 		}
 		if _, err := fn(callCtx, nil); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // matchBuzzTargets matches registered Buzz target names against ctx.glob's patterns

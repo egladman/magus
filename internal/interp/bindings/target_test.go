@@ -420,7 +420,7 @@ func TestBuildCache(t *testing.T) {
 
 func TestRunBuzzDependencies(t *testing.T) {
 	t.Run("empty names is a no-op", func(t *testing.T) {
-		require.NoError(t, runBuzzDependencies(context.Background(), nil, nil))
+		require.NoError(t, runBuzzDependencies(context.Background(), nil, nil, nil))
 	})
 
 	t.Run("inline path runs each named target once, deduped", func(t *testing.T) {
@@ -438,18 +438,18 @@ func TestRunBuzzDependencies(t *testing.T) {
 				return vm.Null, nil
 			},
 		}
-		err := runBuzzDependencies(context.Background(), targets, []string{"go-build", "go-test", "go-build"})
+		err := runBuzzDependencies(context.Background(), targets, []string{"go-build", "go-test", "go-build"}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, int32(1), buildRuns.Load())
 		assert.Equal(t, int32(1), testRuns.Load())
 	})
 
 	t.Run("nil callable is a registered no-op target", func(t *testing.T) {
-		require.NoError(t, runBuzzDependencies(context.Background(), noopTargets("go-build"), []string{"go-build"}))
+		require.NoError(t, runBuzzDependencies(context.Background(), noopTargets("go-build"), []string{"go-build"}, nil))
 	})
 
 	t.Run("unknown target is an error", func(t *testing.T) {
-		err := runBuzzDependencies(context.Background(), noopTargets("go-build"), []string{"missing"})
+		err := runBuzzDependencies(context.Background(), noopTargets("go-build"), []string{"missing"}, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), `unknown target "missing"`)
 	})
@@ -460,7 +460,7 @@ func TestRunBuzzDependencies(t *testing.T) {
 				return vm.Null, targetFailure{}
 			},
 		}
-		err := runBuzzDependencies(context.Background(), targets, []string{"go-build"})
+		err := runBuzzDependencies(context.Background(), targets, []string{"go-build"}, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "go-build: ")
 	})
@@ -505,7 +505,7 @@ func TestRunBuzzDependenciesAdvisory(t *testing.T) {
 	advisory := map[string]types.Target{"coverage-badge": {Advisory: true, AdvisoryReason: reason}}
 
 	t.Run("a failing advisory member does not fail the composite", func(t *testing.T) {
-		require.NoError(t, runBuzzDependencies(ctxWith(advisory), targets, []string{"coverage-badge"}))
+		require.NoError(t, runBuzzDependencies(ctxWith(advisory), targets, []string{"coverage-badge"}, nil))
 	})
 
 	t.Run("the failure is reported with its reason", func(t *testing.T) {
@@ -514,7 +514,7 @@ func TestRunBuzzDependenciesAdvisory(t *testing.T) {
 		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
 		t.Cleanup(func() { slog.SetDefault(prev) })
 
-		require.NoError(t, runBuzzDependencies(ctxWith(advisory), targets, []string{"coverage-badge"}))
+		require.NoError(t, runBuzzDependencies(ctxWith(advisory), targets, []string{"coverage-badge"}, nil))
 		assert.Equal(t, 1, strings.Count(buf.String(), "advisory"),
 			"an orchestrator reading the gate must meet the target once")
 		assert.Contains(t, buf.String(), "coverage-badge")
@@ -522,13 +522,13 @@ func TestRunBuzzDependenciesAdvisory(t *testing.T) {
 	})
 
 	t.Run("a gating member beside it still fails the composite", func(t *testing.T) {
-		err := runBuzzDependencies(ctxWith(advisory), targets, []string{"coverage-badge", "lint"})
+		err := runBuzzDependencies(ctxWith(advisory), targets, []string{"coverage-badge", "lint"}, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "lint: ")
 	})
 
 	t.Run("without the policy the member gates", func(t *testing.T) {
-		err := runBuzzDependencies(ctxWith(nil), targets, []string{"coverage-badge"})
+		err := runBuzzDependencies(ctxWith(nil), targets, []string{"coverage-badge"}, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "coverage-badge: ")
 	})
