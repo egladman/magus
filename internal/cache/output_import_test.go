@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/egladman/magus/types"
 )
 
 func TestOutputImportNeutralizesTerminalControls(t *testing.T) {
@@ -69,7 +71,7 @@ func TestOutputImportRejectsForgedIdentity(t *testing.T) {
 		"bad inv":              func(d *OutputDescriptor) { d.Inv = "inv;ls" },
 		"control in extra arg": func(d *OutputDescriptor) { d.ExtraArgs = []string{"-run\x07"} },
 		"negative duration":    func(d *OutputDescriptor) { d.DurationMs = -1 },
-		"long need":            func(d *OutputDescriptor) { d.FailedNeedTarget = strings.Repeat("n", maxFieldBytes+1) },
+		"long need":            func(d *OutputDescriptor) { d.FailedNeeds = []types.FailedNeed{{Target: strings.Repeat("n", maxFieldBytes+1)}} },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -79,8 +81,8 @@ func TestOutputImportRejectsForgedIdentity(t *testing.T) {
 		})
 	}
 	withNeed := validImportedDescriptor()
-	withNeed.FailedNeedTarget, withNeed.FailedNeedRef = "lint-go", "out0123456789ab"
-	require.NoError(t, checkImportedDescriptor(withNeed, nil), "a member and its ref are advice, not refused")
+	withNeed.FailedNeeds = []types.FailedNeed{{Target: "lint-go", Ref: "out0123456789ab"}, {Target: "go-build", Ref: "outba9876543210"}}
+	require.NoError(t, checkImportedDescriptor(withNeed, nil), "members and their refs are advice, not refused")
 	assert.Error(t, checkImportedDescriptor(validImportedDescriptor(), []ClassDigest{{Class: "src\n", Digest: "0123456789ab"}}))
 	assert.Error(t, checkImportedDescriptor(validImportedDescriptor(), []ClassDigest{{Class: "src", Digest: "zz"}}))
 }

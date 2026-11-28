@@ -95,33 +95,32 @@ func TestOutputImportCarriesInvalidUTF8Exactly(t *testing.T) {
 	assert.Equal(t, raw, got[0].Bytes())
 }
 
-// An imported record's failed_need_target and failed_need_ref survive the read when real; a
-// forged pair is made harmless (the target neutralized, the ref dropped unless minted)
-// and the record is still read; only an oversized target is refused, by the descriptor check.
-func TestOutputImportReadsTheFailedNeed(t *testing.T) {
+// An imported record's failed_needs survive the read when real. A forged member is made
+// harmless and the record is still read. Only an oversized target is refused.
+func TestOutputImportReadsTheFailedNeeds(t *testing.T) {
+	needs := func(pairs ...string) []map[string]any {
+		var out []map[string]any
+		for i := 0; i < len(pairs); i += 2 {
+			out = append(out, map[string]any{"target": pairs[i], "ref": pairs[i+1]})
+		}
+		return out
+	}
 	got, err := readRecords(outputRecordLine(t, func(r map[string]any) {
-		r["failed_need_target"] = "lint-go"
-		r["failed_need_ref"] = "out0123456789ab"
+		r["failed_needs"] = needs("lint-go", "out0123456789ab", "go-build", "outba9876543210")
 	}))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	assert.Equal(t, [2]string{"lint-go", "out0123456789ab"}, [2]string{got[0].FailedNeedTarget, got[0].FailedNeedRef})
+	assert.Equal(t, []types.FailedNeed{{Target: "lint-go", Ref: "out0123456789ab"}, {Target: "go-build", Ref: "outba9876543210"}}, got[0].FailedNeeds)
 
 	got, err = readRecords(outputRecordLine(t, func(r map[string]any) {
-		r["failed_need_target"] = "lint\x1b]0;t\x07"
-		r["failed_need_ref"] = "x; rm -rf ~"
+		r["failed_needs"] = needs("lint\x1b]0;t\x07", "x; rm -rf ~", "lint\n", "out0123456789ab")
 	}))
-	require.NoError(t, err)
+	require.NoError(t, err, "a line break in a member is escaped, not refused")
 	require.Len(t, got, 1)
-	assert.Equal(t, [2]string{"lint<U+001B>]0;t<U+0007>", ""}, [2]string{got[0].FailedNeedTarget, got[0].FailedNeedRef})
+	assert.Equal(t, []types.FailedNeed{{Target: "lint<U+001B>]0;t<U+0007>"}, {Target: "lint<U+000A>", Ref: "out0123456789ab"}}, got[0].FailedNeeds)
 
-	got, err = readRecords(outputRecordLine(t, func(r map[string]any) { r["failed_need_target"] = "lint\n" }))
-	require.NoError(t, err, "a line break in the member is escaped, not refused")
-	require.Len(t, got, 1)
-	assert.Equal(t, "lint<U+000A>", got[0].FailedNeedTarget)
-
-	_, err = readRecords(outputRecordLine(t, func(r map[string]any) { r["failed_need_target"] = strings.Repeat("n", 513) }))
-	assert.ErrorContains(t, err, "line 1: failed_need_target: longer than")
+	_, err = readRecords(outputRecordLine(t, func(r map[string]any) { r["failed_needs"] = needs(strings.Repeat("n", 513), "") }))
+	assert.ErrorContains(t, err, "line 1: failed_needs: longer than")
 }
 
 func TestOutputImportNamesOnlyAShapedFailedNeedRef(t *testing.T) {
@@ -131,7 +130,7 @@ func TestOutputImportNamesOnlyAShapedFailedNeedRef(t *testing.T) {
 			Schema: types.Schema{Version: types.StoredOutputAPIVersion},
 			OutputDescriptor: types.OutputDescriptor{
 				Ref: PortableRef(key), Key: key, Project: "libs/x", Target: "lint", Failed: true,
-				FailedNeedTarget: "lint-go\x1b[2J", FailedNeedRef: ref,
+				FailedNeeds: []types.FailedNeed{{Target: "lint-go\x1b[2J", Ref: ref}, {Target: "go-build", Ref: "outba9876543210"}},
 			},
 		})
 		require.NoError(t, err)
@@ -141,12 +140,14 @@ func TestOutputImportNamesOnlyAShapedFailedNeedRef(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	require.NoError(t, PrintOutputRecords(bytes.NewReader(rec("out0123456789ab")), &stdout, &stderr))
 	assert.Contains(t, stderr.String(), "magus query output out0123456789ab")
+	assert.Contains(t, stderr.String(), "ctx.needs go-build; where the record was made, read it with magus query output outba9876543210")
 	assert.NotContains(t, stderr.String(), "\x1b", "the member's target is neutralized like the error")
 
 	stderr.Reset()
 	require.NoError(t, PrintOutputRecords(bytes.NewReader(rec("x; rm -rf ~")), &stdout, &stderr))
 	assert.NotContains(t, stderr.String(), "rm -rf", "a ref no magus mints is never echoed as a command")
-	assert.NotContains(t, stderr.String(), "failed:")
+	assert.NotContains(t, stderr.String(), "ctx.needs lint-go")
+	assert.Contains(t, stderr.String(), "ctx.needs go-build", "a forged member does not hide a real one")
 }
 
 func TestOutputImportNeutralizesWhatItPrints(t *testing.T) {

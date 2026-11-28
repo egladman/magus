@@ -86,9 +86,8 @@ var (
 const maxFieldBytes = 512
 
 // checkImportedDescriptor reports the first field of d or classes in a shape no magus
-// writes, or nil; ErrMsg is free text and is left to NeutralizeTerminal. FailedNeedTarget
-// and FailedNeedRef are advice the caller makes harmless first (neutralizing the target,
-// dropping a ref that is not minted); only the target's length is checked here.
+// writes, or nil. ErrMsg is free text left to NeutralizeTerminal. The caller makes
+// FailedNeeds harmless first; only each target's length is checked here.
 func checkImportedDescriptor(d OutputDescriptor, classes []ClassDigest) error {
 	if !fullKeyPattern.MatchString(d.Key) {
 		return fmt.Errorf("key %q is not a full cache key (64 lowercase hex)", d.Key)
@@ -120,7 +119,10 @@ func checkImportedDescriptor(d OutputDescriptor, classes []ClassDigest) error {
 		return errors.New("project is empty")
 	}
 	names := []struct{ name, value string }{
-		{"project", d.Project}, {"target", d.Target}, {"failed_need_target", d.FailedNeedTarget}, {"spell", d.Spell}, {"magus_version", d.MagusVersion},
+		{"project", d.Project}, {"target", d.Target}, {"spell", d.Spell}, {"magus_version", d.MagusVersion},
+	}
+	for _, n := range d.FailedNeeds {
+		names = append(names, struct{ name, value string }{"failed_needs", n.Target})
 	}
 	for _, a := range d.ExtraArgs {
 		names = append(names, struct{ name, value string }{"extra_args", a})

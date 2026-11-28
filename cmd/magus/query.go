@@ -961,7 +961,7 @@ func queryOutputRef(ctx context.Context, root, ref string, o outputRefOpts) erro
 		// neutralized as an imported record's is, so stdout stays exactly what the run wrote.
 		msg, _ := cache.NeutralizeTerminal([]byte(strings.TrimRight(desc.ErrMsg, "\n")), false)
 		slog.ErrorContext(ctx, string(msg), attr.Notice(""), attr.Component("magus query output"))
-		noticeFailedNeed(ctx, desc)
+		noticeFailedNeeds(ctx, desc)
 	}
 	if err == nil && recordsCalls(desc.Target) {
 		var calls strings.Builder
@@ -1053,15 +1053,17 @@ func openOutputRef(ctx context.Context, m *magus.Magus, ref string, o outputRefO
 	return openOutputInViewer(ctx, desc, events, inv, keyDigests, o)
 }
 
-// noticeFailedNeed names the ctx.needs member a composed target failed on and the command
-// that reads its output, which holds the findings the parent's own output and error only
-// restate. It says nothing for a descriptor that records no member.
-func noticeFailedNeed(ctx context.Context, d magus.OutputDescriptor) {
-	if d.FailedNeedRef == "" {
-		return
+// noticeFailedNeeds names each ctx.needs member a composed target failed on, with the
+// command that reads its output. That output holds the findings the parent only restates.
+func noticeFailedNeeds(ctx context.Context, d magus.OutputDescriptor) {
+	article := "the"
+	if len(d.FailedNeeds) > 1 {
+		article = "a"
 	}
-	slog.InfoContext(ctx, fmt.Sprintf("the failing step is %s, a ctx.needs member; its output is under its own ref:", d.FailedNeedTarget),
-		attr.Notice(""), attr.Component("magus query output"), attr.Next(hint.QueryOutput.With(d.FailedNeedRef)))
+	for _, n := range d.FailedNeeds {
+		slog.InfoContext(ctx, fmt.Sprintf("%s failing step is %s, a ctx.needs member; its output is under its own ref:", article, n.Target),
+			attr.Notice(""), attr.Component("magus query output"), attr.Next(hint.QueryOutput.With(n.Ref)))
+	}
 }
 
 // trailPayloadRecord is the -o json/yaml projection of a stored payload: no run stands

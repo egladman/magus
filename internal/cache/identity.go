@@ -39,8 +39,8 @@ func PrintOutputIdentityText(w io.Writer, desc types.OutputDescriptor, invArgs [
 	if desc.ErrMsg != "" {
 		fmt.Fprintf(w, "error:   %s\n", desc.ErrMsg)
 	}
-	if desc.FailedNeedRef != "" {
-		fmt.Fprintf(w, "failed:  ctx.needs %s, read it with %s\n", desc.FailedNeedTarget, hint.QueryOutput.With(desc.FailedNeedRef))
+	for _, n := range desc.FailedNeeds {
+		fmt.Fprintf(w, "failed:  ctx.needs %s, read it with %s\n", n.Target, hint.QueryOutput.With(n.Ref))
 	}
 	if desc.Attempt != "" {
 		fmt.Fprintf(w, "attempt: %s\n", desc.Attempt)

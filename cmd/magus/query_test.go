@@ -991,24 +991,27 @@ func TestQueryOutputTextPrintsAFailedRunsErrorToStderr(t *testing.T) {
 	assert.NotContains(t, stderr, "\x1b", "a recorded error is neutralized before it reaches the terminal")
 }
 
-// A composed target's own log restates the member's error; the findings are under the
-// member's ref, so every reader of the failed descriptor names it.
-func TestQueryOutputNamesTheFailedNeed(t *testing.T) {
+// A composed target's own log restates its members' errors; the findings are under each
+// member's ref, so every reader of the failed descriptor names each.
+func TestQueryOutputNamesEveryFailedNeed(t *testing.T) {
 	t.Cleanup(snapshotGlobals())
 	global = globalFlags{}
-	const memberRef = "out0123456789ab"
-	member := cache.WrapNeedFailure(errors.New("golangci exited 1"), cache.NeedMember{Target: "lint-go", Ref: memberRef})
-	m, ref := newRunningWorkspace(t, "", fmt.Errorf("ctx.needs: %w", member))
+	const lintRef, buildRef = "out0123456789ab", "outba9876543210"
+	lint := cache.WrapNeedFailure(errors.New("golangci exited 1"), cache.NeedMember{Target: "lint-go", Ref: lintRef})
+	build := cache.WrapNeedFailure(errors.New("go build exited 1"), cache.NeedMember{Target: "go-build", Ref: buildRef})
+	m, ref := newRunningWorkspace(t, "", fmt.Errorf("ctx.needs: %w", errors.Join(lint, build)))
 	ctx := withMagus(testkit.WithEnvResolver(context.Background()), m)
-	want := "magus query output " + memberRef
+	wantLint, wantBuild := "magus query output "+lintRef, "magus query output "+buildRef
 
 	t.Run("text", func(t *testing.T) {
 		stderr := captureStderr(t, func() {
 			require.NoError(t, queryOutputRef(ctx, "", ref, outputRefOpts{out: output.Options{Format: outputText}}))
 		})
 		assert.Contains(t, stderr, "ctx.needs: golangci exited 1", "the error notice is unchanged")
-		assert.Contains(t, stderr, "lint-go")
-		assert.Contains(t, stderr, want)
+		assert.Contains(t, stderr, "a failing step is lint-go")
+		assert.Contains(t, stderr, "a failing step is go-build")
+		assert.Contains(t, stderr, wantLint)
+		assert.Contains(t, stderr, wantBuild)
 	})
 
 	t.Run("identity", func(t *testing.T) {
@@ -1016,29 +1019,33 @@ func TestQueryOutputNamesTheFailedNeed(t *testing.T) {
 			require.NoError(t, queryOutputRef(ctx, "", ref, outputRefOpts{identity: true, out: output.Options{Format: outputText}}))
 		})
 		assert.Contains(t, stdout, "ctx.needs: golangci exited 1")
-		assert.Contains(t, stdout, want)
+		assert.Contains(t, stdout, "failed:  ctx.needs lint-go, read it with "+wantLint)
+		assert.Contains(t, stdout, "failed:  ctx.needs go-build, read it with "+wantBuild)
 	})
 
 	t.Run("json", func(t *testing.T) {
 		stdout := captureStdout(t, func() {
 			require.NoError(t, queryOutputRef(ctx, "", ref, outputRefOpts{out: output.Options{Format: outputJSON}}))
 		})
-		assert.Contains(t, stdout, `"failed_need_target": "lint-go"`)
-		assert.Contains(t, stdout, `"failed_need_ref": "`+memberRef+`"`)
+		assert.Contains(t, stdout, `"failed_needs": [`)
+		assert.Contains(t, stdout, `"target": "lint-go"`)
+		assert.Contains(t, stdout, `"ref": "`+lintRef+`"`)
+		assert.Contains(t, stdout, `"target": "go-build"`)
+		assert.Contains(t, stdout, `"ref": "`+buildRef+`"`)
 	})
 
 	t.Run("imported record", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		require.NoError(t, cache.PrintOutputRecords(strings.NewReader(exportJSONL(t, ctx, ref)), &stdout, &stderr))
-		assert.Contains(t, stderr.String(), want)
-		assert.Contains(t, stderr.String(), "lint-go")
+		assert.Contains(t, stderr.String(), wantLint)
+		assert.Contains(t, stderr.String(), wantBuild)
 	})
 }
 
-// The real path: a Buzz composer whose ctx.needs member throws. The composer's descriptor
-// names the member and the ref the member's own run stored, the member's error text is
-// still the one hopChain reads, and two hops down it is the deepest member that is named.
-func TestComposedTargetRecordsTheFailedNeedsRef(t *testing.T) {
+// The real path: a Buzz composer whose two ctx.needs members throw. Each composer's
+// descriptor lists both, with the refs their own runs stored. Two hops down, the deepest
+// members are the ones named.
+func TestComposedTargetRecordsTheFailedNeedsRefs(t *testing.T) {
 	t.Cleanup(snapshotGlobals())
 	global = globalFlags{}
 	w := testkit.NewWorkspace(t)
@@ -1047,8 +1054,11 @@ func TestComposedTargetRecordsTheFailedNeedsRef(t *testing.T) {
 export fun lint_go(ctx: magus\Context, args: [str]) > void !> any {
     throw "golangci found 3 issues";
 }
+export fun lint_vet(ctx: magus\Context, args: [str]) > void !> any {
+    throw "go vet found 1 issue";
+}
 export fun lint_all(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(lint_go);
+    ctx.needs(lint_go, lint_vet);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(lint_all);
@@ -1078,14 +1088,18 @@ magus\project({"targets": {
 		d := byTarget(target)
 		assert.Contains(t, d.ErrMsg, "ctx.needs: ", target)
 		assert.Contains(t, d.ErrMsg, "golangci found 3 issues", target)
-		assert.Equal(t, "lint-go", d.FailedNeedTarget, target, "the deepest member, not lint-all")
-		require.NotEmpty(t, d.FailedNeedRef, target)
-
-		_, member, err := m.OutputByRef(ctx, d.FailedNeedRef)
-		require.NoError(t, err, target)
-		assert.True(t, member.Failed)
-		assert.Equal(t, "lint-go", member.Target)
-		assert.Empty(t, member.FailedNeedTarget, "the throwing member composes nothing")
+		assert.Contains(t, d.ErrMsg, "go vet found 1 issue", target)
+		var names []string
+		for _, n := range d.FailedNeeds {
+			names = append(names, n.Target)
+			require.NotEmpty(t, n.Ref, target)
+			_, member, err := m.OutputByRef(ctx, n.Ref)
+			require.NoError(t, err, target)
+			assert.True(t, member.Failed)
+			assert.Equal(t, n.Target, member.Target)
+			assert.Empty(t, member.FailedNeeds, "a throwing member composes nothing")
+		}
+		assert.ElementsMatch(t, []string{"lint-go", "lint-vet"}, names, target, "the deepest members, not lint-all")
 	}
 }
 

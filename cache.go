@@ -407,7 +407,7 @@ func newOutputDescriptor(d cache.OutputDescriptor) OutputDescriptor {
 	return OutputDescriptor{
 		Ref: d.Ref, Project: d.Project, Target: d.Target, Inv: d.Inv,
 		Failed: d.Failed, ErrMsg: d.ErrMsg, TimestampMs: d.TimestampMs, DurationMs: d.DurationMs,
-		FailedNeedTarget: d.FailedNeedTarget, FailedNeedRef: d.FailedNeedRef,
+		FailedNeeds: d.FailedNeeds,
 		Key: d.Key, KeyVersion: d.KeyVersion, SettledKey: d.SettledKey, Attempt: d.Attempt, MagusVersion: d.MagusVersion,
 		Revision: d.Revision, Dirty: d.Dirty,
 		Spell: d.Spell, ExtraArgs: d.ExtraArgs, VCSName: d.VCSName, Platform: d.Platform,
