@@ -3,7 +3,6 @@ package replay
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -33,7 +32,7 @@ func toTree(v vm.Value, where string, path []vm.Value) (any, string) {
 	case v.IsBool():
 		return v.AsBool(), ""
 	case v.IsInt():
-		return json.Number(strconv.FormatInt(v.AsInt(), 10)), ""
+		return v.AsInt(), ""
 	case v.IsFloat():
 		return map[string]any{"float": strconv.FormatFloat(v.AsFloat(), 'g', -1, 64)}, ""
 	case v.IsString():
@@ -126,10 +125,10 @@ func fromTree(x any, defOf func(string) (vm.Value, bool)) (vm.Value, error) {
 		return vm.BoolValue(t), nil
 	case string:
 		return vm.StringValue(t), nil
-	case json.Number:
-		n, err := strconv.ParseInt(string(t), 10, 64)
+	case interface{ Int64() (int64, error) }:
+		n, err := t.Int64()
 		if err != nil {
-			return vm.Null, fmt.Errorf("replay: decode result: %s is not an int, and a float is tagged", t)
+			return vm.Null, fmt.Errorf("replay: decode result: %v is not an int, and a float is tagged", t)
 		}
 		return vm.IntValue(n), nil
 	case []any:
