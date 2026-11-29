@@ -241,8 +241,8 @@ func (s Skew) Diagnostic() *types.DiagnosticError {
 	}
 	return types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus,
 		"this magus was built from another contract than %s carries "+
-			"(binary %.12s, tree %.12s); relink it, alone on its line: `%s`",
-		s.TreeName(), s.Binary, s.Tree, ward.RelinkAt(s.Root))
+			"(binary %.12s, tree %.12s); %s",
+		s.TreeName(), s.Binary, s.Tree, ward.RelinkAndStampAt(s.Root))
 }
 
 // RefuseSkew is the job store's write fence ([job.Location.Skew]): MGS1021 when this

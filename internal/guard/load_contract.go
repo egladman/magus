@@ -14,6 +14,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/ward"
+	"github.com/egladman/magus/types"
 )
 
 // The load contract is what a magus built before a change needs to load the tree after it:
@@ -168,11 +169,11 @@ func denyContractSkew(ctx context.Context, deps Dependencies, at location, line 
 	if readOnlyLine(line, d) || recoveryLine(line, d, deps.lease, deps.lease == "", at) || replacesStaleMagus(line, at) {
 		return ""
 	}
+	fix, why := skewRemedy(ctx, at, deps.lease, root)
 	if err != nil {
 		return denial{
-			Say: fmt.Sprintf("magus workspace: cannot read the contract %s carries (%v); %s.",
-				root, err, ward.RelinkAndStampAt(root)),
-			Why: withPolicyNote(relinkWhy, runPolicyNote(line, at)),
+			Say: fmt.Sprintf("magus workspace: cannot read the contract %s carries (%v); %s.", root, err, fix),
+			Why: withPolicyNote(why, runPolicyNote(line, at)),
 		}.full()
 	}
 	if currentTreeAtOtherAuthority(root, skew) {
@@ -186,9 +187,21 @@ func denyContractSkew(ctx context.Context, deps Dependencies, at location, line 
 	}
 	return denial{
 		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and %s carries %.12s; %s.",
-			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), skew.Binary, skew.TreeName(), skew.Tree, ward.RelinkAndStampAt(root)),
-		Why: withPolicyNote(relinkWhy, runPolicyNote(line, at)),
+			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), skew.Binary, skew.TreeName(), skew.Tree, fix),
+		Why: withPolicyNote(why, runPolicyNote(line, at)),
 	}.full()
+}
+
+// skewRemedy is the fix for a contract skew at root and its reason. A checkout
+// of magus takes binaryRemedy's line: a worker may not build, so it asks for a
+// placement. Any other workspace keeps the relink then stamp.
+func skewRemedy(ctx context.Context, at location, lease, root string) (fix, why string) {
+	if !ownSourceRoot(root) {
+		return ward.RelinkAndStampAt(root), relinkWhy
+	}
+	role, _ := actingRole(ctx, at, lease, "")
+	f := binaryRemedy(true, root, lease, lease == "" || role == types.AgentRoleIntegrator)
+	return f.say, f.why
 }
 
 // endsRow reports a lone `magus job exit <lease>` or `magus job wait <lease>`,
