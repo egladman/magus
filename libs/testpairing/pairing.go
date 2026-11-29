@@ -3,6 +3,8 @@ package testpairing
 import (
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
+	"go/parser"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,7 +27,12 @@ as example_test.go or main_test.go, not a benchmark file, not a marker comment, 
 there is no allow list.
 
 When some prefix of X names a source file - resolver_edge_cases_test.go against
-resolver.go - the message says which file's tests these are.`
+resolver.go - the message says which file's tests these are.
+
+It also holds integration tests to their tag: a test named TestIntegration* sits
+in a file behind //go:build integration, that file declares no other top-level
+test, and it pairs through an _integration segment (claim_integration_test.go
+with claim.go).`
 
 // Pairing reports a test file with no source file of the same stem. It has no
 // options and reports under the name testpair rather than testpairing, so the one
@@ -46,11 +53,30 @@ func runPairing(pass *analysis.Pass) (any, error) {
 	// Keying by directory rather than reading once per pass avoids assuming that
 	// of a driver that positions a file elsewhere.
 	listings := map[string]map[string]bool{}
+	loaded := map[*ast.File]bool{}
+
+	for _, f := range pass.Files {
+		loaded[f] = true
+	}
 
 	for path, f := range goFiles(pass) {
 		name := filepath.Base(path)
 		if !strings.HasSuffix(name, "_test.go") {
 			continue
+		}
+
+		// goFiles parses an ignored file through its package clause only, and the
+		// naming rule needs its constraint and its functions.
+		whole := f
+		if !loaded[f] {
+			whole = parseWhole(pass, path)
+		}
+
+		tagged := whole != nil && behindIntegrationTag(whole)
+		if whole != nil {
+			for _, d := range integrationNaming(whole, tagged) {
+				pass.Report(d)
+			}
 		}
 
 		if documentsThePackage(f) {
@@ -65,7 +91,7 @@ func runPairing(pass *analysis.Pass) (any, error) {
 			listings[dir] = sources
 		}
 
-		if message := pairing(name, sources); message != "" {
+		if message := pairing(name, sources, tagged); message != "" {
 			pass.Report(analysis.Diagnostic{Pos: f.Package, Message: message})
 		}
 	}
@@ -74,7 +100,9 @@ func runPairing(pass *analysis.Pass) (any, error) {
 }
 
 // pairing returns the diagnostic for the test file name, or "" when it pairs.
-func pairing(name string, sources map[string]bool) string {
+// A file behind the integration tag may add an _integration segment, so
+// claim_integration_test.go pairs with claim.go as claim_test.go does.
+func pairing(name string, sources map[string]bool, tagged bool) string {
 	base := strings.TrimSuffix(name, "_test.go")
 
 	// Exact pair first. Trimming ahead of this lookup hides a source file carrying
@@ -88,6 +116,10 @@ func pairing(name string, sources map[string]bool) string {
 	// Then the pair a build suffix hides: rawconn_linux_test.go covers the linux
 	// build of rawconn.go. That is a constraint, not a narrowing.
 	trimmed := trimBuildSuffixes(base)
+	if tagged {
+		trimmed = trimBuildSuffixes(strings.TrimSuffix(trimmed, "_"+integrationTag))
+	}
+
 	if sources[trimmed] {
 		return ""
 	}
@@ -198,6 +230,94 @@ func sourceNames(dir string) map[string]bool {
 	}
 
 	return names
+}
+
+// integrationTag keeps a file out of the default test run.
+const integrationTag = "integration"
+
+// parseWhole parses path with its comments, or returns nil when it cannot be
+// read or parsed, as goFiles skips such a file.
+func parseWhole(pass *analysis.Pass, path string) *ast.File {
+	read := pass.ReadFile
+	if read == nil {
+		read = os.ReadFile
+	}
+
+	content, err := read(path)
+	if err != nil {
+		return nil
+	}
+
+	f, err := parser.ParseFile(pass.Fset, path, content, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil
+	}
+
+	return f
+}
+
+// behindIntegrationTag reports whether f's //go:build line drops it without the
+// integration tag, with every other tag set and with none set. `linux &&
+// integration` counts; `!windows` and `integration || e2e` do not.
+func behindIntegrationTag(f *ast.File) bool {
+	for _, group := range f.Comments {
+		if group.Pos() >= f.Package {
+			break
+		}
+
+		for _, c := range group.List {
+			if !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+
+			expr, err := constraint.Parse(c.Text)
+			if err != nil {
+				return false
+			}
+
+			without := func(others bool) bool {
+				return expr.Eval(func(tag string) bool { return tag != integrationTag && others })
+			}
+
+			return !without(true) && !without(false)
+		}
+	}
+
+	return false
+}
+
+// integrationNaming reports a TestIntegration* function or method outside the
+// tag, and any other top-level test behind it. A suite's methods run under its
+// top-level function, so a tagged file leaves their names free.
+func integrationNaming(f *ast.File, tagged bool) []analysis.Diagnostic {
+	var found []analysis.Diagnostic
+
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+
+		name := fn.Name.Name
+		if !goTestName(name, "Test") || name == "TestMain" {
+			continue
+		}
+
+		switch integration := goTestName(name, "TestIntegration"); {
+		case integration && !tagged:
+			found = append(found, analysis.Diagnostic{Pos: fn.Name.Pos(), Message: fmt.Sprintf(
+				"%s is named as an integration test, so it runs only behind //go:build %s; "+
+					"move it into a file carrying the tag, X_%s_test.go beside X_test.go",
+				name, integrationTag, integrationTag)})
+		case !integration && tagged && fn.Recv == nil:
+			found = append(found, analysis.Diagnostic{Pos: fn.Name.Pos(), Message: fmt.Sprintf(
+				"%s sits behind //go:build %s, which holds only TestIntegration* tests; "+
+					"name it TestIntegration%s or move it into a file without the tag",
+				name, integrationTag, strings.TrimPrefix(name, "Test"))})
+		}
+	}
+
+	return found
 }
 
 // nearestSource trims trailing underscore-separated segments off base and returns
