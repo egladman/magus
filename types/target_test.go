@@ -159,6 +159,22 @@ func (s *NormalizeSuite) TestOnlyASCIILettersAndDigitsAreKept() {
 	s.normalizes("", "")
 }
 
+// A separator next to a digit is kept, so the two spellings never collide.
+func (s *NormalizeSuite) TestBuild2AndBuildDash2AreDifferentNames() {
+	s.normalizes("build2", "build2")
+	s.normalizes("build-2", "build-2")
+	s.normalizes("build_2", "build-2")
+	s.NotEqual(Normalize("build2"), Normalize("build-2"))
+}
+
+// The capital before a lowercase letter starts a word even when that letter is a
+// one-letter version marker, so IPv6 loses its acronym.
+func (s *NormalizeSuite) TestIPv6SplitsAtItsLastCapital() {
+	s.normalizes("IPv6", "i-pv6")
+	s.normalizes("ipv6", "ipv6")
+	s.normalizes("ip_v6", "ip-v6")
+}
+
 // A canonical name is a fixed point, or registration and lookup could disagree.
 func (s *NormalizeSuite) TestNormalizingTwiceChangesNothing() {
 	once := Normalize("HTTP2ServerE2ETest_v1alpha1")
