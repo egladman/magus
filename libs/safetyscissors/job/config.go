@@ -49,6 +49,8 @@ type storeConfig struct {
 	verifier Verifier
 	command  CheckCommand
 	checks   *checkSpec
+
+	authorizer Authorizer
 }
 
 // Option sets one of a Store's seams on a [Config] before [Open] reads it. An option
@@ -129,6 +131,13 @@ func WithDenials(d Denials) Option {
 // *[OptionError].
 func WithWriteHook(hook WriteHook) Option {
 	return func(c *Config) { set(c, "WithWriteHook", hook, hook == nil, &c.hook) }
+}
+
+// WithAuthorizer decides the acts the store leaves to its caller, [ActAdvance] among
+// them. Without one the store refuses each such act with a [*RefusedError]. A nil
+// Authorizer is an *[OptionError].
+func WithAuthorizer(a Authorizer) Option {
+	return func(c *Config) { set(c, "WithAuthorizer", a, a == nil, &c.authorizer) }
 }
 
 // WithRetention runs retain over the rows of every rewrite, inside the lock and before

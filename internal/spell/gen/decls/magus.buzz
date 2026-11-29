@@ -2137,6 +2137,7 @@ export object GuardVerdict {
     decision: GuardDecision = GuardDecision.none,
     reason: str = "",
     rule: str = "",
+    hint: str = "",
 }
 
 export object GuardBinary {

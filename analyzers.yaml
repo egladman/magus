@@ -1438,7 +1438,6 @@ proofread:
     internal/job/attempts_test.go: {code-comment-sentence: 1}
     internal/job/attention_lease.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 2}
     internal/job/attention_lease_test.go: {code-comment-budget: 2, code-comment-sentence: 5, comment-caps: 2}
-    internal/job/authority.go: {code-comment-budget: 1}
     internal/job/authorize.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-caps: 3}
     internal/job/authorize_test.go: {code-comment-sentence: 13, comment-caps: 3, comment-history: 1}
     internal/job/breadth.go: {code-comment-budget: 4, code-comment-sentence: 5}

@@ -875,7 +875,7 @@ func holderClaims(actor job.Actor, id string) error {
 
 func claimRefusal(actor job.Actor, id, rule string) error {
 	if actor.Bound() {
-		return &job.RefusedError{Lease: id, Actor: actor, Rule: rule, Remedy: "ask whoever forked the job to claim it"}
+		return job.NewRefusedError(id, actor, rule, "ask whoever forked the job to claim it")
 	}
 	return fmt.Errorf("job: %s: %s", id, rule)
 }

@@ -98,6 +98,14 @@ func (s *DecisionSuite) TestStricterKeepsBothReasonsOnATie() {
 		Stricter(Verdict{Decision: Deny, Reason: "unnamed model"}, Verdict{Decision: Deny, Reason: "no completion goal"}))
 }
 
+func (s *DecisionSuite) TestStricterMergesHintsAsItMergesReasons() {
+	a := Verdict{Decision: Deny, Reason: "unnamed model", Hint: "name a model"}
+	b := Verdict{Decision: Deny, Reason: "no completion goal", Hint: "add Done when"}
+	s.Equal(Verdict{Decision: Deny, Reason: "unnamed model\n\nno completion goal", Hint: "name a model\n\nadd Done when"}, Stricter(a, b))
+	s.Equal(a, Stricter(a, a))
+	s.Equal(a, Stricter(a, Verdict{Decision: Ask, Reason: "a person approves", Hint: "ask them"}), "the looser verdict's hint is dropped with it")
+}
+
 // A merge reports under one rule: the stricter verdict's, or on a tie the first that
 // names one, while both reasons still reach the reader.
 func (s *DecisionSuite) TestStricterKeepsOneRule() {

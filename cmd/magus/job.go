@@ -34,6 +34,7 @@ import (
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/file/watch"
 	"github.com/egladman/magus/internal/guard"
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp/bindings"
 	"github.com/egladman/magus/internal/job"
@@ -234,6 +235,11 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 		return nil, err
 	}
 	loc.Outputs, loc.DryRun = outputsIn, o.DryRun
+	advance, err := builtin.AdvanceRules()
+	if err != nil {
+		return nil, err
+	}
+	loc.Authorizer = advance
 	loc.Grader = guard.NewCheckGrader(loadGuardDependencies)
 	loc.ActivityBase = func(checkoutRoot string) (string, error) { return magus.ResolveCacheDir(checkoutRoot, cliOptions()...) }
 	if root != "" {

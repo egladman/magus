@@ -4397,6 +4397,7 @@ func ObjectGuardVerdict(v verdict.Verdict, enums ffi.EnumCases) vm.Value {
 	out.MapSet("decision", enums.Case("GuardDecision", string(v.Decision)))
 	out.MapSet("reason", vm.StringValue(v.Reason))
 	out.MapSet("rule", vm.StringValue(v.Rule))
+	out.MapSet("hint", vm.StringValue(v.Hint))
 	return out
 }
 

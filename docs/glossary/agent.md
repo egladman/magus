@@ -45,6 +45,7 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `agent.Agent` (Go)
+- `access.agent` (Go)
 - `job.Agent` (Go)
 - `session.Agent` (Go)
 

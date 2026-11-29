@@ -1,9 +1,14 @@
 package job
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/egladman/magus/libs/safetyscissors/access"
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
 type AuthorizeSuite struct {
@@ -33,8 +38,8 @@ func (s *AuthorizeSuite) TestABoundWorkerShrinksButNeverWidensItsWritePaths() {
 	s.Require().NoError(AuthorizeRow(Actor{Lease: "w"}, "w", AsDeclaration, prev, shrunk, true, []Job{prev}, specChecks{}))
 	var refused *RefusedError
 	s.Require().ErrorAs(AuthorizeRow(Actor{Lease: "w"}, "w", AsDeclaration, prev, widened, true, []Job{prev}, specChecks{}), &refused)
-	s.Contains(refused.Rule, "SHRINK")
-	s.Equal("ask your orchestrator to make this write", refused.Remedy)
+	s.Contains(refused.Verdict.Reason, "SHRINK")
+	s.Equal("ask your orchestrator to make this write", refused.Verdict.Hint)
 }
 
 func (s *AuthorizeSuite) TestABoundWorkerEndsItsRowButNeverPassesIt() {
@@ -73,7 +78,7 @@ func (s *AuthorizeSuite) TestAnUnstampedCallerWritesNoRow() {
 
 	var refused *RefusedError
 	s.Require().ErrorAs(AuthorizeRow(Actor{Unstamped: true}, "w", AsDeclaration, prev, prev, true, []Job{prev}, specChecks{}), &refused)
-	s.Equal(unstampedRemedy, refused.Remedy)
+	s.Equal(unstampedRemedy, refused.Verdict.Hint)
 }
 
 func (s *AuthorizeSuite) TestAClaimIsRefusedWithNoClaimRule() {
@@ -82,13 +87,76 @@ func (s *AuthorizeSuite) TestAClaimIsRefusedWithNoClaimRule() {
 	s.Error(AuthorizeRow(Actor{}, "w", AsClaim, prev, prev, true, []Job{prev}, specChecks{}), "a claim graded by nothing is refused")
 }
 
-func (s *AuthorizeSuite) TestOnlyTheRootOrItsIntegratorAdvancesAuthority() {
-	row, integrator := s.worker(), Job{ID: "i", State: StateRunning, Integrates: []string{"w"}}
-	rows := []Job{row, integrator}
+func (s *AuthorizeSuite) TestAnAdvanceIsNotAuthorizeRowsToGrade() {
+	row := s.worker()
 
-	s.NoError(AuthorizeRow(Actor{}, "w", AsAdvance, row, row, true, rows, specChecks{}))
-	s.NoError(AuthorizeRow(Actor{Lease: "i"}, "w", AsAdvance, row, row, true, rows, specChecks{}))
-	s.Error(AuthorizeRow(Actor{Lease: "w"}, "w", AsAdvance, row, row, true, rows, specChecks{}))
+	s.Error(AuthorizeRow(Actor{}, "w", AsAdvance, row, row, true, []Job{row}, specChecks{}), "only the store's Authorizer grades an advance")
+}
+
+// authorizeFunc is an [Authorizer] built from one function.
+type authorizeFunc func(context.Context, access.Request[Actor, Job, []Job]) (verdict.Verdict, error)
+
+func (f authorizeFunc) Authorize(ctx context.Context, r access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {
+	return f(ctx, r)
+}
+
+type AdvanceSuite struct {
+	suite.Suite
+}
+
+func TestAdvanceSuite(t *testing.T) { suite.Run(t, new(AdvanceSuite)) }
+
+// advance declares row a, then advances its authority to "next" through a store opened
+// with opts.
+func (s *AdvanceSuite) advance(opts ...Option) (Job, error) {
+	st, err := Open(s.T().Context(), Config{Dir: s.T().TempDir()}, append(writable(), opts...)...)
+	s.Require().NoError(err)
+	_, err = st.Update(s.T().Context(), "a", func(*Job) {})
+	s.Require().NoError(err)
+	return st.Mutate(s.T().Context(), "a", AsAdvance, func(cur *Job, _ bool, _ int64) error {
+		cur.Authority = "next"
+		return nil
+	})
+}
+
+func (s *AdvanceSuite) TestAStoreWithNoAuthorizerRefusesAnAdvance() {
+	_, err := s.advance()
+	var refused *RefusedError
+	s.Require().ErrorAs(err, &refused)
+	s.Equal(verdict.Deny, refused.Verdict.Decision)
+	s.Equal("open the store with WithAuthorizer", refused.Verdict.Hint)
+}
+
+func (s *AdvanceSuite) TestTheAuthorizerIsAskedTheAdvance() {
+	var asked access.Request[Actor, Job, []Job]
+	row, err := s.advance(WithAuthorizer(authorizeFunc(func(_ context.Context, r access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {
+		asked = r
+		return verdict.Verdict{}, nil
+	})))
+	s.Require().NoError(err)
+	s.Equal("next", row.Authority)
+	s.Equal(ActAdvance, asked.Act)
+	s.Equal("a", asked.Target.ID)
+	s.Len(asked.Detail, 1)
+}
+
+func (s *AdvanceSuite) TestADenyRefusesTheAdvanceWithItsHint() {
+	deny := verdict.Verdict{Decision: verdict.Deny, Reason: "not yours to advance", Hint: "ask whoever lands it"}
+	_, err := s.advance(WithAuthorizer(authorizeFunc(func(context.Context, access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {
+		return deny, nil
+	})))
+	var refused *RefusedError
+	s.Require().ErrorAs(err, &refused)
+	s.Equal(deny, refused.Verdict)
+	s.Contains(err.Error(), "not yours to advance, ask whoever lands it")
+}
+
+func (s *AdvanceSuite) TestAnAuthorizerErrorFailsTheAdvance() {
+	broken := errors.New("rules unreadable")
+	_, err := s.advance(WithAuthorizer(authorizeFunc(func(context.Context, access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {
+		return verdict.Verdict{}, broken
+	})))
+	s.ErrorIs(err, broken)
 }
 
 func (s *AuthorizeSuite) TestChangedFieldsNamesTheDeclaredFieldsInWireSpelling() {
@@ -113,7 +181,7 @@ func (s *AuthorizeSuite) TestAWorkerMayNotRewriteItsOwnPostconditionsCheck() {
 	s.Require().NoError(AuthorizeRow(Actor{Lease: "w"}, "w", AsDeclaration, prev, respelled, true, []Job{prev}, specChecks{}))
 	var refused *RefusedError
 	s.Require().ErrorAs(AuthorizeRow(Actor{Lease: "w"}, "w", AsDeclaration, prev, rewritten, true, []Job{prev}, specChecks{}), &refused)
-	s.Contains(refused.Rule, "postconditions")
+	s.Contains(refused.Verdict.Reason, "postconditions")
 }
 
 // A worker that could widen its own postcondition's accept list could grade itself on a weaker
@@ -131,7 +199,7 @@ func (s *AuthorizeSuite) TestAWorkerMayNotRewriteItsOwnPostconditionsAcceptOrSig
 	for name, next := range map[string]Job{"accept": widened, "signature": reshaped} {
 		var refused *RefusedError
 		s.Require().ErrorAs(AuthorizeRow(Actor{Lease: "w"}, "w", AsDeclaration, prev, next, true, []Job{prev}, specChecks{}), &refused, name)
-		s.Contains(refused.Rule, "postconditions", name)
+		s.Contains(refused.Verdict.Reason, "postconditions", name)
 	}
 	changed, err := ChangedFields(prev, widened, specChecks{})
 	s.Require().NoError(err)
