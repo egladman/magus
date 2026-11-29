@@ -50,23 +50,24 @@ const CharmGHA = "gha"
 // during an unrelated build. Stripped from ci alongside rw (see RunCI).
 const CharmUpdate = "update"
 
-// CharmExtended is a reserved built-in charm: the extended test suite, which adds to the
-// default one the tests that need more of the host than every gate should require (a C
-// toolchain, a docker daemon, more time or network). A test target keeps its default tier
-// and reads has_charm("extended") to need the rest; it pairs with test and ci (magus run
-// ci:extended). The ci gate does not strip it, and a target it pulls in fails on a missing
-// tool rather than skipping, since asking for the extended suite asked for that test.
-//
-// Chosen over full, which six persona consults read as a cold, uncached rebuild of every
-// project, and over test kinds (e2e, integration), which name what a test is rather than
-// what it needs, so the same tier would need several charms.
+// CharmExtended is a reserved built-in charm: the tests that need more of the host than
+// every gate should require (a C toolchain, docker). A target it pulls in fails on a
+// missing tool rather than skipping. CharmIntegration replaces it.
 const CharmExtended = "extended"
+
+// CharmIntegration and CharmE2E are reserved test kinds that stack. A spell's test op
+// maps each to a go build tag or a pytest marker. CharmE2E is how Normalize spells
+// e2e, since it splits a letter from a digit.
+const (
+	CharmIntegration = "integration"
+	CharmE2E         = "e-2-e"
+)
 
 // reservedCharms are the built-in charm names magus recognizes without any target
 // declaring them. Listed once here so the typo guard (IsReservedCharm) and the
 // doctor name-collision check (ReservedCharms) cannot drift. The entries are
 // already in canonical (normalized) form.
-var reservedCharms = []string{CharmReadWrite, CharmCD, CharmGHA, CharmUpdate, CharmExtended}
+var reservedCharms = []string{CharmReadWrite, CharmCD, CharmGHA, CharmUpdate, CharmExtended, CharmIntegration, CharmE2E}
 
 // renamedCharms maps a retired built-in charm name to the name that replaced it. Keys
 // are canonical (normalized) form.
@@ -120,6 +121,10 @@ func ReservedCharmDoc(name string) string {
 		return "move pinned upstream state forward (a lockfile, a scanner database) instead of verifying it; stripped from ci and its repairs"
 	case CharmExtended:
 		return "the extended test suite: add the tests that need more of the host (a C toolchain, docker) than the default gate; survives into ci"
+	case CharmIntegration:
+		return "test kind: add the integration tests (a go build tag, a pytest marker) to a test target's default suite; stacks with e2e; survives into ci"
+	case CharmE2E:
+		return "test kind: add the end-to-end tests (a go build tag, a pytest marker) to a test target's default suite; stacks with integration; survives into ci"
 	default:
 		return ""
 	}
