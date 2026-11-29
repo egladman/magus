@@ -11,8 +11,10 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/proc/sockdir"
 	"github.com/egladman/magus/internal/sandbox/env"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
+	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
@@ -40,10 +42,15 @@ func FromConfig(root, cacheDir, storeDir string, cfg config.SandboxConfig, spell
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: locate the home directory: %w", err)
 	}
+	stateBase, err := xdg.StateDir()
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: locate magus's state directory: %w", err)
+	}
 	if storeDir == cacheDir {
 		storeDir = ""
 	}
-	return buildFromConfig(root, cfg, spellGrants, PolicyOptions{CacheDir: cacheDir, StoreDir: storeDir, TempDir: tmp, Home: home, Environ: os.Environ(), Providers: providers})
+	return buildFromConfig(root, cfg, spellGrants, PolicyOptions{CacheDir: cacheDir, StoreDir: storeDir, TempDir: tmp, Home: home,
+		StateDir: filepath.Join(stateBase, "magus"), SocketDir: sockdir.Dir(), Environ: os.Environ(), Providers: providers})
 }
 
 // Box is a home and a temporary directory of their own for a policy's children, apart

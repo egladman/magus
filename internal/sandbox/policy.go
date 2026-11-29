@@ -82,8 +82,8 @@ type Policy struct {
 	// Environment notices share a reporting set across scoped policies and value copies,
 	// so changing a step's spell set does not repeat MGS2003 or MGS2013.
 	withheld *withheldReads
-	// nested is every target's layer as one declaration.
-	// Only ForNestedMagus grants it; nil grants nothing.
+	// nested is magus's own state and socket directories and every target's layer, as
+	// one declaration. Only ForNestedMagus grants it; nil grants nothing.
 	nested *spells.Sandbox
 }
 
@@ -96,6 +96,10 @@ func (p *Policy) WithNestedTargets(targets map[string]spells.Sandbox) *Policy {
 		return p
 	}
 	merged := &spells.Sandbox{}
+	if p.nested != nil {
+		merged.Allow = slices.Clone(p.nested.Allow)
+		merged.Env.Passthrough = slices.Clone(p.nested.Env.Passthrough)
+	}
 	for _, key := range slices.Sorted(maps.Keys(targets)) {
 		merged.Allow = append(merged.Allow, targets[key].Allow...)
 		merged.Env.Passthrough = append(merged.Env.Passthrough, targets[key].Env.Passthrough...)
@@ -105,10 +109,10 @@ func (p *Policy) WithNestedTargets(targets map[string]spells.Sandbox) *Policy {
 	return &q
 }
 
-// ForNestedMagus is the policy for a nested magus process: every spell,
-// with each target layer WithNestedTargets gave merged on top.
-// The nested magus confines each step it runs to that step's grants.
-// p is returned as it is when it carries no targets.
+// ForNestedMagus is the policy for a nested magus process: every spell, and each target
+// layer WithNestedTargets gave. It also grants read and write on magus's own state and
+// socket directories. The nested magus holds its own Buzz and steps to its own policy,
+// which grants neither. p is returned as it is when it carries neither and no target.
 func (p *Policy) ForNestedMagus() *Policy {
 	if p == nil || p.nested == nil {
 		return p

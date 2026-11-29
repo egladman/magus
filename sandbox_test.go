@@ -166,6 +166,16 @@ func (s *ScriptSandboxSuite) TestANestedMagusReadsWhatATargetDeclares() {
 	s.NoError(nested.CheckRead(ctx, filepath.Join(s.granted, "f")))
 }
 
+func (s *ScriptSandboxSuite) TestOnlyANestedMagusWritesMagusState() {
+	state := s.T().TempDir()
+	s.T().Setenv("XDG_STATE_HOME", state)
+	ctx, err := s.m.ApplySandbox(s.T().Context())
+	s.Require().NoError(err)
+	key := filepath.Join(state, "magus", "buzz-bytecode.key")
+	s.Require().NoError(sandbox.PolicyFromContext(ctx).ForNestedMagus().CheckWrite(ctx, key))
+	s.Error(sandbox.PolicyFromContext(ctx).CheckWrite(ctx, key))
+}
+
 func (s *ScriptSandboxSuite) TestAScriptsOwnExecLeavesTargetsToTheirSteps() {
 	ctx, err := s.m.ApplySandbox(s.T().Context())
 	s.Require().NoError(err)
