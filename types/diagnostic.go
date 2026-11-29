@@ -2,9 +2,14 @@ package types
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"log/slog"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -1406,8 +1411,7 @@ var degradedCauses = []DegradedCause{
 // copy.
 func DegradedCauses() []DegradedCause { return slices.Clone(degradedCauses) }
 
-// DegradedCauseOf is the degraded cause c names, and false when c names none.
-func DegradedCauseOf(c DiagnosticCode) (DegradedCause, bool) {
+func lookupDegradedCause(c DiagnosticCode) (DegradedCause, bool) {
 	i := slices.IndexFunc(degradedCauses, func(d DegradedCause) bool { return d.Code == c })
 	if i < 0 {
 		return DegradedCause{}, false
@@ -1418,7 +1422,7 @@ func DegradedCauseOf(c DiagnosticCode) (DegradedCause, bool) {
 // DegradedFix is the fix line of the degraded cause c names. A code that names none gets
 // a line saying so.
 func DegradedFix(c DiagnosticCode) string {
-	if cause, ok := DegradedCauseOf(c); ok {
+	if cause, ok := lookupDegradedCause(c); ok {
 		return cause.Fix
 	}
 	return fmt.Sprintf("%s names no degraded cause, so there is no fix line", c)
@@ -1427,7 +1431,130 @@ func DegradedFix(c DiagnosticCode) string {
 // DegradedWarning is the line a site warns with when it loses c's capability: msg, the
 // cause's fix line and its docs page.
 func DegradedWarning(c DiagnosticCode, msg string) string {
-	return mgs.Format(c, msg+"; "+DegradedFix(c))
+	return mgs.Format(c, fmt.Sprintf("%s; %s", msg, DegradedFix(c)))
+}
+
+// DegradedRecordAPIVersion stamps every line of a degraded record.
+const DegradedRecordAPIVersion APIVersion = "magus.degraded/v1alpha1"
+
+// DegradedRecord is one line of a run's degraded record. A line with no Code is the
+// run's own: it says the run recorded, whether or not it met a cause. Lost and Fix travel
+// on the line, so a reader shows a cause this build does not know.
+type DegradedRecord struct {
+	Run     string
+	At      time.Time
+	Code    DiagnosticCode
+	Lost    string
+	Fix     string
+	Message string
+	URL     string
+}
+
+type degradedRecordWire struct {
+	APIVersion APIVersion     `json:"api_version"`
+	Run        string         `json:"run"`
+	At         time.Time      `json:"at"`
+	Code       DiagnosticCode `json:"code,omitempty"`
+	Lost       string         `json:"lost,omitempty"`
+	Fix        string         `json:"fix,omitempty"`
+	Message    string         `json:"message,omitempty"`
+	URL        string         `json:"url,omitempty"`
+}
+
+// MarshalJSON writes r as one degraded record line.
+func (r DegradedRecord) MarshalJSON() ([]byte, error) {
+	return json.Marshal(degradedRecordWire{
+		APIVersion: DegradedRecordAPIVersion, Run: r.Run, At: r.At, Code: r.Code,
+		Lost: r.Lost, Fix: r.Fix, Message: r.Message, URL: r.URL,
+	})
+}
+
+// UnmarshalJSON reads one degraded record line, refusing another api_version.
+func (r *DegradedRecord) UnmarshalJSON(b []byte) error {
+	var w degradedRecordWire
+	if err := json.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	if w.APIVersion != DegradedRecordAPIVersion {
+		return fmt.Errorf("degraded record line is %q, not %s", w.APIVersion, DegradedRecordAPIVersion)
+	}
+	*r = DegradedRecord{Run: w.Run, At: w.At, Code: w.Code, Lost: w.Lost, Fix: w.Fix, Message: w.Message, URL: w.URL}
+	return nil
+}
+
+// degradedMet is the degraded causes met in one scope, each with its first message.
+type degradedMet struct {
+	mu  sync.Mutex
+	met map[DiagnosticCode]DegradedRecord
+}
+
+func (d *degradedMet) note(rec DegradedRecord) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, seen := d.met[rec.Code]; !seen {
+		d.met[rec.Code] = rec
+	}
+}
+
+func (d *degradedMet) records() []DegradedRecord {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Collect(maps.Values(d.met))
+}
+
+// processDegraded holds what a process met outside any run, such as a workspace load
+// that found no bytecode store. Every run in the process reports it, since the process
+// still goes without.
+var processDegraded = &degradedMet{met: map[DiagnosticCode]DegradedRecord{}}
+
+type degradedRunKey struct{}
+
+// DegradedRun is what one run met, for the run to write into its degraded record.
+type DegradedRun struct{ own *degradedMet }
+
+// WithDegradedRun returns ctx carrying a fresh [DegradedRun], so a cause noted under ctx
+// is the run's own and not every later run's.
+func WithDegradedRun(ctx context.Context) (context.Context, *DegradedRun) {
+	run := &DegradedRun{own: &degradedMet{met: map[DiagnosticCode]DegradedRecord{}}}
+	return context.WithValue(ctx, degradedRunKey{}, run), run
+}
+
+// DegradedMet returns the causes noted under ctx's run and the causes the process met
+// outside any run, one per code in code order. With no run on ctx it is the process's.
+func DegradedMet(ctx context.Context) []DegradedRecord {
+	byCode := map[DiagnosticCode]DegradedRecord{}
+	for _, rec := range processDegraded.records() {
+		byCode[rec.Code] = rec
+	}
+	if run, _ := ctx.Value(degradedRunKey{}).(*DegradedRun); run != nil {
+		for _, rec := range run.own.records() {
+			if _, seen := byCode[rec.Code]; !seen {
+				byCode[rec.Code] = rec
+			}
+		}
+	}
+	out := slices.Collect(maps.Values(byCode))
+	slices.SortFunc(out, func(a, b DegradedRecord) int { return strings.Compare(string(a.Code), string(b.Code)) })
+	return out
+}
+
+// NoteDegraded is the one call a site makes when it loses code's capability. It warns on
+// log with [DegradedWarning] and emits the diagnostic to ctx's sink. It then notes the
+// cause once per code, under ctx's run or else the process. The warning repeats per call,
+// so a site that warns once keeps its own guard.
+func NoteDegraded(ctx context.Context, log *slog.Logger, code DiagnosticCode, msg string, attrs ...any) {
+	log.WarnContext(ctx, DegradedWarning(code, msg), attrs...)
+	EmitDiagnostic(ctx, DiagnosticEvent{Code: code, Message: msg, URL: mgs.URL(code)})
+	cause, ok := lookupDegradedCause(code)
+	rec := DegradedRecord{Code: code, Message: msg, URL: mgs.URL(code), Lost: cause.Lost, Fix: DegradedFix(code)}
+	if !ok {
+		rec.Lost = string(code)
+	}
+	if run, _ := ctx.Value(degradedRunKey{}).(*DegradedRun); run != nil {
+		run.own.note(rec)
+		return
+	}
+	processDegraded.note(rec)
 }
 
 // AllDiagnosticCodes returns every registered diagnostic code in ascending MGS

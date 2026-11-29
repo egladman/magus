@@ -666,10 +666,12 @@ func warnBytecodeStore(ctx context.Context, said map[string]bool, code types.Dia
 		}
 		said[key] = true
 	}
+	log := slog.With(attr.Component("interp"))
 	if code != "" {
-		msg = types.DegradedWarning(code, msg)
+		types.NoteDegraded(ctx, log, code, msg, append(attrs, attr.Error(cause))...)
+		return
 	}
-	slog.With(attr.Component("interp")).WarnContext(ctx, msg, append(attrs, attr.Error(cause))...)
+	log.WarnContext(ctx, msg, append(attrs, attr.Error(cause))...)
 }
 
 func reportNoBytecodeStore(ctx context.Context, dir string, err error) {

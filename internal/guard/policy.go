@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/buildinfo"
+	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/guard/builtin"
@@ -736,17 +737,20 @@ func recordSnapshot(ctx context.Context, phase string, start time.Time) {
 func snapshotDependencies(ctx context.Context, w Wiring, deps Dependencies) (out Dependencies, site snapshotSite, ok bool) {
 	defer w.trace(ctx, "guard.policy_snapshot")()
 	start := time.Now()
+	if w.CacheDir != nil {
+		if dir, err := w.CacheDir(w.Root); err == nil {
+			pendingSnapshotWrite(ctx).noteCacheDir(dir)
+		}
+	}
 	site, err := openSnapshot(ctx, w)
 	if err != nil {
 		recordSnapshot(ctx, phaseSnapshotUnavailable, start)
-		slog.WarnContext(ctx, types.DegradedWarning(types.PolicySnapshotUnavailable, "the guard keeps no policy snapshot here, so every judgment loads the policy"),
-			attr.Error(err), attr.Component("magus guard"))
+		noteSnapshotUnavailable(ctx, "the guard keeps no policy snapshot here, so every judgment loads the policy", err)
 		return deps, snapshotSite{}, false
 	}
 	snap, hit, err := site.lookup()
 	if err != nil {
-		slog.WarnContext(ctx, types.DegradedWarning(types.PolicySnapshotUnavailable, "the policy snapshot was not read, so this judgment loads the policy"),
-			attr.Error(err), attr.Component("magus guard"))
+		noteSnapshotUnavailable(ctx, "the policy snapshot was not read, so this judgment loads the policy", err)
 	}
 	if !hit {
 		recordSnapshot(ctx, phaseSnapshotMiss, start)
@@ -768,18 +772,24 @@ func keepSnapshot(ctx context.Context, site snapshotSite, rules *WorkspaceRules)
 		return
 	}
 	if err := site.write(ctx, rules); err != nil {
-		slog.WarnContext(ctx, types.DegradedWarning(types.PolicySnapshotUnavailable, policySnapshotUnwritten),
-			attr.Error(err), attr.Component("magus guard"))
+		noteSnapshotUnavailable(ctx, policySnapshotUnwritten, err)
 	}
 }
 
 const policySnapshotUnwritten = "the policy snapshot was not written, so the next judgment loads the policy too"
 
-// snapshotWrite is the slot WithPolicySnapshotWrite puts on ctx: the write a
-// judgment could not finish before its deadline.
+func noteSnapshotUnavailable(ctx context.Context, msg string, err error) {
+	types.NoteDegraded(ctx, slog.Default(), types.PolicySnapshotUnavailable, msg,
+		attr.Error(err), attr.Component("magus guard"))
+}
+
+// snapshotWrite is the slot WithPolicySnapshotWrite puts on ctx. It holds the
+// write a judgment could not finish before its deadline. It also holds the
+// cache directory the judgment's degraded record goes to.
 type snapshotWrite struct {
-	mu    sync.Mutex
-	write func(context.Context) error
+	mu       sync.Mutex
+	write    func(context.Context) error
+	cacheDir string
 }
 
 type snapshotWriteKey struct{}
@@ -793,36 +803,66 @@ func (s *snapshotWrite) set(write func(context.Context) error) {
 	s.write = write
 }
 
+func (s *snapshotWrite) noteCacheDir(cacheDir string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cacheDir = cacheDir
+}
+
 // WithPolicySnapshotWrite lets the judgments under ctx leave a policy
 // snapshot unwritten when their deadline cut the load short. finish runs
 // that write once the verdict is out, for at most budget, and runs nothing
 // for a non-positive budget. It starts no process that outlives its return.
+// A failed write is noted as degraded; the error is an unwritten record.
 func WithPolicySnapshotWrite(ctx context.Context) (context.Context, func(ctx context.Context, budget time.Duration) error) {
 	slot := &snapshotWrite{}
 	finish := func(ctx context.Context, budget time.Duration) error {
 		slot.mu.Lock()
-		write := slot.write
+		write, cacheDir := slot.write, slot.cacheDir
 		slot.write = nil
 		slot.mu.Unlock()
-		if write == nil || budget <= 0 {
-			return nil
+		if write != nil && budget > 0 {
+			if err := writeWithin(ctx, write, budget); err != nil {
+				noteSnapshotUnavailable(ctx, policySnapshotUnwritten, err)
+			}
 		}
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
-		defer cancel()
-		done := make(chan error, 1)
-		go func() { done <- write(ctx) }()
-		var err error
-		select {
-		case err = <-done:
-		case <-ctx.Done():
-			err = fmt.Errorf("the policy snapshot was not written within %s", budget)
-		}
-		if err == nil {
-			return nil
-		}
-		return types.WrapDiagnostic(types.PolicySnapshotUnavailable, err, "%s: %v; %s", policySnapshotUnwritten, err, types.DegradedFix(types.PolicySnapshotUnavailable))
+		return recordDegraded(ctx, cacheDir)
 	}
 	return context.WithValue(ctx, snapshotWriteKey{}, slot), finish
+}
+
+func writeWithin(ctx context.Context, write func(context.Context) error, budget time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- write(ctx) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("the policy snapshot was not written within %s", budget)
+	}
+}
+
+// recordDegraded writes the causes this judgment met to the degraded record
+// under cacheDir. Meeting none writes nothing: the run the hook serves writes
+// its own line. Causes with no cache directory to go to are an error.
+func recordDegraded(ctx context.Context, cacheDir string) error {
+	met := types.DegradedMet(ctx)
+	if len(met) == 0 {
+		return nil
+	}
+	if cacheDir == "" {
+		return fmt.Errorf("%d degraded cause(s) reach no record: the judgment found no cache directory", len(met))
+	}
+	run := recorder.InvocationIDFromContext(ctx)
+	if run == "" {
+		run = recorder.NewInvocationID()
+	}
+	return cache.RecordDegraded(cacheDir, run, time.Now(), met)
 }
 
 func pendingSnapshotWrite(ctx context.Context) *snapshotWrite {

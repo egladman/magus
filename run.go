@@ -2843,20 +2843,8 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	if opts.report != nil {
 		ctx = report.WithWriter(ctx, opts.report)
 	}
-	// Capture diagnostics fired during this run into one sink: it forwards each to
-	// the report stream and, at run end, persists the set to the runtime records
-	// that enrich the knowledge graph's @runtime shard (one capture, two consumers).
-	diag := &diagCollector{report: opts.report}
-	ctx = types.WithDiagnosticSink(ctx, diag)
-	if !cacheImmutable(m.cfg) {
-		defer func() {
-			if evs := diag.snapshot(); len(evs) > 0 {
-				if err := knowledge.RecordRuntimeEvents(resolveCacheDir(m.Root(), m.cfg), evs); err != nil {
-					slog.With(attr.Component("magus")).DebugContext(ctx, "could not persist runtime diagnostics", attr.Error(err))
-				}
-			}
-		}()
-	}
+	ctx, recordRun := m.captureRunRecords(ctx, opts.report)
+	defer recordRun()
 	if m.tel != nil {
 		ctx = observability.WithProvider(ctx, m.tel)
 		// Let cache.Run open phase spans (hash/replay/snapshot) without the cache
@@ -3941,6 +3929,42 @@ func (*Magus) makeSpellFilteredHandler(name, spellName string) TargetHandler {
 		return forSpellNamed(ctx, p, name, spellName, func(ctx context.Context, s *spells.Spell) error {
 			return invokeSpell(ctx, p, name, s)
 		})
+	}
+}
+
+// captureRunRecords installs the run's diagnostic sink and degraded run on ctx. The sink
+// forwards each diagnostic to the report stream. record, at run end, persists them to the
+// knowledge graph's @runtime shard and writes the degraded record.
+func (m *Magus) captureRunRecords(ctx context.Context, w *report.Writer) (_ context.Context, record func()) {
+	diag := &diagCollector{report: w}
+	ctx = types.WithDiagnosticSink(ctx, diag)
+	ctx, _ = types.WithDegradedRun(ctx)
+	cacheDir := resolveCacheDir(m.Root(), m.cfg)
+	return ctx, func() {
+		recordDegradedRun(ctx, cacheDir)
+		if cacheImmutable(m.cfg) {
+			return
+		}
+		if evs := diag.snapshot(); len(evs) > 0 {
+			if err := knowledge.RecordRuntimeEvents(cacheDir, evs); err != nil {
+				slog.With(attr.Component("magus")).DebugContext(ctx, "could not persist runtime diagnostics", attr.Error(err))
+			}
+		}
+	}
+}
+
+// recordDegradedRun writes the run's line and each degraded cause it met under
+// cacheDir. The line is written with nothing met too, so a reader tells a clean
+// run from one that never recorded.
+func recordDegradedRun(ctx context.Context, cacheDir string) {
+	run := recorder.InvocationIDFromContext(ctx)
+	if run == "" {
+		run = recorder.NewInvocationID()
+	}
+	met := types.DegradedMet(ctx)
+	if err := cache.RecordDegraded(cacheDir, run, time.Now(), met); err != nil {
+		slog.With(attr.Component("magus")).WarnContext(ctx, "this run's degraded record was not written, so no later step sees what it went without",
+			slog.Int("causes", len(met)), attr.Error(err))
 	}
 }
 

@@ -2,10 +2,12 @@ package guard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -417,21 +419,35 @@ magus\guard.step("refund", fun (req: magus\agent\StepRequest) > GuardVerdict => 
 	s.Nil(approved, "a clean tree's approved rule is the working tree's")
 }
 
-func (s *PolicySnapshotSuite) TestADeferredWriteThatFailsIsCoded() {
-	ctx, finish := WithPolicySnapshotWrite(s.T().Context())
+func (s *PolicySnapshotSuite) TestADeferredWriteThatFailsIsRecordedAsDegraded() {
+	run, _ := types.WithDegradedRun(s.T().Context())
+	ctx, finish := WithPolicySnapshotWrite(run)
+	cacheDir := s.T().TempDir()
+	pendingSnapshotWrite(ctx).noteCacheDir(cacheDir)
 	pendingSnapshotWrite(ctx).set(func(context.Context) error { return errors.New("read-only file system") })
 
-	err := finish(ctx, time.Second)
-	s.Require().ErrorIs(err, types.PolicySnapshotUnavailable)
-	s.Contains(err.Error(), "read-only file system")
-	s.Contains(err.Error(), types.DegradedFix(types.PolicySnapshotUnavailable))
+	s.Require().NoError(finish(ctx, time.Second))
+	raw, err := os.ReadFile(filepath.Join(cacheDir, "degraded.jsonl"))
+	s.Require().NoError(err)
+	var recs []types.DegradedRecord
+	for line := range strings.Lines(string(raw)) {
+		var rec types.DegradedRecord
+		s.Require().NoError(json.Unmarshal([]byte(line), &rec))
+		recs = append(recs, rec)
+	}
+	s.Require().NotEmpty(recs)
+	s.Empty(recs[0].Code, "the judgment's own line leads")
+	i := slices.IndexFunc(recs, func(r types.DegradedRecord) bool { return r.Code == types.PolicySnapshotUnavailable })
+	s.Require().GreaterOrEqual(i, 0, "%v", recs)
+	s.Equal(types.DegradedFix(types.PolicySnapshotUnavailable), recs[i].Fix)
 }
 
-func (s *PolicySnapshotSuite) TestADeferredWriteThatLandsIsNoError() {
-	ctx, finish := WithPolicySnapshotWrite(s.T().Context())
-	pendingSnapshotWrite(ctx).set(func(context.Context) error { return nil })
+func (s *PolicySnapshotSuite) TestADegradedJudgmentWithNoCacheDirectorySaysSo() {
+	run, _ := types.WithDegradedRun(s.T().Context())
+	ctx, finish := WithPolicySnapshotWrite(run)
+	pendingSnapshotWrite(ctx).set(func(context.Context) error { return errors.New("read-only file system") })
 
-	s.NoError(finish(ctx, time.Second))
+	s.ErrorContains(finish(ctx, time.Second), "reach no record")
 }
 
 func (s *PolicySnapshotSuite) TestAnEditedPolicySourceMisses() {

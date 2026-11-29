@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -1769,4 +1770,81 @@ func TestMachineRefusalStatesItsExitCode(t *testing.T) {
 	}
 	assert.NotEqual(t, ExitCodeMachineBusy, ExitCodeMachineDeclaration,
 		"a permanent refusal that shares EX_TEMPFAIL is a retry loop")
+}
+
+type DegradedRecordSuite struct{ suite.Suite }
+
+func TestDegradedRecordSuite(t *testing.T) { suite.Run(t, new(DegradedRecordSuite)) }
+
+var degradedAt = time.Unix(1700000000, 0).UTC()
+
+// readDegraded is the record under dir as a reader takes it: the last line per run and
+// code.
+func readDegraded(dir string) ([]types.DegradedRecord, error) {
+	recs, err := readDegradedLines(filepath.Join(dir, degradedFile))
+	return lastPerKey(recs), err
+}
+
+func (s *DegradedRecordSuite) TestARunThatMetNothingStillWritesItsLine() {
+	dir := s.T().TempDir()
+	s.Require().NoError(RecordDegraded(dir, "inv1", degradedAt, nil))
+
+	recs, err := readDegraded(dir)
+	s.Require().NoError(err)
+	s.Equal([]types.DegradedRecord{{Run: "inv1", At: degradedAt}}, recs)
+}
+
+func (s *DegradedRecordSuite) TestEachCauseIsOneLineUnderItsRun() {
+	dir := s.T().TempDir()
+	met := []types.DegradedRecord{
+		{Code: types.BytecodeStoreUnavailable, Lost: "no store", Fix: "fix it"},
+		{Code: types.CapacityNotArbitrated, Lost: "no broker", Fix: "start one"},
+	}
+	s.Require().NoError(RecordDegraded(dir, "inv1", degradedAt, met))
+	s.Require().NoError(RecordDegraded(dir, "inv1", degradedAt, met[:1]))
+
+	recs, err := readDegraded(dir)
+	s.Require().NoError(err)
+	s.Equal([]types.DegradedRecord{
+		{Run: "inv1", At: degradedAt},
+		{Run: "inv1", At: degradedAt, Code: types.BytecodeStoreUnavailable, Lost: "no store", Fix: "fix it"},
+		{Run: "inv1", At: degradedAt, Code: types.CapacityNotArbitrated, Lost: "no broker", Fix: "start one"},
+	}, recs, "the last line per run and code wins")
+	raw, err := os.ReadFile(filepath.Join(dir, degradedFile))
+	s.Require().NoError(err)
+	s.Equal(5, bytes.Count(raw, []byte("\n")), "appended, never rewritten")
+}
+
+func (s *DegradedRecordSuite) TestNoRecordIsNotARecordOfNothing() {
+	_, err := readDegraded(s.T().TempDir())
+	s.ErrorIs(err, fs.ErrNotExist)
+}
+
+func (s *DegradedRecordSuite) TestALineFromAnotherVersionIsAnError() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, degradedFile), []byte(`{"api_version":"magus.degraded/v9","run":"r"}`+"\n"), 0o600))
+	_, err := readDegraded(dir)
+	s.ErrorContains(err, degradedFile+":1")
+}
+
+func (s *DegradedRecordSuite) TestARunWithNoIDIsRefused() {
+	s.Error(RecordDegraded(s.T().TempDir(), "", degradedAt, nil))
+}
+
+func (s *DegradedRecordSuite) TestAGrownRecordKeepsItsNewestRuns() {
+	dir := s.T().TempDir()
+	met := []types.DegradedRecord{{Code: types.SessionNotRecorded, Message: strings.Repeat("x", 4096)}}
+	runs := degradedCompactBytes/4096 + degradedKeepRuns
+	for i := range runs {
+		s.Require().NoError(RecordDegraded(dir, fmt.Sprintf("inv%d", i), degradedAt, met))
+	}
+
+	recs, err := readDegraded(dir)
+	s.Require().NoError(err)
+	seen := map[string]bool{}
+	for _, rec := range recs {
+		seen[rec.Run] = true
+	}
+	s.True(seen[fmt.Sprintf("inv%d", runs-1)], "the newest run is kept")
+	s.False(seen["inv0"], "the oldest run is dropped")
 }

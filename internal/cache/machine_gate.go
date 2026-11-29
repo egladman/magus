@@ -1,11 +1,14 @@
 package cache
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -862,7 +865,7 @@ func (g *machineGate) admitOpen(ctx context.Context, err error) func() {
 				attr.Error(err))
 			return
 		}
-		g.log.WarnContext(ctx, types.DegradedWarning(types.CapacityNotArbitrated, "host capacity is not arbitrated for this run: no broker answered (broker: best-effort)"),
+		types.NoteDegraded(ctx, g.log, types.CapacityNotArbitrated, "host capacity is not arbitrated for this run: no broker answered (broker: best-effort)",
 			attr.Error(err))
 	})
 	return func() {}
@@ -1116,4 +1119,131 @@ func describeMachineHolders(holders []budget.Claimant) string {
 		list = fmt.Sprintf("%s and %d more", list, len(holders)-show)
 	}
 	return "held by " + list
+}
+
+// degradedFile is the degraded record's name in a workspace's cache directory, one
+// [types.DegradedRecord] per line. It sits outside every store whose loss a line
+// reports, so a loss cannot hide its own record.
+const degradedFile = "degraded.jsonl"
+
+// degradedKeepRuns is how many runs' lines a compaction keeps.
+const degradedKeepRuns = 32
+
+// degradedCompactBytes is the size past which an append compacts the record.
+const degradedCompactBytes = 256 << 10
+
+// RecordDegraded appends run's own line, then one line per cause in met, to the
+// degraded record under cacheDir. The run's line is written with nothing met too: it
+// tells a reader the run recorded. Past degradedCompactBytes the record keeps only its
+// newest runs, by rename. An append racing that rename can be lost.
+func RecordDegraded(cacheDir, run string, at time.Time, met []types.DegradedRecord) error {
+	if run == "" {
+		return errors.New("degraded record: no run to file the lines under")
+	}
+	var buf bytes.Buffer
+	for _, rec := range append([]types.DegradedRecord{{}}, met...) {
+		rec.Run, rec.At = run, at
+		b, err := json.Marshal(rec)
+		if err != nil {
+			return fmt.Errorf("degraded record: %w", err)
+		}
+		buf.Write(append(b, '\n'))
+	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return fmt.Errorf("degraded record: %w", err)
+	}
+	path := filepath.Join(cacheDir, degradedFile)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return fmt.Errorf("degraded record: %w", err)
+	}
+	_, werr := f.Write(buf.Bytes())
+	info, serr := f.Stat()
+	if err := errors.Join(werr, serr, f.Close()); err != nil {
+		return fmt.Errorf("degraded record: %w", err)
+	}
+	if info.Size() <= degradedCompactBytes {
+		return nil
+	}
+	return compactDegraded(path)
+}
+
+func readDegradedLines(path string) ([]types.DegradedRecord, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var recs []types.DegradedRecord
+	for i, line := range bytes.Split(raw, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var rec types.DegradedRecord
+		if err := json.Unmarshal(line, &rec); err != nil {
+			return nil, fmt.Errorf("%s:%d: %w", path, i+1, err)
+		}
+		recs = append(recs, rec)
+	}
+	return recs, nil
+}
+
+// lastPerKey keeps the last line per run and code, in the order each key first appeared.
+func lastPerKey(recs []types.DegradedRecord) []types.DegradedRecord {
+	type key struct {
+		run  string
+		code types.DiagnosticCode
+	}
+	at := map[key]int{}
+	var out []types.DegradedRecord
+	for _, rec := range recs {
+		k := key{rec.Run, rec.Code}
+		if i, seen := at[k]; seen {
+			out[i] = rec
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, rec)
+	}
+	return out
+}
+
+func compactDegraded(path string) error {
+	recs, err := readDegradedLines(path)
+	if err != nil {
+		return fmt.Errorf("degraded record: compact: %w", err)
+	}
+	recs = lastPerKey(recs)
+	var runs []string
+	for _, rec := range recs {
+		if rec.Code == "" {
+			runs = append(runs, rec.Run)
+		}
+	}
+	keep := map[string]bool{}
+	for _, run := range runs[max(0, len(runs)-degradedKeepRuns):] {
+		keep[run] = true
+	}
+	var buf bytes.Buffer
+	for _, rec := range recs {
+		if !keep[rec.Run] {
+			continue
+		}
+		b, err := json.Marshal(rec)
+		if err != nil {
+			return fmt.Errorf("degraded record: compact: %w", err)
+		}
+		buf.Write(append(b, '\n'))
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".degraded-*.jsonl")
+	if err != nil {
+		return fmt.Errorf("degraded record: compact: %w", err)
+	}
+	_, werr := tmp.Write(buf.Bytes())
+	if err := errors.Join(werr, tmp.Close()); err != nil {
+		return errors.Join(fmt.Errorf("degraded record: compact: %w", err), os.Remove(tmp.Name()))
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return errors.Join(fmt.Errorf("degraded record: compact: %w", err), os.Remove(tmp.Name()))
+	}
+	return nil
 }
