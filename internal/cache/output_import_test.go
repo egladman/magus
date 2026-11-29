@@ -55,6 +55,7 @@ func validImportedDescriptor() OutputDescriptor {
 func TestOutputImportRejectsForgedIdentity(t *testing.T) {
 	require.NoError(t, checkImportedDescriptor(validImportedDescriptor(), []ClassDigest{{Class: "src", Digest: "0123456789ab", Count: 3}}))
 
+	longNeed := []types.FailedNeed{{Target: strings.Repeat("n", maxFieldBytes+1)}}
 	cases := map[string]func(*OutputDescriptor){
 		"short key":            func(d *OutputDescriptor) { d.Key = "abcd"; d.Ref = PortableRef(d.Key) },
 		"path in key":          func(d *OutputDescriptor) { d.Key = "../../" + d.Key[6:] },
@@ -71,7 +72,7 @@ func TestOutputImportRejectsForgedIdentity(t *testing.T) {
 		"bad inv":              func(d *OutputDescriptor) { d.Inv = "inv;ls" },
 		"control in extra arg": func(d *OutputDescriptor) { d.ExtraArgs = []string{"-run\x07"} },
 		"negative duration":    func(d *OutputDescriptor) { d.DurationMs = -1 },
-		"long need":            func(d *OutputDescriptor) { d.FailedNeeds = []types.FailedNeed{{Target: strings.Repeat("n", maxFieldBytes+1)}} },
+		"long need":            func(d *OutputDescriptor) { d.FailedNeeds = longNeed },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

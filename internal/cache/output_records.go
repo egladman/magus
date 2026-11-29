@@ -69,8 +69,7 @@ func decodeOutputRecord(raw []byte) (types.StoredOutput, error) {
 	d := rec.OutputDescriptor
 	err := checkImportedDescriptor(OutputDescriptor{
 		Ref: d.Ref, Project: d.Project, Target: d.Target, Inv: d.Inv,
-		TimestampMs: d.TimestampMs, DurationMs: d.DurationMs,
-		FailedNeeds: d.FailedNeeds,
+		TimestampMs: d.TimestampMs, DurationMs: d.DurationMs, FailedNeeds: d.FailedNeeds,
 		Key: d.Key, KeyVersion: d.KeyVersion, Attempt: d.Attempt, MagusVersion: d.MagusVersion,
 		Revision: d.Revision, Spell: d.Spell, ExtraArgs: d.ExtraArgs, VCSName: d.VCSName, Platform: d.Platform,
 	}, rec.ClassDigests)
