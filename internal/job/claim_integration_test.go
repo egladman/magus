@@ -14,7 +14,7 @@ import (
 )
 
 // An integration row holds every file its merges touch whole, so its hold on a file reaches
-// only the declarations its merge changed there: a claim on another one passes, a claim on
+// only the declarations its merge changed there. A claim on another one passes. A claim on
 // one it changed, a whole-file write path, or a merge nobody can read is refused (MGS3032).
 func TestIntegrationHoldNarrowsToTheDeclarationsItsMergeChanged(t *testing.T) {
 	t.Parallel()

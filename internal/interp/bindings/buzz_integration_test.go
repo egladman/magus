@@ -46,8 +46,7 @@ export fun test(ctx: magus\Context, args: [str]) > void {}
 func TestIntegration_RunTarget(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "magusfile.buzz")
-	// We can't capture the side effect of an empty function body,
-	// so we test that Run succeeds without error.
+	// An empty body has no side effect to observe, so Run succeeding is the assertion.
 	content := `
 import "magus";
 export fun greet(ctx: magus\Context, args: [str]) > void {}
