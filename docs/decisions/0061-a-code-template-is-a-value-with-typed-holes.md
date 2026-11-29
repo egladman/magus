@@ -32,9 +32,9 @@ Measured at 8cd093953 on 2026-11-25.
 
 ### Evidence
 
-- PEP 750, read in full on 2026-11-25: https://peps.python.org/pep-0750/
-- C# interpolated raw string literals, for the counted delimiter:
-  https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/interpolated
+- [PEP 750](https://peps.python.org/pep-0750/), read in full on 2026-11-25.
+- [C# interpolated raw string literals](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/interpolated),
+  for the counted delimiter.
 - Literal and Mustache reproductions: `./magus buzz`, 2026-11-25, rerun by the review.
 - Backtick inventory: 596 backtick strings in 116 `.buzz` files at 8cd093953; 464 depend
   on gopherbuzz's lenient reading (heuristic scan, not yet checked by BZZ3006).

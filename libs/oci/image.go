@@ -505,8 +505,9 @@ func (c *Client) PushManifest(ctx context.Context, repo Reference, m RawManifest
 	return confirmed, nil
 }
 
-// verifyReader passes r through while hashing it, and turns the end of the stream into
-// an error unless exactly want bytes arrived and they hash to the digest.
+// verifyReader passes r through while hashing it. The read that reaches want bytes fails
+// unless they hash to the digest. The end of the stream fails unless exactly want bytes
+// arrived.
 type verifyReader struct {
 	r        io.Reader
 	verifier digest.Verifier
@@ -537,13 +538,13 @@ func (v *verifyReader) Read(p []byte) (int, error) {
 	if v.read > v.want {
 		return n, fmt.Errorf("the blob is longer than the %d bytes declared", v.want)
 	}
-	if errors.Is(err, io.EOF) {
-		if v.read != v.want {
-			return n, fmt.Errorf("the blob is %d bytes, %d declared", v.read, v.want)
-		}
-		if !v.verifier.Verified() {
-			return n, ErrBlobDigest
-		}
+	// net/http sends ContentLength bytes before it reads on to EOF. Withholding the last
+	// bytes keeps a wrong blob from the registry, whose refusal would race this error.
+	if v.read == v.want && !v.verifier.Verified() {
+		return 0, ErrBlobDigest
+	}
+	if errors.Is(err, io.EOF) && v.read != v.want {
+		return n, fmt.Errorf("the blob is %d bytes, %d declared", v.read, v.want)
 	}
 	return n, err
 }
