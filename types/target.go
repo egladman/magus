@@ -22,50 +22,43 @@ import (
 // permissively). A ctx-less exported function is rejected at load (MGS1008).
 const ContextParamAnnotation = `magus\Context`
 
-// kebabCaseSplitWord / kebabCaseSplitNumberLetter mirror the word-boundary
-// regexes samber/lo's KebabCase uses, so kebabCase produces identical output
-// for identifier-like inputs (FooBar->foo-bar, HTTPServer->http-server,
-// build2->build-2) without the lo dependency.
-var (
-	kebabCaseSplitWord         = regexp.MustCompile(`([a-z])([A-Z0-9])|([a-zA-Z])([0-9])|([0-9])([a-zA-Z])|([A-Z])([A-Z])([a-z])`)
-	kebabCaseSplitNumberLetter = regexp.MustCompile(`([0-9])([a-zA-Z])`)
-)
-
-// kebabCase lowercases s and inserts '-' at camelCase and letter/digit
-// boundaries, collapsing every non-alphanumeric run to a single '-' and
-// trimming leading/trailing '-'.
+// kebabCase starts a word at an uppercase letter that follows a lowercase one or
+// precedes one (goBuild, HTTPServer, http2Server). Digits have no case, so they never
+// start a word: e2e, k8s and jsonv2 stay whole.
 func kebabCase(s string) string {
-	s = kebabCaseSplitWord.ReplaceAllString(s, `$1$3$5$7 $2$4$6$8$9`)
-	s = kebabCaseSplitNumberLetter.ReplaceAllString(s, "$1 $2")
 	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		} else {
-			b.WriteRune(' ')
+	b.Grow(len(s) + len(s)/4)
+	inWord := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !isASCIIAlnum(c) {
+			inWord = false
+			continue
 		}
+		if inWord && isASCIIUpper(c) && (isASCIILower(s[i-1]) || i+1 < len(s) && isASCIILower(s[i+1])) {
+			inWord = false
+		}
+		if !inWord && b.Len() > 0 {
+			b.WriteByte('-')
+		}
+		inWord = true
+		if isASCIIUpper(c) {
+			c += 'a' - 'A'
+		}
+		b.WriteByte(c)
 	}
-	return strings.ToLower(strings.Join(strings.Fields(b.String()), "-"))
+	return b.String()
 }
 
-// Normalize canonicalizes any magus entity name (a target, a charm, a spell, a
-// spell op) to kebab-case, so go_build, goBuild and go-build all name the same
-// thing, and it splits a letter from a digit: build2 is build-2. TestNormalize
-// pins every case as the table docs/concepts/targets.md publishes. It is not a
-// validator: Normalize(x) == x refuses names a reader takes for kebab-case, so a
-// label that is never looked up by Normalize checks its own pattern instead.
-// Applied at BOTH registration and lookup; a name normalized on only one side is
-// a silent miss, not an error.
-//
-// One function rather than the TargetNameNormalizer interface it replaces. That
-// interface had a single implementation, and its injection seam
-// (magus.WithTargetNameNormalizer) had zero callers anywhere in the tree
-// (including tests), so `run.Normalizer` was always nil and the seam only ever
-// installed this same kebab-casing. Meanwhile sixteen call sites skipped the
-// interface and reached for the package-level default directly, which is what an
-// injected normalizer would have had to fight. The indirection bought nothing and
-// hid that spell and op names were not going through it at all.
+func isASCIILower(c byte) bool { return c >= 'a' && c <= 'z' }
+func isASCIIUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
+func isASCIIAlnum(c byte) bool { return isASCIILower(c) || isASCIIUpper(c) || c >= '0' && c <= '9' }
+
+// Normalize canonicalizes a target, charm, spell or op name to kebab-case, so
+// go_build, goBuild and go-build name one thing. Digits stay where they were written:
+// build2 and build-2 are two names. Every run of other characters is one '-'.
+// Apply it at both registration and lookup; one side alone is a silent miss.
+// It is not a validator.
 func Normalize(name string) string { return kebabCase(name) }
 
 // TargetCI is the one reserved built-in target: the affected-set anchor that
