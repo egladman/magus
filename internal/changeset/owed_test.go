@@ -2,6 +2,7 @@ package changeset
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -53,9 +54,9 @@ func (s *RegenerationOwedSuite) TestATipThatChangedAnInputAmends() {
 	changed := s.repo.Commit("change the input", map[string]string{"api.proto": "syntax\n"})
 	got := s.owed()
 	s.Equal([]string{"api"}, got.Owed.Projects)
-	s.Contains(got.Notice, "[MGS4006] the range "+s.base+"..")
+	s.Contains(got.Notice, fmt.Sprintf("[MGS4006] the range %s..", s.base))
 	s.Contains(got.Notice, "magus run generate:rw api")
-	s.Equal("Then fold it into "+changed+" (unpushed, still the tip):\n  git commit --amend --no-edit", got.Fold)
+	s.Equal(fmt.Sprintf("Then fold it into %s (unpushed, still the tip):\n  git commit --amend --no-edit", changed), got.Fold)
 }
 
 func (s *RegenerationOwedSuite) TestAnInputBelowTheTipTakesAFixup() {
