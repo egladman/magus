@@ -2109,7 +2109,7 @@ proofread:
     libs/image/spec.go: {code-comment-sentence: 2, comment-caps: 1, doc-path: 1}
     libs/image/staging.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-history: 1}
     libs/oci/auth.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
-    libs/oci/image.go: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 1}
+    libs/oci/image.go: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 1}
     libs/oci/oci.go: {code-comment-budget: 7, code-comment-sentence: 15, comment-caps: 7}
     libs/oci/oci_test.go: {code-comment-budget: 4, code-comment-sentence: 12, comment-caps: 4}
     libs/oci/referrers_test.go: {code-comment-sentence: 1, comment-caps: 2}
