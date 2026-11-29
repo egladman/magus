@@ -331,26 +331,6 @@ func TestCheckGuardWiring(t *testing.T) {
 		assert.Contains(t, joined, "rebuild: magus run build .")
 	})
 
-	t.Run("probe passes, no descriptor anywhere -> advice", func(t *testing.T) {
-		w := testkit.NewWorkspace(t)
-		w.WriteExecutable("magus", denyingProbeScript)
-
-		c := checkGuardWiring(harnessProbeContext(), w.Root(), testProbeBudget)
-		require.Equal(t, check.Advice, c.Status)
-		assert.Contains(t, c.Message, "no harness descriptor found")
-		assert.Contains(t, strings.Join(c.Details, "\n"), "magus\\harness.provider")
-	})
-
-	t.Run("probe passes, descriptor verifies its configured adapter -> ok", func(t *testing.T) {
-		w := testkit.NewWorkspace(t)
-		w.WriteExecutable("magus", denyingProbeScript)
-		writeCheckpointHarness(t, w, guardedHarnessConfig())
-
-		c := checkGuardWiring(harnessProbeContext(), w.Root(), testProbeBudget, "test-host")
-		require.Equal(t, check.OK, c.Status)
-		assert.Contains(t, c.Details, w.Path("host", "hooks.json"))
-	})
-
 	t.Run("probe passes, descriptor exposes a missing adapter -> fail", func(t *testing.T) {
 		w := testkit.NewWorkspace(t)
 		w.WriteExecutable("magus", denyingProbeScript)

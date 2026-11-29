@@ -770,7 +770,7 @@ proofread:
     internal/docs/source.go: {code-comment-sentence: 1}
     internal/doctor/checkpoint.go: {code-comment-budget: 2, comment-caps: 1}
     internal/doctor/checkpoint_test.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 1}
-    internal/doctor/checks.go: {code-comment-budget: 67, code-comment-sentence: 107, comment-caps: 52, comment-first-person: 1, comment-history: 7, doc-path: 5, provenance: 1}
+    internal/doctor/checks.go: {code-comment-budget: 65, code-comment-sentence: 103, comment-caps: 51, comment-first-person: 1, comment-history: 7, doc-path: 5, provenance: 1}
     internal/doctor/checks_mcp.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 4}
     internal/doctor/checks_mcp_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1, comment-history: 1}
     internal/doctor/checks_test.go: {code-comment-budget: 27, code-comment-sentence: 43, comment-caps: 18, comment-first-person: 1, comment-history: 5, doc-path: 1, provenance: 1}
