@@ -195,6 +195,28 @@ func TestImagePushBlobRefusesBytesThatMissTheDescriptor(t *testing.T) {
 	}
 }
 
+// A registry refuses a wrong blob once it has read it whole. That refusal must never
+// race the client's own.
+func TestImagePushBlobNeverSendsAWrongBlobWhole(t *testing.T) {
+	good := []byte("the declared bytes")
+	reg := newInMemoryRegistry(t)
+	received := 0
+	reg.intercept = func(w http.ResponseWriter, req *http.Request) bool {
+		if req.Method != http.MethodPut || !strings.HasPrefix(req.URL.Path, "/upload/") {
+			return false
+		}
+		body, _ := io.ReadAll(req.Body)
+		received = len(body)
+		w.WriteHeader(http.StatusBadRequest)
+		return true
+	}
+	err := reg.client().PushBlob(t.Context(), reg.repository(), blobDescriptor(good), bytes.NewReader([]byte("the declared byteZ")))
+	require.ErrorIs(t, err, ErrBlobDigest)
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	assert.Less(t, received, len(good), "the registry received the wrong blob whole")
+}
+
 func TestImagePushBlobChecksASizedSourceBeforeAnyRequest(t *testing.T) {
 	good := []byte("the declared bytes")
 	reg := newInMemoryRegistry(t)
