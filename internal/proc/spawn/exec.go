@@ -455,7 +455,7 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (
 	}
 	env = append(env, overrides...)
 	if broker, ok := ctx.Value(brokerPolicyKey{}).(types.BrokerPolicy); ok {
-		env = append(withoutEnvVars(env, []string{BrokerEnvVar}), fmt.Sprintf("%s=%s", BrokerEnvVar, handedBroker(broker, confined)))
+		env = append(withoutEnvVars(env, []string{brokerEnvVar}), fmt.Sprintf("%s=%s", brokerEnvVar, handedBroker(broker, confined)))
 	}
 	if policy != nil {
 		// Last, after the caller's overrides, so a target cannot hand a child a weaker value.
@@ -479,10 +479,10 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (
 // MAGUS_CACHE_DIR reaching a test is the failure that list exists to stop.
 var nestedMagusVars = []string{"MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED", "MAGUS_HISTORY_PATH", "XDG_STATE_HOME"}
 
-// BrokerEnvVar carries the broker policy a run resolved to every child. It is the broker
+// brokerEnvVar carries the broker policy a run resolved to every child. It is the broker
 // setting's own variable. A nested magus so follows its parent's policy whether the
 // parent read it from a flag, the environment or magus.yaml.
-const BrokerEnvVar = "MAGUS_BROKER"
+const brokerEnvVar = "MAGUS_BROKER"
 
 type brokerPolicyKey struct{}
 

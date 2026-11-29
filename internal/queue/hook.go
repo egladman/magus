@@ -608,10 +608,6 @@ func (e HookEnv) Pass(names []string) (HookEnv, error) {
 // brokerOffInBox is said once per queue run: [boxEnv] turns the broker off in every box.
 const brokerOffInBox = "host capacity is not arbitrated in a gate: the broker is off inside each candidate's box"
 
-func sayBrokerOffInBox(ctx context.Context) {
-	slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue"))
-}
-
 // gate runs cmd with args appended in cand's checkout and box under e, its output to
 // stdout and stderr: the one way a candidate is gated, whoever gates it. A
 // changeFailure is the checkout's red; any other error is the machine's.
@@ -642,7 +638,7 @@ func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit str
 			err = rmErr
 		}
 	}()
-	sayBrokerOffInBox(ctx)
+	slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue"))
 	return env.gate(ctx, cmd, nil, cand, stdout, stderr)
 }
 
@@ -663,7 +659,7 @@ type commandGate struct {
 }
 
 func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units []string) (types.GateResult, error) {
-	g.saidBrokerOff.Do(func() { sayBrokerOffInBox(ctx) })
+	g.saidBrokerOff.Do(func() { slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue")) })
 	of := "base"
 	if cand.Change != "" {
 		of = "#" + cand.Change

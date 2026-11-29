@@ -448,21 +448,21 @@ type BrokerHandDownSuite struct{ suite.Suite }
 func TestBrokerHandDownSuite(t *testing.T) { suite.Run(t, new(BrokerHandDownSuite)) }
 
 func (s *BrokerHandDownSuite) TestTheParentsResolvedPolicyReachesAChild() {
-	s.T().Setenv(BrokerEnvVar, "best-effort")
-	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), types.BrokerOff), nil, []string{BrokerEnvVar + "=required"})
-	s.Equal("off", envValue(env, BrokerEnvVar))
+	s.T().Setenv(brokerEnvVar, "best-effort")
+	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), types.BrokerOff), nil, []string{brokerEnvVar + "=required"})
+	s.Equal("off", envValue(env, brokerEnvVar))
 }
 
 func (s *BrokerHandDownSuite) TestAnUnsetPolicyIsHandedResolved() {
 	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), ""), nil, nil)
-	s.Equal("best-effort", envValue(env, BrokerEnvVar))
+	s.Equal("best-effort", envValue(env, brokerEnvVar))
 }
 
 func (s *BrokerHandDownSuite) TestASandboxedChildIsHandedWhatItsConfinementAllows() {
 	p := sandbox.BuildPolicy(sandbox.PolicyOptions{Mode: types.SandboxModeBestEffort, Workspace: s.T().TempDir()})
 	env, _ := childEnv(sandbox.WithPolicy(WithBrokerPolicy(s.T().Context(), types.BrokerRequired), p), p, nil)
 	confined, _ := p.KernelConfines()
-	s.Equal(handedBroker(types.BrokerRequired, confined).String(), envValue(env, BrokerEnvVar))
+	s.Equal(handedBroker(types.BrokerRequired, confined).String(), envValue(env, brokerEnvVar))
 }
 
 func (s *BrokerHandDownSuite) TestAConfinedChildHoldsNoHandleToTheBroker() {
@@ -473,7 +473,7 @@ func (s *BrokerHandDownSuite) TestAConfinedChildHoldsNoHandleToTheBroker() {
 func (s *BrokerHandDownSuite) TestARunThatResolvedNoneHandsNone() {
 	p := &sandbox.Policy{BaseEnv: []string{"PATH=/usr/bin"}, Mode: types.SandboxModeRequired}
 	env, _ := childEnv(sandbox.WithPolicy(s.T().Context(), p), p, nil)
-	s.Empty(envValue(env, BrokerEnvVar))
+	s.Empty(envValue(env, brokerEnvVar))
 }
 
 func TestExecArgsVerbatim(t *testing.T) {

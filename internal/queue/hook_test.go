@@ -1246,7 +1246,7 @@ func (s *GateBrokerSuite) TestAQueueRunSaysOnceTheBrokerIsOff() {
 		dir := s.T().TempDir()
 		_, err := gate.Validate(ctx, boxed(s.T(), types.Candidate{Commit: "s", Dir: dir}), hookUnits)
 		s.Require().NoError(err)
-		s.Equal("off", seenEnv(s.T(), dir)[spawn.BrokerEnvVar], "the box's policy, not the queue's")
+		s.Equal("off", seenEnv(s.T(), dir)["MAGUS_BROKER"], "the box's policy, not the queue's")
 	}
 	s.Equal(1, strings.Count(s.log.String(), brokerOffInBox))
 }
