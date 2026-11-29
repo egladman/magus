@@ -1141,7 +1141,7 @@ proofread:
     internal/guard/spawn_test.go: {code-comment-budget: 1, code-comment-sentence: 9, comment-caps: 2, comment-history: 1, doc-path: 1}
     internal/guard/split_run.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 11}
     internal/guard/split_run_test.go: {code-comment-sentence: 2, comment-caps: 5}
-    internal/guard/stale_binary.go: {code-comment-budget: 10, code-comment-sentence: 6, doc-path: 1}
+    internal/guard/stale_binary.go: {code-comment-budget: 9, code-comment-sentence: 6, doc-path: 1}
     internal/guard/stale_binary_test.go: {code-comment-sentence: 12}
     internal/guard/stall.go: {code-comment-budget: 3, code-comment-sentence: 5}
     internal/guard/stall_test.go: {code-comment-sentence: 1}
