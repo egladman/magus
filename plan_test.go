@@ -251,16 +251,15 @@ func (s *PlanUnitsSuite) TestThePlanCarriesUnitsAndNamesTheUnmeasured() {
 	s.Contains(plan.Unmeasured, types.Unit{Project: ".", Target: "build"}, "no history: every target fell back")
 }
 
-func (s *PlanUnitsSuite) TestColdHistoryOpensFewShardsAndSaysSo() {
+func (s *PlanUnitsSuite) TestColdHistorySpreadsByCountAndSaysSo() {
 	plan, err := s.m.Plan(context.Background(), "ci", PlanOptions{ChangedPaths: []string{"magusfile.buzz", "api/main.go"}, MaxShards: -1})
 	s.Require().NoError(err)
-	s.LessOrEqual(len(plan.Shards), forecast.ColdShards)
+	s.Greater(len(plan.Shards), 2, "no history leaves the cap where it was")
+	s.Zero(plan.Sufficient, "no duration, no advice")
 	s.Require().NotEmpty(plan.Fallbacks)
-	s.Equal(types.Fallback{
-		What:   "At most 2 shards",
-		Why:    "the run history holds no duration for any target",
-		Effect: "Shards are packed by count, not time, so one can run far longer than the rest. A main run records durations for the next plan.",
-	}, plan.Fallbacks[len(plan.Fallbacks)-1])
+	cold := plan.Fallbacks[len(plan.Fallbacks)-1]
+	s.True(strings.HasPrefix(cold.What, "Shards packed by count: "), cold.What)
+	s.Equal("the run history holds no duration for any target", cold.Why)
 }
 
 func (s *PlanUnitsSuite) TestNoMachineChecksNoBudgetAndSaysSo() {

@@ -38,6 +38,42 @@ func (s *ColdSuite) TestNoUnitsIsNotCold() {
 	s.False(Model{}.Cold(nil))
 }
 
+func (s *ColdSuite) TestAColdPlanGivesEachTargetItsOwnShardWhenTheCapAllows() {
+	us := unitList("kiln:fire", "kiln:glaze", "loom:weave", "mill:grind", "mill:sift")
+	got := Model{Slots: 4, MemoryBudgetBytes: noBudget}.Plan(us, 8)
+	s.Len(got, len(us), "four slots would otherwise run every guess on one shard")
+	for _, shard := range got {
+		s.Len(shard, 1)
+	}
+}
+
+func (s *ColdSuite) TestAColdPlanHoldsAtMostItsShareOfTargetsPerShard() {
+	us := unitList("p:quux", "q:quux", "r:zorp", "s:zorp", "t:blip")
+	got := Model{Slots: 4, MemoryBudgetBytes: noBudget}.Plan(us, 2)
+	s.Equal([][]string{{"p:quux", "r:zorp", "t:blip"}, {"q:quux", "s:zorp"}}, names(got), "ceil(5/2) is 3")
+}
+
+func (s *ColdSuite) TestAColdPlanKeepsAGroupOnOneShard() {
+	shared := unit("base:forge")
+	us := unitList("a:hammer", "b:anvil", "c:bellows")
+	f := Model{
+		Slots:             4,
+		MemoryBudgetBytes: noBudget,
+		Needs: func(u types.Unit) []types.Unit {
+			if u.Project == "c" {
+				return []types.Unit{u}
+			}
+			return []types.Unit{u, shared}
+		},
+	}
+	s.Equal([][]string{{"a:hammer", "b:anvil"}, {"c:bellows"}}, names(f.Plan(us, 8)),
+		"a and b share a prerequisite no shard may repeat")
+}
+
+func (s *ColdSuite) TestAColdSetHasNoSufficientShardCount() {
+	s.Zero(Model{}.SufficientShards(unitList("a:quux", "b:zorp"), 8))
+}
+
 type PlanSuite struct{ suite.Suite }
 
 func TestPlanSuite(t *testing.T) { suite.Run(t, new(PlanSuite)) }
