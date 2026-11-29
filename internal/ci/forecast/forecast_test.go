@@ -70,6 +70,23 @@ func (s *ColdSuite) TestAColdPlanKeepsAGroupOnOneShard() {
 		"a and b share a prerequisite no shard may repeat")
 }
 
+func (s *ColdSuite) TestAColdPlanStagesNoSharedPrerequisite() {
+	shared := unit("base:forge")
+	f := Model{
+		Slots:             4,
+		MemoryBudgetBytes: noBudget,
+		Needs: func(u types.Unit) []types.Unit {
+			if u == shared {
+				return []types.Unit{u}
+			}
+			return []types.Unit{u, shared}
+		},
+	}
+	got := f.PlanStages(unitList("base:hammer", "base:anvil"), 8)
+	s.Empty(got.Zero)
+	s.Equal([][]string{{"base:anvil", "base:hammer"}}, names(got.One))
+}
+
 func (s *ColdSuite) TestAColdSetHasNoSufficientShardCount() {
 	s.Zero(Model{}.SufficientShards(unitList("a:quux", "b:zorp"), 8))
 }

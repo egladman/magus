@@ -697,7 +697,7 @@ proofread:
     internal/ci/ci_test.go: {code-comment-sentence: 1}
     internal/ci/dedup.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     internal/ci/dedup_test.go: {code-comment-budget: 2, comment-caps: 1}
-    internal/ci/forecast/forecast.go: {code-comment-budget: 4, code-comment-sentence: 2, comment-caps: 1}
+    internal/ci/forecast/forecast.go: {code-comment-budget: 3, code-comment-sentence: 2, comment-caps: 1}
     internal/ci/forecast/history.go: {code-comment-budget: 25, code-comment-sentence: 44, comment-caps: 25, comment-history: 2}
     internal/ci/forecast/history_test.go: {code-comment-budget: 14, code-comment-sentence: 27, comment-caps: 4, comment-first-person: 1, comment-history: 1}
     internal/ci/gate.go: {code-comment-budget: 13, code-comment-sentence: 30, comment-caps: 11}

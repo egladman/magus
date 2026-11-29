@@ -535,8 +535,14 @@ type Stages struct {
 // Plan(units, maxShards). Needs must answer for prerequisites too.
 func (f Model) PlanStages(units []types.Unit, maxShards int) Stages {
 	crossing := f.Crossing(units)
-	if shared := union(f.shared(units), crossing); len(shared) > 0 {
-		split := f.Replaying(shared).Plan(units, maxShards)
+	shared := f.shared(units)
+	if f.Cold(units) {
+		// A count spread splits every group the cap allows, so a trial split
+		// would stage every shared prerequisite on no evidence it pays.
+		shared = nil
+	}
+	if staged := union(shared, crossing); len(staged) > 0 {
+		split := f.Replaying(staged).Plan(units, maxShards)
 		if zero := union(f.Repeats(split), crossing); len(zero) > 0 {
 			return Stages{Zero: f.Plan(zero, maxShards), One: without(split, zero)}
 		}
