@@ -50,6 +50,14 @@ inputs:
       as an outcome of this commit.
     required: false
     default: ''
+  cache-dir:
+    description: >
+      The workspace's cache directory, where every run writes its degraded record
+      (degraded.jsonl): each capability it went without, such as a bytecode store or a
+      broker. A shard uploads that record as `magus-degraded-<shard>-<attempt>` for the
+      advice action's degraded-runs section.
+    required: false
+    default: '.magus'
 
 runs:
   using: composite
@@ -93,6 +101,34 @@ runs:
         path: ${{ env.MAGUS_HISTORY_PATH }}
         if-no-files-found: ignore
         retention-days: 7
+
+    # The degraded record goes the way the history does, and on a red or cancelled shard
+    # too. A shard with no record uploads a note saying so instead, so the advice job
+    # tells a shard that recorded nothing from one that met nothing.
+    - name: Stage this shard's degraded record
+      if: always() && inputs.shard != '' && inputs.merge-history != 'true'
+      shell: bash
+      env:
+        CACHE_DIR: ${{ inputs.cache-dir }}
+        SHARD: ${{ inputs.shard }}
+      run: |
+        out="$RUNNER_TEMP/magus-degraded/$SHARD"
+        mkdir -p "$out"
+        if [ -f "$CACHE_DIR/degraded.jsonl" ]; then
+          cp "$CACHE_DIR/degraded.jsonl" "$out/degraded.jsonl"
+        else
+          echo "no degraded record at $CACHE_DIR/degraded.jsonl: no run in this shard wrote one" > "$out/missing"
+          echo "::warning title=degraded record::shard $SHARD wrote no degraded record at $CACHE_DIR/degraded.jsonl"
+        fi
+
+    - name: Upload this shard's degraded record
+      if: always() && inputs.shard != '' && inputs.merge-history != 'true'
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: magus-degraded-${{ inputs.shard }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/magus-degraded/${{ inputs.shard }}/
+        if-no-files-found: error
+        retention-days: 1
 
     # --- merge-history mode --------------------------------------------------
     # setup-magus already restored the prior history to this path, so this mode only

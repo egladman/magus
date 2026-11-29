@@ -1236,9 +1236,14 @@ jobs:
     #
     # Skipped on an inherited verdict: the advisors describe the delta against main,
     # which the last green run already commented on, and re-posting it says nothing new.
+    #
+    # It waits for the stages, whose degraded records the degraded-runs section reads, and
+    # runs whether they passed or not: a red stage still says what it went without.
     name: advice
-    if: github.event_name == 'pull_request' && vars.MAGUS_PR_COMMENTS != 'false' && needs.plan.outputs.inherit != 'true'
-    needs: [plan, advice-index]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.advice-index.result == 'success'
+      && github.event_name == 'pull_request' && vars.MAGUS_PR_COMMENTS != 'false' && needs.plan.outputs.inherit != 'true'
+    needs: [plan, advice-index, stage-0, stage-1]
     runs-on: ubuntu-latest
     # Two symbol indexes, this tree's and the merge base's. Measured locally at 30s each on
     # a warm build cache; a cold runner pays the Go compile for both.
@@ -1346,6 +1351,16 @@ jobs:
           msg="the symbol index of this tree or its merge base failed, so the exported-api and other symbol advisors judged nothing; see the step above"
           echo "::error title=advisors ran without an index::${msg}"
           echo "**advisors ran without an index:** ${msg}" >> "$GITHUB_STEP_SUMMARY"
+
+      # One directory per stage shard, each holding its degraded record or a note that it
+      # wrote none. A failed download leaves the directory empty, and the degraded-runs
+      # section says it read no record rather than reporting a clean run.
+      - name: Download the stages' degraded records
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: magus-degraded-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/degraded
 
       # Every advisor, each silent unless it has something to say. They live in the
       # action so other workspaces get them with one `uses:` line; turn one off by name
