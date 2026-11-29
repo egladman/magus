@@ -24,7 +24,6 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
 
@@ -876,7 +875,7 @@ func holderClaims(actor job.Actor, id string) error {
 
 func claimRefusal(actor job.Actor, id, rule string) error {
 	if actor.Bound() {
-		return &job.RefusedError{Lease: id, Actor: actor, Verdict: verdict.Verdict{Decision: verdict.Deny, Reason: rule, Hint: "ask whoever forked the job to claim it"}}
+		return job.NewRefusedError(id, actor, rule, "ask whoever forked the job to claim it")
 	}
 	return fmt.Errorf("job: %s: %s", id, rule)
 }

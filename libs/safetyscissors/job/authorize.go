@@ -95,6 +95,12 @@ type RefusedError struct {
 	Verdict verdict.Verdict
 }
 
+// NewRefusedError is actor's refused write to lease: a [verdict.Deny] giving reason. Its
+// hint is what the actor does instead, empty when there is nothing to do.
+func NewRefusedError(lease string, actor Actor, reason, hint string) *RefusedError {
+	return &RefusedError{Lease: lease, Actor: actor, Verdict: verdict.Verdict{Decision: verdict.Deny, Reason: reason, Hint: hint}}
+}
+
 func (e *RefusedError) Error() string {
 	reason := e.Verdict.Reason
 	msg := fmt.Sprintf("job: lease %s is bound to this session and row %s is what this targeted: %s",
@@ -122,7 +128,7 @@ func refuse(actor Actor, id, rule string) error {
 	if actor.Unstamped {
 		hint = unstampedRemedy
 	}
-	return &RefusedError{Lease: id, Actor: actor, Verdict: verdict.Verdict{Decision: verdict.Deny, Reason: rule, Hint: hint}}
+	return NewRefusedError(id, actor, rule, hint)
 }
 
 // AuthorizeRow grades actor turning prev into next on row id. Every write door reaches

@@ -8,7 +8,6 @@ import (
 
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/safetyscissors/job"
-	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
 
@@ -75,7 +74,7 @@ func refuseWith(actor job.Actor, id, rule, hint string) error {
 	if actor.Unstamped {
 		hint = unstampedRemedy
 	}
-	return &job.RefusedError{Lease: id, Actor: actor, Verdict: verdict.Verdict{Decision: verdict.Deny, Reason: rule, Hint: hint}}
+	return job.NewRefusedError(id, actor, rule, hint)
 }
 
 // authorizeRow is [job.AuthorizeRow] with magus's rules added: a proved claim graded by

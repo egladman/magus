@@ -24,11 +24,7 @@ const ActAdvance access.Act = "advance-authority"
 // prev is.
 func (s *Store) authorizeAdvance(ctx context.Context, actor Actor, id string, prev Job, rows []Job) error {
 	if s.authorizer == nil {
-		return &RefusedError{Lease: id, Actor: actor, Verdict: verdict.Verdict{
-			Decision: verdict.Deny,
-			Reason:   "no Authorizer grades an advance on this store, so none is accepted",
-			Hint:     "open the store with WithAuthorizer",
-		}}
+		return NewRefusedError(id, actor, "no Authorizer grades an advance on this store, so none is accepted", "open the store with WithAuthorizer")
 	}
 	v, err := s.authorizer.Authorize(ctx, access.Request[Actor, Job, []Job]{Principal: actor, Act: ActAdvance, Target: prev, Detail: rows})
 	if err != nil {
