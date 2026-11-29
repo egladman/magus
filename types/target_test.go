@@ -8,6 +8,7 @@ import (
 	"github.com/egladman/magus/spells"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func TestTargetString(t *testing.T) {
@@ -85,44 +86,84 @@ func TestValidateTargetName(t *testing.T) {
 	}
 }
 
-// Normalize is the one canonicalizer for every entity kind, so the same spellings
-// must converge whether they name a target, a charm or a spell op.
-//
-// These cases ARE the table published in docs/concepts/targets.md ("Name
-// normalization"). Documented behavior that nothing asserts is documented
-// intent, not documented behavior: if a row here changes, that page is wrong
-// and this test is the thing that says so.
-func TestNormalize(t *testing.T) {
-	for _, c := range []struct{ in, want string }{
-		{"go-build", "go-build"},      // already canonical
-		{"go_build", "go-build"},      // '_' is a delimiter
-		{"goBuild", "go-build"},       // camelCase boundary
-		{"GoBuild", "go-build"},       // PascalCase boundary
-		{"Go_Build", "go-build"},      // both at once
-		{"HTTPServer", "http-server"}, // acronym breaks before its last letter
-		{"build2", "build-2"},         // letter/digit boundary
-		{"go--build", "go-build"},     // delimiter runs collapse
-		{"build", "build"},            // single word untouched
-		{"image_build_static", "image-build-static"},
-		{"no_cache", "no-cache"}, // the charm cases
-		{"NoCache", "no-cache"},
-		{"WRITE", "write"},
-	} {
-		assert.Equalf(t, c.want, Normalize(c.in), "Normalize(%q)", c.in)
-	}
+// NormalizeSuite holds the rows the targets page publishes under "Name
+// normalization": when a row here changes, that page is wrong.
+type NormalizeSuite struct{ suite.Suite }
+
+func TestNormalize(t *testing.T) { suite.Run(t, new(NormalizeSuite)) }
+
+func (s *NormalizeSuite) normalizes(in, want string) {
+	s.T().Helper()
+	s.Equalf(want, Normalize(in), "Normalize(%q)", in)
 }
 
-func TestKebabCase(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{"FooBar", "foo-bar"},
-		{"fooBarBaz", "foo-bar-baz"},
-		{"HTTPServer", "http-server"},
-		{"fmt", "fmt"},
-		{"build2", "build-2"},
-	}
-	for _, c := range cases {
-		assert.Equalf(t, c.want, kebabCase(c.in), "kebabCase(%q)", c.in)
-	}
+func (s *NormalizeSuite) TestCanonicalNamesAreUnchanged() {
+	s.normalizes("go-build", "go-build")
+	s.normalizes("build", "build")
+	s.normalizes("build-2", "build-2")
+}
+
+func (s *NormalizeSuite) TestDelimitersSeparateWords() {
+	s.normalizes("go_build", "go-build")
+	s.normalizes("go--build", "go-build")
+	s.normalizes("image_build_static", "image-build-static")
+	s.normalizes("_go build_", "go-build")
+}
+
+func (s *NormalizeSuite) TestCaseChangesSeparateWords() {
+	s.normalizes("goBuild", "go-build")
+	s.normalizes("GoBuild", "go-build")
+	s.normalizes("Go_Build", "go-build")
+	s.normalizes("fooBarBaz", "foo-bar-baz")
+	s.normalizes("NoCache", "no-cache")
+	s.normalizes("WRITE", "write")
+}
+
+func (s *NormalizeSuite) TestAnAcronymEndsBeforeTheWordAfterIt() {
+	s.normalizes("HTTPServer", "http-server")
+	s.normalizes("parseURL", "parse-url")
+	s.normalizes("parseURL2", "parse-url2")
+}
+
+func (s *NormalizeSuite) TestDigitsInsideAWordStayInIt() {
+	s.normalizes("e2e", "e2e")
+	s.normalizes("E2E", "e2e")
+	s.normalizes("k8s", "k8s")
+	s.normalizes("s3", "s3")
+	s.normalizes("i18n", "i18n")
+	s.normalizes("http2", "http2")
+	s.normalizes("sha256", "sha256")
+	s.normalizes("build2", "build2")
+	s.normalizes("v1alpha1", "v1alpha1")
+}
+
+func (s *NormalizeSuite) TestTheWordAfterADigitStartsAtItsCapital() {
+	s.normalizes("testJsonv2", "test-jsonv2")
+	s.normalizes("test_jsonv2", "test-jsonv2")
+	s.normalizes("http2Server", "http2-server")
+	s.normalizes("HTTP2Server", "http2-server")
+	s.normalizes("V2Alpha", "v2-alpha")
+	s.normalizes("E2ETest", "e2e-test")
+}
+
+func (s *NormalizeSuite) TestANameMayStartWithADigit() {
+	s.normalizes("123", "123")
+	s.normalizes("2fa", "2fa")
+	s.normalizes("3D", "3d")
+	s.normalizes("2Factor", "2-factor")
+}
+
+func (s *NormalizeSuite) TestOnlyASCIILettersAndDigitsAreKept() {
+	s.normalizes("café_build", "caf-build")
+	s.normalizes("--", "")
+	s.normalizes("", "")
+}
+
+// A canonical name is a fixed point, or registration and lookup could disagree.
+func (s *NormalizeSuite) TestNormalizingTwiceChangesNothing() {
+	once := Normalize("HTTP2ServerE2ETest_v1alpha1")
+	s.Equal("http2-server-e2e-test-v1alpha1", once)
+	s.Equal(once, Normalize(once))
 }
 
 func TestValidateCharmName(t *testing.T) {
