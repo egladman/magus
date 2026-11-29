@@ -27,10 +27,6 @@ type PolicyOptions struct {
 	StoreDir   string            // the cache's entries, which a nested magus stores to: read, write
 	TempDir    string            // private temp dir the caller created: read, write, exec, and children's TMPDIR
 	Executable string            // the running magus binary: read, exec
-	// StateDir and SocketDir are magus's own state and socket directories. No core rule
-	// grants them. ForNestedMagus alone grants them read and write: a nested magus keeps
-	// its key, stores and broker, and what this policy confines cannot touch them.
-	StateDir, SocketDir string
 	// GitDir is the checkout's own git directory and GitCommonDir the repository's
 	// shared one. A linked worktree keeps both outside the workspace, so they get
 	// grants of their own: GitDir and the object store read-write, which is what
@@ -172,24 +168,8 @@ func BuildPolicy(o PolicyOptions) *Policy {
 		writtenAt:  writtenAt,
 		opts:       &o,
 		scoped:     &scopedPolicies{policies: map[string]*Policy{}},
-		nested:     magusDirs(o),
 	}
 	return p.withConfinement()
-}
-
-// magusDirs is the layer granting o's StateDir and SocketDir read and write, nil when o
-// names neither.
-func magusDirs(o PolicyOptions) *spells.Sandbox {
-	var allow []spells.SandboxAllow
-	for _, dir := range []string{o.StateDir, o.SocketDir} {
-		if dir != "" {
-			allow = append(allow, spells.SandboxAllow{Path: dir, Mode: spells.SandboxAccessRW})
-		}
-	}
-	if len(allow) == 0 {
-		return nil
-	}
-	return &spells.Sandbox{Allow: allow}
 }
 
 // gitConfigGlobal is set to /dev/null in every child's environment that does not

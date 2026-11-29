@@ -381,63 +381,8 @@ func (s *NestedTargetsSuite) TestAStepKeepsTheLayerForItsNestedMagus() {
 	s.NoError(step.ForNestedMagus().CheckRead(s.T().Context(), s.file()))
 }
 
-func (s *NestedTargetsSuite) TestNoTargetsAndNoMagusDirsLeavesThePolicyAsItIs() {
+func (s *NestedTargetsSuite) TestNoTargetsLeavesThePolicyAsItIs() {
 	p := BuildPolicy(PolicyOptions{Workspace: s.T().TempDir()})
 	s.Same(p, p.WithNestedTargets(nil))
 	s.Same(p, p.ForNestedMagus())
-}
-
-// Only the nested magus process may write magus's own state and socket directories. A
-// script's or step's child may not, nor in-process Buzz checked against the policy.
-type MagusDirsSuite struct {
-	suite.Suite
-	state, socket string
-	p             *Policy
-}
-
-func TestMagusDirsSuite(t *testing.T) {
-	suite.Run(t, new(MagusDirsSuite))
-}
-
-func (s *MagusDirsSuite) SetupTest() {
-	s.state, s.socket = s.T().TempDir(), s.T().TempDir()
-	s.p = BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), StateDir: s.state, SocketDir: s.socket})
-}
-
-func (s *MagusDirsSuite) files() []string {
-	return []string{filepath.Join(s.state, "buzz-bytecode.key"), filepath.Join(s.socket, "broker.sock")}
-}
-
-func (s *MagusDirsSuite) TestTheNestedMagusWritesThemWithNoTargets() {
-	nested := s.p.ForNestedMagus()
-	s.NotSame(s.p, nested)
-	for _, f := range s.files() {
-		s.NoError(nested.CheckWrite(s.T().Context(), f), f)
-	}
-}
-
-func (s *MagusDirsSuite) TestTheNestedMagusKeepsThemBesideItsTargets() {
-	granted := s.T().TempDir()
-	nested := s.p.WithNestedTargets(map[string]spells.Sandbox{
-		".:test": {Allow: []spells.SandboxAllow{{Path: granted, Mode: spells.SandboxAccessRO}}},
-	}).ForNestedMagus()
-	s.Require().NoError(nested.CheckRead(s.T().Context(), filepath.Join(granted, "f")))
-	for _, f := range s.files() {
-		s.NoError(nested.CheckWrite(s.T().Context(), f), f)
-	}
-}
-
-func (s *MagusDirsSuite) TestAScriptsOwnChildrenCannotWriteThem() {
-	for _, f := range s.files() {
-		s.Error(s.p.CheckWrite(s.T().Context(), f), f)
-		s.Error(s.p.CheckRead(s.T().Context(), f), f)
-	}
-}
-
-func (s *MagusDirsSuite) TestAStepsChildrenCannotWriteThem() {
-	step := s.p.Scoped(nil, nil)
-	for _, f := range s.files() {
-		s.Error(step.CheckWrite(s.T().Context(), f), f)
-		s.NoError(step.ForNestedMagus().CheckWrite(s.T().Context(), f), f)
-	}
 }
