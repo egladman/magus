@@ -61,6 +61,11 @@ skill beside them.
 
 <!-- magus:skills:end -->
 
+## The person drives
+
+The person drives the session. An agent may disagree and argue its case, but the
+person's decision is final, and a subagent's opinion never outranks it.
+
 ## Delegation
 
 Before your first subagent spawn, read `.agents/skills/magus-multi-agent/SKILL.md` and

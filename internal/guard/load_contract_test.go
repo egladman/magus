@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/contract"
+	jobstore "github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -234,6 +235,111 @@ func (s *AuthorityContractSuite) TestALeasedLoadFailureMatchingItsAuthorityIsNot
 	ctx, failure := s.T().Context(), errors.New("magusfile.buzz:3:1: expected expression")
 	s.Equal(unloadNone, unloadCause(ctx, failure, s.at(s.authority), "worker"))
 	s.Equal(unloadStale, unloadCause(ctx, failure, s.at(s.authority), ""))
+}
+
+// OwnCheckoutContractSuite reproduces a row whose branch changed the contract.
+// A matching ./magus is pinned in its checkout. Set against the session tree
+// at the row's authority, that binary refused every call.
+type OwnCheckoutContractSuite struct {
+	suite.Suite
+	session, checkout, authority string
+	deps                         Dependencies
+	row                          job.Job
+}
+
+func TestOwnCheckoutContractSuite(t *testing.T) {
+	suite.Run(t, new(OwnCheckoutContractSuite))
+}
+
+// SetupTest commits a contract this binary does not embed as the authority.
+// The job's branch, in a worktree, commits this binary's contract. Its
+// ./magus is this test binary.
+func (s *OwnCheckoutContractSuite) SetupTest() {
+	s.session = s.T().TempDir()
+	s.git(s.session, "init", "-q", "-b", "main")
+	s.Require().NoError(os.WriteFile(filepath.Join(s.session, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
+	carryContract(s.T(), s.session, "config session.key\n")
+	s.git(s.session, "add", "-A")
+	s.git(s.session, "commit", "-q", "-m", "authority")
+	s.authority = s.git(s.session, "rev-parse", "HEAD")
+	s.Require().NoError(os.WriteFile(filepath.Join(s.session, "magus"), []byte("#!/bin/sh\n"), 0o755))
+
+	s.checkout = filepath.Join(s.T().TempDir(), "checkout")
+	s.git(s.session, "worktree", "add", "-q", "-b", "job", s.checkout)
+	carryOwnContract(s.T(), s.checkout)
+	s.git(s.checkout, "add", "-A")
+	s.git(s.checkout, "commit", "-q", "-m", "change the contract")
+
+	exe, err := os.Executable()
+	s.Require().NoError(err)
+	bin := filepath.Join(s.checkout, "magus")
+	s.Require().NoError(os.Symlink(exe, bin))
+	digest, err := jobstore.BinaryDigest(bin)
+	s.Require().NoError(err)
+	s.row = job.Job{ID: "worker", State: job.StateRunning, Authority: s.authority, CheckoutRoot: s.checkout, ForkedIn: s.session,
+		Worktree: &job.Worktree{Root: s.checkout, Binary: bin, BinaryDigest: digest}}
+	s.deps = Dependencies{Binary: bin, BinaryVersion: "v0-test", lease: "worker"}
+}
+
+func (s *OwnCheckoutContractSuite) git(dir string, args ...string) string {
+	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)...).CombinedOutput()
+	s.Require().NoError(err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+// at is a call whose envelope stands in root, as a worker's session cwd does.
+func (s *OwnCheckoutContractSuite) at(root string) location {
+	return location{workspace: root, dir: root, cacheDir: s.T().TempDir(), rows: authorityRows{s.row}}
+}
+
+func (s *OwnCheckoutContractSuite) deny(root, line string) string {
+	return denyContractSkew(s.T().Context(), s.deps, s.at(root), line, DialectBash)
+}
+
+func (s *OwnCheckoutContractSuite) TestTheAuthorityCarriesAnotherContract() {
+	skew, err := authorityContract(s.T().Context(), s.session, s.authority)
+	s.Require().NoError(err)
+	s.True(skew.Differs())
+}
+
+func (s *OwnCheckoutContractSuite) TestThePinnedBinaryMatchingItsCheckoutIsJudged() {
+	for _, root := range []string{s.session, s.checkout} {
+		s.Empty(s.deny(root, "touch notes.txt"), root)
+	}
+}
+
+func (s *OwnCheckoutContractSuite) TestALoadFailureUnderThePinnedBinaryIsNotStale() {
+	failure := errors.New("magusfile.buzz:3:1: expected expression")
+	s.Equal(unloadNone, unloadCause(s.T().Context(), failure, s.at(s.session), "worker"))
+}
+
+func (s *OwnCheckoutContractSuite) TestABinaryTheRowDoesNotPinStaysRefused() {
+	s.row.Worktree.BinaryDigest = "sha256:0000"
+	s.Contains(s.deny(s.session, "touch notes.txt"), "embeds contract")
+	s.row.Worktree.BinaryDigest = ""
+	s.Contains(s.deny(s.session, "touch notes.txt"), "embeds contract")
+}
+
+func (s *OwnCheckoutContractSuite) TestAnEndedRowsCheckoutJudgesNothing() {
+	s.row.State = job.StateExited
+	_, ok := pinnedCheckout(s.row)
+	s.False(ok)
+}
+
+func (s *OwnCheckoutContractSuite) TestAMismatchedPinnedBinaryIsServedThePlacement() {
+	servesPlacement(s.T(), s.session)
+	carryContract(s.T(), s.checkout, "config third.key\n")
+	msg := s.deny(s.session, "touch notes.txt")
+	s.Contains(msg, s.checkout)
+	s.Contains(msg, fmt.Sprintf("`%s/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --from %s`", s.session, s.session))
+	s.NotContains(msg, "relink")
+	s.NotContains(msg, mainCheckout)
+	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
+}
+
+func (s *OwnCheckoutContractSuite) TestAMismatchWithNoPlacementScriptSaysHowToDeclareOne() {
+	carryContract(s.T(), s.checkout, "config third.key\n")
+	s.Contains(s.deny(s.session, "touch notes.txt"), noPlacementScript)
 }
 
 func TestLoadContractNamesTheTriggerPaths(t *testing.T) {

@@ -71,7 +71,8 @@ func differs(skew contract.Skew, err error) bool {
 
 // judgedContract is the binary's contract against the tree a call under
 // lease is judged by. A leased call reads its row's Authority (ADR 0045),
-// so the root moving is never skew. Any other reads the working tree.
+// or the checkout the row pins this binary in. Any other reads the
+// working tree.
 func judgedContract(ctx context.Context, at location, lease, root string) (contract.Skew, error) {
 	if !ownSourceRoot(root) {
 		return contract.Check(root)
@@ -81,7 +82,14 @@ func judgedContract(ctx context.Context, at location, lease, root string) (contr
 	if !ok || pinnedAuthority(row) == "" {
 		return contract.Check(root)
 	}
-	return authorityContract(ctx, root, row.Authority)
+	skew, err := authorityContract(ctx, root, row.Authority)
+	if err != nil || !skew.Differs() {
+		return skew, err
+	}
+	if own, ok := checkoutContract(row); ok && !own.Differs() {
+		return own, nil
+	}
+	return skew, nil
 }
 
 // pinnedAuthority is the authority row pins its calls to, "" for none. Only a
