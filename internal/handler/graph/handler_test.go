@@ -12,10 +12,13 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMain(m *testing.M) { testkit.Main(m) }
 
 // cannedGraphs is a graphSource returning canned knowledge/target graphs.
 type cannedGraphs struct{}
