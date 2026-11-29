@@ -387,7 +387,7 @@ proofread:
     hack/ci/modules/regressions.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1}
     hack/ci/pull-requests.buzz: {code-comment-budget: 9, code-comment-sentence: 34, comment-caps: 11, doc-path: 1, provenance: 2}
     hack/ci/show-failures.buzz: {code-comment-sentence: 1}
-    hack/dev/bootstrap-checkout.buzz: {code-comment-budget: 4, code-comment-sentence: 2, doc-path: 2}
+    hack/dev/bootstrap-checkout.buzz: {code-comment-budget: 1, code-comment-sentence: 1, doc-path: 1}
     hack/dev/bootstrap-harnesses.buzz: {doc-path: 2}
     hack/dev/bootstrap-worktree.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/dev/check-guard-blocks.buzz: {code-comment-budget: 2, code-comment-sentence: 8}
@@ -400,17 +400,17 @@ proofread:
     hack/dev/issue-mandate.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
     hack/dev/issue-rebuild-advisory.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/issue-release.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 5}
-    hack/dev/land-commits.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
+    hack/dev/land-commits.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/dev/ls-test-failures.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     hack/dev/ls-uncommitted.buzz: {code-comment-sentence: 1}
     hack/dev/ls-worktrees.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    hack/dev/merge-base-into-branches.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
+    hack/dev/merge-base-into-branches.buzz: {code-comment-sentence: 4}
     hack/dev/merge-job-branches.buzz: {code-comment-budget: 8, code-comment-sentence: 13}
     hack/dev/modules/branch-stack.buzz: {code-comment-sentence: 2}
     hack/dev/modules/load-contract.buzz: {code-comment-sentence: 1}
     hack/dev/modules/mockassert.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
     hack/dev/prune-changelog-fragments.buzz: {code-comment-budget: 2, code-comment-sentence: 2}
-    hack/dev/rebase-branches-onto-base.buzz: {code-comment-budget: 1, code-comment-sentence: 11}
+    hack/dev/rebase-branches-onto-base.buzz: {code-comment-sentence: 8}
     hack/dev/reclaim-disk-space.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/dev/reclaim-lost-work.buzz: {code-comment-sentence: 1}
     hack/dev/rename-gate-to-verification.buzz: {comment-history: 2, provenance: 1}
