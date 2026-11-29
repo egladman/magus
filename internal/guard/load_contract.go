@@ -12,9 +12,9 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/ward"
+	"github.com/egladman/magus/types"
 )
 
 // The load contract is what a magus built before a change needs to load the tree after it:
@@ -169,7 +169,7 @@ func denyContractSkew(ctx context.Context, deps Dependencies, at location, line 
 	if readOnlyLine(line, d) || recoveryLine(line, d, deps.lease, deps.lease == "", at) || replacesStaleMagus(line, at) {
 		return ""
 	}
-	fix, why := skewRemedy(root)
+	fix, why := skewRemedy(ctx, at, deps.lease, root)
 	if err != nil {
 		return denial{
 			Say: fmt.Sprintf("magus workspace: cannot read the contract %s carries (%v); %s.", root, err, fix),
@@ -193,13 +193,15 @@ func denyContractSkew(ctx context.Context, deps Dependencies, at location, line 
 }
 
 // skewRemedy is the fix for a contract skew at root and its reason. A checkout
-// of magus rebuilds and stamps in one line, which the root rule passes; any
-// other workspace keeps the two-line relink then stamp.
-func skewRemedy(root string) (fix, why string) {
-	if ownSourceRoot(root) {
-		return fmt.Sprintf("rebuild and stamp ./magus with `%s`, alone on its line", config.SourceCommand(root, "", "", true)), rebuildWhy
+// of magus takes binaryRemedy's line: a worker may not build, so it asks for a
+// placement. Any other workspace keeps the relink then stamp.
+func skewRemedy(ctx context.Context, at location, lease, root string) (fix, why string) {
+	if !ownSourceRoot(root) {
+		return ward.RelinkAndStampAt(root), relinkWhy
 	}
-	return ward.RelinkAndStampAt(root), relinkWhy
+	role, _ := actingRole(ctx, at, lease, "")
+	f := binaryRemedy(true, root, lease, lease == "" || role == types.AgentRoleIntegrator)
+	return f.say, f.why
 }
 
 // endsRow reports a lone `magus job exit <lease>` or `magus job wait <lease>`,
