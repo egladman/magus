@@ -33,6 +33,7 @@ func (s *guardWiringSuite) TestNoDeclaredHostAdvisesInWords() {
 	c := s.check()
 	s.Equal(check.Advice, c.Status)
 	s.Contains(c.Message, "no harness descriptor found")
+	s.Contains(strings.Join(c.Details, "\n"), "magus\\harness.provider")
 }
 
 func (s *guardWiringSuite) TestInstalledHostVerifies() {
