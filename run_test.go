@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -1477,7 +1476,7 @@ func TestRun_WritesEachDegradedCauseItMetOnce(t *testing.T) {
 	var codes []types.DiagnosticCode
 	for line := range strings.Lines(string(raw)) {
 		var rec types.DegradedRecord
-		require.NoError(t, json.Unmarshal([]byte(line), &rec))
+		require.NoError(t, codec.Unmarshal([]byte(line), &rec))
 		recs = append(recs, rec)
 		if rec.Code != types.CapacityNotArbitrated && rec.Code != "" {
 			continue

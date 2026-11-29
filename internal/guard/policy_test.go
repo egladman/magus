@@ -2,7 +2,6 @@ package guard
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -432,7 +431,7 @@ func (s *PolicySnapshotSuite) TestADeferredWriteThatFailsIsRecordedAsDegraded() 
 	var recs []types.DegradedRecord
 	for line := range strings.Lines(string(raw)) {
 		var rec types.DegradedRecord
-		s.Require().NoError(json.Unmarshal([]byte(line), &rec))
+		s.Require().NoError(codec.Unmarshal([]byte(line), &rec))
 		recs = append(recs, rec)
 	}
 	s.Require().NotEmpty(recs)

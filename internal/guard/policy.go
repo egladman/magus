@@ -862,7 +862,7 @@ func recordDegraded(ctx context.Context, cacheDir string) error {
 	if run == "" {
 		run = recorder.NewInvocationID()
 	}
-	return cache.RecordDegraded(cacheDir, run, time.Now(), met)
+	return cache.RecordDegraded(ctx, cacheDir, run, time.Now(), met)
 }
 
 func pendingSnapshotWrite(ctx context.Context) *snapshotWrite {

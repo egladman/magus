@@ -2,7 +2,6 @@ package types
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -11,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -1441,13 +1441,13 @@ const DegradedRecordAPIVersion APIVersion = "magus.degraded/v1alpha1"
 // run's own: it says the run recorded, whether or not it met a cause. Lost and Fix travel
 // on the line, so a reader shows a cause this build does not know.
 type DegradedRecord struct {
-	Run     string
-	At      time.Time
-	Code    DiagnosticCode
-	Lost    string
-	Fix     string
-	Message string
-	URL     string
+	Run     string         `json:"run"`
+	At      time.Time      `json:"at"`
+	Code    DiagnosticCode `json:"code,omitempty"`
+	Lost    string         `json:"lost,omitempty"`
+	Fix     string         `json:"fix,omitempty"`
+	Message string         `json:"message,omitempty"`
+	URL     string         `json:"url,omitempty"`
 }
 
 type degradedRecordWire struct {
@@ -1463,7 +1463,7 @@ type degradedRecordWire struct {
 
 // MarshalJSON writes r as one degraded record line.
 func (r DegradedRecord) MarshalJSON() ([]byte, error) {
-	return json.Marshal(degradedRecordWire{
+	return codec.Marshal(degradedRecordWire{
 		APIVersion: DegradedRecordAPIVersion, Run: r.Run, At: r.At, Code: r.Code,
 		Lost: r.Lost, Fix: r.Fix, Message: r.Message, URL: r.URL,
 	})
@@ -1472,7 +1472,7 @@ func (r DegradedRecord) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON reads one degraded record line, refusing another api_version.
 func (r *DegradedRecord) UnmarshalJSON(b []byte) error {
 	var w degradedRecordWire
-	if err := json.Unmarshal(b, &w); err != nil {
+	if err := codec.Unmarshal(b, &w); err != nil {
 		return err
 	}
 	if w.APIVersion != DegradedRecordAPIVersion {

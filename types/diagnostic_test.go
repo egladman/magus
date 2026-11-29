@@ -2,7 +2,6 @@ package types
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -17,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/diagnostics"
 )
 
@@ -217,15 +217,15 @@ func (s *typesSuite) TestACauseNotedUnderOneRunIsNotAnothers() {
 
 func (s *typesSuite) TestADegradedRecordLineRoundTrips() {
 	rec := DegradedRecord{Run: "inv1", At: time.Unix(1700000000, 0).UTC(), Code: BytecodeStoreUnavailable, Lost: "lost", Fix: "fix", Message: "msg", URL: "u"}
-	b, err := json.Marshal(rec)
+	b, err := codec.Marshal(rec)
 	s.Require().NoError(err)
 	s.Contains(string(b), `"api_version":"magus.degraded/v1alpha1"`)
 	var got DegradedRecord
-	s.Require().NoError(json.Unmarshal(b, &got))
+	s.Require().NoError(codec.Unmarshal(b, &got))
 	s.Equal(rec, got)
 }
 
 func (s *typesSuite) TestADegradedRecordLineOfAnotherVersionIsRefused() {
 	var got DegradedRecord
-	s.ErrorContains(json.Unmarshal([]byte(`{"api_version":"magus.degraded/v2","run":"r"}`), &got), "not magus.degraded/v1alpha1")
+	s.ErrorContains(codec.Unmarshal([]byte(`{"api_version":"magus.degraded/v2","run":"r"}`), &got), "not magus.degraded/v1alpha1")
 }

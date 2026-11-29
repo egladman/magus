@@ -3962,7 +3962,7 @@ func recordDegradedRun(ctx context.Context, cacheDir string) {
 		run = recorder.NewInvocationID()
 	}
 	met := types.DegradedMet(ctx)
-	if err := cache.RecordDegraded(cacheDir, run, time.Now(), met); err != nil {
+	if err := cache.RecordDegraded(ctx, cacheDir, run, time.Now(), met); err != nil {
 		slog.With(attr.Component("magus")).WarnContext(ctx, "this run's degraded record was not written, so no later step sees what it went without",
 			slog.Int("causes", len(met)), attr.Error(err))
 	}
