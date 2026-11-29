@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -263,6 +264,9 @@ func (s *forkDeliverySuite) TestAnUnstackedForkReadsNoBranch() {
 type widenSuite struct {
 	suite.Suite
 	store *Store
+	// The store's clock in unix seconds. Updated is stamped in whole seconds, so a
+	// test comparing a row across writes moves the clock itself.
+	clock atomic.Int64
 }
 
 func TestWidenSuite(t *testing.T) { suite.Run(t, new(widenSuite)) }
@@ -272,7 +276,10 @@ func (s *widenSuite) SetupTest() {
 	row.Paths.Write = []string{"a.go"}
 	row.Check = fixtureCheck(types.LeaseCheck{Target: "test", Project: "."})
 	row.Validation = CheckCommand(checkIn(s.T(), row.Check))
-	s.store = tempStore(s.T(), s.T().TempDir())
+	s.clock.Store(time.Now().Unix())
+	loc := tempLocation(s.T(), s.T().TempDir())
+	loc.Clock = func() time.Time { return time.Unix(s.clock.Load(), 0) }
+	s.store = NewStore(loc)
 	seed(s.T(), s.store, row)
 }
 
@@ -289,6 +296,7 @@ func (s *widenSuite) TestARunningRowWidenedStaysRunningWithTheNewPath() {
 	s.Require().NoError(err)
 	want := before[0]
 	want.Paths.Write, want.Widenings = []string{"a.go", "b.go", "c.go"}, 1
+	want.Updated = s.clock.Add(1)
 
 	applied := s.apply("b.go", "c.go")
 
