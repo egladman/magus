@@ -1,0 +1,28 @@
+import "magus/spell";
+
+export fun mgs_getName() > str { return "toml"; }
+
+// TOML v1.0.0: a bare key holds only A-Za-z0-9_- (Keys). A basic string must escape the quotation
+// mark, the backslash and U+0000 to U+0008, U+000A to U+001F and U+007F (Basic strings).
+export fun mgs_getLanguage() > Language {
+    return Language{
+        name = "toml",
+        extensions = [".toml"],
+        syntax = Syntax{encodings = [
+            Encoding{name = "ident", pattern = "^[A-Za-z0-9_-]+$"},
+            Encoding{
+                name = "string",
+                open = "\"",
+                close = "\"",
+                escapes = [
+                    Escape{text = "\\", to = "\\\\"},
+                    Escape{text = "\"", to = "\\\""},
+                    Escape{text = "\n", to = "\\n"},
+                    Escape{text = "\r", to = "\\r"},
+                    Escape{text = "\t", to = "\\t"},
+                ],
+                control = "\\u\{hex4}",
+            },
+        ]},
+    };
+}

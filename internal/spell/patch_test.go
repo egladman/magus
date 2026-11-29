@@ -431,6 +431,11 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			Envs: []map[string]string{{"GOOS": "linux"}, {"GOOS": "darwin"}, {"GOOS": "windows"}, {"GOOS": "js", "GOARCH": "wasm"}}},
 		Coverage: &spells.Coverage{Format: spells.CoverageFormatGoProfile, Profile: ".magus/coverage.out"},
 	},
+	"json": {
+		Name:               "json",
+		Language:           "json",
+		LanguageExtensions: []string{".json"},
+	},
 	"latex": {
 		Name: "latex",
 		Needs: []string{"**/*.tex", "**/*.sty", "**/*.cls", "**/*.bib", "**/Tectonic.toml", ".chktexrc",
@@ -597,6 +602,16 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			"cargo-test": {Command: spells.Command{Bin: "cargo", Args: []string{"test"}}},
 			"scip":       {Kind: spells.OpKindSymbolIndex, Command: quiet(goldenRustAnalyzer)},
 		},
+	},
+	"toml": {
+		Name:               "toml",
+		Language:           "toml",
+		LanguageExtensions: []string{".toml"},
+	},
+	"yaml": {
+		Name:               "yaml",
+		Language:           "yaml",
+		LanguageExtensions: []string{".yaml", ".yml"},
 	},
 	"typescript": {
 		Name:  "typescript",
