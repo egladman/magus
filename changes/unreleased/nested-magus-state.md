@@ -1,7 +1,6 @@
-### Fixed
+### Changed
 
-- **A nested magus under a sandbox keeps its own state.** On Linux, a magus
-  started by `magus\cmd` under a sandbox could not open its sealing key or write
-  its session store or guard policy snapshot, and no broker could bind beside it.
-  Only the nested process gets read and write there; its own Buzz and steps stay
-  denied them.
+- **A nested magus is handed what it needs, never magus's state.** Its parent hands
+  down the broker policy it resolved, `--broker off` included, as `MAGUS_BROKER`,
+  written over the child's own; a child the kernel confines gets `off`. A nested
+  magus starts no broker and is granted neither the state nor the socket directory.
