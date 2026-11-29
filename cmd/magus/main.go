@@ -855,11 +855,8 @@ func startup(rootCtx context.Context, args []string) (context.Context, startupRe
 	// Work that claims host capacity needs the broker before it starts. Only now,
 	// after the flag parse, so --broker off
 	// is honored and -o decides the notice's shape.
-	if profile.SpawnsWork && globalCfg.Broker.Resolved() != types.BrokerOff {
-		stopBroker := trace.Phase("startup.broker")
-		pid := ensureBroker(rootCtx)
-		stopBroker()
-		noticeBroker(rootCtx, pid)
+	if profile.SpawnsWork {
+		brokerAtStartup(rootCtx, trace.Phase)
 	}
 
 	runsServer := sub == "server" && server.IsServerRun(subArgs)
@@ -1164,4 +1161,19 @@ func refuseUnjudgedHook(ctx context.Context, root, sub string, subArgs []string,
 		fmt.Fprintln(os.Stderr, reason)
 	}
 	return answer.ExitCode(), true
+}
+
+// brokerAtStartup starts the broker a run's work claims capacity from, under phase. With
+// the broker off it starts none and says so, once: a nested magus inherits off from the
+// run that already said it.
+func brokerAtStartup(ctx context.Context, phase func(name string) func()) {
+	switch {
+	case globalCfg.Broker.Resolved() != types.BrokerOff:
+		stop := phase("startup.broker")
+		pid := ensureBroker(ctx)
+		stop()
+		noticeBroker(ctx, pid)
+	case spawn.CurrentLevel() == 0:
+		slog.InfoContext(ctx, "host capacity is not arbitrated for this run: the broker is off", attr.Notice(""), attr.Component("magus"))
+	}
 }

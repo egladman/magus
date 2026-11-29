@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"os/exec"
@@ -376,6 +377,8 @@ func boxEnv(home, tmp, cache string) []string {
 		"TMPDIR=" + tmp,
 		"MAGUS_CACHE_DIR=" + cache,
 		"MAGUS_CACHE_WRITE_ENABLED=true",
+		// A broker a hook's magus bound in the box would outlive the box.
+		"MAGUS_BROKER=" + string(magustypes.BrokerOff),
 		"GOTOOLCHAIN=local",
 	}
 	for _, v := range []struct{ name, xdg, under string }{
@@ -597,6 +600,9 @@ func (e HookEnv) Pass(names []string) (HookEnv, error) {
 	return e, nil
 }
 
+// brokerOffInBox is the line each gate says once: [boxEnv] turns the broker off.
+const brokerOffInBox = "host capacity is not arbitrated in this gate: the broker is off inside the candidate's box"
+
 // gate runs cmd with args appended in cand's checkout and box under e, its output to
 // stdout and stderr: the one way a candidate is gated, whoever gates it. A
 // changeFailure is the checkout's red; any other error is the machine's.
@@ -605,6 +611,7 @@ func (e HookEnv) gate(ctx context.Context, cmd Command, args []string, cand type
 	if err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, brokerOffInBox)
 	_, err = runHook(ctx, hookCommand{Command: cmd, Args: args, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
 		Home: cand.Home, TempDir: cand.TempDir, Cache: e.Cache, Env: env, Stdout: stdout, Stderr: stderr})
 	return err

@@ -473,7 +473,9 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (
 //
 // Not in the sandbox's env allowlist, which testkit also isolates tests with: a stray
 // MAGUS_CACHE_DIR reaching a test is the failure that list exists to stop.
-var nestedMagusVars = []string{"MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED", "MAGUS_HISTORY_PATH", "XDG_STATE_HOME"}
+var nestedMagusVars = []string{"MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED", "MAGUS_HISTORY_PATH", "XDG_STATE_HOME",
+	// A broker turned off for a run stays off for the magus it nests.
+	"MAGUS_BROKER"}
 
 // WithEnvOverlay gives ctx an environment overlay of its own; see environ.With. It is
 // here so an entry point that already starts runs through this package need not import
