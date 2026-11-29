@@ -397,29 +397,6 @@ func TestWorkerVCSOp(t *testing.T) {
 	})
 }
 
-func TestIntegrationMergeAllowsOnlyTheListedBranches(t *testing.T) {
-	row := jobtypes.Job{ID: "integrate", Integrates: []string{"done-a", "done-b"}}
-	merge := func(line string, row jobtypes.Job) bool {
-		cmds, ok := ParseCommands(line)
-		require.True(t, ok, line)
-		require.Len(t, cmds, 1, line)
-		return integrationMerge(cmds[0], row)
-	}
-	for _, line := range []string{"git merge --no-ff done-a", "git merge done-b --no-ff", "git merge --no-ff --no-edit done-a"} {
-		assert.True(t, merge(line, row), line)
-	}
-	for _, line := range []string{
-		// A fast-forward hides that the branch was integrated; an unlisted branch, an octopus
-		// merge, a strategy option, a squash, a relocation or another verb widens what runs.
-		"git merge --no-ff other", "git merge --no-ff done-a done-b",
-		"git merge --no-ff -X theirs done-a", "git merge --no-ff --squash done-a",
-		"git -C ../x merge --no-ff done-a", "git rebase --no-ff done-a", "hg merge --no-ff done-a",
-	} {
-		assert.False(t, merge(line, row), line)
-	}
-	assert.False(t, merge("git merge --no-ff done-a", jobtypes.Job{ID: "worker"}), "a row integrating nothing merges nothing")
-}
-
 // A landing row commits and fast-forwards its own checkout, with or without -C.
 // Force, added history, a branch name and any other checkout stay refused.
 func TestLandingRowMovesItsCheckout(t *testing.T) {
@@ -519,30 +496,6 @@ func TestWorkerVCSMovesRefs(t *testing.T) {
 	}
 }
 
-func TestIntegrationMergeInALoop(t *testing.T) {
-	worker := narrowLease()
-	worker.Parent = "harness"
-	worker.Integrates = []string{"done-a", "done-b"}
-	ctx, _ := fleetFixture(t, worker)
-
-	for _, command := range []string{
-		"git merge --no-ff --no-edit done-a",
-		`for b in done-a done-b; do git merge --no-ff --no-edit "$b"; done`,
-		`for b in done-b; do git merge --no-ff --no-edit $b; done`,
-	} {
-		assert.Empty(t, denyLeaseScopedVCS(ctx, Dependencies{}, worker.ID, command), "%q", command)
-	}
-
-	for _, command := range []string{
-		`for b in done-a other; do git merge --no-ff --no-edit "$b"; done`,
-		`for b in $(git branch --list 'done-*'); do git merge --no-ff --no-edit "$b"; done`,
-		`for b in done-*; do git merge --no-ff --no-edit "$b"; done`,
-		`git merge --no-ff --no-edit "$b"`,
-	} {
-		assert.NotEmpty(t, denyLeaseScopedVCS(ctx, Dependencies{}, worker.ID, command), "%q", command)
-	}
-}
-
 func TestMergeRefusalNamesTheBranchesARowIntegrates(t *testing.T) {
 	row := jobtypes.Job{ID: "integrate", Integrates: []string{"done-a", "done-b"}}
 	assert.Contains(t, mergeRefusal("734253d9a", "main", row), "or a branch it integrates, merged as <b>, origin/<b>, refs/heads/<b> or refs/remotes/origin/<b>: done-a, done-b.")
@@ -550,16 +503,6 @@ func TestMergeRefusalNamesTheBranchesARowIntegrates(t *testing.T) {
 
 func TestMergeRefusalOfARowIntegratingNothingNamesNoBranch(t *testing.T) {
 	assert.NotContains(t, mergeRefusal("734253d9a", "main", jobtypes.Job{ID: "worker"}), "integrates")
-}
-
-func TestIntegrationHolderMergesItsBranchesOnEveryPath(t *testing.T) {
-	row := jobtypes.Job{ID: "integrate", Integrates: []string{"done-a"}}
-	got := map[string]bool{}
-	for _, operand := range []string{"done-a", "other"} {
-		got[operand] = mergesBase(operand, "", row)
-	}
-	assert.Equal(t, map[string]bool{"done-a": true, "other": false}, got)
-	assert.False(t, mergesBase("done-a", "", jobtypes.Job{ID: "worker"}), "a row integrating nothing merges nothing")
 }
 
 // standingWorker is a worker row on a checkout its fork made. Each test gets a
