@@ -136,10 +136,22 @@ export fun mgs_listScriptRunners() > [Command] {
 // so they are named after the tool (pytest, ruff-check), not the `uv run` wrapper.
 fun uvBuild(target: Target) > Command { return Command{bin = "uv", args = ["build"]}; }
 fun uvClean(target: Target) > Command { return Command{bin = "uv", args = ["clean"]}; }
+// A plain pytest runs marked tests too, so the default deselects each test kind and
+// its charm drops that pair. pytest keeps only the last -m; the runner joins them.
 fun pytest(target: Target) > Command {
-    return Command{bin = "uv", args = ["run", "pytest"], charms = {
+    final args = ["run", "pytest", "-m", "not integration", "-m", "not e2e"];
+    return Command{bin = "uv", args = args, joins = {"-m": " and "}, groups = ["-m"], charms = {
         "debug": append(["-v"]),
+        "integration": dropPair(args, value: "not integration"),
+        "e2e": dropPair(args, value: "not e2e"),
     }};
+}
+
+// dropPair removes value and the flag before it. Charms apply in name order, so e2e's
+// pair sits after integration's and removing it moves no index integration names.
+fun dropPair(argv: [str], value: str) > Charm {
+    final at = argv.indexOf(value)!;
+    return Charm{ops = [PatchOp{op = PatchOpKind.remove, path = "/{at}"}, PatchOp{op = PatchOpKind.remove, path = "/{at - 1}"}]};
 }
 fun ruffCheck(target: Target) > Command {
     final args = ["run", "ruff", "check", "."];

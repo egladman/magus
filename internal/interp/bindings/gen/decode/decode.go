@@ -663,6 +663,31 @@ func decodeCommand(v vm.Value, path string) (spells.Command, error) {
 				}
 				out.Hints = itemsHints
 			}
+		case "joins":
+			entriesJoins, err := decodeMap(item, path+".joins", "{str: str}")
+			if err != nil {
+				return out, err
+			}
+			if keys := entriesJoins.MapKeys(); len(keys) > 0 {
+				mappedJoins := make(map[string]string, len(keys))
+				for _, keyJoins := range keys {
+					elemJoins, _ := entriesJoins.MapGet(keyJoins)
+					var valueJoins string
+					sJoinsValue, err := decodeString(elemJoins, fmt.Sprintf("%s[%q]", path+".joins", keyJoins))
+					if err != nil {
+						return out, err
+					}
+					valueJoins = sJoinsValue
+					mappedJoins[keyJoins] = valueJoins
+				}
+				out.Joins = mappedJoins
+			}
+		case "groups":
+			strsGroups, err := decodeStringList(item, path+".groups")
+			if err != nil {
+				return out, err
+			}
+			out.Groups = strsGroups
 		default:
 			return out, unknownMember(path, "Command", key)
 		}

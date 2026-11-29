@@ -195,3 +195,12 @@ test "coverage is pytest-cov's lcov and pytest keeps no test scope" {
     std\assert(coverage.format == CoverageFormat.lcov and coverage.profile == "coverage.lcov", message: "report");
     std\assert(python\mgs_listTargets()["pytest"]!(Target{}).testScope.len() == 0, message: "whole project");
 }
+
+test "pytest deselects each test kind until its charm drops that pair" {
+    final pytest = python\mgs_listTargets()["pytest"]!(Target{});
+    std\assert(pytest.args.join("|") == "run|pytest|-m|not integration|-m|not e2e", message: "both kinds deselected");
+    std\assert(pytest.joins["-m"] == " and " and pytest.groups.join(" ") == "-m", message: "-m joins as one grouped expression");
+    final drops = fun (charm: str) > str => pytest.charms[charm]!.ops.map(fun (i: int, op: PatchOp) > str => op.path).join(" ");
+    std\assert(drops("integration") == "/3 /2", message: "integration drops its pair");
+    std\assert(drops("e2e") == "/5 /4", message: "e2e drops the later pair, so integration's indices hold");
+}

@@ -2,8 +2,10 @@ package spell
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/egladman/magus/spells"
 )
@@ -61,6 +63,66 @@ func ApplyCharms(argv []string, charms map[string]spells.Charm, activeNames []st
 		return slices.Clone(argv), nil
 	}
 	return ApplyPatch(argv, ops)
+}
+
+// JoinFlags folds each flag of joins (flag to separator) into one occurrence, at the
+// first one's position and in its spelling (`-f v` or `-f=v`). Values keep their order
+// and a repeat is dropped. A flag in groups has each value parenthesized when two or
+// more join. A flag seen once or never leaves argv as it is.
+func JoinFlags(argv []string, joins map[string]string, groups []string) []string {
+	out := slices.Clone(argv)
+	for _, flag := range slices.Sorted(maps.Keys(joins)) {
+		out = joinFlag(out, flag, joins[flag], slices.Contains(groups, flag))
+	}
+	return out
+}
+
+func joinFlag(argv []string, flag, sep string, group bool) []string {
+	var values []string
+	first, inline, count := -1, false, 0
+	kept := make([]string, 0, len(argv))
+	for i := 0; i < len(argv); i++ {
+		value, eq, ok := flagValue(argv, i, flag)
+		if !ok {
+			kept = append(kept, argv[i])
+			continue
+		}
+		count++
+		if first < 0 {
+			first, inline = len(kept), eq
+		}
+		if !eq {
+			i++
+		}
+		if value != "" && !slices.Contains(values, value) {
+			values = append(values, value)
+		}
+	}
+	if count < 2 {
+		return argv
+	}
+	if group && len(values) > 1 {
+		for i, v := range values {
+			values[i] = "(" + v + ")"
+		}
+	}
+	joined := strings.Join(values, sep)
+	if inline {
+		return slices.Insert(kept, first, flag+"="+joined)
+	}
+	return slices.Insert(kept, first, flag, joined)
+}
+
+// flagValue reads flag's value at argv[i], as `flag v` or `flag=v`. A bare flag at the
+// end of argv carries no value, so it is left for the tool to refuse.
+func flagValue(argv []string, i int, flag string) (value string, inline, ok bool) {
+	if v, found := strings.CutPrefix(argv[i], flag+"="); found {
+		return v, true, true
+	}
+	if argv[i] == flag && i+1 < len(argv) {
+		return argv[i+1], false, true
+	}
+	return "", false, false
 }
 
 // ExplainCharms is ApplyCharms with its work shown: it returns one step per

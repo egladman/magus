@@ -208,7 +208,7 @@ func newCommandRenderer(targets map[string]spells.Op) func(string, []string) (st
 		args = append(args, op.DefaultArgs...)
 		// TrailingArgs land last of all in a real run; on the no-args preview
 		// nothing forwarded comes between them and DefaultArgs.
-		args = append(args, op.TrailingArgs...)
+		args = spell.JoinFlags(append(args, op.TrailingArgs...), op.Joins, op.Groups)
 		// A declared Sources is appended as its placeholder token: this renderer
 		// takes no project dir (magus describe has none per-target either), so it
 		// cannot run the runner's real per-project expansion; see
