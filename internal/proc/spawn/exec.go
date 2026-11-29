@@ -437,14 +437,15 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (
 	env = withoutEnvVars(env, []string{AncestorsEnvVar})
 	env = append(env, SelfVars(ctx)...)
 	env = withSelfFirstOnPath(env, magusExe())
+	// An error here is a required policy the kernel cannot confine; Exec refuses that
+	// child before it would start, so the answer is never used.
+	confined, _ := policy.KernelConfines()
 	// Ahead of the overrides, so a target that sets MAKEFLAGS itself keeps its own.
 	if js := jobserverFromContext(ctx); js != nil {
-		// An error here is a required policy the kernel cannot confine; Exec refuses
-		// that child before it would start, so the answer is never used.
 		// The pipe lands after the launcher's own files, which a confined child carries
 		// ahead of every appended one.
 		fd := firstExtraFD
-		if confined, _ := policy.KernelConfines(); confined {
+		if confined {
 			fd += scissors.LauncherFiles
 		}
 		env = append(env, js.environ(env, fd)...)
@@ -453,6 +454,9 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (
 		env = append(env, goEnviron(env, slots)...)
 	}
 	env = append(env, overrides...)
+	if broker, ok := ctx.Value(brokerPolicyKey{}).(types.BrokerPolicy); ok {
+		env = append(withoutEnvVars(env, []string{BrokerEnvVar}), fmt.Sprintf("%s=%s", BrokerEnvVar, handedBroker(broker, confined)))
+	}
 	if policy != nil {
 		// Last, after the caller's overrides, so a target cannot hand a child a weaker value.
 		env = append(withoutEnvVars(env, []string{SandboxEnvVar}), fmt.Sprintf("%s=%s", SandboxEnvVar, policy.Mode.String()))
@@ -473,9 +477,30 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (
 //
 // Not in the sandbox's env allowlist, which testkit also isolates tests with: a stray
 // MAGUS_CACHE_DIR reaching a test is the failure that list exists to stop.
-var nestedMagusVars = []string{"MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED", "MAGUS_HISTORY_PATH", "XDG_STATE_HOME",
-	// A broker turned off for a run stays off for the magus it nests.
-	"MAGUS_BROKER"}
+var nestedMagusVars = []string{"MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED", "MAGUS_HISTORY_PATH", "XDG_STATE_HOME"}
+
+// BrokerEnvVar carries the broker policy a run resolved to every child. It is the broker
+// setting's own variable. A nested magus so follows its parent's policy whether the
+// parent read it from a flag, the environment or magus.yaml.
+const BrokerEnvVar = "MAGUS_BROKER"
+
+type brokerPolicyKey struct{}
+
+// WithBrokerPolicy makes every process Exec starts under ctx a child of a run under
+// policy. A ctx without one hands no policy down, and a child resolves its own.
+func WithBrokerPolicy(ctx context.Context, policy types.BrokerPolicy) context.Context {
+	return context.WithValue(ctx, brokerPolicyKey{}, policy.Resolved())
+}
+
+// handedBroker is the policy a child is handed. A child the kernel confines cannot read
+// the broker's handshake file. It holds no handle to the broker, so it runs with it off,
+// inside the seat its parent claimed.
+func handedBroker(policy types.BrokerPolicy, confined bool) types.BrokerPolicy {
+	if confined {
+		return types.BrokerOff
+	}
+	return policy
+}
 
 // WithEnvOverlay gives ctx an environment overlay of its own; see environ.With. It is
 // here so an entry point that already starts runs through this package need not import

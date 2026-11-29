@@ -418,7 +418,6 @@ func TestChildEnvHoldsTheSandboxFloor(t *testing.T) {
 	t.Setenv("MAGUS_CACHE_DIR", "/parent/cache")
 	t.Setenv("XDG_STATE_HOME", "/parent/state")
 	t.Setenv("MAGUS_HISTORY_PATH", "/parent/run-history.jsonl")
-	t.Setenv("MAGUS_BROKER", "off")
 	p := &sandbox.Policy{BaseEnv: []string{"PATH=/usr/bin"}, Mode: types.SandboxModeRequired}
 	env, _ := childEnv(sandbox.WithPolicy(t.Context(), p), p,
 		[]string{SandboxEnvVar + "=off", "XDG_STATE_HOME=/target/state"})
@@ -433,7 +432,6 @@ func TestChildEnvHoldsTheSandboxFloor(t *testing.T) {
 	assert.Equal(t, "/parent/cache", envValue(env, "MAGUS_CACHE_DIR"))
 	assert.Equal(t, "/target/state", envValue(env, "XDG_STATE_HOME"), "a location the target set wins")
 	assert.Equal(t, "/parent/run-history.jsonl", envValue(env, "MAGUS_HISTORY_PATH"), "a nested run records history where the parent does")
-	assert.Equal(t, "off", envValue(env, "MAGUS_BROKER"), "a broker the parent turned off stays off")
 
 	env, _ = childEnv(sandbox.WithPolicy(t.Context(), p), p, []string{"MAGUS_HISTORY_PATH=/target/history.jsonl"})
 	assert.Equal(t, "/target/history.jsonl", envValue(env, "MAGUS_HISTORY_PATH"), "a history path the target set wins")
@@ -441,6 +439,41 @@ func TestChildEnvHoldsTheSandboxFloor(t *testing.T) {
 	t.Setenv(SandboxEnvVar, "")
 	env, _ = childEnv(t.Context(), nil, nil)
 	assert.Empty(t, envValue(env, SandboxEnvVar), "an unsandboxed run adds nothing")
+}
+
+// A child is handed the broker policy its parent resolved, however the parent was given
+// it, and a target cannot hand it another.
+type BrokerHandDownSuite struct{ suite.Suite }
+
+func TestBrokerHandDownSuite(t *testing.T) { suite.Run(t, new(BrokerHandDownSuite)) }
+
+func (s *BrokerHandDownSuite) TestTheParentsResolvedPolicyReachesAChild() {
+	s.T().Setenv(BrokerEnvVar, "best-effort")
+	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), types.BrokerOff), nil, []string{BrokerEnvVar + "=required"})
+	s.Equal("off", envValue(env, BrokerEnvVar))
+}
+
+func (s *BrokerHandDownSuite) TestAnUnsetPolicyIsHandedResolved() {
+	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), ""), nil, nil)
+	s.Equal("best-effort", envValue(env, BrokerEnvVar))
+}
+
+func (s *BrokerHandDownSuite) TestASandboxedChildIsHandedWhatItsConfinementAllows() {
+	p := sandbox.BuildPolicy(sandbox.PolicyOptions{Mode: types.SandboxModeBestEffort, Workspace: s.T().TempDir()})
+	env, _ := childEnv(sandbox.WithPolicy(WithBrokerPolicy(s.T().Context(), types.BrokerRequired), p), p, nil)
+	confined, _ := p.KernelConfines()
+	s.Equal(handedBroker(types.BrokerRequired, confined).String(), envValue(env, BrokerEnvVar))
+}
+
+func (s *BrokerHandDownSuite) TestAConfinedChildHoldsNoHandleToTheBroker() {
+	s.Equal(types.BrokerOff, handedBroker(types.BrokerRequired, true))
+	s.Equal(types.BrokerRequired, handedBroker(types.BrokerRequired, false))
+}
+
+func (s *BrokerHandDownSuite) TestARunThatResolvedNoneHandsNone() {
+	p := &sandbox.Policy{BaseEnv: []string{"PATH=/usr/bin"}, Mode: types.SandboxModeRequired}
+	env, _ := childEnv(sandbox.WithPolicy(s.T().Context(), p), p, nil)
+	s.Empty(envValue(env, BrokerEnvVar))
 }
 
 func TestExecArgsVerbatim(t *testing.T) {

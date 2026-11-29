@@ -36,6 +36,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/sandbox"
@@ -218,6 +219,10 @@ func (c hookCommand) Run(ctx context.Context) (spawn.ExecResult, error) {
 		stderr = io.Discard
 	}
 	ctx = spawn.WithOutputWriters(sandbox.WithPolicy(ctx, policy), stdout, stderr)
+	if c.Home != "" {
+		// The box's off, handed the way the queue would hand its own policy, which it replaces.
+		ctx = spawn.WithBrokerPolicy(ctx, magustypes.BrokerOff)
+	}
 	// A `--` ends the line's own options and starts what it forwards, and the units are
 	// operands of the line itself: after it, `magus run ci -- --x` forwarded them to
 	// every step and selected no project.
@@ -600,8 +605,12 @@ func (e HookEnv) Pass(names []string) (HookEnv, error) {
 	return e, nil
 }
 
-// brokerOffInBox is the line each gate says once: [boxEnv] turns the broker off.
-const brokerOffInBox = "host capacity is not arbitrated in this gate: the broker is off inside the candidate's box"
+// brokerOffInBox is said once per queue run: [boxEnv] turns the broker off in every box.
+const brokerOffInBox = "host capacity is not arbitrated in a gate: the broker is off inside each candidate's box"
+
+func sayBrokerOffInBox(ctx context.Context) {
+	slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue"))
+}
 
 // gate runs cmd with args appended in cand's checkout and box under e, its output to
 // stdout and stderr: the one way a candidate is gated, whoever gates it. A
@@ -611,7 +620,6 @@ func (e HookEnv) gate(ctx context.Context, cmd Command, args []string, cand type
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, brokerOffInBox)
 	_, err = runHook(ctx, hookCommand{Command: cmd, Args: args, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
 		Home: cand.Home, TempDir: cand.TempDir, Cache: e.Cache, Env: env, Stdout: stdout, Stderr: stderr})
 	return err
@@ -634,6 +642,7 @@ func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit str
 			err = rmErr
 		}
 	}()
+	sayBrokerOffInBox(ctx)
 	return env.gate(ctx, cmd, nil, cand, stdout, stderr)
 }
 
@@ -643,16 +652,18 @@ func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit str
 // gated and its change, or "base" for a commit gated as it stands; a nil log discards
 // it.
 func CommandGate(cmd Command, env HookEnv, log *HookLog) commandGate {
-	return commandGate{cmd: cmd, env: env, log: log}
+	return commandGate{cmd: cmd, env: env, log: log, saidBrokerOff: &sync.Once{}}
 }
 
 type commandGate struct {
-	cmd Command
-	env HookEnv
-	log *HookLog
+	cmd           Command
+	env           HookEnv
+	log           *HookLog
+	saidBrokerOff *sync.Once
 }
 
 func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units []string) (types.GateResult, error) {
+	g.saidBrokerOff.Do(func() { sayBrokerOffInBox(ctx) })
 	of := "base"
 	if cand.Change != "" {
 		of = "#" + cand.Change

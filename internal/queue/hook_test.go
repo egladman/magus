@@ -1220,8 +1220,9 @@ func TestPassCarriesNamedVariablesAndRefusesWhatWouldMoveTheBox(t *testing.T) {
 	}
 }
 
-// A gate runs with the broker off in its box and says so once, in place of the warning
-// a failed dial gave.
+// A gate runs with the broker off in its box, whatever the queue itself runs under. A
+// queue run says so once however many candidates it gates. The suite swaps the
+// process's default logger, so no test in this package may run in parallel with it.
 type GateBrokerSuite struct {
 	suite.Suite
 	log bytes.Buffer
@@ -1238,11 +1239,14 @@ func (s *GateBrokerSuite) SetupTest() {
 	s.T().Cleanup(func() { slog.SetDefault(prev) })
 }
 
-func (s *GateBrokerSuite) TestAGateSaysOnceTheBrokerIsOff() {
-	dir := s.T().TempDir()
-	cand := boxed(s.T(), types.Candidate{Commit: "s", Dir: dir})
-	_, err := CommandGate(script(`env -0 > seen`), HookEnv{}, nil).Validate(context.Background(), cand, hookUnits)
-	s.Require().NoError(err)
-	s.Equal("off", seenEnv(s.T(), dir)["MAGUS_BROKER"])
+func (s *GateBrokerSuite) TestAQueueRunSaysOnceTheBrokerIsOff() {
+	gate := CommandGate(script(`env -0 > seen`), HookEnv{}, nil)
+	ctx := spawn.WithBrokerPolicy(context.Background(), magustypes.BrokerRequired)
+	for range 2 {
+		dir := s.T().TempDir()
+		_, err := gate.Validate(ctx, boxed(s.T(), types.Candidate{Commit: "s", Dir: dir}), hookUnits)
+		s.Require().NoError(err)
+		s.Equal("off", seenEnv(s.T(), dir)[spawn.BrokerEnvVar], "the box's policy, not the queue's")
+	}
 	s.Equal(1, strings.Count(s.log.String(), brokerOffInBox))
 }
