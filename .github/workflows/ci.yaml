@@ -1373,6 +1373,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           baseline: ${{ steps.baseline.outputs.path }}
+          degraded-records: ${{ runner.temp }}/degraded
 
   # Reported to the gate instead of failing the plan, which is not leniency: the run still
   # goes red, and it goes red with the shard results in hand. Its own job because only the
