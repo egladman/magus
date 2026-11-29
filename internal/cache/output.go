@@ -90,8 +90,8 @@ type OutputDescriptor struct {
 
 	// FailedNeeds is every ctx.needs member a composed target failed on, each the
 	// deepest one on its path when members compose further. ErrMsg restates their
-	// errors, but each member's output (the compiler or linter findings) lives only
-	// under its ref.
+	// errors, but a member that ran as its own step keeps its output (the compiler
+	// or linter findings) under its ref. A member that ran inline has no ref.
 	FailedNeeds []types.FailedNeed `json:"failed_needs,omitempty"`
 
 	// Ref is the key-derived portable id shared by every attempt of the step; the

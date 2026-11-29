@@ -105,9 +105,9 @@ The loop does not read the member an error names. A pass's failed results carry 
 failed target, and `failureSet` walks the static chain beneath each one: an original
 failure is one with no other failure beneath it, and its nearest writers are the failed
 declared writers at or above it. A member that ran inline is no result of its own, so
-only the step it ran under can be chosen. The output descriptor's `failed_needs` still
-lists each failed member that ran as its own step, with its persisted log, for `magus
-query output`.
+only the step it ran under can be chosen. The output descriptor's `failed_needs` lists
+every failed member, for `magus query output`. A member that ran as its own step carries
+the ref of its persisted log; one that ran inline carries no ref.
 
 ### 4. The CLI
 
