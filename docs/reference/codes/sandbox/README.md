@@ -176,6 +176,13 @@ Two layers run together:
 - [MGS3057](MGS3057.md): a ci run under rw that changed the working tree, so it fails until the change is committed.
 - [MGS3058](MGS3058.md): a job store line in an API group or version this magus does not read and no migration reaches.
 - [MGS3059](MGS3059.md): a path another job holds whose row nobody has touched within `jobs.stale_after`.
+- [MGS3061](MGS3061.md): a process with no sealed bytecode store, so every magusfile load compiles from source.
+- [MGS3062](MGS3062.md): an invocation the session store could not record.
+- [MGS3063](MGS3063.md): a guard judgment that could not use its policy snapshot.
+- [MGS3064](MGS3064.md): a run under `broker: best-effort` that no broker answered.
+
+MGS3061 to MGS3064 are degraded causes: the run lost a capability it normally has, and
+its results stay correct, so each is a warning.
 
 MGS3015 was retired in 2026-09. It refused a run when every holder of the
 isolation gate looked stalled, and it read that from a record the gate did not

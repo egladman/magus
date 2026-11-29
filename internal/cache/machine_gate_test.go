@@ -1588,6 +1588,22 @@ func TestMachineGateNamesABrokerFromAnotherBuild(t *testing.T) {
 	assert.NotContains(t, logged.String(), "no broker answered")
 }
 
+func TestMachineGateCodesARunNoBrokerAnswered(t *testing.T) {
+	b := testBudget(t, 10_000, 8)
+	g, adm := testGate(t, b)
+	var logged bytes.Buffer
+	g.log = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	adm.fail = errors.New("dial: connection refused")
+
+	for range 2 {
+		release, err := g.acquire(withResolver(t.Context()), budget.Claim{Project: ".", Target: "test", MemoryMB: 9000, PID: 100})
+		require.NoError(t, err)
+		release()
+	}
+	assert.Equal(t, 1, strings.Count(logged.String(), "[MGS3064]"), "said once per run: %s", logged.String())
+	assert.Contains(t, logged.String(), types.DegradedFix(types.CapacityNotArbitrated))
+}
+
 func TestMachineGateRequiredRefusesABrokerFromAnotherBuild(t *testing.T) {
 	b := testBudget(t, 10_000, 8)
 	g, adm := testGate(t, b)

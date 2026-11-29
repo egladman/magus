@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+
+	"github.com/egladman/magus/types"
 )
 
 // factOutcomeSuite pins the axis the push gate and owed checks compare on.
@@ -253,6 +255,8 @@ func (s *FactsSuite) TestFactHandlerWarnsOnceWhenTheStoreIsUnwritable() {
 	assert.Equal(t, 1, strings.Count(logged, "not recorded in the session store"),
 		"the handler breaks once, so the warning cannot repeat per target")
 	assert.Contains(t, logged, dir, "the warning names the store a person has to go look at")
+	assert.Contains(t, logged, "[MGS3062]")
+	assert.Contains(t, logged, types.DegradedFix(types.SessionNotRecorded))
 }
 
 // The lease is stamped from the SessionStart the caller supplied, never re-read per fact:

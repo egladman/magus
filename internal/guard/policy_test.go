@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -414,6 +415,23 @@ magus\guard.step("refund", fun (req: magus\agent\StepRequest) > GuardVerdict => 
 	approved, err := deps.ApprovedStepRule(s.T().Context(), "refund")
 	s.Require().NoError(err)
 	s.Nil(approved, "a clean tree's approved rule is the working tree's")
+}
+
+func (s *PolicySnapshotSuite) TestADeferredWriteThatFailsIsCoded() {
+	ctx, finish := WithPolicySnapshotWrite(s.T().Context())
+	pendingSnapshotWrite(ctx).set(func(context.Context) error { return errors.New("read-only file system") })
+
+	err := finish(ctx, time.Second)
+	s.Require().ErrorIs(err, types.PolicySnapshotUnavailable)
+	s.Contains(err.Error(), "read-only file system")
+	s.Contains(err.Error(), types.DegradedFix(types.PolicySnapshotUnavailable))
+}
+
+func (s *PolicySnapshotSuite) TestADeferredWriteThatLandsIsNoError() {
+	ctx, finish := WithPolicySnapshotWrite(s.T().Context())
+	pendingSnapshotWrite(ctx).set(func(context.Context) error { return nil })
+
+	s.NoError(finish(ctx, time.Second))
 }
 
 func (s *PolicySnapshotSuite) TestAnEditedPolicySourceMisses() {

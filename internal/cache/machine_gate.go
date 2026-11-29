@@ -862,7 +862,7 @@ func (g *machineGate) admitOpen(ctx context.Context, err error) func() {
 				attr.Error(err))
 			return
 		}
-		g.log.WarnContext(ctx, "host capacity is not arbitrated for this run: no broker answered (broker: best-effort)",
+		g.log.WarnContext(ctx, types.DegradedWarning(types.CapacityNotArbitrated, "host capacity is not arbitrated for this run: no broker answered (broker: best-effort)"),
 			attr.Error(err))
 	})
 	return func() {}

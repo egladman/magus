@@ -147,3 +147,28 @@ func (s *typesSuite) TestWorkspaceDiagnosticCodeRefusesAMalformedCode() {
 	_, err := WorkspaceDiagnosticCode("WS", "WS12")
 	s.ErrorContains(err, "four digits")
 }
+
+func (s *typesSuite) TestEveryDegradedCauseIsARegisteredCodeWithAFixLine() {
+	for _, cause := range DegradedCauses() {
+		s.Contains(AllDiagnosticCodes(), cause.Code)
+		s.NotEmpty(cause.Lost, cause.Code)
+		s.NotEmpty(cause.Fix, cause.Code)
+	}
+}
+
+func (s *typesSuite) TestDegradedCausesAreTheFourAGatedRunMet() {
+	var codes []DiagnosticCode
+	for _, cause := range DegradedCauses() {
+		codes = append(codes, cause.Code)
+	}
+	s.Equal([]DiagnosticCode{BytecodeStoreUnavailable, SessionNotRecorded, PolicySnapshotUnavailable, CapacityNotArbitrated}, codes)
+}
+
+func (s *typesSuite) TestDegradedWarningCarriesTheCodeTheFixAndThePage() {
+	line := DegradedWarning(CapacityNotArbitrated, "no broker answered")
+	s.Equal("[MGS3064] no broker answered; "+degradedCauses[3].Fix+" (see https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3064/)", line)
+}
+
+func (s *typesSuite) TestDegradedFixOfACodeNamingNoCauseSaysSo() {
+	s.Equal("MGS3059 names no degraded cause, so there is no fix line", DegradedFix(LeaseHolderQuiet))
+}

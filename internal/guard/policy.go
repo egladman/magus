@@ -739,13 +739,13 @@ func snapshotDependencies(ctx context.Context, w Wiring, deps Dependencies) (out
 	site, err := openSnapshot(ctx, w)
 	if err != nil {
 		recordSnapshot(ctx, phaseSnapshotUnavailable, start)
-		slog.WarnContext(ctx, "the guard keeps no policy snapshot here, so every judgment loads the policy",
+		slog.WarnContext(ctx, types.DegradedWarning(types.PolicySnapshotUnavailable, "the guard keeps no policy snapshot here, so every judgment loads the policy"),
 			attr.Error(err), attr.Component("magus guard"))
 		return deps, snapshotSite{}, false
 	}
 	snap, hit, err := site.lookup()
 	if err != nil {
-		slog.WarnContext(ctx, "the policy snapshot was not read, so this judgment loads the policy",
+		slog.WarnContext(ctx, types.DegradedWarning(types.PolicySnapshotUnavailable, "the policy snapshot was not read, so this judgment loads the policy"),
 			attr.Error(err), attr.Component("magus guard"))
 	}
 	if !hit {
@@ -768,10 +768,12 @@ func keepSnapshot(ctx context.Context, site snapshotSite, rules *WorkspaceRules)
 		return
 	}
 	if err := site.write(ctx, rules); err != nil {
-		slog.WarnContext(ctx, "the policy snapshot was not written, so the next judgment loads the policy too",
+		slog.WarnContext(ctx, types.DegradedWarning(types.PolicySnapshotUnavailable, policySnapshotUnwritten),
 			attr.Error(err), attr.Component("magus guard"))
 	}
 }
+
+const policySnapshotUnwritten = "the policy snapshot was not written, so the next judgment loads the policy too"
 
 // snapshotWrite is the slot WithPolicySnapshotWrite puts on ctx: the write a
 // judgment could not finish before its deadline.
@@ -809,12 +811,16 @@ func WithPolicySnapshotWrite(ctx context.Context) (context.Context, func(ctx con
 		defer cancel()
 		done := make(chan error, 1)
 		go func() { done <- write(ctx) }()
+		var err error
 		select {
-		case err := <-done:
-			return err
+		case err = <-done:
 		case <-ctx.Done():
-			return fmt.Errorf("the policy snapshot was not written within %s", budget)
+			err = fmt.Errorf("the policy snapshot was not written within %s", budget)
 		}
+		if err == nil {
+			return nil
+		}
+		return types.WrapDiagnostic(types.PolicySnapshotUnavailable, err, "%s: %v; %s", policySnapshotUnwritten, err, types.DegradedFix(types.PolicySnapshotUnavailable))
 	}
 	return context.WithValue(ctx, snapshotWriteKey{}, slot), finish
 }

@@ -648,8 +648,9 @@ func WithBytecodeWarnings(ctx context.Context) context.Context {
 }
 
 // warnBytecodeStore warns once per cause: per command when ctx carries
-// WithBytecodeWarnings, else per load, whose record is said.
-func warnBytecodeStore(ctx context.Context, said map[string]bool, msg string, cause error, attrs ...any) {
+// WithBytecodeWarnings, else per load, whose record is said. A non-empty code
+// marks a store every later load also goes without.
+func warnBytecodeStore(ctx context.Context, said map[string]bool, code types.DiagnosticCode, msg string, cause error, attrs ...any) {
 	key := fmt.Sprintf("%s\x00%v", msg, cause)
 	if errors.Is(cause, fs.ErrPermission) {
 		// Each write names a new temporary file in the same store.
@@ -665,6 +666,9 @@ func warnBytecodeStore(ctx context.Context, said map[string]bool, msg string, ca
 		}
 		said[key] = true
 	}
+	if code != "" {
+		msg = types.DegradedWarning(code, msg)
+	}
 	slog.With(attr.Component("interp")).WarnContext(ctx, msg, append(attrs, attr.Error(cause))...)
 }
 
@@ -673,7 +677,7 @@ func reportNoBytecodeStore(ctx context.Context, dir string, err error) {
 		slog.With(attr.Component("interp")).DebugContext(ctx, "magusfile compiles on every load: no bytecode store", slog.String("dir", dir), attr.Error(err))
 		return
 	}
-	warnBytecodeStore(ctx, nil, "magusfiles compile on every load: no sealed bytecode store", err, slog.String("dir", dir))
+	warnBytecodeStore(ctx, nil, types.BytecodeStoreUnavailable, "magusfiles compile on every load: no sealed bytecode store", err, slog.String("dir", dir))
 }
 
 // saltedBytecodeStore keys a chunk by what it was checked against beyond its
@@ -699,6 +703,8 @@ type chunkMiss struct {
 	msg string
 	key string
 	err error
+	// code is set when every later load misses the same way.
+	code types.DiagnosticCode
 }
 
 func newSaltedBytecodeStore(inner buzz.BytecodeStore, parseMode bool) *saltedBytecodeStore {
@@ -777,7 +783,7 @@ func (s *saltedBytecodeStore) Store(sessionKey string, blob []byte) error {
 	s.mu.Unlock()
 	if err := s.inner.Store(k, blob); err != nil {
 		s.mu.Lock()
-		s.misses = append(s.misses, chunkMiss{msg: "could not keep the compiled chunk: the next load compiles it again", key: k, err: err})
+		s.misses = append(s.misses, chunkMiss{msg: "could not keep the compiled chunk: the next load compiles it again", key: k, err: err, code: types.BytecodeStoreUnavailable})
 		s.mu.Unlock()
 		return err
 	}
@@ -794,7 +800,7 @@ func (s *saltedBytecodeStore) report(ctx context.Context, path string) {
 	log := slog.With(attr.Component("interp"))
 	for _, m := range misses {
 		if m.err != nil {
-			warnBytecodeStore(ctx, s.said, m.msg, m.err, slog.String("file", path), slog.String("key", m.key))
+			warnBytecodeStore(ctx, s.said, m.code, m.msg, m.err, slog.String("file", path), slog.String("key", m.key))
 			continue
 		}
 		log.DebugContext(ctx, m.msg, slog.String("file", path), slog.String("key", m.key))
