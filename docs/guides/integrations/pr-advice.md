@@ -326,6 +326,14 @@ Every advisor answers one question: what did **this** pull request do? A finding
 holds on the base branch is backlog, and you work through backlog with `magus doctor` at
 the keyboard.
 
+Before `doctor` asks, it runs `magus agent harness install` when the workspace declares a
+harness. A fresh clone holds none of the hook wiring an install writes, so without it
+`guard-wiring` would fail on every pull request whatever the diff. After the install,
+`guard-wiring` says whether the declared harnesses install and verify from this commit,
+the answer a `magus doctor` job gets after the same install. An install that fails is
+reported as a failing `guard-wiring`. A workspace that declares no harness skips the
+install; `doctor` rates that as advice, which the comment leaves out.
+
 ## What it costs
 
 The advisors run after your checks and never gate them, and none of them writes to the
