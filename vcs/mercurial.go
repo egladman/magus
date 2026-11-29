@@ -537,7 +537,7 @@ var hgOperationStates = []struct{ name, op string }{
 // hgOperationCommands are program's commands for the operations hgOperationStates names,
 // which Mercurial and Sapling spell alike. Neither has a --skip.
 func hgOperationCommands(program string) []types.OperationCommand {
-	var cmds []types.OperationCommand
+	cmds := make([]types.OperationCommand, 0, 6)
 	for _, o := range []struct{ sub, op string }{
 		{"rebase", types.OperationRebase},
 		{"histedit", types.OperationRebase},

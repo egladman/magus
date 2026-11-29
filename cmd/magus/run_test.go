@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -452,14 +453,14 @@ func TestRunDotAnchorsAtRootFromAnotherProject(t *testing.T) {
 	w := testkit.NewWorkspace(t)
 	root, write := w.Root(), w.Write
 	body := func(name string) string {
-		return `import "magus";
+		return fmt.Sprintf(`import "magus";
 import "fs";
 
 export fun build(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.writesFiles(["` + name + `"]);
-    fs\writeFile("` + name + `", "1");
+    ctx.writesFiles(["%[1]s"]);
+    fs\writeFile("%[1]s", "1");
 }
-`
+`, name)
 	}
 	write("magusfile.buzz", body("ran-at-root.marker"))
 	write("sub/magusfile.buzz", body("ran-at-sub.marker"))

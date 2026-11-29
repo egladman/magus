@@ -134,14 +134,14 @@ func moduleDir(t *testing.T, name string) string {
 	return dir
 }
 
-// pushTo publishes dir to repository on the fixture under tag v1 and returns its pin.
-func pushTo(t *testing.T, reg *registry, dir, repository string) Ref {
+// pushPinned publishes dir to repository on the fixture under tag v1 and returns its pin.
+func pushPinned(t *testing.T, reg *registry, dir, repository string) Ref {
 	t.Helper()
 	content, err := Build(t.Context(), dir, allTracked{}, Provenance{Title: filepath.Base(dir)})
 	require.NoError(t, err)
 	d, err := (&oci.Client{HTTP: reg.srv.Client()}).PushArtifact(t.Context(), oci.Reference{Registry: reg.host(), Repository: repository}, content, "v1")
 	require.NoError(t, err)
-	ref, err := Pinned(reg.host()+"/"+repository, d)
+	ref, err := Pinned(fmt.Sprintf("%s/%s", reg.host(), repository), d)
 	require.NoError(t, err)
 	return ref
 }
@@ -302,7 +302,7 @@ func TestArtifactEntry(t *testing.T) {
 func TestResolvePullsAModule(t *testing.T) {
 	reg := newRegistry(t)
 	src := moduleDir(t, "widget")
-	ref := pushTo(t, reg, src, "team/libs/widget")
+	ref := pushPinned(t, reg, src, "team/libs/widget")
 	dir, err := Resolve(t.Context(), ref, Options{CacheRoot: t.TempDir(), Client: reg.srv.Client()})
 	require.NoError(t, err)
 	want, err := dirFiles(src)
@@ -311,7 +311,7 @@ func TestResolvePullsAModule(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 
-	misnamed := pushTo(t, reg, src, "team/libs/gadget")
+	misnamed := pushPinned(t, reg, src, "team/libs/gadget")
 	_, err = Resolve(t.Context(), misnamed, Options{CacheRoot: t.TempDir(), Client: reg.srv.Client()})
 	require.ErrorContains(t, err, "nor gadget.buzz, which makes a module")
 }

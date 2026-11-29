@@ -730,11 +730,11 @@ func (s *BuzzRecordSuite) TestQueryOutputShowsAStoppedRunsCallsWithTheOpenOneMar
 	s.Require().Error(err)
 
 	dir, ref := s.place(stepScript)
-	s.Equal(fmt.Sprintf("\ncalls: 2 recorded for probe.buzz, the last 2 shown; all of them are in %s\n",
-		filepath.Join(dir, ref, "calls.jsonl"))+
-		"  #0     math.step                    returned\n"+
-		"  #1     math.step                    open  <- the run stopped inside this call\n",
-		s.shownCalls(stepScript))
+	s.Equal(fmt.Sprintf(`
+calls: 2 recorded for probe.buzz, the last 2 shown; all of them are in %s
+  #0     math.step                    returned
+  #1     math.step                    open  <- the run stopped inside this call
+`, filepath.Join(dir, ref, "calls.jsonl")), s.shownCalls(stepScript))
 }
 
 func (s *BuzzRecordSuite) TestQueryOutputShowsOnlyTheLastCallsOfALongRun() {
