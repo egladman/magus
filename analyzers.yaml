@@ -120,7 +120,6 @@ no-throw:
 core-names-nothing-of-this-repository:
   # file: lines naming this repository's paths, targets or flags
   baseline:
-    internal/config/stale_remedy.go: 1
     internal/doctor/checks.go: 1
     internal/guard/bootstrap.go: 3
     internal/guard/catalog.go: 12
