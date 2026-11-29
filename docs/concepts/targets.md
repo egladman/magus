@@ -231,13 +231,16 @@ was written in. What that means in practice, including the cases people trip ove
 | `goBuild`     | `go-build`        | camelCase boundary                           |
 | `GoBuild`     | `go-build`        | PascalCase boundary                          |
 | `HTTPServer`  | `http-server`     | an acronym run breaks before its last letter |
+| `IPv6`        | `ipv6`            | ...unless one letter and a digit follow      |
 | `e2e`         | `e2e`             | a digit stays in its word                    |
 | `http2Server` | `http2-server`    | the next word starts at its capital          |
 | `build2`      | `build2`          | `build2` and `build-2` are two names         |
 | `go--build`   | `go-build`        | delimiter runs collapse to one               |
 
-`HTTPServer` does not become `h-t-t-p-server`, and a digit only ever sits next
-to a `-` you typed, so `build2` and `build-2` are different targets.
+`HTTPServer` does not become `h-t-t-p-server`. An acronym keeps a one-letter
+version marker, so `IPv6` and `APIv2` read as `ipv6` and `apiv2`, while `APIrc1`
+is `ap-irc1`. A digit only ever sits next to a `-` you typed, so `build2` and
+`build-2` are different targets.
 
 There is nothing proprietary here: the rule is ordinary kebab-case, and the Buzz
 standard library's `strings\kebabCase` computes exactly what magus resolves with.

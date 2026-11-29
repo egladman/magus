@@ -35,7 +35,7 @@ func kebabCase(s string) string {
 			inWord = false
 			continue
 		}
-		if inWord && isASCIIUpper(c) && (isASCIILower(s[i-1]) || i+1 < len(s) && isASCIILower(s[i+1])) {
+		if inWord && isASCIIUpper(c) && (isASCIILower(s[i-1]) || startsWordAfterAcronym(s, i)) {
 			inWord = false
 		}
 		if !inWord && b.Len() > 0 {
@@ -50,6 +50,18 @@ func kebabCase(s string) string {
 	return b.String()
 }
 
+// startsWordAfterAcronym reports whether the capital at i, not after a lowercase
+// letter, starts the word that follows it: HTTPServer splits before S. After
+// another capital it does not when one lowercase letter and a digit follow.
+func startsWordAfterAcronym(s string, i int) bool {
+	if i+1 >= len(s) || !isASCIILower(s[i+1]) {
+		return false
+	}
+	versionMarker := i+2 < len(s) && isASCIIDigit(s[i+2])
+	return !(isASCIIUpper(s[i-1]) && versionMarker)
+}
+
+func isASCIIDigit(c byte) bool { return c >= '0' && c <= '9' }
 func isASCIILower(c byte) bool { return c >= 'a' && c <= 'z' }
 func isASCIIUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
 func isASCIIAlnum(c byte) bool { return isASCIILower(c) || isASCIIUpper(c) || c >= '0' && c <= '9' }

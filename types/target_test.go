@@ -167,12 +167,31 @@ func (s *NormalizeSuite) TestBuild2AndBuildDash2AreDifferentNames() {
 	s.NotEqual(Normalize("build2"), Normalize("build-2"))
 }
 
-// The capital before a lowercase letter starts a word even when that letter is a
-// one-letter version marker, so IPv6 loses its acronym.
-func (s *NormalizeSuite) TestIPv6SplitsAtItsLastCapital() {
-	s.normalizes("IPv6", "i-pv6")
+func (s *NormalizeSuite) TestAnAcronymKeepsAOneLetterVersionMarker() {
+	s.normalizes("IPv6", "ipv6")
+	s.normalizes("APIv2", "apiv2")
+	s.normalizes("URLv2", "urlv2")
+	s.normalizes("MyIPv6", "my-ipv6")
 	s.normalizes("ipv6", "ipv6")
 	s.normalizes("ip_v6", "ip-v6")
+}
+
+func (s *NormalizeSuite) TestAVersionMarkerLeavesOtherAcronymsAlone() {
+	s.normalizes("HTTPServer", "http-server")
+	s.normalizes("AToB", "a-to-b")
+	s.normalizes("parseURL2", "parse-url2")
+	s.normalizes("HTTP2Server", "http2-server")
+	s.normalizes("V2Alpha", "v2-alpha")
+}
+
+func (s *NormalizeSuite) TestTheVersionMarkerRuleAtItsEdges() {
+	s.normalizes("IPv6Address", "ipv6-address")
+	s.normalizes("IPv4v6", "ipv4v6")
+	// Two lowercase letters before the digit are a word, not a marker.
+	s.normalizes("APIrc1", "ap-irc1")
+	// A lone capital is no acronym.
+	s.normalizes("Xv2", "xv2")
+	s.normalizes("myXv2", "my-xv2")
 }
 
 // A canonical name is a fixed point, or registration and lookup could disagree.
@@ -180,6 +199,9 @@ func (s *NormalizeSuite) TestNormalizingTwiceChangesNothing() {
 	once := Normalize("HTTP2ServerE2ETest_v1alpha1")
 	s.Equal("http2-server-e2e-test-v1alpha1", once)
 	s.Equal(once, Normalize(once))
+	marker := Normalize("MyIPv6Address_APIv2")
+	s.Equal("my-ipv6-address-apiv2", marker)
+	s.Equal(marker, Normalize(marker))
 }
 
 func TestValidateCharmName(t *testing.T) {
