@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/engine"
 	_ "github.com/egladman/magus/internal/interp/engine/buzz"
+	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/spell"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -810,19 +811,22 @@ func (w auditWorkspace) Root() string { return w.root }
 func auditCheck(t *testing.T, root string, c auditFile) []buzz.Diagnostic {
 	t.Helper()
 	ctx := types.WithWorkspace(context.Background(), auditWorkspace{root: root})
+	// The cache every magus session lexes through: without it each check lexes the
+	// host modules and every import afresh.
+	lex := buzz.WithParseCache(parsecache.Shared())
 	var sess *buzz.Session
 	switch c.mode {
 	case auditMagusfile:
 		ctx = interp.WithSource(ctx, &interp.Source{Dir: c.dirs[0], Files: []string{c.path}, Engine: "buzz"})
-		sess = buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithSearchPaths(auditSearchPaths(c.dirs, true)...))
+		sess = buzz.NewSession(ctx, lex, buzz.WithEmbedded(), buzz.WithSearchPaths(auditSearchPaths(c.dirs, true)...))
 		sess.SetIncludeDirs(nil)
 		registerAllBuzz(ctx, sess, map[string]vm.Callable{}, map[string]vm.Value{}, true)
 	case auditSpell, auditDecls:
-		sess = buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithSearchPaths(spellSearchPaths(c.dirs...)...))
+		sess = buzz.NewSession(ctx, lex, buzz.WithEmbedded(), buzz.WithSearchPaths(spellSearchPaths(c.dirs...)...))
 		RegisterMagusNamespace(ctx, sess)
 		registerMagusModules(ctx, sess)
 	case auditScript, auditModule:
-		var opts []buzz.Option
+		opts := []buzz.Option{lex}
 		if c.mode == auditModule {
 			opts = append(opts, buzz.WithEmbedded())
 		}
