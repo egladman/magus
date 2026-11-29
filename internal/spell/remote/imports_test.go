@@ -81,7 +81,7 @@ func TestRelockThenLoadFrozen(t *testing.T) {
 // under the view.
 func TestRelockThenLoadAModule(t *testing.T) {
 	reg := newRegistry(t)
-	ref := pushTo(t, reg, moduleDir(t, "widget"), "team/libs/widget")
+	ref := pushPinned(t, reg, moduleDir(t, "widget"), "team/libs/widget")
 	cfg := declare(ref.Import, "v1")
 	root, cache := t.TempDir(), t.TempDir()
 	opts := fixtureOptions(reg, cache)

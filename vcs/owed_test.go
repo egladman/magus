@@ -143,8 +143,8 @@ func TestParityRangeOwesAnInputWithoutItsOutput(t *testing.T) {
 
 		owed, err := RangeOwes(t.Context(), b.drv, dir, base, head, apiRoles, everyProjectGenerates)
 		require.NoErrorf(t, err, "%s RangeOwes", b.name)
-		assert.Equalf(t, []string{"api"}, owed.Projects, "%s", b.name)
-		assert.Equalf(t, changed, owed.Last, "%s: the fold rewrites the commit that changed the input", b.name)
+		assert.Equalf(t, RangeOwed{Base: base, Head: head, Projects: []string{"api"}, Last: changed}, owed,
+			"%s: the fold rewrites the commit that changed the input", b.name)
 	})
 }
 

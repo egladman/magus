@@ -402,10 +402,10 @@ func stagingName(dst string) (string, error) {
 func ensureReplayDestinationSafe(root, dst, recPath string) error {
 	rel, err := filepath.Rel(root, dst)
 	if err != nil {
-		return fmt.Errorf("replay: output path %q: %w", recPath, err)
+		return fmt.Errorf("restore:output path %q: %w", recPath, err)
 	}
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("replay: refusing output path %q: escapes workspace root", recPath)
+		return fmt.Errorf("restore:refusing output path %q: escapes workspace root", recPath)
 	}
 	cur := root
 	comps := strings.Split(rel, string(filepath.Separator))
@@ -422,7 +422,7 @@ func ensureReplayDestinationSafe(root, dst, recPath string) error {
 			return err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("replay: refusing output path %q: parent %q is a symlink", recPath, cur)
+			return fmt.Errorf("restore:refusing output path %q: parent %q is a symlink", recPath, cur)
 		}
 	}
 	return nil
@@ -439,10 +439,10 @@ func ensureSymlinkTargetInRoot(root, dst, target string) error {
 	resolved = filepath.Clean(resolved)
 	rel, err := filepath.Rel(root, resolved)
 	if err != nil {
-		return fmt.Errorf("replay: symlink target %q: %w", target, err)
+		return fmt.Errorf("restore:symlink target %q: %w", target, err)
 	}
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("replay: refusing symlink target %q: escapes workspace root", target)
+		return fmt.Errorf("restore:refusing symlink target %q: escapes workspace root", target)
 	}
 	return nil
 }

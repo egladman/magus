@@ -493,7 +493,7 @@ func (s *slOperationCommandsSuite) TestTheTipIsAmended() {
 	s.Equal("sl amend", cmd)
 }
 
-func (s *slOperationCommandsSuite) TestACommitBelowTheTipIsAmendedTo() {
+func (s *slOperationCommandsSuite) TestACommitBelowTheTipIsAmendedByRevision() {
 	cmd, ok := saplingVCS{}.FoldCommand("abc1234", false)
 	s.True(ok)
 	s.Equal("sl amend --to abc1234", cmd)
