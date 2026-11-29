@@ -152,4 +152,3 @@ func checkGuardWiring(ctx context.Context, root string, budget time.Duration, wi
 		Details: wired,
 	}
 }
-
