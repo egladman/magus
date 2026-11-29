@@ -21,6 +21,7 @@ import (
 
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/store/migrate"
@@ -1765,6 +1766,9 @@ func TestAuthority(t *testing.T) {
 func (s *authoritySuite) SetupTest() {
 	s.repo = execRepository(s.T())
 	s.loc = tempLocation(s.T(), s.repo.Root())
+	rules, err := builtin.AdvanceRules()
+	s.Require().NoError(err)
+	s.loc.Authorizer = rules
 }
 
 func (s *authoritySuite) fork(st *Store, row job.Job) (job.Job, error) {
@@ -1848,6 +1852,21 @@ func (s *authoritySuite) TestALeasedCallerCannotAdvanceItsOwnAuthority() {
 	var refused *job.RefusedError
 	s.Require().ErrorAs(err, &refused)
 	s.Contains(err.Error(), "only the root advances a row's authority")
+	rows, err := NewStore(s.loc).List(s.T().Context())
+	s.Require().NoError(err)
+	s.Equal(first.Authority, rows[0].Authority)
+}
+
+func (s *authoritySuite) TestAStoreWithNoAuthorizerRefusesTheRootsAdvance() {
+	first, err := s.fork(NewStore(s.loc), job.Job{ID: "a", Paths: job.Paths{Write: []string{"a.go"}}})
+	s.Require().NoError(err)
+	s.repo.Commit("merged", map[string]string{"b.txt": "b\n"})
+	bare := s.loc
+	bare.Authorizer = nil
+	_, err = NewStore(bare).AdvanceAuthority(s.T().Context(), "a")
+	var refused *job.RefusedError
+	s.Require().ErrorAs(err, &refused)
+	s.Contains(err.Error(), "no Authorizer grades an advance")
 	rows, err := NewStore(s.loc).List(s.T().Context())
 	s.Require().NoError(err)
 	s.Equal(first.Authority, rows[0].Authority)

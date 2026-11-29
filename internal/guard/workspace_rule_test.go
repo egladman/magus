@@ -15,6 +15,7 @@ import (
 	cmdtree "github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/fixture"
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
@@ -150,6 +151,9 @@ func commitAuthority(t *testing.T, ctx context.Context, root string) {
 	// so the setup writes past the store's skew fence the guard keeps.
 	loc := hookLocation(ctx, Dependencies{}).jobs()
 	loc.Skew = nil
+	rules, err := builtin.AdvanceRules()
+	require.NoError(t, err)
+	loc.Authorizer = rules
 	store := job.NewStore(loc)
 	rows, err := store.List(t.Context())
 	require.NoError(t, err)

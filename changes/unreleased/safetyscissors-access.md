@@ -14,15 +14,15 @@
   `*DuplicateRuleError`, `*DuplicateScopeError`, `*ForeignPermitError`,
   `*DeclarationError` and `*ConditionError`.
 - **`job.Authorizer` decides advancing a row's authority.** The `job` package declares
-  `Authorizer` with `Authorize`, and `*access.RuleSet` satisfies it. A store is given one
-  with `job.WithAuthorizer`, and a store given none refuses every `AsAdvance` write.
-  magus passes a rule set with two permits: the unbound root, and the integrator whose
-  live row lists the target in `Integrates`.
+  `Authorizer` with `Authorize`, satisfied by `*access.RuleSet` and given by
+  `job.WithAuthorizer`; a store with none refuses every `AsAdvance` write. magus's CLI
+  store permits the unbound root and the integrator whose live row lists the target in
+  `Integrates`.
 - **`verdict.Verdict.Hint` is a refusal's fix in one sentence.** `verdict.Stricter`
   merges hints on a tie as it merges reasons. The Buzz `GuardVerdict` gains `hint`.
 - **Breaking: `job.RefusedError` carries a `verdict.Verdict`.** Its `Rule` and `Remedy`
-  fields are gone; read `Verdict.Reason` and `Verdict.Hint`. The message a person sees
-  is unchanged.
+  fields are gone; read `Verdict.Reason` and `Verdict.Hint`. `job.NewRefusedError`
+  builds one with a deny verdict. The message a person sees is unchanged.
 - **Breaking: `job.AuthorizeRow` refuses an `AsAdvance` write.** The library no longer
   decides who advances a row: the store's `Authorizer` does. magus no longer lets an
   integrator advance its own row unless its `Integrates` lists it.
