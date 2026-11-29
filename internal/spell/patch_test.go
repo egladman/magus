@@ -460,8 +460,11 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		},
 	},
 	"markdown": {
-		Name:  "markdown",
-		Needs: []string{"**/*.md", "**/*.MD", "**/*.markdown", ".markdownlint.json", ".markdownlint.yaml", "dprint.json"},
+		Name:               "markdown",
+		Language:           "markdown",
+		LanguageExtensions: []string{".md", ".markdown"},
+		Syntax:             &spells.Syntax{Comments: &spells.CommentSyntax{BlockComments: []spells.CommentBlock{{Open: "<!--", Close: "-->"}}}},
+		Needs:              []string{"**/*.md", "**/*.MD", "**/*.markdown", ".markdownlint.json", ".markdownlint.yaml", "dprint.json"},
 		Ops: map[string]spells.Op{
 			"dprint": {Command: spells.Command{Bin: "dprint", Args: []string{"check", "--config-discovery=ignore-descendants"}, Edits: []string{"**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"},
 				PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*", "!**/*"}, Charms: map[string]spells.Charm{

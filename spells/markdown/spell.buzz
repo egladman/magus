@@ -4,6 +4,16 @@ import "magus/charm";
 
 export fun mgs_getName() > str { return "markdown"; }
 
+// CommonMark 0.31.2 has no identifier and no string literal, so no encodings: a template for a
+// .md file uses raw and block. Its only comment is the HTML comment (section 6.6).
+export fun mgs_getLanguage() > Language {
+    return Language{
+        name = "markdown",
+        extensions = [".md", ".markdown"],
+        syntax = Syntax{comments = CommentSyntax{blockComments = [CommentBlock{open = "<!--", close = "-->"}]}},
+    };
+}
+
 export fun mgs_listRequiredGlobs() > [Path] {
     return [Path{value = "**/*.md"}, Path{value = "**/*.MD"}, Path{value = "**/*.markdown"}, Path{value = ".markdownlint.json"}, Path{value = ".markdownlint.yaml"}, Path{value = "dprint.json"}];
 }

@@ -32,3 +32,16 @@ test "dprint ignores descendant configs under rw" {
     std\assert(patched(cmd.args, charm: rw).join(" ") == "fmt --config-discovery=ignore-descendants",
         message: "rw argv");
 }
+
+test "markdown claims .md and .markdown" {
+    final lang = markdown\mgs_getLanguage();
+    std\assert(lang.name == "markdown", message: "language name");
+    std\assert(lang.extensions.join(" ") == ".md .markdown", message: "extensions");
+}
+
+test "markdown declares an html comment and no encodings" {
+    final syntax = markdown\mgs_getLanguage().syntax!;
+    std\assert(syntax.encodings.len() == 0, message: "markdown has no ident or string literal");
+    final blocks = syntax.comments!.blockComments;
+    std\assert(blocks.len() == 1 and blocks[0].open == "<!--" and blocks[0].close == "-->", message: "html comment");
+}
