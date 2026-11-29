@@ -85,7 +85,7 @@ var spellMeta = map[string]spellInfo{
 	"markdown": {
 		dir: "markdown", language: "Markdown",
 		description: "Markdown docs spell: markdownlint and dprint for linting and formatting prose.",
-		intro:       "The `markdown` spell lints and formats Markdown. `markdownlint` enforces style, and `dprint` checks formatting; the `rw` charm turns the check into an in-place rewrite.",
+		intro:       "The `markdown` spell declares the Markdown language (`.md` and `.markdown`, with the HTML comment) and lints and formats it. `markdownlint` enforces style, and `dprint` checks formatting; the `rw` charm turns the check into an in-place rewrite. Markdown has no identifier or string literal, so the spell declares no encodings and a template for a `.md` file uses `raw` and `block`.",
 		tags:        []string{"markdown", "docs", "lint"},
 	},
 	"json": {
