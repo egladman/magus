@@ -2328,8 +2328,7 @@ proofread:
     std/sort.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 5}
     std/source_module.go: {code-comment-budget: 7, code-comment-sentence: 11, comment-caps: 21}
     std/source_module_test.go: {code-comment-sentence: 2, comment-caps: 1}
-    std/strings.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    std/strings_test.go: {code-comment-budget: 1, code-comment-sentence: 1, doc-path: 1}
+    std/strings.go: {code-comment-budget: 1, code-comment-sentence: 1}
     std/term.go: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 16}
     std/term_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
     std/time.go: {code-comment-budget: 1, code-comment-sentence: 2}
@@ -2436,10 +2435,10 @@ proofread:
     types/schema_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
     types/scored_functions.go: {comment-caps: 1}
     types/spawn.go: {code-comment-sentence: 1, comment-caps: 4}
-    types/target.go: {code-comment-budget: 21, code-comment-sentence: 45, comment-caps: 27, comment-history: 2, doc-path: 1}
+    types/target.go: {code-comment-budget: 20, code-comment-sentence: 42, comment-caps: 26, comment-history: 2}
     types/target_pattern.go: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 4, comment-history: 1}
     types/target_pattern_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2, doc-path: 1}
-    types/target_test.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-caps: 1, comment-history: 1, doc-path: 1}
+    types/target_test.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
     types/term.go: {code-comment-budget: 2, code-comment-sentence: 3}
     types/test_path.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
     types/threeway.go: {code-comment-budget: 1, code-comment-sentence: 6, comment-first-person: 5}
