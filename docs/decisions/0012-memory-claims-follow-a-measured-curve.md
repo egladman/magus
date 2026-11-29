@@ -15,7 +15,7 @@ supersedes: "ADR 0001, Consequences: the machine claim keeps the chain fold at i
 ### The headline case: ci's summed claim
 
 `magusfile/ci` calls `ctx.needs(lint, build, test, security)` once, and
-`dispatchBuzzTargets` (internal/interp/bindings/target.go:780) runs the four at once.
+`runBuzzDependencies` (internal/interp/bindings/target.go) runs the four at once.
 `types.SizedChainMemory` (types/target.go:590) sums the members of one call and takes the
 max across calls. Each member claims `sizeMemoryClaim` (limiter.go), ceil(1.25 x max
 peak):
@@ -271,16 +271,17 @@ lint and test carried no curve, and the call summed their peaks. On an 18.0 GiB 
 across 10 slots, `magus affected ci` was refused every time: ci claimed 18.9 GiB, measured
 over 8 runs, with "lint: no memory curve; summed the peaks of its ctx.needs call".
 
-The members do run at once. `dispatchBuzzTargets` sends one call to `Pool.Dispatch`,
-which submits every member before it waits on any. The sum was honest about that
-concurrency. What it got wrong was the unit: under a skip_cache composer such as ci, the
-run's interceptor already makes each same-project member a cache step of its own
+The members do run at once. `runBuzzDependencies` sends the gating members in one call
+to `Pool.Dispatch`, which submits every member before it waits on any. The sum was honest
+about that concurrency. What it got wrong was the unit: under a skip_cache composer such
+as ci, the run's interceptor already makes each same-project member a cache step of its own
 (`RunAside`), and only `claimMachine`'s "a step beneath a claim takes none" rule kept those
 steps from claiming.
 
-- Each member that `dispatchBuzzTargets` hands to the interceptor takes its own machine
-  claim (the claim each inline member takes, which ADR 0031 keeps). A member that fits waits for a seat beside its
-  siblings, so four members that each fit and together do not all run, in turn.
+- Each member that `runBuzzDependencies` hands to the interceptor takes its own machine
+  claim (the claim each inline member takes, which ADR 0031 keeps). A member that fits
+  waits for a seat beside its siblings, so four members that each fit and together do not
+  all run, in turn.
 - The composer's claim leaves those members out (`SizedChainMemory`'s `ownClaims`). One
   predicate, `types.MembersClaimTheirOwn` (the composer's skip_cache), decides both the
   fold and the dispatch, so a member is never counted twice or left uncovered.

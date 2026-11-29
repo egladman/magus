@@ -1151,12 +1151,32 @@ func (c *Cache) emitUnchangedFailureHint(ctx context.Context, hash string) strin
 		msg = msg[:maxHintErrChars] + "..."
 	}
 	read := hint.QueryOutput.With(d.Attempt)
-	if d.FailedNeedRef != "" {
-		read = fmt.Sprintf("%s (%s, the ctx.needs member that failed)", hint.QueryOutput.With(d.FailedNeedRef), d.FailedNeedTarget)
+	if len(d.FailedNeeds) > 0 {
+		read = failedNeedReads(d.Attempt, d.FailedNeeds)
 	}
 	interactive.Hint(ctx, fmt.Sprintf("inputs unchanged since %s, which failed: %s; running it again, read that failure with %s",
 		d.Attempt, msg, read))
 	return HintUnchangedFailure
+}
+
+// failedNeedReads names the command that reads each failed member. A member with
+// no ref ran inline, so its failure is read in attempt, the composer's own output.
+func failedNeedReads(attempt string, needs []types.FailedNeed) string {
+	var reads, inline []string
+	for _, n := range needs {
+		if n.Ref == "" {
+			inline = append(inline, n.Target)
+			continue
+		}
+		reads = append(reads, fmt.Sprintf("%s (%s", hint.QueryOutput.With(n.Ref), n.Target))
+	}
+	if len(inline) > 0 {
+		reads = append(reads, fmt.Sprintf("%s (%s, run inline with no output of its own", hint.QueryOutput.With(attempt), strings.Join(inline, ", ")))
+	}
+	if len(needs) == 1 {
+		return reads[0] + ", the ctx.needs member that failed)"
+	}
+	return strings.Join(reads, "), ") + "), the ctx.needs members that failed"
 }
 
 // actingLease is the job lease a run recorded here acts under, resolved as the sandbox
@@ -1231,7 +1251,7 @@ func (c *Cache) recordOutput(ctx context.Context, s Step, hash, settled string, 
 	}
 	if runErr != nil {
 		d.ErrMsg = runErr.Error()
-		d.FailedNeedTarget, d.FailedNeedRef = asNeedFailure(runErr)
+		d.FailedNeeds = needFailures(runErr)
 	}
 
 	var ref string

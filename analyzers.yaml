@@ -347,8 +347,8 @@ proofread:
     cmd/magus/output.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 2}
     cmd/magus/pipe.go: {code-comment-budget: 2, code-comment-sentence: 3}
     cmd/magus/pipe_test.go: {code-comment-sentence: 1}
-    cmd/magus/query.go: {code-comment-budget: 23, code-comment-sentence: 27, comment-caps: 13, comment-first-person: 1, comment-history: 3, doc-path: 1, provenance: 1}
-    cmd/magus/query_test.go: {code-comment-budget: 5, code-comment-sentence: 28, comment-caps: 3, comment-history: 2}
+    cmd/magus/query.go: {code-comment-budget: 23, code-comment-sentence: 26, comment-caps: 13, comment-first-person: 1, comment-history: 3, doc-path: 1, provenance: 1}
+    cmd/magus/query_test.go: {code-comment-budget: 5, code-comment-sentence: 27, comment-caps: 3, comment-history: 2}
     cmd/magus/queue.go: {code-comment-budget: 4, code-comment-sentence: 4}
     cmd/magus/queue_test.go: {code-comment-budget: 4, code-comment-sentence: 11}
     cmd/magus/quiet.go: {code-comment-budget: 1, code-comment-sentence: 1}
@@ -626,10 +626,9 @@ proofread:
     internal/cache/options_test.go: {code-comment-sentence: 1}
     internal/cache/order.go: {code-comment-budget: 17, code-comment-sentence: 38, comment-caps: 9, comment-history: 1, doc-path: 1}
     internal/cache/order_test.go: {code-comment-budget: 4, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, doc-path: 2, provenance: 2}
-    internal/cache/output.go: {code-comment-budget: 33, code-comment-sentence: 48, comment-caps: 32, comment-history: 1}
-    internal/cache/output_import.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    internal/cache/output_records.go: {code-comment-budget: 3, code-comment-sentence: 4}
-    internal/cache/output_records_test.go: {code-comment-sentence: 1}
+    internal/cache/output.go: {code-comment-budget: 33, code-comment-sentence: 47, comment-caps: 32, comment-history: 1}
+    internal/cache/output_import.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    internal/cache/output_records.go: {code-comment-budget: 2, code-comment-sentence: 2}
     internal/cache/output_test.go: {code-comment-budget: 10, code-comment-sentence: 28, comment-caps: 22, comment-history: 5}
     internal/cache/progress.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 3}
     internal/cache/progress_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 3}
@@ -1396,7 +1395,7 @@ proofread:
     internal/interp/bindings/spell_object_test.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 3, comment-history: 1}
     internal/interp/bindings/spell_test.go: {code-comment-budget: 28, code-comment-sentence: 35, comment-caps: 11, comment-history: 5}
     internal/interp/bindings/stdlib_guard.go: {code-comment-budget: 4, code-comment-sentence: 3}
-    internal/interp/bindings/target.go: {code-comment-budget: 37, code-comment-sentence: 52, comment-caps: 53, comment-first-person: 1, comment-history: 2}
+    internal/interp/bindings/target.go: {code-comment-budget: 35, code-comment-sentence: 49, comment-caps: 51, comment-first-person: 1, comment-history: 2}
     internal/interp/bindings/target_test.go: {code-comment-budget: 21, code-comment-sentence: 29, comment-caps: 15, comment-history: 2, doc-path: 1}
     internal/interp/bindings/workspace_provider.go: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 4, doc-path: 1}
     internal/interp/candidates.go: {code-comment-budget: 3, code-comment-sentence: 5}

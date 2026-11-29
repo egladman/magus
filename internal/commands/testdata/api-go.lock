@@ -2023,6 +2023,9 @@ github.com/egladman/magus/types.ExitError.Error method func() string
 github.com/egladman/magus/types.ExitError.ExitCode method func() int
 github.com/egladman/magus/types.ExitError.Unwrap method func() error
 github.com/egladman/magus/types.Fail func[T any](d Diagnostic) Result[T]
+github.com/egladman/magus/types.FailedNeed type struct
+github.com/egladman/magus/types.FailedNeed.Ref field string "json:\"ref,omitempty\""
+github.com/egladman/magus/types.FailedNeed.Target field string "json:\"target\""
 github.com/egladman/magus/types.Fallback type struct
 github.com/egladman/magus/types.Fallback.Effect field string "json:\"effect\""
 github.com/egladman/magus/types.Fallback.String method func() string
@@ -3383,8 +3386,7 @@ github.com/egladman/magus/types.OutputDescriptor.DurationMs field int64 "json:\"
 github.com/egladman/magus/types.OutputDescriptor.ErrMsg field string "json:\"error,omitempty\""
 github.com/egladman/magus/types.OutputDescriptor.ExtraArgs field []string "json:\"extra_args,omitempty\""
 github.com/egladman/magus/types.OutputDescriptor.Failed field bool "json:\"failed\""
-github.com/egladman/magus/types.OutputDescriptor.FailedNeedRef field string "json:\"failed_need_ref,omitempty\""
-github.com/egladman/magus/types.OutputDescriptor.FailedNeedTarget field string "json:\"failed_need_target,omitempty\""
+github.com/egladman/magus/types.OutputDescriptor.FailedNeeds field []FailedNeed "json:\"failed_needs,omitempty\""
 github.com/egladman/magus/types.OutputDescriptor.Inv field string "json:\"inv,omitempty\""
 github.com/egladman/magus/types.OutputDescriptor.Key field string "json:\"key,omitempty\""
 github.com/egladman/magus/types.OutputDescriptor.KeyVersion field string "json:\"key_version,omitempty\""

@@ -1831,56 +1831,108 @@ func TestExportDoesNotBlockANestedRun(t *testing.T) {
 	}
 }
 
-func TestRunRecordsTheFailedNeedOnTheDescriptor(t *testing.T) {
-	step, c := hintCache(t, "package main // failed need")
-	boom := WrapNeedFailure(errors.New("lint findings"), NeedMember{Target: "lint-go", Ref: "outdddddddddddd"})
+// FailedNeedsRecordSuite pins that a composed target's failure record lists every
+// ctx.needs member that failed, and that the unchanged-inputs hint names each.
+type FailedNeedsRecordSuite struct{ suite.Suite }
 
-	res, err := c.Run(withResolver(context.Background()), step, func(context.Context) error {
-		return fmt.Errorf("ctx.needs: %w", boom)
-	})
-	require.Error(t, err)
-	require.NotEmpty(t, res.Ref)
+func TestFailedNeedsRecordSuite(t *testing.T) { suite.Run(t, new(FailedNeedsRecordSuite)) }
 
-	_, d, err := c.outputs.ByRef(res.Ref)
-	require.NoError(t, err)
-	assert.Equal(t, OutputDescriptor{
-		Failed:           true,
-		ErrMsg:           "ctx.needs: lint findings",
-		FailedNeedTarget: "lint-go",
-		FailedNeedRef:    "outdddddddddddd",
-	}, OutputDescriptor{Failed: d.Failed, ErrMsg: d.ErrMsg, FailedNeedTarget: d.FailedNeedTarget, FailedNeedRef: d.FailedNeedRef},
-		"the error text is not rewritten; the member rides beside it")
+func twoFailedMembers() error {
+	lint := WrapNeedFailure(errors.New("lint findings"), NeedMember{Target: "lint-go", Ref: "outdddddddddddd"})
+	build := WrapNeedFailure(errors.New("build broke"), NeedMember{Target: "go-build", Ref: "outeeeeeeeeeeee"})
+	return fmt.Errorf("ctx.needs: %w", errors.Join(lint, build))
 }
 
-func TestRunRecordsNoFailedNeedForAnOrdinaryFailure(t *testing.T) {
-	step, c := hintCache(t, "package main // ordinary failure")
+func (s *FailedNeedsRecordSuite) TestTheRecordListsEveryFailedMember() {
+	step, c := hintCache(s.T(), "package main // failed needs")
+
+	res, err := c.Run(withResolver(context.Background()), step, func(context.Context) error { return twoFailedMembers() })
+	s.Require().Error(err)
+	s.Require().NotEmpty(res.Ref)
+
+	_, d, err := c.outputs.ByRef(res.Ref)
+	s.Require().NoError(err)
+	s.Equal(OutputDescriptor{
+		Failed: true,
+		ErrMsg: "ctx.needs: lint findings\nbuild broke",
+		FailedNeeds: []types.FailedNeed{
+			{Target: "lint-go", Ref: "outdddddddddddd"},
+			{Target: "go-build", Ref: "outeeeeeeeeeeee"},
+		},
+	}, OutputDescriptor{Failed: d.Failed, ErrMsg: d.ErrMsg, FailedNeeds: d.FailedNeeds},
+		"the error text is not rewritten; the members ride beside it")
+}
+
+func (s *FailedNeedsRecordSuite) TestAnOrdinaryFailureRecordsNoMember() {
+	step, c := hintCache(s.T(), "package main // ordinary failure")
 
 	res, err := c.Run(withResolver(context.Background()), step, func(context.Context) error { return errors.New("boom") })
-	require.Error(t, err)
+	s.Require().Error(err)
 
 	_, d, err := c.outputs.ByRef(res.Ref)
-	require.NoError(t, err)
-	assert.Empty(t, d.FailedNeedTarget)
-	assert.Empty(t, d.FailedNeedRef)
+	s.Require().NoError(err)
+	s.Empty(d.FailedNeeds)
 }
 
-// The unchanged-inputs hint points at the member that holds the findings, not at the
-// composed target's own output, which only restates them.
-func TestUnchangedFailureHintNamesTheFailedNeedRef(t *testing.T) {
-	step, c := hintCache(t, "package main // hint failed need")
+// The hint points at the members that hold the findings, not at the composed target's
+// own output, which only restates them.
+func (s *FailedNeedsRecordSuite) TestTheUnchangedFailureHintNamesEachMember() {
+	step, c := hintCache(s.T(), "package main // hint failed needs")
+	fn := func(context.Context) error { return twoFailedMembers() }
+
+	_, err := c.Run(withResolver(context.Background()), step, fn)
+	s.Require().Error(err)
+
+	out := captureLog(s.T(), func() {
+		_, err = c.Run(withResolver(context.Background()), step, fn)
+		s.Require().Error(err)
+	})
+	s.Contains(out, "inputs unchanged since out")
+	s.Contains(out, "magus query output outdddddddddddd (lint-go)")
+	s.Contains(out, "magus query output outeeeeeeeeeeee (go-build)")
+	s.Contains(out, "the ctx.needs members that failed")
+}
+
+func (s *FailedNeedsRecordSuite) TestTheHintNamesALoneMemberAsBefore() {
+	step, c := hintCache(s.T(), "package main // hint failed need")
 	member := WrapNeedFailure(errors.New("lint findings\nmore"), NeedMember{Target: "lint-go", Ref: "outeeeeeeeeeeee"})
 	fn := func(context.Context) error { return member }
 
 	_, err := c.Run(withResolver(context.Background()), step, fn)
-	require.Error(t, err)
+	s.Require().Error(err)
 
-	out := captureLog(t, func() {
+	out := captureLog(s.T(), func() {
 		_, err = c.Run(withResolver(context.Background()), step, fn)
-		require.Error(t, err)
+		s.Require().Error(err)
 	})
-	assert.Contains(t, out, "inputs unchanged since out")
-	assert.Contains(t, out, "magus query output outeeeeeeeeeeee")
-	assert.Contains(t, out, "lint-go")
+	s.Contains(out, "magus query output outeeeeeeeeeeee (lint-go, the ctx.needs member that failed)")
+}
+
+// A member that ran inline has no output of its own. The hint names it beside the
+// composer's attempt, the one output that holds its failure.
+func (s *FailedNeedsRecordSuite) TestTheHintNamesAMemberWithNoOutput() {
+	step, c := hintCache(s.T(), "package main // hint inline needs")
+	fn := func(context.Context) error {
+		return fmt.Errorf("ctx.needs: %w", errors.Join(
+			WrapNeedFailure(errors.New("tsc exited 2"), NeedMember{Target: "console:typecheck"}),
+			WrapNeedFailure(errors.New("vet found 1 issue"), NeedMember{Target: "vet"}),
+			WrapNeedFailure(errors.New("build broke"), NeedMember{Target: "go-build", Ref: "outeeeeeeeeeeee"}),
+		))
+	}
+
+	res, err := c.Run(withResolver(context.Background()), step, fn)
+	s.Require().Error(err)
+	_, d, err := c.outputs.ByRef(res.Ref)
+	s.Require().NoError(err)
+	s.Equal([]types.FailedNeed{{Target: "console:typecheck"}, {Target: "vet"}, {Target: "go-build", Ref: "outeeeeeeeeeeee"}}, d.FailedNeeds)
+
+	out := captureLog(s.T(), func() {
+		_, err = c.Run(withResolver(context.Background()), step, fn)
+		s.Require().Error(err)
+	})
+	s.Contains(out, "magus query output outeeeeeeeeeeee (go-build)")
+	s.Contains(out, fmt.Sprintf("magus query output %s (console:typecheck, vet, run inline with no output of its own)", d.Attempt))
+	s.Contains(out, "the ctx.needs members that failed")
 }
 
 // A run whose moved inputs are all declared updates is current at the tree it left, so it

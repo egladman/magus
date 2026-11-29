@@ -13,11 +13,9 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// readOutputRecords checks every JSON Lines record in r within limits, then hands each to
-// each; it writes nothing, and any bad line is an error naming it before each sees a record.
-// Fields come back as sent, so a caller printing them uses [NeutralizeTerminal]; the
-// exceptions are failed_need_target, which comes back neutralized, and failed_need_ref, which
-// comes back empty unless it is a ref magus mints.
+// readOutputRecords checks every record in r before each sees one, and writes nothing.
+// Fields come back as sent, so a printer neutralizes them. Each failed_needs target comes
+// back neutralized, and its ref empty unless magus mints that shape.
 func readOutputRecords(r io.Reader, limits importLimits, each func(types.StoredOutput) error) error {
 	var recs []types.StoredOutput
 	err := readRecordLines(r, limits, func(line int, raw []byte) error {
@@ -61,16 +59,17 @@ func decodeOutputRecord(raw []byte) (types.StoredOutput, error) {
 	// The member a failure points at is advice, not identity: a forged one is made harmless
 	// rather than refusing the record, whose captured output is still worth reading. It is
 	// shown on one line, so a line break is escaped along with the other controls.
-	need, _ := NeutralizeTerminal([]byte(rec.FailedNeedTarget), false)
-	rec.FailedNeedTarget = lineBreaks.Replace(string(need))
-	if !IsMintedRef(rec.FailedNeedRef) {
-		rec.FailedNeedRef = ""
+	for i, n := range rec.FailedNeeds {
+		target, _ := NeutralizeTerminal([]byte(n.Target), false)
+		rec.FailedNeeds[i].Target = lineBreaks.Replace(string(target))
+		if !IsMintedRef(n.Ref) {
+			rec.FailedNeeds[i].Ref = ""
+		}
 	}
 	d := rec.OutputDescriptor
 	err := checkImportedDescriptor(OutputDescriptor{
 		Ref: d.Ref, Project: d.Project, Target: d.Target, Inv: d.Inv,
-		TimestampMs: d.TimestampMs, DurationMs: d.DurationMs,
-		FailedNeedTarget: d.FailedNeedTarget, FailedNeedRef: d.FailedNeedRef,
+		TimestampMs: d.TimestampMs, DurationMs: d.DurationMs, FailedNeeds: d.FailedNeeds,
 		Key: d.Key, KeyVersion: d.KeyVersion, Attempt: d.Attempt, MagusVersion: d.MagusVersion,
 		Revision: d.Revision, Spell: d.Spell, ExtraArgs: d.ExtraArgs, VCSName: d.VCSName, Platform: d.Platform,
 	}, rec.ClassDigests)
@@ -121,9 +120,13 @@ func writeRecordProvenance(w io.Writer, rec types.StoredOutput) {
 	// A record is another machine's, so the member's ref is only named when it has the shape
 	// of one, and the target is neutralized like the error. The command reads the member's
 	// output wherever the record came from, not here.
-	if IsMintedRef(d.FailedNeedRef) {
-		target, _ := NeutralizeTerminal([]byte(d.FailedNeedTarget), false)
-		fmt.Fprintf(w, "  failed:   ctx.needs %s; where the record was made, read it with %s\n", target, hint.QueryOutput.With(d.FailedNeedRef))
+	for _, n := range d.FailedNeeds {
+		target, _ := NeutralizeTerminal([]byte(n.Target), false)
+		if !IsMintedRef(n.Ref) {
+			fmt.Fprintf(w, "  failed:   ctx.needs %s, with no output of its own\n", target)
+			continue
+		}
+		fmt.Fprintf(w, "  failed:   ctx.needs %s; where the record was made, read it with %s\n", target, hint.QueryOutput.With(n.Ref))
 	}
 	if d.Attempt != "" {
 		fmt.Fprintf(w, "  attempt:  %s\n", d.Attempt)
