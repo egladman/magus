@@ -166,14 +166,20 @@ func (s *ScriptSandboxSuite) TestANestedMagusReadsWhatATargetDeclares() {
 	s.NoError(nested.CheckRead(ctx, filepath.Join(s.granted, "f")))
 }
 
-func (s *ScriptSandboxSuite) TestOnlyANestedMagusWritesMagusState() {
-	state := s.T().TempDir()
+func (s *ScriptSandboxSuite) TestANestedMagusReachesNeitherMagusStateNorSockets() {
+	state, sockets := s.T().TempDir(), s.T().TempDir()
 	s.T().Setenv("XDG_STATE_HOME", state)
+	s.T().Setenv("XDG_RUNTIME_DIR", sockets)
 	ctx, err := s.m.ApplySandbox(s.T().Context())
 	s.Require().NoError(err)
-	key := filepath.Join(state, "magus", "buzz-bytecode.key")
-	s.Require().NoError(sandbox.PolicyFromContext(ctx).ForNestedMagus().CheckWrite(ctx, key))
-	s.Error(sandbox.PolicyFromContext(ctx).CheckWrite(ctx, key))
+	nested := sandbox.PolicyFromContext(ctx).ForNestedMagus()
+	for _, f := range []string{
+		filepath.Join(state, "magus", "buzz-bytecode.key"),
+		filepath.Join(sockets, "magus", "broker-v1alpha1.sock.handshake"),
+	} {
+		s.Error(nested.CheckRead(ctx, f), f)
+		s.Error(nested.CheckWrite(ctx, f), f)
+	}
 }
 
 func (s *ScriptSandboxSuite) TestAScriptsOwnExecLeavesTargetsToTheirSteps() {
