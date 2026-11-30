@@ -1317,6 +1317,13 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, m.Close()) })
 
+	runtime, err := interp.NewBuzzReplSession(t.Context(), root, false)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, runtime.Close()) })
+	require.NoError(t, runtime.DoString(t.Context(), `import "libs/analyzer/policy" as policy; final projectPolicy = policy\FILE;`))
+	policyFile, ok := runtime.GetGlobal("projectPolicy").AsString()
+	require.True(t, ok)
+
 	require.NotEmpty(t, m.All())
 	backend, err := vcs.Resolve(t.Context(), root, "", types.VCSOptions{})
 	require.NoError(t, err)
@@ -1344,7 +1351,7 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 				t.Helper()
 				assert.True(t, slices.ContainsFunc(inputs, func(g types.Glob) bool { return g.Match(path) }), "lint cache misses %s", path)
 			}
-			checkInput(filepath.Join(p.Path, "analyzers.yaml"))
+			checkInput(filepath.Join(p.Path, policyFile))
 			if p.Path == "." {
 				return // The root also runs workspace-wide rules.
 			}
@@ -1375,6 +1382,7 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 			producer := m.buildStep(m.Get("."), "install-linter")
 			inputs = slices.Concat(inputs, producer.Sources)
 			checkInput(".golangci.yml")
+			checkInput("libs/proofread/internal/wordclass/gen/model.gz")
 			checkInput("libs/testpairing/.custom-gcl.yml")
 			for _, plugin := range []string{"libs/testpairing", "libs/conventions", "libs/proofread"} {
 				checkInput(filepath.Join(plugin, "go.mod"))
@@ -1461,7 +1469,7 @@ func analyzerLintCalls(t *testing.T, p *types.Project, deps map[types.TargetRef]
 				id, ok := callee.Object.(*buzzast.IdentExpr)
 				if ok && callee.Namespaced {
 					module := modules[id.Name]
-					calls = append(calls, module+"/"+callee.Name)
+					calls = append(calls, filepath.ToSlash(filepath.Join(module, callee.Name)))
 				}
 			}
 			return true

@@ -21,7 +21,8 @@ import "assert";
 export final LINTER_SOURCES = ["libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
     "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
     "libs/conventions/go.mod", "libs/conventions/go.sum", "libs/conventions/**/*.go",
-    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go"];
+    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
+    "libs/proofread/internal/wordclass/gen/model.gz"];
 
 // The digest of LINTER_SOURCES the build at .magus/custom-gcl was linked from.
 final LINKED_FROM = ".magus/custom-gcl.inputs";
