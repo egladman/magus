@@ -228,6 +228,22 @@ func ObjectEditChange(v types.EditChange) vm.Value {
 	return out
 }
 
+func ObjectResultOfEditChange(v types.Result[types.EditChange]) vm.Value {
+	out := vm.NewMap()
+	if v.Error != nil {
+		out.MapSet("value", vm.Null)
+		out.MapSet("error", ObjectDiagnostic(*v.Error))
+		return out
+	}
+	out.MapSet("value", ObjectEditChange(v.Value))
+	optError := vm.Null
+	if v.Error != nil {
+		optError = ObjectDiagnostic((*v.Error))
+	}
+	out.MapSet("error", optError)
+	return out
+}
+
 func ObjectEditedFile(v types.EditedFile) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("path", vm.StringValue(v.Path))

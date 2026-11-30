@@ -44,6 +44,7 @@ emit.file
 emit.interpolation
 emit.join
 emit.load
+emit.patch
 emit.plan
 emit.render
 emit.text

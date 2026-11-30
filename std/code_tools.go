@@ -7,9 +7,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/egladman/magus/internal/emit"
 	"github.com/egladman/magus/libs/safetyscissors/tool/code"
 	"github.com/egladman/magus/spells"
+	emit "github.com/egladman/magus/template"
 	"github.com/egladman/magus/types"
 )
 

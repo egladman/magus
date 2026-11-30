@@ -83,6 +83,19 @@ func RegisterEmit(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ObjectEmitFile(ret0), nil
 	}))
+	m.MapSet("patch", vm.DirectValue("emit.patch", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		path := ffi.String(bzArgs, 0)
+		old := ffi.String(bzArgs, 1)
+		replacement, err := ffi.Object("emit\\patch", "replacement", bzArgs, 2, decode.DecodeTemplate)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.EmitPatch(ctx, path, old, replacement)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectResultOfEditChange(ret0), nil
+	}))
 	m.MapSet("plan", vm.DirectValue("emit.plan", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		files, err := ffi.Objects("emit\\plan", "files", bzArgs, 0, decode.DecodeEmitFile)
 		if err != nil {

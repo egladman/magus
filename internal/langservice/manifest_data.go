@@ -144,6 +144,7 @@ var modules = []Module{
 			{Name: "join", Doc: "Parts joined with sep between them. sep is static text, and sep \"\" is template concatenation.", Sig: "emit\\join(parts: [Template], sep: str) > Template"},
 			{Name: "render", Doc: "The text a template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.", Sig: "emit\\render(template: Template, path: str) > result\\Result::<str>"},
 			{Name: "file", Doc: "A file to write: path, resolved as fs paths are when planned, and the template it holds.", Sig: "emit\\file(path: str, template: Template) > EmitFile"},
+			{Name: "patch", Doc: "Render the replacement for path and return a change replacing one occurrence of old. Pass the change to splice\\plan alongside other edits.", Sig: "emit\\patch(path: str, old: str, replacement: Template) > result\\Result::<EditChange>"},
 			{Name: "plan", Doc: "Render every file and resolve each as a new file under the lease, writing nothing. A path named twice, an output with no final newline and a path that exists with other bytes are refused. Refusals are fields of the plan; splice\\diff previews it and splice\\apply writes it.", Sig: "emit\\plan(files: [EmitFile]) > SplicePlan"},
 		},
 	},
