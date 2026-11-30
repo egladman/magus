@@ -1187,7 +1187,6 @@ proofread:
     internal/guard/wiring.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 5}
     internal/guard/wiring_test.go: {code-comment-sentence: 4}
     internal/guard/worker_vcs.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 4, comment-first-person: 2}
-    internal/guard/worker_vcs_test.go: {code-comment-sentence: 1}
     internal/guard/workspace_rule.go: {code-comment-budget: 11, code-comment-sentence: 14}
     internal/guard/workspace_rule_test.go: {code-comment-sentence: 8, comment-history: 1}
     internal/guard/workspace_rules.go: {code-comment-budget: 26, code-comment-sentence: 40, doc-path: 2}
@@ -1342,7 +1341,7 @@ proofread:
     internal/interactive/x_pick.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 4, comment-first-person: 1}
     internal/interactive/x_pick_test.go: {code-comment-sentence: 1}
     internal/interp/bindings/buzz.go: {code-comment-budget: 12, code-comment-sentence: 16, comment-caps: 6, doc-path: 1}
-    internal/interp/bindings/buzz_test.go: {code-comment-budget: 11, code-comment-sentence: 17, comment-caps: 5, comment-first-person: 2, comment-history: 1, doc-path: 1}
+    internal/interp/bindings/buzz_test.go: {code-comment-budget: 11, code-comment-sentence: 17, comment-caps: 5, comment-history: 1, doc-path: 1}
     internal/interp/bindings/call_op.go: {code-comment-budget: 2, code-comment-sentence: 3}
     internal/interp/bindings/call_op_test.go: {code-comment-sentence: 1}
     internal/interp/bindings/ci_provider.go: {code-comment-budget: 6, code-comment-sentence: 8}
@@ -1457,7 +1456,7 @@ proofread:
     internal/job/claim_auto_test.go: {code-comment-sentence: 2}
     internal/job/claim_proof.go: {code-comment-budget: 6, code-comment-sentence: 12}
     internal/job/claim_proof_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    internal/job/claim_test.go: {code-comment-sentence: 11, comment-history: 1}
+    internal/job/claim_test.go: {code-comment-sentence: 10, comment-history: 1}
     internal/job/contention.go: {code-comment-budget: 3, code-comment-sentence: 4}
     internal/job/contention_test.go: {code-comment-sentence: 1}
     internal/job/declare.go: {code-comment-budget: 2, code-comment-sentence: 5}
