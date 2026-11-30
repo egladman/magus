@@ -1,9 +1,3 @@
-// Package ruletext reports guard rule text written into the guard's CLI half.
-//
-// Every reason and advisory the guard produces opens with one prefix, so a
-// literal carrying it is a rule wherever it sits. A rule in package main works,
-// and is invisible to both the rule suite and the replay path that re-grades a
-// recorded command, because neither can import it.
 package ruletext
 
 import (

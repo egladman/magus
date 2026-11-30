@@ -1,14 +1,3 @@
-// Package clikitmain reports a main package that parses its command line by
-// hand: a flag defined or parsed through the standard flag package, or a read
-// of os.Args. A program declares its command as data instead, so every
-// command's flags, help, version and exit statuses behave alike, and the
-// linted module's hint names the library that runs the declaration.
-//
-// The mains that predate the rule sit in the linted module's analyzers.yaml
-// under its clikitmain key, as a count per file, and a count may only shrink:
-// a file past its count reports every finding, and a file under it reports the
-// entry stale until the count matches. An exit excuses a file for good, with a
-// reason. A //nolint naming the linter is itself reported.
 package clikitmain
 
 import (

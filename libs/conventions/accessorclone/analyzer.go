@@ -1,14 +1,3 @@
-// Package accessorclone reports an exported accessor that returns its own
-// slice or map. A caller that sorts or appends to the result then edits the
-// owner's state, so the accessor returns slices.Clone, maps.Clone or an
-// iterator.
-//
-// Most accessors in a tree predate the rule, so the linted module's own
-// analyzers.yaml lists today's violations under its accessorclone key, and a
-// violation outside it fails at once. A baseline entry leaves when its accessor
-// is fixed, and the analyzer reports the entry stale until it does. An exit is
-// an accessor a person excused for good, with a reason. A //nolint naming the
-// linter is itself reported.
 package accessorclone
 
 import (

@@ -1,14 +1,3 @@
-// Package closedswitch reports a switch over a closed set that does not name
-// every member, or that keeps a default arm. A closed set is a named type with
-// two or more declared constants; naming each member makes a new member fail at
-// every switch that forgot it, where a default arm would take a quiet path.
-//
-// The rule binds every author, and the tree does not meet it everywhere yet, so
-// the exhaustive-switch key of the analyzers.yaml at the root of the module that
-// holds the file records what is allowed. Its baseline holds, per function, how
-// many violating switches it carries today; the count may only fall. Its exits
-// list switches a person accepted one by one, each with a reason. There is no
-// //nolint exit.
 package closedswitch
 
 import (

@@ -1,10 +1,3 @@
-// Package testloops keeps a test from starting a shell loop that outlives it.
-//
-// A test that puts a child in its own process group relies on its cleanup to
-// kill the group. A go test that is cancelled or killed runs no cleanup, and a
-// `while :` loop in that group keeps forking with nothing to end it. A test file
-// that uses one of the configured markers must therefore tie every endless shell
-// loop in its string literals to a liveness check such as `kill -0 "$TEST_PID"`.
 package testloops
 
 import (

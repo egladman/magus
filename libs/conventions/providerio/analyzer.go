@@ -1,14 +1,3 @@
-// Package providerio reports Go source that reaches toward a CI or VCS provider
-// (GitHub, GitLab, ...) from a package this rule governs: net/http client
-// construction, and any import naming a provider client SDK. It serves a tree
-// whose provider I/O lives somewhere other than its Go source, such as scripts
-// the Go code invokes.
-//
-// Governed directories carry the risk: a package that already talks to a provider,
-// or one a "quick fetch" could most easily grow onto. A file inside them that
-// legitimately reaches the world for a reason other than a provider (the tree's
-// own remote services, its own local server) is named in the written allowlist,
-// each entry carrying why.
 package providerio
 
 import (

@@ -1,4 +1,3 @@
-// Package ast defines the Buzz abstract syntax tree node types.
 package ast
 
 // Node is a Buzz AST node.

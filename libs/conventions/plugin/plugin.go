@@ -1,9 +1,3 @@
-// Package plugin adapts the conventions analyzers to golangci-lint's module
-// plugin system, one plugin per analyzer so each has its own settings block,
-// enable entry and //nolint name.
-//
-// Nothing calls into this package: `golangci-lint custom` blank-imports it, and
-// the init below is the whole contract.
 package plugin
 
 import (
@@ -43,6 +37,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+// golangci-lint custom blank-imports this package. Each analyzer has its own
+// registration so its settings, enable entry, and nolint name stay separate.
 func init() { //nolint:gochecknoinits // golangci-lint's plugin-module-register API registers only from init
 	register.Plugin("accessorclone", plugin("accessorclone", accessorclone.New))
 	register.Plugin("asciistrings", plugin("asciistrings", asciistrings.New))

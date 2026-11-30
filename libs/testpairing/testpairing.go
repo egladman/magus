@@ -1,21 +1,3 @@
-// Package testpairing defines two analyzers over the layout of Go test files.
-//
-// [Pairing] reports every X_test.go with no X.go beside it. It has no options and
-// no exemptions: a test file pairs with a source file of the same stem, with that
-// stem less its build suffixes, or with a platform family, and with nothing else.
-// It reports under its own name, testpair, so a //nolint:testpairing written for
-// one of the rules below cannot silence it.
-//
-// [Analyzer] and [New] carry the rest: a test file in an external test package,
-// and, as options, a file named with a _unix segment and a test in package main.
-//
-// Neither depends on a linter runner. The golangci-lint plugin lives in the plugin
-// subpackage.
-//
-// Both read beyond the pass. A test file a build constraint excludes is still
-// checked, from the pass's ignored files, and source names come off disk, so a
-// driver caching results against declared package inputs (go vet's unitchecker)
-// can replay a stale verdict after you add or remove a sibling file.
 package testpairing
 
 import (

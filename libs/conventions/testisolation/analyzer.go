@@ -1,13 +1,3 @@
-// Package testisolation holds every test binary that links a configured package
-// to a TestMain calling an isolating helper.
-//
-// The package is one whose reach outside the test is the hazard, such as one
-// resolving a per-user runtime directory: a test binary linking it can reach
-// the person's real directory and the services listening there. The helper
-// points the process somewhere private first.
-//
-// Reach is a package fact carried along imports, so the link graph is the
-// compiler's rather than a hand-kept list.
 package testisolation
 
 import (

@@ -1,18 +1,3 @@
-// Package diagmsg judges the messages a program prints to whoever runs it,
-// by the [proofread.KindDiagnostic] rules: a verdict, one next command, and a ref for
-// the rationale, never a paragraph.
-//
-// A message is found where it is built: the argument a configured function
-// takes it as, the value of a configured struct field, any string opening
-// with a configured prefix, or, with [Options.Slog], a log/slog call's message,
-// which is held to the message-tag rule alone. String constants and concatenations resolve to
-// their text; a format verb, or an operand only known at run time, counts as
-// one rune.
-//
-// The message-tag rule also catches a tag of two or three words, "diff
-// session: ", unless a word of it shows the opening is a sentence ("cannot
-// open the file: "). A message opening with one of [Options.Prefixes] is
-// labeled on purpose and passes.
 package diagmsg
 
 import (

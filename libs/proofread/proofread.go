@@ -1,14 +1,3 @@
-// Package proofread judges written text: the doc comment and name of one symbol a SCIP
-// index describes, a hand-written Markdown file, a skill, a pull request's
-// title and description, the comments of a stylesheet, or a message a program
-// prints. It parses no programming language, so every indexer's symbols meet
-// the same rules; the one reader it carries, for CSS, only finds comments and
-// the code beside them.
-//
-// A doc is read the way go/doc/comment reads one: the common indent comes off,
-// a line still indented is preformatted unless it continues a list item, and a
-// fenced block is code. Markdown is read the same way once what is not prose
-// is blanked (see [JudgeText]). Only the prose that remains is judged.
 package proofread
 
 import (

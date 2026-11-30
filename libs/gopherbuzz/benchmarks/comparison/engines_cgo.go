@@ -1,21 +1,13 @@
 //go:build cgo_engines
 
-// Adds the opt-in extended tier - LuaJIT and Umka (both cgo) - to the
-// comparison. This file holds no cgo itself; it drives the primitives in
-// luajit_cgo.go / umka_cgo.go. Compiled only under the cgo_engines tag:
-//
-//	GOWORK=off CGO_ENABLED=1 go test -tags cgo_engines -bench=. .
-//
-// Memory caveat: Go's -benchmem counts only Go-heap allocation. LuaJIT and Umka
-// allocate on the C heap, invisible to the Go allocator, so their B/op reads ~0
-// and is NOT comparable - read their times only.
-
 package comparison
 
 import "testing"
 
 // extraEngines adds the cgo-backed engines for a workload. LuaJIT reuses the Lua
 // source; Umka has its own dialect (workload.umka).
+// Go's -benchmem cannot see LuaJIT and Umka allocations on the C heap.
+// Compare these engines by time.
 func extraEngines(w workload, m mode) []namedBench {
 	var out []namedBench
 	if w.lua != "" {

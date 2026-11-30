@@ -1,9 +1,3 @@
-// Package asciistrings reports a typographic glyph inside a string literal of
-// a configured file. User-facing strings are plain ASCII; comments are exempt.
-//
-// The glyphs are named rather than caught by a blanket >127 check, because a
-// blanket check would also flag the deliberate drawing glyphs (spinner frames,
-// box borders) some files keep.
 package asciistrings
 
 import (
