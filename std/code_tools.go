@@ -114,9 +114,14 @@ func resolvePreparedFiles(ctx context.Context, files []code.FileChange) types.Ed
 		}
 		return refusedPlan(nil, []types.EditRefusal{{Reason: err.Error()}})
 	}
-	return result.(workspaceFilePlan).plan
+	preview, ok := result.(workspaceFilePlan)
+	if !ok {
+		return refusedPlan(nil, []types.EditRefusal{{Reason: "the workspace file planner returned an unknown plan"}})
+	}
+	return preview.plan
 }
 
+//nolint:ireturn // The shared FilePlanner contract lets each host own its prepared plan.
 func (workspaceFilePlanner) PlanFiles(ctx context.Context, files []code.FileChange) (code.FilePlan, error) {
 	changes := make([]types.EditChange, len(files))
 	for i, file := range files {

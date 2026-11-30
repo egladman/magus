@@ -773,9 +773,9 @@ None is built yet.
 The Mastra comparison in this record concerns the scope of a full framework.
 If safetyscissors shipped provider integrations, one maintainer would have to
 release in lockstep with every frontier provider as its APIs, models and prices
-change. With a Go adapter you own, you can use a new model or change the price
-you charge for a call without waiting for a safetyscissors release. If your
-application needs token accounting, it records usage and applies its own rates.
+change. With a Go adapter you own, you can use a new model without waiting for
+a safetyscissors release. If you track token costs, you can record usage and
+update the prices in your own Go code.
 
 Implement `tool.Handler` to describe and run a tool with your own Go input
 and output types. Your host decides how to authorize the call, record its
