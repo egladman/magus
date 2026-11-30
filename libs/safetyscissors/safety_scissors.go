@@ -17,10 +17,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
-// SafetyScissors is the harness opened on one directory: the job store, this
-// invocation's session writer, and whichever of the slot limiter, the machine budget,
-// the tier set and the sandbox policy [New] was given. It is safe for concurrent use as
-// far as each part is.
+// SafetyScissors is safe for concurrent use to the extent each component is.
 type SafetyScissors struct {
 	dirs    Dirs
 	jobs    *job.Store
@@ -32,18 +29,11 @@ type SafetyScissors struct {
 	policy  *sandbox.Policy
 }
 
-// New opens the harness from cfg. Every part but the job store and the session writer is
-// absent until its option is passed, and its accessor then returns an
-// [*UnconfiguredError] naming the option.
+// New opens the job store and session writer. An optional component's accessor
+// returns an [*UnconfiguredError] naming the option until it is configured.
 //
-// It fails with every configuration problem found, joined: a [*ConfigError] for each
-// required [Config] field that is empty or nil and for a Retention that is not positive, a
-// [*session.InvalidIDError] for an Invocation the session store cannot file, and an
-// [*OptionError] for each refused option. Then it returns the error of the part that
-// would not open: [session.Open]'s, [job.Open]'s, [tier.NewSet]'s, [sandbox.New]'s, and
-// under [WithSandbox] the [*sandbox.UnconfinedError] of a host that cannot confine a
-// child in the Required mode. It writes no record; [session.Open] creates the sessions
-// directory and may prune it.
+// New joins configuration errors before opening either store. Opening creates
+// the session directory and may prune it without writing an invocation record.
 func New(ctx context.Context, cfg Config, opts ...Option) (*SafetyScissors, error) {
 	for _, opt := range opts {
 		opt(&cfg)
@@ -153,7 +143,6 @@ func confining(binds []sandbox.Bind, opts []sandbox.Option) (*sandbox.Policy, er
 // as [session.Prune] and [session.FoldKind].
 func (s *SafetyScissors) Dirs() Dirs { return s.dirs }
 
-// Jobs is the job store. Its verbs are [job.Store]'s.
 func (s *SafetyScissors) Jobs() *job.Store { return s.jobs }
 
 // Session is this invocation's session writer.

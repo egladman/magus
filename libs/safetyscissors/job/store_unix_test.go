@@ -1,8 +1,5 @@
 //go:build unix
 
-// This file has no store_unix.go twin on purpose: it tests store.go's digest against a
-// fifo and a symlink, which only a unix build can create.
-
 package job
 
 import (
@@ -23,7 +20,6 @@ type StoreUnixSuite struct {
 
 func TestStoreUnixSuite(t *testing.T) { suite.Run(t, new(StoreUnixSuite)) }
 
-// open is a store whose releases digest root.
 func (s *StoreUnixSuite) open(root string, opts ...Option) *Store {
 	st, err := Open(s.T().Context(), Config{Dir: s.T().TempDir()}, append(writable(WithRoot(root)), opts...)...)
 	s.Require().NoError(err)
@@ -35,9 +31,6 @@ func (s *StoreUnixSuite) seed(st *Store, row Job) {
 	s.Require().NoError(err)
 }
 
-// The paths a digest must not hash. "absent" says the releaser DELETED the file, which
-// sends the next agent looking in the wrong place, and a released fifo blocks os.Open
-// while the store's mutex is held.
 func (s *StoreUnixSuite) TestADigestRefusesWhatItCannotHash() {
 	root := s.T().TempDir()
 	outside := filepath.Join(s.T().TempDir(), "outside.go")
@@ -52,9 +45,7 @@ func (s *StoreUnixSuite) TestADigestRefusesWhatItCannotHash() {
 	st := s.open(root)
 	s.seed(st, Job{ID: "u1", Paths: Paths{Write: []string{"escape.go", "pipe", "big.bin"}}, State: StateRunning})
 
-	// Released off the test goroutine with a deadline, because the failure this is
-	// really about is a HANG: os.Open on a fifo blocks until somebody writes to it, and
-	// it would block holding the store's mutex, wedging every other caller.
+	// An open on the FIFO can block while holding the store mutex.
 	type result struct {
 		lease Job
 		err   error

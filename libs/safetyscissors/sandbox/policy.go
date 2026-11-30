@@ -1,20 +1,3 @@
-// Package sandbox confines the processes a caller starts to the paths a policy binds:
-// read, write and exec, nothing else.
-//
-// A Policy is built from Binds with New and consulted two ways. Check answers whether
-// one access is inside it, for a caller that guards its own file operations. Command
-// starts a child the host's kernel holds to it: landlock on Linux, sandbox-exec on
-// macOS. The calling process is never confined.
-//
-// The zero Mode is Required: Command refuses (an *UnconfinedError) on a host that
-// cannot confine the child, and WithMode(BestEffort) opts into running it unconfined
-// there, telling the caller each time through WithUnconfined. Windows has no kernel
-// layer, so Required always refuses there.
-//
-// The policy holds paths alone. A child keeps the caller's environment, its temp dir
-// and the network, and may write any file inside a write Bind: scrubbing the
-// environment, a private TMPDIR and refusing writes to files another tool later runs
-// code from are the caller's to add.
 package sandbox
 
 import (
@@ -62,9 +45,9 @@ func (m Mode) String() string {
 	return fmt.Sprintf("mode(%d)", int(m))
 }
 
-// Policy is the compiled form of a set of Binds. It is immutable once built and safe
-// for concurrent use. A nil Policy is refused, never read as no confinement: Check,
-// Confines and Command return a *[NilPolicyError].
+// Policy is immutable and safe for concurrent use. A nil policy is refused.
+// Confinement applies to a child's path access. The caller controls the child's
+// environment, temporary directory and network access separately.
 type Policy struct {
 	rules     filesystem.Ruleset
 	mode      Mode
