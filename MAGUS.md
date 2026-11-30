@@ -80,7 +80,7 @@ magus graph export -o json  # the whole graph
 
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
 | --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
-| [.](MAGUS.md)                                                               |      73 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| [.](MAGUS.md)                                                               |      74 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
 | [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `generate`, `lint`, `format`                     |
@@ -170,6 +170,7 @@ magus graph export -o json  # the whole graph
 | `retrieval-eval-test`          | Replays each eval set under testdata/retrieval through query, refs and explain and prints recall, MRR and nDCG per set; no score fails it.                                                                                     |
 | `conventions-test`             | Runs the tests that read the whole tree as data.                                                                                                                                                                               |
 | `agent-harness-test`           | Drives the installed Claude Code, Codex, Cursor and OpenCode headless against a wired workspace; see docs/guides/integrations/agents.md.                                                                                       |
+| `integration-test`             | Runs the TestIntegration* tests, which sit behind the integration build tag so the default suite never compiles them.                                                                                                          |
 | `deploy-generate`              | deploy-generate assembles gen/site: the exact tree the Pages deploy publishes, docs at the root and the console under /console/.                                                                                               |
 | `toolchain-report`             | Reports installed toolchains; excluded from CI because it probes remote tags.                                                                                                                                                  |
 | `serve`                        | Serves prebuilt docs and console under one local origin, laid out like the Pages deploy.                                                                                                                                       |
