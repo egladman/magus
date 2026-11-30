@@ -51,7 +51,12 @@ func TestSpliceToolAppliesExistingBlockDocument(t *testing.T) {
 func TestSplicePublicProtocolCreatesAndGradesNewContent(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), []byte("sandbox:\n  mode: off\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), nil, 0o644))
+	const manifest = `import "magus";
+export fun generate(ctx: magus\Context, args: [str]) > void {
+    ctx.writesFiles(["GEN.md"]);
+}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte(manifest), 0o644))
 	m, openErr := magus.Open(t.Context(), root, magus.WithSpawnRule(tier.Ceiling))
 	require.NoError(t, openErr)
 	t.Cleanup(func() { _ = m.Close() })
@@ -60,6 +65,20 @@ func TestSplicePublicProtocolCreatesAndGradesNewContent(t *testing.T) {
 	ctx := recorder.ContextWithCredential(bgCtx(), auth.CredentialStdio())
 	path := filepath.Join(m.Root(), "new.txt")
 	doc := "## new.txt\n```create\nhello\n```\n"
+	for _, protected := range []struct{ path, reason string }{{"GEN.md", "declared output"}, {".envrc", "fs write denied"}} {
+		protectedDoc := fmt.Sprintf("## %s\n```create\nhello\n```\n", protected.path)
+		for _, apply := range []bool{false, true} {
+			reply, err := handler(ctx, callRequest(tool.Name(), map[string]any{"document": protectedDoc, "apply": apply}))
+			require.NoError(t, err)
+			data, err := codec.Marshal(reply.StructuredContent)
+			require.NoError(t, err)
+			var response spliceResponse
+			require.NoError(t, codec.Unmarshal(data, &response))
+			require.Len(t, response.Plan.Refused, 1)
+			require.Contains(t, response.Plan.Refused[0].Reason, protected.reason)
+			require.NoFileExists(t, filepath.Join(root, protected.path))
+		}
+	}
 	judge := std.WithEditJudge(ctx, std.EditJudge{
 		Covers: func(context.Context, string) bool { return true },
 		Grade: func(ctx context.Context, _ string, before, after []byte) error {

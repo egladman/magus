@@ -871,6 +871,21 @@ func TestTypedMagusMembersAreDeclared(t *testing.T) {
 	}
 }
 
+func TestAuthoringChildKeepsTheInstalledVerifierAvailable(t *testing.T) {
+	bin, err := os.Executable()
+	require.NoError(t, err)
+	ctx := WithEditJudge(t.Context(), EditJudge{})
+	for _, args := range [][]string{{"shell", "--observe"}, {"version"}} {
+		child, err := AuthoringChildContext(ctx, bin, args, "")
+		require.NoError(t, err)
+		require.Equal(t, ctx, child)
+	}
+	_, err = AuthoringChildContext(ctx, bin, []string{"buzz"}, "")
+	require.ErrorContains(t, err, "agent-authoring")
+	_, err = AuthoringChildContext(ctx, filepath.Join(t.TempDir(), "magus"), []string{"shell"}, "")
+	require.ErrorContains(t, err, "agent-authoring")
+}
+
 func TestWarnIfMagusBinaryNamesTheTypedMember(t *testing.T) {
 	// slog.SetDefault and magusWarned are process-global, so this test is not parallel.
 	var buf bytes.Buffer

@@ -197,7 +197,7 @@ const (
 	denyRuleLeaseRowUnknown denyRuleName = "lease-row-unknown"
 	// A whole-file rewrite a magus verb makes that no lease would grade;
 	// see judgeEdit.
-	denyRuleEditUngraded denyRuleName = "edit-ungraded"
+	denyRuleEditUngraded   denyRuleName = "edit-ungraded"
 	denyRuleAgentAuthoring denyRuleName = "agent-authoring"
 	// `magus job grant` reaching the hook; see internal/guard/grant.go.
 	denyRuleGrantIsAPersons denyRuleName = "grant-is-a-persons"

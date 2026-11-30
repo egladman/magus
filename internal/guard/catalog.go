@@ -762,9 +762,9 @@ var ruleDocGrantIsAPersons = types.RuleDoc{
 }
 
 var ruleDocAgentAuthoring = types.RuleDoc{
-	Name: string(denyRuleAgentAuthoring),
+	Name:    string(denyRuleAgentAuthoring),
 	Catches: "an agent writing a workspace file outside splice",
-	Why: "Splice grades the planned contents and the lease before publishing the file.",
+	Why:     "Splice grades the planned contents and the lease before publishing the file.",
 }
 
 var ruleDocEditUngraded = types.RuleDoc{

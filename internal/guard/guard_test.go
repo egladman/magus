@@ -248,7 +248,7 @@ func TestAgentAuthoringAcrossHarnesses(t *testing.T) {
 	patch := "*** Begin Patch\n*** Add File: note.txt\n+hello\n*** End Patch"
 	for _, tc := range []struct {
 		host, tool string
-		input map[string]any
+		input      map[string]any
 	}{
 		{"claude-code", "Write", map[string]any{"file_path": path, "content": "hello"}},
 		{"codex", "apply_patch", map[string]any{"command": patch}},

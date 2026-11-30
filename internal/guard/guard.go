@@ -643,10 +643,10 @@ func (h heldAdvice) speak(markers hint.Gate, judgment *verdict.Judgment, whys ma
 // own flags said about it. A host envelope arriving as Input still answers the same
 // questions, and an explicit flag wins over what the envelope implies.
 type Request struct {
-	gradedAuthoring bool
+	gradedAuthoring  bool
 	runtimeAuthoring bool
-	Input  string
-	IsPath bool
+	Input            string
+	IsPath           bool
 	// Observe records the input as a path the agent REACHED and judges nothing.
 	Observe bool
 	// Message reads the input as a message the person typed. It judges nothing and
