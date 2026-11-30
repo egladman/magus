@@ -3093,15 +3093,13 @@ export fun build(ctx: magus\Context, args: [str])  > void {
 // Builds .magus/custom-gcl, the golangci-lint carrying this repo's own linters.
 // It declares no outputs, so a read-only run leaves no binary.
 export fun install_linter(ctx: magus\Context, args: [str]) > void !> any {
-    // The custom linters read Go sources that format may rewrite. Keep the reader after
-    // that writer whenever lint runs on its own as well as under the CI composition.
-    ctx.needs(format);
     // golangci\LINTER_SOURCES, copied: readsFiles takes only a literal.
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
                     "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
                     "libs/conventions/go.mod", "libs/conventions/go.sum",
                     "libs/conventions/**/*.go",
-                    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go"]);
+                    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
+                    "libs/proofread/internal/wordclass/gen/model.gz"]);
     final fresh = golangci\linkFresh();
     if (fresh.error != null) { throw fresh.error!.message; }
 }
@@ -3253,10 +3251,36 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (args.len() > 0) {
         // The child's conformance ceiling rule reads the base's measure and never makes one.
-        ctx.needs(proofreadlib\proofread_build, conformance_base);
+        ctx.needs(install_linter, proofreadlib\proofread_build, conformance_base);
         ctx.readsFiles(["analyzers.buzz", "libs/analyzer/*.buzz", "hack/lint/*.buzz", "hack/policy/*.buzz",
-                        "hack/policy/gen/proofread-decisions.json", ".gitattributes",
-                        "libs/safetyscissors/**/*.go", "libs/safetyscissors/**/*.md", "libs/safetyscissors/analyzers.yaml"]);
+                        "hack/lint/*.mjs", "hack/policy/gen/proofread-decisions.json", ".gitattributes",
+                        "analyzers.yaml", "libs/textsearch/package.json", "libs/textsearch/pnpm-lock.yaml",
+                        "console/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "docs/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "docs/guides/integrations/agents/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/apiversion/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/clikit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/codec/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/conventions/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/diagnostics/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/diagram/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/embed/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/gopherbuzz/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/kustomize/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/proofread/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/proofread/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/safetyscissors/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/scipbuzz/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/secrets/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/ssg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/termkit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/testpairing/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/text/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/textsearch/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/xdg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "proto/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "testdata/latex/onepage/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}"]);
     } else {
         ctx.needs(install_linter, conventions, harness_drift, conventions_test, conformance_base);
     }
@@ -3324,8 +3348,6 @@ fun lintFiles(ctx: magus\Context, args: [str]) > result\Result::<bool> {
         if (files.len() == 0) {
             return result\ok::<bool>(true);
         }
-        final fresh = golangci\linkFresh();
-        if (fresh.error -> e) { return result\Result::<bool>{ error = e }; }
         final failures = mut [<str>];
         // The rules judge from the symbol indexes.
         // magus\graph() freshens them, as in conventions.
