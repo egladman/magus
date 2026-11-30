@@ -1453,15 +1453,15 @@ func TestRun_NoVCSLeavesRevisionEmpty(t *testing.T) {
 }
 
 func TestDryRunShowsEffectiveTestCharms(t *testing.T) {
-	var traced, executed []string
+	var traced, executed [][]string
 	spellName := register.Spell(t, "zzz-dry-run-charms-spell",
 		spells.WithTargets("test"),
 		spells.WithTargetCharms(map[string][]string{"test": {types.CharmIntegration, types.CharmE2E}}),
 		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
 			if types.Tracing(ctx) {
-				traced = types.CharmsFromContext(ctx)
+				traced = append(traced, types.CharmsFromContext(ctx))
 			} else {
-				executed = types.CharmsFromContext(ctx)
+				executed = append(executed, types.CharmsFromContext(ctx))
 			}
 			return nil, nil
 		}),
@@ -1488,8 +1488,8 @@ func TestDryRunShowsEffectiveTestCharms(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			traced, executed = nil, nil
 			require.NoError(t, m.Run(t.Context(), targets, WithCharms(tc.charms...), WithDryRun()))
-			require.NoError(t, m.Run(t.Context(), targets, WithCharms(tc.charms...)))
-			require.Equal(t, tc.want, executed)
+			require.NoError(t, m.Run(t.Context(), targets, WithCharms(tc.charms...), WithCache(false)))
+			require.Equal(t, [][]string{tc.want}, executed)
 			assert.Equal(t, executed, traced)
 		})
 	}
