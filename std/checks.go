@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/types"
@@ -45,7 +46,7 @@ func AuthoringChildContext(ctx context.Context, bin string, args []string, dir s
 	}
 	// Installed hook scripts ask this same binary for a verdict and its version.
 	// Check the executable identity before permitting that control-plane call.
-	if filepath.IsAbs(bin) && len(args) != 0 && (args[0] == "shell" || args[0] == "version") && isOwnBinary(bin, dir) {
+	if filepath.IsAbs(bin) && authoringHookControl(args) && isOwnBinary(bin, dir) {
 		return ctx, nil
 	}
 	p := sandbox.PolicyFromContext(ctx)
@@ -57,6 +58,19 @@ func AuthoringChildContext(ctx context.Context, bin string, args []string, dir s
 		return nil, err
 	}
 	return sandbox.WithPolicy(ctx, p), nil
+}
+
+func authoringHookControl(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "shell", "version":
+		return true
+	case "session":
+		return len(args) == 2 && args[1] == "--brief" || len(args) == 4 && slices.Equal(args[:3], []string{"session", "checkpoint", "--agent-name"})
+	}
+	return false
 }
 
 type editJudgeKey struct{}

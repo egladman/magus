@@ -1124,9 +1124,6 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			refuse(denyRuleTokenState, reason)
 		}
 		denyUndeclared("")
-		if !req.gradedAuthoring && (req.Form != "" || req.runtimeAuthoring) && !outsideAnyWorkspace(input, location) {
-			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
-		}
 		if judgment.Decision != verdict.Deny {
 			switch g := gradeLeasedEdit(ctx, deps, actingLease, input, write); g.Decision {
 			case verdict.Deny:
@@ -1284,6 +1281,9 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		pending.speak(markers, &judgment, whys)
 		// The workspace's magus\guard.write rule, last because it may only add.
 		judgment, ruleRecord = gradeWorkspaceWrite(ctx, deps, judgment, input, write, actingLease, who, stateAt)
+		if !req.gradedAuthoring && (req.Form != "" || req.runtimeAuthoring) && location.workspace != "" && judgment.Decision != verdict.Deny && !outsideAnyWorkspace(input, location) {
+			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
+		}
 		// A patch writes every file it names, and each is held to what a write of it alone
 		// would meet; the call itself was judged by the first.
 		if len(env.Patch) > 1 && judgment.Decision != verdict.Deny {
@@ -1387,7 +1387,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				refuse(denyRuleHookWiringWrite, reason)
 			}
 		}
-		if judgment.Decision != verdict.Deny && req.Form != "" && mcpTool == "" && !readOnlyTool {
+		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool {
 			if reason := directAuthoringCommand(input, shellD, callDir, location); reason != "" {
 				refuse(denyRuleAgentAuthoring, reason)
 			}

@@ -80,7 +80,9 @@ func (c *lazyWorkspaceContext) Value(key any) any {
 			return c.languages
 		}
 	case editJudgeContextKey:
-		return c.editJudge()
+		if _, err := workspace.FindRoot(c.root); err == nil {
+			return c.editJudge()
+		}
 	}
 	return c.Context.Value(key)
 }

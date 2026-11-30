@@ -682,10 +682,13 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 	if dynamic {
 		return false
 	}
+	if isPush(call) {
+		return true
+	}
 	switch call.Name {
 	case "git":
 		g := parseGit(call.Args)
-		return !g.opaque && slices.Contains([]string{"add", "commit", "push"}, g.sub)
+		return !g.opaque && slices.Contains([]string{"add", "commit"}, g.sub)
 	case "magus":
 		words := magusSubcommandWords(call.Args)
 		if len(words) == 0 {

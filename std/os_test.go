@@ -875,7 +875,7 @@ func TestAuthoringChildKeepsTheInstalledVerifierAvailable(t *testing.T) {
 	bin, err := os.Executable()
 	require.NoError(t, err)
 	ctx := WithEditJudge(t.Context(), EditJudge{})
-	for _, args := range [][]string{{"shell", "--observe"}, {"version"}} {
+	for _, args := range [][]string{{"shell", "--observe"}, {"version"}, {"session", "checkpoint", "--agent-name", "codex"}, {"session", "--brief"}} {
 		child, err := AuthoringChildContext(ctx, bin, args, "")
 		require.NoError(t, err)
 		require.Equal(t, ctx, child)
