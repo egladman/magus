@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-
 // IntegrationMergeSpellingsSuite pins how an integrate row names a branch.
 type IntegrationMergeSpellingsSuite struct {
 	suite.Suite
