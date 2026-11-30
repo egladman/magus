@@ -79,22 +79,15 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofread\proofread_build);
-    ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
-                    "**/*.md", "assets/*.buzz", "go.mod", "go.sum", "go.work", "go.work.sum", "analyzers.yaml",
-                    "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml",
-                    "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz",
-                    "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json",
-                    "../proofread/proofread.buzz", "../proofread/gen/proofread.inputs"]);
-    final checked = prose\check("libs/safetyscissors", root: "../..", args: args);
+    ctx.needs(proofread\project_analyzer_check);
+    ctx.readsFiles(["**/*.go", "**/*.md", "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs",
+                    "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "go.mod", "go.sum", "go.work", "go.work.sum",
+                    "analyzers.yaml"]);
+    final checked = prose\lint("libs/safetyscissors", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
-    foreach (f in checked.value!) {
-        magus\log.info("{f.path}:{f.line}: {f.message}\n  {f.hint}");
+    if (args.filter(fun (i: int, arg: str) > bool => !arg.endsWith(".go")).len() == 0) {
+        go["go-vet"](ctx);
     }
-    if (checked.value!.len() > 0) {
-        throw "lint: prose reported findings above";
-    }
-    go["go-vet"](ctx);
 }
 // The tree-wide conventions over this module, through .magus/custom-gcl. The root
 // install-linter builds it; this target does not, so a missing binary fails naming it.
