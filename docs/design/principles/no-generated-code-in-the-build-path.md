@@ -1,41 +1,23 @@
 ---
-title: No generated code in the build path
+title: Magus reads the magusfile as written
 order: 21
-description: Scaffolding hands you a file and leaves; a generator that must run for the tool to work never leaves, so magus has none.
+description: Magus reads the checked-in magusfile with its bundled Buzz runtime. Targets declare the generated files they maintain.
 tags: [design, principle, codegen]
 ---
 
-# No generated code in the build path
+# Magus reads the magusfile as written
 
-This is the position I am least willing to give up. A build tool should not put
-code in your repository that you then have to keep in sync with the tool's
-version. Dagger works hard to hide it and it is still there: authoring a module
-writes `dagger.gen.go` and a tree of typed bindings next to your code, and the
-docs recommend committing them. Autotools has worked this way for decades:
-`configure.ac` becomes `configure` becomes a Makefile, generated code producing
-generated code producing the thing that runs. It is impressive, and when it
-breaks you need every layer in your head at once.
+A developer with magus installed can open a workspace and read its build definition from the checked-in magusfile. Magus ships the Buzz runtime that reads that file. The workspace does not have to install a second language runtime, write bindings for the installed magus version, or compile a private copy of magus just to make its targets available.
 
-Marking generated files is right, and magus does it for its own output. The
-objection is about who did the generating. In magus I declared that output, in
-a target I wrote, and the tool does what I declared. A tool that writes a file
-into my tree as a condition of working, and tells me to commit it, has put
-itself between me and the build.
+A workspace can declare a target that writes source code. The target names the inputs it reads and the outputs it maintains. If another target needs that output before it can run, the workspace declares the dependency. A Go project can require Go for that work. A TypeScript project can require Node. Those requirements belong to the targets that use them.
 
-So the line: no generated code sits between you and running a build. A
-magusfile is Buzz, and magus interprets it. Nothing compiles it, nothing binds
-it, and no file lands in your tree that you keep synchronized with a tool
-version. `magus init` scaffolds a magusfile once and never touches it again.
-Scaffolding hands you a file and leaves. A generator that runs as a condition
-of the tool working never leaves.
+Creating a file from a template carries a different promise. When emit creates a source file for a person to edit, that person owns the file after the write. When a target maintains a typed binding derived from a template, the template is the source of truth. Edit the template and rerun the target to refresh the binding. A missing binding must leave the workspace able to run the target that recreates it.
 
 ## Enforced by
 
-- A magusfile is interpreted; there is no compile or bind step for it.
-- `magus init` writes its files once; nothing else in magus writes into a
-  workspace except a target the workspace declared.
-- Every generated file in this repository is a declared output of a target, and
-  the drift gate fails a hand edit of one.
+- Magus reads the magusfile with its bundled Buzz runtime.
+- Targets declare the inputs they read and the outputs they maintain. The drift
+  gate fails when a checked-in output differs from a fresh run of its target.
 
 ## Good
 
