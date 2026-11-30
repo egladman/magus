@@ -1033,6 +1033,8 @@ func (s *BytecodeCacheSuite) TestNoBuildIDCompilesEveryLoadAndSaysSo() {
 	s.Empty(storedChunks(s.T(), s.cache))
 	s.Equal(1, warnings(logs, "no sealed bytecode store"), "said once per command: %s", logs)
 	s.Contains(logs.String(), "no build id")
+	s.Equal(1, warnings(logs, "[MGS3061]"), "coded, with its fix line: %s", logs)
+	s.Contains(logs.String(), types.DegradedFix(types.BytecodeStoreUnavailable))
 }
 
 func (s *BytecodeCacheSuite) TestDeniedTemporaryChunksWarnOncePerCommand() {
@@ -1040,7 +1042,7 @@ func (s *BytecodeCacheSuite) TestDeniedTemporaryChunksWarnOncePerCommand() {
 	ctx := WithBytecodeWarnings(s.T().Context())
 	for _, path := range []string{".partial-1", ".partial-2"} {
 		err := &os.PathError{Op: "open", Path: path, Err: os.ErrPermission}
-		warnBytecodeStore(ctx, nil, "could not keep the compiled chunk", err)
+		warnBytecodeStore(ctx, nil, types.BytecodeStoreUnavailable, "could not keep the compiled chunk", err)
 	}
 	s.Equal(1, warnings(logs, "could not keep the compiled chunk"))
 	s.Contains(logs.String(), ".partial-1")
@@ -1111,6 +1113,18 @@ func (s *BytecodeCacheSuite) TestChunkThatCannotBeKeptSaysSo() {
 	marker, compiled := s.load(s.T().Context(), s.source(), true)
 	s.Equal([]any{"one", true}, []any{marker, compiled})
 	s.Equal(1, warnings(logs, "could not keep the compiled chunk"), "%s", logs)
+	s.Equal(1, warnings(logs, "[MGS3061]"), "%s", logs)
+}
+
+func (s *BytecodeCacheSuite) TestUnusableChunkIsNotADegradedStore() {
+	s.load(s.T().Context(), s.source(), true)
+	for path := range storedChunks(s.T(), s.cache) {
+		s.Require().NoError(os.WriteFile(path, []byte("not a chunk"), 0o600))
+	}
+	logs := s.captureLog()
+
+	s.load(s.T().Context(), s.source(), true)
+	s.Zero(warnings(logs, "[MGS3061]"), "the compile stores over it: %s", logs)
 }
 
 func (s *BytecodeCacheSuite) TestCacheThatIsNotADirectorySaysSo() {

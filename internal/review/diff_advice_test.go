@@ -352,6 +352,8 @@ var adviceLocalExclusions = map[string]string{
 		"call, and a working tree has no pull request to queue",
 	"trusted-script-moved.buzz": "asks the forge for the pull request's renamed and removed " +
 		"files, and a working tree has no pull request",
+	"degraded.buzz": "reads the degraded records CI stages hand over as artifacts, and a " +
+		"working tree has no stages",
 }
 
 // adviseScripts returns the scripts one of advise.buzz's advisor lists names, in order.

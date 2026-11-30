@@ -1,15 +1,22 @@
 package types
 
 import (
+	"bytes"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/diagnostics"
 )
 
@@ -146,4 +153,79 @@ func (s *typesSuite) TestWorkspaceDiagnosticCodeRefusesAForeignPrefix() {
 func (s *typesSuite) TestWorkspaceDiagnosticCodeRefusesAMalformedCode() {
 	_, err := WorkspaceDiagnosticCode("WS", "WS12")
 	s.ErrorContains(err, "four digits")
+}
+
+func (s *typesSuite) TestEveryDegradedCauseIsARegisteredCodeWithAFixLine() {
+	for _, cause := range DegradedCauses() {
+		s.Contains(AllDiagnosticCodes(), cause.Code)
+		s.NotEmpty(cause.Lost, cause.Code)
+		s.NotEmpty(cause.Fix, cause.Code)
+	}
+}
+
+func (s *typesSuite) TestDegradedCausesAreTheFourAGatedRunMet() {
+	var codes []DiagnosticCode
+	for _, cause := range DegradedCauses() {
+		codes = append(codes, cause.Code)
+	}
+	s.Equal([]DiagnosticCode{BytecodeStoreUnavailable, SessionNotRecorded, PolicySnapshotUnavailable, CapacityNotArbitrated}, codes)
+}
+
+func (s *typesSuite) TestDegradedWarningCarriesTheCodeTheFixAndThePage() {
+	line := DegradedWarning(CapacityNotArbitrated, "no broker answered")
+	s.Equal(fmt.Sprintf("[MGS3064] no broker answered; %s (see https://eli.gladman.cc/magus/reference/codes/sandbox/MGS3064/)", degradedCauses[3].Fix), line)
+}
+
+func (s *typesSuite) TestDegradedFixOfACodeNamingNoCauseSaysSo() {
+	s.Equal("MGS3059 names no degraded cause, so there is no fix line", DegradedFix(LeaseHolderQuiet))
+}
+
+type degradedSink struct{ events []DiagnosticEvent }
+
+func (d *degradedSink) Record(ev DiagnosticEvent) { d.events = append(d.events, ev) }
+
+func (s *typesSuite) TestNoteDegradedKeepsOneRecordPerCodeUnderTheRun() {
+	var logged bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	sink := &degradedSink{}
+	ctx, _ := WithDegradedRun(WithDiagnosticSink(s.T().Context(), sink))
+
+	NoteDegraded(ctx, log, SessionNotRecorded, "first")
+	NoteDegraded(ctx, log, SessionNotRecorded, "second")
+
+	met := DegradedMet(ctx)
+	i := slices.IndexFunc(met, func(r DegradedRecord) bool { return r.Code == SessionNotRecorded })
+	s.Require().GreaterOrEqual(i, 0)
+	s.Equal("first", met[i].Message, "the first message is kept")
+	s.Equal(degradedCauses[1].Lost, met[i].Lost)
+	s.Equal(degradedCauses[1].Fix, met[i].Fix)
+	s.Len(sink.events, 2, "every call reaches the run's collector")
+	s.Equal(SessionNotRecorded, sink.events[0].Code)
+	s.Equal(2, strings.Count(logged.String(), "[MGS3062]"), "every call warns")
+}
+
+func (s *typesSuite) TestACauseNotedUnderOneRunIsNotAnothers() {
+	first, _ := WithDegradedRun(s.T().Context())
+	second, _ := WithDegradedRun(s.T().Context())
+	NoteDegraded(first, slog.New(slog.DiscardHandler), CapacityNotArbitrated, "no broker")
+
+	s.NotContains(DegradedMet(second), DegradedRecord{
+		Code: CapacityNotArbitrated, Message: "no broker", URL: mgs.URL(CapacityNotArbitrated),
+		Lost: degradedCauses[3].Lost, Fix: degradedCauses[3].Fix,
+	})
+}
+
+func (s *typesSuite) TestADegradedRecordLineRoundTrips() {
+	rec := DegradedRecord{Run: "inv1", At: time.Unix(1700000000, 0).UTC(), Code: BytecodeStoreUnavailable, Lost: "lost", Fix: "fix", Message: "msg", URL: "u"}
+	b, err := codec.Marshal(rec)
+	s.Require().NoError(err)
+	s.Contains(string(b), `"api_version":"magus.degraded/v1alpha1"`)
+	var got DegradedRecord
+	s.Require().NoError(codec.Unmarshal(b, &got))
+	s.Equal(rec, got)
+}
+
+func (s *typesSuite) TestADegradedRecordLineOfAnotherVersionIsRefused() {
+	var got DegradedRecord
+	s.ErrorContains(codec.Unmarshal([]byte(`{"api_version":"magus.degraded/v2","run":"r"}`), &got), "not magus.degraded/v1alpha1")
 }

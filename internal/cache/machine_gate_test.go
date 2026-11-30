@@ -1588,6 +1588,22 @@ func TestMachineGateNamesABrokerFromAnotherBuild(t *testing.T) {
 	assert.NotContains(t, logged.String(), "no broker answered")
 }
 
+func TestMachineGateCodesARunNoBrokerAnswered(t *testing.T) {
+	b := testBudget(t, 10_000, 8)
+	g, adm := testGate(t, b)
+	var logged bytes.Buffer
+	g.log = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	adm.fail = errors.New("dial: connection refused")
+
+	for range 2 {
+		release, err := g.acquire(withResolver(t.Context()), budget.Claim{Project: ".", Target: "test", MemoryMB: 9000, PID: 100})
+		require.NoError(t, err)
+		release()
+	}
+	assert.Equal(t, 1, strings.Count(logged.String(), "[MGS3064]"), "said once per run: %s", logged.String())
+	assert.Contains(t, logged.String(), types.DegradedFix(types.CapacityNotArbitrated))
+}
+
 func TestMachineGateRequiredRefusesABrokerFromAnotherBuild(t *testing.T) {
 	b := testBudget(t, 10_000, 8)
 	g, adm := testGate(t, b)
@@ -1753,4 +1769,54 @@ func TestMachineRefusalStatesItsExitCode(t *testing.T) {
 	}
 	assert.NotEqual(t, ExitCodeMachineBusy, ExitCodeMachineDeclaration,
 		"a permanent refusal that shares EX_TEMPFAIL is a retry loop")
+}
+
+type DegradedRecordSuite struct{ suite.Suite }
+
+func TestDegradedRecordSuite(t *testing.T) { suite.Run(t, new(DegradedRecordSuite)) }
+
+var degradedAt = time.Unix(1700000000, 0).UTC()
+
+func (s *DegradedRecordSuite) load(dir string) []types.DegradedRecord {
+	store, err := degradedStore(dir)
+	s.Require().NoError(err)
+	recs, err := store.Load()
+	s.Require().NoError(err)
+	return recs
+}
+
+func (s *DegradedRecordSuite) TestARunThatMetNothingStillWritesItsLine() {
+	dir := s.T().TempDir()
+	s.Require().NoError(RecordDegraded(s.T().Context(), dir, "inv1", degradedAt, nil))
+
+	s.Equal([]types.DegradedRecord{{Run: "inv1", At: degradedAt}}, s.load(dir))
+}
+
+func (s *DegradedRecordSuite) TestTheLastLinePerCauseWins() {
+	dir := s.T().TempDir()
+	met := []types.DegradedRecord{
+		{Code: types.BytecodeStoreUnavailable, Lost: "no store", Fix: "fix it"},
+		{Code: types.CapacityNotArbitrated, Lost: "no broker", Fix: "start one"},
+	}
+	s.Require().NoError(RecordDegraded(s.T().Context(), dir, "inv1", degradedAt, met))
+	s.Require().NoError(RecordDegraded(s.T().Context(), dir, "inv2", degradedAt, met[:1]))
+
+	s.Equal([]types.DegradedRecord{
+		{Run: "inv1", At: degradedAt, Code: types.CapacityNotArbitrated, Lost: "no broker", Fix: "start one"},
+		{Run: "inv2", At: degradedAt},
+		{Run: "inv2", At: degradedAt, Code: types.BytecodeStoreUnavailable, Lost: "no store", Fix: "fix it"},
+	}, s.load(dir), "a cause keeps the run that last met it")
+}
+
+func (s *DegradedRecordSuite) TestALineFromAnotherVersionFailsTheLoad() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, degradedFile), []byte(`{"api_version":"magus.degraded/v9","run":"r"}`+"\n"), 0o600))
+	store, err := degradedStore(dir)
+	s.Require().NoError(err)
+	_, err = store.Load()
+	s.ErrorContains(err, degradedFile+":1")
+}
+
+func (s *DegradedRecordSuite) TestARunWithNoIDIsRefused() {
+	s.Error(RecordDegraded(s.T().Context(), s.T().TempDir(), "", degradedAt, nil))
 }
