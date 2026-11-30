@@ -180,6 +180,23 @@ inputs:
       patch, compares no re-signed symbol, and says so under its findings.
     required: false
     default: ''
+  degraded-runs:
+    description: >
+      Comment when a CI stage ran without a capability it normally has, such as a sealed
+      bytecode store, a session record, a guard policy snapshot or a broker. Each is a coded
+      warning that leaves the results correct, so it otherwise scrolls past in a log. Lists
+      each cause once with its code, how many stages met it and its fix line. Reads
+      `degraded-records`, and stays away while that is unset.
+    required: false
+    default: 'true'
+  degraded-records:
+    description: >
+      A directory holding one subdirectory per CI stage, each with the stage's degraded
+      record (`degraded.jsonl` from its cache directory) or a `missing` note saying it
+      wrote none. The magus action uploads one per shard as `magus-degraded-<shard>-<attempt>`;
+      download them all into this directory with that pattern, after the stages end.
+    required: false
+    default: ''
 
 # The token is never an input. The calling step sets GITHUB_TOKEN in its env from the
 # workflow's secrets.GITHUB_TOKEN, and the step here inherits it; advise.buzz fails
