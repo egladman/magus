@@ -98,15 +98,6 @@ export fun linkFresh() > result\Result::<bool> {
     }
 }
 
-// readLibFiles declares what a lib module's run reads. Restated in full because readsFiles
-// replaces the project baseline.
-export fun readLibFiles(ctx: magus\Context) > void !> any {
-    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml",
-                    "../../.golangci.yml", "../testpairing/.custom-gcl.yml",
-                    "../testpairing/**/*.go", "../testpairing/go.mod", "../testpairing/go.sum",
-                    "../conventions/**/*.go", "../conventions/go.mod", "../conventions/go.sum"]);
-}
-
 // golangci-lint cannot see the module policy our custom analyzers read.
 fun cacheDir(root: str, dir: str) > result\Result::<str> {
     try {
@@ -282,6 +273,19 @@ export fun reportArgs(root: str, dir: str, packages: [str]) > [str] {
 // lintLib's linters for a lib, and returns [issuesIn] files. Paths are
 // workspace-relative.
 export fun issuesAt(dir: str, packages: [str], files: [str]) > result\Result::<[str]> {
+    if (dir != "libs/gopherbuzz" or packages.indexOf("./wasm") == null) {
+        return packageIssues(dir, packages: packages, files: files, wasm: false);
+    }
+    final wasm = packageIssues(dir, packages: ["./wasm"], files: files, wasm: true);
+    if (wasm.error != null) { return wasm; }
+    final native = packages.filter(fun (i: int, p: str) > bool => p != "./wasm");
+    if (native.len() == 0) { return wasm; }
+    final host = packageIssues(dir, packages: native, files: files, wasm: false);
+    if (host.error != null) { return host; }
+    return result\ok::<[str]>(host.value! + wasm.value!);
+}
+
+fun packageIssues(dir: str, packages: [str], files: [str], wasm: bool) > result\Result::<[str]> {
     try {
         final root = magus\describe.project().workspace;
         final built = binary();
@@ -295,7 +299,12 @@ export fun issuesAt(dir: str, packages: [str], files: [str]) > result\Result::<[
         if (cache.error -> e) {
             return result\Result::<[str]>{ error = e };
         }
-        os\withEnv(lintEnv(dir, cache: cache.value!), callback: fun () > void !> any {
+        final env = lintEnv(dir, cache: cache.value!).cloneMutable();
+        if (wasm) {
+            env["GOOS"] = "wasip1";
+            env["GOARCH"] = "wasm";
+        }
+        os\withEnv(env, callback: fun () > void !> any {
             run = proc\exec(bin, args: args, dir: root + "/" + dir, opts: proc\ExecOptions{quiet = true, allowFailure = true});
         });
         return reportOf(run, root: root, dir: dir, packages: packages, files: files);

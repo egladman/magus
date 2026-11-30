@@ -6,6 +6,7 @@ import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
 import "../../magusfiles/quality/prose-lint" as prose;
 import "project/../proofread";
+import "project/../.." as workspace;
 
 import "magus/spell/go";
 import "../../spells/golang/gomod" as gomod;
@@ -85,14 +86,23 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                     "analyzers.yaml"]);
     final checked = prose\lint("libs/safetyscissors", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
-    if (args.filter(fun (i: int, arg: str) > bool => !arg.endsWith(".go")).len() == 0) {
+    if (args.len() == 0) {
+        ctx.needs(golangci_lint);
         go["go-vet"](ctx);
+        return;
+    }
+    final packages = golangci\vetPackages("libs/safetyscissors", args: args);
+    if (packages.error -> e) { throw e.message; }
+    if (packages.value!.len() > 0) {
+        go["go-vet"](ctx, {"args": packages.value!});
     }
 }
 // The tree-wide conventions over this module, through .magus/custom-gcl. The root
 // install-linter builds it; this target does not, so a missing binary fails naming it.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    golangci\readLibFiles(ctx);
+    ctx.needs(workspace\install_linter);
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml",
+                    "../../.golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/safetyscissors", ctx.hasCharm("rw"));
 }
 // mark_lint type-checks the mark's script and fails on any BZZ diagnostic. --check

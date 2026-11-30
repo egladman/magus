@@ -46,7 +46,8 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
         final paths = mut [<str>];
         if (full or dirs.len() > 0) {
             final scope = if (project == ".") ":(top)**" else ":(top){project}/**";
-            final tracked = vcs\cmd(["ls-files", "--full-name", "-z", "--", scope]);
+            final tracked = vcs\cmd(["ls-files", "--full-name", "-z", "--", scope],
+                opts: vcs\CommandOptions{ dir = base, quiet = true });
             foreach (name in tracked.stdout.split(std\char(0))) {
                 if (name == "" or comments\owner(name, projects: projects) != project) { continue; }
                 if (full) { paths.append(name); continue; }
@@ -59,10 +60,22 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
             foreach (name in selected.keys()) { paths.append(name); }
         }
 
+        final generated = mut {<str: bool>};
+        if (paths.len() > 0) {
+            final nul = std\char(0);
+            final attrs = vcs\cmd(["check-attr", "--stdin", "-z", "linguist-generated"],
+                opts: vcs\CommandOptions{ dir = base, stdin = paths.join(nul) + nul, quiet = true });
+            final fields = attrs.stdout.split(nul);
+            for (var i = 0; i + 2 < fields.len(); i = i + 3) {
+                if (fields[i + 2] == "set" or fields[i + 2] == "true") {
+                    generated[fields[i]] = true;
+                }
+            }
+        }
         final prose = mut [Path{ value = ".gitattributes", base = base }, Path{ value = ".markdownlintignore", base = base }];
         final code = mut [<Path>];
         foreach (name in paths) {
-            if (!fs\isFile("{base}/{name}")) { continue; }
+            if ((generated[name] ?? false) or !fs\isFile("{base}/{name}")) { continue; }
             final file = Path{ value = name, base = base };
             if (name.endsWith(".md")) {
                 prose.append(file);
