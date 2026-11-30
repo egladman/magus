@@ -103,12 +103,12 @@ func joinFlag(argv []string, flag, sep string, group bool) []string {
 	}
 	if group && len(values) > 1 {
 		for i, v := range values {
-			values[i] = "(" + v + ")"
+			values[i] = fmt.Sprintf("(%s)", v)
 		}
 	}
 	joined := strings.Join(values, sep)
 	if inline {
-		return slices.Insert(kept, first, flag+"="+joined)
+		return slices.Insert(kept, first, strings.Join([]string{flag, joined}, "="))
 	}
 	return slices.Insert(kept, first, flag, joined)
 }
