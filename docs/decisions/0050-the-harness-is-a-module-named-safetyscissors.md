@@ -771,9 +771,11 @@ None is built yet.
 ### 2026-11-30: tools are Go interfaces
 
 The Mastra comparison in this record concerns the scope of a full framework.
-Frontier model providers release APIs and features independently. Keeping every
-integration current would put the work on one maintainer and make Go developers
-wait for a safetyscissors release before they could adopt a provider feature.
+If safetyscissors shipped provider integrations, one maintainer would have to
+release in lockstep with every frontier provider as its APIs, models and prices
+change. With a Go adapter you own, you can use a new model or change the price
+you charge for a call without waiting for a safetyscissors release. If your
+application needs token accounting, it records usage and applies its own rates.
 
 Implement `tool.Handler` to describe and run a tool with your own Go input
 and output types. Your host decides how to authorize the call, record its
