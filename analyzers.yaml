@@ -388,7 +388,7 @@ proofread:
     cmd/magus/x_test.go: {code-comment-sentence: 1, comment-caps: 1}
     conformance_base.go: {code-comment-budget: 3, code-comment-sentence: 3}
     conventions.go: {code-comment-budget: 7, code-comment-sentence: 11, comment-caps: 11, comment-history: 1}
-    conventions_test.go: {code-comment-budget: 20, code-comment-sentence: 33, comment-caps: 19, comment-first-person: 1, comment-history: 3, doc-path: 3, provenance: 2}
+    conventions_test.go: {code-comment-budget: 20, code-comment-sentence: 33, comment-caps: 18, comment-first-person: 1, comment-history: 3, doc-path: 3, provenance: 2}
     describe.go: {code-comment-budget: 44, code-comment-sentence: 73, comment-caps: 36, comment-first-person: 1, comment-history: 1, doc-path: 5}
     describe_test.go: {code-comment-budget: 31, code-comment-sentence: 34, comment-caps: 23, comment-history: 1, doc-path: 1}
     diff.go: {code-comment-budget: 8, code-comment-sentence: 14, comment-history: 2}
