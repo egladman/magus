@@ -3418,7 +3418,7 @@ export fun completion_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(config_generate);
     ctx.readsFiles(["hack/ci/completion-checks/*", "cmd/magus/completions/*"]);
     _ = proc\exec("bash", ["hack/ci/completion-checks/bash.sh"], ".");
-    _ = proc\exec("bash", ["-c", "pwsh \"$@\" && exit 0\nstatus=$?\nif [[ \"$(uname -s)\" == Linux ]]; then\n    printf 'pwsh startup status=%s virtual-memory-limit-KiB=%s\\n' \"$status\" \"$(ulimit -v)\"\n    trace=$(mktemp) || exit \"$status\"\n    trap 'rm -f -- \"$trace\"' EXIT\n    strace -f -Z -e trace=openat,access,readlink,mmap,mprotect,memfd_create,ftruncate,clone,clone3 -o \"$trace\" pwsh \"$@\"\n    grep -E 'EACCES|EPERM|ENOMEM|ENOSPC|/dev/shm|/proc/|/sys/fs/cgroup' \"$trace\" | tail -60 >&2\nfi\nexit \"$status\"", "pwsh-startup", "-NoProfile", "-File", "hack/ci/completion-checks/pwsh.ps1"], ".");
+    _ = proc\exec("pwsh", ["-NoProfile", "-File", "hack/ci/completion-checks/pwsh.ps1"], ".");
 }
 
 // Turns a results tree into the benchmark report. `-- --results <dir>` picks another tree
