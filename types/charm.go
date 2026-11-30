@@ -56,11 +56,10 @@ const CharmUpdate = "update"
 const CharmExtended = "extended"
 
 // CharmIntegration and CharmE2E are reserved test kinds that stack. A spell's test op
-// maps each to a go build tag or a pytest marker. CharmE2E is how Normalize spells
-// e2e, since it splits a letter from a digit.
+// maps each to a Go build tag or a pytest marker.
 const (
 	CharmIntegration = "integration"
-	CharmE2E         = "e-2-e"
+	CharmE2E         = "e2e"
 )
 
 // reservedCharms are the built-in charm names magus recognizes without any target

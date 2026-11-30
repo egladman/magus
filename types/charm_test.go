@@ -45,7 +45,7 @@ func TestReservedCharms(t *testing.T) {
 	assert.False(t, IsReservedCharm("container"))
 
 	got := ReservedCharms()
-	require.Equal(t, []string{"rw", "cd", "gha", "update", "extended", "integration", "e-2-e"}, got)
+	require.Equal(t, []string{"rw", "cd", "gha", "update", "extended", "integration", "e2e"}, got)
 	got[0] = "mutated"
 	assert.Equal(t, "rw", ReservedCharms()[0], "ReservedCharms() must return an independent copy")
 }
