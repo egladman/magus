@@ -116,6 +116,18 @@ fun cacheDir(root: str, dir: str) > result\Result::<str> {
     }
 }
 
+// train links its native backend and reads JSON v2 through libs/embed.
+fun lintEnv(dir: str, cache: str) > {str: str} {
+    final env = mut {"GOLANGCI_LINT_CACHE": cache};
+    if (dir == "libs/train") {
+        env["CGO_ENABLED"] = "1";
+    }
+    if (dir == "libs/train" or dir == "libs/embed" or dir == ".") {
+        env["GOEXPERIMENT"] = "jsonv2";
+    }
+    return env;
+}
+
 // run executes the custom build with the workspace config. dir is workspace-relative.
 export fun run(dir: str, args: [str]) > result\Result::<bool> {
     try {
@@ -131,7 +143,7 @@ export fun run(dir: str, args: [str]) > result\Result::<bool> {
         if (cache.error -> e) {
             return result\Result::<bool>{ error = e };
         }
-        os\withEnv({"GOLANGCI_LINT_CACHE": cache.value!}, callback: fun () > void !> any {
+        os\withEnv(lintEnv(dir, cache: cache.value!), callback: fun () > void !> any {
             _ = proc\exec(bin, args: ["run", "--config", root + "/.golangci.yml"] + args, dir: root + "/" + dir);
         });
         return result\ok::<bool>(true);
@@ -157,7 +169,7 @@ export fun lintLib(dir: str, fix: bool) > void !> any {
 
 fun libArgs(dir: str) > [str] {
     final errorStrings = if (fs\basename(dir) != "gopherbuzz") ",errmsg" else "";
-    return ["--enable-only", "filenames,hostagnostic,namewords,stutter,testifylint,testpairing,testpair,clikitmain" + errorStrings];
+    return ["--enable-only", "filenames,hostagnostic,namewords,stutter,testifylint,testpairing,testpair,clikitmain,closedswitch" + errorStrings];
 }
 
 // packagesOf groups the Go files among files by the module holding them, "." or one of
@@ -247,7 +259,7 @@ export fun issuesAt(dir: str, packages: [str], files: [str]) > result\Result::<[
         if (cache.error -> e) {
             return result\Result::<[str]>{ error = e };
         }
-        os\withEnv({"GOLANGCI_LINT_CACHE": cache.value!}, callback: fun () > void !> any {
+        os\withEnv(lintEnv(dir, cache: cache.value!), callback: fun () > void !> any {
             run = proc\exec(bin, args: args, dir: root + "/" + dir, opts: proc\ExecOptions{quiet = true, allowFailure = true});
         });
         return reportOf(run, root: root, dir: dir, packages: packages, files: files);
@@ -341,4 +353,20 @@ test "a report followed by the text writer's line is refused as invalid JSON" {
     final mixed = "\{\"Issues\":null\}\n0 issues.\n";
     final message = issuesIn(mixed, root: "/w", files: ["a.go"]).error?.message ?? "";
     assert\equal(message.indexOf("json.parse") != null, want: true, message: "the parse error names the mixed input");
+}
+
+test "module lint and scoped reports enable the policy-backed Go analyzers" {
+    final libs = libArgs("libs/gopherbuzz")[1].split(",");
+    assert\equal(libs.indexOf("closedswitch") != null, want: true, message: "the module's exhaustive-switch policy runs");
+    assert\equal(libs.indexOf("errmsg") == null, want: true, message: "upstream Buzz error strings");
+    final report = reportArgs("/w", dir: "libs/train", packages: ["./cmd/train"]);
+    assert\equal(report.indexOf(libArgs("libs/train")[1]) != null, want: true, message: "scoped and full runs use the same module linters");
+    assert\equal(libArgs("libs/train")[1].split(",").indexOf("clikitmain") != null, want: true, message: "the train CLI policy runs");
+}
+
+test "train lint sees its native and JSON build constraints" {
+    final env = lintEnv("libs/train", cache: "/cache");
+    assert\equal(env["CGO_ENABLED"], want: "1", message: "native backend");
+    assert\equal(env["GOEXPERIMENT"], want: "jsonv2", message: "embed dependency");
+    assert\equal(env["GOLANGCI_LINT_CACHE"], want: "/cache", message: "module policy cache");
 }
