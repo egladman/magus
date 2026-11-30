@@ -1,4 +1,4 @@
-package emit
+package template
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ import (
 // template file's header as line 1; its Column counts static text only. The text
 // is returned only when there are no problems.
 func Render(t types.Template, path string, index map[string]spells.LanguageEncodings) (string, Problems) {
-	r := &renderer{path: path, index: index, enc: newEncoder()}
+	r := &renderer{path: path, index: index, enc: newEncoder(), active: map[*types.Interpolation]bool{}}
 	out := r.render(t)
 	if len(r.probs) > 0 {
 		return "", r.probs
@@ -25,10 +25,11 @@ func Render(t types.Template, path string, index map[string]spells.LanguageEncod
 }
 
 type renderer struct {
-	path  string
-	index map[string]spells.LanguageEncodings
-	enc   *encoder
-	probs Problems
+	active map[*types.Interpolation]bool
+	path   string
+	index  map[string]spells.LanguageEncodings
+	enc    *encoder
+	probs  Problems
 }
 
 type place struct{ line, column int }
@@ -59,6 +60,15 @@ func (r *renderer) render(t types.Template) string {
 			"a template with %d interpolations holds %d strings; this one holds %d",
 			len(t.Interpolations), len(t.Interpolations)+1, len(t.Strings))})
 		return ""
+	}
+	if len(t.Interpolations) > 0 {
+		id := &t.Interpolations[0]
+		if r.active[id] {
+			r.probs = append(r.probs, Problem{Code: types.EmitBadShape, Message: "a block contains its own template"})
+			return ""
+		}
+		r.active[id] = true
+		defer delete(r.active, id)
 	}
 	at := places(t)
 	var out []byte

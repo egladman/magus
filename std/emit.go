@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/internal/emit"
+	emit "github.com/egladman/magus/template"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
@@ -79,7 +79,11 @@ func EmitLoad(ctx context.Context, path string, values map[string]any) (types.Re
 	if err != nil {
 		return types.Fail[types.Template](errorDiagnostic(err)), nil
 	}
-	t, problems := emit.Load(path, []byte(src), values)
+	bindings := make(map[string]any, len(values))
+	for name, value := range values {
+		bindings[name] = valueFromBuzz(value)
+	}
+	t, problems := emit.Load(path, []byte(src), bindings)
 	if len(problems) > 0 {
 		return types.Fail[types.Template](types.Diagnostic{
 			Code:    string(problems[0].Code),

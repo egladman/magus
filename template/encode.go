@@ -1,8 +1,7 @@
-package emit
+package template
 
 import (
 	"fmt"
-	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -26,44 +25,36 @@ func kindName(v any) string {
 		return "a template"
 	case string:
 		return "a str"
-	}
-	switch reflect.ValueOf(v).Kind() {
-	case reflect.Bool:
+	case bool:
 		return "a bool"
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return "an int"
-	case reflect.Float32, reflect.Float64:
+	case float32, float64:
 		return "a double"
-	case reflect.Slice, reflect.Array:
+	case []any, []string:
 		return "a list"
-	case reflect.Map:
+	case map[string]any:
 		return "a map"
 	}
 	return fmt.Sprintf("a %T", v)
 }
 
-// stringForm is the `!s` conversion: the text of a str or scalar. A template, list
-// or map has none.
 func stringForm(v any) (string, bool) {
-	if s, ok := v.(string); ok {
-		return s, true
-	}
-	rv := reflect.ValueOf(v)
-	switch rv.Kind() {
-	case reflect.Bool:
-		return strconv.FormatBool(rv.Bool()), true
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return strconv.FormatInt(rv.Int(), 10), true
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return strconv.FormatUint(rv.Uint(), 10), true
-	case reflect.Float32, reflect.Float64:
-		return strconv.FormatFloat(rv.Float(), 'g', -1, 64), true
+	switch n := v.(type) {
+	case string:
+		return n, true
+	case bool:
+		return strconv.FormatBool(n), true
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return fmt.Sprint(n), true
+	case float32:
+		return strconv.FormatFloat(float64(n), 'g', -1, 64), true
+	case float64:
+		return strconv.FormatFloat(n, 'g', -1, 64), true
 	}
 	return "", false
 }
 
-// encoder applies a language's encodings to one value at a time.
 type encoder struct {
 	patterns map[string]*regexp.Regexp
 }

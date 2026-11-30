@@ -2,6 +2,8 @@ package std
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -25,25 +27,39 @@ var importLine = regexp.MustCompile(`(?m)^import\s+"([^"]+)"`)
 // is registered under the IMPORT PATH src spells, the same split resolveImport
 // makes. It is a parameter because the declarations live in internal/spell, whose
 // own tests import this package.
-func compileExample(src string, decls func(module string) (string, bool)) error {
+func compileExample(src, dir string, decls func(module string) (string, bool)) error {
 	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
+	sess.SetIncludeDirs([]string{dir})
 	defer func() { _ = sess.Close() }()
 
 	buzzstd.Register(sess)
 	// A declaration may import another, magus importing magus/agent, so the
 	// imports are followed through each declaration registered.
-	pending := []string{src}
+	type source struct{ text, dir string }
+	pending := []source{{src, dir}}
 	seen := map[string]bool{}
 	for _, sm := range AllSource() {
 		sess.SetModuleDecls(sm.ImportPath(), sm.Source)
 		seen[sm.ImportPath()] = true
-		pending = append(pending, sm.Source)
+		pending = append(pending, source{sm.Source, dir})
 	}
 	for len(pending) > 0 {
 		text := pending[0]
 		pending = pending[1:]
-		for _, m := range importLine.FindAllStringSubmatch(text, -1) {
+		for _, m := range importLine.FindAllStringSubmatch(text.text, -1) {
 			importPath := m[1]
+			if strings.HasPrefix(importPath, "./") || strings.HasPrefix(importPath, "../") {
+				path := filepath.Join(text.dir, importPath+".buzz")
+				if !seen[path] {
+					child, err := os.ReadFile(path)
+					if err != nil {
+						return err
+					}
+					seen[path] = true
+					pending = append(pending, source{string(child), filepath.Dir(path)})
+				}
+				continue
+			}
 			if seen[importPath] {
 				continue
 			}
@@ -54,7 +70,7 @@ func compileExample(src string, decls func(module string) (string, bool)) error 
 			}
 			if ok {
 				sess.SetModuleDecls(importPath, d)
-				pending = append(pending, d)
+				pending = append(pending, source{d, dir})
 			}
 		}
 	}

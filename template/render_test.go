@@ -1,4 +1,4 @@
-package emit
+package template
 
 import (
 	"strings"
@@ -211,6 +211,14 @@ func (s *RenderSuite) TestJoinPutsTheSeparatorBetweenPartsOnly() {
 	empty := Join(nil, ", ")
 	s.Equal([]string{""}, empty.Strings)
 	s.Empty(empty.Interpolations)
+}
+
+func (s *RenderSuite) TestARecursiveBlockReturnsAProblem() {
+	t := types.Template{Strings: []string{"", ""}, Interpolations: []types.Interpolation{{Encoding: "block", Expression: "self"}}}
+	t.Interpolations[0].Value = t
+	_, problems := Render(t, "out.txt", nil)
+	s.Require().Len(problems, 1)
+	s.Equal(types.EmitBadShape, problems[0].Code)
 }
 
 func (s *RenderSuite) TestAnInterpolationWithNoExpressionIsStillNamed() {

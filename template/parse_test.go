@@ -1,4 +1,4 @@
-package emit
+package template
 
 import (
 	"fmt"
@@ -117,13 +117,13 @@ func (s *ParseSuite) TestBadBytesAreRefusedOncePerKindPerLine() {
 }
 
 func (s *ParseSuite) TestLoadBindsValuesInOrder() {
-	t, ps := Load("a.tmpl", []byte("{{interpolation}}\n{{x:ident}} {{y!r:string}} {{x:raw}}\n"), map[string]any{"x": "A", "y": 3})
+	t, ps := Load("a.tmpl", []byte("{{interpolation}}\n{{x:ident}} {{y!s:string}} {{x:raw}}\n"), map[string]any{"x": "A", "y": 3})
 	s.Empty(ps)
 	s.Equal(types.Template{
 		Strings: []string{"", " ", " ", "\n"},
 		Interpolations: []types.Interpolation{
 			{Value: "A", Expression: "x", Encoding: "ident"},
-			{Value: 3, Expression: "y", Conversion: "r", Encoding: "string"},
+			{Value: 3, Expression: "y", Conversion: "s", Encoding: "string"},
 			{Value: "A", Expression: "x", Encoding: "raw"},
 		},
 		Source: "a.tmpl",
@@ -134,6 +134,12 @@ func (s *ParseSuite) TestLoadRefusesMissingUnusedAndNullValues() {
 	_, ps := Load("a.tmpl", []byte("{{interpolation}}\n{{a:raw}} {{b:raw}} {{n:raw}} {{n:raw}}\n"), map[string]any{"a": "1", "n": nil, "z": "9"})
 	s.Equal([]types.DiagnosticCode{types.EmitMissingValue, types.EmitNullValue, types.EmitUnusedValue}, s.codes(ps))
 	s.Equal(0, ps[2].Line)
+}
+
+func (s *ParseSuite) TestLoadChecksTypesAtConstruction() {
+	_, ps := Load("x.tmpl", []byte("{{interpolation}}\n{{n:raw}} {{v!s:raw}} {{body:block}}"),
+		map[string]any{"n": 3, "v": []any{}, "body": "x"})
+	s.Equal([]types.DiagnosticCode{types.EmitWrongKind, types.EmitWrongKind, types.EmitWrongKind}, s.codes(ps))
 }
 
 func (s *ParseSuite) TestLoadRefusesAnInterpolationTypedWithTheWrongCount() {
