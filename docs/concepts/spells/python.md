@@ -29,7 +29,9 @@ Charms (the `:charm` suffix, e.g. `magus run test:rw`) are orthogonal: they patc
 
 ## pytest
 
-**Command:** `uv run pytest`
+A plain pytest runs marked tests too, so the default deselects each test kind and its charm drops that pair. pytest keeps only the last -m; the runner joins them.
+
+**Command:** `uv run pytest -m not integration -m not e2e`
 
 ### debug
 
@@ -44,6 +46,50 @@ Appends `-v`.
     "op": "add",
     "path": "/-",
     "value": "-v"
+  }
+]
+```
+
+</details>
+
+### e2e
+
+Drops `not e2e`, drops `-m`.
+
+<details class="charm-patch">
+<summary>JSON Patch</summary>
+
+```json
+[
+  {
+    "op": "remove",
+    "path": "/5"
+  },
+  {
+    "op": "remove",
+    "path": "/4"
+  }
+]
+```
+
+</details>
+
+### integration
+
+Drops `not integration`, drops `-m`.
+
+<details class="charm-patch">
+<summary>JSON Patch</summary>
+
+```json
+[
+  {
+    "op": "remove",
+    "path": "/3"
+  },
+  {
+    "op": "remove",
+    "path": "/2"
   }
 ]
 ```

@@ -307,6 +307,54 @@ Appends `-v`.
 
 </details>
 
+### e2e
+
+Appends `-tags`, appends `e2e`.
+
+<details class="charm-patch">
+<summary>JSON Patch</summary>
+
+```json
+[
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "-tags"
+  },
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "e2e"
+  }
+]
+```
+
+</details>
+
+### integration
+
+Appends `-tags`, appends `integration`.
+
+<details class="charm-patch">
+<summary>JSON Patch</summary>
+
+```json
+[
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "-tags"
+  },
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "integration"
+  }
+]
+```
+
+</details>
+
 ### Example
 
 <!-- magus-run-recorder -->
