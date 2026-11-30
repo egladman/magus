@@ -459,6 +459,7 @@ github.com/egladman/magus/std.EmitFile func(_ context.Context, path string, t gi
 github.com/egladman/magus/std.EmitInterpolation func(_ context.Context, value any, encoding string, expression string) (github.com/egladman/magus/types.Template, error)
 github.com/egladman/magus/std.EmitJoin func(_ context.Context, parts []github.com/egladman/magus/types.Template, sep string) (github.com/egladman/magus/types.Template, error)
 github.com/egladman/magus/std.EmitLoad func(ctx context.Context, path string, values map[string]any) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.Template], error)
+github.com/egladman/magus/std.EmitPatch func(ctx context.Context, path string, old string, replacement github.com/egladman/magus/types.Template) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.EditChange], error)
 github.com/egladman/magus/std.EmitPlan func(ctx context.Context, files []github.com/egladman/magus/types.EmitFile) (github.com/egladman/magus/types.EditPlan, error)
 github.com/egladman/magus/std.EmitRender func(ctx context.Context, t github.com/egladman/magus/types.Template, path string) (github.com/egladman/magus/types.Result[string], error)
 github.com/egladman/magus/std.EmitText func(_ context.Context, text string) (github.com/egladman/magus/types.Template, error)
