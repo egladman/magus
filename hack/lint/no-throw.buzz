@@ -131,12 +131,12 @@ export fun policyFile(project: str) > str {
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
-    final checked = checkSelected(files, only: null);
+    final checked = checkSelected(files, includes: fun (p: str) > bool => true);
     if (checked.error -> e) { throw e.message; }
     return checked.value!;
 }
 
-export fun checkSelected(files: [Path], only: {str: bool}?) > result\Result::<[Finding]> {
+export fun checkSelected(files: [Path], includes: fun (p: str) > bool) > result\Result::<[Finding]> {
     try {
         final projects = mut [<str>];
         final projectsResult = support\projects();
@@ -163,10 +163,10 @@ export fun checkSelected(files: [Path], only: {str: bool}?) > result\Result::<[F
                     if (rule != null) {
                         final p = policy(rule, project: project);
                         foreach (k, c in p.ceilings) {
-                            if (only == null or only![c.path] != null) { ceilings[k] = c; }
+                            if (includes(c.path)) { ceilings[k] = c; }
                         }
                         foreach (e in p.exits) {
-                            if (only == null or only![e.path] != null) { exits.append(e); }
+                            if (includes(e.path)) { exits.append(e); }
                         }
                     }
                 }
@@ -568,9 +568,9 @@ const note = "a throw in a string is not one";
 
 test "only a full run reconciles an unselected deleted file" {
     final files = support\fixture({"analyzers.yaml": "no-throw:\n  baseline:\n    throw:\n      deleted.ts: 1\n"}).value!;
-    final selected = checkSelected(files, only: {"sibling.ts": true});
+    final selected = checkSelected(files, includes: fun (p: str) > bool => p == "sibling.ts");
     assert\equal(selected.value!.len(), want: 0, message: "leave a sibling's row alone");
-    final full = checkSelected(files, only: null);
+    final full = checkSelected(files, includes: fun (p: str) > bool => true);
     assert\equal(full.value!.len(), want: 1, message: "report the deleted file's row");
 }
 

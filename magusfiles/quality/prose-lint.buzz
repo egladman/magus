@@ -39,6 +39,7 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
                 return result\fail::<[Finding]>("{arg} is outside lint project {project}");
             }
             if (fs\isDir("{base}/{rel}")) { dirs.append(rel + "/"); continue; }
+            if (!fs\isFile("{base}/{rel}")) { dirs.append(rel + "/"); }
             selected[rel] = true;
             if (rel == policy) { full = true; }
         }
@@ -70,12 +71,13 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
             }
         }
         if (fs\isFile("{base}/{policy}")) { code.append(Path{ value = policy, base = base }); }
-        final only: {str: bool}? = if (full) null else selected;
-        final judged = comments\checkSelected(code, only: only);
+        final includes = fun (p: str) > bool => comments\inScope(p, project: project, projects: projects,
+            full: full, files: selected, dirs: dirs);
+        final judged = comments\checkSelected(code, includes: includes);
         if (judged.error -> err) { return result\fail::<[Finding]>(err.message); }
-        final exceptions = throwsites\checkSelected(code, only: only);
+        final exceptions = throwsites\checkSelected(code, includes: includes);
         if (exceptions.error -> err) { return result\fail::<[Finding]>(err.message); }
-        final exhaustive = switches\checkSelected(code, only: only);
+        final exhaustive = switches\checkSelected(code, includes: includes);
         if (exhaustive.error -> err) { return result\fail::<[Finding]>(err.message); }
         return result\ok::<[Finding]>(markdown\check(prose) + judged.value! + exceptions.value! + exhaustive.value!);
     } catch (err: any) {

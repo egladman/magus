@@ -65,6 +65,16 @@ export fun owner(p: str, projects: [str]) > str {
     return best;
 }
 
+// A directory selection includes deleted paths listed in its owner's policy.
+export fun inScope(p: str, project: str, projects: [str], full: bool, files: {str: bool}, dirs: [str]) > bool {
+    if (owner(p, projects: projects) != project) { return false; }
+    if (full or files[p] != null) { return true; }
+    foreach (dir in dirs) {
+        if (p.startsWith(dir)) { return true; }
+    }
+    return false;
+}
+
 // policyFile is the analyzers.yaml at project's root.
 export fun policyFile(project: str) > str {
     return if (project == ".") POLICY else project + "/" + POLICY;
@@ -206,12 +216,12 @@ fun relative(p: str, file: str) > str {
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
-    final checked = checkSelected(files, only: null);
+    final checked = checkSelected(files, includes: fun (p: str) > bool => true);
     if (checked.error -> e) { throw e.message; }
     return checked.value!;
 }
 
-export fun checkSelected(files: [Path], only: {str: bool}?) > result\Result::<[Finding]> {
+export fun checkSelected(files: [Path], includes: fun (p: str) > bool) > result\Result::<[Finding]> {
     try {
         final listed = support\projects();
         if (listed.error != null) {
@@ -266,7 +276,7 @@ export fun checkSelected(files: [Path], only: {str: bool}?) > result\Result::<[F
                     hint = "Run `{proofread\build}`, then retry." });
                 continue;
             }
-            final onDisk = fun (p: str) > bool => (only != null and only![p] == null) or fs\exists("{base}/{p}") catch false;
+            final onDisk = fun (p: str) > bool => !includes(p) or fs\exists("{base}/{p}") catch false;
             foreach (f in compare(judgedRun.value!, b: b, present: present, exists: onDisk).findings) {
                 acc.append(f);
             }
@@ -390,10 +400,19 @@ test "a nested project's baseline reads its paths from its own root" {
 
 test "only a full run reconciles an unselected deleted file" {
     final files = support\fixture({"analyzers.yaml": "proofread:\n  baseline:\n    deleted.go: \{banner: 1}\n"}).value!;
-    final selected = checkSelected(files, only: {"sibling.ts": true});
+    final selected = checkSelected(files, includes: fun (p: str) > bool => p == "sibling.ts");
     assert\equal(selected.value!.len(), want: 0, message: "leave a sibling's row alone");
-    final full = checkSelected(files, only: null);
+    final full = checkSelected(files, includes: fun (p: str) > bool => true);
     assert\equal(full.value!.len(), want: 1, message: "report the deleted file's row");
+}
+
+test "a selected directory reconciles its deleted rows up to the next owner" {
+    final files = support\fixture({"analyzers.yaml": "proofread:\n  baseline:\n    area/deleted.go: \{banner: 1}\n    area/child/deleted.go: \{banner: 1}\n    elsewhere.go: \{banner: 1}\n"}).value!;
+    final includes = fun (p: str) > bool => inScope(p, project: ".", projects: [".", "area/child"],
+        full: false, files: {<str: bool>}, dirs: ["area/"]);
+    final got = checkSelected(files, includes: includes).value!;
+    assert\equal(got.len(), want: 1, message: "only the selected owner's row");
+    assert\equal(got[0].message.indexOf("area/deleted.go") != null, want: true, message: got[0].message);
 }
 
 test "only hand-written source is judged" {
