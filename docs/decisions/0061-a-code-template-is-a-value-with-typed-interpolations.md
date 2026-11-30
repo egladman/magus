@@ -239,7 +239,7 @@ name `EmitBadInterpolation`. The
 [deliberate break rule](../design/principles/a-deliberate-break-never-merges-red.md)
 requires all callers and generated declarations to change together.
 
-### 2026-11-30: Typed bindings and shared file planning
+### 2026-11-30: typed bindings and shared file planning
 
 Use a typed binding when the template file is known when its consumer is built.
 `magus-template` parses that source once and can emit Go and Buzz bindings from
