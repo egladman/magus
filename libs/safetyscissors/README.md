@@ -45,7 +45,7 @@ if err != nil {
 }
 ```
 
-[ExampleNew](safety_scissors_test.go#L310) shows the full example, including
+[ExampleNew](https://pkg.go.dev/github.com/egladman/magus/libs/safetyscissors#example-New) shows the full example, including
 `keptChecks`, which compares checks as written. Supply the actual actor and
 notice handler for your host.
 
@@ -79,7 +79,12 @@ before it starts the requested command.
 See [ADR 0050](../../docs/decisions/0050-the-harness-is-a-module-named-safetyscissors.md)
 for the module boundaries and the responsibilities the host retains.
 
-## Regenerate the mark
+## How magus uses the module
 
-Run `magus run generate libs/safetyscissors` to render `assets/mark.buzz` into
-`assets/gen/`.
+Magus records each worker's lease and check in the job store. Its file tools
+also use two packages that work without opening a store.
+The [tool package](tool/) describes a handler's input and effects. The host
+authorizes and records calls. The [code package](tool/code/) renders literal
+text or a template for its destination and passes create and patch requests
+to a planner. Magus supplies the planner that checks paths and applies the
+batch.
