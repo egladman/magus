@@ -733,6 +733,19 @@ type Request struct {
 	HostResumesOnBackgroundFrom string
 }
 
+// A patch writes every file it names. Judge has already graded the first.
+func gradeRemainingPatchFiles(ctx context.Context, deps Dependencies, req Request, who hookAttribution, callDir, lease string, files []patchFile, judgment *verdict.Judgment) {
+	if len(files) < 2 || judgment.Decision == verdict.Deny {
+		return
+	}
+	switch rest := judgePatchRest(ctx, deps, req, who, callDir, lease, files); {
+	case rest.Decision == verdict.Deny:
+		judgment.Decision, judgment.Reason, judgment.Context, judgment.Rule = verdict.Deny, rest.Reason, "", rest.Rule
+	case rest.Decision == verdict.Advise && judgment.Decision == verdict.Defer:
+		judgment.Decision, judgment.Context, judgment.Rule = verdict.Advise, rest.Context, rest.Rule
+	}
+}
+
 // hostUnnamed refuses a call from installed hook glue that did not say which agent host
 // it answers. The glue picks the reply its host can parse from that name, so a call
 // without it cannot be answered correctly for any host, and defaulting to one would
@@ -1284,16 +1297,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		if !req.gradedAuthoring && (req.Form != "" || req.runtimeAuthoring) && location.workspace != "" && judgment.Decision != verdict.Deny && !outsideAnyWorkspace(input, location) {
 			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
 		}
-		// A patch writes every file it names, and each is held to what a write of it alone
-		// would meet; the call itself was judged by the first.
-		if len(env.Patch) > 1 && judgment.Decision != verdict.Deny {
-			switch rest := judgePatchRest(ctx, deps, req, who, callDir, actingLease, env.Patch); {
-			case rest.Decision == verdict.Deny:
-				judgment.Decision, judgment.Reason, judgment.Context, judgment.Rule = verdict.Deny, rest.Reason, "", rest.Rule
-			case rest.Decision == verdict.Advise && judgment.Decision == verdict.Defer:
-				judgment.Decision, judgment.Context, judgment.Rule = verdict.Advise, rest.Context, rest.Rule
-			}
-		}
+		gradeRemainingPatchFiles(ctx, deps, req, who, callDir, actingLease, env.Patch, &judgment)
 		// A denied write never happens, so it never touched anything.
 		if judgment.Decision != verdict.Deny {
 			drift.record()

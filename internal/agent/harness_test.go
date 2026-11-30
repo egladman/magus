@@ -270,7 +270,7 @@ func TestVerifyHarnessReportsCoverageRatherThanGuessing(t *testing.T) {
 	// The wired commands now have to actually answer, not merely be present: give
 	// them something real to run.
 	writeAnsweringMagus(w, "magus-command.buzz", "deny")
-	writeAnsweringMagus(w, "magus-path.buzz", "advise")
+	writeAnsweringMagus(w, "magus-path.buzz", "deny")
 	result, err = VerifyHarness(untimedProbes(), root, "test-host")
 	require.NoError(t, err)
 	assert.Equal(t, HarnessVerified, result.Status)

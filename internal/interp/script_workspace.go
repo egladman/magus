@@ -10,8 +10,8 @@ import (
 
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
+	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -94,7 +94,7 @@ func (c *lazyWorkspaceContext) editJudge() std.EditJudge {
 	return std.EditJudge{
 		Covers: func(ctx context.Context, path string) bool {
 			root, err := workspace.FindRoot(c.root)
-			if err != nil || !inDir(root, path) {
+			if err != nil || !sandbox.ContainsPath(root, path) {
 				return false
 			}
 			c.once.Do(c.attach)
@@ -109,11 +109,6 @@ func (c *lazyWorkspaceContext) editJudge() std.EditJudge {
 			return c.judge.Grade(ctx, path, before, after)
 		},
 	}
-}
-
-// inDir reports whether path, made absolute, lies under dir.
-func inDir(dir, path string) bool {
-	return filesystem.Under(filesystem.ResolveRulePath(path), filesystem.ResolveRulePath(dir))
 }
 
 // attach opens against the parent context, so the open cannot re-enter Value and

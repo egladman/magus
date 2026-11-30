@@ -277,8 +277,7 @@ func TestAgentAuthoringAcrossHarnesses(t *testing.T) {
 			require.NoError(t, rows.Err)
 			body := toolEnvelope(t, "author", root, tc.tool, tc.input)
 			got := Judge(ctx, testDependencies(), Request{Host: tc.host, Form: "sh", Dir: root, Input: body, Tools: rows})
-			require.Equal(t, verdict.Deny, got.Decision, got.Reason)
-			require.Equal(t, string(denyRuleAgentAuthoring), got.Rule, got.Reason)
+			require.Equal(t, ruledAs(verdict.Deny, string(denyRuleAgentAuthoring)), judgedAs(got), got.Reason)
 			require.NoFileExists(t, path)
 		})
 	}

@@ -51,7 +51,7 @@ func AuthoringChildContext(ctx context.Context, bin string, args []string, dir s
 	}
 	p := sandbox.PolicyFromContext(ctx)
 	if p == nil {
-		return nil, errors.New("agent-authoring: standalone Buzz cannot launch a child without a read-only workspace sandbox; use a named target")
+		return nil, errors.New("agent-authoring: standalone Buzz cannot launch a child without a read-only workspace sandbox, use a named target")
 	}
 	p = p.ForAuthoringChild()
 	if _, err := p.KernelConfines(); err != nil {
