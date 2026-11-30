@@ -80,6 +80,8 @@ export extern fun interpolation(value: any, encoding: str, expression: str = "")
 export extern fun join(parts: [Template], sep: str) > Template;
 /// Read a template file and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.
 export extern fun load(path: str, values: {str: any}) > result\Result::<Template>;
+/// Render the replacement for path and return a change replacing one occurrence of old. Pass the change to splice\plan alongside other edits.
+export extern fun patch(path: str, old: str, replacement: Template) > result\Result::<EditChange>;
 /// Render every file and resolve each as a new file under the lease, writing nothing. A path named twice, an output with no final newline and a path that exists with other bytes are refused. Refusals are fields of the plan; splice\diff previews it and splice\apply writes it.
 export extern fun plan(files: [EmitFile]) > SplicePlan;
 /// The text a template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.
