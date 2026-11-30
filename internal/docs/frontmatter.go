@@ -1,8 +1,3 @@
-// Package docs holds the shared rendering helpers the docs generators
-// (cmd/magus-docs, cmd/magus-spelldocs) use to emit the committed Markdown under
-// docs/**. Keeping the frontmatter block in one place means both generators emit
-// the same YAML the site's parser expects, so a fix here (quoting rules, key
-// order) lands in every generated page at once.
 package docs
 
 import (

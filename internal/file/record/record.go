@@ -1,37 +1,3 @@
-// Package record stores a small struct as ONE FILE of name-then-value lines, tab
-// separated:
-//
-//	$ cat locks/a6d4b12e/lock.owner
-//	command	magus run ci .
-//	pid	41221
-//	started	2026-08-24T09:53:02-04:00
-//
-// Runtime state a human is most likely to be staring at while something is stuck, such
-// as who holds a lock or what has claimed the machine's memory, reads with cat and
-// nothing else.
-//
-// It was a DIRECTORY with one file per field, which read the same way per field and cost
-// a mkdir, a create per field, a RemoveAll of the previous record and a rename, about
-// twenty-six syscalls, measured at 670us per write on macOS. A lock acquisition writes one
-// and its release removes it, so a run over many projects paid that per project, per lock.
-// The file shape is a create and a rename: measured 112us, six times faster, and the whole
-// record now arrives in ONE cat rather than five.
-//
-// Fields are described with struct tags, the way encoding/json describes them:
-//
-//	type owner struct {
-//	    PID     int       `record:"pid"`
-//	    Started time.Time `record:"started"`
-//	    Inv     string    `record:"invocation,omitempty"`
-//	}
-//
-// Tags rather than a map at each call site because the decode is where this gets
-// subtly wrong: a caller hand-reading its own fields collapses "absent" and "the
-// read failed" into one empty string, then deletes a record that was merely
-// unreadable for a moment.
-//
-// Not a general serialization format. A record is a handful of short scalars
-// describing a live process; anything with nesting or size wants a real encoder.
 package record
 
 import (
@@ -53,6 +19,9 @@ var ErrNotFound = errors.New("record: not found")
 
 // partialPrefix marks a record being built; the rename is what publishes one.
 const partialPrefix = ".record-tmp-"
+
+// Each short scalar becomes one tab-separated name-and-value line. Struct tags
+// such as `record:"pid"` select fields. The live owner record reads with one cat.
 
 // Write encodes v and stores it at path, replacing any record already there.
 //

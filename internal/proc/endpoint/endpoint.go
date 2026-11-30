@@ -1,11 +1,3 @@
-// Package endpoint is the parsed-transport-address value type, split out of internal/proc
-// as a leaf with no server dependencies. Keeping it separate lets pure consumers (notably
-// internal/config's endpoint validator) depend on endpoint parsing without importing the
-// server package, whose signal handling (syscall.SIGHUP) does not compile for the Buzz
-// playground's js/wasm build.
-//
-// Every unix socket magus binds or dials goes through Endpoint.Listen and
-// Endpoint.Dial, the one place a path longer than sun_path is handled.
 package endpoint
 
 import (
@@ -18,6 +10,10 @@ import (
 )
 
 // Endpoint is a parsed transport address. Only "unix" is supported; "tcp" is reserved.
+//
+// Keep parsing independent of the proc server's Unix signal handling so config validation also
+// builds for the browser. Listen and Dial own the handling for Unix socket paths longer than
+// sun_path.
 type Endpoint struct {
 	Scheme string // "unix" or "tcp"
 	Addr   string // filesystem path for unix, "host:port" for tcp

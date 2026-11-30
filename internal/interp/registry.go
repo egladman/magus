@@ -1,5 +1,3 @@
-// Package interp compiles and runs magusfile sources via the Buzz scripting backend.
-// Owns the host-binding seam, REPL, and compiled-source cache.
 package interp
 
 import (

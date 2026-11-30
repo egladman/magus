@@ -1,5 +1,3 @@
-// Package observability provides OpenTelemetry instrumentation for magus.
-// Telemetry is OFF by default; set telemetry.enabled=true in magus.yaml to export.
 package observability
 
 import (
@@ -12,6 +10,8 @@ import (
 )
 
 // Config holds the values needed to start the OTel exporter. Construct via [ConfigFromTelemetry].
+//
+// Export is disabled by default and enabled with telemetry.enabled in magus.yaml.
 type Config struct {
 	Enabled        bool              // gates exporter setup; false = no-op
 	Endpoint       string            // OTLP collector host:port (no scheme); required when Enabled

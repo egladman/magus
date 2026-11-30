@@ -1,8 +1,3 @@
-// Package diff serves the review session's plain-JSON routes under /api/v1/diff.
-//
-// Separate from handler/status, which maps one thing (the live status report) onto
-// StatusService's two RPCs. These routes ride no proto service at all, and every constructor
-// here was named NewDiff* while living there, which is the package boundary announcing itself.
 package diff
 
 import (

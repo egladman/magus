@@ -1,12 +1,3 @@
-// Package langservice provides editor language features (completion and hover)
-// for Buzz magusfiles, driven by a build-time snapshot of the magus host modules
-// (see cmd/langservice-manifest and manifest_data.go). It is pure
-// computation with no host, filesystem, or process access, so it compiles into
-// the browser playground wasm alongside the interpreter.
-//
-// Diagnostics are deliberately not here: they reuse the dry evaluator's session
-// and live in internal/dry (dry.Diagnostics). This package covers the
-// symbol-facing features that need the module manifest instead of a live session.
 package langservice
 
 // The manifest is generated, so it regenerates with everything else rather than by
@@ -32,6 +23,9 @@ type Field struct {
 	Type string
 	Doc  string
 }
+
+// The module snapshot enables completion and hover without host, filesystem or process access,
+// including in the browser WASM build. Diagnostics use internal/dry's evaluator session.
 
 // Module is one importable magus host module with its fields and methods, as captured by the
 // manifest generator. The manifest lists every module a

@@ -1,13 +1,3 @@
-// Package token is the console-facing TokenService handler: it lists, mints and revokes stored
-// tokens, and lists and revokes the active share link. It is a second door onto the stores the
-// CLI and the share flow already use (auth.Store, share.Manager), never a store of its own.
-//
-// Two rules keep it from being a way up. A mint and a revoke are checked against the caller's
-// own grant, read from the credential the bearer guard verified (auth.Store refuses anything
-// wider), so the server's tokens=write mount is defense in depth rather than the rule. And it
-// mints console grants only: a browser has no business minting an /mcp token, and the operator
-// token lives in a file this handler never opens, so it can be neither listed nor revoked here
-// and the management UI cannot lock the operator out.
 package token
 
 import (
@@ -38,6 +28,9 @@ type shareView interface {
 
 // Service implements tokenv1alpha1connect.TokenServiceHandler over the token store and the
 // server's share manager.
+//
+// Minting and revocation use the verified caller's grant. Only console grants are minted here.
+// The operator token stays in its separate file so a browser session cannot revoke it.
 type Service struct {
 	share shareView
 }

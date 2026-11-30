@@ -1,6 +1,3 @@
-// Package golang is the Go prover for internal/risk: syntax-tree equivalence for Go
-// sources, and placement of changed files into packages through `go list -e -test`,
-// whose reverse-dependency closure narrows a scoped gate's tests.
 package golang
 
 import (
@@ -27,6 +24,9 @@ import (
 const TestOp = "go::go-test"
 
 // Prover proves Go changes. The zero value lists nothing; use New.
+//
+// Placement uses go list -e -test so the reverse dependency closure can narrow the tests in a
+// scoped gate.
 type Prover struct {
 	// Directives are the comment prefixes the go spell declares as directives
 	// (`go:`, `nolint`, ...): comments that change what compiles, so they compare as code.

@@ -1,10 +1,3 @@
-// Package tool serves the toolchain view: every binary a workspace's spells drive, the
-// version each one reported, the window it is held to, and where its release cycle stands.
-//
-// Read-only. The probe is a cache-key input, the spell window is `supported` on
-// spells.Tool, the workspace window is a project's `tools` key. End-of-life data comes from
-// the workspace's lifecycle provider, the one field that reaches the network; nothing here
-// selects a version or fails a build.
 package tool
 
 import (
@@ -58,6 +51,9 @@ type lifecycleSource interface {
 }
 
 // Service is the ToolService Connect handler.
+//
+// Toolchain data is read-only. Lifecycle data comes from the workspace provider without
+// selecting a version or failing a build.
 type Service struct {
 	ws workspace
 

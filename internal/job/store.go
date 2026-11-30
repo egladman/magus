@@ -1,18 +1,3 @@
-// Package job persists the job store: the jobs an orchestrating agent declares
-// about the plan it is running, kept where a human can read them.
-//
-// It gates no run and blocks no write to the tree; the one write it refuses is a write to
-// a job the caller does not own (see [job.AuthorizeRow]). One plan per REPOSITORY, so every
-// worktree and clone reads the same jobs.
-//
-// The row store and its write pipeline are libs/safetyscissors/job's: this package is
-// magus's layer on top of it, the checkouts, grading, validation, sweep, landings, merges
-// and outcomes, wired in as the module store's options (see [NewStore]).
-//
-// The INTENT layer of three, flat stores joined by job id at render time rather than a
-// hierarchy: intent is this package, actions are internal/trail, and effects are the run
-// itself. internal/journal (one invocation's events) and internal/notes (prose for a
-// later reader) model no leased work and are not siblings.
 package job
 
 import (
@@ -48,6 +33,9 @@ import (
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
+
+// The library owns the job row and how it is written. Magus adds checkout handling,
+// grading, validation and landing. Worktrees share the repository's rows.
 
 // Store is the repository's lease ledger: the module's row store ([job.Store]) in the
 // per-repository state directory, with magus's checkouts, grading and sweep wired into it.

@@ -1,11 +1,3 @@
-// Package server is the HTTP composition of `magus server`: it mounts the MCP
-// Streamable-HTTP handler, the k8s health routes, and the browser Graph
-// Explorer console onto one loopback listener, applying the shared bearer
-// guard (and the DNS-rebind guard to the console routes; /mcp trusts the token
-// alone). It mounts /mcp and the Connect services onto the
-// server's unix socket as well. It is the composition point that ties together
-// internal/handler/mcp, internal/httpx, and internal/service/console so
-// neither the handler/mcp package nor the root magus package has to.
 package server
 
 import (
@@ -82,6 +74,10 @@ var connectReadMax = connect.WithReadMaxBytes(handler.MaxWireBodyBytes)
 
 // Server assembles and runs the server's HTTP listener from a set of MCP server
 // options.
+//
+// The loopback listener combines console, health and MCP routes. The bearer guard covers MCP
+// and the console, and console routes also have DNS-rebinding protection. The Unix socket
+// serves MCP and Connect services.
 type Server struct {
 	opts       mcp.Options
 	runs       func() []daemon.Run

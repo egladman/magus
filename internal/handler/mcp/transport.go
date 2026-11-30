@@ -1,13 +1,3 @@
-// Package mcp implements the MCP (Model Context Protocol) server for magus. It
-// serves over stdio for the one host that launched `magus mcp` (ServeStdio), and
-// over Streamable HTTP in `magus server` (HTTPHandler) so several clients can share
-// one long-lived server.
-//
-// Every tool call stamps context.WithValue markers via origin.WithContext so
-// downstream goroutines (cache, spell) can attribute work to the MCP client
-// that asked. A banner log line is emitted before and after each tool call so
-// the human watching magus's stderr can immediately see when an agent triggers
-// an operation.
 package mcp
 
 import (

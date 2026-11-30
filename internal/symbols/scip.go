@@ -1,9 +1,3 @@
-// Package symbols distills a SCIP index file into the language-agnostic
-// types.KnowledgeSymbol shape the knowledge graph ingests. It is the ONE place that
-// imports the SCIP bindings: magus never parses source code itself (a per-language
-// indexer (scip-go, scip-typescript, ...) emits the index, and this reads it), so
-// adding a language is a build-config change, never a magus code change. Keeping the
-// scip dependency here leaves internal/graph/knowledge a types-only leaf.
 package symbols
 
 import (
@@ -25,6 +19,9 @@ import (
 // MaxRefLines caps the occurrence lines recorded per (file, symbol) reference, so a
 // symbol used thousands of times in one file keeps a bounded provenance list.
 const MaxRefLines = 20
+
+// Keep the SCIP dependency here so the knowledge graph consumes only types.KnowledgeSymbol. New
+// languages supply their own indexer and use the same ingestion path.
 
 // isCallableSuffix reports whether a SCIP descriptor suffix names something invocable.
 //

@@ -1,4 +1,3 @@
-// Package file provides filesystem primitives used across the magus module.
 package file
 
 import (

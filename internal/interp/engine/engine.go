@@ -1,10 +1,3 @@
-// Package engine defines the Engine and Session interfaces that all scripting
-// engine implementations must satisfy, along with the engine registry.
-//
-// Concurrency model: a Session is NOT safe for concurrent use from multiple
-// goroutines. The pool (internal/interp/pool) ensures each Session is
-// owned by exactly one goroutine at a time. Parallelism is achieved by
-// maintaining N sessions across N pool workers — no session is shared.
 package engine
 
 import (
@@ -24,6 +17,9 @@ type Engine interface {
 // Session is a single isolated script-execution context.
 // A Session is NOT safe for concurrent use from multiple goroutines;
 // the pool ensures each Session is owned by exactly one goroutine at a time.
+//
+// A session may be used by only one goroutine at a time. The pool achieves parallelism with
+// separate sessions.
 type Session interface {
 	Close() error
 

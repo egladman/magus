@@ -1,20 +1,3 @@
-// Package dropin reads a configuration directory of one file per entry.
-//
-// The shape is the one /etc/yum.repos.d and /etc/apt/sources.list.d settled on,
-// and it is worth being precise about what earns it, because it is not free: a
-// directory has to be enumerated, ordering has to be defined, and it is a second
-// place to look. A drop-in pays for that when
-//
-//   - each entry is meaningful on its own, so a reader can understand one file
-//     without the others;
-//   - entries are added and removed one at a time, so adding is a copy and removing
-//     is an `rm`, both of which work when the tool that owns them does not; and
-//   - separate writers would otherwise contend on one file, which is a lock, a
-//     retry, and a stale-lock heuristic that all disappear here.
-//
-// It does NOT pay for a log or a time series: no entry means anything alone,
-// nobody hand-authors one, and one file per record is thousands of files. magus's
-// run history stays a single file for exactly that reason.
 package dropin
 
 import (
@@ -34,6 +17,9 @@ type Entry struct {
 	Path string
 	Data []byte
 }
+
+// Drop-ins suit independent entries that people add and remove one at a time.
+// Separate files avoid a shared-file lock. Keep time series in one file.
 
 // Read returns every *.<ext> file in dir, sorted by name so callers see a stable
 // order regardless of what the filesystem hands back.

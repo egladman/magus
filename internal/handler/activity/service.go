@@ -1,11 +1,3 @@
-// Package activity is the console-facing ActivityService handler: it lists recent activity
-// events (newest first, filtered) and serves a payload blob by ref for the /dashboard and log
-// viewer. The view is SERVER-WIDE: it merges the trail of every workspace the server has
-// loaded, because the panel exists to answer "what is touching this server" and a per-workspace
-// view would silently under-report every other workspace. It is READ-only and maps the on-disk
-// trail.Event (internal/trail) to the magus.activity.v1alpha1 wire type at the boundary: the store
-// owns the format, this owns the wire.
-// Mounted on the console's human-facing routes by the server, never under /mcp.
 package activity
 
 import (
@@ -54,6 +46,9 @@ type Workspace struct {
 // Service implements activityv1alpha1connect.ActivityServiceHandler over the activity trails of every
 // workspace the server has loaded. Read-only: producers (the MCP handler, agent hooks, and later
 // jobs/config/token) write the trails; this reads them.
+//
+// Activity spans all loaded workspaces so the dashboard reports everything touching this
+// server. This read-only service maps trail records onto the console wire contract.
 type Service struct {
 	// workspaces is a FUNCTION, not a captured slice, because the server's workspace set is
 	// live: an adopted run loads a workspace and the idle janitor evicts one while the server

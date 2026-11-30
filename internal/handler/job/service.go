@@ -1,11 +1,3 @@
-// Package job is the console-facing JobService handler: the server's CONTROL service, the
-// mutating sibling of the read-only activity/status/viewer handlers. Its RPCs submit background
-// maintenance jobs (graph sync, activity-trail rotate, cache clear) through the same
-// fire-and-forget, coalescing proc mechanism the CLI's `magus job run` uses, so a double-click never
-// starts a second copy. Each response carries a metadata snapshot: the job's running state, its
-// last completed run (from the activity trail), and the current size of what it maintains, so a
-// caller renders a job's state in one round trip. The server mounts it behind the bearer guard;
-// it is never served unauthenticated.
 package job
 
 import (
@@ -44,6 +36,9 @@ type workspace interface {
 	Root() string
 	All() []*types.Project
 }
+
+// Submission shares the CLI's coalescing proc jobs so overlapping requests launch one copy.
+// Each response carries enough metadata to show the current state without a follow-up call.
 
 // Service implements jobv1alpha1connect.JobServiceHandler. It submits jobs to the server's own proc
 // socket (self-dial, so it rides the exact coalescing/journal path an external submit would) and

@@ -1,16 +1,3 @@
-// Package sandbox confines spell code and the processes magus starts to a
-// workspace-bounded filesystem and a scrubbed environment.
-//
-// Two layers enforce one Policy. Magus's own checks run at the fs, archive, crypto,
-// http and exec bindings on every platform, and see only what goes through a
-// binding. The kernel layer confines each child magus starts: Command hands the rules
-// to libs/safetyscissors/sandbox, which re-executes magus as a launcher that applies a
-// landlock ruleset to itself and then execs the child, so the child and everything it
-// starts are held to the policy. This package adds what that module leaves to its
-// caller: the env allowlist, the private temp dir, spell and target scoping, the
-// control-file refusal and the record of each denial. Magus itself
-// is never confined, so in-process Buzz rests on the binding checks alone. A nil
-// Policy means the sandbox is off and every check passes.
 package sandbox
 
 import (
@@ -32,6 +19,9 @@ import (
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
+
+// Host bindings check in-process Buzz. The launcher confines child processes and
+// their descendants at the kernel boundary. A nil policy disables the checks.
 
 // Policy is the runtime sandbox policy attached to a context and consulted by spell bindings.
 // Immutable after construction; safe for concurrent reads. A nil Policy disables all checks,

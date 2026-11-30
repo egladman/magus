@@ -1,5 +1,3 @@
-// Package quiet filters a log display for -q and -s: a record keeps its facts and
-// loses its reasoning and its short-wait notes.
 package quiet
 
 import (

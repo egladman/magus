@@ -1,5 +1,3 @@
-// Package origin carries the MCP client a piece of work came from across goroutines via
-// context. Lives in its own leaf package so magus.go can read it without an import cycle.
 package origin
 
 import "context"
@@ -7,6 +5,9 @@ import "context"
 // Client is the MCP client that triggered a piece of work, as it named itself. It is the
 // host application, which job.Origin records as Host; it is not a subagent, and not the
 // model driving the host.
+//
+// The context marker lives in this leaf so magus.go can attribute downstream work without
+// importing the MCP handler.
 type Client struct {
 	// Name is the client identifier from the MCP initialize handshake's clientInfo, e.g.
 	// "someclient/0.7.2". MCP carries no model field.

@@ -1,22 +1,3 @@
-// Package ward runs "kind-coherence" checks on a resolved op: it verifies that
-// the op's argv does not contradict the op's declared kind. The two flagship
-// violations are mirror images of one bug (the argv lies about the kind):
-//
-//   - a SERVICE op that detaches (docker run -d): the process forks away from
-//     magus, so foreground blocking, stdout capture, readiness probing, and the
-//     stop command all become meaningless.
-//   - a COMMAND op that never exits (a --watch flag): a run-to-completion op that
-//     never terminates hangs the run.
-//
-// These are self-contradictions, not style preferences, so they are ERRORS with no
-// flag-level suppression: the fix is to change the op's kind (a detached service is
-// a command op; a watch is a service op), not to silence the check. Because a bare
-// flag like -d is tool-specific (dnsmasq -d means the opposite: stay in the
-// foreground), each check scopes itself to the tools where the flag has the
-// asserted meaning, keyed off the command's bin rather than matched universally.
-//
-// Today the checks are built in and bin-scoped; the package is the seam where
-// spell-declared wards would register, since a spell knows its own tool.
 package ward
 
 import (
@@ -30,6 +11,10 @@ import (
 
 // Check returns the kind-coherence violations for a resolved op (empty when the op
 // is coherent). opName is used only to phrase the diagnostic.
+//
+// The checks are command-specific because a flag can have opposite meanings across tools. A
+// service must remain attached for readiness and stop handling, and a command must terminate.
+// Correct the operation kind when argv contradicts it.
 func Check(opName string, op spells.Op) []*types.DiagnosticError {
 	var out []*types.DiagnosticError
 	if op.IsService() {
