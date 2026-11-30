@@ -2,13 +2,13 @@
 title: emit module
 generated_from: reference/buzz/
 aliases: [modules/emit]
-description: "Code templates as values with typed holes: load a template file, fill its holes, render it for an output path and plan new files for splice to preview and apply."
+description: "Code templates as values with typed interpolations: load a template file, fill its interpolations, render it for an output path and plan new files for splice to preview and apply."
 tags: [emit, module, stdlib, magusfile]
 ---
 
 # emit
 
-Code templates as values with typed holes: load a template file, fill its holes, render it for an output path and plan new files for splice to preview and apply.
+Code templates as values with typed interpolations: load a template file, fill its interpolations, render it for an output path and plan new files for splice to preview and apply.
 
 > **Naming convention:** import the module under its bare name (`import "emit"`), reach members with a backslash, and call methods in `camelCase`: `emit\someMethod`.
 
@@ -21,7 +21,7 @@ Code templates as values with typed holes: load a template file, fill its holes,
 
 ### load
 
-Read a template file and bind every hole to its value. values must name every hole and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.
+Read a template file and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.
 
 **Signature:** `emit\load(path, values) -> result\Result::<Template>` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
 
@@ -34,7 +34,7 @@ Read a template file and bind every hole to its value. values must name every ho
 
 ### text
 
-A str as static text: a template with no holes. No hole is parsed out of text.
+Use a str as static template text.
 
 **Signature:** `emit\text(text) -> Template` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
 
@@ -44,16 +44,16 @@ A str as static text: a template with no holes. No hole is parsed out of text.
 
 **Returns:** map[string]any
 
-### hole
+### interpolation
 
-A str or scalar as one hole with its encoding: a template of one hole. An int, a double or a bool is written in its string form, as !s writes it. expression names the hole in a refusal.
+Build a template with one interpolation using the named encoding. An int, a double or a bool is written in its string form, as !s writes it. expression names the interpolation in a refusal.
 
-**Signature:** `emit\hole(value, spec, [expression]) -> Template` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
+**Signature:** `emit\interpolation(value, encoding, [expression]) -> Template` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
 
 | Parameter    | Type     | Optional | Description |
 | ------------ | -------- | -------- | ----------- |
 | `value`      | `any`    |          |             |
-| `spec`       | `string` |          |             |
+| `encoding`   | `string` |          |             |
 | `expression` | `string` | yes      |             |
 
 **Returns:** map[string]any
@@ -87,21 +87,14 @@ The text a template becomes as the file at path. path's extension picks the enco
 **Example:**
 
 ```buzz
-import "emit";
+import "../../../internal/emit/template/testdata/gen/example" as example;
 import "std";
 
 fun main(args: [str]) > void !> any {
-    // Holes built in Buzz: each names its encoding, and join writes the separator.
-    final names = emit\join([
-        emit\hole("Round", spec: "ident", expression: "first"),
-        emit\hole("Zero", spec: "ident", expression: "second"),
-    ], sep: ", ");
-    final line = emit\join([emit\text("var _ = []any\{"), names, emit\text("}\n")], sep: "");
-
-    final text = emit\render(line, path: "price/names.go");
+    final names = example\Example{ valueFirst = "Round", valueSecond = "Zero" };
+    final text = example\render(names, path: "price/names.go");
     if (text.error -> err) { throw err.message; }
     std\print(text.value!);
-    // -> "var _ = []any{Round, Zero}\n"
 }
 ```
 
@@ -117,6 +110,38 @@ A file to write: path, resolved as fs paths are when planned, and the template i
 | `template` | `map[string]any` |          |             |
 
 **Returns:** map[string]any
+
+### patch
+
+Render the replacement for path and return a change replacing one occurrence of old. Pass the change to splice\plan alongside other edits.
+
+**Signature:** `emit\patch(path, old, replacement) -> result\Result::<EditChange>` - [source](https://github.com/egladman/magus/blob/main/std/code_tools.go)
+
+| Parameter     | Type             | Optional | Description |
+| ------------- | ---------------- | -------- | ----------- |
+| `path`        | `string`         |          |             |
+| `old`         | `string`         |          |             |
+| `replacement` | `map[string]any` |          |             |
+
+**Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "emit";
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final path = "std/examples/emit/render.buzz";
+    final replacement = emit\interpolation("Rounded", encoding: "raw");
+    final change = emit\patch(path, old: "Round", replacement: replacement);
+    if (change.error -> err) { throw err.message; }
+    final preview = splice\diff(splice\plan([change.value!]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
 
 ### plan
 
