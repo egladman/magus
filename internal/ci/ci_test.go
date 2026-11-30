@@ -88,10 +88,11 @@ func (s *BuildSuite) TestIDsPadToTheLastIndex() {
 
 func (s *BuildSuite) TestAModelReplacesCeilDivision() {
 	us := units(4)
-	m := forecast.Model{
-		History:           forecast.History{Constants: forecast.Constants{SetupP50Ms: forecast.Millis(600_000)}},
-		MemoryBudgetBytes: 1 << 62,
+	h := forecast.History{Constants: forecast.Constants{SetupP50Ms: forecast.Millis(600_000)}, Projects: map[string]map[string]forecast.Stats{}}
+	for _, u := range us {
+		h.Projects[u.Project] = map[string]forecast.Stats{u.Target: {P75Ms: 1_000, Samples: 50}}
 	}
+	m := forecast.Model{History: h, MemoryBudgetBytes: 1 << 62}
 
 	plan, err := Build(us, "test", WithMaxShards(8), WithModel(&m))
 	s.Require().NoError(err)

@@ -33,11 +33,6 @@ func BudgetBytes(runnerMemoryMB int) int64 {
 	return int64(float64(runnerMemoryMB) * (1 << 20) * mem.UsableFraction)
 }
 
-// ColdShards is the most shards a plan opens when no unit has a recorded
-// duration. Unmeasured weights are guesses, and fanning out on guesses buys
-// runners that may finish nothing sooner.
-const ColdShards = 2
-
 // Cold reports whether the history measured none of units or their
 // prerequisites, so every weight in a pack would be the fallback.
 func (f Model) Cold(units []types.Unit) bool {
@@ -74,18 +69,29 @@ func (f Model) repeatable(u types.Unit) bool {
 }
 
 // Plan partitions units into at most maxShards shards. Units that share a
-// prerequisite Repeatable refuses go to one shard as a group. A shard costs
-// SetupP50Ms plus its closure's targets run Slots at a time. Groups go
-// longest-first, ties by project:target, to the shard they leave cheapest.
-// A shard opens only when it shortens the longest one by more than setup
-// plus the prerequisites it repeats. Equal history and units give an equal
-// plan.
+// prerequisite Repeatable refuses share a shard. Groups go longest-first to
+// the shard they leave cheapest. A shard opens only when it shortens the
+// longest by more than setup plus repeated prerequisites. A Cold set opens
+// every shard it may, none over ceil(targets/shards). Equal inputs give an
+// equal plan.
 func (f Model) Plan(units []types.Unit, maxShards int) [][]types.Unit {
 	if len(units) == 0 {
 		return nil
 	}
 	w := f.weigh(units)
-	return f.fitMemory(w, clampShards(maxShards, len(w.items)))
+	limit := clampShards(maxShards, len(w.items))
+	if f.Cold(units) {
+		return w.spread(limit)
+	}
+	return f.fitMemory(w, limit)
+}
+
+// spread packs w by count across limit shards. Every weight is the same
+// guess. With several slots, a shard of two guesses looks as long as a
+// shard of one, so one slot makes each target count.
+func (w weights) spread(limit int) [][]types.Unit {
+	w.slots = 1
+	return w.assignments(w.pack(limit, limit))
 }
 
 func clampShards(maxShards, items int) int {
@@ -441,10 +447,10 @@ func (f Model) peak(shard []types.Unit) int64 {
 }
 
 // SufficientShards is the smallest shard count that reaches the makespan
-// Plan predicts within maxShards, or 0 when nothing is predictable.
-// Advice, not a cap: fitMemory may still want more shards.
+// Plan predicts within maxShards, or 0 when nothing is predictable, a Cold
+// set included. Advice, not a cap: fitMemory may still want more shards.
 func (f Model) SufficientShards(units []types.Unit, maxShards int) int {
-	if len(units) == 0 {
+	if len(units) == 0 || f.Cold(units) {
 		return 0
 	}
 	w := f.weigh(units)
@@ -529,8 +535,14 @@ type Stages struct {
 // Plan(units, maxShards). Needs must answer for prerequisites too.
 func (f Model) PlanStages(units []types.Unit, maxShards int) Stages {
 	crossing := f.Crossing(units)
-	if shared := union(f.shared(units), crossing); len(shared) > 0 {
-		split := f.Replaying(shared).Plan(units, maxShards)
+	shared := f.shared(units)
+	if f.Cold(units) {
+		// A count spread splits every group the cap allows, so a trial split
+		// would stage every shared prerequisite on no evidence it pays.
+		shared = nil
+	}
+	if staged := union(shared, crossing); len(staged) > 0 {
+		split := f.Replaying(staged).Plan(units, maxShards)
 		if zero := union(f.Repeats(split), crossing); len(zero) > 0 {
 			return Stages{Zero: f.Plan(zero, maxShards), One: without(split, zero)}
 		}
