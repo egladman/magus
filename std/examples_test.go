@@ -33,7 +33,7 @@ func TestExamplesCompile(t *testing.T) {
 			t.Errorf("%s: read: %v", path, err)
 			return nil
 		}
-		if err := compileExample(string(src), exampleDecls); err != nil {
+		if err := compileExample(string(src), filepath.Dir(path), exampleDecls); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
 		count++
@@ -49,10 +49,10 @@ func TestExamplesCompile(t *testing.T) {
 // error rather than passing every snippet, and that an embedded fragment with a
 // top-level statement compiles.
 func TestCompileExampleRefusesABrokenSnippet(t *testing.T) {
-	if err := compileExample("import \"std\";\nstd\\print(\"ok\");\n", spell.ModuleDecls); err != nil {
+	if err := compileExample("import \"std\";\nstd\\print(\"ok\");\n", ".", spell.ModuleDecls); err != nil {
 		t.Fatalf("a valid embedded snippet must compile: %v", err)
 	}
-	if err := compileExample("import \"std\";\nfinal x: int = \"not an int\";\n", spell.ModuleDecls); err == nil {
+	if err := compileExample("import \"std\";\nfinal x: int = \"not an int\";\n", ".", spell.ModuleDecls); err == nil {
 		t.Fatal("a snippet that does not type-check must fail")
 	}
 }

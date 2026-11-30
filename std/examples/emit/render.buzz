@@ -1,16 +1,9 @@
-import "emit";
+import "../../../internal/emit/template/testdata/gen/example" as example;
 import "std";
 
 fun main(args: [str]) > void !> any {
-    // Each interpolation names its encoding. Join inserts the separator.
-    final names = emit\join([
-        emit\interpolation("Round", encoding: "ident", expression: "first"),
-        emit\interpolation("Zero", encoding: "ident", expression: "second"),
-    ], sep: ", ");
-    final line = emit\join([emit\text("var _ = []any\{"), names, emit\text("}\n")], sep: "");
-
-    final text = emit\render(line, path: "price/names.go");
+    final names = example\Example{ valueFirst = "Round", valueSecond = "Zero" };
+    final text = example\render(names, path: "price/names.go");
     if (text.error -> err) { throw err.message; }
     std\print(text.value!);
-    // -> "var _ = []any{Round, Zero}\n"
 }

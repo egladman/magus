@@ -1,4 +1,4 @@
-package emit
+package template
 
 import (
 	"fmt"
@@ -106,10 +106,17 @@ func bind(p Parsed, values map[string]any) Problems {
 		case !ok:
 			out = append(out, Problem{types.EmitMissingValue, h.Line, h.Column,
 				fmt.Sprintf("interpolation %q has no value: add %q to values", h.Name, h.Name)})
-		case v == nil && !nullReported[h.Name]:
+		case v == nil:
+			if nullReported[h.Name] {
+				continue
+			}
 			nullReported[h.Name] = true
 			out = append(out, Problem{types.EmitNullValue, h.Line, h.Column,
 				fmt.Sprintf("value %q is null: compute it before load, or drop the interpolation", h.Name)})
+		default:
+			if problem := checkBinding(h, v); problem != nil {
+				out = append(out, *problem)
+			}
 		}
 	}
 	keys := make([]string, 0, len(values))
@@ -124,6 +131,31 @@ func bind(p Parsed, values map[string]any) Problems {
 		}
 	}
 	return out
+}
+
+func checkBinding(h Interpolation, value any) *Problem {
+	fail := func(code types.DiagnosticCode, message string) *Problem {
+		return &Problem{code, h.Line, h.Column, h.Name + ": " + message}
+	}
+	switch {
+	case h.Encoding == "":
+		return fail(types.EmitNoEncoding, "name the interpolation encoding")
+	case h.Conversion != "" && h.Conversion != "s":
+		return fail(types.EmitConversion, "only !s is supported")
+	case h.Encoding == encodingBlock:
+		if _, ok := asTemplate(value); !ok || h.Conversion != "" {
+			return fail(types.EmitWrongKind, ":block requires a template")
+		}
+	case h.Conversion == "s":
+		if _, ok := stringForm(value); !ok {
+			return fail(types.EmitWrongKind, "!s requires a str, int, double or bool")
+		}
+	default:
+		if _, ok := value.(string); !ok {
+			return fail(types.EmitWrongKind, "this encoding requires a str")
+		}
+	}
+	return nil
 }
 
 func sortProblems(ps Problems) {
