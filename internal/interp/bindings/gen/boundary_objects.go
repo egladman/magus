@@ -149,7 +149,7 @@ func ObjectInterpolation(v types.Interpolation) vm.Value {
 	out.MapSet("value", ffi.AnyVal(v.Value))
 	out.MapSet("expression", vm.StringValue(v.Expression))
 	out.MapSet("conversion", vm.StringValue(v.Conversion))
-	out.MapSet("formatSpec", vm.StringValue(v.FormatSpec))
+	out.MapSet("encoding", vm.StringValue(v.Encoding))
 	return out
 }
 

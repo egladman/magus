@@ -456,7 +456,7 @@ github.com/egladman/magus/std.EditJudgeFromContext func(ctx context.Context) (Ed
 github.com/egladman/magus/std.EffectiveCurrentWorkingDirectory func(ctx context.Context) (string, error)
 github.com/egladman/magus/std.Emit var Module
 github.com/egladman/magus/std.EmitFile func(_ context.Context, path string, t github.com/egladman/magus/types.Template) (github.com/egladman/magus/types.EmitFile, error)
-github.com/egladman/magus/std.EmitHole func(_ context.Context, value any, spec string, expression string) (github.com/egladman/magus/types.Template, error)
+github.com/egladman/magus/std.EmitInterpolation func(_ context.Context, value any, encoding string, expression string) (github.com/egladman/magus/types.Template, error)
 github.com/egladman/magus/std.EmitJoin func(_ context.Context, parts []github.com/egladman/magus/types.Template, sep string) (github.com/egladman/magus/types.Template, error)
 github.com/egladman/magus/std.EmitLoad func(ctx context.Context, path string, values map[string]any) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.Template], error)
 github.com/egladman/magus/std.EmitPlan func(ctx context.Context, files []github.com/egladman/magus/types.EmitFile) (github.com/egladman/magus/types.EditPlan, error)
@@ -1914,7 +1914,7 @@ github.com/egladman/magus/types.EditedFile.Path field string "json:\"path\"     
 github.com/egladman/magus/types.EmitBadBraces const DiagnosticCode = "MGS1065"
 github.com/egladman/magus/types.EmitBadBytes const DiagnosticCode = "MGS1067"
 github.com/egladman/magus/types.EmitBadHeader const DiagnosticCode = "MGS1064"
-github.com/egladman/magus/types.EmitBadHole const DiagnosticCode = "MGS1066"
+github.com/egladman/magus/types.EmitBadInterpolation const DiagnosticCode = "MGS1066"
 github.com/egladman/magus/types.EmitBadShape const DiagnosticCode = "MGS1077"
 github.com/egladman/magus/types.EmitBlockShape const DiagnosticCode = "MGS1076"
 github.com/egladman/magus/types.EmitConversion const DiagnosticCode = "MGS1075"
@@ -2491,8 +2491,8 @@ github.com/egladman/magus/types.InstallRunnerFromContext func(ctx context.Contex
 github.com/egladman/magus/types.InternalFailure const DiagnosticCode = "MGS9027"
 github.com/egladman/magus/types.Interpolation type struct
 github.com/egladman/magus/types.Interpolation.Conversion field string
+github.com/egladman/magus/types.Interpolation.Encoding field string
 github.com/egladman/magus/types.Interpolation.Expression field string
-github.com/egladman/magus/types.Interpolation.FormatSpec field string
 github.com/egladman/magus/types.Interpolation.Value field any
 github.com/egladman/magus/types.InvalidGlobs func(globs []Glob) []string
 github.com/egladman/magus/types.InvocationAncestorsFromContext func(ctx context.Context) []string
