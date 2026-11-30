@@ -29,14 +29,14 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
             }
         }
         final found = markdown\checkFrom(prose, toolRoot: base);
-        if (code.len() == 0) {
-            return result\ok::<[Finding]>(found);
+        if (found.error != null or code.len() == 0) {
+            return found;
         }
         final policy = comments\policyFile(project);
         if (fs\isFile("{base}/{policy}")) {
             code.append(Path{ value = policy, base = base });
         }
-        return result\ok::<[Finding]>(found + comments\check(code));
+        return result\ok::<[Finding]>(found.value! + comments\check(code));
     } catch (err: any) {
         return result\caught::<[Finding]>(err, doing: "lint {project} prose");
     }
