@@ -133,6 +133,11 @@ export fun kindOf(rel: str) > result\Result::<str> {
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
+    return checkFrom(files, toolRoot: ".");
+}
+
+// checkFrom locates Proofread from the workspace even when the pages live in a fixture.
+export fun checkFrom(files: [Path], toolRoot: str) > [Finding] !> any {
     final generated = mut [<str>];
     final attrs = support\named(files, p: ".gitattributes");
     if (attrs != null) {
@@ -180,6 +185,7 @@ export fun check(files: [Path]) > [Finding] !> any {
             bases.append(f.base);
         }
     }
+    final module = path\abs("{toolRoot}/{proofread\home}");
     foreach (kind in KINDS) {
         foreach (base in bases) {
             final rels = mut [<str>];
@@ -188,7 +194,7 @@ export fun check(files: [Path]) > [Finding] !> any {
                     rels.append(p.rel);
                 }
             }
-            final judged = judge(rels, base: base, module: proofread\home, kind: kind);
+            final judged = judge(rels, base: base, module: module, kind: kind);
             if (judged.error != null) {
                 throw judged.error!.message;
             }
@@ -217,7 +223,7 @@ fun judge(files: [str], base: str, module: str, kind: str) > result\Result::<[Fi
             return result\ok::<[Finding]>([<Finding>]);
         }
         final dir = if (base == "") "." else base;
-        final bin = path\abs("{dir}/{module}/{proofread\binary}");
+        final bin = path\abs("{module}/{proofread\binary}");
         final written = decisions\writeDecisions(files);
         if (written.error != null) {
             return result\Result::<[Finding]>{ error = written.error };

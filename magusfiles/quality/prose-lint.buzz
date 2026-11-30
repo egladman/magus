@@ -28,7 +28,7 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
                 code.append(file);
             }
         }
-        final found = markdown\check(prose);
+        final found = markdown\checkFrom(prose, toolRoot: base);
         if (code.len() == 0) {
             return result\ok::<[Finding]>(found);
         }
