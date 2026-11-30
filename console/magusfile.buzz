@@ -1,4 +1,5 @@
 import "magus";
+import "../magusfiles/quality/prose-lint" as prose;
 import "proc";
 import "result";
 import "../magusfiles/quality/advisories" as advisories;
@@ -228,24 +229,35 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
 
 // lint keeps TypeScript, CSS, and source formatting errors out of the console CI gate.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(install);
-    ctx.needs(format);
-    ctx.needs(textsearch\lint);
-    ctx.needs(proofread\proofread_build);
-    // proofread's digest and the decisions table key this target, so a change to a rule reruns
-    // the lint. A declaration replaces the project baseline, hence the sources restated.
+    if (args.len() == 0) {
+        ctx.needs(format);
+        ctx.needs(textsearch\lint);
+    }
+    ctx.needs(proofread\project_analyzer_check, textsearch\install);
     ctx.readsFiles(["*.buzz", "src/**/*.ts", "src/**/*.css", "src/**/*.html", "index.html",
                     "manifest.webmanifest", "sw.js", "scripts/**/*.mjs", "package.json",
                     "pnpm-lock.yaml", "tsconfig.json", "tsconfig.test.json", "stylelint*.mjs",
                     "src/assets/**", "src/apps/diff/demo.patch",
-                    "../libs/proofread/gen/proofread.inputs", "../hack/policy/gen/proofread-decisions.json"]);
-    typescript["tsc"](ctx, {"args": ["--noEmit", "-p", "tsconfig.json"]});
-    typescript["tsc"](ctx, {"args": ["--noEmit", "-p", "tsconfig.test.json"]});
-    _ = proc\exec("pnpm", ["exec", "biome", "check", "src"], ".");
-    _ = proc\exec("pnpm", ["exec", "stylelint", "src/**/*.css"], ".");
-    final judged = judgeCssComments();
-    if (judged.error != null) { throw judged.error!.message; }
-    _ = proc\exec("node", ["scripts/lint-catch.mjs", "src"], ".");
+                    "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml"]);
+    final checked = prose\lint("console", root: "..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    final checkScripts = args.len() == 0 or args.filter(fun (i: int, arg: str) > bool =>
+        arg.endsWith(".ts") or arg.endsWith(".tsx") or arg.endsWith(".js") or arg.endsWith(".mjs")
+        or arg.endsWith(".json")).len() > 0;
+    final checkStyles = args.len() == 0 or args.filter(fun (i: int, arg: str) > bool =>
+        arg.endsWith(".css") or arg.endsWith("stylelint.config.mjs")).len() > 0;
+    if (checkScripts or checkStyles) { ctx.needs(install); }
+    if (checkScripts) {
+        typescript["tsc"](ctx, {"args": ["--noEmit", "-p", "tsconfig.json"]});
+        typescript["tsc"](ctx, {"args": ["--noEmit", "-p", "tsconfig.test.json"]});
+        _ = proc\exec("pnpm", ["exec", "biome", "check", "src"], ".");
+        _ = proc\exec("node", ["scripts/lint-catch.mjs", "src"], ".");
+    }
+    if (checkStyles) {
+        _ = proc\exec("pnpm", ["exec", "stylelint", "src/**/*.css"], ".");
+        final judged = judgeCssComments();
+        if (judged.error != null) { throw judged.error!.message; }
+    }
 }
 
 // judgeCssComments holds the comments of every stylesheet to proofread's stylesheet rules

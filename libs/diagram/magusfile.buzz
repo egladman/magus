@@ -1,7 +1,10 @@
 // No build target: std/lib.go embeds diagram.buzz into the binary.
 import "magus";
+import "../../magusfiles/quality/prose-lint" as prose;
+import "project/../../libs/proofread" as proofreadmod;
 
 magus\project({
+    "depends_on": ["../proofread"],
     // No spell claims .buzz, so this line declares diagram.buzz a source. embed.go is the
     // root module's code that embeds it, compiled by the root's build and tested by its test.
     "sources": ["*.buzz", "*.go"],
@@ -16,7 +19,12 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
 // lint type-checks the module upstream-strict and fails on any BZZ diagnostic.
 // --check exits 0 on a warning, so lint grades the output itself.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["diagram.buzz"]);
+    ctx.needs(proofreadmod\project_analyzer_check);
+    ctx.readsFiles(["diagram.buzz",
+                    "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml"]);
+    final checked = prose\lint("libs/diagram", root: "../..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    if (args.len() > 0 and args.filter(fun (i: int, arg: str) > bool => arg.endsWith(".buzz")).len() == 0) { return; }
     final res = magus\cmd("buzz", args: ["--check", "diagram.buzz"], opts: magus\CommandOptions{quiet = true});
     final found = mut [<str>];
     foreach (line in res.stderr.split("\n")) {

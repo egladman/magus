@@ -2,10 +2,13 @@
 // the lint rules and the docs run the binary proofread-build links.
 
 import "magus";
+import "../../magusfiles/quality/prose-lint" as prose;
 import "fs";
+import "proc";
 import "../../magusfiles/quality/advisories" as advisories;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
+import "project/../.." as workspace;
 import "./proofread" as proofread;
 
 import "magus/spell/go";
@@ -74,10 +77,28 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
     markdown["dprint"](ctx);
 }
-export fun lint(ctx: magus\Context, args: [str]) > void { go["go-vet"](ctx); }
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(project_analyzer_check);
+    ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
+                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml",
+                    "go.mod", "go.sum", "go.work", "go.work.sum"]);
+    final checked = prose\lint("libs/proofread", root: "../..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    if (args.len() == 0) {
+        ctx.needs(golangci_lint);
+    }
+    if (args.filter(fun (i: int, arg: str) > bool => !arg.endsWith(".go")).len() == 0) {
+        go["go-vet"](ctx);
+    }
+}
 // The tree-wide conventions over this module, through .magus/custom-gcl.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    golangci\readLibFiles(ctx);
+    ctx.needs(workspace\install_linter);
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml",
+                    "../../.golangci.yml", "../../magusfiles/quality/run-golangci.buzz",
+                    "../testpairing/.custom-gcl.yml", "../testpairing/**/*.go", "../testpairing/go.mod", "../testpairing/go.sum",
+                    "../conventions/**/*.go", "../conventions/go.mod", "../conventions/go.sum",
+                    "../proofread/**/*.go", "../proofread/go.mod", "../proofread/go.sum"]);
     golangci\lintLib("libs/proofread", ctx.hasCharm("rw"));
 }
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx, {"args": ["./..."]}); }
@@ -88,7 +109,11 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
     // change to it must relink: a replayed digest from the old code would deny every call.
     // The globs leave out train/, its own module, which the binary does not link.
     ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "internal/wordclass/gen/model.gz",
-                    "internal/calibrate/cases/*.txtar", "go.mod", "go.sum", "proofread.buzz"]);
+                    "internal/calibrate/cases/*.txtar", "go.mod", "go.sum", "proofread.buzz",
+                    "../apiversion/*.go", "../apiversion/go.mod", "../apiversion/go.sum",
+                    "../clikit/command/*.go", "../clikit/configuration/*.go", "../clikit/exit/*.go",
+                    "../clikit/output/*.go", "../clikit/go.mod", "../clikit/go.sum",
+                    "../diagnostics/*.go", "../diagnostics/go.mod"]);
     // Literal, as magus reads outputs statically: proofread\binary and proofread\inputsFile.
     ctx.writesFiles(["gen/proofread", "gen/proofread.inputs"]);
     go["go-build"](ctx, {"args": ["-trimpath", "-o", proofread\binary, "./" + proofread\command]});
@@ -97,6 +122,19 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
         throw e.message;
     }
     fs\writeFile(proofread\inputsFile, content: digest.value! + "\n");
+}
+
+export fun project_analyzer_check(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofread_build);
+    ctx.readsFiles(["../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml",
+                    "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz",
+                    "../../hack/lint/no-throw.mjs", "../../hack/lint/closed-switches-name-every-member.mjs",
+                    "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json",
+                    "proofread.buzz", "../textsearch/package.json",
+                    "../textsearch/pnpm-lock.yaml"]);
+    _ = magus\cmd("buzz", args: ["--check", "../../magusfiles/quality/prose-lint.buzz"]);
+    _ = proc\exec("node", ["--check", "../../hack/lint/no-throw.mjs"], ".");
+    _ = proc\exec("node", ["--check", "../../hack/lint/closed-switches-name-every-member.mjs"], ".");
 }
 // Runs the suite; the root merges coverage.out into its coverage badge.
 export fun test(ctx: magus\Context, args: [str]) > void {

@@ -1,4 +1,8 @@
 import "magus";
+import "../../../magusfiles/quality/prose-lint" as prose;
+import "project/../../../libs/proofread" as proofreadmod;
+import "../../../magusfiles/quality/run-golangci" as golangci;
+import "project/../../.." as workspace;
 import "../../../magusfiles/quality/advisories" as advisories;
 
 import "magus/spell/go";
@@ -7,6 +11,7 @@ import "magus/spell/go";
 // libs/conventions imports for diagmsg. No one go-installs proofread-train, so go.mod
 // replaces libs/proofread with the tree above it.
 magus\project({
+    "depends_on": [".."],
     "spells": [go],
     "targets": {
         "install": {"skip_cache": "downloads into the shared module cache, which no cache entry records"},
@@ -21,7 +26,30 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-fmt"](ctx);
     go["go-mod-tidy"](ctx);
 }
-export fun lint(ctx: magus\Context, args: [str]) > void { go["go-vet"](ctx); }
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadmod\project_analyzer_check);
+    ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
+                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml",
+                    "go.mod", "go.sum", "go.work", "go.work.sum"]);
+    final checked = prose\lint("libs/proofread/train", root: "../../..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    if (args.len() == 0) {
+        ctx.needs(golangci_lint);
+    }
+    if (args.filter(fun (i: int, arg: str) > bool => !arg.endsWith(".go")).len() == 0) {
+        go["go-vet"](ctx);
+    }
+}
+
+export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(workspace\install_linter);
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml",
+                    "../../../.golangci.yml", "../../../magusfiles/quality/run-golangci.buzz",
+                    "../../../libs/testpairing/.custom-gcl.yml", "../../../libs/testpairing/**/*.go", "../../../libs/testpairing/go.mod", "../../../libs/testpairing/go.sum",
+                    "../../../libs/conventions/**/*.go", "../../../libs/conventions/go.mod", "../../../libs/conventions/go.sum",
+                    "../../../libs/proofread/**/*.go", "../../../libs/proofread/go.mod", "../../../libs/proofread/go.sum"]);
+    golangci\lintLib("libs/proofread/train", ctx.hasCharm("rw"));
+}
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx, {"args": ["./..."]}); }
 // The calibrate tests replay the cases internal/calibrate embeds and judge with the
 // libs/proofread rules, so both are inputs.
