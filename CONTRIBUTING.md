@@ -42,8 +42,10 @@ go test -race ./...
 ```
 
 Integration tests sit behind `//go:build integration` and are named
-`TestIntegration*`. `go test ./...` runs the fast unit tests; `go test
--tags=integration ./...` runs everything.
+`TestIntegration*`, in a file of their own such as `claim_integration_test.go`;
+the `testpair` linter refuses either half alone. `go test ./...` runs the unit
+tests, and `magus run integration-test` runs the integration tests, raced, as CI
+does.
 
 Lint and the vuln check run as pinned binaries from `mise.toml`, so the linter's
 large dependency tree stays out of magus's module graph entirely:
