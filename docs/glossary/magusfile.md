@@ -30,10 +30,10 @@ In the docs:
 
 - [The magusfile](../concepts/workspace.md#the-magusfile)
 - [An explicit import "project/." as self; in every magusfile](../decisions/0032-one-dependency-mechanism.md#an-explicit-import-project-as-self-in-every-magusfile)
+- [Magus reads the magusfile as written](../design/principles/no-generated-code-in-the-build-path.md#magus-reads-the-magusfile-as-written)
 - [magus\pry(): breakpoint in a magusfile](../guides/debugging.md#maguspry-breakpoint-in-a-magusfile)
 - [3. Read your first magusfile](../guides/getting-started.md#3-read-your-first-magusfile)
 - [Magusfile API: a locked namespace](../guides/migrating/breaking-changes.md#magusfile-api-a-locked-namespace)
-- [Magusfile Module Reference](../reference/buzz/index.md#magusfile-module-reference)
 
 <!-- END GLOSSARY USAGE -->
 
