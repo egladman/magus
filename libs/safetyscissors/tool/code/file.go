@@ -49,7 +49,7 @@ type FilePlanner interface {
 func PrepareFileCreation(ctx context.Context, file FileCreation) (FileChange, error) {
 	text, err := Render(ctx, file.Target, file.Content)
 	if err != nil {
-		return FileChange{}, err
+		return FileChange{}, fmt.Errorf("render %q: %w", file.Target.Path, err)
 	}
 	return FileChange{Target: file.Target, Text: text, Create: true}, nil
 }
@@ -58,7 +58,7 @@ func PrepareFileCreation(ctx context.Context, file FileCreation) (FileChange, er
 func PrepareFilePatch(ctx context.Context, file FilePatch) (FileChange, error) {
 	text, err := Render(ctx, file.Target, file.Content)
 	if err != nil {
-		return FileChange{}, err
+		return FileChange{}, fmt.Errorf("render %q: %w", file.Target.Path, err)
 	}
 	return FileChange{
 		Target: file.Target,
@@ -90,29 +90,11 @@ func (creator FileCreator) Spec() tool.Spec {
 }
 
 func (creator FileCreator) Plan(ctx context.Context, files []FileCreation) (FilePlan, error) {
-	changes := make([]FileChange, 0, len(files))
-	var problems []error
-	for _, file := range files {
-		change, err := PrepareFileCreation(ctx, file)
-		if err != nil {
-			problems = append(problems, fmt.Errorf("render %q: %w", file.Target.Path, err))
-			continue
-		}
-		changes = append(changes, change)
-	}
-	return planFiles(ctx, creator.planner, changes, problems)
+	return prepareBatch(ctx, creator.planner, files, PrepareFileCreation)
 }
 
 func (creator FileCreator) Handle(ctx context.Context, call tool.Call) (tool.Result, error) {
-	files, ok := call.Input.([]FileCreation)
-	if !ok {
-		return tool.Result{}, fmt.Errorf("%s: expected []code.FileCreation, received %T", creator.name, call.Input)
-	}
-	plan, err := creator.Plan(ctx, files)
-	if err != nil {
-		return tool.Result{}, err
-	}
-	return tool.Result{}, plan.Apply(ctx)
+	return handleBatch(ctx, creator.name, call, creator.Plan)
 }
 
 type FilePatcher struct {
@@ -136,25 +118,33 @@ func (patcher FilePatcher) Spec() tool.Spec {
 }
 
 func (patcher FilePatcher) Plan(ctx context.Context, files []FilePatch) (FilePlan, error) {
+	return prepareBatch(ctx, patcher.planner, files, PrepareFilePatch)
+}
+
+func prepareBatch[F any](ctx context.Context, planner FilePlanner, files []F, prepare func(context.Context, F) (FileChange, error)) (FilePlan, error) {
 	changes := make([]FileChange, 0, len(files))
 	var problems []error
 	for _, file := range files {
-		change, err := PrepareFilePatch(ctx, file)
+		change, err := prepare(ctx, file)
 		if err != nil {
-			problems = append(problems, fmt.Errorf("render %q: %w", file.Target.Path, err))
+			problems = append(problems, err)
 			continue
 		}
 		changes = append(changes, change)
 	}
-	return planFiles(ctx, patcher.planner, changes, problems)
+	return planFiles(ctx, planner, changes, problems)
 }
 
 func (patcher FilePatcher) Handle(ctx context.Context, call tool.Call) (tool.Result, error) {
-	files, ok := call.Input.([]FilePatch)
+	return handleBatch(ctx, patcher.name, call, patcher.Plan)
+}
+
+func handleBatch[F any](ctx context.Context, name string, call tool.Call, prepare func(context.Context, []F) (FilePlan, error)) (tool.Result, error) {
+	files, ok := call.Input.([]F)
 	if !ok {
-		return tool.Result{}, fmt.Errorf("%s: expected []code.FilePatch, received %T", patcher.name, call.Input)
+		return tool.Result{}, fmt.Errorf("%s: expected %T, received %T", name, files, call.Input)
 	}
-	plan, err := patcher.Plan(ctx, files)
+	plan, err := prepare(ctx, files)
 	if err != nil {
 		return tool.Result{}, err
 	}
