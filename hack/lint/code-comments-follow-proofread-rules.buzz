@@ -16,6 +16,7 @@ import "result";
 import "std";
 import "encoding/json";
 import "encoding/yaml";
+import "magus";
 import "magus/lint";
 import "hack/lint/support" as support;
 import "hack/policy/comments" as commentpolicy;
@@ -214,6 +215,14 @@ export fun check(files: [Path]) > [Finding] !> any {
     foreach (p in listed.value!.projects) {
         projects.append(p.path);
     }
+    final goFiles = files.filter(fun (i: int, f: Path) > bool => judged(f.value) and f.value.endsWith(".go"));
+    final outputs = mut {<str: bool>};
+    if (goFiles.len() > 0) {
+        final paths = goFiles.map(fun (i: int, f: Path) > str => f.value);
+        foreach (entry in magus\describe.file(paths).files) {
+            if (entry.role == "output") { outputs[entry.path] = true; }
+        }
+    }
     final baselines = mut {<str: Baseline>};
     final byProject = mut {<str: mut [str]>};
     final present = mut {<str: bool>};
@@ -233,7 +242,7 @@ export fun check(files: [Path]) > [Finding] !> any {
             baselines[project] = baseline(doc[SECTION] ?? {<str: any>}, text: read.value!, project: project);
         } else if (judged(f.value)) {
             present[f.value] = true;
-            if (project == "libs/safetyscissors" and f.value.endsWith(".go") and f.value.indexOf("/gen/") == null) {
+            if (f.value.endsWith(".go") and !(outputs[f.value] ?? false)) {
                 final read = support\read(f);
                 if (read.error -> e) { throw e.message; }
                 if (commentpolicy\preambleProblem(f.value, before: "", after: read.value!) -> p) {
