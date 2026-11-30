@@ -1,13 +1,13 @@
 ---
-title: "ADR 0061: a code template is a value with typed holes"
+title: "ADR 0061: a code template is a value with typed interpolations"
 order: 61
-description: A Buzz host module fills target-language template files the way PEP 750 defines a template, with static strings and interpolations and no logic in the text. Every hole names an encoding; the language's spell declares ident and string as data, and block and raw are structural. A template file declares its hole delimiter on its first line. The result is planned as new files through splice's engine, previewed as a diff and applied as a whole. Nothing is owned, formatted or pruned.
+description: A Buzz host module fills target-language template files the way PEP 750 defines a template, with static strings and interpolations and no logic in the text. Every interpolation names an encoding; the language's spell declares ident and string as data, and block and raw are structural. A template file declares its interpolation delimiter on its first line. The result is planned as new files through splice's engine, previewed as a diff and applied as a whole. Nothing is owned, formatted or pruned.
 tags: [adr, decision, buzz, codegen, templates, splice, spells]
 status: accepted
 date: 2026-11-26
 ---
 
-# ADR 0061: a code template is a value with typed holes
+# ADR 0061: a code template is a value with typed interpolations
 
 ## Context
 
@@ -24,7 +24,7 @@ Measured at 8cd093953 on 2026-11-25.
   (`indent 4`), a helper library, and templates nobody can read as the file they produce.
 - Python's PEP 750 (Final, 3.14) specifies the smallest model that avoids all of this: a
   template is a value holding static strings and interpolations, it is not a string, it
-  does not join to one, it nests, and each interpolation carries a spec that the
+  does not join to one, it nests, and each interpolation carries an encoding that the
   processing code interprets.
 - An earlier draft proposed generator ownership: declared outputs, a drift verdict, a
   formatter contract, prune. Review found twelve blocking problems in it. The scope was
@@ -44,15 +44,15 @@ Measured at 8cd093953 on 2026-11-25.
 
 | behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                              | enforcement                                                                | State   |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------- |
-| A template is `Template{strings, interpolations}` with `Interpolation{value, expression, conversion, formatSpec}`, as PEP 750 defines them. It is not a `str`.                                                                                                                                                                                                                                                                                                        | types/emit.go; the Buzz checker                                            | planned |
-| A template comes from a file (`emit\load(path, values:)`) or from `emit\text` and `emit\hole`. No function parses holes out of a `str`.                                                                                                                                                                                                                                                                                                                               | the module's signatures; `std/gen/std-api.lock`                            | planned |
-| Template text holds static text and holes. No section, loop, branch, filter or helper exists. Control flow is Buzz; repetition is `emit\join(parts, sep:)`; composition is a template in a hole.                                                                                                                                                                                                                                                                      | the grammar has one production; parser tests                               | planned |
-| A template and a `str` never join. A `str` enters as static text or as an encoded hole, by a call that says which.                                                                                                                                                                                                                                                                                                                                                    | the Buzz checker; BZZ3005                                                  | planned |
-| Line 1 of a template file is the hole form with the brace count the file uses, `{{hole}}`. Shorter brace runs are text; longer runs group from the inside out; a run twice as long is refused. There are no escapes.                                                                                                                                                                                                                                                  | MGS1064, MGS1065                                                           | planned |
-| A hole is one name, an optional conversion `r`, `s` or `a`, and a spec. `values` names every hole and nothing else. A null is refused.                                                                                                                                                                                                                                                                                                                                | MGS1066, MGS1068 to MGS1070                                                | planned |
-| Every hole names an encoding. An empty spec is refused.                                                                                                                                                                                                                                                                                                                                                                                                               | MGS1071                                                                    | planned |
+| A template is `Template{strings, interpolations}` with `Interpolation{value, expression, conversion, encoding}`, following PEP 750’s value model.                                                                                                                                                                                                                                                                                                        | types/emit.go; the Buzz checker                                            | planned |
+| A template comes from a file (`emit\load(path, values:)`) or from `emit\text` and `emit\interpolation`. No function parses interpolations out of a `str`.                                                                                                                                                                                                                                                                                                                               | the module's signatures; `std/gen/std-api.lock`                            | planned |
+| Template text holds static text and interpolations. No section, loop, branch, filter or helper exists. Control flow is Buzz; repetition is `emit\join(parts, sep:)`; composition is a template in an interpolation.                                                                                                                                                                                                                                                                      | the grammar has one production; parser tests                               | planned |
+| A template and a `str` never join. A `str` enters as static text or as an encoded interpolation, by a call that says which.                                                                                                                                                                                                                                                                                                                                                    | the Buzz checker; BZZ3005                                                  | planned |
+| Line 1 of a template file is the interpolation form with the brace count the file uses, `{{interpolation}}`. Shorter brace runs are text; longer runs group from the inside out; a run twice as long is refused. There are no escapes.                                                                                                                                                                                                                                                  | MGS1064, MGS1065                                                           | planned |
+| A interpolation is one name, an optional conversion `r`, `s` or `a`, and an encoding. `values` names every interpolation and nothing else. A null is refused.                                                                                                                                                                                                                                                                                                                                | MGS1066, MGS1068 to MGS1070                                                | planned |
+| Every interpolation names an encoding. The renderer refuses an empty encoding.                                                                                                                                                                                                                                                                                                                                                                                                               | MGS1071                                                                    | planned |
 | `ident` and `string` are declared by each language's spell as data in `Syntax.encodings`, routed by the output path's extension. The shipped spells for Go, TypeScript, Python, Rust, shell and Buzz declare them, and so do the YAML, JSON and TOML spells, which describe a language and run nothing. Markdown declares neither: it has no identifier and no string literal, so a template for a `.md` file uses `raw` and `block`. A spell may declare more names. | spell contract validation (MGS1051); MGS1072, MGS1074                      | planned |
-| `block` and `raw` are structural and belong to the engine. `block` takes a template and repeats the hole line's leading whitespace on every line; `raw` takes one line of text exactly. No Go code names a language.                                                                                                                                                                                                                                                  | MGS1073, MGS1076; a test that the engine holds no quote, keyword or escape | planned |
+| `block` and `raw` are structural and belong to the engine. `block` takes a template and repeats the interpolation line's leading whitespace on every line; `raw` takes one line of text exactly. No Go code names a language.                                                                                                                                                                                                                                                  | MGS1073, MGS1076; a test that the engine holds no quote, keyword or escape | planned |
 | `emit\plan(files)` renders every file and resolves each as a new file through `internal/edit`, returning the plan type splice returns. `splice\diff` previews it and `splice\apply` writes every file or none.                                                                                                                                                                                                                                                        | splice's engine, unchanged                                                 | planned |
 | The only change kind `emit` constructs is `create`. `types.EditChange` gains no field and `internal/edit` gains no kind.                                                                                                                                                                                                                                                                                                                                              | a test in `internal/emit`; the API lock                                    | planned |
 | A path that exists with other bytes is refused. A second run with the same input writes nothing.                                                                                                                                                                                                                                                                                                                                                                      | splice's `create` rule, MGS1063                                            | done    |
@@ -65,10 +65,10 @@ beside `splice`. It reads the spell language index and the lease from the run, a
 neither on the context it refuses rather than render unencoded.
 
 Differences from PEP 750, each forced by Buzz: there is no template literal, so a file is
-parsed and bound in one call (the PEP's `from_format` route); a hole's expression is one
+parsed and bound in one call (the PEP's `from_format` route); an interpolation's expression is one
 name; the delimiter is a declared brace count because the text is a file of target code,
 not a Python literal; the renderer honors `!s` and refuses `!r` and `!a` because Buzz has
-neither `repr` nor `ascii`; a spec cannot hold a hole and `=` is refused; `Template`
+neither `repr` nor `ascii`; an encoding cannot hold an interpolation and `=` is refused; `Template`
 carries `source` so a refusal can name the file; concatenation is `join` with an empty
 separator because Buzz has no operator overloading; failures are Result values.
 
@@ -106,7 +106,7 @@ separator because Buzz has no operator overloading; failures are Result values.
 - [A refusal carries its reason](../design/judgment/a-refusal-carries-its-reason.md):
   every refusal names the template file, the line and the edit.
 - [Told, never guessed](../design/judgment/told-never-guessed.md): the delimiter is on
-  line 1, the encoding is in the hole, and the language is the output path's extension.
+  line 1, the encoding is in the interpolation, and the language is the output path's extension.
 - [Behavior is code, facts are data](../design/principles/behavior-is-code-facts-are-data.md):
   an encoding is a list a spell declares; one engine reads every language's.
 - [Clear is better than clever](../design/principles/clear-is-better-than-clever.md):
@@ -127,7 +127,7 @@ separator because Buzz has no operator overloading; failures are Result values.
 - Repo lints in `hack/lint`: `template\render` reaching a code file; a count of
   `emit\text` and `:raw`.
 - Debts recorded in [strained](../design/strained.md): the verify-loop exception; the
-  check-time match of a template's holes against a literal `values` map; inner lines of a
+  check-time match of a template's interpolations against a literal `values` map; inner lines of a
   multi-line raw string inside a `block` value are indented.
 
 ## Alternatives
@@ -135,7 +135,7 @@ separator because Buzz has no operator overloading; failures are Result values.
 ### Mustache with strict options
 
 The library has switches for missing keys and raw output, and a set-delimiter tag. Set
-aside: it still has sections and partials, so logic lives in template text; a hole
+aside: it still has sections and partials, so logic lives in template text; an interpolation
 carries no encoding; and its result is a string, so fragments are joined as text.
 
 ### Go `text/template`
@@ -152,13 +152,13 @@ PEP 750 has none, and its authors expect "nesting and composition" in their plac
 ### JavaScript tagged templates
 
 Set aside for the reasons PEP 750 gives: an open namespace of tag functions is "too
-complex to build in full generality". A tagged template also has no per-hole slot, so
+complex to build in full generality". A tagged template also has no per-interpolation slot, so
 every encoding would be a wrapper call around a value in Buzz.
 
 ### A new template language
 
 Set aside. The grammar here is one production: delimiter, name, optional conversion,
-spec. Anything larger is a language to specify, teach and keep.
+encoding. Anything larger is a language to specify, teach and keep.
 
 ### A verbatim string literal in Buzz, now
 
@@ -166,7 +166,7 @@ Set aside. gopherbuzz matches upstream Buzz, which has no such literal, and this
 involves no upstream change. A file is also the better home for anything longer than a
 line: it opens in an editor and reads as the target.
 
-### A default encoding for an unencoded hole
+### A default encoding for an unencoded interpolation
 
 Set aside. No one encoding is right for a name, a literal and verbatim text. A `raw`
 default would be a heredoc with more steps.
@@ -187,7 +187,7 @@ Set aside on 2026-11-09 and again here: one builder per language puts languages 
 
 ## Consequences
 
-- An agent writing several similar files gets a value whose holes are encoded by name, so
+- An agent writing several similar files gets a value whose interpolations are encoded by name, so
   a quote in a value cannot break the file silently, and the diff is shown before the write.
 - A second run with the same input writes nothing, and a path that already exists with
   other bytes is refused. Replacing a file is not offered in this decision.
@@ -233,3 +233,18 @@ Each item below is unverified or unmeasured. Each has a named check in the build
   with `type`). This is over-refusal only, with no silent wrong output.
 - ADR number 0061 may be taken by an open branch before this merges, in which case the
   file, title, `order` and links are renumbered at merge.
+
+## Amendments
+
+### 2026-11-30 — Interpolation and encoding vocabulary
+
+The public names follow the template's `Interpolations` field. Use
+`emit\interpolation(value, encoding:)` in Buzz and `{{interpolation}}` on the
+first line of a template file. The Go type remains `types.Interpolation`. Its
+`Encoding` field names a spell encoding or a structural encoding such as `block`.
+
+This is a deliberate break from `emit\hole(value, spec:)`, the `{{hole}}`
+delimiter, and the `FormatSpec` Go field. Diagnostic MGS1066 now uses the Go
+name `EmitBadInterpolation`. The
+[deliberate break rule](../design/principles/a-deliberate-break-never-merges-red.md)
+requires all callers and generated declarations to change together.

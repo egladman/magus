@@ -15,32 +15,32 @@ import (
 )
 
 // Emit is the "emit" host module, splice's write side: it renders new text from a
-// template file with typed holes. No method raises. A plan only creates files, so
+// template file with typed interpolations. No method raises. A plan only creates files, so
 // a file that exists with other bytes is refused.
 var Emit = Module{
 	Name: "emit",
-	Doc:  "Code templates as values with typed holes: load a template file, fill its holes, render it for an output path and plan new files for splice to preview and apply.",
+	Doc:  "Code templates as values with typed interpolations: load a template file, fill its interpolations, render it for an output path and plan new files for splice to preview and apply.",
 	Methods: []Method{
 		{
 			Name:    "load",
-			Doc:     "Read a template file and bind every hole to its value. values must name every hole and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.",
+			Doc:     "Read a template file and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.",
 			Args:    []Arg{{Name: "path"}, {Name: "values"}},
 			Returns: []Ret{{Object: `result\Result::<Template>`}},
 			Impl:    EmitLoad,
 		},
 		{
 			Name:    "text",
-			Doc:     "A str as static text: a template with no holes. No hole is parsed out of text.",
+			Doc:     "Use a str as static template text.",
 			Args:    []Arg{{Name: "text"}},
 			Returns: []Ret{{Object: "Template"}},
 			Impl:    EmitText,
 		},
 		{
-			Name:    "hole",
-			Doc:     "A str or scalar as one hole with its encoding: a template of one hole. An int, a double or a bool is written in its string form, as !s writes it. expression names the hole in a refusal.",
-			Args:    []Arg{{Name: "value"}, {Name: "spec"}, {Name: "expression", Optional: true, Default: ""}},
+			Name:    "interpolation",
+			Doc:     "Build a template with one interpolation using the named encoding. An int, a double or a bool is written in its string form, as !s writes it. expression names the interpolation in a refusal.",
+			Args:    []Arg{{Name: "value"}, {Name: "encoding"}, {Name: "expression", Optional: true, Default: ""}},
 			Returns: []Ret{{Object: "Template"}},
-			Impl:    EmitHole,
+			Impl:    EmitInterpolation,
 		},
 		{
 			Name:    "join",
@@ -96,9 +96,9 @@ func EmitText(_ context.Context, text string) (types.Template, error) {
 	return types.Template{Strings: []string{text}}, nil
 }
 
-// EmitHole is emit\hole.
-func EmitHole(_ context.Context, value any, spec, expression string) (types.Template, error) {
-	h := types.Interpolation{Value: value, Expression: expression, FormatSpec: spec}
+// EmitInterpolation is emit\interpolation.
+func EmitInterpolation(_ context.Context, value any, encoding, expression string) (types.Template, error) {
+	h := types.Interpolation{Value: value, Expression: expression, Encoding: encoding}
 	switch value.(type) {
 	case bool, int, int64, float64:
 		h.Conversion = "s"
@@ -246,7 +246,7 @@ func encodingIndex(ctx context.Context) (map[string]spells.LanguageEncodings, *t
 	if !ok {
 		return nil, &types.Diagnostic{
 			Code:    string(types.EmitUnknownEncoding),
-			Message: "this run carries no spell languages, so no hole's encoding can be resolved",
+			Message: "this run carries no spell languages, so no interpolation's encoding can be resolved",
 			URL:     types.CodeURL(types.EmitUnknownEncoding),
 			Hint:    "run the script with magus buzz, from a target or through the MCP Buzz tool, which carry the workspace's languages",
 		}
@@ -266,11 +266,11 @@ func encodingIndex(ctx context.Context) (map[string]spells.LanguageEncodings, *t
 	return out, nil
 }
 
-// templateKeys are the members a Template object crosses from Buzz with. A hole's
+// templateKeys are the members a Template object crosses from Buzz with. An interpolation's
 // value crosses as plain data, so a nested template arrives as a map of these keys.
 var templateKeys = []string{"interpolations", "source", "strings"}
 
-// fromBuzz turns every template-shaped map among t's hole values into a
+// fromBuzz turns every template-shaped map among t's interpolation values into a
 // types.Template, at any depth, so the renderer sees nesting as Go built it.
 func fromBuzz(t types.Template) types.Template {
 	out := t
@@ -307,8 +307,8 @@ func templateFromMap(m map[string]any) (types.Template, bool) {
 	}
 	source, isStr := m["source"].(string)
 	strs, isList := m["strings"].([]any)
-	holes, isHoles := m["interpolations"].([]any)
-	if !isStr || !isList || !isHoles {
+	interpolations, isInterpolations := m["interpolations"].([]any)
+	if !isStr || !isList || !isInterpolations {
 		return types.Template{}, false
 	}
 	t := types.Template{Source: source, Strings: make([]string, len(strs))}
@@ -319,16 +319,16 @@ func templateFromMap(m map[string]any) (types.Template, bool) {
 		}
 		t.Strings[i] = str
 	}
-	for _, h := range holes {
+	for _, h := range interpolations {
 		hm, isMap := h.(map[string]any)
 		if !isMap {
 			return types.Template{}, false
 		}
 		expr, _ := hm["expression"].(string)
 		conv, _ := hm["conversion"].(string)
-		spec, _ := hm["formatSpec"].(string)
+		encoding, _ := hm["encoding"].(string)
 		t.Interpolations = append(t.Interpolations, types.Interpolation{
-			Value: hm["value"], Expression: expr, Conversion: conv, FormatSpec: spec,
+			Value: hm["value"], Expression: expr, Conversion: conv, Encoding: encoding,
 		})
 	}
 	return t, true

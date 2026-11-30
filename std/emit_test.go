@@ -25,7 +25,7 @@ func TestEmitModule(t *testing.T) { suite.Run(t, new(EmitModuleSuite)) }
 
 func (s *EmitModuleSuite) SetupTest() {
 	s.root = filesystem.ResolveRulePath(s.T().TempDir())
-	s.write("tmpl/pkg.go.tmpl", "{{hole}}\npackage {{pkg:ident}}\n\nconst Name = {{name:string}}\n")
+	s.write("tmpl/pkg.go.tmpl", "{{interpolation}}\npackage {{pkg:ident}}\n\nconst Name = {{name:string}}\n")
 }
 
 func (s *EmitModuleSuite) write(rel, body string) {
@@ -73,14 +73,14 @@ func (s *EmitModuleSuite) plan(ctx context.Context, files ...types.EmitFile) typ
 	return p
 }
 
-func (s *EmitModuleSuite) TestLoadBindsEveryHole() {
+func (s *EmitModuleSuite) TestLoadBindsEveryInterpolation() {
 	t := s.loaded(map[string]any{"pkg": "price", "name": "say \"hi\""})
 
 	s.Equal(types.Template{
 		Strings: []string{"package ", "\n\nconst Name = ", "\n"},
 		Interpolations: []types.Interpolation{
-			{Value: "price", Expression: "pkg", FormatSpec: "ident"},
-			{Value: "say \"hi\"", Expression: "name", FormatSpec: "string"},
+			{Value: "price", Expression: "pkg", Encoding: "ident"},
+			{Value: "say \"hi\"", Expression: "name", Encoding: "string"},
 		},
 		Source: "tmpl/pkg.go.tmpl",
 	}, t)
@@ -92,8 +92,8 @@ func (s *EmitModuleSuite) TestLoadReportsEveryProblemUnderACode() {
 	s.Require().False(r.IsOk())
 	s.Equal(types.Diagnostic{
 		Code: string(types.EmitMissingValue),
-		Message: "tmpl/pkg.go.tmpl:4:14: [MGS1068] hole \"name\" has no value: add \"name\" to values\n" +
-			"tmpl/pkg.go.tmpl: [MGS1069] value \"extra\" is read by no hole: remove it from values",
+		Message: "tmpl/pkg.go.tmpl:4:14: [MGS1068] interpolation \"name\" has no value: add \"name\" to values\n" +
+			"tmpl/pkg.go.tmpl: [MGS1069] value \"extra\" is read by no interpolation: remove it from values",
 		URL:  types.CodeURL(types.EmitMissingValue),
 		Hint: "fix each problem in the template or in values, then load again",
 	}, *r.Error)
@@ -111,17 +111,17 @@ func (s *EmitModuleSuite) TestLoadReadsThroughTheReadPolicy() {
 	s.Equal(string(types.PathReadDenied), r.Error.Code)
 }
 
-func (s *EmitModuleSuite) TestTextHoldsNoHole() {
+func (s *EmitModuleSuite) TestTextHoldsNoInterpolation() {
 	t, err := EmitText(s.inRoot(), "{{pkg:ident}}")
 	s.Require().NoError(err)
 	s.Equal(types.Template{Strings: []string{"{{pkg:ident}}"}}, t)
 }
 
-func (s *EmitModuleSuite) TestHoleWritesAScalarInItsStringForm() {
-	t, err := EmitHole(s.inRoot(), int64(8080), "raw", "port")
+func (s *EmitModuleSuite) TestInterpolationWritesAScalarInItsStringForm() {
+	t, err := EmitInterpolation(s.inRoot(), int64(8080), "raw", "port")
 	s.Require().NoError(err)
 	s.Equal(types.Template{Strings: []string{"", ""}, Interpolations: []types.Interpolation{
-		{Value: int64(8080), Expression: "port", Conversion: "s", FormatSpec: "raw"}}}, t)
+		{Value: int64(8080), Expression: "port", Conversion: "s", Encoding: "raw"}}}, t)
 
 	out, err := EmitRender(s.inRoot(), t, "a.go")
 	s.Require().NoError(err)
@@ -129,8 +129,8 @@ func (s *EmitModuleSuite) TestHoleWritesAScalarInItsStringForm() {
 }
 
 func (s *EmitModuleSuite) TestJoinPutsSepBetweenParts() {
-	a, _ := EmitHole(s.inRoot(), "A", "ident", "a")
-	b, _ := EmitHole(s.inRoot(), "B", "ident", "b")
+	a, _ := EmitInterpolation(s.inRoot(), "A", "ident", "a")
+	b, _ := EmitInterpolation(s.inRoot(), "B", "ident", "b")
 	t, err := EmitJoin(s.inRoot(), []types.Template{a, b}, ", ")
 	s.Require().NoError(err)
 
@@ -169,12 +169,13 @@ func (s *EmitModuleSuite) TestRenderWithoutLanguagesIsRefused() {
 	s.NotEmpty(out.Error.Hint)
 }
 
-// A template held by another template's hole crosses from Buzz as a map of its
+// A template held by another template's interpolation crosses from Buzz as a map of its
 // members, and renders as a block all the same.
 func (s *EmitModuleSuite) TestANestedTemplateFromBuzzRendersAsABlock() {
 	outer := types.Template{Strings: []string{"func f() {\n\t", "\n}\n"}, Interpolations: []types.Interpolation{{
-		Expression: "body", FormatSpec: "block", Value: map[string]any{
-			"strings": []any{"a()\nb()\n"}, "interpolations": []any{}, "source": "",
+		Expression: "body", Encoding: "block", Value: map[string]any{
+			"strings": []any{"", "\nb()\n"}, "source": "",
+			"interpolations": []any{map[string]any{"value": "a()", "expression": "first", "conversion": "", "encoding": "raw"}},
 		},
 	}}}
 
@@ -186,7 +187,7 @@ func (s *EmitModuleSuite) TestANestedTemplateFromBuzzRendersAsABlock() {
 
 func (s *EmitModuleSuite) TestAMapThatIsNotATemplateIsRefusedByKind() {
 	outer := types.Template{Strings: []string{"", "\n"}, Interpolations: []types.Interpolation{{
-		Expression: "body", FormatSpec: "block", Value: map[string]any{"strings": []any{"a"}},
+		Expression: "body", Encoding: "block", Value: map[string]any{"strings": []any{"a"}},
 	}}}
 
 	out, err := EmitRender(s.inRoot(), outer, "a.go")
@@ -203,7 +204,7 @@ func (s *EmitModuleSuite) TestFileCarriesPathAndTemplate() {
 	s.Equal(types.EmitFile{Path: "a.go", Template: t}, f)
 }
 
-// The create-only rule: a script loads a template, fills its holes and writes a
+// The create-only rule: a script loads a template, fills its interpolations and writes a
 // file that did not exist, and a second run writes nothing.
 func (s *EmitModuleSuite) TestPlanCreatesANewFileThatApplyWrites() {
 	f := types.EmitFile{Path: "price/price.go", Template: s.loaded(map[string]any{"pkg": "price", "name": "p"})}

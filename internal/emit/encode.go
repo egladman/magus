@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	specBlock = "block"
-	specRaw   = "raw"
+	encodingBlock = "block"
+	encodingRaw   = "raw"
 )
 
 // kindName names a value's kind the way a Buzz author does.

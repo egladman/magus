@@ -23,12 +23,12 @@ func goIndex() map[string]spells.LanguageEncodings {
 	}}}
 }
 
-func hole(expr, conv, spec string, v any) types.Interpolation {
-	return types.Interpolation{Value: v, Expression: expr, Conversion: conv, FormatSpec: spec}
+func interpolation(expr, conv, encoding string, v any) types.Interpolation {
+	return types.Interpolation{Value: v, Expression: expr, Conversion: conv, Encoding: encoding}
 }
 
-func tmpl(strs []string, holes ...types.Interpolation) types.Template {
-	return types.Template{Strings: strs, Interpolations: holes}
+func tmpl(strs []string, interpolations ...types.Interpolation) types.Template {
+	return types.Template{Strings: strs, Interpolations: interpolations}
 }
 
 func (s *RenderSuite) render(t types.Template) (string, Problems) {
@@ -43,147 +43,147 @@ func (s *RenderSuite) codes(ps Problems) []types.DiagnosticCode {
 	return out
 }
 
-func (s *RenderSuite) TestEncodedHolesWriteTheirTokens() {
+func (s *RenderSuite) TestEncodedInterpolationsWriteTheirTokens() {
 	out, ps := s.render(tmpl([]string{"func ", "() { return ", " }\n"},
-		hole("name", "", "ident", "Run"), hole("msg", "", "string", "say \"hi\"\n")))
+		interpolation("name", "", "ident", "Run"), interpolation("msg", "", "string", "say \"hi\"\n")))
 	s.Empty(ps)
 	s.Equal("func Run() { return \"say \\\"hi\\\"\\n\" }\n", out)
 }
 
 func (s *RenderSuite) TestRawCopiesTheValueAndRefusesTheRisky() {
-	out, ps := s.render(tmpl([]string{"a ", " b"}, hole("x", "", "raw", "!?")))
+	out, ps := s.render(tmpl([]string{"a ", " b"}, interpolation("x", "", "raw", "!?")))
 	s.Empty(ps)
 	s.Equal("a !? b", out)
 
-	_, ps = s.render(tmpl([]string{"", ""}, hole("x", "", "raw", "")))
+	_, ps = s.render(tmpl([]string{"", ""}, interpolation("x", "", "raw", "")))
 	s.Equal([]types.DiagnosticCode{types.EmitRefusedValue}, s.codes(ps))
-	_, ps = s.render(tmpl([]string{"", ""}, hole("x", "", "raw", "a\nb")))
+	_, ps = s.render(tmpl([]string{"", ""}, interpolation("x", "", "raw", "a\nb")))
 	s.Equal([]types.DiagnosticCode{types.EmitRefusedValue}, s.codes(ps))
 }
 
 func (s *RenderSuite) TestBangSWritesAScalarAsText() {
 	out, ps := s.render(tmpl([]string{"port ", " ", " ", ""},
-		hole("port", "s", "raw", 8080), hole("on", "s", "raw", true), hole("r", "s", "raw", 1.5)))
+		interpolation("port", "s", "raw", 8080), interpolation("on", "s", "raw", true), interpolation("r", "s", "raw", 1.5)))
 	s.Empty(ps)
 	s.Equal("port 8080 true 1.5", out)
 
-	_, ps = s.render(tmpl([]string{"", ""}, hole("t", "s", "raw", types.Template{Strings: []string{""}})))
+	_, ps = s.render(tmpl([]string{"", ""}, interpolation("t", "s", "raw", types.Template{Strings: []string{""}})))
 	s.Equal([]types.DiagnosticCode{types.EmitWrongKind}, s.codes(ps))
 }
 
 func (s *RenderSuite) TestOtherConversionsAreRefused() {
 	for _, c := range []string{"r", "a"} {
-		_, ps := s.render(tmpl([]string{"", ""}, hole("x", c, "raw", "v")))
+		_, ps := s.render(tmpl([]string{"", ""}, interpolation("x", c, "raw", "v")))
 		s.Equal([]types.DiagnosticCode{types.EmitConversion}, s.codes(ps))
 	}
 }
 
 func (s *RenderSuite) TestKindsAreChecked() {
-	_, ps := s.render(tmpl([]string{"", ""}, hole("port", "", "raw", 80)))
+	_, ps := s.render(tmpl([]string{"", ""}, interpolation("port", "", "raw", 80)))
 	s.Equal([]types.DiagnosticCode{types.EmitWrongKind}, s.codes(ps))
 	s.Contains(ps[0].Message, "{{port!s:raw}}")
 
-	_, ps = s.render(tmpl([]string{"", ""}, hole("body", "", "block", "text")))
+	_, ps = s.render(tmpl([]string{"", ""}, interpolation("body", "", "block", "text")))
 	s.Equal([]types.DiagnosticCode{types.EmitWrongKind}, s.codes(ps))
 	s.Contains(ps[0].Message, `emit\text`)
 
-	_, ps = s.render(tmpl([]string{"", ""}, hole("n", "", "ident", types.Template{Strings: []string{""}})))
+	_, ps = s.render(tmpl([]string{"", ""}, interpolation("n", "", "ident", types.Template{Strings: []string{""}})))
 	s.Equal([]types.DiagnosticCode{types.EmitWrongKind}, s.codes(ps))
 }
 
-func (s *RenderSuite) TestAHoleWithNoEncodingIsRefused() {
-	_, ps := s.render(tmpl([]string{"", ""}, hole("pkg", "", "", "p")))
+func (s *RenderSuite) TestAnInterpolationWithNoEncodingIsRefused() {
+	_, ps := s.render(tmpl([]string{"", ""}, interpolation("pkg", "", "", "p")))
 	s.Equal([]types.DiagnosticCode{types.EmitNoEncoding}, s.codes(ps))
 }
 
 func (s *RenderSuite) TestAnUnknownEncodingNamesWhatExists() {
-	_, ps := s.render(tmpl([]string{"", ""}, hole("v", "", "comment", "p")))
+	_, ps := s.render(tmpl([]string{"", ""}, interpolation("v", "", "comment", "p")))
 	s.Equal([]types.DiagnosticCode{types.EmitUnknownEncoding}, s.codes(ps))
 	s.Contains(ps[0].Message, "block, ident, raw, string")
 
-	_, ps = Render(tmpl([]string{"", ""}, hole("v", "", "string", "p")), "a.yaml", goIndex())
+	_, ps = Render(tmpl([]string{"", ""}, interpolation("v", "", "string", "p")), "a.yaml", goIndex())
 	s.Equal([]types.DiagnosticCode{types.EmitUnknownEncoding}, s.codes(ps))
 	s.Contains(ps[0].Message, ".yaml")
 }
 
 func (s *RenderSuite) TestEncodingsRefuseWhatTheyCannotWrite() {
-	_, ps := s.render(tmpl([]string{"", ""}, hole("n", "", "ident", "type")))
+	_, ps := s.render(tmpl([]string{"", ""}, interpolation("n", "", "ident", "type")))
 	s.Equal([]types.DiagnosticCode{types.EmitRefusedValue}, s.codes(ps))
-	_, ps = s.render(tmpl([]string{"", ""}, hole("n", "", "ident", "two words")))
+	_, ps = s.render(tmpl([]string{"", ""}, interpolation("n", "", "ident", "two words")))
 	s.Equal([]types.DiagnosticCode{types.EmitRefusedValue}, s.codes(ps))
 }
 
-func (s *RenderSuite) TestABlockCarriesTheHoleIndentation() {
+func (s *RenderSuite) TestABlockCarriesTheInterpolationIndentation() {
 	inner := tmpl([]string{"if x {\n\treturn\n}\n"})
-	out, ps := s.render(tmpl([]string{"func f() {\n\t", "\n}\n"}, hole("body", "", "block", inner)))
+	out, ps := s.render(tmpl([]string{"func f() {\n\t", "\n}\n"}, interpolation("body", "", "block", inner)))
 	s.Empty(ps)
 	s.Equal("func f() {\n\tif x {\n\t\treturn\n\t}\n}\n", out)
 }
 
 func (s *RenderSuite) TestABlockLeavesEmptyLinesEmpty() {
 	inner := tmpl([]string{"a\n\nb\n"})
-	out, ps := s.render(tmpl([]string{"  ", "\n"}, hole("body", "", "block", inner)))
+	out, ps := s.render(tmpl([]string{"  ", "\n"}, interpolation("body", "", "block", inner)))
 	s.Empty(ps)
 	s.Equal("  a\n\n  b\n", out)
 }
 
 func (s *RenderSuite) TestAOneLineBlockIsInline() {
 	inner := tmpl([]string{"a, b\n"})
-	out, ps := s.render(tmpl([]string{"f(", ") // end\n"}, hole("args", "", "block", inner)))
+	out, ps := s.render(tmpl([]string{"f(", ") // end\n"}, interpolation("args", "", "block", inner)))
 	s.Empty(ps)
 	s.Equal("f(a, b) // end\n", out)
 }
 
 func (s *RenderSuite) TestAMultiLineBlockSharingALineIsRefused() {
 	inner := tmpl([]string{"a\nb\n"})
-	_, ps := s.render(tmpl([]string{"x = ", "\n"}, hole("body", "", "block", inner)))
+	_, ps := s.render(tmpl([]string{"x = ", "\n"}, interpolation("body", "", "block", inner)))
 	s.Equal([]types.DiagnosticCode{types.EmitBlockShape}, s.codes(ps))
 	s.Equal(2, ps[0].Line)
 
-	_, ps = s.render(tmpl([]string{"\t", " tail\n"}, hole("body", "", "block", inner)))
+	_, ps = s.render(tmpl([]string{"\t", " tail\n"}, interpolation("body", "", "block", inner)))
 	s.Equal([]types.DiagnosticCode{types.EmitBlockShape}, s.codes(ps))
 }
 
 func (s *RenderSuite) TestAnEmptyBlockOnItsOwnLineRemovesTheLine() {
 	empty := tmpl([]string{""})
-	out, ps := s.render(tmpl([]string{"a\n\t", "\nb\n"}, hole("opt", "", "block", empty)))
+	out, ps := s.render(tmpl([]string{"a\n\t", "\nb\n"}, interpolation("opt", "", "block", empty)))
 	s.Empty(ps)
 	s.Equal("a\nb\n", out)
 
-	out, ps = s.render(tmpl([]string{"a\nx", "y\n"}, hole("opt", "", "block", empty)))
+	out, ps = s.render(tmpl([]string{"a\nx", "y\n"}, interpolation("opt", "", "block", empty)))
 	s.Empty(ps)
 	s.Equal("a\nxy\n", out)
 }
 
 func (s *RenderSuite) TestBlocksNestAndRenderWithTheSameEncodings() {
-	leaf := tmpl([]string{"name := ", "\n"}, hole("v", "", "string", "q\"x"))
-	mid := tmpl([]string{"if x {\n\t", "\n}\n"}, hole("leaf", "", "block", leaf))
-	out, ps := s.render(tmpl([]string{"func f() {\n\t", "\n}\n"}, hole("mid", "", "block", mid)))
+	leaf := tmpl([]string{"name := ", "\n"}, interpolation("v", "", "string", "q\"x"))
+	mid := tmpl([]string{"if x {\n\t", "\n}\n"}, interpolation("leaf", "", "block", leaf))
+	out, ps := s.render(tmpl([]string{"func f() {\n\t", "\n}\n"}, interpolation("mid", "", "block", mid)))
 	s.Empty(ps)
 	s.Equal("func f() {\n\tif x {\n\t\tname := \"q\\\"x\"\n\t}\n}\n", out)
 }
 
 func (s *RenderSuite) TestANestedRefusalSaysWhereItSits() {
-	leaf := types.Template{Strings: []string{"\n", ""}, Interpolations: []types.Interpolation{hole("n", "", "ident", "type")}, Source: "leaf.go.tmpl"}
-	_, ps := s.render(tmpl([]string{"", ""}, hole("leaf", "", "block", leaf)))
+	leaf := types.Template{Strings: []string{"\n", ""}, Interpolations: []types.Interpolation{interpolation("n", "", "ident", "type")}, Source: "leaf.go.tmpl"}
+	_, ps := s.render(tmpl([]string{"", ""}, interpolation("leaf", "", "block", leaf)))
 	s.Equal([]types.DiagnosticCode{types.EmitRefusedValue}, s.codes(ps))
 	s.Contains(ps[0].Message, "leaf.go.tmpl:3")
 }
 
 func (s *RenderSuite) TestEveryRefusalIsReportedWithItsLine() {
 	_, ps := s.render(tmpl([]string{"a\n", "\n", "\n", ""},
-		hole("x", "", "", "v"), hole("y", "r", "raw", "v"), hole("z", "", "raw", 1)))
+		interpolation("x", "", "", "v"), interpolation("y", "r", "raw", "v"), interpolation("z", "", "raw", 1)))
 	s.Equal([]types.DiagnosticCode{types.EmitNoEncoding, types.EmitConversion, types.EmitWrongKind}, s.codes(ps))
 	s.Equal([]int{3, 4, 5}, []int{ps[0].Line, ps[1].Line, ps[2].Line})
 }
 
 func (s *RenderSuite) TestAMalformedTemplateIsRefused() {
-	_, ps := s.render(types.Template{Strings: []string{"a"}, Interpolations: []types.Interpolation{hole("x", "", "raw", "v")}})
+	_, ps := s.render(types.Template{Strings: []string{"a"}, Interpolations: []types.Interpolation{interpolation("x", "", "raw", "v")}})
 	s.Equal([]types.DiagnosticCode{types.EmitBadShape}, s.codes(ps))
 }
 
 func (s *RenderSuite) TestAParsedFileRendersByteForByte() {
-	tpl, probs := Load("a.go.tmpl", []byte("{{hole}}\npackage {{pkg:ident}}\n\n// {{doc:string}}\n"),
+	tpl, probs := Load("a.go.tmpl", []byte("{{interpolation}}\npackage {{pkg:ident}}\n\n// {{doc:string}}\n"),
 		map[string]any{"pkg": "price", "doc": "Round"})
 	s.Empty(probs)
 	out, ps := s.render(tpl)
@@ -192,11 +192,11 @@ func (s *RenderSuite) TestAParsedFileRendersByteForByte() {
 }
 
 func (s *RenderSuite) TestJoinConcatenatesTemplatesAroundTheSeparator() {
-	one := tmpl([]string{"case ", ":\n"}, hole("c", "", "string", "a"))
-	two := tmpl([]string{"case ", ":\n"}, hole("c", "", "string", "b"))
+	one := tmpl([]string{"case ", ":\n"}, interpolation("c", "", "string", "a"))
+	two := tmpl([]string{"case ", ":\n"}, interpolation("c", "", "string", "b"))
 	joined := Join([]types.Template{one, two}, "")
 	s.Equal([]string{"case ", ":\ncase ", ":\n"}, joined.Strings)
-	out, ps := s.render(tmpl([]string{"switch {\n\t", "\n}\n"}, hole("cases", "", "block", joined)))
+	out, ps := s.render(tmpl([]string{"switch {\n\t", "\n}\n"}, interpolation("cases", "", "block", joined)))
 	s.Empty(ps)
 	s.Equal("switch {\n\tcase \"a\":\n\tcase \"b\":\n}\n", out)
 }
@@ -213,15 +213,15 @@ func (s *RenderSuite) TestJoinPutsTheSeparatorBetweenPartsOnly() {
 	s.Empty(empty.Interpolations)
 }
 
-func (s *RenderSuite) TestAHoleWithNoExpressionIsStillNamed() {
-	_, ps := s.render(tmpl([]string{"", ""}, hole("", "", "", "x")))
+func (s *RenderSuite) TestAnInterpolationWithNoExpressionIsStillNamed() {
+	_, ps := s.render(tmpl([]string{"", ""}, interpolation("", "", "", "x")))
 	s.Require().Len(ps, 1)
-	s.True(strings.HasPrefix(ps[0].Message, "an emit\\hole value with no expression names no encoding"), ps[0].Message)
+	s.True(strings.HasPrefix(ps[0].Message, "an emit\\interpolation value with no expression names no encoding"), ps[0].Message)
 }
 
 func (s *RenderSuite) TestAnUnknownEncodingNamesTheLanguageWhenTheSpellIsUnknown() {
 	index := map[string]spells.LanguageEncodings{".go": {Language: "go"}}
-	_, ps := Render(tmpl([]string{"", ""}, hole("x", "", "path", "a")), "a.go", index)
+	_, ps := Render(tmpl([]string{"", ""}, interpolation("x", "", "path", "a")), "a.go", index)
 	s.Equal(Problems{{Code: types.EmitUnknownEncoding, Line: 2, Column: 1,
 		Message: "the spell declaring go declares no path encoding for .go (a.go); block, raw exist. add it to the spell's mgs_getLanguage, or encode in Buzz and name raw"}}, ps)
 }
