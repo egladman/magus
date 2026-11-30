@@ -1,29 +1,3 @@
-// Package session is the append-only record of what invocations did, kept in a
-// directory the caller names.
-//
-// An INVOCATION is one process's facts, filed under its own id. A SESSION is only ever
-// the host's conversation, which an invocation's origin may name, and a caller with no
-// host conversation names none: nothing here requires one.
-//
-// Records are grow-only. Nothing here mutates or rewrites a record, which is what makes
-// concurrent producers safe without a lock: on a LOCAL filesystem a POSIX append of one
-// short line is atomic, so two processes appending to two invocation files (or the same
-// one) cannot interleave a line.
-//
-// A network mount is outside that guarantee. NFS and SMB implement O_APPEND by seeking
-// on the client, so two hosts appending to one file there can interleave mid-line. Such
-// an interleave surfaces as a line no reader can decode and lands in [Fold.Skipped],
-// never as a record that lies.
-//
-// A file, however, is not grow-only: [Prune] deletes whole invocation files whose newest
-// fact has aged out or that fall past a count cap, and [Open] runs it opportunistically
-// so the store bounds itself without a server. A [Tie] the caller supplies keeps records
-// that span files from being split, and [Prune] documents why. Because another process
-// can prune while this one is folding, every reader here treats a file that disappears
-// mid-read as absent rather than damaged.
-//
-// The package writes nothing to stdout or stderr, reads no environment, and keeps no
-// process-wide state; the clock is the caller's through [WithClock].
 package session
 
 import (
@@ -207,7 +181,8 @@ type Bounder interface {
 	Bound() any
 }
 
-// Writer appends facts for one invocation. It is safe for concurrent use.
+// Writer appends facts for one invocation and is safe for concurrent use.
+// Concurrent writers rely on atomic appends on a local filesystem.
 type Writer struct {
 	path       string
 	invocation string
@@ -799,14 +774,6 @@ func Summarize(fold Fold) []Summary {
 	slices.SortStableFunc(out, func(a, b Summary) int { return cmp.Compare(b.LastMs, a.LastMs) })
 	return out
 }
-
-// The second producer of a store, beside a run path: a host transcript, normalized by a
-// loader and stored through [LoadEvents]. A loaded file is keyed by the HOST's session
-// id, so its invocation id is that id, and its start carries the host's own label and
-// session.
-//
-// Only the storage side lives here. Extraction is a per-host adapter, and re-judging a
-// command belongs beside the rules that judge it, so both stay with the caller.
 
 // KindAgentEvent is one normalized event from a host's own record of a session.
 const KindAgentEvent = "agent_event"

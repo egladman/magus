@@ -1,10 +1,3 @@
-// Package apigroup holds the API version of every record the module writes, so the
-// group is spelled in one file. Each is untyped, so a caller's own version type takes it
-// as it is.
-//
-// The records carried magus groups before the module took them (magus.job,
-// magus.job-result, magus.step, magus.guard and magus.sessions). No reader accepts
-// those: a record stamped with one is refused as any other version is.
 package apigroup
 
 // Job is the version of a job row.

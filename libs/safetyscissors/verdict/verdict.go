@@ -1,6 +1,3 @@
-// Package verdict is what a rule answers about one call and what the judge answers
-// about the call as a whole: a Verdict from each rule, merged by Stricter, and the
-// Judgment a caller reads.
 package verdict
 
 import (
