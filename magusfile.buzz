@@ -3282,7 +3282,13 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "proto/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "testdata/latex/onepage/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}"]);
     } else {
-        ctx.needs(install_linter, conventions, harness_drift, conventions_test, conformance_base);
+        ctx.needs(conventions, harness_drift, conventions_test, conformance_base);
+        // Dependencies inherit rw. Bare lint checks Go even when the caller enables writes.
+        if (ctx.hasCharm("rw")) {
+            ctx.needs(install_linter);
+        } else {
+            ctx.needs(golangci_lint);
+        }
     }
     // Not go["golangci-lint"]: that runs the stock binary off PATH. These reads key the
     // custom linter by content.
@@ -3305,8 +3311,10 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
         }
         return;
     }
-    final linted = golangci\run(".", []);
-    if (linted.error != null) { throw linted.error!.message; }
+    if (ctx.hasCharm("rw")) {
+        final linted = golangci\run(".", []);
+        if (linted.error != null) { throw linted.error!.message; }
+    }
     // golangci-lint stops at a go.mod, so each other module gets its own run of the
     // tree-wide conventions.
     foreach (mod in fs\glob("libs/**/go.mod")) {
