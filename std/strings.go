@@ -9,24 +9,14 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/egladman/magus/libs/text/plural"
+	"github.com/egladman/magus/types"
 )
 
-// Strings is the "strings" host module: the string operations Buzz's builtins
-// lack. Buzz strings already do upper/lower/trim/split/replace/sub, but two
-// classes of work fall outside that. Codegen and naming tasks need to re-case an
-// identifier (snake↔camel↔kebab↔Pascal) or split prose into words: operations
-// with fiddly edge cases (acronyms, separators) that are easy to get subtly
-// wrong in script; those delegate to samber/lo so the behavior matches a
-// well-tested Go implementation. The rest are the primitives a magusfile reaches
-// for while reading a command's output: comparing, trimming a known affix,
-// splitting into lines or fields, padding a column.
-//
-// `compare` in particular is not a convenience. Buzz has no `<` operator on str,
-// so sorting strings at all means writing a byte-comparison loop by hand;
-// docs/lib/text.buzz carries one (strLess) for exactly that reason. A comparator
-// list.sort can be handed is what that loop was standing in for.
-//
-// Pure string transforms: no filesystem or environment access.
+// Strings is the "strings" host module: what Buzz's string builtins lack.
+// The re-casers break words where types.Normalize does, so a re-cased name
+// resolves as the same target; they keep only ASCII letters and digits.
+// compare exists because Buzz has no `<` on str. The rest read command
+// output: trimming an affix, splitting lines or fields. No filesystem access.
 var Strings = Module{
 	Name: "strings",
 	WASM: true,
@@ -185,24 +175,50 @@ var Strings = Module{
 	},
 }
 
-// StringsCamelCase converts s to camelCase.
+// StringsCamelCase converts s to camelCase, breaking words where types.Normalize does.
 func StringsCamelCase(_ context.Context, s string) (string, error) {
-	return lo.CamelCase(s), nil
+	words := nameWords(s)
+	for i := 1; i < len(words); i++ {
+		words[i] = upperFirstByte(words[i])
+	}
+	return strings.Join(words, ""), nil
 }
 
-// StringsSnakeCase converts s to snake_case.
+// StringsSnakeCase converts s to snake_case, breaking words where types.Normalize does.
 func StringsSnakeCase(_ context.Context, s string) (string, error) {
-	return lo.SnakeCase(s), nil
+	return strings.Join(nameWords(s), "_"), nil
 }
 
-// StringsKebabCase converts s to kebab-case.
+// StringsKebabCase converts s to kebab-case: types.Normalize, the form every
+// target, charm, spell and op name resolves under.
 func StringsKebabCase(_ context.Context, s string) (string, error) {
-	return lo.KebabCase(s), nil
+	return types.Normalize(s), nil
 }
 
-// StringsPascalCase converts s to PascalCase.
+// StringsPascalCase converts s to PascalCase, breaking words where types.Normalize does.
 func StringsPascalCase(_ context.Context, s string) (string, error) {
-	return lo.PascalCase(s), nil
+	words := nameWords(s)
+	for i := range words {
+		words[i] = upperFirstByte(words[i])
+	}
+	return strings.Join(words, ""), nil
+}
+
+// nameWords returns the lowercase words types.Normalize joins with '-', so a name
+// re-cased in a script still resolves as the same target.
+func nameWords(s string) []string {
+	n := types.Normalize(s)
+	if n == "" {
+		return nil
+	}
+	return strings.Split(n, "-")
+}
+
+func upperFirstByte(w string) string {
+	if w == "" || w[0] < 'a' || w[0] > 'z' {
+		return w
+	}
+	return string(w[0]-('a'-'A')) + w[1:]
 }
 
 // StringsCapitalize uppercases the first rune of s and lowercases the rest.
