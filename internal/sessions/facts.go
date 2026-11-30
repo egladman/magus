@@ -9,6 +9,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/session"
+	"github.com/egladman/magus/types"
 )
 
 // FactHandler turns the execution journal's result events into durable session facts.
@@ -119,7 +120,7 @@ func unixMilli(t time.Time) int64 {
 // The caller holds h.mu.
 func (h *FactHandler) stopRecording(ctx context.Context, err error) {
 	h.broken = true
-	slog.With(attr.Component("magus")).WarnContext(ctx, "this run was not recorded in the session store, so `magus session` will not list it; check the store is writable and has space",
+	types.NoteDegraded(ctx, slog.With(attr.Component("magus")), types.SessionNotRecorded, "this run was not recorded in the session store, so `magus session` will not list it",
 		slog.String("store", h.dir),
 		attr.Error(err))
 }

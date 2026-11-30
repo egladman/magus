@@ -1,0 +1,255 @@
+// Comment on the capabilities the CI stages ran without.
+//
+// A degraded run keeps correct results and warns only in its log. Each stage hands its
+// degraded record over as an artifact. This section lists each cause once, with its code,
+// its stage count and its fix line. A stage with no readable record gets its own line.
+import "advice";
+import "fs";
+import "result";
+import "serialize";
+import "std";
+// Used by the test blocks.
+import "assert";
+
+final section = "degraded-runs";
+
+final api_version = "magus.degraded/v1alpha1";
+
+// Cause is one degraded cause, as its record lines carry it, and how many stages met it.
+export object Cause {
+    code: str = "",
+    lost: str = "",
+    fix: str = "",
+    url: str = "",
+    stages: int = 0,
+}
+
+// Stage is what one stage handed over: the causes its record holds, or why it holds none.
+export object Stage {
+    name: str = "",
+    causes: [Cause] = [<Cause>],
+    unread: str = "",
+}
+
+// parseRecord returns the causes one degraded record holds, once per code. A record with
+// no run line, or with a line it cannot read, is an error: it is not a record of nothing.
+export fun parseRecord(text: str) > result\Result::<[Cause]> {
+    final causes = mut [<Cause>];
+    final seen = mut {<str: bool>};
+    var runs = 0;
+    var n = 0;
+    foreach (line in text.split("\n")) {
+        n = n + 1;
+        if (line.trim() == "") { continue; }
+        try {
+            final rec = serialize\jsonDecode(line);
+            if (rec.map() == null) { return result\fail::<[Cause]>("line {n} is not a JSON object"); }
+            final version = rec.q(["api_version"]).string() ?? "";
+            if (version != api_version) {
+                return result\fail::<[Cause]>("line {n} is {version}, not {api_version}");
+            }
+            final code = rec.q(["code"]).string() ?? "";
+            if (code == "") {
+                runs = runs + 1;
+                continue;
+            }
+            if (seen[code] ?? false) { continue; }
+            seen[code] = true;
+            causes.append(Cause{
+                code = code,
+                lost = rec.q(["lost"]).string() ?? "",
+                fix = rec.q(["fix"]).string() ?? "",
+                url = rec.q(["url"]).string() ?? "",
+            });
+        } catch (err: any) {
+            return result\caught::<[Cause]>(err, doing: "line {n}");
+        }
+    }
+    if (runs == 0) { return result\fail::<[Cause]>("no run wrote its line"); }
+    return result\ok::<[Cause]>(causes);
+}
+
+// readStages reads every stage directory under dir. A stage with a `missing` note, no
+// record, or one that does not parse is returned with the reason in unread.
+fun readStages(dir: str) > result\Result::<[Stage]> {
+    final stages = mut [<Stage>];
+    try {
+        if (!fs\isDir(dir)) { return result\ok::<[Stage]>(stages); }
+        final names = fs\listDir(dir).cloneMutable();
+        _ = names.sort(fun (a: str, b: str) > bool => a < b);
+        foreach (name in names) {
+            final stageDir = fs\join(dir, name: name);
+            if (!fs\isDir(stageDir)) { continue; }
+            final record = fs\join(stageDir, name: "degraded.jsonl");
+            final note = fs\join(stageDir, name: "missing");
+            if (fs\isFile(record)) {
+                final parsed = parseRecord(fs\readFile(record));
+                if (parsed.error -> err) {
+                    stages.append(Stage{name = name, unread = "its record does not read: " + err.message});
+                    continue;
+                }
+                stages.append(Stage{name = name, causes = parsed.value!});
+            } else if (fs\isFile(note)) {
+                stages.append(Stage{name = name, unread = fs\readFile(note).trim()});
+            } else {
+                stages.append(Stage{name = name, unread = "it handed over neither a record nor a note"});
+            }
+        }
+    } catch (err: any) {
+        return result\caught::<[Stage]>(err, doing: "degraded-runs: read " + dir);
+    }
+    return result\ok::<[Stage]>(stages);
+}
+
+// tally merges the stages' causes into one per code, in code order, counting the stages
+// that met each.
+export fun tally(stages: [Stage]) > [Cause] {
+    final byCode = mut {<str: Cause>};
+    foreach (stage in stages) {
+        foreach (c in stage.causes) {
+            final had = byCode[c.code];
+            if (had -> h) {
+                byCode[c.code] = Cause{code = h.code, lost = h.lost, fix = h.fix, url = h.url, stages = h.stages + 1};
+            } else {
+                byCode[c.code] = Cause{code = c.code, lost = c.lost, fix = c.fix, url = c.url, stages = 1};
+            }
+        }
+    }
+    final codes = byCode.keys().cloneMutable();
+    _ = codes.sort(fun (a: str, b: str) > bool => a < b);
+    return codes.map(fun (i: int, code: str) > Cause => byCode[code]!);
+}
+
+fun codeLink(c: Cause) > str {
+    if (c.url == "") { return "`{c.code}`"; }
+    return "[`{c.code}`]({c.url})";
+}
+
+// body renders the section, or "" when every stage read and none met a cause, so the
+// section retracts. dirSet is false when the workflow named no directory.
+export fun body(stages: [Stage], dirSet: bool) > str {
+    if (!dirSet) { return ""; }
+    final causes = tally(stages);
+    final unread = stages.filter(fun (i: int, s: Stage) > bool => s.unread != "");
+    final parts = mut [<str>];
+    if (stages.len() == 0) {
+        parts.append("**No stage handed over a degraded record**, so what the stages ran without is unknown. "
+            + "Each stage's magus action uploads one as `magus-degraded-<shard>-<attempt>`.\n");
+    }
+    if (causes.len() > 0) {
+        parts.append("**The CI stages ran without a capability they normally have.** Their results are still "
+            + "correct, and each stage said so only as a warning in its log:\n\n");
+        foreach (c in causes) {
+            parts.append("- {codeLink(c)} {c.lost} ({c.stages} of {stages.len()} stage(s)). Fix: {c.fix}\n");
+        }
+    }
+    if (unread.len() > 0) {
+        if (parts.len() > 0) { parts.append("\n"); }
+        parts.append("{unread.len()} of {stages.len()} stage(s) handed over no readable degraded record, so what they ran without is unknown:\n\n");
+        foreach (s in unread) { parts.append("- `{s.name}`: {s.unread}\n"); }
+    }
+    return parts.join("");
+}
+
+fun main() > void !> any {
+    final pulled = advice\pullRequest();
+    if (pulled.error -> err) { throw err.message; }
+    final pull = pulled.value!;
+    final repo = pull.repo;
+    final pr = pull.number;
+    if (repo == "" or pr == "") {
+        std\print("degraded-runs: no PR context; nothing to advise");
+        return;
+    }
+
+    final silenced = advice\silenced(repo, pr: pr, name: section);
+    if (silenced.error -> err) { throw err.message; }
+    if (silenced.value!) {
+        final retracted = advice\publish(repo, pr: pr, name: section, title: "", body: "");
+        if (retracted.error -> err) { throw err.message; }
+        std\print("degraded-runs: silenced by label");
+        return;
+    }
+
+    final dir = advice\input("degraded-records");
+    if (dir.error -> err) { throw err.message; }
+    if (dir.value! == "") {
+        std\print("degraded-runs: the degraded-records input is not set, so this workflow hands over no record; see the advice action's guide");
+    }
+    final read = readStages(dir.value!);
+    if (read.error -> err) { throw err.message; }
+    final stages = read.value!;
+    final text = body(stages, dirSet: dir.value! != "");
+    final causes = tally(stages);
+    final posted = advice\publish(repo, pr: pr, name: section,
+        title: "Stages that ran degraded ({causes.len()} cause(s))", body: text);
+    if (posted.error -> err) { throw err.message; }
+    if (text == "") { std\print("degraded-runs: no stage ran degraded"); return; }
+    std\print("degraded-runs: advised on {causes.len()} cause(s) across {stages.len()} stage(s)");
+}
+
+final run_line = `\{"api_version":"magus.degraded/v1alpha1","run":"inv1","at":"2026-11-29T00:00:00Z"\}`;
+
+fun line(code: str) > str {
+    return `\{"api_version":"magus.degraded/v1alpha1","run":"inv1","at":"2026-11-29T00:00:00Z","code":"` + code
+        + `","lost":"no broker: host capacity was not arbitrated","fix":"run magus server broker status",`
+        + `"url":"https://example.invalid/MGS3064/"\}`;
+}
+
+test "parseRecord keeps each cause once and needs the run's line" {
+    final got = parseRecord(run_line + "\n" + line("MGS3064") + "\n" + line("MGS3064") + "\n");
+    std\assert(got.error == null, message: "a record with a run line reads");
+    assert\equal(got.value!.len(), want: 1, message: "one cause, said twice");
+    assert\equal(got.value![0].code, want: "MGS3064", message: "its code");
+    std\assert(parseRecord(line("MGS3064")).error != null, message: "no run line is not a record of nothing");
+}
+
+test "parseRecord of a clean run holds no cause" {
+    final got = parseRecord(run_line + "\n");
+    assert\equal(got.value!.len(), want: 0, message: "nothing met");
+}
+
+test "parseRecord refuses another version and a line that is not JSON" {
+    std\assert(parseRecord(`\{"api_version":"magus.degraded/v9","run":"r"\}`).error != null, message: "another version");
+    std\assert(parseRecord("not json").error != null, message: "not JSON");
+}
+
+test "tally counts the stages that met each cause" {
+    final cause = Cause{code = "MGS3064", lost = "no broker", fix = "start one"};
+    final other = Cause{code = "MGS3061", lost = "no store", fix = "cache"};
+    final stages = [
+        Stage{name = "a", causes = [cause, other]},
+        Stage{name = "b", causes = [cause]},
+        Stage{name = "c"},
+    ];
+    final got = tally(stages);
+    assert\equal(got.len(), want: 2, message: "two causes");
+    assert\equal(got[0].code, want: "MGS3061", message: "in code order");
+    assert\equal(got[0].stages, want: 1, message: "one stage met the store");
+    assert\equal(got[1].stages, want: 2, message: "two met the broker");
+}
+
+test "body lists each cause with its code, its stage count and its fix" {
+    final stages = [
+        Stage{name = "a", causes = [Cause{code = "MGS3064", lost = "no broker: host capacity was not arbitrated", fix = "start one", url = "https://x/MGS3064/"}]},
+        Stage{name = "b"},
+    ];
+    final text = body(stages, dirSet: true);
+    std\assert(text.indexOf("[`MGS3064`](https://x/MGS3064/) no broker: host capacity was not arbitrated (1 of 2 stage(s)). Fix: start one") != null, message: text);
+}
+
+test "body retracts when every stage read clean" {
+    assert\equal(body([Stage{name = "a"}, Stage{name = "b"}], dirSet: true), want: "", message: "nothing to say");
+    assert\equal(body([<Stage>], dirSet: false), want: "", message: "a workflow that wires no records");
+}
+
+test "body names a stage whose record is missing rather than dropping it" {
+    final text = body([Stage{name = "a"}, Stage{name = "b", unread = "no degraded record at .magus/degraded.jsonl"}], dirSet: true);
+    std\assert(text.indexOf("1 of 2 stage(s) handed over no readable degraded record") != null, message: text);
+    std\assert(text.indexOf("`b`: no degraded record") != null, message: text);
+}
+
+test "body says so when no stage handed a record over" {
+    final text = body([<Stage>], dirSet: true);
+    std\assert(text.indexOf("No stage handed over a degraded record") != null, message: text);
+}

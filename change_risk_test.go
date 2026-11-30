@@ -530,6 +530,8 @@ func (s *ChangeRiskWorkspaceSuite) TestABaseScoresOnlyWhatChangedSinceIt() {
 	gitRun(s.T(), root, "init", "-q")
 	commitHistoryMetricsFiles(s.T(), root, "Ada", "2026-01-01T00:00:00Z", map[string]string{
 		"a.go": riskBody + "\nfunc G() int {\n\treturn 2\n}\n",
+		// As a workspace ignores it: the run touchedSince starts writes its degraded record there.
+		".gitignore": ".magus/\n",
 	})
 	s.Require().NoError(os.WriteFile(filepath.Join(root, "a.go"), []byte(riskBody+"\nfunc G() int {\n\treturn 3\n}\n"), 0o644))
 

@@ -116,7 +116,7 @@ invisible until you `git add` it.
 has merged anything before, and a working tree has no author. Neither does `merge-queue`,
 for the same reason: it reads the pull request's review state and labels. Nor does
 `trusted-script-moved`, which asks the forge for the pull request's renamed and removed
-files.
+files, or `degraded-runs`, which reads records CI stages hand over.
 
 ## What each advisor says
 
@@ -135,6 +135,32 @@ files.
 | `change-risk`          | the change touches functions with a change-risk check; lists the riskiest by score, then those with no coverage profile, as measurements and no verdict  |
 | `first-contribution`   | the author has no merged pull request here yet                                                                                                           |
 | `merge-queue`          | off by default; the pull request is approved and could join `magus queue` but has not, naming the label and the methods the provider allows              |
+| `degraded-runs`        | a CI stage ran without a capability it normally has, such as a bytecode store or a broker; lists each cause's code, how many stages met it and its fix   |
+
+`degraded-runs` reads what the stages hand over, so a workflow wires three things. Each
+shard's run goes through the `magus` action with `shard` set, which uploads the run's
+degraded record from `cache-dir` (default `.magus`) as `magus-degraded-<shard>-<attempt>`.
+The advice job lists the stages in `needs:` and runs when they fail, with `!cancelled()`
+in its `if:`. It downloads the records into one directory and names it:
+
+```yaml
+- uses: actions/download-artifact@v8
+  continue-on-error: true
+  with:
+    pattern: magus-degraded-*-${{ github.run_attempt }}
+    path: ${{ runner.temp }}/degraded
+- uses: egladman/magus/.github/actions/advice@v0.4.0
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  with:
+    degraded-records: ${{ runner.temp }}/degraded
+```
+
+With `degraded-records` unset the section stays away and the step's log says why. With it
+set, a stage whose record is missing or unreadable gets a line naming it, and is never
+counted as a stage that ran clean. The causes are
+[MGS3061](../../reference/codes/sandbox/MGS3061.md) to
+[MGS3064](../../reference/codes/sandbox/MGS3064.md).
 
 `merge-queue` appears only while the pull request is open, approved, targets
 `merge-queue-base` (the default branch unless set), comes from this repository, and

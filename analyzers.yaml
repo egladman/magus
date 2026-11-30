@@ -1757,7 +1757,7 @@ proofread:
     internal/review/anchors_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/review/capture.go: {code-comment-budget: 16, code-comment-sentence: 25, comment-caps: 9}
     internal/review/capture_test.go: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 5}
-    internal/review/diff_advice.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 3}
+    internal/review/diff_advice.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 3}
     internal/review/diff_advice_test.go: {code-comment-budget: 9, code-comment-sentence: 16, comment-caps: 9}
     internal/review/diff_content.go: {code-comment-budget: 5, code-comment-sentence: 6, comment-caps: 4}
     internal/review/diff_content_test.go: {code-comment-budget: 1, code-comment-sentence: 6}
@@ -2179,7 +2179,7 @@ proofread:
     register_test.go: {code-comment-budget: 7, code-comment-sentence: 9, comment-caps: 4}
     risk.go: {code-comment-budget: 1, code-comment-sentence: 2}
     risk_test.go: {code-comment-sentence: 1}
-    run.go: {code-comment-budget: 119, code-comment-sentence: 163, comment-caps: 62, comment-first-person: 2, comment-history: 8, doc-path: 4, provenance: 2}
+    run.go: {code-comment-budget: 118, code-comment-sentence: 162, comment-caps: 62, comment-first-person: 2, comment-history: 8, doc-path: 4, provenance: 2}
     run_test.go: {code-comment-budget: 63, code-comment-sentence: 73, comment-caps: 22, comment-history: 11, doc-path: 5, provenance: 2}
     sandbox.go: {code-comment-budget: 5, code-comment-sentence: 9}
     sandbox_test.go: {code-comment-sentence: 1}
