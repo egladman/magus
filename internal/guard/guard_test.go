@@ -242,6 +242,48 @@ func TestGuardGradesTwoSessionsInOneCheckoutSeparately(t *testing.T) {
 // TestHostUnnamedRefusesWithTheCodeAndTheRemedy pins the whole verdict: a deny, never an
 // ask or a pass, carrying MGS3024 and the command that fixes it, and naming no form so
 // the sh and Buzz forms of one template reply byte for byte alike.
+func TestAgentAuthoringAcrossHarnesses(t *testing.T) {
+	ctx, root, _ := writeFixture(t)
+	path := filepath.Join(root, "note.txt")
+	patch := "*** Begin Patch\n*** Add File: note.txt\n+hello\n*** End Patch"
+	for _, tc := range []struct {
+		host, tool string
+		input map[string]any
+	}{
+		{"claude-code", "Write", map[string]any{"file_path": path, "content": "hello"}},
+		{"codex", "apply_patch", map[string]any{"command": patch}},
+		{"opencode", "apply_patch", map[string]any{"patchText": patch}},
+		{"cursor", "StrReplace", map[string]any{"file_path": path, "old_string": "old", "new_string": "hello"}},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			repo, err := filepath.Abs(filepath.Join("..", ".."))
+			require.NoError(t, err)
+			file := filepath.Join(root, "magusfile.buzz")
+			if _, ok := project.DefaultSpellRegistry().Lookup(tc.host); !ok {
+				t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(tc.host) })
+			}
+			require.NoError(t, os.WriteFile(file, fmt.Appendf(nil, "import %q as harness;", filepath.ToSlash(filepath.Join(repo, "spells", "harness", tc.host))), 0o644))
+			_, err = interp.Parse(ctx, &interp.Source{Dir: root, Files: []string{file}, Engine: "buzz"})
+			require.NoError(t, err)
+			desc, _, err := agent.LoadHarness(ctx, root, tc.host)
+			require.NoError(t, err)
+			require.NotNil(t, desc.Tools)
+			for _, f := range append(agent.ToolFiles(*desc.Tools, nil), types.AgentFile{Path: filepath.Join(desc.Tools.Dir, types.ToolHostFile), Content: tc.host + "\n"}) {
+				p := filepath.Join(root, f.Path)
+				require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+				require.NoError(t, os.WriteFile(p, []byte(f.Content), 0o644))
+			}
+			rows := agent.FindToolRows(root, tc.host)
+			require.NoError(t, rows.Err)
+			body := toolEnvelope(t, "author", root, tc.tool, tc.input)
+			got := Judge(ctx, testDependencies(), Request{Host: tc.host, Form: "sh", Dir: root, Input: body, Tools: rows})
+			require.Equal(t, verdict.Deny, got.Decision, got.Reason)
+			require.Equal(t, string(denyRuleAgentAuthoring), got.Rule, got.Reason)
+			require.NoFileExists(t, path)
+		})
+	}
+}
+
 func TestHostUnnamedRefusesWithTheCodeAndTheRemedy(t *testing.T) {
 	t.Parallel()
 	got := hostUnnamed()

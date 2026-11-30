@@ -20,6 +20,22 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestCreateReachesContentJudge(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.txt")
+	ctx := WithEditJudge(t.Context(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(ctx context.Context, got string, before, after []byte) error {
+			require.Equal(t, path, got)
+			require.Empty(t, before)
+			require.Equal(t, "draft", string(after))
+			require.False(t, GradingSplice(ctx))
+			return errors.New("content refused")
+		},
+	})
+	require.EqualError(t, FsWriteFile(ctx, path, "draft"), "content refused")
+	require.NoFileExists(t, path)
+}
+
 func TestFsReadWriteLines(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

@@ -643,6 +643,8 @@ func (h heldAdvice) speak(markers hint.Gate, judgment *verdict.Judgment, whys ma
 // own flags said about it. A host envelope arriving as Input still answers the same
 // questions, and an explicit flag wins over what the envelope implies.
 type Request struct {
+	gradedAuthoring bool
+	runtimeAuthoring bool
 	Input  string
 	IsPath bool
 	// Observe records the input as a path the agent REACHED and judges nothing.
@@ -1122,6 +1124,9 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			refuse(denyRuleTokenState, reason)
 		}
 		denyUndeclared("")
+		if !req.gradedAuthoring && (req.Form != "" || req.runtimeAuthoring) && !outsideAnyWorkspace(input, location) {
+			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
+		}
 		if judgment.Decision != verdict.Deny {
 			switch g := gradeLeasedEdit(ctx, deps, actingLease, input, write); g.Decision {
 			case verdict.Deny:
@@ -1380,6 +1385,11 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		if judgment.Decision != verdict.Deny {
 			if reason := denyHookWiringCommand(location, callDir, actingLease, who.Agent != "", input, shellD); reason != "" {
 				refuse(denyRuleHookWiringWrite, reason)
+			}
+		}
+		if judgment.Decision != verdict.Deny && req.Form != "" && mcpTool == "" && !readOnlyTool {
+			if reason := directAuthoringCommand(input, shellD, callDir, location); reason != "" {
+				refuse(denyRuleAgentAuthoring, reason)
 			}
 		}
 		denyUndeclared(input)

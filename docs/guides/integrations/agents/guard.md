@@ -6,6 +6,12 @@ tags: [agents, guard, hooks, magus session hook, telemetry, activity]
 
 # The guard
 
+## Authoring workspace files
+
+Use the Magus MCP `splice` tool for an agent-authored change. A `## path` section with a `create` fence creates a file. An `old` fence followed by a `new` fence replaces text. Preview the plan first and set `apply` to publish it. Buzz scripts can pass rendered text to `splice\create` or `splice\replace`, then call `splice\plan` and `splice\apply`. Each path and its resulting contents are graded before publication. Named targets continue to produce their declared outputs.
+
+The host hook checks the shell command before the host runs it. It refuses programs whose workspace effects it cannot classify. Standalone Buzz processes need kernel confinement to keep workspace files read-only. On a host without the required Landlock support, run the external tool through its declared target. In-process splice and file reads work on either host.
+
 ## What the guard is
 
 The name follows established access-control terms (NIST SP 800-162,

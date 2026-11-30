@@ -209,7 +209,7 @@ func recordRules(ctx context.Context, prov observability.SandboxRecorder, p *san
 func (m *Magus) editJudge() std.EditJudge {
 	root := canonical(m.Root())
 	rel := func(ctx context.Context, path string) (string, bool) {
-		real := canonical(path)
+		real := filesystem.ResolveRulePath(path)
 		if real == "" || !within(root, real) {
 			return "", false
 		}
@@ -240,7 +240,7 @@ func (m *Magus) editJudge() std.EditJudge {
 				return fmt.Errorf("fs write %s: refused: the guard rules that grade it did not load: %w", r, depsErr)
 			}
 			inRun := types.ActiveDispatchFromContext(ctx) != nil
-			rule, reason := guard.GradeEdit(ctx, deps, m, r, before, after, guard.EditGrade{InRun: inRun})
+			rule, reason := guard.GradeEdit(ctx, deps, m, r, before, after, guard.EditGrade{InRun: inRun, Splice: std.GradingSplice(ctx), Buzz: true})
 			switch {
 			case reason == "":
 				return nil

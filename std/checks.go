@@ -1,6 +1,13 @@
 package std
 
-import "context"
+import (
+	"context"
+	"errors"
+	"path/filepath"
+
+	"github.com/egladman/magus/internal/sandbox"
+	"github.com/egladman/magus/types"
+)
 
 // CheckRead refuses a read of path, resolved against ctx's working directory, that the
 // sandbox policy on ctx denies, with the MGS2001 every fs method raises. It is nil when
@@ -12,7 +19,14 @@ func CheckRead(ctx context.Context, path string) error {
 
 // CheckWrite is CheckRead for a write, raising MGS2002.
 func CheckWrite(ctx context.Context, path string) error {
-	return checkWrite(ctx, resolvePath(ctx, path))
+	path = resolvePath(ctx, path)
+	if err := checkWrite(ctx, path); err != nil {
+		return err
+	}
+	if _, ok := EditJudgeFromContext(ctx); ok {
+		return checkNamespaceEdit(ctx, path)
+	}
+	return nil
 }
 
 // EditJudge grades an fs write that rewrites an existing file.
@@ -24,7 +38,34 @@ type EditJudge struct {
 	Grade func(ctx context.Context, path string, before, after []byte) error
 }
 
+// AuthoringChildContext confines a child outside a named target to read-only workspace access.
+func AuthoringChildContext(ctx context.Context, bin string, args []string, dir string) (context.Context, error) {
+	if _, ok := EditJudgeFromContext(ctx); !ok || types.ActiveDispatchFromContext(ctx) != nil {
+		return ctx, nil
+	}
+	// Installed hook scripts ask this same binary for a verdict and its version.
+	// Check the executable identity before permitting that control-plane call.
+	if filepath.IsAbs(bin) && len(args) != 0 && (args[0] == "shell" || args[0] == "version") && isOwnBinary(bin, dir) {
+		return ctx, nil
+	}
+	p := sandbox.PolicyFromContext(ctx)
+	if p == nil {
+		return nil, errors.New("agent-authoring: standalone Buzz cannot launch a child without a read-only workspace sandbox; use a named target")
+	}
+	p = p.ForAuthoringChild()
+	if _, err := p.KernelConfines(); err != nil {
+		return nil, err
+	}
+	return sandbox.WithPolicy(ctx, p), nil
+}
+
 type editJudgeKey struct{}
+type spliceGradeKey struct{}
+
+// GradingSplice reports whether splice is grading the contents of one planned write.
+func GradingSplice(ctx context.Context) bool {
+	return ctx.Value(spliceGradeKey{}) != nil
+}
 
 // WithEditJudge returns ctx carrying j for the fs writers.
 // A ctx with a sandbox policy and no judge refuses every content write:

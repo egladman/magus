@@ -268,6 +268,12 @@ func scoutLine(command string, d Dialect) bool {
 // lineWithin reports a line that changes nothing beyond the magus invocations magusAllowed
 // passes.
 func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool) bool {
+	return lineWithinInvocations(command, d, func(c hint.Invocation, dynamic bool) bool {
+		return readOnlyInvocation(c, dynamic, magusAllowed)
+	})
+}
+
+func lineWithinInvocations(command string, d Dialect, allowed func(hint.Invocation, bool) bool) bool {
 	f, err := parseFile(command, d)
 	if err != nil {
 		return false
@@ -290,7 +296,7 @@ func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool
 			}
 			words := literalWords(n.Args)
 			for _, inv := range peelWrappers(words, d) {
-				if !readOnlyInvocation(inv, dynamicArgs(n), magusAllowed) {
+				if !allowed(inv, dynamicArgs(n)) {
 					ok = false
 				}
 			}

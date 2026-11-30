@@ -317,6 +317,7 @@ var defaults = map[string]decision{
 	"copy-write":            Deny,
 	"credential-verb":       Deny,
 	"edit-ungraded":         Deny,
+	"agent-authoring":       Deny,
 	"focus-read":            Deny,
 	"heredoc-write":         Deny,
 	"hook-wiring-write":     Deny,

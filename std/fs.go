@@ -476,6 +476,9 @@ func FsRemoveAll(ctx context.Context, path string) error {
 	if err := checkWrite(ctx, path); err != nil {
 		return err
 	}
+	if err := checkNamespaceEdit(ctx, path); err != nil {
+		return err
+	}
 	if err := os.RemoveAll(path); err != nil {
 		return fmt.Errorf("fs.remove_all %q: %w", path, err)
 	}
@@ -490,6 +493,9 @@ func FsRemove(ctx context.Context, path string) error {
 	}
 	path = resolvePath(ctx, path)
 	if err := checkWrite(ctx, path); err != nil {
+		return err
+	}
+	if err := checkNamespaceEdit(ctx, path); err != nil {
 		return err
 	}
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -514,6 +520,9 @@ func FsRename(ctx context.Context, src, dst string) error {
 		return err
 	}
 	if err := checkWrite(ctx, dst); err != nil {
+		return err
+	}
+	if err := checkNamespaceEdit(ctx, src, dst); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -770,13 +779,29 @@ func checkWrite(ctx context.Context, path string) error {
 	return nil
 }
 
+// A rename, link or removal can replace a workspace file without a content write.
+func checkNamespaceEdit(ctx context.Context, paths ...string) error {
+	if types.ActiveDispatchFromContext(ctx) != nil {
+		return nil
+	}
+	judge, ok := EditJudgeFromContext(ctx)
+	if !ok {
+		return nil
+	}
+	for _, path := range paths {
+		if judge.Covers(ctx, path) {
+			if err := judge.Grade(ctx, path, nil, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // checkEdit asks the edit judge on ctx about a write
 // that leaves the existing file path holding after(before).
 // A policy with no judge refuses: nothing would grade the write.
 func checkEdit(ctx context.Context, path string, after func(before []byte) ([]byte, error)) error {
-	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
 	j, ok := EditJudgeFromContext(ctx)
 	switch {
 	case !ok && sandbox.PolicyFromContext(ctx) != nil:
@@ -786,7 +811,9 @@ func checkEdit(ctx context.Context, path string, after func(before []byte) ([]by
 	}
 	before, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("fs write %q: reading it for the edit judge: %w", path, err)
+		if _, statErr := os.Lstat(path); !errors.Is(statErr, fs.ErrNotExist) {
+			return fmt.Errorf("fs write %q: reading it for the edit judge: %w", path, err)
+		}
 	}
 	next, err := after(before)
 	if err != nil {
@@ -1068,6 +1095,9 @@ func FsSymlink(ctx context.Context, target, link string) error {
 		reached = fmt.Sprintf(`%s%s%s`, filepath.Dir(link), string(filepath.Separator), reached)
 	}
 	if err := checkRead(ctx, reached); err != nil {
+		return err
+	}
+	if err := checkNamespaceEdit(ctx, link); err != nil {
 		return err
 	}
 	if err := os.Symlink(target, link); err != nil {
