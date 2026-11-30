@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	headerWord = "hole"
+	headerWord = "interpolation"
 	minCount   = 1
 	maxCount   = 8
 	bom        = "\xef\xbb\xbf"
@@ -45,31 +45,31 @@ func (ps Problems) Lines(name string) []string {
 	return out
 }
 
-// Hole is one parsed hole, before a value is bound to it.
-type Hole struct {
+// Interpolation is one parsed interpolation, before a value is bound to it.
+type Interpolation struct {
 	Name       string
 	Conversion string
-	Spec       string
+	Encoding   string
 	Line       int
 	Column     int
 }
 
 // Parsed is a template file not yet bound to values. Strings holds one more item than
-// Holes. Count is the brace count line 1 declared.
+// Interpolations. Count is the brace count line 1 declared.
 type Parsed struct {
-	Count   int
-	Strings []string
-	Holes   []Hole
+	Count          int
+	Strings        []string
+	Interpolations []Interpolation
 }
 
-// Parse reads a template file without values, so it cannot spot a hole typed with
+// Parse reads a template file without values, so it cannot spot an interpolation typed with
 // the wrong count. The parse is returned only when there are no problems.
 func Parse(src []byte) (Parsed, Problems) {
 	return parse(src, nil)
 }
 
-// Load parses a template file and binds every hole to values, reporting all problems
-// at once. values must name every hole and nothing else, and none may be nil. The
+// Load parses a template file and binds every interpolation to values, reporting all problems
+// at once. values must name every interpolation and nothing else, and none may be nil. The
 // template is returned only when there are no problems; name becomes its Source.
 func Load(name string, src []byte, values map[string]any) (types.Template, Problems) {
 	if values == nil {
@@ -84,12 +84,12 @@ func Load(name string, src []byte, values map[string]any) (types.Template, Probl
 		return types.Template{}, problems
 	}
 	t := types.Template{Strings: p.Strings, Source: name}
-	for _, h := range p.Holes {
+	for _, h := range p.Interpolations {
 		t.Interpolations = append(t.Interpolations, types.Interpolation{
 			Value:      values[h.Name],
 			Expression: h.Name,
 			Conversion: h.Conversion,
-			FormatSpec: h.Spec,
+			Encoding:   h.Encoding,
 		})
 	}
 	return t, nil
@@ -97,19 +97,19 @@ func Load(name string, src []byte, values map[string]any) (types.Template, Probl
 
 func bind(p Parsed, values map[string]any) Problems {
 	var out Problems
-	read := make(map[string]bool, len(p.Holes))
+	read := make(map[string]bool, len(p.Interpolations))
 	nullReported := map[string]bool{}
-	for _, h := range p.Holes {
+	for _, h := range p.Interpolations {
 		read[h.Name] = true
 		v, ok := values[h.Name]
 		switch {
 		case !ok:
 			out = append(out, Problem{types.EmitMissingValue, h.Line, h.Column,
-				fmt.Sprintf("hole %q has no value: add %q to values", h.Name, h.Name)})
+				fmt.Sprintf("interpolation %q has no value: add %q to values", h.Name, h.Name)})
 		case v == nil && !nullReported[h.Name]:
 			nullReported[h.Name] = true
 			out = append(out, Problem{types.EmitNullValue, h.Line, h.Column,
-				fmt.Sprintf("value %q is null: compute it before load, or drop the hole", h.Name)})
+				fmt.Sprintf("value %q is null: compute it before load, or drop the interpolation", h.Name)})
 		}
 	}
 	keys := make([]string, 0, len(values))
@@ -120,7 +120,7 @@ func bind(p Parsed, values map[string]any) Problems {
 	for _, k := range keys {
 		if !read[k] {
 			out = append(out, Problem{types.EmitUnusedValue, 0, 0,
-				fmt.Sprintf("value %q is read by no hole: remove it from values", k)})
+				fmt.Sprintf("value %q is read by no interpolation: remove it from values", k)})
 		}
 	}
 	return out
@@ -223,7 +223,7 @@ func parseHeader(line string) (int, *Problem) {
 	}
 	rest := line[open:]
 	if !strings.HasPrefix(rest, headerWord) {
-		return bad("line 1 must show the delimiter as a hole: {{hole}}")
+		return bad("line 1 must show the delimiter as an interpolation: {{interpolation}}")
 	}
 	rest = rest[len(headerWord):]
 	cl := 0
@@ -232,7 +232,7 @@ func parseHeader(line string) (int, *Problem) {
 	}
 	switch {
 	case rest[cl:] != "":
-		return bad("line 1 holds more than the delimiter hole")
+		return bad("line 1 must contain only the interpolation delimiter")
 	case open != cl:
 		return bad(fmt.Sprintf("line 1 opens with %d braces and closes with %d", open, cl))
 	case open < minCount || open > maxCount:
@@ -274,16 +274,16 @@ func (s *scanner) scanLine(line string) {
 			s.text.WriteString(line[i : i+m])
 			i += m
 		default:
-			// The last n braces open the hole; the rest are text.
+			// The last n braces open the interpolation; the rest are text.
 			s.text.WriteString(line[i : i+m-n])
-			i = s.scanHole(line, i+m-n, i+m)
+			i = s.scanInterpolation(line, i+m-n, i+m)
 		}
 	}
 }
 
-// scanHole reads a hole whose opening braces start at open and whose inside starts at
+// scanInterpolation reads an interpolation whose opening braces start at open and whose inside starts at
 // inner. It returns where the line continues.
-func (s *scanner) scanHole(line string, open, inner int) int {
+func (s *scanner) scanInterpolation(line string, open, inner int) int {
 	n := s.n
 	end := strings.IndexByte(line[inner:], '}')
 	if end < 0 {
@@ -298,7 +298,7 @@ func (s *scanner) scanHole(line string, open, inner int) int {
 	}
 	switch {
 	case c < n:
-		s.fail(types.EmitBadBraces, open+1, fmt.Sprintf("hole closes with %d braces: delimiter is %d", c, n))
+		s.fail(types.EmitBadBraces, open+1, fmt.Sprintf("interpolation closes with %d braces: delimiter is %d", c, n))
 		s.text.WriteString(line[open : end+c])
 		return end + c
 	case c >= 2*n:
@@ -309,21 +309,21 @@ func (s *scanner) scanHole(line string, open, inner int) int {
 	}
 	h, msg := parseBody(line[inner:end])
 	if msg != "" {
-		s.fail(types.EmitBadHole, inner+1, msg)
+		s.fail(types.EmitBadInterpolation, inner+1, msg)
 		s.text.WriteString(line[open : end+c])
 		return end + c
 	}
 	h.Line, h.Column = s.lineNo, open+1
 	s.out.Strings = append(s.out.Strings, s.text.String())
 	s.text.Reset()
-	s.out.Holes = append(s.out.Holes, h)
-	// The first n closing braces close the hole; the rest are text.
+	s.out.Interpolations = append(s.out.Interpolations, h)
+	// The first n closing braces close the interpolation; the rest are text.
 	s.text.WriteString(line[end+n : end+c])
 	return end + c
 }
 
 // checkWrongCount refuses a group of m < n braces whose inside is a name the values
-// hold: a hole typed with the wrong delimiter count.
+// hold: an interpolation typed with the wrong delimiter count.
 func (s *scanner) checkWrongCount(line string, at, m int) {
 	if s.known == nil {
 		return
@@ -355,52 +355,52 @@ func isNameByte(b byte) bool { return isNameStart(b) || b >= '0' && b <= '9' }
 
 func isWS(b byte) bool { return b == ' ' || b == '\t' }
 
-// parseBody reads ws name [!conv] [:spec] ws. A non-empty message is the refusal.
-// The spec is verbatim, trailing space included.
-func parseBody(body string) (Hole, string) {
+// parseBody reads ws name [!conv] [:encoding] ws. A non-empty message is the refusal.
+// The encoding is verbatim, trailing space included.
+func parseBody(body string) (Interpolation, string) {
 	i := 0
 	for i < len(body) && isWS(body[i]) {
 		i++
 	}
 	if i == len(body) {
-		return Hole{}, "empty hole: name the value it reads"
+		return Interpolation{}, "empty interpolation: name the value it reads"
 	}
 	if !isNameStart(body[i]) {
-		return Hole{}, fmt.Sprintf("hole name starts with %q: use ASCII letters, digits and _, not starting with a digit", body[i])
+		return Interpolation{}, fmt.Sprintf("interpolation name starts with %q: use ASCII letters, digits and _, not starting with a digit", body[i])
 	}
 	start := i
 	for i < len(body) && isNameByte(body[i]) {
 		i++
 	}
-	h := Hole{Name: body[start:i]}
+	h := Interpolation{Name: body[start:i]}
 	if i < len(body) {
 		switch body[i] {
 		case '.', '[':
-			return Hole{}, fmt.Sprintf("hole %q reads a dotted or indexed name: compute one name in Buzz", strings.TrimSpace(body[start:]))
+			return Interpolation{}, fmt.Sprintf("interpolation %q reads a dotted or indexed name: compute one name in Buzz", strings.TrimSpace(body[start:]))
 		case '=':
-			return Hole{}, "'=' after a hole name: debug formatting is not supported"
+			return Interpolation{}, "'=' after an interpolation name: debug formatting is not supported"
 		}
 	}
 	if i < len(body) && body[i] == '!' {
 		if i+1 >= len(body) || !strings.ContainsRune("rsa", rune(body[i+1])) {
-			return Hole{}, "conversion must be r, s or a"
+			return Interpolation{}, "conversion must be r, s or a"
 		}
 		h.Conversion = body[i+1 : i+2]
 		i += 2
 	}
 	if i < len(body) && body[i] == ':' {
-		spec := body[i+1:]
-		if strings.ContainsAny(spec, "{}") {
-			return Hole{}, "brace in the spec"
+		encoding := body[i+1:]
+		if strings.ContainsAny(encoding, "{}") {
+			return Interpolation{}, "brace in the encoding"
 		}
-		h.Spec = spec
+		h.Encoding = encoding
 		return h, ""
 	}
 	for i < len(body) && isWS(body[i]) {
 		i++
 	}
 	if i < len(body) {
-		return Hole{}, fmt.Sprintf("unexpected %q after the hole name", body[i])
+		return Interpolation{}, fmt.Sprintf("unexpected %q after the interpolation name", body[i])
 	}
 	return h, ""
 }

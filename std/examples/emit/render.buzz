@@ -2,10 +2,10 @@ import "emit";
 import "std";
 
 fun main(args: [str]) > void !> any {
-    // Holes built in Buzz: each names its encoding, and join writes the separator.
+    // Each interpolation names its encoding. Join inserts the separator.
     final names = emit\join([
-        emit\hole("Round", spec: "ident", expression: "first"),
-        emit\hole("Zero", spec: "ident", expression: "second"),
+        emit\interpolation("Round", encoding: "ident", expression: "first"),
+        emit\interpolation("Zero", encoding: "ident", expression: "second"),
     ], sep: ", ");
     final line = emit\join([emit\text("var _ = []any\{"), names, emit\text("}\n")], sep: "");
 

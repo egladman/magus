@@ -1186,7 +1186,7 @@ var allDiagnosticCodes = []DiagnosticCode{
 	EditPlanRefused,
 	EmitBadHeader,
 	EmitBadBraces,
-	EmitBadHole,
+	EmitBadInterpolation,
 	EmitBadBytes,
 	EmitMissingValue,
 	EmitUnusedValue,

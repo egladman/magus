@@ -56,14 +56,14 @@ type refuse func(types.DiagnosticCode, string)
 func (r *renderer) render(t types.Template) string {
 	if len(t.Strings) != len(t.Interpolations)+1 {
 		r.probs = append(r.probs, Problem{types.EmitBadShape, 0, 0, fmt.Sprintf(
-			"a template with %d holes holds %d strings; this one holds %d",
+			"a template with %d interpolations holds %d strings; this one holds %d",
 			len(t.Interpolations), len(t.Interpolations)+1, len(t.Strings))})
 		return ""
 	}
 	at := places(t)
 	var out []byte
 	skipNL := false
-	for i, hole := range t.Interpolations {
+	for i, interpolation := range t.Interpolations {
 		s := t.Strings[i]
 		if skipNL {
 			s = strings.TrimPrefix(s, "\n")
@@ -78,7 +78,7 @@ func (r *renderer) render(t types.Template) string {
 			r.probs = append(r.probs, Problem{code, at[i].line, at[i].column, msg})
 		}
 
-		text, drop, ok := r.hole(hole, prefix, alone, at[i], fail)
+		text, drop, ok := r.renderInterpolation(interpolation, prefix, alone, at[i], fail)
 		switch {
 		case !ok:
 		case drop:
@@ -95,7 +95,7 @@ func (r *renderer) render(t types.Template) string {
 	return string(append(out, last...))
 }
 
-// endsLine reports whether nothing but the line feed follows hole i on its line.
+// endsLine reports whether nothing but the line feed follows interpolation i on its line.
 func endsLine(t types.Template, i int) bool {
 	next := t.Strings[i+1]
 	if next == "" {
@@ -106,10 +106,10 @@ func endsLine(t types.Template, i int) bool {
 
 func isBlank(s string) bool { return strings.Trim(s, " \t") == "" }
 
-// hole renders one interpolation. drop asks the caller to remove the hole's line.
-func (r *renderer) hole(h types.Interpolation, prefix string, alone bool, at place, fail refuse) (text string, drop, ok bool) {
+// renderInterpolation writes one interpolation. drop asks the caller to remove the interpolation's line.
+func (r *renderer) renderInterpolation(h types.Interpolation, prefix string, alone bool, at place, fail refuse) (text string, drop, ok bool) {
 	if h.Expression == "" {
-		h.Expression = "an emit\\hole value with no expression"
+		h.Expression = "an emit\\interpolation value with no expression"
 	}
 	switch h.Conversion {
 	case "":
@@ -124,23 +124,23 @@ func (r *renderer) hole(h types.Interpolation, prefix string, alone bool, at pla
 		fail(types.EmitConversion, fmt.Sprintf("!%s is not supported: Buzz has no repr or ascii; write !s or drop the conversion", h.Conversion))
 		return "", false, false
 	}
-	switch h.FormatSpec {
+	switch h.Encoding {
 	case "":
 		fail(types.EmitNoEncoding, fmt.Sprintf("%s names no encoding; write %s:ident, :string, :block or :raw", h.Expression, h.Expression))
 		return "", false, false
-	case specBlock:
+	case encodingBlock:
 		return r.block(h, prefix, alone, at, fail)
-	case specRaw:
+	case encodingRaw:
 		s, ok := asString(h, fail)
 		if !ok {
 			return "", false, false
 		}
 		switch {
 		case s == "":
-			fail(types.EmitRefusedValue, fmt.Sprintf("%s is empty and :raw refuses that; pass emit\\text(\"\") to a :block hole for nothing", h.Expression))
+			fail(types.EmitRefusedValue, fmt.Sprintf("%s is empty and :raw refuses that; pass emit\\text(\"\") to a :block interpolation for nothing", h.Expression))
 			return "", false, false
 		case strings.Contains(s, "\n"):
-			fail(types.EmitRefusedValue, fmt.Sprintf("%s holds a line feed and :raw refuses that; pass a template to a :block hole", h.Expression))
+			fail(types.EmitRefusedValue, fmt.Sprintf("%s holds a line feed and :raw refuses that; pass a template to a :block interpolation", h.Expression))
 			return "", false, false
 		}
 		return s, false, true
@@ -168,12 +168,12 @@ func asString(h types.Interpolation, fail refuse) (string, bool) {
 	}
 	hint := "pass a str"
 	if _, scalar := stringForm(h.Value); scalar {
-		hint = fmt.Sprintf("write {{%s!s:%s}}", h.Expression, h.FormatSpec)
+		hint = fmt.Sprintf("write {{%s!s:%s}}", h.Expression, h.Encoding)
 	}
 	if _, isTemplate := asTemplate(h.Value); isTemplate {
-		hint = "write the hole as :block"
+		hint = "write the interpolation as :block"
 	}
-	fail(types.EmitWrongKind, fmt.Sprintf("%s is %s and :%s takes a str; %s", h.Expression, kindName(h.Value), h.FormatSpec, hint))
+	fail(types.EmitWrongKind, fmt.Sprintf("%s is %s and :%s takes a str; %s", h.Expression, kindName(h.Value), h.Encoding, hint))
 	return "", false
 }
 
@@ -193,12 +193,12 @@ func (r *renderer) lookup(h types.Interpolation, fail refuse) (spells.Encoding, 
 	ext := strings.ToLower(filepath.Ext(r.path))
 	lang, claimed := r.index[ext]
 	if !claimed {
-		fail(types.EmitUnknownEncoding, fmt.Sprintf("no spell declares a language for %q (%s), so :%s has no meaning; block and raw exist. add the extension to a spell's mgs_getLanguage, or encode in Buzz and name raw", ext, r.path, h.FormatSpec))
+		fail(types.EmitUnknownEncoding, fmt.Sprintf("no spell declares a language for %q (%s), so :%s has no meaning; block and raw exist. add the extension to a spell's mgs_getLanguage, or encode in Buzz and name raw", ext, r.path, h.Encoding))
 		return spells.Encoding{}, false
 	}
-	names := []string{specBlock, specRaw}
+	names := []string{encodingBlock, encodingRaw}
 	for _, e := range lang.Encodings {
-		if e.Name == h.FormatSpec {
+		if e.Name == h.Encoding {
 			return e, true
 		}
 		names = append(names, e.Name)
@@ -209,12 +209,12 @@ func (r *renderer) lookup(h types.Interpolation, fail refuse) (spells.Encoding, 
 		owner = "the spell declaring " + lang.Language
 	}
 	fail(types.EmitUnknownEncoding, fmt.Sprintf("%s declares no %s encoding for %s (%s); %s exist. add it to the spell's mgs_getLanguage, or encode in Buzz and name raw",
-		owner, h.FormatSpec, ext, r.path, strings.Join(names, ", ")))
+		owner, h.Encoding, ext, r.path, strings.Join(names, ", ")))
 	return spells.Encoding{}, false
 }
 
 // block renders a nested template with this output's encodings and carries the
-// hole line's indentation onto every line after the first.
+// interpolation line's indentation onto every line after the first.
 func (r *renderer) block(h types.Interpolation, prefix string, alone bool, at place, fail refuse) (string, bool, bool) {
 	nested, isTemplate := asTemplate(h.Value)
 	if !isTemplate {
@@ -235,7 +235,7 @@ func (r *renderer) block(h types.Interpolation, prefix string, alone bool, at pl
 	case len(lines) == 1:
 		return body, false, true
 	case !alone:
-		fail(types.EmitBlockShape, fmt.Sprintf("%s holds %d lines and shares line %d; put the hole on its own line", h.Expression, len(lines), at.line))
+		fail(types.EmitBlockShape, fmt.Sprintf("%s holds %d lines and shares line %d; put the interpolation on its own line", h.Expression, len(lines), at.line))
 		return "", false, false
 	}
 	var b strings.Builder
@@ -268,7 +268,7 @@ func Join(parts []types.Template, sep string) types.Template {
 	return out
 }
 
-// wrapNested restates a nested template's problems at the hole that holds it.
+// wrapNested restates a nested template's problems at the interpolation that holds it.
 func (r *renderer) wrapNested(from int, nested types.Template, h types.Interpolation, at place) {
 	name := nested.Source
 	if name == "" {
