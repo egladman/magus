@@ -2361,7 +2361,7 @@ proofread:
     types/buzz_object_test.go: {code-comment-sentence: 1, comment-caps: 1}
     types/cache_backend.go: {code-comment-budget: 1, code-comment-sentence: 3}
     types/capture.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
-    types/charm.go: {code-comment-budget: 6, code-comment-sentence: 14, doc-path: 1}
+    types/charm.go: {code-comment-budget: 5, code-comment-sentence: 11, doc-path: 1}
     types/charm_test.go: {code-comment-sentence: 5, comment-history: 1}
     types/check/check.go: {code-comment-budget: 2, code-comment-sentence: 1}
     types/concurrency.go: {code-comment-budget: 1, code-comment-sentence: 2}
