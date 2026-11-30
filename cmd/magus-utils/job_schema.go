@@ -1,18 +1,3 @@
-// Subcommand `jobschema` emits the published JSON Schema for each job record from
-// the Go struct that decodes it: internal/job/gen/job.schema.json from job.Declaration,
-// result.schema.json from job.Result.
-//
-// The schema and the struct were two hand-written copies of one contract, and the test
-// between them could only report that they had already diverged. Deriving the schema
-// means a field cannot reach the wire undescribed: the json name, the requiredness, the
-// closed state set and the lease id charset all come from what the decoder enforces, and
-// the prose comes from the field's own doc comment, so there is no second place to write
-// any of it down.
-//
-// It reads the structs through go/ast rather than reflection, which is what keeps it out
-// of internal/job's import graph: that package go:embeds the files written here, so a
-// generator importing it could not build whenever its own output was missing.
-
 package main
 
 import (
@@ -158,6 +143,8 @@ func jobSchemaCommand() command.Command {
 //   - a description is the doc comment's first paragraph, so the rationale a later
 //     paragraph carries stays in the source.
 func renderJobSchema(rec jobRecord, d *goDecls) ([]byte, error) {
+	// The generator reads Go source instead of importing internal/job, which
+	// embeds the generated schemas and cannot build without them.
 	pkg := rec.pkg()
 	st, ok := d.structs[qualified(pkg, rec.Struct)]
 	if !ok {

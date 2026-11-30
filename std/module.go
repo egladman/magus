@@ -1,8 +1,3 @@
-// Package std is the single source of truth for host-binding APIs that
-// magusfiles call into. Each module (os, fs, vcs, …) declares its
-// Methods here as a Module value with typed args, return types, and a Go
-// Impl. The magus-utils bindings tool consumes these declarations and emits the
-// Buzz trampolines into internal/interp/bindings/gen from the same Impl.
 package std
 
 import (
@@ -394,6 +389,9 @@ type Field struct {
 // Module is a named collection of Fields + Methods imported under the module's
 // bare name: after `import "fs"`, fs.glob; after `import "os"`, proc.exec. magus
 // layers these methods onto Buzz's own stdlib module of the same name.
+//
+// These descriptors supply both the tool-facing signature and the Go Impl
+// that magus-utils bindings uses to generate its Buzz trampolines.
 type Module struct {
 	// Name is the identifier a magusfile calls the module by: `json` in
 	// `json\parse(...)`. It is also the key for everything derived from the

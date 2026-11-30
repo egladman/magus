@@ -1,17 +1,3 @@
-// Command magus-spelldocs generates Markdown reference documentation for every
-// built-in spell in the internal/spell registry. It mirrors cmd/magus-docs: walk
-// the registry, emit one page per spell to docs/spells/<name>.md (injecting a
-// per-op example from spells/examples/<name>/<op>.buzz), and refresh the
-// built-in-spell table on the /spells/ landing (docs/spells.md) between its marker
-// comments.
-//
-//	go run ./cmd/magus-spelldocs -out ./docs/spells
-//
-// The output under docs/spells is committed; re-run this (via `magus run
-// content-generate docs`) after changing a spell. Spell examples are marked runnable as
-// dry-run (<!-- magus-run-recorder -->): the playground's recorder (Eval + WithTracer)
-// records the tool invocations a target would trigger instead of executing them,
-// so a reader sees the plan without the toolchain installed.
 package main
 
 import (
@@ -168,6 +154,9 @@ func main() {
 	})
 }
 
+// The generated examples declare recorder mode so the playground traces tool
+// invocations without running them. Regenerate the committed pages through
+// magus run content-generate docs after changing a built-in spell.
 func write(outDir string, log io.Writer) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", outDir, err)

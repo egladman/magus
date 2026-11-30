@@ -1,23 +1,5 @@
 //go:build js && wasm
 
-// Command buzz-playground is the browser entry point for the Buzz playground. It
-// compiles to WebAssembly (TinyGo, or the standard js/wasm toolchain) and drives
-// the whole page from Go: it owns the terminal (command dispatch, completion,
-// history, rendering) and the editor's live parse via syscall/js. The page's
-// JavaScript is a ~10-line bootstrap that instantiates this module; all behavior
-// lives here and in internal/playground.Console (pure Go and host-tested).
-//
-// The page provides the static structure (see docs/playground.html); this
-// program grabs the elements by id, wires handlers, and renders into them.
-//
-// All execution is in-memory: a browser cannot fork processes or touch a
-// filesystem, so magusfile targets are evaluated to their graph and dry-run
-// trace, never run.
-//
-// Build:
-//
-//	tinygo build -target=wasm -no-debug -o buzz.wasm ./cmd/buzz-playground
-//	GOOS=js GOARCH=wasm go build -o buzz.wasm ./cmd/buzz-playground   # fallback
 package main
 
 import (
@@ -89,6 +71,9 @@ type ui struct {
 	shell  *playground.Console
 }
 
+// The browser cannot launch tools or access a host filesystem. It evaluates
+// targets to their graph and dry-run trace. Build with TinyGo (-target=wasm)
+// or standard Go (GOOS=js GOARCH=wasm).
 func main() {
 	// Install globalThis.buzz FIRST so consumers that don't need the full UI
 	// (Run buttons on docs pages; console scripting) always have the raw

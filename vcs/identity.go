@@ -1,35 +1,3 @@
-// This file answers which repository a checkout belongs to, and renders that answer as
-// the directory name the per-repository state stores key on.
-//
-// It exists because "the repository" had two definitions and both were the checkout
-// path: internal/memory and internal/sessions each carried a copy of the rule, which
-// folded a linked worktree back onto its main checkout and stopped there. A second
-// CLONE of the same repository therefore got its own memory and its own session
-// history. That is not a split a developer can see (both stores live in XDG state,
-// not in the tree) and not one they expect, because both document themselves as
-// belonging to the REPOSITORY. Measured 2026-09-08: two sessions working one project
-// from ~/Documents/ChatGPT/magus and ~/Repos/magus wrote to two stores, so neither
-// could read what the other recorded.
-//
-// Identity is the default remote, which is the only name two clones of one
-// repository share.
-//
-// The remote comes from ConfiguredRemote, which reads each backend's own config file and
-// never spawns one. Identity resolves several times per command on the guard's write
-// path, so it must be cheap, and it must be ONE rule every caller shares: a driver where
-// one backend resolves and a file read where another does not is two rules, which is the
-// split this exists to close.
-//
-// Anything it cannot reduce falls back to the checkout path, which is what the stores
-// keyed on before remotes did. Falling back SPLITS two clones, which is visible as a
-// store that looks empty; a wrong reduction would MERGE two repositories, which nothing
-// here can recover from.
-//
-// It lives in this package rather than beside the stores that call it because identity
-// is a VCS question answered from VCS config, and the one time it lived elsewhere it
-// carried its own copy of the backend claim order and of gitLinkedDir, both of which
-// drifted from the originals here.
-
 package vcs
 
 import (
@@ -83,6 +51,9 @@ func LegacyDir(base, kind, root string) string {
 // Closing that needs a recorded identity history, which is more machinery than the case
 // has earned so far.
 func identity(root string) string {
+	// The guard resolves identity several times per command, so read config
+	// without a subprocess. Falling back can separate clones, but guessing
+	// at a remote could merge unrelated repositories.
 	if u := ConfiguredRemote(root); u != "" {
 		if id := remoteIdentity(u); id != "" {
 			return id

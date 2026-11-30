@@ -1,28 +1,3 @@
-// Command magus is the magus CLI: a standalone build orchestrator and
-// content-addressed cache for multi-language monorepos, and an evolution of
-// Mage.
-//
-// magus provides workspace-aware subcommands for building, testing, linting,
-// and inspecting projects without requiring Mage to be installed. It reads
-// optional configuration from magus.yaml (XDG or CWD) and MAGUS_* environment
-// variables.
-//
-// A few commands to start with:
-//
-//	magus ls                            list all discovered projects
-//	magus run <target> [project...]     run a target for selected projects
-//	magus affected <target>             run a target for VCS-diff affected projects
-//	magus x [filter...]                 interactive shorthand: pick project + target
-//	magus doctor                        validate the workspace
-//
-// magus help prints the full list of top-level subcommands, in the order and with the
-// descriptions internal/commands declares as the single source of truth,
-// kept short here rather than a second enumeration that can drift
-// from it, as this comment once did (it advertised a `magus tail` that was
-// never a real subcommand).
-//
-// Run any subcommand with -h/--help for its own flag list.
-//
 //go:generate go run ../magus-utils config -config ../../internal/config/config.go -settings-out ../../internal/config/gen/settings/settings.go -settings-pkg settings -apply-env-out ../../internal/config/gen/env.go -apply-env-pkg configgen
 //go:generate go run ../magus-utils cliflags -out gen/cli_flags.go -pkg flaggen
 //go:generate go run ../magus-utils completions -out completions

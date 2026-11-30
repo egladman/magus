@@ -1,7 +1,3 @@
-// Package hex is the "encoding/hex" host module. See std/encoding/register.go
-// for why base64's nine siblings each get their own leaf package instead of
-// living in std's flat root, and how this directory's Module reaches the rest
-// of magus without std importing back down to collect it.
 package hex
 
 import (

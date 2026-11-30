@@ -1,26 +1,3 @@
-// Command magus-protodocs generates the daemon API reference from the .proto contract, so
-// a third party can build a client without reading the schema out of the repository. It is
-// wired into docs/magusfile.buzz's content_generate target and drift-gated there; run it
-// directly only to iterate on the generator itself:
-//
-//	go run ./cmd/magus-protodocs -descriptor ../proto/gen/descriptor.binpb -out ./reference/api
-//
-// It reads a descriptor set rather than importing the generated Go, because protoc-gen-go
-// clears SourceCodeInfo from the rawDesc it embeds: protoregistry therefore exposes no
-// comments at all. (The .pb.go and .connect.go files DO carry the prose, as Go doc comments
-// - that is a rendering of the schema, not the schema, and recovering proto field names,
-// numbers, and labels back out of it would be reconstruction, not reading.)
-//
-// The descriptor is produced by the `proto` project's `descriptor` target and consumed here
-// as a plain file, so magus sees the whole chain (.proto -> descriptor -> these pages) and
-// buf's version enters the proto project's cache key. Invoking buf from inside this binary
-// would hide all of that behind an exec call.
-//
-// The descriptor set is resolved into real protoreflect descriptors via protodesc rather than
-// walked as raw descriptorpb.FileDescriptorProto: that gives source comments
-// (FileDescriptor.SourceLocations), map/oneof/optional resolution, and extension access
-// (proto.GetExtension against a field's Options) for free, instead of hand-rolled
-// SourceCodeInfo path arithmetic.
 package main
 
 import (
@@ -62,6 +39,9 @@ func main() {
 	})
 }
 
+// Reading the proto project's descriptor lets magus track the schema, tool and
+// output. protoc-gen-go strips SourceCodeInfo from its embedded descriptor,
+// so reading the generated Go would lose the source comments.
 func render(descPath, out string, log io.Writer) error {
 	raw, err := os.ReadFile(descPath)
 	if err != nil {

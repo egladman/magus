@@ -1,34 +1,3 @@
-// Command magus-termcast renders magus's terminal output to SVG, in two modes:
-//
-//	magus-termcast [-record] [-showcase] [-materialize dir] [-out path]
-//	magus-termcast shots [-out dir]
-//
-// With no subcommand it turns a recorded magus session into the animated SVG
-// the README leads with. The shots subcommand renders the interactive views
-// as stills for the documentation; shots.go says why those are staged rather
-// than recorded.
-//
-// The recorded mode splits the job the GIF could not: RECORDING is a real session and cannot
-// be reproduced byte for byte, while RENDERING is arithmetic and can. So the two
-// live at different layers, and only the deterministic half is gated:
-//
-//	tapes/core-loop.session.sh   what to run          (source, hand-written)
-//	tapes/core-loop.capture      what it printed      (recorded, refreshed by a human)
-//	assets/gen/core-loop.svg     what a reader sees   (generated, drift-gated)
-//
-// The capture is the raw byte stream off a pseudo-terminal, so the commands, the
-// numbers, the durations and the colors in the picture are the ones magus
-// actually produced; nothing here writes a "[pass]" line. What is staged is the
-// reading pace between frames, exactly as core-loop.session.sh already stages the
-// pauses between commands.
-//
-// Why not keep recording a GIF: tapes/README.md notes that a screen recording
-// "is not byte-reproducible, so it would fail every CI run by construction", and
-// so the GIF was excluded from `generate` and drifted unnoticed: the README's
-// own alt text described a project count magus had stopped reporting. Rendering
-// from a committed capture keeps the recording honest AND puts the rendered
-// artifact under the same drift gate as every other generated file, at about a
-// thousandth of the bytes.
 package main
 
 import (
@@ -115,7 +84,9 @@ func root() command.Command {
 	}
 }
 
-// cast records or renders the core loop and the showcase.
+// cast uses actual output from a pseudo-terminal, paced by the session
+// script. A person refreshes the capture because timing varies. Rendering the
+// committed capture is deterministic, so the generated SVG is drift-gated.
 func cast(record, showcase bool, out, materializeTo string) error {
 	if showcase {
 		if err := recordShowcaseSession(); err != nil {

@@ -1,17 +1,3 @@
-// Command swegrade turns a SWE-bench eval log into a verdict.
-//
-//	swegrade --instance <row.json> < eval.log
-//
-// The row is one line of the dataset (verified.jsonl or pilot.jsonl). stdout is
-// a JSON object with resolved, fail_to_pass and pass_to_pass, the last two
-// mapping every expected test to the status the log gave it, or MISSING. The
-// exit status is 0 when resolved, 1 when not, and 2 when the input is unusable.
-//
-// The rule is the reference harness's (swebench/harness/grading.py, MIT, see
-// parsers.go): a FAIL_TO_PASS test resolves on PASSED or XFAIL, a PASS_TO_PASS
-// test is maintained on PASSED, XFAIL or SKIPPED, and an expected test the log
-// never names counts as failed. Truncated parametrized ids, which Verified
-// carries in bulk, resolve by prefix when every candidate agrees on the outcome.
 package main
 
 import (
@@ -82,6 +68,9 @@ type verdict struct {
 	Error string `json:"error,omitempty"`
 }
 
+// swegrade reads one dataset row and writes a JSON verdict. Grading follows
+// swebench/harness/grading.py (MIT, see parsers.go). Truncated test IDs resolve
+// by prefix only when all candidates agree.
 func main() { command.Main(root()) }
 
 // root builds a fresh flag target on each call, so tests can invoke it again.
