@@ -6,6 +6,7 @@ namespace golangci;
 import "result";
 import "fs";
 import "os";
+import "path";
 import "proc";
 import "std";
 import "magus";
@@ -202,6 +203,40 @@ export fun packagesOf(files: [str], libs: [str]) > {str: [str]} {
         }
     }
     return packages;
+}
+
+// vetPackages drops prose and sibling projects before invoking go vet.
+export fun vetPackages(project: str, args: [str]) > result\Result::<[str]> {
+    try {
+        final workspace = magus\describe.project();
+        final roots = workspace.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+        return result\ok::<[str]>(scopedVetPackages(project, args: args, root: workspace.workspace, roots: roots));
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "select Go packages for {project}");
+    }
+}
+
+fun scopedVetPackages(project: str, args: [str], root: str, roots: [str]) > [str] {
+    final files = mut [<str>];
+    foreach (arg in args) {
+        final clean = path\clean(arg);
+        if (path\isAbs(clean)) {
+            if (clean.startsWith(root + "/")) {
+                files.append(clean.sub(root.len() + 1, len: clean.len() - root.len() - 1));
+            }
+        } else {
+            final qualified = roots.filter(fun (i: int, dir: str) > bool => dir != "." and clean.startsWith(dir + "/")).len() > 0;
+            files.append(if (qualified) clean else path\clean(project + "/" + clean));
+        }
+    }
+    return packagesOf(files, libs: roots)[project] ?? [<str>];
+}
+
+test "mixed vet operands select packages owned by this project" {
+    final args = ["lib.go", "README.md", "libs/a/cmd/main.go", "libs/b/other.go",
+        "testdata/fixture.go", "/w/libs/a/cmd/another.go", "child/pkg.go", "/outside/other.go"];
+    final selected = scopedVetPackages("libs/a", args: args, root: "/w", roots: [".", "libs/a", "libs/a/child", "libs/b"]);
+    assert\equal(selected.join(","), want: ".,./cmd", message: "owned packages, once each");
 }
 
 // atOrUnder is the files among files that are one of paths or lie under one.
