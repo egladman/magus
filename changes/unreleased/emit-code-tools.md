@@ -1,6 +1,6 @@
 ### Added
 
-- `emit\patch` renders a template for an existing file and returns a literal replacement. Pass its successful `EditChange` to `splice\plan` alongside creations or other replacements to preview and apply them together.
+- **Render a replacement with `emit\patch`.** Pass its successful `EditChange` to `splice\plan` alongside creations or other replacements to preview and apply them together.
 
   ```buzz
   final name = emit\interpolation("billing", encoding: "ident");
