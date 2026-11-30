@@ -64,6 +64,13 @@ var Emit = Module{
 			Impl:    EmitFile,
 		},
 		{
+			Name:    "patch",
+			Doc:     "Render the replacement for path and return a change replacing one occurrence of old. Pass the change to splice\\plan alongside other edits.",
+			Args:    []Arg{{Name: "path"}, {Name: "old"}, {Name: "replacement", Object: "Template"}},
+			Returns: []Ret{{Object: `result\Result::<EditChange>`}},
+			Impl:    EmitPatch,
+		},
+		{
 			Name:    "plan",
 			Doc:     "Render every file and resolve each as a new file under the lease, writing nothing. A path named twice, an output with no final newline and a path that exists with other bytes are refused. Refusals are fields of the plan; splice\\diff previews it and splice\\apply writes it.",
 			Args:    []Arg{{Name: "files", Object: "[EmitFile]"}},
@@ -156,11 +163,12 @@ func EmitPlan(ctx context.Context, files []types.EmitFile) (types.EditPlan, erro
 			continue
 		}
 		first[abs] = i
-		out, problems := emit.Render(fromBuzz(f.Template), f.Path, index)
-		if len(problems) > 0 {
-			refused = append(refused, renderRefusals(f, problems)...)
+		change, issues := prepareTemplateCreation(ctx, f, index)
+		if len(issues) > 0 {
+			refused = append(refused, issues...)
 			continue
 		}
+		out := change.New
 		if out != "" && !strings.HasSuffix(out, "\n") {
 			refused = append(refused, types.EditRefusal{Path: f.Path, Rule: string(types.EmitNoFinalNewline),
 				Reason: fmt.Sprintf("does not end in a line feed: end %s with a newline", templateName(f.Template))})
@@ -171,7 +179,7 @@ func EmitPlan(ctx context.Context, files []types.EmitFile) (types.EditPlan, erro
 			refused = append(refused, types.EditRefusal{Path: f.Path, Rule: string(types.EditPlanRefused),
 				Reason: "exists and holds other bytes, and emit writes only new files: change it with splice, or remove it and plan again"})
 		}
-		changes = append(changes, types.EditChange{Path: f.Path, New: out, Create: true})
+		changes = append(changes, change)
 	}
 	if len(changes) == 0 && len(refused) > 0 {
 		return refusedPlan(changes, refused), nil
