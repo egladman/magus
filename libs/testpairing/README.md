@@ -6,7 +6,7 @@ registers each under its own name.
 
 | Linter        | Reports                                                                      |
 | ------------- | ---------------------------------------------------------------------------- |
-| `testpair`    | every `X_test.go` with no `X.go` beside it                                   |
+| `testpair`    | every `X_test.go` with no `X.go` beside it; an integration test off its tag  |
 | `testpairing` | a test file in an external test package; optionally `_unix` names and `main` |
 
 ## How it fits
@@ -66,6 +66,23 @@ darwin or one behind `//go:build integration`, is in no pass's syntax. testpair
 checks it anyway, from the pass's ignored files, parsing the package clause to
 report at it. Source names come off disk, so a tagged source file still pairs. The
 package clause holds no functions, so a tagged file of examples is reported.
+
+### Integration tests
+
+An integration test sits behind `//go:build integration` and is named
+`TestIntegration*`, so a default `go test` never compiles it. testpair reports
+either half alone:
+
+- a function or suite method named `TestIntegration*` in a file without the tag;
+- a top-level test of any other name in a file behind the tag. A suite's methods
+  run under its top-level function, so their names are free there.
+
+A file is behind the tag when its `//go:build` expression can match and every
+matching combination of tags requires `integration`. For example,
+`linux && integration` requires the tag. Both `integration || e2e` and
+`integration || (linux && !race)` can match without it. A file that requires
+the tag may add an `_integration` segment to its stem, so
+`claim_integration_test.go` pairs with `claim.go` beside `claim_test.go`.
 
 ### Why its own linter name
 
