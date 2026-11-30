@@ -1,0 +1,43 @@
+namespace proselint;
+
+import "fs";
+import "path";
+import "result";
+import "magus/lint";
+import "hack/lint/code-comments-follow-proofread-rules" as comments;
+import "hack/lint/markdown-proofread" as markdown;
+
+export fun check(project: str, root: str, args: [str]) > result\Result::<[Finding]> {
+    try {
+        final base = path\abs(root);
+        final scoped = if (args.len() == 0)
+            (fs\glob("**/*.go") + fs\glob("**/*.md")).map(fun (i: int, file: Path) > str => file.value)
+            else args;
+        final prose = mut [Path{ value = ".gitattributes", base = base }, Path{ value = ".markdownlintignore", base = base }];
+        final code = mut [<Path>];
+        foreach (arg in scoped) {
+            final clean = path\clean(arg);
+            final rel = if (clean.startsWith(project + "/")) clean else "{project}/{clean}";
+            if (path\clean(rel) != rel or !fs\isFile("{base}/{rel}")) {
+                continue;
+            }
+            final file = Path{ value = rel, base = base };
+            if (rel.endsWith(".md")) {
+                prose.append(file);
+            } else if (rel.endsWith(".go") and comments\judged(rel)) {
+                code.append(file);
+            }
+        }
+        final found = markdown\check(prose);
+        if (code.len() == 0) {
+            return result\ok::<[Finding]>(found);
+        }
+        final policy = comments\policyFile(project);
+        if (fs\isFile("{base}/{policy}")) {
+            code.append(Path{ value = policy, base = base });
+        }
+        return result\ok::<[Finding]>(found + comments\check(code));
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err, doing: "lint {project} prose");
+    }
+}

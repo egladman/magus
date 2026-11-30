@@ -18,6 +18,7 @@ import "encoding/json";
 import "encoding/yaml";
 import "magus/lint";
 import "hack/lint/support" as support;
+import "hack/policy/comments" as commentpolicy;
 import "hack/policy/proofread" as decisions;
 import "libs/proofread/proofread" as proofread;
 
@@ -216,6 +217,7 @@ export fun check(files: [Path]) > [Finding] !> any {
     final baselines = mut {<str: Baseline>};
     final byProject = mut {<str: mut [str]>};
     final present = mut {<str: bool>};
+    final acc = mut [<Finding>];
     var base = ".";
     foreach (f in files) {
         if (f.base != "") {
@@ -231,13 +233,20 @@ export fun check(files: [Path]) > [Finding] !> any {
             baselines[project] = baseline(doc[SECTION] ?? {<str: any>}, text: read.value!, project: project);
         } else if (judged(f.value)) {
             present[f.value] = true;
+            if (project == "libs/safetyscissors" and f.value.endsWith(".go") and f.value.indexOf("/gen/") == null) {
+                final read = support\read(f);
+                if (read.error -> e) { throw e.message; }
+                if (commentpolicy\preambleProblem(f.value, before: "", after: read.value!) -> p) {
+                    acc.append(Finding{ path = f.value, line = p.line, message = p.message,
+                        hint = "Delete the comments above the package clause." });
+                }
+            }
             if (byProject[project] == null) {
                 byProject[project] = mut [<str>];
             }
             byProject[project]!.append(f.value);
         }
     }
-    final acc = mut [<Finding>];
     final names = mut {<str: bool>};
     foreach (project in byProject.keys() + baselines.keys()) {
         names[project] = true;
