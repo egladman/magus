@@ -133,12 +133,19 @@ export fun kindOf(rel: str) > result\Result::<str> {
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
+    final checked = checkFrom(files, toolRoot: ".");
+    if (checked.error -> err) { throw err.message; }
+    return checked.value!;
+}
+
+// checkFrom locates Proofread from the workspace even when the pages live in a fixture.
+export fun checkFrom(files: [Path], toolRoot: str) > result\Result::<[Finding]> {
     final generated = mut [<str>];
     final attrs = support\named(files, p: ".gitattributes");
     if (attrs != null) {
         final readResult = support\read(attrs!);
         if (readResult.error != null) {
-            throw readResult.error!.message;
+            return result\Result::<[Finding]>{ error = readResult.error };
         }
         foreach (g in support\attributeGlobs(readResult.value!)) { generated.append(g); }
     }
@@ -146,7 +153,7 @@ export fun check(files: [Path]) > [Finding] !> any {
     if (ignore != null) {
         final readResult2 = support\read(ignore!);
         if (readResult2.error != null) {
-            throw readResult2.error!.message;
+            return result\Result::<[Finding]>{ error = readResult2.error };
         }
         foreach (g in ignoreGlobs(readResult2.value!)) { generated.append(g); }
     }
@@ -159,27 +166,28 @@ export fun check(files: [Path]) > [Finding] !> any {
         }
         final generatedPage = isGenerated(f.value, globs: generated);
         if (generatedPage.error != null) {
-            throw generatedPage.error!.message;
+            return result\Result::<[Finding]>{ error = generatedPage.error };
         }
         if (generatedPage.value!) {
             continue;
         }
         final readResult3 = support\read(f);
         if (readResult3.error != null) {
-            throw readResult3.error!.message;
+            return result\Result::<[Finding]>{ error = readResult3.error };
         }
         foreach (finding in proseFindings(f.value, md: readResult3.value!)) {
             found.append(finding);
         }
         final kind = kindOf(f.value);
         if (kind.error != null) {
-            throw kind.error!.message;
+            return result\Result::<[Finding]>{ error = kind.error };
         }
         pages.append(Page{ base = f.base, rel = f.value, kind = kind.value! });
         if (bases.indexOf(f.base) == null) {
             bases.append(f.base);
         }
     }
+    final module = "{toolRoot}/{proofread\home}";
     foreach (kind in KINDS) {
         foreach (base in bases) {
             final rels = mut [<str>];
@@ -188,16 +196,16 @@ export fun check(files: [Path]) > [Finding] !> any {
                     rels.append(p.rel);
                 }
             }
-            final judged = judge(rels, base: base, module: proofread\home, kind: kind);
+            final judged = judge(rels, base: base, module: module, kind: kind);
             if (judged.error != null) {
-                throw judged.error!.message;
+                return result\Result::<[Finding]>{ error = judged.error };
             }
             foreach (finding in judged.value!) {
                 found.append(finding);
             }
         }
     }
-    return found;
+    return result\ok::<[Finding]>(found);
 }
 
 // Page is one hand-written file: the directory its path is relative to ("" for the
@@ -217,7 +225,7 @@ fun judge(files: [str], base: str, module: str, kind: str) > result\Result::<[Fi
             return result\ok::<[Finding]>([<Finding>]);
         }
         final dir = if (base == "") "." else base;
-        final bin = path\abs("{dir}/{module}/{proofread\binary}");
+        final bin = path\abs("{module}/{proofread\binary}");
         final written = decisions\writeDecisions(files);
         if (written.error != null) {
             return result\Result::<[Finding]>{ error = written.error };
