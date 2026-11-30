@@ -136,11 +136,11 @@ var modules = []Module{
 	},
 	{
 		Name: "emit",
-		Doc:  "Code templates as values with typed holes: load a template file, fill its holes, render it for an output path and plan new files for splice to preview and apply.",
+		Doc:  "Code templates as values with typed interpolations: load a template file, fill its interpolations, render it for an output path and plan new files for splice to preview and apply.",
 		Methods: []Method{
-			{Name: "load", Doc: "Read a template file and bind every hole to its value. values must name every hole and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.", Sig: "emit\\load(path: str, values: {str: any}) > result\\Result::<Template>"},
-			{Name: "text", Doc: "A str as static text: a template with no holes. No hole is parsed out of text.", Sig: "emit\\text(text: str) > Template"},
-			{Name: "hole", Doc: "A str or scalar as one hole with its encoding: a template of one hole. An int, a double or a bool is written in its string form, as !s writes it. expression names the hole in a refusal.", Sig: "emit\\hole(value: any, spec: str, expression: str = \"\") > Template"},
+			{Name: "load", Doc: "Read a template file and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.", Sig: "emit\\load(path: str, values: {str: any}) > result\\Result::<Template>"},
+			{Name: "text", Doc: "Use a str as static template text.", Sig: "emit\\text(text: str) > Template"},
+			{Name: "interpolation", Doc: "Build a template with one interpolation using the named encoding. An int, a double or a bool is written in its string form, as !s writes it. expression names the interpolation in a refusal.", Sig: "emit\\interpolation(value: any, encoding: str, expression: str = \"\") > Template"},
 			{Name: "join", Doc: "Parts joined with sep between them. sep is static text, and sep \"\" is template concatenation.", Sig: "emit\\join(parts: [Template], sep: str) > Template"},
 			{Name: "render", Doc: "The text a template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.", Sig: "emit\\render(template: Template, path: str) > result\\Result::<str>"},
 			{Name: "file", Doc: "A file to write: path, resolved as fs paths are when planned, and the template it holds.", Sig: "emit\\file(path: str, template: Template) > EmitFile"},

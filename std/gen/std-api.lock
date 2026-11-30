@@ -41,7 +41,7 @@ diff.equal
 diff.stat
 diff.unified
 emit.file
-emit.hole
+emit.interpolation
 emit.join
 emit.load
 emit.plan

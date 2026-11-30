@@ -15,7 +15,7 @@ import (
 )
 
 // RegisterEmit builds the "emit" module map and returns it.
-// Code templates as values with typed holes: load a template file, fill its holes, render it for an output path and plan new files for splice to preview and apply.
+// Code templates as values with typed interpolations: load a template file, fill its interpolations, render it for an output path and plan new files for splice to preview and apply.
 func RegisterEmit(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = ctx
 	_ = sess
@@ -37,11 +37,11 @@ func RegisterEmit(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ObjectTemplate(ret0), nil
 	}))
-	m.MapSet("hole", vm.DirectValue("emit.hole", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+	m.MapSet("interpolation", vm.DirectValue("emit.interpolation", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		value := ffi.Any(bzArgs, 0)
-		spec := ffi.String(bzArgs, 1)
+		encoding := ffi.String(bzArgs, 1)
 		expression := ffi.String(bzArgs, 2)
-		ret0, err := std.EmitHole(ctx, value, spec, expression)
+		ret0, err := std.EmitInterpolation(ctx, value, encoding, expression)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}

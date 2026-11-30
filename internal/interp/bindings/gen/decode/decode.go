@@ -3019,12 +3019,12 @@ func decodeInterpolation(v vm.Value, path string) (types.Interpolation, error) {
 				return out, err
 			}
 			out.Conversion = sConversion
-		case "formatSpec":
-			sFormatSpec, err := decodeString(item, path+".formatSpec")
+		case "encoding":
+			sEncoding, err := decodeString(item, path+".encoding")
 			if err != nil {
 				return out, err
 			}
-			out.FormatSpec = sFormatSpec
+			out.Encoding = sEncoding
 		default:
 			return out, unknownMember(path, "Interpolation", key)
 		}
