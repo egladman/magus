@@ -2551,7 +2551,8 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 		// effectful host ops (exec, fs writes, network, env) record their intent and
 		// skip instead of running. Sequential, so each project's commands stay grouped
 		// under its [dry] line. Reads still work, so the plan reflects real conditionals.
-		stageCtx := namedCtx(types.WithTrace(m.withRecordedOutput(ctx)))
+		stageCtx := types.WithCharms(ctx, opts.Charms)
+		stageCtx = namedCtx(types.WithTrace(m.withRecordedOutput(stageCtx)))
 		dryStart := time.Now()
 		out.emit(ctx, report.RunDry{})
 		planned := 0
