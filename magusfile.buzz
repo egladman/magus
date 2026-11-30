@@ -1118,7 +1118,10 @@ export fun types_generate(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", "internal/emit/template/testdata/example.tmpl"]);
+    ctx.readsFiles(["cmd/magus-template/*.go", "template/*.go", "types/**/*.go", "spells/*.go",
+        "libs/apiversion/*.go", "libs/codec/*.go", "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
+        "go.mod", "go.sum", "go.work", "go.work.sum", "libs/apiversion/go.mod", "libs/codec/go.mod",
+        "libs/diagnostics/go.mod", "libs/safetyscissors/go.mod", "internal/emit/template/testdata/example.tmpl"]);
     ctx.writesFiles(["internal/emit/template/testdata/gen/example.go", "internal/emit/template/testdata/gen/example.buzz"]);
     _ = proc\exec("go", ["run", "./cmd/magus-template", "-name", "Example", "-out", "internal/emit/template/testdata/gen", "internal/emit/template/testdata/example.tmpl"]);
 }
