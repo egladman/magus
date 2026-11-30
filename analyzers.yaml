@@ -1630,7 +1630,7 @@ proofread:
     internal/proc/sockdir/sockdir_unix.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-first-person: 1}
     internal/proc/sockdir/sockdir_unix_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-first-person: 1}
     internal/proc/sockdir/token.go: {code-comment-sentence: 1}
-    internal/proc/spawn/exec.go: {code-comment-budget: 20, code-comment-sentence: 30, comment-caps: 17, comment-history: 2}
+    internal/proc/spawn/exec.go: {code-comment-budget: 19, code-comment-sentence: 30, comment-caps: 17, comment-history: 2}
     internal/proc/spawn/exec_test.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 2, comment-history: 1}
     internal/proc/spawn/jobserver.go: {code-comment-budget: 6, code-comment-sentence: 13, comment-caps: 8, comment-history: 1}
     internal/proc/spawn/jobserver_other.go: {comment-caps: 1}

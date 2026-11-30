@@ -56,7 +56,7 @@ and none stands for another (**read**).
   `magus\cmd` puts them back for a recursive magus only (`std/command.go:140-151`). A
   nested magus forwards its whole command line over the socket (`main.go:740-753`,
   `internal/proc/client.go:20-26`), and the parent runs an adoptable command in its own
-  process. Only a command the parent will not adopt runs in the nested process.
+  process. Only a command the parent refuses to adopt runs in the nested process.
 - **The jobserver pipe** is a pair of inherited descriptors holding one step's slots
   less one (`internal/proc/spawn/jobserver.go:15-17`, `:53`, `:170`). It exists so that
   make, cargo and any other client of GNU make's protocol under a step run no more jobs
@@ -85,8 +85,8 @@ is that a child receives a handle from its parent, never the parent's state.
 | Nix      | yes               | none of its own             | a per-build socket the parent serves   |
 
 - Make, node Variables/Recursion: values reach a sub-make "through the environment by
-  explicit request". Node Job Slots: make "will provide information necessary for
-  accessing the jobserver through the environment to its children".
+  explicit request". Node Job Slots: make passes its children the "information
+  necessary for accessing the jobserver through the environment".
 - Cargo, build scripts: "Each build script inherits one job slot from Cargo".
 - Nix, `restricted-store.cc`: the nested Nix gets "A wrapper around LocalStore that only
   allows building/querying of paths that are in the input closures of the build".
@@ -133,12 +133,12 @@ merge-queue hook in a candidate's box is handed `off` over the queue's own polic
 
 ### 3. What a nested magus goes without
 
-| item                   | decision                                                                               | State                                 |
-| ---------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
-| broker                 | never starts one (`brokerAtStartup`, one debug line); uses a live one it can reach      | done                                  |
-| session record         | records none (`withInvocationJournal`, one debug line); the top-level run records the step | done                              |
-| sealing key and chunks | compiles its magusfiles again; is never handed the key                                  | done (the warning is not yet quieted) |
-| guard policy snapshot  | goes without                                                                           | done (the warning is not yet quieted) |
+| item                   | decision                                                                                   | State                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------- |
+| broker                 | never starts one (`brokerAtStartup`, one debug line); uses a live one it can reach         | done                                  |
+| session record         | records none (`withInvocationJournal`, one debug line); the top-level run records the step | done                                  |
+| sealing key and chunks | compiles its magusfiles again; is never handed the key                                     | done (the warning is not yet quieted) |
+| guard policy snapshot  | goes without                                                                               | done (the warning is not yet quieted) |
 
 ### 4. The merge-queue gate
 
