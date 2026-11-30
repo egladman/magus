@@ -142,7 +142,6 @@ the generated Bash and PowerShell completions. Install the codec development
 libraries, Bash and PowerShell to run it locally. A missing dependency fails
 the test.
 
-
 ## Defaulting charms per workspace (`default_charms`)
 
 Every run is read-only by default. A workspace can opt into a different baseline with `default_charms` in `magus.yaml`: charms applied to every `magus run`, `magus affected` and `magus x` automatically, so a team that wants local autofix does not type `:rw` each time:
@@ -520,18 +519,18 @@ type Charm struct {
 
 ## Glossary
 
-| Term             | Definition                                                                                                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Charm**        | A named, shared execution modifier carried in context. `Target.Charms` / `[]string`.                                                                                                                          |
-| **`rw`**         | A built-in charm: mutate in place (format/generate; lint autofix where supported). Read via `has_charm("rw")`. Off in ci's verify passes.                                                                     |
-| **`gha`**        | A built-in charm: opt into GitHub Actions output. Swap a tool to its GHA annotation format (ruff/buf/sqlfluff/vitest). Set via `:gha`. A no-op where unsupported; not stripped from `ci`.                     |
-| **`integration`, `e2e`** | Built-in test kinds. A target can read either charm to select additional tests. Both survive into `ci`. |
-| **JSON Patch**   | The RFC 6902 document a charm declares: an ordered list of element-level ops (`add`/`remove`/`replace`/`move`/`copy`/`test`) over the target's argv.                                                          |
-| **PatchOp**      | One operation: `{op, path, value?, from?}`.                                                                                                                                                                   |
-| **Anchor**       | A value (or predicate) a `charm.*` constructor resolves to a numeric JSON Pointer at author time.                                                                                                             |
-| **Stacking**     | Multiple charms apply together: patches concatenate in sorted-name order and apply as one sequential patch.                                                                                                   |
-| **The boundary** | Charms edit argv elements only (never `cmd`, never the whole argv). Enforced by `ValidatePatch`.                                                                                                              |
-| **`HasCharm`**   | The set-membership query a spell uses to react to a charm; unknown charms are ignored.                                                                                                                        |
+| Term                     | Definition                                                                                                                                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Charm**                | A named, shared execution modifier carried in context. `Target.Charms` / `[]string`.                                                                                                      |
+| **`rw`**                 | A built-in charm: mutate in place (format/generate; lint autofix where supported). Read via `has_charm("rw")`. Off in ci's verify passes.                                                 |
+| **`gha`**                | A built-in charm: opt into GitHub Actions output. Swap a tool to its GHA annotation format (ruff/buf/sqlfluff/vitest). Set via `:gha`. A no-op where unsupported; not stripped from `ci`. |
+| **`integration`, `e2e`** | Built-in test kinds. A target can read either charm to select additional tests. Both survive into `ci`.                                                                                   |
+| **JSON Patch**           | The RFC 6902 document a charm declares: an ordered list of element-level ops (`add`/`remove`/`replace`/`move`/`copy`/`test`) over the target's argv.                                      |
+| **PatchOp**              | One operation: `{op, path, value?, from?}`.                                                                                                                                               |
+| **Anchor**               | A value (or predicate) a `charm.*` constructor resolves to a numeric JSON Pointer at author time.                                                                                         |
+| **Stacking**             | Multiple charms apply together: patches concatenate in sorted-name order and apply as one sequential patch.                                                                               |
+| **The boundary**         | Charms edit argv elements only (never `cmd`, never the whole argv). Enforced by `ValidatePatch`.                                                                                          |
+| **`HasCharm`**           | The set-membership query a spell uses to react to a charm; unknown charms are ignored.                                                                                                    |
 
 ## See also
 
