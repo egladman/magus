@@ -1425,7 +1425,6 @@ proofread:
     internal/interp/script_check.go: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 3}
     internal/interp/script_run.go: {code-comment-budget: 7, code-comment-sentence: 9, comment-caps: 2, provenance: 1}
     internal/interp/script_source.go: {code-comment-budget: 3, code-comment-sentence: 3, comment-caps: 1}
-    internal/interp/script_workspace.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/interp/source.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/interp/step_gate.go: {code-comment-budget: 4, code-comment-sentence: 4, comment-caps: 4, comment-history: 1}
     internal/interp/step_gate_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
