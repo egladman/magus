@@ -35,15 +35,9 @@ func warnWorkspaceNotAttached(ctx context.Context, err error) {
 		attr.Error(err))
 }
 
-// lazyWorkspaceContext opens a script's workspace on the first read instead of at
-// startup: about 700ms in this repo, against 10ms for a script that never reads it.
-//
-// The readers are types.WorkspaceFromContext and recorder.BaseFromContext, called from
-// bindings throughout std and internal/interp. Answering their context keys here keeps
-// every one of those call sites unchanged, where a lazy WorkspaceRepository would be
-// non-nil before the open and so could not raise MGS1022 the way a nil one does, and
-// would also have to forward the optional interfaces std type-asserts for. A read that
-// cannot attach a workspace sees none, exactly as when the open ran at startup.
+// lazyWorkspaceContext keeps workspace startup off the path for scripts that
+// never read workspace state. Answering context keys directly lets bindings
+// see a nil repository on failure and preserves optional repository interfaces.
 type lazyWorkspaceContext struct {
 	context.Context //nolint:containedctx // class a: lazyWorkspaceContext is itself a context.Context, no stored-ctx cost to weigh
 	root            string
@@ -52,6 +46,9 @@ type lazyWorkspaceContext struct {
 	once         sync.Once
 	workspace    types.WorkspaceRepository
 	activityBase string
+	// Keep the raw value so a typed nil slice remains distinct from an absent key.
+	languages any
+
 	// judge is the one ApplySandbox installs, set once attached.
 	judge    std.EditJudge
 	judgeErr error
@@ -61,6 +58,7 @@ var (
 	workspaceContextKey = contextKeyReadBy(func(ctx context.Context) { types.WorkspaceFromContext(ctx) })
 	activityContextKey  = contextKeyReadBy(func(ctx context.Context) { recorder.BaseFromContext(ctx) })
 	editJudgeContextKey = contextKeyReadBy(func(ctx context.Context) { std.EditJudgeFromContext(ctx) })
+	languagesContextKey = contextKeyReadBy(func(ctx context.Context) { std.LanguagesFromContext(ctx) })
 )
 
 func (c *lazyWorkspaceContext) Value(key any) any {
@@ -77,6 +75,11 @@ func (c *lazyWorkspaceContext) Value(key any) any {
 			return nil
 		}
 		return c.activityBase
+	case languagesContextKey:
+		c.once.Do(c.attach)
+		if c.languages != nil {
+			return c.languages
+		}
 	case editJudgeContextKey:
 		return c.editJudge()
 	}
@@ -131,13 +134,14 @@ func (c *lazyWorkspaceContext) attach() {
 	}
 	c.workspace = ws.Repo
 	c.activityBase = ws.CacheDir
-	// The judge the eager door gets, the sandbox being off here.
+	// Take the same host values as eager attachment, with the sandbox off here.
 	sctx, err := ws.ApplySandbox(c.Context)
 	if err != nil {
 		c.judgeErr = err
 		return
 	}
 	c.judge, _ = std.EditJudgeFromContext(sctx)
+	c.languages = sctx.Value(languagesContextKey)
 }
 
 // keyRecorder is a context that records the last key looked up in it.
