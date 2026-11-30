@@ -1,13 +1,10 @@
 # libs/safetyscissors
 
-<img src="assets/gen/safetyscissors.svg" width="48" alt="Half-open safety scissors in charcoal on a caution-yellow square.">
-
-Use `safetyscissors` to record a job's write paths and required check before
-handing it to a worker. The store records attempts and grades postconditions.
-Your program decides what to run and supplies the evidence.
-
-Import `github.com/egladman/magus/libs/safetyscissors` from Go. The module stores
-JSON Lines under a directory you choose and runs independently of the magus CLI.
+Magus records a worker's write paths and required check in the job store before
+handing the worker a job. The store records attempts and grades postconditions.
+The host decides what to run and supplies the evidence. To use the same store
+from Go, import `github.com/egladman/magus/libs/safetyscissors` and choose a
+directory for its JSON Lines files.
 
 ## Open the store
 
@@ -17,20 +14,6 @@ record, an actor for job writes, and a callback for store notices. The caller's
 check as opaque JSON.
 
 ```go
-ss, err := safetyscissors.New(ctx, safetyscissors.Config{
-    Dir:         dir,
-    Invocation:  "inv1",
-    Start:       session.InvocationStart{Command: "example"},
-    Actor:       func() job.Actor { return job.Actor{} },
-    Notices:     func(job.Notice) {},
-    CheckSpec:   keptChecks{},
-    Retention:   session.DefaultRetention,
-    PruneErrors: func(ctx context.Context, err error) { slog.WarnContext(ctx, "prune", "err", err) },
-})
-if err != nil {
-    return err
-}
-
 check, err := job.NewCheck([]string{"go", "test", "./auth/..."})
 if err != nil {
     return err
@@ -79,10 +62,7 @@ before it starts the requested command.
 See [ADR 0050](../../docs/decisions/0050-the-harness-is-a-module-named-safetyscissors.md)
 for the module boundaries and the responsibilities the host retains.
 
-## How magus uses the module
-
-Magus records each worker's lease and check in the job store. Its file tools
-also use two packages that work without opening a store.
+Magus uses the following packages for its file tools.
 The [tool package](tool/) describes a handler's input and effects. The host
 authorizes and records calls. The [code package](tool/code/) renders literal
 text or a template for its destination and passes create and patch requests
