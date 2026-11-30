@@ -45,7 +45,7 @@ if err != nil {
 }
 ```
 
-[ExampleNew](https://pkg.go.dev/github.com/egladman/magus/libs/safetyscissors#example-New) shows the full example, including
+[ExampleNew](safety_scissors_test.go) shows the full example, including
 `keptChecks`, which compares checks as written. Supply the actual actor and
 notice handler for your host.
 
