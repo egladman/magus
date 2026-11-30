@@ -32,7 +32,7 @@ func (t templateContent) Text(_ context.Context, target code.Target) (string, er
 
 func prepareTemplateCreation(ctx context.Context, file types.EmitFile, index map[string]spells.LanguageEncodings) (types.EditChange, []types.EditRefusal) {
 	change, err := code.PrepareFileCreation(ctx, code.FileCreation{
-		Target: code.Target{Path: file.Path},
+		Target:  code.Target{Path: file.Path},
 		Content: templateContent{file.Template, index},
 	})
 	if err != nil {

@@ -3,7 +3,6 @@ package tool
 import (
 	"context"
 	"fmt"
-
 )
 
 type upperBound struct{}

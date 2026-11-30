@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	emit "github.com/egladman/magus/template"
 	"github.com/egladman/magus/spells"
+	emit "github.com/egladman/magus/template"
 	"github.com/egladman/magus/types"
 )
 
