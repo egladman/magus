@@ -77,11 +77,12 @@ either half alone:
 - a top-level test of any other name in a file behind the tag. A suite's methods
   run under its top-level function, so their names are free there.
 
-A file is behind the tag when its `//go:build` line drops it without
-`integration`, with every other tag set and with none set: `integration` and
-`linux && integration` count, `integration || e2e` does not. Such a file may add
-an `_integration` segment to its stem, so `claim_integration_test.go` pairs with
-`claim.go` beside `claim_test.go`.
+A file is behind the tag when its `//go:build` expression can match and every
+matching combination of tags requires `integration`. For example,
+`linux && integration` requires the tag. Both `integration || e2e` and
+`integration || (linux && !race)` can match without it. A file that requires
+the tag may add an `_integration` segment to its stem, so
+`claim_integration_test.go` pairs with `claim.go` beside `claim_test.go`.
 
 ### Why its own linter name
 

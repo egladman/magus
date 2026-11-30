@@ -256,9 +256,8 @@ func parseWhole(pass *analysis.Pass, path string) *ast.File {
 	return f
 }
 
-// behindIntegrationTag reports whether f's //go:build line drops it without the
-// integration tag, with every other tag set and with none set. `linux &&
-// integration` counts; `!windows` and `integration || e2e` do not.
+// behindIntegrationTag reports whether f's //go:build expression can match and
+// every match requires integration.
 func behindIntegrationTag(f *ast.File) bool {
 	for _, group := range f.Comments {
 		if group.Pos() >= f.Package {
@@ -270,20 +269,84 @@ func behindIntegrationTag(f *ast.File) bool {
 				continue
 			}
 
+			if !strings.Contains(c.Text, integrationTag) {
+				return false
+			}
+
 			expr, err := constraint.Parse(c.Text)
 			if err != nil {
 				return false
 			}
 
-			without := func(others bool) bool {
-				return expr.Eval(func(tag string) bool { return tag != integrationTag && others })
+			tags := make(map[string]bool)
+			// Eval visits every tag, including those in branches that cannot match.
+			expr.Eval(func(tag string) bool {
+				tags[tag] = false
+				return false
+			})
+			if _, mentionsIntegration := tags[integrationTag]; !mentionsIntegration {
+				return false
 			}
 
-			return !without(true) && !without(false)
+			delete(tags, integrationTag)
+			var otherTags []string
+			for tag := range tags {
+				otherTags = append(otherTags, tag)
+			}
+			slices.Sort(otherTags)
+			clear(tags)
+			tags[integrationTag] = false
+			if buildConstraintCanMatch(expr, tags, otherTags) {
+				return false
+			}
+
+			tags[integrationTag] = true
+			return buildConstraintCanMatch(expr, tags, otherTags)
 		}
 	}
 
 	return false
+}
+
+// Repeated references to a tag share its assignment throughout the search.
+func buildConstraintCanMatch(expr constraint.Expr, tags map[string]bool, remaining []string) bool {
+	canMatch, canMiss := buildConstraintBounds(expr, tags)
+	if !canMatch || !canMiss {
+		return canMatch
+	}
+
+	tag := remaining[0]
+	defer delete(tags, tag)
+	tags[tag] = false
+	if buildConstraintCanMatch(expr, tags, remaining[1:]) {
+		return true
+	}
+
+	tags[tag] = true
+	return buildConstraintCanMatch(expr, tags, remaining[1:])
+}
+
+// An unassigned tag can take either value. The bounds may overestimate the
+// possibilities until the same tag gets a value at every occurrence.
+func buildConstraintBounds(expr constraint.Expr, tags map[string]bool) (canMatch, canMiss bool) {
+	switch x := expr.(type) {
+	case *constraint.TagExpr:
+		value, assigned := tags[x.Tag]
+		return value || !assigned, !value || !assigned
+	case *constraint.NotExpr:
+		matches, misses := buildConstraintBounds(x.X, tags)
+		return misses, matches
+	case *constraint.AndExpr:
+		leftMatches, leftMisses := buildConstraintBounds(x.X, tags)
+		rightMatches, rightMisses := buildConstraintBounds(x.Y, tags)
+		return leftMatches && rightMatches, leftMisses || rightMisses
+	case *constraint.OrExpr:
+		leftMatches, leftMisses := buildConstraintBounds(x.X, tags)
+		rightMatches, rightMisses := buildConstraintBounds(x.Y, tags)
+		return leftMatches || rightMatches, leftMisses && rightMisses
+	default:
+		panic("unexpected build constraint expression")
+	}
 }
 
 // integrationNaming reports a TestIntegration* function or method outside the

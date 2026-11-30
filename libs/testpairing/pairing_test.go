@@ -212,6 +212,27 @@ func TestAnUntaggedFileIsNotBehindTheTag(t *testing.T) {
 	}
 }
 
+func TestMixedIntegrationTagConstraints(t *testing.T) {
+	for _, tc := range []struct {
+		constraint string
+		want       bool
+	}{
+		{"(amd64 || arm64) && !buzz_safe && !buzz_unsafe", false},
+		{"integration && (amd64 || arm64) && !buzz_safe", true},
+		{"integration || (amd64 && !buzz_safe)", false},
+		{"(integration || debug) && !debug", true},
+		{"linux && (!integration || debug)", false},
+		{"integration && debug && !debug", false},
+	} {
+		t.Run(tc.constraint, func(t *testing.T) {
+			f := parseTestFile(t, "//go:build "+tc.constraint+"\n\npackage widget\n")
+			if got := behindIntegrationTag(f); got != tc.want {
+				t.Errorf("behindIntegrationTag = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func messages(diagnostics []analysis.Diagnostic) []string {
 	var got []string
 	for _, d := range diagnostics {
