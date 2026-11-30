@@ -216,7 +216,8 @@ fun judge(files: [str], base: str, module: str, kind: str) > result\Result::<[Fi
         if (files.len() == 0) {
             return result\ok::<[Finding]>([<Finding>]);
         }
-        final bin = path\abs("{module}/{proofread\binary}");
+        final dir = if (base == "") "." else base;
+        final bin = path\abs("{dir}/{module}/{proofread\binary}");
         final written = decisions\writeDecisions(files);
         if (written.error != null) {
             return result\Result::<[Finding]>{ error = written.error };
@@ -227,7 +228,7 @@ fun judge(files: [str], base: str, module: str, kind: str) > result\Result::<[Fi
             args.append(rel);
         }
         final fix = "Run `{proofread\build}`, then {module}/{proofread\binary} {kind} <file>, and read why it stopped.";
-        final run = proc\exec(bin, args: args, dir: if (base == "") "." else base,
+        final run = proc\exec(bin, args: args, dir: dir,
             opts: proc\ExecOptions{ quiet = true, allowFailure = true }) catch null;
         fs\remove(table) catch void;
         // Exit 1 is a deny finding, written to stdout like any other.

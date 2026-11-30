@@ -186,11 +186,16 @@ fun touches(lines: [str], f: Finding, had: {str: bool}) > bool {
     return false;
 }
 
-// preambleProblems names the comment lines a write adds above a Go file's
-// package clause.
-fun preambleProblems(path: str, before: str, after: str) > [str] {
+export object PreambleProblem {
+    line: int,
+    message: str,
+}
+
+// preambleProblem names the comment lines above a Go file's package clause
+// that were absent from before. Use an empty before to judge a persisted file.
+export fun preambleProblem(path: str, before: str, after: str) > PreambleProblem? {
     if (language(path) != "go") {
-        return [<str>];
+        return null;
     }
     final had = mut {<str: bool>};
     foreach (line in before.split("\n")) {
@@ -212,9 +217,16 @@ fun preambleProblems(path: str, before: str, after: str) > [str] {
         }
     }
     if (added == 0) {
-        return [<str>];
+        return null;
     }
-    return ["{path}:{first}: {added} comment lines above the package clause. " + preambleRule + " Delete them."];
+    return PreambleProblem{ line = first, message = "{added} comment lines above the package clause. " + preambleRule };
+}
+
+fun preambleProblems(path: str, before: str, after: str) > [str] {
+    if (preambleProblem(path, before: before, after: after) -> p) {
+        return ["{path}:{p.line}: {p.message} Delete them."];
+    }
+    return [<str>];
 }
 
 // judgeCode lists what the comments a write adds to code break, path:line
