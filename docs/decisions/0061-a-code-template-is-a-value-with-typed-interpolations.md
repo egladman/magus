@@ -44,19 +44,19 @@ Measured at 8cd093953 on 2026-11-25.
 
 | behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                              | enforcement                                                                | State   |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------- |
-| A template is `Template{strings, interpolations}` with `Interpolation{value, expression, conversion, encoding}`, following PEP 750’s value model.                                                                                                                                                                                                                                                                                                        | types/emit.go; the Buzz checker                                            | planned |
-| A template comes from a file (`emit\load(path, values:)`) or from `emit\text` and `emit\interpolation`. No function parses interpolations out of a `str`.                                                                                                                                                                                                                                                                                                                               | the module's signatures; `std/gen/std-api.lock`                            | planned |
-| Template text holds static text and interpolations. No section, loop, branch, filter or helper exists. Control flow is Buzz; repetition is `emit\join(parts, sep:)`; composition is a template in an interpolation.                                                                                                                                                                                                                                                                      | the grammar has one production; parser tests                               | planned |
-| A template and a `str` never join. A `str` enters as static text or as an encoded interpolation, by a call that says which.                                                                                                                                                                                                                                                                                                                                                    | the Buzz checker; BZZ3005                                                  | planned |
-| Line 1 of a template file is the interpolation form with the brace count the file uses, `{{interpolation}}`. Shorter brace runs are text; longer runs group from the inside out; a run twice as long is refused. There are no escapes.                                                                                                                                                                                                                                                  | MGS1064, MGS1065                                                           | planned |
-| A interpolation is one name, an optional conversion `r`, `s` or `a`, and an encoding. `values` names every interpolation and nothing else. A null is refused.                                                                                                                                                                                                                                                                                                                                | MGS1066, MGS1068 to MGS1070                                                | planned |
-| Every interpolation names an encoding. The renderer refuses an empty encoding.                                                                                                                                                                                                                                                                                                                                                                                                               | MGS1071                                                                    | planned |
+| A template is `Template{strings, interpolations}` with `Interpolation{value, expression, conversion, encoding}`, following PEP 750’s value model.                                                                                                                                                                                                                                                                                                        | types/emit.go; the Buzz checker                                            | done    |
+| A template comes from a file (`emit\load(path, values:)`) or from `emit\text` and `emit\interpolation`. No function parses interpolations out of a `str`.                                                                                                                                                                                                                                                                                                                               | the module's signatures; `std/gen/std-api.lock`                            | done    |
+| Template text holds static text and interpolations. No section, loop, branch, filter or helper exists. Control flow is Buzz; repetition is `emit\join(parts, sep:)`; composition is a template in an interpolation.                                                                                                                                                                                                                                                                      | the grammar has one production; parser tests                               | done    |
+| A template and a `str` never join. A `str` enters as static text or as an encoded interpolation, by a call that says which.                                                                                                                                                                                                                                                                                                                                                    | the Buzz checker; BZZ3005                                                  | done    |
+| Line 1 of a template file is the interpolation form with the brace count the file uses, `{{interpolation}}`. Shorter brace runs are text; longer runs group from the inside out; a run twice as long is refused. There are no escapes.                                                                                                                                                                                                                                                  | MGS1064, MGS1065                                                           | done    |
+| An interpolation is one name, an optional conversion `r`, `s` or `a`, and an encoding. `values` names every interpolation and nothing else. A null is refused.                                                                                                                                                                                                                                                                                                                                | MGS1066, MGS1068 to MGS1070                                                | done    |
+| Every interpolation names an encoding. The renderer refuses an empty encoding.                                                                                                                                                                                                                                                                                                                                                                                                               | MGS1071                                                                    | done    |
 | `ident` and `string` are declared by each language's spell as data in `Syntax.encodings`, routed by the output path's extension. The shipped spells for Go, TypeScript, Python, Rust, shell and Buzz declare them, and so do the YAML, JSON and TOML spells, which describe a language and run nothing. Markdown declares neither: it has no identifier and no string literal, so a template for a `.md` file uses `raw` and `block`. A spell may declare more names. | spell contract validation (MGS1051); MGS1072, MGS1074                      | planned |
-| `block` and `raw` are structural and belong to the engine. `block` takes a template and repeats the interpolation line's leading whitespace on every line; `raw` takes one line of text exactly. No Go code names a language.                                                                                                                                                                                                                                                  | MGS1073, MGS1076; a test that the engine holds no quote, keyword or escape | planned |
-| `emit\plan(files)` renders every file and resolves each as a new file through `internal/edit`, returning the plan type splice returns. `splice\diff` previews it and `splice\apply` writes every file or none.                                                                                                                                                                                                                                                        | splice's engine, unchanged                                                 | planned |
-| The only change kind `emit` constructs is `create`. `types.EditChange` gains no field and `internal/edit` gains no kind.                                                                                                                                                                                                                                                                                                                                              | a test in `internal/emit`; the API lock                                    | planned |
+| `block` and `raw` are structural and belong to the engine. `block` takes a template and repeats the interpolation line's leading whitespace on every line; `raw` takes one line of text exactly. No Go code names a language.                                                                                                                                                                                                                                                  | MGS1073, MGS1076; a test that the engine holds no quote, keyword or escape | done    |
+| `emit\plan(files)` renders every file and resolves each as a new file through `internal/edit`, returning the plan type splice returns. `splice\diff` previews it and `splice\apply` writes every file or none.                                                                                                                                                                                                                                                        | splice's engine, unchanged                                                 | done    |
+| The only change kind `emit` constructs is `create`. `types.EditChange` gains no field and `internal/edit` gains no kind.                                                                                                                                                                                                                                                                                                                                              | superseded by the amendment below                                          | not built |
 | A path that exists with other bytes is refused. A second run with the same input writes nothing.                                                                                                                                                                                                                                                                                                                                                                      | splice's `create` rule, MGS1063                                            | done    |
-| Nothing is formatted, pruned, marked as generated or declared as an output. The workspace's format check judges the files like any others.                                                                                                                                                                                                                                                                                                                            | absence; the refusals record                                               | planned |
+| Nothing is formatted, pruned, marked as generated or declared as an output. The workspace's format check judges the files like any others.                                                                                                                                                                                                                                                                                                                            | absence; the refusals record                                               | done    |
 | If generator ownership is built later, its kinds are fields of the internal `edit.Request`, and its plan is a type `splice\apply` does not take.                                                                                                                                                                                                                                                                                                                      | review; this record                                                        | planned |
 | `template` stays Mustache, for HTML. Its doc says so and names this module for code.                                                                                                                                                                                                                                                                                                                                                                                  | `std/template.go` doc; a repo lint                                         | planned |
 
@@ -202,16 +202,8 @@ Set aside on 2026-11-09 and again here: one builder per language puts languages 
 
 Each item below is unverified or unmeasured. Each has a named check in the build plan.
 
-- Whether a host module can reach the resolved spells' language list from the context of a
-  `magus buzz` script. `changeClassifier` in `magus.go` builds the comment index from the
-  resolved spells, and no `std` accessor exposes it yet.
-- Whether generated declarations can name `splice\SplicePlan` from the `emit` module. If
-  not, `emit` declares an identical plan object, or returns `[EditChange]` from
-  `splice\plan`.
 - Whether "less brittle than a heredoc" and "intuitive" hold. No trial exists yet; a
   routine-tier trial comes before any guard remedy names the module.
-- The Buzz in the design's worked examples has not been checked; map and object syntax may
-  need correction when the examples are written for real.
 - Declaring the delimiter count on a file's first line has no precedent; C# and Kotlin put
   it on the literal. The inside-out grouping rule follows C#, and the bound of twice the
   count for a refused run is this design's reading, not quoted text.
@@ -231,8 +223,6 @@ Each item below is unverified or unmeasured. Each has a named check in the build
   arguments. It blocks sharing one `values` map across two templates.
 - `ident` validates a value alone, so a legal joined name can be refused (`Test` joined
   with `type`). This is over-refusal only, with no silent wrong output.
-- ADR number 0061 may be taken by an open branch before this merges, in which case the
-  file, title, `order` and links are renumbered at merge.
 
 ## Amendments
 
@@ -248,3 +238,46 @@ delimiter, and the `FormatSpec` Go field. Diagnostic MGS1066 now uses the Go
 name `EmitBadInterpolation`. The
 [deliberate break rule](../design/principles/a-deliberate-break-never-merges-red.md)
 requires all callers and generated declarations to change together.
+
+### 2026-11-30: Typed bindings and shared file planning
+
+Use a typed binding when the template file is known when its consumer is built.
+`magus-template` parses that source once and can emit Go and Buzz bindings from
+the same file. Each language checks calls against the generated types.
+A `:block` field takes a template. An ordinary encoded field takes a string.
+An `!s` field requires an explicit scalar type at generation. The renderer
+still checks whether the destination's spell encoding can write the value.
+For example, `:ident` refuses a Go keyword at render time.
+
+Use `template.Load` in Go or `emit\load` in Buzz when the template file or
+its bindings are chosen at runtime. Loading checks the delimiter, binding names,
+nulls, conversions and value kinds. The public Go package is
+`github.com/egladman/magus/template`. Its parser, loader and renderer return
+problems as values. Buzz load, render and patch return `Result` values.
+Planning carries refusals on the plan. A caller can report bad input with its
+template location before it applies any changes. Bad input follows the same
+return path as other refusals, so a caller can report it without a panic.
+
+| Behavior | Enforcement | State |
+| --- | --- | --- |
+| A known template can produce typed Go and Buzz bindings from one source. Both use the shared renderer. | `cmd/magus-template`, `template`, `std/emit.go` | done |
+| The destination's extension selects encoding data declared by the spell. The renderer supplies the structural encodings `block` and `raw`. | `template` and the spell language contract | done |
+| `emit\plan` builds create changes. `emit\patch(path, old, replacement:)` renders for the destination and returns a literal replacement change for `splice\plan`. Splice resolves the match count, previews the plan and applies under its existing checks. | `std/code_tools.go`, `std/emit.go`, `std/gen/std-api.lock` | done |
+| Literal text and rendered templates implement the same content contract for file creation and patching. The host resolves the plan and owns the write. | `libs/safetyscissors/tool/code` and the workspace plan adapter | done |
+
+The create-only decision above applies to `emit\plan`. The shared content
+contract lets `emit\patch` use the same renderer and the existing edit request.
+A generation target declares the Go and Buzz bindings it writes as outputs.
+A scaffold created through `emit\plan` belongs to the person or project that
+receives it.
+
+The host reads resolved spell languages and exposes the same `SplicePlan` type
+to both Buzz modules. Checking a literal `values` map against a literal path
+remains open for runtime loads. Typed bindings check argument types for a known
+template.
+
+- The Go and Buzz bindings share the template and renderer.
+  [One source, every door](../design/principles/one-source-every-door.md)
+- Typed bindings move argument checks to the caller. Spell encodings and
+  file contents still need runtime checks.
+  [The checker catches it](../design/principles/the-checker-catches-it.md)
