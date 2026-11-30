@@ -2,8 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"go/format"
 	"go/token"
@@ -12,13 +12,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egladman/magus/libs/clikit/command"
+	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/template"
 	"github.com/egladman/magus/types"
 )
 
 type field struct{ name, goType, buzzType string }
 
-func fieldFor(h template.Interpolation, scalar string) (field, error) {
+func resolveField(h template.Interpolation, scalar string) (field, error) {
 	var f field
 	for word := range strings.SplitSeq(types.Normalize(h.Name), "-") {
 		if word != "" {
@@ -71,7 +73,7 @@ func generate(src []byte, path, name, pkg string, scalars map[string]string) ([]
 	var goFields, buzzFields, values, parts bytes.Buffer
 	var parameters, assignments []string
 	for i, h := range p.Interpolations {
-		f, err := fieldFor(h, scalars[h.Name])
+		f, err := resolveField(h, scalars[h.Name])
 		if err != nil {
 			return nil, nil, err
 		}
@@ -89,8 +91,8 @@ func generate(src []byte, path, name, pkg string, scalars map[string]string) ([]
 			original[f.name] = h.Name
 			fields[h.Name] = f
 			fmt.Fprintf(&goFields, "value%s %s\n", f.name, f.goType)
-			parameters = append(parameters, "value"+f.name+" "+f.goType)
-			assignments = append(assignments, "value"+f.name+":value"+f.name)
+			parameters = append(parameters, fmt.Sprintf("value%s %s", f.name, f.goType))
+			assignments = append(assignments, fmt.Sprintf("value%s:value%s", f.name, f.name))
 			fmt.Fprintf(&buzzFields, "    value%s: %s,\n", f.name, f.buzzType)
 		}
 		fmt.Fprintf(&values, "{Value:v.value%s,Expression:%q,Conversion:%q,Encoding:%q},\n", f.name, h.Name, h.Conversion, h.Encoding)
@@ -118,47 +120,67 @@ func generate(src []byte, path, name, pkg string, scalars map[string]string) ([]
 	return goCode, []byte(buzz), nil
 }
 
-func run(args []string) error {
-	flags := flag.NewFlagSet("magus-template", flag.ContinueOnError)
-	pkg := flags.String("package", "gen", "Go package")
-	name := flags.String("name", "", "exported type")
-	dir := flags.String("out", "", "output directory")
+type templateOptions struct {
+	pkg, name, dir string
+	scalars        []string
+}
+
+func stringFlag(name, value, doc string, target *string) command.Flag {
+	return command.Flag{Name: name, Kind: command.String, Default: value, Doc: doc, Target: target}
+}
+
+func (o *templateOptions) flags() []command.Flag {
+	return []command.Flag{
+		stringFlag("package", "gen", "Go package", &o.pkg),
+		stringFlag("name", "", "Exported type", &o.name),
+		stringFlag("out", "", "Output directory", &o.dir),
+		{Name: "scalar", Kind: command.StringList, Doc: "!s interpolation name=str|bool|int|double", Target: &o.scalars},
+	}
+}
+
+func templateCommand() command.Command {
+	var opts templateOptions
+	return command.Command{
+		Name:   "magus-template",
+		Short:  "Generate typed Go and Buzz template bindings",
+		Usage:  "magus-template -out DIR -name NAME [-package PACKAGE] [-scalar NAME=TYPE] TEMPLATE",
+		Effect: command.EffectLocalWrite,
+		Flags:  opts.flags(),
+		Run:    opts.writeBindings,
+	}
+}
+
+func (o *templateOptions) writeBindings(_ context.Context, inv command.Invocation) error {
 	scalar := map[string]string{}
-	flags.Func("scalar", "!s interpolation name=str|bool|int|double", func(arg string) error {
+	for _, arg := range o.scalars {
 		k, v, ok := strings.Cut(arg, "=")
 		if _, exists := scalar[k]; !ok || exists {
-			return fmt.Errorf("invalid scalar declaration %q", arg)
+			return exit.Usagef("invalid scalar declaration %q", arg)
 		}
 		scalar[k] = v
-		return nil
-	})
-	if err := flags.Parse(args); err != nil {
-		return err
 	}
-	if flags.NArg() != 1 || *dir == "" {
-		return errors.New("supply -out DIR -name NAME TEMPLATE")
+	if len(inv.Args) != 1 || o.dir == "" {
+		return exit.Usagef("supply -out DIR -name NAME TEMPLATE")
 	}
-	path := flags.Arg(0)
+	path := inv.Args[0]
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	g, b, err := generate(src, path, *name, *pkg, scalar)
+	g, b, err := generate(src, path, o.name, o.pkg, scalar)
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(*dir, 0755); err != nil {
+	if err := os.MkdirAll(o.dir, 0755); err != nil {
 		return err
 	}
-	base := filepath.Join(*dir, strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
-	if err = os.WriteFile(base+".go", g, 0644); err != nil {
+	base := filepath.Join(o.dir, strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
+	if err := os.WriteFile(base+".go", g, 0644); err != nil {
 		return err
 	}
 	return os.WriteFile(base+".buzz", b, 0644)
 }
+
 func main() {
-	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	command.Main(templateCommand())
 }

@@ -1119,6 +1119,7 @@ export fun types_generate(ctx: magus\Context, args: [str]) > void !> any {
 
 export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["cmd/magus-template/*.go", "template/*.go", "types/**/*.go", "spells/*.go",
+        "libs/clikit/command/*.go", "libs/clikit/exit/*.go", "libs/clikit/go.mod", "libs/clikit/go.sum",
         "libs/apiversion/*.go", "libs/codec/*.go", "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
         "go.mod", "go.sum", "go.work", "go.work.sum", "libs/apiversion/go.mod", "libs/codec/go.mod",
         "libs/diagnostics/go.mod", "libs/safetyscissors/go.mod", "internal/emit/template/testdata/example.tmpl"]);

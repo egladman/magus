@@ -5,11 +5,14 @@ import (
 	"go/parser"
 	"go/token"
 	gotypes "go/types"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/egladman/magus/internal/emit/template/testdata/gen"
+	"github.com/egladman/magus/libs/clikit/command"
+	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/template"
 	"github.com/stretchr/testify/require"
@@ -97,8 +100,25 @@ func TestGenerateFromMissingOutputs(t *testing.T) {
 	require.NoError(t, os.WriteFile(src, []byte("{{interpolation}}\n{{status:raw}}\n"), 0600))
 	output := filepath.Join(dir, "gen")
 	require.NoDirExists(t, output)
-	require.NoError(t, run([]string{"-name", "Status", "-out", output, src}))
+	_, err := command.Invoke(t.Context(), templateCommand(), []string{"-name", "Status", "-out", output, src}, command.Streams{Stdout: io.Discard, Stderr: io.Discard})
+	require.NoError(t, err)
 	for _, ext := range []string{"go", "buzz"} {
 		require.FileExists(t, filepath.Join(output, "status."+ext))
+	}
+}
+
+func TestTemplateCommandExitCodes(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		code int
+	}{
+		{[]string{"-h"}, exit.OK},
+		{[]string{"-unknown"}, exit.Usage},
+		{[]string{"-out", t.TempDir(), "-name", "Example"}, exit.Usage},
+		{[]string{"-scalar", "count=int", "-scalar", "count=double"}, exit.Usage},
+		{[]string{"-out", t.TempDir(), "-name", "Example", filepath.Join(t.TempDir(), "missing.tmpl")}, exit.Failure},
+	} {
+		streams := command.Streams{Stdout: io.Discard, Stderr: io.Discard}
+		require.Equal(t, tc.code, command.Execute(t.Context(), templateCommand(), tc.args, streams), tc.args)
 	}
 }

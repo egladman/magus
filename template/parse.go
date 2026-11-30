@@ -135,7 +135,7 @@ func bind(p Parsed, values map[string]any) Problems {
 
 func checkBinding(h Interpolation, value any) *Problem {
 	fail := func(code types.DiagnosticCode, message string) *Problem {
-		return &Problem{code, h.Line, h.Column, h.Name + ": " + message}
+		return &Problem{code, h.Line, h.Column, fmt.Sprintf("%s: %s", h.Name, message)}
 	}
 	switch {
 	case h.Encoding == "":
