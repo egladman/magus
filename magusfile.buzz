@@ -283,7 +283,10 @@ magus\project({
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
         },
         "completion-test": {
-            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc/self/maps", "mode": "ro"}] else []},
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [
+                {"path": "/proc/self/maps", "mode": "ro"},
+                {"path": "/proc/self/cmdline", "mode": "ro"},
+            ] else []},
         },
         "coverage-render": {"skip_cache": "reads the profiles CI measured and the assembled site, which it cannot declare as inputs"},
         // Uncached, so each suite it needs keys and replays from its own entry.
