@@ -473,3 +473,12 @@ development/libs-figure/
 reference/buzz/figure/
 tags/figure/
 tags/figures/
+# A digit stopped starting a word in a name, so a tag page's slug lost its hyphen
+# before the digit (ed-25519 is ed25519). Retired, not aliased: the tag text is derived.
+tags/ed-25519/
+tags/mgs-1010/
+tags/mgs-1051/
+tags/mgs-1052/
+tags/mgs-4007/
+tags/mgs-5001/
+tags/mgs-5002/

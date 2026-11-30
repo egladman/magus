@@ -1,0 +1,37 @@
+import "magus/spell";
+
+export fun mgs_getName() > str { return "yaml"; }
+
+// YAML 1.2.2: the string is the double-quoted style (section 5.7 escapes), the ident a plain-scalar key.
+// The core schema (section 10.3.2) reads null, true and false as other types. YAML 1.1 readers
+// also take y, n, yes, no, on and off, so those are reserved too.
+export fun mgs_getLanguage() > Language {
+    return Language{
+        name = "yaml",
+        extensions = [".yaml", ".yml"],
+        syntax = Syntax{encodings = [
+            Encoding{
+                name = "ident",
+                pattern = "^[A-Za-z_][A-Za-z0-9_-]*$",
+                reserved = [
+                    "null", "Null", "NULL", "true", "True", "TRUE", "false", "False", "FALSE",
+                    "y", "Y", "n", "N", "yes", "Yes", "YES", "no", "No", "NO",
+                    "on", "On", "ON", "off", "Off", "OFF",
+                ],
+            },
+            Encoding{
+                name = "string",
+                open = "\"",
+                close = "\"",
+                escapes = [
+                    Escape{text = "\\", to = "\\\\"},
+                    Escape{text = "\"", to = "\\\""},
+                    Escape{text = "\n", to = "\\n"},
+                    Escape{text = "\r", to = "\\r"},
+                    Escape{text = "\t", to = "\\t"},
+                ],
+                control = "\\x\{hex2}",
+            },
+        ]},
+    };
+}

@@ -2325,6 +2325,12 @@ func decodeGuardVerdict(v vm.Value, path string) (verdict.Verdict, error) {
 				return out, err
 			}
 			out.Rule = sRule
+		case "hint":
+			sHint, err := decodeString(item, path+".hint")
+			if err != nil {
+				return out, err
+			}
+			out.Hint = sHint
 		default:
 			return out, unknownMember(path, "GuardVerdict", key)
 		}

@@ -21,6 +21,7 @@
 import "advice";
 import "magus/check";
 import "magus";
+import "result";
 import "std";
 
 final section = "doctor";
@@ -38,6 +39,35 @@ export fun summarize(fails: [str]) > str {
     return parts.join("")
         + "\nRun `magus doctor` locally for the detail behind each one, and for the "
         + "advice-level checks this comment leaves out.\n";
+}
+
+// installFailure renders a harness step that exited non-zero as a failing guard-wiring
+// line, so a declaration that cannot install is reported rather than skipped.
+export fun installFailure(doing: str, code: int, stderr: str) > str {
+    final detail = stderr.trim();
+    final why = if (detail == "") "exit {code}" else detail;
+    return "`guard-wiring`: {doing} failed: {why}";
+}
+
+// installHarnesses writes the declared hosts' wiring into this clone. A fresh clone holds
+// none, so guard-wiring would fail on every pull request whatever the diff, while a
+// doctor run after the same install passes. With nothing declared it installs nothing.
+fun installHarnesses() > result\Result::<[str]> {
+    try {
+        final quiet = magus\CommandOptions{quiet = true, allowFailure = true};
+        final declared = magus\cmd("describe", args: ["harness", "-o", "name"], opts: quiet);
+        if (declared.code != 0) {
+            return result\ok::<[str]>([installFailure("listing the declared harnesses", code: declared.code, stderr: declared.stderr)]);
+        }
+        if (declared.stdout.trim() == "") { return result\ok::<[str]>([<str>]); }
+        final installed = magus\cmd("agent", args: ["harness", "install", "-o", "json"], opts: quiet);
+        if (installed.code != 0) {
+            return result\ok::<[str]>([installFailure("installing the declared harnesses", code: installed.code, stderr: installed.stderr)]);
+        }
+        return result\ok::<[str]>([<str>]);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "doctor: install the declared harnesses");
+    }
 }
 
 fun main() > void !> any {
@@ -61,7 +91,9 @@ fun main() > void !> any {
         return;
     }
 
-    var fails = mut [];
+    final prepared = installHarnesses();
+    if (prepared.error -> err) { throw err.message; }
+    final fails = prepared.value!.cloneMutable();
     foreach (c in magus\doctor([]).checks) {
         if (!reportable(c.status)) { continue; }
         fails.append("`" + c.name + "`: " + c.message);
@@ -80,6 +112,12 @@ test "summarize lists the failing checks" {
     std\assert(body.indexOf("failing check") != null, message: "names the failures");
     std\assert(body.indexOf("`sockets`: no server") != null, message: "carries name and message");
     std\assert(body.indexOf("magus doctor` locally") != null, message: "says where the rest is");
+}
+
+test "a failed install is a failing guard-wiring line" {
+    final line = installFailure("installing the declared harnesses", code: 1, stderr: "boom\n");
+    std\assert(line == "`guard-wiring`: installing the declared harnesses failed: boom", message: "carries the stderr");
+    std\assert(installFailure("listing", code: 3, stderr: "").indexOf("exit 3") != null, message: "an empty stderr names the exit");
 }
 
 test "summarize is empty with no failing check, so the section retracts" {

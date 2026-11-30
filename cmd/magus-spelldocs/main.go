@@ -85,8 +85,26 @@ var spellMeta = map[string]spellInfo{
 	"markdown": {
 		dir: "markdown", language: "Markdown",
 		description: "Markdown docs spell: markdownlint and dprint for linting and formatting prose.",
-		intro:       "The `markdown` spell lints and formats Markdown. `markdownlint` enforces style, and `dprint` checks formatting; the `rw` charm turns the check into an in-place rewrite.",
+		intro:       "The `markdown` spell declares the Markdown language (`.md` and `.markdown`, with the HTML comment) and lints and formats it. `markdownlint` enforces style, and `dprint` checks formatting; the `rw` charm turns the check into an in-place rewrite. Markdown has no identifier or string literal, so the spell declares no encodings and a template for a `.md` file uses `raw` and `block`.",
 		tags:        []string{"markdown", "docs", "lint"},
+	},
+	"json": {
+		dir: "json", language: "JSON",
+		description: "JSON spell: the .json language and the ident and string encodings emit writes it with.",
+		intro:       "The `json` spell declares the JSON language and runs no tool. It holds the ident and string encodings `emit` uses for `.json` files; a member name is a quoted identifier.",
+		tags:        []string{"json", "language", "emit"},
+	},
+	"toml": {
+		dir: "toml", language: "TOML",
+		description: "TOML spell: the .toml language and the ident and string encodings emit writes it with.",
+		intro:       "The `toml` spell declares the TOML language and runs no tool. It holds the ident and string encodings `emit` uses for `.toml` files; an ident is a bare key and a string is a basic string.",
+		tags:        []string{"toml", "language", "emit"},
+	},
+	"yaml": {
+		dir: "yaml", language: "YAML",
+		description: "YAML spell: the .yaml and .yml language and the ident and string encodings emit writes it with.",
+		intro:       "The `yaml` spell declares the YAML language and runs no tool. It holds the ident and string encodings `emit` uses for `.yaml` and `.yml` files; an ident is a plain-scalar key that avoids words a reader would take as another type, and a string is double-quoted.",
+		tags:        []string{"yaml", "language", "emit"},
 	},
 	"latex": {
 		dir: "latex", language: "LaTeX",

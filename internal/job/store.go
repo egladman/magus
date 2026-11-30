@@ -113,6 +113,8 @@ type storeConfig struct {
 	// judged a write.
 	skew     func(root string) error
 	unfenced *sync.Once
+	// authorizer is Location.Authorizer.
+	authorizer job.Authorizer
 }
 
 // Location is where a Store lives: the repository whose rows these are, the state base
@@ -195,6 +197,10 @@ type Location struct {
 	// that can reach it fills it in. Nil fences nothing, and the Store's first write says
 	// so on its notices.
 	Skew func(root string) error
+	// Authorizer decides who may advance a row's authority ([job.ActAdvance]). Nil
+	// refuses every advance. The rules live above this package, so a door that serves
+	// an advance fills it in.
+	Authorizer job.Authorizer
 }
 
 // NewStore returns the ledger for loc's repository. The file itself is created by the
@@ -209,7 +215,7 @@ type Location struct {
 func NewStore(loc Location) *Store {
 	s := &Store{storeConfig: storeConfig{root: loc.Root, actor: loc.Actor, cacheDir: loc.CacheDir, stateBase: loc.StateBase, outputs: loc.Outputs, activityBase: loc.ActivityBase, grader: loc.Grader, dryRun: loc.DryRun, build: cmp.Or(loc.Build, buildinfo.Build()), clock: loc.Clock,
 		modelTiers: loc.ModelTiers, modelRows: loc.ModelRows, modelTierMatrix: loc.ModelTierMatrix, spawnRule: loc.SpawnRule, spawnCeiling: loc.SpawnCeiling, owners: loc.Owners, priceContext: loc.PriceContext,
-		migrations: jobMigrations(), skew: loc.Skew, unfenced: new(sync.Once)}}
+		migrations: jobMigrations(), skew: loc.Skew, unfenced: new(sync.Once), authorizer: loc.Authorizer}}
 	s.path, s.err = jobsPath(loc)
 	return s.open()
 }
@@ -246,6 +252,9 @@ func (s *Store) open() *Store {
 	}
 	if s.root != "" {
 		opts = append(opts, job.WithRoot(s.root))
+	}
+	if s.authorizer != nil {
+		opts = append(opts, job.WithAuthorizer(s.authorizer))
 	}
 	opened, err := job.Open(context.Background(), job.Config{Dir: filepath.Dir(s.path)}, opts...)
 	if err != nil {
@@ -331,7 +340,7 @@ func diagnose(err error) error {
 		return err
 	}
 	if refused, ok := errors.AsType[*job.RefusedError](err); ok && refused.Actor.Unstamped {
-		refused.Remedy = unstampedRemedy
+		refused.Verdict.Hint = unstampedRemedy
 		return err
 	}
 	if newer, ok := errors.AsType[*job.NewerWriterError](err); ok {

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	jobstore "github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/ward"
@@ -33,6 +34,7 @@ func TestContractSkewSuite(t *testing.T) {
 func (s *ContractSkewSuite) SetupTest() {
 	s.root = s.T().TempDir()
 	s.deps = Dependencies{Binary: filepath.Join(s.root, "magus"), BinaryVersion: "v0-test"}
+	s.Require().NoError(os.WriteFile(s.deps.Binary, []byte("#!/bin/sh\n"), 0o755))
 }
 
 func (s *ContractSkewSuite) carryContract() {
@@ -50,6 +52,32 @@ func (s *ContractSkewSuite) deny(line string) string {
 func (s *ContractSkewSuite) TestADifferingContractRefusesAChangeAndNamesTheRelink() {
 	s.carryContract()
 	s.Contains(s.deny("touch notes.txt"), ward.RelinkAndStampAt(s.root))
+}
+
+func (s *ContractSkewSuite) TestADifferingContractAtMagusSourceNamesTheOneLineRebuild() {
+	s.carryContract()
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
+	msg := s.deny("touch notes.txt")
+	s.Contains(msg, rebuildOwnFix(s.root))
+	s.NotContains(msg, ward.RelinkAndStampAt(s.root))
+}
+
+func (s *ContractSkewSuite) TestADifferingContractAtMagusSourceAsksAWorkerForAPlacement() {
+	s.carryContract()
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
+	s.deps.lease = "worker"
+	msg := s.deny("touch notes.txt")
+	s.Contains(msg, "ask the main session to place a ./magus that loads this workspace")
+	s.Contains(msg, onePerBase)
+	s.NotContains(msg, config.SourceCommand(s.root, "", "", true))
+}
+
+func (s *ContractSkewSuite) TestAnUnreadableContractAtMagusSourceNamesTheOneLineRebuild() {
+	s.Require().NoError(os.MkdirAll(filepath.Join(s.root, "internal/commands/testdata/api.lock"), 0o755))
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
+	msg := s.deny("touch notes.txt")
+	s.Contains(msg, "cannot read the contract")
+	s.Contains(msg, rebuildOwnFix(s.root))
 }
 
 func (s *ContractSkewSuite) TestADifferingContractLetsAReadThrough() {
@@ -135,11 +163,11 @@ func (s *AuthorityContractSuite) TestALeasedCallMatchingItsAuthorityIsJudged() {
 }
 
 func (s *AuthorityContractSuite) TestAnUnleasedCallReadsTheWorkingTree() {
-	s.Contains(s.deny("", s.authority), "relink ./magus")
+	s.Contains(s.deny("", s.authority), rebuildOwnFix(s.root))
 }
 
 func (s *AuthorityContractSuite) TestARowWithNoAuthorityReadsTheWorkingTree() {
-	s.Contains(s.deny("worker", ""), "relink ./magus")
+	s.Contains(s.deny("worker", ""), "ask the main session to place a ./magus")
 }
 
 func (s *AuthorityContractSuite) TestAnAuthorityCarryingAnotherContractIsRefused() {

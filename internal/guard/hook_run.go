@@ -189,7 +189,7 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		exitErr = verdictExit(errOut, opts, verdict)
 	}
 	if err := finishSnapshot(ctx, snapshotBudget(limits, known, started)); err != nil {
-		slog.WarnContext(ctx, "the policy snapshot was not written, so the next judgment loads the policy too",
+		slog.WarnContext(ctx, "this judgment's degraded record was not written, so no later step sees what it went without",
 			attr.Error(err), attr.Component("magus shell"))
 	}
 	return exitErr

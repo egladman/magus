@@ -110,3 +110,22 @@ func (s *BriefStoppedRunsSuite) TestNoStoppedRunPrintsNothing() {
 	s.record("out1", true)
 	s.Empty(s.brief(), "a finished run is not interrupted")
 }
+
+// A session belongs to the top-level run: a nested magus adds no fact sink.
+type InvocationJournalSuite struct{ suite.Suite }
+
+func TestInvocationJournalSuite(t *testing.T) { suite.Run(t, new(InvocationJournalSuite)) }
+
+func (s *InvocationJournalSuite) SetupTest() {
+	s.T().Setenv("XDG_STATE_HOME", s.T().TempDir())
+}
+
+func (s *InvocationJournalSuite) TestATopLevelRunRecordsItsSession() {
+	s.T().Setenv("MAGUS_LEVEL", "0")
+	s.Len(withInvocationJournal(s.T().Context(), nil, s.T().TempDir(), "run", nil), 1)
+}
+
+func (s *InvocationJournalSuite) TestANestedMagusRecordsNone() {
+	s.T().Setenv("MAGUS_LEVEL", "1")
+	s.Empty(withInvocationJournal(s.T().Context(), nil, s.T().TempDir(), "run", nil))
+}

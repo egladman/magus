@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 )
@@ -28,11 +29,13 @@ func TestPinSuite(t *testing.T) {
 
 func (s *PinSuite) SetupTest() {
 	s.repo = testkit.NewRepository(s.T(), map[string]string{"a.txt": "a\n"})
-	s.loc = Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: s.repo.Root(), Actor: &job.Actor{}}
+	rules, err := builtin.AdvanceRules()
+	s.Require().NoError(err)
+	s.loc = Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: s.repo.Root(), Actor: &job.Actor{}, Authorizer: rules}
 	s.bin = filepath.Join(s.repo.Root(), "magus")
 	s.Require().NoError(os.WriteFile(s.bin, []byte("#!/bin/sh\necho one\n"), 0o755))
 	row := job.Job{ID: "pinned-work", State: job.StateDeclared}
-	_, err := s.store().Update(s.T().Context(), row.ID, func(cur *job.Job) { *cur = row })
+	_, err = s.store().Update(s.T().Context(), row.ID, func(cur *job.Job) { *cur = row })
 	s.Require().NoError(err)
 	_, err = s.store().RecordWorktree(s.T().Context(), row.ID, job.Worktree{Root: s.repo.Root(), Binary: s.bin})
 	s.Require().NoError(err)

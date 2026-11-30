@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/libs/codec"
 )
 
-// CheckSuite runs under both JSON builds (the test and test-jsonv-2 targets): a Check
+// CheckSuite runs under both JSON builds (the test and test-jsonv2 targets): a Check
 // writes the same bytes whichever one wrote it.
 type CheckSuite struct{ suite.Suite }
 

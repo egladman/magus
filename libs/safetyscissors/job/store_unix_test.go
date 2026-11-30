@@ -144,7 +144,7 @@ func (s *StoreUnixSuite) TestDeleteRefusesABoundHolder() {
 
 	var refused *RefusedError
 	s.Require().ErrorAs(err, &refused, "a holder deleting its own row is a refusal, not a failure")
-	s.Contains(refused.Rule, "handed out")
+	s.Contains(refused.Verdict.Reason, "handed out")
 }
 
 // readRegular judges the file it opened: a fifo with no writer is refused without

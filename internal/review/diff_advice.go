@@ -26,22 +26,9 @@ type AdviceSection struct {
 // the only place their answers are useful.
 var adviceDirRel = filepath.Join(".github", "actions", "advice")
 
-// localAdvisors is every advisor a local run may execute, in the order the action's entry
-// script (advise.buzz) runs them. advise.buzz is the source of truth for that set; this
-// list restates it.
-//
-// Restating it rather than reading the directory is deliberate: the directory also holds
-// `advice.buzz` and `advise.buzz`, the shared library and the entry script, neither an
-// advisor, and filename order is not the order advise.buzz chose.
-//
-// first-contribution.buzz, merge-queue.buzz and trusted-script-moved.buzz are the read-only
-// advisors deliberately left out: each asks the forge about the pull request through its
-// own `gh` call, and none has a local meaning. adviceLocalExclusions in the test records why.
-//
-// Restating is not the same as drifting, and TestLocalAdvisorsMatchAdviseBuzz is what keeps
-// the two apart: it reads the lists back out of advise.buzz and fails naming any advisor
-// that is in one list and not the other. Adding a read-only advisor to CI without adding
-// it here is the failure that gate exists for.
+// localAdvisors restates advise.buzz's advisors, in its order, minus those with no local
+// meaning; adviceLocalExclusions in the test names each and why.
+// TestLocalAdvisorsMatchAdviseBuzz fails when the two lists drift.
 var localAdvisors = []string{
 	"merge-conflict.buzz",
 	"doctor.buzz",

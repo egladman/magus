@@ -27,6 +27,24 @@ func TestCanonicalSpellingIsSilentOnCanonicalInput(t *testing.T) {
 	assert.Empty(t, CanonicalSpelling(target))
 }
 
+func TestCanonicalSpellingLeavesADigitInACharmAlone(t *testing.T) {
+	target, err := types.ParseTarget("test:e2e")
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"e2e"}, target.Charms)
+	assert.Empty(t, CanonicalSpelling(target))
+}
+
+func TestCanonicalSpellingFoldsOnlyTheCaseOfADigitName(t *testing.T) {
+	target, err := types.ParseTarget("test_jsonv2:E2E")
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{
+		`target "test_jsonv2" is canonically "test-jsonv2"; both work, "test-jsonv2" is what magus reports`,
+		`charm "E2E" is canonically "e2e"`,
+	}, CanonicalSpelling(target))
+}
+
 func TestCanonicalSpellingTeachesTheTargetName(t *testing.T) {
 	target := types.Target{Name: "go-build", Declared: "Go_Build"}
 

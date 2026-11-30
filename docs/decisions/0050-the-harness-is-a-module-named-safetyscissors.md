@@ -115,7 +115,7 @@ each with one job:
 | Package   | Holds                                                                                                            |
 | --------- | ---------------------------------------------------------------------------------------------------------------- |
 | `verdict` | `Decision`, `Verdict`, `Judgment`, the stricter-of merge, `DeniedError`                                          |
-| `step`    | the step and its declared rows (ADR 0046), `Rule`, `Table`, `(Table).Judge`                                      |
+| `step`    | the step, its declared rows (ADR 0046) and the request a step rule reads, as data; it judges nothing             |
 | `job`     | the job store opened on a directory, `Job`, write paths, goals, fork, exit, grade, `Covers`                      |
 | `trail`   | append-only events: read through the package, written only by the module's own packages                          |
 | `session` | session ids and their append-only records                                                                        |

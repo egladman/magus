@@ -3089,7 +3089,7 @@ EOF`, string(jobtypes.APIVersion), me.ID, me.ID),
 	})
 	var refused *jobtypes.RefusedError
 	require.ErrorAs(t, err, &refused, "the store is the one refusal for a child reaching past its parent")
-	assert.Contains(t, refused.Rule, "paths its parent owns")
+	assert.Contains(t, refused.Verdict.Reason, "paths its parent owns")
 }
 
 // TestDenyLeaseScopedRebindRefusesWhatIsNotAChild: every fork that is not a new child of
@@ -3123,7 +3123,7 @@ EOF`, me.ID): "cannot read",
 	})
 	var refused *jobtypes.RefusedError
 	require.ErrorAs(t, err, &refused)
-	assert.Contains(t, refused.Rule, fmt.Sprintf("must name %s as its parent", me.ID), "the guard and the store say the same thing")
+	assert.Contains(t, refused.Verdict.Reason, fmt.Sprintf("must name %s as its parent", me.ID), "the guard and the store say the same thing")
 }
 
 // TestDenyLeaseScopedRebindGradesTheChildWhereTheStoreCannot: a worker the hook identified
