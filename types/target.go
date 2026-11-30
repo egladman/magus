@@ -58,7 +58,7 @@ func startsWordAfterAcronym(s string, i int) bool {
 		return false
 	}
 	versionMarker := i+2 < len(s) && isASCIIDigit(s[i+2])
-	return !(isASCIIUpper(s[i-1]) && versionMarker)
+	return !isASCIIUpper(s[i-1]) || !versionMarker
 }
 
 func isASCIIDigit(c byte) bool { return c >= '0' && c <= '9' }
