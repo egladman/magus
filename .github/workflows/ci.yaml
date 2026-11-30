@@ -204,7 +204,7 @@ jobs:
         # partial file.
         shell: bash
         run: |
-          magus affected ci:gha --plan > "$RUNNER_TEMP/plan.json"
+          magus affected ci:gha,integration --plan > "$RUNNER_TEMP/plan.json"
           magus run --stdin --shard all --dry-run -o 'template={{range .outputs}}{{.name}}={{.value}}{{"\n"}}{{end}}' < "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           magus run --stdin --shard all --dry-run -o 'template={{.summary}}' < "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
 
@@ -478,6 +478,11 @@ jobs:
 
       - uses: ./.github/actions/codec-deps
 
+      - name: Verify integration test shells
+        run: |
+          bash --version
+          pwsh --version
+
       # The gate box builds with GOCACHE and GOMODCACHE under its --cache, in
       # .magus/spell-caches/go (internal/queue's spellCacheEnv, internal/cache's
       # SpellCacheDir), which the local tier's cas, manifests and logs leave out. Only
@@ -557,7 +562,7 @@ jobs:
           MAGUS_CACHE_SIGNING_KEY: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && secrets.MAGUS_CACHE_SIGNING_KEY || '' }}
           TZ: Australia/Lord_Howe
         with:
-          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ -- magus buzz hack/ci/run-with-harnesses.buzz -- --plan ${{ github.workspace }}/.magus/plan.json run ci:gha --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
+          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ -- magus buzz hack/ci/run-with-harnesses.buzz -- --plan ${{ github.workspace }}/.magus/plan.json run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
           shard:    ${{ matrix.shard }}
           n-shards: ${{ needs.plan.outputs.stage_zero_count }}
 
@@ -683,6 +688,11 @@ jobs:
       # internal/codec's cgo xz/zstd fast path is the only thing here that needs a
       # system library.
       - uses: ./.github/actions/codec-deps
+
+      - name: Verify integration test shells
+        run: |
+          bash --version
+          pwsh --version
 
       # `describe <noun> [name]` - the noun comes FIRST, and the template fields
       # are the -o json names. This previously read `describe -o template=... $p`
@@ -895,7 +905,7 @@ jobs:
           # A zone with a DST shift and a half-hour offset, so a test that assumes UTC fails here.
           TZ: Australia/Lord_Howe
         with:
-          # ci:gha, not bare ci. The gha charm swaps a tool's reporter to GitHub's
+          # ci:gha,integration, not bare ci. The gha charm swaps a tool's reporter to GitHub's
           # inline annotation format, so a lint or test failure lands on the diff instead
           # of scrolling past in a log magus then truncates. It survives the ci gate (only
           # rw is stripped), and --no-default-charms drops the workspace default without
@@ -903,11 +913,11 @@ jobs:
           # explicit ask for the whole runner: magus reads no environment variable to
           # guess it is in CI, so every invocation that wants the machine says so itself.
           # The saved plan names this shard's units: the targets each project's ci
-          # asks for under ci:gha, run as one invocation; --shard names it on argv, since the sandbox scrubs MAGUS_SHARD.
+          # asks for under ci:gha,integration, run as one invocation; --shard names it on argv, since the sandbox scrubs MAGUS_SHARD.
           # The plan was evaluated under gha and refuses other charms. Docs figures and
           # glossary usage are units like any other: the plan packs them apart from
           # site-generate by measured peak memory, as the two OOM 16GB together.
-          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ -- magus buzz hack/ci/run-with-harnesses.buzz -- --plan ${{ github.workspace }}/.magus/plan.json run ci:gha --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
+          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ -- magus buzz hack/ci/run-with-harnesses.buzz -- --plan ${{ github.workspace }}/.magus/plan.json run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
           shard:    ${{ matrix.shard }}
           n-shards: ${{ needs.plan.outputs.count }}
 

@@ -39,13 +39,14 @@ func TestHasCharmNormalizes(t *testing.T) {
 // the doctor collision check enumerates: recognition is casing/separator-blind,
 // and ReservedCharms hands back an independent copy callers cannot mutate.
 func TestReservedCharms(t *testing.T) {
-	for _, name := range []string{"rw", "cd", "gha", "update", "extended", "integration", "e2e", "RW", "CD", "GHA", "UPDATE", "Extended", "Integration", "E2E"} {
+	for _, name := range []string{"rw", "cd", "gha", "update", "integration", "e2e", "RW", "CD", "GHA", "UPDATE", "Integration", "E2E"} {
 		assert.Truef(t, IsReservedCharm(name), "IsReservedCharm(%q)", name)
 	}
 	assert.False(t, IsReservedCharm("container"))
+	assert.False(t, IsReservedCharm("extended"))
 
 	got := ReservedCharms()
-	require.Equal(t, []string{"rw", "cd", "gha", "update", "extended", "integration", "e2e"}, got)
+	require.Equal(t, []string{"rw", "cd", "gha", "update", "integration", "e2e"}, got)
 	got[0] = "mutated"
 	assert.Equal(t, "rw", ReservedCharms()[0], "ReservedCharms() must return an independent copy")
 }
@@ -112,7 +113,7 @@ func TestWithCharmsCanonicalizesOnStore(t *testing.T) {
 // rather than match nothing and run without the grant.
 func TestRenamedCharmError(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"relock", "RELOCK"} {
+	for _, name := range []string{"relock", "RELOCK", "extended", "Extended"} {
 		err := RenamedCharmError(name)
 		require.ErrorIs(t, err, CharmRenamed, name)
 		var d *DiagnosticError
