@@ -1188,6 +1188,7 @@ github.com/egladman/magus/types.BuzzTest.EndLine field int
 github.com/egladman/magus/types.BuzzTest.Line field int
 github.com/egladman/magus/types.BuzzTest.Name field string
 github.com/egladman/magus/types.BuzzTest.Throws field []int
+github.com/egladman/magus/types.BytecodeStoreUnavailable const DiagnosticCode = "MGS3061"
 github.com/egladman/magus/types.CIAnnotation type struct
 github.com/egladman/magus/types.CIAnnotation.Code field string
 github.com/egladman/magus/types.CIAnnotation.Col field int
@@ -1249,6 +1250,7 @@ github.com/egladman/magus/types.CapTrackedFileReporter const VCSCapability = "Tr
 github.com/egladman/magus/types.CapTreeMerger const VCSCapability = "TreeMerger"
 github.com/egladman/magus/types.CapTreeReporter const VCSCapability = "TreeReporter"
 github.com/egladman/magus/types.CapabilityAbsent func(c DiagnosticCode) bool
+github.com/egladman/magus/types.CapacityNotArbitrated const DiagnosticCode = "MGS3064"
 github.com/egladman/magus/types.CaptureExit func(ctx context.Context, code int)
 github.com/egladman/magus/types.CaptureLog func(ctx context.Context) string
 github.com/egladman/magus/types.CarryApprovalsInvalid const DiagnosticCode = "MGS1050"
@@ -1657,6 +1659,26 @@ github.com/egladman/magus/types.DefinitionChanged const KnowledgeDefinitionStatu
 github.com/egladman/magus/types.DefinitionUnreadable const KnowledgeDefinitionStatus = "unreadable"
 github.com/egladman/magus/types.DefinitionUnverified const KnowledgeDefinitionStatus = "unverified"
 github.com/egladman/magus/types.DefinitionVerified const KnowledgeDefinitionStatus = "verified"
+github.com/egladman/magus/types.DegradedCause type struct
+github.com/egladman/magus/types.DegradedCause.Code field DiagnosticCode
+github.com/egladman/magus/types.DegradedCause.Fix field string
+github.com/egladman/magus/types.DegradedCause.Lost field string
+github.com/egladman/magus/types.DegradedCauses func() []DegradedCause
+github.com/egladman/magus/types.DegradedFix func(c DiagnosticCode) string
+github.com/egladman/magus/types.DegradedMet func(ctx context.Context) []DegradedRecord
+github.com/egladman/magus/types.DegradedRecord type struct
+github.com/egladman/magus/types.DegradedRecord.At field time.Time "json:\"at\""
+github.com/egladman/magus/types.DegradedRecord.Code field DiagnosticCode "json:\"code,omitempty\""
+github.com/egladman/magus/types.DegradedRecord.Fix field string "json:\"fix,omitempty\""
+github.com/egladman/magus/types.DegradedRecord.Lost field string "json:\"lost,omitempty\""
+github.com/egladman/magus/types.DegradedRecord.MarshalJSON method func() ([]byte, error)
+github.com/egladman/magus/types.DegradedRecord.Message field string "json:\"message,omitempty\""
+github.com/egladman/magus/types.DegradedRecord.Run field string "json:\"run\""
+github.com/egladman/magus/types.DegradedRecord.URL field string "json:\"url,omitempty\""
+github.com/egladman/magus/types.DegradedRecord.UnmarshalJSON method(ptr) func(b []byte) error
+github.com/egladman/magus/types.DegradedRecordAPIVersion const APIVersion = "magus.degraded/v1alpha1"
+github.com/egladman/magus/types.DegradedRun type struct
+github.com/egladman/magus/types.DegradedWarning func(c DiagnosticCode, msg string) string
 github.com/egladman/magus/types.DelegableClass type string
 github.com/egladman/magus/types.DelegableDiff const DelegableClass = "diff"
 github.com/egladman/magus/types.DelegableEdit const DelegableClass = "edit"
@@ -3346,6 +3368,7 @@ github.com/egladman/magus/types.NoopObserver.Observe method func(GraphEvent)
 github.com/egladman/magus/types.Normalize func(name string) string
 github.com/egladman/magus/types.NormalizeCharm func(name string) string
 github.com/egladman/magus/types.NormalizeExitCode func(code int) int
+github.com/egladman/magus/types.NoteDegraded func(ctx context.Context, log *log/slog.Logger, code DiagnosticCode, msg string, attrs ...any)
 github.com/egladman/magus/types.ObservationKeyedAsVersion const DiagnosticCode = "MGS1037"
 github.com/egladman/magus/types.Observer type interface
 github.com/egladman/magus/types.Observer.Observe imethod func(GraphEvent)
@@ -3501,6 +3524,7 @@ github.com/egladman/magus/types.PlatformStyle.Valid method func() bool
 github.com/egladman/magus/types.PlatformStyle.Values method func() []string
 github.com/egladman/magus/types.PlatformStyleGo const PlatformStyle = "go"
 github.com/egladman/magus/types.PlatformStyleUname const PlatformStyle = "uname"
+github.com/egladman/magus/types.PolicySnapshotUnavailable const DiagnosticCode = "MGS3063"
 github.com/egladman/magus/types.Postcondition type struct
 github.com/egladman/magus/types.Postcondition.Check field LeaseCheck "json:\"check,omitzero\" yaml:\"check,omitempty\""
 github.com/egladman/magus/types.Postcondition.Faults method func() []github.com/egladman/magus/libs/safetyscissors/job.Fault
@@ -3904,6 +3928,7 @@ github.com/egladman/magus/types.Session type struct
 github.com/egladman/magus/types.Session.Session field string "json:\"session\""
 github.com/egladman/magus/types.Session.Since field string "json:\"since\""
 github.com/egladman/magus/types.Session.Until field string "json:\"until\""
+github.com/egladman/magus/types.SessionNotRecorded const DiagnosticCode = "MGS3062"
 github.com/egladman/magus/types.Setting type struct
 github.com/egladman/magus/types.Setting.Key field []string "json:\"key\""
 github.com/egladman/magus/types.Setting.Path field string "json:\"path\""
@@ -4654,6 +4679,7 @@ github.com/egladman/magus/types.WalkStep type string
 github.com/egladman/magus/types.WithActiveDispatch func(ctx context.Context, a *ActiveDispatch) context.Context
 github.com/egladman/magus/types.WithCaptureLog func(ctx context.Context, path string) context.Context
 github.com/egladman/magus/types.WithCharms func(ctx context.Context, charms []string) context.Context
+github.com/egladman/magus/types.WithDegradedRun func(ctx context.Context) (context.Context, *DegradedRun)
 github.com/egladman/magus/types.WithDependencyWait func(ctx context.Context) context.Context
 github.com/egladman/magus/types.WithDiagnosticSink func(ctx context.Context, s DiagnosticSink) context.Context
 github.com/egladman/magus/types.WithEvalOnce func(ctx context.Context) context.Context

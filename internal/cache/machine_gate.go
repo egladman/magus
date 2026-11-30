@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/sys/mem"
+	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/xdg"
@@ -862,7 +864,7 @@ func (g *machineGate) admitOpen(ctx context.Context, err error) func() {
 				attr.Error(err))
 			return
 		}
-		g.log.WarnContext(ctx, "host capacity is not arbitrated for this run: no broker answered (broker: best-effort)",
+		types.NoteDegraded(ctx, g.log, types.CapacityNotArbitrated, "host capacity is not arbitrated for this run: no broker answered (broker: best-effort)",
 			attr.Error(err))
 	})
 	return func() {}
@@ -1116,4 +1118,41 @@ func describeMachineHolders(holders []budget.Claimant) string {
 		list = fmt.Sprintf("%s and %d more", list, len(holders)-show)
 	}
 	return "held by " + list
+}
+
+// degradedFile is the degraded record's name in a workspace's cache directory. It sits
+// outside every store whose loss a line reports, so a loss cannot hide its own record.
+const degradedFile = "degraded.jsonl"
+
+// degradedStore is the degraded record under cacheDir. It holds one line per cause, the
+// last per code winning. A line with no code is the last run that recorded.
+func degradedStore(cacheDir string) (codec.JSONL[types.DegradedRecord], error) {
+	return codec.NewJSONL(codec.JSONLConfig[types.DegradedRecord]{
+		Path: filepath.Join(cacheDir, degradedFile),
+		Perm: 0o644,
+		Key:  func(r types.DegradedRecord) string { return string(r.Code) },
+	}, codec.WithLog[types.DegradedRecord](slog.Default()))
+}
+
+// RecordDegraded appends run's own line, then one line per cause in met, to the degraded
+// record under cacheDir. The run's line is written with nothing met too: it tells a reader
+// the run recorded. A cause an earlier run met keeps its line, stamped with that run, until
+// a run meets it again.
+func RecordDegraded(ctx context.Context, cacheDir, run string, at time.Time, met []types.DegradedRecord) error {
+	if run == "" {
+		return errors.New("degraded record: no run to file the lines under")
+	}
+	store, err := degradedStore(cacheDir)
+	if err != nil {
+		return fmt.Errorf("degraded record: %w", err)
+	}
+	lines := make([]types.DegradedRecord, 0, len(met)+1)
+	for _, rec := range append([]types.DegradedRecord{{}}, met...) {
+		rec.Run, rec.At = run, at
+		lines = append(lines, rec)
+	}
+	if err := store.Update(ctx, func([]types.DegradedRecord) []types.DegradedRecord { return lines }); err != nil {
+		return fmt.Errorf("degraded record: %w", err)
+	}
+	return nil
 }

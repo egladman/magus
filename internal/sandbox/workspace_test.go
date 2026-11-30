@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
@@ -278,4 +279,53 @@ func TestGitDirs(t *testing.T) {
 
 	gitDir, common = gitDirs(filepath.VolumeName(wt) + string(filepath.Separator))
 	assert.Empty(t, gitDir+common, "no checkout, no grant")
+}
+
+// A nested magus is never granted magus's own state or socket directories. They hold
+// the sealing key, the job store, every proc token and the broker's handshake. The
+// ruleset is what the launcher hands landlock.
+type NestedMagusHandedNoStateSuite struct {
+	suite.Suite
+	state, sockets string
+	nested         *Policy
+}
+
+func TestNestedMagusHandedNoStateSuite(t *testing.T) {
+	suite.Run(t, new(NestedMagusHandedNoStateSuite))
+}
+
+func (s *NestedMagusHandedNoStateSuite) SetupTest() {
+	stateBase, runtimeBase := filesystem.ResolveRulePath(s.T().TempDir()), filesystem.ResolveRulePath(s.T().TempDir())
+	s.T().Setenv("XDG_STATE_HOME", stateBase)
+	s.T().Setenv("XDG_RUNTIME_DIR", runtimeBase)
+	s.state, s.sockets = filepath.Join(stateBase, "magus"), filepath.Join(runtimeBase, "magus")
+	p, err := FromConfig(s.T().TempDir(), s.T().TempDir(), "", config.SandboxConfig{}, nil)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
+	s.nested = p.WithNestedTargets(map[string]spells.Sandbox{
+		".:test": {Allow: []spells.SandboxAllow{{Path: s.T().TempDir(), Mode: spells.SandboxAccessRO}}},
+	}).ForNestedMagus()
+}
+
+func (s *NestedMagusHandedNoStateSuite) files() []string {
+	return []string{
+		filepath.Join(s.state, "buzz-bytecode.key"),
+		filepath.Join(s.state, "jobs"),
+		filepath.Join(s.sockets, "broker-v1alpha1.sock.handshake"),
+	}
+}
+
+func (s *NestedMagusHandedNoStateSuite) TestNoRuleReachesThem() {
+	for _, f := range s.files() {
+		for _, r := range s.nested.FS.Rules {
+			s.False(filesystem.Under(f, r.Path), "%s is granted by the rule on %s", f, r.Path)
+		}
+	}
+}
+
+func (s *NestedMagusHandedNoStateSuite) TestTheBindingChecksRefuseThem() {
+	for _, f := range s.files() {
+		s.Error(s.nested.CheckRead(s.T().Context(), f), f)
+		s.Error(s.nested.CheckWrite(s.T().Context(), f), f)
+	}
 }

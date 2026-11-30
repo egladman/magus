@@ -1452,6 +1452,41 @@ func TestRun_NoVCSLeavesRevisionEmpty(t *testing.T) {
 	assert.False(t, desc.Dirty)
 }
 
+func TestRun_WritesEachDegradedCauseItMetOnce(t *testing.T) {
+	spellName := register.Spell(t, "zzz-degraded-run-record-spell",
+		spells.WithTargets("build", "test"),
+		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+			types.NoteDegraded(ctx, slog.New(slog.DiscardHandler), types.CapacityNotArbitrated, "no broker answered")
+			return nil, nil
+		}),
+	)
+	w := testkit.NewWorkspace(t)
+	w.Magusfile("")
+	reg := NewWorkspaceRegistry()
+	reg.RegisterProject(".", WithSpell(spellName))
+	m, err := Open(t.Context(), w.Root(), WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err, "Open")
+	t.Cleanup(func() { _ = m.Close() })
+
+	require.NoError(t, m.Run(t.Context(), []types.Target{{Path: ".", Name: "build"}, {Path: ".", Name: "test"}}))
+
+	raw, err := os.ReadFile(filepath.Join(m.CacheDir(), "degraded.jsonl"))
+	require.NoError(t, err)
+	var recs []types.DegradedRecord
+	var codes []types.DiagnosticCode
+	for line := range strings.Lines(string(raw)) {
+		var rec types.DegradedRecord
+		require.NoError(t, codec.Unmarshal([]byte(line), &rec))
+		recs = append(recs, rec)
+		if rec.Code != types.CapacityNotArbitrated && rec.Code != "" {
+			continue
+		}
+		codes = append(codes, rec.Code)
+	}
+	assert.Equal(t, []types.DiagnosticCode{"", types.CapacityNotArbitrated}, codes, "the run's line, then the cause once: %v", recs)
+	assert.NotEmpty(t, recs[0].Run)
+}
+
 // The affected fallback selects EVERY project when the VCS cannot produce a changed-file
 // set. That is the safe direction, but it silently turns an incremental run into a full
 // build, so RunAffected announces it. ExpandAffected has always returned the signal;

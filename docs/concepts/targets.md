@@ -204,9 +204,7 @@ keeps an `rw` in `default_charms` from rewriting the drift before the check comp
 ## Name normalization (casing & delimiters)
 
 Target names are matched **case- and delimiter-insensitively**. magus normalizes
-every name to canonical kebab-case (`types.Normalize`, a small
-hand-rolled kebab-caser matching `samber/lo`'s `KebabCase` output without the
-dependency) on **both** sides: when a magusfile _declares_ a target and when you
+every name to canonical kebab-case (`types.Normalize`) on **both** sides: when a magusfile _declares_ a target and when you
 _reference_ one anywhere magus reads a target name. A target declared as
 `go_build` is reachable by any spelling that normalizes to `go-build`:
 
@@ -221,23 +219,28 @@ This is **normalize-both-sides**, not an alias table: there is exactly one
 registered target (`go-build`), and the same normalizer runs over your input
 before lookup, wherever that input enters.
 
-The normalizer lowercases, inserts `-` at camelCase and letter/digit boundaries,
-collapses each run of non-alphanumerics to a single `-`, and trims leading and
-trailing `-`. What that means in practice, including the cases people trip over:
+The normalizer lowercases, inserts `-` at camelCase boundaries, collapses each
+run of non-alphanumerics to a single `-`, and trims leading and trailing `-`.
+Digits have no case, so a digit never starts a word: it stays in the word it
+was written in. What that means in practice, including the cases people trip over:
 
-| You write    | magus resolves to | Rule                                         |
-| ------------ | ----------------- | -------------------------------------------- |
-| `go-build`   | `go-build`        | already canonical                            |
-| `go_build`   | `go-build`        | `_` is a delimiter, not part of the name     |
-| `goBuild`    | `go-build`        | camelCase boundary                           |
-| `GoBuild`    | `go-build`        | PascalCase boundary                          |
-| `HTTPServer` | `http-server`     | an acronym run breaks before its last letter |
-| `build2`     | `build-2`         | letter/digit boundary                        |
-| `go--build`  | `go-build`        | delimiter runs collapse to one               |
+| You write     | magus resolves to | Rule                                         |
+| ------------- | ----------------- | -------------------------------------------- |
+| `go-build`    | `go-build`        | already canonical                            |
+| `go_build`    | `go-build`        | `_` is a delimiter, not part of the name     |
+| `goBuild`     | `go-build`        | camelCase boundary                           |
+| `GoBuild`     | `go-build`        | PascalCase boundary                          |
+| `HTTPServer`  | `http-server`     | an acronym run breaks before its last letter |
+| `IPv6`        | `ipv6`            | ...unless one letter and a digit follow      |
+| `e2e`         | `e2e`             | a digit stays in its word                    |
+| `http2Server` | `http2-server`    | the next word starts at its capital          |
+| `build2`      | `build2`          | `build2` and `build-2` are two names         |
+| `go--build`   | `go-build`        | delimiter runs collapse to one               |
 
-The last three are the surprising ones. `HTTPServer` does not become
-`h-t-t-p-server`, and `build2` gains a `-` you did not type, so a target declared
-`build2` is referenced as `build-2` in anything that reports canonical names.
+`HTTPServer` does not become `h-t-t-p-server`. An acronym keeps a one-letter
+version marker, so `IPv6` and `APIv2` read as `ipv6` and `apiv2`, while `APIrc1`
+is `ap-irc1`. A digit only ever sits next to a `-` you typed, so `build2` and
+`build-2` are different targets.
 
 There is nothing proprietary here: the rule is ordinary kebab-case, and the Buzz
 standard library's `strings\kebabCase` computes exactly what magus resolves with.
@@ -252,14 +255,16 @@ import "strings";
 std\print(strings\kebabCase("go_build"));    // -> "go-build"
 std\print(strings\kebabCase("goBuild"));     // -> "go-build"
 std\print(strings\kebabCase("HTTPServer"));  // -> "http-server"
-std\print(strings\kebabCase("build2"));      // -> "build-2"
+std\print(strings\kebabCase("e2e"));         // -> "e2e"
+std\print(strings\kebabCase("build2"));      // -> "build2"
 ```
 
-That the two agree is not a coincidence you have to take on faith: a test holds
-them to identical output on every case in the table above
-([`TestKebabCaseMatchesNormalize`](https://github.com/egladman/magus/blob/main/std/strings_test.go)).
-Internally the resolver calls `types.Normalize`, which is also reachable from a
-magusfile as `magus\normalize` when you want to canonicalize a name yourself.
+The two agree because `strings\kebabCase` is `types.Normalize`, and the table
+above is pinned by
+[`TestNormalize`](https://github.com/egladman/magus/blob/main/types/target_test.go).
+`strings\snakeCase`, `camelCase` and `pascalCase` break words in the same places.
+The resolver is also reachable from a magusfile as `magus\normalize` when you
+want to canonicalize a name yourself.
 
 Buzz has testing built in, so the rule can be asserted rather than eyeballed, and
 a `test` block is exactly how the magusfiles and spells in this repo are tested.
@@ -276,15 +281,16 @@ test "every spelling of a name reaches one canonical form" {
     std\assert(strings\kebabCase("go-build") == "go-build");
 }
 
-test "the two that surprise people" {
+test "the ones that surprise people" {
     std\assert(strings\kebabCase("HTTPServer") == "http-server");
-    std\assert(strings\kebabCase("build2") == "build-2");
+    std\assert(strings\kebabCase("http2Server") == "http2-server");
+    std\assert(strings\kebabCase("build2") != strings\kebabCase("build-2"));
 }
 ```
 
 ```text
 ok    test "every spelling of a name reaches one canonical form"
-ok    test "the two that surprise people"
+ok    test "the ones that surprise people"
 ---
 2 passed, 0 failed, 0 skipped
 ```

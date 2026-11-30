@@ -3,8 +3,14 @@ package types
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -895,6 +901,24 @@ const JobStoreRecordForeign DiagnosticCode = "MGS3058"
 // jobs.stale_after. The path stays out of reach: quiet is not proof the holder left. The
 // message names the `job prune --dry-run` line the root or a person checks it with.
 const LeaseHolderQuiet DiagnosticCode = "MGS3059"
+
+// BytecodeStoreUnavailable is a process with no sealed bytecode store, or one that
+// cannot keep what it compiles. Every magusfile load then compiles from source.
+const BytecodeStoreUnavailable DiagnosticCode = "MGS3061"
+
+// SessionNotRecorded is an invocation the session store could not record, so
+// `magus session` and every other reader of the store miss it.
+const SessionNotRecorded DiagnosticCode = "MGS3062"
+
+// PolicySnapshotUnavailable is a guard judgment that could not use its policy
+// snapshot: there is no store, or the snapshot was not read or not written. The
+// judgment loads the workspace's policy instead.
+const PolicySnapshotUnavailable DiagnosticCode = "MGS3063"
+
+// CapacityNotArbitrated is a run under `broker: best-effort` that no broker answered,
+// so its steps start without a seat. Under `broker: required` the same answer is
+// [BrokerUnavailable], an error.
+const CapacityNotArbitrated DiagnosticCode = "MGS3064"
 const RaceDetected DiagnosticCode = "MGS4001"
 const OutputOverlapDetected DiagnosticCode = "MGS4002"
 const NondeterministicOutput DiagnosticCode = "MGS4003"
@@ -1253,6 +1277,10 @@ var allDiagnosticCodes = []DiagnosticCode{
 	UncommittedRepair,
 	JobStoreRecordForeign,
 	LeaseHolderQuiet,
+	BytecodeStoreUnavailable,
+	SessionNotRecorded,
+	PolicySnapshotUnavailable,
+	CapacityNotArbitrated,
 	RaceDetected,
 	OutputOverlapDetected,
 	NondeterministicOutput,
@@ -1343,6 +1371,190 @@ var retryTable = map[DiagnosticCode]job.RetryChange{
 	JobStoreRecordForeign:    job.RetryAfterPerson,
 	BearerRejected:           job.RetryAfterPerson,
 	NoAuthToken:              job.RetryAfterPerson,
+}
+
+// DegradedCause is a capability a run normally has and can lose while its results stay
+// correct. Each is a warning, never an error. The pull request advice lists every cause a
+// stage met, so a new cause is one row in degradedCauses with its code and page.
+type DegradedCause struct {
+	Code DiagnosticCode
+	// Lost names the capability the run went without, as the advice section lists it.
+	Lost string
+	// Fix is the step that gives the run the capability back.
+	Fix string
+}
+
+var degradedCauses = []DegradedCause{
+	{
+		Code: BytecodeStoreUnavailable,
+		Lost: "no sealed bytecode store: every magusfile load compiled from source",
+		Fix:  "give magus a writable user cache and state directory (XDG_CACHE_HOME, XDG_STATE_HOME); the warning's error names the one missing",
+	},
+	{
+		Code: SessionNotRecorded,
+		Lost: "no session record: `magus session` does not list the run",
+		Fix:  "make the session store under the state directory (XDG_STATE_HOME) writable, with space",
+	},
+	{
+		Code: PolicySnapshotUnavailable,
+		Lost: "no guard policy snapshot: every guard judgment loaded the policy",
+		Fix:  "give the guard a writable user cache (XDG_CACHE_HOME); the warning's error names what is missing",
+	},
+	{
+		Code: CapacityNotArbitrated,
+		Lost: "no broker: host capacity was not arbitrated",
+		Fix:  "run `magus server broker status` to see why none answered, or set `broker: off` where a host runs without one",
+	},
+}
+
+// DegradedCauses returns every degraded cause in ascending code order. The slice is a
+// copy.
+func DegradedCauses() []DegradedCause { return slices.Clone(degradedCauses) }
+
+func lookupDegradedCause(c DiagnosticCode) (DegradedCause, bool) {
+	i := slices.IndexFunc(degradedCauses, func(d DegradedCause) bool { return d.Code == c })
+	if i < 0 {
+		return DegradedCause{}, false
+	}
+	return degradedCauses[i], true
+}
+
+// DegradedFix is the fix line of the degraded cause c names. A code that names none gets
+// a line saying so.
+func DegradedFix(c DiagnosticCode) string {
+	if cause, ok := lookupDegradedCause(c); ok {
+		return cause.Fix
+	}
+	return fmt.Sprintf("%s names no degraded cause, so there is no fix line", c)
+}
+
+// DegradedWarning is the line a site warns with when it loses c's capability: msg, the
+// cause's fix line and its docs page.
+func DegradedWarning(c DiagnosticCode, msg string) string {
+	return mgs.Format(c, fmt.Sprintf("%s; %s", msg, DegradedFix(c)))
+}
+
+// DegradedRecordAPIVersion stamps every line of a degraded record.
+const DegradedRecordAPIVersion APIVersion = "magus.degraded/v1alpha1"
+
+// DegradedRecord is one line of a run's degraded record. A line with no Code is the
+// run's own: it says the run recorded, whether or not it met a cause. Lost and Fix travel
+// on the line, so a reader shows a cause this build does not know.
+type DegradedRecord struct {
+	Run     string         `json:"run"`
+	At      time.Time      `json:"at"`
+	Code    DiagnosticCode `json:"code,omitempty"`
+	Lost    string         `json:"lost,omitempty"`
+	Fix     string         `json:"fix,omitempty"`
+	Message string         `json:"message,omitempty"`
+	URL     string         `json:"url,omitempty"`
+}
+
+type degradedRecordWire struct {
+	APIVersion APIVersion     `json:"api_version"`
+	Run        string         `json:"run"`
+	At         time.Time      `json:"at"`
+	Code       DiagnosticCode `json:"code,omitempty"`
+	Lost       string         `json:"lost,omitempty"`
+	Fix        string         `json:"fix,omitempty"`
+	Message    string         `json:"message,omitempty"`
+	URL        string         `json:"url,omitempty"`
+}
+
+// MarshalJSON writes r as one degraded record line.
+func (r DegradedRecord) MarshalJSON() ([]byte, error) {
+	return codec.Marshal(degradedRecordWire{
+		APIVersion: DegradedRecordAPIVersion, Run: r.Run, At: r.At, Code: r.Code,
+		Lost: r.Lost, Fix: r.Fix, Message: r.Message, URL: r.URL,
+	})
+}
+
+// UnmarshalJSON reads one degraded record line, refusing another api_version.
+func (r *DegradedRecord) UnmarshalJSON(b []byte) error {
+	var w degradedRecordWire
+	if err := codec.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	if w.APIVersion != DegradedRecordAPIVersion {
+		return fmt.Errorf("degraded record line is %q, not %s", w.APIVersion, DegradedRecordAPIVersion)
+	}
+	*r = DegradedRecord{Run: w.Run, At: w.At, Code: w.Code, Lost: w.Lost, Fix: w.Fix, Message: w.Message, URL: w.URL}
+	return nil
+}
+
+// degradedMet is the degraded causes met in one scope, each with its first message.
+type degradedMet struct {
+	mu  sync.Mutex
+	met map[DiagnosticCode]DegradedRecord
+}
+
+func (d *degradedMet) note(rec DegradedRecord) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, seen := d.met[rec.Code]; !seen {
+		d.met[rec.Code] = rec
+	}
+}
+
+func (d *degradedMet) records() []DegradedRecord {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Collect(maps.Values(d.met))
+}
+
+// processDegraded holds what a process met outside any run, such as a workspace load
+// that found no bytecode store. Every run in the process reports it, since the process
+// still goes without.
+var processDegraded = &degradedMet{met: map[DiagnosticCode]DegradedRecord{}}
+
+type degradedRunKey struct{}
+
+// DegradedRun is what one run met, for the run to write into its degraded record.
+type DegradedRun struct{ own *degradedMet }
+
+// WithDegradedRun returns ctx carrying a fresh [DegradedRun], so a cause noted under ctx
+// is the run's own and not every later run's.
+func WithDegradedRun(ctx context.Context) (context.Context, *DegradedRun) {
+	run := &DegradedRun{own: &degradedMet{met: map[DiagnosticCode]DegradedRecord{}}}
+	return context.WithValue(ctx, degradedRunKey{}, run), run
+}
+
+// DegradedMet returns the causes noted under ctx's run and the causes the process met
+// outside any run, one per code in code order. With no run on ctx it is the process's.
+func DegradedMet(ctx context.Context) []DegradedRecord {
+	byCode := map[DiagnosticCode]DegradedRecord{}
+	for _, rec := range processDegraded.records() {
+		byCode[rec.Code] = rec
+	}
+	if run, _ := ctx.Value(degradedRunKey{}).(*DegradedRun); run != nil {
+		for _, rec := range run.own.records() {
+			if _, seen := byCode[rec.Code]; !seen {
+				byCode[rec.Code] = rec
+			}
+		}
+	}
+	out := slices.Collect(maps.Values(byCode))
+	slices.SortFunc(out, func(a, b DegradedRecord) int { return strings.Compare(string(a.Code), string(b.Code)) })
+	return out
+}
+
+// NoteDegraded is the one call a site makes when it loses code's capability. It warns on
+// log with [DegradedWarning] and emits the diagnostic to ctx's sink. It then notes the
+// cause once per code, under ctx's run or else the process. The warning repeats per call,
+// so a site that warns once keeps its own guard.
+func NoteDegraded(ctx context.Context, log *slog.Logger, code DiagnosticCode, msg string, attrs ...any) {
+	log.WarnContext(ctx, DegradedWarning(code, msg), attrs...)
+	EmitDiagnostic(ctx, DiagnosticEvent{Code: code, Message: msg, URL: mgs.URL(code)})
+	cause, ok := lookupDegradedCause(code)
+	rec := DegradedRecord{Code: code, Message: msg, URL: mgs.URL(code), Lost: cause.Lost, Fix: DegradedFix(code)}
+	if !ok {
+		rec.Lost = string(code)
+	}
+	if run, _ := ctx.Value(degradedRunKey{}).(*DegradedRun); run != nil {
+		run.own.note(rec)
+		return
+	}
+	processDegraded.note(rec)
 }
 
 // AllDiagnosticCodes returns every registered diagnostic code in ascending MGS

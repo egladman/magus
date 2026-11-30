@@ -20,6 +20,6 @@ Query: `magus query project=libs/safetyscissors`
 | `mark-lint`           | mark_lint type-checks the mark's script and fails on any BZZ diagnostic.                                                 |
 | `build`               |                                                                                                                          |
 | `test`                | Runs the suite on encoding/json, the build without the experiment; the root merges coverage.out into its coverage badge. |
-| `test-jsonv-2`        | Runs the same suite on encoding/json/v2: every module type holds only while both builds pass it unchanged.               |
+| `test-jsonv2`         | Runs the same suite on encoding/json/v2: every module type holds only while both builds pass it unchanged.               |
 | `landlock-test`       | Runs the sandbox package's tests with landlock required, so a Linux host without it fails rather than skipping.          |
 | `mark-test`           | mark_test runs the mark script's in-file test blocks.                                                                    |

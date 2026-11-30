@@ -83,13 +83,14 @@ func (m *Magus) Plan(ctx context.Context, target string, opts PlanOptions) (type
 		return types.ShardPlan{}, err
 	}
 	f := planModel(hist, reach, machine, scope.targets)
-	maxShards, cold := m.planMaxShards(opts, &f, reach.kept)
-	fallbacks = append(fallbacks, cold...)
-	plan, err := ci.Build(reach.kept, scope.source, ci.WithMaxShards(maxShards), ci.WithModel(&f))
+	plan, err := ci.Build(reach.kept, scope.source, ci.WithMaxShards(m.planMaxShards(opts)), ci.WithModel(&f))
 	if err != nil {
 		return types.ShardPlan{}, fmt.Errorf("affected plan: %w", err)
 	}
 	fallbacks = append(fallbacks, plan.Fallbacks...)
+	if f.Cold(reach.kept) {
+		fallbacks = append(fallbacks, coldFallback(plan))
+	}
 	maxParallel := len(plan.Shards)
 	if opts.RunnerPoolBudget > 0 && opts.RunnerPoolBudget < maxParallel {
 		maxParallel = opts.RunnerPoolBudget
@@ -276,21 +277,28 @@ func planModel(hist forecast.History, reach planReach, machine *types.Machine, t
 	return f
 }
 
-// planMaxShards is the shard cap from opts or magus.yaml. A history with no
-// duration for any unit caps it at forecast.ColdShards, and says so.
-func (m *Magus) planMaxShards(opts PlanOptions, f *forecast.Model, units []types.Unit) (int, []types.Fallback) {
-	maxShards := opts.MaxShards
-	if maxShards == 0 {
-		maxShards = m.cfg.CI.MaxShards
+// planMaxShards is the shard cap from opts, or else magus.yaml.
+func (m *Magus) planMaxShards(opts PlanOptions) int {
+	if opts.MaxShards != 0 {
+		return opts.MaxShards
 	}
-	if f.Cold(units) && (maxShards < 0 || maxShards > forecast.ColdShards) {
-		return forecast.ColdShards, []types.Fallback{{
-			What:   fmt.Sprintf("At most %d shards", forecast.ColdShards),
-			Why:    "the run history holds no duration for any target",
-			Effect: "Shards are packed by count, not time, so one can run far longer than the rest. A main run records durations for the next plan.",
-		}}
+	return m.cfg.CI.MaxShards
+}
+
+// coldFallback says a plan whose history measured none of its targets was
+// spread by count, and how full its fullest shard is.
+func coldFallback(plan ci.Plan) types.Fallback {
+	shards := slices.Concat(plan.StageZero, plan.Shards)
+	most := 0
+	for _, s := range shards {
+		most = max(most, len(s.Units))
 	}
-	return maxShards, nil
+	return types.Fallback{
+		What: fmt.Sprintf("Shards packed by count: %d shards, at most %d targets each", len(shards), most),
+		Why:  "the run history holds no duration for any target",
+		Effect: "Every target counts the same. The plan opens every shard the cap allows; targets share one only when they share " +
+			"a prerequisite or outnumber the shards. How long a shard runs is unknown. A main run records durations for the next plan.",
+	}
 }
 
 // planShards turns one stage's planned shards into plan shards. It refuses a

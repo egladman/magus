@@ -34,6 +34,7 @@ final reading = [
     Advisor{input = "change-risk", script = "change-risk.buzz"},
     Advisor{input = "first-contribution", script = "first-contribution.buzz"},
     Advisor{input = "merge-queue", script = "merge-queue.buzz"},
+    Advisor{input = "degraded-runs", script = "degraded.buzz"},
 ];
 
 // requireToken throws unless the calling step set GITHUB_TOKEN. Every advisor reads and

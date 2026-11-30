@@ -4,34 +4,58 @@ import (
 	"context"
 	"testing"
 
-	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
-func TestStringsCase(t *testing.T) {
-	ctx := context.Background()
-	const in = "hello_world-test case"
+type StringsCaseSuite struct{ suite.Suite }
 
-	caseFn := func(fn func(context.Context, string) (string, error)) string {
-		got, err := fn(ctx, in)
-		require.NoError(t, err)
-		return got
-	}
+func TestStringsCaseSuite(t *testing.T) { suite.Run(t, new(StringsCaseSuite)) }
 
-	t.Run("camel", func(t *testing.T) {
-		assert.Equal(t, "helloWorldTestCase", caseFn(StringsCamelCase))
-	})
-	t.Run("snake", func(t *testing.T) {
-		assert.Equal(t, "hello_world_test_case", caseFn(StringsSnakeCase))
-	})
-	t.Run("kebab", func(t *testing.T) {
-		assert.Equal(t, "hello-world-test-case", caseFn(StringsKebabCase))
-	})
-	t.Run("pascal", func(t *testing.T) {
-		assert.Equal(t, "HelloWorldTestCase", caseFn(StringsPascalCase))
-	})
+func (s *StringsCaseSuite) recases(fn func(context.Context, string) (string, error), in, want string) {
+	s.T().Helper()
+	got, err := fn(context.Background(), in)
+	s.Require().NoError(err)
+	s.Equalf(want, got, "re-casing %q", in)
+}
+
+func (s *StringsCaseSuite) TestCamelCase() {
+	s.recases(StringsCamelCase, "hello_world-test case", "helloWorldTestCase")
+}
+
+func (s *StringsCaseSuite) TestSnakeCase() {
+	s.recases(StringsSnakeCase, "hello_world-test case", "hello_world_test_case")
+}
+
+func (s *StringsCaseSuite) TestKebabCase() {
+	s.recases(StringsKebabCase, "hello_world-test case", "hello-world-test-case")
+}
+
+func (s *StringsCaseSuite) TestPascalCase() {
+	s.recases(StringsPascalCase, "hello_world-test case", "HelloWorldTestCase")
+}
+
+func (s *StringsCaseSuite) TestEveryCaseKeepsADigitInItsWord() {
+	s.recases(StringsCamelCase, "run_e2e_k8s", "runE2eK8s")
+	s.recases(StringsSnakeCase, "testJsonv2", "test_jsonv2")
+	s.recases(StringsKebabCase, "http2Server", "http2-server")
+	s.recases(StringsPascalCase, "sha256_sum", "Sha256Sum")
+}
+
+func (s *StringsCaseSuite) TestEveryCaseEndsAnAcronymBeforeTheNextWord() {
+	s.recases(StringsCamelCase, "HTTPServer", "httpServer")
+	s.recases(StringsSnakeCase, "parseURL2", "parse_url2")
+	s.recases(StringsPascalCase, "HTTPServer", "HttpServer")
+}
+
+func (s *StringsCaseSuite) TestANameOfOnlySeparatorsIsEmpty() {
+	s.recases(StringsCamelCase, "--", "")
+	s.recases(StringsPascalCase, "", "")
+}
+
+func (s *StringsCaseSuite) TestADigitStartingAWordHasNoCapital() {
+	s.recases(StringsPascalCase, "2fa_code", "2faCode")
 }
 
 func TestStringsCapitalize(t *testing.T) {
@@ -50,30 +74,6 @@ func TestStringsEllipsis(t *testing.T) {
 	got, err := StringsEllipsis(context.Background(), "abcdefgh", 5)
 	require.NoError(t, err)
 	assert.Equal(t, "ab...", got)
-}
-
-// TestKebabCaseMatchesNormalize makes an equivalence the docs rely on into an
-// enforced one. types.Normalize (hand-rolled, no lo dependency) is what resolves
-// every target, charm and spell op; strings\kebabCase (samber/lo) is what a Buzz
-// author can call, and it is the version the runnable examples in
-// docs/concepts/targets.md execute in the browser playground; the plain
-// playground does not wire the magus module.
-//
-// They agree today by construction: types.kebabCase is documented as mirroring
-// lo.KebabCase's word-boundary regexes. Agreement by construction is not agreement
-// by contract, and a doc example demonstrating the wrong function would be a lie
-// nobody would catch. The cases below ARE the published table.
-func TestKebabCaseMatchesNormalize(t *testing.T) {
-	for _, in := range []string{
-		"go-build", "go_build", "goBuild", "GoBuild", "Go_Build",
-		"HTTPServer", "build2", "go--build", "build",
-		"image_build_static", "no_cache", "NoCache", "WRITE",
-	} {
-		got, err := StringsKebabCase(context.Background(), in)
-		require.NoErrorf(t, err, "StringsKebabCase(%q)", in)
-		assert.Equalf(t, types.Normalize(in), got,
-			"strings\\kebabCase(%q) must match types.Normalize - the docs demonstrate the former to teach the latter", in)
-	}
 }
 
 func TestStringsUpperFirst(t *testing.T) {

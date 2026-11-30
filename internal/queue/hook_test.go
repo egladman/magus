@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"os"
 	"os/exec"
@@ -208,7 +209,7 @@ func seenEnv(t *testing.T, dir string) map[string]string {
 
 // boxedNames are the variables boxEnv sets.
 var boxedNames = []string{"HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "TMPDIR",
-	"MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED", "GOTOOLCHAIN", "MISE_DATA_DIR", "MISE_CONFIG_DIR", "MISE_TRUSTED_CONFIG_PATHS"}
+	"MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED", "MAGUS_BROKER", "GOTOOLCHAIN", "MISE_DATA_DIR", "MISE_CONFIG_DIR", "MISE_TRUSTED_CONFIG_PATHS"}
 
 // A hook runs the changes' code, so its environment is the sandbox's, built from the
 // base's config: the names a sandboxed child gets and the base's passthrough, the mode,
@@ -261,6 +262,7 @@ func TestAHooksEnvironmentIsTheSandboxesInItsBox(t *testing.T) {
 		"TMPDIR":                    cand.TempDir,
 		"MAGUS_CACHE_DIR":           filepath.Join(home, ".cache", "magus"),
 		"MAGUS_CACHE_WRITE_ENABLED": "true",
+		"MAGUS_BROKER":              "off",
 		"GOTOOLCHAIN":               "local",
 		"MISE_DATA_DIR":             "/runner/mise",
 		"MISE_CONFIG_DIR":           "/runner/mise-config",
@@ -301,6 +303,7 @@ func TestBoxEnvFindsTheRunnersMiseByItsDefaults(t *testing.T) {
 		"TMPDIR=/box/tmp",
 		"MAGUS_CACHE_DIR=/box/home/.cache/magus",
 		"MAGUS_CACHE_WRITE_ENABLED=true",
+		"MAGUS_BROKER=off",
 		"GOTOOLCHAIN=local",
 		"MISE_DATA_DIR=/runner/data/mise",
 		"MISE_CONFIG_DIR=/runner/home/.config/mise",
@@ -1211,8 +1214,39 @@ func TestPassCarriesNamedVariablesAndRefusesWhatWouldMoveTheBox(t *testing.T) {
 	assert.Equal(t, []string{"SET=s"}, env.Fixed, "env itself is unchanged")
 
 	for _, name := range []string{"HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "MAGUS_CACHE_DIR", "MAGUS_CACHE_WRITE_ENABLED",
-		"GOTOOLCHAIN", "GOCACHE", "GOPATH", "MISE_DATA_DIR", "TOOL_CACHE", spawn.SandboxEnvVar, "", "A=B"} {
+		"GOTOOLCHAIN", "GOCACHE", "GOPATH", "MISE_DATA_DIR", "TOOL_CACHE", "MAGUS_BROKER", spawn.SandboxEnvVar, "", "A=B"} {
 		_, err := env.Pass([]string{name})
 		assert.Error(t, err, "%q", name)
 	}
+}
+
+// A gate runs with the broker off in its box, whatever the queue itself runs under. A
+// queue run says so once however many candidates it gates. The suite swaps the
+// process's default logger, so no test in this package may run in parallel with it.
+type GateBrokerSuite struct {
+	suite.Suite
+	log bytes.Buffer
+}
+
+func TestGateBrokerSuite(t *testing.T) {
+	suite.Run(t, new(GateBrokerSuite))
+}
+
+func (s *GateBrokerSuite) SetupTest() {
+	s.log.Reset()
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&s.log, nil)))
+	s.T().Cleanup(func() { slog.SetDefault(prev) })
+}
+
+func (s *GateBrokerSuite) TestAQueueRunSaysOnceTheBrokerIsOff() {
+	gate := CommandGate(script(`env -0 > seen`), HookEnv{}, nil)
+	ctx := spawn.WithBrokerPolicy(context.Background(), magustypes.BrokerRequired)
+	for range 2 {
+		dir := s.T().TempDir()
+		_, err := gate.Validate(ctx, boxed(s.T(), types.Candidate{Commit: "s", Dir: dir}), hookUnits)
+		s.Require().NoError(err)
+		s.Equal("off", seenEnv(s.T(), dir)["MAGUS_BROKER"], "the box's policy, not the queue's")
+	}
+	s.Equal(1, strings.Count(s.log.String(), brokerOffInBox))
 }
