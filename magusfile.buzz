@@ -282,6 +282,9 @@ magus\project({
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
         },
+        "completion-test": {
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc/self/maps", "mode": "ro"}] else []},
+        },
         "coverage-render": {"skip_cache": "reads the profiles CI measured and the assembled site, which it cannot declare as inputs"},
         // Uncached, so each suite it needs keys and replays from its own entry.
         "coverage-measure": {"skip_cache": "composes the suites and reads nothing itself; each member replays from its own cache entry"},
