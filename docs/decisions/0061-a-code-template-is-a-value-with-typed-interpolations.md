@@ -236,7 +236,7 @@ Each item below is unverified or unmeasured. Each has a named check in the build
 
 ## Amendments
 
-### 2026-11-30: Interpolation and encoding vocabulary
+### 2026-11-30: interpolation and encoding vocabulary
 
 The public names follow the template's `Interpolations` field. Use
 `emit\interpolation(value, encoding:)` in Buzz and `{{interpolation}}` on the
