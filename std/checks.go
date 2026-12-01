@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/sandbox"
+	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/types"
 )
 
@@ -88,6 +89,17 @@ func authoringHookControl(args []string) bool {
 
 type editJudgeKey struct{}
 type spliceGradeKey struct{}
+type namespaceEditKey struct{}
+
+// GradedPath is path as an edit judge places it, every symlink resolved. A rename,
+// link or removal changes the directory entry itself, so its last element stays as
+// written: a workspace link to a file outside is still a workspace entry.
+func GradedPath(ctx context.Context, path string) string {
+	if ctx.Value(namespaceEditKey{}) == nil {
+		return filesystem.ResolveRulePath(path)
+	}
+	return filepath.Join(filesystem.ResolveRulePath(filepath.Dir(path)), filepath.Base(path))
+}
 
 // GradingSplice reports whether splice is grading the contents of one planned write.
 func GradingSplice(ctx context.Context) bool {

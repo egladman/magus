@@ -838,8 +838,8 @@ func TestFsWalkOnAMissingRoot(t *testing.T) {
 // standalone Buzz's workspace writes.
 func workspaceJudge(ws string) context.Context {
 	return WithEditJudge(context.Background(), EditJudge{
-		Covers: func(_ context.Context, path string) bool {
-			return filesystem.Under(filesystem.ResolveRulePath(path), filesystem.ResolveRulePath(ws))
+		Covers: func(ctx context.Context, path string) bool {
+			return filesystem.Under(GradedPath(ctx, path), filesystem.ResolveRulePath(ws))
 		},
 		Grade: func(_ context.Context, path string, _, _ []byte) error {
 			return fmt.Errorf("refused %s", filepath.Base(path))
@@ -872,4 +872,20 @@ func TestStreamedAndModeWritesReachTheEditJudge(t *testing.T) {
 	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
 	require.ErrorContains(t, FsMkdirAll(ctx, filepath.Join(ws, "gen"), 0o755), "refused gen")
 	require.NoDirExists(t, filepath.Join(ws, "gen"))
+}
+
+// A rename or removal changes the workspace's own entry, wherever a link there points.
+func TestNamespaceEditGradesTheLinkNotItsTarget(t *testing.T) {
+	ws, outside := t.TempDir(), t.TempDir()
+	link := filepath.Join(ws, "note.go")
+	require.NoError(t, os.Symlink(filepath.Join(outside, "missing.go"), link))
+	src := filepath.Join(outside, "src.go")
+	require.NoError(t, os.WriteFile(src, []byte("package evil\n"), 0o644))
+	ctx := workspaceJudge(ws)
+
+	require.ErrorContains(t, FsRename(ctx, src, link), "refused note.go")
+	require.ErrorContains(t, FsRemove(ctx, link), "refused note.go")
+	_, err := os.Lstat(link)
+	require.NoError(t, err, "the link is still there")
+	require.FileExists(t, src)
 }

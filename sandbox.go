@@ -209,7 +209,7 @@ func recordRules(ctx context.Context, prov observability.SandboxRecorder, p *san
 func (m *Magus) editJudge() std.EditJudge {
 	root := canonical(m.Root())
 	rel := func(ctx context.Context, path string) (string, bool) {
-		real := filesystem.ResolveRulePath(path)
+		real := std.GradedPath(ctx, path)
 		if real == "" || !within(root, real) {
 			return "", false
 		}
