@@ -12,12 +12,10 @@ import (
 // for a Logger's output. [*access.RuleSet] satisfies it. The store refuses an act with
 // no Authorizer given; see [WithAuthorizer].
 type Authorizer interface {
-	// Authorize answers whether r's Principal may do r's Act to its Target, the stored
-	// row, with Detail holding every stored row. The store is the host for the act, so a
-	// defer grants the write: the zero verdict defers, and it is what [*access.RuleSet]
-	// answers when a permit holds. An advise grants it too. A deny or an ask refuses the
-	// write, a decision outside [verdict.Decision.Values] is refused naming it, and an
-	// error fails the write.
+	// Authorize answers whether r's Principal may do r's Act to its Target. Detail holds
+	// every stored row. A defer or an advise grants the write; the zero verdict defers,
+	// as a holding [*access.RuleSet] permit answers. A deny or an ask refuses it, and so
+	// does an undeclared decision. An error fails the write.
 	Authorize(ctx context.Context, r access.Request[Actor, Job, []Job]) (verdict.Verdict, error)
 }
 

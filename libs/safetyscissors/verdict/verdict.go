@@ -171,10 +171,9 @@ func joinOnce(a, b string) string {
 }
 
 // kebabCase is the spelling a refused name suggests. It copies the word rule of magus's
-// types.NameWords, which this module may not import, and keeps only ASCII letters and
-// digits, since a rule name allows no others. A word starts at an uppercase letter that
-// follows a lowercase one or precedes one, and never at a digit, so denyJsonv2Write is
-// deny-jsonv2-write.
+// types.NameWords, which this module may not import. It keeps only ASCII letters and
+// digits, since a rule name allows no others. A word never starts at a digit, so
+// denyJsonv2Write is deny-jsonv2-write.
 func kebabCase(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + len(s)/4)
@@ -200,8 +199,8 @@ func kebabCase(s string) string {
 	return b.String()
 }
 
-// startsWordAfterAcronym reports whether the capital at i, not after a lowercase letter,
-// starts the word that follows it: HTTPServer splits before S, and IPv6 stays whole.
+// startsWordAfterAcronym reports whether the capital at i starts a new word after an
+// acronym: HTTPServer splits before S, and IPv6 stays whole.
 func startsWordAfterAcronym(s string, i int) bool {
 	if i+1 >= len(s) || !isLower(s[i+1]) {
 		return false

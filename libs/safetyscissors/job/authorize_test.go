@@ -151,8 +151,8 @@ func (s *AdvanceSuite) TestADenyRefusesTheAdvanceWithItsHint() {
 	s.Contains(err.Error(), "not yours to advance, ask whoever lands it")
 }
 
-// The store is the host for an advance, so a defer, the zero verdict included, and an
-// advise grant it, and an ask refuses it as a deny does.
+// The store is the host for an advance. A defer, the zero verdict included, and an advise
+// grant it; an ask refuses it as a deny does.
 func (s *AdvanceSuite) TestTheAuthorizersDecisionGradesTheAdvance() {
 	answer := func(v verdict.Verdict) error {
 		_, err := s.advance(WithAuthorizer(authorizeFunc(func(context.Context, access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {
