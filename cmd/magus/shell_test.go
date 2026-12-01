@@ -653,7 +653,7 @@ func (s *staleConfigSuite) startupJudges(doc, command string) (stdout, stderr st
 	return string(body), string(<-errOut), code
 }
 
-func (s *staleConfigSuite) verdictOf(stdout string) verdict.Judgment {
+func (s *staleConfigSuite) parseJudgment(stdout string) verdict.Judgment {
 	var v verdict.Judgment
 	s.Require().NoError(codec.Unmarshal([]byte(stdout), &v), stdout)
 	return v
@@ -661,7 +661,7 @@ func (s *staleConfigSuite) verdictOf(stdout string) verdict.Judgment {
 
 func (s *staleConfigSuite) TestStartupHandsAnUnknownKeyToTheGuard() {
 	stdout, _, code := s.startupJudges("a_section_from_a_newer_magus:\n  enabled: true\n", "touch notes.txt")
-	v := s.verdictOf(stdout)
+	v := s.parseJudgment(stdout)
 	s.Contains(v.Reason, "magus guard could not judge this call, so it is refused")
 	s.Equal(verdict.Deny, v.Decision)
 	s.Equal(2, code, "the guard's deny exit, never startup's 1")
@@ -675,7 +675,7 @@ func (s *staleConfigSuite) TestTheEnvironmentLetsTheGuardJudgeAndNamesTheSkipped
 
 	var out bytes.Buffer
 	_ = shellCommandWithErrorWriter(s.T().Context(), strings.NewReader(""), &out, io.Discard, []string{"-o", "json", "cat README.md"})
-	v := s.verdictOf(out.String())
+	v := s.parseJudgment(out.String())
 	s.NotContains(v.Reason, "magus guard could not judge this call")
 	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
 }
@@ -683,7 +683,7 @@ func (s *staleConfigSuite) TestTheEnvironmentLetsTheGuardJudgeAndNamesTheSkipped
 func (s *staleConfigSuite) TestABadValueStillRefusesWithTheEnvironmentSet() {
 	s.T().Setenv("MAGUS_IGNORE_UNKNOWN_KEYS", "1")
 	stdout, _, code := s.startupJudges("a_section_beside_a_bad_value: {}\nconcurrency: nope\n", "cat README.md")
-	v := s.verdictOf(stdout)
+	v := s.parseJudgment(stdout)
 	s.Contains(v.Reason, "magus guard could not judge this call, so it is refused")
 	s.Equal(verdict.Deny, v.Decision)
 	s.Equal(2, code)

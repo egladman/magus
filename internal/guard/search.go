@@ -233,7 +233,7 @@ func workspaceSpellsConfig(root string) config.SpellsConfig {
 	if root == "" {
 		return config.SpellsConfig{}
 	}
-	cfg, err := config.SkipUnknownKeysFromEnv(config.LoadWorkspaceOnly(root))
+	cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(root))
 	if err != nil {
 		return config.SpellsConfig{}
 	}
