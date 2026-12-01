@@ -73,7 +73,7 @@ jobs:
       - name: No commit carries an attribution (merge method from the queue label)
         if: ${{ !cancelled() }}
         env:
-          PR_METHOD: ${{ contains(github.event.pull_request.labels.*.name, 'merge-queue: merge') && 'merge' || contains(github.event.pull_request.labels.*.name, 'merge-queue: rebase') && 'rebase' || 'squash' }}
+          PR_METHOD: "${{ contains(github.event.pull_request.labels.*.name, 'merge-queue: merge') && 'merge' || contains(github.event.pull_request.labels.*.name, 'merge-queue: rebase') && 'rebase' || 'squash' }}"
         run: magus run pr-commits . -- "--method=$PR_METHOD"
 
       # Runs even when an earlier check failed, for the same reason.
