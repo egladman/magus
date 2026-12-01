@@ -29,7 +29,7 @@ func (s *SeatbeltSuite) TestTheProfileDeniesByDefault() {
 	s.Contains(profile, `(allow file-read* (subpath "/private/var/db/dyld"))`)
 	s.Contains(profile, `(allow file-read* file-write* (literal "/dev/null"))`)
 	s.Contains(profile, `(allow file-read* (literal "/dev/urandom") (literal "/dev/tty"))`)
-	s.Contains(profile, `(allow file-read* (subpath "/dev/fd"))`)
+	s.Contains(profile, `(allow file-read* file-write* (subpath "/dev/fd"))`, "echo >/dev/stdout reopens a descriptor the child already holds")
 }
 
 // An exec of a link whose target an exec rule covers grants the link too: the rule names

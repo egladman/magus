@@ -12,6 +12,17 @@ import (
 // owns, rules or not (https://docs.kernel.org/userspace-api/landlock.html#file-truncation-abi-3).
 const RequiredABI = 3
 
+// RequiredLevel is the lowest host level a Required policy accepts: RequiredABI on
+// Linux, 1 on macOS. Compare [Probe]'s level, or a [WithKernelProbe] answer, to it.
+const RequiredLevel = requiredLevel
+
+// Probe reports the host's confinement level, or why there is none. The level is the
+// landlock ABI on Linux and 1 where sandbox-exec applies a profile on macOS; elsewhere
+// it is an *UnsupportedError. It is what a policy without [WithKernelProbe] asks, and
+// Confines says what the answer means under a mode. On macOS the first call starts
+// one sandbox-exec.
+func Probe() (int, error) { return defaultProbe() }
+
 // Command returns a Cmd that runs name confined to p's rules. A nil p is a
 // *[NilPolicyError]: a caller that means to run a child unconfined says so by not
 // calling Command.

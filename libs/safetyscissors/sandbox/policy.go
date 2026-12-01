@@ -143,7 +143,7 @@ func WithLease(id string, from job.LeaseSource) Option {
 }
 
 // WithKernelProbe replaces the host probe Confines and Command ask: probe reports the
-// host's confinement level (the landlock ABI on Linux, 1 where sandbox-exec exists on
+// host's confinement level (the landlock ABI on Linux, 1 where sandbox-exec applies a profile on
 // macOS) or why there is none. A test answers it without the host. A nil probe is an
 // *[OptionError].
 func WithKernelProbe(probe func() (int, error)) Option {

@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -34,35 +35,21 @@ func MaybeLaunch() {
 	os.Exit(launchFailedExit)
 }
 
-// Command returns a Cmd that runs name confined by the kernel to p's filesystem rules,
-// through scissors.Command. A nil p means the sandbox is off and returns a plain
-// exec.CommandContext.
+// Command returns a Cmd that runs name confined by the kernel to p's filesystem rules:
+// landlock on Linux, sandbox-exec on macOS. A nil p means the sandbox is off and
+// returns a plain exec.CommandContext.
 //
-// magus confines with landlock alone: on a host without it, macOS included, Command
-// is the error ABI gave (a *scissors.UnsupportedError), and the caller runs the child
-// under the binding checks or refuses it (KernelConfines). A required p below
-// RequiredABI is the module's *scissors.UnconfinedError; KernelConfines refuses it
-// first, as MGS2012.
+// Where the host cannot confine, a best-effort p returns a plain Cmd and logs why. A
+// required p is the module's *scissors.UnconfinedError. Ask KernelConfines first.
 func Command(ctx context.Context, p *Policy, name string, args ...string) (*exec.Cmd, error) {
 	if p == nil {
 		return exec.CommandContext(ctx, name, args...), nil
-	}
-	if _, err := p.kernelABI(); err != nil {
-		return nil, err
 	}
 	confined, err := p.confinement()
 	if err != nil {
 		return nil, err
 	}
 	return scissors.Command(ctx, confined, name, args...)
-}
-
-// kernelABI is the running kernel's landlock ABI, or the probe a test gave p.
-func (p *Policy) kernelABI() (int, error) {
-	if p.probe != nil {
-		return p.probe()
-	}
-	return scissors.ABI()
 }
 
 // confinement is p's rules as the module policy Command starts children under: the
@@ -129,26 +116,31 @@ func bindMode(r filesystem.Rule) (string, error) {
 	return "ro", nil
 }
 
-// KernelConfines reports whether p's children run under the kernel layer, which they
-// do wherever the host has landlock. It is false with a nil error for a nil p and for
-// a best-effort p on a host without landlock, whose children then run under the
-// binding checks and the env allowlist alone. A required p on a host below
-// RequiredABI is an MGS2012 error.
+// KernelConfines reports whether p's children run under the kernel layer, as the
+// module answers for landlock and Seatbelt alike. A nil p is false. So is a
+// best-effort p on a host that cannot confine: its children run under the binding
+// checks and the env allowlist alone. A required p there is an MGS2012 error naming why.
 func (p *Policy) KernelConfines() (bool, error) {
 	if p == nil {
 		return false, nil
 	}
-	abi, err := p.kernelABI()
-	if p.Mode.Resolved() != types.SandboxModeRequired {
-		return err == nil && abi >= 1, nil
+	confined, err := p.confinement()
+	if err != nil {
+		return false, err
 	}
+	ok, err := confined.Confines()
+	var unconfined *scissors.UnconfinedError
 	switch {
-	case err != nil:
-		return false, ErrorRequired(p.Workspace, "the kernel cannot confine its children: "+err.Error())
-	case abi < scissors.RequiredABI:
-		return false, ErrorRequired(p.Workspace, fmt.Sprintf("the kernel's landlock ABI is %d, below the %d it needs", abi, scissors.RequiredABI))
+	case err == nil:
+		return ok, nil
+	case !errors.As(err, &unconfined):
+		return false, err
+	case p.Mode.Resolved() != types.SandboxModeRequired:
+		return false, nil
+	case unconfined.Err != nil:
+		return false, ErrorRequired(p.Workspace, "the kernel cannot confine its children: "+unconfined.Err.Error())
 	}
-	return true, nil
+	return false, ErrorRequired(p.Workspace, fmt.Sprintf("the kernel's sandbox level (on Linux, its landlock ABI) is %d, below the %d it needs", unconfined.Have, unconfined.Need))
 }
 
 // ErrorRequired returns the MGS2012 refusal of a required sandbox for the workspace at
@@ -159,5 +151,5 @@ func ErrorRequired(root, why string) error {
 		subject += " for " + root
 	}
 	return types.DiagnosticErrorf(types.SandboxRequired,
-		"%s, and %s; run it on Linux 6.2 or newer with landlock enabled (/sys/kernel/security/landlock)", subject, why)
+		"%s, and %s; run it on Linux 6.2 or newer with landlock enabled (/sys/kernel/security/landlock), or on macOS outside any other sandbox", subject, why)
 }

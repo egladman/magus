@@ -391,10 +391,9 @@ var ProcForwardVars = []string{"MAGUS_PROC_SOCKET", "MAGUS_PROC_TOKEN", "MAGUS_S
 // caller's overrides.
 const SandboxEnvVar = "MAGUS_SANDBOX"
 
-// command builds the Cmd that runs resolved as name. A confined child starts through
-// the sandbox launcher, and ruleset is this process's copy of the descriptor it rides
-// in, for the caller to close once the child has started. A policy the kernel does not
-// confine runs the child plainly, under the binding checks and env allowlist alone.
+// command builds the Cmd that runs resolved as name, kernel-confined when confined is
+// set. ruleset is the Linux launcher's descriptor, for the caller to close once the
+// child starts, and nil otherwise.
 func command(ctx context.Context, policy *sandbox.Policy, confined bool, name, resolved string, args []string) (c *exec.Cmd, ruleset *os.File, err error) {
 	if !confined {
 		if policy != nil {
@@ -410,6 +409,10 @@ func command(ctx context.Context, policy *sandbox.Policy, confined bool, name, r
 		return nil, nil, fmt.Errorf("confine %s: %w", name, err)
 	}
 	sandbox.RecordLaunch(ctx, time.Since(start).Seconds(), "applied")
+	if scissors.LauncherFiles == 0 {
+		// sandbox-exec runs the argv word ahead of args as its path, so it stays resolved.
+		return c, nil, nil
+	}
 	// Args ends with the command's own argv; its argv[0] is the name as the target wrote it.
 	c.Args[len(c.Args)-len(args)-1] = name
 	return c, c.ExtraFiles[0], nil

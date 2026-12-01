@@ -77,7 +77,7 @@ func (e *OptionError) Error() string {
 }
 
 // UnsupportedError is a host with no kernel sandbox: Windows, a kernel without
-// landlock, or a macOS without /usr/bin/sandbox-exec. Err is the host's answer, nil
+// landlock, or a macOS where sandbox-exec cannot apply a profile. Err is the host's answer, nil
 // where the platform has no sandbox to ask.
 type UnsupportedError struct {
 	Err error

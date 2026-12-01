@@ -25,6 +25,16 @@ func (s *ConfinesSuite) policy(level int, err error, opts ...Option) *Policy {
 	return p
 }
 
+// Probe is the one question a policy without WithKernelProbe asks the host.
+func (s *ConfinesSuite) TestAPolicyWithoutAProbeAgreesWithProbe() {
+	level, probeErr := Probe()
+	p, err := New(Config{})
+	s.Require().NoError(err)
+	ok, err := p.Confines()
+	s.Equal(probeErr == nil && level >= RequiredLevel, ok)
+	s.Equal(ok, err == nil)
+}
+
 func (s *ConfinesSuite) TestANilPolicyIsRefused() {
 	var p *Policy
 	var refused *NilPolicyError

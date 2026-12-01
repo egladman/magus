@@ -7,25 +7,9 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
-// seatbeltBase is the part of every macOS profile no rule spells: deny by default,
-// then what any process needs to start and what Linux leaves unconfined.
-//
-// Metadata reads are open everywhere because landlock does not confine stat either,
-// and path walking, getcwd and realpath fail without them. dyld reads /usr/lib/dyld
-// and "/" itself before main runs. The network is open to match Linux, where the
-// policy handles no network right: denying it on one platform alone would make a run
-// pass on Linux and fail on macOS. Signals and process info are held to the sandbox,
-// as landlock's signal scope holds them to the domain.
-//
-// dyld also maps the shared cache from /System/Volumes/Preboot/Cryptexes and
-// /private/var/db/dyld, and libSystem's initializers read /System/Library and the
-// random and terminal devices; without them a confined process aborts before main.
-// /dev/null is read-write, since a shell redirects to it, and /dev/fd is how a shell
-// names a process substitution.
-//
-// The mach services are the ones a toolchain reaches through libSystem: user and
-// group lookup, notifications, logging, DNS, certificate trust (Go's crypto/x509 on
-// darwin asks trustd), preferences and FSEvents.
+// seatbeltBase denies by default. It allows what dyld and libSystem need to start a
+// process, and what landlock leaves open: stat, the network, signals inside the
+// sandbox. /dev/fd is writable because it reopens held descriptors only.
 const seatbeltBase = `(version 1)
 (deny default)
 (allow process-fork)
@@ -44,7 +28,7 @@ const seatbeltBase = `(version 1)
 (allow file-read* (subpath "/private/var/db/dyld"))
 (allow file-read* file-write* (literal "/dev/null"))
 (allow file-read* (literal "/dev/urandom") (literal "/dev/tty"))
-(allow file-read* (subpath "/dev/fd"))
+(allow file-read* file-write* (subpath "/dev/fd"))
 (allow mach-lookup
   (global-name "com.apple.system.opendirectoryd.libinfo")
   (global-name "com.apple.system.opendirectoryd.membership")

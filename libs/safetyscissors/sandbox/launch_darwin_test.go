@@ -72,3 +72,27 @@ func (s *sandboxExecSuite) TestASymlinkedExecTargetRuns() {
 	s.Require().NoError(os.Symlink("/bin/echo", link))
 	s.NoError(s.run(s.policy(), link, "ok"))
 }
+
+func (s *sandboxExecSuite) TestAWriteOutsideTheBindsIsDenied() {
+	p := s.policy(Bind{Path: s.inside, Mode: "rw"})
+	s.Error(s.run(p, "/bin/sh", "-c", "echo y > "+filepath.Join(s.outside, "g")))
+	s.NoFileExists(filepath.Join(s.outside, "g"))
+}
+
+// A cache the child has not made yet is made for it, and the child writes into it.
+func (s *sandboxExecSuite) TestACreateBindIsMadeAndWritable() {
+	cache := filepath.Join(s.inside, "cache", "tool")
+	p := s.policy(Bind{Path: cache, Mode: "rw", Create: true})
+	s.NoError(s.run(p, "/bin/sh", "-c", "echo y > "+filepath.Join(cache, "entry")))
+	s.FileExists(filepath.Join(cache, "entry"))
+}
+
+// A shell's redirect to /dev/stdout reopens a descriptor the child holds; landlock
+// never checks it, so neither does the profile.
+func (s *sandboxExecSuite) TestARedirectToStdoutIsAllowed() {
+	cmd, err := Command(s.T().Context(), s.policy(), "/bin/sh", "-c", "echo y > /dev/stdout")
+	s.Require().NoError(err)
+	out, err := cmd.Output()
+	s.Require().NoError(err)
+	s.Equal("y\n", string(out))
+}
