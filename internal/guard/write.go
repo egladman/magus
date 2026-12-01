@@ -119,7 +119,7 @@ func regenerateAdvice(f types.FileEntry, owner string) string {
 // notes store. A read failure reports false, degrading to the on-disk check rather than
 // denying writes in a workspace whose intent cannot be read.
 func workspaceDeclaresNotes(root string) bool {
-	cfg, err := config.SkipUnknownKeysFromEnv(config.LoadWorkspaceOnly(root))
+	cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(root))
 	if err != nil {
 		return false
 	}
@@ -1467,4 +1467,10 @@ func denyVCSOffSwitch(actingLease, writePath string, fields writeFields) writeGr
 		Why: fmt.Sprintf("%s sets vcs.enabled: false, in a magus.yaml tier this workspace reads. vcs.Resolve (vcs/vcs.go) then resolves no VCS at all, and the guard's own approval authority is HEAD of whatever VCS resolves: with none resolved, no policy edit is ever checked against an approved copy again. %s No write paths anybody hands out include this switch.\n%s",
 			writePath, actor, remedy),
 	}.full()}
+}
+
+// skipUnknownKeys is config.SkipUnknownKeysFromEnv with the hook's stderr as the writer,
+// which is where a person reading the guard's output sees a skipped key named.
+func skipUnknownKeys(cfg config.Config, err error) (config.Config, error) {
+	return config.SkipUnknownKeysFromEnv(os.Stderr, cfg, err)
 }
