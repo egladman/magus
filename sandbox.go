@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -166,22 +167,35 @@ func (m *Magus) serviceSpells(loaded []*spells.Spell) []string {
 // warnedKernelUnavailable keeps MGS2005 to one line per process.
 var warnedKernelUnavailable sync.Once
 
-// warnKernelUnavailable logs MGS2005 for a best-effort sandbox on a host without
-// landlock. A nested magus says nothing: the invocation that started it already did,
+// warnKernelUnavailable logs MGS2005 for a best-effort sandbox on a host without its
+// kernel layer. A nested magus says nothing: the invocation that started it already did,
 // and a line per nested run would teach a reader to skip it.
 func warnKernelUnavailable(ctx context.Context) {
 	if spawn.CurrentLevel() > 0 {
 		return
 	}
 	warnedKernelUnavailable.Do(func() {
-		reason := "landlock reports ABI 0"
-		if _, err := scissors.Probe(); err != nil {
+		layer := kernelLayer(runtime.GOOS)
+		level, err := scissors.Probe()
+		reason := fmt.Sprintf("%s reports level %d", layer, level)
+		if err != nil {
 			reason = err.Error()
 		}
 		slog.WarnContext(ctx, types.FormatDiagnostic(types.SandboxUnsupported,
-			"kernel landlock unavailable; children run under magus's binding checks and env allowlist only"),
+			layer+" unavailable; children run under magus's binding checks and env allowlist only"),
 			slog.String("reason", reason), attr.Unchecked())
 	})
+}
+
+// kernelLayer names the kernel sandbox that confines children on goos.
+func kernelLayer(goos string) string {
+	switch goos {
+	case "linux":
+		return "kernel sandbox (landlock)"
+	case "darwin":
+		return "kernel sandbox (Seatbelt)"
+	}
+	return "kernel sandbox"
 }
 
 // recordRules reports the allow-rules p was built from under the workspace scope.

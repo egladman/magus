@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -96,8 +97,8 @@ func TestApplySandboxNarrowsToTheLeaseOnTheContext(t *testing.T) {
 // Required is refused where the kernel cannot confine the children, before any run
 // starts, rather than at the first child.
 func TestApplySandboxRefusesARequiredWorkspaceTheKernelCannotConfine(t *testing.T) {
-	if abi, err := scissors.ABI(); err == nil && abi >= scissors.RequiredABI {
-		t.Skipf("landlock ABI %d confines children here", abi)
+	if level, err := scissors.Probe(); err == nil && level >= scissors.RequiredLevel {
+		t.Skipf("the %s at level %d confines children here", kernelLayer(runtime.GOOS), level)
 	}
 	m := openSandboxed(t, types.SandboxModeRequired)
 	_, err := m.ApplySandbox(t.Context())
@@ -123,7 +124,14 @@ func TestWarnKernelUnavailableOncePerTopLevelInvocation(t *testing.T) {
 	warnKernelUnavailable(ctx)
 	warnKernelUnavailable(ctx)
 	assert.Contains(t, buf.String(), string(types.SandboxUnsupported))
-	assert.Equal(t, 1, strings.Count(buf.String(), "kernel landlock unavailable"), "once per process")
+	assert.Equal(t, 1, strings.Count(buf.String(), kernelLayer(runtime.GOOS)+" unavailable"), "once per process")
+}
+
+// MGS2005 names the layer the host lacks, never landlock where Seatbelt is the layer.
+func TestKernelLayerNamesThePlatformsSandbox(t *testing.T) {
+	assert.Equal(t, "kernel sandbox (landlock)", kernelLayer("linux"))
+	assert.Equal(t, "kernel sandbox (Seatbelt)", kernelLayer("darwin"))
+	assert.Equal(t, "kernel sandbox", kernelLayer("windows"))
 }
 
 // A nested magus can grant a target nothing its script's domain lacks.
