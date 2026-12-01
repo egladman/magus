@@ -1156,3 +1156,34 @@ func brokerAtStartup(ctx context.Context, phase func(name string) func()) {
 		noticeBroker(ctx, pid)
 	}
 }
+
+// diagnosticArgs attaches the diagnostic rationale and marks workspace codes.
+func diagnosticArgs(err error) []any {
+	var args []any
+	if why := types.DiagnosticRationale(err); why != "" {
+		args = append(args, attr.Why(why))
+	}
+	if ev, ok := types.ErrorDiagnosticEvent(err, ""); ok && types.CodeOrigin(ev.Code) == types.DiagnosticOriginWorkspace {
+		args = append(args, slog.String("origin", string(types.DiagnosticOriginWorkspace)))
+	}
+	return args
+}
+
+// mapExitCode logs a dispatch error once and returns its exit code.
+func mapExitCode(err error) int {
+	code := exit.Code(err)
+	if code != exit.OK && !exit.AlreadyReported(err) && !saidWhereRaised(err) {
+		slog.Error(err.Error(), diagnosticArgs(err)...) //nolint:errmsg // the final error line has no verdict beyond the error itself; an attr.Error with an empty message would print a different line and log an empty message to non-display handlers
+	}
+	return code
+}
+
+// The dispatcher reports plain causes and cache refusals that have no earlier message.
+func saidWhereRaised(err error) bool {
+	var exitErr types.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+	var diagnostic *types.DiagnosticError
+	return exitErr.Err == nil || (errors.As(exitErr.Err, &diagnostic) && !cache.Unsaid(err))
+}
