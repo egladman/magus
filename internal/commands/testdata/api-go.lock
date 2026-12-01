@@ -400,7 +400,6 @@ github.com/egladman/magus/std.Arg.Object field string
 github.com/egladman/magus/std.Arg.Optional field bool
 github.com/egladman/magus/std.Arg.Type field TypeTag
 github.com/egladman/magus/std.Arg.Variadic field bool
-github.com/egladman/magus/std.AuthoringChildContext func(ctx context.Context, bin string, args []string, dir string) (context.Context, error)
 github.com/egladman/magus/std.Buzz var Module
 github.com/egladman/magus/std.BuzzMethodName func(m Method) string
 github.com/egladman/magus/std.BuzzParse func(ctx context.Context, path string, embedded bool) (github.com/egladman/magus/types.BuzzFile, error)
@@ -528,7 +527,6 @@ github.com/egladman/magus/std.FsWriteLines func(ctx context.Context, path string
 github.com/egladman/magus/std.Get func(name string) (Module, bool)
 github.com/egladman/magus/std.GetSource func(name string) (SourceModule, bool)
 github.com/egladman/magus/std.GoTypeTag func(t reflect.Type) TypeTag
-github.com/egladman/magus/std.GradingSplice func(ctx context.Context) bool
 github.com/egladman/magus/std.HTML var Module
 github.com/egladman/magus/std.HTMLEscape func(_ context.Context, s string) (string, error)
 github.com/egladman/magus/std.HTTP var Module
@@ -1567,6 +1565,7 @@ github.com/egladman/magus/types.ConformanceItem.Home field string "json:\"home,o
 github.com/egladman/magus/types.ConformanceItem.ID field string "json:\"id\"                 yaml:\"id\""
 github.com/egladman/magus/types.ConformanceItem.Imports field []ConformanceImport "json:\"imports,omitempty\"  yaml:\"imports,omitempty\""
 github.com/egladman/magus/types.ConformanceItem.Measure field int "json:\"measure\"            yaml:\"measure\""
+github.com/egladman/magus/types.ConformanceItem.Own field int "json:\"own,omitempty\"      yaml:\"own,omitempty\""
 github.com/egladman/magus/types.ConformanceItem.Rename field string "json:\"rename,omitempty\"   yaml:\"rename,omitempty\""
 github.com/egladman/magus/types.ConformanceItem.Source field string "json:\"source\"             yaml:\"source\""
 github.com/egladman/magus/types.ConformanceItem.Unshared field bool "json:\"unshared,omitempty\" yaml:\"unshared,omitempty\""
@@ -3331,6 +3330,7 @@ github.com/egladman/magus/types.ModuleReport.Count field int "json:\"count\"    
 github.com/egladman/magus/types.ModuleReport.Definition field string "json:\"definition\" yaml:\"definition\""
 github.com/egladman/magus/types.ModuleReport.Modules field []ModuleEntry "json:\"modules\"    yaml:\"modules\""
 github.com/egladman/magus/types.MustParseGlobs func(declared ...string) []Glob
+github.com/egladman/magus/types.NameWords func(s string) []string
 github.com/egladman/magus/types.NearCycle type struct
 github.com/egladman/magus/types.NearCycle.BackPath field []string
 github.com/egladman/magus/types.NearCycle.From field string

@@ -86,7 +86,7 @@ func judgedContract(ctx context.Context, at location, lease, root string) (contr
 	if err != nil || !skew.Differs() {
 		return skew, err
 	}
-	if own, ok := checkoutContract(row); ok && !own.Differs() {
+	if own, ok := checkoutContract(at, row); ok && !own.Differs() {
 		return own, nil
 	}
 	return skew, nil

@@ -620,7 +620,7 @@ func inspect(ctx context.Context, root string, opts ...Option) (*Magus, error) {
 	if stderr == nil {
 		stderr = io.Discard
 	}
-	if ws.Workspaces, err = reconcileWorkspaces(ctx, root, cfg.Knowledge.Workspaces, ws.VCSOptions, stderr); err != nil {
+	if ws.Workspaces, err = reconcileWorkspaces(ctx, root, cfg.User.KnowledgeWorkspaces, ws.VCSOptions, stderr); err != nil {
 		return nil, err
 	}
 	if vo.spawnRule == nil {

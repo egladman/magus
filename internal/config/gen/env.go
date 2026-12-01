@@ -655,6 +655,13 @@ func ApplyEnv(cfg *config.Config, getenv func(string) string) error {
 			cfg.DryRun = b
 		}
 	}
+	if v := getenv("MAGUS_IGNORE_UNKNOWN_KEYS"); v != "" {
+		if b, err := parseBoolEnv(v); err != nil {
+			errs = append(errs, fmt.Errorf("MAGUS_IGNORE_UNKNOWN_KEYS: %w", err))
+		} else {
+			cfg.IgnoreUnknownKeys = b
+		}
+	}
 	if v := getenv("MAGUS_DEFAULT_CHARMS"); v != "" {
 		parts := strings.Split(v, ",")
 		out := parts[:0]

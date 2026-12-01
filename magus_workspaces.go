@@ -13,12 +13,12 @@ import (
 )
 
 // reconcileWorkspaces brings root's .magus/workspaces, and each listed tree's
-// view of root, in line with knowledge.workspaces. Every change prints one
+// view of root, in line with user.knowledge_workspaces. Every change prints one
 // line to stderr; a load that changes nothing prints nothing.
 func reconcileWorkspaces(ctx context.Context, root string, entries []config.KnowledgeWorkspace, opts types.VCSOptions, stderr io.Writer) ([]types.ListedWorkspace, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
-		return nil, fmt.Errorf("knowledge.workspaces: %w", err)
+		return nil, fmt.Errorf("user.knowledge_workspaces: %w", err)
 	}
 	listed := make([]ward.ListedEntry, 0, len(entries))
 	for _, e := range entries {
@@ -52,7 +52,7 @@ func refuseTrackedWorkspaces(ctx context.Context, root string, opts types.VCSOpt
 	}
 	ignored, err := res.VCS.IgnoredFiles(ctx, root, []string{types.WorkspacesDir})
 	if err != nil {
-		return fmt.Errorf("knowledge.workspaces: ask %s whether it ignores %s: %w", res.Name, types.WorkspacesDir, err)
+		return fmt.Errorf("user.knowledge_workspaces: ask %s whether it ignores %s: %w", res.Name, types.WorkspacesDir, err)
 	}
 	if len(ignored) == 0 {
 		return types.DiagnosticErrorf(types.WorkspacesTracked,

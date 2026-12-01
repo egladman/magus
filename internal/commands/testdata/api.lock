@@ -40,6 +40,7 @@ config disk.sample_every
 config dry_run
 config hints.enabled
 config history_path
+config ignore_unknown_keys
 config jobs.default_timeout
 config jobs.max_claim_files
 config jobs.max_claim_projects
@@ -47,7 +48,6 @@ config jobs.max_claims
 config jobs.max_depth
 config jobs.max_live
 config jobs.max_validations
-config jobs.model_tier_matrix
 config jobs.retain
 config jobs.stale_after
 config knowledge.conformance.exclude
@@ -73,8 +73,6 @@ config knowledge.symbol_indexing.quiet_seconds
 config knowledge.vcs.authorship
 config knowledge.vcs.enabled
 config knowledge.vcs.max_commits
-config knowledge.workspaces.<name>.name
-config knowledge.workspaces.<name>.path
 config log.format
 config log.level
 config log.loader
@@ -123,6 +121,10 @@ config telemetry.insecure
 config telemetry.protocol
 config telemetry.sample_ratio
 config telemetry.service_name
+config user.knowledge_workspaces.<name>.name
+config user.knowledge_workspaces.<name>.path
+config user.local_only
+config user.model_tier_matrix
 config vcs.base_ref
 config vcs.enabled
 config vcs.name
@@ -131,7 +133,6 @@ config volatility.bootstrap_samples
 config volatility.enabled
 config volatility.min_samples
 config volatility.threshold
-config work.local_only
 flag affected/b
 flag affected/base
 flag affected/bisect
@@ -359,7 +360,6 @@ flag where/glob
 flag where/literal
 flag where/no-all
 flag where/regex
-guard-rule agent-authoring
 guard-rule agent-sign-off
 guard-rule ambiguous-ci-word
 guard-rule architecture-before-skill

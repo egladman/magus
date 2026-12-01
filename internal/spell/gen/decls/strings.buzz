@@ -45,5 +45,5 @@ export extern fun trimPrefix(s: str, prefix: str) > str;
 export extern fun trimSuffix(s: str, suffix: str) > str;
 /// Uppercase the first rune of s, leaving the rest untouched. Unlike capitalize, which lowercases the remainder, this preserves interior casing - the form a label or breadcrumb built from an existing string needs.
 export extern fun upperFirst(s: str) > str;
-/// Split s into its constituent words (splitting on case changes, digits, and separators).
+/// Split s into the words the case converters join, as written: at separators and case changes, a digit staying in the word it follows.
 export extern fun words(s: str) > [str];

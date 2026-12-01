@@ -33,6 +33,24 @@ func (s *AdvanceRulesSuite) TestTheIntegratorAdvancesARowItLands() {
 	s.Equal(verdict.Verdict{}, s.advance(job.Actor{Lease: "i"}))
 }
 
+func (s *AdvanceRulesSuite) TestTheIntegratorAdvancesNotItsOwnRowUnlessItIntegratesIt() {
+	s.Equal(s.workerRefused(), s.advanceOwn([]string{"w"}))
+}
+
+func (s *AdvanceRulesSuite) TestTheIntegratorAdvancesItsOwnRowWhenItIntegratesIt() {
+	s.Equal(verdict.Verdict{}, s.advanceOwn([]string{"w", "i"}))
+}
+
+// advanceOwn is the verdict on integrator i advancing its own row when its live row lists integrates.
+func (s *AdvanceRulesSuite) advanceOwn(integrates []string) verdict.Verdict {
+	rules, err := AdvanceRules()
+	s.Require().NoError(err)
+	own := job.Job{ID: "i", State: job.StateRunning, Integrates: integrates}
+	v, err := rules.Authorize(s.T().Context(), advanceRequest{Principal: job.Actor{Lease: "i"}, Act: job.ActAdvance, Target: own, Detail: []job.Job{own}})
+	s.Require().NoError(err)
+	return v
+}
+
 func (s *AdvanceRulesSuite) TestAWorkerAdvancesNotEvenItsOwnRow() {
 	s.Equal(s.workerRefused(), s.advance(job.Actor{Lease: "w"}))
 }
