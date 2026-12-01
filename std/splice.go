@@ -200,6 +200,7 @@ func SplicePlan(ctx context.Context, changes []types.EditChange) (types.EditPlan
 }
 
 func resolveFileChanges(ctx context.Context, changes []types.EditChange) types.EditPlan {
+	ctx = context.WithValue(ctx, editPreviewKey{}, true)
 	run := planEdits(ctx, changes, leaseGrade(ctx))
 	out := types.EditPlan{
 		Changes: changes,

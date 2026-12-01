@@ -636,6 +636,19 @@ func unattributedWrites(t *testing.T, store *job.Store, id string) []jobtypes.Un
 	return nil
 }
 
+func TestGradeEntryRefusesWhenConsumptionCannotBeRecorded(t *testing.T) {
+	ctx, _ := fleetFixture(t)
+	owner := jobtypes.Job{
+		ID:      "missing-owner",
+		Entries: []jobtypes.Entry{{Path: "file.go", At: 1}},
+	}
+	g, covered := gradeEntry(ctx, Dependencies{}, hookLocation(ctx, Dependencies{}), owner, "file.go")
+
+	require.True(t, covered)
+	assert.Equal(t, verdict.Deny, g.Decision)
+	assert.Contains(t, g.Reason, "could not consume")
+}
+
 // TestGradeLeasedWriteRecordsWhatItAdvisedAbout is the half the advisory was missing.
 //
 // Telling the WRITER to coordinate left the lease whose file moved as the only party never
@@ -647,10 +660,16 @@ func TestGradeLeasedWriteRecordsWhatItAdvisedAbout(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(owned), 0o755))
 	require.NoError(t, os.WriteFile(owned, []byte("package ledger // edited by hand\n"), 0o644))
 
-	got := gradeLeasedWrite(ctx, Dependencies{}, "", owned)
+	store := fleetLedger(t, ctx)
+	preview, cancel := withDryRunDeadline(ctx)
+	t.Cleanup(cancel)
+	got := gradeLeasedEdit(preview, Dependencies{}, "", owned, writeFields{})
+	require.Equal(t, verdict.Advise, got.Decision)
+	require.Empty(t, unattributedWrites(t, store, "lease-a"))
+
+	got = gradeLeasedWrite(ctx, Dependencies{}, "", owned)
 	require.Equal(t, verdict.Advise, got.Decision)
 
-	store := fleetLedger(t, ctx)
 	recorded := unattributedWrites(t, store, "lease-a")
 	require.Len(t, recorded, 1, "the owner is told what moved under it")
 	assert.Equal(t, "internal/ledger/store.go", recorded[0].Path)

@@ -456,8 +456,9 @@ func gradeUnattributedEdit(ctx context.Context, deps Dependencies, location loca
 		//
 		// Best-effort by construction: a failure here is swallowed, because this whole function
 		// fails open and a store that would not accept a note must not cost somebody a save.
-		_ = job.NewStore(location.jobs()).
-			RecordUnattributedWrite(ctx, owner.ID, rel)
+		if !isDryRun(ctx) {
+			_ = job.NewStore(location.jobs()).RecordUnattributedWrite(ctx, owner.ID, rel)
+		}
 		// Held once per session per lease: the second write into the same lease's paths
 		// repeats a fact the writer already has, while a different lease is a new one.
 		return writeGrade{Decision: verdict.Advise, Kind: advisoryLeasedPath, Key: leasedPathKey(owner.ID),
@@ -803,7 +804,14 @@ func gradeEntry(ctx context.Context, deps Dependencies, at location, owner jobty
 			}.full()}, true
 		}
 	}
-	_ = job.NewStore(at.jobs()).ConsumeEntry(ctx, owner.ID, rel)
+	if !isDryRun(ctx) {
+		if err := job.NewStore(at.jobs()).ConsumeEntry(ctx, owner.ID, rel); err != nil {
+			return writeGrade{Decision: verdict.Deny, Reason: denial{
+				Say: fmt.Sprintf("magus workspace: could not consume lease %s's entry for %s: %v", owner.ID, rel, err),
+				Why: "A write through another lease's entry requires recording its use.",
+			}.full()}, true
+		}
+	}
 	return writeGrade{}, true
 }
 
