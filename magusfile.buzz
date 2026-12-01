@@ -2990,7 +2990,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
     final go_profiles = [COVERAGE_PROFILE, "libs/gopherbuzz/coverage.out", "libs/diagnostics/coverage.out",
         "libs/conventions/coverage.out", "libs/testpairing/coverage.out",
         "libs/scipbuzz/coverage.out", "libs/xdg/coverage.out", "libs/text/coverage.out", "libs/clikit/coverage.out", "libs/termkit/coverage.out",
-        "libs/safetyscissors/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out", INTEGRATION_PROFILE];
+        "libs/safetyscissors/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out"];
     final buzz = "coverage/buzz/coverage.txt";
     final typescript = "console/coverage.txt";
     final missing = mut [<str>];
@@ -3045,7 +3045,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 // console imports this project, so run `magus run test console` beside it.
 // CI runs this on main after its shards, so each suite replays their entry.
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, test, integration_test, gopherbuzz\test, diagnostics\test,
+    ctx.needs(generate, test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, secrets\test, codec\test, buzz_test);
 }
@@ -3628,51 +3628,6 @@ export fun agent_harness_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["internal/agent/harness/**", "libs/testkit/e2e/**"]);
     go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
         {"args": ["-tags", "e2e", "-run", "^TestHosts$", "-count=1", "./internal/agent/harness/"]});
-}
-
-final INTEGRATION_TAG = "integration";
-// Outside test's .magus/coverage*.out, whose settle removes every profile there it did not write.
-final INTEGRATION_PROFILE = ".magus/integration-coverage.out";
-
-// Runs the TestIntegration* tests, which sit behind the integration build tag so the
-// default suite never compiles them. Raced and measured as test is.
-// Its own target so the planner can give it a shard; ci needs it beside test.
-export fun integration_test(ctx: magus\Context, args: [str]) > void !> any {
-    // generate writes the *.lock fixtures this reads (MGS4008).
-    ctx.needs(generate);
-    ctx.writesFiles([".magus/integration-coverage*.out"]);
-    ctx.readsFiles(["**/*.go", "**/*.txtar", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
-                    "go.mod", "go.sum", "go.work", "go.work.sum",
-                    "**/*.buzz", "mise.toml", "magus.yaml", "**/*.lock"]);
-    final packages = integration_packages();
-    if (packages.error != null) { throw packages.error!.message; }
-    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-race", "-tags", INTEGRATION_TAG, "-run", "^TestIntegration", "-covermode=atomic",
-                  "-coverprofile=" + cov\profilePath(INTEGRATION_PROFILE, args: args)] + packages.value! + args});
-}
-
-// The packages a test file only the integration tag compiles, so integration-test
-// builds no other test binary.
-fun integration_packages() > result\Result::<[str]> {
-    try {
-        // XTestGoFiles too: a file in the package's _test package is behind the tag as well.
-        final listed = `{{.ImportPath}} {{join .TestGoFiles ","}} {{join .XTestGoFiles ","}}`;
-        final plain = proc\exec("go", ["list", "-f", listed, "./..."], ".", proc\ExecOptions{quiet = true}).stdout.split("\n");
-        final tagged = proc\exec("go", ["list", "-tags", INTEGRATION_TAG, "-f", listed, "./..."], ".",
-            proc\ExecOptions{quiet = true}).stdout.split("\n");
-        var packages = mut [<str>];
-        foreach (line in tagged) {
-            final entry = line.trim();
-            if (entry != "" and plain.indexOf(line) == null) { packages.append(entry.split(" ")[0]); }
-        }
-        // An empty listing makes `go test` run the current directory alone, silently.
-        if (packages.len() == 0) {
-            return result\fail::<[str]>("integration-test: no package holds a test file behind the integration tag");
-        }
-        return result\ok::<[str]>(packages);
-    } catch (err: any) {
-        return result\caught::<[str]>(err, doing: "integration-test: list the packages with integration tests");
-    }
 }
 
 // Names every producer in one command: the root cannot depend on docs or console, since

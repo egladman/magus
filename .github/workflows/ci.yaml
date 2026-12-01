@@ -1121,7 +1121,6 @@ jobs:
           name: coverage-${{ github.sha }}
           path: |
             .magus/coverage*.out
-            .magus/integration-coverage.out
             libs/*/coverage.out
             coverage/buzz/coverage.txt
             console/coverage.txt
