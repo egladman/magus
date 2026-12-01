@@ -3329,6 +3329,7 @@ github.com/egladman/magus/types.ModuleReport.Count field int "json:\"count\"    
 github.com/egladman/magus/types.ModuleReport.Definition field string "json:\"definition\" yaml:\"definition\""
 github.com/egladman/magus/types.ModuleReport.Modules field []ModuleEntry "json:\"modules\"    yaml:\"modules\""
 github.com/egladman/magus/types.MustParseGlobs func(declared ...string) []Glob
+github.com/egladman/magus/types.NameWords func(s string) []string
 github.com/egladman/magus/types.NearCycle type struct
 github.com/egladman/magus/types.NearCycle.BackPath field []string
 github.com/egladman/magus/types.NearCycle.From field string

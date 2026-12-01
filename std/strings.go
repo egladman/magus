@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/samber/lo"
 
@@ -14,7 +15,8 @@ import (
 
 // Strings is the "strings" host module: what Buzz's string builtins lack.
 // The re-casers break words where types.Normalize does, so a re-cased name
-// resolves as the same target; they keep only ASCII letters and digits.
+// resolves as the same target; they keep letters and digits of any script, and words
+// splits where they do.
 // compare exists because Buzz has no `<` on str. The rest read command
 // output: trimming an affix, splitting lines or fields. No filesystem access.
 var Strings = Module{
@@ -59,7 +61,7 @@ var Strings = Module{
 		},
 		{
 			Name:    "words",
-			Doc:     "Split s into its constituent words (splitting on case changes, digits, and separators).",
+			Doc:     "Split s into the words the case converters join, as written: at separators and case changes, a digit staying in the word it follows.",
 			Args:    []Arg{{Name: "s"}},
 			Returns: []Ret{{}},
 			Impl:    StringsWords,
@@ -179,7 +181,7 @@ var Strings = Module{
 func StringsCamelCase(_ context.Context, s string) (string, error) {
 	words := nameWords(s)
 	for i := 1; i < len(words); i++ {
-		words[i] = upperFirstByte(words[i])
+		words[i] = upperFirst(words[i])
 	}
 	return strings.Join(words, ""), nil
 }
@@ -199,7 +201,7 @@ func StringsKebabCase(_ context.Context, s string) (string, error) {
 func StringsPascalCase(_ context.Context, s string) (string, error) {
 	words := nameWords(s)
 	for i := range words {
-		words[i] = upperFirstByte(words[i])
+		words[i] = upperFirst(words[i])
 	}
 	return strings.Join(words, ""), nil
 }
@@ -207,18 +209,19 @@ func StringsPascalCase(_ context.Context, s string) (string, error) {
 // nameWords returns the lowercase words types.Normalize joins with '-', so a name
 // re-cased in a script still resolves as the same target.
 func nameWords(s string) []string {
-	n := types.Normalize(s)
-	if n == "" {
-		return nil
+	words := types.NameWords(s)
+	for i, w := range words {
+		words[i] = strings.ToLower(w)
 	}
-	return strings.Split(n, "-")
+	return words
 }
 
-func upperFirstByte(w string) string {
-	if w == "" || w[0] < 'a' || w[0] > 'z' {
+func upperFirst(w string) string {
+	r, size := utf8.DecodeRuneInString(w)
+	if size == 0 {
 		return w
 	}
-	return string(w[0]-('a'-'A')) + w[1:]
+	return string(unicode.ToUpper(r)) + w[size:]
 }
 
 // StringsCapitalize uppercases the first rune of s and lowercases the rest.
@@ -226,9 +229,9 @@ func StringsCapitalize(_ context.Context, s string) (string, error) {
 	return lo.Capitalize(s), nil
 }
 
-// StringsWords splits s into its constituent words.
+// StringsWords splits s into the words the re-casers join, each as written.
 func StringsWords(_ context.Context, s string) ([]string, error) {
-	return lo.Words(s), nil
+	return types.NameWords(s), nil
 }
 
 // StringsEllipsis trims s to at most length runes, appending "..." when truncated.
