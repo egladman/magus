@@ -230,7 +230,10 @@ func mergeDecoded(cfg Config, path string) (Config, error) {
 // userSectionError refuses the first key under the top-level user: section.
 func userSectionError(path string, data []byte) error {
 	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("config: parse %s: %w", path, err)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
 		return nil
 	}
 	top := doc.Content[0]
@@ -633,7 +636,7 @@ func movedUnder(doc *yaml.Node, key string, line int) (moved []UnknownKey, other
 		sub := top.Content[i+1]
 		for j := 0; j+1 < len(sub.Content); j += 2 {
 			child := sub.Content[j]
-			path := key + "." + child.Value
+			path := fmt.Sprintf("%s.%s", key, child.Value)
 			if to, ok := movedKeys[path]; ok {
 				moved = append(moved, UnknownKey{Key: path, Lines: []int{child.Line}, MovedTo: to})
 			} else {

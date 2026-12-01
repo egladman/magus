@@ -157,7 +157,7 @@ Each way the list or the trees can be wrong stops with a code naming what to cha
 | Code                                               | When                                                                                      |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | [MGS1054](../reference/codes/magusfile/MGS1054.md) | an entry's path does not exist, is not a directory, or holds no magus workspace           |
-| [MGS1055](../reference/codes/magusfile/MGS1055.md) | a repository's `magus.yaml` sets `user.knowledge_workspaces`                                   |
+| [MGS1055](../reference/codes/magusfile/MGS1055.md) | a repository's `magus.yaml` sets `user.knowledge_workspaces`                              |
 | [MGS1056](../reference/codes/magusfile/MGS1056.md) | an entry is a bare string, has another key, repeats a name, or has a relative path        |
 | [MGS1057](../reference/codes/magusfile/MGS1057.md) | a listed workspace's VCS does not ignore `.magus/workspaces`                              |
 | [MGS1058](../reference/codes/magusfile/MGS1058.md) | a regular file or directory sits where a link goes; magus deletes nothing it did not make |
