@@ -80,7 +80,7 @@ func newValidator() *validator.Validate {
 // Validate checks cfg against its validate struct tags and the spell import
 // declarations, which no tag can express; returns *ValidationError on failure.
 func Validate(cfg Config) error {
-	if err := workspacesShapeError(cfg.Knowledge.Workspaces); err != nil {
+	if err := workspacesShapeError(cfg.User.KnowledgeWorkspaces); err != nil {
 		return err
 	}
 	var failures []FieldFailure
@@ -97,7 +97,7 @@ func Validate(cfg Config) error {
 	failures = append(failures, allowedOriginFailures(cfg.MCP.AllowedOrigins)...)
 	failures = append(failures, conformanceFailures(cfg.Knowledge.Conformance)...)
 	failures = append(failures, diagnosticsFailures(cfg.Diagnostics)...)
-	failures = append(failures, sourceFailures(cfg.Sources)...)
+	failures = append(failures, sourceFailures(cfg.User.Sources)...)
 	if !cfg.Broker.Valid() {
 		failures = append(failures, FieldFailure{Field: "broker", Tag: "oneof",
 			Param: strings.Join(cfg.Broker.Values(), " "), Value: string(cfg.Broker)})
@@ -194,7 +194,7 @@ func diagnosticsFailures(d Diagnostics) []FieldFailure {
 func sourceFailures(sources []Source) []FieldFailure {
 	var out []FieldFailure
 	for i, s := range sources {
-		field := fmt.Sprintf("sources[%d]", i)
+		field := fmt.Sprintf("user.sources[%d]", i)
 		if s.URL == "" {
 			out = append(out, FieldFailure{Field: field + ".url", Tag: "required"})
 		}

@@ -1,12 +1,12 @@
 ---
 title: Connect two workspaces on one machine
-description: "knowledge.workspaces in your user config links two local magus workspaces both ways, so a separate repository reuses another's lint config, analyzers, spells and Buzz modules straight from its live checkout. What it is for, what it is not for, how to set it up and remove it, and where it bites."
-tags: [workspace, knowledge.workspaces, config, lint, golangci, buzz, symlink, guide]
+description: "user.knowledge_workspaces in your user config links two local magus workspaces both ways, so a separate repository reuses another's lint config, analyzers, spells and Buzz modules straight from its live checkout. What it is for, what it is not for, how to set it up and remove it, and where it bites."
+tags: [workspace, user.knowledge_workspaces, config, lint, golangci, buzz, symlink, guide]
 ---
 
 # Connect two workspaces on one machine
 
-`knowledge.workspaces` gives you the speed of a monorepo without one. Two repositories
+`user.knowledge_workspaces` gives you the speed of a monorepo without one. Two repositories
 stay separate in version control, and on your machine each one reads the other's working
 tree as if it sat beside its own code. A separate repository reuses another workspace's
 plumbing straight from that workspace's live checkout: its `.golangci.yml` and custom
@@ -68,8 +68,8 @@ machine, instead of waiting for those analyzers to ship.
    is absolute or starts with `~`:
 
    ```yaml
-   knowledge:
-     workspaces:
+   user:
+     knowledge_workspaces:
        - name: magus
          path: ~/Repos/magus-main
        - name: buzzed
@@ -157,7 +157,7 @@ Each way the list or the trees can be wrong stops with a code naming what to cha
 | Code                                               | When                                                                                      |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | [MGS1054](../reference/codes/magusfile/MGS1054.md) | an entry's path does not exist, is not a directory, or holds no magus workspace           |
-| [MGS1055](../reference/codes/magusfile/MGS1055.md) | a repository's `magus.yaml` sets `knowledge.workspaces`                                   |
+| [MGS1055](../reference/codes/magusfile/MGS1055.md) | a repository's `magus.yaml` sets `user.knowledge_workspaces`                                   |
 | [MGS1056](../reference/codes/magusfile/MGS1056.md) | an entry is a bare string, has another key, repeats a name, or has a relative path        |
 | [MGS1057](../reference/codes/magusfile/MGS1057.md) | a listed workspace's VCS does not ignore `.magus/workspaces`                              |
 | [MGS1058](../reference/codes/magusfile/MGS1058.md) | a regular file or directory sits where a link goes; magus deletes nothing it did not make |

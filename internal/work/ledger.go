@@ -120,7 +120,7 @@ type surveyTerms struct {
 	Base string
 	// Jobs are the rows that can track an item; a terminal row tracks none.
 	Jobs []job.Job
-	// LocalOnly is work.local_only. A bad glob fails the survey.
+	// LocalOnly is user.local_only. A bad glob fails the survey.
 	LocalOnly []string
 }
 
@@ -142,7 +142,7 @@ func (l *ledger) Survey(ctx context.Context, driver types.VCSDriver, in surveyTe
 	}
 	for _, glob := range in.LocalOnly {
 		if _, err := path.Match(glob, ""); err != nil {
-			return report{}, fmt.Errorf("work survey: work.local_only %q: %w", glob, err)
+			return report{}, fmt.Errorf("work survey: user.local_only %q: %w", glob, err)
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, readBudget)
@@ -391,7 +391,7 @@ func (r *survey) decide(item workItem) workItem {
 	case tracked != "":
 		item.State, item.Why = stateTracked, tracked
 	case glob != "":
-		item.State, item.Why = stateLocalOnly, "matches work.local_only "+glob
+		item.State, item.Why = stateLocalOnly, "matches user.local_only "+glob
 	case r.ended(item):
 		prior := r.stored[item.Key()]
 		item.State, item.Why, item.Reason = stateEnded, prior.Why, prior.Reason
@@ -520,7 +520,7 @@ const (
 	stateUnaccounted itemState = "unaccounted"
 	// stateTracked is work a live job row holds.
 	stateTracked itemState = "tracked"
-	// stateLocalOnly matches a work.local_only glob: never published.
+	// stateLocalOnly matches a user.local_only glob: never published.
 	stateLocalOnly itemState = "local-only"
 	// stateAbsorbed merges into the base without changing its tree.
 	stateAbsorbed itemState = "absorbed"
