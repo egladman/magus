@@ -165,13 +165,13 @@ func (s *ledgerSuite) TestALocalOnlyGlobMatchesACheckoutByItsDirectoryName() {
 	got := s.item(report, "branch:buzzed-fold")
 	got.At = 0 // the clock the survey wrote the line with
 	s.Equal(workItem{Kind: kindBranch, Name: "buzzed-fold", Repo: s.repo, State: stateLocalOnly,
-		Head: "h4", Base: "b0", Commits: 1, Why: "matches work.local_only buzzed-*"}, got)
+		Head: "h4", Base: "b0", Commits: 1, Why: "matches user.local_only buzzed-*"}, got)
 }
 
 func (s *ledgerSuite) TestABadGlobFailsTheSurvey() {
 	_, err := s.ledger.Survey(context.Background(), s.vcs, surveyTerms{Base: "main", LocalOnly: []string{"[texteditor"}})
 	s.Require().Error(err)
-	s.Contains(err.Error(), "work.local_only \"[texteditor\"")
+	s.Contains(err.Error(), "user.local_only \"[texteditor\"")
 }
 
 func (s *ledgerSuite) TestASurveyWithNoBaseIsRefused() {

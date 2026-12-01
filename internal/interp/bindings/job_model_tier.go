@@ -461,7 +461,7 @@ func userModelTierMatrix(path string, tiers func(context.Context) *tier.Set) typ
 	label := fmt.Sprintf("the user model tier matrix %s", path)
 	return func(ctx context.Context, req types.ModelTierRequest) (*tier.Assignment, error) {
 		if !filepath.IsAbs(path) || filepath.Ext(path) != ".buzz" {
-			return nil, fmt.Errorf("%s: jobs.model_tier_matrix must be the absolute path of a .buzz module", label)
+			return nil, fmt.Errorf("%s: user.model_tier_matrix must be the absolute path of a .buzz module", label)
 		}
 		set := tiers(ctx)
 		if set == nil {

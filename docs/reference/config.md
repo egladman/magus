@@ -118,7 +118,6 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 | `jobs.max_depth`          | `MAGUS_JOBS_MAX_DEPTH`          | `--jobs-max-depth`          | int      |
 | `jobs.max_live`           | `MAGUS_JOBS_MAX_LIVE`           | `--jobs-max-live`           | int      |
 | `jobs.max_validations`    | `MAGUS_JOBS_MAX_VALIDATIONS`    | `--jobs-max-validations`    | int      |
-| `jobs.model_tier_matrix`  | _(file only)_                   | _(file only)_               | string   |
 | `jobs.retain`             | `MAGUS_JOBS_RETAIN`             | `--jobs-retain`             | duration |
 | `jobs.stale_after`        | `MAGUS_JOBS_STALE_AFTER`        | `--jobs-stale-after`        | duration |
 
@@ -149,8 +148,6 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 | `knowledge.vcs.authorship`                       | `MAGUS_KNOWLEDGE_VCS_AUTHORSHIP`                       | _(env only)_                                       | bool _(env only)_                  |
 | `knowledge.vcs.enabled`                          | `MAGUS_KNOWLEDGE_VCS_ENABLED`                          | `--knowledge-vcs-enabled`                          | bool                               |
 | `knowledge.vcs.max_commits`                      | `MAGUS_KNOWLEDGE_VCS_MAX_COMMITS`                      | `--knowledge-vcs-max-commits`                      | int                                |
-| `knowledge.workspaces.<name>.name`               | _(file only)_                                          | _(file only)_                                      | string                             |
-| `knowledge.workspaces.<name>.path`               | _(file only)_                                          | _(file only)_                                      | string                             |
 
 ## log
 
@@ -239,6 +236,15 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 | `telemetry.sample_ratio` | `MAGUS_TELEMETRY_SAMPLE_RATIO` | `--telemetry-sample-ratio` | float  |
 | `telemetry.service_name` | `MAGUS_TELEMETRY_SERVICE_NAME` | `--telemetry-service-name` | string |
 
+## user
+
+| Config key                              | Environment variable | Flag          | Type                               |
+| --------------------------------------- | -------------------- | ------------- | ---------------------------------- |
+| `user.knowledge_workspaces.<name>.name` | _(file only)_        | _(file only)_ | string                             |
+| `user.knowledge_workspaces.<name>.path` | _(file only)_        | _(file only)_ | string                             |
+| `user.local_only`                       | _(file only)_        | _(file only)_ | list _(comma-separated, env only)_ |
+| `user.model_tier_matrix`                | _(file only)_        | _(file only)_ | string                             |
+
 ## vcs
 
 | Config key     | Environment variable | Flag             | Type              |
@@ -256,12 +262,6 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 | `volatility.enabled`           | `MAGUS_VOLATILITY_ENABLED`           | `--volatility-enabled`           | bool  |
 | `volatility.min_samples`       | `MAGUS_VOLATILITY_MIN_SAMPLES`       | `--volatility-min-samples`       | int   |
 | `volatility.threshold`         | `MAGUS_VOLATILITY_THRESHOLD`         | `--volatility-threshold`         | float |
-
-## work
-
-| Config key        | Environment variable | Flag          | Type                               |
-| ----------------- | -------------------- | ------------- | ---------------------------------- |
-| `work.local_only` | _(file only)_        | _(file only)_ | list _(comma-separated, env only)_ |
 
 ## Environment only
 

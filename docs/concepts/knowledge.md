@@ -961,15 +961,15 @@ counts nodes that only moved line and edges of removed nodes, which `-o json` li
 
 ## Global graph (across workspaces)
 
-`--global` unions the knowledge graphs of the workspaces `knowledge.workspaces` lists in
+`--global` unions the knowledge graphs of the workspaces `user.knowledge_workspaces` lists in
 your user config, the list that also links them on disk
 ([Connect two workspaces](../guides/connecting-workspaces.md) covers the list, the links
 and what each is for):
 
 ```yaml
 # ~/Library/Application Support/magus/magus.yaml on macOS; $XDG_CONFIG_HOME/magus/magus.yaml elsewhere
-knowledge:
-  workspaces:
+user:
+  knowledge_workspaces:
     - name: magus
       path: ~/Repos/magus-main
     - name: buzzed

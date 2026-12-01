@@ -35,46 +35,46 @@ func (s *KnowledgeWorkspacesSuite) write(dir, body string) string {
 func (s *KnowledgeWorkspacesSuite) load() (Config, error) { return LoadWithRoot("", s.root) }
 
 func (s *KnowledgeWorkspacesSuite) TestTheUserConfigListsNamedEntriesWithTheirLines() {
-	file := s.write(s.user, "knowledge:\n  workspaces:\n    - name: magus\n      path: /src/magus\n    - name: buzzed\n      path: ~/buzzed\n")
+	file := s.write(s.user, "user:\n  knowledge_workspaces:\n    - name: magus\n      path: /src/magus\n    - name: buzzed\n      path: ~/buzzed\n")
 	cfg, err := s.load()
 	s.Require().NoError(err)
 	s.Equal([]KnowledgeWorkspace{
 		{Name: "magus", Path: "/src/magus", File: file, Line: 3},
 		{Name: "buzzed", Path: "~/buzzed", File: file, Line: 5},
-	}, cfg.Knowledge.Workspaces)
+	}, cfg.User.KnowledgeWorkspaces)
 }
 
 func (s *KnowledgeWorkspacesSuite) TestARepositoryConfigRefusesWithMGS1055() {
-	file := s.write(s.root, "knowledge:\n  workspaces:\n    - name: magus\n      path: /src/magus\n")
+	file := s.write(s.root, "user:\n  knowledge_workspaces:\n    - name: magus\n      path: /src/magus\n")
 	_, err := s.load()
 	s.Require().ErrorIs(err, types.WorkspacesCommitted)
-	s.Contains(err.Error(), file+":3")
+	s.Contains(err.Error(), file+":2")
 	s.Contains(err.Error(), "$XDG_CONFIG_HOME/magus/magus.yaml")
 }
 
 func (s *KnowledgeWorkspacesSuite) TestABareStringRefusesWithTheEntryToWrite() {
-	s.write(s.user, "knowledge:\n  workspaces:\n    - /src/magus\n")
+	s.write(s.user, "user:\n  knowledge_workspaces:\n    - /src/magus\n")
 	_, err := s.load()
 	s.Require().ErrorIs(err, types.WorkspaceEntryShape)
 	s.Contains(err.Error(), "{name: <name>, path: /src/magus}")
 }
 
 func (s *KnowledgeWorkspacesSuite) TestAnUnknownKeyRefuses() {
-	s.write(s.user, "knowledge:\n  workspaces:\n    - name: magus\n      path: /src/magus\n      share: [lint]\n")
+	s.write(s.user, "user:\n  knowledge_workspaces:\n    - name: magus\n      path: /src/magus\n      share: [lint]\n")
 	_, err := s.load()
 	s.Require().ErrorIs(err, types.WorkspaceEntryShape)
 	s.Contains(err.Error(), `"share"`)
 }
 
 func (s *KnowledgeWorkspacesSuite) TestABadNameRefuses() {
-	s.write(s.user, "knowledge:\n  workspaces:\n    - name: Magus\n      path: /src/magus\n")
+	s.write(s.user, "user:\n  knowledge_workspaces:\n    - name: Magus\n      path: /src/magus\n")
 	_, err := s.load()
 	s.Require().ErrorIs(err, types.WorkspaceEntryShape)
 	s.Contains(err.Error(), "[a-z0-9-]+")
 }
 
 func (s *KnowledgeWorkspacesSuite) TestARepeatedNameRefusesNamingBothLines() {
-	file := s.write(s.user, "knowledge:\n  workspaces:\n    - name: magus\n      path: /a\n    - name: magus\n      path: /b\n")
+	file := s.write(s.user, "user:\n  knowledge_workspaces:\n    - name: magus\n      path: /a\n    - name: magus\n      path: /b\n")
 	_, err := s.load()
 	s.Require().ErrorIs(err, types.WorkspaceEntryShape)
 	s.Contains(err.Error(), file+":5")
@@ -82,7 +82,7 @@ func (s *KnowledgeWorkspacesSuite) TestARepeatedNameRefusesNamingBothLines() {
 }
 
 func (s *KnowledgeWorkspacesSuite) TestARelativePathRefuses() {
-	s.write(s.user, "knowledge:\n  workspaces:\n    - name: magus\n      path: ../magus\n")
+	s.write(s.user, "user:\n  knowledge_workspaces:\n    - name: magus\n      path: ../magus\n")
 	_, err := s.load()
 	s.Require().ErrorIs(err, types.WorkspaceEntryShape)
 	s.Contains(err.Error(), "absolute path or one starting with ~")

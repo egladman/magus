@@ -116,7 +116,7 @@ build    Rebuild the knowledge graph now, reindexing code symbols first (runs
 : With --open: keep the explorer updating from the running server instead of showing a snapshot (needs magus server start)
 
 **--[no-]global** (default: off)
-: Union the workspaces registered in config (knowledge.workspaces); node IDs are namespaced by workspace
+: Union the workspaces registered in config (user.knowledge_workspaces); node IDs are namespaced by workspace
 
 **--[no-]open** (default: off)
 : Deliver the graph to the hosted Graph Explorer instead of stdout; it never leaves your machine
@@ -148,7 +148,7 @@ build    Rebuild the knowledge graph now, reindexing code symbols first (runs
 ### graph stats options
 
 **--[no-]global** (default: off)
-: Union the workspaces registered in config (knowledge.workspaces) before computing stats
+: Union the workspaces registered in config (user.knowledge_workspaces) before computing stats
 
 **--kind** *string*
 : Scope every section to one node kind (spell, target, doc, ...)

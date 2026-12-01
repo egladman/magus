@@ -184,33 +184,52 @@ func loadDirInto(cfg Config, dir string) (Config, error) {
 }
 
 // loadRepositoryDirInto is [loadDirInto] for a tier a repository can carry.
-// It refuses sources: committed, they rank every contributor's searches.
-// It refuses work.local_only: committed, it hides a contributor's work.
+// It refuses any key under user:, by prefix.
 // The user directory is exempt: a cwd inside it reads it as this tier.
 func loadRepositoryDirInto(cfg Config, dir string) (Config, error) {
 	path, err := configFileIn(dir)
 	if err != nil || path == "" {
 		return cfg, err
 	}
+	if !isUserConfigDir(dir) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return Config{}, fmt.Errorf("config: read %s: %w", path, err)
+		}
+		if err := userSectionError(path, raw); err != nil {
+			return Config{}, err
+		}
+	}
 	data, overlay, err := decodeFile(path)
 	if err != nil {
 		return Config{}, err
 	}
-	if overlay.Sources != nil && !isUserConfigDir(dir) {
-		return Config{}, fmt.Errorf("config: %s sets sources, a personal reading list: move it to the user-level %s under $XDG_CONFIG_HOME/magus", path, Filename)
-	}
-	if overlay.Work.LocalOnly != nil && !isUserConfigDir(dir) {
-		return Config{}, fmt.Errorf("config: %s sets work.local_only, a person's own never-publish list: move it to the user-level %s under $XDG_CONFIG_HOME/magus", path, Filename)
-	}
-	if overlay.Jobs.ModelTierMatrix != "" && !isUserConfigDir(dir) {
-		return Config{}, fmt.Errorf("config: %s sets jobs.model_tier_matrix, a person's own tier chooser: move it to the user-level %s under $XDG_CONFIG_HOME/magus", path, Filename)
-	}
-	if !isUserConfigDir(dir) {
-		if err := workspacesCommittedError(overlay.Knowledge.Workspaces); err != nil {
-			return Config{}, err
-		}
-	}
 	return mergeOverlay(cfg, overlay, data), nil
+}
+
+// userSectionError refuses the first key under the top-level user: section.
+func userSectionError(path string, data []byte) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil
+	}
+	top := doc.Content[0]
+	if top.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		section := top.Content[i+1]
+		if top.Content[i].Value != "user" || section.Kind != yaml.MappingNode || len(section.Content) == 0 {
+			continue
+		}
+		key := section.Content[0]
+		msg := fmt.Sprintf("config: %s:%d sets user.%s, which belongs in $XDG_CONFIG_HOME/magus/%s", path, key.Line, key.Value, Filename)
+		if key.Value == "knowledge_workspaces" {
+			return types.DiagnosticErrorf(types.WorkspacesCommitted, "%s", msg)
+		}
+		return errors.New(msg)
+	}
+	return nil
 }
 
 // isUserConfigDir compares by file so a symlinked config dir still matches.
@@ -287,8 +306,8 @@ func decodeFile(path string) ([]byte, Config, error) {
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, Config{}, fmt.Errorf("config: %s: expected a single document in the stream", path)
 	}
-	for i := range overlay.Knowledge.Workspaces {
-		overlay.Knowledge.Workspaces[i].File = path
+	for i := range overlay.User.KnowledgeWorkspaces {
+		overlay.User.KnowledgeWorkspaces[i].File = path
 	}
 	return data, overlay, nil
 }
@@ -316,12 +335,14 @@ type UnknownKeysError struct {
 }
 
 // UnknownKey is one unknown key and every line it appears on. At most one of
-// Suggestion and RenamedTo is set; with neither, the key reads as one this build predates.
+// Suggestion, RenamedTo and MovedTo is set; with none, the key reads as one this build
+// predates. MovedTo is the user: path of a user-only key.
 type UnknownKey struct {
 	Key        string `json:"key"`
 	Lines      []int  `json:"lines"`
 	Suggestion string `json:"suggestion,omitempty"`
 	RenamedTo  string `json:"renamed_to,omitempty"`
+	MovedTo    string `json:"moved_to,omitempty"`
 }
 
 // Error renders the keys as a list, one line per key with all of its lines, and states
@@ -349,6 +370,8 @@ func (e *UnknownKeysError) Error() string {
 			where = "lines " + strings.Join(nums, ", ")
 		}
 		switch {
+		case k.MovedTo != "":
+			where += "; moved to " + k.MovedTo
 		case k.RenamedTo != "":
 			where += fmt.Sprintf("; renamed to %q", k.RenamedTo)
 		case k.Suggestion != "":
@@ -427,8 +450,20 @@ func unknownKeyError(path string, data []byte, err error) error {
 			ue.Keys[i].Lines = append(ue.Keys[i].Lines, line)
 			continue
 		}
+		if goType == configTypeName {
+			moved, others := movedUnder(&doc, key, line)
+			for _, m := range moved {
+				at[m.Key] = len(ue.Keys)
+				ue.Keys = append(ue.Keys, m)
+			}
+			if len(moved) > 0 && !others {
+				continue
+			}
+		}
 		k := UnknownKey{Key: dotted, Lines: []int{line}}
-		if renamed, ok := retiredKeys[key]; ok && goType == configTypeName {
+		if to, ok := movedKeys[dotted]; ok {
+			k.MovedTo = to
+		} else if renamed, ok := retiredKeys[key]; ok && goType == configTypeName {
 			k.RenamedTo = renamed
 		} else {
 			k.Suggestion = hint.Nearest(key, knownKeysIn(goType))
@@ -467,6 +502,41 @@ func StaleBinaryScripts(root string, data []byte) []string {
 		runs = append(runs, n.Run)
 	}
 	return runs
+}
+
+// movedKeys maps each user-only key's old path to its path under user:. Only the
+// key's name is read, never its value.
+var movedKeys = map[string]string{
+	"sources":                "user.sources",
+	"work.local_only":        "user.local_only",
+	"jobs.model_tier_matrix": "user.model_tier_matrix",
+	"knowledge.workspaces":   "user.knowledge_workspaces",
+}
+
+// movedUnder lists the children of the unknown top-level mapping key on line that
+// movedKeys names, and whether it has any other child. The strict decoder reports
+// the parent alone, so a moved child of a removed section is found here.
+func movedUnder(doc *yaml.Node, key string, line int) (moved []UnknownKey, others bool) {
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, false
+	}
+	top := doc.Content[0]
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if top.Content[i].Value != key || top.Content[i].Line != line || top.Content[i+1].Kind != yaml.MappingNode {
+			continue
+		}
+		sub := top.Content[i+1]
+		for j := 0; j+1 < len(sub.Content); j += 2 {
+			child := sub.Content[j]
+			path := key + "." + child.Value
+			if to, ok := movedKeys[path]; ok {
+				moved = append(moved, UnknownKey{Key: path, Lines: []int{child.Line}, MovedTo: to})
+			} else {
+				others = true
+			}
+		}
+	}
+	return moved, others
 }
 
 // keyPath is the dotted path of the mapping key named key on line in doc, such as
