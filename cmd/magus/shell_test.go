@@ -623,28 +623,70 @@ func (s *staleConfigSuite) TestAReadIsRefusedToo() {
 	s.Equal(verdict.Deny, v.Decision, "no policy loaded to say which reads the workspace guards")
 }
 
-func (s *staleConfigSuite) TestStartupHandsAnUnknownKeyToTheGuard() {
-	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magus.yaml"), []byte("a_section_from_a_newer_magus:\n  enabled: true\n"), 0o644))
+// startupJudges runs `magus shell` on command through startup over doc as magus.yaml.
+// code is -1 when startup loaded the config and left the command to run.
+func (s *staleConfigSuite) startupJudges(doc, command string) (stdout, stderr string, code int) {
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magus.yaml"), []byte(doc), 0o644))
 	s.T().Setenv("MAGUS_PROC_SOCKET", "")
 	s.T().Setenv("XDG_RUNTIME_DIR", s.T().TempDir())
 	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
-	r, w, err := os.Pipe()
+	outR, outW, err := os.Pipe()
 	s.Require().NoError(err)
-	saved := os.Stdout
-	os.Stdout = w
-	_, res, code := startup(s.T().Context(), []string{"shell", "-o", "json", "touch notes.txt"})
-	os.Stdout = saved
-	s.Require().NoError(w.Close())
+	errR, errW, err := os.Pipe()
+	s.Require().NoError(err)
+	savedOut, savedErr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = outW, errW
+	errOut := make(chan []byte)
+	go func() {
+		b, _ := io.ReadAll(errR)
+		errOut <- b
+	}()
+	_, res, code := startup(s.T().Context(), []string{"shell", "-o", "json", command})
+	os.Stdout, os.Stderr = savedOut, savedErr
+	s.Require().NoError(outW.Close())
+	s.Require().NoError(errW.Close())
 	if res.cleanup != nil {
 		s.T().Cleanup(res.cleanup)
 	}
-	body, err := io.ReadAll(r)
+	body, err := io.ReadAll(outR)
 	s.Require().NoError(err)
+	return string(body), string(<-errOut), code
+}
+
+func (s *staleConfigSuite) verdictOf(stdout string) verdict.Judgment {
 	var v verdict.Judgment
-	s.Require().NoError(codec.Unmarshal(body, &v), string(body))
+	s.Require().NoError(codec.Unmarshal([]byte(stdout), &v), stdout)
+	return v
+}
+
+func (s *staleConfigSuite) TestStartupHandsAnUnknownKeyToTheGuard() {
+	stdout, _, code := s.startupJudges("a_section_from_a_newer_magus:\n  enabled: true\n", "touch notes.txt")
+	v := s.verdictOf(stdout)
 	s.Contains(v.Reason, "magus guard could not judge this call, so it is refused")
 	s.Equal(verdict.Deny, v.Decision)
 	s.Equal(2, code, "the guard's deny exit, never startup's 1")
+}
+
+func (s *staleConfigSuite) TestTheEnvironmentLetsTheGuardJudgeAndNamesTheSkippedKey() {
+	s.T().Setenv("MAGUS_IGNORE_UNKNOWN_KEYS", "1")
+	_, stderr, code := s.startupJudges("a_section_the_guard_skips:\n  enabled: true\n", "cat README.md")
+	s.Equal(-1, code, "startup loads the known keys and leaves the call to the guard")
+	s.Contains(stderr, `magus: warning: magus.yaml line 1: skipped unknown key "a_section_the_guard_skips"`)
+
+	var out bytes.Buffer
+	_ = shellCommandWithErrorWriter(s.T().Context(), strings.NewReader(""), &out, io.Discard, []string{"-o", "json", "cat README.md"})
+	v := s.verdictOf(out.String())
+	s.NotContains(v.Reason, "magus guard could not judge this call")
+	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+}
+
+func (s *staleConfigSuite) TestABadValueStillRefusesWithTheEnvironmentSet() {
+	s.T().Setenv("MAGUS_IGNORE_UNKNOWN_KEYS", "1")
+	stdout, _, code := s.startupJudges("a_section_beside_a_bad_value: {}\nconcurrency: nope\n", "cat README.md")
+	v := s.verdictOf(stdout)
+	s.Contains(v.Reason, "magus guard could not judge this call, so it is refused")
+	s.Equal(verdict.Deny, v.Decision)
+	s.Equal(2, code)
 }
 
 func (s *staleConfigSuite) TestTheBootstrapItServesRuns() {

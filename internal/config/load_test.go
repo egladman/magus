@@ -196,6 +196,30 @@ func (s *configSuite) TestLoadRefusesModelTierMatrix() {
 	s.Contains(err.Error(), "sets user.model_tier_matrix")
 }
 
+func (s *configSuite) TestLoadRefusesGuardPolicyInTheWorkspaceConfig() {
+	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
+	repo := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(repo, Filename),
+		[]byte("user:\n  guard_policy: /tmp/guard.buzz\n"), 0o644))
+	_, err := LoadWorkspaceOnly(repo)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "sets user.guard_policy")
+	_, err = LoadWithRoot("", repo)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "sets user.guard_policy")
+}
+
+func (s *configSuite) TestLoadReadsGuardPolicyFromTheUserConfig() {
+	home := s.T().TempDir()
+	s.T().Setenv("XDG_CONFIG_HOME", home)
+	s.Require().NoError(os.Mkdir(filepath.Join(home, "magus"), 0o755))
+	s.Require().NoError(os.WriteFile(filepath.Join(home, "magus", Filename),
+		[]byte("user:\n  guard_policy: /tmp/guard.buzz\n"), 0o644))
+	cfg, err := LoadWithRoot("", s.T().TempDir())
+	s.Require().NoError(err)
+	s.Equal("/tmp/guard.buzz", cfg.User.GuardPolicy)
+}
+
 func (s *configSuite) TestLoadRefusesAnyUserKeyInTheWorkspaceConfig() {
 	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
 	repo := s.T().TempDir()
