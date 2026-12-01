@@ -3891,6 +3891,16 @@ func ObjectCommand(v spells.Command, enums ffi.EnumCases) vm.Value {
 		itemsHints[indexHints] = ObjectHint(v.Hints[indexHints])
 	}
 	out.MapSet("hints", vm.ListValue(itemsHints))
+	mappedJoins := vm.NewMap()
+	for keyJoins, itemJoins := range v.Joins {
+		mappedJoins.MapSet(keyJoins, vm.StringValue(itemJoins))
+	}
+	out.MapSet("joins", mappedJoins)
+	itemsGroups := make([]vm.Value, len(v.Groups))
+	for indexGroups := range v.Groups {
+		itemsGroups[indexGroups] = vm.StringValue(v.Groups[indexGroups])
+	}
+	out.MapSet("groups", vm.ListValue(itemsGroups))
 	return out
 }
 

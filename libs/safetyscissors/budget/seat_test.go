@@ -36,10 +36,9 @@ func (s *SeatSuite) TestEachMarkerKeepsTheRestOfTheSeat() {
 	assert.False(t, MachineClaimHeld(lent))
 }
 
-// A marker changes ONE field of a seat and leaves the rest alone. Rewriting any of them to
-// return a fresh seat compiles, reads correctly, and silently un-fixes the bug the struct
-// exists for. Whole-struct, so a field added later is covered without anyone remembering
-// to extend this.
+// A marker changes one field of a seat and leaves the rest alone. Rewriting any to
+// return a fresh seat compiles and silently un-fixes the bug the struct exists for.
+// Whole-struct, so a field added later is covered.
 func (s *SeatSuite) TestMarkersPreserveTheWholeSeat() {
 	t := s.T()
 	hold := &slotHold{label: ". ci"}

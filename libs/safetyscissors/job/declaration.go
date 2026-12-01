@@ -13,18 +13,15 @@ import (
 	"github.com/egladman/magus/libs/codec"
 )
 
-// Declaration is the typed INPUT for one lease: the fields a caller DECLARES,
-// and nothing the store computes.
+// Declaration is the typed input for one lease: the fields a caller declares, and
+// nothing the store computes. It is a declaration, not a merge: an omitted field is
+// cleared, where a [Put] merges.
 //
-// It is a DECLARATION and not a merge: an omitted field is cleared rather than
-// kept. A [Put] does the opposite: it merges.
-//
-// JSON only, so no yaml tags. The members it does not declare are kept in its
-// [Schema] by its own MarshalJSON and UnmarshalJSON, which plain encoding/json
-// calls; libs/codec's UnmarshalStrict refuses them instead.
+// It is JSON only. Members it does not declare are kept in its [Schema] by its
+// MarshalJSON and UnmarshalJSON; libs/codec's UnmarshalStrict refuses them instead.
 type Declaration struct {
-	// Schema is the job shape this record is written in. The version is
-	// required, and a reader refuses one it does not know.
+	// Schema is the job shape this record is written in; a reader refuses a version it
+	// does not know.
 	Schema
 	// ID is the lease's identity within the plan, the key a second register replaces on,
 	// and the only required field besides the version.
@@ -43,7 +40,7 @@ type Declaration struct {
 	// Integrates names the branches this job merges; see [Job.Integrates].
 	Integrates []string `json:"integrates,omitempty"`
 	// Breaks are the flags, JSON keys, exported symbols or stored formats the root approved
-	// this job breaking; empty means it breaks nothing on its own authority. See [Job.Breaks].
+	// this job breaking. See [Job.Breaks].
 	Breaks []string `json:"breaks,omitempty"`
 	// Weight is the job's lean on the machine budget, in (0,1]: omitted means 0.5, and an
 	// explicit 0 is out of range. See [Job.Weight].
@@ -57,27 +54,23 @@ type Declaration struct {
 	// Follows names the job this one continues. See [Job.Follows].
 	Follows string `json:"follows,omitempty" schema:"leaseid"`
 	// Checkout is an absolute directory, outside the workspace, where the fork makes a new
-	// checkout of the repository for this job at its checkpoint, or at the forking
-	// checkout's revision when it names none.
-	// The job owns it: see [Worktree]. Empty works wherever the job is taken.
+	// checkout of the repository at the job's checkpoint, or at the forking checkout's
+	// revision when none. The job owns it: see [Worktree].
 	Checkout string `json:"checkout,omitempty" schema:"abspath"`
-	// Check is the one check this lease runs, which the store reads through
-	// [WithCheckSpec], and acceptance binds a worker's evidence to it. The zero Check
-	// declares none.
+	// Check is the one check this lease runs, read through [WithCheckSpec]; acceptance
+	// binds a worker's evidence to it. The zero Check declares none.
 	Check Check `json:"check,omitzero"`
-	// State is the job's lifecycle position, empty for a job that has not said
-	// where it stands. no_return is a lease that never reported, which is not
-	// a failure.
+	// State is the job's lifecycle position, empty for a job that has not said where it
+	// stands.
 	State State `json:"state,omitempty"`
 	// ReadOnly marks a lease that gathers evidence and writes nothing, so empty write
 	// paths are correct rather than missing.
 	ReadOnly bool `json:"read_only,omitzero"`
 	// Postconditions are what done means, graded by [Store.Grade]. See [Job.Postconditions].
 	Postconditions []Postcondition `json:"postconditions,omitempty"`
-	// Timeout bounds the lease, as a Go duration. The store stamps Job.Deadline from it when
-	// it writes the job, so a declaration carries a length and never an
-	// instant. Empty is no bound; there is no default here (a workspace may
-	// set jobs.default_timeout).
+	// Timeout bounds the lease, as a Go duration. The store stamps Job.Deadline from it, so
+	// a declaration carries a length and never an instant. Empty is no bound (a workspace
+	// may set jobs.default_timeout).
 	Timeout string `json:"timeout,omitempty" schema:"duration"`
 	// MaxAttempts caps how many times the job may be forked, its first fork included; zero
 	// is no cap. See [Job.MaxAttempts].
@@ -89,26 +82,22 @@ type Declaration struct {
 	Deviations []Deviation `json:"deviations,omitempty"`
 	// Enter turns the record into an entry rather than a declaration: it acknowledges one
 	// write into this path, inside the write paths of the live job ID names, by somebody
-	// other than its holder. A record carrying it declares nothing else.
+	// other than its holder. It declares nothing else.
 	Enter string `json:"enter,omitempty"`
-	// Claim turns the record into a proved claim of the job ID names: each entry adds
-	// one write path with the proof the store re-proves before it writes. A record carrying
-	// it declares nothing else.
+	// Claim turns the record into a proved claim of the job ID names: each entry adds one
+	// write path with the proof the store re-proves. It declares nothing else.
 	Claim []ClaimRequest `json:"claim,omitempty"`
-	// Deferred and LeftUnmerged turn the record into a settlement of the
-	// job ID names, ended or not. It declares nothing else.
+	// Deferred and LeftUnmerged turn the record into a settlement of the job ID names. It
+	// declares nothing else.
 	Deferred     []Deferred `json:"deferred,omitempty"`
 	LeftUnmerged string     `json:"left_unmerged,omitempty"`
 }
 
 // ClaimRequest is one write path a claim record asks for, and Because the proof:
 // `refs:<symbol>`, `test:<file>`, `output:<project>:<target>` or `released`. See
-// [ParseClaimEvidence].
-//
-// Callers, given instead of Path and Because, names a symbol: the caller expands
-// the request into one per declaration holding an occurrence of it, path
-// `<file>#<declaration>` because `refs:<symbol>`, and the store proves each of those as
-// it would one written by hand.
+// [ParseClaimEvidence]. Callers, given instead of Path and Because, names a symbol: the
+// caller expands it into one request per declaration holding an occurrence, which the
+// store proves as if written by hand.
 type ClaimRequest struct {
 	Path    string `json:"path,omitempty" schema:"writepath"`
 	Because string `json:"because,omitempty" schema:"nonblank"`
@@ -129,8 +118,7 @@ const (
 	// ClaimReleased is a path the job's own holder released in this attempt.
 	ClaimReleased ClaimKind = "released"
 	// ClaimDeadHolder is a write path of the live job it names whose holder is dead: its
-	// session ended, or it made no judged call past the silence bound with no background
-	// command running.
+	// session ended, or it made no judged call past the silence bound.
 	ClaimDeadHolder ClaimKind = "dead"
 )
 
@@ -187,8 +175,8 @@ type Claim struct {
 }
 
 // pathOutsideWorkspace says why a declared path can name no workspace-relative path, or
-// "": the guard matches declarations against paths relative to the workspace root, never
-// expanding a ~ or reading an absolute path in one.
+// "": the guard matches against paths relative to the workspace root and never expands a
+// ~ or reads an absolute path.
 func pathOutsideWorkspace(p string) string {
 	file, _ := SplitClaim(p)
 	switch clean := path.Clean(file); {
@@ -203,9 +191,9 @@ func pathOutsideWorkspace(p string) string {
 }
 
 // Faults is every fault the record shows on its own, without a workspace: each field's
-// shape, the deviations and the postconditions. What a check says is the store's [CheckSpec]'s
-// to refuse, at write. It never stops at the first. A
-// deviation may permit only a code in permissible, the caller's own.
+// shape, the deviations and the postconditions. It never stops at the first. A
+// deviation may permit only a code in permissible. What a check says is the store's
+// [CheckSpec]'s to refuse at write.
 func (d Declaration) Faults(permissible ...Code) []Fault {
 	var ps []Fault
 	invalid := func(field, message, fix string) {
@@ -335,8 +323,8 @@ func (d Declaration) Faults(permissible ...Code) []Fault {
 	return append(ps, postconditionFaults(d.Postconditions, !d.Check.IsZero())...)
 }
 
-// claimFaults is every fault of a claim record: it carries only schema_version, id
-// and claim, and each entry names one literal workspace path and a proof that parses.
+// claimFaults is every fault of a claim record: only schema_version, id and claim, each
+// entry naming one literal workspace path and a proof that parses.
 func (d Declaration) claimFaults() []Fault {
 	var ps []Fault
 	invalid := func(field, message, fix string) {
@@ -445,9 +433,7 @@ func Deliveries() []string {
 	return []string{DeliveryFold, DeliverySeparate, DeliveryStacked, DeliveryFindings}
 }
 
-// StateVocabulary is the closed set of job states, as an error quotes it. Shared by
-// Declaration.Validate and the merge a caller makes of a [Put], the two places a
-// caller-supplied state is checked against the set.
+// StateVocabulary is the closed set of job states, as an error quotes it.
 func StateVocabulary() string {
 	states := states()
 	names := make([]string, len(states))
@@ -457,8 +443,8 @@ func StateVocabulary() string {
 	return strings.Join(names, ", ")
 }
 
-// Apply writes this declaration onto a job. Store-computed fields are untouched, and so
-// is Validation: a job that already carries releases or a registration keeps them.
+// Apply writes this declaration onto a job. Store-computed fields and Validation are
+// untouched.
 func (d Declaration) Apply(j *Job) {
 	j.Parent = strings.TrimSpace(d.Parent)
 	j.Checkpoint = strings.TrimSpace(d.Checkpoint)
@@ -488,9 +474,9 @@ func (d Declaration) Apply(j *Job) {
 	j.Deviations = slices.Clone(d.Deviations)
 }
 
-// ApplySpec writes this declaration's spec onto a job, re-applying a declaration to a
-// row that exists. It is Apply, but the job's state is kept, and so is its checkpoint
-// when the declaration names none.
+// ApplySpec writes this declaration's spec onto a job, re-applying it to an existing
+// row. It is Apply, but the job's state is kept, and so is its checkpoint when the
+// declaration names none.
 func (d Declaration) ApplySpec(j *Job) {
 	state, checkpoint := j.State, j.Checkpoint
 	d.Apply(j)
@@ -506,9 +492,8 @@ func clonePostconditions(in []Postcondition) []Postcondition {
 	}
 	out := make([]Postcondition, len(in))
 	for i, postcondition := range in {
-		// RESOLVED on the way through, which is what makes this the write boundary the
-		// enums' no-empty-member rule depends on: every path that stores postconditions (Apply,
-		// job.PutMerge) clones them through here.
+		// Resolved here: every path that stores postconditions (Apply, job.PutMerge) clones them
+		// through here, which the enums' no-empty-member rule depends on.
 		out[i] = postcondition.Resolve()
 		out[i].Check = postcondition.Check
 		out[i].Paths = slices.Clone(postcondition.Paths)

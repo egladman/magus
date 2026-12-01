@@ -79,10 +79,9 @@ func (s *PruneSuite) result(invocation string, seq uint64, age time.Duration) Re
 	return s.record(invocation, seq, msAgo(age), KindTargetResult, TargetResult{Target: "build", Outcome: OutcomePass})
 }
 
-// writeAged lays down an invocation file and backdates its modification time to match.
-// Both halves matter and they are not the same knob: pruning DECIDES on the newest
-// record, and only reads a file at all once its modification time says it might be old
-// enough to be worth reading.
+// writeAged lays down an invocation file and backdates its modification time. Pruning
+// decides on the newest record and reads a file only once its modification time says it
+// might be old enough.
 func (s *PruneSuite) writeAged(invocation string, age time.Duration, records []Record) {
 	writeRaw(&s.Suite, s.dir, invocation, records)
 	when := time.Now().Add(-age)
@@ -208,9 +207,9 @@ func (s *PruneSuite) TestDeletesAGroupsFilesTogetherOnceAllAgedOut() {
 	s.Empty(s.stored())
 }
 
-// Exemptions travel: sparing a file for one group can spare a SECOND group that shares
-// it, which in turn spares the file holding that group's other half. One pass in an
-// unlucky map order gets this wrong, which is why pruning iterates to a fixed point.
+// Exemptions travel: sparing a file for one group can spare a second group sharing it,
+// which spares the file holding that group's other half. One pass in an unlucky map
+// order gets this wrong, hence the fixed point.
 func (s *PruneSuite) TestExemptionPropagatesThroughASharedFile() {
 	age := 200 * 24 * time.Hour
 	s.writeAged("asker", age, []Record{
@@ -330,9 +329,8 @@ func (s *PruneSuite) TestANonPositiveWindowKeepsEverything() {
 	s.Equal([]string{"ancient"}, s.stored())
 }
 
-// Pruning in one process runs against a fold another process is in the middle of
-// reading, so a listed file can be gone by the time the reader opens it. That is
-// housekeeping finishing first, not corruption.
+// Pruning in one process runs against a fold another is reading, so a listed file can be
+// gone by the time the reader opens it: housekeeping finishing first, not corruption.
 func (s *PruneSuite) TestReadAllTreatsAFileThatVanishedMidFoldAsAbsent() {
 	writeRaw(&s.Suite, s.dir, "kept", []Record{s.record("kept", 1, 10, KindTargetResult, TargetResult{Target: "build", Outcome: OutcomePass})})
 
@@ -423,9 +421,7 @@ func (s *PruneSuite) TestCapStillHonorsTheTie() {
 	s.Equal([]string{"asker", "inv0", "inv1"}, s.stored(), "a held file is exempt from the cap as from retention")
 }
 
-// A plain Stat-then-write pair let every concurrent Open in the same window see the same
-// stale stamp and each independently decide to prune. Racing many callers at a stale
-// stamp, only one may ever run prune.
+// Racing many callers at a stale stamp, only one may run prune.
 func (s *PruneSuite) TestClaimStalePruneStampPrunesOnceUnderConcurrency() {
 	stamp := filepath.Join(s.dir, pruneStamp)
 	s.Require().NoError(os.WriteFile(stamp, nil, 0o644))

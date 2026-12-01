@@ -23,10 +23,10 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
-// APIVersion stamps every record this build writes. Readers IGNORE what they cannot
-// interpret rather than failing, so an old binary reading a newer store shows less
-// instead of refusing. An older record is counted in [Fold.Legacy] and never read, but
-// one stamped with [retiredGroup] refuses the store as a [*RetiredGroupError].
+// APIVersion stamps every record this build writes. Readers ignore what they cannot
+// interpret, so an old binary reading a newer store shows less instead of refusing. An
+// older record is counted in [Fold.Legacy] and never read; one stamped with
+// [retiredGroup] refuses the store as a [*RetiredGroupError].
 const APIVersion apiversion.APIVersion = apigroup.Session
 
 // olderVersion reports whether line is a record stamped older than APIVersion, an
@@ -62,7 +62,7 @@ func readForward(line []byte) []byte {
 }
 
 // Kinds of fact an invocation records. A reader must tolerate a kind it does not know:
-// the set grows, and an invocation written by a newer writer is still readable.
+// the set grows.
 const (
 	KindInvocationStart = "invocation_start"
 	KindTargetResult    = "target_result"
@@ -74,9 +74,9 @@ const (
 	OutcomeFail = "fail"
 )
 
-// Record is one fact, and one JSONL line. Payload stays raw so a reader can hand a
-// record it does not understand straight through; the field is the schema's escape
-// hatch, and decoding it eagerly would turn an unknown kind into a parse error.
+// Record is one fact, and one JSONL line. Payload stays raw so a reader can pass through
+// a record it does not understand; decoding it eagerly would turn an unknown kind into a
+// parse error.
 type Record struct {
 	V          apiversion.APIVersion `json:"v"`
 	Invocation string                `json:"invocation"`
@@ -90,15 +90,13 @@ type Record struct {
 // and against what. Its origin's Session is the host's conversation, when a host
 // delivered one.
 //
-// Lease, TraceID, ParentSpanID and Spawner are what the spawning tool CLAIMED, recorded
-// verbatim; nothing here corroborates one. Attribution is cooperative, so empty means
-// the invocation claimed nothing: it is unattributed, and the origin's User still says
-// whose account ran it.
+// Lease, TraceID, ParentSpanID and Spawner are what the spawning tool claimed, recorded
+// verbatim and uncorroborated; empty means the invocation claimed nothing, and the
+// origin's User still says whose account ran it.
 //
-// SpanID is the one identity the writer asserts: the invocation mints it. A child that
-// reports this value as its ParentSpanID is what makes ancestry readable across
-// invocations, so no chain of ancestors is stored anywhere: the relation is derived from
-// records, the way a process tree is derived from PPIDs.
+// SpanID is minted by the invocation. A child reporting it as its ParentSpanID makes
+// ancestry readable across invocations, so no chain is stored: the relation is derived
+// from records, as a process tree is from PPIDs.
 type InvocationStart struct {
 	job.Origin `json:",inline"`
 	Workspace  string `json:"workspace,omitempty"`
@@ -114,20 +112,16 @@ type InvocationStart struct {
 }
 
 // TargetResult is the payload of one target finishing. Replayed distinguishes a cache
-// hit from work that actually ran, which is the difference between an invocation that
-// did something and one that confirmed something.
-//
-// Lease repeats the producing invocation's [InvocationStart.Lease] rather than being read
-// off the envelope, because a fact is routinely read on its own, without the start record
-// that opened the file.
+// hit from work that ran. Lease repeats the producing invocation's
+// [InvocationStart.Lease] because a fact is routinely read without the start record.
 type TargetResult struct {
 	Target     string `json:"target"`
 	Project    string `json:"project,omitempty"`
 	Outcome    string `json:"outcome"`
 	DurationMs int64  `json:"duration_ms,omitzero"`
 	Replayed   bool   `json:"replayed,omitzero"`
-	// Permitted says a deviation ledger let this pass. Outcome stays pass: a push gate
-	// and a job's owed check compare on it.
+	// Permitted says a deviation ledger let this pass. Outcome stays pass, which a push gate
+	// and a job's owed check compare on.
 	Permitted bool   `json:"permitted,omitzero"`
 	Ref       string `json:"ref,omitempty"`
 	// DiagnosticCode is the caller's code for a failure that never ran, such as an
@@ -136,8 +130,8 @@ type TargetResult struct {
 	Lease          string `json:"lease,omitempty"`
 	// LeaseFrom repeats the start's, for the reason Lease does.
 	LeaseFrom job.LeaseSource `json:"lease_from,omitempty"`
-	// What the target claimed and cost, each omitted when zero. Sizing names how the
-	// claim was sized, empty on a record older than these fields.
+	// What the target claimed and cost, each omitted when zero. Sizing names how the claim
+	// was sized, empty on a record older than these fields.
 	StartedMs   int64  `json:"started_ms,omitzero"`
 	Slots       int    `json:"slots,omitzero"`
 	MemoryMB    int    `json:"memory_mb,omitzero"`
@@ -150,13 +144,13 @@ type TargetResult struct {
 // UnmarshalJSON decodes a result, reading a duration written under either spelling.
 //
 // compat(until: no session file under the session store still carries "dur_ms"): the
-// duration was spelled `dur_ms` before [TargetResult.DurationMs] was. Session files are
-// append-only and rotate, so observing that dropping this is safe means finding none left:
+// duration was spelled `dur_ms` before [TargetResult.DurationMs]. Session files are
+// append-only and rotate, so check that none is left:
 //
 //	grep -l '"dur_ms"' <store>/*.jsonl
 //
-// Dropping it early is silent rather than loud: a session summary reports every target it
-// recorded before the rename as instant, which reads as a session that replayed everything.
+// Dropping it early is silent: a session summary reports every target recorded before
+// the rename as instant.
 func (r *TargetResult) UnmarshalJSON(b []byte) error {
 	type result TargetResult // no method set, so this does not recurse
 	var decoded struct {
@@ -169,20 +163,19 @@ func (r *TargetResult) UnmarshalJSON(b []byte) error {
 	return err
 }
 
-// FileExt ends every invocation file's name, and nothing else in a store: a reader
-// listing the store for invocations skips any other file.
+// FileExt ends every invocation file's name and nothing else in a store, so a reader
+// skips any other file.
 const FileExt = ".jsonl"
 
 // Bounder is a payload that clamps itself before [Writer.Append] stores it. The bound
-// is applied at write time because it protects the store, not the caller: a payload
-// carrying text a producer piped in unbounded is a line every later reader pays for,
-// and a producer that forgets is the case this exists for.
+// applies at write time because it protects the store: unbounded text a producer piped
+// in is a line every later reader pays for.
 type Bounder interface {
 	Bound() any
 }
 
-// Writer appends facts for one invocation and is safe for concurrent use.
-// Concurrent writers rely on atomic appends on a local filesystem.
+// Writer appends facts for one invocation and is safe for concurrent use. Concurrent
+// writers rely on atomic appends on a local filesystem.
 type Writer struct {
 	path       string
 	invocation string
@@ -196,24 +189,22 @@ type Writer struct {
 
 // Open prepares a writer for cfg.Invocation under cfg.Dir, which is created if absent.
 //
-// It writes NOTHING: the invocation's file appears with the first fact, and cfg.Start is
-// emitted as the KindInvocationStart record just ahead of it. A command that produces no
-// facts therefore leaves no entry at all, rather than an invocation that only ever says
-// it began.
+// It writes nothing: the invocation's file appears with the first fact, with cfg.Start
+// emitted as the KindInvocationStart record just ahead of it, so a command that produces
+// no facts leaves no entry.
 //
-// Opening also prunes the store at cfg.Retention with the options' [Tie], which is what
-// keeps a grow-only store bounded without a server or a cron: every producer opens, so
-// every producer pays a little of the housekeeping. It cannot fail the open: each error
-// it meets goes to cfg.PruneErrors; see [Prune]. It runs at most once per
-// [pruneInterval], since reading a store of ten thousand invocations cost every run 17ms
-// to delete nothing.
+// Opening also prunes the store at cfg.Retention with the options' [Tie], which keeps a
+// grow-only store bounded without a server or cron. It cannot fail the open: each error
+// goes to cfg.PruneErrors (see [Prune]). It runs at most once per [pruneInterval],
+// since reading a store of ten thousand invocations cost every run 17ms to delete
+// nothing.
 //
-// An id that already has a file is RESUMED rather than restarted: see [Writer.resume].
+// An id that already has a file is resumed, not restarted: see [Writer.resume].
 //
 // It fails with every configuration problem found, joined: an *[OptionError] for each
 // refused option, a *[ConfigError] for an empty Dir, a Retention that is not positive and
 // a nil PruneErrors, and an [*InvalidIDError] for an Invocation [ValidFileID] refuses. It
-// stops early and returns ctx.Err() as is once ctx is done.
+// returns ctx.Err() as is once ctx is done.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Writer, error) {
 	c, errs := cfg.checked(opts)
 	if !ValidFileID(c.Invocation) {
@@ -242,20 +233,14 @@ func open(ctx context.Context, c Config) (*Writer, error) {
 	return w, nil
 }
 
-// resume continues the numbering an earlier writer left in the file.
+// resume continues the numbering an earlier writer left in the file. Two processes reach
+// one file whenever an id is reused (a retried command, a server and a CLI sharing an
+// invocation id); restarting at seq 1 would make (Invocation, Seq) stop identifying a
+// record and the fold would interleave two runs' facts arbitrarily.
 //
-// Two processes reach one file whenever an id is reused: a retried command, a server and
-// a CLI sharing an invocation id. Starting every writer at seq 1 makes (Invocation, Seq)
-// stop identifying one record: the second process stamps numbers the first already used,
-// and the fold's tie-break then interleaves two runs' facts arbitrarily within a
-// millisecond.
-//
-// It seeds the sequence only. The resumed writer still emits its own start record,
-// because it is a different process with its own command line, and the store says so
-// rather than inheriting the first one's.
-//
-// A fresh invocation, which is the common case, costs one failed open: the file does not
-// exist until the first fact.
+// It seeds the sequence only: the resumed writer still emits its own start record,
+// being a different process with its own command line. A fresh invocation costs one
+// failed open.
 func (w *Writer) resume() {
 	for _, rec := range decodeFile(w.path).records {
 		if rec.Seq > w.seq {
@@ -268,10 +253,8 @@ func (w *Writer) resume() {
 // payload writes the fact with none, and a [Bounder] is stored as it bounds itself.
 //
 // The first call also writes the start record, so seq 1 is always the start. Errors are
-// returned rather than swallowed, but callers on a run path must not fail a build over
-// one: a store that can break a build is worse than no store.
-//
-// It stops early and returns ctx.Err() as is once ctx is done.
+// returned, but callers on a run path must not fail a build over one. It returns
+// ctx.Err() as is once ctx is done.
 func (w *Writer) Append(ctx context.Context, kind string, payload any) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -292,8 +275,8 @@ func (w *Writer) Append(ctx context.Context, kind string, payload any) error {
 	return w.write(kind, payload)
 }
 
-// write appends one line. The caller holds w.mu, which is what keeps seq in step with
-// the order lines land in the file.
+// write appends one line. The caller holds w.mu, which keeps seq in step with the order
+// lines land in the file.
 func (w *Writer) write(kind string, payload any) error {
 	rec := Record{V: APIVersion, Invocation: w.invocation, Seq: w.seq + 1, Kind: kind, Ts: w.now().UnixMilli()}
 	if payload != nil {
@@ -308,9 +291,8 @@ func (w *Writer) write(kind string, payload any) error {
 		return &StoreError{Op: "encode " + kind + " record", Path: w.path, Err: err}
 	}
 
-	// Opened and closed per append rather than held: an invocation's facts are
-	// low-frequency, and a long-lived handle would need a close nobody on a CLI path is
-	// positioned to run.
+	// Opened and closed per append: an invocation's facts are low-frequency, and a
+	// long-lived handle would need a close nobody on a CLI path can run.
 	lines := [][]byte{line}
 	if unfinishedTail(w.path) {
 		// A writer died mid-line: end that line, so this record is not glued onto it.
@@ -324,7 +306,7 @@ func (w *Writer) write(kind string, payload any) error {
 }
 
 // unfinishedTail reports whether the file at path ends in bytes no newline closes. An
-// absent or unreadable file reports false: the append itself then says what is wrong.
+// absent or unreadable file reports false; the append says what is wrong.
 func unfinishedTail(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -344,43 +326,35 @@ func unfinishedTail(path string) bool {
 
 // Fold is the union of every invocation file in one store, ordered.
 type Fold struct {
-	// Records are ordered by (Ts, Invocation, Seq). Invocation and Seq break the tie
-	// because wall-clock alone cannot: two writers appending in the same millisecond
-	// would otherwise order differently on each read.
+	// Records are ordered by (Ts, Invocation, Seq): wall-clock alone cannot break a tie
+	// between two writers appending in the same millisecond.
 	Records []Record
 
-	// Invocations counts the files read, INCLUDING any that contributed no usable
-	// record: the difference between "no invocations" and "invocations nobody could
-	// parse" is the thing a reader most needs to see.
+	// Invocations counts the files read, including any that contributed no usable record,
+	// to tell "no invocations" from "invocations nobody could parse".
 	Invocations int
 
-	// Skipped counts lines that were not a decodable record. A file is written by a
-	// process that can be killed mid-line, so a truncated tail is expected, not
-	// corruption to report as an error. A line longer than the reader's budget counts
-	// here too, and costs only itself: the records after it still load.
+	// Skipped counts lines that were not a decodable record. A process killed mid-line
+	// leaves a truncated tail, which is expected. A line longer than the reader's budget
+	// counts here too, and costs only itself.
 	Skipped int
 
 	// Legacy counts schema-1 lines written before a per-process id was called an
 	// invocation, keyed `session`. This build does not read them; they are counted apart
-	// from Skipped so they are not reported as damage, and [Prune] ages their files by the
-	// timestamps those lines still carry.
+	// from Skipped, and [Prune] ages their files by the timestamps they carry.
 	Legacy int
 }
 
-// ReadAll folds every invocation file under dir.
+// ReadAll folds every invocation file under dir. A missing store is an empty Fold and no
+// error. An undecodable line is skipped and counted in Skipped, so one killed process
+// cannot make the history unreadable. A file pruned by another process mid-fold counts
+// as neither an invocation nor damage.
 //
-// A missing store is an empty Fold and no error: nothing has run yet. An undecodable
-// line is skipped and counted in Skipped rather than failing the read, so one killed
-// process cannot make the whole history unreadable. A file listed by the directory but
-// gone by the time it is opened was pruned by another process mid-fold; it counts as
-// neither an invocation nor damage. An unreadable directory, and a file that cannot be
-// opened or read to its end, are a [*StoreError]: a fold missing a file's records is not
-// the history. So is a line stamped with the group these records had before the module
-// took them, which is a
-// [*RetiredGroupError], and a loaded event holding a retired guard decision, which is a
-// [*RetiredDecisionError].
-//
-// It stops early and returns ctx.Err() as is once ctx is done.
+// These are a [*StoreError]: an unreadable directory, and a file that cannot be opened
+// or read to its end, since a fold missing a file's records is not the history. A line
+// stamped with the retired group is a [*RetiredGroupError], and a loaded event holding a
+// retired guard decision a [*RetiredDecisionError]. It returns ctx.Err() as is once ctx
+// is done.
 func ReadAll(ctx context.Context, dir string) (Fold, error) {
 	var fold Fold
 	entries, err := os.ReadDir(dir)
@@ -418,15 +392,14 @@ func ReadAll(ctx context.Context, dir string) (Fold, error) {
 }
 
 // ReadInvocation returns the records one invocation's file holds, in file order, or none
-// when it has no file. It reads that file alone: a caller that knows which invocation
-// holds its answer need not fold the store. An id [ValidFileID] refuses, which could name
-// a file outside dir, is an [*InvalidIDError] before anything is opened.
+// when it has no file, so a caller that knows which invocation holds its answer need not
+// fold the store. An id [ValidFileID] refuses, which could name a file outside dir, is
+// an [*InvalidIDError] before anything is opened.
 //
 // It refuses the file as [ReadAll] refuses the store: a [*RetiredGroupError] or a
 // [*RetiredDecisionError]. A file that cannot be opened or read to its end is a
-// [*StoreError]; an undecodable line is skipped, as ReadAll skips it.
-//
-// It stops early and returns ctx.Err() as is once ctx is done.
+// [*StoreError]; an undecodable line is skipped. It returns ctx.Err() as is once ctx is
+// done.
 func ReadInvocation(ctx context.Context, dir, invocation string) ([]Record, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -446,7 +419,7 @@ func ReadInvocation(ctx context.Context, dir, invocation string) ([]Record, erro
 }
 
 // StoreError is a store operation that failed on the filesystem or in encoding: Op says
-// what was being done, Path where.
+// what, Path where.
 type StoreError struct {
 	Op   string
 	Path string
@@ -472,9 +445,9 @@ func retiredStamp(line []byte) apiversion.APIVersion {
 	return stamp.V
 }
 
-// RetiredGroupError is an invocation file holding a record stamped with the group session
-// records had before they moved to the module, as magus.sessions/v1alpha1. The store is
-// refused rather than read around it, since every record before the rename carries it.
+// RetiredGroupError is an invocation file holding a record stamped with the group
+// session records had before they moved to the module, magus.sessions/v1alpha1. The
+// store is refused rather than read around it.
 type RetiredGroupError struct {
 	// Path is the invocation file holding the record.
 	Path    string
@@ -486,11 +459,10 @@ func (e *RetiredGroupError) Error() string {
 }
 
 // SetAsideRetired renames each invocation file under dir stamped [retiredGroup] to
-// <id>.retired-<group>, and each holding a retired guard decision to <id>.retired-decision.
-// It returns the new paths. They drop [FileExt] because readers list by that suffix.
-// A file it cannot rename is a [*StoreError] and the rest are still tried.
-//
-// It stops early and returns ctx.Err() as is once ctx is done.
+// <id>.retired-<group>, and each holding a retired guard decision to
+// <id>.retired-decision, and returns the new paths. They drop [FileExt] because readers
+// list by that suffix. A file it cannot rename is a [*StoreError] and the rest are still
+// tried. It returns ctx.Err() as is once ctx is done.
 func SetAsideRetired(ctx context.Context, dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -531,7 +503,7 @@ func SetAsideRetired(ctx context.Context, dir string) ([]string, error) {
 // RetiredDecisionError is a loaded event whose verdict is "pass" or "allow", the names
 // the guard's defer had before its decisions became defer, advise, ask and deny. The
 // store is refused rather than read around it: a skipped event would drop out of every
-// count with nothing said.
+// count silently.
 type RetiredDecisionError struct {
 	// Path is the invocation file holding the event.
 	Path     string
@@ -562,8 +534,7 @@ func refuseRetiredDecision(path string, records []Record) error {
 }
 
 // sortRecords puts a fold in the (Ts, Invocation, Seq) order every reader downstream is
-// specified against. Anything that assembles a [Fold] outside [ReadAll] has to apply it
-// too.
+// specified against; anything that assembles a [Fold] outside [ReadAll] must apply it.
 func sortRecords(records []Record) {
 	slices.SortStableFunc(records, func(a, b Record) int {
 		if c := cmp.Compare(a.Ts, b.Ts); c != 0 {
@@ -577,10 +548,8 @@ func sortRecords(records []Record) {
 }
 
 // maxLineBytes is the longest line decodeFile will try to decode. A record carries no
-// bodies (a target ref, not its output) and a [Bounder] bounds the free text a producer
-// controls, so a line past this was written by something that did not agree with those
-// rules: an older writer, or a hand-edited file. It is skipped like any other unusable
-// line, and only itself.
+// bodies and a [Bounder] bounds the free text, so a longer line came from an older
+// writer or a hand-edited file and is skipped like any unusable line.
 const maxLineBytes = 1 << 20
 
 // fileRead is what [decodeFile] made of one invocation file.
@@ -595,8 +564,8 @@ type fileRead struct {
 	retired apiversion.APIVersion
 	// vanished says the file was not there at all.
 	vanished bool
-	// err is the open or read failure that ended the file early, nil when it was read to
-	// its end. It is also counted in skipped.
+	// err is the open or read failure that ended the file early, nil when read to the end.
+	// It is also counted in skipped.
 	err error
 }
 
@@ -616,14 +585,11 @@ func readFile(path string) (records []Record, skipped, legacy int, retired apive
 	return r.records, r.skipped, r.legacy, r.retired, r.vanished
 }
 
-// decodeFile decodes one invocation file, returning what it could read, how many lines it
-// could not, and whether the file was not there at all.
-//
-// The vanished case is separated from the unreadable one because pruning can delete a
-// file between a caller's directory listing and this open. Nothing was lost that the
-// caller could have read, so counting it as damage would report corruption every time
-// housekeeping ran. Any OTHER open or read failure (a permission, a device error) is
-// real: it is err, which every reader of records returns.
+// decodeFile decodes one invocation file, returning what it could read, how many lines
+// it could not, and whether the file was not there at all. A vanished file is separate
+// from an unreadable one because pruning can delete a file between a caller's listing
+// and this open; counting it as damage would report corruption whenever housekeeping
+// ran. Any other open or read failure is real and is err, which every reader returns.
 func decodeFile(path string) fileRead {
 	f, err := os.Open(path)
 	if err != nil {
@@ -639,10 +605,8 @@ func decodeFile(path string) fileRead {
 	for {
 		line, over, err := readLine(br, maxLineBytes)
 		if over {
-			// One oversized line costs one record and nothing else. Stopping the file
-			// here (which is what a bufio.Scanner does on ErrTooLong) would hide every
-			// LATER record, and a later record is exactly what a reader pairing records
-			// looks for.
+			// One oversized line costs one record and nothing else. Stopping the file here, as a
+			// bufio.Scanner does on ErrTooLong, would hide every later record.
 			out.skipped++
 		} else if trimmed := readForward(bytes.TrimSpace(line)); len(trimmed) > 0 {
 			var rec Record
@@ -672,11 +636,8 @@ func decodeFile(path string) fileRead {
 
 // readLine reads one newline-terminated line, discarding whatever it holds past limit.
 // over reports that the line was cut; err is io.EOF at the end of the file, or the read
-// failure that ended it.
-//
-// Discarding the remainder rather than buffering it is what bounds the reader's memory
-// against a line nobody can use, and the file stays positioned at the start of the next
-// line either way, so nothing after the oversized line is lost.
+// failure that ended it. Discarding the remainder bounds the reader's memory against a
+// line nobody can use and leaves the file positioned at the next line.
 func readLine(br *bufio.Reader, limit int) ([]byte, bool, error) {
 	var line []byte
 	var over bool
@@ -699,8 +660,8 @@ func readLine(br *bufio.Reader, limit int) ([]byte, bool, error) {
 // the host's conversation it ran in, empty when no host delivered one.
 type Summary struct {
 	Invocation string `json:"invocation"`
-	// Origin is the start record's, whole: the host session it ran in, the OS account, the
-	// entry point and the rest, rather than a copy of some of its fields.
+	// Origin is the start record's, whole: the host session, OS account, entry point and the
+	// rest.
 	job.Origin   `json:",inline"`
 	Lease        string          `json:"lease,omitempty"`
 	LeaseFrom    job.LeaseSource `json:"lease_from,omitempty"`
@@ -715,22 +676,18 @@ type Summary struct {
 	Facts        int             `json:"facts"`
 	Events       int             `json:"events"` // of Facts, the ones a load put here
 	Targets      []TargetResult  `json:"targets,omitempty"`
-	// Model is the [Agent] pair off the NEWEST loaded [AgentEvent] that named one, so a
-	// session spanning a model or host switch reports what it ended on rather than what it
-	// began with. Zero when no loaded event named either. Its key is not "agent", which the
-	// inlined Origin's subagent id already spells.
+	// Model is the [Agent] pair off the newest loaded [AgentEvent] that named one, so a
+	// session spanning a model or host switch reports what it ended on. Zero when no loaded
+	// event named either. Its key is not "agent", which the inlined Origin's subagent id
+	// already spells.
 	Model Agent `json:"model,omitzero"`
-	// pairAtMs is the AtMs of the event Model came from, kept only to decide whether a
-	// later event's pair should replace it; never serialized.
+	// pairAtMs is the AtMs of the event Model came from, never serialized.
 	pairAtMs int64
 }
 
-// Summarize groups a fold into one entry per invocation, most recent activity first.
-//
-// A record whose kind this build does not know still counts toward Facts and still
-// advances LastMs: an invocation that did something this build cannot yet describe is
-// still one that was active, and hiding it would be a worse lie than showing it with an
-// empty target list.
+// Summarize groups a fold into one entry per invocation, most recent activity first. A
+// record whose kind this build does not know still counts toward Facts and advances
+// LastMs: hiding an active invocation would be a worse lie than an empty target list.
 func Summarize(fold Fold) []Summary {
 	order := make([]string, 0, fold.Invocations)
 	byID := make(map[string]*Summary, fold.Invocations)
@@ -778,8 +735,8 @@ func Summarize(fold Fold) []Summary {
 // KindAgentEvent is one normalized event from a host's own record of a session.
 const KindAgentEvent = "agent_event"
 
-// The events a load accepts. They are this package's vocabulary rather than any host's:
-// a loader maps its host's tool names onto these.
+// The events a load accepts. They are this package's vocabulary, not any host's: a
+// loader maps its host's tool names onto these.
 const (
 	EventShellCommand = "shell.command"
 	EventFileRead     = "file.read"
@@ -790,8 +747,7 @@ const (
 	EventMagusCall    = "magus.call"
 )
 
-// EventKinds is the accepted set, in the order a diagnostic lists it, as a fresh slice
-// the caller may keep.
+// EventKinds is the accepted set, in the order a diagnostic lists it, as a fresh slice.
 func EventKinds() []string {
 	return []string{
 		EventShellCommand, EventFileRead, EventFileWrite,
@@ -802,68 +758,58 @@ func EventKinds() []string {
 // ValidEventKind reports whether kind is one a store keeps.
 func ValidEventKind(kind string) bool { return slices.Contains(EventKinds(), kind) }
 
-// Agent is which model produced an event and which release of its host ran it: one fact
-// ("what produced this"), not two, so it is one value rather than a pair of loose fields
-// that happen to travel together. Both are opaque strings, compared for change only;
-// nothing here interprets either.
+// Agent is which model produced an event and which release of its host ran it. Both are
+// opaque strings, compared for change only.
 type Agent struct {
-	// Model is the model that produced this event, as the host's own record names it.
-	// Empty when the host's record does not carry one.
+	// Model is the model that produced this event, as the host's record names it; empty when
+	// it carries none.
 	Model string `json:"model,omitempty"`
-	// HostVersion is the agent host's own release at the moment of this event. Distinct
-	// from AgentEvent.Host, which names the PROGRAM; this is the version OF it.
+	// HostVersion is the agent host's own release at this event, as distinct from
+	// AgentEvent.Host, which names the program.
 	HostVersion string `json:"host_version,omitempty"`
 }
 
 // AgentEvent is the payload of a [KindAgentEvent] record: one thing a host observed its
 // session do.
 //
-// A shell command's own text is NEVER stored, whatever the loader was handed: a load
-// ingests a whole session's history at once, unattended, which is where storing a
-// secret would cost most. Program, Verdict, Rule and Digest are what survives, and Ref
-// plus Transcript are how a reader opens the original where the host already put it.
-//
-// Every other kind stores Text as given: a path, a skill name, or a hook's own output.
+// A shell command's own text is never stored: a load ingests a whole session's history
+// unattended, where storing a secret would cost most. Program, Verdict, Rule and Digest
+// survive, and Ref plus Transcript open the original where the host put it. Every other
+// kind stores Text as given: a path, a skill name, or a hook's own output.
 type AgentEvent struct {
 	Host string `json:"host"`
-	// Agent is the model and host-version pair, zero when the host's record carries
-	// neither.
+	// Agent is the model and host-version pair, zero when the host carries neither.
 	Agent Agent `json:"agent,omitzero"`
-	// Kind is one of [EventKinds]. The wire name stays "event" so the payloads already in
-	// a store keep decoding.
+	// Kind is one of [EventKinds]. The wire name stays "event" so stored payloads keep
+	// decoding.
 	Kind string `json:"event"`
-	// Ref is the host's id for the thing this event is about, and the dedup key together
-	// with Host, the session and Kind. Kind is part of the key because a hook.output
-	// shares its ref with the shell.command it judged: the loader emits both from one host
-	// record. It is what makes a re-run of a load idempotent.
+	// Ref is the host's id for the thing this event is about, and with Host, the session
+	// and Kind the dedup key. Kind is in the key because a hook.output shares its ref with
+	// the shell.command it judged. It makes a re-run of a load idempotent.
 	Ref string `json:"ref"`
-	// AtMs is when the HOST saw the event, in unix milliseconds. The record's own Ts is
-	// when the load ran, which is a different fact and the wrong one to age against.
+	// AtMs is when the host saw the event, in unix milliseconds. The record's Ts is when the
+	// load ran, the wrong fact to age against.
 	AtMs       int64  `json:"at"`
 	Text       string `json:"text,omitempty"`
 	Transcript string `json:"transcript,omitempty"`
 	// Program is the command's resolved program name, arguments dropped.
 	Program string `json:"program,omitempty"`
 	// Verdict is what today's rules say about the command: defer, advise or deny. It is
-	// re-judged at load time rather than read off the transcript, so it answers whether
-	// the CURRENT rules would have caught a past command.
+	// re-judged at load time rather than read off the transcript.
 	Verdict verdict.Decision `json:"verdict,omitzero"`
-	// Rule names the deny rule or the advisory kind behind Verdict. The rule's own
-	// argument is deliberately absent: it renders the resolved argv, which is the content
-	// Text is barred from carrying.
+	// Rule names the deny rule or advisory kind behind Verdict. The rule's own argument is
+	// absent: it renders the resolved argv, which Text is barred from carrying.
 	Rule string `json:"rule,omitempty"`
-	// Digest is the sha256 of the command text, so two events can be compared for
-	// sameness without either being readable.
+	// Digest is the sha256 of the command text, so two events compare for sameness without
+	// either being readable.
 	Digest string `json:"digest,omitempty"`
-	// Exit is the command's status where the host records one; hosts that do not report
-	// exit codes leave it zero, which is why Denied and Interrupted are separate fields
-	// rather than inferred from it.
+	// Exit is the command's status where the host records one; hosts that report none leave
+	// it zero, which is why Denied and Interrupted are separate fields.
 	Exit        int  `json:"exit"`
 	Denied      bool `json:"denied"`
 	Interrupted bool `json:"interrupted"`
-	// NextServed are the hint ids this call's RESULT served, and NextFollowed the ids this
-	// call's COMMAND took up from a result served before it. The loader joins both;
-	// nothing a host reports fills either.
+	// NextServed are the hint ids this call's result served, and NextFollowed the ids this
+	// call's command took up from a result served before it. The loader joins both.
 	NextServed   []string `json:"next_served,omitempty"`
 	NextFollowed []string `json:"next_followed,omitempty"`
 }
@@ -874,9 +820,8 @@ type LoadEvent struct {
 	Event   AgentEvent
 }
 
-// LoadResult reports what one load did. ByKind counts what was WRITTEN rather than what
-// arrived, so a re-run that dedups everything reports nothing loaded and no kinds,
-// instead of a breakdown of work it did not do.
+// LoadResult reports what one load did. ByKind counts what was written, not what
+// arrived, so a re-run that dedups everything reports no kinds.
 type LoadResult struct {
 	Loaded  int            `json:"loaded"`
 	Deduped int            `json:"deduped"`
@@ -884,19 +829,15 @@ type LoadResult struct {
 }
 
 // LoadEvents appends every event dir does not already hold, keyed on (session, host,
-// kind, ref), and reports how many it wrote and how many it skipped.
-//
-// Loading the same stream twice is therefore a no-op, which is the property loaders are
-// built on: a loader re-reads whole transcript files rather than tracking where it
-// stopped, and the store is what makes that cheap instead of duplicative.
+// kind, ref), and reports how many it wrote and how many it skipped. Loading the same
+// stream twice is a no-op, so a loader can re-read whole transcript files rather than
+// track where it stopped.
 //
 // The store is cfg.Dir, and every writer the load opens is configured as [Open] would be
 // from cfg. Each session's events are filed under that session's id, so cfg.Invocation
-// is ignored. cfg.Start supplies the fields a start record carries beyond the events
-// themselves; Host and Session are overwritten per session from the events, since that
-// is the join this store exists to record. Events are written in the order given, so a
-// caller that wants them ordered orders them first. ctx bounds the wait for another
-// loader's lock and nothing else.
+// is ignored. cfg.Start supplies the fields a start record carries beyond the events;
+// Host and Session are overwritten per session from the events. Events are written in
+// the order given. ctx bounds the wait for another loader's lock and nothing else.
 //
 // A configuration [Open] refuses fails the load before it reads anything, with the same
 // errors, and a session id [ValidFileID] refuses fails it at that session with an
@@ -906,15 +847,11 @@ func LoadEvents(ctx context.Context, cfg Config, events []LoadEvent, opts ...Opt
 	if err := errors.Join(errs...); err != nil {
 		return LoadResult{}, err
 	}
-	// The one operation in this package that is NOT append-only, and therefore the one
-	// that needs a lock. Everything else appends a line, which POSIX makes atomic on a
-	// local filesystem; this reads the whole store to build a dedup set and then appends
-	// against it, so two loaders that both read before either writes each believe the
-	// other's events are new and store them twice, permanently, because the dedup set is
-	// a snapshot.
-	//
-	// The store is made first, owner-only as Open makes it, because the lock would create
-	// it world-searchable.
+	// The one operation in this package that is not append-only, and so needs a lock: it
+	// reads the whole store to build a dedup set and then appends against it, so two loaders
+	// that both read before either writes would store each other's events twice,
+	// permanently. The store is made first, owner-only as Open makes it, because the lock
+	// would create it world-searchable.
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return LoadResult{}, &StoreError{Op: "create store", Path: c.Dir, Err: err}
 	}
@@ -927,8 +864,8 @@ func LoadEvents(ctx context.Context, cfg Config, events []LoadEvent, opts ...Opt
 	return result, err
 }
 
-// loadEvents is LoadEvents' body, run under the store's load lock with a Config
-// [Config.checked] accepted.
+// loadEvents is LoadEvents' body, run under the load lock with a Config [Config.checked]
+// accepted.
 func loadEvents(ctx context.Context, c Config, events []LoadEvent) (LoadResult, error) {
 	fold, err := ReadAll(ctx, c.Dir)
 	if err != nil {
@@ -976,12 +913,10 @@ func loadedKeys(fold Fold) map[string]AgentEvent {
 	return seen
 }
 
-// addsNext reports whether next carries a hint id stored does not, which is the one
-// reason to re-append an event the store already holds.
-//
-// A transcript loaded before its hint ids were known stores the call with no ids on it.
-// Without this the stamp is one-shot and unrecoverable: every later id about that call
-// would be permanently uncountable.
+// addsNext reports whether next carries a hint id stored does not, the one reason to
+// re-append an event the store already holds: a transcript loaded before its hint ids
+// were known stores the call with none, and without this every later id about that call
+// would stay uncountable.
 func addsNext(stored, next AgentEvent) bool {
 	return !isSubset(next.NextServed, stored.NextServed) || !isSubset(next.NextFollowed, stored.NextFollowed)
 }
@@ -1001,13 +936,12 @@ func eventKey(session string, ev AgentEvent) string {
 }
 
 // EachAgentEvent yields every loaded event in the fold with its session, in fold order.
-// A payload this build cannot decode is skipped, the tolerance every reader of the store
-// applies to a record it does not understand.
+// A payload this build cannot decode is skipped.
 //
-// One yield per eventKey, at its FIRST position, carrying the hint ids every record of it
-// names. The store is append-only, so a re-load that recovered ids a transcript was
-// loaded too early to carry writes a second record of the same call; folding them here
-// is what keeps a repaired store from counting that call twice.
+// It yields once per eventKey, at its first position, carrying the hint ids every record
+// of it names: the store is append-only, so a re-load that recovered ids writes a second
+// record of the same call, and folding them keeps a repaired store from counting it
+// twice.
 func EachAgentEvent(fold Fold) iter.Seq2[string, AgentEvent] {
 	return func(yield func(string, AgentEvent) bool) {
 		merged := map[string]LoadEvent{}
@@ -1050,9 +984,7 @@ func mergeIDs(into, from []string) []string {
 }
 
 // AgentEvents returns the loaded events for one session, in the order the fold holds
-// them. An unknown session is an empty slice rather than an error: a session with no
-// loaded events and one that never existed look the same to every other reader of this
-// store.
+// them. An unknown session is an empty slice, not an error.
 func AgentEvents(fold Fold, session string) []AgentEvent {
 	var out []AgentEvent
 	for s, ev := range EachAgentEvent(fold) {
@@ -1065,8 +997,8 @@ func AgentEvents(fold Fold, session string) []AgentEvent {
 
 // NewestEventMs is the newest host timestamp any loaded event carries, or zero when
 // nothing has been loaded. It reads [AgentEvent.AtMs] rather than the record's Ts, so a
-// store loaded today from a month-old transcript reports the month-old event, which is
-// the age a staleness check is asking about.
+// store loaded today from a month-old transcript reports the month-old event: the age a
+// staleness check asks about.
 func NewestEventMs(fold Fold) int64 {
 	var newest int64
 	for _, ev := range EachAgentEvent(fold) {

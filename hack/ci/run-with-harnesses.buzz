@@ -11,7 +11,7 @@ import "assert";
 
 // SUBCOMMANDS are the commands a person is offered when they give none; a workflow
 // always names its own.
-final SUBCOMMANDS = ["doctor", "run ci:gha --no-default-charms ."];
+final SUBCOMMANDS = ["doctor", "run ci:gha,integration --no-default-charms ."];
 
 final USAGE = "usage: magus buzz hack/ci/run-with-harnesses.buzz [--plan <file>] -- [--yes] <subcommand> [args...]";
 
@@ -34,7 +34,7 @@ export fun commandArgs(args: [str]) > result\Result::<Invocation> {
         final plan = parsed.values["--plan"] ?? "";
         final words = parsed.positionals;
         if (words[0] != "gate") { return result\ok::<Invocation>(Invocation{words = words, plan = plan}); }
-        final command = mut ["run", "ci:gha", "--no-default-charms"];
+        final command = mut ["run", "ci:gha,integration", "--no-default-charms"];
         final forwarded = mut [<str>];
         foreach (arg in words.sub(1)) {
             if (arg == "--all") { command.append(arg); }
@@ -72,23 +72,23 @@ fun main(args: [str]) > void !> any {
 
 test "queue projects remain run operands before forwarded target flags" {
     assert\equal(commandArgs(["gate", "libs/a", "docs", "--inherited=fatal"]).value!.words,
-        want: ["run", "ci:gha", "--no-default-charms", "libs/a", "docs", "--", "--inherited=fatal"], message: "queue argv");
+        want: ["run", "ci:gha,integration", "--no-default-charms", "libs/a", "docs", "--", "--inherited=fatal"], message: "queue argv");
 }
 
 test "a queue's --all stays a run flag" {
     assert\equal(commandArgs(["gate", "--all", "--inherited=fatal"]).value!.words,
-        want: ["run", "ci:gha", "--no-default-charms", "--all", "--", "--inherited=fatal"], message: "queue argv");
+        want: ["run", "ci:gha,integration", "--no-default-charms", "--all", "--", "--inherited=fatal"], message: "queue argv");
 }
 
 test "direct commands preserve every argument and delimiter" {
-    final args = ["run", "ci:gha", ".", "--", "--inherited=fatal"];
+    final args = ["run", "ci:gha,integration", ".", "--", "--inherited=fatal"];
     assert\equal(commandArgs(args).value!.words, want: args, message: "direct argv");
 }
 
 test "a plan file is read off before the command" {
-    final inv = commandArgs(["--plan", "/w/.magus/plan.json", "run", "ci:gha", "--stdin"]).value!;
+    final inv = commandArgs(["--plan", "/w/.magus/plan.json", "run", "ci:gha,integration", "--stdin"]).value!;
     assert\equal(inv.plan, want: "/w/.magus/plan.json", message: "plan path");
-    assert\equal(inv.words, want: ["run", "ci:gha", "--stdin"], message: "command argv");
+    assert\equal(inv.words, want: ["run", "ci:gha,integration", "--stdin"], message: "command argv");
 }
 
 test "no subcommand is a usage failure" {

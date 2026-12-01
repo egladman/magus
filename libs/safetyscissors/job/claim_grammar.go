@@ -24,21 +24,20 @@ func (l Location) String() string {
 }
 
 // SplitClaim is the one parser of a write path's claim grammar: `<path>#<declaration>`
-// claims one declaration of a file, and an entry with no `#` claims the path whole.
-// It cuts at the FIRST `#`, so a declaration may itself hold one (`doc.md### Usage`), and
-// trims both halves. declaration is "" for an entry with no `#`.
+// claims one declaration of a file, and an entry with no `#` claims the path whole. It
+// cuts at the first `#` and trims both halves, so a declaration may itself hold one
+// (`doc.md### Usage`).
 //
-// A path that itself contains `#` is spelled so the `#` cannot start a claim: with a
-// leading `./` (`./notes/a#b.md`, the whole entry is the path), or with the `#` escaped
-// (`notes/a\#b.md`, and `notes/a\#b.md#Intro` claims a declaration of it). path comes
-// back unescaped and without the `./`.
+// A path containing `#` is spelled with a leading `./` (`./notes/a#b.md`) or with the
+// `#` escaped (`notes/a\#b.md`; `notes/a\#b.md#Intro` claims a declaration of it). path
+// comes back unescaped and without the `./`.
 func SplitClaim(entry string) (path, declaration string) {
 	path, declaration, _ = cutClaim(entry)
 	return path, declaration
 }
 
-// HasClaim reports whether entry claims a declaration, spelled or not: `run.go#` does,
-// with an empty one, while `./a#b.md` and `a\#b.md` do not. See SplitClaim.
+// HasClaim reports whether entry claims a declaration: `run.go#` does, with an empty
+// one; `./a#b.md` and `a\#b.md` do not. See SplitClaim.
 func HasClaim(entry string) bool {
 	_, _, found := cutClaim(entry)
 	return found
@@ -64,15 +63,14 @@ func unescapeClaimPath(p string) string {
 	return strings.TrimSpace(strings.ReplaceAll(p, `\#`, "#"))
 }
 
-// NamesDeclaration reports whether a claimed declaration names the declaration line a diff
-// driver matched (a [RegionChange] Declaration). The claim names it when the claim is the
-// whole line, or any run of it whose ends do not split an identifier: `executeStages`,
-// `Magus) executeStages` and the full line all name
-// `func (m *Magus) executeStages(ctx context.Context) error {`, and `execute` does not.
+// NamesDeclaration reports whether a claimed declaration names the declaration line a
+// diff driver matched (a [RegionChange] Declaration): the whole line, or any run of it
+// whose ends do not split an identifier. `executeStages` and `Magus) executeStages` name
+// `func (m *Magus) executeStages(ctx context.Context) error {`; `execute` does not.
 //
-// The words are the ones git's own funcname pattern matched, so no parser of any language
-// is involved; the cost is that a claim on a word every line in a file shares (`ctx`)
-// names all of them. [Preamble] is named only by itself.
+// The words are git's own funcname pattern's, so no language parser is involved; a claim
+// on a word every line shares (`ctx`) names all of them. [Preamble] is named only by
+// itself.
 func NamesDeclaration(claimed, declaration string) bool {
 	claimed, declaration = strings.TrimSpace(claimed), strings.TrimSpace(declaration)
 	if claimed == "" || declaration == "" {
@@ -100,11 +98,10 @@ func NamesDeclaration(claimed, declaration string) bool {
 	}
 }
 
-// NamesClaimedDeclaration is [NamesDeclaration] for a claim read against a declaration, except
-// that a key path (`project.targets.release`, no whitespace) is named only along its dots:
-// the claim must be the whole path or a run of its segments, so `project.targets.release`
-// names itself and not `project.targets.release-build`, and `project.targets` names every
-// key under it.
+// NamesClaimedDeclaration is [NamesDeclaration] for a claim read against a declaration,
+// except that a key path (`project.targets.release`, no whitespace) is named only along
+// its dots: `project.targets.release` does not name `project.targets.release-build`,
+// and `project.targets` names every key under it.
 func NamesClaimedDeclaration(claimed, declaration string) bool {
 	claimed, declaration = strings.TrimSpace(claimed), strings.TrimSpace(declaration)
 	if !isKeyPath(claimed) || !isKeyPath(declaration) {
@@ -129,9 +126,8 @@ func NamedDeclarations(claimed string, all []string) []string {
 	return named
 }
 
-// ClaimsMap reports whether claim is a key path that is, or is the parent of, every one of
-// named: `project.targets` claims the targets map and its entries, which is the whole of
-// what it holds and no ambiguity.
+// ClaimsMap reports whether claim is a key path that is, or is the parent of, every one
+// of named: `project.targets` claims the targets map and its entries.
 func ClaimsMap(claimed string, named []string) bool {
 	claimed = strings.TrimSpace(claimed)
 	if !isKeyPath(claimed) || len(named) == 0 {
@@ -162,8 +158,8 @@ type Locator interface {
 type FileChange struct {
 	// Path is repository-relative with forward slashes, the name AFTER the change.
 	Path string `json:"path"`
-	// PrevPath is set only on a rename a commit made and carries the name before it, which
-	// is the edge a reader follows to reassemble a file's lineage.
+	// PrevPath is set only on a rename and carries the name before it, the edge a reader
+	// follows to reassemble a file's lineage.
 	PrevPath string `json:"prev_path,omitempty"`
 	// Status is what the commit did to the path, for churn attribution; empty when the
 	// change came from a diff that does not say.
@@ -183,21 +179,20 @@ type RegionChange struct {
 	// Lines is the first and last line on Side, 1-based and inclusive.
 	Lines [2]int `json:"lines"`
 	// Declaration is the enclosing declaration's line as the diff driver matched it,
-	// trimmed (`func (m *Magus) executeStages(ctx context.Context) error {`). Empty for
-	// lines above the file's first declaration, or when the path has no driver.
+	// trimmed. Empty for lines above the file's first declaration, or when the path has no
+	// driver.
 	Declaration string `json:"declaration,omitempty"`
-	// Driver is the diff driver that named Declaration (`golang`, `markdown`, `buzz`),
-	// empty when the path has none and the region says only which lines changed.
+	// Driver is the diff driver that named Declaration (`golang`, `markdown`, `buzz`), empty
+	// when the path has none.
 	Driver string `json:"driver,omitempty"`
 }
 
-// Preamble is the Declaration of the lines above a file's first declaration (a package
+// Preamble is the Declaration of the lines above a file's first declaration (package
 // clause, imports, a document's opening paragraph), which collide only with each other.
 const Preamble = "(preamble)"
 
-// Location is the region's declaration. Lines a driver placed above the first declaration
-// are the file's Preamble; lines no driver placed could be anywhere, so they are the whole
-// file.
+// Location is the region's declaration. Lines above the first declaration are the
+// file's Preamble; lines no driver placed are the whole file.
 func (r RegionChange) Location() Location {
 	switch {
 	case r.Driver == "":
@@ -217,9 +212,8 @@ const (
 )
 
 // Collisions returns the locations a and b share, sorted and deduplicated. Two locations
-// collide when they share a Path and either Declaration is empty (a whole file covers every
-// declaration in it) or the Declarations are equal. A whole file on one side reports each
-// of the other side's locations in that file.
+// collide when they share a Path and either Declaration is empty (a whole file covers
+// every declaration in it) or the Declarations are equal.
 func Collisions(a, b []Locator) []Location {
 	byPath := func(locators []Locator) map[string][]Location {
 		out := map[string][]Location{}
@@ -258,10 +252,8 @@ func Collisions(a, b []Locator) []Location {
 	return slices.Compact(shared)
 }
 
-// ChangeStatus is what a commit did to one path. It exists so churn attribution can
-// tell a rename from a delete-plus-add: without that distinction a file's history
-// splits across every name it ever had, and each fragment ranks as a separate,
-// quieter file than the one thing actually being rewritten.
+// ChangeStatus is what a commit did to one path. It lets churn attribution tell a rename
+// from a delete-plus-add, which would split a file's history across every name it had.
 type ChangeStatus string
 
 const (

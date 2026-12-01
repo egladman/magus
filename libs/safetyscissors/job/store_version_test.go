@@ -182,9 +182,9 @@ func (s *StoreVersionSuite) TestALineWithNoPostconditionsComesBackAsItWas() {
 	s.Equal(header, got)
 }
 
-// AcceptWitnessed rewrites a line of the CamelCase layout an older build stored, so it
-// writes that layout's spelling, and the line it leaves is still one this build refuses:
-// only the caller's later migration brings it forward.
+// AcceptWitnessed rewrites a line of the CamelCase layout an older build stored, so the
+// line it leaves is still one this build refuses: only the caller's later migration
+// brings it forward.
 func (s *StoreVersionSuite) TestAMigratedRowKeepsTheOlderLayout() {
 	line := s.line(`{"apiVersion":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"a"},` +
 		`"spec":{"goals":[{"id":"tests","kind":"Check","expect":"Passed","check":{"target":"test","project":"."}}]},"status":{}}`)

@@ -1,8 +1,4 @@
-# Exercises the PowerShell completion script magus ships, inside an official
-# Microsoft image. Run by the `completion-test` target with the repo mounted at the
-# working directory; there is no magus binary in the container, so this asserts the
-# STATIC candidates only - project completions shell out to `magus ls` and are
-# legitimately empty.
+# Exercises static candidates using the generated completion in the installed shell.
 $ErrorActionPreference = 'Stop'
 
 . ./cmd/magus/completions/magus.ps1

@@ -1,14 +1,12 @@
-// mark.buzz draws the libs/safetyscissors mark, a pair of kids'
-// safety scissors, as SVG from geometry and a little trigonometry, the way
-// buzzed draws its pull tab: flat, two colors, on Apple's macOS grid (an
-// 824 body centered on a 1024 canvas, its outline a superellipse of
-// exponent 5), with a shadow drawn as stacked translucent copies.
+// mark.buzz draws the libs/safetyscissors mark, a pair of kids' safety scissors, as SVG
+// from geometry, flat in two colors on Apple's macOS grid (an 824 body centered on a
+// 1024 canvas, a superellipse outline of exponent 5), with the shadow as stacked
+// translucent copies.
 //
 //     magus buzz assets/mark.buzz [dir]
 //
-// The math helpers and the grid are copied from buzzed's tools/icon/icon.buzz
-// rather than shared: that is another repository, and this file must run
-// with nothing but magus.
+// The math helpers and the grid are copied from buzzed's tools/icon/icon.buzz, another
+// repository, so this file runs with nothing but magus.
 import "std";
 import "fs";
 
@@ -132,8 +130,8 @@ object Pt {
     y: double,
 }
 
-// num prints x to two decimals, so the SVG bytes do not depend on how the
-// host formats a double.
+// num prints x to two decimals so the SVG bytes do not depend on how the host formats a
+// double.
 fun num(x: double) > str {
     final hundredths = std\toInt(if (x < 0.0) x * 100.0 - 0.5 else x * 100.0 + 0.5);
     final m = if (hundredths < 0) -hundredths else hundredths;
@@ -187,8 +185,8 @@ fun polygon(pts: [Pt]) > str {
     return d.join("");
 }
 
-// superellipsePoints samples |x/ax|^n + |y/ay|^n = 1 about (cx, cy). Sampling
-// by angle crowds the points into the corners, where the curve turns.
+// superellipsePoints samples |x/ax|^n + |y/ay|^n = 1 about (cx, cy). Sampling by angle
+// would crowd points into the corners.
 fun superellipsePoints(cx: double, cy: double, ax: double, ay: double, n: double) > [Pt] {
     final pts = mut [<Pt>];
     final e = 2.0 / n;
@@ -206,9 +204,8 @@ fun superellipse(cx: double, cy: double, ax: double, ay: double, n: double) > st
     return smooth(superellipsePoints(cx, cy: cy, ax: ax, ay: ay, n: n));
 }
 
-// capsule is the outline of the hull of two circles: the round nose of a
-// blade at top and its broad heel at bottom, joined by their outer
-// tangents.
+// capsule is the outline of the hull of two circles: a blade's round nose at top and
+// broad heel at bottom, joined by their outer tangents.
 fun capsule(top: Pt, topR: double, heel: Pt, heelR: double) > [Pt] {
     final dx = heel.x - top.x;
     final dy = heel.y - top.y;
@@ -244,9 +241,8 @@ fun turnedAll(pts: [Pt], c: Pt, deg: double) > [Pt] {
     return pts.map(fun (i: int, p: Pt) > Pt => turned(p, c: c, deg: deg));
 }
 
-// Design is one take on the mark. open spreads the blades, in degrees
-// between them; nose is the radius of each blade's round tip, the safety in
-// safety scissors; tilt leans the pair clockwise.
+// Design is one take on the mark. open spreads the blades, in degrees between them; nose
+// is the radius of each blade's round tip; tilt leans the pair clockwise.
 export object Design {
     name: str,
     ground: str,
@@ -272,8 +268,8 @@ object Lever {
 }
 
 fun lever(d: Design, s: double) > Lever {
-    // Both heels and both shanks end in one circle on the rivet, so the
-    // levers turn on it as a single round hub with no heel showing past it.
+    // Both heels and both shanks end in one circle on the rivet, so the levers turn as one
+    // round hub with no heel showing past it.
     final top = Pt{ x = CENTER + s * 4.0, y = 262.0 + d.nose };
     final loopC = Pt{ x = CENTER - s * 108.0, y = 700.0 };
     return Lever{
@@ -346,17 +342,17 @@ fun rivetPoints(pl: Placed) > [Pt] {
     return superellipsePoints(RIVET.x, cy: RIVET.y, ax: 22.0, ay: 22.0, n: 2.0);
 }
 
-// OPTICAL_LIFT is how far above the body's center a mark's weight should
-// sit, as a fraction of the body's side: an eye judges the true center low.
+// OPTICAL_LIFT is how far above the body's center the mark's weight sits, as a fraction
+// of the body's side: an eye judges the true center low.
 final OPTICAL_LIFT = 0.025;
 
 fun thinned(pts: [Pt]) > [Pt] {
     return pts.filter(fun (i: int, p: Pt) > bool => i % 4 == 0);
 }
 
-// weight is the centroid of the scissors' filled area, sampled every twelve
-// pixels over their bounds, against outlines thinned to every fourth point:
-// the loops' holes and the overlaps make a closed form long.
+// weight is the centroid of the scissors' filled area, sampled every twelve pixels
+// against outlines thinned to every fourth point: the loops' holes and overlaps make a
+// closed form long.
 fun weight(pl: Placed) > Pt {
     final coarse = Placed{ levers = pl.levers.map(fun (i: int, l: Lever) > Lever => Lever{ blade = thinned(l.blade), shank = thinned(l.shank), loop = thinned(l.loop), hole = thinned(l.hole) }) };
     var lo = Pt{ x = 1024.0, y = 1024.0 };
@@ -382,21 +378,19 @@ fun weight(pl: Placed) > Pt {
     return Pt{ x = sx / n, y = sy / n };
 }
 
-// NUDGE moves the balanced pair down and right. The open blades fan up and
-// to the right, and the eye reads the pair's weight out there, past its
-// centroid; this settles it back.
+// NUDGE moves the balanced pair down and right: the open blades fan up and right, where
+// the eye reads the pair's weight past its centroid.
 final NUDGE = Pt{ x = 18.0, y = 22.0 };
 
-// balance is the shift that carries the scissors' weight onto the optical
-// center, then nudges it: the loops outweigh the blades, so the box's
-// center is the wrong thing to center.
+// balance is the shift that carries the scissors' weight onto the optical center, then
+// nudges it: the loops outweigh the blades, so the box's center is the wrong center.
 fun balance(pl: Placed) > Pt {
     final w = weight(pl);
     return Pt{ x = CENTER - w.x + NUDGE.x, y = CENTER - OPTICAL_LIFT * 2.0 * HALF - w.y + NUDGE.y };
 }
 
-// Placement is a design's scissors placed and balanced once, for every
-// variant to draw: balancing samples the whole shape and is slow.
+// Placement is a design's scissors placed and balanced once for every variant, since
+// balancing samples the whole shape and is slow.
 export object Placement {
     design: Design,
     pl: Placed,
@@ -444,8 +438,8 @@ export fun art(at: Placement, variant: str) > result\Result::<[str]> {
         scissors(svg, at: at);
         return result\ok::<[str]>(svg);
     }
-    // The square fills the canvas, so the scissors grow with it, as they
-    // would on the body scaled to the canvas edge.
+    // The square fills the canvas, so the scissors grow as they would on a body scaled to
+    // the canvas edge.
     final s = 512.0 / HALF;
     svg.append("<rect x=\"0\" y=\"0\" width=\"1024\" height=\"1024\" fill=\"{d.ground}\"/>");
     svg.append("<g transform=\"matrix({num(s)} 0 0 {num(s)} {num(CENTER - CENTER * s)} {num(CENTER - CENTER * s)})\">");

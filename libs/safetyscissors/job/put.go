@@ -1,12 +1,9 @@
 package job
 
-// Put is one put against a job row: the fields it changes and nothing else. A nil
-// field is left as the row has it; a non-nil field is written, and a non-nil empty value
-// is an explicit clear. That is why every field is a pointer: the second put in a job's
-// lifecycle (state running) advances the state without erasing what an earlier put
-// declared.
-//
-// The json tags are the keys a put is written under.
+// Put is one put against a job row: the fields it changes and nothing else. A nil field
+// is left as the row has it; a non-nil field is written, and a non-nil empty value is
+// an explicit clear. Every field is a pointer so a later put (state running) does not
+// erase what an earlier one declared. The json tags are the keys a put is written under.
 type Put struct {
 	Parent *string `json:"parent,omitzero"`
 	// Agent replaces the row's whole agent section; the zero Agent clears it.
@@ -53,9 +50,9 @@ type PathsPut struct {
 	Deny  *[]string `json:"deny,omitzero"`
 }
 
-// BriefFormat is the shape a spawn or continuation brief takes. markdown is prose and runs
-// only the brief rules the guard always runs; buzz is one Brief literal the guard
-// type-checks before the worker sees it.
+// BriefFormat is the shape a spawn or continuation brief takes. markdown is prose and
+// runs only the brief rules the guard always runs; buzz is one Brief literal the guard
+// type-checks first.
 type BriefFormat string
 
 const (

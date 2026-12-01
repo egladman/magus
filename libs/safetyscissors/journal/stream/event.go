@@ -8,131 +8,96 @@ import (
 	"github.com/egladman/magus/libs/codec"
 )
 
-// Event is one fact about a workspace, addressed to a PROGRAM: the record
-// an editor plugin, a status bar, or a notifier subscribes to. It is the single
-// envelope magus's several internal producers are mapped onto, so an integrator
-// learns one shape rather than five.
+// Event is one fact about a workspace, addressed to a program: the record an editor
+// plugin, a status bar or a notifier subscribes to. It is the single envelope magus's
+// internal producers are mapped onto.
 //
-// An attention request is its sibling for a PERSON, with an urgency tier and
-// a situation class. An Event carries neither, because a program
-// subscribing to a build stream decides relevance by [EventType]. The two
-// do not meet on the wire today: every mapped type is a run or target fact, and
-// an attention request has no adapter onto this stream; see the const block.
+// It is the sibling of an attention request, which is for a person and carries an
+// urgency tier; an Event carries none, since a program decides relevance by
+// [EventType]. The stream is outbound only: nothing a subscriber does can change a
+// magus verdict (docs/scope.md). The inbound counterpart is `magus shell`.
 //
-// Nothing a subscriber does can change a magus verdict. The stream is outbound
-// only, by design and not by omission: docs/scope.md seals the engine, the cache,
-// the graph schema, and the guard's evaluation, and an extension seam "may change
-// what magus does, never what a verdict means". There is deliberately no reply
-// channel here. The inbound counterpart is `magus shell`, which is
-// request/reply and whose verdict this stream can only report after the fact.
+// Every field carries `json:"-"`: the wire shape comes from [Event.MarshalJSON] and
+// streamHead, so a tag here would be a second source of truth.
 //
-// Every field carries `json:"-"`: the wire shape comes from [Event.MarshalJSON]
-// and streamHead, not from struct tags here, so a tag on this struct would be a
-// second source of truth that nothing reads.
-//
-// On the wire it is one JSON object per line. The envelope fields come first and
-// the body's fields are spliced in flat beside them, so a line reads:
+// On the wire it is one JSON object per line, envelope fields first and the body's
+// fields spliced in flat beside them, the shape internal/report ships on `magus run -o
+// jsonl`:
 //
 //	{"api_version":"safetyscissors.journal-stream/v1alpha1","type":"target.result","ts":1756312800000,"workspace":"/repo",
 //	 "inv":"inv1a2b3c","project":"cmd/magus","target":"build","status":"fail",...}
-//
-// Flat rather than nested under a "data" key because that is the shape
-// internal/report already ships on `magus run -o jsonl`, and an integrator
-// reading both streams should not meet two conventions. It also keeps a jq
-// filter or an Emacs alist lookup one level deep.
 type Event struct {
-	// Ts is the journal record's time in unix milliseconds, not the time the
-	// mapping ran.
+	// Ts is the journal record's time in unix milliseconds, not the time the mapping ran.
 	Ts int64 `json:"-"`
-	// Workspace is the absolute repository root. It is present on every event
-	// because a subscriber may watch more than one workspace over a single
-	// connection, and an event with no workspace cannot be routed to a buffer.
+	// Workspace is the absolute repository root, present on every event because a
+	// subscriber may watch several workspaces over one connection.
 	Workspace string `json:"-"`
-	// Inv groups every event belonging to one magus invocation. Empty for events
-	// that belong to no run: a file change, an attention request, a guard verdict.
+	// Inv groups every event belonging to one magus invocation. Empty for events that belong
+	// to no run.
 	Inv string `json:"-"`
-	// Body carries the per-type fields and determines [Body.EventType]. It is
-	// never nil on a well-formed event; a nil Body marshals as an error rather
-	// than as a typeless line.
+	// Body carries the per-type fields and determines [Body.EventType]. A nil Body marshals
+	// as an error.
 	Body Body `json:"-"`
 }
 
-// APIVersion is the envelope version, stamped on every line as "api_version".
-//
-// Move it to a new version when a field is renamed or removed, or when an existing field changes
-// meaning. Adding a new [EventType], or a new optional field to a body, is
-// additive and does NOT bump it: a subscriber is required to ignore types and
-// fields it does not recognize, which is what lets magus grow the taxonomy
-// without breaking every client.
+// APIVersion is the envelope version, stamped on every line as "api_version". Move it
+// when a field is renamed or removed or changes meaning. A new [EventType] or optional
+// body field is additive and does not bump it: a subscriber must ignore types and fields
+// it does not recognize.
 const APIVersion apiversion.APIVersion = "safetyscissors.journal-stream/v1alpha1"
 
-// EventType names the class of fact an event carries. A subscriber
-// switches on it; an unrecognized value must be skipped, not treated as an error.
+// EventType names the class of fact an event carries. A subscriber switches on it and
+// skips a value it does not recognize.
 type EventType string
 
-// The taxonomy, all four mapped from the journal by [Follower].
-//
-// Diagnostics, file changes, attention requests and guard verdicts have stores but no
-// adapter, and are absent rather than silent: a type a subscriber can name and never
-// receive is indistinguishable from a broken filter. Adding one is additive and does
-// not bump [Schema]. See docs/guides/integrations/editor/design.md.
+// The taxonomy, all four mapped from the journal by [Follower]. Diagnostics, file
+// changes, attention requests and guard verdicts have stores but no adapter, and are
+// absent rather than silent: a type a subscriber can name and never receive is
+// indistinguishable from a broken filter. See docs/guides/integrations/editor/design.md.
 const (
-	// RunStarted opens an invocation. Carries the command lineage, so a
-	// subscriber can tell `magus run build` from `magus affected ci`.
+	// RunStarted opens an invocation. It carries the command lineage.
 	RunStarted EventType = "run.started"
-	// RunFinished closes the invocation opened by RunStarted with the
-	// same Inv. A subscriber that shows progress clears it here.
+	// RunFinished closes the invocation opened by RunStarted with the same Inv.
 	RunFinished EventType = "run.finished"
-	// TargetResult reports one target's outcome, cached replays included.
-	// It carries the output ref, so a subscriber fetches the captured log on
-	// demand instead of buffering every line it was sent.
+	// TargetResult reports one target's outcome, cached replays included. It carries the
+	// output ref, so a subscriber fetches the log on demand.
 	TargetResult EventType = "target.result"
-	// TargetOutput is one line of a subprocess's stdout or stderr. It is the
-	// only high-volume type in the taxonomy and is off unless a subscriber asks
-	// for it; see [Filter].
+	// TargetOutput is one line of a subprocess's stdout or stderr. It is the only
+	// high-volume type and is off unless a subscriber asks; see [Filter].
 	TargetOutput EventType = "target.output"
 )
 
-// Body is the per-type payload of an [Event]. Implementations are the
-// body structs in this file; the interface is closed in practice, and
-// [Event.UnmarshalJSON] fails on a type it does not know rather than guessing.
-//
-// Every implementation marshals to a JSON OBJECT. A body that marshals to an
-// array or a scalar cannot be spliced flat into the envelope, and
-// [Event.MarshalJSON] reports that as an error rather than emitting a line
-// no subscriber can parse.
+// Body is the per-type payload of an [Event]. The interface is closed in practice, and
+// [Event.UnmarshalJSON] fails on a type it does not know. Every implementation marshals
+// to a JSON object: [Event.MarshalJSON] reports an array or scalar as an error, since
+// it cannot be spliced flat into the envelope.
 type Body interface {
-	// EventType reports the type stamped on the wire. It is derived from the
-	// body rather than stored on the envelope so the two can never disagree.
+	// EventType reports the type stamped on the wire, derived from the body so the two
+	// cannot disagree.
 	EventType() EventType
 }
 
-// Run is the body of [RunStarted] and [RunFinished].
-//
-// Started and finished share one body because a subscriber correlates them by
-// Inv and reads whichever fields the phase populates: Command and MagusVersion on
-// the started event, Status and DurationMs on the finished one. Splitting them
-// would double the wire types to save two optional fields.
+// Run is the body of [RunStarted] and [RunFinished]. They share one body because a
+// subscriber correlates them by Inv: Command and MagusVersion are set on the started
+// event, Status and DurationMs on the finished one.
 type Run struct {
 	// Phase is "started" or "finished".
 	Phase string `json:"phase"`
-	// Command is the full argument vector, subcommand included, as invoked.
-	// Set on the started phase only.
+	// Command is the full argument vector, subcommand included. Set on the started phase.
 	Command []string `json:"command,omitempty"`
-	// Trigger is how the run was spawned: one of journal's Trigger constants
-	// (run, affected, ci, x, watch, direct). Set on the started phase only.
+	// Trigger is how the run was spawned: one of journal's Trigger constants (run, affected,
+	// ci, x, watch, direct). Set on the started phase.
 	Trigger string `json:"trigger,omitempty"`
 	// MagusVersion is the binary that produced the run. Set on the started phase.
 	MagusVersion string `json:"magus_version,omitempty"`
-	// Status is the overall outcome, "pass" or "fail". Set on the finished phase.
-	// No duration: the journal's finished event carries none, so a subscriber
-	// subtracts the started event's Ts.
+	// Status is the overall outcome, "pass" or "fail". Set on the finished phase. There is
+	// no duration: a subscriber subtracts the started event's Ts.
 	Status string `json:"status,omitempty"`
 }
 
-// EventType reports [RunStarted] or [RunFinished] from Phase. An
-// unset or unrecognized Phase reports RunFinished, so a malformed body
-// still closes a run a subscriber has open rather than leaving a spinner forever.
+// EventType reports [RunStarted] or [RunFinished] from Phase. An unset or unrecognized
+// Phase reports RunFinished, so a malformed body still closes a run a subscriber has
+// open.
 func (b Run) EventType() EventType {
 	if b.Phase == "started" {
 		return RunStarted
@@ -140,26 +105,20 @@ func (b Run) EventType() EventType {
 	return RunFinished
 }
 
-// Target is the body of [TargetResult]: one target's outcome.
-//
-// It is emitted for cached targets too, which is what makes CacheHit meaningful:
-// Status reports whether the target SUCCEEDED, CacheHit whether it actually ran.
-// A subscriber that renders a replay as a fresh build is misreading the pair.
+// Target is the body of [TargetResult]: one target's outcome. It is emitted for cached
+// targets too: Status reports whether the target succeeded, CacheHit whether it ran.
 type Target struct {
 	// Project is the workspace-relative project path.
 	Project string `json:"project"`
 	// Target is the target name as the CLI spells it, charms included.
 	Target string `json:"target"`
-	// Status is "ok", "failed" or "permitted": green only because a deviation
-	// ledger permitted the findings. It does NOT distinguish a replay from a
-	// run; CacheHit does.
+	// Status is "ok", "failed" or "permitted": green only because a deviation ledger
+	// permitted the findings. It does not distinguish a replay from a run; CacheHit does.
 	Status string `json:"status"`
-	// CacheHit reports that the result was replayed from cache rather than
-	// executed.
+	// CacheHit reports that the result was replayed from cache rather than executed.
 	CacheHit bool `json:"cache_hit"`
-	// Ref addresses this execution's captured output. A subscriber fetches the
-	// full log with `magus query output <ref>` rather than being streamed every
-	// line, which is why TargetOutput can stay opt-in.
+	// Ref addresses this execution's captured output, fetched with `magus query output
+	// <ref>`, which is why TargetOutput can stay opt-in.
 	Ref string `json:"ref,omitempty"`
 	// DurationMs is the target's wall-clock span in milliseconds.
 	DurationMs int64 `json:"duration_ms,omitzero"`
@@ -170,12 +129,9 @@ type Target struct {
 // EventType implements [Body].
 func (Target) EventType() EventType { return TargetResult }
 
-// Output is the body of [TargetOutput]: one line a subprocess wrote.
-//
-// This is the only type that scales with build size rather than with project
-// count, and a busy `affected ci` emits tens of thousands. It is off unless a
-// subscriber names it in a [Filter]; an editor that wants a full log should
-// fetch it by ref from a [Target] instead of subscribing here.
+// Output is the body of [TargetOutput]: one line a subprocess wrote. It scales with
+// build size, and a busy `affected ci` emits tens of thousands, so it is off unless a
+// subscriber names it in a [Filter].
 type Output struct {
 	Project string `json:"project,omitempty"`
 	Target  string `json:"target,omitempty"`
@@ -188,9 +144,8 @@ type Output struct {
 // EventType implements [Body].
 func (Output) EventType() EventType { return TargetOutput }
 
-// streamHead is the envelope half of a marshalled line. It exists so
-// [Event.MarshalJSON] can encode the fixed fields with the standard
-// marshaller and splice the body beside them, rather than hand-writing JSON.
+// streamHead is the envelope half of a marshalled line, so [Event.MarshalJSON] can
+// splice the body beside it rather than hand-write JSON.
 type streamHead struct {
 	APIVersion apiversion.APIVersion `json:"api_version"`
 	Type       EventType             `json:"type"`
@@ -199,13 +154,9 @@ type streamHead struct {
 	Inv        string                `json:"inv,omitempty"`
 }
 
-// MarshalJSON encodes the event as one flat JSON object: the envelope fields
-// followed by the body's own fields at the same level.
-//
-// It fails rather than emitting a partial line when Body is nil or marshals to
-// anything but an object. A subscriber cannot recover from a typeless or
-// malformed line, so producing one would push the failure somewhere it cannot be
-// diagnosed.
+// MarshalJSON encodes the event as one flat JSON object: the envelope fields followed by
+// the body's own fields. It fails rather than emit a partial line when Body is nil or
+// marshals to anything but an object, which a subscriber could not diagnose.
 func (e Event) MarshalJSON() ([]byte, error) {
 	if e.Body == nil {
 		return nil, fmt.Errorf("marshal event: no body")
@@ -238,10 +189,9 @@ func (e Event) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// UnmarshalJSON decodes one wire line, the counterpart to [Event.MarshalJSON]
-// for Go subscribers. An unknown type is an error: a Go caller can switch on
-// the type first, and a silent zero body would be worse. A newer schema is
-// read, since additive changes keep old fields meaning what they meant.
+// UnmarshalJSON decodes one wire line, the counterpart to [Event.MarshalJSON]. An
+// unknown type is an error, since a silent zero body would be worse. A newer schema is
+// read: additive changes keep old fields meaning what they meant.
 func (e *Event) UnmarshalJSON(line []byte) error {
 	var head streamHead
 	if err := codec.Unmarshal(line, &head); err != nil {
@@ -274,11 +224,8 @@ func (e *Event) UnmarshalJSON(line []byte) error {
 	return nil
 }
 
-// EventTypes lists the taxonomy in wire order for `magus events --help` and
-// for flag validation. Every entry has a producer; see the const block.
-//
-// It is a function returning a fresh slice rather than an exported slice var so a
-// caller cannot reorder or truncate the canonical list for everyone else.
+// EventTypes lists the taxonomy in wire order for `magus events --help` and flag
+// validation. It returns a fresh slice so a caller cannot reorder the canonical list.
 func EventTypes() []EventType {
 	return []EventType{
 		RunStarted,
@@ -288,16 +235,10 @@ func EventTypes() []EventType {
 	}
 }
 
-// Filter selects which types a subscriber receives.
-//
-// The zero value is not "everything": it is everything EXCEPT
-// [TargetOutput], because that one type outnumbers all the others together
-// on any real build and a subscriber that gets it by default drowns on its first
-// `affected ci`. Asking for it is one flag; recovering from having been sent it
-// unasked is a rewrite of the client.
+// Filter selects which types a subscriber receives. The zero value is everything except
+// [TargetOutput], which outnumbers all other types together on a real build.
 type Filter struct {
-	// Types restricts the stream to these types. Empty means the default set
-	// described above.
+	// Types restricts the stream to these types. Empty means the default set.
 	Types []EventType
 }
 
@@ -314,8 +255,8 @@ func (f Filter) Allows(t EventType) bool {
 	return false
 }
 
-// ParseEventType refuses a name that is not a type. A typo in `--type
-// target.reslut` ignored would read as a stream that is simply quiet.
+// ParseEventType refuses a name that is not a type: a typo in `--type target.reslut`
+// would read as a quiet stream.
 func ParseEventType(s string) (EventType, error) {
 	for _, t := range EventTypes() {
 		if string(t) == s {

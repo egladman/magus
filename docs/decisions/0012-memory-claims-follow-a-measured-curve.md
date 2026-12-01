@@ -106,7 +106,7 @@ versus non-empty, so a full run and a narrowed run never share a shape.
 
 Narrowed runs pool with each other only to lower a narrowed run's claim, and that claim is
 capped by the full-run peak. A narrowed run never sizes a full run. Under this rule `test`,
-which reads only `extended`, pools its rw and no-charm full runs: 3 runs, 5.65, 5.44 and
+which reads only `extended` (since replaced by `integration` under ADR 0065), pools its rw and no-charm full runs: 3 runs, 5.65, 5.44 and
 5.11 GiB. That reaches three, but the pooled peak is still 5.65 GiB, so the claim stays
 7235 MiB and ci's refusal is unchanged by pooling alone.
 

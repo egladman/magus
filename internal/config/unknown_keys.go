@@ -50,9 +50,9 @@ func WarnSkippedKeys(w io.Writer, warnings []string) {
 
 // SkipUnknownKeysFromEnv is [SkipUnknownKeys] for a process that reads only the
 // environment. Skipping is on when [IgnoreUnknownKeysEnv] is. Each skipped key is named on
-// stderr through [WarnSkippedKeys].
-func SkipUnknownKeysFromEnv(cfg Config, err error) (Config, error) {
+// w through [WarnSkippedKeys].
+func SkipUnknownKeysFromEnv(w io.Writer, cfg Config, err error) (Config, error) {
 	cfg, warnings, err := SkipUnknownKeys(cfg, err, IgnoreUnknownKeysFromEnv(os.Getenv))
-	WarnSkippedKeys(os.Stderr, warnings)
+	WarnSkippedKeys(w, warnings)
 	return cfg, err
 }

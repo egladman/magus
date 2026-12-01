@@ -3,26 +3,20 @@ package budget
 import "context"
 
 // seat is everything a step holds while it runs: its limiter slots, whether it holds a
-// machine-wide claim, and its record in the slot watch. One context value, so a site
-// dispatching child work states the whole hold in one place.
-//
-// Independent markers produced two bugs on 2026-09-08, each a child context carrying the
-// wrong SUBSET of the parent's hold. A child took a second machine claim the parent's
-// figure already covered, then queued forever behind the parent blocked waiting for it.
-//
-// The zero value holds nothing, which is the right reading for work dispatched outside a
-// step: an unmarked context has taken no seat anywhere.
+// machine-wide claim, and its record in the slot watch. One context value states the
+// whole hold, since independent markers let a child context carry the wrong subset of
+// the parent's hold: a child took a second machine claim the parent's figure already
+// covered, then queued forever behind the parent. The zero value holds nothing, the
+// right reading for work dispatched outside a step.
 type seat struct {
-	// slots is how many limiter slots the step holds. A hand-back site must release
-	// exactly this many: a weighted step holds more than one, and releasing a single slot
-	// leaves it pinning the rest, then blocking to re-reserve them.
+	// slots is how many limiter slots the step holds. A hand-back site must release exactly
+	// this many: a weighted step releasing one pins the rest.
 	slots int
 	// machineClaim says a claim on the machine budget is held, so anything admitted
 	// beneath this step takes none of its own.
 	machineClaim bool
-	// hold is this step's record in the limiter's slot watch, nil outside an admitted
-	// step. It is what a blocking wait marks itself on, so a slot held by a step that
-	// cannot proceed is distinguishable from one doing work.
+	// hold is this step's record in the limiter's slot watch, nil outside an admitted step.
+	// A blocking wait marks itself on it.
 	hold *slotHold
 }
 

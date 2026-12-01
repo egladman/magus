@@ -59,7 +59,7 @@ magus graph export -o json  # the whole graph
 | Kind       |     Size | List them                     | Anchors (most connected)                                                                                                                                                         |
 | ---------- | -------: | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | project    |      20+ | `magus query kind=project`    | `magus`, `docs`, `libs/train`                                                                                                                                                    |
-| target     |     300+ | `magus query kind=target`     | `conventions`, `lint`, `catalog-docs-generate`                                                                                                                                   |
+| target     |     300+ | `magus query kind=target`     | `conventions`, `catalog-docs-generate`, `site-generate`                                                                                                                          |
 | spell      | built in | `magus query kind=spell`      | `go`, `typescript`, `json`                                                                                                                                                       |
 | op         | built in | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
 | tool       | built in | `magus query kind=tool`       |                                                                                                                                                                                  |
@@ -72,7 +72,7 @@ magus graph export -o json  # the whole graph
 | file       |     700+ | `magus query kind=file`       | `magusfile.buzz`, `libs/diagram/diagram.buzz`, `hack/policy/pull_requests.buzz`                                                                                                  |
 | function   |    5000+ | `magus query kind=function`   | `apiBase`, `main`, `lowered`                                                                                                                                                     |
 | import     |     200+ | `magus query kind=import`     | `std`, `magus`, `result`                                                                                                                                                         |
-| rationale  |      10+ | `magus query kind=rationale`  | `TODO`, `TODO`, `TODO`                                                                                                                                                           |
+| rationale  |        9 | `magus query kind=rationale`  | `TODO`, `TODO`, `TODO`                                                                                                                                                           |
 | package    |     100+ | `magus query kind=package`    | `github.com/pmezard/go-difflib`, `github.com/stretchr/testify`, `gopkg.in/yaml.v3`                                                                                               |
 | link       |     100+ | `magus query kind=link`       | `https://buzz-lang.dev/`, `https://eli.gladman.cc/magus/`, `https://cursor.com/docs/agent/hooks`                                                                                 |
 | marker     |        4 | `magus query kind=marker`     | `magus:diagram server-share`, `magus:diagram server-http`, `magus:skills`                                                                                                        |
@@ -80,32 +80,32 @@ magus graph export -o json  # the whole graph
 
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
 | --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
-| [.](MAGUS.md)                                                               |      75 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| [.](MAGUS.md)                                                               |      73 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
-| [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                     |
-| [libs/apiversion](libs/apiversion/MAGUS.md)                                 |       8 | `magus query project=libs/apiversion`                 | `lint`, `golangci-lint`, `format`                |
-| [libs/clikit](libs/clikit/MAGUS.md)                                         |       8 | `magus query project=libs/clikit`                     | `lint`, `golangci-lint`, `format`                |
-| [libs/codec](libs/codec/MAGUS.md)                                           |       9 | `magus query project=libs/codec`                      | `lint`, `golangci-lint`, `format`                |
-| [libs/conventions](libs/conventions/MAGUS.md)                               |       8 | `magus query project=libs/conventions`                | `lint`, `golangci-lint`, `format`                |
-| [libs/diagnostics](libs/diagnostics/MAGUS.md)                               |       8 | `magus query project=libs/diagnostics`                | `lint`, `golangci-lint`, `format`                |
+| [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `generate`, `lint`, `format`                     |
+| [libs/apiversion](libs/apiversion/MAGUS.md)                                 |       8 | `magus query project=libs/apiversion`                 | `lint`, `format`, `ci`                           |
+| [libs/clikit](libs/clikit/MAGUS.md)                                         |       8 | `magus query project=libs/clikit`                     | `format`, `lint`, `ci`                           |
+| [libs/codec](libs/codec/MAGUS.md)                                           |       9 | `magus query project=libs/codec`                      | `format`, `ci`, `lint`                           |
+| [libs/conventions](libs/conventions/MAGUS.md)                               |       8 | `magus query project=libs/conventions`                | `format`, `lint`, `ci`                           |
+| [libs/diagnostics](libs/diagnostics/MAGUS.md)                               |       8 | `magus query project=libs/diagnostics`                | `format`, `lint`, `ci`                           |
 | libs/diagram                                                                |       3 | `magus query project=libs/diagram`                    | `lint`, `ci`, `test`                             |
-| libs/embed                                                                  |       8 | `magus query project=libs/embed`                      | `lint`, `golangci-lint`, `build`                 |
-| [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      13 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                |
+| libs/embed                                                                  |       8 | `magus query project=libs/embed`                      | `lint`, `build`, `ci`                            |
+| [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      13 | `magus query project=libs/gopherbuzz`                 | `format`, `build`, `buzzbench-test`              |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                             |
-| [libs/proofread](libs/proofread/MAGUS.md)                                   |      13 | `magus query project=libs/proofread`                  | `lint`, `proofread-build`, `golangci-lint`       |
-| libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                  |
-| [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `golangci-lint`, `lint`, `ci`                    |
-| [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                |
-| [libs/secrets](libs/secrets/MAGUS.md)                                       |       8 | `magus query project=libs/secrets`                    | `lint`, `golangci-lint`, `format`                |
-| libs/ssg                                                                    |       3 | `magus query project=libs/ssg`                        | `lint`, `test`, `ci`                             |
-| [libs/termkit](libs/termkit/MAGUS.md)                                       |       8 | `magus query project=libs/termkit`                    | `lint`, `golangci-lint`, `format`                |
-| [libs/testpairing](libs/testpairing/MAGUS.md)                               |       8 | `magus query project=libs/testpairing`                | `lint`, `golangci-lint`, `format`                |
-| [libs/text](libs/text/MAGUS.md)                                             |       8 | `magus query project=libs/text`                       | `lint`, `golangci-lint`, `format`                |
+| [libs/proofread](libs/proofread/MAGUS.md)                                   |      13 | `magus query project=libs/proofread`                  | `proofread-build`, `format`, `lint`              |
+| libs/proofread/train                                                        |       7 | `magus query project=libs/proofread/train`            | `test`, `lint`, `ci`                             |
+| [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `ci`, `format`                           |
+| [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `format`, `lint`, `ci`                           |
+| [libs/secrets](libs/secrets/MAGUS.md)                                       |       8 | `magus query project=libs/secrets`                    | `format`, `lint`, `ci`                           |
+| libs/ssg                                                                    |       1 | `magus query project=libs/ssg`                        | `test`                                           |
+| [libs/termkit](libs/termkit/MAGUS.md)                                       |       8 | `magus query project=libs/termkit`                    | `format`, `lint`, `ci`                           |
+| [libs/testpairing](libs/testpairing/MAGUS.md)                               |       8 | `magus query project=libs/testpairing`                | `format`, `lint`, `ci`                           |
+| [libs/text](libs/text/MAGUS.md)                                             |       8 | `magus query project=libs/text`                       | `format`, `lint`, `ci`                           |
 | [libs/textsearch](libs/textsearch/MAGUS.md)                                 |       6 | `magus query project=libs/textsearch`                 | `lint`, `install`, `test`                        |
-| libs/train                                                                  |      30 | `magus query project=libs/train`                      | `lint`, `golangci-lint`, `format`                |
-| [libs/xdg](libs/xdg/MAGUS.md)                                               |       8 | `magus query project=libs/xdg`                        | `lint`, `golangci-lint`, `format`                |
-| [proto](proto/MAGUS.md)                                                     |       6 | `magus query project=proto`                           | `lint`, `generate`, `format`                     |
+| libs/train                                                                  |      29 | `magus query project=libs/train`                      | `format`, `lint`, `build`                        |
+| [libs/xdg](libs/xdg/MAGUS.md)                                               |       8 | `magus query project=libs/xdg`                        | `format`, `lint`, `build`                        |
+| [proto](proto/MAGUS.md)                                                     |       6 | `magus query project=proto`                           | `generate`, `lint`, `format`                     |
 | testdata/latex/onepage                                                      |       4 | `magus query project=testdata/latex/onepage`          | `lint`, `build`, `format`                        |
 
 ## Project: magus
@@ -156,21 +156,20 @@ magus graph export -o json  # the whole graph
 | `coverage-measure`             | Writes the profiles coverage_render merges, except the console's: the console imports this project, so run `magus run test console` beside it.                                                                                 |
 | `buzz-test`                    | Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's embedded engine, and writes their merged line coverage.                                                                                    |
 | `build`                        | Compiles one artifact: the host binary, or the container image under the `container` charm.                                                                                                                                    |
-| `project-analyzer-check`       | Checks the shared analyzers every project's lint runs, which key each project's lint cache.                                                                                                                                    |
+| `install-linter`               | Builds .magus/custom-gcl, the golangci-lint carrying this repo's own linters.                                                                                                                                                  |
 | `conventions`                  | Holds the repository's non-Go files to conventions no off-the-shelf linter checks.                                                                                                                                             |
 | `harness-drift`                | Fails when a local host installation lacks what its wired harness spell renders, naming each file and the command that merges it.                                                                                              |
 | `golangci-lint`                | golangci-lint over the root module through .magus/custom-gcl, built first; the stock binary the go spell would run cannot read .golangci.yml.                                                                                  |
 | `lint`                         | Builds the linter first, then golangci-lint, go vet, markdownlint, shellcheck, and the actionlint cantrip.                                                                                                                     |
 | `format`                       | Regenerates, then formats Go, tidies `go.mod` and formats Markdown.                                                                                                                                                            |
 | `ci`                           | Runs the CI gates through their declared dependencies.                                                                                                                                                                         |
-| `completion-test`              | Exercises the completion scripts magus ships, each inside the official image for its shell.                                                                                                                                    |
+| `completion-test`              | Exercises the generated completions in Bash and PowerShell inside the gate sandbox.                                                                                                                                            |
 | `agent-bench-report`           | Turns a results tree into the benchmark report.                                                                                                                                                                                |
 | `agent-bench-run`              | Runs a benchmark manifest (default pilot.manifest) with CLAUDE_BENCH_TOKEN read through the secret provider, so the launching shell never holds it.                                                                            |
 | `agent-eval`                   | Runs the bench suite's agent eval, which skips in the ordinary test target because it spends tokens.                                                                                                                           |
 | `retrieval-eval-test`          | Replays each eval set under testdata/retrieval through query, refs and explain and prints recall, MRR and nDCG per set; no score fails it.                                                                                     |
 | `conventions-test`             | Runs the tests that read the whole tree as data.                                                                                                                                                                               |
 | `agent-harness-test`           | Drives the installed Claude Code, Codex, Cursor and OpenCode headless against a wired workspace; see docs/guides/integrations/agents.md.                                                                                       |
-| `integration-test`             | Runs the TestIntegration* tests, which sit behind the integration build tag so the default suite never compiles them.                                                                                                          |
 | `deploy-generate`              | deploy-generate assembles gen/site: the exact tree the Pages deploy publishes, docs at the root and the console under /console/.                                                                                               |
 | `toolchain-report`             | Reports installed toolchains; excluded from CI because it probes remote tags.                                                                                                                                                  |
 | `serve`                        | Serves prebuilt docs and console under one local origin, laid out like the Pages deploy.                                                                                                                                       |
@@ -183,7 +182,6 @@ magus graph export -o json  # the whole graph
 | `proofread-decisions-generate` | Writes hack/policy/gen/proofread-decisions.json, RULES and MINIMUMS alone: a stdin run has no files, and proofread refuses a PATHS glob that matches no argument.                                                              |
 | `graph-generate`               | Exports the knowledge and target graphs the browser Graph Explorer loads; with cd it also publishes the knowledge graph.                                                                                                       |
 | `advice-test`                  | Runs the PR advisors' `test "..." {}` blocks under a plain `magus buzz -t`, from each script's own directory so their bare `import "advice"` resolves.                                                                         |
-| `install-linter`               | Builds .magus/custom-gcl, the golangci-lint carrying this repo's own linters.                                                                                                                                                  |
 | `conformance-base`             | Measures the change's base for the conformance ceiling rule, which only reads the measure.                                                                                                                                     |
 | `swegrade-build`               | Builds swegrade, the grader a SWE-bench trial's eval log is piped through, into benchmarks/agent/bin.                                                                                                                          |
 | `compress-cgo-test`            | Runs internal/compress's tests under the cgo tags, which the ordinary test target cannot reach.                                                                                                                                |
@@ -211,23 +209,20 @@ magus graph export -o json  # the whole graph
 
 ## Project: libs/proofread/train
 
-| Target          | What it does                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `install`       |                                                                                                                             |
-| `golangci-lint` | The tree-wide conventions over this module, through .magus/custom-gcl.                                                      |
-| `ci`            | The anchor `magus affected ci` keys off.                                                                                    |
-| `format`        |                                                                                                                             |
-| `lint`          |                                                                                                                             |
-| `build`         |                                                                                                                             |
-| `test`          | The calibrate tests replay the cases internal/calibrate embeds and judge with the libs/proofread rules, so both are inputs. |
-| `security`      | Fails on a vulnerable symbol this module calls.                                                                             |
+| Target     | What it does                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `install`  |                                                                                                                             |
+| `ci`       | The anchor `magus affected ci` keys off.                                                                                    |
+| `format`   |                                                                                                                             |
+| `lint`     |                                                                                                                             |
+| `build`    |                                                                                                                             |
+| `test`     | The calibrate tests replay the cases internal/calibrate embeds and judge with the libs/proofread rules, so both are inputs. |
+| `security` | Fails on a vulnerable symbol this module calls.                                                                             |
 
 ## Project: libs/ssg
 
 | Target | What it does                                 |
 | ------ | -------------------------------------------- |
-| `ci`   |                                              |
-| `lint` |                                              |
 | `test` | test runs each module's in-file test blocks. |
 
 ## Project: libs/train
@@ -236,7 +231,6 @@ magus graph export -o json  # the whole graph
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `install`        |                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lint`           |                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `golangci-lint`  | The tree-wide conventions over this module, through .magus/custom-gcl.                                                                                                                                                                                                                                                                                                                                                                           |
 | `build`          |                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `test`           | Tiny fixtures only: the teacher on GoMLX's pure-Go backend against a naive forward pass, finite-difference checks of every training gradient, and the commands' helpers.                                                                                                                                                                                                                                                                         |
 | `security`       | Fails on a vulnerable symbol this module calls.                                                                                                                                                                                                                                                                                                                                                                                                  |

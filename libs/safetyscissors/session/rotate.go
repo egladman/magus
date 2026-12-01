@@ -20,16 +20,14 @@ import (
 const DefaultRetention = 30 * 24 * time.Hour
 
 // defaultMaxFiles caps how many invocation files a store keeps, newest fact first.
-// Retention alone did not bound it: every command that records a fact writes a file, so
-// an active repository wrote about eight hundred a day and held seventeen thousand inside
-// the window. The cap is a count because what every reader of a store pays grows with
-// the files it lists.
+// Retention alone did not bound it: an active repository wrote about eight hundred a
+// day and held seventeen thousand inside the window. It is a count because what a reader
+// pays grows with the files it lists.
 const defaultMaxFiles = 10000
 
 // agentFileFloor is how many of the newest files holding loaded agent events survive the
-// cap however many invocation files are newer. Invocation files arrive by the hundred a
-// day and would push out every loaded host session, which are few, large, and often the
-// only record of what a host did.
+// cap however many invocation files are newer: host sessions are few, large, and often
+// the only record of what a host did.
 const agentFileFloor = 500
 
 // pruneInterval is how often [Open] prunes a store, tracked by the modification time of
@@ -40,34 +38,26 @@ const (
 )
 
 // Tie binds records that pruning may delete only together, wherever they were written.
-//
 // Key names the group a record belongs to, or "" for none. Held names the groups pruning
-// keeps at any age; it is handed the fold of every file pruning read, in fold order,
-// which is the fold a reader would see. Either may be nil: a nil Key ties nothing, and a
-// nil Held holds nothing back.
+// keeps at any age, handed the fold of every file pruning read. A nil Key ties nothing
+// and a nil Held holds nothing back.
 type Tie struct {
 	Key  func(Record) string
 	Held func(Fold) []string
 }
 
-// claimStalePruneStamp reports on and reacts to staleness under a lock: called only
-// after Open's own cheap Stat already suggested stamp looks stale, it takes an
-// exclusive, non-blocking file lock, re-checks under it, and if still stale, prunes dir
-// and refreshes stamp. That plain Stat-then-write pair on stamp is what let every
-// concurrent Open in the same window see the same stale stamp and each independently
-// decide to prune; the lock is what makes the decision atomic instead of the staleness
-// READ that led to it. A caller that loses the race returns immediately, having never
-// blocked: the common "nothing to do" path never touches the lock at all, and a caller
-// that does contend skips pruning this round rather than waiting to prune again a
-// moment later, which "at most once per interval" already tolerates.
+// claimStalePruneStamp prunes dir and refreshes stamp under an exclusive, non-blocking
+// file lock, called only after Open's cheap Stat suggested stamp is stale. It re-checks
+// under the lock: a plain Stat-then-write let every concurrent Open in the same window
+// see the same stale stamp and each prune. A caller that loses the race returns at once
+// and skips pruning this round, which "at most once per interval" tolerates.
 //
-// Every error goes to c.PruneErrors and none fails the open: Open cannot fail over
-// housekeeping, and the next interval prunes again. A lost race for the lock is no
-// error, since another caller is pruning.
+// Every error goes to c.PruneErrors and none fails the open; the next interval prunes
+// again. A lost race for the lock is no error.
 func claimStalePruneStamp(ctx context.Context, stamp, keep string, c Config) {
 	err := codec.WithLock(ctx, stamp+".lock", 0, func() error {
 		if fi, err := os.Stat(stamp); err == nil && c.now().Sub(fi.ModTime()) < pruneInterval {
-			return nil // another caller already pruned and refreshed the stamp while this one waited
+			return nil // another caller pruned and refreshed the stamp while this one waited
 		}
 		if err := prune(ctx, c.Dir, c.Retention, defaultMaxFiles, keep, c); err != nil {
 			c.PruneErrors(ctx, err)
@@ -86,48 +76,39 @@ func claimStalePruneStamp(ctx context.Context, stamp, keep string, c Config) {
 	}
 }
 
-// Prune deletes whole invocation files whose newest fact is older than retain, and then
-// the oldest of what remains past defaultMaxFiles (10000), sparing the newest agentFileFloor
+// Prune deletes whole invocation files whose newest fact is older than retain, then the
+// oldest of what remains past defaultMaxFiles (10000), sparing the newest agentFileFloor
 // files that hold loaded agent events.
 //
-// A schema-1 file ages like any other: its lines still carry a timestamp, so its age is
-// known even though this build reads none of its records. A file with no dated line at
-// all is never deleted, by either rule, because nothing says how old it is.
+// A schema-1 file ages like any other, by the timestamps its lines carry. A file with no
+// dated line is never deleted, since nothing says how old it is.
 //
-// Deleting is all it does. Nothing here rolls a file over, renames one, or truncates
-// one: an invocation file is append-only or absent, and a truncation would produce a
-// third state (a file whose beginning is missing) that no reader in this package is
-// written to expect. A retain of zero or less disables pruning entirely.
+// Deleting is all it does: an invocation file is append-only or absent, and a truncated
+// file would be a third state no reader expects. A retain of zero or less disables
+// pruning.
 //
-// It returns a [*StoreError] for a store it could not list and for each file it chose
-// but could not delete, joined; a store that does not exist has nothing to prune. A
-// failure deletes nothing it did not mean to: every file it cannot read or that changed
-// since it was read is kept. Callers on the write path must not be able to lose a fact
-// because housekeeping went wrong, which is why [Open] hands the error to
-// [Config.PruneErrors] rather than return it. An option refused is an *[OptionError],
-// joined, and prunes nothing.
+// It returns a [*StoreError] for a store it could not list and for each file it chose but
+// could not delete, joined; a store that does not exist has nothing to prune. A failure
+// deletes nothing it did not mean to: a file it cannot read or that changed since it was
+// read is kept. [Open] hands the error to [Config.PruneErrors] rather than return it, so
+// housekeeping cannot lose a fact. An option refused is an *[OptionError], joined, and
+// prunes nothing.
 //
 // # Ties
 //
 // A group of records the caller pairs, such as a request raised in one invocation's file
-// and answered in another's, routinely straddles two files that age out at different
-// times. Deleting one of the pair changes what a reader of the pair sees: delete the
-// answer while the request survives and the request comes back; delete a request nobody
-// answered and the wait is lost.
-//
-// The options' [Tie] closes both, with two rules decidable from the store alone, because
-// pruning reads exactly the fold a reader would:
+// and answered in another's, straddles files that age out at different times; deleting
+// one changes what a reader sees. The options' [Tie] closes that with two rules decidable
+// from the store alone:
 //
 //  1. Every file naming a group the Tie holds is exempt, at any age.
-//  2. A group's records are deleted as a UNIT: if any file naming a group is not up for
-//     deletion, every file naming that group is exempt. So a group either disappears
-//     whole or stays whole, and neither half can outlive the other.
+//  2. A group's records are deleted as a unit: if any file naming a group is not up for
+//     deletion, every file naming it is exempt.
 //
-// Rule 2 keeps a file alive while a younger sibling shares one of its groups, which
-// delays that file rather than pinning it: the sibling ages out too, and then both go.
-// Rule 1 does pin, for as long as the Tie holds the group, which is the intended trade.
+// Rule 2 delays a file rather than pinning it: the younger sibling ages out too, and then
+// both go. Rule 1 pins for as long as the Tie holds the group.
 //
-// It stops early and returns ctx.Err() as is once ctx is done.
+// It returns ctx.Err() as is once ctx is done.
 func Prune(ctx context.Context, dir string, retain time.Duration, opts ...Option) error {
 	c, err := Config{}.applied(opts)
 	if err != nil {
@@ -136,10 +117,9 @@ func Prune(ctx context.Context, dir string, retain time.Duration, opts ...Option
 	return prune(ctx, dir, retain, defaultMaxFiles, "", c)
 }
 
-// prune is [Prune] with the caller's own invocation file held back. Open passes its
-// invocation file so a writer can never delete the file it is about to append to,
-// whatever the clock or a reused invocation id says. maxFiles of zero or less leaves the
-// count uncapped.
+// prune is [Prune] with the caller's own invocation file held back, so a writer never
+// deletes the file it is about to append to. maxFiles of zero or less leaves the count
+// uncapped.
 func prune(ctx context.Context, dir string, retain time.Duration, maxFiles int, keep string, c Config) error {
 	if retain <= 0 {
 		return nil
@@ -154,13 +134,11 @@ func prune(ctx context.Context, dir string, retain time.Duration, maxFiles int, 
 		return &StoreError{Op: "list store to prune", Path: dir, Err: err}
 	}
 
-	// Modification time is a cheap pre-filter, never the retention test: a file it
-	// calls young is left alone unread, and one it calls stale still has to prove it by
-	// its records below. The filter can therefore only ever spare a file that could
-	// have gone (a copy or a restore rewrites a modification time without touching a
-	// record) and never delete one that should have stayed. That is what makes the
-	// common case, a store under its cap with nothing old enough to delete, cost a
-	// ReadDir and no file reads at all.
+	// Modification time is a cheap pre-filter, never the retention test: a file it calls
+	// young is left alone unread, and one it calls stale must still prove it by its records
+	// below. It can only spare a file that could have gone (a copy or restore rewrites a
+	// modification time) and never delete one that should stay, so a store under its cap
+	// costs a ReadDir and no file reads.
 	var names []string
 	stale := make(map[string]bool)
 	modTimes := make(map[string]time.Time)
@@ -244,9 +222,8 @@ func prune(ctx context.Context, dir string, retain time.Duration, maxFiles int, 
 		held[id] = true
 	}
 
-	// Exempting one file can expose another (two groups can share a file), so this runs
-	// to a fixed point rather than in one pass. It only ever removes candidates, so it
-	// converges in at most one round per file.
+	// Exempting one file can expose another (two groups can share a file), so this runs to a
+	// fixed point. It only removes candidates, so it converges in at most one round per file.
 	for changed := true; changed; {
 		changed = false
 		for id, files := range groupFiles {
@@ -268,9 +245,8 @@ func prune(ctx context.Context, dir string, retain time.Duration, maxFiles int, 
 			return errors.Join(append(errs, err)...)
 		}
 		path := filepath.Join(dir, name)
-		// An invocation idle past the window can still wake up and append. Re-stat so a
-		// file that grew after the fold was read survives: the decision to delete it
-		// was made about contents it no longer has.
+		// An invocation idle past the window can still wake up and append. Re-stat so a file
+		// that grew after the fold was read survives.
 		listed, ok := modTimes[name]
 		info, err := os.Stat(path)
 		if !ok || err != nil || !info.ModTime().Equal(listed) {
@@ -299,7 +275,7 @@ func (t Tie) held(fold Fold) []string {
 
 // pastCap names the files the count cap removes: everything past the newest maxFiles by
 // newest fact, except keep and the newest agentFileFloor files holding agent events.
-// Ties order by name so two prunes of one store agree on which file is past the line.
+// Ties order by name so two prunes agree.
 func pastCap(newest map[string]int64, holdsAgentEvents map[string]bool, maxFiles int, keep string) []string {
 	ranked := make([]string, 0, len(newest))
 	for name := range newest {
@@ -326,8 +302,7 @@ func pastCap(newest map[string]int64, holdsAgentEvents map[string]bool, maxFiles
 }
 
 // newestLegacyTs is the newest timestamp on a schema-1 file's lines, or zero when none
-// decodes. [readFile] counts those lines without keeping them, so pruning reads the file
-// again for the one field it needs to age it.
+// decodes. [readFile] counts those lines without keeping them.
 func newestLegacyTs(path string) int64 {
 	f, err := os.Open(path)
 	if err != nil {

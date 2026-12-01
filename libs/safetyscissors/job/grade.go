@@ -17,13 +17,14 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
 )
 
-// RunRef names one run the store recorded. Only the store mints one, and a ref grades only
-// the job and postcondition it was recorded for.
+// RunRef names one run the store recorded. Only the store mints one, and a ref grades
+// only the job and postcondition it was recorded for.
 type RunRef string
 
-// PostconditionGrade is one check postcondition's grade. Passed says whether the run's check exited zero;
-// Verified whether the postcondition holds, which also needs a basis the postcondition accepts, a run of the
-// postcondition's own check and of the tree as it is now. Violations say why a postcondition is not verified.
+// PostconditionGrade is one check postcondition's grade. Passed says whether the run's
+// check exited zero; Verified whether the postcondition holds, which also needs an
+// accepted basis and a run of the postcondition's own check on the tree as it is now.
+// Violations say why it is not verified.
 type PostconditionGrade struct {
 	Postcondition string   `json:"postcondition"`
 	Ref           RunRef   `json:"ref,omitempty"`
@@ -34,8 +35,7 @@ type PostconditionGrade struct {
 }
 
 // Grade is a job's grade from the runs it cites. Verified only when the job has a check
-// postcondition and every one is: a job with none is not graded from runs, so it never verifies
-// here.
+// postcondition and every one is.
 type Grade struct {
 	Job            string               `json:"job"`
 	Verified       bool                 `json:"verified"`
@@ -44,8 +44,7 @@ type Grade struct {
 
 // GradingUnconfiguredError is a grading call on a store opened without an option it needs.
 type GradingUnconfiguredError struct {
-	// Op is the call, such as "Witness", and Option the store option it needs, such as
-	// "WithTree".
+	// Op is the call, such as "Witness", and Option the store option it needs.
 	Op, Option string
 }
 
@@ -56,7 +55,7 @@ func (e *GradingUnconfiguredError) Error() string {
 // PostconditionError is a run or a grade naming a postcondition Job does not declare as a check.
 type PostconditionError struct {
 	Job, Postcondition string
-	// Kind is the postcondition's kind when Job declares it as another kind, and empty when Job
+	// Kind is the postcondition's kind when Job declares it as another kind, empty when Job
 	// declares no such postcondition.
 	Kind PostconditionKind
 }
@@ -68,8 +67,8 @@ func (e *PostconditionError) Error() string {
 	return fmt.Sprintf("job: %s declares no postcondition %q", e.Job, e.Postcondition)
 }
 
-// TreeError is the caller's [WithTree] digest failing. When is the moment the store asked
-// for it, such as "before the run".
+// TreeError is the caller's [WithTree] digest failing; When is the moment the store
+// asked for it, such as "before the run".
 type TreeError struct {
 	When string
 	Err  error
@@ -81,13 +80,14 @@ func (e *TreeError) Error() string {
 
 func (e *TreeError) Unwrap() error { return e.Err }
 
-// Grade grades every check postcondition of job id by the run refs cites for it, keyed by postcondition id,
-// and appends the grade to grades.jsonl. A postcondition with no cited ref is not verified; a ref
-// cited for a postcondition id the job does not declare as a check is a [*PostconditionError]. Paths and
-// symbol postconditions are not graded here: their evidence is the diff and the graph, not a run.
+// Grade grades every check postcondition of job id by the run refs cites for it, keyed
+// by postcondition id, and appends the grade to grades.jsonl. A postcondition with no
+// cited ref is not verified; a ref for an id the job does not declare as a check is a
+// [*PostconditionError]. Paths and symbol postconditions are graded from the diff and
+// the graph, not here.
 //
-// It needs [WithTree], to tell a run of the tree as it is from a run of an older one, and
-// [WithCheckSpec], to tell a run of the postcondition's check from a run of another.
+// It needs [WithTree], to tell a run of the tree as it is from an older one, and
+// [WithCheckSpec], to tell a run of the postcondition's check from another's.
 func (s *Store) Grade(ctx context.Context, id string, refs map[string]RunRef) (Grade, error) {
 	if err := s.needTree("Grade"); err != nil {
 		return Grade{}, err
@@ -246,8 +246,8 @@ type run struct {
 	signer, by         string
 }
 
-// record appends r to grades.jsonl and returns the ref it minted: the digest of the line,
-// so the ref names that run and no other.
+// record appends r to grades.jsonl and returns the ref it minted: the digest of the
+// line.
 func (s *Store) record(ctx context.Context, r run) (RunRef, error) {
 	rec := recordCheckRun(r)
 	body, err := codec.Marshal(rec)
@@ -322,8 +322,8 @@ func gradeType() apiversion.TypeMeta {
 	return apiversion.TypeMeta{APIVersion: APIVersion, Kind: "Grade"}
 }
 
-// gradesEntry is one line of grades.jsonl: a run or a grade. A run's last line is keyed by
-// its ref, and a grade's by its job, so the file keeps every run and each job's last grade.
+// gradesEntry is one line of grades.jsonl: a run or a grade. A run's last line is keyed
+// by its ref, a grade's by its job.
 type gradesEntry struct {
 	run   *checkRunRecord
 	grade *gradeRecord
@@ -356,8 +356,8 @@ func (e gradesEntry) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON reads a run or a grade by the type the line is stamped with, and refuses
 // a line of another version or kind with an [*apiversion.RefusedError]. A line spelling
-// goal or goals, the names postcondition and postconditions had before, is refused: no
-// migration reads grades.jsonl, and read as it stands it would grade nothing.
+// goal or goals, the names postconditions had before, is refused: no migration reads
+// grades.jsonl, and as it stands it would grade nothing.
 func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 	var probe struct {
 		apiversion.TypeMeta
@@ -409,8 +409,8 @@ type checkRunRecord struct {
 	By            string   `json:"by,omitempty"`
 }
 
-// A run or grade line refuses a member this build does not declare, as an attempt line
-// does: the compaction after an older build's read would drop it.
+// A run or grade line refuses a member this build does not declare: compaction after an
+// older build's read would drop it.
 
 func (r *checkRunRecord) UnmarshalJSON(data []byte) error {
 	type plain checkRunRecord

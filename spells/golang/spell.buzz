@@ -291,9 +291,14 @@ fun golangCILint(target: Target) > Command {
 // bakes in this worktree's absolute path, so the cache can never hit from another
 // worktree at the same content.
 fun goTest(target: Target) > Command {
-    return Command{testSelection = "go", testScope = ["./\{dir\}"], bin = "go", args = ["test", "-trimpath"], defaultArgs = ["./..."], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV, charms = {
+    // Each test kind is a build tag. go keeps only the last -tags, so the runner joins
+    // every one, a caller's included, into one comma list.
+    return Command{testSelection = "go", testScope = ["./\{dir\}"], bin = "go", args = ["test", "-trimpath"], defaultArgs = ["./..."], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV,
+        joins = {"-tags": ","}, charms = {
         "debug": append(["-v"]),
         "cd": append(["-covermode=atomic", "-coverprofile=coverage.out"]),
+        "integration": append(["-tags", "integration"]),
+        "e2e": append(["-tags", "e2e"]),
     }};
 }
 // go refuses -fuzz across more than one package, so a fuzz run cannot ride go-test's
