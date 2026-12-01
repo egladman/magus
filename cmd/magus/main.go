@@ -645,8 +645,10 @@ func startup(rootCtx context.Context, args []string) (context.Context, startupRe
 	cfg, err := config.LoadWithRoot(config.ExtractFlag(args), earlyRoot)
 	stopCfgLoad()
 	if err != nil {
-		err = config.WithRunningVersion(err, version)
-		err = skipUnknownKeys(err, ignoreUnknownKeys(args, os.Getenv("MAGUS_IGNORE_UNKNOWN_KEYS")), os.Stderr)
+		var warnings []string
+		skip := ignoreUnknownKeys(args, os.Getenv(config.IgnoreUnknownKeysEnv))
+		cfg, warnings, err = config.SkipUnknownKeys(cfg, config.WithRunningVersion(err, version), skip)
+		config.WarnSkippedKeys(os.Stderr, warnings)
 	}
 	if err != nil {
 		if code, answered := refuseUnjudgedHook(rootCtx, earlyRoot, peekedSub, peekedSubArgs, err); answered {
@@ -1184,19 +1186,6 @@ func brokerAtStartup(ctx context.Context, phase func(name string) func()) {
 		stop()
 		noticeBroker(ctx, pid)
 	}
-}
-
-// skipUnknownKeys forgives an error that is only unknown keys when skip is set, warning
-// once per key on w. The load already built the config from the known keys.
-func skipUnknownKeys(err error, skip bool, w io.Writer) error {
-	var unknown *config.UnknownKeysError
-	if !skip || !errors.As(err, &unknown) {
-		return err
-	}
-	for _, warning := range unknown.Warnings() {
-		fmt.Fprintf(w, "magus: warning: %s\n", warning)
-	}
-	return nil
 }
 
 // ignoreUnknownKeys reads the flag from args, else env, ahead of the main flag parse.

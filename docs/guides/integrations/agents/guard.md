@@ -835,6 +835,13 @@ A deny exits 2 with the verdict on stdout; a defer and an advise exit 0. An
 empty event defers, but one the hook cannot read fails closed as a deny:
 nothing was judged, so the call is blocked rather than cleared.
 
+A magus older than its `magus.yaml` cannot load the file, so it refuses every
+call ([MGS1040](../../../reference/codes/magusfile/MGS1040.md)). The hook takes no
+flags, so `MAGUS_IGNORE_UNKNOWN_KEYS=1` in the environment the host runs it under
+is how the guard skips those keys: it judges with the keys it knows, and names
+each skipped key on its stderr. A bad value, a `user:` key in a repository or a
+file that does not parse still refuses.
+
 The guard never answers yes. A defer is no objection: the shipped glue writes no
 permission decision for it, so the host's own permission flow decides the call.
 Cursor, which must answer every gating event, gets its own `ask`. The envelope is
