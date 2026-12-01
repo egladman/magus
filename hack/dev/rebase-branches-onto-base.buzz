@@ -5,7 +5,7 @@
 // replayed commit, verifies, and commits the regeneration. It pushes only with
 // --push.
 //
-//	magus buzz hack/dev/rebase-branches-onto-base.buzz -- --branches <a,b,c> [--base <ref>] [--push] [--dry-run]
+//	magus buzz hack/dev/rebase-branches-onto-base.buzz -- --branches <a,b,c> [--base <ref>] [--push] [--dry-run] [--verify-only]
 namespace rebasebranchesontobase;
 
 import "encoding/json";
@@ -25,8 +25,8 @@ import "hack/lib/prompt";
 
 import "assert";
 
-final USAGE = "usage: magus buzz hack/dev/rebase-branches-onto-base.buzz -- --branches <a,b,c> [--base <ref>] [--push] [--dry-run]";
-final HELP = "cost: a fetch, a gh query, then a rebase and `magus affected ci` per branch, and with --push a force-push each\n{USAGE}";
+final USAGE = "usage: magus buzz hack/dev/rebase-branches-onto-base.buzz -- --branches <a,b,c> [--base <ref>] [--push] [--dry-run] [--verify-only]";
+final HELP = "cost: a fetch, a gh query, then a rebase and `magus affected ci` per branch, and with --push a force-push each\n{USAGE}\n--verify-only checks without the default repair charms and stops if verification leaves changes.";
 
 // MERGED_LIMIT bounds the merged pull requests searched for the squashed head; the base of the
 // branches merged recently, so it is among them.
@@ -132,9 +132,13 @@ export fun regenerateMessage(base: str) > str {
     return "regenerate outputs after rebasing onto {base}";
 }
 
+fun gateArgs(verifyOnly: bool) > [str] {
+    return if (verifyOnly) ["ci", "--no-default-charms"] else ["ci"];
+}
+
 // plan is the commands of a step, as the lines --dry-run prints. Without push the last line
 // is the push the run would leave to the person.
-export fun plan(s: Step, base: str, push: bool) > [str] {
+export fun plan(s: Step, base: str, push: bool, verifyOnly: bool = false) > [str] {
     var onto = s.onto;
     if (onto != base) {
         onto = "<rebased {s.onto}>";
@@ -143,8 +147,9 @@ export fun plan(s: Step, base: str, push: bool) > [str] {
         "git {rebaseArgv(onto, s: s).join(" ")}",
         "git checkout --theirs each generated file a conflict names; stop at a source file",
         "magus buzz hack/dev/bootstrap-verification.buzz",
-        "magus affected ci",
-        "git commit -m \"{regenerateMessage(base)}\" (when the gate regenerated anything)",
+        "magus affected {gateArgs(verifyOnly).join(" ")}",
+        if (verifyOnly) "stop if verification left changes"
+            else "use the local bounded repair for declared writers; git commit -m \"{regenerateMessage(base)}\" if only declared outputs changed",
         if (push) "git {pushArgv(s).join(" ")}" else "not run without --push: git {pushArgv(s).join(" ")}",
     ];
 }
@@ -310,8 +315,41 @@ fun settle(sh: Shell, checkout: str, s: Step, started: result\Result::<Ran>) > r
     return result\ok::<bool>(true);
 }
 
+fun declaredOutputs(report: str) > result\Result::<[str]> {
+    try {
+        final outputs = mut [<str>];
+        final parsed: {str: any} = json\parse(report);
+        final files: [any] = parsed["files"];
+        foreach (file in files) {
+            if (file["role"] == "output") {
+                final path: str = file["path"];
+                outputs.append(path);
+            }
+        }
+        return result\ok::<[str]>(outputs);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "rebase-branches-onto-base: classify gate changes");
+    }
+}
+
+// changedPaths is each path in checkout that differs from HEAD, then each untracked path, as
+// NUL-separated names with no status columns: vcs\cmd trims stdout, which would eat the
+// leading space of a porcelain status row.
+fun changedPaths(sh: Shell, checkout: str) > result\Result::<[str]> {
+    final tracked = must(sh.git(checkout, args: ["diff", "--name-only", "--no-renames", "-z", "HEAD"]), what: "git diff --name-only");
+    if (tracked.error -> err) {
+        return result\Result::<[str]>{ error = err };
+    }
+    final untracked = must(sh.git(checkout, args: ["ls-files", "--others", "--exclude-standard", "-z"]), what: "git ls-files --others");
+    if (untracked.error -> err) {
+        return result\Result::<[str]>{ error = err };
+    }
+    final names = tracked.value!.split(std\char(0)) + untracked.value!.split(std\char(0));
+    return result\ok::<[str]>(names.filter(fun (index: int, path: str) > bool => path != ""));
+}
+
 // rebase runs one step in checkout and returns the rebased head.
-export fun rebase(sh: Shell, checkout: str, s: Step, onto: str, base: str, push: bool) > result\Result::<str> {
+export fun rebase(sh: Shell, checkout: str, s: Step, onto: str, base: str, push: bool, verifyOnly: bool = false) > result\Result::<str> {
     final settled = settle(sh, checkout: checkout, s: s, started: sh.git(checkout, args: rebaseArgv(onto, s: s)));
     if (settled.error -> err) {
         return result\Result::<str>{ error = err };
@@ -323,19 +361,35 @@ export fun rebase(sh: Shell, checkout: str, s: Step, onto: str, base: str, push:
     foreach (line in ready.value!) {
         std\print("bootstrap-verification: {line}");
     }
-    final gate = sh.run(checkout, sub: "affected", args: ["ci"]);
+    final args = gateArgs(verifyOnly);
+    final review = "review changes with 'git -C {checkout} status --short' and 'git -C {checkout} diff'";
+    final gate = must(sh.run(checkout, sub: "affected", args: args), what: "magus affected {args.join(" ")}");
     if (gate.error -> err) {
+        return result\fail::<str>("rebase-branches-onto-base: the gate failed on the rebased {s.branch}; {checkout} keeps it, this branch was not pushed; {review}:\n{err.message}");
+    }
+    final changed = changedPaths(sh, checkout: checkout);
+    if (changed.error -> err) {
         return result\Result::<str>{ error = err };
     }
-    if (gate.value!.code != 0) {
-        return result\fail::<str>("rebase-branches-onto-base: `magus affected ci` failed on the rebased {s.branch}; {checkout} keeps it, nothing was pushed:\n{gate.value!.stdout}{gate.value!.stderr}");
-    }
-    final status = must(sh.git(checkout, args: ["status", "--porcelain"]), what: "git status");
-    if (status.error -> err) {
-        return result\Result::<str>{ error = err };
-    }
-    if (lines(status.value!).len() > 0) {
-        final added = must(sh.git(checkout, args: ["add", "-A"]), what: "git add -A");
+    final paths = changed.value!;
+    if (paths.len() > 0) {
+        if (verifyOnly) {
+            return result\fail::<str>("rebase-branches-onto-base: verification left changes on {s.branch}; {review}");
+        }
+        final classified = must(sh.run(checkout, sub: "describe", args: ["file", "-o", "json", "--"] + paths), what: "magus describe file");
+        if (classified.error -> err) {
+            return result\Result::<str>{ error = err };
+        }
+        final outputs = declaredOutputs(classified.value!);
+        if (outputs.error -> err) {
+            return result\Result::<str>{ error = err };
+        }
+        final others = paths.filter(fun (index: int, path: str) > bool => outputs.value!.indexOf(path) == null);
+        if (others.len() > 0) {
+            return result\fail::<str>("rebase-branches-onto-base: the gate left changes outside declared outputs on {s.branch}: {others.join(", ")}; {review}");
+        }
+        final literal = paths.map(fun (index: int, path: str) > str => ":(literal){path}");
+        final added = must(sh.git(checkout, args: ["add", "-A", "--"] + literal), what: "git add declared outputs");
         if (added.error -> err) {
             return result\Result::<str>{ error = err };
         }
@@ -368,7 +422,7 @@ export fun forkArgs(id: str, checkout: str, paths: [str], base: str) > [str] {
 
 // execute forks the job, takes it in its checkout, rebases each step, and with push ends the
 // job, which removes the checkout once every commit in it is pushed; without push it keeps both.
-export fun execute(sh: Shell, stack: [Step], base: str, checkout: str, push: bool) > result\Result::<bool> {
+export fun execute(sh: Shell, stack: [Step], base: str, checkout: str, push: bool, verifyOnly: bool = false) > result\Result::<bool> {
     final id = jobId(stack.map(fun (index: int, s: Step) > str => s.branch));
     final paths = writePaths(sh, stack: stack);
     if (paths.error -> err) {
@@ -384,7 +438,7 @@ export fun execute(sh: Shell, stack: [Step], base: str, checkout: str, push: boo
     }
     var onto = base;
     foreach (s in stack) {
-        final rebased = rebase(sh, checkout: checkout, s: s, onto: onto, base: base, push: push);
+        final rebased = rebase(sh, checkout: checkout, s: s, onto: onto, base: base, push: push, verifyOnly: verifyOnly);
         if (rebased.error -> err) {
             return result\Result::<bool>{ error = err };
         }
@@ -465,7 +519,7 @@ fun liveShell() > Shell {
 }
 
 export fun main(args: [str]) > void !> any {
-    final parsed = flags\parse(args, switches: ["--help", "--dry-run", "--push"], valued: ["--branches", "--base"]);
+    final parsed = flags\parse(args, switches: ["--help", "--dry-run", "--push", "--verify-only"], valued: ["--branches", "--base"]);
     if (parsed.values["--help"] != null) {
         std\print(HELP);
         return;
@@ -497,6 +551,7 @@ export fun main(args: [str]) > void !> any {
     }
     final base = parsed.values["--base"] ?? "origin/main";
     final dryRun = parsed.values["--dry-run"] != null;
+    final verifyOnly = parsed.values["--verify-only"] != null;
     var push = parsed.values["--push"] != null;
     // The force-push rewrites a branch on origin, so a person is asked once before any rebase;
     // with no terminal the answer is the flag's absence: rebase here, push nothing.
@@ -518,26 +573,28 @@ export fun main(args: [str]) > void !> any {
     if (dryRun) {
         std\print("dry run: nothing changes; the job {jobId(branches)} would rebase in {checkout}");
         foreach (s in stack) {
-            foreach (line in plan(s, base: base, push: push)) {
+            foreach (line in plan(s, base: base, push: push, verifyOnly: verifyOnly)) {
                 std\print(line);
             }
         }
         return;
     }
-    final done = execute(sh, stack: stack, base: base, checkout: checkout, push: push);
+    final done = execute(sh, stack: stack, base: base, checkout: checkout, push: push, verifyOnly: verifyOnly);
     if (done.error -> err) {
         throw err.message;
     }
 }
 
-// fake answers git and magus from a table keyed by the command line, gh with one body, and
-// records each call in calls; a command the table lacks exits 0 with no output.
+// fake answers git and magus from a table keyed by the command line, and gh with one body.
+// It records each call. A command the table lacks exits 0 with no output.
+// git trims its output as vcs\cmd does.
 fun fake(answers: {str: Ran}, gh: str, generated: [str], calls: mut [str]) > Shell {
     return Shell{
         git = fun (dir: str, args: [str]) > result\Result::<Ran> {
             final line = "git {args.join(" ")}";
             calls.append(line);
-            return result\ok::<Ran>(answers[line] ?? Ran{});
+            final ran = answers[line] ?? Ran{};
+            return result\ok::<Ran>(Ran{ stdout = ran.stdout.trim(), stderr = ran.stderr.trim(), code = ran.code });
         },
         gh = fun (args: [str]) > result\Result::<str> {
             calls.append("gh {args.join(" ")}");
@@ -557,6 +614,9 @@ fun fake(answers: {str: Ran}, gh: str, generated: [str], calls: mut [str]) > She
         },
     };
 }
+
+final TRACKED = "git diff --name-only --no-renames -z HEAD";
+final UNTRACKED = "git ls-files --others --exclude-standard -z";
 
 final MERGED = `[{"number":606,"headRefOid":"a606"},{"number":600,"headRefOid":"a600"}]`;
 
@@ -631,7 +691,8 @@ test "a generated conflict takes the replayed side and the gate's regeneration i
     final sh = fake({
         "git rebase --onto origin/main s h1": Ran{ code = 1 },
         "git diff --name-only --diff-filter=U": Ran{ stdout = "MAGUS.md\n" },
-        "git status --porcelain": Ran{ stdout = " M MAGUS.md\n" },
+        "git diff --name-only --no-renames -z HEAD": Ran{ stdout = "MAGUS.md" + std\char(0) },
+        "magus describe file -o json -- MAGUS.md": Ran{ stdout = `{"files":[{"path":"MAGUS.md","role":"output"}]}` },
         "git rev-parse HEAD": Ran{ stdout = "n1\n" },
     }, gh: "", generated: ["MAGUS.md"], calls: calls);
     assert\equal(rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: true).value!, want: "n1", message: "new head");
@@ -643,8 +704,10 @@ test "a generated conflict takes the replayed side and the gate's regeneration i
         "git -c core.editor=true rebase --continue",
         "ready /c",
         "magus affected ci",
-        "git status --porcelain",
-        "git add -A",
+        "git diff --name-only --no-renames -z HEAD",
+        "git ls-files --others --exclude-standard -z",
+        "magus describe file -o json -- MAGUS.md",
+        "git add -A -- :(literal)MAGUS.md",
         "git commit -m regenerate outputs after rebasing onto origin/main",
         "git push --force-with-lease=refs/heads/a:h1 origin HEAD:refs/heads/a",
         "git rev-parse HEAD",
@@ -668,8 +731,58 @@ test "a failed gate keeps the checkout and pushes nothing" {
     final s = Step{ branch = "a", head = "h1", cut = "s", onto = "origin/main" };
     final sh = fake({ "magus affected ci": Ran{ code = 1, stdout = "lint failed" } }, gh: "", generated: [<str>], calls: calls);
     final why = rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: true).error!.message;
-    assert\equal(why.indexOf("/c keeps it, nothing was pushed") != null, want: true, message: why);
-    assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git push")).len(), want: 0, message: "no push");
+    assert\equal(why.indexOf("/c keeps it, this branch was not pushed") != null, want: true, message: why);
+    assert\equal(calls, want: ["git rebase --onto origin/main s h1", "ready /c", "magus affected ci"], message: "one gate, no staging or pushing");
+}
+
+test "a stopped repair keeps the checkout for review and runs the gate once" {
+    final calls = mut [<str>];
+    final s = Step{ branch = "a", head = "h1", cut = "s", onto = "origin/main" };
+    final sh = fake({ "magus affected ci": Ran{ code = 1, stderr = "MGS3057: repair exhausted\nverification failed\n" } },
+        gh: "", generated: [<str>], calls: calls);
+    final why = rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: true).error!.message;
+    assert\isTrue(why.indexOf("MGS3057") != null and why.indexOf("verification failed") != null, message: why);
+    assert\isTrue(why.indexOf("git -C /c diff") != null, message: why);
+    assert\equal(calls, want: ["git rebase --onto origin/main s h1", "ready /c", "magus affected ci"], message: "stop before staging or pushing");
+}
+
+test "verify-only uses the planned argv and stops if verification leaves changes" {
+    final calls = mut [<str>];
+    final s = Step{ branch = "a", head = "h1", cut = "s", onto = "origin/main" };
+    final command = "magus affected ci --no-default-charms";
+    final sh = fake({ (TRACKED): Ran{ stdout = "MAGUS.md" + std\char(0) } }, gh: "", generated: ["MAGUS.md"], calls: calls);
+    final why = rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: true, verifyOnly: true).error!.message;
+    assert\isTrue(why.indexOf("verification left changes") != null, message: why);
+    assert\equal(plan(s, base: "origin/main", push: true, verifyOnly: true)[3], want: command, message: "dry-run command");
+    assert\equal(calls, want: ["git rebase --onto origin/main s h1", "ready /c", command, TRACKED, UNTRACKED], message: "stop before staging or pushing");
+}
+
+test "a successful gate leaves source and maintained changes for review" {
+    final calls = mut [<str>];
+    final s = Step{ branch = "a", head = "h1", cut = "s", onto = "origin/main" };
+    final describe = "magus describe file -o json -- MAGUS.md fix me.go kept.md";
+    final sh = fake({
+        (TRACKED): Ran{ stdout = ["MAGUS.md", "fix me.go", ""].join(std\char(0)) },
+        (UNTRACKED): Ran{ stdout = "kept.md" + std\char(0) },
+        (describe): Ran{ stdout = `{"files":[{"path":"MAGUS.md","role":"output"},{"path":"fix me.go","role":"source"},{"path":"kept.md","role":"maintained"}]}` },
+    }, gh: "", generated: [<str>], calls: calls);
+    final why = rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: true).error!.message;
+    assert\isTrue(why.indexOf("fix me.go, kept.md") != null, message: why);
+    assert\equal(calls, want: ["git rebase --onto origin/main s h1", "ready /c", "magus affected ci", TRACKED, UNTRACKED, describe], message: "leave every change uncommitted");
+}
+
+test "an unstaged output listed first is staged by its whole name, literally" {
+    final calls = mut [<str>];
+    final s = Step{ branch = "a", head = "h1", cut = "s", onto = "origin/main" };
+    final describe = "magus describe file -o json -- MAGUS.md gen/[id].go";
+    final sh = fake({
+        (TRACKED): Ran{ stdout = ["MAGUS.md", "gen/[id].go", ""].join(std\char(0)) },
+        (describe): Ran{ stdout = `{"files":[{"path":"MAGUS.md","role":"output"},{"path":"gen/[id].go","role":"output"}]}` },
+        "git rev-parse HEAD": Ran{ stdout = "n1\n" },
+    }, gh: "", generated: [<str>], calls: calls);
+    assert\equal(rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: false).value!, want: "n1", message: "new head");
+    assert\isTrue(calls.indexOf(describe) != null, message: calls.join("; "));
+    assert\isTrue(calls.indexOf("git add -A -- :(literal)MAGUS.md :(literal)gen/[id].go") != null, message: calls.join("; "));
 }
 
 test "execute forks a checkout job, rebases each branch onto the one below, and ends the job" {
@@ -705,7 +818,7 @@ test "without --push a rebase runs the gate, pushes nothing and returns the reba
     final sh = fake({ "git rev-parse HEAD": Ran{ stdout = "n1\n" } }, gh: "", generated: [<str>], calls: calls);
     assert\equal(rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: false).value!, want: "n1", message: "head");
     assert\equal(calls.filter(fun (index: int, c: str) > bool => c.startsWith("git push")).len(), want: 0, message: "no push");
-    assert\equal(calls.indexOf("magus affected ci") != null, want: true, message: "the gate still runs");
+    assert\equal(calls.filter(fun (index: int, c: str) > bool => c == "magus affected ci").len(), want: 1, message: "one gate");
 }
 
 test "without --push the job and its checkout are kept" {

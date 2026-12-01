@@ -296,8 +296,10 @@ func coldFallback(plan ci.Plan) types.Fallback {
 	return types.Fallback{
 		What: fmt.Sprintf("Shards packed by count: %d shards, at most %d targets each", len(shards), most),
 		Why:  "the run history holds no duration for any target",
-		Effect: "Every target counts the same. The plan opens every shard the cap allows; targets share one only when they share " +
-			"a prerequisite or outnumber the shards. How long a shard runs is unknown. A main run records durations for the next plan.",
+		Effect: "Every target counts the same. The plan opens every shard the cap allows; targets share one only when they outnumber " +
+			"the shards, or share a prerequisite while no other project's prerequisite opens a first stage. That stage also computes " +
+			"each shared prerequisite the split leaves on two shards. How long a shard runs is unknown. A main run records durations " +
+			"for the next plan.",
 	}
 }
 

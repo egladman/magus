@@ -87,6 +87,44 @@ func (s *ColdSuite) TestAColdPlanStagesNoSharedPrerequisite() {
 	s.Equal([][]string{{"base:anvil", "base:hammer"}}, names(got.One))
 }
 
+func (s *ColdSuite) TestColdConsumersSplitWhenAnotherProjectAlreadyRequiresStageZero() {
+	consumers := unitList("app:lint", "app:test")
+	shared := unit("app:generate")
+	crossing := unit("lib:build")
+	model := Model{
+		Slots:             4,
+		MemoryBudgetBytes: noBudget,
+		Needs: func(u types.Unit) []types.Unit {
+			if slices.Contains(consumers, u) {
+				return []types.Unit{u, shared, crossing}
+			}
+			return []types.Unit{u}
+		},
+	}
+	stages := model.PlanStages(consumers, 2)
+	s.ElementsMatch([]string{"app:generate", "lib:build"}, slices.Concat(names(stages.Zero)...))
+	s.ElementsMatch([][]string{{"app:lint"}, {"app:test"}}, names(stages.One))
+}
+
+func (s *ColdSuite) TestAColdFirstStageLeavesAPrerequisiteOneShardSharesWithItsConsumers() {
+	consumers := unitList("app:lint", "app:test")
+	shared := unit("app:generate")
+	crossing := unit("lib:build")
+	model := Model{
+		Slots:             4,
+		MemoryBudgetBytes: noBudget,
+		Needs: func(u types.Unit) []types.Unit {
+			if slices.Contains(consumers, u) {
+				return []types.Unit{u, shared, crossing}
+			}
+			return []types.Unit{u}
+		},
+	}
+	stages := model.PlanStages(consumers, 1)
+	s.Equal([][]string{{"lib:build"}}, names(stages.Zero), "one shard repeats nothing, so app:generate stays with its consumers")
+	s.Equal([][]string{{"app:lint", "app:test"}}, names(stages.One))
+}
+
 func (s *ColdSuite) TestAColdSetHasNoSufficientShardCount() {
 	s.Zero(Model{}.SufficientShards(unitList("a:quux", "b:zorp"), 8))
 }
