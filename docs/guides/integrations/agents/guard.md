@@ -527,6 +527,63 @@ Then `magus describe harness` (no id) prints every wired host's fragments and th
 one command that merges them; you read it and run it, since magus never writes host
 config.
 
+## Your own rules
+
+`user.guard_policy` in your own `$XDG_CONFIG_HOME/magus/magus.yaml` names a Buzz
+module, by absolute path, holding guard rules of your own. They apply in every
+workspace and every harness magus wires (Claude Code, Codex, Cursor and OpenCode),
+since each routes its calls through `magus shell`. A repository's `magus.yaml`
+that sets the key is refused, as every `user:` key is.
+
+```yaml
+user:
+  guard_policy: /home/me/.config/magus/guard.buzz
+```
+
+The module registers rules the way a root magusfile does, with the same request
+and verdict shapes: `magus\guard.command`, `magus\guard.spawn`,
+`magus\guard.write` and `magus\guard.stop`.
+
+```buzz
+import "magus";
+
+magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
+    foreach (c in req.commands) {
+        if (c.program == "terraform") {
+            return magus\guard.deny("Run terraform from my own terminal.", {"rule": "no-terraform"});
+        }
+    }
+    return magus\guard.defer();
+});
+```
+
+Your rules only add. They run after the built-ins and the workspace's rules
+on a call those did not deny, and the stricter answer stands, so a defer of yours
+never lifts a workspace or built-in deny. A module that calls
+`magus\guard.builtins`, `magus\guard.profile`, `magus\guard.shell` or
+`magus\guard.step` is refused, because settings and levels can lower a built-in.
+A verdict of yours is recorded as `user:<name>`, or `user:command` and its
+siblings when the rule names none, beside the workspace's `workspace:<name>`.
+
+Only `magus shell` reads the key: a hook's call, or one a person types. A dry run
+(a fork's grade, a job's result), the server, the merge queue, CI, a target and a
+cache key never do, and anything enforcing a repository's policy reads the
+repository's own config alone.
+
+A module that does not load, or a rule of it that fails, refuses every call it
+would judge, rather than letting it pass unjudged. The refusal names what failed,
+the key, the file that sets it and the module, and gives one line that stops
+applying the module:
+
+```sh
+magus config set --global key=user.guard_policy,value=
+```
+
+That line loads no guard policy, so it runs while the module is broken, and the
+guard lets it through alone on its line. A stop is advised rather than refused,
+since refusing it would hold the session open. Fix the module, then set the key
+again.
+
 ## What magus explains
 
 An advise verdict carries context your host injects, and all four documented hosts
@@ -834,6 +891,13 @@ printf '%s' 'MAGUS.md' | magus session hook --path -o name
 A deny exits 2 with the verdict on stdout; a defer and an advise exit 0. An
 empty event defers, but one the hook cannot read fails closed as a deny:
 nothing was judged, so the call is blocked rather than cleared.
+
+A magus older than its `magus.yaml` cannot load the file, so it refuses every
+call ([MGS1040](../../../reference/codes/magusfile/MGS1040.md)). The hook takes no
+flags, so `MAGUS_IGNORE_UNKNOWN_KEYS=1` in the environment the host runs it under
+is how the guard skips those keys: it judges with the keys it knows, and names
+each skipped key on its stderr. A bad value, a `user:` key in a repository or a
+file that does not parse still refuses.
 
 The guard never answers yes. A defer is no objection: the shipped glue writes no
 permission decision for it, so the host's own permission flow decides the call.
