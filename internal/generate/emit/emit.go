@@ -174,7 +174,6 @@ type libPkg struct {
 	buzzName, buzzPath string
 	// genName is the generated leaf package's directory and name.
 	genName string
-	doc     string
 	types   map[string]*libType
 	funcs   []*libFunc
 	values  []*libValue
@@ -318,9 +317,6 @@ func (lib *libModule) parseDir(dir, rel string) (*libPkg, error) {
 				name = im.Name.Name
 			}
 			lf.imports[name] = ip
-		}
-		if f.Doc != nil && p.doc == "" {
-			p.doc = f.Doc.Text()
 		}
 		for _, decl := range f.Decls {
 			p.collect(decl, lf)
