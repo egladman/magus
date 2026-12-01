@@ -105,6 +105,7 @@ type rulesAnswer struct {
 // in the magusfile. No side loading at all is reported as unloaded, for denyUnloaded.
 func askWorkspaceRules(ctx context.Context, seam functionSeam, deps Dependencies, resolveApproved func(context.Context) (ruleCall, error), worktree ruleCall) rulesAnswer {
 	log := judgmentPhases(ctx)
+	ctx, user := withUserAnswer(ctx)
 	out := rulesAnswer{loadFailure: config.WithRunningVersion(deps.LoadFailure, deps.BinaryVersion), dryRun: isDryRun(ctx), log: log}
 	if deps.LoadFailure != nil {
 		commit, _ := buildinfo.Commit()
@@ -150,6 +151,9 @@ func askWorkspaceRules(ctx context.Context, seam functionSeam, deps Dependencies
 		expired := err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded)
 		cancel()
 		log.record(timedPhase(phase, time.Since(start), budget, expired))
+		if by == decidedByWorktree && user.wrapped && !user.workspace {
+			return
+		}
 		switch {
 		case expired:
 			lapsed(lapse)
@@ -204,8 +208,25 @@ func askWorkspaceRules(ctx context.Context, seam functionSeam, deps Dependencies
 	if worktree != nil {
 		ask(decidedByWorktree, phaseWorktreeRule, worktree)
 	}
-	out.unloaded = deps.LoadFailure != nil && !approvedLoaded && worktree == nil
+	out.mergeUser(user)
+	out.unloaded = deps.LoadFailure != nil && !approvedLoaded && (worktree == nil || user.wrapped && !user.workspace)
 	return out
+}
+
+// mergeUser adds the person's answer as its own side, after the workspace's, so a deny
+// both reach stays the workspace's.
+func (a *rulesAnswer) mergeUser(u *userAnswer) {
+	if !u.asked {
+		return
+	}
+	a.answered = append(a.answered, decidedByUser)
+	merged := verdict.Stricter(a.answer, u.answer)
+	if merged.Decision != a.answer.Decision {
+		a.by = decidedByUser
+	} else {
+		merged.Rule = a.answer.Rule
+	}
+	a.answer = merged
 }
 
 // phaseContext bounds ctx to budget for a bounded phase and leaves it as it is otherwise.
@@ -505,6 +526,8 @@ func applyWorkspaceAnswer(judged verdict.Judgment, decided string, asked rulesAn
 	switch {
 	case asked.rule != "":
 		rule = string(asked.rule)
+	case strings.HasPrefix(answer.Rule, userRulePrefix):
+		rule = answer.Rule
 	case answer.Rule != "":
 		rule = workspaceShellPrefix + answer.Rule
 	}
@@ -551,6 +574,8 @@ func sideName(seam functionSeam, side string) string {
 	switch side {
 	case decidedByApproved:
 		return fmt.Sprintf("approved %s rule", seam.member())
+	case decidedByUser:
+		return fmt.Sprintf("%s rule of your own %s", seam.member(), userPolicyKey)
 	default:
 		return fmt.Sprintf("working tree's %s rule", seam.member())
 	}

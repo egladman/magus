@@ -241,6 +241,7 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 
 | Config key                              | Environment variable | Flag          | Type                               |
 | --------------------------------------- | -------------------- | ------------- | ---------------------------------- |
+| `user.guard_policy`                     | _(file only)_        | _(file only)_ | string                             |
 | `user.knowledge_workspaces.<name>.name` | _(file only)_        | _(file only)_ | string                             |
 | `user.knowledge_workspaces.<name>.path` | _(file only)_        | _(file only)_ | string                             |
 | `user.local_only`                       | _(file only)_        | _(file only)_ | list _(comma-separated, env only)_ |
