@@ -1,14 +1,13 @@
 // No build target: kustomize.buzz is imported as source by docs/site/diagrams.
 import "magus";
+import "project/../.." as workspace;
 import "../../magusfiles/quality/prose-lint" as prose;
-import "project/../../libs/proofread" as proofreadmod;
 import "fs";
 import "proc";
 import "../../magusfiles/build/index" as index;
 import "./kustomize" as kustomize;
 
 magus\project({
-    "depends_on": ["../proofread"],
     // No spell claims .buzz, YAML or JSON, so this line declares them sources.
     "sources": ["*.buzz", "testdata/*.yaml", "schemas/*.json"],
     // MAGUS.md is declared on index_generate, not here.
@@ -41,7 +40,7 @@ final SCHEMAS = `schemas/{{ .ResourceKind }}{{ .KindSuffix }}.json`;
 // builds against the vendored schemas. --check exits 0 on a warning, so lint grades the
 // output itself.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadmod\project_analyzer_check);
+    ctx.needs(workspace\project_analyzer_check);
     ctx.readsFiles(["*.buzz", "schemas/*.json", "../../deploy/kustomize/**/*.yaml",
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml"]);
     final checked = prose\lint("libs/kustomize", root: "../..", args: args);

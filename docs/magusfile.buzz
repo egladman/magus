@@ -467,7 +467,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
 
 // conventions holds every doc page to docs/conventions.md and to what it documents.
 export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadmod\project_analyzer_check, textsearch\install);
+    ctx.needs(workspace\project_analyzer_check, textsearch\install);
     ctx.readsFiles(["**/*.md", "lib/conventions.buzz", "lib/adr.buzz", "lib/design.buzz", "lib/crosscheck.buzz",
         "engine/gates.buzz", workspace\file("README.md"), workspace\file("CONTRIBUTING.md"),
         workspace\file("changes/unreleased/*.md"), workspace\file("internal/selfupdate/release-keys.json"),

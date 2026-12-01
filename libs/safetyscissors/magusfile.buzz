@@ -5,7 +5,6 @@ import "proc";
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
 import "../../magusfiles/quality/prose-lint" as prose;
-import "project/../proofread";
 import "project/../.." as workspace;
 
 import "magus/spell/go";
@@ -13,7 +12,6 @@ import "../../spells/golang/gomod" as gomod;
 
 magus\project({
     "spells": [go],
-    "depends_on": ["../proofread"],
     // No spell claims .buzz, so this line declares the mark's script a source.
     "sources": ["assets/*.buzz", "*.md"],
     // MAGUS.md is declared on index_generate, not here.
@@ -80,7 +78,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofread\project_analyzer_check);
+    ctx.needs(workspace\project_analyzer_check);
     ctx.readsFiles(["**/*.go", "**/*.md", "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs",
                     "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "go.mod", "go.sum", "go.work", "go.work.sum",
                     "analyzers.yaml"]);

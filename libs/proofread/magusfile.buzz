@@ -4,7 +4,6 @@
 import "magus";
 import "../../magusfiles/quality/prose-lint" as prose;
 import "fs";
-import "proc";
 import "../../magusfiles/quality/advisories" as advisories;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
@@ -78,7 +77,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     markdown["dprint"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(project_analyzer_check);
+    ctx.needs(workspace\project_analyzer_check);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
@@ -127,18 +126,6 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
     fs\writeFile(proofread\inputsFile, content: digest.value! + "\n");
 }
 
-export fun project_analyzer_check(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofread_build);
-    ctx.readsFiles(["../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml",
-                    "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz",
-                    "../../hack/lint/no-throw.mjs", "../../hack/lint/closed-switches-name-every-member.mjs",
-                    "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json",
-                    "proofread.buzz", "../textsearch/package.json",
-                    "../textsearch/pnpm-lock.yaml"]);
-    _ = magus\cmd("buzz", args: ["--check", "../../magusfiles/quality/prose-lint.buzz"]);
-    _ = proc\exec("node", ["--check", "../../hack/lint/no-throw.mjs"], ".");
-    _ = proc\exec("node", ["--check", "../../hack/lint/closed-switches-name-every-member.mjs"], ".");
-}
 // Runs the suite; the root merges coverage.out into its coverage badge.
 export fun test(ctx: magus\Context, args: [str]) > void {
     // readsFiles replaces the project baseline, so it names the fixtures the tests read

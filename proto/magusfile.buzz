@@ -1,6 +1,6 @@
 import "magus";
+import "project/.." as workspace;
 import "../magusfiles/quality/prose-lint" as prose;
-import "project/../libs/proofread" as proofreadmod;
 import "magus/spell/buf";
 import "magus/spell/go";
 import "project/../docs";
@@ -12,7 +12,6 @@ import "fs";
 import "vcs";
 
 magus\project({
-    "depends_on": ["../libs/proofread"],
     // go because buf.gen.yaml runs its plugins through `go tool`.
     "spells": [buf, go],
     "targets": {
@@ -80,7 +79,7 @@ export fun format(ctx: magus\Context, args: [str]) > void !> any {
 // Job lint postconditions pass written files, including generated Go and config files.
 // Buf accepts one module input; lint the module so these paths cannot become inputs.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(format, proofreadmod\project_analyzer_check);
+    ctx.needs(format, workspace\project_analyzer_check);
     ctx.readsFiles(["**/*.proto", "buf.gen.yaml", "buf.lock", "buf.work.yaml", "buf.yaml",
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml"]);
     final checked = prose\lint("proto", root: "..", args: args);

@@ -3104,6 +3104,21 @@ export fun install_linter(ctx: magus\Context, args: [str]) > void !> any {
     if (fresh.error != null) { throw fresh.error!.message; }
 }
 
+// Checks the shared analyzers every project's lint runs, which key each project's lint cache.
+// It lives on the root: a ctx.needs on a root target adds no depends_on edge (MGS1061).
+export fun project_analyzer_check(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\proofread_build);
+    ctx.readsFiles([".gitattributes", ".markdownlintignore", "magus.yaml",
+                    "magusfiles/quality/prose-lint.buzz", "hack/lint/*.buzz",
+                    "hack/lint/no-throw.mjs", "hack/lint/closed-switches-name-every-member.mjs",
+                    "hack/policy/*.buzz", "hack/policy/gen/proofread-decisions.json",
+                    "libs/proofread/proofread.buzz", "libs/textsearch/package.json",
+                    "libs/textsearch/pnpm-lock.yaml"]);
+    _ = magus\cmd("buzz", args: ["--check", "magusfiles/quality/prose-lint.buzz"]);
+    _ = proc\exec("node", ["--check", "hack/lint/no-throw.mjs"]);
+    _ = proc\exec("node", ["--check", "hack/lint/closed-switches-name-every-member.mjs"]);
+}
+
 // Measures the change's base for the conformance ceiling rule, which only reads the measure.
 // The user cache keeps one per base commit and configuration, so this replays nothing itself.
 export fun conformance_base(ctx: magus\Context, args: [str]) > void !> any {

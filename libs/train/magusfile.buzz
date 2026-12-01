@@ -4,7 +4,6 @@ import "env";
 import "crypto";
 import "magus";
 import "../../magusfiles/quality/prose-lint" as prose;
-import "project/../../libs/proofread" as proofreadmod;
 import "../../magusfiles/quality/run-golangci" as golangci;
 import "project/../.." as workspace;
 import "../../magusfiles/quality/advisories" as advisories;
@@ -20,7 +19,6 @@ import "magus/spell/go";
 // scan and the shipped binary. The teacher targets read and write the cache root
 // (XDG_CACHE_HOME/magus-embed, else ~/.cache/magus-embed), which no cache entry records.
 magus\project({
-    "depends_on": ["../proofread"],
     "spells": [go],
     "sources": ["embed/inputs.yaml", "inputs.yaml", "config/*.yaml", "embed/split.buzz", "gen/split.digest"],
     "targets": {
@@ -64,7 +62,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (args.len() == 0) { ctx.needs(format); }
-    ctx.needs(proofreadmod\project_analyzer_check);
+    ctx.needs(workspace\project_analyzer_check);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "config/*.yaml", "inputs.yaml", "embed/inputs.yaml", "gen/split.digest",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);

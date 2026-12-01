@@ -1356,7 +1356,8 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 				return // The root also runs workspace-wide rules.
 			}
 			deps := analyzerDependencies(m, p, "lint")
-			assert.True(t, deps[types.TargetRef{Project: "libs/proofread", Target: "project-analyzer-check"}], "lint must track shared analyzer inputs")
+			// The root hosts the check: a project hosting it would be every lint's depends_on, which keys every target.
+			assert.True(t, deps[types.TargetRef{Project: ".", Target: "project-analyzer-check"}], "lint must track shared analyzer inputs")
 			outputs := p.AllOutputs()
 			authoredGo := false
 			for _, path := range files[p.Path] {

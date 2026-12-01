@@ -1,8 +1,8 @@
 // No build target: each consumer's esbuild bundles src/ inline.
 
 import "magus";
+import "project/../.." as workspace;
 import "../../magusfiles/quality/prose-lint" as prose;
-import "project/../../libs/proofread" as proofreadmod;
 import "../../magusfiles/build/index" as index;
 import "fs";
 
@@ -12,7 +12,6 @@ import "magus/spell/typescript";
 import "../../magusfiles/release/toolchain-policy" as policy;
 
 magus\project({
-    "depends_on": ["../proofread"],
     "tools": {"node": policy\node},
     "spells": [typescript],
     // Affected tracks this glob, not the import graph, so it names every input.
@@ -45,7 +44,7 @@ export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
 // lint runs the TypeScript type-check and Biome.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(install);
-    ctx.needs(proofreadmod\project_analyzer_check);
+    ctx.needs(workspace\project_analyzer_check);
     ctx.readsFiles(["package.json", "pnpm-lock.yaml", "tsconfig.json", "biome.json",
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml"]);
     final checked = prose\lint("libs/textsearch", root: "../..", args: args);

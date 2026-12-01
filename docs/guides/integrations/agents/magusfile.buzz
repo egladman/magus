@@ -3,7 +3,6 @@
 
 import "magus";
 import "../../../../magusfiles/quality/prose-lint" as prose;
-import "project/../../../../libs/proofread" as proofreadmod;
 import "project/../../../../libs/textsearch" as textsearchmod;
 import "project/../../../.." as workspace;
 import "./lib/embed" as embed;
@@ -19,7 +18,7 @@ import "magus/spell/typescript";
 import "magus/spell/markdown";
 
 magus\project({
-    "depends_on": ["../../../../libs/proofread", "../../../../libs/textsearch"],
+    "depends_on": ["../../../../libs/textsearch"],
     "spells": [typescript],
     // Affected tracks this glob, not the import graph, so it names every input.
     "sources": ["*.ts", "*.buzz", "lib/*.buzz", "codex-hooks.json", "*.md", "*.tmpl",
@@ -186,7 +185,7 @@ export fun mod_types_generate(ctx: magus\Context, args: [str]) > void !> any {
 // lint runs the TypeScript type-check of the templates and of the Claude Code mod, Biome,
 // and a Buzz type-check of the templates. The mod checks against its committed types/gen.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadmod\project_analyzer_check);
+    ctx.needs(workspace\project_analyzer_check);
     ctx.needs(textsearchmod\install);
     ctx.readsFiles(["package.json", "pnpm-lock.yaml", "tsconfig.json", "biome.json", "claude-code/mod/**", "*.tmpl", "codex-hooks.json",
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml"]);

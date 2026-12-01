@@ -1,6 +1,5 @@
 import "magus";
 import "../../magusfiles/quality/prose-lint" as prose;
-import "project/../../libs/proofread" as proofreadmod;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
 import "project/../.." as workspace;
@@ -18,7 +17,6 @@ import "vcs";
 import "env";
 
 magus\project({
-    "depends_on": ["../proofread"],
     "spells": [go],
     // No go spell glob matches *.txt. The allowlist is what conformance_test.go treats as
     // the authority, so editing it must rerun test. The .buzz files seed FuzzTokenize.
@@ -67,7 +65,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     markdown["dprint"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadmod\project_analyzer_check);
+    ctx.needs(workspace\project_analyzer_check);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "testdata/*.txt",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
