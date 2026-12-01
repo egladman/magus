@@ -453,7 +453,7 @@ func FsMkdirAll(ctx context.Context, path string, perm int) error {
 		return nil
 	}
 	path = resolvePath(ctx, path)
-	if err := checkWrite(ctx, path); err != nil {
+	if err := checkGradedWrite(ctx, path); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(path, os.FileMode(perm)); err != nil {
@@ -1066,7 +1066,7 @@ func FsChmod(ctx context.Context, path string, mode int) error {
 		return nil
 	}
 	path = resolvePath(ctx, path)
-	if err := checkWrite(ctx, path); err != nil {
+	if err := checkGradedWrite(ctx, path); err != nil {
 		return err
 	}
 	if err := os.Chmod(path, os.FileMode(mode)); err != nil {
@@ -1242,7 +1242,7 @@ func FsStateDir(ctx context.Context, purpose string) (string, error) {
 // FsTrimOldest is TrimOldest subject to the sandbox write policy.
 func FsTrimOldest(ctx context.Context, dir string, maxBytes int, keepWithinMs int, timeoutMs int) (types.TrimReport, error) {
 	dir = resolvePath(ctx, dir)
-	if err := checkWrite(ctx, dir); err != nil {
+	if err := checkGradedWrite(ctx, dir); err != nil {
 		return types.TrimReport{}, err
 	}
 	if timeoutMs < 0 {

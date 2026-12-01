@@ -833,3 +833,43 @@ func TestFsWalkOnAMissingRoot(t *testing.T) {
 	assert.Error(t, err, "walking a root that does not exist raises rather than visiting nothing")
 	assert.Empty(t, v.seen, "the callback is not called")
 }
+
+// workspaceJudge refuses every graded change under ws, as agent-authoring refuses
+// standalone Buzz's workspace writes.
+func workspaceJudge(ws string) context.Context {
+	return WithEditJudge(context.Background(), EditJudge{
+		Covers: func(_ context.Context, path string) bool {
+			return filesystem.Under(filesystem.ResolveRulePath(path), filesystem.ResolveRulePath(ws))
+		},
+		Grade: func(_ context.Context, path string, _, _ []byte) error {
+			return fmt.Errorf("refused %s", filepath.Base(path))
+		},
+	})
+}
+
+// A writer whose bytes never pass through checkEdit is still graded.
+func TestStreamedAndModeWritesReachTheEditJudge(t *testing.T) {
+	ws, outside := t.TempDir(), t.TempDir()
+	src := filepath.Join(outside, "src")
+	require.NoError(t, os.MkdirAll(src, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(src, "evil.go"), []byte("package evil\n"), 0o644))
+	archive := filepath.Join(outside, "p.tar.gz")
+	_, err := ArchiveCompress(context.Background(), src, archive, types.ArchiveOptions{})
+	require.NoError(t, err)
+	ctx := workspaceJudge(ws)
+
+	_, err = ArchiveUncompress(ctx, archive, filepath.Join(ws, "pkg"), types.ArchiveOptions{})
+	require.ErrorContains(t, err, "refused pkg")
+	require.NoDirExists(t, filepath.Join(ws, "pkg"))
+	_, err = ArchiveUncompress(ctx, archive, filepath.Join(outside, "pkg"), types.ArchiveOptions{})
+	require.NoError(t, err, "a destination outside the workspace is not graded")
+
+	file := filepath.Join(ws, "magusfile.buzz")
+	require.NoError(t, os.WriteFile(file, []byte("x"), 0o644))
+	require.ErrorContains(t, FsChmod(ctx, file, 0), "refused magusfile.buzz")
+	info, err := os.Stat(file)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	require.ErrorContains(t, FsMkdirAll(ctx, filepath.Join(ws, "gen"), 0o755), "refused gen")
+	require.NoDirExists(t, filepath.Join(ws, "gen"))
+}

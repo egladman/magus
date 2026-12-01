@@ -21,14 +21,19 @@ func CheckRead(ctx context.Context, path string) error {
 
 // CheckWrite is CheckRead for a write, raising MGS2002.
 func CheckWrite(ctx context.Context, path string) error {
-	path = resolvePath(ctx, path)
-	if err := checkWrite(ctx, path); err != nil {
-		return err
+	return checkGradedWrite(ctx, resolvePath(ctx, path))
+}
+
+// checkGradedWrite is checkWrite for a writer whose bytes never pass through checkEdit:
+// a chmod, a delete, a directory or a streamed file. The edit judge grades each path as
+// a change to its directory entry, the grade a rename gets.
+func checkGradedWrite(ctx context.Context, paths ...string) error {
+	for _, path := range paths {
+		if err := checkWrite(ctx, path); err != nil {
+			return err
+		}
 	}
-	if _, ok := EditJudgeFromContext(ctx); ok {
-		return checkNamespaceEdit(ctx, path)
-	}
-	return nil
+	return checkNamespaceEdit(ctx, paths...)
 }
 
 // EditJudge grades an fs write that rewrites an existing file.
