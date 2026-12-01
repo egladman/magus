@@ -8,9 +8,8 @@ import (
 	"strings"
 )
 
-// Tier is one case of the model-tier enum a workspace declares. Only a
-// Set hands one out, so a Tier always names a declared case; the zero
-// value means no tier was assigned.
+// Tier is one case of the model-tier enum a workspace declares. Only a Set hands one
+// out, so a Tier always names a declared case; the zero value is no tier.
 type Tier struct {
 	set  *Set
 	rank int
@@ -35,9 +34,8 @@ func (t Tier) Rank() int {
 // IsZero reports whether t is unassigned.
 func (t Tier) IsZero() bool { return t.set == nil }
 
-// Above reports whether t ranks above u. Ranks compare only within one declaration, so
-// it errors with a [*CompareError] when the two come from different sets or either is
-// the zero value.
+// Above reports whether t ranks above u. Ranks compare only within one declaration: it
+// errors with a [*CompareError] for tiers from different sets or a zero value.
 func (t Tier) Above(u Tier) (bool, error) {
 	if t.set == nil || u.set == nil || t.set != u.set {
 		return false, &CompareError{T: t, U: u}
@@ -120,11 +118,12 @@ type Bounds struct {
 	MaxContext int64
 }
 
-// NewSet validates decl and builds the set. Every problem is reported at
-// once, one [*DeclarationError] each, joined: no cases, a duplicate or empty case, a default out of range, a bounds, skills
-// or host list whose length differs from the cases, a negative bound, an invalid skill
-// variant, an empty host id or alias, or one host giving two cases the same alias.
-// Adjacent cases may share one: a host with fewer models repeats an id.
+// NewSet validates decl and builds the set. Every problem is reported at once, one
+// [*DeclarationError] each, joined: no cases, a duplicate or empty case, a default out
+// of range, a bounds, skills or host list whose length differs from the cases, a
+// negative bound, an invalid skill variant, an empty host id or alias, or one host
+// giving two cases the same alias. Adjacent cases may share one: a host with fewer
+// models repeats an id.
 func NewSet(decl Declaration) (*Set, error) {
 	problems := slices.Concat(decl.caseProblems(), decl.listProblems(), decl.hostProblems())
 	if len(problems) > 0 {
@@ -349,9 +348,9 @@ func (s *Set) Resolve(host, alias string) (Tier, bool) {
 	return Tier{set: s, rank: i}, true
 }
 
-// SharedAliases names each host that maps t and another tier to one
-// alias, with the tiers that share it, sorted by host. It is empty
-// when no host repeats t's alias, or t comes from another set.
+// SharedAliases names each host that maps t and another tier to one alias, with the
+// tiers that share it, sorted by host. Empty when no host repeats t's alias or t comes
+// from another set.
 func (s *Set) SharedAliases(t Tier) []string {
 	if t.set != s {
 		return nil

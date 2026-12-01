@@ -9,9 +9,8 @@ import (
 	"github.com/egladman/magus/libs/codec"
 )
 
-// Kind names what a [Record] reports. The set grows without a schema change:
-// a reader meets a kind it does not know as a Record whose accessors all
-// report false.
+// Kind names what a [Record] reports. The set grows without a schema change: a kind a
+// reader does not know is a Record whose accessors all report false.
 type Kind string
 
 const (
@@ -73,12 +72,9 @@ const (
 	TriggerDirect   Trigger = "direct"
 )
 
-// Record is one line of an invocation's journal. Time and Invocation are on
-// every line; the rest belongs to the kind, read through the accessor of that
-// name. The zero Record has kind "" and no body.
-//
-// A Record is a value: copy it, send it on a channel, compare its accessors'
-// results.
+// Record is one line of an invocation's journal. Time and Invocation are on every line;
+// the rest belongs to the kind, read through the accessor of that name. The zero Record
+// has kind "" and no body. A Record is a value.
 type Record struct {
 	Time       time.Time // "ts" on disk, unix milliseconds
 	Invocation string    // "inv" on disk
@@ -88,9 +84,9 @@ type Record struct {
 	raw []byte
 }
 
-// line is the journal line as the writer lays it out. Its fields, tags and
-// order are the on-disk format. A number carries no omitempty: v2 never
-// omitted one, so every line on disk holds them, and v1 must write them too.
+// line is the journal line as the writer lays it out; its fields, tags and order are the
+// on-disk format. A number carries no omitempty, since v2 never omitted one and v1 must
+// write them too.
 type line struct {
 	Ts             int64            `json:"ts"`
 	Inv            string           `json:"inv,omitempty"`
@@ -122,9 +118,8 @@ type Body interface {
 	Started | Finished | Exec | Output | Run | Scope | Secret
 }
 
-// NewRecord returns the Record that carries body. It writes nothing: a Record
-// reaches a store only through a writer, and this package has none. A test
-// builds its fixtures with it.
+// NewRecord returns the Record that carries body. It writes nothing: a Record reaches a
+// store only through a writer, and this package has none.
 func NewRecord[B Body](at time.Time, invocation string, body B) Record {
 	r := Record{Time: at, Invocation: invocation}
 	switch b := any(body).(type) {
@@ -182,9 +177,9 @@ func NewRecord[B Body](at time.Time, invocation string, body B) Record {
 // Kind reports what r carries. It is a value this build may not know.
 func (r Record) Kind() Kind { return r.line.Kind }
 
-// Started returns r's body and true when r opens an invocation, and the zero
-// body and false otherwise. Of the accessors, exactly one reports true for a
-// kind this build knows, and none for one it does not.
+// Started returns r's body and true when r opens an invocation, the zero body and false
+// otherwise. Exactly one accessor reports true for a kind this build knows, none for one
+// it does not.
 func (r Record) Started() (Started, bool) {
 	if r.line.Kind != KindStarted {
 		return Started{}, false
@@ -263,9 +258,9 @@ func (r Record) Secret() (Secret, bool) {
 	return Secret{Project: r.line.Project, Target: r.line.Target, Text: r.line.Text}, true
 }
 
-// LogValue lets a host log r with its own logger. It is a group keyed as the
-// line is on disk, with the time under "time". A kind this build does not know
-// logs its kind, its invocation and the raw line under "raw".
+// LogValue lets a host log r with its own logger: a group keyed as the line is on disk,
+// with the time under "time". A kind this build does not know logs its kind, invocation
+// and raw line under "raw".
 func (r Record) LogValue() slog.Value {
 	attrs := []slog.Attr{slog.Time("time", r.Time)}
 	attrs = appendString(attrs, "inv", r.Invocation)
@@ -321,10 +316,9 @@ func appendInt(attrs []slog.Attr, key string, value int64) []slog.Attr {
 
 var errZeroRecord = errors.New("journal: the zero Record carries no kind to marshal")
 
-// MarshalJSON writes r as its journal line: the same keys, in the same order,
-// as the line it was read from. A Record of a kind this build does not know
-// marshals to the line it was read from, byte for byte. The zero Record is an
-// error.
+// MarshalJSON writes r as its journal line, same keys in the same order. A Record of a
+// kind this build does not know marshals to the line it was read from, byte for byte.
+// The zero Record is an error.
 func (r Record) MarshalJSON() ([]byte, error) {
 	if r.raw != nil {
 		return slices.Clone(r.raw), nil
@@ -441,9 +435,8 @@ func (c Command) zero() bool {
 	return len(c.Arguments) == 0 && c.Cwd == "" && c.Trigger == ""
 }
 
-// Invocation is one command, launch to exit, as its journal's Started and
-// Finished records tell it. It is derived, never stored, and has no JSON form
-// here.
+// Invocation is one command, launch to exit, as its journal's Started and Finished
+// records tell it. It is derived, never stored, and has no JSON form here.
 type Invocation struct {
 	ID      string
 	Command Command

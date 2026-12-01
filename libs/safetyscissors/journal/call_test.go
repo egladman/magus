@@ -136,9 +136,8 @@ func (s *CallsSuite) TestNoLimitIsRefused() {
 	s.Len(s.refusals(s.dir, 0), 1)
 }
 
-// TestABadLineIsALineError replaces the reader that dropped a corrupt line
-// without a word: the line comes back as a *codec.LineError and the read goes
-// on.
+// TestABadLineIsALineError: a corrupt line comes back as a *codec.LineError and the read
+// goes on.
 func (s *CallsSuite) TestABadLineIsALineError() {
 	s.writeLines(
 		s.line(Call{Time: time.UnixMilli(1), Kind: CallKindJob, Name: "good-one"}),

@@ -16,10 +16,9 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
-// jobRecord is one row of jobs.jsonl, the persistence type of
-// [Job] (ADR 0030). [recordJob] and [jobRecord.job] are the one
-// conversion. Unknown, here and on spec and status, is what a newer
-// writer stored, carried back out unchanged.
+// jobRecord is one row of jobs.jsonl, the persistence type of [Job] (ADR 0030).
+// [recordJob] and [jobRecord.job] are the one conversion. Unknown, here and on spec and
+// status, is what a newer writer stored, carried back out unchanged.
 type jobRecord struct {
 	apiversion.TypeMeta
 	Metadata apiversion.Metadata         `json:"metadata"`
@@ -54,8 +53,8 @@ type jobSpec struct {
 	Unknown        map[string]codec.RawMessage `json:"-" codec:"unknown"`
 }
 
-// jobStatus is what the store computes. Its conditions are the row's
-// lifecycle; see [lifecycleConditions].
+// jobStatus is what the store computes; its conditions are the row's lifecycle (see
+// [lifecycleConditions]).
 type jobStatus struct {
 	Conditions            []apiversion.Condition       `json:"conditions,omitempty"`
 	ModelTier             *modelTierRecord             `json:"model_tier,omitzero"`
@@ -97,8 +96,8 @@ type jobStatus struct {
 	Unknown               map[string]codec.RawMessage  `json:"-" codec:"unknown"`
 }
 
-// MarshalJSON writes the record with the members it kept in Unknown, so a member a
-// newer writer stored goes back out under encoding/json and encoding/json/v2 alike.
+// MarshalJSON writes the record with the members it kept in Unknown, under
+// encoding/json and encoding/json/v2 alike.
 func (r jobRecord) MarshalJSON() ([]byte, error) {
 	type plain jobRecord
 	return codec.MarshalWithUnknown(plain(r), r.Unknown)
@@ -141,9 +140,8 @@ func (st jobStatus) MarshalJSON() ([]byte, error) {
 	return codec.MarshalWithUnknown(plain(st), st.Unknown)
 }
 
-// recordJob is row as the line jobs.jsonl stores. stored is the row's
-// record as read, nil for a new row: what it carries that row cannot say
-// is kept.
+// recordJob is row as the line jobs.jsonl stores. stored is the row's record as read,
+// nil for a new row; what it carries that row cannot say is kept.
 func recordJob(row Job, stored *jobRecord) jobRecord {
 	var prev jobRecord
 	if stored != nil {
@@ -178,8 +176,8 @@ func recordSpec(row Job, unknown map[string]codec.RawMessage) jobSpec {
 	return spec
 }
 
-// recordStatus is the computed half of row's record. prev is the stored
-// status, whose conditions and unknown members carry over.
+// recordStatus is the computed half of row's record; prev's conditions and unknown
+// members carry over.
 func recordStatus(row Job, prev jobStatus) jobStatus {
 	st := jobStatus{
 		Conditions:   lifecycleConditions(row, prev.Conditions),
@@ -232,8 +230,8 @@ func recordRuns(st *jobStatus, row Job) {
 	}
 }
 
-// job is r as the domain type, refusing a record of another kind or
-// version. creds reads the credential kinds the store's caller admits.
+// job is r as the domain type, refusing a record of another kind or version. creds is
+// the credential kinds the store's caller admits.
 func (r jobRecord) job(creds wireEnum[CredentialKind]) (Job, error) {
 	if r.TypeMeta != jobType() {
 		return Job{}, &apiversion.RefusedError{Want: jobType(), Got: r.TypeMeta}
@@ -321,8 +319,7 @@ func (st jobStatus) populate(row *Job, bad *wireReads, creds wireEnum[Credential
 	}
 }
 
-// unknownMembers names the members of top, spec and status, as
-// [Job.Unknown] spells them.
+// unknownMembers names the members of top, spec and status, as [Job.Unknown] spells them.
 func unknownMembers(top, spec, status map[string]codec.RawMessage) []string {
 	if len(top)+len(spec)+len(status) == 0 {
 		return nil
@@ -347,8 +344,8 @@ type lifecycleCondition struct {
 	kind, reason string
 }
 
-// lifecycle is every state's condition. Failed takes two reasons, as a
-// Kubernetes Job's Failed does.
+// lifecycle is every state's condition. Failed takes two reasons, as a Kubernetes Job's
+// does.
 func lifecycle() []lifecycleCondition {
 	return []lifecycleCondition{
 		{StateDeclared, "Declared", "Declared"},
@@ -360,9 +357,9 @@ func lifecycle() []lifecycleCondition {
 	}
 }
 
-// lifecycleConditions are row's conditions: its state's, then every
-// condition of stored no state names, kept as stored. A state's condition
-// keeps its stored transition time; a new one transitioned at Updated.
+// lifecycleConditions are row's conditions: its state's, then every stored condition no
+// state names. A state's condition keeps its stored transition time; a new one
+// transitioned at Updated.
 func lifecycleConditions(row Job, stored []apiversion.Condition) []apiversion.Condition {
 	var out []apiversion.Condition
 	for _, l := range lifecycle() {
@@ -388,8 +385,8 @@ func lifecycleConditions(row Job, stored []apiversion.Condition) []apiversion.Co
 	return out
 }
 
-// lifecycleState is the state conditions hold True, "" for none. Two
-// is a record no writer stores.
+// lifecycleState is the state conditions hold True, "" for none. Two is a record no
+// writer stores.
 func lifecycleState(conditions []apiversion.Condition) (State, error) {
 	var state State
 	for _, c := range conditions {
@@ -409,14 +406,14 @@ func lifecycleState(conditions []apiversion.Condition) (State, error) {
 	return state, nil
 }
 
-// wireEnum is an enum's closed set as a record stores it: each value as its Go value. A
-// writer stores any value unchanged, and a reader refuses one the set does not list.
+// wireEnum is an enum's closed set as a record stores it. A writer stores any value
+// unchanged; a reader refuses one the set does not list.
 type wireEnum[T ~string] struct {
 	known map[string]T
 }
 
-// wireReads collects the stored values no wireEnum lists, so a record
-// carrying one is refused with an error rather than read.
+// wireReads collects the stored values no wireEnum lists, so a record carrying one is
+// refused rather than read.
 type wireReads struct{ errs []error }
 
 func (r *wireReads) refusal() error { return errors.Join(r.errs...) }
@@ -429,8 +426,7 @@ func newWireEnum[T ~string](values ...T) wireEnum[T] {
 	return e
 }
 
-// read is the value w stores, empty for an empty w. A value e does not
-// list goes on bad: a reader switching on the value meets only values it knows.
+// read is the value w stores, empty for an empty w. A value e does not list goes on bad.
 func (e wireEnum[T]) read(w string, bad *wireReads) T {
 	if v, ok := e.known[w]; ok || w == "" {
 		return v
@@ -474,7 +470,7 @@ func wireSkills() wireEnum[tier.SkillVariant] {
 }
 
 // The records below mirror domain types under snake_case keys, and each refuses a member
-// it does not declare (see [checkStoredMembers]), which a domain type does not.
+// it does not declare (see [checkStoredMembers]).
 
 type agentRecord struct {
 	Model        Model        `json:"model,omitzero"`
@@ -513,8 +509,8 @@ type postconditionRecord struct {
 	Paths       []string `json:"paths,omitempty"`
 	Symbols     []string `json:"symbols,omitempty"`
 	Signature   string   `json:"signature,omitempty"`
-	// Accept is written by every build since [AcceptWitnessedMigration], which wrote it
-	// onto each check postcondition stored before it, so a reader never defaults it.
+	// Accept is written by every build since [AcceptWitnessedMigration], so a reader never
+	// defaults it.
 	Accept  []string `json:"accept,omitempty"`
 	Derived bool     `json:"derived,omitzero"`
 }
@@ -761,9 +757,9 @@ func attemptType() apiversion.TypeMeta {
 	return apiversion.TypeMeta{APIVersion: APIVersion, Kind: "Attempt"}
 }
 
-// attemptRecord is one line of attempts.jsonl, the persistence type of
-// [Attempt] (ADR 0030). The last line per job and number is the
-// attempt; a dropped line ends it with its job's row.
+// attemptRecord is one line of attempts.jsonl, the persistence type of [Attempt] (ADR
+// 0030). The last line per job and number is the attempt; a dropped line ends it with
+// its job's row.
 type attemptRecord struct {
 	apiversion.TypeMeta
 	Spec   attemptSpec         `json:"spec"`
@@ -776,8 +772,8 @@ type attemptSpec struct {
 	N   int    `json:"n"`
 }
 
-// attemptStatusRecord is [AttemptStatus] as attempts.jsonl stores it.
-// JobState is what the job ended as, never the try's lifecycle.
+// attemptStatusRecord is [AttemptStatus] as attempts.jsonl stores it. JobState is what
+// the job ended as, never the try's lifecycle.
 type attemptStatusRecord struct {
 	Rejections         []rejectionRecord    `json:"rejections,omitempty"`
 	Started            int64                `json:"started,omitzero"`
@@ -914,8 +910,7 @@ func recordResult(r *Result) *resultRecord {
 	return out
 }
 
-// result is r as the result a holder filed. Its version was the input's,
-// checked when it was filed, and the record's own stands for it here.
+// result is r as the result a holder filed. Its version was checked when it was filed.
 func (r *resultRecord) result() *Result {
 	if r == nil {
 		return nil
@@ -945,8 +940,8 @@ func (e *UnknownMemberError) Error() string {
 	return fmt.Sprintf("job: unknown stored fields %s (read the store with the writer's build)", strings.Join(e.Paths, ", "))
 }
 
-// Only the store owns the schemas below. Embedded domain types keep their
-// own decoding rules, and the job envelope carries unknown fields forward.
+// Only the store owns the schemas below. Embedded domain types keep their own decoding
+// rules, and the job envelope carries unknown fields forward.
 func rejectUnknown(fields []codec.UnknownField) error {
 	if len(fields) == 0 {
 		return nil

@@ -9,9 +9,9 @@ import (
 const APIVersion apiversion.APIVersion = apigroup.Verdict
 
 // Judgment is the neutral result of judging one call (a shell command, a write, a spawn,
-// a tool call): exactly one decision, carrying the field that decision needs. This
-// envelope is the stable contract a host's hook config shapes or parses; host-specific
-// response dialects live in the documentation, never in code.
+// a tool call): exactly one decision, carrying the field that decision needs. It is the
+// stable contract a host's hook config shapes or parses; host dialects live in the
+// documentation, never in code.
 type Judgment struct {
 	APIVersion apiversion.APIVersion `json:"api_version"`
 	// Decision is defer, advise, ask or deny. A defer is no objection: the host's own
@@ -21,10 +21,9 @@ type Judgment struct {
 	Reason string `json:"reason,omitempty"`
 	// Context is an advise's context, injected alongside the allowed call.
 	Context string `json:"context,omitempty"`
-	// Rule names the catalogued rule or advisory that produced this judgment, and is set
-	// on every deny, advise and ask. Hosts render Reason and Context; Rule is what a
-	// person looks up, reports as a false positive, or greps a trail for. Empty on a
-	// defer.
+	// Rule names the catalogued rule or advisory that produced this judgment, set on every
+	// deny, advise and ask. Hosts render Reason and Context; Rule is what a person looks up
+	// or greps a trail for. Empty on a defer.
 	Rule string `json:"rule,omitempty"`
 	// Lease is the job this judgment was graded under, empty when the call named none.
 	// It tells a typo'd id, a finished job and no lease apart.
@@ -37,8 +36,8 @@ type Judgment struct {
 }
 
 // NextStep is one remedy on a deny: a complete command to run, a stable id to count it
-// by, and one sentence saying what it answers. It mirrors magus's types.NextStep field
-// for field, since this module may not import magus; one converts to the other.
+// by, and one sentence saying what it answers. It mirrors magus's types.NextStep, which
+// this module may not import.
 type NextStep struct {
 	ID string `json:"id" yaml:"id"`
 	// Run is the command for a person to paste, with real ids filled in.

@@ -8,9 +8,9 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/internal/enum"
 )
 
-// Decision is what a rule or the judge answers about a call. None of them says yes: a
-// defer is no objection, and the host's own permission flow decides the call. The zero
-// value defers, so an empty Verdict{} is what a rule returns when it has nothing to say.
+// Decision is what a rule or the judge answers about a call. None says yes: a defer is
+// no objection, and the host's own permission flow decides. The zero value defers, so an
+// empty Verdict{} is what a rule returns when it has nothing to say.
 type Decision string
 
 const (
@@ -78,8 +78,7 @@ type Verdict struct {
 	Decision Decision
 	// Reason is shown to the caller: the refusal for a deny, the context for an advise.
 	Reason string
-	// Rule is the name the verdict reports under, so a trail, a repeated deny and a
-	// report can tell one rule from another. "" reports under the seam that asked. See
+	// Rule is the name the verdict reports under; "" reports under the seam that asked. See
 	// ValidateRuleName.
 	Rule string
 	// Hint is the one sentence telling the caller how to clear a deny or an ask, or ""
@@ -92,8 +91,7 @@ type Verdict struct {
 func reservedRuleNames() []string { return []string{"command", "spawn", "write", "stop", "step"} }
 
 // isRuleName reports whether name is a rule's name as written: lowercase words of
-// letters and digits joined by single hyphens. It is a label, never normalized, so
-// "rule2" stands as written.
+// letters and digits joined by single hyphens, never normalized.
 func isRuleName(name string) bool {
 	for word := range strings.SplitSeq(name, "-") {
 		if word == "" {
@@ -142,9 +140,8 @@ func ValidateRuleName(name string) error {
 }
 
 // Stricter merges two verdicts on one call, keeping the stricter decision and its rule:
-// deny over ask over advise over defer. On a tie both reasons and both hints are kept,
-// once each, so two rules that agree still explain themselves. The merge reports under
-// a's rule, or b's when a names none.
+// deny over ask over advise over defer. On a tie both reasons and hints are kept, once
+// each. The merge reports under a's rule, or b's when a names none.
 func Stricter(a, b Verdict) Verdict {
 	switch {
 	case a.Decision.rank() > b.Decision.rank():
@@ -172,8 +169,7 @@ func joinOnce(a, b string) string {
 
 // kebabCase is the spelling a refused name suggests. It copies the word rule of magus's
 // types.NameWords, which this module may not import. It keeps only ASCII letters and
-// digits, since a rule name allows no others. A word never starts at a digit, so
-// denyJsonv2Write is deny-jsonv2-write.
+// digits and never starts a word at a digit: denyJsonv2Write is deny-jsonv2-write.
 func kebabCase(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + len(s)/4)

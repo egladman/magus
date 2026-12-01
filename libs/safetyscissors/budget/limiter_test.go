@@ -173,16 +173,12 @@ func (s *LimiterSuite) TestFairQueueing() {
 
 	// Give goroutines time to queue, then release all slots.
 	close(ready)
-	// Small sleep to let both goroutines reach their Acquire calls.
-	// This is inherently racy but the semaphore's FIFO guarantee means
-	// whichever goroutine queued first wins — we're verifying no panic
-	// and correct release accounting, not strict ordering.
+	// Racy by design: the semaphore's FIFO guarantee decides who wins, and this checks only
+	// that nothing panics and release accounting is right.
 	l.ReleaseN(4)
 
-	// Drain: both goroutines must finish before the limiter can be called clean. This was a
-	// 20-iteration busy loop whose body was `_ = i`: it yielded nothing and almost never
-	// outlasted the goroutines, so the Running assertion below sampled a limiter still
-	// holding slots and failed intermittently under -race.
+	// Both goroutines must finish before the limiter can be called clean; a bare busy loop
+	// here sampled a limiter still holding slots and failed intermittently under -race.
 	wg.Wait()
 
 	mu.Lock()
@@ -231,10 +227,8 @@ func (s *LimiterSuite) TestPoolEvents() {
 		defer wg.Done()
 		_ = l2.Acquire(context.Background())
 	}()
-	// Wait until the goroutine is provably blocked in Acquire (Queued==1) before
-	// releasing, so the contended path is real and the measured wait is non-zero.
-	// Without this, Release can win the race and the goroutine acquires an
-	// already-free slot in ~0ns (flaky on fast machines).
+	// Wait until the goroutine is blocked in Acquire (Queued==1) before releasing, or
+	// Release can win and the measured wait is ~0ns.
 	for l2.Snapshot().Queued == 0 {
 		runtime.Gosched()
 	}
@@ -243,9 +237,8 @@ func (s *LimiterSuite) TestPoolEvents() {
 	assert.NotZero(t, waited.Load(), "contended acquire reported wait == 0ns")
 }
 
-// TestLimiterWaitingHook verifies the hook's Queued deltas mirror the internal queued counter
-// exactly: it fires +n the instant a caller begins waiting and -n once its Acquire returns,
-// so their running sum tracks Snapshot().Queued at every step.
+// TestLimiterWaitingHook verifies the hook's Queued deltas mirror the queued counter:
+// +n when a caller begins waiting and -n once its Acquire returns.
 func (s *LimiterSuite) TestWaitingHook() {
 	t := s.T()
 	var net atomic.Int64
@@ -266,11 +259,8 @@ func (s *LimiterSuite) TestWaitingHook() {
 		runtime.Gosched()
 	}
 	// Queued and the hook's sum are separate atomics that AcquireN updates a couple of
-	// instructions apart (it increments queued, THEN calls the hook), so waiting on Queued
-	// alone exits inside that window and samples net == 0 against Queued == 1. Waiting for
-	// both makes the assertion below about the two agreeing rather than a race with the
-	// update itself. The slot is held for the duration, so the waiter cannot proceed and
-	// the pair cannot move again before it is read.
+	// instructions apart, so waiting on Queued alone can sample net == 0 against Queued ==
+	// 1. Wait for both; the held slot keeps the pair still.
 	require.Eventually(t, func() bool { return l.Snapshot().Queued > 0 && net.Load() > 0 },
 		time.Second, time.Millisecond, "the blocked caller must register as waiting")
 	assert.Equal(t, int64(l.Snapshot().Queued), net.Load(), "the Queued sum must mirror Queued")
@@ -280,11 +270,9 @@ func (s *LimiterSuite) TestWaitingHook() {
 	assert.Equal(t, int64(0), net.Load(), "waiting should return to zero after acquire")
 }
 
-// TestLimiterYieldRestoresSlotOnCancel verifies that Yield always returns with
-// its slot re-acquired, even when ctx is cancelled while fn runs. The slot is
-// restored (re-acquire is non-cancellable) so callers like RunAll, which
-// release their slot unconditionally on return, stay balanced. fn's error is
-// returned unchanged.
+// TestLimiterYieldRestoresSlotOnCancel verifies that Yield returns with its slot
+// re-acquired even when ctx is cancelled while fn runs, so callers that release their
+// slot unconditionally stay balanced, and that fn's error is returned unchanged.
 func (s *LimiterSuite) TestYieldRestoresSlotOnCancel() {
 	t := s.T()
 	l := NewLimiter(1)
@@ -303,10 +291,8 @@ func (s *LimiterSuite) TestYieldRestoresSlotOnCancel() {
 	assert.Equal(t, 1, l.Snapshot().Running, "post-yield running, want 1 (slot restored)")
 }
 
-// TestLimiterYieldNoOverReleaseOnCancel mimics a RunAll worker: acquire a slot,
-// yield it around a cancelled child, then release once on return. If Yield
-// returned slot-less, the deferred Release would over-release the semaphore
-// (x/sync/semaphore panics on net over-release) or silently inflate capacity.
+// TestLimiterYieldNoOverReleaseOnCancel mimics a RunAll worker: acquire, yield around a
+// cancelled child, release once. A slot-less return would over-release the semaphore.
 func (s *LimiterSuite) TestYieldNoOverReleaseOnCancel() {
 	t := s.T()
 	l := NewLimiter(2)

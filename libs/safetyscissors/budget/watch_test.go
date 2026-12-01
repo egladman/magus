@@ -36,9 +36,8 @@ type WatchSuite struct{ suite.Suite }
 
 func TestWatch(t *testing.T) { suite.Run(t, new(WatchSuite)) }
 
-// wedgedPool fills a two-slot limiter with two steps and parks both, which is the shape
-// the 2026-09-10 gate reached with eight: every seat taken by something that cannot
-// proceed until a seat frees.
+// wedgedPool fills a two-slot limiter with two steps and parks both: every seat taken by
+// something that cannot proceed until a seat frees.
 func wedgedPool(t *testing.T) *Limiter {
 	t.Helper()
 	lim := newTestLimiter(t, 2)
@@ -147,9 +146,8 @@ func (s *WatchSuite) TestAdmitMarksTheStepBlockedWhileItWaitsForMoreSlots() {
 }
 
 // TestSlotWatchSeesAYieldReacquire: a step taking back the slots it yielded waits like
-// any other, so a pool wedged with it queued is a wedge the watch has to see, and the
-// refusal a regular waiter receives has to name it. The re-acquire itself is not ended
-// by the refusal (its caller must return holding), which is why the holders are freed
+// any other, so a pool wedged with it queued is a wedge the watch must see and the
+// refusal must name. The refusal does not end the re-acquire, so the holders are freed
 // by hand at the end.
 func (s *WatchSuite) TestSlotWatchSeesAYieldReacquire() {
 	t := s.T()
@@ -188,10 +186,10 @@ func (s *WatchSuite) TestSlotWatchSeesAYieldReacquire() {
 	lim.Release()
 }
 
-// TestAdmitShowsItsHolderToTheSlotWatch: work admitted outside a cache step (a pooled
-// Buzz target reached through ctx.needs) that then queues for a step of its own, without
-// yielding, is the width-one hang. Its holder has to be on the watch, named under the
-// step that needed it, or the run waits out --target-timeout instead of being refused.
+// TestAdmitShowsItsHolderToTheSlotWatch: work admitted outside a cache step that then
+// queues for a step of its own, without yielding, is the width-one hang. Its holder must
+// be on the watch, named under the step that needed it, or the run waits out
+// --target-timeout instead of being refused.
 func (s *WatchSuite) TestAdmitShowsItsHolderToTheSlotWatch() {
 	t := s.T()
 	lim := newTestLimiter(s.T(), 1)
@@ -217,9 +215,8 @@ func (s *WatchSuite) TestAdmitShowsItsHolderToTheSlotWatch() {
 }
 
 // TestSlotWatchKeepsANestedYieldUntilTheOuterEnds: a yield nested inside another on the
-// same hold (a spell's install inside the spell fan-out that yielded for it) returns
-// first. The hold still occupies nothing until the outer one returns, so the watch must
-// not read it as holding the slot someone else took in the meantime.
+// same hold returns first. The hold occupies nothing until the outer one returns, so the
+// watch must not read it as holding a slot someone else took meanwhile.
 func (s *WatchSuite) TestSlotWatchKeepsANestedYieldUntilTheOuterEnds() {
 	t := s.T()
 	lim := newTestLimiter(s.T(), 1)
