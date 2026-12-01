@@ -388,7 +388,8 @@ export fun rebase(sh: Shell, checkout: str, s: Step, onto: str, base: str, push:
         if (others.len() > 0) {
             return result\fail::<str>("rebase-branches-onto-base: the gate left changes outside declared outputs on {s.branch}: {others.join(", ")}; {review}");
         }
-        final added = must(sh.git(checkout, args: ["add", "-A", "--"] + paths), what: "git add declared outputs");
+        final literal = paths.map(fun (index: int, path: str) > str => ":(literal){path}");
+        final added = must(sh.git(checkout, args: ["add", "-A", "--"] + literal), what: "git add declared outputs");
         if (added.error -> err) {
             return result\Result::<str>{ error = err };
         }
@@ -706,7 +707,7 @@ test "a generated conflict takes the replayed side and the gate's regeneration i
         "git diff --name-only --no-renames -z HEAD",
         "git ls-files --others --exclude-standard -z",
         "magus describe file -o json -- MAGUS.md",
-        "git add -A -- MAGUS.md",
+        "git add -A -- :(literal)MAGUS.md",
         "git commit -m regenerate outputs after rebasing onto origin/main",
         "git push --force-with-lease=refs/heads/a:h1 origin HEAD:refs/heads/a",
         "git rev-parse HEAD",
@@ -770,7 +771,7 @@ test "a successful gate leaves source and maintained changes for review" {
     assert\equal(calls, want: ["git rebase --onto origin/main s h1", "ready /c", "magus affected ci", TRACKED, UNTRACKED, describe], message: "leave every change uncommitted");
 }
 
-test "an unstaged output listed first is staged by its whole name" {
+test "an unstaged output listed first is staged by its whole name, literally" {
     final calls = mut [<str>];
     final s = Step{ branch = "a", head = "h1", cut = "s", onto = "origin/main" };
     final describe = "magus describe file -o json -- MAGUS.md gen/[id].go";
@@ -781,7 +782,7 @@ test "an unstaged output listed first is staged by its whole name" {
     }, gh: "", generated: [<str>], calls: calls);
     assert\equal(rebase(sh, checkout: "/c", s: s, onto: "origin/main", base: "origin/main", push: false).value!, want: "n1", message: "new head");
     assert\isTrue(calls.indexOf(describe) != null, message: calls.join("; "));
-    assert\isTrue(calls.indexOf("git add -A -- MAGUS.md gen/[id].go") != null, message: calls.join("; "));
+    assert\isTrue(calls.indexOf("git add -A -- :(literal)MAGUS.md :(literal)gen/[id].go") != null, message: calls.join("; "));
 }
 
 test "execute forks a checkout job, rebases each branch onto the one below, and ends the job" {
