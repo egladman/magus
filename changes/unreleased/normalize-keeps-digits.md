@@ -7,6 +7,7 @@
   change with the rule.
 - **Breaking: `strings\kebabCase`, `snakeCase`, `camelCase` and `pascalCase` break
   words where target names do.** `strings\snakeCase("testJsonv2")` is `test_jsonv2`,
-  not `test_jsonv_2`. The four, `strings\words` and target names keep letters and
-  digits of any script, so `kebabCase("café")` is `café`, and `strings\words` splits
-  where they do, so `parseHTTPResponse2` is `parse`, `HTTP`, `Response2`.
+  not `test_jsonv_2`.
+- **Breaking: `IPv6Check` and `ipv6Check` now name one target.** Both normalize to
+  `ipv6-check`, so a magusfile exporting both fails to load with an error naming both
+  spellings; rename one.
