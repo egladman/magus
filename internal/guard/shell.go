@@ -2687,7 +2687,7 @@ func workspaceCacheDir(root string) string {
 	if root == "" {
 		return ""
 	}
-	cfg, err := config.LoadWorkspaceOnly(root)
+	cfg, err := config.SkipUnknownKeysFromEnv(config.LoadWorkspaceOnly(root))
 	if err != nil || configgen.ApplyEnv(&cfg, os.Getenv) != nil {
 		return ""
 	}

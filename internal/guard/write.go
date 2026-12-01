@@ -119,7 +119,7 @@ func regenerateAdvice(f types.FileEntry, owner string) string {
 // notes store. A read failure reports false, degrading to the on-disk check rather than
 // denying writes in a workspace whose intent cannot be read.
 func workspaceDeclaresNotes(root string) bool {
-	cfg, err := config.LoadWorkspaceOnly(root)
+	cfg, err := config.SkipUnknownKeysFromEnv(config.LoadWorkspaceOnly(root))
 	if err != nil {
 		return false
 	}

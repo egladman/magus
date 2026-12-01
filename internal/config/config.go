@@ -184,6 +184,9 @@ type User struct {
 	// KnowledgeWorkspaces connects every listed workspace to every other,
 	// both ways. Connecting commits nothing.
 	KnowledgeWorkspaces []KnowledgeWorkspace `json:"knowledge_workspaces" yaml:"knowledge_workspaces" cli:"-"`
+	// GuardPolicy is the absolute path of a Buzz module whose guard rules
+	// only add to the workspace's. Only `magus shell` reads it.
+	GuardPolicy string `json:"guard_policy" yaml:"guard_policy" cli:"-"`
 }
 
 // Source is one reading-list entry. URL matches as a prefix of a cited URL.
