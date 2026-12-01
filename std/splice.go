@@ -4,6 +4,7 @@ package std
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -113,9 +114,9 @@ type editRun struct {
 }
 
 // planEdits expands changes against the working directory and
-// resolves them with grade. A path the read policy denies is
+// resolves them with opts. A path the read policy denies is
 // refused before anything reads it.
-func planEdits(ctx context.Context, changes []types.EditChange, grade func(root string) edit.Option) editRun {
+func planEdits(ctx context.Context, changes []types.EditChange, opts func(root string) []edit.Option) editRun {
 	root, err := EffectiveCurrentWorkingDirectory(ctx)
 	if err != nil {
 		return editRun{plan: edit.Resolve("", edit.Request{}), refused: []types.EditRefusal{
@@ -139,7 +140,7 @@ func planEdits(ctx context.Context, changes []types.EditChange, grade func(root 
 	if len(changes) > 0 && len(readable) == 0 {
 		x.Refused = nil
 	}
-	p := edit.Resolve(root, edit.Request{Sites: x.Sites, Creates: x.Creates}, grade(root))
+	p := edit.Resolve(root, edit.Request{Sites: x.Sites, Creates: x.Creates}, opts(root)...)
 	return editRun{expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
 }
 
@@ -178,18 +179,25 @@ func committedFiles(ctx context.Context, root string) edit.CommittedFile {
 
 // leaseGrade grades a file as an fs write of it is graded: the
 // sandbox write check, then the edit judge on an existing file.
-func leaseGrade(ctx context.Context) func(root string) edit.Option {
-	return func(root string) edit.Option {
-		return edit.WithGrade(func(rel string, _, after []byte) (string, string) {
-			abs := filepath.Join(root, filepath.FromSlash(rel))
-			if err := checkWrite(ctx, abs); err != nil {
-				return "", err.Error()
+// Resolving grades it as a preview, which spends nothing; Apply
+// grades it again under ctx once every check has passed, which
+// spends what the write uses, such as a lease entry.
+func leaseGrade(ctx context.Context) func(root string) []edit.Option {
+	preview := context.WithValue(ctx, editPreviewKey{}, true)
+	return func(root string) []edit.Option {
+		grade := func(ctx context.Context) func(rel string, _, after []byte) (string, string) {
+			return func(rel string, _, after []byte) (string, string) {
+				abs := filepath.Join(root, filepath.FromSlash(rel))
+				if err := checkWrite(ctx, abs); err != nil {
+					return "", err.Error()
+				}
+				if err := checkEdit(ctx, abs, replacing(after)); err != nil {
+					return "", err.Error()
+				}
+				return "", ""
 			}
-			if err := checkEdit(ctx, abs, replacing(after)); err != nil {
-				return "", err.Error()
-			}
-			return "", ""
-		})
+		}
+		return []edit.Option{edit.WithGrade(grade(preview)), edit.WithSpend(grade(ctx))}
 	}
 }
 
@@ -200,7 +208,6 @@ func SplicePlan(ctx context.Context, changes []types.EditChange) (types.EditPlan
 }
 
 func resolveFileChanges(ctx context.Context, changes []types.EditChange) types.EditPlan {
-	ctx = context.WithValue(ctx, editPreviewKey{}, true)
 	run := planEdits(ctx, changes, leaseGrade(ctx))
 	out := types.EditPlan{
 		Changes: changes,
@@ -230,11 +237,11 @@ func SpliceDiff(ctx context.Context, plan types.EditPlan, contextLines int) (typ
 	}
 	type contents struct{ before, after []byte }
 	seen := map[string]contents{}
-	capture := func(string) edit.Option {
-		return edit.WithGrade(func(rel string, before, after []byte) (string, string) {
+	capture := func(string) []edit.Option {
+		return []edit.Option{edit.WithGrade(func(rel string, before, after []byte) (string, string) {
 			seen[rel] = contents{before, after}
 			return "", ""
-		})
+		})}
 	}
 	if run := planEdits(ctx, plan.Changes, capture); len(run.refused) > 0 {
 		return types.Fail[string](editRefused(run.refused)), nil
@@ -277,6 +284,9 @@ func applyPlan(ctx context.Context, plan types.EditPlan) types.Result[types.Edit
 			"the tree changed since the plan was made (digest %s, now %s): plan again", plan.Digest, now)}}))
 	}
 	if err := run.plan.Apply(); err != nil {
+		if errors.Is(err, edit.ErrRefused) {
+			return types.Fail[types.EditApplied](editRefused(run.plan.Refused()))
+		}
 		return types.Fail[types.EditApplied](types.Diagnostic{Message: err.Error()})
 	}
 	applied.Written = run.plan.Files()

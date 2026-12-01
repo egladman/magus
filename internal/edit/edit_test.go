@@ -152,6 +152,30 @@ func (s *ResolveSuite) TestGradeRefusesTheFile() {
 	}
 }
 
+func (s *ResolveSuite) TestSpendRunsInApplyAndARefusalWritesNothing() {
+	root := s.tree(map[string]string{"a.go": "x\n", "b.go": "x\n"})
+	var spent []string
+
+	p := Resolve(root, Request{
+		Sites:   []Site{site("a.go", 1, 1, "x", "y"), site("b.go", 1, 1, "x", "y")},
+		Creates: []Creation{{Path: "c/new.go", Content: "package c\n"}},
+	}, WithSpend(func(path string, _, _ []byte) (string, string) {
+		spent = append(spent, path)
+		if path == "b.go" {
+			return "lease-write", "the entry was spent first"
+		}
+		return "", ""
+	}))
+
+	s.Require().Empty(p.Refused())
+	s.Empty(spent, "Resolve spends nothing")
+	s.Require().ErrorIs(p.Apply(), ErrRefused)
+	s.Equal([]string{"a.go", "b.go"}, spent, "the first refusal stops spending")
+	s.Equal([]types.EditRefusal{{Path: "b.go", Rule: "lease-write", Reason: "the entry was spent first"}}, p.Refused())
+	s.ElementsMatch([]string{"a.go", "b.go"}, dirEntries(s.T(), root), "staged files and made directories are removed")
+	s.Equal("x\n", readFile(s.T(), root, "a.go"))
+}
+
 func (s *ResolveSuite) TestRenameFailureRestoresEarlierFiles() {
 	files := map[string]string{"a.go": "one\n", "b.go": "two\n"}
 	root := s.tree(files)
