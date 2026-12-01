@@ -247,7 +247,7 @@ still carries the advise for a search the graph answers better. WebSearch and
 WebFetch ride `postToolUse`: when
 `kind=link` has citations matching the query, the script injects those URLs as
 `additional_context` so the next open-web look prefers package/docs hosts this
-tree already depends on. Your reading list ranks ahead of them: the `sources`
+tree already depends on. Your reading list ranks ahead of them: the `user.sources`
 key of your user-level `magus.yaml`, read through `magus config view -o json`.
 An entry the query names shows `follow` first, then `caveat` with its `why`.
 A `skip` entry never shows, and neither does a citation under its URL.
@@ -256,12 +256,13 @@ Cursor Agent tools spell the path field `path`; the script also accepts
 
 ```yaml
 # $XDG_CONFIG_HOME/magus/magus.yaml, never a repository's
-sources:
-  - url: https://go.dev/ref/mod
-    topic: go modules
-    verdict: follow
-    why: the reference
-    contradicts: ""
+user:
+  sources:
+    - url: https://go.dev/ref/mod
+      topic: go modules
+      verdict: follow
+      why: the reference
+      contradicts: ""
 ```
 
 ```buzz
@@ -596,7 +597,7 @@ object Sources {
     error: str = "",
 }
 
-// readSources reads the person's reading list, the sources key of the
+// readSources reads the person's reading list, the user.sources key of the
 // user-level magus.yaml, through config view.
 fun readSources(bin: str) > Sources {
     final result = proc\exec(bin, args: ["config", "view", "-o", "json"], opts: proc\ExecOptions{
@@ -607,7 +608,7 @@ fun readSources(bin: str) > Sources {
     if (result!.code != 0) { return Sources{ error = "magus config view exited {result!.code}" }; }
     final doc = json\parse(result!.stdout) catch null;
     if (doc == null) { return Sources{ error = "magus config view printed no JSON" }; }
-    final list = hook\dig(doc, dotPath: "sources");
+    final list = hook\dig(doc, dotPath: "user.sources");
     final rows = mut [<Source>];
     if (list is [any]) {
         foreach (row in list as [any]) {
@@ -657,7 +658,7 @@ fun skipped(url: str, sources: [Source]) > bool {
 
 fun readingList(sources: Sources, terms: str) > str {
     if (sources.error != "") {
-        return "Your reading list (sources in the user magus.yaml) was not applied: {sources.error}.";
+        return "Your reading list (user.sources in the user magus.yaml) was not applied: {sources.error}.";
     }
     final ranked = rankSources(sources.value, terms: terms);
     if (ranked.len() == 0) { return ""; }
@@ -669,7 +670,7 @@ fun readingList(sources: Sources, terms: str) > str {
             rows.append("  - {source.verdict} {source.url}");
         }
     }
-    return "Your reading list (sources in the user magus.yaml) covers this search. Prefer follow; read a caveat with its why in mind:\n"
+    return "Your reading list (user.sources in the user magus.yaml) covers this search. Prefer follow; read a caveat with its why in mind:\n"
         + rows.join("\n");
 }
 

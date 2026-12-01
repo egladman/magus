@@ -13,11 +13,13 @@
 - **Typed refusals.** `*UndeclaredActError`, `*RedeclaredActError`,
   `*DuplicateRuleError`, `*DuplicateScopeError`, `*ForeignPermitError`,
   `*DeclarationError` and `*ConditionError`.
-- **`job.Authorizer` decides advancing a row's authority.** The `job` package declares
-  `Authorizer` with `Authorize`, satisfied by `*access.RuleSet` and given by
-  `job.WithAuthorizer`; a store with none refuses every `AsAdvance` write. magus's CLI
-  store permits the unbound root and the integrator whose live row lists the target in
-  `Integrates`.
+- **`job.Authorizer` decides advancing a row's authority.** `*access.RuleSet`
+  satisfies it and `job.WithAuthorizer` gives it; a store with none refuses every
+  `AsAdvance` write. A defer, the zero `Verdict{}` included, or an advise grants the
+  advance; an ask or a deny refuses it, and a decision the verdict package does not
+  declare is refused naming it.
+- **magus's CLI store permits the unbound root and the integrator whose live row lists
+  the target in `Integrates`.**
 - **`verdict.Verdict.Hint` is a refusal's fix in one sentence.** `verdict.Stricter`
   merges hints on a tie as it merges reasons. The Buzz `GuardVerdict` gains `hint`.
 - **Breaking: `job.RefusedError` carries a `verdict.Verdict`.** Its `Rule` and `Remedy`

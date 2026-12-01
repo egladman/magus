@@ -3,8 +3,8 @@ title: magus-query
 generated_from: internal/agent/skills/magus-query/SKILL.md
 description: "Query the magus knowledge graph to find and relate entities (projects, targets, spells, ops, charms, modules, diagnostics, docs)."
 tags: [agents, skills, magus-query]
-skill_full_bytes: 15547
-skill_short_bytes: 9233
+skill_full_bytes: 15552
+skill_short_bytes: 9238
 ---
 
 # magus-query
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `8a3e4c464e54` |
+| `skill-content` | `2c9d3e1efd66` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -181,7 +181,7 @@ Never infer from empty result that nobody worked on file: equally means workspac
 
 ## Across workspaces, neighbors
 
-- `--global` unions every workspace registered in config (`knowledge.workspaces`); IDs namespaced per workspace (`web//spell:go`).
+- `--global` unions every workspace registered in config (`user.knowledge_workspaces`); IDs namespaced per workspace (`web//spell:go`).
 - `magus affected`, `client` (`magus\history().affinity`), `magus describe` sit beside graph. `magus graph export -o json` dumps whole graph for bulk analysis.
 - PR domain impact: `magus graph diff --rev main -o markdown` for CI comment.
 
@@ -463,7 +463,7 @@ workspace declares no adapter, the common case.
 
 ## Across workspaces and neighbors
 
-- `--global` unions every workspace registered in config (`knowledge.workspaces`);
+- `--global` unions every workspace registered in config (`user.knowledge_workspaces`);
   IDs are namespaced per workspace (`web//spell:go`).
 - `magus affected`, `client` (`magus\history().affinity`), and `magus describe` sit beside the
   graph. `magus graph export -o json` dumps the whole graph for bulk analysis.

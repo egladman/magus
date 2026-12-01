@@ -272,8 +272,8 @@ Never infer from empty result that nobody worked on file: equally means workspac
 
 {{if .Full}}## Across workspaces and neighbors{{else}}## Across workspaces, neighbors{{end}}
 
-{{if .Full}}- `--global` unions every workspace registered in config (`knowledge.workspaces`);
-  IDs are namespaced per workspace (`web//spell:go`).{{else}}- `--global` unions every workspace registered in config (`knowledge.workspaces`); IDs namespaced per workspace (`web//spell:go`).{{end}}
+{{if .Full}}- `--global` unions every workspace registered in config (`user.knowledge_workspaces`);
+  IDs are namespaced per workspace (`web//spell:go`).{{else}}- `--global` unions every workspace registered in config (`user.knowledge_workspaces`); IDs namespaced per workspace (`web//spell:go`).{{end}}
 {{if .Full}}- `{{cmd "affected"}}`, `{{tool "client"}}` (`{{buzz "history.affinity"}}`), and `{{cmd "describe"}}` sit beside the
   graph. `{{cmd "graph export"}} -o json` dumps the whole graph for bulk analysis.{{else}}- `{{cmd "affected"}}`, `{{tool "client"}}` (`{{buzz "history.affinity"}}`), `{{cmd "describe"}}` sit beside graph. `{{cmd "graph export"}} -o json` dumps whole graph for bulk analysis.{{end}}
 {{if .Full}}- To show a PR's domain impact, run `{{cmd "graph diff"}} --rev main -o markdown` for a

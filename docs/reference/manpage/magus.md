@@ -444,6 +444,9 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 **MAGUS_DRY_RUN**
 : Prints what would run without executing. Equivalent to MAGUS_DRY_RUN=1. Config file key: **dry_run**.
 
+**MAGUS_IGNORE_UNKNOWN_KEYS**
+: Skips each unknown key in a magus.yaml with a warning naming its file, line and key, instead of stopping at MGS1040. It loosens unknown keys only: a bad value for a known key and a user key in a repository still fail. Per run: a magus.yaml that sets it is refused. Config file key: **ignore_unknown_keys**.
+
 **MAGUS_DEFAULT_CHARMS**
 : Execution charms applied to every \`magus run\` / \`magus x\` by default, e.g. ["rw"] to make targets write locally without typing :rw. Per-run :charms stack on top. \`magus affected\` applies them too. Under "rw", a ci run repairs a failing declared writer. --no-default-charms ignores these for one run. Config file key: **default_charms**.
 

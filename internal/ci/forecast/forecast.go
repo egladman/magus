@@ -536,9 +536,9 @@ type Stages struct {
 func (f Model) PlanStages(units []types.Unit, maxShards int) Stages {
 	crossing := f.Crossing(units)
 	shared := f.shared(units)
-	if f.Cold(units) {
-		// A count spread splits every group the cap allows, so a trial split
-		// would stage every shared prerequisite on no evidence it pays.
+	if len(crossing) == 0 && f.Cold(units) {
+		// Without timings, sharing alone does not justify another stage.
+		// A cross-project prerequisite already pays for that stage.
 		shared = nil
 	}
 	if staged := union(shared, crossing); len(staged) > 0 {

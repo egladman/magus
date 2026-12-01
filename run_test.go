@@ -1530,6 +1530,26 @@ func TestRun_WritesEachDegradedCauseItMetOnce(t *testing.T) {
 	assert.NotEmpty(t, recs[0].Run)
 }
 
+func TestRun_WritesItsDegradedRecordWithCacheWritesOff(t *testing.T) {
+	spellName := register.Spell(t, "zzz-degraded-run-record-immutable-spell",
+		spells.WithTargets("build"),
+		spells.WithInvoker(func(context.Context, spells.InvokeRequest) (any, error) { return nil, nil }),
+	)
+	w := testkit.NewWorkspace(t)
+	w.Magusfile("")
+	reg := NewWorkspaceRegistry()
+	reg.RegisterProject(".", WithSpell(spellName))
+	m, err := Open(t.Context(), w.Root(), WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err, "Open")
+	t.Cleanup(func() { _ = m.Close() })
+	no := false
+	m.cfg.Cache.Write.Enabled = &no
+
+	require.NoError(t, m.Run(t.Context(), []types.Target{{Path: ".", Name: "build"}}))
+	assert.FileExists(t, filepath.Join(m.CacheDir(), "degraded.jsonl"),
+		"the advice reads a stage with no record as one that never recorded, so cache writes off still write it")
+}
+
 // The affected fallback selects EVERY project when the VCS cannot produce a changed-file
 // set. That is the safe direction, but it silently turns an incremental run into a full
 // build, so RunAffected announces it. ExpandAffected has always returned the signal;

@@ -143,7 +143,7 @@ func readRecordedStaleIndexes(ctx context.Context, ws types.Inspector, cfg confi
 }
 
 // buildGlobalKnowledgeGraph unions the current workspace with every other
-// knowledge.workspaces entry, qualifying node IDs by entry name. The current
+// user.knowledge_workspaces entry, qualifying node IDs by entry name. The current
 // workspace must be listed. An entry that fails to open fails the query: a
 // union quietly missing a workspace reads as complete.
 func buildGlobalKnowledgeGraph(ctx context.Context, ws types.WorkspaceRepository, cfg config.Config, refresh bool, log *slog.Logger) (*knowledge.Graph, error) {
@@ -151,7 +151,7 @@ func buildGlobalKnowledgeGraph(ctx context.Context, ws types.WorkspaceRepository
 		log = slog.Default()
 	}
 	root := ws.Root()
-	self, others, err := globalEntries(root, cfg.Knowledge.Workspaces)
+	self, others, err := globalEntries(root, cfg.User.KnowledgeWorkspaces)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func buildGlobalKnowledgeGraph(ctx context.Context, ws types.WorkspaceRepository
 	for _, e := range others {
 		g, err := buildRegisteredWorkspace(ctx, e.Root, getenv, opts, refresh, log)
 		if err != nil {
-			return nil, fmt.Errorf("--global: knowledge.workspaces entry %s at %s: %w", e.Name, e.Where, err)
+			return nil, fmt.Errorf("--global: user.knowledge_workspaces entry %s at %s: %w", e.Name, e.Where, err)
 		}
 		knowledge.UnionInto(merged, knowledge.Qualified(g, e.Name))
 	}
@@ -204,7 +204,7 @@ func globalEntries(root string, entries []config.KnowledgeWorkspace) (string, []
 		others = append(others, e)
 	}
 	if self == "" {
-		return "", nil, fmt.Errorf("--global unions the workspaces knowledge.workspaces lists, and %s is not listed: "+
+		return "", nil, fmt.Errorf("--global unions the workspaces user.knowledge_workspaces lists, and %s is not listed: "+
 			"add {name: <name>, path: %s} to it in $XDG_CONFIG_HOME/magus/%s", root, root, config.Filename)
 	}
 	return self, others, nil

@@ -153,8 +153,10 @@ func (s *NormalizeSuite) TestANameMayStartWithADigit() {
 	s.normalizes("2Factor", "2-factor")
 }
 
-func (s *NormalizeSuite) TestOnlyASCIILettersAndDigitsAreKept() {
-	s.normalizes("café_build", "caf-build")
+func (s *NormalizeSuite) TestLettersAndDigitsOfAnyScriptAreKept() {
+	s.normalizes("café_build", "café-build")
+	s.normalizes("Über cache", "über-cache")
+	s.normalizes("日本語", "日本語")
 	s.normalizes("--", "")
 	s.normalizes("", "")
 }

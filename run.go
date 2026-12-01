@@ -3941,6 +3941,8 @@ func (m *Magus) captureRunRecords(ctx context.Context, w *report.Writer) (_ cont
 	ctx, _ = types.WithDegradedRun(ctx)
 	cacheDir := resolveCacheDir(m.Root(), m.cfg)
 	return ctx, func() {
+		// The degraded record is the run's report to CI, not cache state, so it is
+		// written with cache writes off too.
 		recordDegradedRun(ctx, cacheDir)
 		if cacheImmutable(m.cfg) {
 			return

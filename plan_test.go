@@ -260,6 +260,10 @@ func (s *PlanUnitsSuite) TestColdHistorySpreadsByCountAndSaysSo() {
 	cold := plan.Fallbacks[len(plan.Fallbacks)-1]
 	s.True(strings.HasPrefix(cold.What, "Shards packed by count: "), cold.What)
 	s.Equal("the run history holds no duration for any target", cold.Why)
+	s.Equal("Every target counts the same. The plan opens every shard the cap allows; targets share one only when they outnumber "+
+		"the shards, or share a prerequisite while no other project's prerequisite opens a first stage. That stage also computes "+
+		"each shared prerequisite the split leaves on two shards. How long a shard runs is unknown. A main run records durations "+
+		"for the next plan.", cold.Effect)
 }
 
 func (s *PlanUnitsSuite) TestNoMachineChecksNoBudgetAndSaysSo() {

@@ -6,7 +6,7 @@
   `hack/dev/bootstrap-worktree.buzz` pin the binary they place.
 - **`magus job advance <job>...`** moves each job's authority to the HEAD of the checkout
   it runs in. The root runs it after it merges into a job's checkout. The integrator runs
-  it for its own row and each row its `integrates` names.
+  it for each row its `integrates` names, its own row only when that list names it.
 - **Breaking: the root's hook hands a call only to a `./magus` a live job row pins.** The
   row records the binary's path and `binary_digest`. Any other `./magus` is not run, and
   the session's binary judges the call. The bootstrap re-exec follows the same rule.

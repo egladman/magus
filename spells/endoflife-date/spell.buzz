@@ -57,7 +57,7 @@ export fun list_lifecycles(target: Target, req: LifecycleQuery) > result\Result:
 // It is null for a product endoflife.date does not know (404).
 fun fetch(url: str) > result\Result::<str?> {
     try {
-        final res = http\get(url, headers: {"Accept": "application/json"});
+        final res = http\get(url, headers: {"Accept": "application/json"}, retry: http\Retry{ attempts = 3 });
         if (res["status"] == 404) {
             return result\ok::<str?>(null);
         }

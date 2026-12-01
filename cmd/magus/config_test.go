@@ -36,17 +36,19 @@ func TestConfigViewSuite(t *testing.T) {
 // The Cursor hook reads the reading list here; these keys are its contract.
 func (s *configViewSuite) TestJSONCarriesTheReadingList() {
 	cfg := config.Defaults()
-	cfg.Sources = []config.Source{{URL: "https://go.dev/ref/mod", Topic: "go modules",
+	cfg.User.Sources = []config.Source{{URL: "https://go.dev/ref/mod", Topic: "go modules",
 		Verdict: config.SourceFollow, Why: "the reference", Contradicts: "https://blog.example/go"}}
 	out := captureStdout(s.T(), func() {
 		s.Require().NoError(runConfigView(cfg, []string{"-o", "json"}))
 	})
 	var view struct {
-		Sources []map[string]string `json:"sources"`
+		User struct {
+			Sources []map[string]string `json:"sources"`
+		} `json:"user"`
 	}
 	s.Require().NoError(codec.Unmarshal([]byte(out), &view), out)
 	s.Equal([]map[string]string{{"url": "https://go.dev/ref/mod", "topic": "go modules",
-		"verdict": "follow", "why": "the reference", "contradicts": "https://blog.example/go"}}, view.Sources)
+		"verdict": "follow", "why": "the reference", "contradicts": "https://blog.example/go"}}, view.User.Sources)
 }
 
 func TestRunConfigSet_Global(t *testing.T) {

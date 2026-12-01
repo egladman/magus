@@ -2133,7 +2133,7 @@ proofread:
     magusfiles/quality/advisories.buzz: {code-comment-budget: 12, code-comment-sentence: 17, comment-caps: 16, comment-first-person: 1, comment-history: 3, doc-path: 1}
     magusfiles/quality/badges.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-first-person: 1, provenance: 1}
     magusfiles/quality/buzz-coverage.buzz: {comment-caps: 1}
-    magusfiles/quality/conformance-ceiling.buzz: {code-comment-budget: 1, code-comment-sentence: 7, comment-history: 1}
+    magusfiles/quality/conformance-ceiling.buzz: {code-comment-budget: 1, code-comment-sentence: 7}
     magusfiles/quality/coverage.buzz: {banner: 4, code-comment-budget: 11, code-comment-sentence: 28, comment-caps: 18, provenance: 1}
     magusfiles/quality/drift.buzz: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 4, comment-history: 2}
     magusfiles/quality/ruledocs.buzz: {code-comment-budget: 2, code-comment-sentence: 9, doc-path: 2}
