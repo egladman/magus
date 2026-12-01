@@ -492,7 +492,7 @@ func gatedCalls(seam functionSeam) string {
 // applyWorkspaceAnswer merges a workspace rule's answer into the built-in verdict, which
 // decided names the side of. Strengthen only: a deny replaces whatever stood, an ask
 // replaces anything short of a deny, an advise fills a defer or is added to a built-in
-// advice, and a defer changes nothing. An advise on a built-in ask is dropped, as every
+// advice, and a defer changes nothing. An answer's hint follows its reason. An advise on a built-in ask is dropped, as every
 // notice is on an ask. A deny denyUnloaded made is
 // filed under its own built-in rule, with its next left unserved for the caller's shapeDeny
 // to grade.
@@ -510,17 +510,25 @@ func applyWorkspaceAnswer(judged verdict.Judgment, decided string, asked rulesAn
 	}
 	switch {
 	case answer.Decision == verdict.Deny:
-		return verdict.Judgment{APIVersion: judged.APIVersion, Decision: verdict.Deny, Reason: answer.Reason, Rule: rule, Lease: judged.Lease, NextSteps: remedies(asked.next)}, asked.by
+		return verdict.Judgment{APIVersion: judged.APIVersion, Decision: verdict.Deny, Reason: withHint(answer.Reason, answer.Hint), Rule: rule, Lease: judged.Lease, NextSteps: remedies(asked.next)}, asked.by
 	case answer.Decision == verdict.Ask && judged.Decision != verdict.Deny:
-		return verdict.Judgment{APIVersion: judged.APIVersion, Decision: verdict.Ask, Reason: answer.Reason, Rule: rule, Lease: judged.Lease}, asked.by
+		return verdict.Judgment{APIVersion: judged.APIVersion, Decision: verdict.Ask, Reason: withHint(answer.Reason, answer.Hint), Rule: rule, Lease: judged.Lease}, asked.by
 	case answer.Decision == verdict.Advise && judged.Decision == verdict.Defer:
-		return verdict.Judgment{APIVersion: judged.APIVersion, Decision: verdict.Advise, Context: answer.Reason, Rule: rule, Lease: judged.Lease}, asked.by
+		return verdict.Judgment{APIVersion: judged.APIVersion, Decision: verdict.Advise, Context: withHint(answer.Reason, answer.Hint), Rule: rule, Lease: judged.Lease}, asked.by
 	case answer.Decision == verdict.Advise && judged.Decision == verdict.Advise:
 		// The built-in advice keeps its rule; the workspace's is added, never dropped.
-		judged.Context += "\n\n" + answer.Reason
+		judged.Context += "\n\n" + withHint(answer.Reason, answer.Hint)
 		return judged, fmt.Sprintf("%s%s%s", decided, decidedByJoin, asked.by)
 	}
 	return judged, decided
+}
+
+// withHint is a workspace rule's text with its hint, the fix, as its own paragraph.
+func withHint(text, hint string) string {
+	if hint == "" {
+		return text
+	}
+	return text + "\n\n" + hint
 }
 
 // applyRuleFailureNote adds the note that a workspace rule judged nothing to every

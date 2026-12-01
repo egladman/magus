@@ -252,6 +252,12 @@ func decodeGuardVerdict(name string, v vm.Value) (verdict.Verdict, error) {
 		}
 		out.Reason = strings.TrimSpace(r.AsString())
 	}
+	if h, ok := fields.MapGet("hint"); ok && !h.IsNull() {
+		if !h.IsString() {
+			return verdict.Verdict{}, fmt.Errorf(`%s: the verdict's hint is %s, not a str`, name, h.Kind())
+		}
+		out.Hint = strings.TrimSpace(h.AsString())
+	}
 	if r, ok := fields.MapGet("rule"); ok && !r.IsNull() {
 		if !r.IsString() {
 			return verdict.Verdict{}, fmt.Errorf(`%s: the verdict's rule is %s, not a str`, name, r.Kind())
