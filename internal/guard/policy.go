@@ -815,9 +815,8 @@ func (s *snapshotWrite) noteCacheDir(cacheDir string) {
 // WithPolicySnapshotWrite lets the judgments under ctx leave a policy
 // snapshot unwritten when their deadline cut the load short. finish runs
 // that write and then the degraded record once the verdict is out, both
-// within budget, and runs neither for a non-positive budget. It starts no
-// process that outlives its return. A failed snapshot write is noted as
-// degraded; the error is a record left unwritten, a spent budget included.
+// within budget. It starts no process that outlives its return. A failed
+// snapshot write is noted as degraded; the error is a record left unwritten.
 func WithPolicySnapshotWrite(ctx context.Context) (context.Context, func(ctx context.Context, budget time.Duration) error) {
 	slot := &snapshotWrite{}
 	finish := func(ctx context.Context, budget time.Duration) error {
@@ -851,8 +850,8 @@ func writeWithin(ctx context.Context, what string, write func(context.Context) e
 
 // recordDegraded writes the causes this judgment met to the degraded record
 // under cacheDir, within budget. Meeting none writes nothing: the run the hook
-// serves writes its own line. Causes with no cache directory to go to, or no
-// budget left to write them in, are an error.
+// serves writes its own line. Causes with no cache directory or no budget left
+// are an error.
 func recordDegraded(ctx context.Context, cacheDir string, budget time.Duration) error {
 	met := types.DegradedMet(ctx)
 	if len(met) == 0 {
