@@ -337,8 +337,7 @@ proofread:
     cmd/magus/live.go: {code-comment-budget: 3, code-comment-sentence: 6}
     cmd/magus/lsp.go: {code-comment-budget: 1, code-comment-sentence: 3, doc-path: 1}
     cmd/magus/main.go: {code-comment-budget: 46, code-comment-sentence: 76, comment-caps: 42, comment-first-person: 4, comment-history: 4}
-    cmd/magus/main_exit_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
-    cmd/magus/main_test.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 6, comment-history: 1}
+    cmd/magus/main_test.go: {code-comment-budget: 8, code-comment-sentence: 12, comment-caps: 7, comment-history: 1}
     cmd/magus/mcp.go: {code-comment-budget: 2, doc-path: 1}
     cmd/magus/mcp_test.go: {code-comment-sentence: 1}
     cmd/magus/notes.go: {banner: 1, code-comment-budget: 21, code-comment-sentence: 25, comment-caps: 14, comment-history: 1}
