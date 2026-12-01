@@ -2216,9 +2216,18 @@ export object CommandPush {
 }
 
 export object CommandSpawn {
+    call: str = "",
     line: str = "",
+    computed: bool = false,
     writes: [str] = [],
+    unplaced: [str] = [],
     unclassified: bool = false,
+}
+
+export object CommandWrite {
+    call: str = "",
+    path: str = "",
+    computed: bool = false,
 }
 
 export object CommandRequest {
@@ -2242,9 +2251,7 @@ export object CommandRequest {
     unplaced: bool = false,
     ownedCheckouts: [str] = [],
     spawns: [CommandSpawn] = [],
-    computedSpawn: bool = false,
-    writes: [str] = [],
-    computedWrite: bool = false,
+    writes: [CommandWrite] = [],
 }
 
 export object WriteRequest {

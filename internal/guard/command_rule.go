@@ -186,9 +186,7 @@ func commandRequest(ctx context.Context, in commandRuleInput, who hookAttributio
 	buzz := measureBuzz(in.command, in.dialect, at.dir, at)
 	return types.CommandRequest{
 		Spawns:        buzz.spawns,
-		ComputedSpawn: buzz.computedSpawn,
 		Writes:        buzz.writes,
-		ComputedWrite: buzz.computedWrite,
 		Thread:        thread,
 		ThreadFrom:    from,
 		Orchestration: callerOrchestration(at, who, thread, from, in.lease),

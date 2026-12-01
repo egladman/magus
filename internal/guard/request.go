@@ -2,34 +2,100 @@ package guard
 
 import (
 	"cmp"
+	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/egladman/magus/types"
 )
+
+// lineWrites is what one shell line writes, as agent-authoring measures it.
+type lineWrites struct {
+	placed []string
+	// unplaced are the destination words only running the line can place.
+	unplaced     []string
+	unreadPatch  bool
+	unclassified bool
+}
+
+func measureLineWrites(command string, d Dialect, dir string, at location) lineWrites {
+	home := userHome()
+	start := cmp.Or(dir, at.dir, at.workspace)
+	writes, unread := patchWrites(command, 0, d, start, home)
+	m := lineWrites{unreadPatch: len(unread) != 0}
+	for _, w := range slices.Concat(writes, placedWriteCandidates(command, d, start, home), destinationOperands(command, d, start, home)) {
+		if strings.HasPrefix(w.word, "-") {
+			continue
+		}
+		if target, placed := w.place(home); placed {
+			m.placed = append(m.placed, target)
+		} else {
+			m.unplaced = append(m.unplaced, w.word)
+		}
+	}
+	m.unclassified = !lineWithinInvocations(command, d, authoringInvocation) && !writesOnlyOutside(command, d, start, at.workspace, home)
+	return m
+}
+
+// directAuthoringCommand is agent-authoring's refusal of the line an agent types, "" when
+// it writes no workspace file the rule can see.
+func directAuthoringCommand(command string, d Dialect, dir string, at location) string {
+	m := measureLineWrites(command, d, dir, at)
+	what := "this command"
+	switch {
+	case m.unreadPatch:
+		return authoringDenial(types.AuthoringSpawnUnclassified, what+" applies a patch whose destinations do not parse", remedySplice, remedyTarget)
+	case writesInWorkspace(m.placed, at):
+		return authoringDenial(types.AuthoringWriteUnspliced, what+" writes "+firstInWorkspace(m.placed, at)+", a workspace file, outside splice", remedySplice, remedyTarget)
+	case len(m.unplaced) != 0:
+		return unplacedDenial(what, m.unplaced[0])
+	case m.unclassified:
+		return authoringDenial(types.AuthoringSpawnUnclassified, what+" runs a program whose workspace writes the guard cannot classify", remedySplice, remedyTarget, remedyTemp)
+	}
+	return ""
+}
+
+func writesInWorkspace(paths []string, at location) bool {
+	return firstInWorkspace(paths, at) != ""
+}
+
+func firstInWorkspace(paths []string, at location) string {
+	for _, p := range paths {
+		if !outsideAnyWorkspace(p, at) {
+			return p
+		}
+	}
+	return ""
+}
 
 // buzzMeasures are what an agent's Buzz programs on one line start and write. A program
 // is read when the line carries it inline or runs it from outside the workspace. A
 // workspace's own scripts are reviewed in the diff.
 type buzzMeasures struct {
-	spawns        []types.CommandSpawn
-	computedSpawn bool
-	writes        []string
-	computedWrite bool
+	spawns []types.CommandSpawn
+	writes []types.CommandWrite
 }
 
 func measureBuzz(command string, d Dialect, dir string, at location) buzzMeasures {
 	var m buzzMeasures
 	start := cmp.Or(dir, at.dir, at.workspace)
 	for _, program := range agentBuzzPrograms(command, d, start, at) {
-		m.computedSpawn = m.computedSpawn || computesSpawn(program)
-		for _, line := range buzzSpawns(program) {
+		for _, match := range spawnCallRe.FindAllStringSubmatchIndex(program, -1) {
+			s := types.CommandSpawn{Call: program[match[2]:match[3]]}
+			line, ok := spawnCallLine(program, match)
+			if !ok {
+				s.Computed = true
+				m.spawns = append(m.spawns, s)
+				continue
+			}
 			w := measureLineWrites(line, DialectBash, start, at)
-			m.spawns = append(m.spawns, types.CommandSpawn{Line: line, Writes: w.placed, Unclassified: w.unreadPatch || w.unplaced || w.unclassified})
+			s.Line, s.Writes, s.Unplaced, s.Unclassified = line, w.placed, w.unplaced, w.unreadPatch || w.unclassified
+			m.spawns = append(m.spawns, s)
 		}
-		writes, computed := buzzFsWrites(program, start)
-		m.writes = append(m.writes, writes...)
-		m.computedWrite = m.computedWrite || computed
+		m.writes = append(m.writes, buzzFsWrites(program, start)...)
 	}
 	return m
 }
@@ -63,71 +129,119 @@ func agentBuzzPrograms(command string, d Dialect, start string, at location) []s
 // buzzFsWriterRe finds the fs members that create, change or remove a path. The groups
 // say which arguments are destinations: the second for a copy or link, both for a rename,
 // otherwise the first.
-var buzzFsWriterRe = regexp.MustCompile(`\bfs\\(?:(writeFileAtomic|writeFile|writeLines|appendFile|mkdirAll|removeAll|remove|chmod|trimOldest)|(copyFile|copyDir|symlink)|(rename))\s*\(`)
+var buzzFsWriterRe = regexp.MustCompile(`\b(fs\\(?:(writeFileAtomic|writeFile|writeLines|appendFile|mkdirAll|removeAll|remove|chmod|trimOldest)|(copyFile|copyDir|symlink)|(rename)))\s*\(`)
 
-// buzzFsWrites are the absolute paths a Buzz program's fs writers name as literals,
-// relative ones placed under start, and whether a writer's destination is computed.
-func buzzFsWrites(program, start string) ([]string, bool) {
-	var writes []string
-	computed := false
+// buzzFsWrites are the destinations a Buzz program's fs writers name. A literal relative
+// path is placed under start; any other destination is marked computed.
+func buzzFsWrites(program, start string) []types.CommandWrite {
+	var writes []types.CommandWrite
 	for _, m := range buzzFsWriterRe.FindAllStringSubmatchIndex(program, -1) {
+		call := program[m[2]:m[3]]
 		args, ok := callArguments(program, m[1]-1)
 		if !ok {
-			computed = true
+			writes = append(writes, types.CommandWrite{Call: call, Computed: true})
 			continue
 		}
 		parts := splitArguments(args)
 		var at []int
 		switch {
-		case m[2] >= 0:
-			at = []int{0}
 		case m[4] >= 0:
+			at = []int{0}
+		case m[6] >= 0:
 			at = []int{1}
 		default:
 			at = []int{0, 1}
 		}
 		for _, i := range at {
-			if i >= len(parts) {
-				computed = true
-				continue
+			w := types.CommandWrite{Call: call}
+			if i < len(parts) {
+				dest := parts[i]
+				if label := buzzLabelRe.FindString(dest); label != "" {
+					dest = dest[len(label):]
+				}
+				if p, ok := buzzString(dest); ok && p != "" && (filepath.IsAbs(p) || start != "") {
+					if !filepath.IsAbs(p) {
+						p = filepath.Join(start, p)
+					}
+					w.Path = filepath.Clean(p)
+				}
 			}
-			dest := parts[i]
-			if label := buzzLabelRe.FindString(dest); label != "" {
-				dest = dest[len(label):]
-			}
-			p, ok := buzzString(dest)
-			if !ok || p == "" || !filepath.IsAbs(p) && start == "" {
-				computed = true
-				continue
-			}
-			if !filepath.IsAbs(p) {
-				p = filepath.Join(start, p)
-			}
-			writes = append(writes, filepath.Clean(p))
+			w.Computed = w.Path == ""
+			writes = append(writes, w)
 		}
 	}
-	return writes, computed
+	return writes
 }
 
 // buzzAuthoringCommand is agent-authoring's refusal of what the line's Buzz programs
 // start and write, read from the measures alone; "" when none reaches a workspace file.
 func buzzAuthoringCommand(m buzzMeasures, at location) string {
-	switch {
-	case writesInWorkspace(m.writes, at):
-		return authoringUseSplice + "\nJudged from the fs writes of the Buzz program this line runs."
-	case m.computedWrite:
-		return authoringComputedFs
-	case m.computedSpawn:
-		return authoringComputed
+	for _, w := range m.writes {
+		switch {
+		case w.Computed:
+			return authoringDenial(types.AuthoringPathComputed, fmt.Sprintf("`%s` in this Buzz program writes to a path computed at run time, which the guard cannot place", w.Call), remedyLiteral, remedySplice, remedyTarget, remedyTemp)
+		case !outsideAnyWorkspace(w.Path, at):
+			return authoringDenial(types.AuthoringWriteUnspliced, fmt.Sprintf("`%s` in this Buzz program writes %s, a workspace file, outside splice", w.Call, w.Path), remedySplice, remedyTarget, remedyTemp)
+		}
 	}
 	for _, s := range m.spawns {
-		judgedAs := "\nJudged as the command the Buzz program starts: `" + s.Line + "`."
+		started := fmt.Sprintf("`%s` in this Buzz program starts `%s`, which", s.Call, s.Line)
 		switch {
+		case s.Computed:
+			return authoringDenial(types.AuthoringArgvComputed, fmt.Sprintf("`%s` in this Buzz program starts a command whose argv is computed at run time, which the guard cannot read", s.Call), remedyLiteralArgv, remedySplice, remedyTarget, remedyTemp)
 		case writesInWorkspace(s.Writes, at):
-			return authoringUseSplice + judgedAs
+			return authoringDenial(types.AuthoringWriteUnspliced, started+" writes "+firstInWorkspace(s.Writes, at)+", a workspace file, outside splice", remedySplice, remedyTarget, remedyTemp)
+		case len(s.Unplaced) != 0:
+			return unplacedDenial(fmt.Sprintf("`%s` in this Buzz program starts `%s`, which", s.Call, s.Line), s.Unplaced[0])
 		case s.Unclassified:
-			return authoringUnclassified + judgedAs
+			return authoringDenial(types.AuthoringSpawnUnclassified, started+" runs a program whose workspace writes the guard cannot classify", remedySplice, remedyTarget, remedyTemp)
 		}
 	}
 	return ""
+}
+
+// shellVarRe finds the first shell variable in a word.
+var shellVarRe = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
+
+// unplacedDenial refuses a destination only the shell can place. A variable the guard's
+// own environment holds is expanded in the remedy, so the literal is ready to paste.
+func unplacedDenial(what, word string) string {
+	m := shellVarRe.FindStringSubmatch(word)
+	if m == nil {
+		return authoringDenial(types.AuthoringSpawnUnclassified, what+" writes "+word+", which only running the line places", remedyLiteral, remedySplice, remedyTarget, remedyTemp)
+	}
+	literal := "write the full path as a literal"
+	set := true
+	expanded := os.Expand(word, func(name string) string {
+		v := os.Getenv(name)
+		set = set && v != ""
+		return v
+	})
+	if set {
+		literal += ", such as " + filepath.Clean(expanded)
+	}
+	return authoringDenial(types.AuthoringPathUnexpanded, fmt.Sprintf("%s writes %s, and $%s is expanded only by the shell, so the guard cannot place it", what, word, m[1]), literal, remedySplice, remedyTarget)
+}
+
+const (
+	remedyLiteral     = "write the path as a literal, so the guard can place it"
+	remedyLiteralArgv = "spell the command and each argument as literals, so the guard can read it"
+	remedySplice      = "for a workspace edit, use splice: the MCP `splice` tool, or `splice\\create` or `splice\\replace` then `splice\\plan` and `splice\\apply`"
+	remedyTarget      = "for generated output, run the target that declares it: `magus run <target> <project>`"
+)
+
+// remedyTemp names the temp directory as a literal, since a variable is what the guard
+// cannot place.
+var remedyTemp = "for a write outside the workspace, use a literal temp path, such as " + filepath.Join(os.TempDir(), "<name>")
+
+// authoringDenial is one agent-authoring refusal: the code, what was refused, and the
+// remedies in the order to try them.
+func authoringDenial(code types.DiagnosticCode, what string, remedies ...string) string {
+	var b strings.Builder
+	b.WriteString(what)
+	b.WriteString(". Instead:")
+	for i, r := range remedies {
+		fmt.Fprintf(&b, "\n  %d. %s", i+1, r)
+	}
+	return types.FormatDiagnostic(code, b.String())
 }
