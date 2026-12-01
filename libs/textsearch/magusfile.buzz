@@ -46,6 +46,7 @@ export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
 // lint runs the TypeScript type-check and Biome.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(install);
+    ctx.needs(generate);
     ctx.needs(proofreadlib\proofread_build);
     final analyzed = golangci\checkAnalyzers();
     if (analyzed.error -> e) { throw e.message; }
