@@ -137,10 +137,8 @@ export fun mgs_listScriptRunners() > [Command] {
 fun uvBuild(target: Target) > Command { return Command{bin = "uv", args = ["build"]}; }
 fun uvClean(target: Target) > Command { return Command{bin = "uv", args = ["clean"]}; }
 // A plain pytest runs marked tests too, so the default deselects each test kind and
-// its charm drops that pair. pytest keeps only the last -m; the runner joins them.
-// A command-line -m also replaces one in pytest's addopts, and an op resolved once
-// with no project cannot read that config without guessing at it. A project's own
-// expression is passed to this op, where the runner joins it with the kind filter.
+// its charm drops that pair. pytest keeps only the last -m, so the runner joins them.
+// Addopts is unreadable here; a project passes its own.
 fun pytest(target: Target) > Command {
     final args = ["run", "pytest", "-m", "not integration", "-m", "not e2e"];
     return Command{bin = "uv", args = args, joins = {"-m": " and "}, groups = ["-m"], charms = {
