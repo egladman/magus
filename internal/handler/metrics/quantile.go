@@ -14,6 +14,7 @@ package metrics
 //	limitations under the License.
 //
 // Source: https://github.com/prometheus/prometheus/blob/main/promql/quantile.go
+// Modified from the source: only the bucketQuantile interpolation core is kept.
 
 import (
 	"math"
