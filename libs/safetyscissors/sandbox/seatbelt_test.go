@@ -32,8 +32,8 @@ func (s *SeatbeltSuite) TestTheProfileDeniesByDefault() {
 	s.Contains(profile, `(allow file-read* file-write* (subpath "/dev/fd"))`, "echo >/dev/stdout reopens a descriptor the child already holds")
 }
 
-// An exec of a link whose target an exec rule covers grants the link too: the rule names
-// the resolved target, and sandbox-exec is asked to run the link.
+// An exec rule on a link's target grants the link too: rules name the resolved target,
+// and sandbox-exec is asked to run the link.
 func (s *SeatbeltSuite) TestASymlinkedExecTargetIsGrantedWhenItsTargetIs() {
 	dir := filesystem.ResolveRulePath(s.T().TempDir())
 	bin, links := filepath.Join(dir, "bin"), filepath.Join(dir, "links")

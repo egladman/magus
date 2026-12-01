@@ -16,15 +16,14 @@ import (
 // any a caller appends: none on macOS, where the profile rides in argv.
 const LauncherFiles = 0
 
-// sandboxExec runs a command under an SBPL profile. It is deprecated in the macOS
-// man page and still ships; there is no cgo-free replacement.
+// sandboxExec is deprecated in its man page and still ships; there is no cgo-free
+// replacement.
 const sandboxExec = "/usr/bin/sandbox-exec"
 
-// requiredLevel is the level defaultProbe reports where sandbox-exec applies a profile.
 const requiredLevel = 1
 
-// defaultProbe applies an allow-all profile once per process. The file existing is
-// not enough: a process already under a sandbox cannot apply another.
+// defaultProbe applies an allow-all profile once per process: the binary existing is
+// not enough, since a process already sandboxed cannot apply another.
 var defaultProbe = sync.OnceValues(func() (int, error) {
 	if _, err := os.Stat(sandboxExec); err != nil {
 		return 0, &UnsupportedError{Err: err}
@@ -39,8 +38,7 @@ var defaultProbe = sync.OnceValues(func() (int, error) {
 	return 1, nil
 })
 
-// confine runs path under sandbox-exec with p's profile, so argv[0] is path. A
-// missing path a bind may create is made first, as the Linux launcher does.
+// confine creates the missing paths a bind may create, as the Linux launcher does.
 func confine(ctx context.Context, p *Policy, path, _ string, args []string) (*exec.Cmd, error) {
 	for _, r := range p.rules.Rules {
 		if r.Write && r.Create {
@@ -53,7 +51,7 @@ func confine(ctx context.Context, p *Policy, path, _ string, args []string) (*ex
 	return exec.CommandContext(ctx, sandboxExec, argv...), nil
 }
 
-// launch is unreachable here: Command never starts a launcher on macOS.
+// launch is unreachable: Command starts no launcher on macOS.
 func launch([]string) error {
 	return errors.New("sandbox: launcher: macOS confines through sandbox-exec, never a launcher")
 }

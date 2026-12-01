@@ -15,8 +15,7 @@ type ConfinesSuite struct{ suite.Suite }
 
 func TestConfinesSuite(t *testing.T) { suite.Run(t, new(ConfinesSuite)) }
 
-// unheard is the WithUnconfined a test gives a BestEffort policy whose unconfined
-// children it does not inspect.
+// unheard is a WithUnconfined for tests that ignore unconfined children.
 func unheard(context.Context, error) {}
 
 func (s *ConfinesSuite) policy(level int, err error, opts ...Option) *Policy {

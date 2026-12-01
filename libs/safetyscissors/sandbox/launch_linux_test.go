@@ -20,18 +20,17 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
-// The test binary doubles as the launcher and as the confined child, so no test
-// confines the process running the tests. helperEnv picks the child's job.
+// The test binary doubles as launcher and confined child, so no test confines itself.
+// helperEnv picks the child's job.
 const (
 	helperEnv     = "SAFETYSCISSORS_SANDBOX_TEST_HELPER"
 	helperPathEnv = "SAFETYSCISSORS_SANDBOX_TEST_PATH"
 )
 
-// launchFailedExit is the launcher's exit status when Relaunch could not confine
-// itself or exec the command, as a caller's main exits.
+// launchFailedExit is the exit status when Relaunch fails, as a caller's main exits.
 const launchFailedExit = 126
 
-// Helper exit codes. Anything else is a helper bug.
+// Helper exit codes; anything else is a helper bug.
 const (
 	exitDenied     = 3
 	exitReadFailed = 4
@@ -50,8 +49,7 @@ func TestMain(m *testing.M) {
 	case "bind":
 		os.Exit(helperBind(os.Getenv(helperPathEnv)))
 	case "fd":
-		// The launcher closed its ruleset before exec. A Go runtime may reuse fd 3
-		// before TestMain runs, but it must not inherit the Landlock ruleset itself.
+		// The runtime may reuse fd 3 before TestMain, but never as the ruleset.
 		if target, err := os.Readlink("/proc/self/fd/3"); err == nil && strings.Contains(target, "landlock") {
 			os.Exit(exitFDLeaked)
 		}
@@ -76,8 +74,8 @@ func helperRead(path string) int {
 	return 0
 }
 
-// helperBind binds a unix socket at path, reaching one longer than sun_path through
-// its directory's /proc/self/fd entry.
+// helperBind binds a unix socket at path, through its directory's /proc/self/fd entry
+// when longer than sun_path.
 func helperBind(path string) int {
 	dirFD, err := unix.Open(filepath.Dir(path), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -97,8 +95,8 @@ func helperBind(path string) int {
 	return 0
 }
 
-// testRules grants the test binary exec and the library dirs a cgo-linked test
-// binary's ELF interpreter lives under; landlock checks EXECUTE on the interpreter.
+// testRules grants the test binary exec and the library dirs of its dynamic linker,
+// which landlock checks for exec.
 func testRules(t *testing.T) []filesystem.Rule {
 	t.Helper()
 	exe, err := os.Executable()
@@ -110,13 +108,11 @@ func testRules(t *testing.T) []filesystem.Rule {
 	return rules
 }
 
-// confining is a policy over rules that confines wherever the kernel has landlock,
-// whatever its ABI, so the tests run on kernels below RequiredABI too.
+// confining confines on any landlock ABI, so tests run below RequiredABI too.
 func confining(rules ...filesystem.Rule) *Policy {
 	return &Policy{rules: filesystem.Ruleset{Rules: rules}, mode: BestEffort, launcher: defaultLauncherName}
 }
 
-// confinedHelper runs the test binary under Command as helper mode with path.
 func confinedHelper(t *testing.T, p *Policy, mode, path string) (int, string) {
 	t.Helper()
 	exe, err := os.Executable()
@@ -177,8 +173,7 @@ func (s *LaunchSuite) TestCommandDoesNotLeakRulesetToTheChild() {
 	assert.Equal(t, 0, code, "the ruleset descriptor is not inherited by the exec: %s", out)
 }
 
-// A /proc/self grant is the child's own entry, not the entry of the process that built
-// the policy.
+// A /proc/self grant is the child's entry, not the policy builder's.
 func (s *LaunchSuite) TestCommandGrantsTheChildItsOwnProcEntries() {
 	t := s.T()
 	requireLandlock(t)
@@ -192,9 +187,9 @@ func (s *LaunchSuite) TestCommandGrantsTheChildItsOwnProcEntries() {
 	assert.Equal(t, exitDenied, code, "and not the status of the process that built the policy: %s", out)
 }
 
-// A read grant on all of /proc leaves the environment of a process outside the child's
-// landlock domain closed: the kernel checks ptrace access on it, and landlock refuses
-// that across domains. magusfile.buzz grants its test target /proc on this.
+// A read grant on /proc leaves a process outside the child's landlock domain closed.
+// The kernel checks ptrace access on its environ, and landlock refuses that across
+// domains.
 func (s *LaunchSuite) TestCommandProcGrantKeepsAnOutsideProcessesEnvironClosed() {
 	t := s.T()
 	requireLandlock(t)
@@ -206,9 +201,8 @@ func (s *LaunchSuite) TestCommandProcGrantKeepsAnOutsideProcessesEnvironClosed()
 	assert.Equal(t, exitDenied, code, "and not the unconfined test process's: %s", out)
 }
 
-// A socket path past sun_path is bound through /proc/self/fd/<fd>, and landlock judges
-// that bind on the directory the link resolves to: a granted one allows it and an
-// ungranted one refuses it, with no /proc grant either way.
+// A socket path past sun_path binds through /proc/self/fd/<fd>, and landlock judges it
+// on the directory the link resolves to, with no /proc grant either way.
 func (s *LaunchSuite) TestCommandJudgesALongSocketBindOnItsRealDirectory() {
 	t := s.T()
 	requireLandlock(t)
@@ -231,8 +225,7 @@ func (s *LaunchSuite) TestCommandJudgesALongSocketBindOnItsRealDirectory() {
 	assert.Equal(t, exitDenied, code, "a bind in an ungranted one: %s", out)
 }
 
-// A caller's own ExtraFiles, a jobserver pipe say, reach the command after the
-// ruleset's slot, where LauncherFiles says they will.
+// A caller's ExtraFiles reach the command after the ruleset's slot, per LauncherFiles.
 func (s *LaunchSuite) TestCommandPassesAppendedFilesAfterTheRuleset() {
 	t := s.T()
 	requireLandlock(t)
@@ -270,8 +263,8 @@ func (s *LaunchSuite) TestCommandRefusesWithoutItsRuleset() {
 	assert.Contains(t, out, "landlock_restrict_self")
 }
 
-// A rule the building process resolved onto its own /proc entries is the child's to
-// grant itself; left in the ruleset it would hand the child the builder's descriptors.
+// A rule on the builder's own /proc entries moves to the launcher; left in the ruleset
+// it would hand the child the builder's descriptors.
 func (s *LaunchSuite) TestProcSelfRulesMoveToTheLauncher() {
 	t := s.T()
 	rules := []filesystem.Rule{

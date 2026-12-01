@@ -7,9 +7,9 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
-// seatbeltBase denies by default. It allows what dyld and libSystem need to start a
-// process, and what landlock leaves open: stat, the network, signals inside the
-// sandbox. /dev/fd is writable because it reopens held descriptors only.
+// seatbeltBase allows what dyld and libSystem need to start a process, and what
+// landlock leaves open: stat, the network, signals inside the sandbox. /dev/fd is
+// writable because it reopens held descriptors only.
 const seatbeltBase = `(version 1)
 (deny default)
 (allow process-fork)
@@ -46,18 +46,9 @@ const seatbeltBase = `(version 1)
   (global-name "com.apple.FSEvents"))
 `
 
-// seatbeltProfile renders rules as a sandbox-exec profile (SBPL): seatbeltBase, then
-// per rule file-read* for Read, file-write* and file-ioctl for Write (ioctls ride with
-// write, as on Linux), and process-exec for Exec, each on the rule's subpath. A subpath
-// matches the path itself, so a rule on a file grants that file.
-//
-// exec is the command sandbox-exec starts, empty for none. Rule paths are resolved
-// through their symlinks, so when exec is a link, a rule grants the file it resolves
-// to and not the link sandbox-exec is asked to run; the profile then also grants exec
-// of the link itself, but only when an exec rule covers its target, so the link reaches
-// nothing the rules do not.
-//
-// It is platform-independent so its output is tested on every host, not only macOS.
+// seatbeltProfile renders rules as a sandbox-exec profile. Ioctls ride with write, as on
+// Linux. Rules name a symlink's target, so a linked exec is granted only where an exec
+// rule covers that target.
 func seatbeltProfile(rules []filesystem.Rule, exec string) string {
 	var b strings.Builder
 	b.WriteString(seatbeltBase)
@@ -82,8 +73,7 @@ func seatbeltProfile(rules []filesystem.Rule, exec string) string {
 }
 
 // execLink is exec, cleaned, when it is a symlink whose target an exec rule covers.
-// False when exec is empty, resolves to itself or does not resolve: an exec of a
-// missing file fails on its own, naming it.
+// A missing exec is not one: running it fails on its own, naming it.
 func execLink(rules []filesystem.Rule, exec string) (string, bool) {
 	if exec == "" {
 		return "", false
@@ -101,8 +91,8 @@ func execLink(rules []filesystem.Rule, exec string) (string, bool) {
 	return "", false
 }
 
-// seatbeltString quotes s as an SBPL string literal. Backslash and double quote are
-// escaped, so a path holding `") (allow default` stays one path.
+// seatbeltString quotes s as a profile string literal, escaping so a path holding
+// `") (allow default` stays one path.
 func seatbeltString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }

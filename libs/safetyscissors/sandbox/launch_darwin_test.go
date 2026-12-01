@@ -60,8 +60,7 @@ func (s *sandboxExecSuite) TestAnExecOutsideTheBindsIsDenied() {
 	s.Error(s.run(s.policy(), "/usr/bin/true"))
 }
 
-// The base profile alone is enough for a process to start: dyld, the shared cache and
-// libSystem's initializers reach only what seatbeltBase grants.
+// The base profile alone starts a process.
 func (s *sandboxExecSuite) TestTheBaseProfileStartsAProcess() {
 	s.NoError(s.run(s.policy(Bind{Path: "/usr/bin/true", Mode: "rx"}), "/usr/bin/true"))
 }
@@ -87,8 +86,7 @@ func (s *sandboxExecSuite) TestACreateBindIsMadeAndWritable() {
 	s.FileExists(filepath.Join(cache, "entry"))
 }
 
-// A shell's redirect to /dev/stdout reopens a descriptor the child holds; landlock
-// never checks it, so neither does the profile.
+// Landlock never checks a redirect to /dev/stdout, so neither does the profile.
 func (s *sandboxExecSuite) TestARedirectToStdoutIsAllowed() {
 	cmd, err := Command(s.T().Context(), s.policy(), "/bin/sh", "-c", "echo y > /dev/stdout")
 	s.Require().NoError(err)
