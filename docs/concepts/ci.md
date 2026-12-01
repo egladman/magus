@@ -61,8 +61,10 @@ reads its whole project. A change that can move the graph itself, listed under
 Each unit weighs what the run history recorded for it. A unit with no history
 weighs the workspace fallback, and the plan lists it under `unmeasured`. When no
 unit has any history, the plan spreads by count: it opens every shard
-`max_shards` allows, and units share one only when they share a prerequisite
-or outnumber the shards. It says so under `fallbacks`.
+`max_shards` allows, and units share one only when they outnumber the shards,
+or share a prerequisite while no other project's prerequisite opens a first
+stage. That stage also computes each shared prerequisite the split leaves on
+two shards. It says so under `fallbacks`.
 
 Units that share a prerequisite the change reaches go to one shard, so that
 prerequisite computes once. A prerequisite the change does not reach replays from
