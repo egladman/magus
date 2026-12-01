@@ -2648,7 +2648,8 @@ shows what it is doing.`,
 			Description: "Set each job's authority, the revision its guard policy and its own diff are judged from, to the " +
 				"HEAD of the checkout this runs in. Until it advances, commits landed after the fork count as the job's own " +
 				"diff. The root runs it once it merges into a job's checkout. The integrator runs it in its landing checkout " +
-				"for its own row and each row it lands. The store refuses it to any other caller holding a lease.",
+				"for each row its own row lists in integrates, its own row only when that list names it. The store refuses " +
+				"it to any other caller holding a lease.",
 			Usage: "magus job advance <job>... [flags]",
 		},
 		{

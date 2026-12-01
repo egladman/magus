@@ -1434,6 +1434,20 @@ func (s *BinaryPinSuite) TestABoundWorkerPinsNothing() {
 	s.Contains(refused.Verdict.Reason, "a worker that pinned its own build would pick its judge")
 }
 
+// A rewritten binary changes its size, so the cache rehashes it rather than serve the
+// old digest.
+func (s *BinaryPinSuite) TestTheCachedBinaryDigestFollowsARewrite() {
+	first, err := s.store.CachedBinaryDigest(s.bin)
+	s.Require().NoError(err)
+	s.write("rewritten")
+	second, err := s.store.CachedBinaryDigest(s.bin)
+	s.Require().NoError(err)
+	want, err := BinaryDigest(s.bin)
+	s.Require().NoError(err)
+	s.NotEqual(first, second)
+	s.Equal(want, second)
+}
+
 func (s *BinaryPinSuite) TestTheCacheCompactsToOneEntryPerPath() {
 	cache, err := digestCache(filepath.Join(s.T().TempDir(), digestCacheName))
 	s.Require().NoError(err)

@@ -133,7 +133,9 @@ func (s *DecisionSuite) TestValidateRuleNameAcceptsKebabCase() {
 func (s *DecisionSuite) TestValidateRuleNameSuggestsTheKebabSpelling() {
 	s.Require().EqualError(ValidateRuleName("pullRequestText"), `verdict: guard rule name "pullRequestText" is not lowercase letters and digits joined by single hyphens, as in "pull-request-text"`)
 	s.Require().EqualError(ValidateRuleName("pull_request"), `verdict: guard rule name "pull_request" is not lowercase letters and digits joined by single hyphens, as in "pull-request"`)
-	s.Require().EqualError(ValidateRuleName("HTTPServer2"), `verdict: guard rule name "HTTPServer2" is not lowercase letters and digits joined by single hyphens, as in "http-server-2"`)
+	s.Require().EqualError(ValidateRuleName("HTTPServer2"), `verdict: guard rule name "HTTPServer2" is not lowercase letters and digits joined by single hyphens, as in "http-server2"`)
+	s.Require().EqualError(ValidateRuleName("denyJsonv2Write"), `verdict: guard rule name "denyJsonv2Write" is not lowercase letters and digits joined by single hyphens, as in "deny-jsonv2-write"`)
+	s.Require().EqualError(ValidateRuleName("blockIPv6Check"), `verdict: guard rule name "blockIPv6Check" is not lowercase letters and digits joined by single hyphens, as in "block-ipv6-check"`)
 	var refused *RuleNameError
 	s.Require().ErrorAs(ValidateRuleName("pull_request"), &refused)
 	s.Equal("pull-request", refused.Suggestion)

@@ -2,6 +2,7 @@ package std
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -58,16 +59,36 @@ func (s *StringsCaseSuite) TestADigitStartingAWordHasNoCapital() {
 	s.recases(StringsPascalCase, "2fa_code", "2faCode")
 }
 
+func (s *StringsCaseSuite) TestEveryCaseKeepsLettersOfAnyScript() {
+	s.recases(StringsKebabCase, "café", "café")
+	s.recases(StringsSnakeCase, "über cache", "über_cache")
+	s.recases(StringsPascalCase, "über cache", "ÜberCache")
+	s.recases(StringsCamelCase, "日本語", "日本語")
+	s.recases(StringsKebabCase, "ipv6Check", "ipv6-check")
+}
+
 func TestStringsCapitalize(t *testing.T) {
 	got, err := StringsCapitalize(context.Background(), "hELLO")
 	require.NoError(t, err)
 	assert.Equal(t, "Hello", got)
 }
 
+// words splits where the re-casers do and keeps each word as written.
 func TestStringsWords(t *testing.T) {
-	got, err := StringsWords(context.Background(), "fooBarBaz")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"foo", "Bar", "Baz"}, got)
+	for in, want := range map[string][]string{
+		"fooBarBaz":          {"foo", "Bar", "Baz"},
+		"parseHTTPResponse2": {"parse", "HTTP", "Response2"},
+		"ipv6Check":          {"ipv6", "Check"},
+		"über cache":         {"über", "cache"},
+		"日本語":                {"日本語"},
+	} {
+		got, err := StringsWords(context.Background(), in)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, in)
+		kebab, err := StringsKebabCase(context.Background(), in)
+		require.NoError(t, err)
+		assert.Equal(t, kebab, strings.ToLower(strings.Join(got, "-")), in)
+	}
 }
 
 func TestStringsEllipsis(t *testing.T) {

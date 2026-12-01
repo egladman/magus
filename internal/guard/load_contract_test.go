@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -283,6 +284,8 @@ func TestOwnCheckoutContractSuite(t *testing.T) {
 // The job's branch, in a worktree, commits this binary's contract. Its
 // ./magus is this test binary.
 func (s *OwnCheckoutContractSuite) SetupTest() {
+	// The job store, and the digest cache beside it, live under the user's state dir.
+	s.T().Setenv("XDG_STATE_HOME", s.T().TempDir())
 	s.session = s.T().TempDir()
 	s.git(s.session, "init", "-q", "-b", "main")
 	s.Require().NoError(os.WriteFile(filepath.Join(s.session, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
@@ -348,9 +351,24 @@ func (s *OwnCheckoutContractSuite) TestABinaryTheRowDoesNotPinStaysRefused() {
 	s.Contains(s.deny(s.session, "touch notes.txt"), "embeds contract")
 }
 
+// The pin is hashed through the job store's digest cache, not rehashed on every call.
+func (s *OwnCheckoutContractSuite) TestThePinIsHashedThroughTheStoreCache() {
+	at := s.at(s.session)
+	_, ok := pinnedCheckout(at, s.row)
+	s.Require().True(ok)
+	var cached []string
+	s.Require().NoError(filepath.WalkDir(os.Getenv("XDG_STATE_HOME"), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.Name() == "binary-digests.jsonl" {
+			cached = append(cached, path)
+		}
+		return err
+	}))
+	s.Len(cached, 1)
+}
+
 func (s *OwnCheckoutContractSuite) TestAnEndedRowsCheckoutJudgesNothing() {
 	s.row.State = job.StateExited
-	_, ok := pinnedCheckout(s.row)
+	_, ok := pinnedCheckout(s.at(s.session), s.row)
 	s.False(ok)
 }
 

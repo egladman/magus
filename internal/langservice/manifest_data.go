@@ -671,7 +671,7 @@ var modules = []Module{
 			{Name: "kebabCase", Doc: "Convert s to kebab-case.", Sig: "strings\\kebabCase(s: str) > str"},
 			{Name: "pascalCase", Doc: "Convert s to PascalCase.", Sig: "strings\\pascalCase(s: str) > str"},
 			{Name: "capitalize", Doc: "Uppercase the first rune of s and lowercase the rest.", Sig: "strings\\capitalize(s: str) > str"},
-			{Name: "words", Doc: "Split s into its constituent words (splitting on case changes, digits, and separators).", Sig: "strings\\words(s: str) > [str]"},
+			{Name: "words", Doc: "Split s into the words the case converters join, as written: at separators and case changes, a digit staying in the word it follows.", Sig: "strings\\words(s: str) > [str]"},
 			{Name: "ellipsis", Doc: "Trim s to at most length runes, appending \"...\" when truncated.", Sig: "strings\\ellipsis(s: str, length: int) > str"},
 			{Name: "upperFirst", Doc: "Uppercase the first rune of s, leaving the rest untouched. Unlike capitalize, which lowercases the remainder, this preserves interior casing - the form a label or breadcrumb built from an existing string needs.", Sig: "strings\\upperFirst(s: str) > str"},
 			{Name: "compare", Doc: "Compare a and b lexicographically by byte, returning -1, 0, or 1. Buzz has no < operator on str, so this is what a list.sort comparator over strings is built from.", Sig: "strings\\compare(a: str, b: str) > int"},

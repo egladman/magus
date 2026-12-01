@@ -131,7 +131,7 @@ std\print(strings\capitalize("hELLO"));
 
 ### words
 
-Split s into its constituent words (splitting on case changes, digits, and separators).
+Split s into the words the case converters join, as written: at separators and case changes, a digit staying in the word it follows.
 
 **Signature:** `strings\words(s) -> []string` - [source](https://github.com/egladman/magus/blob/main/std/strings.go)
 
@@ -151,7 +151,7 @@ import "strings";
 fun main(args: [str]) > void {
     final parts = strings\words("parseHTTPResponse2");
     foreach (w in parts) { std\print(w); }
-    // -> parse, HTTP, Response, 2
+    // -> parse, HTTP, Response2
 }
 ```
 

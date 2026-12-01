@@ -596,6 +596,23 @@ func TestApplyWorkspaceAnswerReportsANamedRule(t *testing.T) {
 	assert.Equal(t, workspaceCommandRule, v.Rule)
 }
 
+// A workspace rule's hint, the fix, reaches the judgment the agent reads.
+func TestWorkspaceRuleHintReachesTheJudgment(t *testing.T) {
+	ctx, _ := spawnFixture(t)
+	answer := verdict.Verdict{Decision: verdict.Deny, Reason: "no watching", Hint: "read the run's log with gh run view"}
+	v := Judge(ctx, Dependencies{CommandRule: (&commandRuleProbe{answer: answer}).rule()}, Request{Input: "gh run watch 1", Host: "claude-code", Session: "s1"})
+	assert.Equal(t, verdict.Deny, v.Decision)
+	assert.True(t, strings.HasPrefix(v.Reason, "no watching\n\nread the run's log with gh run view"), v.Reason)
+
+	pass := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
+	answer.Decision = verdict.Ask
+	v, _ = applyWorkspaceAnswer(pass, "", rulesAnswer{answer: answer, by: decidedByWorktree}, workspaceCommandRule)
+	assert.Equal(t, "no watching\n\nread the run's log with gh run view", v.Reason)
+	answer.Decision = verdict.Advise
+	v, _ = applyWorkspaceAnswer(pass, "", rulesAnswer{answer: answer, by: decidedByWorktree}, workspaceCommandRule)
+	assert.Equal(t, "no watching\n\nread the run's log with gh run view", v.Context)
+}
+
 // A named workspace deny is held to what a catalogued one is: the first firing is in full
 // and stores its verdict, and a repeat is one line led by the reason's first line. It has
 // no generated page, so neither cites one.
