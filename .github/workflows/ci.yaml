@@ -313,6 +313,8 @@ jobs:
         run: |
           magus affected list -o name > "$RUNNER_TEMP/affected"
           magus query 'kind=target id=~:generate$' -o name > "$RUNNER_TEMP/generators"
+          # The join below reads target:<project>:generate; another form would match no project.
+          grep -q '^target:.*:generate$' "$RUNNER_TEMP/generators" || { echo "::error::magus query listed no target:<project>:generate name, so the pre-gate would check no generator"; exit 1; }
           if grep -qxF libs/train "$RUNNER_TEMP/affected"; then
             echo "::notice::pre-gate generate skips libs/train: it needs the full symbol index; its shard gates it"
           fi
