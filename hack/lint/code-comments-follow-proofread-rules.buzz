@@ -215,11 +215,18 @@ export fun check(files: [Path]) > [Finding] !> any {
     foreach (p in listed.value!.projects) {
         projects.append(p.path);
     }
+    var base = ".";
+    foreach (f in files) {
+        if (f.base != "") {
+            base = f.base;
+        }
+    }
     final goFiles = files.filter(fun (i: int, f: Path) > bool => judged(f.value) and f.value.endsWith(".go"));
     final outputs = mut {<str: bool>};
     if (goFiles.len() > 0) {
         final paths = goFiles.map(fun (i: int, f: Path) > str => f.value);
-        foreach (entry in magus\describe.file(paths).files) {
+        final at = path\abs(base);
+        foreach (entry in magus\describe.file(paths, opts: magus\CommandOptions{ dir = at, root = at }).files) {
             if (entry.role == "output") { outputs[entry.path] = true; }
         }
     }
@@ -227,11 +234,7 @@ export fun check(files: [Path]) > [Finding] !> any {
     final byProject = mut {<str: mut [str]>};
     final present = mut {<str: bool>};
     final acc = mut [<Finding>];
-    var base = ".";
     foreach (f in files) {
-        if (f.base != "") {
-            base = f.base;
-        }
         final project = owner(f.value, projects: projects);
         if (f.value == policyFile(project)) {
             final read = support\read(f);
@@ -392,4 +395,27 @@ test "only hand-written source is judged" {
     assert\equal(judged("web/b.tsx"), want: true, message: "tsx");
     assert\equal(judged("libs/x/testdata/c.go"), want: false, message: "a fixture");
     assert\equal(judged("README.md"), want: false, message: "prose");
+}
+
+// preambleFindings checks the fixture files, leaving out its magusfile, and
+// keeps only the findings on a comment above a package clause.
+fun preambleFindings(files: {str: str}) > [Finding] !> any {
+    final made = support\fixture(files);
+    if (made.error -> e) { throw e.message; }
+    final paths = made.value!.filter(fun (i: int, f: Path) > bool => f.value != "magusfile.buzz");
+    return check(paths).filter(fun (i: int, f: Finding) > bool => f.message.indexOf("above the package clause") != null);
+}
+
+final OUTPUT_MAGUSFILE = "import \"magus\";\n\nexport fun build(ctx: magus\\Context, args: [str]) > void \{\n    ctx.writesFiles([\"gen/out.go\"]);\n}\n";
+
+test "a hand-written Go file with a comment above its package clause is flagged" {
+    final got = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "p.go": "// Package p does a thing.\npackage p\n"});
+    assert\equal(got.len(), want: 1, message: "{support\messages(got)}");
+    assert\equal(got[0].path, want: "p.go", message: "the hand-written file");
+    assert\equal(got[0].line, want: 1, message: "at the comment");
+}
+
+test "a declared output keeps its comment above the package clause" {
+    final got = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "gen/out.go": "// Package gen is written by build.\npackage gen\n"});
+    assert\equal(got.len(), want: 0, message: "{support\messages(got)}");
 }
