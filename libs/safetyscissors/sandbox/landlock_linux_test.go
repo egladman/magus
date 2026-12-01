@@ -21,7 +21,7 @@ func TestLandlock(t *testing.T) { suite.Run(t, new(LandlockSuite)) }
 // SAFETYSCISSORS_TEST_REQUIRE_LANDLOCK=1 so a host that must have it cannot skip.
 func requireLandlock(t *testing.T) {
 	t.Helper()
-	if _, err := ABI(); err != nil {
+	if _, err := abi(); err != nil {
 		if os.Getenv("SAFETYSCISSORS_TEST_REQUIRE_LANDLOCK") == "1" {
 			t.Fatalf("landlock is required here and unavailable: %v", err)
 		}
@@ -58,31 +58,28 @@ func (s *LandlockSuite) TestAccessForPathTypeDropsReferFromAWriteGrant() {
 func (s *LandlockSuite) TestRulesetAcceptsAWritableDevice() {
 	t := s.T()
 	requireLandlock(t)
-	abi, err := ABI()
+	level, err := abi()
 	require.NoError(t, err)
-	fd, err := buildRuleset([]filesystem.Rule{{Path: "/dev/null", Read: true, Write: true}}, abi, 0)
+	fd, err := buildRuleset([]filesystem.Rule{{Path: "/dev/null", Read: true, Write: true}}, level, 0)
 	require.NoError(t, err)
 	require.NoError(t, unix.Close(fd))
 }
 
-// TestRulesetCreatesAMissingWritableDir: a declared writable rule creates its
-// directory; a missing core writable path and a read-only one are left alone.
-func (s *LandlockSuite) TestRulesetCreatesAMissingWritableDir() {
+// A missing path is skipped and never made: confine creates the Create ones first.
+func (s *LandlockSuite) TestRulesetSkipsAMissingPath() {
 	t := s.T()
 	requireLandlock(t)
-	abi, err := ABI()
+	level, err := abi()
 	require.NoError(t, err)
 	root := t.TempDir()
-	cache, workspace, absent := filepath.Join(root, "cache", "buf"), filepath.Join(root, "gone"), filepath.Join(root, "absent")
+	cache, absent := filepath.Join(root, "cache", "buf"), filepath.Join(root, "absent")
 	fd, err := buildRuleset([]filesystem.Rule{
 		{Path: cache, Read: true, Write: true, Create: true},
-		{Path: workspace, Read: true, Write: true, Exec: true},
 		{Path: absent, Read: true},
-	}, abi, 0)
+	}, level, 0)
 	require.NoError(t, err)
 	require.NoError(t, unix.Close(fd))
-	assert.DirExists(t, cache)
-	assert.NoDirExists(t, workspace)
+	assert.NoDirExists(t, cache)
 	assert.NoDirExists(t, absent)
 }
 
@@ -125,8 +122,8 @@ func (s *LandlockSuite) TestABI6AddsTheScopes() {
 func (s *LandlockSuite) TestABIReportsAVersion() {
 	t := s.T()
 	requireLandlock(t)
-	abi, err := ABI()
+	level, err := abi()
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, abi, 1)
-	t.Logf("landlock ABI %d", abi)
+	assert.GreaterOrEqual(t, level, 1)
+	t.Logf("landlock ABI %d", level)
 }

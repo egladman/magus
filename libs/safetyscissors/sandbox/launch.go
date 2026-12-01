@@ -3,17 +3,16 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
-// RequiredABI is the lowest landlock ABI a Required policy accepts on Linux. Below v3
-// the kernel cannot deny truncation, so a confined child could empty any file its user
-// owns (https://docs.kernel.org/userspace-api/landlock.html#file-truncation-abi-3).
-const RequiredABI = 3
-
-// RequiredLevel is the lowest host level a Required policy accepts: RequiredABI on
-// Linux, 1 on macOS.
+// RequiredLevel is the lowest host level a Required policy accepts: landlock ABI 3 on
+// Linux, the first that denies truncation, and 1 on macOS.
 const RequiredLevel = requiredLevel
 
 // Probe reports the host's confinement level, or why there is none. The level is the
@@ -25,8 +24,8 @@ func Probe() (int, error) { return defaultProbe() }
 // *[NilPolicyError]. On a host that cannot confine, Required (the default) is an
 // *UnconfinedError and BestEffort returns a plain Cmd after telling [WithUnconfined].
 //
-// Appended ExtraFiles entry i is descriptor 3+LauncherFiles+i.
-// Replacing ExtraFiles, Path or Args[1:] makes the confinement refuse to run name.
+// Close each ExtraFiles entry once the Cmd starts; append files after them. Replacing
+// ExtraFiles, Path or Args[1:] breaks the confinement.
 func Command(ctx context.Context, p *Policy, name string, args ...string) (*exec.Cmd, error) {
 	if p == nil {
 		return nil, &NilPolicyError{Op: "Command"}
@@ -69,7 +68,7 @@ func Relaunch(args []string, opts ...Option) (handled bool, err error) {
 }
 
 // Confines reports whether Command confines p's children on this host. A nil p is a
-// *[NilPolicyError]. Where it cannot, or below RequiredABI on Linux for a Required p,
+// *[NilPolicyError]. Where it cannot, or below RequiredLevel for a Required p,
 // it is false with an *UnconfinedError carrying p's Mode.
 func (p *Policy) Confines() (bool, error) {
 	if p == nil {
@@ -91,4 +90,25 @@ func (p *Policy) Confines() (bool, error) {
 		return false, &UnconfinedError{Mode: p.mode, Have: level, Need: need}
 	}
 	return true, nil
+}
+
+// createMissing makes each missing writable Create path a directory: landlock grants
+// only a path that exists.
+func createMissing(rules []filesystem.Rule) error {
+	for _, r := range rules {
+		if !r.Write || !r.Create {
+			continue
+		}
+		_, err := os.Lstat(r.Path)
+		if err == nil {
+			continue
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			err = os.MkdirAll(r.Path, 0o700)
+		}
+		if err != nil {
+			return fmt.Errorf("sandbox: create the bind %s: %w", r.Path, err)
+		}
+	}
+	return nil
 }

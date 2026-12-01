@@ -17,24 +17,31 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
-// LauncherFiles is how many ExtraFiles a confining Cmd from Command carries ahead of
-// any a caller appends: the ruleset.
-const LauncherFiles = 1
+// KeepsArgv0 is true: the launcher execs the command with the argv[0] it was handed.
+const KeepsArgv0 = true
 
-const requiredLevel = RequiredABI
+// requiredLevel is landlock ABI 3. Below it the kernel cannot deny truncation, so a
+// confined child could empty any file its user owns
+// (https://docs.kernel.org/userspace-api/landlock.html#file-truncation-abi-3).
+const requiredLevel = 3
 
-func defaultProbe() (int, error) { return ABI() }
+// remedy is what a person on this platform does to get a sandbox.
+const remedy = "run on Linux 6.2 or newer with landlock enabled (/sys/kernel/security/landlock)"
+
+func defaultProbe() (int, error) { return abi() }
 
 // confine returns a launcher Cmd that applies p's ruleset to itself, then execs path
-// with argv name, args. The ruleset rides in ExtraFiles; close cmd.ExtraFiles[0] after
-// Start to release this process's copy sooner.
+// with argv name, args. The ruleset rides in ExtraFiles[0].
 func confine(ctx context.Context, p *Policy, path, name string, args []string) (*exec.Cmd, error) {
-	abi, err := ABI()
+	level, err := abi()
 	if err != nil {
 		return nil, err
 	}
+	if err := createMissing(p.rules.Rules); err != nil {
+		return nil, err
+	}
 	self, rest := procSelfRules(p.rules.Rules, os.Getpid())
-	rulesetFD, err := buildRuleset(rest, abi, handledScopes(abi))
+	rulesetFD, err := buildRuleset(rest, level, handledScopes(level))
 	if err != nil {
 		return nil, err
 	}
@@ -68,11 +75,11 @@ func launch(args []string) error {
 	runtime.LockOSThread()
 	if len(self) > 0 {
 		// The exec keeps this pid, so these /proc entries are the command's.
-		abi, err := ABI()
+		level, err := abi()
 		if err != nil {
 			return err
 		}
-		if err := addPathRules(rulesetFD, self, handledAccessFS(abi)); err != nil {
+		if err := addPathRules(rulesetFD, self, handledAccessFS(level)); err != nil {
 			return err
 		}
 	}

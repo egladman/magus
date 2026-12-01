@@ -11,3 +11,7 @@
   where `sandbox-exec` applies a profile on macOS. The macOS probe now applies a
   profile once rather than checking the file exists. The base profile also grants
   writes through `/dev/fd`, so `echo >/dev/stdout` works confined.
+- **macOS hands `sandbox-exec` its profile on a descriptor.** The profile no longer
+  rides in argv, where a process listing showed it and `ARG_MAX` capped it. The probe
+  confines `/usr/bin/true` under the base profile, keeps only a success, and gives up
+  after 10 seconds; its error is `sandbox-exec`'s own answer.

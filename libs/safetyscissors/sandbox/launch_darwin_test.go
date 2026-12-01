@@ -94,3 +94,29 @@ func (s *sandboxExecSuite) TestARedirectToStdoutIsAllowed() {
 	s.Require().NoError(err)
 	s.Equal("y\n", string(out))
 }
+
+// The profile reaches sandbox-exec through a descriptor, never argv, which a process
+// listing shows and ARG_MAX caps.
+func (s *sandboxExecSuite) TestTheProfileRidesInADescriptor() {
+	cmd, err := Command(s.T().Context(), s.policy(Bind{Path: s.inside}), "/usr/bin/true")
+	s.Require().NoError(err)
+	s.Equal([]string{sandboxExec, "-f", "/dev/fd/3", "/usr/bin/true"}, cmd.Args)
+	s.Len(cmd.ExtraFiles, 1)
+	closeAll(cmd.ExtraFiles)
+}
+
+// A file appended after the profile reaches the command at the descriptor after it.
+func (s *sandboxExecSuite) TestAnAppendedFileFollowsTheProfile() {
+	r, w, err := os.Pipe()
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = r.Close() })
+	_, err = w.WriteString("appended\n")
+	s.Require().NoError(err)
+	s.Require().NoError(w.Close())
+	cmd, err := Command(s.T().Context(), s.policy(), "/bin/cat", "/dev/fd/4")
+	s.Require().NoError(err)
+	cmd.ExtraFiles = append(cmd.ExtraFiles, r)
+	out, err := cmd.Output()
+	s.Require().NoError(err)
+	s.Equal("appended\n", string(out))
+}

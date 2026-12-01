@@ -6,15 +6,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
-// LauncherFiles is how many ExtraFiles a confining Cmd from Command carries ahead of
-// any a caller appends: none on macOS, where the profile rides in argv.
-const LauncherFiles = 0
+// KeepsArgv0 is false: sandbox-exec execs the path word as the command's argv[0].
+const KeepsArgv0 = false
 
 // sandboxExec is deprecated in its man page and still ships; there is no cgo-free
 // replacement.
@@ -22,33 +25,89 @@ const sandboxExec = "/usr/bin/sandbox-exec"
 
 const requiredLevel = 1
 
-// defaultProbe applies an allow-all profile once per process: the binary existing is
-// not enough, since a process already sandboxed cannot apply another.
-var defaultProbe = sync.OnceValues(func() (int, error) {
-	if _, err := os.Stat(sandboxExec); err != nil {
+// remedy is what a person on this platform does to get a sandbox.
+const remedy = "run outside any other sandbox, where /usr/bin/sandbox-exec can apply a profile"
+
+// probeExec needs nothing beyond the base profile and its own grant.
+const probeExec = "/usr/bin/true"
+
+// probeTimeout bounds a probe on a host where sandbox-exec hangs.
+const probeTimeout = 10 * time.Second
+
+var probed struct {
+	sync.Mutex
+	ok bool
+}
+
+// defaultProbe confines probeExec as Command would. A process already sandboxed cannot
+// apply another profile, and a host that rejects the base profile confines nothing.
+// Only a success is kept, so a timeout is asked again.
+func defaultProbe() (int, error) {
+	probed.Lock()
+	defer probed.Unlock()
+	if probed.ok {
+		return 1, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	cmd, err := seatbeltCommand(ctx, []filesystem.Rule{{Path: probeExec, Read: true, Exec: true}}, probeExec, nil)
+	if err != nil {
 		return 0, &UnsupportedError{Err: err}
 	}
-	out, err := exec.Command(sandboxExec, "-p", "(version 1)(allow default)", "/usr/bin/true").CombinedOutput()
+	out, err := cmd.CombinedOutput()
+	closeAll(cmd.ExtraFiles)
 	if err != nil {
+		if ctx.Err() != nil {
+			err = fmt.Errorf("no answer within %s: %w", probeTimeout, ctx.Err())
+		}
 		if msg := strings.TrimSpace(string(out)); msg != "" {
-			err = fmt.Errorf("%s (%w)", msg, err)
+			err = fmt.Errorf("%s: %w", msg, err)
 		}
-		return 0, &UnsupportedError{Err: fmt.Errorf("%s cannot apply a profile here, as inside another sandbox: %w", sandboxExec, err)}
+		return 0, &UnsupportedError{Err: fmt.Errorf("%s %s: %w", sandboxExec, probeExec, err)}
 	}
+	probed.ok = true
 	return 1, nil
-})
+}
 
-// confine creates the missing paths a bind may create, as the Linux launcher does.
 func confine(ctx context.Context, p *Policy, path, _ string, args []string) (*exec.Cmd, error) {
-	for _, r := range p.rules.Rules {
-		if r.Write && r.Create {
-			if _, err := os.Lstat(r.Path); errors.Is(err, os.ErrNotExist) {
-				_ = os.MkdirAll(r.Path, 0o700)
-			}
-		}
+	if err := createMissing(p.rules.Rules); err != nil {
+		return nil, err
 	}
-	argv := append([]string{"-p", seatbeltProfile(p.rules.Rules, path), path}, args...)
-	return exec.CommandContext(ctx, sandboxExec, argv...), nil
+	return seatbeltCommand(ctx, p.rules.Rules, path, args)
+}
+
+// seatbeltCommand runs path under rules' profile. The profile rides in ExtraFiles[0] as
+// /dev/fd/3, so no process listing shows it and no argv limit caps it.
+func seatbeltCommand(ctx context.Context, rules []filesystem.Rule, path string, args []string) (*exec.Cmd, error) {
+	profile, err := pipeOf(seatbeltProfile(rules, path))
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, sandboxExec, append([]string{"-f", "/dev/fd/3", path}, args...)...)
+	cmd.ExtraFiles = []*os.File{profile}
+	return cmd, nil
+}
+
+// pipeOf returns a pipe's read end that yields s. A goroutine writes it, so a profile
+// larger than the pipe buffer cannot block the caller. It ends once s is read or every
+// copy of the read end is closed.
+func pipeOf(s string) (*os.File, error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: profile pipe: %w", err)
+	}
+	go func() {
+		// sandbox-exec refuses the truncated profile a short write leaves.
+		_, _ = io.WriteString(w, s)
+		_ = w.Close()
+	}()
+	return r, nil
+}
+
+func closeAll(files []*os.File) {
+	for _, f := range files {
+		_ = f.Close()
+	}
 }
 
 // launch is unreachable: Command starts no launcher on macOS.

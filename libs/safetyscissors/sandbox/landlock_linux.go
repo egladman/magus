@@ -5,7 +5,6 @@ package sandbox
 import (
 	"errors"
 	"fmt"
-	"os"
 	"syscall"
 	"unsafe"
 
@@ -94,11 +93,10 @@ func handledScopes(abi int) uint64 {
 	return 0
 }
 
-// ABI reports the highest landlock ABI the running kernel supports, changing no
-// process state. The error is an *UnsupportedError when landlock is absent (ENOSYS),
-// disabled at boot (EOPNOTSUPP) or filtered by seccomp (EPERM). The version query needs
-// no privilege, so nothing else denies it.
-func ABI() (int, error) {
+// abi reports the highest landlock ABI the running kernel supports. The error is an
+// *UnsupportedError when landlock is absent (ENOSYS), disabled at boot (EOPNOTSUPP) or
+// filtered by seccomp (EPERM). The query needs no privilege.
+func abi() (int, error) {
 	ret, _, errno := syscall.Syscall(
 		unix.SYS_LANDLOCK_CREATE_RULESET,
 		0, // NULL attr
@@ -143,17 +141,10 @@ func buildRuleset(rules []filesystem.Rule, abi int, scopes uint64) (int, error) 
 }
 
 // addPathRules attaches each of rules. A missing path is skipped, since an allowlist may
-// name paths a host lacks. A missing writable Rule.Create path is made first, because
-// landlock attaches a rule only to a path that exists.
+// name paths a host lacks; confine has made the Create ones.
 func addPathRules(rulesetFD int, rules []filesystem.Rule, handledFS uint64) error {
 	for _, r := range rules {
-		err := addPathRule(rulesetFD, r, handledFS)
-		if errors.Is(err, syscall.ENOENT) && r.Write && r.Create {
-			if mkErr := os.MkdirAll(r.Path, 0o700); mkErr == nil {
-				err = addPathRule(rulesetFD, r, handledFS)
-			}
-		}
-		if err != nil && !errors.Is(err, syscall.ENOENT) {
+		if err := addPathRule(rulesetFD, r, handledFS); err != nil && !errors.Is(err, syscall.ENOENT) {
 			return fmt.Errorf("add the landlock rule for %s: %w", r.Path, err)
 		}
 	}

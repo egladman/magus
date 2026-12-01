@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -53,8 +54,8 @@ func TestMain(m *testing.M) {
 		if target, err := os.Readlink("/proc/self/fd/3"); err == nil && strings.Contains(target, "landlock") {
 			os.Exit(exitFDLeaked)
 		}
-		if os.Getenv(helperPathEnv) == "appended" {
-			if _, err := unix.FcntlInt(3+LauncherFiles, unix.F_GETFD, 0); err != nil {
+		if fd, err := strconv.Atoi(os.Getenv(helperPathEnv)); err == nil {
+			if _, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); err != nil {
 				os.Exit(exitFDMissing)
 			}
 		}
@@ -108,7 +109,7 @@ func testRules(t *testing.T) []filesystem.Rule {
 	return rules
 }
 
-// confining confines on any landlock ABI, so tests run below RequiredABI too.
+// confining confines on any landlock ABI, so tests run below RequiredLevel too.
 func confining(rules ...filesystem.Rule) *Policy {
 	return &Policy{rules: filesystem.Ruleset{Rules: rules}, mode: BestEffort, launcher: defaultLauncherName}
 }
@@ -225,7 +226,7 @@ func (s *LaunchSuite) TestCommandJudgesALongSocketBindOnItsRealDirectory() {
 	assert.Equal(t, exitDenied, code, "a bind in an ungranted one: %s", out)
 }
 
-// A caller's ExtraFiles reach the command after the ruleset's slot, per LauncherFiles.
+// A caller's ExtraFiles reach the command after every file Command put there.
 func (s *LaunchSuite) TestCommandPassesAppendedFilesAfterTheRuleset() {
 	t := s.T()
 	requireLandlock(t)
@@ -237,10 +238,11 @@ func (s *LaunchSuite) TestCommandPassesAppendedFilesAfterTheRuleset() {
 	require.NoError(t, err)
 	cmd, err := Command(context.Background(), confining(testRules(t)...), exe)
 	require.NoError(t, err)
+	appended := 3 + len(cmd.ExtraFiles)
 	cmd.ExtraFiles = append(cmd.ExtraFiles, r)
 
-	code, out := runHelper(t, cmd, "fd", "appended")
-	assert.Equal(t, 0, code, "the ruleset is absent and the appended file is at 3+LauncherFiles: %s", out)
+	code, out := runHelper(t, cmd, "fd", strconv.Itoa(appended))
+	assert.Equal(t, 0, code, "the ruleset is absent and the appended file is at %d: %s", appended, out)
 }
 
 func (s *LaunchSuite) TestCommandRefusesWithoutItsRuleset() {

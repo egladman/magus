@@ -1,4 +1,4 @@
-//go:build !linux && !darwin && !windows
+//go:build !linux && !darwin
 
 package sandbox
 
@@ -8,12 +8,14 @@ import (
 	"os/exec"
 )
 
-// LauncherFiles is how many ExtraFiles a confining Cmd from Command carries ahead of
-// any a caller appends: none, since this platform has no kernel sandbox to confine one with.
-const LauncherFiles = 0
+// KeepsArgv0 is false: Command confines nothing here.
+const KeepsArgv0 = false
 
 // requiredLevel is never reached: defaultProbe always fails.
 const requiredLevel = 1
+
+// remedy is what a person on this platform does to get a sandbox.
+const remedy = "run on Linux or macOS, the platforms with a kernel sandbox to confine with"
 
 func defaultProbe() (int, error) { return 0, &UnsupportedError{} }
 
