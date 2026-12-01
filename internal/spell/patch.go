@@ -241,10 +241,9 @@ func Conflicts(argv []string, charms map[string]spells.Charm, activeNames []stri
 	return out, nil
 }
 
-// overrider returns the active charm that overwrites name's edit: the pair {name,
-// other} applied together yields the same command as other alone (name is lost),
-// which name alone would have changed. Returns "" when no single charm accounts for
-// the override. Scanned in sorted-name order for a stable answer.
+// overrider returns the active charm whose pairing with name yields the same command
+// as that charm alone, so name's edit is lost. Returns "" when no single charm does.
+// Sorted-name scan keeps the answer stable.
 func overrider(argv []string, charms map[string]spells.Charm, name string, active []string) string {
 	others := make([]string, 0, len(active)-1)
 	for _, n := range active {
