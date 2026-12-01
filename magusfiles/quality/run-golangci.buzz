@@ -238,18 +238,20 @@ export fun packagesOf(files: [str], libs: [str]) > {str: [str]} {
     return packages;
 }
 
-// vetPackages drops prose and sibling projects before invoking go vet.
+// vetPackages drops prose, sibling projects and deleted files before invoking go vet,
+// which refuses a package directory that is gone.
 export fun vetPackages(project: str, args: [str]) > result\Result::<[str]> {
     try {
         final workspace = magus\describe.project();
         final roots = workspace.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
-        return result\ok::<[str]>(scopedVetPackages(project, args: args, root: workspace.workspace, roots: roots));
+        final exists = fun (rel: str) > bool => fs\exists(workspace.workspace + "/" + rel) catch false;
+        return result\ok::<[str]>(scopedVetPackages(project, args: args, root: workspace.workspace, roots: roots, exists: exists));
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "select Go packages for {project}");
     }
 }
 
-fun scopedVetPackages(project: str, args: [str], root: str, roots: [str]) > [str] {
+fun scopedVetPackages(project: str, args: [str], root: str, roots: [str], exists: fun (rel: str) > bool) > [str] {
     final files = mut [<str>];
     foreach (arg in args) {
         final clean = path\clean(arg);
@@ -262,14 +264,22 @@ fun scopedVetPackages(project: str, args: [str], root: str, roots: [str]) > [str
             files.append(if (qualified) clean else path\clean(project + "/" + clean));
         }
     }
-    return packagesOf(files, libs: roots)[project] ?? [<str>];
+    return packagesOf(files.filter(fun (i: int, f: str) > bool => exists(f)), libs: roots)[project] ?? [<str>];
 }
 
 test "mixed vet operands select packages owned by this project" {
     final args = ["lib.go", "README.md", "libs/a/cmd/main.go", "libs/b/other.go",
         "testdata/fixture.go", "/w/libs/a/cmd/another.go", "child/pkg.go", "/outside/other.go"];
-    final selected = scopedVetPackages("libs/a", args: args, root: "/w", roots: [".", "libs/a", "libs/a/child", "libs/b"]);
+    final selected = scopedVetPackages("libs/a", args: args, root: "/w", roots: [".", "libs/a", "libs/a/child", "libs/b"],
+        exists: fun (rel: str) > bool => true);
     assert\equal(selected.join(","), want: ".,./cmd", message: "owned packages, once each");
+}
+
+test "a deleted package is not handed to go vet" {
+    final args = ["lib.go", "gone/old.go"];
+    final selected = scopedVetPackages("libs/a", args: args, root: "/w", roots: [".", "libs/a"],
+        exists: fun (rel: str) > bool => rel != "libs/a/gone/old.go");
+    assert\equal(selected, want: ["."], message: "the deleted package's file is dropped");
 }
 
 // atOrUnder is the files among files that are one of paths or lie under one.
