@@ -1353,6 +1353,9 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 			}
 			checkInput(filepath.Join(p.Path, policyFile))
 			if p.Path == "." {
+				// The custom analyzers read the module policy.
+				policy := filepath.Join(p.Path, policyFile)
+				assert.True(t, slices.ContainsFunc(m.buildStep(p, "golangci-lint").Sources, func(g types.Glob) bool { return g.Match(policy) }), "golangci-lint cache misses %s", policy)
 				return // The root also runs workspace-wide rules.
 			}
 			deps := analyzerDependencies(m, p, "lint")

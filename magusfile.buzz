@@ -3249,7 +3249,7 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(install_linter);
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",
-                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml"]);
+                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "analyzers.yaml"]);
     final fixed = golangci\run(".", if (ctx.hasCharm("rw")) ["--fix"] else []);
     if (fixed.error != null) { throw fixed.error!.message; }
 }
@@ -3307,7 +3307,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     }
     // Not go["golangci-lint"]: that runs the stock binary off PATH. These reads key the
     // custom linter by content.
-    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml",
+    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "analyzers.yaml",
                     "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
     // Restated because readsFiles replaces the footprint; see `test`.
     ctx.readsFiles(["**/*.go", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
