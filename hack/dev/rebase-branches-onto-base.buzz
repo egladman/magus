@@ -585,9 +585,9 @@ export fun main(args: [str]) > void !> any {
     }
 }
 
-// fake answers git and magus from a table keyed by the command line, gh with one body, and
-// records each call in calls; a command the table lacks exits 0 with no output. git trims
-// its output as vcs\cmd does.
+// fake answers git and magus from a table keyed by the command line, and gh with one body.
+// It records each call. A command the table lacks exits 0 with no output.
+// git trims its output as vcs\cmd does.
 fun fake(answers: {str: Ran}, gh: str, generated: [str], calls: mut [str]) > Shell {
     return Shell{
         git = fun (dir: str, args: [str]) > result\Result::<Ran> {
