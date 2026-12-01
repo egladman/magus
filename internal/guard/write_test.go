@@ -646,7 +646,26 @@ func TestGradeEntryRefusesWhenConsumptionCannotBeRecorded(t *testing.T) {
 
 	require.True(t, covered)
 	assert.Equal(t, verdict.Deny, g.Decision)
-	assert.Contains(t, g.Reason, "could not consume")
+	assert.Contains(t, g.Reason, "lease missing-owner's entry for file.go could not be spent")
+	assert.Contains(t, g.Reason, "nothing was written; retry the write", "the denial must name a next step")
+}
+
+// TestGradeEntryRefusesALeaseThatEndedSinceItWasRead pins the race between reading the
+// owner's row and spending its entry: the row says running, the store says it passed.
+func TestGradeEntryRefusesALeaseThatEndedSinceItWasRead(t *testing.T) {
+	entries := []jobtypes.Entry{{Path: "internal/ledger/store.go", At: 1}}
+	ended := fixture.FleetLeases()[0]
+	ended.State, ended.Entries = jobtypes.StatePass, entries
+	ctx, _ := fleetFixture(t, ended)
+	read := ended
+	read.State = jobtypes.StateRunning
+
+	g, covered := gradeEntry(ctx, Dependencies{}, hookLocation(ctx, Dependencies{}), read, "internal/ledger/store.go")
+
+	require.True(t, covered)
+	assert.Equal(t, verdict.Deny, g.Decision)
+	assert.Contains(t, g.Reason, `lease "lease-a" is pass`)
+	assert.Contains(t, g.Reason, "retry the write to grade it against the lease as it stands now")
 }
 
 // TestGradeLeasedWriteRecordsWhatItAdvisedAbout is the half the advisory was missing.

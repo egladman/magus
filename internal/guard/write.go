@@ -806,9 +806,12 @@ func gradeEntry(ctx context.Context, deps Dependencies, at location, owner jobty
 	}
 	if !isDryRun(ctx) {
 		if err := job.NewStore(at.jobs()).ConsumeEntry(ctx, owner.ID, rel); err != nil {
+			// The row read above can be stale: the lease may have ended, or another write
+			// spent the entry, before this one recorded its use.
 			return writeGrade{Decision: verdict.Deny, Reason: denial{
-				Say: fmt.Sprintf("magus workspace: could not consume lease %s's entry for %s: %v", owner.ID, rel, err),
-				Why: "A write through another lease's entry requires recording its use.",
+				Say: fmt.Sprintf("magus workspace: lease %s's entry for %s could not be spent (%v), so nothing was written; retry the write to grade it against the lease as it stands now.",
+					owner.ID, rel, err),
+				Why: fmt.Sprintf("An entry lets one write through and that write spends it. Lease %s ended or another write spent its entry after this write was graded.", owner.ID),
 			}.full()}, true
 		}
 	}
