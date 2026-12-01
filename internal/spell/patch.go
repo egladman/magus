@@ -65,6 +65,13 @@ func ApplyCharms(argv []string, charms map[string]spells.Charm, activeNames []st
 	return ApplyPatch(argv, ops)
 }
 
+// BareArgs is the argv a run with no caller args forks after the bin: patched (Args
+// after the active charms), then DefaultArgs and TrailingArgs, with Joins folded as the
+// runner folds them. Every preview of a bare run renders it, so none can drift.
+func BareArgs(cmd spells.Command, patched []string) []string {
+	return JoinFlags(slices.Concat(patched, cmd.DefaultArgs, cmd.TrailingArgs), cmd.Joins, cmd.Groups)
+}
+
 // JoinFlags folds each flag of joins (flag to separator) into one occurrence, at the
 // first one's position and in its spelling (`-f v`, `-f=v` or `--f=v`). Values keep
 // their order and a repeat is dropped. A flag in groups has each value parenthesized

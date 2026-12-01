@@ -29,9 +29,9 @@ Charms (the `:charm` suffix, e.g. `magus run test:rw`) are orthogonal: they patc
 
 ## pytest
 
-A plain pytest runs marked tests too, so the default deselects each test kind and its charm drops that pair. pytest keeps only the last -m; the runner joins them.
+A plain pytest runs marked tests too, so the default deselects each test kind and its charm drops that pair. pytest keeps only the last -m; the runner joins them. A command-line -m also replaces one in pytest's addopts, and an op resolved once with no project cannot read that config without guessing at it. A project's own expression is passed to this op, where the runner joins it with the kind filter.
 
-**Command:** `uv run pytest -m not integration -m not e2e`
+**Command:** `uv run pytest -m '(not integration) and (not e2e)'`
 
 ### debug
 

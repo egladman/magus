@@ -21,6 +21,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -212,22 +213,41 @@ func write(outDir string, log io.Writer) error {
 	return nil
 }
 
-// resolvedArgv joins an op's command and arguments into the shell-free argv a
-// target forks (`go tool golangci-lint run ./...`). The declared defaults trail
-// the fixed args, and TrailingArgs (an operand safe only on a fully bare call,
-// see spells.Command.TrailingArgs) trail those, as the runner appends them on a
-// no-args invocation, the invocation this page documents. A NeedsArgs op has no
-// runnable bare form, so it ends in the <args> placeholder for the caller's part.
-// Empty for a marker op with no command (an opaque spell's aggregate target).
+// resolvedArgv renders the argv a target forks on a no-args invocation, the one this
+// page documents, as a command a reader can paste into a POSIX shell
+// (`uv run pytest -m '(not integration) and (not e2e)'`). spell.BareArgs assembles it
+// as the runner does. A bare $NAME token stays unquoted: the runner substitutes it,
+// and a shell reads it as the same variable. A NeedsArgs op has no runnable bare form,
+// so it ends in the <args> placeholder for the caller's part. Empty for a marker op
+// with no command (an opaque spell's aggregate target).
 func resolvedArgv(op spells.Op) string {
 	if op.Bin == "" {
 		return ""
 	}
-	argv := slices.Concat([]string{op.Bin}, op.Args, op.DefaultArgs, op.TrailingArgs)
-	if op.NeedsArgs != "" {
-		argv = append(argv, "<args>")
+	argv := slices.Concat([]string{op.Bin}, spell.BareArgs(op.Command, op.Args))
+	words := make([]string, 0, len(argv)+1)
+	for _, a := range argv {
+		words = append(words, shellWord(a))
 	}
-	return strings.TrimSpace(strings.Join(argv, " "))
+	if op.NeedsArgs != "" {
+		words = append(words, "<args>")
+	}
+	return strings.Join(words, " ")
+}
+
+// runnerRef matches a token that is one bare $NAME, which the runner substitutes.
+var runnerRef = regexp.MustCompile(`^\$[A-Za-z_][A-Za-z0-9_]*$`)
+
+// shellWord is a as one POSIX shell word. A copy of internal/job's shellQuote, which
+// is unexported in a package this generator has no other reason to import.
+func shellWord(a string) string {
+	if runnerRef.MatchString(a) {
+		return a
+	}
+	if a != "" && strings.Trim(a, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+@:,=") == "" {
+		return a
+	}
+	return "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 }
 
 // pruneUnregistered removes page files in dir that no spell in keep claims, so a

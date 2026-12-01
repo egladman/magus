@@ -1270,3 +1270,22 @@ func (s *spellCoverageSuite) TestTheShippedGoSpellDeclaresItsProfile() {
 
 	s.Equal(&spells.Coverage{Format: spells.CoverageFormatGoProfile, Profile: ".magus/coverage.out"}, spec.Coverage)
 }
+
+func TestCommandExplainerAndRendererJoinFlags(t *testing.T) {
+	pytest := spells.Op{Command: spells.Command{Bin: "uv", Args: []string{"run", "pytest", "-m", "not integration", "-m", "not e2e"},
+		Joins: map[string]string{"-m": " and "}, Groups: []string{"-m"}, Charms: map[string]spells.Charm{
+			"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+		}}}
+	targets := map[string]spells.Op{"pytest": pytest}
+	steps, ok, err := newCommandExplainer(targets)("pytest", []string{"debug"})
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Len(t, steps, 2)
+	assert.Equal(t, []string{"uv", "run", "pytest", "-m", "(not integration) and (not e2e)"}, steps[0].Command,
+		"the base step shows the one -m pytest receives")
+	assert.Equal(t, []string{"uv", "run", "pytest", "-m", "(not integration) and (not e2e)", "-v"}, steps[1].Command)
+	_, args, ok, err := newCommandRenderer(targets)("pytest", nil)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, steps[0].Command[1:], args, "the preview and the trace's base step agree")
+}

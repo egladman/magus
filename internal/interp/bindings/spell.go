@@ -203,12 +203,8 @@ func newCommandRenderer(targets map[string]spells.Op) func(string, []string) (st
 		if err != nil {
 			return "", nil, false, err
 		}
-		// The preview is the no-args invocation, so the declared defaults show
-		// exactly where execution appends them: after the charm-patched base.
-		args = append(args, op.DefaultArgs...)
-		// TrailingArgs land last of all in a real run; on the no-args preview
-		// nothing forwarded comes between them and DefaultArgs.
-		args = spell.JoinFlags(append(args, op.TrailingArgs...), op.Joins, op.Groups)
+		// The preview is the no-args invocation.
+		args = spell.BareArgs(op.Command, args)
 		// A declared Sources is appended as its placeholder token: this renderer
 		// takes no project dir (magus describe has none per-target either), so it
 		// cannot run the runner's real per-project expansion; see
@@ -241,11 +237,10 @@ func newCommandExplainer(targets map[string]spells.Op) func(string, []string) ([
 			return nil, false, err
 		}
 		// Prepend the base step, then prefix every step's argv with the bin so each
-		// line is the full command a reader can compare top to bottom. Defaults
-		// trail every step: charms patch Args only, and execution appends the
-		// defaults after the patched base, so this is each step's real argv.
+		// line is the full command a reader can compare top to bottom. Each step is
+		// the bare run's real argv: defaults trail the patched base and joins fold.
 		full := func(args []string) []string {
-			return append(append(append([]string{op.Bin}, args...), op.DefaultArgs...), op.TrailingArgs...)
+			return append([]string{op.Bin}, spell.BareArgs(op.Command, args)...)
 		}
 		steps := make([]spells.CharmTraceStep, 0, len(charmSteps)+1)
 		steps = append(steps, spells.CharmTraceStep{Command: full(op.Args)})
