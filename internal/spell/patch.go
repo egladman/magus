@@ -66,9 +66,10 @@ func ApplyCharms(argv []string, charms map[string]spells.Charm, activeNames []st
 }
 
 // JoinFlags folds each flag of joins (flag to separator) into one occurrence, at the
-// first one's position and in its spelling (`-f v` or `-f=v`). Values keep their order
-// and a repeat is dropped. A flag in groups has each value parenthesized when two or
-// more join. A flag seen once or never leaves argv as it is.
+// first one's position and in its spelling (`-f v`, `-f=v` or `--f=v`). Values keep
+// their order and a repeat is dropped. A flag in groups has each value parenthesized
+// when two or more join. A flag seen once or never leaves argv as it is. Scanning stops
+// at `--` and at go test's `-args`, since what follows either is not the tool's flags.
 func JoinFlags(argv []string, joins map[string]string, groups []string) []string {
 	out := slices.Clone(argv)
 	for _, flag := range slices.Sorted(maps.Keys(joins)) {
@@ -79,17 +80,18 @@ func JoinFlags(argv []string, joins map[string]string, groups []string) []string
 
 func joinFlag(argv []string, flag, sep string, group bool) []string {
 	var values []string
-	first, inline, count := -1, false, 0
+	first, spelling, inline, count := -1, "", false, 0
 	kept := make([]string, 0, len(argv))
-	for i := 0; i < len(argv); i++ {
-		value, eq, ok := flagValue(argv, i, flag)
+	end := passThrough(argv)
+	for i := 0; i < end; i++ {
+		name, value, eq, ok := flagValue(argv[:end], i, flag)
 		if !ok {
 			kept = append(kept, argv[i])
 			continue
 		}
 		count++
 		if first < 0 {
-			first, inline = len(kept), eq
+			first, spelling, inline = len(kept), name, eq
 		}
 		if !eq {
 			i++
@@ -107,22 +109,44 @@ func joinFlag(argv []string, flag, sep string, group bool) []string {
 		}
 	}
 	joined := strings.Join(values, sep)
+	kept = append(kept, argv[end:]...)
 	if inline {
-		return slices.Insert(kept, first, strings.Join([]string{flag, joined}, "="))
+		return slices.Insert(kept, first, spelling+"="+joined)
 	}
-	return slices.Insert(kept, first, flag, joined)
+	return slices.Insert(kept, first, spelling, joined)
 }
 
-// flagValue reads flag's value at argv[i], as `flag v` or `flag=v`. A bare flag at the
+// passThrough is the index of the first `--`, `-args` or `--args` in argv, or len(argv).
+func passThrough(argv []string) int {
+	for i, a := range argv {
+		if a == "--" || a == "-args" || a == "--args" {
+			return i
+		}
+	}
+	return len(argv)
+}
+
+// flagValue reads flag's value at argv[i], as `flag v` or `flag=v`, and returns the
+// spelling it found. A single-dash flag longer than one letter also matches its
+// double-dash form, as go's flag package reads `--tags` as `-tags`. A bare flag at the
 // end of argv carries no value, so it is left for the tool to refuse.
-func flagValue(argv []string, i int, flag string) (value string, inline, ok bool) {
-	if v, found := strings.CutPrefix(argv[i], flag+"="); found {
-		return v, true, true
+func flagValue(argv []string, i int, flag string) (name, value string, inline, ok bool) {
+	for _, spelling := range flagSpellings(flag) {
+		if v, found := strings.CutPrefix(argv[i], spelling+"="); found {
+			return spelling, v, true, true
+		}
+		if argv[i] == spelling && i+1 < len(argv) {
+			return spelling, argv[i+1], false, true
+		}
 	}
-	if argv[i] == flag && i+1 < len(argv) {
-		return argv[i+1], false, true
+	return "", "", false, false
+}
+
+func flagSpellings(flag string) []string {
+	if len(flag) > 2 && flag[0] == '-' && flag[1] != '-' {
+		return []string{flag, "-" + flag}
 	}
-	return "", false, false
+	return []string{flag}
 }
 
 // ExplainCharms is ApplyCharms with its work shown: it returns one step per

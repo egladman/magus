@@ -937,6 +937,26 @@ func (s *joinFlagsSuite) TestABareFlagAtTheEndIsLeftForTheTool() {
 	s.Equal(argv, JoinFlags(argv, tagsJoin, nil))
 }
 
+func (s *joinFlagsSuite) TestScanningStopsAtAPassThrough() {
+	for _, sep := range []string{"--", "-args", "--args"} {
+		argv := []string{"test", "-tags", "a", sep, "-tags", "b"}
+		s.Equal(argv, JoinFlags(argv, tagsJoin, nil), "%s hands the rest to another program", sep)
+		got := JoinFlags([]string{"test", "-tags", "a", "-tags", "b", sep, "-tags", "c"}, tagsJoin, nil)
+		s.Equal([]string{"test", "-tags", "a,b", sep, "-tags", "c"}, got, "%s and what follows stay in place", sep)
+	}
+	argv := []string{"test", "-tags", "a", "-tags", "--", "x"}
+	s.Equal(argv, JoinFlags(argv, tagsJoin, nil), "a bare flag before -- takes no value from past it")
+}
+
+func (s *joinFlagsSuite) TestADoubleDashSpellingJoins() {
+	s.Equal([]string{"test", "--tags=a,b"}, JoinFlags([]string{"test", "--tags=a", "-tags", "b"}, tagsJoin, nil))
+	s.Equal([]string{"test", "-tags=a,b"}, JoinFlags([]string{"test", "-tags=a", "--tags=b"}, tagsJoin, nil))
+	s.Equal([]string{"test", "--tags", "a,b"}, JoinFlags([]string{"test", "--tags", "a", "--tags", "b"}, tagsJoin, nil))
+	m := map[string]string{"-m": " and "}
+	argv := []string{"-m", "a", "--m", "b"}
+	s.Equal(argv, JoinFlags(argv, m, []string{"-m"}), "a one-letter flag has no double-dash form")
+}
+
 func (s *joinFlagsSuite) TestArgvIsNotMutated() {
 	argv := []string{"-tags", "a", "-tags", "b"}
 	JoinFlags(argv, tagsJoin, nil)
