@@ -15,8 +15,7 @@ import (
 
 // Strings is the "strings" host module: what Buzz's string builtins lack.
 // The re-casers break words where types.Normalize does, so a re-cased name
-// resolves as the same target; they keep letters and digits of any script, and words
-// splits where they do.
+// resolves as the same target. They and words keep any script's letters and digits.
 // compare exists because Buzz has no `<` on str. The rest read command
 // output: trimming an affix, splitting lines or fields. No filesystem access.
 var Strings = Module{

@@ -26,8 +26,8 @@ const ContextParamAnnotation = `magus\Context`
 // NameWords splits s into the words [Normalize] joins, each as written. A word starts at
 // an uppercase letter that follows a lowercase one or precedes one (goBuild, HTTPServer,
 // http2Server). Digits have no case, so they never start a word: e2e, k8s and jsonv2 stay
-// whole. Letters and digits of any script count, and every run of other characters
-// separates two words.
+// whole. Letters and digits of any script count, and other runs of characters
+// separate two words.
 func NameWords(s string) []string {
 	rs := []rune(s)
 	var words []string
@@ -35,12 +35,15 @@ func NameWords(s string) []string {
 	for i, c := range rs {
 		if !unicode.IsLetter(c) && !unicode.IsDigit(c) {
 			if start >= 0 {
-				words, start = append(words, string(rs[start:i])), -1
+				words = append(words, string(rs[start:i]))
+				start = -1
 			}
 			continue
 		}
-		if start >= 0 && unicode.IsUpper(c) && (unicode.IsLower(rs[i-1]) || startsWordAfterAcronym(rs, i)) {
-			words, start = append(words, string(rs[start:i])), -1
+		if start >= 0 && unicode.IsUpper(c) &&
+			(unicode.IsLower(rs[i-1]) || startsWordAfterAcronym(rs, i)) {
+			words = append(words, string(rs[start:i]))
+			start = -1
 		}
 		if start < 0 {
 			start = i

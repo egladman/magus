@@ -973,10 +973,10 @@ func (d binaryDigest) describes(fi os.FileInfo) bool {
 	return d.Size == fi.Size() && d.ModNs == fi.ModTime().UnixNano() && d.Ino == ino
 }
 
-// CachedBinaryDigest is [BinaryDigest] read through the cache beside the store,
-// keyed by bin's resolved path, inode, size and modification time, so a rewritten
-// ./magus is rehashed. The cache is never the authority. One that does not read is
-// rehashed.
+// CachedBinaryDigest is [BinaryDigest] read through the cache beside the store. The
+// cache is keyed by bin's resolved path, inode, size and modification time, so a
+// rewritten ./magus is rehashed. The cache is never the authority. One that does not
+// read is rehashed.
 func (s *Store) CachedBinaryDigest(bin string) (string, error) {
 	if s.err != nil {
 		return "", s.err

@@ -16,7 +16,7 @@ import (
 
 // pinnedCheckout is the root of the checkout a live row works in, when the
 // running binary is the ./magus row pins there. Its bytes must still hash
-// to the pin, as the job store at at caches it. Any other binary leaves ok false.
+// to the pin, through at's digest cache. Any other binary leaves ok false.
 func pinnedCheckout(at location, row jobtypes.Job) (root string, ok bool) {
 	w := row.Worktree
 	if pinnedAuthority(row) == "" || !w.Standing() || w.Binary == "" || w.BinaryDigest == "" ||
