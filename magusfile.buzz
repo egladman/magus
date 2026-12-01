@@ -3669,7 +3669,8 @@ export fun integration_test(ctx: magus\Context, args: [str]) > void !> any {
 // builds no other test binary.
 fun integration_packages() > result\Result::<[str]> {
     try {
-        final listed = `{{.ImportPath}} {{join .TestGoFiles ","}}`;
+        // XTestGoFiles too: a file in the package's _test package is behind the tag as well.
+        final listed = `{{.ImportPath}} {{join .TestGoFiles ","}} {{join .XTestGoFiles ","}}`;
         final plain = proc\exec("go", ["list", "-f", listed, "./..."], ".", proc\ExecOptions{quiet = true}).stdout.split("\n");
         final tagged = proc\exec("go", ["list", "-tags", INTEGRATION_TAG, "-f", listed, "./..."], ".",
             proc\ExecOptions{quiet = true}).stdout.split("\n");
