@@ -247,7 +247,7 @@ func shellWord(a string) string {
 	if a != "" && strings.Trim(a, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+@:,=") == "" {
 		return a
 	}
-	return "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+	return fmt.Sprintf("'%s'", strings.ReplaceAll(a, "'", `'\''`))
 }
 
 // pruneUnregistered removes page files in dir that no spell in keep claims, so a

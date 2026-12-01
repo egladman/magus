@@ -118,7 +118,7 @@ func joinFlag(argv []string, flag, sep string, group bool) []string {
 	joined := strings.Join(values, sep)
 	kept = append(kept, argv[end:]...)
 	if inline {
-		return slices.Insert(kept, first, spelling+"="+joined)
+		return slices.Insert(kept, first, fmt.Sprintf("%s=%s", spelling, joined))
 	}
 	return slices.Insert(kept, first, spelling, joined)
 }
