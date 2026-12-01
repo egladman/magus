@@ -528,7 +528,7 @@ func withHint(text, hint string) string {
 	if hint == "" {
 		return text
 	}
-	return text + "\n\n" + hint
+	return fmt.Sprintf("%s\n\n%s", text, hint)
 }
 
 // applyRuleFailureNote adds the note that a workspace rule judged nothing to every
