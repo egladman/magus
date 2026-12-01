@@ -151,6 +151,36 @@ func (s *AdvanceSuite) TestADenyRefusesTheAdvanceWithItsHint() {
 	s.Contains(err.Error(), "not yours to advance, ask whoever lands it")
 }
 
+// The store is the host for an advance, so a defer, the zero verdict included, and an
+// advise grant it, and an ask refuses it as a deny does.
+func (s *AdvanceSuite) TestTheAuthorizersDecisionGradesTheAdvance() {
+	answer := func(v verdict.Verdict) error {
+		_, err := s.advance(WithAuthorizer(authorizeFunc(func(context.Context, access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {
+			return v, nil
+		})))
+		return err
+	}
+	s.NoError(answer(verdict.Verdict{}))
+	s.NoError(answer(verdict.Verdict{Decision: verdict.Defer}))
+	s.NoError(answer(verdict.Verdict{Decision: verdict.Advise, Reason: "noted"}))
+	var refused *RefusedError
+	s.Require().ErrorAs(answer(verdict.Verdict{Decision: verdict.Ask, Reason: "a person approves this"}), &refused)
+	s.Equal(verdict.Ask, refused.Verdict.Decision)
+}
+
+// A decision the verdict package does not declare is refused naming it, never read as a
+// grant.
+func (s *AdvanceSuite) TestAnUndeclaredDecisionRefusesTheAdvance() {
+	_, err := s.advance(WithAuthorizer(authorizeFunc(func(context.Context, access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {
+		return verdict.Verdict{Decision: "allow"}, nil
+	})))
+	var refused *RefusedError
+	s.Require().ErrorAs(err, &refused)
+	s.Equal(verdict.Deny, refused.Verdict.Decision)
+	s.Contains(refused.Verdict.Reason, `"allow"`)
+	s.Contains(refused.Verdict.Hint, "make the Authorizer answer one of")
+}
+
 func (s *AdvanceSuite) TestAnAuthorizerErrorFailsTheAdvance() {
 	broken := errors.New("rules unreadable")
 	_, err := s.advance(WithAuthorizer(authorizeFunc(func(context.Context, access.Request[Actor, Job, []Job]) (verdict.Verdict, error) {

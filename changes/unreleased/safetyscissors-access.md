@@ -15,7 +15,10 @@
   `*DeclarationError` and `*ConditionError`.
 - **`job.Authorizer` decides advancing a row's authority.** The `job` package declares
   `Authorizer` with `Authorize`, satisfied by `*access.RuleSet` and given by
-  `job.WithAuthorizer`; a store with none refuses every `AsAdvance` write. magus's CLI
+  `job.WithAuthorizer`; a store with none refuses every `AsAdvance` write. The store is
+  the host for the advance, so a defer, the zero `Verdict{}` included, or an advise grants
+  it; an ask or a deny refuses it, and a decision the verdict package does not declare is
+  refused naming it. magus's CLI
   store permits the unbound root and the integrator whose live row lists the target in
   `Integrates`.
 - **`verdict.Verdict.Hint` is a refusal's fix in one sentence.** `verdict.Stricter`
