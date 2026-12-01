@@ -694,8 +694,9 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		if len(words) == 0 {
 			return false
 		}
+		// `refs --rename` grades each file it rewrites through judgeEdit.
 		switch words[0] {
-		case "run", "affected", "buzz":
+		case "run", "affected", "buzz", "refs":
 			return true
 		case "job":
 			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))

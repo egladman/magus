@@ -12,6 +12,8 @@ Use the Magus MCP `splice` tool for an agent-authored change. A `## path` sectio
 
 The host hook checks the shell command before the host runs it. It refuses programs whose workspace effects it cannot classify. Standalone Buzz processes need kernel confinement to keep workspace files read-only. On a host without the required Landlock support, run the external tool through its declared target. In-process splice and file reads work on either host.
 
+So the hook refuses a shell command that would write workspace files itself: a `go build` or `go test` that writes into the workspace, `mkdir`, `git checkout -- <file>`, `git stash pop`, a redirect, and a magus `--tee` aimed at a workspace file. Write the change with splice instead, or run the program through a target that declares its outputs. Reads, `git add`, `git commit`, `magus run`, `magus buzz` and `magus refs --rename`, which grades each file it rewrites, still pass.
+
 ## What the guard is
 
 The name follows established access-control terms (NIST SP 800-162,

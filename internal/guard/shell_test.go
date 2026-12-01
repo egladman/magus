@@ -2662,7 +2662,7 @@ func TestShellAuthoringGradesWorkspaceDestinations(t *testing.T) {
 		require.NotEmpty(t, directAuthoringCommand(cmd, effectiveDialect(""), root, at), cmd)
 	}
 	outside := filepath.Join(t.TempDir(), "graph.json")
-	for _, cmd := range []string{"cat note.txt", "./magus run format .", "printf hello > /dev/null", "./magus describe graph -o json --tee " + outside} {
+	for _, cmd := range []string{"cat note.txt", "./magus run format .", "printf hello > /dev/null", "./magus describe graph -o json --tee " + outside, "./magus refs ledger.Store --rename Ledger"} {
 		require.Empty(t, directAuthoringCommand(cmd, effectiveDialect(""), root, at), cmd)
 	}
 }
