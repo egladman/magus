@@ -35,6 +35,32 @@ export fun attributes(text: str) > bool {
     return attribution.match(text) != null;
 }
 
+// judgedText is what of a commit reaches main under a merge method.
+// A squash is written from subjects alone. A merge or rebase keeps the commit whole.
+export fun judgedText(method: str, subject: str, body: str) > str {
+    if (method == "squash") {
+        return subject;
+    }
+    return "{subject}\n{body}";
+}
+
+test "a squash lets a body trailer through" {
+    final text = judgedText("squash", subject: "add the queue", body: "Co-Authored-By: A Person <a@example.com>");
+    std\assert(!attributes(text), message: "squash judged the body: {text}");
+}
+
+test "a squash fails an attribution in a subject" {
+    final text = judgedText("squash", subject: "add the queue, generated with a tool", body: "");
+    std\assert(attributes(text), message: "squash missed the subject: {text}");
+}
+
+test "a merge and a rebase judge the body whole" {
+    foreach (method in ["merge", "rebase"]) {
+        final text = judgedText(method, subject: "add the queue", body: "Co-Authored-By: A Person <a@example.com>");
+        std\assert(attributes(text), message: "{method} let a body trailer through");
+    }
+}
+
 final nonASCII =$"[^ -~\n\t]";
 final conventionalPrefix = $"^[a-z]+(\([^)\n]*\))?!?: ";
 final pastOrThirdPerson = $"(?i)^(added|adds|adding|fixed|fixes|fixing|updated|updates|updating|removed|removes|removing|changed|changes|changing|implemented|implements|implementing|refactored|refactors|refactoring|improved|improves|improving|created|creates|creating|introduced|introduces|introducing|renamed|renames|renaming|moved|moves|moving|made|makes|making)\b";

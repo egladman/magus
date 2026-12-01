@@ -13,8 +13,8 @@ on:
     branches: [main]
     # edited reruns every check on a title or description change, since the title's type
     # decides whether an entry is owed. A fresh event rather than a rerun, because a rerun
-    # replays the old payload.
-    types: [opened, edited, reopened, synchronize]
+    # replays the old payload. A method label change reruns pr-commits, which judges by it.
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
 
 concurrency:
   group: pr-${{ github.event.pull_request.number }}
@@ -69,9 +69,12 @@ jobs:
         run: magus run pr-description . -- "--title=$PR_TITLE" "--body=$PR_BODY"
 
       # A person's own commit reaches no guard, so every commit is judged here.
-      - name: No commit carries an attribution
+      # The queue's method label picks what reaches main; no label means squash.
+      - name: No commit carries an attribution (merge method from the queue label)
         if: ${{ !cancelled() }}
-        run: magus run pr-commits .
+        env:
+          PR_METHOD: ${{ contains(github.event.pull_request.labels.*.name, 'merge-queue: merge') && 'merge' || contains(github.event.pull_request.labels.*.name, 'merge-queue: rebase') && 'rebase' || 'squash' }}
+        run: magus run pr-commits . -- "--method=$PR_METHOD"
 
       # Runs even when an earlier check failed, for the same reason.
       - name: Shipped feat, fix and perf changes carry a changelog entry
