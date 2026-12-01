@@ -2215,6 +2215,12 @@ export object CommandPush {
     unknown: str = "",
 }
 
+export object CommandSpawn {
+    line: str = "",
+    writes: [str] = [],
+    unclassified: bool = false,
+}
+
 export object CommandRequest {
     host: str = "",
     session: str = "",
@@ -2235,6 +2241,10 @@ export object CommandRequest {
     workspace: str = "",
     unplaced: bool = false,
     ownedCheckouts: [str] = [],
+    spawns: [CommandSpawn] = [],
+    computedSpawn: bool = false,
+    writes: [str] = [],
+    computedWrite: bool = false,
 }
 
 export object WriteRequest {

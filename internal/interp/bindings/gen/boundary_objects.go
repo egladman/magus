@@ -3944,6 +3944,18 @@ func ObjectContextWindow(v types.ContextWindow, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
+func ObjectCommandSpawn(v types.CommandSpawn) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("line", vm.StringValue(v.Line))
+	itemsWrites := make([]vm.Value, len(v.Writes))
+	for indexWrites := range v.Writes {
+		itemsWrites[indexWrites] = vm.StringValue(v.Writes[indexWrites])
+	}
+	out.MapSet("writes", vm.ListValue(itemsWrites))
+	out.MapSet("unclassified", vm.BoolValue(v.Unclassified))
+	return out
+}
+
 func ObjectCommandRequest(v types.CommandRequest, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("host", vm.StringValue(v.Host))
@@ -3989,6 +4001,18 @@ func ObjectCommandRequest(v types.CommandRequest, enums ffi.EnumCases) vm.Value 
 		itemsOwnedCheckouts[indexOwnedCheckouts] = vm.StringValue(v.OwnedCheckouts[indexOwnedCheckouts])
 	}
 	out.MapSet("ownedCheckouts", vm.ListValue(itemsOwnedCheckouts))
+	itemsSpawns := make([]vm.Value, len(v.Spawns))
+	for indexSpawns := range v.Spawns {
+		itemsSpawns[indexSpawns] = ObjectCommandSpawn(v.Spawns[indexSpawns])
+	}
+	out.MapSet("spawns", vm.ListValue(itemsSpawns))
+	out.MapSet("computedSpawn", vm.BoolValue(v.ComputedSpawn))
+	itemsWrites := make([]vm.Value, len(v.Writes))
+	for indexWrites := range v.Writes {
+		itemsWrites[indexWrites] = vm.StringValue(v.Writes[indexWrites])
+	}
+	out.MapSet("writes", vm.ListValue(itemsWrites))
+	out.MapSet("computedWrite", vm.BoolValue(v.ComputedWrite))
 	return out
 }
 

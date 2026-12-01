@@ -364,6 +364,11 @@ func (p *Policy) controlFile(abs string) bool {
 	return false
 }
 
+// ContainsPath resolves existing ancestors before checking a destination that may be new.
+func ContainsPath(dir, path string) bool {
+	return filesystem.Under(filesystem.ResolveRulePath(path), filesystem.ResolveRulePath(dir))
+}
+
 // relUnder is abs relative to root when abs is at or under it; root "" holds nothing.
 func relUnder(abs, root string) (string, bool) {
 	if !filesystem.Under(abs, root) {

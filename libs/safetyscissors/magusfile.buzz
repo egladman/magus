@@ -1,4 +1,5 @@
 import "fs";
+import "assets/mark" as mark;
 import "magus";
 import "os";
 import "proc";
@@ -69,7 +70,10 @@ export fun mark_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["assets/*.buzz"]);
     ctx.writesFiles(["assets/gen/*.svg"]);
     fs\removeAll("assets/gen");
-    _ = magus\cmd("buzz", args: ["assets/mark.buzz", "assets/gen"]);
+    final written = mark\writeAll("assets/gen");
+    if (written.error -> err) {
+        throw err.message;
+    }
 }
 
 export fun format(ctx: magus\Context, args: [str]) > void {

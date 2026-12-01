@@ -23,6 +23,7 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -198,14 +199,17 @@ func leased(t testing.TB, ctx context.Context, lease string) context.Context {
 
 func TestSpliceApplyThroughBuzzLease(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	m := openSandboxed(t, types.SandboxModeBestEffort)
-	root := m.ws.Root
+	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "", "magus.yaml": "sandbox:\n  mode: best-effort\n"})
+	root := repo.Root()
+	m, err := Open(t.Context(), root, WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Close() })
 	const lease = "splice/writer"
 	const allowed = "pkg/allowed.txt"
 	require.NoError(t, os.Mkdir(filepath.Join(root, "pkg"), 0o755))
 	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: root})
-	_, err := store.Update(t.Context(), lease, func(cur *jobtypes.Job) {
-		*cur = jobtypes.Job{ID: lease, Parent: "splice/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{allowed}}}
+	_, err = store.Update(t.Context(), lease, func(cur *jobtypes.Job) {
+		*cur = jobtypes.Job{ID: lease, Parent: "splice/root", State: jobtypes.StateRunning, Authority: repo.Head(), CheckoutRoot: root, Registered: 1, Paths: jobtypes.Paths{Write: []string{allowed}}}
 	})
 	require.NoError(t, err)
 	ctx, err := m.ApplySandbox(leased(t, t.Context(), lease))
@@ -217,12 +221,15 @@ export fun apply(ctx: magus\Context, args: [str]) > str {
     final change = splice\create(args[0], "written");
     final outcome: result\Result::<splice\EditApplied> = splice\apply(splice\plan([change]));
     if (outcome.error != null) {
-        return outcome.error!.code;
+        return outcome.error!.code + ": " + outcome.error!.message;
     }
     return outcome.value!.written[0].path;
 }
 `
 	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte(script), 0o644))
+	err = std.FsWriteFile(ctx, filepath.Join(root, allowed), "raw")
+	require.ErrorContains(t, err, "agent-authoring")
+	require.NoFileExists(t, filepath.Join(root, allowed))
 	got, err := interp.RunDir(ctx, root, "apply", []string{allowed})
 	require.NoError(t, err)
 	require.Equal(t, allowed, got)
@@ -232,6 +239,6 @@ export fun apply(ctx: magus\Context, args: [str]) > str {
 
 	got, err = interp.RunDir(ctx, root, "apply", []string{"denied.txt"})
 	require.NoError(t, err)
-	assert.Equal(t, string(types.EditPlanRefused), got)
+	assert.Contains(t, got, string(types.EditPlanRefused))
 	assert.NoFileExists(t, filepath.Join(root, "denied.txt"))
 }

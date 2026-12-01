@@ -6,6 +6,16 @@ tags: [agents, guard, hooks, magus session hook, telemetry, activity]
 
 # The guard
 
+## Authoring workspace files
+
+Use the Magus MCP `splice` tool for an agent-authored change. A `## path` section with a `create` fence creates a file. An `old` fence followed by a `new` fence replaces text. Preview the plan first and set `apply` to publish it. Buzz scripts can pass rendered text to `splice\create` or `splice\replace`, then call `splice\plan` and `splice\apply`. Each path and its resulting contents are graded before publication. Named targets continue to produce their declared outputs.
+
+The host hook checks the shell command before the host runs it. It refuses programs whose workspace effects it cannot classify. The rule is judged only there, where the host says an agent is acting: a standalone Buzz script a person or CI runs starts children and writes files unchanged ([ADR 0067](../../../decisions/0067-agent-authoring-is-judged-at-the-hook.md)).
+
+An agent's Buzz program on the line, inline with `magus buzz -e` or run from a file outside the workspace, is read too. Each command it starts through `proc\exec`, `proc\shell`, `magus\cmd`, `vcs\cmd` or `os\execute` is judged as the line it would be typed as, and each `fs\` write is judged by its destination. A command or destination computed at run time cannot be verified, so it is refused; spell it as a literal. A workspace's `magus\guard.command` rule reads the same measures as `Spawns`, `ComputedSpawn`, `Writes` and `ComputedWrite` on its request.
+
+So the hook refuses a shell command that would write workspace files itself: a `go build` or `go test` that writes into the workspace, `mkdir`, `git checkout -- <file>`, `git stash pop`, a redirect, and a magus `--tee` aimed at a workspace file. Write the change with splice instead, or run the program through a target that declares its outputs. Reads, `git add`, `git commit`, `magus run`, `magus buzz` and `magus refs --rename`, which grades each file it rewrites, still pass.
+
 ## What the guard is
 
 The name follows established access-control terms (NIST SP 800-162,

@@ -49,22 +49,15 @@ func ProbeTimeout(ctx context.Context) time.Duration {
 // than guessing at a host's reply dialect.
 const guardUnavailableNotice = "magus guard is NOT running"
 
-// The three synthetic events below are byte-identical to fixtures
-// cmd/magus/testdata/script/guard_templates.txtar already uses to pin the shipped
-// guard scripts end to end (deny-command.json, advise-path.json,
-// cursor-shell-deny.json). They are copied rather than read from that archive,
-// which is test-only source and does not ship in the binary; harness_probe_test.go
-// asserts the copies stay byte-identical to the archive so a future edit to the
-// shared fixtures cannot drift out from under this probe silently.
+// These events also exercise the shipped scripts in guard_templates.txtar.
+// The fixture test checks their bytes against the archive.
 const (
 	// probeDenyCommandEvent triggers the built-in whole-tree-stash deny, which is a
 	// VCS-hygiene rule with no workspace declaration to satisfy: it denies in any
 	// workspace, which is what makes it usable as a universal probe event.
 	probeDenyCommandEvent = `{"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "git stash"}}`
-	// probeAdvisePathEvent triggers the built-in cross-host-instruction-file advisory
-	// (adviseInstructionWrite), matched on the bare filename AGENTS.md regardless of any
-	// workspace declaration; also universal.
-	probeAdvisePathEvent = `{"session_id": "s1", "tool_name": "Write", "tool_input": {"file_path": "AGENTS.md"}}`
+	// A host editor creating a workspace file must reach the authoring guard.
+	probeAuthoringEvent = `{"session_id": "s1", "tool_name": "Write", "tool_input": {"file_path": "probe.txt", "content": "draft"}}`
 	// probeCursorShellDenyEvent is the same universal deny, shaped for the
 	// self-contained script that reads its own event envelope instead of magus's
 	// generic tool_input.command convention.
@@ -227,7 +220,7 @@ func probeEvent(command string) (event string, wantDecisions []string) {
 	case namesTemplate(command, "magus-command"):
 		return probeDenyCommandEvent, []string{"deny"}
 	case namesTemplate(command, "magus-path"):
-		return probeAdvisePathEvent, []string{"advise"}
+		return probeAuthoringEvent, []string{"deny"}
 	case namesTemplate(command, "cursor-hook"):
 		return probeCursorShellDenyEvent, nil
 	default:

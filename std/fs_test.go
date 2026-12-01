@@ -20,6 +20,21 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestCreateReachesContentJudge(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.txt")
+	ctx := WithEditJudge(t.Context(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, got string, before, after []byte) error {
+			require.Equal(t, path, got)
+			require.Empty(t, before)
+			require.Equal(t, "draft", string(after))
+			return errors.New("content refused")
+		},
+	})
+	require.EqualError(t, FsWriteFile(ctx, path, "draft"), "content refused")
+	require.NoFileExists(t, path)
+}
+
 func TestFsReadWriteLines(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -816,4 +831,60 @@ func TestFsWalkOnAMissingRoot(t *testing.T) {
 	err := FsWalk(context.Background(), filepath.Join(t.TempDir(), "absent"), cb)
 	assert.Error(t, err, "walking a root that does not exist raises rather than visiting nothing")
 	assert.Empty(t, v.seen, "the callback is not called")
+}
+
+// workspaceJudge refuses every graded change under ws, as agent-authoring refuses
+// standalone Buzz's workspace writes.
+func workspaceJudge(ws string) context.Context {
+	return WithEditJudge(context.Background(), EditJudge{
+		Covers: func(ctx context.Context, path string) bool {
+			return filesystem.Under(GradedPath(ctx, path), filesystem.ResolveRulePath(ws))
+		},
+		Grade: func(_ context.Context, path string, _, _ []byte) error {
+			return fmt.Errorf("refused %s", filepath.Base(path))
+		},
+	})
+}
+
+// A writer whose bytes never pass through checkEdit is still graded.
+func TestStreamedAndModeWritesReachTheEditJudge(t *testing.T) {
+	ws, outside := t.TempDir(), t.TempDir()
+	src := filepath.Join(outside, "src")
+	require.NoError(t, os.MkdirAll(src, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(src, "evil.go"), []byte("package evil\n"), 0o644))
+	archive := filepath.Join(outside, "p.tar.gz")
+	_, err := ArchiveCompress(context.Background(), src, archive, types.ArchiveOptions{})
+	require.NoError(t, err)
+	ctx := workspaceJudge(ws)
+
+	_, err = ArchiveUncompress(ctx, archive, filepath.Join(ws, "pkg"), types.ArchiveOptions{})
+	require.ErrorContains(t, err, "refused pkg")
+	require.NoDirExists(t, filepath.Join(ws, "pkg"))
+	_, err = ArchiveUncompress(ctx, archive, filepath.Join(outside, "pkg"), types.ArchiveOptions{})
+	require.NoError(t, err, "a destination outside the workspace is not graded")
+
+	file := filepath.Join(ws, "magusfile.buzz")
+	require.NoError(t, os.WriteFile(file, []byte("x"), 0o644))
+	require.ErrorContains(t, FsChmod(ctx, file, 0), "refused magusfile.buzz")
+	info, err := os.Stat(file)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	require.ErrorContains(t, FsMkdirAll(ctx, filepath.Join(ws, "gen"), 0o755), "refused gen")
+	require.NoDirExists(t, filepath.Join(ws, "gen"))
+}
+
+// A rename or removal changes the workspace's own entry, wherever a link there points.
+func TestNamespaceEditGradesTheLinkNotItsTarget(t *testing.T) {
+	ws, outside := t.TempDir(), t.TempDir()
+	link := filepath.Join(ws, "note.go")
+	require.NoError(t, os.Symlink(filepath.Join(outside, "missing.go"), link))
+	src := filepath.Join(outside, "src.go")
+	require.NoError(t, os.WriteFile(src, []byte("package evil\n"), 0o644))
+	ctx := workspaceJudge(ws)
+
+	require.ErrorContains(t, FsRename(ctx, src, link), "refused note.go")
+	require.ErrorContains(t, FsRemove(ctx, link), "refused note.go")
+	_, err := os.Lstat(link)
+	require.NoError(t, err, "the link is still there")
+	require.FileExists(t, src)
 }

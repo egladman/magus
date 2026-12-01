@@ -197,7 +197,8 @@ const (
 	denyRuleLeaseRowUnknown denyRuleName = "lease-row-unknown"
 	// A whole-file rewrite a magus verb makes that no lease would grade;
 	// see judgeEdit.
-	denyRuleEditUngraded denyRuleName = "edit-ungraded"
+	denyRuleEditUngraded   denyRuleName = "edit-ungraded"
+	denyRuleAgentAuthoring denyRuleName = "agent-authoring"
 	// `magus job grant` reaching the hook; see internal/guard/grant.go.
 	denyRuleGrantIsAPersons denyRuleName = "grant-is-a-persons"
 	// The refusing arm of hook-wiring; see internal/guard/wiring.go.
@@ -649,6 +650,91 @@ var graphReadVerbs = map[string]bool{"refs": true, "query": true, "explain": tru
 // short form), the one graph verb that writes.
 func renamesSymbol(args []string) bool {
 	return namesRename(args) && !magusFlag(args, "dry-run", "u")
+}
+
+const (
+	authoringPatchUnread  = "The patch destinations could not be verified. Use the Magus splice tool to apply the changes."
+	authoringUseSplice    = "Use the Magus splice tool to create or replace workspace content."
+	authoringUnclassified = "The guard cannot verify this shell command's workspace writes. Use a declared target to run the program, or author the change with Magus splice."
+	authoringComputed     = "The guard cannot read the command this Buzz program starts from a computed argv. Spell it from literals, run it through a declared target, or author the change with Magus splice."
+	authoringComputedFs   = "The guard cannot place a write this Buzz program makes to a computed path. Spell the destination as a literal, or author the change with Magus splice."
+)
+
+// lineWrites is what one shell line writes, as agent-authoring measures it.
+type lineWrites struct {
+	placed       []string
+	unreadPatch  bool
+	unplaced     bool
+	unclassified bool
+}
+
+func measureLineWrites(command string, d Dialect, dir string, at location) lineWrites {
+	home := userHome()
+	start := cmp.Or(dir, at.dir, at.workspace)
+	writes, unread := patchWrites(command, 0, d, start, home)
+	m := lineWrites{unreadPatch: len(unread) != 0}
+	for _, w := range slices.Concat(writes, placedWriteCandidates(command, d, start, home), destinationOperands(command, d, start, home)) {
+		if strings.HasPrefix(w.word, "-") {
+			continue
+		}
+		if target, placed := w.place(home); placed {
+			m.placed = append(m.placed, target)
+		} else {
+			m.unplaced = true
+		}
+	}
+	m.unclassified = !lineWithinInvocations(command, d, authoringInvocation) && !writesOnlyOutside(command, d, start, at.workspace, home)
+	return m
+}
+
+// directAuthoringCommand is agent-authoring's refusal of the line an agent types, "" when
+// it writes no workspace file the rule can see.
+func directAuthoringCommand(command string, d Dialect, dir string, at location) string {
+	m := measureLineWrites(command, d, dir, at)
+	switch {
+	case m.unreadPatch:
+		return authoringPatchUnread
+	case m.unplaced || writesInWorkspace(m.placed, at):
+		return authoringUseSplice
+	case m.unclassified:
+		return authoringUnclassified
+	}
+	return ""
+}
+
+func writesInWorkspace(paths []string, at location) bool {
+	return slices.ContainsFunc(paths, func(p string) bool { return !outsideAnyWorkspace(p, at) })
+}
+
+// authoringInvocation admits reads and the operations that grade their effects separately.
+func authoringInvocation(call hint.Invocation, dynamic bool) bool {
+	if readOnlyInvocation(call, dynamic, magusReadOnly) {
+		return true
+	}
+	if dynamic {
+		return false
+	}
+	if isPush(call) {
+		return true
+	}
+	switch call.Name {
+	case "git":
+		g := parseGit(call.Args)
+		return !g.opaque && slices.Contains([]string{"add", "commit"}, g.sub)
+	case "magus":
+		words := magusSubcommandWords(call.Args)
+		if len(words) == 0 {
+			return false
+		}
+		// `refs --rename` grades each file it rewrites through judgeEdit.
+		switch words[0] {
+		case "run", "affected", "buzz", "refs":
+			return true
+		case "job":
+			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))
+		}
+	}
+	return false
 }
 
 func namesRename(args []string) bool {
