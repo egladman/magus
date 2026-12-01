@@ -2,7 +2,6 @@ package verdict
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -171,23 +170,46 @@ func joinOnce(a, b string) string {
 	return strings.Join(kept, "\n\n")
 }
 
-// kebabCase lowercases s and inserts '-' at camelCase and letter/digit boundaries,
-// collapsing every non-alphanumeric run to a single '-'. Its two patterns copy magus's
-// types.Normalize, which this module may not import, so a refused name suggests the
-// spelling magus would. They compile per call: only a refusal reaches here.
+// kebabCase is the spelling a refused name suggests. It copies the word rule of magus's
+// types.NameWords, which this module may not import, and keeps only ASCII letters and
+// digits, since a rule name allows no others. A word starts at an uppercase letter that
+// follows a lowercase one or precedes one, and never at a digit, so denyJsonv2Write is
+// deny-jsonv2-write.
 func kebabCase(s string) string {
-	splitWord := regexp.MustCompile(`([a-z])([A-Z0-9])|([a-zA-Z])([0-9])|([0-9])([a-zA-Z])|([A-Z])([A-Z])([a-z])`)
-	splitNumberLetter := regexp.MustCompile(`([0-9])([a-zA-Z])`)
-	s = splitWord.ReplaceAllString(s, `$1$3$5$7 $2$4$6$8$9`)
-	s = splitNumberLetter.ReplaceAllString(s, "$1 $2")
 	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		} else {
-			b.WriteRune(' ')
+	b.Grow(len(s) + len(s)/4)
+	inWord := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !isLower(c) && !isUpper(c) && !isDigit(c) {
+			inWord = false
+			continue
 		}
+		if inWord && isUpper(c) && (isLower(s[i-1]) || startsWordAfterAcronym(s, i)) {
+			inWord = false
+		}
+		if !inWord && b.Len() > 0 {
+			b.WriteByte('-')
+		}
+		inWord = true
+		if isUpper(c) {
+			c += 'a' - 'A'
+		}
+		b.WriteByte(c)
 	}
-	return strings.ToLower(strings.Join(strings.Fields(b.String()), "-"))
+	return b.String()
 }
+
+// startsWordAfterAcronym reports whether the capital at i, not after a lowercase letter,
+// starts the word that follows it: HTTPServer splits before S, and IPv6 stays whole.
+func startsWordAfterAcronym(s string, i int) bool {
+	if i+1 >= len(s) || !isLower(s[i+1]) {
+		return false
+	}
+	versionMarker := i+2 < len(s) && isDigit(s[i+2])
+	return !isUpper(s[i-1]) || !versionMarker
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+func isLower(c byte) bool { return c >= 'a' && c <= 'z' }
+func isUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
