@@ -1436,7 +1436,7 @@ func (s *BinaryPinSuite) TestABoundWorkerPinsNothing() {
 
 // A rewritten binary changes its size, so the cache rehashes it rather than serve the
 // old digest.
-func (s *BinaryPinSuite) TestTheCachedDigestFollowsARewrite() {
+func (s *BinaryPinSuite) TestTheCachedBinaryDigestFollowsARewrite() {
 	first, err := s.store.CachedBinaryDigest(s.bin)
 	s.Require().NoError(err)
 	s.write("rewritten")
