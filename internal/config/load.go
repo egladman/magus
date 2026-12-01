@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/xdg"
 	"gopkg.in/yaml.v3"
@@ -56,6 +58,11 @@ func withDefaultHistoryPath() (Config, error) {
 // applied here: callers overlay it with configgen.ApplyEnv, which lives in a
 // generated package this one cannot import.
 // If explicitPath is non-empty only that file is loaded (missing = hard error).
+//
+// An unknown key in any tier does not stop the merge: Load returns the config built
+// from the known keys together with an MGS1040 wrapping *[UnknownKeysError], which
+// names every unknown key across the tiers. A caller that refuses it discards the
+// config. Every other error returns a zero Config.
 func Load(explicitPath string) (Config, error) {
 	return LoadWithRoot(explicitPath, "")
 }
@@ -69,27 +76,42 @@ func LoadWithRoot(explicitPath, knownRoot string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-
-	if explicitPath != "" {
-		loaded, err := loadFileInto(cfg, explicitPath)
-		if err != nil {
-			return Config{}, err
+	var unknown *UnknownKeysError
+	// take merges one tier's result into cfg, setting an unknown-key error aside.
+	take := func(loaded Config, err error) error {
+		var ue *UnknownKeysError
+		if errors.As(err, &ue) {
+			unknown = unknown.join(ue)
+			err = nil
 		}
-		cfg = loaded
+		if err == nil {
+			cfg = loaded
+		}
+		return err
+	}
+	finish := func() (Config, error) {
 		if err := Validate(cfg); err != nil {
 			return Config{}, err
 		}
 		warnIfConcurrencyHigh(cfg.Concurrency, runtime.NumCPU())
+		if unknown != nil {
+			return cfg, unknown.diagnostic()
+		}
 		return cfg, nil
+	}
+
+	if explicitPath != "" {
+		if err := take(loadFileInto(cfg, explicitPath)); err != nil {
+			return Config{}, err
+		}
+		return finish()
 	}
 
 	// Tier 2: user-global ($XDG_CONFIG_HOME/magus/)
 	if udc, err := xdg.ConfigDir(); err == nil {
-		loaded, err := loadDirInto(cfg, filepath.Join(udc, "magus"))
-		if err != nil {
+		if err := take(loadDirInto(cfg, filepath.Join(udc, "magus"))); err != nil {
 			return Config{}, err
 		}
-		cfg = loaded
 	}
 
 	// Tier 3: workspace root — use caller-supplied root if available, else walk up.
@@ -98,29 +120,20 @@ func LoadWithRoot(explicitPath, knownRoot string) (Config, error) {
 		wsRoot = findWorkspaceRoot()
 	}
 	if wsRoot != "" {
-		loaded, err := loadRepositoryDirInto(cfg, wsRoot)
-		if err != nil {
+		if err := take(loadRepositoryDirInto(cfg, wsRoot)); err != nil {
 			return Config{}, err
 		}
-		cfg = loaded
 	}
 
 	// Tier 4: cwd project-local, below the workspace root. A cwd outside the workspace is
 	// another tree, such as the checkout a `--root` run was started from.
 	cwd, err := os.Getwd()
 	if err == nil && (wsRoot == "" || below(wsRoot, cwd)) {
-		loaded, err := loadRepositoryDirInto(cfg, cwd)
-		if err != nil {
+		if err := take(loadRepositoryDirInto(cfg, cwd)); err != nil {
 			return Config{}, err
 		}
-		cfg = loaded
 	}
-
-	if err := Validate(cfg); err != nil {
-		return Config{}, err
-	}
-	warnIfConcurrencyHigh(cfg.Concurrency, runtime.NumCPU())
-	return cfg, nil
+	return finish()
 }
 
 // below reports whether dir lies strictly beneath root, comparing the paths with their
@@ -200,11 +213,18 @@ func loadRepositoryDirInto(cfg Config, dir string) (Config, error) {
 			return Config{}, err
 		}
 	}
+	return mergeDecoded(cfg, path)
+}
+
+// mergeDecoded decodes path and merges it on top of cfg. An unknown-key error returns
+// with the merge of the known keys, as [Load] documents; any other error returns zero.
+func mergeDecoded(cfg Config, path string) (Config, error) {
 	data, overlay, err := decodeFile(path)
-	if err != nil {
+	var unknown *UnknownKeysError
+	if err != nil && !errors.As(err, &unknown) {
 		return Config{}, err
 	}
-	return mergeOverlay(cfg, overlay, data), nil
+	return mergeOverlay(cfg, overlay, data), err
 }
 
 // userSectionError refuses the first key under the top-level user: section.
@@ -272,11 +292,7 @@ func configFileIn(dir string) (string, error) {
 
 // loadFileInto parses the YAML at path and merges its values on top of cfg.
 func loadFileInto(cfg Config, path string) (Config, error) {
-	data, overlay, err := decodeFile(path)
-	if err != nil {
-		return Config{}, err
-	}
-	return mergeOverlay(cfg, overlay, data), nil
+	return mergeDecoded(cfg, path)
 }
 
 // decodeFile reads path and decodes it with unknown keys rejected, returning the
@@ -295,11 +311,16 @@ func decodeFile(path string) ([]byte, Config, error) {
 	var overlay Config
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
+	var unknown error
 	if err := dec.Decode(&overlay); err != nil && !errors.Is(err, io.EOF) {
-		if ue := unknownKeyError(path, data, err); ue != nil {
-			return nil, Config{}, ue
+		// yaml.v3 decodes every field it can before reporting, so overlay already holds
+		// the known keys when the only rejections are unknown ones.
+		if unknown = unknownKeyError(path, data, err); unknown == nil {
+			return nil, Config{}, fmt.Errorf("config: %s: %w", path, err)
 		}
-		return nil, Config{}, fmt.Errorf("config: %s: %w", path, err)
+	}
+	if overlay.IgnoreUnknownKeys {
+		return nil, Config{}, fmt.Errorf("config: %s sets ignore_unknown_keys, which is per run: pass --ignore-unknown-keys or set MAGUS_IGNORE_UNKNOWN_KEYS", path)
 	}
 	// A decoder reads one document; a second would be dropped without a word.
 	var extra yaml.Node
@@ -309,7 +330,7 @@ func decodeFile(path string) ([]byte, Config, error) {
 	for i := range overlay.User.KnowledgeWorkspaces {
 		overlay.User.KnowledgeWorkspaces[i].File = path
 	}
-	return data, overlay, nil
+	return data, overlay, unknown
 }
 
 // unknownFieldIssue matches yaml.v3's own wording for a key KnownFields rejected,
@@ -321,23 +342,26 @@ var unknownFieldIssue = regexp.MustCompile(`^line (\d+): field (.+) not found in
 var configTypeName = reflect.TypeOf(Config{}).String()
 
 // UnknownKeysError is MGS1040 as data: every key a magus.yaml carries that this magus
-// does not know, with every line it appears on. The loader returns it as the cause of a
-// [types.DiagnosticError], so errors.As reaches it for a caller that renders structured
-// output, and the diagnostic's message is [UnknownKeysError.Error].
+// does not know, with its file and every line it appears on. Load returns it as the
+// cause of a [types.DiagnosticError], so errors.As reaches it for a caller that skips
+// the keys or renders structured output; the diagnostic's message is
+// [UnknownKeysError.Error].
 type UnknownKeysError struct {
-	// File is the magus.yaml path, relative to the workspace root while inside one.
-	File string `json:"file"`
-	// Keys holds one entry per dotted key path, in order of first appearance.
+	// Keys holds one entry per file and dotted key path, in order of first appearance.
 	Keys []UnknownKey `json:"keys"`
 	// Build carries the version gap. Its Running is "" as the loader returns it, since
 	// the loader is never told the binary's version; [WithRunningVersion] fills it in.
 	Build ward.StaleBuild `json:"build"`
+	// Commit is the revision of the build that read the files, "" when unknown.
+	Commit string `json:"commit,omitempty"`
 }
 
 // UnknownKey is one unknown key and every line it appears on. At most one of
 // Suggestion, RenamedTo and MovedTo is set; with none, the key reads as one this build
 // predates. MovedTo is the user: path of a user-only key.
 type UnknownKey struct {
+	// File is the magus.yaml path, relative to the workspace root while inside one.
+	File       string `json:"file"`
 	Key        string `json:"key"`
 	Lines      []int  `json:"lines"`
 	Suggestion string `json:"suggestion,omitempty"`
@@ -345,47 +369,123 @@ type UnknownKey struct {
 	MovedTo    string `json:"moved_to,omitempty"`
 }
 
-// Error renders the keys as a list, one line per key with all of its lines, and states
-// the version gap once when any key has neither a suggestion nor a rename. Nothing is
-// truncated: the list is as long as Keys.
+// join returns e with o's keys appended, and o alone when e is nil.
+func (e *UnknownKeysError) join(o *UnknownKeysError) *UnknownKeysError {
+	if e == nil {
+		return o
+	}
+	joined := *e
+	joined.Keys = append(slices.Clone(e.Keys), o.Keys...)
+	joined.Build.Floor = cmp.Or(e.Build.Floor, o.Build.Floor)
+	if len(joined.Build.Scripts) == 0 {
+		joined.Build.Scripts = o.Build.Scripts
+	}
+	return &joined
+}
+
+// Error lists each file's keys, one line per key with all of its lines, then names the
+// build that read them and the fixes. Nothing is truncated: the list is as long as Keys.
 func (e *UnknownKeysError) Error() string {
+	var files []string
+	for _, k := range e.Keys {
+		if !slices.Contains(files, k.File) {
+			files = append(files, k.File)
+		}
+	}
 	var b strings.Builder
-	if len(e.Keys) == 1 {
-		fmt.Fprintf(&b, "%s has a key this magus does not know:", e.File)
+	stale, edit := false, false
+	for i, file := range files {
+		var keys []UnknownKey
+		width := 0
+		for _, k := range e.Keys {
+			if k.File == file {
+				keys = append(keys, k)
+				width = max(width, len(k.Key))
+			}
+		}
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		if len(keys) == 1 {
+			fmt.Fprintf(&b, "%s has a key this magus does not know:", file)
+		} else {
+			fmt.Fprintf(&b, "%s has keys this magus does not know:", file)
+		}
+		for _, k := range keys {
+			where := k.where()
+			switch {
+			case k.MovedTo != "":
+				where += "; moved to " + k.MovedTo
+				edit = true
+			case k.RenamedTo != "":
+				where += fmt.Sprintf("; renamed to %q", k.RenamedTo)
+				edit = true
+			case k.Suggestion != "":
+				where += fmt.Sprintf("; did you mean %q?", k.Suggestion)
+				edit = true
+			default:
+				stale = true
+			}
+			fmt.Fprintf(&b, "\n  - %-*s  (%s)", width, k.Key, where)
+		}
+	}
+	b.WriteString("\n\n")
+	b.WriteString(e.buildLine())
+	b.WriteString("\n")
+	if stale {
+		b.WriteString(e.Build.Advice())
 	} else {
-		fmt.Fprintf(&b, "%s has keys this magus does not know:", e.File)
+		b.WriteString("Fix it:")
 	}
-	width := 0
-	for _, k := range e.Keys {
-		width = max(width, len(k.Key))
-	}
-	stale := false
-	for _, k := range e.Keys {
-		nums := make([]string, len(k.Lines))
-		for i, n := range k.Lines {
-			nums[i] = strconv.Itoa(n)
-		}
-		where := "line " + nums[0]
-		if len(nums) > 1 {
-			where = "lines " + strings.Join(nums, ", ")
-		}
-		switch {
-		case k.MovedTo != "":
-			where += "; moved to " + k.MovedTo
-		case k.RenamedTo != "":
-			where += fmt.Sprintf("; renamed to %q", k.RenamedTo)
-		case k.Suggestion != "":
-			where += fmt.Sprintf("; did you mean %q?", k.Suggestion)
-		default:
-			stale = true
-		}
-		fmt.Fprintf(&b, "\n  - %-*s  (%s)", width, k.Key, where)
+	if edit {
+		b.WriteString("\n  - change the key as the list says")
 	}
 	if stale {
-		b.WriteString("\n\n")
-		b.WriteString(e.Build.Advice())
+		b.WriteString("\n  - comment out or delete the key")
 	}
+	b.WriteString("\n  - load once with the key skipped: magus --ignore-unknown-keys <command>, or MAGUS_IGNORE_UNKNOWN_KEYS=1")
 	return b.String()
+}
+
+// buildLine names the magus build that read the files, so a binary older than the
+// config is plain from the message alone.
+func (e *UnknownKeysError) buildLine() string {
+	running := cmp.Or(strings.TrimSpace(e.Build.Running), "version unknown")
+	commit := cmp.Or(e.Commit, "unknown")
+	if len(commit) > 12 {
+		commit = commit[:12]
+	}
+	return fmt.Sprintf("Read by magus %s (commit %s).", running, commit)
+}
+
+// where is "line 3" or "lines 3, 5".
+func (k UnknownKey) where() string {
+	nums := make([]string, len(k.Lines))
+	for i, n := range k.Lines {
+		nums[i] = strconv.Itoa(n)
+	}
+	if len(nums) > 1 {
+		return "lines " + strings.Join(nums, ", ")
+	}
+	return "line " + nums[0]
+}
+
+// Warnings is one line per key, naming its file, line and key, for a caller that
+// skips them instead of refusing the load.
+func (e *UnknownKeysError) Warnings() []string {
+	out := make([]string, len(e.Keys))
+	for i, k := range e.Keys {
+		out[i] = fmt.Sprintf("%s %s: skipped unknown key %q", k.File, k.where(), k.Key)
+		switch {
+		case k.MovedTo != "":
+			out[i] += "; moved to " + k.MovedTo
+		case k.RenamedTo != "":
+			out[i] += fmt.Sprintf("; renamed to %q", k.RenamedTo)
+		case k.Suggestion != "":
+			out[i] += fmt.Sprintf("; did you mean %q?", k.Suggestion)
+		}
+	}
+	return out
 }
 
 // diagnostic wraps e as MGS1040, the form the loader returns.
@@ -431,7 +531,9 @@ func unknownKeyError(path string, data []byte, err error) error {
 	if abs, err := filepath.Abs(path); err == nil {
 		root = workspaceRoot(filepath.Dir(abs))
 	}
-	ue := &UnknownKeysError{File: relToRoot(root, path)}
+	commit, _ := buildinfo.Commit()
+	ue := &UnknownKeysError{Commit: commit}
+	file := relToRoot(root, path)
 	var doc yaml.Node
 	_ = yaml.Unmarshal(data, &doc)
 	at := map[string]int{}
@@ -473,6 +575,9 @@ func unknownKeyError(path string, data []byte, err error) error {
 	}
 	// The strict decode that produced this error never completed, so the floor is
 	// re-read leniently from the same bytes; unknown keys are ignored here on purpose.
+	for i := range ue.Keys {
+		ue.Keys[i].File = file
+	}
 	ue.Build.Floor = requiredVersion(data)
 	if root != "" {
 		ue.Build.Scripts = StaleBinaryScripts(root, data)

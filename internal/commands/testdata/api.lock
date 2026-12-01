@@ -40,6 +40,7 @@ config disk.sample_every
 config dry_run
 config hints.enabled
 config history_path
+config ignore_unknown_keys
 config jobs.default_timeout
 config jobs.max_claim_files
 config jobs.max_claim_projects

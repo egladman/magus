@@ -1012,6 +1012,15 @@ var Settings = []configuration.Setting{
 		Doc:      "Prints what would run without executing. Equivalent to MAGUS_DRY_RUN=1",
 	},
 	{
+		GoPath:   "IgnoreUnknownKeys",
+		YamlPath: "ignore_unknown_keys",
+		EnvVar:   "MAGUS_IGNORE_UNKNOWN_KEYS",
+		Flag:     configuration.FlagNames{Long: "ignore-unknown-keys"},
+		Kind:     command.Bool,
+		Usage:    "MAGUS_IGNORE_UNKNOWN_KEYS: IgnoreUnknownKeys skips each unknown key in a magus.yaml with a warning naming its file, line and key, instead of sto...",
+		Doc:      "Skips each unknown key in a magus.yaml with a warning naming its file, line and key, instead of stopping at MGS1040. It loosens unknown keys only: a bad value for a known key and a user key in a repository still fail. Per run: a magus.yaml that sets it is refused",
+	},
+	{
 		GoPath:   "DefaultCharms",
 		YamlPath: "default_charms",
 		EnvVar:   "MAGUS_DEFAULT_CHARMS",

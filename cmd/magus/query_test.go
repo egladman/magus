@@ -1235,3 +1235,43 @@ func TestOutputImportRefusesActingOnARecord(t *testing.T) {
 	global.output = string(outputJSON)
 	assert.Error(t, queryCommand(context.Background(), "", []string{"output", "--stdin"}), "-o json with --stdin")
 }
+
+func TestIgnoreUnknownKeysReadsFlagThenEnv(t *testing.T) {
+	assert.False(t, ignoreUnknownKeys([]string{"ls"}, ""))
+	assert.True(t, ignoreUnknownKeys([]string{"--ignore-unknown-keys", "ls"}, ""))
+	assert.True(t, ignoreUnknownKeys([]string{"ls"}, "1"))
+	assert.False(t, ignoreUnknownKeys([]string{"--ignore-unknown-keys=false", "ls"}, "1"))
+	assert.False(t, ignoreUnknownKeys([]string{"--no-ignore-unknown-keys"}, "true"))
+	assert.False(t, ignoreUnknownKeys([]string{"run", "--", "--ignore-unknown-keys"}, ""))
+}
+
+func loadConfigDoc(t *testing.T, doc string) (config.Config, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), config.Filename)
+	require.NoError(t, os.WriteFile(path, []byte(doc), 0o644))
+	return config.Load(path)
+}
+
+func TestSkipUnknownKeysRefusesWithoutTheFlagAndWarnsPerKeyWith(t *testing.T) {
+	cfg, err := loadConfigDoc(t, "concurrency: 2\nzzzzzzzz: 1\nwatch:\n  qqqqqqqq: 2\n")
+	require.Error(t, err)
+
+	var refused bytes.Buffer
+	require.Error(t, skipUnknownKeys(err, false, &refused))
+	assert.Empty(t, refused.String())
+
+	var warned bytes.Buffer
+	require.NoError(t, skipUnknownKeys(err, true, &warned))
+	assert.Equal(t, 2, cfg.Concurrency)
+	assert.Equal(t, 2, bytes.Count(warned.Bytes(), []byte("magus: warning: ")))
+	assert.Contains(t, warned.String(), `line 2: skipped unknown key "zzzzzzzz"`)
+	assert.Contains(t, warned.String(), `skipped unknown key "watch.qqqqqqqq"`)
+}
+
+func TestSkipUnknownKeysNeverReachesABadValue(t *testing.T) {
+	_, err := loadConfigDoc(t, "zzzzzzzz: 1\nconcurrency: nope\n")
+	require.Error(t, err)
+	var warned bytes.Buffer
+	require.Error(t, skipUnknownKeys(err, true, &warned))
+	assert.Empty(t, warned.String())
+}

@@ -2688,5 +2688,6 @@ func BindFlags(fs *flag.FlagSet, cfg *config.Config) {
 	fs.StringVar(&cfg.HistoryPath, "history-path", cfg.HistoryPath, "MAGUS_HISTORY_PATH: HistoryPath is the path to the runtime-history JSON Lines store used by volatility detection, CI forecaster, graph ti...")
 	fs.BoolVar(&cfg.DryRun, "dry-run", cfg.DryRun, "MAGUS_DRY_RUN: DryRun prints what would run without executing.")
 	fs.BoolVar(&cfg.DryRun, "u", cfg.DryRun, "Short for --dry-run")
+	fs.BoolVar(&cfg.IgnoreUnknownKeys, "ignore-unknown-keys", cfg.IgnoreUnknownKeys, "MAGUS_IGNORE_UNKNOWN_KEYS: IgnoreUnknownKeys skips each unknown key in a magus.yaml with a warning naming its file, line and key, instead of sto...")
 	fs.TextVar(&cfg.Sandbox.Mode, "sandbox", cfg.Sandbox.Mode, "MAGUS_SANDBOX: Mode is off (the default), best-effort (landlock confines each child where the host has it, magus's own binding check...")
 }

@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/hint"
 	queuetypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/ward"
@@ -561,7 +563,7 @@ func TestUnknownKeyMessage(t *testing.T) {
 				err = WithRunningVersion(err, tc.running)
 			}
 			require.ErrorIs(t, err, types.UnknownConfigKey)
-			want := strings.ReplaceAll(tc.want, "{script}", strings.Join(StaleBinaryScripts(dir, nil), ""))
+			want := withBuildAndFixes(strings.ReplaceAll(tc.want, "{script}", strings.Join(StaleBinaryScripts(dir, nil), "")), tc.running)
 			assert.Equal(t, types.DiagnosticErrorf(types.UnknownConfigKey, "%s", want).Error(), err.Error())
 		})
 	}
@@ -603,20 +605,43 @@ func TestUnknownKeysDropsNothing(t *testing.T) {
 	require.ErrorIs(t, err, types.UnknownConfigKey)
 
 	// Each item spans 22 lines from line 3: name, reason, then the twenty keys.
-	want := UnknownKeysError{File: "magus.yaml"}
+	want := UnknownKeysError{}
 	lines := []string{"magus.yaml has keys this magus does not know:"}
 	for i := range 20 {
 		key := fmt.Sprintf("spells.allow_shadow.zq%02dxv", i)
 		at := []int{5 + i, 27 + i, 49 + i}
-		want.Keys = append(want.Keys, UnknownKey{Key: key, Lines: at})
+		want.Keys = append(want.Keys, UnknownKey{File: "magus.yaml", Key: key, Lines: at})
 		lines = append(lines, fmt.Sprintf("  - %s  (lines %d, %d, %d)", key, at[0], at[1], at[2]))
 	}
 	lines = append(lines, "", ward.StaleBuild{}.Advice())
 
 	var ue *UnknownKeysError
 	require.ErrorAs(t, err, &ue)
+	want.Commit = ue.Commit
 	assert.Equal(t, want, *ue)
-	assert.Equal(t, types.DiagnosticErrorf(types.UnknownConfigKey, "%s", strings.Join(lines, "\n")).Error(), err.Error())
+	assert.Equal(t, types.DiagnosticErrorf(types.UnknownConfigKey, "%s", withBuildAndFixes(strings.Join(lines, "\n"), "")).Error(), err.Error())
+}
+
+// withBuildAndFixes lifts a list-then-advice message to the full one.
+func withBuildAndFixes(old, running string) string {
+	list, advice, stale := strings.Cut(old, "\n\n")
+	commit, _ := buildinfo.Commit()
+	if len(commit) > 12 {
+		commit = commit[:12]
+	}
+	out := list + "\n\n" + fmt.Sprintf("Read by magus %s (commit %s).", cmp.Or(running, "version unknown"), commit) + "\n"
+	if stale {
+		out += advice
+	} else {
+		out += "Fix it:"
+	}
+	if strings.Contains(list, "; did you mean") || strings.Contains(list, "; renamed to") || strings.Contains(list, "; moved to") {
+		out += "\n  - change the key as the list says"
+	}
+	if stale {
+		out += "\n  - comment out or delete the key"
+	}
+	return out + "\n  - load once with the key skipped: magus --ignore-unknown-keys <command>, or MAGUS_IGNORE_UNKNOWN_KEYS=1"
 }
 
 func TestWithRunningVersionLeavesOtherErrorsAlone(t *testing.T) {
