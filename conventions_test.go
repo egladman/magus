@@ -1356,8 +1356,8 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 				// The custom analyzers read the module policy.
 				policy := filepath.Join(p.Path, policyFile)
 				assert.True(t, slices.ContainsFunc(m.buildStep(p, "golangci-lint").Sources, func(g types.Glob) bool { return g.Match(policy) }), "golangci-lint cache misses %s", policy)
-				// A job's scoped root lint judges any project's files, and a root glob stops
-				// at a nested project, so each project needs its own glob in root lint.
+				// A job's scoped root lint judges any project's files. A root glob stops at a
+				// nested project, so root lint needs a glob for each project.
 				var nested []string
 				for _, q := range m.All() {
 					if q.Path != "." {

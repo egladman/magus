@@ -82,7 +82,8 @@ export fun format(ctx: magus\Context, args: [str]) > void !> any {
 // Buf accepts one module input; lint the module so these paths cannot become inputs.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(format, proofreadlib\proofread_build);
-    golangci\checkAnalyzers();
+    final analyzed = golangci\checkAnalyzers();
+    if (analyzed.error -> e) { throw e.message; }
     ctx.readsFiles(["**/*.proto", "buf.gen.yaml", "buf.lock", "buf.work.yaml", "buf.yaml",
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml",
                     "../.gitattributes", "../.markdownlintignore", "../magus.yaml", "../magusfiles/quality/prose-lint.buzz",

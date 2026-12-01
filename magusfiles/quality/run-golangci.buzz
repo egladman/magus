@@ -98,19 +98,17 @@ export fun linkFresh() > result\Result::<bool> {
     }
 }
 
-// installLinter links the custom build for a project's lint. A root target would put a
-// lib-to-root edge under the root's own edges to its libs.
-export fun installLinter() > void !> any {
-    final fresh = linkFresh();
-    if (fresh.error -> e) { throw e.message; }
-}
-
 // checkAnalyzers parses the shared analyzer scripts every project's lint runs.
-export fun checkAnalyzers() > void !> any {
-    final root = magus\describe.project().workspace;
-    _ = magus\cmd("buzz", args: ["--check", root + "/magusfiles/quality/prose-lint.buzz"]);
-    _ = proc\exec("node", args: ["--check", root + "/hack/lint/no-throw.mjs"], dir: root);
-    _ = proc\exec("node", args: ["--check", root + "/hack/lint/closed-switches-name-every-member.mjs"], dir: root);
+export fun checkAnalyzers() > result\Result::<bool> {
+    try {
+        final root = magus\describe.project().workspace;
+        _ = magus\cmd("buzz", args: ["--check", root + "/magusfiles/quality/prose-lint.buzz"]);
+        _ = proc\exec("node", args: ["--check", root + "/hack/lint/no-throw.mjs"], dir: root);
+        _ = proc\exec("node", args: ["--check", root + "/hack/lint/closed-switches-name-every-member.mjs"], dir: root);
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "check the shared analyzer scripts");
+    }
 }
 
 // golangci-lint cannot see the module policy our custom analyzers read.
@@ -197,12 +195,8 @@ fun runFor(dir: str, args: [str], wasm: bool) > result\Result::<bool> {
     }
 }
 
-// lintLib runs the tree-wide conventions over the lib module at dir; a module is a separate
-// golangci-lint root, so the root run never reaches it. gopherbuzz's error text follows
-// upstream Buzz, not Go's error-string idiom, so it skips errmsg. The --enable-only list
-// stays on one line: hack/lint/testpairing-pairing-has-no-exemptions.buzz refuses it without testpair.
-// A lint target passes fix false and calls this itself: a dependency inherits rw, so a lint
-// that needed golangci_lint would rewrite source under the default charm.
+// lintLib runs the tree-wide conventions over the lib module at dir, a separate golangci-lint root.
+// A lint target passes fix false and calls this itself, since a dependency inherits rw.
 export fun lintLib(dir: str, fix: bool) > void !> any {
     final args = libArgs(dir).cloneMutable();
     if (fix) {
@@ -227,6 +221,8 @@ test "root lint leaves a project's module to the project's lint" {
     assert\equal(got, want: ["libs/a/bench"], message: "only the module no project owns");
 }
 
+// gopherbuzz skips errmsg: its error text follows upstream Buzz. The list stays on one line,
+// which hack/lint/testpairing-pairing-has-no-exemptions.buzz needs to see testpair.
 fun libArgs(dir: str) > [str] {
     final errorStrings = if (fs\basename(dir) != "gopherbuzz") ",errmsg" else "";
     return ["--enable-only", "filenames,hostagnostic,namewords,stutter,testifylint,testpairing,testpair,clikitmain,closedswitch" + errorStrings];
@@ -337,9 +333,8 @@ export fun issuesIn(report: str, root: str, files: [str]) > result\Result::<[str
     }
 }
 
-// reportArgs is the argument list issuesAt runs. The default text writer and
-// the stats also print to stdout, so the writer goes to stderr and the stats
-// go off: stdout stays the JSON report.
+// reportArgs is the argument list issuesAt runs. The text writer goes to stderr and the stats
+// go off, so stdout stays the JSON report.
 export fun reportArgs(root: str, dir: str, packages: [str]) > [str] {
     return ["run", "--config", root + "/.golangci.yml", "--output.json.path", "stdout",
         "--output.text.path", "stderr", "--show-stats=false", "--path-mode", "abs", "--issues-exit-code", "0"]
