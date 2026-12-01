@@ -16,8 +16,8 @@ import (
 
 // pinnedCheckout is the root of the checkout a live row works in, when the
 // running binary is the ./magus row pins there. Its bytes must still hash
-// to the pin. Any other binary leaves ok false.
-func pinnedCheckout(row jobtypes.Job) (root string, ok bool) {
+// to the pin, as the job store at at caches it. Any other binary leaves ok false.
+func pinnedCheckout(at location, row jobtypes.Job) (root string, ok bool) {
 	w := row.Worktree
 	if pinnedAuthority(row) == "" || !w.Standing() || w.Binary == "" || w.BinaryDigest == "" ||
 		!sameFile(w.Binary, filepath.Join(w.Root, "magus")) {
@@ -27,7 +27,7 @@ func pinnedCheckout(row jobtypes.Job) (root string, ok bool) {
 	if err != nil || !sameFile(running, w.Binary) {
 		return "", false
 	}
-	digest, err := job.BinaryDigest(w.Binary)
+	digest, err := job.NewStore(at.jobs()).CachedBinaryDigest(w.Binary)
 	if err != nil || digest != w.BinaryDigest {
 		return "", false
 	}
@@ -37,8 +37,8 @@ func pinnedCheckout(row jobtypes.Job) (root string, ok bool) {
 // checkoutContract is the running binary's contract against the working tree
 // of row's pinned checkout. ok is false when [pinnedCheckout] finds none or
 // the tree's contract does not read, so the authority's comparison stands.
-func checkoutContract(row jobtypes.Job) (contract.Skew, bool) {
-	root, ok := pinnedCheckout(row)
+func checkoutContract(at location, row jobtypes.Job) (contract.Skew, bool) {
+	root, ok := pinnedCheckout(at, row)
 	if !ok {
 		return contract.Skew{}, false
 	}
@@ -54,7 +54,7 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 	if !found {
 		return "", false
 	}
-	own, ok := checkoutContract(row)
+	own, ok := checkoutContract(at, row)
 	if !ok {
 		return "", false
 	}
