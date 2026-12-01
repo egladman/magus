@@ -41,7 +41,7 @@ changed are rebuilt; --refresh forces a full rebuild.
 ## Options
 
 **--[no-]global** (default: off)
-: Resolve across the workspaces registered in config (knowledge.workspaces)
+: Resolve across the workspaces registered in config (user.knowledge_workspaces)
 
 **--max-lines** *int* (default: 200)
 : Print at most this many lines of the section (0 for all), then say how many there were and print the next command. Implies --source

@@ -1960,6 +1960,7 @@ export object ConformanceItem {
     id: str = "",
     source: str = "",
     measure: int = 0,
+    own: int = 0,
     home: str = "",
     unshared: bool = false,
     rename: str = "",

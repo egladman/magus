@@ -111,6 +111,13 @@ type Config struct {
 	// DryRun prints what would run without executing. Equivalent to MAGUS_DRY_RUN=1.
 	DryRun bool `json:"dry_run" yaml:"dry_run" cli:"short=u"`
 
+	// IgnoreUnknownKeys skips each unknown key in a magus.yaml with a
+	// warning naming its file, line and key, instead of stopping at
+	// MGS1040. It loosens unknown keys only: a bad value for a known key
+	// and a user key in a repository still fail.
+	// Per run: a magus.yaml that sets it is refused.
+	IgnoreUnknownKeys bool `json:"ignore_unknown_keys" yaml:"ignore_unknown_keys"`
+
 	// DefaultCharms are execution charms applied to every `magus run` / `magus x` by
 	// default, e.g. ["rw"] to make targets write locally without typing :rw. Per-run
 	// :charms stack on top. `magus affected` applies them too.
@@ -156,20 +163,27 @@ type Config struct {
 	// would make one raise valid in one shell and refused in another.
 	Diagnostics Diagnostics `json:"diagnostics" yaml:"diagnostics" cli:"-"`
 
-	// Sources is a person's reading list, read by the Cursor web hint.
-	// User-level only: committed, it would rank every contributor's searches.
-	Sources []Source `json:"sources" yaml:"sources" cli:"-"`
-
-	// Work configures the work ledger. User-level only, like Sources.
-	Work work `json:"work" yaml:"work" cli:"-"`
+	// User holds the keys only a person's own config sets. A repository's
+	// magus.yaml carrying any key under user is refused: the section names the layer.
+	User User `json:"user" yaml:"user" cli:"-"`
 }
 
-// work is a person's account of the work they keep on this machine.
-type work struct {
+// User is the user: section of magus.yaml. The loader refuses any key under it in
+// a repository by prefix, so a key added here needs no list of its own.
+type User struct {
+	// Sources is a reading list, read by the Cursor web hint. Committed, it
+	// would rank every contributor's searches.
+	Sources []Source `json:"sources" yaml:"sources" cli:"-"`
 	// LocalOnly globs name checkouts and branches never meant to be
 	// published. The ledger reads a match as local-only, not unaccounted.
-	// User-level only: committed, it would hide a contributor's work.
+	// Committed, it would hide a contributor's work.
 	LocalOnly []string `json:"local_only" yaml:"local_only" cli:"-"`
+	// ModelTierMatrix is the absolute path of a Buzz module. Its choose
+	// function picks a tier when the workspace's matrix declines.
+	ModelTierMatrix string `json:"model_tier_matrix" yaml:"model_tier_matrix" cli:"-"`
+	// KnowledgeWorkspaces connects every listed workspace to every other,
+	// both ways. Connecting commits nothing.
+	KnowledgeWorkspaces []KnowledgeWorkspace `json:"knowledge_workspaces" yaml:"knowledge_workspaces" cli:"-"`
 }
 
 // Source is one reading-list entry. URL matches as a prefix of a cited URL.
@@ -343,10 +357,6 @@ type Jobs struct {
 	// max_claims; a fork or a claim past it is refused. Default 10; zero or negative is an
 	// error. Workspace only, like StaleAfter.
 	MaxClaims int `json:"max_claims" yaml:"max_claims" validate:"gt=0" merge:"written"`
-	// ModelTierMatrix is the absolute path of a person's Buzz module.
-	// Its choose function picks a tier when the workspace's matrix declines.
-	// User config only.
-	ModelTierMatrix string `json:"model_tier_matrix" yaml:"model_tier_matrix" cli:"-"`
 }
 
 // TuiEnabled reports whether `magus diff` may open the viewer.
@@ -785,9 +795,6 @@ type VCS struct {
 
 // Knowledge configures the cross-workspace knowledge graph.
 type Knowledge struct {
-	// Workspaces connects every listed workspace to every other, both ways.
-	// cli:"-" and user config only (MGS1055): connecting commits nothing.
-	Workspaces []KnowledgeWorkspace `json:"workspaces" yaml:"workspaces" cli:"-"`
 	// PublishedRef is the OCI artifact a published knowledge graph is READ from, as
 	// <registry>/<repository>:<tag>. Empty (the default) means this workspace pulls
 	// nothing and every graph is built locally.

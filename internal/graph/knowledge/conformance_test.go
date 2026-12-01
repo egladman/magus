@@ -616,8 +616,8 @@ func TestConformanceFileSplit(t *testing.T) {
 	assert.Equal(t, types.ConformanceDistribution{
 		Key: row.Key, N: 2, Value: 1500,
 		Violations: []types.ConformanceItem{
-			{ID: "internal/r/r_tasks.go", Source: "internal/r/r_tasks.go:1", Measure: 1100, Home: "internal/r/r.go", Unshared: true},
-			{ID: "internal/r/r_cache.go", Source: "internal/r/r_cache.go:1", Measure: 900, Home: "internal/r/r.go"},
+			{ID: "internal/r/r_tasks.go", Source: "internal/r/r_tasks.go:1", Measure: 1100, Own: 500, Home: "internal/r/r.go", Unshared: true},
+			{ID: "internal/r/r_cache.go", Source: "internal/r/r_cache.go:1", Measure: 900, Own: 300, Home: "internal/r/r.go"},
 		},
 	}, row, "only the concept siblings, both of which would fit in r.go; a floor proposes nothing")
 
@@ -664,9 +664,9 @@ func TestConformanceFileSplitNamesOneConcept(t *testing.T) {
 	// The distribution is the population's, which other tests pin; this one judges names.
 	row.N, row.P50, row.P90, row.P95, row.P99, row.Live, row.Value, row.Propose = 0, 0, 0, 0, 0, 0, 0, 0
 	assert.Equal(t, types.ConformanceDistribution{Key: key, Violations: []types.ConformanceItem{
-		{ID: "internal/a/job_claim_callers.go", Source: "internal/a/job_claim_callers.go:1", Measure: 3000,
+		{ID: "internal/a/job_claim_callers.go", Source: "internal/a/job_claim_callers.go:1", Measure: 3000, Own: 100,
 			Home: "internal/a/job.go", Rename: "internal/a/job_claim.go"},
-		{ID: "internal/b/job_claim_callers.go", Source: "internal/b/job_claim_callers.go:1", Measure: 300,
+		{ID: "internal/b/job_claim_callers.go", Source: "internal/b/job_claim_callers.go:1", Measure: 300, Own: 100,
 			Home: "internal/b/job_claim.go"},
 	}}, row, "a root past 1500 passes a split by size, never a name splitting two concepts off it"+
 		"; beside job_claim.go, job_claim_callers.go splits job_claim.go and would fit in it"+

@@ -1,13 +1,17 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,6 +89,117 @@ func TestBuzzCmd_ManagedHookRunsTheBinarysGlue(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuzzCmd_RetriesPublicGETs(t *testing.T) {
+	var tarball bytes.Buffer
+	gzipWriter := gzip.NewWriter(&tarball)
+	tarWriter := tar.NewWriter(gzipWriter)
+	payload := "marker: contents"
+	require.NoError(t, tarWriter.WriteHeader(&tar.Header{Name: "package/schema", Mode: 0o644, Size: int64(len(payload))}))
+	_, err := io.WriteString(tarWriter, payload)
+	require.NoError(t, err)
+	require.NoError(t, tarWriter.Close())
+	require.NoError(t, gzipWriter.Close())
+
+	var mu sync.Mutex
+	hits := map[string]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		hit := hits[r.URL.Path]
+		mu.Unlock()
+
+		switch filepath.Base(r.URL.Path) {
+		case "recover":
+			if hit == 1 {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		case "exhaust":
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case "missing":
+			w.WriteHeader(http.StatusNotFound)
+			return
+		case "invalid":
+			_, _ = io.WriteString(w, "not valid JSON or tar")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/tar/") {
+			_, _ = w.Write(tarball.Bytes())
+			return
+		}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	t.Cleanup(server.Close)
+
+	scratch := t.TempDir()
+	t.Setenv("TMPDIR", scratch)
+	for _, script := range []struct {
+		name     string
+		file     string
+		embedded bool
+		tests    string
+	}{
+		{
+			name: "schemas",
+			file: "hack/dev/host-schemas.buzz",
+			tests: `
+test "schema and tarball GETs retry transient responses and keep validation outside retry" {
+    assert\isTrue(refresh("schema", origin: "published", url: "BASE/schema/first", recorded: "", write: false).error == null, message: "schema");
+    assert\isTrue(refresh("schema", origin: "published", url: "BASE/schema/recover", recorded: "", write: false).error == null, message: "schema recovered");
+    assert\isTrue(refresh("schema", origin: "published", url: "BASE/schema/exhaust", recorded: "", write: false).error != null, message: "schema exhausted");
+    assert\isTrue(refresh("schema", origin: "published", url: "BASE/schema/missing", recorded: "", write: false).error != null, message: "schema missing");
+
+    assert\isTrue(digestInsideTarball("BASE/tar/first", inner: "schema", marker: "marker").error == null, message: "tarball");
+    assert\isTrue(digestInsideTarball("BASE/tar/recover", inner: "schema", marker: "marker").error == null, message: "tarball recovered");
+    assert\isTrue(digestInsideTarball("BASE/tar/exhaust", inner: "schema", marker: "marker").error != null, message: "tarball exhausted");
+    assert\isTrue(digestInsideTarball("BASE/tar/missing", inner: "schema", marker: "marker").error != null, message: "tarball missing");
+    assert\isTrue(digestInsideTarball("BASE/tar/invalid", inner: "schema", marker: "marker").error != null, message: "bad archive");
+}
+`,
+		},
+		{
+			name:     "lifecycle",
+			file:     "spells/endoflife-date/spell.buzz",
+			embedded: true,
+			tests: `
+test "lifecycle GET retries transient responses and preserves unknown products" {
+    assert\isTrue(fetch("BASE/eol/first").value == "ok", message: "first");
+    assert\isTrue(fetch("BASE/eol/recover").value == "ok", message: "recovered");
+    assert\isTrue(fetch("BASE/eol/exhaust").error != null, message: "exhausted");
+    final missing = fetch("BASE/eol/missing");
+    assert\isTrue(missing.error == null and missing.value == null, message: "missing product");
+    final invalid = fetch("BASE/eol/invalid");
+    assert\isTrue(invalid.error == null, message: "HTTP succeeded");
+    assert\isTrue(parseLifecycle("test", url: "BASE/eol/invalid", body: invalid.value!).error != null, message: "parse failed");
+}
+`,
+		},
+	} {
+		t.Run(script.name, func(t *testing.T) {
+			body, err := os.ReadFile(filepath.Join("..", "..", script.file))
+			require.NoError(t, err)
+			path := filepath.Join(t.TempDir(), "retry.buzz")
+			require.NoError(t, os.WriteFile(path, append(body, strings.ReplaceAll(script.tests, "BASE", server.URL)...), 0o644))
+			args := []string{"-t"}
+			if script.embedded {
+				args = append(args, "--embedded")
+			}
+			require.NoError(t, buzzCommand(testkit.WithEnvResolver(t.Context()), scratch, append(args, path)))
+		})
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, map[string]int{
+		"/schema/first": 1, "/schema/recover": 2, "/schema/exhaust": 3, "/schema/missing": 1,
+		"/tar/first": 1, "/tar/recover": 2, "/tar/exhaust": 3, "/tar/missing": 1, "/tar/invalid": 1,
+		"/eol/first": 1, "/eol/recover": 2, "/eol/exhaust": 3, "/eol/missing": 1, "/eol/invalid": 1,
+	}, hits)
 }
 
 func TestBuzzCmd_AnOrdinaryHookFileStillRunsItsOwnSource(t *testing.T) {

@@ -1565,6 +1565,7 @@ github.com/egladman/magus/types.ConformanceItem.Home field string "json:\"home,o
 github.com/egladman/magus/types.ConformanceItem.ID field string "json:\"id\"                 yaml:\"id\""
 github.com/egladman/magus/types.ConformanceItem.Imports field []ConformanceImport "json:\"imports,omitempty\"  yaml:\"imports,omitempty\""
 github.com/egladman/magus/types.ConformanceItem.Measure field int "json:\"measure\"            yaml:\"measure\""
+github.com/egladman/magus/types.ConformanceItem.Own field int "json:\"own,omitempty\"      yaml:\"own,omitempty\""
 github.com/egladman/magus/types.ConformanceItem.Rename field string "json:\"rename,omitempty\"   yaml:\"rename,omitempty\""
 github.com/egladman/magus/types.ConformanceItem.Source field string "json:\"source\"             yaml:\"source\""
 github.com/egladman/magus/types.ConformanceItem.Unshared field bool "json:\"unshared,omitempty\" yaml:\"unshared,omitempty\""
@@ -3329,6 +3330,7 @@ github.com/egladman/magus/types.ModuleReport.Count field int "json:\"count\"    
 github.com/egladman/magus/types.ModuleReport.Definition field string "json:\"definition\" yaml:\"definition\""
 github.com/egladman/magus/types.ModuleReport.Modules field []ModuleEntry "json:\"modules\"    yaml:\"modules\""
 github.com/egladman/magus/types.MustParseGlobs func(declared ...string) []Glob
+github.com/egladman/magus/types.NameWords func(s string) []string
 github.com/egladman/magus/types.NearCycle type struct
 github.com/egladman/magus/types.NearCycle.BackPath field []string
 github.com/egladman/magus/types.NearCycle.From field string

@@ -105,3 +105,12 @@ test "cleanURL maps a manpage page to its flat URL" {
     assert\equal(cleanURL("manpage/magus-graph.md", blogDir: "blog"), want: "manpage/magus-graph/", message: "manpage page URL");
     assert\equal(cleanURL("manpage/magus.md", blogDir: "blog"), want: "manpage/magus/", message: "manpage umbrella page URL");
 }
+
+// A tag in another script keeps its letters. It neither comes out empty nor lands on the
+// page of an ASCII tag that shares its other letters.
+test "tagSlug keeps letters of any script" {
+    assert\equal(tagSlug("remote cache"), want: "remote-cache", message: "a space joins two words");
+    assert\equal(tagSlug("magus.yaml"), want: "magus-yaml", message: "punctuation joins two words");
+    assert\equal(tagSlug("café"), want: "café", message: "an accented letter stays");
+    assert\equal(tagSlug("日本語"), want: "日本語", message: "a tag of letters without case is one word");
+}

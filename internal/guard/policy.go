@@ -814,9 +814,9 @@ func (s *snapshotWrite) noteCacheDir(cacheDir string) {
 
 // WithPolicySnapshotWrite lets the judgments under ctx leave a policy
 // snapshot unwritten when their deadline cut the load short. finish runs
-// that write once the verdict is out, for at most budget, and runs nothing
-// for a non-positive budget. It starts no process that outlives its return.
-// A failed write is noted as degraded; the error is an unwritten record.
+// that write and then the degraded record once the verdict is out, both
+// within budget. It starts no process that outlives its return. A failed
+// snapshot write is noted as degraded; the error is a record left unwritten.
 func WithPolicySnapshotWrite(ctx context.Context) (context.Context, func(ctx context.Context, budget time.Duration) error) {
 	slot := &snapshotWrite{}
 	finish := func(ctx context.Context, budget time.Duration) error {
@@ -824,17 +824,18 @@ func WithPolicySnapshotWrite(ctx context.Context) (context.Context, func(ctx con
 		write, cacheDir := slot.write, slot.cacheDir
 		slot.write = nil
 		slot.mu.Unlock()
+		deadline := time.Now().Add(budget)
 		if write != nil && budget > 0 {
-			if err := writeWithin(ctx, write, budget); err != nil {
+			if err := writeWithin(ctx, "the policy snapshot", write, budget); err != nil {
 				noteSnapshotUnavailable(ctx, policySnapshotUnwritten, err)
 			}
 		}
-		return recordDegraded(ctx, cacheDir)
+		return recordDegraded(ctx, cacheDir, time.Until(deadline))
 	}
 	return context.WithValue(ctx, snapshotWriteKey{}, slot), finish
 }
 
-func writeWithin(ctx context.Context, write func(context.Context) error, budget time.Duration) error {
+func writeWithin(ctx context.Context, what string, write func(context.Context) error, budget time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
 	defer cancel()
 	done := make(chan error, 1)
@@ -843,14 +844,15 @@ func writeWithin(ctx context.Context, write func(context.Context) error, budget 
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		return fmt.Errorf("the policy snapshot was not written within %s", budget)
+		return fmt.Errorf("%s was not written within %s", what, budget)
 	}
 }
 
 // recordDegraded writes the causes this judgment met to the degraded record
-// under cacheDir. Meeting none writes nothing: the run the hook serves writes
-// its own line. Causes with no cache directory to go to are an error.
-func recordDegraded(ctx context.Context, cacheDir string) error {
+// under cacheDir, within budget. Meeting none writes nothing: the run the hook
+// serves writes its own line. Causes with no cache directory or no budget left
+// are an error.
+func recordDegraded(ctx context.Context, cacheDir string, budget time.Duration) error {
 	met := types.DegradedMet(ctx)
 	if len(met) == 0 {
 		return nil
@@ -858,11 +860,16 @@ func recordDegraded(ctx context.Context, cacheDir string) error {
 	if cacheDir == "" {
 		return fmt.Errorf("%d degraded cause(s) reach no record: the judgment found no cache directory", len(met))
 	}
+	if budget <= 0 {
+		return fmt.Errorf("%d degraded cause(s) reach no record: the hook's time budget was spent before the write", len(met))
+	}
 	run := recorder.InvocationIDFromContext(ctx)
 	if run == "" {
 		run = recorder.NewInvocationID()
 	}
-	return cache.RecordDegraded(ctx, cacheDir, run, time.Now(), met)
+	return writeWithin(ctx, "the degraded record", func(ctx context.Context) error {
+		return cache.RecordDegraded(ctx, cacheDir, run, time.Now(), met)
+	}, budget)
 }
 
 func pendingSnapshotWrite(ctx context.Context) *snapshotWrite {

@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"cmp"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/hint"
 	queuetypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/ward"
@@ -106,17 +109,18 @@ func (s *configSuite) TestLoadReadsSourcesFromTheUserConfig() {
 	home := s.T().TempDir()
 	s.T().Setenv("XDG_CONFIG_HOME", home)
 	s.Require().NoError(os.Mkdir(filepath.Join(home, "magus"), 0o755))
-	s.Require().NoError(os.WriteFile(filepath.Join(home, "magus", Filename), []byte(`sources:
-  - url: https://go.dev/doc/
-    topic: go modules
-    verdict: follow
-    why: upstream
-    contradicts: https://blog.example/go
+	s.Require().NoError(os.WriteFile(filepath.Join(home, "magus", Filename), []byte(`user:
+  sources:
+    - url: https://go.dev/doc/
+      topic: go modules
+      verdict: follow
+      why: upstream
+      contradicts: https://blog.example/go
 `), 0o644))
 	cfg, err := LoadWithRoot("", s.T().TempDir())
 	s.Require().NoError(err)
 	s.Equal([]Source{{URL: "https://go.dev/doc/", Topic: "go modules", Verdict: SourceFollow,
-		Why: "upstream", Contradicts: "https://blog.example/go"}}, cfg.Sources)
+		Why: "upstream", Contradicts: "https://blog.example/go"}}, cfg.User.Sources)
 }
 
 func (s *configSuite) TestLoadReadsCIRemoteGate() {
@@ -132,7 +136,7 @@ func (s *configSuite) TestLoadRefusesABadVerdictInTheUserConfig() {
 	s.T().Setenv("XDG_CONFIG_HOME", home)
 	s.Require().NoError(os.Mkdir(filepath.Join(home, "magus"), 0o755))
 	s.Require().NoError(os.WriteFile(filepath.Join(home, "magus", Filename),
-		[]byte("sources:\n  - url: https://blog.example/go\n    verdict: trust\n"), 0o644))
+		[]byte("user:\n  sources:\n    - url: https://blog.example/go\n      verdict: trust\n"), 0o644))
 	_, err := LoadWithRoot("", s.T().TempDir())
 	s.Require().Error(err)
 	s.Contains(err.Error(), "entry https://blog.example/go must be one of")
@@ -141,7 +145,7 @@ func (s *configSuite) TestLoadRefusesABadVerdictInTheUserConfig() {
 func (s *configSuite) repositoryWithSources() string {
 	repo := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(repo, Filename),
-		[]byte("sources:\n  - url: https://go.dev/doc/\n    verdict: follow\n"), 0o644))
+		[]byte("user:\n  sources:\n    - url: https://go.dev/doc/\n      verdict: follow\n"), 0o644))
 	return repo
 }
 
@@ -149,7 +153,7 @@ func (s *configSuite) TestLoadRefusesSourcesInTheWorkspaceConfig() {
 	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
 	_, err := LoadWithRoot("", s.repositoryWithSources())
 	s.Require().Error(err)
-	s.Contains(err.Error(), "sets sources")
+	s.Contains(err.Error(), "sets user.sources")
 	s.Contains(err.Error(), "$XDG_CONFIG_HOME/magus")
 }
 
@@ -158,17 +162,17 @@ func (s *configSuite) TestLoadRefusesSourcesInAWorkingDirConfig() {
 	s.T().Chdir(s.repositoryWithSources())
 	_, err := LoadWithRoot("", "")
 	s.Require().Error(err)
-	s.Contains(err.Error(), "sets sources")
+	s.Contains(err.Error(), "sets user.sources")
 }
 
 func (s *configSuite) TestLoadRefusesWorkLocalOnlyInTheWorkspaceConfig() {
 	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
 	repo := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(repo, Filename),
-		[]byte("work:\n  local_only: [texteditor]\n"), 0o644))
+		[]byte("user:\n  local_only: [texteditor]\n"), 0o644))
 	_, err := LoadWithRoot("", repo)
 	s.Require().Error(err)
-	s.Contains(err.Error(), "sets work.local_only")
+	s.Contains(err.Error(), "sets user.local_only")
 }
 
 func (s *configSuite) TestLoadReadsWorkLocalOnlyFromTheUserConfig() {
@@ -176,20 +180,31 @@ func (s *configSuite) TestLoadReadsWorkLocalOnlyFromTheUserConfig() {
 	s.T().Setenv("XDG_CONFIG_HOME", home)
 	s.Require().NoError(os.Mkdir(filepath.Join(home, "magus"), 0o755))
 	s.Require().NoError(os.WriteFile(filepath.Join(home, "magus", Filename),
-		[]byte("work:\n  local_only: [texteditor, buzzed-*]\n"), 0o644))
+		[]byte("user:\n  local_only: [texteditor, buzzed-*]\n"), 0o644))
 	cfg, err := LoadWithRoot("", s.T().TempDir())
 	s.Require().NoError(err)
-	s.Equal([]string{"texteditor", "buzzed-*"}, cfg.Work.LocalOnly)
+	s.Equal([]string{"texteditor", "buzzed-*"}, cfg.User.LocalOnly)
 }
 
 func (s *configSuite) TestLoadRefusesModelTierMatrix() {
 	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
 	repo := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(repo, Filename),
-		[]byte("jobs:\n  model_tier_matrix: /tmp/matrix.buzz\n"), 0o644))
+		[]byte("user:\n  model_tier_matrix: /tmp/matrix.buzz\n"), 0o644))
 	_, err := LoadWithRoot("", repo)
 	s.Require().Error(err)
-	s.Contains(err.Error(), "sets jobs.model_tier_matrix")
+	s.Contains(err.Error(), "sets user.model_tier_matrix")
+}
+
+func (s *configSuite) TestLoadRefusesAnyUserKeyInTheWorkspaceConfig() {
+	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
+	repo := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(repo, Filename),
+		[]byte("log:\n  level: info\nuser:\n  anything_at_all: 1\n"), 0o644))
+	_, err := LoadWithRoot("", repo)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "sets user.anything_at_all")
+	s.Contains(err.Error(), "$XDG_CONFIG_HOME/magus/magus.yaml")
 }
 
 func (s *configSuite) TestLoadReadsModelTierMatrix() {
@@ -197,17 +212,17 @@ func (s *configSuite) TestLoadReadsModelTierMatrix() {
 	s.T().Setenv("XDG_CONFIG_HOME", home)
 	s.Require().NoError(os.Mkdir(filepath.Join(home, "magus"), 0o755))
 	s.Require().NoError(os.WriteFile(filepath.Join(home, "magus", Filename),
-		[]byte("jobs:\n  model_tier_matrix: /tmp/matrix.buzz\n"), 0o644))
+		[]byte("user:\n  model_tier_matrix: /tmp/matrix.buzz\n"), 0o644))
 	cfg, err := LoadWithRoot("", s.T().TempDir())
 	s.Require().NoError(err)
-	s.Equal("/tmp/matrix.buzz", cfg.Jobs.ModelTierMatrix)
+	s.Equal("/tmp/matrix.buzz", cfg.User.ModelTierMatrix)
 }
 
 func (s *configSuite) TestLoadWorkspaceOnlyRefusesSources() {
 	s.T().Setenv("XDG_CONFIG_HOME", s.T().TempDir())
 	_, err := LoadWorkspaceOnly(s.repositoryWithSources())
 	s.Require().Error(err)
-	s.Contains(err.Error(), "sets sources")
+	s.Contains(err.Error(), "sets user.sources")
 }
 
 func (s *configSuite) TestLoadAcceptsSourcesWhenTheWorkingDirIsTheUserConfigDir() {
@@ -216,11 +231,11 @@ func (s *configSuite) TestLoadAcceptsSourcesWhenTheWorkingDirIsTheUserConfigDir(
 	dir := filepath.Join(home, "magus")
 	s.Require().NoError(os.Mkdir(dir, 0o755))
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, Filename),
-		[]byte("sources:\n  - url: https://go.dev/doc/\n    verdict: follow\n"), 0o644))
+		[]byte("user:\n  sources:\n    - url: https://go.dev/doc/\n      verdict: follow\n"), 0o644))
 	s.T().Chdir(dir)
 	cfg, err := LoadWithRoot("", "")
 	s.Require().NoError(err)
-	s.Len(cfg.Sources, 1)
+	s.Len(cfg.User.Sources, 1)
 }
 
 func TestLoadDirIntoDotted(t *testing.T) {
@@ -549,7 +564,7 @@ func TestUnknownKeyMessage(t *testing.T) {
 				err = WithRunningVersion(err, tc.running)
 			}
 			require.ErrorIs(t, err, types.UnknownConfigKey)
-			want := strings.ReplaceAll(tc.want, "{script}", strings.Join(StaleBinaryScripts(dir, nil), ""))
+			want := withBuildAndFixes(strings.ReplaceAll(tc.want, "{script}", strings.Join(StaleBinaryScripts(dir, nil), "")), tc.running)
 			assert.Equal(t, types.DiagnosticErrorf(types.UnknownConfigKey, "%s", want).Error(), err.Error())
 		})
 	}
@@ -591,20 +606,43 @@ func TestUnknownKeysDropsNothing(t *testing.T) {
 	require.ErrorIs(t, err, types.UnknownConfigKey)
 
 	// Each item spans 22 lines from line 3: name, reason, then the twenty keys.
-	want := UnknownKeysError{File: "magus.yaml"}
+	want := UnknownKeysError{}
 	lines := []string{"magus.yaml has keys this magus does not know:"}
 	for i := range 20 {
 		key := fmt.Sprintf("spells.allow_shadow.zq%02dxv", i)
 		at := []int{5 + i, 27 + i, 49 + i}
-		want.Keys = append(want.Keys, UnknownKey{Key: key, Lines: at})
+		want.Keys = append(want.Keys, UnknownKey{File: "magus.yaml", Key: key, Lines: at})
 		lines = append(lines, fmt.Sprintf("  - %s  (lines %d, %d, %d)", key, at[0], at[1], at[2]))
 	}
 	lines = append(lines, "", ward.StaleBuild{}.Advice())
 
 	var ue *UnknownKeysError
 	require.ErrorAs(t, err, &ue)
+	want.Commit = ue.Commit
 	assert.Equal(t, want, *ue)
-	assert.Equal(t, types.DiagnosticErrorf(types.UnknownConfigKey, "%s", strings.Join(lines, "\n")).Error(), err.Error())
+	assert.Equal(t, types.DiagnosticErrorf(types.UnknownConfigKey, "%s", withBuildAndFixes(strings.Join(lines, "\n"), "")).Error(), err.Error())
+}
+
+// withBuildAndFixes lifts a list-then-advice message to the full one.
+func withBuildAndFixes(old, running string) string {
+	list, advice, stale := strings.Cut(old, "\n\n")
+	commit, _ := buildinfo.Commit()
+	if len(commit) > 12 {
+		commit = commit[:12]
+	}
+	out := fmt.Sprintf("%s\n\nRead by magus %s (commit %s).\n", list, cmp.Or(running, "version unknown"), commit)
+	if stale {
+		out += advice
+	} else {
+		out += "Fix it:"
+	}
+	if strings.Contains(list, "; did you mean") || strings.Contains(list, "; renamed to") || strings.Contains(list, "; moved to") {
+		out += "\n  - change the key as the list says"
+	}
+	if stale {
+		out += "\n  - comment out or delete the key"
+	}
+	return out + "\n  - load once with the key skipped: magus --ignore-unknown-keys <command>, or MAGUS_IGNORE_UNKNOWN_KEYS=1"
 }
 
 func TestWithRunningVersionLeavesOtherErrorsAlone(t *testing.T) {
@@ -753,4 +791,99 @@ func FuzzLoadFile(f *testing.F) {
 		_, _ = LoadFile(path, false)
 		_, _ = LoadFile(path, true)
 	})
+}
+
+func decodedUnknownKeys(t *testing.T, yamlText string) *UnknownKeysError {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), Filename)
+	require.NoError(t, os.WriteFile(path, []byte(yamlText), 0o644))
+	_, _, err := decodeFile(path)
+	var ue *UnknownKeysError
+	require.True(t, errors.As(err, &ue), "got %v", err)
+	return ue
+}
+
+func TestMovedKeysNameTheirNewHome(t *testing.T) {
+	t.Parallel()
+	ue := decodedUnknownKeys(t, "knowledge:\n  workspaces:\n    - name: a\n      path: /a\nwork:\n  local_only: [x]\nsources:\n  - url: https://go.dev\njobs:\n  model_tier_matrix: /m.buzz\n")
+	got := map[string]string{}
+	for _, k := range ue.Keys {
+		got[k.Key] = k.MovedTo
+	}
+	require.Equal(t, map[string]string{
+		"knowledge.workspaces":   "user.knowledge_workspaces",
+		"work.local_only":        "user.local_only",
+		"sources":                "user.sources",
+		"jobs.model_tier_matrix": "user.model_tier_matrix",
+	}, got)
+	require.Contains(t, ue.Error(), "(line 2; moved to user.knowledge_workspaces)")
+}
+
+func TestAKeyOutsideTheMovedTableKeepsItsMessage(t *testing.T) {
+	t.Parallel()
+	ue := decodedUnknownKeys(t, "concurrencyy: 4\nwork:\n  other: 1\n")
+	require.Len(t, ue.Keys, 2)
+	require.Equal(t, UnknownKey{File: ue.Keys[0].File, Key: "concurrencyy", Lines: []int{1}, Suggestion: "concurrency"}, ue.Keys[0])
+	require.Empty(t, ue.Keys[1].MovedTo)
+	require.NotContains(t, ue.Error(), "moved to")
+}
+
+func writeConfig(t *testing.T, doc string) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, Filename), []byte(doc), 0o644))
+	return dir
+}
+
+func TestStrictIsTheDefaultAndExplainsItself(t *testing.T) {
+	t.Parallel()
+	_, err := loadDirInto(Defaults(), writeConfig(t, "concurrency: 2\nzzzzzzzz: 1\n"))
+	require.ErrorIs(t, err, types.UnknownConfigKey)
+	for _, want := range []string{
+		"zzzzzzzz  (line 2)",
+		"Read by magus version unknown (commit ",
+		"comment out or delete the key",
+		"magus --ignore-unknown-keys <command>, or MAGUS_IGNORE_UNKNOWN_KEYS=1",
+	} {
+		require.Contains(t, err.Error(), want)
+	}
+}
+
+func TestUnknownKeysReturnTheKnownConfigAndNameEachKey(t *testing.T) {
+	t.Parallel()
+	cfg, err := loadDirInto(Defaults(), writeConfig(t, "concurrency: 2\nzzzzzzzz: 1\nwatch:\n  qqqqqqqq: 2\nsources:\n  - url: https://go.dev\n"))
+	var ue *UnknownKeysError
+	require.ErrorAs(t, err, &ue)
+	require.Equal(t, 2, cfg.Concurrency)
+	warnings := ue.Warnings()
+	require.Len(t, warnings, 3)
+	require.True(t, strings.HasSuffix(warnings[0], `line 2: skipped unknown key "zzzzzzzz"`), warnings[0])
+	require.True(t, strings.HasSuffix(warnings[1], `line 4: skipped unknown key "watch.qqqqqqqq"`), warnings[1])
+	require.True(t, strings.HasSuffix(warnings[2], `line 5: skipped unknown key "sources"; moved to user.sources`), warnings[2])
+}
+
+func TestAnotherErrorStillReturnsAZeroConfig(t *testing.T) {
+	t.Parallel()
+	cfg, err := loadDirInto(Defaults(), writeConfig(t, "zzzzzzzz: 1\nconcurrency: nope\n"))
+	require.ErrorContains(t, err, "cannot unmarshal")
+	require.NotErrorIs(t, err, types.UnknownConfigKey)
+	require.Equal(t, Config{}, cfg)
+
+	cfg, err = loadRepositoryDirInto(Defaults(), writeConfig(t, "zzzzzzzz: 1\nuser:\n  local_only: [x]\n"))
+	require.ErrorContains(t, err, "sets user.local_only")
+	require.Equal(t, Config{}, cfg)
+
+	_, err = loadDirInto(Defaults(), writeConfig(t, "ignore_unknown_keys: true\n"))
+	require.ErrorContains(t, err, "per run")
+}
+
+func TestLoadKeepsTheKnownConfigAcrossTiers(t *testing.T) {
+	dir := writeConfig(t, "concurrency: 3\nzzzzzzzz: 1\n")
+	path := filepath.Join(dir, Filename)
+	cfg, err := Load(path)
+	var ue *UnknownKeysError
+	require.ErrorAs(t, err, &ue)
+	require.ErrorIs(t, err, types.UnknownConfigKey)
+	require.Equal(t, 3, cfg.Concurrency)
+	require.Len(t, ue.Keys, 1)
 }

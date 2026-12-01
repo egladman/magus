@@ -1066,7 +1066,7 @@ func (x *conformanceIndex) fileSplitSamples(add conformanceAdd) {
 				continue
 			}
 			add(types.ConformanceFileSplit, pop, "", types.ConformanceItem{ID: f.Source, Source: f.Source + ":1",
-				Measure: lines + rootLines, Home: root.Source, Unshared: e.Attrs[attrSplitCoupled] != "true",
+				Measure: lines + rootLines, Own: lines, Home: root.Source, Unshared: e.Attrs[attrSplitCoupled] != "true",
 				Rename: conceptName(root.Source, e.Attrs[attrSplitSuffix])})
 		}
 	}
