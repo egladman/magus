@@ -2,8 +2,10 @@ package spell
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/egladman/magus/spells"
 )
@@ -63,6 +65,97 @@ func ApplyCharms(argv []string, charms map[string]spells.Charm, activeNames []st
 	return ApplyPatch(argv, ops)
 }
 
+// BareArgs is the argv a run with no caller args forks after the bin: patched (Args
+// after the active charms), then DefaultArgs and TrailingArgs, with Joins folded as the
+// runner folds them. Every preview of a bare run renders it, so none can drift.
+func BareArgs(cmd spells.Command, patched []string) []string {
+	return JoinFlags(slices.Concat(patched, cmd.DefaultArgs, cmd.TrailingArgs), cmd.Joins, cmd.Groups)
+}
+
+// JoinFlags folds each flag of joins (flag to separator) into one occurrence, at the
+// first one's position and in its spelling (`-f v`, `-f=v` or `--f=v`). Values keep
+// their order and a repeat is dropped. A flag in groups has each value parenthesized
+// when two or more join. A flag seen once or never leaves argv as it is. Scanning stops
+// at `--` and at go test's `-args`, since what follows either is not the tool's flags.
+func JoinFlags(argv []string, joins map[string]string, groups []string) []string {
+	out := slices.Clone(argv)
+	for _, flag := range slices.Sorted(maps.Keys(joins)) {
+		out = joinFlag(out, flag, joins[flag], slices.Contains(groups, flag))
+	}
+	return out
+}
+
+func joinFlag(argv []string, flag, sep string, group bool) []string {
+	var values []string
+	first, spelling, inline, count := -1, "", false, 0
+	kept := make([]string, 0, len(argv))
+	end := passThrough(argv)
+	for i := 0; i < end; i++ {
+		name, value, eq, ok := flagValue(argv[:end], i, flag)
+		if !ok {
+			kept = append(kept, argv[i])
+			continue
+		}
+		count++
+		if first < 0 {
+			first, spelling, inline = len(kept), name, eq
+		}
+		if !eq {
+			i++
+		}
+		if value != "" && !slices.Contains(values, value) {
+			values = append(values, value)
+		}
+	}
+	if count < 2 {
+		return argv
+	}
+	if group && len(values) > 1 {
+		for i, v := range values {
+			values[i] = fmt.Sprintf("(%s)", v)
+		}
+	}
+	joined := strings.Join(values, sep)
+	kept = append(kept, argv[end:]...)
+	if inline {
+		return slices.Insert(kept, first, fmt.Sprintf("%s=%s", spelling, joined))
+	}
+	return slices.Insert(kept, first, spelling, joined)
+}
+
+// passThrough is the index of the first `--`, `-args` or `--args` in argv, or len(argv).
+func passThrough(argv []string) int {
+	for i, a := range argv {
+		if a == "--" || a == "-args" || a == "--args" {
+			return i
+		}
+	}
+	return len(argv)
+}
+
+// flagValue reads flag's value at argv[i], as `flag v` or `flag=v`, and returns the
+// spelling it found. A single-dash flag longer than one letter also matches its
+// double-dash form, as go's flag package reads `--tags` as `-tags`. A bare flag at the
+// end of argv carries no value, so it is left for the tool to refuse.
+func flagValue(argv []string, i int, flag string) (name, value string, inline, ok bool) {
+	for _, spelling := range flagSpellings(flag) {
+		if v, found := strings.CutPrefix(argv[i], spelling+"="); found {
+			return spelling, v, true, true
+		}
+		if argv[i] == spelling && i+1 < len(argv) {
+			return spelling, argv[i+1], false, true
+		}
+	}
+	return "", "", false, false
+}
+
+func flagSpellings(flag string) []string {
+	if len(flag) > 2 && flag[0] == '-' && flag[1] != '-' {
+		return []string{flag, "-" + flag}
+	}
+	return []string{flag}
+}
+
 // ExplainCharms is ApplyCharms with its work shown: it returns one step per
 // active declared charm, in the same sorted-name order ApplyCharms uses, each
 // carrying the argv after that charm's patch applies on top of the prior step.
@@ -96,14 +189,11 @@ func ExplainCharms(argv []string, charms map[string]spells.Charm, activeNames []
 	return steps, nil
 }
 
-// Conflicts returns the active charms whose effect is clobbered by another active
-// charm on argv (as spells.CharmConflict: the lost charm and the one that overwrites
-// it). A charm conflicts when it changes the command on its own but the command with
-// the full active set equals the command with that charm removed: proof its edit
-// left no trace. Disjoint edits (two appended flags both survive) never conflict;
-// only a destructive overlap on the same position does. A charm that is a no-op on
-// its own is not a conflict (that is the Before==After case describe surfaces
-// separately). activeNames need not be sorted or deduped.
+// Conflicts returns the active charms another active charm clobbers on argv, as
+// spells.CharmConflict pairs of the lost charm and its overwriter. A charm conflicts
+// when it changes the command alone, yet the full active set gives the same command
+// as the set without it. Disjoint edits never conflict. activeNames need not be
+// sorted or deduped.
 func Conflicts(argv []string, charms map[string]spells.Charm, activeNames []string) ([]spells.CharmConflict, error) {
 	seen := map[string]bool{}
 	var active []string
@@ -148,10 +238,9 @@ func Conflicts(argv []string, charms map[string]spells.Charm, activeNames []stri
 	return out, nil
 }
 
-// overrider returns the active charm that overwrites name's edit: the pair {name,
-// other} applied together yields the same command as other alone (name is lost),
-// which name alone would have changed. Returns "" when no single charm accounts for
-// the override. Scanned in sorted-name order for a stable answer.
+// overrider returns the active charm whose pairing with name yields the same command
+// as that charm alone, so name's edit is lost. Returns "" when no single charm does.
+// Sorted-name scan keeps the answer stable.
 func overrider(argv []string, charms map[string]spells.Charm, name string, active []string) string {
 	others := make([]string, 0, len(active)-1)
 	for _, n := range active {
@@ -235,11 +324,9 @@ func applyOp(argv []string, op spells.PatchOp) ([]string, error) {
 	return nil, fmt.Errorf("unknown JSON Patch op %q", op.Op)
 }
 
-// argvIndex resolves a single-token JSON Pointer into an array index. "/-" yields
-// length (the append position) when allowDash is set; its only legal use, per
-// RFC 6901, is the add target. "/N" yields N, bounds-checked: add/move/copy
-// targets accept [0,length] (length appends); remove/replace/test/from accept
-// [0,length). Leading zeros and non-numeric tokens are rejected.
+// argvIndex resolves a one-token JSON Pointer into an array index. "/-" is the
+// append position, legal only as an add target (RFC 6901). "/N" is bounds-checked:
+// add, move and copy targets take [0,length]; every other use takes [0,length).
 func argvIndex(path string, length int, allowDash bool) (int, error) {
 	if len(path) < 2 || path[0] != '/' {
 		return 0, fmt.Errorf("invalid pointer %q", path)

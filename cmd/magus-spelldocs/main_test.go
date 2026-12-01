@@ -248,6 +248,13 @@ func TestResolvedArgv(t *testing.T) {
 		"a NeedsArgs op documents the caller's part as a placeholder")
 	assert.Equal(t, "go", resolvedArgv(spells.Op{Command: spells.Command{Bin: "go"}}))
 	assert.Equal(t, "", resolvedArgv(spells.Op{}), "a marker op with no command composes others")
+	pytest := spells.Command{Bin: "uv", Args: []string{"run", "pytest", "-m", "not integration", "-m", "not e2e"},
+		Joins: map[string]string{"-m": " and "}, Groups: []string{"-m"}}
+	assert.Equal(t, "uv run pytest -m '(not integration) and (not e2e)'", resolvedArgv(spells.Op{Command: pytest}),
+		"the page shows the one joined -m the runner passes, quoted to paste into a shell")
+	assert.Equal(t, "go test -run '^$' -coverprofile=c.out --output $MAGUS_SYMBOL_INDEX 'it'\\''s'",
+		resolvedArgv(spells.Op{Command: spells.Command{Bin: "go", Args: []string{"test", "-run", "^$", "-coverprofile=c.out", "--output", "$MAGUS_SYMBOL_INDEX", "it's"}}}),
+		"a runner ref stays a shell variable and anything a shell would read differently is quoted")
 }
 
 func TestCodeListAndDedupe(t *testing.T) {

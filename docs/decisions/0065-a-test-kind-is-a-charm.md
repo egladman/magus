@@ -135,7 +135,7 @@ Two rules hold for the kinds:
 
 - A test a kind selects fails on a missing tool rather than skipping. This is
   `extended`'s first rule (`docs/concepts/charms.md:167-169`), kept unchanged. Asking for
-  `integration` asked for the cgo and docker tests.
+  `integration` asked for the cgo and shell completion tests.
 - `e2e` runs only where asked. It replaces `extended`'s second rule, that a paid test is
   never behind a charm (`docs/concepts/charms.md:170-172`). The paid agent harness stays
   behind the `e2e` build tag and runs when someone asks for the `e2e` charm, and never by
@@ -189,8 +189,9 @@ its own canonical form (pull request 1047). Before that change, 1048's constant 
 ### 5. `extended` is retired
 
 `integration` takes over what `extended` selects: `compress_cgo_test` and
-`completion_test`. Both need a real environment, a C toolchain and a docker daemon, which
-the pull request runner then has to provide. `integration` and `e2e` take `extended`'s
+`completion_test`. The PR and queue runners provide the codec libraries, Bash and
+PowerShell. The completion scripts run directly inside the gate sandbox so candidate
+code needs no host Docker socket. `integration` and `e2e` take `extended`'s
 place in `reservedCharms`, so their names mean one thing in every workspace.
 
 ### 6. Pull request 1043 under this record
@@ -205,7 +206,7 @@ place in `reservedCharms`, so their names mean one thing in every workspace.
 
 ### 7. Migration
 
-Pull request 1048 holds steps 1 to 3. A later pull request makes the rest:
+Pull request 1048 implements the spell, runner and workspace changes together:
 
 1. `spells/op.go`, `internal/spell/patch.go`, `internal/interp/bindings/command.go`: the
    `joins` and `groups` fields and `spell.JoinFlags` in the runner.
@@ -216,7 +217,7 @@ Pull request 1048 holds steps 1 to 3. A later pull request makes the rest:
 5. `magusfile.buzz`: `test` needs `compress_cgo_test` and `completion_test` under
    `integration`. 1043's `integration-test` target and its `ci` needs go.
 6. `.github/workflows/ci.yaml`: `ci:gha,integration`, on a runner with cgo libraries and
-   docker. `.github/workflows/audit.yaml`: the `extended` job goes. `release.yaml`: the
+   Bash and PowerShell. `.github/workflows/audit.yaml`: the `extended` job goes. `release.yaml`: the
    four comments name `integration`.
 7. `docs/concepts/charms.md`: the `extended` section and glossary row become a section on
    test kinds and this rule. CONTRIBUTING says where an integration test goes and how to
@@ -245,11 +246,11 @@ Pull request 1048 holds steps 1 to 3. A later pull request makes the rest:
 | `go-test` and `pytest` declare `integration`, `e2e` and their joins      | `spells/golang/spell_test.buzz`, `spells/python/spell_test.buzz` | in progress (#1048) |
 | `integration` and `e2e` reserved                                         | `types/charm_test.go`                                            | in progress (#1048) |
 | `e2e` is its own canonical name                                          | the normalizer tests                                             | in progress (#1047) |
-| `extended` removed                                                       | `types/charm_test.go`                                            | planned             |
-| `test` needs the cgo and docker tests under `integration`                | `magus describe target test:integration`                         | planned             |
-| the pull request workflow runs `ci:gha,integration`                      | `.github/workflows/ci.yaml`                                      | planned             |
+| `extended` removed                                                       | `types/charm_test.go`                                            | in progress (#1048) |
+| `test` needs the codec and shell tests under `integration`               | `magus describe target test:integration`                         | in progress (#1048) |
+| the pull request workflow runs `ci:gha,integration`                      | `.github/workflows/ci.yaml`                                      | in progress (#1048) |
 | `bench` is a target                                                      | `magus describe target bench`                                    | done                |
-| the break is recorded                                                    | the `changes/unreleased/` note                                   | planned             |
+| the break is recorded                                                    | the `changes/unreleased/` note                                   | in progress (#1048) |
 
 ### Principles checked
 
@@ -308,8 +309,8 @@ default stays the suite every change pays for.
 
 ## Consequences
 
-Every pull request pays for the cgo and docker tests that ran weekly until now. The pull
-request runner needs a C toolchain with liblzma and libzstd, and a docker daemon.
+Every pull request pays for the codec and completion tests that ran weekly until now. The
+runner needs a C toolchain with liblzma and libzstd, Bash, and PowerShell.
 
 A workspace gets kinds that mean the same thing in Go and Python, under whatever its test
 target is called. A spell author who adds a test op owes both mappings, and a `joins`
@@ -326,8 +327,8 @@ entry for any flag the tool keeps only the last of.
 - Whether pytest keeps only the last `-m` is 1048's premise. It matches argparse's
   default `store` action and was not run here. Whether a `-m` naming an unregistered
   marker warns under `--strict-markers` is not checked.
-- The cost of `ci:gha,integration` per pull request, and whether the current runners have
-  docker and the cgo libraries. Not measured. 1043's `integration-test` limits (25m,
+- The cost of `ci:gha,integration` per pull request has not been measured.
+  1043's `integration-test` limits (25m,
   10240 MB, 4 slots) are evidence that the work is heavy.
 - 1043 names its own shard as the reason it is a target. That is evidence against the
   charm form. The pick stands, and the measurement under Alternatives reopens it.

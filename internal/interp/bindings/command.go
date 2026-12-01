@@ -124,7 +124,7 @@ func runCommand(ctx context.Context, tgt spells.Op, opts commandOpts) (spawn.Exe
 	if !opts.hasArgs && len(opts.args) == 0 {
 		args = append(args, tgt.TrailingArgs...)
 	}
-	args = append(args, opts.args...)
+	args = spell.JoinFlags(append(args, opts.args...), tgt.Joins, tgt.Groups)
 	args = project.NarrowOp(ctx, opts.op, tgt.Bin, dir, opts.env, args)
 	// A static op is resolved to {bin, args} ONCE, with no Target (see recordOp in
 	// internal/spell/resolve.go), so it cannot compute a value only the

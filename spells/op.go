@@ -186,12 +186,19 @@ type Command struct {
 	// project. Doc is excluded for the same reason. JSON is not used to transport an
 	// Op; the only marshal of the registry is the hash itself.
 	Hints []Hint `json:"-"`
+	// Joins maps each flag this tool keeps only the last of to the separator that joins
+	// its values. The runner folds every occurrence into one, after charm patches and
+	// the caller's args. A charm's value and the caller's then both reach the tool.
+	Joins map[string]string `json:"joins,omitempty"`
+	// Groups names the Joins flags that take an expression. Each value is
+	// parenthesized when two or more are joined, so `a or b` keeps its meaning.
+	Groups []string `json:"groups,omitempty"`
 }
 
 // Validate rejects a Command whose fields contradict each other. Quiet without
 // Capture is an error: the output would stream nowhere and return nowhere.
 func (c Command) Validate() error {
-	for _, check := range []func() error{c.validateSelection, c.validateQuiet, c.validateSourcesEach, c.validateTestScope, c.validatePathScope, c.validateEdits} {
+	for _, check := range []func() error{c.validateSelection, c.validateQuiet, c.validateSourcesEach, c.validateTestScope, c.validatePathScope, c.validateEdits, c.validateJoins} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -281,6 +288,20 @@ func (c Command) validateEdits() error {
 	}
 	if len(c.Edits) > 0 && !positive {
 		return errors.New("edits holds only exclusions, so it names no file")
+	}
+	return nil
+}
+
+func (c Command) validateJoins() error {
+	for flag, sep := range c.Joins {
+		if flag == "" || sep == "" {
+			return fmt.Errorf("joins %q: %q needs both a flag and a separator", flag, sep)
+		}
+	}
+	for _, flag := range c.Groups {
+		if _, ok := c.Joins[flag]; !ok {
+			return fmt.Errorf("groups %q names no flag in joins", flag)
+		}
 	}
 	return nil
 }

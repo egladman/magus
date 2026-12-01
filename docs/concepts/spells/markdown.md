@@ -52,7 +52,7 @@ Replaces `check` with `fmt`.
 
 ## markdownlint
 
-**Command:** `markdownlint **/*.md **/*.mdx`
+**Command:** `markdownlint '**/*.md' '**/*.mdx'`
 
 ### Example
 

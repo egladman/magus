@@ -1,5 +1,3 @@
-### Added
+### Removed
 
-- **The `extended` charm**, for tests that need more of the host than the gate does.
-  A function target reads it with `ctx.hasCharm("extended")`. This repository's cgo
-  compression and shell completion tests now run only under it.
+- **The `extended` charm and `integration-test` target.** Use `magus run test:integration` to run tagged Go tests, the native codec checks and the Bash and PowerShell completion checks. CI and the merge queue ask for `ci:gha,integration`. The separate `e2e` charm requires explicit selection.

@@ -276,18 +276,18 @@ magus\project({
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
         },
-        // Raced like test, so it takes test's memory and seat.
-        "integration-test": {
-            "timeout": "25m",
-            "memory_mb": 10240,
-            "slots": 4,
-        },
         // cmd/magus alone, so it runs beside test's other needs.
         "cli-test": {
             "timeout": "25m",
             "memory_mb": 10240,
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
+        "completion-test": {
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [
+                {"path": "/proc/self/maps", "mode": "ro"},
+                {"path": "/proc/self/cmdline", "mode": "ro"},
+            ] else []},
         },
         "coverage-render": {"skip_cache": "reads the profiles CI measured and the assembled site, which it cannot declare as inputs"},
         // Uncached, so each suite it needs keys and replays from its own entry.
@@ -2840,8 +2840,8 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // edge, coverage-render's parallel needs(generate, test) is MGS4008 at doctor time.
     ctx.needs(generate);
     ctx.needs(advice_test, cli_test);
-    // extended adds the tests that need a C toolchain and a docker daemon.
-    if (ctx.hasCharm("extended")) {
+    // Integration also exercises the native codecs and generated shell completions.
+    if (ctx.hasCharm("integration")) {
         ctx.needs(compress_cgo_test, completion_test);
     }
     // Declared so coverage_render finds the profiles after a cache hit.
@@ -2876,7 +2876,7 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(buzz_test, proofreadlib\proofread_build);
     // Explicit args replace go-test's `./...` default and the `-- -run` passthrough, hence
     // `args`.
-    final raced = raced_packages();
+    final raced = raced_packages(ctx);
     if (raced.error != null) { throw raced.error!.message; }
     go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
         {"args": ["-race", "-covermode=atomic", "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args)] + raced.value! + args});
@@ -2926,7 +2926,7 @@ final CMD_MAGUS_PROFILE = ".magus/coverage.cmd.out";
 final COVERAGE_PROFILE = ".magus/coverage.out";
 final COVERAGE_HAND_PROFILE = ".magus/coverage.hand.out";
 
-fun raced_packages() > result\Result::<[str]> {
+fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
     try {
         final located = cov\modulePath(fs\readFile("go.mod"));
         if (located.error -> e) {
@@ -2934,7 +2934,12 @@ fun raced_packages() > result\Result::<[str]> {
         }
         final skip = located.value! + CMD_MAGUS_PKG.sub(1);
         var raced = mut [<str>];
-        foreach (line in proc\exec("go", ["list", "./..."], ".", proc\ExecOptions{quiet = true}).stdout.split("\n")) {
+        // Some packages have only tagged files. List the same test kinds go-test compiles.
+        final tags = mut [<str>];
+        if (ctx.hasCharm("integration")) { tags.append("integration"); }
+        if (ctx.hasCharm("e2e")) { tags.append("e2e"); }
+        final selection = if (tags.len() == 0) [<str>] else ["-tags", tags.join(",")];
+        foreach (line in proc\exec("go", ["list"] + selection + ["./..."], ".", proc\ExecOptions{quiet = true}).stdout.split("\n")) {
             final pkg = line.trim();
             if (pkg != "" and pkg != skip) { raced.append(pkg); }
         }
@@ -2985,7 +2990,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
     final go_profiles = [COVERAGE_PROFILE, "libs/gopherbuzz/coverage.out", "libs/diagnostics/coverage.out",
         "libs/conventions/coverage.out", "libs/testpairing/coverage.out",
         "libs/scipbuzz/coverage.out", "libs/xdg/coverage.out", "libs/text/coverage.out", "libs/clikit/coverage.out", "libs/termkit/coverage.out",
-        "libs/safetyscissors/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out", INTEGRATION_PROFILE];
+        "libs/safetyscissors/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out"];
     final buzz = "coverage/buzz/coverage.txt";
     final typescript = "console/coverage.txt";
     final missing = mut [<str>];
@@ -3040,7 +3045,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 // console imports this project, so run `magus run test console` beside it.
 // CI runs this on main after its shards, so each suite replays their entry.
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, test, integration_test, gopherbuzz\test, diagnostics\test,
+    ctx.needs(generate, test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, secrets\test, codec\test, buzz_test);
 }
@@ -3422,41 +3427,20 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
         safetyscissors\format, secrets\format, codec\format);
     if (!advisories\inheritedFatal(args)) {
-        ctx.needs(lint, build, test, integration_test, security);
+        ctx.needs(lint, build, test, security);
         return;
     }
-    ctx.needs(lint, build, test, integration_test);
+    ctx.needs(lint, build, test);
     security(ctx, args: args);
 }
 
-// Exercises the completion scripts magus ships, each inside the official image for its
-// shell. Requires a docker daemon rather than skipping without one.
-//
-// TODO: zsh is uncovered - it has no official image (zshusers/zsh is community-run), so
-// the one shell with a confirmed bug is the one still untested. Revisit if an official
-// image appears, or if a pinned community digest becomes acceptable.
-// TODO: fish is uncovered for the same reason; upstream declined to publish an official
-// image in fish-shell/fish-shell#3440.
+// Exercises the generated completions in Bash and PowerShell inside the gate sandbox.
 export fun completion_test(ctx: magus\Context, args: [str]) > void !> any {
     // config-generate writes the completions this reads (MGS4008).
     ctx.needs(config_generate);
     ctx.readsFiles(["hack/ci/completion-checks/*", "cmd/magus/completions/*"]);
-    try {
-        _ = proc\which("docker");
-    } catch (e) {
-        throw "completion-test needs a docker daemon: it runs each shell's official image";
-    }
-    // dotnet/sdk: Microsoft's own PowerShell images are deprecated in MCR.
-    final checks = {
-        "bash:5": "bash hack/ci/completion-checks/bash.sh",
-        "mcr.microsoft.com/dotnet/sdk:8.0": "pwsh -NoProfile -File hack/ci/completion-checks/pwsh.ps1",
-    };
-    final root = vcs\root();
-    foreach (image, cmd in checks) {
-        var argv = mut ["-v", root + ":/w", "-w", "/w", image];
-        foreach (part in cmd.split(" ")) { argv.append(part); }
-        docker["docker-run"](ctx, {"args": argv});
-    }
+    _ = proc\exec("bash", ["hack/ci/completion-checks/bash.sh"], ".");
+    _ = proc\exec("pwsh", ["-NoProfile", "-File", "hack/ci/completion-checks/pwsh.ps1"], ".");
 }
 
 // Turns a results tree into the benchmark report. `-- --results <dir>` picks another tree
@@ -3644,51 +3628,6 @@ export fun agent_harness_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["internal/agent/harness/**", "libs/testkit/e2e/**"]);
     go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
         {"args": ["-tags", "e2e", "-run", "^TestHosts$", "-count=1", "./internal/agent/harness/"]});
-}
-
-final INTEGRATION_TAG = "integration";
-// Outside test's .magus/coverage*.out, whose settle removes every profile there it did not write.
-final INTEGRATION_PROFILE = ".magus/integration-coverage.out";
-
-// Runs the TestIntegration* tests, which sit behind the integration build tag so the
-// default suite never compiles them. Raced and measured as test is.
-// Its own target so the planner can give it a shard; ci needs it beside test.
-export fun integration_test(ctx: magus\Context, args: [str]) > void !> any {
-    // generate writes the *.lock fixtures this reads (MGS4008).
-    ctx.needs(generate);
-    ctx.writesFiles([".magus/integration-coverage*.out"]);
-    ctx.readsFiles(["**/*.go", "**/*.txtar", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
-                    "go.mod", "go.sum", "go.work", "go.work.sum",
-                    "**/*.buzz", "mise.toml", "magus.yaml", "**/*.lock"]);
-    final packages = integration_packages();
-    if (packages.error != null) { throw packages.error!.message; }
-    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-race", "-tags", INTEGRATION_TAG, "-run", "^TestIntegration", "-covermode=atomic",
-                  "-coverprofile=" + cov\profilePath(INTEGRATION_PROFILE, args: args)] + packages.value! + args});
-}
-
-// The packages a test file only the integration tag compiles, so integration-test
-// builds no other test binary.
-fun integration_packages() > result\Result::<[str]> {
-    try {
-        // XTestGoFiles too: a file in the package's _test package is behind the tag as well.
-        final listed = `{{.ImportPath}} {{join .TestGoFiles ","}} {{join .XTestGoFiles ","}}`;
-        final plain = proc\exec("go", ["list", "-f", listed, "./..."], ".", proc\ExecOptions{quiet = true}).stdout.split("\n");
-        final tagged = proc\exec("go", ["list", "-tags", INTEGRATION_TAG, "-f", listed, "./..."], ".",
-            proc\ExecOptions{quiet = true}).stdout.split("\n");
-        var packages = mut [<str>];
-        foreach (line in tagged) {
-            final entry = line.trim();
-            if (entry != "" and plain.indexOf(line) == null) { packages.append(entry.split(" ")[0]); }
-        }
-        // An empty listing makes `go test` run the current directory alone, silently.
-        if (packages.len() == 0) {
-            return result\fail::<[str]>("integration-test: no package holds a test file behind the integration tag");
-        }
-        return result\ok::<[str]>(packages);
-    } catch (err: any) {
-        return result\caught::<[str]>(err, doing: "integration-test: list the packages with integration tests");
-    }
 }
 
 // Names every producer in one command: the root cannot depend on docs or console, since

@@ -8,6 +8,7 @@ import (
 	jsonpatch "github.com/evanphx/json-patch/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 )
 
 func TestExplainCharms(t *testing.T) {
@@ -404,8 +405,10 @@ var goldenBuiltins = map[string]spells.Descriptor{
 				"rw":    {Ops: []spells.PatchOp{{Op: "add", Path: "/1", Value: "--fix"}}},
 			}}},
 			"go-fuzz": {Command: spells.Command{Bin: "go", Args: []string{"test", "-trimpath", "-run", "^$"}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, External: spells.ExternalReads}},
-			"go-test": {Command: spells.Command{TestSelection: "go", TestScope: []string{"./{dir}"}, Bin: "go", Args: []string{"test", "-trimpath"}, DefaultArgs: []string{"./..."}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, Charms: map[string]spells.Charm{
-				"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+			"go-test": {Command: spells.Command{TestSelection: "go", TestScope: []string{"./{dir}"}, Bin: "go", Args: []string{"test", "-trimpath"}, DefaultArgs: []string{"./..."}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, Joins: map[string]string{"-tags": ","}, Charms: map[string]spells.Charm{
+				"debug":       {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+				"integration": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-tags"}, {Op: "add", Path: "/-", Value: "integration"}}},
+				"e2e":         {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-tags"}, {Op: "add", Path: "/-", Value: "e2e"}}},
 				"cd": {Ops: []spells.PatchOp{
 					{Op: "add", Path: "/-", Value: "-covermode=atomic"},
 					{Op: "add", Path: "/-", Value: "-coverprofile=coverage.out"},
@@ -539,9 +542,12 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			"uv-sync":  installOp("python", goldenPythonInstallManifests, goldenUVSync),
 			"uv-build": {Command: spells.Command{Bin: "uv", Args: []string{"build"}}},
 			"uv-clean": {Command: spells.Command{Bin: "uv", Args: []string{"clean"}}},
-			"pytest": {Command: spells.Command{Bin: "uv", Args: []string{"run", "pytest"}, Charms: map[string]spells.Charm{
-				"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
-			}}},
+			"pytest": {Command: spells.Command{Bin: "uv", Args: []string{"run", "pytest", "-m", "not integration", "-m", "not e2e"},
+				Joins: map[string]string{"-m": " and "}, Groups: []string{"-m"}, Charms: map[string]spells.Charm{
+					"debug":       {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+					"integration": {Ops: []spells.PatchOp{{Op: "remove", Path: "/3"}, {Op: "remove", Path: "/2"}}},
+					"e2e":         {Ops: []spells.PatchOp{{Op: "remove", Path: "/5"}, {Op: "remove", Path: "/4"}}},
+				}}},
 			"ruff-check": {Command: spells.Command{Bin: "uv", Args: []string{"run", "ruff", "check", "."}, Edits: []string{"**/*.py", "**/*.pyi"}, Charms: map[string]spells.Charm{
 				"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 				"rw":    {Ops: []spells.PatchOp{{Op: "add", Path: "/3", Value: "--fix"}}},
@@ -887,4 +893,139 @@ func TestConflicts(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, got)
 	})
+}
+
+type joinFlagsSuite struct{ suite.Suite }
+
+func TestJoinFlags(t *testing.T) { suite.Run(t, new(joinFlagsSuite)) }
+
+var tagsJoin = map[string]string{"-tags": ","}
+
+func (s *joinFlagsSuite) TestOneOccurrenceIsLeftAsIs() {
+	for _, argv := range [][]string{
+		{"test", "./..."},
+		{"test", "-tags", "e2e", "./..."},
+		{"test", "-tags=e2e", "./..."},
+	} {
+		s.Equal(argv, JoinFlags(argv, tagsJoin, nil))
+	}
+}
+
+func (s *joinFlagsSuite) TestOccurrencesFoldIntoTheFirst() {
+	got := JoinFlags([]string{"test", "-tags", "e2e", "-v", "-tags", "integration", "./..."}, tagsJoin, nil)
+	s.Equal([]string{"test", "-tags", "e2e,integration", "-v", "./..."}, got)
+}
+
+func (s *joinFlagsSuite) TestTheFirstSpellingWins() {
+	s.Equal([]string{"test", "-tags=a,b"}, JoinFlags([]string{"test", "-tags=a", "-tags", "b"}, tagsJoin, nil))
+	s.Equal([]string{"test", "-tags", "a,b"}, JoinFlags([]string{"test", "-tags", "a", "-tags=b"}, tagsJoin, nil))
+}
+
+func (s *joinFlagsSuite) TestARepeatedValueIsDropped() {
+	got := JoinFlags([]string{"-tags", "e2e", "-tags", "x", "-tags", "e2e"}, tagsJoin, nil)
+	s.Equal([]string{"-tags", "e2e,x"}, got)
+}
+
+func (s *joinFlagsSuite) TestAGroupedFlagParenthesizesEachValue() {
+	m := map[string]string{"-m": " and "}
+	s.Equal([]string{"-m", "(not integration) and (a or b)"}, JoinFlags([]string{"-m", "not integration", "-m", "a or b"}, m, []string{"-m"}))
+	s.Equal([]string{"-m", "a or b"}, JoinFlags([]string{"-m", "a or b"}, m, []string{"-m"}))
+}
+
+func (s *joinFlagsSuite) TestABareFlagAtTheEndIsLeftForTheTool() {
+	argv := []string{"test", "-tags", "a", "-tags"}
+	s.Equal(argv, JoinFlags(argv, tagsJoin, nil))
+}
+
+func (s *joinFlagsSuite) TestScanningStopsAtAPassThrough() {
+	for _, sep := range []string{"--", "-args", "--args"} {
+		argv := []string{"test", "-tags", "a", sep, "-tags", "b"}
+		s.Equal(argv, JoinFlags(argv, tagsJoin, nil), "%s hands the rest to another program", sep)
+		got := JoinFlags([]string{"test", "-tags", "a", "-tags", "b", sep, "-tags", "c"}, tagsJoin, nil)
+		s.Equal([]string{"test", "-tags", "a,b", sep, "-tags", "c"}, got, "%s and what follows stay in place", sep)
+	}
+	argv := []string{"test", "-tags", "a", "-tags", "--", "x"}
+	s.Equal(argv, JoinFlags(argv, tagsJoin, nil), "a bare flag before -- takes no value from past it")
+}
+
+func (s *joinFlagsSuite) TestADoubleDashSpellingJoins() {
+	s.Equal([]string{"test", "--tags=a,b"}, JoinFlags([]string{"test", "--tags=a", "-tags", "b"}, tagsJoin, nil))
+	s.Equal([]string{"test", "-tags=a,b"}, JoinFlags([]string{"test", "-tags=a", "--tags=b"}, tagsJoin, nil))
+	s.Equal([]string{"test", "--tags", "a,b"}, JoinFlags([]string{"test", "--tags", "a", "--tags", "b"}, tagsJoin, nil))
+	m := map[string]string{"-m": " and "}
+	argv := []string{"-m", "a", "--m", "b"}
+	s.Equal(argv, JoinFlags(argv, m, []string{"-m"}), "a one-letter flag has no double-dash form")
+}
+
+func (s *joinFlagsSuite) TestArgvIsNotMutated() {
+	argv := []string{"-tags", "a", "-tags", "b"}
+	JoinFlags(argv, tagsJoin, nil)
+	s.Equal([]string{"-tags", "a", "-tags", "b"}, argv)
+}
+
+// testKindSuite assembles a built-in test op's argv in the runner's order: charm
+// patches, the defaults unless the caller passes args, the caller's args, then joins.
+type testKindSuite struct{ suite.Suite }
+
+func TestTestKinds(t *testing.T) { suite.Run(t, new(testKindSuite)) }
+
+func (s *testKindSuite) argv(spell, op string, charms []string, callerArgs ...string) []string {
+	o, ok := Builtins()[spell].Ops[op]
+	s.Require().Truef(ok, "%s declares %s", spell, op)
+	args, err := ApplyCharms(o.Args, o.Charms, charms)
+	s.Require().NoError(err)
+	if len(callerArgs) == 0 {
+		args = append(args, o.DefaultArgs...)
+	}
+	return JoinFlags(append(args, callerArgs...), o.Joins, o.Groups)
+}
+
+func (s *testKindSuite) TestGoWithNeitherKindIsUnchanged() {
+	s.Equal([]string{"test", "-trimpath", "./..."}, s.argv("go", "go-test", nil))
+	s.Equal([]string{"test", "-trimpath", "-v", "./..."}, s.argv("go", "go-test", []string{"debug"}))
+}
+
+func (s *testKindSuite) TestGoOneKind() {
+	s.Equal([]string{"test", "-trimpath", "-tags", "integration", "./..."}, s.argv("go", "go-test", []string{"integration"}))
+	s.Equal([]string{"test", "-trimpath", "-tags", "e2e", "./..."}, s.argv("go", "go-test", []string{"e2e"}))
+}
+
+func (s *testKindSuite) TestGoBothKindsGiveOneTagsList() {
+	want := []string{"test", "-trimpath", "-tags", "e2e,integration", "./..."}
+	s.Equal(want, s.argv("go", "go-test", []string{"integration", "e2e"}))
+	s.Equal(want, s.argv("go", "go-test", []string{"e2e", "integration"}), "activation order does not matter")
+}
+
+func (s *testKindSuite) TestGoKeepsTheCallersTags() {
+	got := s.argv("go", "go-test", []string{"integration"}, "-race", "-tags", "liblzma,libzstd", "./internal/compress/")
+	s.Equal([]string{"test", "-trimpath", "-tags", "integration,liblzma,libzstd", "-race", "./internal/compress/"}, got)
+	got = s.argv("go", "go-test", nil, "-tags=liblzma", "./x/")
+	s.Equal([]string{"test", "-trimpath", "-tags=liblzma", "./x/"}, got, "a caller's tags alone pass as given")
+}
+
+func (s *testKindSuite) TestPytestDeselectsBothKindsByDefault() {
+	s.Equal([]string{"run", "pytest", "-m", "(not integration) and (not e2e)"}, s.argv("python", "pytest", nil))
+}
+
+func (s *testKindSuite) TestPytestIncludesEachActiveKind() {
+	s.Equal([]string{"run", "pytest", "-m", "not e2e"}, s.argv("python", "pytest", []string{"integration"}))
+	s.Equal([]string{"run", "pytest", "-m", "not integration"}, s.argv("python", "pytest", []string{"e2e"}))
+	s.Equal([]string{"run", "pytest"}, s.argv("python", "pytest", []string{"integration", "e2e"}))
+	s.Equal([]string{"run", "pytest", "-v"}, s.argv("python", "pytest", []string{"debug", "e2e", "integration"}))
+}
+
+func (s *testKindSuite) TestPytestKeepsACallersExpression() {
+	s.Equal([]string{"run", "pytest", "-m", "(not integration) and (not e2e) and (a or b)"},
+		s.argv("python", "pytest", nil, "-m", "a or b"))
+	s.Equal([]string{"run", "pytest", "-m", "(not e2e) and (a or b)"},
+		s.argv("python", "pytest", []string{"integration"}, "-m", "a or b"))
+}
+
+func (s *testKindSuite) TestKindsRaiseNoConflict() {
+	for _, op := range []struct{ spell, name string }{{"go", "go-test"}, {"python", "pytest"}} {
+		o := Builtins()[op.spell].Ops[op.name]
+		got, err := Conflicts(o.Args, o.Charms, []string{"debug", "integration", "e2e"})
+		s.Require().NoError(err)
+		s.Emptyf(got, "%s", op.name)
+	}
 }

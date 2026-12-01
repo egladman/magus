@@ -31,4 +31,6 @@ export object Command {
     envKeys: [str] = [],
     edits: [str] = [],
     hints: [Hint] = [],
+    joins: {str: str} = {},
+    groups: [str] = [],
 }
