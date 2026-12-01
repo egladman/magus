@@ -1,5 +1,3 @@
-// Package filesystem holds the filesystem half of a sandbox policy: the path
-// allowlist (Ruleset) and path-shape checks consulted before touching the filesystem.
 package filesystem
 
 import (

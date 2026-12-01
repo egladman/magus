@@ -4,12 +4,15 @@ import "os";
 import "proc";
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
+import "../../magusfiles/quality/prose-lint" as prose;
+import "project/../proofread";
 
 import "magus/spell/go";
 import "../../spells/golang/gomod" as gomod;
 
 magus\project({
     "spells": [go],
+    "depends_on": ["../proofread"],
     // No spell claims .buzz, so this line declares the mark's script a source.
     "sources": ["assets/*.buzz", "*.md"],
     // MAGUS.md is declared on index_generate, not here.
@@ -75,7 +78,24 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-fmt"](ctx);
     go["go-mod-tidy"](ctx);
 }
-export fun lint(ctx: magus\Context, args: [str]) > void { go["go-vet"](ctx); }
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofread\proofread_build);
+    ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
+                    "**/*.md", "assets/*.buzz", "go.mod", "go.sum", "go.work", "go.work.sum", "analyzers.yaml",
+                    "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml",
+                    "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz",
+                    "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json",
+                    "../proofread/proofread.buzz", "../proofread/gen/proofread.inputs"]);
+    final checked = prose\check("libs/safetyscissors", root: "../..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    foreach (f in checked.value!) {
+        magus\log.info("{f.path}:{f.line}: {f.message}\n  {f.hint}");
+    }
+    if (checked.value!.len() > 0) {
+        throw "lint: prose reported findings above";
+    }
+    go["go-vet"](ctx);
+}
 // The tree-wide conventions over this module, through .magus/custom-gcl. The root
 // install-linter builds it; this target does not, so a missing binary fails naming it.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {

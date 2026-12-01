@@ -196,6 +196,10 @@ func leaseGrade(ctx context.Context) func(root string) edit.Option {
 // SplicePlan is splice\plan. Every outcome, a refusal included, is
 // the returned plan.
 func SplicePlan(ctx context.Context, changes []types.EditChange) (types.EditPlan, error) {
+	return planLiteralChanges(ctx, changes), nil
+}
+
+func resolveFileChanges(ctx context.Context, changes []types.EditChange) types.EditPlan {
 	run := planEdits(ctx, changes, leaseGrade(ctx))
 	out := types.EditPlan{
 		Changes: changes,
@@ -205,7 +209,7 @@ func SplicePlan(ctx context.Context, changes []types.EditChange) (types.EditPlan
 		Refused: run.refused,
 	}
 	if len(run.refused) > 0 {
-		return out, nil
+		return out
 	}
 	out.Digest = run.plan.Digest()
 	out.Files = run.plan.Files()
@@ -214,7 +218,7 @@ func SplicePlan(ctx context.Context, changes []types.EditChange) (types.EditPlan
 	}
 	out.MakesDirs = run.plan.MakesDirs()
 	out.NothingToDo = len(out.Files) == 0
-	return out, nil
+	return out
 }
 
 // SpliceDiff is splice\diff. It renders the tree as it reads now, so

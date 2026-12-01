@@ -1,5 +1,3 @@
-// Package step is one thing a program is about to do, as data, and the declaration of
-// each kind of step before any is judged (ADR 0046).
 package step
 
 import (

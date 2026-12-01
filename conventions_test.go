@@ -452,9 +452,9 @@ func TestEnvironmentDetectionMatcher(t *testing.T) {
 	}
 }
 
-// mgsDeclarationFile declares and enumerates every diagnostic code. References there are
-// the code EXISTING, not the code firing, so the raise-site scan looks past this one file.
-const mgsDeclarationFile = "types/diagnostic.go"
+// mgsDeclarationFile is the set of files declaring every diagnostic code. A reference
+// there declares the code rather than raising it, so the raise-site scan skips them.
+var mgsDeclarationFile = map[string]bool{"types/diagnostic.go": true, "types/emit.go": true}
 
 // mgsCodeRe matches a diagnostic code written out as text, which is how a Buzz spell
 // raises one: it throws the string, having no Go constant to reach for.
@@ -480,14 +480,17 @@ var mgsCodesWithoutRaiseSite = map[types.DiagnosticCode]string{}
 // Declaring the code in a doctor check registry counts, since that routes a real finding.
 // Naming it only in a test does not: a code no shipped path reaches is the defect.
 func TestEveryDiagnosticCodeHasARaiseSite(t *testing.T) {
-	fset := token.NewFileSet()
-	decl, err := parser.ParseFile(fset, mgsDeclarationFile, nil, 0)
-	require.NoError(t, err, "parse %s", mgsDeclarationFile)
+	var decls []ast.Decl
+	for path := range mgsDeclarationFile {
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		require.NoError(t, err, "parse %s", path)
+		decls = append(decls, f.Decls...)
+	}
 
 	// identifier per code, so the scan can look for the Go name a raise site would use
 	// rather than the string literal, which almost nothing writes out.
 	name := map[types.DiagnosticCode]string{}
-	for _, d := range decl.Decls {
+	for _, d := range decls {
 		gd, ok := d.(*ast.GenDecl)
 		if !ok || gd.Tok != token.CONST {
 			continue
@@ -510,7 +513,7 @@ func TestEveryDiagnosticCodeHasARaiseSite(t *testing.T) {
 	}
 
 	raised := map[string]bool{}
-	err = filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -542,7 +545,7 @@ func TestEveryDiagnosticCodeHasARaiseSite(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		if slash == mgsDeclarationFile {
+		if mgsDeclarationFile[slash] {
 			return nil
 		}
 		f, perr := parser.ParseFile(token.NewFileSet(), path, nil, 0)

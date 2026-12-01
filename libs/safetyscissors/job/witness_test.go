@@ -1,7 +1,5 @@
 //go:build unix
 
-// The witnessed runs are sh commands, so these run only where sh does.
-
 package job
 
 import (

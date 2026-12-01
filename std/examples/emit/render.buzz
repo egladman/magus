@@ -1,0 +1,9 @@
+import "../../../internal/emit/template/testdata/gen/example" as example;
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final names = example\Example{ valueFirst = "Round", valueSecond = "Zero" };
+    final text = example\render(names, path: "price/names.go");
+    if (text.error -> err) { throw err.message; }
+    std\print(text.value!);
+}
