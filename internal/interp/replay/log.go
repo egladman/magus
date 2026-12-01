@@ -235,9 +235,10 @@ func (r *Log) append(v any, sync bool) error {
 	return nil
 }
 
-// syncFile flushes the lines appended without a sync, so a closed record is on disk.
+// syncFile flushes the lines appended without a sync, so a closed record is on disk. It
+// opens the record for writing because Windows flushes only a handle with write access.
 func syncFile(path string) error {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return fmt.Errorf("replay: sync %s: %w", path, err)
 	}
