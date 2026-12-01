@@ -2657,10 +2657,12 @@ func TestRefsRenameIsNotAGraphRead(t *testing.T) {
 func TestShellAuthoringGradesWorkspaceDestinations(t *testing.T) {
 	ctx, root, _ := writeFixture(t)
 	at := hookLocation(ctx, Dependencies{})
-	for _, cmd := range []string{"printf hello > note.txt", "cp /tmp/source note.txt", "touch note.txt", "./unclassified-worker", "./magus run format . && ./unclassified-worker"} {
+	for _, cmd := range []string{"printf hello > note.txt", "cp /tmp/source note.txt", "touch note.txt", "./unclassified-worker", "./magus run format . && ./unclassified-worker",
+		`./magus version -o 'template={{"package x"}}' --tee note.go`, "./magus describe graph -o markdown --tee=MAGUS.md"} {
 		require.NotEmpty(t, directAuthoringCommand(cmd, effectiveDialect(""), root, at), cmd)
 	}
-	for _, cmd := range []string{"cat note.txt", "./magus run format .", "printf hello > /dev/null"} {
+	outside := filepath.Join(t.TempDir(), "graph.json")
+	for _, cmd := range []string{"cat note.txt", "./magus run format .", "printf hello > /dev/null", "./magus describe graph -o json --tee " + outside} {
 		require.Empty(t, directAuthoringCommand(cmd, effectiveDialect(""), root, at), cmd)
 	}
 }
