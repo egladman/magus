@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -447,6 +448,18 @@ func (s *PolicySnapshotSuite) TestADegradedJudgmentWithNoCacheDirectorySaysSo() 
 	pendingSnapshotWrite(ctx).set(func(context.Context) error { return errors.New("read-only file system") })
 
 	s.ErrorContains(finish(ctx, time.Second), "reach no record")
+}
+
+func (s *PolicySnapshotSuite) TestADegradedJudgmentWithNoBudgetWritesNoRecordAndSaysSo() {
+	run, _ := types.WithDegradedRun(s.T().Context())
+	ctx, finish := WithPolicySnapshotWrite(run)
+	cacheDir := s.T().TempDir()
+	pendingSnapshotWrite(ctx).noteCacheDir(cacheDir)
+	types.NoteDegraded(ctx, slog.New(slog.DiscardHandler), types.PolicySnapshotUnavailable, "test")
+
+	s.ErrorContains(finish(ctx, 0), "time budget was spent")
+	s.NoFileExists(filepath.Join(cacheDir, "degraded.jsonl"), "a spent budget writes nothing")
+	s.NoFileExists(filepath.Join(cacheDir, "degraded.jsonl.lock"), "a spent budget waits on no lock")
 }
 
 func (s *PolicySnapshotSuite) TestAnEditedPolicySourceMisses() {
