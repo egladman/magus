@@ -448,6 +448,8 @@ var writeReaders = map[string]bool{
 	"du": true, "tree": true, "cd": true, "git": true,
 	"sort": true, "awk": true, "find": true, "sed": true,
 	"magus": true,
+	// They print their operands; only a redirect writes a file.
+	"echo": true, "printf": true,
 }
 
 // onlyReads reports a command that only reads what it was pointed at. Four of the readers

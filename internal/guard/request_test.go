@@ -120,6 +120,11 @@ func (s *BuzzMeasureSuite) TestATypedWorkspaceWriteNamesThePath() {
 		[]string{filepath.Join(s.root, "note.txt")}, remedySplice, remedyTarget)
 }
 
+func (s *BuzzMeasureSuite) TestAPrintfOperandIsNoDestination() {
+	outside := filepath.Join(s.T().TempDir(), "out.txt")
+	s.Empty(directAuthoringCommand(`printf '%s\n' note.txt > `+outside, DialectBash, s.root, s.at))
+}
+
 func (s *BuzzMeasureSuite) TestACopyToALiteralPathOutsidePasses() {
 	outside := filepath.Join(s.T().TempDir(), "copy.go")
 	s.Empty(directAuthoringCommand("cp internal/guard/request.go "+outside, DialectBash, s.root, s.at))
