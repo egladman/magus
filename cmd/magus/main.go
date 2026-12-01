@@ -39,6 +39,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -645,6 +646,9 @@ func startup(rootCtx context.Context, args []string) (context.Context, startupRe
 	stopCfgLoad()
 	if err != nil {
 		err = config.WithRunningVersion(err, version)
+		err = skipUnknownKeys(err, ignoreUnknownKeys(args, os.Getenv("MAGUS_IGNORE_UNKNOWN_KEYS")), os.Stderr)
+	}
+	if err != nil {
 		if code, answered := refuseUnjudgedHook(rootCtx, earlyRoot, peekedSub, peekedSubArgs, err); answered {
 			return rootCtx, startupResult{cleanup: cleanup}, code
 		}
@@ -1180,4 +1184,47 @@ func brokerAtStartup(ctx context.Context, phase func(name string) func()) {
 		stop()
 		noticeBroker(ctx, pid)
 	}
+}
+
+// skipUnknownKeys forgives an error that is only unknown keys when skip is set, warning
+// once per key on w. The load already built the config from the known keys.
+func skipUnknownKeys(err error, skip bool, w io.Writer) error {
+	var unknown *config.UnknownKeysError
+	if !skip || !errors.As(err, &unknown) {
+		return err
+	}
+	for _, warning := range unknown.Warnings() {
+		fmt.Fprintf(w, "magus: warning: %s\n", warning)
+	}
+	return nil
+}
+
+// ignoreUnknownKeys reads the flag from args, else env, ahead of the main flag parse.
+// The last flag wins. An unparsable value reads as unset; the environment pass rejects it.
+func ignoreUnknownKeys(args []string, env string) bool {
+	val, set := false, false
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, v, inline := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		switch name {
+		case "ignore-unknown-keys":
+			val, set = true, true
+			if inline {
+				b, err := strconv.ParseBool(v)
+				val, set = b, err == nil
+			}
+		case "no-ignore-unknown-keys":
+			val, set = false, true
+		}
+	}
+	if set {
+		return val
+	}
+	b, _ := strconv.ParseBool(env)
+	return b
 }

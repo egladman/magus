@@ -94,6 +94,7 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 | `default_charms`      | `MAGUS_DEFAULT_CHARMS`      | _(env only)_            | list _(comma-separated, env only)_ |
 | `dry_run`             | `MAGUS_DRY_RUN`             | `-u`, `--dry-run`       | bool                               |
 | `history_path`        | `MAGUS_HISTORY_PATH`        | `--history-path`        | string                             |
+| `ignore_unknown_keys` | `MAGUS_IGNORE_UNKNOWN_KEYS` | `--ignore-unknown-keys` | bool                               |
 | `max_failures`        | `MAGUS_MAX_FAILURES`        | `--max-failures`        | int                                |
 | `required_version`    | _(file only)_               | _(file only)_           | string                             |
 | `shell_integration`   | `MAGUS_SHELL_INTEGRATION`   | `--shell-integration`   | string                             |

@@ -111,6 +111,13 @@ type Config struct {
 	// DryRun prints what would run without executing. Equivalent to MAGUS_DRY_RUN=1.
 	DryRun bool `json:"dry_run" yaml:"dry_run" cli:"short=u"`
 
+	// IgnoreUnknownKeys skips each unknown key in a magus.yaml with a
+	// warning naming its file, line and key, instead of stopping at
+	// MGS1040. It loosens unknown keys only: a bad value for a known key
+	// and a user key in a repository still fail.
+	// Per run: a magus.yaml that sets it is refused.
+	IgnoreUnknownKeys bool `json:"ignore_unknown_keys" yaml:"ignore_unknown_keys"`
+
 	// DefaultCharms are execution charms applied to every `magus run` / `magus x` by
 	// default, e.g. ["rw"] to make targets write locally without typing :rw. Per-run
 	// :charms stack on top. `magus affected` applies them too.
