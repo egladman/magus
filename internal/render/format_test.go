@@ -542,15 +542,15 @@ func (s *cursorReadingListSuite) hint(terms string, env map[string]string) strin
 	return reply.Context
 }
 
-const cursorReadingList = `{"sources":[
+const cursorReadingList = `{"user":{"sources":[
 {"url":"https://blog.example/go","topic":"go modules","verdict":"caveat","why":"predates workspaces"},
 {"url":"https://spam.example/","topic":"go modules","verdict":"skip","why":"SEO"},
 {"url":"https://go.dev/ref/mod","topic":"go modules","verdict":"follow","why":"the reference"},
-{"url":"https://react.dev/","topic":"react hooks","verdict":"follow","why":""}]}`
+{"url":"https://react.dev/","topic":"react hooks","verdict":"follow","why":""}]}}`
 
 func (s *cursorReadingListSuite) TestRanksFollowBeforeCaveatAndDropsSkip() {
 	got := s.hint("go modules vendoring", map[string]string{"SOURCES_JSON": cursorReadingList})
-	s.Equal("Your reading list (sources in the user magus.yaml) covers this search. "+
+	s.Equal("Your reading list (user.sources in the user magus.yaml) covers this search. "+
 		"Prefer follow; read a caveat with its why in mind:\n"+
 		"  - follow https://go.dev/ref/mod\n"+
 		"  - caveat https://blog.example/go: predates workspaces", got)
@@ -575,7 +575,7 @@ func (s *cursorReadingListSuite) TestAWordInsideALongerWordNamesNothing() {
 
 func (s *cursorReadingListSuite) TestSaysSoWhenConfigViewFails() {
 	got := s.hint("go modules", map[string]string{"CONFIG_FAILS": "1"})
-	s.Equal("Your reading list (sources in the user magus.yaml) was not applied: magus config view exited 2.", got)
+	s.Equal("Your reading list (user.sources in the user magus.yaml) was not applied: magus config view exited 2.", got)
 }
 
 // TestCursorGlueRepliesValidateAgainstTheEventThatReadsThem grades what cursor-hook.buzz
