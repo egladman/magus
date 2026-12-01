@@ -199,7 +199,7 @@ func (p *Policy) ForAuthoringChild() *Policy {
 	q.opts, q.scoped, q.nested = nil, nil, nil
 	q.FS.Rules = nil
 	for _, r := range p.FS.Rules {
-		if !filesystem.Under(r.Path, p.TempDir) || filesystem.Under(p.TempDir, p.Workspace) {
+		if !filesystem.Under(r.Path, p.TempDir) || filesystem.Under(p.TempDir, p.Workspace) || filesystem.Under(p.Workspace, r.Path) {
 			r.Write, r.Create = false, false
 		}
 		if r.Read || r.Write || r.Exec {

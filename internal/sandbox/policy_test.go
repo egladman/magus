@@ -34,6 +34,16 @@ func TestAuthoringChildKeepsOnlyPrivateTempWritable(t *testing.T) {
 	require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(root, "new.txt")))
 }
 
+// A temp grant holding the workspace would carry a write into it.
+func TestAuthoringChildKeepsAWorkspaceUnderTempReadOnly(t *testing.T) {
+	tmp := filesystem.ResolveRulePath(t.TempDir())
+	root := filepath.Join(tmp, "ws")
+	p := &Policy{Workspace: root, TempDir: tmp, FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: tmp, Read: true, Write: true}}}}
+	child := p.ForAuthoringChild()
+	require.Error(t, child.CheckWrite(t.Context(), filepath.Join(root, "new.txt")))
+	require.NoError(t, child.CheckRead(t.Context(), filepath.Join(root, "new.txt")))
+}
+
 func TestPolicyContextRoundTrip(t *testing.T) {
 	p := &Policy{}
 	assert.Same(t, p, PolicyFromContext(WithPolicy(context.Background(), p)))
