@@ -790,8 +790,9 @@ func checkNamespaceEdit(ctx context.Context, paths ...string) error {
 	}
 	ctx = context.WithValue(ctx, namespaceEditKey{}, true)
 	for _, path := range paths {
-		if judge.Covers(ctx, path) {
-			if err := judge.Grade(ctx, path, nil, nil); err != nil {
+		graded := gradedPath(ctx, path)
+		if judge.Covers(ctx, graded) {
+			if err := judge.Grade(ctx, graded, nil, nil); err != nil {
 				return err
 			}
 		}
@@ -807,7 +808,7 @@ func checkEdit(ctx context.Context, path string, after func(before []byte) ([]by
 	switch {
 	case !ok && sandbox.PolicyFromContext(ctx) != nil:
 		return fmt.Errorf("fs write %q: refused: this context carries a sandbox policy and no edit judge, so nothing grades the write", path)
-	case !ok, !j.Covers(ctx, path):
+	case !ok, !j.Covers(ctx, gradedPath(ctx, path)):
 		return nil
 	}
 	before, err := os.ReadFile(path)
@@ -820,7 +821,7 @@ func checkEdit(ctx context.Context, path string, after func(before []byte) ([]by
 	if err != nil {
 		return err
 	}
-	return j.Grade(ctx, path, before, next)
+	return j.Grade(ctx, gradedPath(ctx, path), before, next)
 }
 
 // replacing is a checkEdit after for a write of content.

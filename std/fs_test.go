@@ -25,7 +25,7 @@ func TestCreateReachesContentJudge(t *testing.T) {
 	ctx := WithEditJudge(t.Context(), EditJudge{
 		Covers: func(context.Context, string) bool { return true },
 		Grade: func(_ context.Context, got string, before, after []byte) error {
-			require.Equal(t, path, got)
+			require.Equal(t, filesystem.ResolveRulePath(path), got)
 			require.Empty(t, before)
 			require.Equal(t, "draft", string(after))
 			return errors.New("content refused")
@@ -833,12 +833,12 @@ func TestFsWalkOnAMissingRoot(t *testing.T) {
 	assert.Empty(t, v.seen, "the callback is not called")
 }
 
-// workspaceJudge refuses every graded change under ws, as agent-authoring refuses
-// standalone Buzz's workspace writes.
+// workspaceJudge refuses every graded change under ws. The writers hand it the path
+// already resolved.
 func workspaceJudge(ws string) context.Context {
 	return WithEditJudge(context.Background(), EditJudge{
-		Covers: func(ctx context.Context, path string) bool {
-			return filesystem.Under(GradedPath(ctx, path), filesystem.ResolveRulePath(ws))
+		Covers: func(_ context.Context, path string) bool {
+			return filesystem.Under(path, filesystem.ResolveRulePath(ws))
 		},
 		Grade: func(_ context.Context, path string, _, _ []byte) error {
 			return fmt.Errorf("refused %s", filepath.Base(path))

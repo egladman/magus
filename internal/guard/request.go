@@ -63,6 +63,15 @@ func measuredWriter(call hint.Invocation) bool {
 	return false
 }
 
+// agentAuthoringCommand is agent-authoring's refusal of a shell line: what the line itself
+// writes, then what its Buzz programs start and write.
+func agentAuthoringCommand(command string, d Dialect, dir string, at location) string {
+	if reason := directAuthoringCommand(command, d, dir, at); reason != "" {
+		return reason
+	}
+	return buzzAuthoringCommand(measureBuzz(command, d, dir, at), at)
+}
+
 // directAuthoringCommand is agent-authoring's refusal of the line an agent types, "" when
 // it writes no workspace file the rule can see.
 func directAuthoringCommand(command string, d Dialect, dir string, at location) string {

@@ -44,10 +44,9 @@ type EditJudge struct {
 type editJudgeKey struct{}
 type namespaceEditKey struct{}
 
-// GradedPath is path as an edit judge places it, every symlink resolved. A rename,
-// link or removal changes the directory entry itself, so its last element stays as
-// written: a workspace link to a file outside is still a workspace entry.
-func GradedPath(ctx context.Context, path string) string {
+// gradedPath is path as the edit judge is handed it, every symlink resolved. A rename,
+// link or removal changes the entry itself, so its last element stays as written.
+func gradedPath(ctx context.Context, path string) string {
 	if ctx.Value(namespaceEditKey{}) == nil {
 		return filesystem.ResolveRulePath(path)
 	}

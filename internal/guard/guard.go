@@ -1390,11 +1390,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			}
 		}
 		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool {
-			reason := directAuthoringCommand(input, shellD, callDir, location)
-			if reason == "" {
-				reason = buzzAuthoringCommand(measureBuzz(input, shellD, callDir, location), location)
-			}
-			if reason != "" {
+			if reason := agentAuthoringCommand(input, shellD, callDir, location); reason != "" {
 				refuse(denyRuleAgentAuthoring, reason)
 			}
 		}

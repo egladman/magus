@@ -67,38 +67,58 @@ or runs it from a file outside the workspace. A workspace's own scripts are revi
 the diff, as `interpreter-script` already treats them.
 
 ### 2. What magus measures
-
 The measures sit on `types.CommandRequest`, so a workspace's `magus\guard.command` rule
 and a person's `user.guard_policy` read the same values the built-in reads:
 
-- `Spawns`: each command a program starts through `proc\exec`, `proc\shell`,
-  `magus\cmd`, `vcs\cmd` or `os\execute`, spelled from literals. Each `CommandSpawn`
-  carries its `Line`, the absolute `Writes` its redirects, patches and writing commands
-  name, and `Unclassified` when those writes cannot be settled before it runs.
-- `ComputedSpawn`: a program starts a command whose argv is computed at run time.
-- `Writes`: the absolute paths a program's fs writers (`writeFile`, `writeFileAtomic`,
+- `Spawns`: each call a program makes to `proc\exec`, `proc\shell`, `magus\cmd`,
+  `vcs\cmd` or `os\execute`. Each `CommandSpawn` carries its `Call`, the `Line` spelled
+  from literals (or `Computed` when the argv is built at run time), the absolute `Writes`
+  its redirects, patches and writing commands name, the `Unplaced` destination words only
+  the shell can place, and `Unclassified` when the program's writes cannot be settled.
+- `Writes`: each destination a program's fs writers (`writeFile`, `writeFileAtomic`,
   `writeLines`, `appendFile`, `mkdirAll`, `remove`, `removeAll`, `chmod`, `trimOldest`,
-  `copyFile`, `copyDir`, `symlink`, `rename`) name as literals.
-- `ComputedWrite`: an fs writer's destination is computed at run time.
+  `copyFile`, `copyDir`, `symlink`, `rename`) name. Each `CommandWrite` carries its
+  `Call` and absolute `Path`, or `Computed` when the destination is built at run time.
 
 `vcs\cmd` picks its backend at run time, so the measure spells it as `git`, the backend
 whose verbs the guard's rules know. On a jj, hg or sl workspace such a line is judged by
 git's reading.
 
-The built-in refuses a write inside a workspace, an unclassified spawn, and a computed
-argv or destination, since none of those can be verified before the line runs. Each
-spawned line also still meets every other shell rule, as `buzzProgramSpawnVerdict` judged
-`proc` calls before.
+Each spawned line also still meets every other shell rule, as `buzzProgramSpawnVerdict`
+judged `proc` calls before.
+
+### 3. Every refusal says how to do it properly
+
+The built-in refuses what it cannot verify before the line runs. Each refusal carries a
+code, names the call and the path where known, and lists the remedies in order on its
+first line, since a host shows a denial's first line:
+
+| code    | refuses                                                        |
+| ------- | -------------------------------------------------------------- |
+| MGS3065 | a command started from a computed argv                         |
+| MGS3066 | an fs write to a computed destination                          |
+| MGS3067 | a program whose workspace writes cannot be classified          |
+| MGS3068 | a workspace file written outside splice                        |
+| MGS3069 | a destination named through a shell variable, such as $TMPDIR |
+
+The remedies, in order: write the path or argv as a literal; for a workspace edit, use
+splice; for generated output, run the target that declares it; for a write outside the
+workspace, use a literal temp path. MGS3069 names the variable and, when the guard's
+environment holds it, the full path to write instead. A `cp`, `install`, `ln`, `tee`,
+`touch`, `truncate` or `dd` whose destinations are placed is classified by those
+destinations, so one aimed outside the workspace passes, and so does a builtin that only
+sets variables, such as `export`.
 
 ### State
 
-| item                                                               | enforcement                                         | State |
-| ------------------------------------------------------------------ | --------------------------------------------------- | ----- |
-| the runtime child and fs-write checks are removed                  | `std/checks.go`, `internal/sandbox/policy.go`       | done  |
-| spawns read from `magus\cmd`, `vcs\cmd` and `os\execute` too       | `internal/guard/interpreter_test.go`                | done  |
-| `Spawns`, `ComputedSpawn`, `Writes`, `ComputedWrite` on the request | `internal/guard/request_test.go`                    | done  |
-| the built-in judges the measures and can be set off                | `internal/guard/request_test.go`                    | done  |
-
+| item                                                                | enforcement                                                   | State |
+| ------------------------------------------------------------------- | ------------------------------------------------------------- | ----- |
+| the runtime child and fs-write checks are removed                   | `std/checks.go`, `internal/sandbox/policy.go`                 | done  |
+| spawns read from `magus\cmd`, `vcs\cmd` and `os\execute` too        | `internal/guard/request_test.go`                              | done  |
+| `Spawns` and `Writes` on the request, each carrying its call        | `TestTheRequestCarriesTheMeasures`                            | done  |
+| MGS3065 to MGS3069, each with its call, path and ordered remedies   | `BuzzMeasureSuite` in `internal/guard/request_test.go`        | done  |
+| a `cp` to a literal path outside the workspace, and `export`, pass  | `TestACopyToALiteralPathOutsidePasses`, `TestSettingAVariablePasses` | done  |
+| `magus\guard.builtins({"agent-authoring": "off"})` turns it all off | `refuse` reads the setting; no test pins the Buzz path        | done  |
 ### Principles checked
 
 - [Measures in, verdicts out](../design/principles/measures-in-verdicts-out.md): the

@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -94,7 +95,7 @@ func (c *lazyWorkspaceContext) editJudge() std.EditJudge {
 	return std.EditJudge{
 		Covers: func(ctx context.Context, path string) bool {
 			root, err := workspace.FindRoot(c.root)
-			if err != nil || !filesystem.Under(std.GradedPath(ctx, path), filesystem.ResolveRulePath(root)) {
+			if err != nil || !inDir(root, path) {
 				return false
 			}
 			c.once.Do(c.attach)
@@ -109,6 +110,20 @@ func (c *lazyWorkspaceContext) editJudge() std.EditJudge {
 			return c.judge.Grade(ctx, path, before, after)
 		},
 	}
+}
+
+// inDir reports whether path, made absolute, lies under dir. dir's symlinks are resolved,
+// since std resolves the path it grades.
+func inDir(dir, path string) bool {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(dir, abs)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // attach opens against the parent context, so the open cannot re-enter Value and
