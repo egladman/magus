@@ -109,9 +109,42 @@ fun cacheDir(root: str, dir: str) > result\Result::<str> {
     }
 }
 
+// Pass is one golangci-lint run over packages of a module: wasm runs it for wasip1, the
+// only platform those packages build for. No packages is the module's ./...
+object Pass {
+    packages: [str],
+    wasm: bool,
+}
+
+// passes splits packages of the module at dir into the runs that lint them. gopherbuzz's
+// ./wasm builds only for wasip1, so a host run never sees it; the bare and scoped runs
+// both get its pass here.
+fun passes(dir: str, packages: [str]) > [Pass] {
+    final wasm = if (dir == "libs/gopherbuzz") "./wasm" else "";
+    if (wasm == "") {
+        return [Pass{ packages = packages, wasm = false }];
+    }
+    if (packages.len() == 0) {
+        return [Pass{ packages = packages, wasm = false }, Pass{ packages = [wasm], wasm = true }];
+    }
+    final native = packages.filter(fun (i: int, p: str) > bool => p != wasm);
+    final runs = mut [<Pass>];
+    if (native.len() > 0) {
+        runs.append(Pass{ packages = native, wasm = false });
+    }
+    if (native.len() < packages.len()) {
+        runs.append(Pass{ packages = [wasm], wasm = true });
+    }
+    return runs;
+}
+
 // train links its native backend and reads JSON v2 through libs/embed.
-fun lintEnv(dir: str, cache: str) > {str: str} {
+fun lintEnv(dir: str, cache: str, wasm: bool) > {str: str} {
     final env = mut {"GOLANGCI_LINT_CACHE": cache};
+    if (wasm) {
+        env["GOOS"] = "wasip1";
+        env["GOARCH"] = "wasm";
+    }
     if (dir == "libs/train") {
         env["CGO_ENABLED"] = "1";
     }
@@ -123,6 +156,10 @@ fun lintEnv(dir: str, cache: str) > {str: str} {
 
 // run executes the custom build with the workspace config. dir is workspace-relative.
 export fun run(dir: str, args: [str]) > result\Result::<bool> {
+    return runFor(dir, args: args, wasm: false);
+}
+
+fun runFor(dir: str, args: [str], wasm: bool) > result\Result::<bool> {
     try {
         final root = magus\describe.project().workspace;
         final built = binary();
@@ -136,7 +173,7 @@ export fun run(dir: str, args: [str]) > result\Result::<bool> {
         if (cache.error -> e) {
             return result\Result::<bool>{ error = e };
         }
-        os\withEnv(lintEnv(dir, cache: cache.value!), callback: fun () > void !> any {
+        os\withEnv(lintEnv(dir, cache: cache.value!, wasm: wasm), callback: fun () > void !> any {
             _ = proc\exec(bin, args: ["run", "--config", root + "/.golangci.yml"] + args, dir: root + "/" + dir);
         });
         return result\ok::<bool>(true);
@@ -156,9 +193,11 @@ export fun lintLib(dir: str, fix: bool) > void !> any {
     if (fix) {
         args.append("--fix");
     }
-    final ran = run(dir, args);
-    if (ran.error != null) {
-        throw ran.error!.message;
+    foreach (pass in passes(dir, packages: [<str>])) {
+        final ran = runFor(dir, args: args + pass.packages, wasm: pass.wasm);
+        if (ran.error != null) {
+            throw ran.error!.message;
+        }
     }
 }
 
@@ -275,16 +314,13 @@ export fun reportArgs(root: str, dir: str, packages: [str]) > [str] {
 // lintLib's linters for a lib, and returns [issuesIn] files. Paths are
 // workspace-relative.
 export fun issuesAt(dir: str, packages: [str], files: [str]) > result\Result::<[str]> {
-    if (dir != "libs/gopherbuzz" or packages.indexOf("./wasm") == null) {
-        return packageIssues(dir, packages: packages, files: files, wasm: false);
+    final found = mut [<str>];
+    foreach (pass in passes(dir, packages: packages)) {
+        final issues = packageIssues(dir, packages: pass.packages, files: files, wasm: pass.wasm);
+        if (issues.error != null) { return issues; }
+        foreach (issue in issues.value!) { found.append(issue); }
     }
-    final wasm = packageIssues(dir, packages: ["./wasm"], files: files, wasm: true);
-    if (wasm.error != null) { return wasm; }
-    final native = packages.filter(fun (i: int, p: str) > bool => p != "./wasm");
-    if (native.len() == 0) { return wasm; }
-    final host = packageIssues(dir, packages: native, files: files, wasm: false);
-    if (host.error != null) { return host; }
-    return result\ok::<[str]>(host.value! + wasm.value!);
+    return result\ok::<[str]>(found);
 }
 
 fun packageIssues(dir: str, packages: [str], files: [str], wasm: bool) > result\Result::<[str]> {
@@ -301,12 +337,7 @@ fun packageIssues(dir: str, packages: [str], files: [str], wasm: bool) > result\
         if (cache.error -> e) {
             return result\Result::<[str]>{ error = e };
         }
-        final env = lintEnv(dir, cache: cache.value!).cloneMutable();
-        if (wasm) {
-            env["GOOS"] = "wasip1";
-            env["GOARCH"] = "wasm";
-        }
-        os\withEnv(env, callback: fun () > void !> any {
+        os\withEnv(lintEnv(dir, cache: cache.value!, wasm: wasm), callback: fun () > void !> any {
             run = proc\exec(bin, args: args, dir: root + "/" + dir, opts: proc\ExecOptions{quiet = true, allowFailure = true});
         });
         return reportOf(run, root: root, dir: dir, packages: packages, files: files);
@@ -412,8 +443,23 @@ test "module lint and scoped reports enable the policy-backed Go analyzers" {
 }
 
 test "train lint sees its native and JSON build constraints" {
-    final env = lintEnv("libs/train", cache: "/cache");
+    final env = lintEnv("libs/train", cache: "/cache", wasm: false);
     assert\equal(env["CGO_ENABLED"], want: "1", message: "native backend");
     assert\equal(env["GOEXPERIMENT"], want: "jsonv2", message: "embed dependency");
     assert\equal(env["GOLANGCI_LINT_CACHE"], want: "/cache", message: "module policy cache");
+}
+
+test "the bare and scoped runs both lint gopherbuzz's wasm package for wasip1" {
+    final bare = passes("libs/gopherbuzz", packages: [<str>]);
+    assert\equal(bare.len(), want: 2, message: "the module's ./... and its wasm package");
+    assert\equal(bare[1].packages, want: ["./wasm"], message: "the bare run's wasm pass");
+    assert\equal(bare[1].wasm, want: true, message: "for wasip1");
+    final scoped = passes("libs/gopherbuzz", packages: [".", "./wasm"]);
+    assert\equal(scoped[0].packages, want: ["."], message: "the host packages");
+    assert\equal(scoped[1].packages, want: ["./wasm"], message: "the scoped run's wasm pass");
+    assert\equal(passes("libs/gopherbuzz", packages: ["."]).len(), want: 1, message: "no wasm file, no wasm pass");
+    assert\equal(passes("libs/xdg", packages: [<str>]).len(), want: 1, message: "another module has one run");
+    final env = lintEnv("libs/gopherbuzz", cache: "/cache", wasm: true);
+    assert\equal(env["GOOS"], want: "wasip1", message: "wasm pass platform");
+    assert\equal(env["GOARCH"], want: "wasm", message: "wasm pass architecture");
 }
