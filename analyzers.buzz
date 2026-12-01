@@ -11,6 +11,7 @@ import "libs/analyzer/adapter" as adapter;
 import "libs/analyzer/runner" as runner;
 import "libs/analyzer/stubs-never-reach-main" as stubs;
 import "hack/lint/run" as lintrun;
+import "hack/lint/support" as support;
 import "hack/lint/banned-words" as bannedwords;
 import "hack/lint/buzz-glue-is-wired-as-plain-argv" as buzzglue;
 import "hack/lint/buzz-sources-pass-the-static-check" as buzzcheck;
@@ -82,6 +83,19 @@ fun rule(name: str, tier: analyzer\Tier, reads: [str], check: fun (files: [Path]
         source: "hack/lint/{name}.buzz", reads: reads, check: check);
 }
 
+// rootOwned keeps check to the root project's files. Every other project's lint runs the rule
+// over its own files through magusfiles/quality/prose-lint.buzz.
+fun rootOwned(check: fun (files: [Path]) > [Finding] !> any) > fun (files: [Path]) > [Finding] !> any {
+    return fun (files: [Path]) > [Finding] !> any {
+        final listed = support\projects();
+        if (listed.error -> e) {
+            throw e.message;
+        }
+        final projects = listed.value!.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+        return check(files.filter(fun (i: int, f: Path) > bool => codecomments\owner(f.value, projects: projects) == "."));
+    };
+}
+
 // rules is every hack/lint rule that runs.
 fun rules() > [analyzer\Analyzer] {
     return [
@@ -106,7 +120,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("markdown-proofread", tier: MECHANICAL, reads: markdownproofread\reads(), check: markdownproofread\check),
         rule("banned-words", tier: MECHANICAL, reads: bannedwords\reads(), check: bannedwords\check),
         rule("no-hand-bound-flags", tier: MECHANICAL, reads: handboundflags\reads(), check: handboundflags\check),
-        rule("no-throw", tier: MEASURED, reads: nothrow\reads(), check: nothrow\check),
+        rule("no-throw", tier: MEASURED, reads: nothrow\reads(), check: rootOwned(nothrow\check)),
         rule("provider-io-is-buzz", tier: MECHANICAL, reads: providerio\reads(), check: providerio\check),
         rule("hack-scripts-start-with-a-verb", tier: MECHANICAL, reads: hackverbs\reads(), check: hackverbs\check),
         rule("hack-scripts-parse-argv-with-flags", tier: MECHANICAL, reads: scriptflags\reads(), check: scriptflags\check),
@@ -121,7 +135,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("code-follows-mined-precedents", tier: MECHANICAL, reads: precedents\reads(), check: precedents\check),
         rule("code-stays-within-the-conformance-ceiling", tier: MEASURED, reads: conformanceceiling\reads(), check: conformanceceiling\check),
         rule("symbol-docs-follow-proofread-rules", tier: MECHANICAL, reads: symbolproofread\reads(), check: symbolproofread\check),
-        rule("code-comments-follow-proofread-rules", tier: MEASURED, reads: codecomments\reads(), check: codecomments\check),
+        rule("code-comments-follow-proofread-rules", tier: MEASURED, reads: codecomments\reads(), check: rootOwned(codecomments\check)),
         rule("cli-help-follows-proofread-rules", tier: MECHANICAL, reads: clihelp\reads(), check: clihelp\check),
         rule("tool-descriptions-follow-proofread-rules", tier: MECHANICAL, reads: tooldesc\reads(), check: tooldesc\check),
         rule("skill-renders-follow-markdown-and-description-budgets", tier: MECHANICAL, reads: skillrenders\reads(), check: skillrenders\check),
@@ -130,7 +144,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("rules-name-their-tier", tier: MECHANICAL, reads: ruletiers\reads(), check: ruletiers\check),
         // Its header names judgment, yet a stale or missing allow-list key fails the run.
         rule("sdk-exports", tier: MEASURED, reads: sdkexports\reads(), check: sdkexports\check),
-        rule("closed-switches-name-every-member", tier: MEASURED, reads: closedswitches\reads(), check: closedswitches\check),
+        rule("closed-switches-name-every-member", tier: MEASURED, reads: closedswitches\reads(), check: rootOwned(closedswitches\check)),
         rule("typescript-never-throws", tier: MEASURED, reads: typescriptthrows\reads(), check: typescriptthrows\check),
         rule("gate-pages-say-what-they-do-not-measure", tier: MECHANICAL, reads: gatemeasures\reads(), check: gatemeasures\check),
         rule("lint-findings-carry-a-message-and-a-fix", tier: MECHANICAL, reads: findingshape\reads(), check: findingshape\check),

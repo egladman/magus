@@ -3330,10 +3330,12 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
         final linted = golangci\run(".", []);
         if (linted.error != null) { throw linted.error!.message; }
     }
-    // golangci-lint stops at a go.mod, so each other module gets its own run of the
-    // tree-wide conventions.
-    foreach (mod in fs\glob("libs/**/go.mod")) {
-        golangci\lintLib(fs\dirname(mod.value), false);
+    // golangci-lint stops at a go.mod. A project's lint runs its own module, so this runs
+    // the tree-wide conventions over each module no project owns.
+    final mods = fs\glob("libs/**/go.mod").map(fun (i: int, mod: Path) > str => fs\dirname(mod.value));
+    final owners = magus\describe.project().projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+    foreach (dir in golangci\ownerlessModules(mods, projects: owners)) {
+        golangci\lintLib(dir, false);
     }
     go["go-vet"](ctx);
     // Type-checks the playground for wasm, which nothing else in ci does. Stock go, not

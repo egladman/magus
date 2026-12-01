@@ -201,6 +201,17 @@ export fun lintLib(dir: str, fix: bool) > void !> any {
     }
 }
 
+// ownerlessModules is the module dirs among mods no project in projects is rooted at. A
+// project's lint runs golangci-lint over its own module, so root lint runs only these.
+export fun ownerlessModules(mods: [str], projects: [str]) > [str] {
+    return mods.filter(fun (i: int, dir: str) > bool => projects.indexOf(dir) == null);
+}
+
+test "root lint leaves a project's module to the project's lint" {
+    final got = ownerlessModules(["libs/a", "libs/a/bench", "libs/b"], projects: [".", "libs/a", "libs/b"]);
+    assert\equal(got, want: ["libs/a/bench"], message: "only the module no project owns");
+}
+
 fun libArgs(dir: str) > [str] {
     final errorStrings = if (fs\basename(dir) != "gopherbuzz") ",errmsg" else "";
     return ["--enable-only", "filenames,hostagnostic,namewords,stutter,testifylint,testpairing,testpair,clikitmain,closedswitch" + errorStrings];
