@@ -86,8 +86,7 @@ func (s *UserPolicySuite) TestAUserDenyAddsToAWorkspaceThatPasses() {
 	probe := &commandRuleProbe{}
 	deps := withUserPolicy(Dependencies{CommandRule: probe.rule()}, s.module(userDeniesRm))
 	got := s.judge(deps, "rm -rf build")
-	s.Equal(verdict.Deny, got.Decision)
-	s.Equal("user:no-rm", got.Rule)
+	s.Equal(verdict.Judgment{APIVersion: got.APIVersion, Decision: verdict.Deny, Reason: got.Reason, Rule: "user:no-rm", Lease: got.Lease, LeaseFrom: got.LeaseFrom, NextSteps: got.NextSteps}, got)
 	s.Len(probe.asked, 1, "the workspace rule still judges")
 }
 
@@ -95,15 +94,13 @@ func (s *UserPolicySuite) TestAUserDeferCannotLoosenAWorkspaceDeny() {
 	probe := &commandRuleProbe{answer: verdict.Verdict{Decision: verdict.Deny, Reason: "The workspace says no.", Rule: "no-rm"}}
 	deps := withUserPolicy(Dependencies{CommandRule: probe.rule()}, s.module(userDefers))
 	got := s.judge(deps, "rm -rf build")
-	s.Equal(verdict.Deny, got.Decision)
-	s.Equal(workspaceShellPrefix+"no-rm", got.Rule)
+	s.Equal(verdict.Judgment{APIVersion: got.APIVersion, Decision: verdict.Deny, Reason: got.Reason, Rule: workspaceShellPrefix + "no-rm", Lease: got.Lease, LeaseFrom: got.LeaseFrom, NextSteps: got.NextSteps}, got)
 }
 
 func (s *UserPolicySuite) TestAModuleThatSetsABuiltinIsRefused() {
 	deps := withUserPolicy(Dependencies{}, s.module(userSetsABuiltin))
 	got := s.judge(deps, "ls")
-	s.Equal(verdict.Deny, got.Decision)
-	s.Equal(userUnloadedRule, got.Rule)
+	s.Equal(verdict.Judgment{APIVersion: got.APIVersion, Decision: verdict.Deny, Reason: got.Reason, Rule: userUnloadedRule, Lease: got.Lease, LeaseFrom: got.LeaseFrom, NextSteps: got.NextSteps}, got)
 	s.Contains(got.Reason, `magus\guard.builtins`)
 }
 
@@ -111,8 +108,7 @@ func (s *UserPolicySuite) TestABrokenModuleRefusesWithARunnableRepair() {
 	module := s.module("import \"magus\";\n\nmagus\\guard.command(\n")
 	deps := withUserPolicy(Dependencies{}, module)
 	got := s.judge(deps, "ls")
-	s.Equal(verdict.Deny, got.Decision)
-	s.Equal(userUnloadedRule, got.Rule)
+	s.Equal(verdict.Judgment{APIVersion: got.APIVersion, Decision: verdict.Deny, Reason: got.Reason, Rule: userUnloadedRule, Lease: got.Lease, LeaseFrom: got.LeaseFrom, NextSteps: got.NextSteps}, got)
 	s.Contains(got.Reason, userPolicyKey)
 	s.Contains(got.Reason, module)
 	s.Contains(got.Reason, userPolicyRepair)
