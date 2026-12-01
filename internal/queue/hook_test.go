@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,6 +39,12 @@ var (
 )
 
 func init() { retryDelay = time.Millisecond }
+
+// kernelConfines reports whether this host confines a required hook.
+func kernelConfines() bool {
+	level, err := scissors.Probe()
+	return err == nil && level >= scissors.RequiredLevel
+}
 
 // TestMain lets the test binary serve as the sandbox launcher, since a hook confined by
 // the kernel re-executes it, and keeps the private temp dirs hook policies make out of
@@ -316,7 +323,7 @@ func TestARequiredBaseSandboxIsTheHooksToo(t *testing.T) {
 	dir := t.TempDir()
 	env := HookEnv{Sandbox: config.SandboxConfig{Mode: magustypes.SandboxModeRequired}}
 	res, err := CommandGate(script(`echo "$MAGUS_SANDBOX" > seen`), env, nil).Validate(context.Background(), boxed(t, types.Candidate{Commit: "s", Dir: dir}), hookUnits)
-	if abi, abiErr := scissors.ABI(); abiErr != nil || abi < scissors.RequiredABI {
+	if !kernelConfines() {
 		require.ErrorIs(t, err, magustypes.SandboxRequired)
 		assert.NoFileExists(t, filepath.Join(dir, "seen"))
 		return
@@ -501,7 +508,7 @@ func TestTwoCandidatesCannotSeeEachOthersCaches(t *testing.T) {
 	cacheDir, err := os.ReadFile(filepath.Join(second.Dir, "dir"))
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(second.Home, ".cache", "magus")+"\n", string(cacheDir))
-	if abi, err := scissors.ABI(); err == nil && abi >= 1 {
+	if kernelConfines() {
 		read, err := os.ReadFile(filepath.Join(second.Dir, "read"))
 		require.NoError(t, err)
 		assert.Empty(t, string(read), "landlock keeps the first candidate's box out of reach")
@@ -511,8 +518,8 @@ func TestTwoCandidatesCannotSeeEachOthersCaches(t *testing.T) {
 // Where the kernel has landlock, a hook writes in its checkout and its box and nowhere
 // else, and a process it starts is held to the same.
 func TestAHookIsConfinedToItsBoxWhereTheKernelCan(t *testing.T) {
-	if abi, err := scissors.ABI(); err != nil || abi < 1 {
-		t.Skip("no landlock on this host: best-effort confines the environment only")
+	if !kernelConfines() {
+		t.Skip("no kernel sandbox on this host: best-effort confines the environment only")
 	}
 	dir, outside := t.TempDir(), t.TempDir()
 	body := `touch in "$HOME/home-file" "$TMPDIR/tmp-file" && sh -c 'touch "$1/escaped"' child "$1"`
@@ -531,8 +538,8 @@ func TestAHookIsConfinedToItsBoxWhereTheKernelCan(t *testing.T) {
 // the environment of the process that started it, which sits outside that domain.
 // Without the grant it cannot list /proc at all.
 func TestAHooksProcGrantStopsAtItsLandlockDomainWhereTheKernelCan(t *testing.T) {
-	if abi, err := scissors.ABI(); err != nil || abi < 1 {
-		t.Skip("no landlock on this host: best-effort confines the environment only")
+	if runtime.GOOS != "linux" || !kernelConfines() {
+		t.Skip("no landlock on this host: /proc and its domains are Linux's")
 	}
 	body := `ls /proc >/dev/null && cat /proc/$$/status >/dev/null && touch listed
 if cat "/proc/$1/environ" >/dev/null; then touch leaked; fi`
@@ -586,8 +593,8 @@ func TestAHookCannotWriteTheSharedObjectStore(t *testing.T) {
 	require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(own, "index")))
 	assert.Empty(t, p.WritesOutside(cand.Dir, cand.Home, cand.TempDir), "the checkout's own git directory is its to write")
 
-	if abi, err := scissors.ABI(); err != nil || abi < 1 {
-		t.Skip("no landlock on this host: best-effort confines the environment only")
+	if !kernelConfines() {
+		t.Skip("no kernel sandbox on this host: best-effort confines the environment only")
 	}
 	res, err := CommandGate(script(fmt.Sprintf(`touch %q && touch %q`, filepath.Join(own, "probe"), filepath.Join(objects, "planted"))), HookEnv{}, nil).
 		Validate(t.Context(), cand, hookUnits)
@@ -1048,7 +1055,7 @@ func TestGateCommitGatesInTheBoxAndEnvironmentValidationGivesACandidate(t *testi
 // git reads a denied include as a broken config, so a gate on such a checkout fails
 // every git call: the reason a gated checkout persists no credential.
 func TestTheBoxReadsNoConfigIncludedFromOutsideIt(t *testing.T) {
-	if abi, err := scissors.ABI(); err != nil || abi < scissors.RequiredABI {
+	if !kernelConfines() {
 		t.Skip("only the kernel sandbox confines git itself")
 	}
 	root, commit := gitRepository(t, map[string]string{"a.txt": "a\n"})

@@ -141,10 +141,10 @@ func TestChildEnvReportsWithheldProcVars(t *testing.T) {
 	t.Setenv("MAGUS_PROC_TOKEN", "secret")
 	t.Setenv("MAGUS_SERVER_ADDRESS", "unix:///tmp/p.sock")
 	// All present in the process env, no overrides: all are withheld from the child.
-	_, withheld := childEnv(context.Background(), nil, nil)
+	_, withheld := childEnv(context.Background(), nil, nil, firstExtraFD)
 	assert.ElementsMatch(t, ProcForwardVars, withheld, "every magus socket pointer withheld")
 	// An override that re-adds one (a nested magus forwarding) means it is NOT withheld.
-	_, withheld = childEnv(context.Background(), nil, []string{"MAGUS_PROC_SOCKET=unix:///tmp/child.sock"})
+	_, withheld = childEnv(context.Background(), nil, []string{"MAGUS_PROC_SOCKET=unix:///tmp/child.sock"}, firstExtraFD)
 	assert.Equal(t, []string{"MAGUS_PROC_TOKEN", "MAGUS_SERVER_ADDRESS"}, withheld, "re-injected var is not reported withheld")
 }
 
@@ -161,7 +161,7 @@ func TestChildEnvCarriesInvocationAncestry(t *testing.T) {
 
 	ctx := types.AppendInvocationAncestor(context.Background(), 100, "inv-outer")
 	ctx = types.AppendInvocationAncestor(ctx, 101, "inv-nested")
-	env, _ := childEnv(ctx, nil, nil)
+	env, _ := childEnv(ctx, nil, nil, firstExtraFD)
 
 	var got []string
 	for _, kv := range env {
@@ -174,7 +174,7 @@ func TestChildEnvCarriesInvocationAncestry(t *testing.T) {
 
 	// No ancestry on ctx: the inherited value must not be passed through either, or a child
 	// inherits an ancestry that belongs to whoever started this process.
-	env, _ = childEnv(context.Background(), nil, nil)
+	env, _ = childEnv(context.Background(), nil, nil, firstExtraFD)
 	for _, kv := range env {
 		if name, _, _ := strings.Cut(kv, "="); name == AncestorsEnvVar {
 			t.Errorf("child got %q with no ancestry on ctx; a stale inherited value leaked", kv)

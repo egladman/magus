@@ -22,7 +22,6 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
-	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/types"
@@ -169,16 +168,12 @@ func (r ExecResult) BuzzObject() types.BuzzObject {
 	}
 }
 
-// Exec runs a subprocess with the current sandbox policy and output writers. Under a
-// policy the child starts confined by the kernel where the host has landlock (see
-// sandbox.Command), and a required policy on a host that cannot confine it is refused
-// (MGS2012) before anything starts.
+// Exec runs a subprocess under ctx's sandbox policy, which confines it; a required
+// policy the host cannot uphold is refused (MGS2012) first.
 //
-// The child runs in a process group of its own. Off a TTY, on Linux, macOS and the
-// BSDs, whatever of that group outlives the child is killed once the child exits and
-// before it is reaped, so a background process it started ends with it; a process that
-// left the group (setsid) is not reached. A watch on ctx ([WithGroupWatch]) is told of
-// the group for as long as its leader runs.
+// The child leads its own process group. Off a TTY on Unix, what outlives it in that
+// group is killed before it is reaped. A watch on ctx ([WithGroupWatch]) hears of the
+// group while its leader runs.
 func Exec(ctx context.Context, name string, args []string, opts ExecOptions) (ExecResult, error) {
 	if types.Stubbed(ctx, "proc.exec") {
 		slog.InfoContext(ctx, "run.exec", "cmd", name, "args", args, "dir", opts.Dir)
@@ -207,25 +202,33 @@ func Exec(ctx context.Context, name string, args []string, opts ExecOptions) (Ex
 	if err != nil {
 		return ExecResult{Code: -1}, err
 	}
-	env, withheld := childEnv(ctx, policy, opts.Env)
+	env, withheld := childEnv(ctx, policy, opts.Env, firstExtraFD)
 	resolved, lookErr := lookPath(name, envValue(env, "PATH"))
 	if lookErr != nil {
 		return ExecResult{Code: -1}, classifyMissingBinary(lookErr, name, false)
 	}
+	checked := resolved
+	if !filepath.IsAbs(checked) && opts.Dir != "" {
+		// exec runs a relative path from Dir, not from this process's directory.
+		checked = filepath.Join(opts.Dir, checked)
+	}
 	if policy != nil {
-		checked := resolved
-		if !filepath.IsAbs(checked) && opts.Dir != "" {
-			// exec runs a relative path from Dir, not from this process's directory.
-			checked = filepath.Join(opts.Dir, checked)
-		}
 		if err := policy.CheckExec(ctx, checked); err != nil {
 			sandbox.EmitDenyHint(ctx, policy, filesystem.Exec, resolved)
 			return ExecResult{Code: -1}, types.DiagnosticErrorf(types.ExecDenied, "exec denied: %s", resolved)
 		}
 	}
-	c, ruleset, err := command(ctx, policy, confined, name, resolved, args)
+	c, release, err := command(ctx, policy, confined, name, checked, args)
 	if err != nil {
 		return ExecResult{Code: -1}, err
+	}
+	defer release()
+	if js := jobserverFromContext(ctx); js != nil {
+		// Every file the confinement holds comes first, so the pipe lands after them.
+		if fd := firstExtraFD + len(c.ExtraFiles); fd != firstExtraFD {
+			env, _ = childEnv(ctx, policy, opts.Env, fd)
+		}
+		c.ExtraFiles = append(c.ExtraFiles, js.files()...)
 	}
 	c.Dir = opts.Dir
 	group := setCancel(c) // platform-specific graceful cancel; see run_unix.go / run_windows.go
@@ -235,9 +238,6 @@ func Exec(ctx context.Context, name string, args []string, opts ExecOptions) (Ex
 	}
 	var mark string
 	c.Env, mark = processBounds.marked(env)
-	if js := jobserverFromContext(ctx); js != nil {
-		c.ExtraFiles = append(c.ExtraFiles, js.files()...)
-	}
 	sandbox.RecordEnvDropped(ctx, policy, name)
 	sandbox.EmitShimHint(ctx, policy, name)
 	if len(withheld) > 0 {
@@ -272,20 +272,14 @@ func Exec(ctx context.Context, name string, args []string, opts ExecOptions) (Ex
 	var tree *boundedTree
 	endCurve := func() {}
 	started := func(pid int) {
-		if ruleset != nil {
-			// This process's copy of the ruleset serves nothing once the launcher holds
-			// its own; the defer below covers a Start that failed.
-			_ = ruleset.Close()
-		}
+		// The child holds its own copies; the defer above covers a Start that failed.
+		release()
 		startedAt := time.Now()
 		var record func(types.MemorySample)
 		record, endCurve = types.RecordCurve(ctx, startedAt)
 		root = processSampler.follow(pid, startedAt, record)
 		tree = processBounds.follow(ctx, pid, name, mark)
 		group.bound(tree)
-	}
-	if ruleset != nil {
-		defer ruleset.Close()
 	}
 	var runErr error
 	if opts.TTY {
@@ -391,38 +385,31 @@ var ProcForwardVars = []string{"MAGUS_PROC_SOCKET", "MAGUS_PROC_TOKEN", "MAGUS_S
 // caller's overrides.
 const SandboxEnvVar = "MAGUS_SANDBOX"
 
-// command builds the Cmd that runs resolved as name, kernel-confined when confined is
-// set. ruleset is the Linux launcher's descriptor, for the caller to close once the
-// child starts, and nil otherwise.
-func command(ctx context.Context, policy *sandbox.Policy, confined bool, name, resolved string, args []string) (c *exec.Cmd, ruleset *os.File, err error) {
+// command builds the Cmd that runs path as name, confined by policy when confined is
+// set. Every ExtraFiles entry it carries is the confinement's. Call release once the
+// child starts or never will; a second call does nothing.
+func command(ctx context.Context, policy *sandbox.Policy, confined bool, name, path string, args []string) (c *exec.Cmd, release func(), err error) {
+	c = exec.CommandContext(ctx, path, args...) //nolint:gosec,nolintlint // G702: running the caller's command is spawn's job; path passed the binding checks. gosec reports it only in darwin builds, so linux builds see the directive as unused
+	c.Args[0] = name
 	if !confined {
 		if policy != nil {
 			sandbox.RecordLaunch(ctx, 0, "unsupported")
 		}
-		c = exec.CommandContext(ctx, resolved, args...) //nolint:gosec,nolintlint // G702: running the caller's command is spawn's job; resolved passed the binding checks. gosec reports it only in darwin builds, so linux builds see the directive as unused
-		c.Args[0] = name
-		return c, nil, nil
+		return c, func() {}, nil
 	}
 	start := time.Now()
-	c, err = sandbox.Command(ctx, policy, resolved, args...)
+	held, err := policy.Confine(ctx, c)
 	if err != nil {
 		return nil, nil, fmt.Errorf("confine %s: %w", name, err)
 	}
 	sandbox.RecordLaunch(ctx, time.Since(start).Seconds(), "applied")
-	if scissors.LauncherFiles == 0 {
-		// sandbox-exec runs the argv word ahead of args as its path, so it stays resolved.
-		return c, nil, nil
-	}
-	// Args ends with the command's own argv; its argv[0] is the name as the target wrote it.
-	c.Args[len(c.Args)-len(args)-1] = name
-	return c, c.ExtraFiles[0], nil
+	return c, sync.OnceFunc(held), nil
 }
 
-// childEnv layers self-reference variables and caller overrides over the base environment.
-//
-// Under a policy the base is its BaseEnv even when that is empty: a sandboxed child
-// never falls back to the host's environment.
-func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (env, withheld []string) {
+// childEnv layers self-reference variables and caller overrides over the base
+// environment, the jobserver pipe at jobserverFD. Under a policy the base is its
+// BaseEnv, even when empty: a sandboxed child never gets the host's environment.
+func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string, jobserverFD int) (env, withheld []string) {
 	root := os.Environ()
 	if policy != nil {
 		root = policy.BaseEnv
@@ -445,13 +432,7 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string) (
 	confined, _ := policy.KernelConfines()
 	// Ahead of the overrides, so a target that sets MAKEFLAGS itself keeps its own.
 	if js := jobserverFromContext(ctx); js != nil {
-		// The pipe lands after the launcher's own files, which a confined child carries
-		// ahead of every appended one.
-		fd := firstExtraFD
-		if confined {
-			fd += scissors.LauncherFiles
-		}
-		env = append(env, js.environ(env, fd)...)
+		env = append(env, js.environ(env, jobserverFD)...)
 	}
 	if slots := seatedSlots(ctx); slots > 0 {
 		env = append(env, goEnviron(env, slots)...)
@@ -513,7 +494,7 @@ func WithEnvOverlay(ctx context.Context) context.Context { return environ.With(c
 // LookPath resolves name against the PATH a child of this run would get, the same answer
 // Exec acts on.
 func LookPath(ctx context.Context, name string) (string, error) {
-	env, _ := childEnv(ctx, sandbox.PolicyFromContext(ctx), nil)
+	env, _ := childEnv(ctx, sandbox.PolicyFromContext(ctx), nil, firstExtraFD)
 	return lookPath(name, envValue(env, "PATH"))
 }
 

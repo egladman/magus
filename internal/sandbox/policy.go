@@ -1,16 +1,3 @@
-// Package sandbox confines spell code and the processes magus starts to a
-// workspace-bounded filesystem and a scrubbed environment.
-//
-// Two layers enforce one Policy. Magus's own checks run at the fs, archive, crypto,
-// http and exec bindings on every platform, and see only what goes through a
-// binding. The kernel layer confines each child magus starts: Command hands the rules
-// to libs/safetyscissors/sandbox, which re-executes magus as a launcher that applies a
-// landlock ruleset to itself and then execs the child, so the child and everything it
-// starts are held to the policy. This package adds what that module leaves to its
-// caller: the env allowlist, the private temp dir, spell and target scoping, the
-// control-file refusal and the record of each denial. Magus itself
-// is never confined, so in-process Buzz rests on the binding checks alone. A nil
-// Policy means the sandbox is off and every check passes.
 package sandbox
 
 import (
@@ -70,13 +57,8 @@ type Policy struct {
 	opts *PolicyOptions
 	// lease is the boundary NarrowToLease applied, reapplied to each Scoped policy.
 	lease *scissors.Boundary
-	// confined is FS as the module policy Command starts children under, built where
-	// the policy is (see withConfinement); confinedErr is why it could not be. Both
-	// zero on a policy assembled by hand.
-	confined    *scissors.Policy
-	confinedErr error
-	// probe answers the kernel's landlock ABI in place of the kernel; nil asks it.
-	probe func() (int, error)
+	// confiner holds children to FS; nil is Kernel (see WithConfiner).
+	confiner Confiner
 	// scoped memoizes Scoped by its arguments.
 	scoped *scopedPolicies
 	// Environment notices share a reporting set across scoped policies and value copies,
@@ -188,7 +170,7 @@ func (p *Policy) WithReadOnlyObjects() (*Policy, error) {
 	q := *p
 	q.FS = filesystem.Ruleset{Rules: rules}
 	q.opts, q.scoped = nil, nil
-	return q.withConfinement(), nil
+	return &q, nil
 }
 
 // scopedPolicies memoizes the policies Scoped builds from one workspace policy.
