@@ -13,10 +13,12 @@ import (
 // Confiner holds a child process to a policy's [Rules]. [Kernel] is the built-in one. A
 // provider that adds a layer wraps Kernel and calls its Confine before its own, so it
 // stacks on the kernel and never replaces it. A Confiner decides nothing about mode:
-// the Policy calls Available and refuses or warns itself.
+// the Policy calls Supported and refuses or warns itself.
 type Confiner interface {
-	// Available reports whether this host can confine a child, and if not, why.
-	Available(ctx context.Context) error
+	// Supported reports how far this host can confine a child. ok with a nil err is
+	// full. ok with a *[PartialError] is partial, and the error names what is missing.
+	// Not ok confines nothing, and err says why.
+	Supported(ctx context.Context) (ok bool, err error)
 	// Confine may change cmd however it needs to run the process under rules. release
 	// frees whatever it held for the launch once cmd has started, and is safe to call
 	// when it held nothing.
@@ -38,22 +40,42 @@ type Rules struct {
 	TempDir string
 }
 
+// PartialError is a Confiner's answer that it confines a child without upholding every
+// rule. Missing names what it cannot uphold.
+type PartialError struct {
+	Missing string
+}
+
+func (e *PartialError) Error() string { return "sandbox: partial confinement: " + e.Missing }
+
 // Kernel confines with the host kernel: landlock on Linux, Seatbelt on macOS. Its zero
 // value is ready to use.
-type Kernel struct{}
+type Kernel struct {
+	// probe stands in for scissors.Probe in tests; nil asks the host.
+	probe func() (int, error)
+}
 
-// Available is nil where the kernel confines at the module's RequiredLevel. Below it,
-// as on Linux before landlock ABI 3, the kernel cannot uphold the rules, so it is an
-// error too.
-func (Kernel) Available(context.Context) error {
-	level, err := scissors.Probe()
-	if err != nil {
-		return err
+func (k Kernel) level() (int, error) {
+	if k.probe != nil {
+		return k.probe()
 	}
-	if level < scissors.RequiredLevel {
-		return &scissors.UnsupportedError{Err: fmt.Errorf("the host's sandbox level (on Linux, its landlock ABI) is %d, below the %d it needs", level, scissors.RequiredLevel)}
+	return scissors.Probe()
+}
+
+// Supported is full at the module's RequiredLevel. Below it, as on Linux before
+// landlock ABI 3, the kernel confines without denying truncation: ok with a
+// *[PartialError].
+func (k Kernel) Supported(context.Context) (bool, error) {
+	level, err := k.level()
+	switch {
+	case err != nil:
+		return false, err
+	case level < 1:
+		return false, &scissors.UnsupportedError{Err: fmt.Errorf("the host's sandbox level is %d", level)}
+	case level < scissors.RequiredLevel:
+		return true, &PartialError{Missing: fmt.Sprintf("the host's landlock ABI is %d, below the %d that denies truncation, so a child could empty any file its user owns", level, scissors.RequiredLevel)}
 	}
-	return nil
+	return true, nil
 }
 
 // Confine rewrites cmd into the module's confining Cmd: the landlock launcher on Linux,
@@ -61,7 +83,7 @@ func (Kernel) Available(context.Context) error {
 //
 // The module's ruleset or profile rides in ExtraFiles, so cmd must carry none yet:
 // Kernel confines first. release closes this process's copies of those files.
-func (Kernel) Confine(cmd *exec.Cmd, rules Rules) (func(), error) {
+func (k Kernel) Confine(cmd *exec.Cmd, rules Rules) (func(), error) {
 	switch {
 	case cmd.Err != nil:
 		return nil, cmd.Err
@@ -70,13 +92,31 @@ func (Kernel) Confine(cmd *exec.Cmd, rules Rules) (func(), error) {
 	case len(cmd.Args) == 0:
 		return nil, errors.New("sandbox: the command has no argv")
 	}
-	policy, err := kernelPolicy(rules)
+	level, err := k.level()
+	if err != nil {
+		return nil, err
+	}
+	var opts []scissors.Option
+	if k.probe != nil {
+		opts = append(opts, scissors.WithKernelProbe(k.probe))
+	}
+	// The module's best-effort mode runs a child unconfined where the host cannot
+	// confine at all; that answer is refused here, so it never starts one.
+	var unconfined error
+	if level < scissors.RequiredLevel {
+		opts = append(opts, scissors.WithMode(scissors.BestEffort),
+			scissors.WithUnconfined(func(_ context.Context, err error) { unconfined = err }))
+	}
+	policy, err := kernelPolicy(rules, opts...)
 	if err != nil {
 		return nil, err
 	}
 	args := cmd.Args[1:]
 	// The caller's ctx stays on cmd; this Cmd lends only its Path, Args and files.
 	confined, err := scissors.Command(context.Background(), policy, cmd.Path, args...)
+	if err == nil {
+		err = unconfined
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -92,15 +132,15 @@ func (Kernel) Confine(cmd *exec.Cmd, rules Rules) (func(), error) {
 	}, nil
 }
 
-// kernelPolicy is rules as a Required module policy; the Policy has decided the mode.
-// The module resolves each path again. One that resolves elsewhere than at build time
-// had a link planted on it, and is refused.
-func kernelPolicy(rules Rules) (*scissors.Policy, error) {
+// kernelPolicy is rules as a module policy, Required unless opts say otherwise. The
+// module resolves each path again; one that resolves elsewhere than at build time had
+// a link planted on it, and is refused.
+func kernelPolicy(rules Rules, opts ...scissors.Option) (*scissors.Policy, error) {
 	binds, err := rules.binds()
 	if err != nil {
 		return nil, err
 	}
-	policy, err := scissors.New(scissors.Config{Binds: binds}, scissors.WithLauncherName(launcherName))
+	policy, err := scissors.New(scissors.Config{Binds: binds}, append([]scissors.Option{scissors.WithLauncherName(launcherName)}, opts...)...)
 	if err != nil {
 		return nil, err
 	}

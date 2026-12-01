@@ -15,20 +15,37 @@ import (
 // wrapper is a fake Confiner that prefixes the command with its name, the way a
 // wrapping tool would, and logs what it does.
 type wrapper struct {
-	name  string
-	err   error
-	inner Confiner
-	log   *[]string
-	rules *Rules
+	name string
+	// err makes it unsupported; partial makes it confine partially, lacking partial.
+	err     error
+	partial string
+	inner   Confiner
+	log     *[]string
+	rules   *Rules
 }
 
-func (w wrapper) Available(ctx context.Context) error {
+func (w wrapper) Supported(ctx context.Context) (bool, error) {
 	if w.inner != nil {
-		if err := w.inner.Available(ctx); err != nil {
-			return err
+		if ok, err := w.inner.Supported(ctx); !ok || err != nil {
+			return ok, err
 		}
 	}
-	return w.err
+	if w.partial != "" {
+		return true, &PartialError{Missing: w.partial}
+	}
+	return w.err == nil, w.err
+}
+
+// answering is a Confiner that answers Supported as told and never confines.
+type answering struct {
+	ok  bool
+	err error
+}
+
+func (a answering) Supported(context.Context) (bool, error) { return a.ok, a.err }
+
+func (answering) Confine(*exec.Cmd, Rules) (func(), error) {
+	return nil, errors.New("answering never confines")
 }
 
 func (w wrapper) Confine(cmd *exec.Cmd, rules Rules) (func(), error) {
@@ -124,6 +141,50 @@ func (s *ConfinerSuite) TestBestEffortRunsUnconfinedWhereTheConfinerCannot() {
 	release()
 	s.Equal([]string{"/bin/true"}, cmd.Args, "the child runs as it was")
 	s.Empty(s.log)
+}
+
+func (s *ConfinerSuite) TestRequiredRefusesPartialConfinement() {
+	p := s.policy(types.SandboxModeRequired, wrapper{name: "box", partial: "no truncation", log: &s.log})
+	ok, err := p.KernelConfines()
+	s.False(ok)
+	s.Require().ErrorIs(err, types.SandboxRequired)
+	s.ErrorContains(err, "no truncation", "the refusal names what is missing")
+
+	_, err = p.Confine(s.T().Context(), exec.Command("/bin/true"))
+	s.Require().ErrorIs(err, types.SandboxRequired)
+	s.Empty(s.log, "nothing was confined")
+}
+
+func (s *ConfinerSuite) TestBestEffortTakesPartialConfinement() {
+	p := s.policy(types.SandboxModeBestEffort, wrapper{name: "box", partial: "no truncation", log: &s.log})
+	ok, err := p.KernelConfines()
+	s.Require().NoError(err)
+	s.True(ok)
+
+	cmd := exec.Command("/bin/true")
+	release, err := p.Confine(s.T().Context(), cmd)
+	s.Require().NoError(err)
+	release()
+	s.Equal([]string{"box", "/bin/true"}, cmd.Args, "the child runs confined")
+}
+
+// An answer outside the Supported contract confines nothing, and says why.
+func (s *ConfinerSuite) refusesAnswer(answer answering, why string) {
+	ok, err := s.policy(types.SandboxModeBestEffort, answer).KernelConfines()
+	s.Require().NoError(err)
+	s.False(ok)
+
+	_, err = s.policy(types.SandboxModeRequired, answer).KernelConfines()
+	s.Require().ErrorIs(err, types.SandboxRequired)
+	s.ErrorContains(err, why)
+}
+
+func (s *ConfinerSuite) TestSupportedWithAnErrorThatIsNotPartialConfinesNothing() {
+	s.refusesAnswer(answering{ok: true, err: errors.New("odd")}, "not a *PartialError")
+}
+
+func (s *ConfinerSuite) TestUnsupportedWithoutAReasonConfinesNothing() {
+	s.refusesAnswer(answering{}, "gave no reason")
 }
 
 func (s *ConfinerSuite) TestANilConfinerConfinesNothing() {

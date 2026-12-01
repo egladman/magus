@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -52,10 +53,39 @@ func WithConfiner(c Confiner) Option {
 // unavailable is a Confiner that never confines.
 type unavailable struct{ why string }
 
-func (u unavailable) Available(context.Context) error { return fmt.Errorf("sandbox: %s", u.why) }
+func (u unavailable) Supported(context.Context) (bool, error) {
+	return false, fmt.Errorf("sandbox: %s", u.why)
+}
 
 func (u unavailable) Confine(*exec.Cmd, Rules) (func(), error) {
 	return nil, fmt.Errorf("sandbox: %s", u.why)
+}
+
+// confinement is how far a Confiner confines a child.
+type confinement int
+
+const (
+	confinesNone confinement = iota
+	confinesPartly
+	confinesFully
+)
+
+// supported asks c how far it confines, holding it to the Supported contract: an
+// answer outside it confines nothing, and the error says so.
+func supported(ctx context.Context, c Confiner) (confinement, error) {
+	ok, err := c.Supported(ctx)
+	var partial *PartialError
+	switch {
+	case ok && err == nil:
+		return confinesFully, nil
+	case ok && errors.As(err, &partial):
+		return confinesPartly, err
+	case ok:
+		return confinesNone, fmt.Errorf("sandbox: the confiner is supported with an error that is not a *PartialError: %w", err)
+	case err == nil:
+		return confinesNone, errors.New("sandbox: the confiner is unsupported and gave no reason")
+	}
+	return confinesNone, err
 }
 
 // confinerOrKernel is the Confiner p's children run under: Kernel on a policy that
@@ -97,24 +127,27 @@ func (p *Policy) Rules() Rules {
 	return r
 }
 
-// Confine rewrites cmd to run under p's Confiner, for the caller to start. Call release
-// once cmd has started, or once it never will; it is never nil. A nil p leaves cmd as
-// it is.
+// Confine rewrites cmd to run under p's Confiner. Call release once cmd starts or never
+// will; it is never nil. A nil p leaves cmd alone.
 //
-// Where the host cannot confine, a required p is an MGS2012 error. A best-effort p logs
-// why and leaves cmd to run unconfined.
+// Short of full confinement, a required p is an MGS2012 error. A best-effort p confines
+// partially and logs what is missing, or logs why and runs cmd unconfined.
 func (p *Policy) Confine(ctx context.Context, cmd *exec.Cmd) (release func(), err error) {
 	release = func() {}
 	if p == nil {
 		return release, nil
 	}
 	c := p.confinerOrKernel()
-	if err := c.Available(ctx); err != nil {
-		if p.Mode.Resolved() == types.SandboxModeRequired {
-			return release, p.errorRequired(err)
-		}
-		warnUnconfined(ctx, err)
+	level, why := supported(ctx, c)
+	switch {
+	case level == confinesFully:
+	case p.Mode.Resolved() == types.SandboxModeRequired:
+		return release, p.errorRequired(why)
+	case level == confinesNone:
+		warnUnconfined(ctx, why)
 		return release, nil
+	default:
+		warnPartial(ctx, why)
 	}
 	held, err := c.Confine(cmd, p.Rules())
 	if err != nil {
@@ -131,23 +164,29 @@ func warnUnconfined(ctx context.Context, err error) {
 	slog.With(attr.Component("magus")).WarnContext(ctx, "a best-effort sandbox started a child unconfined", "reason", err.Error())
 }
 
+// warnPartial says that a best-effort child runs under a kernel layer that cannot
+// uphold every rule, and what it lacks.
+func warnPartial(ctx context.Context, err error) {
+	slog.With(attr.Component("magus")).WarnContext(ctx, "a best-effort sandbox started a child partially confined", "reason", err.Error())
+}
+
 // KernelConfines reports whether p's children run under its Confiner, [Kernel] unless
-// built [WithConfiner]. A nil p is false. So is a best-effort p on a host that cannot
-// confine: its children run under the binding checks and the env allowlist alone. A
-// required p there is an MGS2012 error naming why.
+// built [WithConfiner]. A nil p is false. A best-effort p is true where the Confiner
+// confines at all, partially included; elsewhere its children have the binding checks
+// and env allowlist alone. A required p short of full confinement is an MGS2012 error.
 func (p *Policy) KernelConfines() (bool, error) {
 	if p == nil {
 		return false, nil
 	}
 	// No ctx reaches here; Kernel's probe carries its own deadline.
-	err := p.confinerOrKernel().Available(context.Background())
+	level, why := supported(context.Background(), p.confinerOrKernel())
 	switch {
-	case err == nil:
+	case level == confinesFully:
 		return true, nil
-	case p.Mode.Resolved() != types.SandboxModeRequired:
-		return false, nil
+	case p.Mode.Resolved() == types.SandboxModeRequired:
+		return false, p.errorRequired(why)
 	}
-	return false, p.errorRequired(err)
+	return level == confinesPartly, nil
 }
 
 func (p *Policy) errorRequired(why error) error {

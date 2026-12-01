@@ -29,9 +29,51 @@ func (s *KernelSuite) TestRequiredRunsOnMacOS() {
 	s.True(ok)
 }
 
-func (s *KernelSuite) TestAvailableAgreesWithTheModule() {
+func (s *KernelSuite) TestSupportedAgreesWithTheModule() {
 	level, err := scissors.Probe()
-	s.Equal(err == nil && level >= scissors.RequiredLevel, Kernel{}.Available(s.T().Context()) == nil)
+	ok, why := Kernel{}.Supported(s.T().Context())
+	s.Equal(err == nil && level >= 1, ok)
+	s.Equal(err == nil && level >= scissors.RequiredLevel, ok && why == nil)
+}
+
+// kernelAt is a policy confining through a Kernel whose host answers level and err.
+func kernelAt(mode types.SandboxMode, level int, err error) *Policy {
+	return BuildPolicy(PolicyOptions{Mode: mode, Workspace: "/ws"},
+		WithConfiner(Kernel{probe: func() (int, error) { return level, err }}))
+}
+
+func (s *KernelSuite) TestWithoutAKernelSandbox() {
+	ok, err := kernelAt(types.SandboxModeBestEffort, 0, &scissors.UnsupportedError{}).KernelConfines()
+	s.Require().NoError(err)
+	s.False(ok)
+
+	_, err = kernelAt(types.SandboxModeRequired, 0, &scissors.UnsupportedError{}).KernelConfines()
+	s.Require().ErrorIs(err, types.SandboxRequired)
+	s.ErrorContains(err, "unsupported", "the refusal names the host's answer")
+}
+
+func (s *KernelSuite) TestBelowTheRequiredLevel() {
+	if scissors.RequiredLevel <= 1 {
+		s.T().Skipf("%s has no partial level: it confines or it does not", runtime.GOOS)
+	}
+	ok, err := kernelAt(types.SandboxModeBestEffort, scissors.RequiredLevel-1, nil).KernelConfines()
+	s.Require().NoError(err)
+	s.True(ok, "best-effort takes an old kernel's partial confinement")
+
+	_, err = kernelAt(types.SandboxModeRequired, scissors.RequiredLevel-1, nil).KernelConfines()
+	s.Require().ErrorIs(err, types.SandboxRequired)
+	s.ErrorContains(err, "below the")
+
+	_, why := Kernel{probe: func() (int, error) { return scissors.RequiredLevel - 1, nil }}.Supported(s.T().Context())
+	var partial *PartialError
+	s.Require().ErrorAs(why, &partial)
+	s.Contains(partial.Missing, "truncation")
+}
+
+func (s *KernelSuite) TestAtTheRequiredLevel() {
+	ok, err := kernelAt(types.SandboxModeRequired, scissors.RequiredLevel, nil).KernelConfines()
+	s.Require().NoError(err)
+	s.True(ok)
 }
 
 func (s *KernelSuite) TestEveryRuleMagusBuildsHasABindMode() {
