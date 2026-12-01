@@ -57,6 +57,9 @@ type PolicyOptions struct {
 	Providers []string
 	// Target is the target layer, the running target's own `sandbox` policy; nil for none.
 	Target *spells.Sandbox
+
+	// confiner is what WithConfiner set; nil is Kernel. Scoped keeps it.
+	confiner Confiner
 }
 
 // ToolHost is the environment and home a host's toolchains were installed under.
@@ -82,7 +85,10 @@ type ToolHost struct {
 //
 // Children's git reads no global config unless a declaration passes GIT_CONFIG_GLOBAL
 // through: see gitConfigGlobal.
-func BuildPolicy(o PolicyOptions) *Policy {
+func BuildPolicy(o PolicyOptions, opts ...Option) *Policy {
+	for _, opt := range opts {
+		opt(&o)
+	}
 	vars := envMap(o.Environ)
 	host := hostDirs{vars: vars, home: o.Home, goos: o.GOOS, workspace: o.Workspace}
 	pathHome := o.Home
@@ -168,8 +174,9 @@ func BuildPolicy(o PolicyOptions) *Policy {
 		writtenAt:  writtenAt,
 		opts:       &o,
 		scoped:     &scopedPolicies{policies: map[string]*Policy{}},
+		confiner:   o.confiner,
 	}
-	return p.withConfinement()
+	return p
 }
 
 // gitConfigGlobal is set to /dev/null in every child's environment that does not

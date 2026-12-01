@@ -31,7 +31,7 @@ Four design intents follow from that:
 - **Least authority.** A tool gets the workspace, the system toolchain directories, and the caches of the tools magus drives, nothing more. Credential stores in `$HOME`, other users' files, and arbitrary write targets are outside the grant.
 - **Secrets stay out of subprocesses.** The child-process environment is rebuilt from a small allowlist, so a compromised tool cannot read `GITHUB_TOKEN` or `AWS_ACCESS_KEY_ID` out of its own environment and phone home.
 - **Reproducibility.** A run that can only see its declared inputs cannot silently depend on a file or variable that happens to exist on one developer's machine. The confinement doubles as a hermeticity check.
-- **Fail closed when asked to.** In `best-effort` mode a host without kernel landlock runs with magus's own binding checks and says so once ([MGS2005](../reference/codes/sandbox/MGS2005.md)). In `required` mode the same host refuses the run ([MGS2012](../reference/codes/sandbox/MGS2012.md)). A nested or forwarded run that asks for less than the run it belongs to is refused either way ([MGS2010](../reference/codes/sandbox/MGS2010.md)), and a sandbox misconfiguration is an error, never a warning.
+- **Fail closed when asked to.** In `best-effort` mode a host whose kernel cannot confine a child runs with magus's own binding checks and says so once ([MGS2005](../reference/codes/sandbox/MGS2005.md)). In `required` mode the same host refuses the run ([MGS2012](../reference/codes/sandbox/MGS2012.md)). A nested or forwarded run that asks for less than the run it belongs to is refused either way ([MGS2010](../reference/codes/sandbox/MGS2010.md)), and a sandbox misconfiguration is an error, never a warning.
 
 What the sandbox does **not** claim to stop in its current form is spelled out under [What the sandbox does not confine](#what-the-sandbox-does-not-confine). Being precise about the gaps is part of the model.
 
@@ -72,7 +72,7 @@ Wire the guard per project and never as a user-level plugin: a user-level plugin
 
 Any other value is an error at load. Under `best-effort` or `required` magus never runs without a policy: building one either succeeds or stops the run.
 
-`required` asks for landlock ABI 3 (Linux 6.2) or newer, not merely landlock. Below ABI 3 the kernel cannot deny truncation, so a confined child could still empty any file its user owns. `best-effort` takes whatever ABI the host has.
+Both modes ask for landlock ABI 3 (Linux 6.2) or newer, not merely landlock. Below ABI 3 the kernel cannot deny truncation, so a confined child could still empty any file its user owns: the kernel layer counts as absent there, `best-effort` runs the child under the binding checks, and `required` refuses. On macOS either mode confines each child under `sandbox-exec`, which has no partial level: it applies the profile or it does not.
 
 ### Nested and forwarded runs only strengthen
 
@@ -279,21 +279,35 @@ One boundary sits adjacent to but outside the sandbox policy: **descendant proje
 
 The sandbox is enforced by **two layers that run together**, and exactly one of them is platform-dependent.
 
-- **Kernel layer (Linux 5.13+ only).** magus never confines itself. It confines each **child** it starts: the child begins as magus re-executed under the name `magus-sandbox-launch`, carrying the policy's compiled landlock ruleset on a descriptor. The launcher applies the ruleset to itself, closes the descriptor, and execs the command in its place, with the environment, working directory and descriptors magus prepared. Landlock is inherited across `fork+exec`, so the command and everything it starts are confined; it needs no root. magus probes the running kernel's landlock ABI (v1 = 5.13, v2 = 5.19 adds REFER, v3 = 6.2 adds TRUNCATE, v5 adds device ioctls, v6 scopes signals and abstract unix sockets to the child) and asks only for the rights that ABI knows. Paths in the allowlist that do not exist on the host are skipped; the kernel denies unlisted paths anyway.
+- **Kernel layer (Linux 5.13+ and macOS).** magus never confines itself. It confines each **child** it starts: the child begins as magus re-executed under the name `magus-sandbox-launch`, carrying the policy's compiled landlock ruleset on a descriptor. The launcher applies the ruleset to itself, closes the descriptor, and execs the command in its place, with the environment, working directory and descriptors magus prepared. Landlock is inherited across `fork+exec`, so the command and everything it starts are confined; it needs no root. magus probes the running kernel's landlock ABI (v1 = 5.13, v2 = 5.19 adds REFER, v3 = 6.2 adds TRUNCATE, v5 adds device ioctls, v6 scopes signals and abstract unix sockets to the child) and asks only for the rights that ABI knows. Paths in the allowlist that do not exist on the host are skipped; the kernel denies unlisted paths anyway. On macOS the child starts under `/usr/bin/sandbox-exec` instead, reading a deny-by-default Seatbelt profile from a descriptor (`-f /dev/fd/3`), generated from the same rules: the same read, write and exec grants, the same lease narrowing, cache dir and private temp dir. Seatbelt is inherited across `fork+exec` too. A missing writable path a declaration may create is made first on both.
 - **Binding layer (every platform, pure Go).** magus's own `fs`, `archive`, `crypto` and `http` bindings, and Buzz's own `fs`, `io` and `os` functions, check the policy before touching a path, and the exec binding checks the resolved binary before spawning it. Buzz's `os.execute` forks through the same exec path, and its `os.env` reads through the env allowlist. This is what produces the friendly `MGS2001` / `MGS2002` / `MGS2007` messages, and it runs regardless of kernel support.
 
 Because magus itself is never confined, one daemon process serves many workspaces, each under its own policy, with no process-wide state to agree on: the ruleset is built per child from that run's policy. In-process Buzz (a magusfile, a spell, a `magus buzz` script) rests on the binding layer alone on every platform; the kernel layer confines what it starts.
 
-On Linux both layers run, and the kernel layer is the backstop that also closes the residual TOCTOU window the user-space path check leaves open for a child's own file access.
+On Linux and macOS both layers run, and the kernel layer is the backstop that also closes the residual TOCTOU window the user-space path check leaves open for a child's own file access.
 
-On **macOS, Windows, or Linux older than 5.13** (or with the LSM disabled), the kernel layer is unavailable. In `best-effort` mode each child runs under the **binding layer only**: magus prints [MGS2005](../reference/codes/sandbox/MGS2005.md) once per top-level invocation (never from a nested magus) and continues. In `required` mode, and on a Linux kernel below landlock ABI 3, it stops with [MGS2012](../reference/codes/sandbox/MGS2012.md), both when the sandbox is applied and at each child, so no path starts one unconfined.
+On **Windows, or Linux below landlock ABI 3** (or with the LSM disabled), the kernel layer is unavailable. So is macOS where `sandbox-exec` cannot apply a profile: a process already inside another sandbox cannot start a second one, so a magus started by a confined process, a nested magus included, has no kernel layer of its own and stays under its parent's. In `best-effort` mode each child runs under the **binding layer only**: magus prints [MGS2005](../reference/codes/sandbox/MGS2005.md) once per top-level invocation (never from a nested magus) and continues. In `required` mode it stops with [MGS2012](../reference/codes/sandbox/MGS2012.md), naming why and what to do on that platform, both when the sandbox is applied and at each child, so no path starts one unconfined.
 
-The kernel layer lives in the `libs/safetyscissors/sandbox` module, which a Go program can use without magus. That module also confines a child on macOS, under `/usr/bin/sandbox-exec` with a deny-by-default profile generated from the same rules, and its `required` default refuses Windows with a typed error. magus's own modes do not use the macOS launcher: there they behave as described above.
+The kernel layer lives in the `libs/safetyscissors/sandbox` module, which a Go program can use without magus. magus asks it one question, whether it confines here, for landlock and Seatbelt alike, and its `required` default refuses Windows with a typed error.
+
+### Confiners: the kernel and the layers that stack on it
+
+magus reaches the kernel layer through a `Confiner` (`internal/sandbox`): `Available` says whether the host can confine a child and why not, and `Confine` rewrites the child's command to run under the policy's resolved rules. The built-in one is `Kernel`, and a policy uses it unless built with `WithConfiner`. A confiner decides nothing about modes: magus calls `Available`, then refuses with MGS2012 under `required` or warns and runs the child unconfined under `best-effort`.
+
+A provider that adds a layer, such as a container or a VM wrapper, follows three rules:
+
+- **It stacks on `Kernel`, never replaces it.** Its `Confine` calls `Kernel`'s first on the same command and then wraps what that produced, and its `Available` fails wherever `Kernel`'s does. Under `required` the kernel's guarantee is the floor; a provider only narrows further.
+- **magus should prove it with a canary.** A provider is code magus does not own, so before trusting it, magus runs a confined child that writes outside the policy and checks that the write failed. A provider whose canary write lands confines nothing.
+- **It keeps host paths identical.** The rules name host paths, and the child is handed them verbatim in its arguments, environment and working directory. A provider that mounts the workspace or the cache at another path breaks every one of them.
+
+No provider ships yet; the seam exists so one can be added without touching spawn.
+
+macOS tools that find their temp dir through `confstr` rather than `TMPDIR`, such as `/usr/bin/mktemp` with no template, reach the shared per-user temp dir, which the policy does not grant, and fail under the kernel layer.
 
 What that degradation means precisely:
 
 - **What goes through a binding is still checked.** A magusfile's `fs\write`, `archive\uncompress` or `http\upload` outside the allowlist is refused, and the first binary a step execs is checked. Env scrubbing is pure Go and applies on every platform.
-- **What is lost is confinement of the subprocess.** This is the ordinary case rather than an exotic one: the binding layer checks what _Buzz_ does, plus the binary path at spawn. Once `sh`, `go test`, `cargo` or `prettier` is running, its reads and writes are arbitrary code that no user-space Go check can observe. The kernel layer is the only one that confines a subprocess, so on macOS and Windows a build step can read any file the user can, inside or outside the workspace. Treat those hosts as having **no filesystem sandbox for build steps**: the exec check still fires, and nothing after it does.
+- **What is lost is confinement of the subprocess.** This is the ordinary case rather than an exotic one: the binding layer checks what _Buzz_ does, plus the binary path at spawn. Once `sh`, `go test`, `cargo` or `prettier` is running, its reads and writes are arbitrary code that no user-space Go check can observe. The kernel layer is the only one that confines a subprocess, so where it is absent, Windows always, a build step can read any file the user can, inside or outside the workspace. Treat those hosts as having **no filesystem sandbox for build steps**: the exec check still fires, and nothing after it does.
 - **The binding layer is not a complete boundary even for Buzz.** It covers the bindings that were written to consult it. Code that reaches the filesystem another way is outside it. When that matters, use `required`.
 
 ## What the sandbox does not confine
@@ -304,11 +318,11 @@ Being explicit about the boundary is part of the threat model:
   default installation none of this section's confinement runs, including the env
   scrubbing, which needs a policy to exist. magus's own workspace does not turn it on.
   Everything below describes the sandbox when it is on.
-- **A subprocess's filesystem access is confined only on Linux 5.13+.** The binding
-  layer covers magus's own bindings and the binary path at spawn; the kernel layer is
-  what covers the process afterwards. Without it a build step reads whatever the user
-  can, unless `required` refused to run it. See the degradation notes above: this is
-  the ordinary case on macOS, not an edge one.
+- **A subprocess's filesystem access is confined only on Linux 5.13+ and macOS.** The
+  binding layer covers magus's own bindings and the binary path at spawn; the kernel
+  layer is what covers the process afterwards. Without it a build step reads whatever
+  the user can, unless `required` refused to run it. See the degradation notes above:
+  this is the ordinary case on Windows, not an edge one.
 - **magus's own process is never kernel-confined.** In-process Buzz is held by the
   binding checks alone, and a Buzz path to the filesystem, a socket or native code
   that no binding checks is outside the sandbox: an FFI `zdef` declaration calls
@@ -338,12 +352,12 @@ Every sandbox violation maps to a boundary described above.
 | [MGS2002](../reference/codes/sandbox/MGS2002.md) PathWriteDenied           | write to a path outside the write allowlist, or to a control file                               | binding + kernel (control files: binding only)  |
 | [MGS2003](../reference/codes/sandbox/MGS2003.md) EnvStripped               | child env rebuilt; secret-bearing / unlisted vars dropped                                       | pure Go; informational                          |
 | [MGS2004](../reference/codes/sandbox/MGS2004.md) AllowlistUnresolved       | a sandbox declaration (workspace, spell or target) or passthrough entry cannot be honored       | load or policy build; nothing runs              |
-| [MGS2005](../reference/codes/sandbox/MGS2005.md) SandboxUnsupported        | kernel landlock unavailable in `best-effort` mode; binding layer only                           | once per top-level invocation; fallback         |
+| [MGS2005](../reference/codes/sandbox/MGS2005.md) SandboxUnsupported        | the kernel cannot confine a child in `best-effort` mode; binding layer only                     | once per top-level invocation; fallback         |
 | [MGS2006](../reference/codes/sandbox/MGS2006.md) PathShimSuspected         | a mise/asdf shim directory is on PATH but its data var was scrubbed                             | heuristic hint                                  |
 | [MGS2007](../reference/codes/sandbox/MGS2007.md) ExecDenied                | execve of a binary whose resolved path is outside the exec allowlist                            | binding + kernel; denied                        |
 | [MGS2008](../reference/codes/sandbox/MGS2008.md) ProcSocketWithheld        | magus socket withheld from an op subprocess, or re-injected into a recursive `magus` invocation | debug-level note                                |
 | [MGS2010](../reference/codes/sandbox/MGS2010.md) SandboxWeakened           | a nested or forwarded run asked for a weaker sandbox mode than the run it belongs to            | fail closed; nothing runs                       |
-| [MGS2012](../reference/codes/sandbox/MGS2012.md) SandboxRequired           | `required` mode where the kernel cannot confine a child (no landlock, or ABI below 3)           | fail closed; nothing runs                       |
+| [MGS2012](../reference/codes/sandbox/MGS2012.md) SandboxRequired           | `required` mode where the kernel cannot confine a child (no landlock or Seatbelt, ABI below 3)  | fail closed; nothing runs                       |
 | [MGS3001](../reference/codes/sandbox/MGS3001.md) DescendantBoundaryCrossed | a write-mode walk crossed into a registered descendant project                                  | audit rail; target fails, write not rolled back |
 
 ## Glossary
@@ -355,11 +369,11 @@ Every sandbox violation maps to a boundary described above.
 | **Footprint**          | The set of paths and env vars a target legitimately touches: its project subtree, the system paths, and what the workspace, its spells and the target declare. It is the allowlist.                                                                                                          |
 | **Control file**       | A file inside the write grant that another tool runs code from later (`.git/hooks`, `magus.yaml`, `.envrc`, `.claude/`, ...). The binding layer refuses writes to it; the kernel layer cannot.                                                                                               |
 | **Launcher**           | magus re-executed as `magus-sandbox-launch` to start one child: it applies the child's landlock ruleset to itself and execs the command. A program embedding magus calls `magus.MaybeLaunchSandbox()` first in `main` so its children can start this way.                                    |
-| **Kernel layer**       | Linux landlock, applied by the launcher to each child before it execs the command, inherited by everything that child starts. Absent on non-Linux and pre-5.13 kernels.                                                                                                                      |
+| **Kernel layer**       | Linux landlock, applied by the launcher to each child before it execs the command, or macOS Seatbelt through `sandbox-exec`; inherited by everything that child starts. Absent on Windows and below landlock ABI 3.                                                                              |
 | **Binding layer**      | The pure-Go checks magus's own `fs`, `archive`, `crypto`, `http` and exec bindings, and Buzz's own `fs`, `io` and `os`, run before an operation. Enforced on every platform; the only layer for in-process Buzz, and the only one at all where the kernel layer is absent.                   |
 | **Env scrubbing**      | Rebuilding the child environment from the allowlist, dropping every unlisted (including secret-bearing) variable. Pure Go, on every platform, but it needs a policy, so it runs only when the sandbox mode is not `off`. With the sandbox off a child inherits the whole parent environment. |
 | **Passthrough**        | The `env.passthrough` opt-in, at any declaration layer, that adds exact names or prefix patterns (`NAME_*`) back into the child environment.                                                                                                                                                 |
-| **SandboxUnsupported** | The `ErrUnsupported` fallback: kernel landlock is unavailable, so only the binding layer runs (MGS2005), or, in `required` mode, nothing does (MGS2012).                                                                                                                                     |
+| **SandboxUnsupported** | The `ErrUnsupported` fallback: the kernel layer is unavailable, so only the binding layer runs (MGS2005), or, in `required` mode, nothing does (MGS2012).                                                                                                                                    |
 
 ## See also
 

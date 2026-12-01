@@ -175,7 +175,7 @@ func warnKernelUnavailable(ctx context.Context) {
 	}
 	warnedKernelUnavailable.Do(func() {
 		reason := "landlock reports ABI 0"
-		if _, err := scissors.ABI(); err != nil {
+		if _, err := scissors.Probe(); err != nil {
 			reason = err.Error()
 		}
 		slog.WarnContext(ctx, types.FormatDiagnostic(types.SandboxUnsupported,

@@ -13,14 +13,12 @@ import (
 
 // Bind is one path a policy exposes to a confined child, and the rights it carries.
 type Bind struct {
-	// Path is resolved through its symlinks when the policy is built, so it names the
-	// file the child would touch. A relative path is resolved against the working
-	// directory.
+	// Path is resolved through its symlinks when the policy is built; a relative
+	// path is resolved against the working directory.
 	Path string
-	// Mode spells the rights: ro, rw, rx or rwx (see filesystem.ModeRule). Empty is ro.
+	// Mode is ro, rw, rx or rwx (see filesystem.ModeRule). Empty is ro.
 	Mode string
-	// Create lets the kernel layer make Path as a directory when it is missing and Mode
-	// writes, so a cache the child has not made yet can be bound before it does.
+	// Create makes Path as a directory when it is missing and Mode writes.
 	Create bool
 }
 
@@ -46,8 +44,7 @@ func (m Mode) String() string {
 }
 
 // Policy is immutable and safe for concurrent use. A nil policy is refused.
-// Confinement applies to a child's path access. The caller controls the child's
-// environment, temporary directory and network access separately.
+// It confines a child's path access only, not its environment or network.
 type Policy struct {
 	rules     filesystem.Ruleset
 	mode      Mode
@@ -62,7 +59,7 @@ type Policy struct {
 }
 
 // Config is what [New] compiles a Policy from. Binds are the paths a confined child may
-// reach; none confines it to nothing. Everything else is set by an [Option].
+// reach; none confines it to nothing.
 type Config struct {
 	Binds []Bind
 
@@ -75,9 +72,8 @@ type Config struct {
 	errs       []error
 }
 
-// Option adjusts a [Config] before [New] or [Relaunch] reads it. An option given a nil or
-// invalid value records an *[OptionError] on the Config rather than being ignored, so the
-// construction is refused.
+// Option adjusts a [Config] before [New] or [Relaunch] reads it. An invalid value
+// records an *[OptionError], so the construction is refused.
 type Option func(*Config)
 
 func (c *Config) fail(option, problem string) {
@@ -85,8 +81,8 @@ func (c *Config) fail(option, problem string) {
 }
 
 // WithMode sets what Command does on a host that cannot confine a child. New refuses
-// BestEffort without [WithUnconfined], so a child never runs unconfined unheard. A Mode
-// other than Required and BestEffort is an *[OptionError].
+// BestEffort without [WithUnconfined], so no child runs unconfined unheard. Any other
+// Mode is an *[OptionError].
 func WithMode(m Mode) Option {
 	return func(c *Config) {
 		if m != Required && m != BestEffort {
@@ -97,10 +93,9 @@ func WithMode(m Mode) Option {
 	}
 }
 
-// WithUnconfined has fn hear each child a BestEffort Command starts unconfined, with
-// the *UnconfinedError saying why the host could not confine it. fn runs on the
-// goroutine calling Command, with Command's ctx, before it returns. A nil fn is an
-// *[OptionError].
+// WithUnconfined has fn hear each child a BestEffort Command runs unconfined, with the
+// *UnconfinedError saying why. fn runs on the calling goroutine with Command's ctx,
+// before Command returns. A nil fn is an *[OptionError].
 func WithUnconfined(fn func(context.Context, error)) Option {
 	return func(c *Config) {
 		if fn == nil {
@@ -111,14 +106,11 @@ func WithUnconfined(fn func(context.Context, error)) Option {
 	}
 }
 
-// defaultLauncherName is argv[0] of the launcher Command starts on Linux when no
-// [WithLauncherName] names another.
 const defaultLauncherName = "safetyscissors-sandbox-launch"
 
-// WithLauncherName sets argv[0] of the launcher Command starts on Linux, and the one
-// Relaunch recognizes, so a caller's process listing names its own tool. The default is
-// safetyscissors-sandbox-launch. Pass the same name to both. argv[0] is never parsed as
-// a verb, so the name adds nothing a user can type. An empty name is an *[OptionError].
+// WithLauncherName sets argv[0] of the Linux launcher, so a process listing names the
+// caller's tool. Pass the same name to Command's policy and Relaunch. The default is
+// safetyscissors-sandbox-launch. An empty name is an *[OptionError].
 func WithLauncherName(name string) Option {
 	return func(c *Config) {
 		if name == "" {
@@ -130,8 +122,7 @@ func WithLauncherName(name string) Option {
 }
 
 // WithLease names the job lease whose boundary the binds are, and the source that
-// answered it, so a DeniedError can name them. An empty id is an *[OptionError]: a
-// policy no lease narrowed takes no WithLease.
+// answered it, for DeniedError. An empty id is an *[OptionError].
 func WithLease(id string, from job.LeaseSource) Option {
 	return func(c *Config) {
 		if id == "" {
@@ -142,10 +133,8 @@ func WithLease(id string, from job.LeaseSource) Option {
 	}
 }
 
-// WithKernelProbe replaces the host probe Confines and Command ask: probe reports the
-// host's confinement level (the landlock ABI on Linux, 1 where sandbox-exec exists on
-// macOS) or why there is none. A test answers it without the host. A nil probe is an
-// *[OptionError].
+// WithKernelProbe replaces the host probe, for tests. probe reports the host's level
+// as [Probe] does. A nil probe is an *[OptionError].
 func WithKernelProbe(probe func() (int, error)) Option {
 	return func(c *Config) {
 		if probe == nil {
@@ -156,11 +145,10 @@ func WithKernelProbe(probe func() (int, error)) Option {
 	}
 }
 
-// launcherName is the launcher c names, or the default when no option named one.
 func (c *Config) launcherName() string { return cmp.Or(c.launcher, defaultLauncherName) }
 
-// New compiles cfg's Binds into a Policy. A Bind with an unknown Mode or an empty Path is
-// an error naming it, so a typo cannot quietly grant less, or more, than was meant.
+// New compiles cfg's Binds into a Policy. A Bind with an unknown Mode or an empty Path
+// is an error, so a typo cannot grant more or less than meant.
 //
 // It fails with every problem found, joined: an [*OptionError] for each refused option
 // and for a BestEffort mode without [WithUnconfined], and the bind errors.
@@ -190,7 +178,6 @@ func New(cfg Config, opts ...Option) (*Policy, error) {
 	}, nil
 }
 
-// compile resolves binds into rules, refusing each bind it cannot read.
 func compile(binds []Bind) ([]filesystem.Rule, error) {
 	var errs []error
 	rules := make([]filesystem.Rule, 0, len(binds))
@@ -214,7 +201,7 @@ func compile(binds []Bind) ([]filesystem.Rule, error) {
 	return rules, nil
 }
 
-// Rules returns the compiled rules, paths resolved, in the order the binds gave them.
+// Rules returns a copy of the compiled rules, in bind order.
 func (p *Policy) Rules() []filesystem.Rule {
 	if p == nil {
 		return nil
@@ -222,8 +209,7 @@ func (p *Policy) Rules() []filesystem.Rule {
 	return slices.Clone(p.rules.Rules)
 }
 
-// Lease reports the job lease the policy was narrowed to (see WithLease and
-// Boundary.Apply) and the source that answered it; "" for none.
+// Lease reports the job lease the policy was narrowed to and its source; "" for none.
 func (p *Policy) Lease() (string, job.LeaseSource) {
 	if p == nil {
 		return "", ""
@@ -232,8 +218,8 @@ func (p *Policy) Lease() (string, job.LeaseSource) {
 }
 
 // Check reports whether p permits access to path, resolved through its symlinks
-// first. A refusal is a *DeniedError, which wraps filesystem.ErrDenied. Check records
-// nothing; a nil p is a *[NilPolicyError].
+// first. A refusal is a *DeniedError wrapping filesystem.ErrDenied; a nil p is a
+// *[NilPolicyError].
 func (p *Policy) Check(access filesystem.Access, path string) error {
 	if p == nil {
 		return &NilPolicyError{Op: "Check"}
