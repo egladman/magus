@@ -399,23 +399,32 @@ test "only hand-written source is judged" {
 
 // preambleFindings checks the fixture files, leaving out its magusfile, and
 // keeps only the findings on a comment above a package clause.
-fun preambleFindings(files: {str: str}) > [Finding] !> any {
+fun preambleFindings(files: {str: str}) > result\Result::<[Finding]> {
     final made = support\fixture(files);
-    if (made.error -> e) { throw e.message; }
+    if (made.error -> e) { return result\fail::<[Finding]>(e.message); }
     final paths = made.value!.filter(fun (i: int, f: Path) > bool => f.value != "magusfile.buzz");
-    return check(paths).filter(fun (i: int, f: Finding) > bool => f.message.indexOf("above the package clause") != null);
+    try {
+        final kept = check(paths).filter(fun (i: int, f: Finding) > bool => f.message.indexOf("above the package clause") != null);
+        return result\ok::<[Finding]>(kept);
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err);
+    }
 }
 
 final OUTPUT_MAGUSFILE = "import \"magus\";\n\nexport fun build(ctx: magus\\Context, args: [str]) > void \{\n    ctx.writesFiles([\"gen/out.go\"]);\n}\n";
 
 test "a hand-written Go file with a comment above its package clause is flagged" {
-    final got = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "p.go": "// Package p does a thing.\npackage p\n"});
+    final made = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "p.go": "// Package p does a thing.\npackage p\n"});
+    assert\equal(made.error == null, want: true, message: "{made.error?.message ?? ""}");
+    final got = made.value!;
     assert\equal(got.len(), want: 1, message: "{support\messages(got)}");
     assert\equal(got[0].path, want: "p.go", message: "the hand-written file");
     assert\equal(got[0].line, want: 1, message: "at the comment");
 }
 
 test "a declared output keeps its comment above the package clause" {
-    final got = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "gen/out.go": "// Package gen is written by build.\npackage gen\n"});
+    final made = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "gen/out.go": "// Package gen is written by build.\npackage gen\n"});
+    assert\equal(made.error == null, want: true, message: "{made.error?.message ?? ""}");
+    final got = made.value!;
     assert\equal(got.len(), want: 0, message: "{support\messages(got)}");
 }
