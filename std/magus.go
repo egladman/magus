@@ -1258,7 +1258,11 @@ func MagusCommandAll(ctx context.Context, commands []types.MagusSubcommand) ([]t
 	label := func(i int) string { return "magus " + strings.Join(argvs[i], " ") }
 	results := make([]types.ExecResult, len(commands))
 	errs := runSeated(ctx, len(commands), label, func(ctx context.Context, i int) error {
-		res, err := spawn.Exec(nestedMagusContext(ctx), binaries[i], argvs[i], nestedExecOptions(ctx, commands[i].Opts, env))
+		nested, err := nestedMagusContext(ctx, binaries[i], argvs[i], resolveRunDir(ctx, commands[i].Opts))
+		if err != nil {
+			return fmt.Errorf("magus.cmdAll: command %d: %w", i, err)
+		}
+		res, err := spawn.Exec(nested, binaries[i], argvs[i], nestedExecOptions(ctx, commands[i].Opts, env))
 		results[i], err = nestedResult("cmdAll", argvs[i], res, err, commands[i].Opts)
 		return err
 	})
