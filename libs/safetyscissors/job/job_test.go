@@ -299,9 +299,8 @@ func (s *jobSuite) TestOnlyACheckPostconditionCarriesAccept() {
 	s.Equal([]string{`accept: postcondition "docs" is a paths postcondition and carries accept, which only a check postcondition reads`}, s.faultsAccepted(g))
 }
 
-// ValidID is the rule every lease channel shares. The marker scanner is not the
-// only producer: whatever stamps a Job has to agree with this, or internal/trail's
-// redaction exemption starts covering strings nobody checked.
+// ValidID is the rule every lease channel shares: whatever stamps a Job must agree with
+// it, or internal/trail's redaction exemption covers strings nobody checked.
 func (s *jobSuite) TestValidIDAcceptsTheShapesEveryLeaseChannelShares() {
 	s.True(ValidID("mgs1021"), "plain")
 	s.True(ValidID("a.b-1/2"), "every separator")
@@ -394,9 +393,9 @@ func (s *jobSuite) TestPausedAtLapsesAtItsBound() {
 	s.False(Job{Paused: 10, PauseReason: "busy", PausedUntil: 100}.PausedAt(100), "at its bound")
 }
 
-// Ancestors walks nearest first, stops at a parent the rows do not carry and at a
-// cycle, and allocates only the chain it returns: every list asks it of every live row,
-// and a per-call index of the whole store made one list quadratic in allocations.
+// Ancestors walks nearest first, stops at a parent the rows do not carry and at a cycle,
+// and allocates only the chain it returns: a per-call index of the whole store made one
+// list quadratic in allocations.
 func (s *jobSuite) TestAncestors() {
 	rows := []Job{
 		{ID: "root"},
@@ -572,9 +571,9 @@ func (s *ListSuite) TestDeclarationsOfDifferentFilesDoNotMeetAtAll() {
 	s.Nil(NewList(leases).Overlaps)
 }
 
-// A finished lease is not competing for anything. The skill has a worker RELEASE its
-// paths when it stops editing, so reporting a pass, a fail, or a no-return as a
-// collision would make the report loudest exactly as the plan winds down.
+// A finished lease is not competing for anything: workers release their paths when they
+// stop editing, so reporting a pass, fail or no-return as a collision would make the
+// report loudest as the plan winds down.
 func (s *ListSuite) finishedLeaseCollidesWithNothing(state State) {
 	s.T().Helper()
 	live := owner("live", StateRunning, "internal/ledger")
@@ -636,9 +635,8 @@ func (s *ListSuite) TestNewListDerivesOverlapsFromTheRows() {
 	s.Empty(NewList(leases).Overlaps)
 }
 
-// The empty case is settled in the constructor rather than at each read door, so the MCP
-// tool and the console's route cannot disagree about it: an unwritten ledger serves an
-// empty list, never null, whichever door served it.
+// The empty case is settled in the constructor, so every read door serves an empty list,
+// never null.
 func (s *ListSuite) TestNewListNormalizesTheEmptyLedger() {
 	report := NewList(nil)
 	s.NotNil(report.Jobs, "a workspace where nobody has declared a lease yet is empty, not broken")
@@ -761,13 +759,10 @@ type CloneSuite struct{ suite.Suite }
 
 func TestCloneSuite(t *testing.T) { suite.Run(t, new(CloneSuite)) }
 
-// Clone is what makes a row handed out of a store safe to keep, so a slice field it
-// forgets aliases the store's own array. Every field here carries SPARE CAPACITY, which is
-// the shape the ledger actually stores (RecordUnattributedWrite sizes its slice for one
-// more than it fills): an append then lands in place, and the damage is invisible to the
-// appender: it shows up as the NEXT reader's append overwriting the first one's row. So
-// this asserts across two clones rather than back at the original, which is the only form
-// of the check that can fail.
+// Clone must not leave a slice field aliasing the store's array. Every field carries
+// spare capacity, the shape the ledger stores, so an append lands in place and shows up
+// as the next reader's append overwriting the first one's row. Asserted across two
+// clones, the only form of the check that can fail.
 func (s *CloneSuite) TestCopiesEverySliceField() {
 	orig := Job{
 		ID: "a",
@@ -834,9 +829,9 @@ func (s *CloneSuite) TestCopiesEverySliceField() {
 	}, orig)
 }
 
-// A run's args sit one level down, in the attempt and in each postcondition's attempt, so they
-// alias the store's array unless Clone copies them too. Asserted across two clones for the
-// reason TestCopiesEverySliceField gives.
+// A run's args sit one level down, in the attempt and in each postcondition's attempt,
+// so they alias the store's array unless Clone copies them. Asserted across two clones
+// as TestCopiesEverySliceField does.
 func (s *CloneSuite) TestCopiesAttemptArgs() {
 	args := func() []string { return append(make([]string, 0, 4), "-run", "TestOne") }
 	orig := Job{
@@ -858,9 +853,8 @@ func (s *CloneSuite) TestCopiesAttemptArgs() {
 	s.Equal([]string{"-run", "TestOne"}, orig.PostconditionAttempts[0].Attempt.ExtraArgs)
 }
 
-// The rejection is the next holder's evidence, so a clone handed out of
-// the store must not alias the slices one level down. Asserted across
-// two clones for the reason TestCopiesEverySliceField gives.
+// The rejection is the next holder's evidence, so a clone must not alias the slices one
+// level down. Asserted across two clones as TestCopiesEverySliceField does.
 func (s *CloneSuite) TestCopiesTheRejection() {
 	refs := func() []string { return append(make([]string, 0, 4), "out1") }
 	unmet := func() []VerificationStatus {

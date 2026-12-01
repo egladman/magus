@@ -10,28 +10,24 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-// Overlap is two leases whose declared WritePaths intersect. A FACT the
-// reader is handed, never a verdict: two leases may share a path because their author
-// meant them to run in sequence, or because nobody noticed. Nothing here blocks,
-// gates, or reorders anything.
+// Overlap is two leases whose declared WritePaths intersect. It is a fact handed to the
+// reader, never a verdict: the two may be meant to run in sequence. Nothing here blocks
+// or reorders anything.
 type Overlap struct {
 	// JobA and JobB are the lease ids, in ledger order: JobA was recorded first.
 	JobA string `json:"job_a" yaml:"job_a"`
 	JobB string `json:"job_b" yaml:"job_b"`
-	// PathsA and PathsB are the intersecting declarations from each side, deduped and
-	// kept apart. They are rarely the same string ("internal/ledger" and
-	// "internal/ledger/store.go" intersect), so one merged list left a reader unable to
-	// tell which lease claimed which, which is the only thing they can act on.
+	// PathsA and PathsB are the intersecting declarations from each side, deduped and kept
+	// apart so a reader can tell which lease claimed which.
 	PathsA []string `json:"paths_a" yaml:"paths_a"`
 	PathsB []string `json:"paths_b" yaml:"paths_b"`
-	// Claims compares what the two sides DECLARED below the file, when either claims a
-	// declaration (`run.go#executeStages`): ClaimsDisjoint for different declarations of the
-	// files they share, ClaimsShared when a claim covers one the other side holds. Empty
-	// when neither side claims below the file.
+	// Claims compares what the two sides declared below the file, when either claims a
+	// declaration (`run.go#executeStages`): ClaimsDisjoint for different declarations of
+	// shared files, ClaimsShared when a claim covers one the other side holds. Empty when
+	// neither claims below the file.
 	Claims string `json:"claims,omitempty" yaml:"claims,omitempty"`
-	// Footprint compares what the two jobs have actually changed, declaration by
-	// declaration. Nil when no reader computed it: it needs each job's checkout and a VCS,
-	// and deriving an overlap needs neither.
+	// Footprint compares what the two jobs have changed, declaration by declaration. Nil
+	// when no reader computed it: it needs each job's checkout and a VCS.
 	Footprint *OverlapFootprint `json:"footprint,omitzero" yaml:"footprint,omitempty"`
 }
 
@@ -48,46 +44,40 @@ const (
 	FootprintUnknown  = "unknown"
 )
 
-// OverlapFootprint is whether two overlapping jobs' diffs touch the same declaration.
-// Like the overlap it hangs off, a report: two jobs sharing a function may have been
-// planned that way.
+// OverlapFootprint is whether two overlapping jobs' diffs touch the same declaration. A
+// report: two jobs sharing a function may have been planned that way.
 type OverlapFootprint struct {
 	// Verdict is FootprintDisjoint, FootprintShared or FootprintUnknown.
 	Verdict string `json:"verdict" yaml:"verdict"`
-	// Shared is the Collisions of the two footprints, each Location as its String, on either
-	// side of either diff, sorted. A changed line above a file's first declaration, or in a
-	// file with no diff driver, locates as the whole file and so collides with every region
-	// of that file.
+	// Shared is the Collisions of the two footprints, each Location as its String, sorted.
+	// A changed line above a file's first declaration, or in a file with no diff driver,
+	// locates as the whole file and collides with every region of it.
 	Shared []string `json:"shared,omitempty" yaml:"shared,omitempty"`
 	// Reason says why the verdict is FootprintUnknown.
 	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
 }
 
-// List is what a reader of the ledger is served: the recorded jobs, plus
-// the overlaps derived from them. It has a constructor rather than a literal
-// at each read door. The MCP tool and the console's route must not disagree
-// about whether an overlap exists, as with types.NewFileReport.
+// List is what a reader of the ledger is served: the recorded jobs plus the overlaps
+// derived from them. The constructor keeps every read door agreeing on whether an
+// overlap exists.
 type List struct {
 	Jobs []Job `json:"jobs" yaml:"jobs"`
-	// Attempts are the tries of Jobs the store holds, each read under its
-	// job's deadline (see [Attempt.Bound]).
+	// Attempts are the tries of Jobs the store holds, each read under its job's deadline
+	// (see [Attempt.Bound]).
 	Attempts []Attempt `json:"attempts,omitempty" yaml:"attempts,omitempty"`
 	Overlaps []Overlap `json:"overlaps,omitempty" yaml:"overlaps,omitempty"`
-	// Overdue, Orphans and Stale are live job ids a reader should look at,
-	// derived at one instant by [List.Flag]. The store's read has ended
-	// most orphans and untaken stale jobs (see job.Store.List).
+	// Overdue, Orphans and Stale are live job ids a reader should look at, derived at one
+	// instant by [List.Flag].
 	Overdue []string `json:"overdue,omitempty" yaml:"overdue,omitempty"`
 	Orphans []string `json:"orphans,omitempty" yaml:"orphans,omitempty"`
 	Stale   []string `json:"stale,omitempty"   yaml:"stale,omitempty"`
-	// Blocked are the live jobs that claim no paths yet because a dependency
-	// has not passed, each naming the first such dependency. Derived with
-	// Overlaps.
+	// Blocked are the live jobs that claim no paths yet because a dependency has not
+	// passed, each naming the first such dependency.
 	Blocked []Block `json:"blocked,omitempty" yaml:"blocked,omitempty"`
-	// ReadOnly are the jobs requiring a feature this build lacks. It lists and
-	// honors them and refuses every write to them.
+	// ReadOnly are the jobs requiring a feature this build lacks: listed, never written.
 	ReadOnly []ReadOnly `json:"read_only,omitempty" yaml:"read_only,omitempty"`
-	// Unmerged is filled only by a listing that asks for it. It reads the
-	// version control per job, and every other door lists on a hot path.
+	// Unmerged is filled only by a listing that asks for it: it reads version control per
+	// job.
 	Unmerged *UnmergedReport `json:"unmerged,omitzero" yaml:"unmerged,omitempty"`
 }
 
@@ -105,11 +95,8 @@ type Block struct {
 	State State  `json:"state,omitempty" yaml:"state,omitempty"`
 }
 
-// BlockedOn reports the first job row depends on that has not reached pass.
-// A blocked job claims none of its write paths, so the overlap report and the
-// guard ask this before treating a job as an owner.
-//
-// A dependency no job declares blocks too.
+// BlockedOn reports the first job row depends on that has not reached pass, or one no
+// job declares. A blocked job claims none of its write paths.
 func BlockedOn(rows []Job, row Job) (Block, bool) {
 	for _, dep := range row.DependsOn {
 		i := slices.IndexFunc(rows, func(r Job) bool { return r.ID == dep })
@@ -132,10 +119,9 @@ func (b Block) String() string {
 	return fmt.Sprintf("blocked on %s which is %s", b.On, state)
 }
 
-// Flag fills Overdue, Orphans and Stale as of now, in unix seconds. Overdue is past its
-// deadline; an orphan is live while an ancestor has ended (pass, fail or no_return), so
-// nobody is left to wait on it; stale was not updated within staleAfter, read by
-// [StaleAt], and a zero staleAfter flags nothing.
+// Flag fills Overdue, Orphans and Stale as of now, in unix seconds. An orphan is live
+// while an ancestor has ended. Stale is not updated within staleAfter, read by
+// [StaleAt]; a zero staleAfter flags nothing.
 func (l List) Flag(now int64, staleAfter time.Duration) List {
 	l.Overdue, l.Orphans, l.Stale = nil, nil, nil
 	for _, row := range l.Jobs {
@@ -155,8 +141,7 @@ func (l List) Flag(now int64, staleAfter time.Duration) List {
 	return l
 }
 
-// EndedAncestor returns the nearest ancestor of id in a terminal state. A job
-// with no state has not said it ended, so it does not count.
+// EndedAncestor returns the nearest ancestor of id in a terminal state.
 func EndedAncestor(rows []Job, id string) (Job, bool) {
 	for _, a := range Ancestors(rows, id) {
 		if a.State.Terminal() {
@@ -166,13 +151,9 @@ func EndedAncestor(rows []Job, id string) (Job, bool) {
 	return Job{}, false
 }
 
-// Ancestors walks id's parent chain nearest first. It stops at a parent the
-// jobs do not carry and at a cycle, since either means the plan is damaged.
-//
-// A scan per step rather than an index: chains are a few jobs deep, and every
-// list flags each live job through this. A map of the whole store per call
-// made one list quadratic in allocations. The chain walked so far is the
-// cycle check.
+// Ancestors walks id's parent chain nearest first, stopping at a parent the jobs do not
+// carry and at a cycle. It scans rather than indexes: chains are short and a map per
+// call made one list quadratic in allocations.
 func Ancestors(rows []Job, id string) []Job {
 	find := func(id string) (Job, bool) {
 		i := slices.IndexFunc(rows, func(r Job) bool { return r.ID == id })
@@ -203,13 +184,8 @@ func Descendants(rows []Job, id string) []Job {
 	return out
 }
 
-// NewList wraps the jobs and derives the overlaps, on READ and never stored.
-//
-// ReportedBase, BaseVerdict and Registered are NOT derived here: they live on
-// the job and are computed once, when the worker registers.
-//
-// This is the single door onto a report, so the empty case is normalized HERE.
-// An unwritten ledger serves "jobs":[] rather than null.
+// NewList wraps the jobs and derives the overlaps on read, never stored. It is the
+// single door onto a report, so an unwritten ledger serves "jobs":[] rather than null.
 func NewList(jobs []Job) List {
 	if jobs == nil {
 		jobs = []Job{}
@@ -227,14 +203,9 @@ func NewList(jobs []Job) List {
 	return List{Jobs: jobs, Overlaps: jobOverlaps(jobs), Blocked: blocked, ReadOnly: readOnly}
 }
 
-// jobOverlaps reports every pair of jobs whose declared write paths
-// intersect, in ledger order.
-//
-// Only a [State.Editing] job is in a pair. A released, exited or finished job is not
-// competing for a path (that is the whole shape of the skill's early-release rule,
-// where a worker shrinks its write paths so a waiter can start), and reporting one
-// would make the report noisiest exactly when the plan is winding down. A job blocked on
-// a dependency is not in any pair either: it claims nothing until that dependency passes.
+// jobOverlaps reports every pair of jobs whose declared write paths intersect, in
+// ledger order. Only a [State.Editing] job is in a pair: a released, exited or finished
+// job competes for nothing, and a job blocked on a dependency claims nothing yet.
 func jobOverlaps(jobs []Job) []Overlap {
 	claims := func(j Job) bool {
 		_, blocked := BlockedOn(jobs, j)
@@ -258,8 +229,8 @@ func jobOverlaps(jobs []Job) []Overlap {
 }
 
 // claimsVerdict is ClaimsDisjoint when the only ground two sides share is a file each
-// claims different declarations of, ClaimsShared when a declaration claim meets a claim
-// that covers it, and "" when neither side claims below the file.
+// claims different declarations of, ClaimsShared when a declaration claim meets one
+// covering it, and "" when neither claims below the file.
 func claimsVerdict(pathsA, pathsB []string) string {
 	claimed := func(p string) bool { _, d := SplitClaim(p); return d != "" }
 	if !slices.ContainsFunc(pathsA, claimed) && !slices.ContainsFunc(pathsB, claimed) {
@@ -276,9 +247,8 @@ func claimsVerdict(pathsA, pathsB []string) string {
 }
 
 // intersectingPaths collects the declared paths that cover common ground at the file
-// level, each side kept in its own list and deduped. Two claims on different declarations
-// of one file are collected: they are an integration order, and the pair says so through
-// its Claims verdict rather than by disappearing.
+// level, each side deduped in its own list. Different declarations of one file are
+// collected too; the pair says so through its Claims verdict.
 func intersectingPaths(a, b []string) (pathsA, pathsB []string) {
 	for _, pa := range a {
 		for _, pb := range b {
@@ -296,24 +266,19 @@ func intersectingPaths(a, b []string) (pathsA, pathsB []string) {
 	return pathsA, pathsB
 }
 
-// PathsIntersect decides whether two DECLARED paths cover common ground: containment on
+// PathsIntersect decides whether two declared paths cover common ground: containment on
 // the cleaned paths, with a glob truncated to the literal prefix it can be judged by.
+// It is the one definition: the overlap report and the worker brief ask the same
+// question and a second copy would drift.
 //
-// THE definition, rather than a copy of one. The overlap report below asks it of two
-// leases; the worker brief asks it of a lease's write paths against a project's declared
-// output globs, which is the same question about a different pair of declarations. A
-// second implementation would differ on the day the truncation rule changed.
+// Truncating over-reports on purpose. "console/src/**/*.ts" and "console/src/**/*.css"
+// share no file but both reduce to "console/src"; deciding whether two globs can match
+// one path is a solver, and a missed collision costs more than a pair read and dismissed.
 //
-// Truncating is deliberate over-reporting. "console/src/**/*.ts" and
-// "console/src/**/*.css" cover no common file, and this reports them anyway because
-// both reduce to "console/src"; deciding whether two arbitrary globs can ever match
-// one path is a solver, and a missed collision costs a reader far more than a pair
-// they look at and dismiss.
-//
-// Two claims on one file naming different declarations (`run.go#A`, `run.go#B`) do not
-// intersect; a claim with a declaration intersects any entry covering its file without one.
-// Declarations are compared as written, so `run.go#A` and `run.go#func A() {` read as
-// disjoint although both name one function: the footprint is what catches that pair.
+// Different declarations of one file (`run.go#A`, `run.go#B`) do not intersect; a claim
+// with a declaration intersects any entry covering its file without one. Declarations
+// compare as written, so `run.go#A` and `run.go#func A() {` read as disjoint; the
+// footprint catches that pair.
 func PathsIntersect(a, b string) bool {
 	if !pathsShareGround(a, b) {
 		return false
@@ -325,8 +290,7 @@ func PathsIntersect(a, b string) bool {
 
 // pathsShareGround is PathsIntersect at the file level, declarations ignored.
 func pathsShareGround(a, b string) bool {
-	// An entry that names nothing claims nothing. It cleans to ".". The
-	// whole-tree rule below would read that as a claim on everything.
+	// An empty entry cleans to "." and would read as a claim on everything.
 	if strings.TrimSpace(a) == "" || strings.TrimSpace(b) == "" {
 		return false
 	}
@@ -341,11 +305,9 @@ func pathsShareGround(a, b string) bool {
 	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
 }
 
-// literalAgainstGlob returns the cleaned literal and the cleaned glob, and true, when
-// exactly one of a and b holds a glob metacharacter and the literal is not the root. Any
-// other pair reports false: two literals and two globs keep the prefix rule, since deciding
-// whether two globs share a path is a solver and a missed collision costs more than a pair
-// read and dismissed.
+// literalAgainstGlob returns the cleaned literal and glob, and true, when exactly one of
+// a and b holds a glob metacharacter and the literal is not the root. Other pairs keep
+// the prefix rule.
 func literalAgainstGlob(a, b string) (lit, glob string, ok bool) {
 	a, _ = SplitClaim(a)
 	b, _ = SplitClaim(b)
@@ -360,10 +322,9 @@ func literalAgainstGlob(a, b string) (lit, glob string, ok bool) {
 }
 
 // globReaches reports whether glob can match lit, an ancestor of lit, or a path beneath
-// lit, segment by segment, so "internal/guard/*_test.go" reaches "internal/guard" and not
-// "internal/guard/guard.go". A `**` segment can absorb anything below it and so answers
-// true, as does a glob that cannot be split on "/" (see [unsplittableGlob]): the answer
-// errs toward overlapping.
+// it, segment by segment: "internal/guard/*_test.go" reaches "internal/guard" and not
+// "internal/guard/guard.go". A `**` segment or an unsplittable glob (see
+// [unsplittableGlob]) answers true, erring toward overlap.
 func globReaches(glob, lit string) bool {
 	if unsplittableGlob(glob) {
 		return true
@@ -381,8 +342,7 @@ func globReaches(glob, lit string) bool {
 }
 
 // unsplittableGlob reports whether glob cannot be read one "/" segment at a time: a "/"
-// sits inside a {...} alternation, or the braces do not balance, so no split is sure to
-// keep an alternation whole.
+// sits inside a {...} alternation, or the braces do not balance.
 func unsplittableGlob(glob string) bool {
 	depth, slash := 0, false
 	for _, r := range glob {
@@ -399,14 +359,9 @@ func unsplittableGlob(glob string) bool {
 }
 
 // LiteralPrefix is the part of a declared path that names actual directories: the
-// cleaned path itself when it holds no glob metacharacter, and everything above the
-// first segment that does when it holds one.
-//
-// Exported because the focus rule asks the same question of the same
-// declarations. A wildcard cannot say which project a write path lands in.
-// Two packages deriving that prefix by their own rules would disagree the
-// day the rules drifted. A claimed declaration (see SplitClaim) is
-// not part of the path and is dropped.
+// cleaned path when it holds no glob metacharacter, else everything above the first
+// segment that does. A claimed declaration (see SplitClaim) is dropped. It is exported
+// so the focus rule derives the same prefix.
 func LiteralPrefix(p string) string {
 	p, _ = SplitClaim(p)
 	p = path.Clean(p)
@@ -422,17 +377,17 @@ func LiteralPrefix(p string) string {
 	return p
 }
 
-// PathWithin reports whether the declared path inner names no file outer does not, so a
-// holder replacing outer with inner only narrows. A literal is within a glob that matches
-// it, a literal names itself and everything beneath it, `F#d` is within `F` and within a
-// glob matching F, and a glob is within a literal directory holding its literal prefix or
-// within `<prefix>/**` and `<prefix>/**/<last>` when its prefix is under that one. Against
-// `<prefix>/**/*<suffix>`, a last segment glob is within it when every name it matches
+// PathWithin reports whether the declared path inner names no file outer does not, so
+// replacing outer with inner only narrows. A literal is within a glob that matches it
+// and names itself and everything beneath it; `F#d` is within `F` and any glob matching
+// F; a glob is within a literal directory holding its literal prefix, or within
+// `<prefix>/**` and `<prefix>/**/<last>` when its prefix is under that one. Against
+// `<prefix>/**/*<suffix>`, a last-segment glob is within it when every name it matches
 // ends in the literal suffix: `internal/job/*_test.go` is within `internal/**/*.go`.
 //
-// It errs toward false: two globs of any other shape are never within one another, since
-// proving one glob's matches a subset of another's is a solver, and a refused narrowing
-// costs the holder one widening where a wrong yes hands it a file nobody granted.
+// It errs toward false: proving one glob's matches a subset of another's is a solver,
+// and a refused narrowing costs one widening where a wrong yes hands over a file nobody
+// granted.
 func PathWithin(inner, outer string) bool {
 	innerFile, innerDecl := SplitClaim(inner)
 	outerFile, outerDecl := SplitClaim(outer)
@@ -468,9 +423,8 @@ func PathWithin(inner, outer string) bool {
 }
 
 // segmentWithin reports whether every name the glob segment inner matches is one the
-// segment outer matches, for an outer of the form `*<suffix>` with a literal suffix. A
-// match for inner always ends in the literal run after inner's last metacharacter, so
-// that run ending in the suffix is enough, and an inner ending in a metacharacter, or
+// segment outer matches, for an outer of the form `*<suffix>`. A match for inner ends in
+// the literal run after its last metacharacter; an inner ending in a metacharacter, or
 // `**`, can end in anything.
 func segmentWithin(inner, outer string) bool {
 	if inner == "**" || !strings.HasPrefix(outer, "*") || isGlobMeta(outer[1:]) {
@@ -490,7 +444,7 @@ func underDir(p, dir string) bool {
 }
 
 // starStarShape splits a glob of the form `<prefix>/**` or `<prefix>/**/<last>`, with a
-// literal prefix and a last segment holding no `**`, and reports false for any other shape.
+// literal prefix and a last segment holding no `**`; any other shape reports false.
 func starStarShape(glob string) (prefix, last string, ok bool) {
 	if unsplittableGlob(glob) {
 		return "", "", false

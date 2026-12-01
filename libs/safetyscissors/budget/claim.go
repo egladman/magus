@@ -7,13 +7,10 @@ import (
 	"github.com/egladman/magus/libs/codec"
 )
 
-// Claim is one step's request on the machine-wide budget.
-//
-// It crosses a process boundary and lands in a status report, so the [Machine] that
-// arbitrates it, its client and every renderer read this one definition. Two shapes
-// projected onto each other drifted their field names within a week of being written.
-//
-// Numeric fields use omitzero because a jsonv2 codec's omitempty does not omit 0.
+// Claim is one step's request on the machine-wide budget. It crosses a process boundary
+// and lands in a status report, so the [Machine], its client and every renderer read
+// this one definition. Numeric fields use omitzero because a jsonv2 codec's omitempty
+// does not omit 0.
 type Claim struct {
 	Project    string `json:"project" yaml:"project"`
 	Target     string `json:"target" yaml:"target"`
@@ -27,14 +24,14 @@ type Claim struct {
 	Sizing Sizing `json:"sizing,omitzero" yaml:"sizing,omitempty"`
 	Slots  int    `json:"slots,omitzero" yaml:"slots,omitempty"`
 	PID    int    `json:"pid" yaml:"pid"`
-	// Dir is where the claiming run was started. One budget serves every checkout on the
-	// host, so a pid alone does not say which tree to go and look at.
+	// Dir is where the claiming run was started: one budget serves every checkout on the
+	// host, so a pid does not say which tree to look at.
 	Dir string `json:"dir,omitempty" yaml:"dir,omitempty"`
 	// Command is the holder's argv, space-joined; the arbiter fills it from the
 	// connection when the claim leaves it out.
 	Command string `json:"command,omitempty" yaml:"command,omitempty"`
-	// Invocation is this run's own reference, recorded so a DESCENDANT run can tell a
-	// claim it runs underneath from one competing with it.
+	// Invocation is this run's own reference, so a descendant run can tell a claim it runs
+	// underneath from one competing with it.
 	Invocation string `json:"invocation,omitempty" yaml:"invocation,omitempty"`
 	// Ancestors is the invocations this claim runs underneath, which do not count
 	// against it.
@@ -91,8 +88,8 @@ func (c *Claim) UnmarshalJSON(b []byte) error {
 }
 
 // Run is the outermost invocation the claim runs underneath, or its own when it has no
-// ancestors; "" for an unstamped claim. Claims sharing a run belong to one invocation
-// tree, the siblings of one fan-out.
+// ancestors; "" for an unstamped claim. Claims sharing a run are the siblings of one
+// fan-out.
 func (c Claim) Run() string {
 	if len(c.Ancestors) > 0 {
 		return c.Ancestors[0]
@@ -223,12 +220,12 @@ type Verdict struct {
 	// Fits is false when no state of the machine admits this claim, so waiting is a
 	// hang rather than a queue.
 	Fits bool `json:"fits" yaml:"fits"`
-	// OwnRun is set on a claim that is not granted but would fit beside every claim
-	// outside its own process and run. What keeps it out will be released by the
-	// requester's own run, so the requester waits rather than refusing.
+	// OwnRun is set on a claim that is not granted but would fit beside every claim outside
+	// its own process and run: what keeps it out will be released by the requester's own
+	// run, so it waits rather than refuses.
 	OwnRun bool `json:"own_run,omitzero" yaml:"own_run,omitempty"`
-	// Packed is true when the verdict judged memory by curve, and false when every
-	// claim it weighed was a peak held flat, or the arbiter predates curves.
+	// Packed is true when the verdict judged memory by curve, false when every claim it
+	// weighed was a flat peak or the arbiter predates curves.
 	Packed      bool       `json:"packed" yaml:"packed,omitempty"`
 	Holders     []Claimant `json:"holders,omitempty" yaml:"holders,omitempty"`
 	BudgetMB    int        `json:"budget_mb,omitzero" yaml:"budget_mb,omitempty"`

@@ -207,8 +207,8 @@ func (s *WriterSuite) TestAppendStoresABounderAsItBoundsItself() {
 }
 
 // An id is reached twice whenever it is reused (a resumed agent session, a retried
-// command), and the second writer has to continue the numbering rather than restart it,
-// or (Invocation, Seq) stops identifying one record.
+// command); the second writer must continue the numbering, or (Invocation, Seq) stops
+// identifying one record.
 func (s *WriterSuite) TestOpenResumesTheSequenceOfAnExistingInvocation() {
 	dir := s.T().TempDir()
 
@@ -304,9 +304,8 @@ func (s *ReadSuite) TestAnUnreadableFileIsAnError() {
 	s.Require().ErrorAs(err, &store)
 }
 
-// Two writers with distinct ids in one store are both visible to one fold. This is the
-// two-worktree done-check in miniature: the writers differ, the store does not, so each
-// sees the other's facts.
+// Two writers with distinct ids in one store are both visible to one fold: each sees the
+// other's facts.
 func (s *ReadSuite) TestFoldSeesEveryWriterInTheStore() {
 	dir := s.T().TempDir()
 

@@ -13,14 +13,13 @@ import (
 
 // foldCachePath is the file under a store that keeps one kind's records between reads.
 // It carries no FileExt, so neither [ReadAll] nor [Prune] mistakes it for an invocation,
-// and it sits beside its source so every reader of the store shares one: a new reader
-// reuses the fold the others already paid for. One file per kind, so a reader of a few
-// records of one kind never decodes the many of another beside them. The kind names the
-// file, which is why [FoldKind] refuses one [ValidFileID] would.
+// and it sits beside its source so every reader shares one. One file per kind, so a
+// reader of one kind never decodes another's records; the kind names the file, which is
+// why [FoldKind] refuses one [ValidFileID] would.
 //
-// It is one JSON document rewritten whole, not JSON Lines: it is a derived snapshot that
-// is never the authority, replaced through a rename each time it changes, and a reader
-// that cannot trust it refolds from the invocation files.
+// It is one JSON document rewritten whole through a rename, not JSON Lines: a derived
+// snapshot, never the authority, and a reader that cannot trust it refolds from the
+// invocation files.
 func foldCachePath(dir, kind string) string {
 	return filepath.Join(dir, fmt.Sprintf(".fold-%s.json", kind))
 }
@@ -37,8 +36,8 @@ type foldCache struct {
 }
 
 // foldEntry is one invocation file's contribution to a kind's fold, valid while the file
-// still has the identity it was read under. It holds that kind's records only, which is
-// what keeps the cache a fraction of the store.
+// keeps the identity it was read under. It holds that kind's records only, which keeps
+// the cache a fraction of the store.
 type foldEntry struct {
 	Size    int64    `json:"size"`
 	ModNs   int64    `json:"mod_ns"`
@@ -53,34 +52,28 @@ func (e foldEntry) sameFile(fi os.FileInfo) bool {
 }
 
 // FoldAgentEvents is [ReadAll] narrowed to the [KindAgentEvent] records; see [FoldKind].
-//
-// It stops early and returns ctx.Err() as is once ctx is done.
+// It returns ctx.Err() as is once ctx is done.
 func FoldAgentEvents(ctx context.Context, dir string) (Fold, error) {
 	return FoldKind(ctx, dir, KindAgentEvent)
 }
 
-// FoldKind is [ReadAll] narrowed to the records of one kind, with Invocations, Skipped and
-// Legacy counted over the whole store as ReadAll counts them. It is not a pure read: it
-// rewrites the kind's fold cache under dir, mode 0600 like the invocation files, whenever
-// the files it folded changed. A kind [ValidFileID] refuses is an [*InvalidIDError],
-// since the kind names the cache file.
+// FoldKind is [ReadAll] narrowed to the records of one kind, with Invocations, Skipped
+// and Legacy counted over the whole store as ReadAll counts them. It is not a pure read:
+// it rewrites the kind's fold cache under dir, mode 0600, whenever the files it folded
+// changed. A kind [ValidFileID] refuses is an [*InvalidIDError], since the kind names the
+// cache file. Whatever kind is folded, a line stamped with the retired group is a
+// [*RetiredGroupError] and a loaded event holding a retired guard decision a
+// [*RetiredDecisionError].
 //
-// A line stamped with the group session records had before the module took them is a
-// [*RetiredGroupError], and a loaded event holding a retired guard decision is a
-// [*RetiredDecisionError], whatever kind is folded.
+// It reads only the files that changed since the last call for that kind. The cache is
+// keyed by each file's name, size, modification time and inode, which suffices because
+// files are append-only or absent, so a store of thousands of invocations costs a
+// listing and one cache read once nothing new is written.
 //
-// It reads only the invocation files that changed since the last call for that kind. The
-// fold is cached under dir, keyed by each file's name, size, modification time and inode,
-// so a store of thousands of invocations costs a directory listing and one cache read once
-// nothing new has been written. Files are append-only or absent, which is what makes that
-// identity sufficient.
-//
-// The cache is best-effort and never the authority. A missing, torn, or undecodable cache
-// refolds from the files, and a failed write leaves the next call to refold again. Two
-// callers racing to write each replace it whole with a fold that was correct for the files
-// they listed, so neither can leave an entry that claims more than its file held.
-//
-// It stops early and returns ctx.Err() as is once ctx is done.
+// The cache is best-effort and never the authority: a missing, torn or undecodable one
+// refolds from the files, and a failed write leaves the next call to refold. Racing
+// writers each replace it whole with a fold correct for the files they listed. It
+// returns ctx.Err() as is once ctx is done.
 func FoldKind(ctx context.Context, dir, kind string) (Fold, error) {
 	var fold Fold
 	if !ValidFileID(kind) {
@@ -104,9 +97,9 @@ func FoldKind(ctx context.Context, dir, kind string) (Fold, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), FileExt) {
 			continue
 		}
-		// Stat BEFORE the read. A writer appending in between leaves the records read
-		// ahead of the identity recorded, so the next call sees a new size and reads the
-		// file again; the other order would pin the shorter fold to the longer file.
+		// Stat before the read: a writer appending in between leaves the records ahead of the
+		// identity recorded, so the next call re-reads. The other order would pin the shorter
+		// fold to the longer file.
 		fi, err := e.Info()
 		if err != nil {
 			continue // pruned since the listing

@@ -25,20 +25,16 @@ func Matching(decls []string, p string) (string, bool) {
 	return "", false
 }
 
-// Covers decides whether one declared path covers a written one.
+// Covers decides whether one declared path covers a written one. A declaration holding
+// glob metacharacters is matched as a doublestar glob. A literal one names a file or a
+// directory, and a directory covers what is under it: `internal/ledger` must cover
+// `internal/ledger/store.go`.
 //
-// Two rules, because a declaration means two different things. A declaration holding glob
-// metacharacters is matched AS a doublestar glob. A literal one names a file or a
-// directory, and a directory covers what is under it: `internal/ledger` has to cover
-// `internal/ledger/store.go` or every ordinary lease reads as a boundary violation.
-//
-// The glob arm deliberately does NOT fall back to its literal prefix. That fallback is
-// right for [LiteralPrefix]'s caller, which over-reports collisions between two
-// declarations on purpose; here over-reporting means silently ACCEPTING a write the
-// declaration excludes, and the two directions of error are not symmetrical.
-//
-// A declaration claim (`run.go#executeStages`) covers its whole file here: which lines of
-// the file it covers is the footprint's question.
+// The glob arm does not fall back to its literal prefix. That fallback suits
+// [LiteralPrefix]'s caller, which over-reports collisions on purpose; here it would
+// silently accept a write the declaration excludes. A declaration claim
+// (`run.go#executeStages`) covers its whole file here; which lines is the footprint's
+// question.
 func Covers(declared, p string) bool {
 	declared, _ = SplitClaim(declared)
 	return CoversPath(declared, p)
@@ -57,9 +53,8 @@ func CoversPath(declared, p string) bool {
 		return false
 	}
 	if declared == "." {
-		// The repository root covers every path under it. Refusing "." at declaration
-		// instead would leave a single-lease plan over the whole tree undeclarable, and
-		// the row would read as owning nothing rather than as owning everything.
+		// The repository root covers every path under it. Refusing "." at declaration would
+		// leave a single-lease plan over the whole tree undeclarable.
 		return true
 	}
 	if strings.ContainsAny(declared, globMeta) {
@@ -105,9 +100,9 @@ func Narrowed(row Job, file string) bool {
 	return at >= 0 && row.Releases[at].Narrowed
 }
 
-// ReleasedReach reports whether entry, a whole-file write path of row, stops
-// short of the file other names. A pattern stops at any release of the file;
-// a literal entry only at a narrowed one.
+// ReleasedReach reports whether entry, a whole-file write path of row, stops short of
+// the file other names. A pattern stops at any release of the file; a literal entry
+// only at a narrowed one.
 func ReleasedReach(row Job, entry, other string) bool {
 	p, decl := SplitClaim(entry)
 	if decl != "" {

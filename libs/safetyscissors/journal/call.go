@@ -23,9 +23,8 @@ const (
 	payloadDir = "blobs"
 )
 
-// refHexLen is how many hex chars of a payload's SHA-256 name its blob. 16 (64 bits) is
-// ample against content collisions among one machine's payloads while staying short in
-// a ref.
+// refHexLen is how many hex chars of a payload's SHA-256 name its blob: 64 bits is ample
+// against collisions among one machine's payloads and short in a ref.
 const refHexLen = 16
 
 // CallKind names where a [Call] came from. The set grows without a schema
@@ -61,9 +60,8 @@ const (
 	OutcomeError Outcome = "error"
 )
 
-// Call is one line of the activity log: who did what, and whether it
-// succeeded. A large body never rides the line: Request and Response name
-// payloads beside the log.
+// Call is one line of the activity log: who did what, and whether it succeeded. A large
+// body never rides the line: Request and Response name payloads beside the log.
 type Call struct {
 	Time       time.Time // "ts" on disk, unix milliseconds at the call's start
 	Kind       CallKind
@@ -83,9 +81,8 @@ type Call struct {
 	Guard *Guard
 }
 
-// Guard is how a guard judged a call: how long it took, under which policy,
-// by which binary. The answer itself is a verdict.Judgment, held in the
-// Verdict payload.
+// Guard is how a guard judged a call: how long it took, under which policy, by which
+// binary. The answer itself is a verdict.Judgment, held in the Verdict payload.
 type Guard struct {
 	Duration      time.Duration // "guard_ms"
 	Verdict       Payload       // "verdict_ref"; its Bytes is not recorded
@@ -259,10 +256,9 @@ func (c *Call) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Calls returns up to limit calls from the end of the activity log dir holds,
-// newest first, in memory proportional to limit. A directory with no log has
-// no calls. An empty dir or a limit below 1 is an error. Errors follow the
-// rule Records states.
+// Calls returns up to limit calls from the end of the activity log dir holds, newest
+// first, in memory proportional to limit. A directory with no log has no calls. An empty
+// dir or a limit below 1 is an error. Errors follow the rule Records states.
 func Calls(ctx context.Context, dir string, limit int) iter.Seq2[Call, error] {
 	return func(yield func(Call, error) bool) {
 		if dir == "" || limit < 1 {
@@ -360,9 +356,9 @@ func tailLines(ctx context.Context, dir string, limit int) ([]numbered, error) {
 	return append(buf[head:], buf[:head]...), nil
 }
 
-// readCallLine reads one line, keeping at most maxCallLineBytes of it and discarding the
-// rest, so an oversized line costs memory up to the cap and the reader stays at the next
-// line. A copy of session's readLine, kept here so journal does not import session.
+// readCallLine reads one line, keeping at most maxCallLineBytes and discarding the rest.
+// An oversized line costs memory up to the cap and the reader stays at the next line.
+// It copies session's readLine so journal does not import session.
 func readCallLine(br *bufio.Reader) ([]byte, bool, error) {
 	var line []byte
 	var over bool
@@ -381,10 +377,10 @@ func readCallLine(br *bufio.Reader) ([]byte, bool, error) {
 	}
 }
 
-// ValidPayloadRef reports whether ref names a payload: a 2 to 8 letter
-// provenance prefix, then 16 hex characters. The hash is a fixed-length
-// suffix, so the split is len-refHexLen: a greedy letter scan would misfire on
-// hex digits a-f. It rejects any separator or dot.
+// ValidPayloadRef reports whether ref names a payload: a 2 to 8 letter provenance
+// prefix, then 16 hex characters. The hash is a fixed-length suffix, so the split is
+// len-refHexLen, since a greedy letter scan would misfire on hex digits a-f. It rejects
+// any separator or dot.
 func ValidPayloadRef(ref string) bool {
 	if len(ref) < 2+refHexLen || len(ref) > 8+refHexLen {
 		return false
@@ -414,9 +410,8 @@ func validPrefix(prefix string) bool {
 	return true
 }
 
-// Read returns the body p names under dir. A ref that fails [ValidPayloadRef]
-// is refused before it touches the filesystem, with an error that wraps
-// fs.ErrNotExist.
+// Read returns the body p names under dir. A ref that fails [ValidPayloadRef] is refused
+// before it touches the filesystem, with an error wrapping fs.ErrNotExist.
 func (p Payload) Read(dir string) ([]byte, error) {
 	if !ValidPayloadRef(p.Ref) {
 		return nil, fmt.Errorf("journal: %q is not a payload ref: %w", p.Ref, fs.ErrNotExist)

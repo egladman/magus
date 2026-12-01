@@ -6,56 +6,45 @@ import (
 	"strings"
 )
 
-// PrimaryPostconditionID names the job's singular check when it is projected into its postconditions. It
-// is a stable identity, not a user assertion.
+// PrimaryPostconditionID names the job's singular check when it is projected into its
+// postconditions.
 const PrimaryPostconditionID = "check"
 
-// Postcondition is one machine-verifiable condition a job must satisfy before it can pass.
-// Criteria remains the human-readable objective; postconditions bind that objective to recorded
-// output rather than a holder's boolean attestation. The output must have been
-// captured after the job was declared; target execution limits remain the target's run
-// policy rather than a second postcondition timeout.
+// Postcondition is one machine-verifiable condition a job must satisfy before it can
+// pass. It binds the job's objective to recorded output rather than a holder's boolean
+// attestation; the output must have been captured after the job was declared.
 type Postcondition struct {
 	ID          string   `json:"id"                     yaml:"id"                     schema:"leaseid"`
 	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
 	DependsOn   []string `json:"depends_on,omitempty"  yaml:"depends_on,omitempty"  schema:"leaseid"`
-	// Kind names WHAT this postcondition examines and Expect names what must be true of it. Two
-	// fields rather than one, because the alternative is a kind per pair: `paths` beside
-	// `exists` beside `absent` beside `no-symbol`, which is a vocabulary that grows by
-	// multiplication and reads inconsistently the moment it has four members.
-	//
-	// Both are RESOLVED before a job is stored. A default applied on read is
-	// one every reader must know.
+	// Kind names what this postcondition examines and Expect what must be true of it. Both
+	// are resolved before a job is stored, so no reader applies a default on read.
 	Kind PostconditionKind `json:"kind" yaml:"kind"`
-	// Expect is optional and defaults to the kind's own: passed for check, changed for
-	// paths and symbol. The common postcondition names only its kind and its subject.
+	// Expect defaults to the kind's own: passed for check, changed for paths and symbol.
 	Expect PostconditionExpect `json:"expect,omitempty" yaml:"expect,omitempty"`
-	// Check is the run a PostconditionKindCheck postcondition examines, which the store reads through
+	// Check is the run a PostconditionKindCheck postcondition examines, read through
 	// [WithCheckSpec]. Zero on every other kind.
 	Check Check `json:"check,omitzero"`
 	// Paths are the globs a PostconditionKindPaths postcondition examines. Zero on every other kind.
 	Paths []string `json:"paths,omitempty" yaml:"paths,omitempty"`
-	// Symbols are the names a PostconditionKindSymbol postcondition examines, as the knowledge graph
-	// resolves them. Zero on every other kind.
+	// Symbols are the names a PostconditionKindSymbol postcondition examines, as the
+	// knowledge graph resolves them. Zero on every other kind.
 	Symbols []string `json:"symbols,omitempty" yaml:"symbols,omitempty"`
-	// Signature is the declaration an ExpectSignature postcondition holds its one symbol to, in the
-	// form the symbol index renders it. A fork that declares none records the indexed one,
-	// which is how a stub the root wrote becomes the contract. Zero on every other postcondition.
+	// Signature is the declaration an ExpectSignature postcondition holds its one symbol to,
+	// as the symbol index renders it. A fork that declares none records the indexed one, so
+	// a stub the root wrote becomes the contract. Zero on every other postcondition.
 	Signature string `json:"signature,omitempty" yaml:"signature,omitempty"`
-	// Accept are the bases a run of a PostconditionKindCheck postcondition's check may rest on (see
-	// [Store.Grade]). A check postcondition names at least one: [Postcondition.Resolve] fills none in, so
-	// one accepting nothing is a fault, never a postcondition that takes the strongest or the
-	// weakest. Zero on every other kind.
+	// Accept are the bases a run of a check postcondition may rest on (see [Store.Grade]).
+	// [Postcondition.Resolve] fills none in, so a check accepting nothing is a fault. Zero
+	// on every other kind.
 	Accept  []Basis `json:"accept,omitempty" yaml:"accept,omitempty"`
 	Derived bool    `json:"derived,omitzero" yaml:"derived,omitempty"`
 }
 
-// Resolve fills a postcondition's kind and expectation from what it declared, so every stored postcondition
-// names both. A postcondition that named neither is a check, which is what the single Check field
-// meant before postconditions existed; a postcondition that named a kind and no expectation takes that
-// kind's natural one.
-//
-// Called at the WRITE boundary (Declaration.Apply, and the merge a caller makes of a [Put]), never on read. That is the whole reason the enums have no empty member.
+// Resolve fills a postcondition's kind and expectation from what it declared. One that
+// named neither is a check; one that named a kind and no expectation takes the kind's
+// default. It is called at the write boundary (Declaration.Apply, the merge of a
+// [Put]), never on read, which is why the enums have no empty member.
 func (g Postcondition) Resolve() Postcondition {
 	if g.Kind == "" {
 		g.Kind = PostconditionKindCheck
@@ -66,40 +55,33 @@ func (g Postcondition) Resolve() Postcondition {
 	return g
 }
 
-// PostconditionKind names WHAT a postcondition examines, because not every condition a job can be held to is
-// a target run.
-//
-// Each kind names an evidence source the grader already holds: the output store, the VCS
-// diff, the knowledge graph. A condition the grader can observe no evidence for is not declarable
-// here on purpose, and there is deliberately no escape hatch for one. A postcondition accepting an
-// unrecorded exit status would be the easiest kind to satisfy falsely, which is the
-// attestation the whole mechanism replaces; declare a target and use PostconditionKindCheck.
+// PostconditionKind names what a postcondition examines. Each kind is an evidence source
+// the grader already holds: the output store, the VCS diff, the knowledge graph. There
+// is no escape hatch for a condition with no evidence, since one accepting an
+// unrecorded exit status would be the attestation this mechanism replaces; declare a
+// target and use PostconditionKindCheck.
 type PostconditionKind string
 
 const (
-	// PostconditionKindCheck examines a recorded run of the postcondition's check. It is a return code, and
-	// what raises it above one is that the grader RECORDED it: the output store holds the
-	// target, the project, the timestamp and the failure bit, so the run can be reopened
-	// and attributed to this job rather than taken on the holder's word.
+	// PostconditionKindCheck examines a recorded run of the postcondition's check. The
+	// output store holds the target, project, timestamp and failure bit, so the run is
+	// attributed to this job rather than taken on the holder's word.
 	PostconditionKindCheck PostconditionKind = "check"
-	// PostconditionKindPaths examines files, by glob. It is what "this job must actually produce
-	// the migration" looks like when no target can say so.
+	// PostconditionKindPaths examines files, by glob, where no target can say.
 	PostconditionKindPaths PostconditionKind = "paths"
-	// PostconditionKindSymbol examines named symbols in the knowledge graph, which is the
-	// granularity below a file: a function added, renamed or deleted is a fact the graph
-	// holds even when the file it lives in changed for ten other reasons.
+	// PostconditionKindSymbol examines named symbols in the knowledge graph, the granularity
+	// below a file.
 	PostconditionKindSymbol PostconditionKind = "symbol"
 )
 
-// postconditionKinds is the closed set, for the same reason states is one: the validator, the
-// published schema and the error each of them raises all quote it, and a vocabulary that
-// drifts rejects a client for a value the schema told it to send.
+// postconditionKinds is the closed set; the validator, the schema and their errors quote
+// it.
 func postconditionKinds() []PostconditionKind {
 	return []PostconditionKind{PostconditionKindCheck, PostconditionKindPaths, PostconditionKindSymbol}
 }
 
-// PostconditionExpect names what must be TRUE of what a postcondition examines. One vocabulary across every
-// kind, so `absent` means the same thing of a file, a symbol and a reference.
+// PostconditionExpect names what must be true of what a postcondition examines, one
+// vocabulary across every kind.
 type PostconditionExpect string
 
 const (
@@ -109,22 +91,15 @@ const (
 	ExpectChanged PostconditionExpect = "changed"
 	// ExpectPresent is "this is here now", whether or not this job is what put it here.
 	ExpectPresent PostconditionExpect = "present"
-	// ExpectAbsent is "this is not here now", which is how a deletion or a removal is
-	// declared as a condition rather than reported as one.
+	// ExpectAbsent is "this is not here now", how a deletion is declared as a condition.
 	ExpectAbsent PostconditionExpect = "absent"
-	// ExpectUnreferenced is "nothing names this any more", and it belongs to symbols. It
-	// is the one that answers the remainder a partitioned rename leaks: split the work per
-	// project and the callers in no project belong to no job, so every job passes and the
-	// rename is unfinished.
-	//
-	// An EXPECTATION rather than a kind of its own, because the subject it examines is
-	// still the symbol. A `refs` kind read the same field as `symbol` and forced every
-	// reader to treat the two as one, which is a vocabulary that says it has four members
-	// and behaves as though it has three.
+	// ExpectUnreferenced is "nothing names this any more", for symbols. It answers the
+	// remainder a partitioned rename leaks: callers in no project belong to no job, so
+	// every job passes and the rename is unfinished. It is an expectation rather than a kind
+	// because the subject is still the symbol.
 	ExpectUnreferenced PostconditionExpect = "unreferenced"
-	// ExpectSignature is "this symbol is declared with this shape": the declaration the
-	// postcondition's Signature names. Go and Buzz compare the parsed shape, so a renamed parameter
-	// still holds; other languages compare the text.
+	// ExpectSignature is "this symbol is declared with this shape". Go and Buzz compare the
+	// parsed shape, so a renamed parameter still holds; other languages compare the text.
 	ExpectSignature PostconditionExpect = "signature"
 )
 
@@ -133,9 +108,8 @@ func postconditionExpects() []PostconditionExpect {
 	return []PostconditionExpect{ExpectPassed, ExpectChanged, ExpectPresent, ExpectAbsent, ExpectUnreferenced, ExpectSignature}
 }
 
-// defaultExpect is what a kind means when a postcondition names no condition, so the common postcondition of
-// each kind declares only its subject. A check is asked whether it passed; files and
-// symbols are asked whether this job changed them, which is the question a job is for.
+// defaultExpect is what a kind means when a postcondition names no condition: a check
+// is asked whether it passed, files and symbols whether this job changed them.
 func (k PostconditionKind) defaultExpect() PostconditionExpect {
 	if k == PostconditionKindCheck {
 		return ExpectPassed
@@ -143,9 +117,8 @@ func (k PostconditionKind) defaultExpect() PostconditionExpect {
 	return ExpectChanged
 }
 
-// Subject is the paths or symbols the postcondition examines, for a message that has to name them.
-// A check postcondition's subject is its check, which only the store's [CheckSpec] renders, so
-// it is nil here.
+// Subject is the paths or symbols the postcondition examines. A check's subject is nil
+// here, since only the store's [CheckSpec] renders it.
 func (g Postcondition) Subject() []string {
 	switch g.Kind {
 	case PostconditionKindCheck:
@@ -157,10 +130,9 @@ func (g Postcondition) Subject() []string {
 	}
 }
 
-// postconditionAccepts is the kind-to-condition matrix, and the one place it is written down.
-// Anything outside it is refused at declaration rather than graded into a verdict nobody
-// can act on: `check` + `absent` has no meaning, and a postcondition nobody can satisfy reads as a
-// job nobody can finish.
+// postconditionAccepts is the kind-to-condition matrix. Anything outside it is refused
+// at declaration: `check` + `absent` has no meaning, and a postcondition nobody can
+// satisfy is a job nobody can finish.
 func postconditionAccepts(kind PostconditionKind) ([]PostconditionExpect, bool) {
 	switch kind {
 	case PostconditionKindCheck:
@@ -173,23 +145,22 @@ func postconditionAccepts(kind PostconditionKind) ([]PostconditionExpect, bool) 
 	return nil, false
 }
 
-// EffectivePostconditions returns the declared postconditions plus the primary Check as a postcondition. Keeping the
-// projection at the model boundary means guards that still read Check retain their
-// capability semantics while every verifier has one complete collection to grade.
+// EffectivePostconditions returns the declared postconditions plus the primary Check as
+// one, so every verifier grades one collection.
 func (j Job) EffectivePostconditions() []Postcondition {
 	postconditions := clonePostconditions(j.Postconditions)
 	if !j.Check.IsZero() {
-		// The lease's own check is run by whoever holds the lease, through the runner that
-		// started it, so its run is witnessed; Check carries no accept list of its own.
+		// The holder runs its own check through the runner that started it, so the run is
+		// witnessed.
 		primary := Postcondition{ID: PrimaryPostconditionID, Check: j.Check, Accept: []Basis{BasisWitnessed}}.Resolve()
 		postconditions = append([]Postcondition{primary}, postconditions...)
 	}
 	return postconditions
 }
 
-// postconditionFaults is every fault of a record's postconditions: each postcondition's own shape, then what
-// only the set shows. primary says the record declares a check, the postcondition named
-// PrimaryPostconditionID a depends_on may name.
+// postconditionFaults is every fault of a record's postconditions: each one's own shape,
+// then what only the set shows. primary says the record declares a check, which a
+// depends_on may name as PrimaryPostconditionID.
 func postconditionFaults(postconditions []Postcondition, primary bool) []Fault {
 	var ps []Fault
 	bad := func(field, message, fix string) {
@@ -249,8 +220,8 @@ func postconditionFaults(postconditions []Postcondition, primary bool) []Fault {
 	return ps
 }
 
-// oneSignaturePerSymbol refuses two signature postconditions on one symbol: the graph answers one
-// declaration per name, so two shapes for it make a postcondition nobody could meet.
+// oneSignaturePerSymbol refuses two signature postconditions on one symbol: the graph
+// answers one declaration per name.
 func oneSignaturePerSymbol(postconditions []Postcondition) []Fault {
 	var ps []Fault
 	held := map[string]string{}
@@ -278,8 +249,7 @@ func oneSignaturePerSymbol(postconditions []Postcondition) []Fault {
 	return ps
 }
 
-// Faults is every fault g shows on its own: what keeps it from being matched to an
-// output record without interpreting a shell command.
+// Faults is every fault g shows on its own, without interpreting a shell command.
 func (g Postcondition) Faults() []Fault { return g.faults("") }
 
 // faults is every fault g shows on its own, each Field under field (`postconditions[1]`).
@@ -295,8 +265,7 @@ func (g Postcondition) faults(field string) []Fault {
 	if rule := idRule(strings.TrimSpace(g.ID)); rule != "" {
 		bad("id", fmt.Sprintf("id %q is not a postcondition id: %s", g.ID, rule), "use a lowercase, branch-shaped id")
 	}
-	// Validates what the job WILL BE, not what arrived. A declaration off the
-	// wire has not been through Resolve yet.
+	// Validates what the job will be, not what arrived off the wire.
 	g = g.Resolve()
 	switch accepted, known := postconditionAccepts(g.Kind); {
 	case !known:
@@ -305,9 +274,7 @@ func (g Postcondition) faults(field string) []Fault {
 		bad("expect", fmt.Sprintf("postcondition %q is a %s postcondition expecting %q", g.ID, g.Kind, g.Expect),
 			fmt.Sprintf("a %s postcondition expects %s", g.Kind, quoteJoin(accepted, " or ")))
 	}
-	// Exactly one subject, named by the kind. A postcondition carrying two is one whose author
-	// changed their mind, and grading the one the kind happens to read would silently
-	// ignore the other.
+	// Exactly one subject, named by the kind: a second would be silently ignored.
 	if g.Kind != PostconditionKindCheck && !g.Check.IsZero() {
 		bad("check", fmt.Sprintf("postcondition %q is a %s postcondition and also carries a check", g.ID, g.Kind), "a postcondition examines one subject: drop the check")
 	}
@@ -317,7 +284,6 @@ func (g Postcondition) faults(field string) []Fault {
 	if g.Kind != PostconditionKindSymbol && len(trimmedNonEmpty(g.Symbols)) > 0 {
 		bad("symbols", fmt.Sprintf("postcondition %q is a %s postcondition and also carries symbols", g.ID, g.Kind), "a postcondition examines one subject: drop the symbols")
 	}
-	// An unknown kind has no subject field, and its own problem above says so.
 	subject := map[PostconditionKind]string{PostconditionKindCheck: "check", PostconditionKindPaths: "paths", PostconditionKindSymbol: "symbols"}[g.Kind]
 	names := len(trimmedNonEmpty(g.Subject())) > 0
 	if g.Kind == PostconditionKindCheck {

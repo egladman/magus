@@ -29,11 +29,10 @@ type SafetyScissors struct {
 	policy  *sandbox.Policy
 }
 
-// New opens the job store and session writer. An optional component's accessor
-// returns an [*UnconfiguredError] naming the option until it is configured.
-//
-// New joins configuration errors before opening either store. Opening creates
-// the session directory and may prune it without writing an invocation record.
+// New opens the job store and session writer. An optional component's accessor returns
+// an [*UnconfiguredError] naming the option until it is configured. New joins
+// configuration errors before opening either store. Opening creates the session
+// directory and may prune it without writing an invocation record.
 func New(ctx context.Context, cfg Config, opts ...Option) (*SafetyScissors, error) {
 	for _, opt := range opts {
 		opt(&cfg)
@@ -123,8 +122,7 @@ func (c *Config) machineOptions() []budget.MachineOption {
 }
 
 // confining builds the policy and asks the host once, so a host that cannot confine
-// fails here rather than at the first child. A BestEffort policy's refusal is its
-// WithUnconfined's to hear, per child.
+// fails here rather than at the first child.
 func confining(binds []sandbox.Bind, opts []sandbox.Option) (*sandbox.Policy, error) {
 	p, err := sandbox.New(sandbox.Config{Binds: binds}, opts...)
 	if err != nil {
@@ -193,13 +191,13 @@ func (s *SafetyScissors) Sandbox() (*sandbox.Policy, error) {
 }
 
 // Command returns an unstarted child running name, confined to the sandbox's binds and,
-// when lease is not empty, narrowed to that job's write paths over the checkout root
-// (see [sandbox.Command] and [sandbox.LeaseBoundary]). It starts nothing.
+// when lease is not empty, narrowed to that job's write paths over the checkout root (see
+// [sandbox.Command] and [sandbox.LeaseBoundary]). It starts nothing.
 //
 // Without [WithSandbox] it is an [*UnconfiguredError]: it never starts a child
 // unconfined. A lease the store does not hold wraps [job.ErrUnknownJob], and one whose
 // row is not live is a [*LeaseNotLiveError]. A live row that bounds nothing narrower
-// than the checkout, such as a lease with no parent, leaves the binds as they are.
+// than the checkout leaves the binds as they are.
 func (s *SafetyScissors) Command(ctx context.Context, lease, name string, args ...string) (*exec.Cmd, error) {
 	p, err := s.Sandbox()
 	if err != nil {
@@ -220,10 +218,9 @@ func (s *SafetyScissors) Command(ctx context.Context, lease, name string, args .
 	return sandbox.Command(ctx, p, name, args...)
 }
 
-// SpawnCeiling judges child, written or not, against its parent's row by
-// [tier.Ceiling]: an [*tier.AboveParentError] for a child ranked above its parent. A
-// child with no parent, or a side with no recorded tier, is bounded by nothing and
-// passes.
+// SpawnCeiling judges child, written or not, against its parent's row by [tier.Ceiling]:
+// an [*tier.AboveParentError] for a child ranked above its parent. A child with no
+// parent, or a side with no recorded tier, passes.
 //
 // Without [WithTiers] it is an [*UnconfiguredError]. A parent the store does not hold
 // wraps [job.ErrUnknownJob], and a recorded tier the set does not declare at its rank is

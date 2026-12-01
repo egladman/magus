@@ -28,7 +28,7 @@ type pool struct {
 	queued  atomic.Int64
 	// watch records who holds the slots and what each holder is waiting on, so a wait
 	// nothing in this process can end is refused rather than hung. Nil on an unlimited
-	// limiter, where no caller ever queues. See watch.go.
+	// limiter. See watch.go.
 	watch *slotWatch
 }
 
@@ -42,7 +42,7 @@ type limiterOptions struct {
 }
 
 // WithRefusal sets the error a wedged pool hands every waiter, built from what the
-// limiter saw. Without it the waiters get the [SlotDeadlock] itself.
+// limiter saw. Without it waiters get the [SlotDeadlock] itself.
 func WithRefusal(fn func(SlotDeadlock) error) LimiterOption {
 	return func(o *limiterOptions) { o.refusal = fn }
 }
@@ -54,19 +54,19 @@ func WithPoolEvents(fn func(PoolEvent)) LimiterOption {
 }
 
 // DefaultDeadlockGrace is how long a pool must stay wedged before the wait is called
-// impossible. A hand-off is not instantaneous: a step releases its slots in a defer while
-// the peer that wanted them is already queued, so a sample taken in that window shows
-// every slot held with nobody running. The grace outlives that window and nothing else.
+// impossible. A step releases its slots in a defer while the peer that wanted them is
+// already queued, so a sample in that window shows every slot held with nobody running.
+// The grace outlives that window and nothing else.
 const DefaultDeadlockGrace = 3 * time.Second
 
 // PoolEvent is one change to a Limiter's slots; at most one of Queued and Running is
-// non-zero. Queued is +n the instant a caller begins waiting for n slots (before the
-// blocking acquire) and -n once that acquire returns, whether it acquired or its context
-// was cancelled, so the running sum of Queued tracks [Limiter.Snapshot]'s Queued. Running is
-// +n when a caller acquires n slots and -n when it releases them. Wait is how long the
-// acquire waited, set only with a positive Running. Shortfall is how many slots a
-// [Limiter.ReleaseN] was asked to free beyond those running, which it did not free; an
-// event with only Shortfall set is a release that found nothing running.
+// non-zero. Queued is +n when a caller begins waiting for n slots and -n once that
+// acquire returns, whether it acquired or was cancelled, so the running sum tracks
+// [Limiter.Snapshot]'s Queued. Running is +n when a caller acquires n slots and -n when
+// it releases them. Wait is how long the acquire waited, set only with a positive
+// Running. Shortfall is how many slots a [Limiter.ReleaseN] was asked to free beyond
+// those running; an event with only Shortfall set is a release that found nothing
+// running.
 type PoolEvent struct {
 	Queued    int
 	Running   int
@@ -81,9 +81,9 @@ func (l *Limiter) fire(ev PoolEvent) {
 	}
 }
 
-// NewLimiter returns a Limiter with capacity n. An n below 1 is no capacity at all, never
-// unlimited: every acquire on it is a [*CapacityError]. [NewUnlimitedLimiter] is the
-// limiter that bounds nothing.
+// NewLimiter returns a Limiter with capacity n. An n below 1 is no capacity, never
+// unlimited: every acquire on it is a [*CapacityError]. [NewUnlimitedLimiter] bounds
+// nothing.
 func NewLimiter(n int, opts ...LimiterOption) *Limiter {
 	o := limiterOptions{grace: DefaultDeadlockGrace}
 	for _, opt := range opts {
@@ -98,8 +98,8 @@ func NewLimiter(n int, opts ...LimiterOption) *Limiter {
 	return &Limiter{pool: p, events: o.events}
 }
 
-// NewUnlimitedLimiter returns a Limiter that bounds nothing: Acquire and AcquireN succeed
-// at once, and its snapshot reports no capacity and nothing running.
+// NewUnlimitedLimiter returns a Limiter that bounds nothing: acquires succeed at once
+// and its snapshot reports no capacity and nothing running.
 func NewUnlimitedLimiter(opts ...LimiterOption) *Limiter {
 	o := limiterOptions{grace: DefaultDeadlockGrace}
 	for _, opt := range opts {
@@ -109,23 +109,21 @@ func NewUnlimitedLimiter(opts ...LimiterOption) *Limiter {
 }
 
 // WithPoolEvents returns a Limiter sharing l's slots, holders and waiters whose own
-// acquires and releases fn hears in place of l's events. l is unchanged. It is for a
-// caller handed a limiter built before what fn records into existed: each user of a
-// shared pool reports what it took.
+// acquires and releases fn hears in place of l's events. l is unchanged. It serves a
+// caller handed a limiter built before what fn records into existed.
 func (l *Limiter) WithPoolEvents(fn func(PoolEvent)) *Limiter {
 	return &Limiter{pool: l.pool, events: fn}
 }
 
-// Acquire blocks until 1 slot is available or ctx is cancelled.
-// Returns ctx.Err() on cancellation.
+// Acquire blocks until 1 slot is available or ctx is cancelled, returning ctx.Err().
 func (l *Limiter) Acquire(ctx context.Context) error {
 	return l.AcquireN(ctx, 1)
 }
 
 // AcquireN acquires n slots under FIFO fairness. An n below 1 is a [*SlotCountError]. A
-// request above capacity can never be satisfied by any wait, so it fails immediately
-// rather than blocking forever with a [*CapacityError]; callers decide whether to clamp
-// first or surface the error. Returns ctx.Err() on cancellation.
+// request above capacity can never be satisfied, so it fails at once with a
+// [*CapacityError] rather than block forever; callers decide whether to clamp first.
+// Returns ctx.Err() on cancellation.
 func (l *Limiter) AcquireN(ctx context.Context, n int) error {
 	if n < 1 {
 		return &SlotCountError{Slots: n}
@@ -180,10 +178,9 @@ func (l *Limiter) Release() {
 	l.ReleaseN(1)
 }
 
-// ReleaseN frees n previously acquired slots. An n below 1 frees nothing, as
-// [Limiter.AcquireN] takes nothing for it. It never frees more slots than are running: the
-// excess is left unfreed and reported as the [PoolEvent]'s Shortfall, since freeing a slot
-// nobody took would let a peer run beyond the capacity.
+// ReleaseN frees n previously acquired slots. An n below 1 frees nothing. It never frees
+// more slots than are running: the excess is reported as the [PoolEvent]'s Shortfall,
+// since freeing a slot nobody took would let a peer run beyond capacity.
 func (l *Limiter) ReleaseN(n int) {
 	if l.sem == nil || n < 1 {
 		return
@@ -207,21 +204,19 @@ func (l *Limiter) takeRunning(n int) int {
 }
 
 // Yield releases the caller's slots for the duration of fn and re-acquires them before
-// returning. It releases every slot the caller holds ([SlotsHeld], capped at the
-// capacity): a weighted step that released only one would pin the rest while fn's own
-// AcquireN blocks on them. Re-acquire uses a non-cancellable context so the caller always
-// returns holding its slots, and it re-enters the FIFO queue at the back. A failed
-// re-acquire is returned joined to fn's error.
+// returning, re-entering the FIFO queue at the back. It releases every slot the caller
+// holds ([SlotsHeld], capped at capacity): a weighted step releasing only one would pin
+// the rest while fn's own AcquireN blocks on them. A failed re-acquire is returned
+// joined to fn's error.
 //
 // ctx must be marked as holding slots ([Limiter.Admit], or [WithSlotsHeld] after a
 // [Limiter.Seat] or a raw Acquire). A ctx marked as holding none is refused with a
-// [*NoSlotsHeldError] and fn does not run: there is nothing to hand back, and guessing a
-// count would release slots another caller holds. Check [SlotHeld] first to run fn
-// unchanged instead. The cap keeps a context marked with more slots than the pool has
-// from releasing slots nobody took.
+// [*NoSlotsHeldError] and fn does not run, since guessing a count would release slots
+// another caller holds; check [SlotHeld] first to run fn unchanged instead.
 //
-// Trade-off: the non-cancellable re-acquire can block a returning yield on a saturated
-// limiter even after ctx is cancelled, slowing shutdown until peers free the slots.
+// The re-acquire uses a non-cancellable context so the caller always returns holding its
+// slots. The cost is that a returning yield can block on a saturated limiter after ctx
+// is cancelled, slowing shutdown until peers free the slots.
 func (l *Limiter) Yield(ctx context.Context, fn func() error) (err error) {
 	n := SlotsHeld(ctx)
 	if n < 1 {
@@ -230,8 +225,8 @@ func (l *Limiter) Yield(ctx context.Context, fn func() error) (err error) {
 	if l.cap > 0 {
 		n = min(n, l.cap)
 	}
-	// The hold record has to say so too: a step whose slots are back in the pool occupies
-	// nothing, and a watch that still counted them would read a pool with room as full.
+	// The hold record has to say so: a watch that still counted the returned slots would
+	// read a pool with room as full.
 	hold := seatFromContext(ctx).hold
 	defer hold.yield()()
 	l.ReleaseN(n)
@@ -247,16 +242,14 @@ func (e *NoSlotsHeldError) Error() string {
 }
 
 // reacquireYielded takes back the slots Yield handed out. Non-cancellable, since the
-// caller must return holding them; but VISIBLE to the slot watch, registered as a
-// waiter so a pool wedged with only re-acquirers queued still reads as wedged and the
-// refusal names them. The refusal cannot end this wait (nothing may return slotless),
-// so what ends it is the refusal ending every other waiter, whose steps then unwind and
-// release.
+// caller must return holding them, but visible to the slot watch as a waiter so a pool
+// wedged with only re-acquirers queued still reads as wedged. The refusal cannot end this
+// wait; what ends it is the refusal ending every other waiter, whose steps then unwind
+// and release.
 func (l *Limiter) reacquireYielded(ctx context.Context, n int) error {
 	if w := l.watch; w != nil {
 		waiter := w.beginWait(fmt.Sprintf("%s (taking back yielded slots)", seatFromContext(ctx).hold.name()), n, func() {})
-		// The refusal it may carry is for the waiters the verdict could end; this one it
-		// could not, and the caller returns holding its slots either way.
+		// The refusal is for the waiters the verdict could end; this one it could not.
 		defer func() { _ = w.endWait(waiter) }()
 	}
 	return l.AcquireN(context.WithoutCancel(ctx), n)
@@ -272,8 +265,8 @@ type LimiterSnapshot struct {
 // Capacity returns the limiter's slot capacity. 0 means unlimited.
 func (l *Limiter) Capacity() int { return l.cap }
 
-// Snapshot returns a point-in-time view of the limiter. Peers acquire and release while
-// it reads, so the counts may never have held at any single instant together.
+// Snapshot returns a point-in-time view. Peers acquire and release while it reads, so
+// the counts may never have held together at one instant.
 func (l *Limiter) Snapshot() LimiterSnapshot {
 	return LimiterSnapshot{
 		Capacity: l.cap,

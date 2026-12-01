@@ -19,9 +19,8 @@ func decode(line []byte) (Event, error) {
 	return e, err
 }
 
-// TestMarshalsFlat pins the wire shape an integrator parses: envelope
-// fields and body fields at ONE level, never nested under a data key. A change
-// here breaks every client, so it asserts the literal line.
+// TestMarshalsFlat pins the wire shape an integrator parses: envelope and body fields at
+// one level, never nested under a data key. It asserts the literal line.
 func (s *EventSuite) TestMarshalsFlat() {
 	e := Event{
 		Ts:        1756312800000,
@@ -87,9 +86,8 @@ type scalarBody struct{}
 func (scalarBody) EventType() EventType         { return RunStarted }
 func (scalarBody) MarshalJSON() ([]byte, error) { return []byte(`"nope"`), nil }
 
-// TestRunPhaseDefaultsToFinished: a body with no phase must still close a
-// run a subscriber has open. Leaving a spinner spinning forever is the worse
-// failure, so the fallback is deliberate rather than an accident of ordering.
+// TestRunPhaseDefaultsToFinished: a body with no phase must still close a run a
+// subscriber has open, so the fallback is deliberate.
 func (s *EventSuite) TestRunPhaseDefaultsToFinished() {
 	s.Equal(RunFinished, Run{}.EventType())
 	s.Equal(RunFinished, Run{Phase: "bogus"}.EventType())
@@ -109,17 +107,15 @@ func (s *EventSuite) TestFilterZeroValueExcludesOutput() {
 	s.False(only.Allows(TargetResult))
 }
 
-// TestDecodeRefusesAnUnknownType: a Go caller gets a refusal rather than a
-// zero body it would have to test for. Line-oriented clients skip instead, which
-// is what lets the taxonomy grow without a schema bump.
+// TestDecodeRefusesAnUnknownType: a Go caller gets a refusal rather than a zero body.
+// Line-oriented clients skip instead, which lets the taxonomy grow without a schema bump.
 func (s *EventSuite) TestDecodeRefusesAnUnknownType() {
 	_, err := decode([]byte(`{"api_version":"safetyscissors.journal-stream/v1alpha1","type":"target.reslut","ts":1}`))
 	s.ErrorContains(err, `unknown type "target.reslut"`)
 }
 
-// TestDecodeAcceptsANewerSchema: the envelope contract is that
-// additive changes keep old fields meaning what they meant, so a client built
-// against v1alpha1 must not refuse a later line.
+// TestDecodeAcceptsANewerSchema: additive changes keep old fields meaning what they did,
+// so a client built against v1alpha1 must not refuse a later line.
 func (s *EventSuite) TestDecodeAcceptsANewerSchema() {
 	got, err := decode([]byte(`{"api_version":"safetyscissors.journal-stream/v99","type":"run.finished","ts":7,"phase":"finished","status":"pass","future_field":true}`))
 	s.Require().NoError(err)
@@ -138,9 +134,9 @@ func (s *EventSuite) TestParseEventTypeRejectsTypos() {
 	s.ErrorContains(err, "unknown event type")
 }
 
-// TestOmitsInapplicableNumbers: a field that does not apply is absent, not
-// zero, since "duration_ms":0 says a replay took no time. Under jsonv2,
-// `omitempty` keeps a zero number, so these fields carry `omitzero`.
+// TestOmitsInapplicableNumbers: a field that does not apply is absent, not zero, since
+// "duration_ms":0 says a replay took no time. Under jsonv2 `omitempty` keeps a zero
+// number, so these fields carry `omitzero`.
 func (s *EventSuite) TestOmitsInapplicableNumbers() {
 	cached, err := codec.Marshal(Event{Ts: 1, Body: Target{
 		Project: "api", Target: "build", Status: "ok", CacheHit: true, Ref: "out_1",

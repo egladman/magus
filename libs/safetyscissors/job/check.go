@@ -17,8 +17,8 @@ import (
 // JSON build wrote it, and nothing outside the package can change it once made.
 type Check struct{ raw []byte }
 
-// NewCheck is v, the host's value, as a Check. A v that encodes as JSON null is the zero
-// Check.
+// NewCheck is v, the host's value, as a Check. A v that encodes as JSON null is the
+// zero Check.
 func NewCheck(v any) (Check, error) {
 	b, err := codec.Marshal(v)
 	if err != nil {
@@ -38,8 +38,8 @@ func storedCheck(b []byte) Check {
 // IsZero reports whether c declares no check.
 func (c Check) IsZero() bool { return len(c.raw) == 0 }
 
-// Decode reads c into v strictly: a member v does not declare is refused. The zero Check
-// is [ErrNoCheck].
+// Decode reads c into v strictly: a member v does not declare is refused. The zero
+// Check is [ErrNoCheck].
 func (c Check) Decode(v any) error {
 	if c.IsZero() {
 		return ErrNoCheck
@@ -47,8 +47,8 @@ func (c Check) Decode(v any) error {
 	return codec.UnmarshalStrict(c.raw, v)
 }
 
-// String is c's JSON, for a log line, and "" for the zero Check. A message names a check
-// through [CheckSpec.Render] instead.
+// String is c's JSON, for a log line; a message names a check through
+// [CheckSpec.Render].
 func (c Check) String() string { return string(c.raw) }
 
 // MarshalJSON writes c's JSON, and null for the zero Check.
@@ -59,8 +59,8 @@ func (c Check) MarshalJSON() ([]byte, error) {
 	return slices.Clone(c.raw), nil
 }
 
-// UnmarshalJSON reads one JSON value as a Check, keeping it in the codec's canonical form.
-// null and an empty document give the zero Check.
+// UnmarshalJSON reads one JSON value as a Check in the codec's canonical form; null and
+// an empty document give the zero Check.
 func (c *Check) UnmarshalJSON(data []byte) error {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
@@ -75,15 +75,14 @@ func (c *Check) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// CheckSpec is how a host reads the checks its store keeps. The store never interprets a
-// [Check]: it validates, compares and renders each one through the host's CheckSpec.
+// CheckSpec is how a host reads the checks its store keeps: the store validates,
+// compares and renders each [Check] through it and never interprets one.
 type CheckSpec interface {
 	// Validate is c as the store keeps it, or why c is no check. The Check it returns must
-	// validate to itself, since the store validates a check again each time it writes the
-	// row.
+	// validate to itself, since the store validates again on each write.
 	Validate(c Check) (Check, error)
-	// Equal reports whether a and b declare the same check. The store calls it only on
-	// checks Validate accepted.
+	// Equal reports whether a and b declare the same check; called only on checks Validate
+	// accepted.
 	Equal(a, b Check) (bool, error)
 	// Render is c as a message names it, such as the command that runs it.
 	Render(c Check) (string, error)
@@ -92,13 +91,10 @@ type CheckSpec interface {
 // checkSpec is what [WithCheckSpec] gave the store.
 type checkSpec struct{ CheckSpec }
 
-// WithCheckSpec is how the store reads the checks a row and its postconditions carry: the store
-// keeps a check as an opaque [Check] and never interprets one. A nil spec is an
-// *[OptionError].
-//
-// Without it every row write refuses with an [*UnconfiguredError], and [Store.Grade],
-// [Store.Witness], [Store.Attest] and [Store.ReportRun] with a
-// [*GradingUnconfiguredError], each naming WithCheckSpec.
+// WithCheckSpec is how the store reads the checks a row and its postconditions carry. A
+// nil spec is an *[OptionError]. Without it every row write refuses with an
+// [*UnconfiguredError], and [Store.Grade], [Store.Witness], [Store.Attest] and
+// [Store.ReportRun] with a [*GradingUnconfiguredError].
 func WithCheckSpec(spec CheckSpec) Option {
 	return func(c *Config) {
 		if spec == nil {
@@ -109,8 +105,8 @@ func WithCheckSpec(spec CheckSpec) Option {
 	}
 }
 
-// ErrNoCheck is the zero [Check] where a check is needed: a run of nothing grades nothing,
-// and [Check.Decode] has nothing to read.
+// ErrNoCheck is the zero [Check] where a check is needed: a run of nothing grades
+// nothing.
 var ErrNoCheck = errors.New("names no check")
 
 // CheckRefusedError is a check the store's [CheckSpec] refused.
@@ -135,8 +131,8 @@ func postconditionCheckField(id string) string {
 	return fmt.Sprintf("postconditions[%s].check", id)
 }
 
-// validateChecks runs the store's [CheckSpec.Validate] over row's check and every postcondition's,
-// and keeps the checks it returns.
+// validateChecks runs the store's [CheckSpec.Validate] over row's check and every
+// postcondition's, keeping the checks it returns.
 func (spec *checkSpec) validateChecks(row *Job) error {
 	if !row.Check.IsZero() {
 		valid, err := spec.Validate(row.Check)
@@ -158,8 +154,7 @@ func (spec *checkSpec) validateChecks(row *Job) error {
 	return nil
 }
 
-// runCheck is the check a run of job's field records, as the store's
-// [CheckSpec.Validate] keeps it.
+// runCheck is the check a run of job's field records, as [CheckSpec.Validate] keeps it.
 func (spec *checkSpec) runCheck(job, field string, c Check) (Check, error) {
 	if c.IsZero() {
 		return Check{}, &CheckRefusedError{Job: job, Field: field, Err: ErrNoCheck}

@@ -12,9 +12,9 @@ import (
 const APIVersion = apigroup.Step
 
 // Step is one thing a program is about to do, as data. Kind is a name its program
-// declared with a Spec, and Input holds the step's own arguments. The judge reads them
-// as sent and never restates the step. Dir is required when the spec reads paths or a
-// command. The judge does not read ID or At yet.
+// declared with a Spec, and Input holds the step's own arguments, which the judge reads
+// as sent. Dir is required when the spec reads paths or a command. The judge does not
+// read ID or At yet.
 type Step struct {
 	APIVersion string         `json:"api_version"`
 	ID         string         `json:"id,omitempty"`

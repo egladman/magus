@@ -58,9 +58,9 @@ func (s *FoldCacheSuite) TestFoldAgentEventsMatchesReadAll() {
 	}
 }
 
-// The point of the cache: an unchanged file is not read again. Rewriting a file's bytes
-// while restoring its size and modification time is invisible to the key, so a read that
-// still returns the old records proves the file was not opened.
+// An unchanged file is not read again. Rewriting a file's bytes while restoring its size
+// and modification time is invisible to the key, so a read still returning the old
+// records proves the file was not opened.
 func (s *FoldCacheSuite) TestReadsOnlyFilesThatChanged() {
 	writeRaw(&s.Suite, s.dir, "a", []Record{agentRecord("a", 1, "x.go")})
 	writeRaw(&s.Suite, s.dir, "b", []Record{agentRecord("b", 2, "y.go")})
@@ -165,8 +165,7 @@ func (s *FoldCacheSuite) TestFoldKindRefusesAnEscapingKindAndWritesItsCachePriva
 }
 
 // Readers and writers race on one store. Each read must equal some fold of the files,
-// and once the writers stop, a read must equal the final fold exactly: a cache written
-// mid-append cannot have pinned a short one.
+// and once the writers stop, the final fold exactly.
 func (s *FoldCacheSuite) TestUnderConcurrentReadersAndWriters() {
 	const writers, appends = 4, 25
 	var wg sync.WaitGroup

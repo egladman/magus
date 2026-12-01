@@ -14,9 +14,9 @@ import (
 	"sync"
 )
 
-// CheckCommand is the command postcondition, a check postcondition of row, is run by: the argv a caller's
-// exec.Cmd must carry exactly, run in dir. A narrowed run (`-run TestOne`) is another
-// command, so it never witnesses the postcondition. See [WithCheckCommand].
+// CheckCommand is the command postcondition, a check postcondition of row, is run by: the
+// argv a caller's exec.Cmd must carry exactly, run in dir. A narrowed run (`-run
+// TestOne`) is another command and never witnesses it. See [WithCheckCommand].
 type CheckCommand func(row Job, postcondition Postcondition) (argv []string, dir string, err error)
 
 // WitnessRefusal names why [Store.Witness] refused a command.
@@ -48,8 +48,8 @@ const (
 )
 
 // WitnessRefusedError is a command [Store.Witness] would not run or record. Detail adds
-// what the refusal compared, when it compared anything, and Err the failure behind a
-// [RefusalNotStarted] or [RefusalUnfinished].
+// what the refusal compared, and Err the failure behind a [RefusalNotStarted] or
+// [RefusalUnfinished].
 type WitnessRefusedError struct {
 	Job, Postcondition string
 	Refusal            WitnessRefusal
@@ -94,19 +94,16 @@ func witnessRefusalText(r WitnessRefusal) string {
 	return string(r)
 }
 
-// Witness runs one check of postcondition postcondition of job id and records it. The caller builds cmd and
-// may set its Stdout, Stderr, Stdin, Cancel and WaitDelay; Witness starts it and waits on
-// it, so the exit status it records is the wait of the process it started and every byte
-// the process writes passes through the store's digest as well as wherever the caller
-// sent it. Bound the run with exec.CommandContext; ctx bounds the tree digests and the
-// record.
+// Witness runs one check of postcondition postcondition of job id and records it. The
+// caller builds cmd and may set its Stdout, Stderr, Stdin, Cancel and WaitDelay; Witness
+// starts it and waits, so the recorded exit status is that of the process it started and
+// every byte it writes passes through the store's digest. Bound the run with
+// exec.CommandContext; ctx bounds the tree digests and the record.
 //
 // cmd must not have started, must carry exactly the argv and directory
-// [WithCheckCommand] names, its Path must be the program argv[0] resolves to (through
-// exec.LookPath when argv[0] is a bare name), and it must leave Env, SysProcAttr and
-// ExtraFiles unset: the check's command names none, so a run under any of them is
-// another check. A run the tree moved under is recorded, and grades as not verified,
-// since no one tree is what it read.
+// [WithCheckCommand] names, its Path must be what argv[0] resolves to, and it must leave
+// Env, SysProcAttr and ExtraFiles unset: a run under any of them is another check. A run
+// the tree moved under is recorded and grades as not verified.
 //
 // It needs [WithTree], [WithCheckSpec] and [WithCheckCommand]; each refusal is a
 // [*GradingUnconfiguredError], a [*PostconditionError], a [*CheckRefusedError], a
@@ -201,9 +198,9 @@ func resolveProgram(argv0 string) (string, error) {
 	return exec.LookPath(argv0)
 }
 
-// waitExitCode is the exit code of the wait whose error is err. An *exec.ExitError carries the
-// state its own wait returned, which no write to cmd.ProcessState reaches; any other error
-// is a failed wait or output copy.
+// waitExitCode is the exit code of the wait whose error is err. An *exec.ExitError
+// carries the state its own wait returned, which no write to cmd.ProcessState reaches;
+// any other error is a failed wait or output copy.
 func waitExitCode(err error) (int, error) {
 	if err == nil {
 		return 0, nil

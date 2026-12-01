@@ -17,17 +17,15 @@ import (
 
 const journalExt = ".jsonl"
 
-// tailWindow bounds the tail [ReadInvocation] reads for the last record. The
-// Finished record is the last line, so the window is slack for a long final
-// output line.
+// tailWindow bounds the tail [ReadInvocation] reads for the last record. Finished is the
+// last line, so the window is slack for a long final output line.
 const tailWindow = 64 << 10
 
-// ValidInvocationID reports whether id can name a journal file: a letter or
-// digit, then letters, digits, hyphens and underscores. A reader refuses an id
-// that fails it, with an error wrapping fs.ErrNotExist.
-//
-// A copy of session.ValidFileID's loop: that rule also judges host session ids
-// and fold kinds, so it can widen for a host while this one stays the mint's.
+// ValidInvocationID reports whether id can name a journal file: a letter or digit, then
+// letters, digits, hyphens and underscores. A reader refuses an id that fails it, with an
+// error wrapping fs.ErrNotExist. It copies session.ValidFileID's loop, which also judges
+// host session ids and fold kinds and so can widen for a host while this stays the
+// mint's.
 func ValidInvocationID(id string) bool {
 	if id == "" || !isAlnum(id[0]) {
 		return false
@@ -64,10 +62,10 @@ func openJournal(dir, id string) (*os.File, string, error) {
 	return f, path, nil
 }
 
-// Records returns the records of the journal dir holds for id, in file order.
-// A *codec.LineError is one complete line that does not decode, and the
-// records after it still come. Any other error is the read failing, and it is
-// the last pair. A line no newline closes is left out.
+// Records returns the records of the journal dir holds for id, in file order. A
+// *codec.LineError is one complete line that does not decode, and the records after it
+// still come. Any other error is the read failing, and is the last pair. A line no
+// newline closes is left out.
 func Records(ctx context.Context, dir, id string) iter.Seq2[Record, error] {
 	return func(yield func(Record, error) bool) {
 		f, path, err := openJournal(dir, id)
@@ -111,10 +109,10 @@ func yieldLine(yield func(Record, error) bool, path string, n int, raw []byte) b
 	return yield(r, nil)
 }
 
-// RecordsSince reads the journal for id from byte offset to its last complete
-// line, under the rule Records states. next is the offset just past those
-// records, for the next call. A journal shorter than offset was replaced and
-// is read from its start. A *codec.LineError's Line counts from offset.
+// RecordsSince reads the journal for id from byte offset to its last complete line, under
+// the rule Records states. next is the offset just past those records. A journal shorter
+// than offset was replaced and is read from its start. A *codec.LineError's Line counts
+// from offset.
 func RecordsSince(ctx context.Context, dir, id string, offset int64) (records iter.Seq2[Record, error], next int64, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, offset, err

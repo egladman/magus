@@ -8,35 +8,26 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
-// Actor is the party a job-store write is made by: the lease it is bound to.
-//
-// BOUND OR UNBOUND is the whole of the vocabulary. An unbound actor may write anything; a
-// bound one is a worker acting under one row, and the rules below are what it may do to
-// the book from inside it. Unbound says nothing about who is writing: an orchestrator and
-// an agent nobody bound are both unbound. An [Actor.Unstamped] caller counts as bound, to
-// no row.
-//
-// Who the writer is beyond its lease is not the actor's: a row's registered_by is stamped
-// from the write's context through [WithOrigin], where each door put its entry point,
-// credential and host.
+// Actor is the party a job-store write is made by: the lease it is bound to. Unbound
+// says nothing about who is writing: an orchestrator and an agent nobody bound are both
+// unbound, and may write anything. A bound actor is a worker acting under one row. An
+// [Actor.Unstamped] caller counts as bound, to no row. Who the writer is beyond its
+// lease is stamped through [WithOrigin].
 type Actor struct {
 	// Lease is the row this session acts under, empty when it acts under none.
 	Lease string
-	// Unstamped is a caller the transport it arrived on could not name: a shared server
-	// serves callers other than itself, and one that sent no lease may be any of them. It
-	// is held to a worker's boundary with no row of its own: it may read, and every graded
-	// write it makes is refused. The server's own identity is never lent to it.
+	// Unstamped is a caller the transport could not name: a shared server serves callers
+	// other than itself. It is held to a worker's boundary with no row of its own: it may
+	// read, and every graded write is refused.
 	Unstamped bool
 }
 
-// Bound reports whether this actor is held to a worker's boundary: a worker acting under a
-// lease, or an [Actor.Unstamped] caller.
+// Bound reports whether this actor is held to a worker's boundary.
 func (a Actor) Bound() bool { return a.Lease != "" || a.Unstamped }
 
-// Verifies reports whether this actor may verify row id: an unbound actor verifies any
-// row, a bound one only a row below its own lease in rows' parent chain. Its own row, a
-// sibling's and an ancestor's stay refused, since each would be work grading itself or
-// its peers.
+// Verifies reports whether this actor may verify row id: an unbound actor any row, a
+// bound one only a row below its own lease. Its own row, a sibling's and an ancestor's
+// stay refused, since each would be work grading itself or its peers.
 func (a Actor) Verifies(rows []Job, id string) bool {
 	if !a.Bound() {
 		return true
@@ -44,59 +35,51 @@ func (a Actor) Verifies(rows []Job, id string) bool {
 	return slices.ContainsFunc(Ancestors(rows, id), func(r Job) bool { return r.ID == a.Lease })
 }
 
-// WriteKind is what KIND of write reaches [Store.Mutate], which decides two things: whether
-// the acting party's boundary applies to it, and which store-owned fields it may set. Both
-// are spelled at every call site rather than defaulted, because a write that reaches the
-// file ungraded, or one that carries its own registration, is the escape the rules exist
-// to close and a silent default is how one gets added.
+// WriteKind is what kind of write reaches [Store.Mutate]: whether the acting party's
+// boundary applies, and which store-owned fields it may set. Each call site spells it,
+// since a silent default is how an ungraded write gets added.
 type WriteKind int
 
 const (
-	// AsDeclaration is a caller's row: the boundary applies and every store-owned field is
-	// carried forward from the stored row.
+	// AsDeclaration is a caller's row: graded, every store-owned field carried forward.
 	AsDeclaration WriteKind = iota
-	// AsExec is a worker reporting the base it landed on: graded, and the one
-	// write that sets the registration fields.
+	// AsExec is a worker reporting the base it landed on: graded, and the one write that
+	// sets the registration fields.
 	AsExec
-	// AsVerdict is a waiter recording the pass it graded from the row's evidence:
-	// graded, and the one write through which a bound holder moves a row to pass.
+	// AsVerdict is a waiter recording the pass it graded: the one write through which a
+	// bound holder moves a row to pass.
 	AsVerdict
-	// AsObservation is a guard recording a write by somebody else: ungraded, since the
-	// row it lands on is by definition not the writer's, and the one write that sets
-	// Unattributed.
+	// AsObservation is a guard recording a write by somebody else: ungraded, since the row
+	// is not the writer's, and the one write that sets Unattributed.
 	AsObservation
-	// AsNarrowing trades a whole-file hold for claims.
-	// Ungraded: the claims sit inside what the entry covered.
-	// It stamps its own release.
+	// AsNarrowing trades a whole-file hold for claims. Ungraded, since the claims sit inside
+	// what the entry covered; it stamps its own release.
 	AsNarrowing
-	// AsClaim adds proved write paths: graded by the store's [StageAuthorize] hook, and
-	// the one write that appends to Claims. With no hook every claim is refused.
+	// AsClaim adds proved write paths, graded by [StageAuthorize]: the one write that
+	// appends to Claims. With no hook every claim is refused.
 	AsClaim
-	// AsAdvance is the one write after a fork that sets Authority. The store's
-	// [Authorizer] decides it as [ActAdvance], and with none it is refused.
+	// AsAdvance is the one write after a fork that sets Authority, decided by the store's
+	// [Authorizer] as [ActAdvance]; with none it is refused.
 	AsAdvance
 )
 
 // Graded reports whether the acting party's boundary applies to this write.
 func (g WriteKind) Graded() bool { return g != AsObservation && g != AsNarrowing }
 
-// RefusedError is a write the store would not apply: the verdict that refused it and the
-// actor it applied to.
-//
-// A typed error lets a door tell a refusal, an answer about the caller, from a failure
-// such as a file that would not open.
+// RefusedError is a write the store would not apply: the verdict that refused it and
+// the actor it applied to. The type lets a door tell a refusal from a failure such as a
+// file that would not open.
 type RefusedError struct {
-	// Lease is the row the write targeted, and Actor the party that attempted it. The two
-	// differ whenever a worker writes a child, which is why the message names both.
+	// Lease is the row the write targeted, and Actor the party that attempted it; they
+	// differ when a worker writes a child.
 	Lease string
 	Actor Actor
-	// Verdict is the refusal. Its Reason names what was refused and why. Its Hint is what
-	// the actor does instead, empty when there is nothing to do.
+	// Verdict is the refusal. Its Reason names what was refused and why; its Hint is what
+	// the actor does instead.
 	Verdict verdict.Verdict
 }
 
-// NewRefusedError is actor's refused write to lease: a [verdict.Deny] giving reason. Its
-// hint is what the actor does instead, empty when there is nothing to do.
+// NewRefusedError is actor's refused write to lease: a [verdict.Deny] giving reason.
 func NewRefusedError(lease string, actor Actor, reason, hint string) *RefusedError {
 	return &RefusedError{Lease: lease, Actor: actor, Verdict: verdict.Verdict{Decision: verdict.Deny, Reason: reason, Hint: hint}}
 }
@@ -118,8 +101,8 @@ func (e *RefusedError) Error() string {
 	return fmt.Sprintf("%s, %s", msg, e.Verdict.Hint)
 }
 
-// unstampedRemedy is what a refused [Actor.Unstamped] caller is told to do. A caller
-// whose transport names how to send a lease says so through [WithErrorWrap].
+// unstampedRemedy is what a refused [Actor.Unstamped] caller is told to do; a transport
+// says how to send a lease through [WithErrorWrap].
 const unstampedRemedy = "send the lease you act under with the call, or make the write from your own checkout, where the store reads it for you"
 
 // refuse builds the refusal for actor's attempt to WRITE lease id under rule.
@@ -131,10 +114,10 @@ func refuse(actor Actor, id, rule string) error {
 	return NewRefusedError(id, actor, rule, hint)
 }
 
-// AuthorizeRow grades actor turning prev into next on row id. Every write door reaches
+// AuthorizeRow grades actor turning prev into next on row id; every write door reaches
 // it. An unbound actor passes everything. A bound one may register its base, shrink its
-// write paths and end its own row. Elsewhere it may only create a child inside its
-// boundary or pass a row below it. It refuses claims and advances, which others grade.
+// write paths and end its own row, create a child inside its boundary, or pass a row
+// below it. Claims and advances are graded elsewhere.
 func AuthorizeRow(actor Actor, id string, kind WriteKind, prev, next Job, exists bool, rows []Job, spec CheckSpec) error {
 	switch kind {
 	case AsClaim:
@@ -168,19 +151,15 @@ func AuthorizeRow(actor Actor, id string, kind WriteKind, prev, next Job, exists
 				return refuse(actor, id, "a worker may only SHRINK paths.write, which is how it releases a path, and this write widens them")
 			}
 		case "state":
-			// Taking a declared job is what starts it, so the exec carries that move.
 			if kind == AsExec && next.State == StateRunning && (prev.State == StateDeclared || prev.EndedWithSession()) {
 				continue
 			}
-			// StatePass stays refused here on purpose: pass is the claim that the work
-			// met its criteria, and that judgment belongs to whoever is waiting on the
-			// row, never to the holder announcing it is done.
+			// StatePass stays refused: that judgment belongs to whoever waits on the row.
 			if next.State != StateFail && next.State != StateNoReturn && next.State != StateExited {
 				return refuse(actor, id, fmt.Sprintf("a worker may only end its own row in %s, %s, or %s, never %s",
 					StateFail, StateNoReturn, StateExited, next.State))
 			}
 		case "reported_base":
-			// The registration, which is what a worker is asked for.
 		default:
 			return refuse(actor, id, fmt.Sprintf("a worker may not change %s on its own row", field))
 		}
@@ -188,8 +167,8 @@ func AuthorizeRow(actor Actor, id string, kind WriteKind, prev, next Job, exists
 	return nil
 }
 
-// authorizeVerdict grades a bound holder's verdict: on a row below its own lease (see
-// [Actor.Verifies]), the move to pass and no other change.
+// authorizeVerdict grades a bound holder's verdict: on a row below its own lease, the
+// move to pass and no other change.
 func authorizeVerdict(actor Actor, id string, prev, next Job, rows []Job, spec CheckSpec) error {
 	if !actor.Verifies(rows, id) {
 		return refuse(actor, id, "a holder grades only the rows below its own lease, never its own, a sibling's or an ancestor's")
@@ -207,17 +186,12 @@ func authorizeVerdict(actor Actor, id string, prev, next Job, rows []Job, spec C
 	return nil
 }
 
-// authorizeChild grades a bound worker's write to a row that is not its own: a new child
-// of its own lease, inside its own boundary, and nothing else.
-//
-// EVERY BOUNDARY IS SUBSETTED, not just the write one. A child's read paths are the READ
-// boundary and its deny paths are subtracted from the write one, so a worker that could
-// widen either by spawning has no boundary: it binds a session to the child and reads or
-// writes what its own row denies it.
-//
-// The check is otherwise free: which check a child runs is how the parent partitions its
-// own work. A caller whose checks carry a capability adds that rule through the store's
-// [StageAuthorize] hook.
+// authorizeChild grades a bound worker's write to a row that is not its own: a new
+// child of its own lease, inside its own boundary, and nothing else. Every boundary is
+// subsetted: a child's read paths are the read boundary and its deny paths are
+// subtracted from the write one, so spawning cannot widen either. Which check a child
+// runs is free; a caller whose checks carry a capability adds that rule through
+// [StageAuthorize].
 func authorizeChild(actor Actor, id string, next Job, exists bool, rows []Job) error {
 	if exists {
 		return refuse(actor, id, "a worker writes no row but its own and the children it hands out")
@@ -247,7 +221,6 @@ func authorizeChild(actor Actor, id string, next Job, exists bool, rows []Job) e
 }
 
 // ReadBoundary is the declarations a row may read: its write paths plus its read paths.
-// A guard's focus-read deny and the store's subset check both use it.
 func ReadBoundary(row Job) []string {
 	if len(row.Paths.Read) == 0 {
 		return row.Paths.Write
@@ -264,13 +237,11 @@ func authorizeClear(actor Actor) error {
 	return refuse(actor, actor.Lease, "clearing the job store drops every other lease's row, so it belongs to whoever declared the plan")
 }
 
-// ChangedFields names the DECLARED fields that differ between two versions of a row, in
-// the wire spelling a refusal quotes. Store-computed fields (the timestamps, releases,
-// the registration verdict) are not here: nothing a caller sends decides them.
-//
-// spec compares two postconditions' checks, which only the caller can read (see [WithCheckSpec]);
-// an error from it is a [*CheckRefusedError], and a nil spec asked to compare two checks
-// an [*UnconfiguredError].
+// ChangedFields names the declared fields that differ between two versions of a row, in
+// the wire spelling a refusal quotes. Store-computed fields are not here. spec compares
+// two postconditions' checks (see [WithCheckSpec]); its error is a
+// [*CheckRefusedError], and a nil spec asked to compare two checks gives an
+// [*UnconfiguredError].
 func ChangedFields(prev, next Job, spec CheckSpec) ([]string, error) {
 	postconditions, err := postconditionsEqual(next.ID, prev.Postconditions, next.Postconditions, spec)
 	if err != nil {
@@ -305,14 +276,14 @@ func ChangedFields(prev, next Job, spec CheckSpec) ([]string, error) {
 	add("max_claims", prev.MaxClaims != next.MaxClaims)
 	add("weight", prev.Weight != next.Weight)
 	add("reported_base", prev.ReportedBase != next.ReportedBase)
-	// Stamped by the store, yet a worker's put can move it through a timeout, and a holder
-	// that extends its own bound has none.
+	// A worker's put can move it through a timeout, and a holder that extends its own
+	// bound has none.
 	add("deadline", prev.Deadline != next.Deadline)
 	return out, nil
 }
 
-// SpecChanges names the spec fields that differ between prev and next, in the wire
-// spelling: [ChangedFields] less the ones a declaration never writes.
+// SpecChanges names the spec fields that differ between prev and next: [ChangedFields]
+// less the ones a declaration never writes.
 func SpecChanges(prev, next Job, spec CheckSpec) ([]string, error) {
 	changed, err := ChangedFields(prev, next, spec)
 	if err != nil {
@@ -323,8 +294,8 @@ func SpecChanges(prev, next Job, spec CheckSpec) ([]string, error) {
 	}), nil
 }
 
-// changedAgentFields names what differs between two agent sections: agent
-// when only one exists, else each member that differs.
+// changedAgentFields names what differs between two agent sections: agent when only one
+// exists, else each member that differs.
 func changedAgentFields(prev, next *Agent) []string {
 	switch {
 	case prev == nil && next == nil:
@@ -345,11 +316,10 @@ func changedAgentFields(prev, next *Agent) []string {
 	return out
 }
 
-// postconditionsEqual is deliberately explicit instead of reflect.DeepEqual: this path grades every
-// bound worker mutation, and the model is small, typed, and stable. Every field counts: a
-// holder that could rewrite a postcondition's kind, expectation or subject could grade itself done.
-// The checks go through spec, the caller's reading of them; id names the row in its
-// refusal.
+// postconditionsEqual is explicit rather than reflect.DeepEqual because it grades every
+// bound worker mutation: a holder that could rewrite a postcondition's kind,
+// expectation or subject could grade itself done. Checks go through spec; id names the
+// row in a refusal.
 func postconditionsEqual(id string, a, b []Postcondition, spec CheckSpec) (bool, error) {
 	if len(a) != len(b) {
 		return false, nil
@@ -370,8 +340,7 @@ func postconditionsEqual(id string, a, b []Postcondition, spec CheckSpec) (bool,
 	return true, nil
 }
 
-// checksEqual compares a's and b's checks through spec. Two postconditions that declare none are
-// equal without it.
+// checksEqual compares a's and b's checks through spec; two that declare none are equal.
 func checksEqual(id string, a, b Postcondition, spec CheckSpec) (bool, error) {
 	switch has := !a.Check.IsZero(); {
 	case has != !b.Check.IsZero():
@@ -388,8 +357,8 @@ func checksEqual(id string, a, b Postcondition, spec CheckSpec) (bool, error) {
 	return same, nil
 }
 
-// listedIn reports whether every entry of inner is one outer also lists, as exact strings.
-// Breaks entries are free text, so unlike [Subset] a `#` in one claims nothing.
+// listedIn reports whether every entry of inner is one outer also lists, as exact
+// strings. Breaks entries are free text, so unlike [Subset] a `#` claims nothing.
 func listedIn(inner, outer []string) bool {
 	return !slices.ContainsFunc(inner, func(p string) bool {
 		return !slices.ContainsFunc(outer, func(o string) bool { return strings.TrimSpace(o) == strings.TrimSpace(p) })
@@ -397,9 +366,8 @@ func listedIn(inner, outer []string) bool {
 }
 
 // Subset reports whether every declaration in inner is within some entry of outer by
-// [PathWithin], so a holder may narrow a glob to the files it matches or a file to
-// one declaration of it. A glob rewritten into a wider one is not within the narrower
-// (`internal/**` is not within `internal/job/*.go`).
+// [PathWithin]. Widening a glob is not within the narrower (`internal/**` is not within
+// `internal/job/*.go`).
 func Subset(inner, outer []string) bool {
 	for _, p := range inner {
 		p := strings.TrimSpace(p)
@@ -410,12 +378,9 @@ func Subset(inner, outer []string) bool {
 	return true
 }
 
-// authorizeDelete refuses a bound holder deleting a row.
-//
-// Its OWN row included, and that is the difference from ending one: a holder may end its
-// job (fail, no_return, exited) because that is the report it owes, and the row it leaves
-// is what the orchestrator reads. Deleting it instead removes the evidence that the work
-// was ever handed out, which is the one outcome no holder should be able to produce.
+// authorizeDelete refuses a bound holder deleting a row, its own included. A holder may
+// end its job, which leaves the report the orchestrator reads; deleting it would remove
+// the evidence the work was handed out.
 func authorizeDelete(actor Actor, id string) error {
 	if !actor.Bound() {
 		return nil
@@ -424,9 +389,8 @@ func authorizeDelete(actor Actor, id string) error {
 		" a holder ENDS its job instead")
 }
 
-// forkAuthority is the Authority a fork by actor records (ADR 0045). The
-// transport named actor, so no declared parent or checkpoint decides it. A
-// worker's child takes its parent's, and an unbound fork the store's head.
+// forkAuthority is the Authority a fork by actor records (ADR 0045). A worker's child
+// takes its parent's, and an unbound fork the store's head.
 func forkAuthority(actor Actor, rows []Job, head func() string) string {
 	if !actor.Bound() {
 		return head()

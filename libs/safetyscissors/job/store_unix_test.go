@@ -73,9 +73,8 @@ func (s *StoreUnixSuite) TestADigestRefusesWhatItCannotHash() {
 	s.Equal(DigestUnreadable, digests["big.bin"])
 }
 
-// A symlink INSIDE the root is ordinary content, so resolving links must not turn every
-// link into an escape, including the one every macOS temp dir is reached through, where
-// the root itself resolves to a different path than it was given.
+// A symlink inside the root is ordinary content: resolving links must not turn every
+// link into an escape, including the one a macOS temp dir is reached through.
 func (s *StoreUnixSuite) TestADigestFollowsALinkThatStaysInside() {
 	root := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(root, "real.go"), []byte("package real\n"), 0o644))
@@ -90,9 +89,8 @@ func (s *StoreUnixSuite) TestADigestFollowsALinkThatStaysInside() {
 	s.Equal("sha256:"+hex.EncodeToString(sum[:]), stored.Releases[0].Digest)
 }
 
-// Removing a row is not ENDING a job: an end records what happened and the row is the
-// account of it; Delete is for a row that should not exist, so the account is protected
-// by default.
+// Removing a row is not ending a job: an end records what happened, and Delete is for a
+// row that should not exist, so the account is protected by default.
 func (s *StoreUnixSuite) TestDeleteRemovesOneRowAndRefusesATerminalOneWithoutForce() {
 	st := s.open(s.T().TempDir())
 	for _, id := range []string{"keep", "drop"} {
