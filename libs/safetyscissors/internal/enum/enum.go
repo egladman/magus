@@ -1,14 +1,9 @@
-// Package enum checks closed sets of named string values. Go has no enum type, so a
-// defined string accepts any string; a Set is the case list the boundary checks
-// against. Each package declares its sets by hand beside the types they close.
-//
-// It copies magus's types/enum, because this module may not import magus.
 package enum
 
 import "slices"
 
-// Set is the declared cases of one named string type, excluding the zero value, which
-// means unset and is always valid.
+// Set lists the cases of a named string type. The zero value is always valid.
+// This copy keeps the module independent of magus.
 type Set[T ~string] []T
 
 // Valid reports whether v is one of s's cases or unset.

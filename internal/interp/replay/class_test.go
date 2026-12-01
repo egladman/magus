@@ -1,6 +1,7 @@
 package replay
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 
 	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/testkit"
 )
 
@@ -62,13 +64,44 @@ func (s *ClassSuite) TestAnUnknownModuleHasNoClass() {
 	s.False(ok)
 }
 
+func (s *ClassSuite) TestEmitCallsReplay() {
+	for _, name := range []string{
+		"emit.file", "emit.interpolation", "emit.join", "emit.load",
+		"emit.patch", "emit.plan", "emit.render", "emit.text",
+	} {
+		s.Run(name, func() {
+			recorded := vm.StringValue("recorded")
+			end, result, _ := callOutcome(recorded, nil)
+			call := Call{Name: name, Parent: -1, ArgsDigest: argsDigest(nil), End: end, Result: result.Result}
+			ctx := s.T().Context()
+			player := NewPlayer(Header{}, []Call{call}, NativeClass, nil, nil)
+			got, err := player.InterceptCall(ctx, name, nil, func(context.Context, []vm.Value) (vm.Value, error) {
+				s.Fail("a completed emit call ran again")
+				return vm.Null, nil
+			})
+			s.Require().NoError(err)
+			s.Equal(recorded.AsString(), got.AsString())
+			s.Require().NoError(player.Unreplayed())
+
+			call.End, call.Result = callOpen, ""
+			player = NewPlayer(Header{}, []Call{call}, NativeClass, nil, nil)
+			got, err = player.InterceptCall(ctx, name, nil, func(context.Context, []vm.Value) (vm.Value, error) {
+				return vm.StringValue("retried"), nil
+			})
+			s.Require().NoError(err)
+			s.Equal("retried", got.AsString())
+			s.Require().NoError(player.Unreplayed())
+		})
+	}
+}
+
 func (s *ClassSuite) TestOnlyReadsAreRepeatable() {
 	s.True(mayRepeat("fs.readFile"))
 	s.True(mayRepeat("fs.exists"))
 	s.True(mayRepeat("vcs.status"))
 	s.True(mayRepeat("math.sqrt"), "a module of pure functions is repeatable whole")
 	s.True(mayRepeat("os.time"))
-	for _, name := range []string{"fs.writeFile", "fs.remove", "proc.exec", "http.get", "vcs.cmd", "std.print", "os.sleep", "magus.run", "nowhere.method"} {
+	for _, name := range []string{"fs.writeFile", "fs.remove", "proc.exec", "http.get", "vcs.cmd", "std.print", "os.sleep", "magus.run", "splice.apply", "nowhere.method"} {
 		s.False(mayRepeat(name), name)
 	}
 }

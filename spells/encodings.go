@@ -9,7 +9,7 @@ import (
 )
 
 // Encoding is one way a language writes a value into its own source, named by
-// the word after ":" in an emit hole. One engine applies every encoding alike,
+// the word after ":" in an emit interpolation. One engine applies every encoding alike,
 // so a spell adds one by writing data. For every value an encoding accepts,
 // the text written must be one token of the kind its name says, meaning the
 // same text.

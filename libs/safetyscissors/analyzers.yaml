@@ -18,8 +18,6 @@ proofread:
     budget/seat_test.go: {code-comment-sentence: 1, comment-caps: 1, comment-history: 1}
     budget/watch.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 5, comment-history: 2}
     budget/watch_test.go: {code-comment-budget: 2, code-comment-sentence: 9, provenance: 1}
-    doc.go: {code-comment-budget: 1, code-comment-sentence: 4, doc-path: 2}
-    internal/apigroup/apigroup.go: {code-comment-budget: 1}
     job/agent.go: {code-comment-sentence: 1}
     job/attempt.go: {code-comment-budget: 1, code-comment-sentence: 1, doc-path: 1}
     job/attest.go: {code-comment-budget: 1, code-comment-sentence: 4, provenance: 1}
@@ -50,7 +48,7 @@ proofread:
     job/report.go: {code-comment-budget: 1, code-comment-sentence: 1}
     job/store.go: {code-comment-budget: 18, code-comment-sentence: 34, comment-caps: 22, comment-history: 3}
     job/store_test.go: {code-comment-sentence: 2}
-    job/store_unix_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 4}
+    job/store_unix_test.go: {code-comment-sentence: 3, comment-caps: 2}
     job/store_version.go: {code-comment-budget: 2, code-comment-sentence: 8}
     job/store_version_test.go: {code-comment-sentence: 1}
     job/witness.go: {code-comment-budget: 1, code-comment-sentence: 2}
@@ -65,7 +63,7 @@ proofread:
     journal/stream/writer_test.go: {code-comment-sentence: 1}
     magusfile.buzz: {doc-path: 4}
     options.go: {code-comment-sentence: 1}
-    safety_scissors.go: {code-comment-budget: 3, code-comment-sentence: 5}
+    safety_scissors.go: {code-comment-budget: 2, code-comment-sentence: 1}
     sandbox/errors.go: {code-comment-sentence: 1}
     sandbox/filesystem/expand.go: {code-comment-budget: 1}
     sandbox/filesystem/filesystem.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
@@ -80,7 +78,7 @@ proofread:
     sandbox/launch_windows.go: {code-comment-sentence: 1}
     sandbox/lease.go: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 3}
     sandbox/lease_test.go: {code-comment-sentence: 1}
-    sandbox/policy.go: {code-comment-budget: 1, code-comment-sentence: 5}
+    sandbox/policy.go: {code-comment-sentence: 3}
     sandbox/seatbelt.go: {code-comment-budget: 2, code-comment-sentence: 6, comment-caps: 2}
     sandbox/seatbelt_test.go: {code-comment-sentence: 1}
     session/config.go: {comment-history: 2}
@@ -90,12 +88,12 @@ proofread:
     session/lock.go: {code-comment-budget: 2, code-comment-sentence: 2}
     session/rotate.go: {code-comment-budget: 10, code-comment-sentence: 20, comment-caps: 2, comment-history: 1}
     session/rotate_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 2, comment-history: 2}
-    session/session.go: {code-comment-budget: 19, code-comment-sentence: 40, comment-caps: 23}
+    session/session.go: {code-comment-budget: 17, code-comment-sentence: 36, comment-caps: 19}
     session/session_test.go: {code-comment-sentence: 6, comment-caps: 5}
-    step/step.go: {code-comment-budget: 1, code-comment-sentence: 1, doc-path: 1}
+    step/step.go: {code-comment-budget: 1}
     tier/assignment.go: {code-comment-sentence: 1}
     tier/enums.go: {code-comment-sentence: 1}
     tier/tier.go: {code-comment-budget: 1, code-comment-sentence: 1}
     verdict/judgment.go: {code-comment-sentence: 2}
     verdict/judgment_test.go: {code-comment-sentence: 1}
-    verdict/verdict.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    verdict/verdict.go: {code-comment-budget: 1}

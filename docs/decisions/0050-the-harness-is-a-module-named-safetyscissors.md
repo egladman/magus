@@ -767,3 +767,23 @@ None is built yet.
    no exclusion replaces it.
 8. The grading migration that writes `accept: [witnessed]` onto stored check goals is a
    one-time rewrite by compaction, not a dual reader.
+
+### 2026-11-30: tools are Go interfaces
+
+The Mastra comparison in this record concerns the scope of a full framework.
+If safetyscissors shipped provider integrations, one maintainer would have to
+release in lockstep with every frontier provider as its APIs, models and prices
+change. With a Go adapter you own, you can use a new model without waiting for
+a safetyscissors release. If you track token costs, you can record usage and
+update the prices in your own Go code.
+
+Implement `tool.Handler` to describe and run a tool with your own Go input
+and output types. Your host decides how to authorize the call, record its
+outcome and expose it to a provider. You can update that adapter on your own
+release schedule.
+
+Import `tool/code` when you want file creation or patching. Implement
+`code.Content` to render text for a destination and supply a `code.FilePlanner`
+to prepare and apply a batch. The same content producer works for both
+operations. magus supplies the template renderer, spell encodings and the
+planner that checks the workspace's write rules.
