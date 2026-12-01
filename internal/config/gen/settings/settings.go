@@ -1159,4 +1159,11 @@ var Settings = []configuration.Setting{
 		YamlPath: "user.knowledge_workspaces.<name>.path",
 		Kind:     command.String,
 	},
+	{
+		GoPath:   "User.GuardPolicy",
+		YamlPath: "user.guard_policy",
+		Kind:     command.String,
+		Usage:    "GuardPolicy is the absolute path of a Buzz module whose guard rules only add to the workspace's.",
+		Doc:      "The absolute path of a Buzz module whose guard rules only add to the workspace's. Only `magus shell` reads it",
+	},
 }

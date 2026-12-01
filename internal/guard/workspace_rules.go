@@ -1255,6 +1255,13 @@ func (w Wiring) vcsOptions() types.VCSOptions {
 // A policy snapshot naming the state on disk answers with no load. The
 // rules come back nil, and each function rule loads on its first call.
 func NewDependencies(ctx context.Context, w Wiring) (Dependencies, *WorkspaceRules) {
+	deps, rules := workspaceDependencies(ctx, w)
+	return withUserPolicy(deps, w.Config.User.GuardPolicy), rules
+}
+
+// workspaceDependencies is NewDependencies before the person's user.guard_policy is
+// layered on.
+func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *WorkspaceRules) {
 	deps := Dependencies{
 		Inspect:              w.Inspect,
 		TargetPolicies:       w.TargetPolicies,
