@@ -495,7 +495,7 @@ linters:
             - std/markdown.go
             - std/buzz_stdlib.go
             - std/archive.go
-            - std/buzz_signature.go
+            - std/buzz.go
             - internal/cache/output.go
 
       accessorclone:
