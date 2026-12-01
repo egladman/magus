@@ -232,6 +232,17 @@ func (s *EmitModuleSuite) TestPlanCreatesANewFileThatApplyWrites() {
 	s.True(again.NothingToDo)
 }
 
+func (s *EmitModuleSuite) TestPlanRefusesAnUncleanPathToAFileOnce() {
+	s.write("price/price.go", "package mine\n")
+	f := types.EmitFile{Path: "./price/price.go", Template: s.loaded(map[string]any{"pkg": "price", "name": "p"})}
+
+	p := s.plan(s.inRoot(), f)
+
+	s.Require().Len(p.Refused, 1, "%+v", p.Refused)
+	s.Equal(string(types.EditPlanRefused), p.Refused[0].Rule)
+	s.Contains(p.Refused[0].Reason, "emit writes only new files")
+}
+
 func (s *EmitModuleSuite) TestPlanRefusesToOverwriteAFile() {
 	s.write("price/price.go", "package mine\n")
 	f := types.EmitFile{Path: "price/price.go", Template: s.loaded(map[string]any{"pkg": "price", "name": "p"})}

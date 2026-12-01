@@ -150,7 +150,7 @@ fun digestInsideTarball(url: str, inner: str, marker: str) > result\Result::<str
     var body = "";
     try {
         final tgz = fs\tempFile("magus-upstream");
-        fs\writeFile(tgz, content: http\get(url, opts: http\Options{ fail = true }).body);
+        fs\writeFile(tgz, content: http\get(url, opts: http\Options{ fail = true }, retry: http\Retry{ attempts = 3 }).body);
         body = archive\readFile(tgz, name: "package/" + inner);
         fs\remove(tgz);
     } catch (err: any) {
@@ -188,7 +188,7 @@ export object Schema {
 fun refresh(file: str, origin: str, url: str, recorded: str, write: bool) > result\Result::<Schema> {
     var body = "";
     try {
-        body = http\get(url, opts: http\Options{ fail = true }).body;
+        body = http\get(url, opts: http\Options{ fail = true }, retry: http\Retry{ attempts = 3 }).body;
     } catch (err: any) {
         return result\caught::<Schema>(err, doing: "host-schemas: fetch {url}");
     }

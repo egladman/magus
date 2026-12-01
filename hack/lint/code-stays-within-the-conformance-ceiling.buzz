@@ -96,10 +96,13 @@ export fun judge(report: magus\ConformanceReport, base: magus\ConformanceBase) >
         final measure = g.item.measure;
         final was = g.was;
         final value = g.value;
-        final direction = if (metric == "file-split") "down" else "up";
-        found.append(Finding{ path = at.path, line = at.line,
-            message = "{label}: {id} measures {measure}, {direction} from {was} at {commit}; it was past the anchor of {value} there, and an item past its anchor may not grow",
-            hint = growthFix(metric, value: value, was: was) });
+        final home: str = g.item.home;
+        final message = if (metric == "file-split")
+            "{label}: {id} dropped from {g.wasOwn} to {g.item.own} lines; with {home} it is {measure}, under the {value} floor for a split file"
+        else
+            "{label}: {id} measures {measure}, up from {was} at {commit}; it was past the anchor of {value} there, and an item past its anchor may not grow";
+        found.append(Finding{ path = at.path, line = at.line, message = message,
+            hint = growthFix(metric, value: value, was: was, home: home) });
     }
     return found;
 }
@@ -142,9 +145,9 @@ export fun fixFor(metric: str, value: int, item: Item) > str {
 
 // growthFix is how to clear an item that grew past value: back to was, its measure at the base,
 // is always enough, and an edit at its size or smaller passes.
-export fun growthFix(metric: str, value: int, was: int) > str {
+export fun growthFix(metric: str, value: int, was: int, home: str = "") > str {
     if (metric == "file-split") {
-        return "Fold it into its root, or bring it back to {was} or past the floor of {value}.";
+        return "Fold it into {home}, or restore the lines it had at the base.";
     }
     return "Shrink it back to {was} or under {value}: extract from it, or delete from it, rather than add to it.";
 }

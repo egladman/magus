@@ -59,7 +59,7 @@ changed are rebuilt, so a query is cheap to repeat; --refresh forces a full rebu
 : Max nodes in the returned neighborhood (default 50)
 
 **--[no-]global** (default: off)
-: Query across the workspaces registered in config (knowledge.workspaces); IDs are namespaced by workspace
+: Query across the workspaces registered in config (user.knowledge_workspaces); IDs are namespaced by workspace
 
 **--[no-]identity** (default: off)
 : output \<ref\>: show the run's identity (descriptor, lineage, cache key, component digests)

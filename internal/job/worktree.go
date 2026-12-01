@@ -973,9 +973,11 @@ func (d binaryDigest) describes(fi os.FileInfo) bool {
 	return d.Size == fi.Size() && d.ModNs == fi.ModTime().UnixNano() && d.Ino == ino
 }
 
-// cachedDigest is [BinaryDigest] read through the cache beside the store.
-// The cache is never the authority. One that does not read is rehashed.
-func (s *Store) cachedDigest(bin string) (string, error) {
+// CachedBinaryDigest is [BinaryDigest] read through the cache beside the store. The
+// cache is keyed by bin's resolved path, inode, size and modification time, so a
+// rewritten ./magus is rehashed. The cache is never the authority. One that does not
+// read is rehashed.
+func (s *Store) CachedBinaryDigest(bin string) (string, error) {
 	if s.err != nil {
 		return "", s.err
 	}
@@ -1049,7 +1051,7 @@ func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
 		}
 		return Unpinned{Why: "no live job row records it as its checkout's binary", Unheld: true}, nil
 	}
-	digest, err := s.cachedDigest(bin)
+	digest, err := s.CachedBinaryDigest(bin)
 	if err != nil {
 		return Unpinned{}, err
 	}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/egladman/magus/spells"
 )
@@ -22,56 +23,55 @@ import (
 // permissively). A ctx-less exported function is rejected at load (MGS1008).
 const ContextParamAnnotation = `magus\Context`
 
-// kebabCase starts a word at an uppercase letter that follows a lowercase one or
-// precedes one (goBuild, HTTPServer, http2Server). Digits have no case, so they never
-// start a word: e2e, k8s and jsonv2 stay whole.
-func kebabCase(s string) string {
-	var b strings.Builder
-	b.Grow(len(s) + len(s)/4)
-	inWord := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if !isASCIIAlnum(c) {
-			inWord = false
+// NameWords splits s into the words [Normalize] joins, each as written. A word starts at
+// an uppercase letter that follows a lowercase one or precedes one (goBuild, HTTPServer,
+// http2Server). Digits have no case, so they never start a word: e2e, k8s and jsonv2 stay
+// whole. Letters and digits of any script count, and other runs of characters
+// separate two words.
+func NameWords(s string) []string {
+	rs := []rune(s)
+	var words []string
+	start := -1
+	for i, c := range rs {
+		if !unicode.IsLetter(c) && !unicode.IsDigit(c) {
+			if start >= 0 {
+				words = append(words, string(rs[start:i]))
+				start = -1
+			}
 			continue
 		}
-		if inWord && isASCIIUpper(c) && (isASCIILower(s[i-1]) || startsWordAfterAcronym(s, i)) {
-			inWord = false
+		if start >= 0 && unicode.IsUpper(c) &&
+			(unicode.IsLower(rs[i-1]) || startsWordAfterAcronym(rs, i)) {
+			words = append(words, string(rs[start:i]))
+			start = -1
 		}
-		if !inWord && b.Len() > 0 {
-			b.WriteByte('-')
+		if start < 0 {
+			start = i
 		}
-		inWord = true
-		if isASCIIUpper(c) {
-			c += 'a' - 'A'
-		}
-		b.WriteByte(c)
 	}
-	return b.String()
+	if start >= 0 {
+		words = append(words, string(rs[start:]))
+	}
+	return words
 }
 
 // startsWordAfterAcronym reports whether the capital at i, not after a lowercase
 // letter, starts the word that follows it: HTTPServer splits before S. After
 // another capital it does not when one lowercase letter and a digit follow.
-func startsWordAfterAcronym(s string, i int) bool {
-	if i+1 >= len(s) || !isASCIILower(s[i+1]) {
+func startsWordAfterAcronym(rs []rune, i int) bool {
+	if i+1 >= len(rs) || !unicode.IsLower(rs[i+1]) {
 		return false
 	}
-	versionMarker := i+2 < len(s) && isASCIIDigit(s[i+2])
-	return !isASCIIUpper(s[i-1]) || !versionMarker
+	versionMarker := i+2 < len(rs) && unicode.IsDigit(rs[i+2])
+	return !unicode.IsUpper(rs[i-1]) || !versionMarker
 }
-
-func isASCIIDigit(c byte) bool { return c >= '0' && c <= '9' }
-func isASCIILower(c byte) bool { return c >= 'a' && c <= 'z' }
-func isASCIIUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
-func isASCIIAlnum(c byte) bool { return isASCIILower(c) || isASCIIUpper(c) || c >= '0' && c <= '9' }
 
 // Normalize canonicalizes a target, charm, spell or op name to kebab-case, so
 // go_build, goBuild and go-build name one thing. Digits stay where they were written:
 // build2 and build-2 are two names. Every run of other characters is one '-'.
 // Apply it at both registration and lookup; one side alone is a silent miss.
 // It is not a validator.
-func Normalize(name string) string { return kebabCase(name) }
+func Normalize(name string) string { return strings.ToLower(strings.Join(NameWords(name), "-")) }
 
 // TargetCI is the one reserved built-in target: the affected-set anchor that
 // `magus affected ci` and `magus affected --plan` key off. It lives in the

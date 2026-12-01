@@ -184,3 +184,12 @@ func (s *StoreSuite) TestARefIsOnePathElement() {
 	_, err := OpenLog(s.dir, "../out1", s.header)
 	s.ErrorContains(err, "is not one path element")
 }
+
+func (s *StoreSuite) TestSyncFileOpensTheRecordForWriting() {
+	path := filepath.Join(s.dir, "calls.jsonl")
+	s.Require().NoError(os.WriteFile(path, []byte("{}\n"), 0o644))
+	s.Require().NoError(syncFile(path))
+	// A directory opens for reading but not for writing, so this fails only when syncFile
+	// asks for the write access Windows needs to flush.
+	s.Error(syncFile(s.dir), "syncFile opens its path for writing")
+}

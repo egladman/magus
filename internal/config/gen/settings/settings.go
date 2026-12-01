@@ -546,16 +546,6 @@ var Settings = []configuration.Setting{
 		Default:  "true",
 	},
 	{
-		GoPath:   "Knowledge.Workspaces.[].Name",
-		YamlPath: "knowledge.workspaces.<name>.name",
-		Kind:     command.String,
-	},
-	{
-		GoPath:   "Knowledge.Workspaces.[].Path",
-		YamlPath: "knowledge.workspaces.<name>.path",
-		Kind:     command.String,
-	},
-	{
 		GoPath:   "Knowledge.PublishedRef",
 		YamlPath: "knowledge.published_ref",
 		EnvVar:   "MAGUS_KNOWLEDGE_PUBLISHED_REF",
@@ -866,13 +856,6 @@ var Settings = []configuration.Setting{
 		Default:  "10",
 	},
 	{
-		GoPath:   "Jobs.ModelTierMatrix",
-		YamlPath: "jobs.model_tier_matrix",
-		Kind:     command.String,
-		Usage:    "ModelTierMatrix is the absolute path of a person's Buzz module.",
-		Doc:      "The absolute path of a person's Buzz module. Its choose function picks a tier when the workspace's matrix declines. User config only",
-	},
-	{
 		GoPath:   "Queue.CarryApprovals",
 		YamlPath: "queue.carry_approvals",
 		Kind:     command.StringList,
@@ -1029,6 +1012,15 @@ var Settings = []configuration.Setting{
 		Doc:      "Prints what would run without executing. Equivalent to MAGUS_DRY_RUN=1",
 	},
 	{
+		GoPath:   "IgnoreUnknownKeys",
+		YamlPath: "ignore_unknown_keys",
+		EnvVar:   "MAGUS_IGNORE_UNKNOWN_KEYS",
+		Flag:     configuration.FlagNames{Long: "ignore-unknown-keys"},
+		Kind:     command.Bool,
+		Usage:    "MAGUS_IGNORE_UNKNOWN_KEYS: IgnoreUnknownKeys skips each unknown key in a magus.yaml with a warning naming its file, line and key, instead of sto...",
+		Doc:      "Skips each unknown key in a magus.yaml with a warning naming its file, line and key, instead of stopping at MGS1040. It loosens unknown keys only: a bad value for a known key and a user key in a repository still fail. Per run: a magus.yaml that sets it is refused",
+	},
+	{
 		GoPath:   "DefaultCharms",
 		YamlPath: "default_charms",
 		EnvVar:   "MAGUS_DEFAULT_CHARMS",
@@ -1144,10 +1136,27 @@ var Settings = []configuration.Setting{
 		Doc:      "A code's page with {code} standing for the code: a URL or a workspace path. Empty renders a raised code with no see: line",
 	},
 	{
-		GoPath:   "Work.LocalOnly",
-		YamlPath: "work.local_only",
+		GoPath:   "User.LocalOnly",
+		YamlPath: "user.local_only",
 		Kind:     command.StringList,
 		Usage:    "LocalOnly globs name checkouts and branches never meant to be published.",
-		Doc:      "Globs name checkouts and branches never meant to be published. The ledger reads a match as local-only, not unaccounted. User-level only: committed, it would hide a contributor's work",
+		Doc:      "Globs name checkouts and branches never meant to be published. The ledger reads a match as local-only, not unaccounted. Committed, it would hide a contributor's work",
+	},
+	{
+		GoPath:   "User.ModelTierMatrix",
+		YamlPath: "user.model_tier_matrix",
+		Kind:     command.String,
+		Usage:    "ModelTierMatrix is the absolute path of a Buzz module.",
+		Doc:      "The absolute path of a Buzz module. Its choose function picks a tier when the workspace's matrix declines",
+	},
+	{
+		GoPath:   "User.KnowledgeWorkspaces.[].Name",
+		YamlPath: "user.knowledge_workspaces.<name>.name",
+		Kind:     command.String,
+	},
+	{
+		GoPath:   "User.KnowledgeWorkspaces.[].Path",
+		YamlPath: "user.knowledge_workspaces.<name>.path",
+		Kind:     command.String,
 	},
 }

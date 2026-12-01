@@ -492,7 +492,7 @@ changed are rebuilt, so a query is cheap to repeat; --refresh forces a full rebu
 		{Name: "budget", Kind: command.Int, Doc: "Max nodes in the returned neighborhood (default 50)"},
 		{Name: "kind", Kind: command.String, Doc: "Restrict matches to these node kinds (comma-separated)"},
 		{Name: "refresh", Kind: command.Bool, Default: false, Doc: "Force a full graph rebuild before querying"},
-		{Name: "global", Kind: command.Bool, Default: false, Doc: "Query across the workspaces registered in config (knowledge.workspaces); IDs are namespaced by workspace"},
+		{Name: "global", Kind: command.Bool, Default: false, Doc: "Query across the workspaces registered in config (user.knowledge_workspaces); IDs are namespaced by workspace"},
 		{Name: "identity", Kind: command.Bool, Default: false, Doc: "output <ref>: show the run's identity (descriptor, lineage, cache key, component digests)"},
 		{Name: "attempts", Kind: command.Bool, Default: false, Doc: "output <ref>: list the ref's stored attempts (newest first)"},
 		{Name: "publish", Kind: command.Bool, Effect: command.EffectSharedWrite, Default: false, Doc: "output <ref>: upload this run's output to the remote cache as a signed bundle"},
@@ -548,7 +548,7 @@ changed are rebuilt; --refresh forces a full rebuild.`,
 	Flags: []command.Flag{
 		{Name: "to", Kind: command.String, Doc: "Print the shortest chain of edges from the node to this `node` (an ID or a name) instead of its card"},
 		{Name: "refresh", Kind: command.Bool, Default: false, Doc: "Force a full graph rebuild before explaining"},
-		{Name: "global", Kind: command.Bool, Default: false, Doc: "Resolve across the workspaces registered in config (knowledge.workspaces)"},
+		{Name: "global", Kind: command.Bool, Default: false, Doc: "Resolve across the workspaces registered in config (user.knowledge_workspaces)"},
 		{Name: "source", Kind: command.Bool, Default: false, Doc: "Print a doc section's lines from its indexed extent instead of the card, checked against the file on disk. A symbol's body is refs --source"},
 		{Name: "max-lines", Kind: command.Int, Default: 200, Doc: "Print at most this many lines of the section (0 for all), then say how many there were and print the next command. Implies --source"},
 		{Name: "skip-lines", Kind: command.Int, Doc: "Skip this many lines of the section first; line numbers carry on. Implies --source"},
@@ -654,7 +654,7 @@ Subcommands (the first argument):
 		}},
 		{Name: "export", Effect: command.EffectRead, Short: "Export the merged knowledge graph (json node-link or graphml), or the symbol index as SCIP", Flags: []command.Flag{
 			{Name: "refresh", Kind: command.Bool, Default: false, Doc: "Force a full graph rebuild before exporting"},
-			{Name: "global", Kind: command.Bool, Default: false, Doc: "Union the workspaces registered in config (knowledge.workspaces); node IDs are namespaced by workspace"},
+			{Name: "global", Kind: command.Bool, Default: false, Doc: "Union the workspaces registered in config (user.knowledge_workspaces); node IDs are namespaced by workspace"},
 			{Name: "reproducible", Kind: command.Bool, Default: false, Doc: "Omit everything that is not a function of the source tree (locally observed runtime attrs, git history), so two checkouts of one commit export identical bytes"},
 			{Name: "open", Kind: command.Bool, Default: false, Doc: "Deliver the graph to the hosted Graph Explorer instead of stdout; it never leaves your machine"},
 			{Name: "follow", Kind: command.Bool, Effect: command.EffectStream, Default: false, Doc: "With --open: keep the explorer updating from the running server instead of showing a snapshot (needs magus server start)"},
@@ -669,7 +669,7 @@ Subcommands (the first argument):
 		{Name: "stats", Effect: command.EffectRead, Short: "Report the knowledge graph's shape: god nodes, orphans, doc coverage", Flags: []command.Flag{
 			{Name: "kind", Kind: command.String, Doc: "Scope every section to one node kind (spell, target, doc, ...)"},
 			{Name: "refresh", Kind: command.Bool, Default: false, Doc: "Force a full graph rebuild first"},
-			{Name: "global", Kind: command.Bool, Default: false, Doc: "Union the workspaces registered in config (knowledge.workspaces) before computing stats"},
+			{Name: "global", Kind: command.Bool, Default: false, Doc: "Union the workspaces registered in config (user.knowledge_workspaces) before computing stats"},
 			{Name: "symbols", Kind: command.Bool, Default: false, Doc: "Include the lazily-loaded symbol shards in the stats; excluded by default because they can dwarf the domain graph"},
 		}},
 		{
@@ -2648,7 +2648,8 @@ shows what it is doing.`,
 			Description: "Set each job's authority, the revision its guard policy and its own diff are judged from, to the " +
 				"HEAD of the checkout this runs in. Until it advances, commits landed after the fork count as the job's own " +
 				"diff. The root runs it once it merges into a job's checkout. The integrator runs it in its landing checkout " +
-				"for its own row and each row it lands. The store refuses it to any other caller holding a lease.",
+				"for each row its own row lists in integrates, its own row only when that list names it. The store refuses " +
+				"it to any other caller holding a lease.",
 			Usage: "magus job advance <job>... [flags]",
 		},
 		{

@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// KnowledgeWorkspace is one knowledge.workspaces entry, {name, path}.
+// KnowledgeWorkspace is one user.knowledge_workspaces entry, {name, path}.
 type KnowledgeWorkspace struct {
 	// Name is [a-z0-9-]+ and unique in the list. Every label and the
 	// .magus/workspaces/<name> path use it, never a directory basename.
@@ -29,7 +29,7 @@ type KnowledgeWorkspace struct {
 func (e *KnowledgeWorkspace) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
 		return types.DiagnosticErrorf(types.WorkspaceEntryShape,
-			"line %d: knowledge.workspaces entry %q is a bare value; write it as {name: <name>, path: %s}",
+			"line %d: user.knowledge_workspaces entry %q is a bare value; write it as {name: <name>, path: %s}",
 			n.Line, n.Value, n.Value)
 	}
 	*e = KnowledgeWorkspace{Line: n.Line}
@@ -42,7 +42,7 @@ func (e *KnowledgeWorkspace) UnmarshalYAML(n *yaml.Node) error {
 			e.Path = v.Value
 		default:
 			return types.DiagnosticErrorf(types.WorkspaceEntryShape,
-				"line %d: knowledge.workspaces entry has the key %q; an entry takes only name and path",
+				"line %d: user.knowledge_workspaces entry has the key %q; an entry takes only name and path",
 				k.Line, k.Value)
 		}
 	}
@@ -63,7 +63,7 @@ func (e KnowledgeWorkspace) Root() (string, error) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return "", fmt.Errorf("knowledge.workspaces entry %s: expand ~: %w", e.Name, err)
+			return "", fmt.Errorf("user.knowledge_workspaces entry %s: expand ~: %w", e.Name, err)
 		}
 		p = filepath.Join(home, strings.TrimPrefix(p, "~"))
 	}
@@ -80,27 +80,17 @@ func workspacesShapeError(entries []KnowledgeWorkspace) error {
 		switch {
 		case !workspaceName.MatchString(e.Name):
 			return types.DiagnosticErrorf(types.WorkspaceEntryShape,
-				"%s: knowledge.workspaces entry name %q must be [a-z0-9-]+", e.Where(), e.Name)
+				"%s: user.knowledge_workspaces entry name %q must be [a-z0-9-]+", e.Where(), e.Name)
 		case seen[e.Name] != "":
 			return types.DiagnosticErrorf(types.WorkspaceEntryShape,
-				"%s: knowledge.workspaces names %q twice, first at %s; give each entry its own name",
+				"%s: user.knowledge_workspaces names %q twice, first at %s; give each entry its own name",
 				e.Where(), e.Name, seen[e.Name])
 		case !filepath.IsAbs(e.Path) && e.Path != "~" && !strings.HasPrefix(e.Path, "~/"):
 			return types.DiagnosticErrorf(types.WorkspaceEntryShape,
-				"%s: knowledge.workspaces entry %s has the path %q; write an absolute path or one starting with ~",
+				"%s: user.knowledge_workspaces entry %s has the path %q; write an absolute path or one starting with ~",
 				e.Where(), e.Name, e.Path)
 		}
 		seen[e.Name] = e.Where()
 	}
 	return nil
-}
-
-// workspacesCommittedError refuses knowledge.workspaces in a repository tier.
-func workspacesCommittedError(entries []KnowledgeWorkspace) error {
-	if len(entries) == 0 {
-		return nil
-	}
-	return types.DiagnosticErrorf(types.WorkspacesCommitted,
-		"knowledge.workspaces is personal: move it from %s to $XDG_CONFIG_HOME/magus/%s",
-		entries[0].Where(), Filename)
 }

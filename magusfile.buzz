@@ -2985,7 +2985,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
     final go_profiles = [COVERAGE_PROFILE, "libs/gopherbuzz/coverage.out", "libs/diagnostics/coverage.out",
         "libs/conventions/coverage.out", "libs/testpairing/coverage.out",
         "libs/scipbuzz/coverage.out", "libs/xdg/coverage.out", "libs/text/coverage.out", "libs/clikit/coverage.out", "libs/termkit/coverage.out",
-        "libs/safetyscissors/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out"];
+        "libs/safetyscissors/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out", INTEGRATION_PROFILE];
     final buzz = "coverage/buzz/coverage.txt";
     final typescript = "console/coverage.txt";
     final missing = mut [<str>];
@@ -3040,7 +3040,7 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
 // console imports this project, so run `magus run test console` beside it.
 // CI runs this on main after its shards, so each suite replays their entry.
 export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, test, gopherbuzz\test, diagnostics\test,
+    ctx.needs(generate, test, integration_test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
         safetyscissors\test, secrets\test, codec\test, buzz_test);
 }
@@ -3647,6 +3647,7 @@ export fun agent_harness_test(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 final INTEGRATION_TAG = "integration";
+// Outside test's .magus/coverage*.out, whose settle removes every profile there it did not write.
 final INTEGRATION_PROFILE = ".magus/integration-coverage.out";
 
 // Runs the TestIntegration* tests, which sit behind the integration build tag so the
@@ -3670,7 +3671,8 @@ export fun integration_test(ctx: magus\Context, args: [str]) > void !> any {
 // builds no other test binary.
 fun integration_packages() > result\Result::<[str]> {
     try {
-        final listed = `{{.ImportPath}} {{join .TestGoFiles ","}}`;
+        // XTestGoFiles too: a file in the package's _test package is behind the tag as well.
+        final listed = `{{.ImportPath}} {{join .TestGoFiles ","}} {{join .XTestGoFiles ","}}`;
         final plain = proc\exec("go", ["list", "-f", listed, "./..."], ".", proc\ExecOptions{quiet = true}).stdout.split("\n");
         final tagged = proc\exec("go", ["list", "-tags", INTEGRATION_TAG, "-f", listed, "./..."], ".",
             proc\ExecOptions{quiet = true}).stdout.split("\n");

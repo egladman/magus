@@ -268,8 +268,8 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 		}
 		loc.ModelTiers = m.ModelTiers(ctx)
 		var userMatrix types.ModelTierMatrix
-		if user.Jobs.ModelTierMatrix != "" {
-			userMatrix = bindings.UserModelTierMatrix(user.Jobs.ModelTierMatrix, m.ModelTiers)
+		if user.User.ModelTierMatrix != "" {
+			userMatrix = bindings.UserModelTierMatrix(user.User.ModelTierMatrix, m.ModelTiers)
 		}
 		loc.ModelTierMatrix = job.ComposeModelTierMatrix(m.ModelTierMatrix(), userMatrix)
 		loc.SpawnRule = viewInternals(m).CheckSpawn

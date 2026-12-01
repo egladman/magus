@@ -49,7 +49,7 @@ func mkGlobalWS(t *testing.T, target string) string {
 	return w.Root()
 }
 
-// GlobalKnowledgeGraphSuite pins how --global unions knowledge.workspaces.
+// GlobalKnowledgeGraphSuite pins how --global unions user.knowledge_workspaces.
 type GlobalKnowledgeGraphSuite struct {
 	suite.Suite
 	rootA, rootB string
@@ -66,7 +66,7 @@ func (s *GlobalKnowledgeGraphSuite) SetupTest() {
 }
 
 func (s *GlobalKnowledgeGraphSuite) build(entries ...config.KnowledgeWorkspace) (*knowledge.Graph, error) {
-	cfg := config.Config{Knowledge: config.Knowledge{Workspaces: entries}}
+	cfg := config.Config{User: config.User{KnowledgeWorkspaces: entries}}
 	return buildGlobalKnowledgeGraph(context.Background(), s.wsA, cfg, false, slog.Default())
 }
 
@@ -89,7 +89,7 @@ func (s *GlobalKnowledgeGraphSuite) TestAnEntryThatFailsToOpenFailsTheQuery() {
 	_, err := s.build(config.KnowledgeWorkspace{Name: "alpha", Path: s.rootA},
 		config.KnowledgeWorkspace{Name: "gone", Path: missing, File: "magus.yaml", Line: 4})
 	s.Require().Error(err)
-	s.Contains(err.Error(), "knowledge.workspaces entry gone at magus.yaml:4")
+	s.Contains(err.Error(), "user.knowledge_workspaces entry gone at magus.yaml:4")
 }
 
 func (s *GlobalKnowledgeGraphSuite) TestAnUnlistedWorkspaceRefuses() {

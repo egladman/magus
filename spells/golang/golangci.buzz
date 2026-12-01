@@ -1,6 +1,6 @@
 // golangci.buzz builds a custom golangci-lint from a .custom-gcl.yml and
 // runs it with a config, for a workspace linting with another's analyzers,
-// such as one knowledge.workspaces lists. A module beside the Go spell, not
+// such as one user.knowledge_workspaces lists. A module beside the Go spell, not
 // an op: an op is one forked command, and this runs two.
 //
 //   import ".magus/workspaces/magus/spells/golang/golangci" as golangci;

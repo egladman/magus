@@ -319,6 +319,7 @@ type ConformanceItem struct {
 	ID       string              `json:"id"                 yaml:"id"`
 	Source   string              `json:"source"             yaml:"source"`
 	Measure  int                 `json:"measure"            yaml:"measure"`
+	Own      int                 `json:"own,omitempty"      yaml:"own,omitempty"`
 	Home     string              `json:"home,omitempty"     yaml:"home,omitempty"`
 	Unshared bool                `json:"unshared,omitempty" yaml:"unshared,omitempty"`
 	Rename   string              `json:"rename,omitempty"   yaml:"rename,omitempty"`

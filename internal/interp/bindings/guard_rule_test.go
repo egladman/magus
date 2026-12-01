@@ -43,6 +43,28 @@ magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
 	}
 }
 
+// A GuardVerdict's hint rides to the guard beside its reason.
+func TestGuardVerdictCarriesTheHint(t *testing.T) {
+	rule, err := loadCommandRule(t, `
+import "magus";
+
+magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
+    return GuardVerdict{decision = magus\GuardDecision.deny, reason = "no watching", hint = " read the run's log with gh run view "};
+});
+`)
+	require.NoError(t, err)
+	got, err := rule(t.Context(), types.CommandRequest{Command: "gh run watch 1"}, hint.NewGate(t.TempDir(), "claude-code/s1"))
+	require.NoError(t, err)
+	assert.Equal(t, verdict.Verdict{Decision: verdict.Deny, Reason: "no watching", Hint: "read the run's log with gh run view"}, got)
+
+	literal := vm.NewMap()
+	literal.MapSet("decision", vm.StringValue("deny"))
+	literal.MapSet("reason", vm.StringValue("why"))
+	literal.MapSet("hint", vm.IntValue(1))
+	_, err = decodeGuardVerdict(`magus\guard.command`, literal)
+	require.ErrorContains(t, err, `the verdict's hint is`)
+}
+
 func TestSwapIsNotBound(t *testing.T) {
 	sess := buzz.NewSession(t.Context(), buzz.WithEmbedded())
 	t.Cleanup(func() { _ = sess.Close() })

@@ -482,3 +482,5 @@ tags/mgs-1052/
 tags/mgs-4007/
 tags/mgs-5001/
 tags/mgs-5002/
+# knowledge.workspaces moved to user.knowledge_workspaces, so its tag page's slug changed.
+tags/knowledge-workspaces/
