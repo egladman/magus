@@ -92,7 +92,9 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
         if (exceptions.error -> err) { return result\fail::<[Finding]>(err.message); }
         final exhaustive = switches\checkSelected(code, includes: includes);
         if (exhaustive.error -> err) { return result\fail::<[Finding]>(err.message); }
-        return result\ok::<[Finding]>(markdown\check(prose) + judged.value! + exceptions.value! + exhaustive.value!);
+        final found = markdown\checkFrom(prose, toolRoot: base);
+        if (found.error -> err) { return result\fail::<[Finding]>(err.message); }
+        return result\ok::<[Finding]>(found.value! + judged.value! + exceptions.value! + exhaustive.value!);
     } catch (err: any) {
         return result\caught::<[Finding]>(err, doing: "lint {project}");
     }
