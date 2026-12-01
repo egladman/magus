@@ -880,8 +880,10 @@ func TestAuthoringChildKeepsTheInstalledVerifierAvailable(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, ctx, child)
 	}
-	_, err = AuthoringChildContext(ctx, bin, []string{"buzz"}, "")
-	require.ErrorContains(t, err, "agent-authoring")
+	for _, args := range [][]string{{"buzz"}, {"version", "-o", "template=x", "--tee", "exec.go"}, {"version", "--tee=exec.go"}, {"shell", "--tee", "exec.go"}, {"shell", "-o", "json", "-tee=exec.go"}} {
+		_, err = AuthoringChildContext(ctx, bin, args, "")
+		require.ErrorContains(t, err, "agent-authoring", args)
+	}
 	_, err = AuthoringChildContext(ctx, filepath.Join(t.TempDir(), "magus"), []string{"shell"}, "")
 	require.ErrorContains(t, err, "agent-authoring")
 }

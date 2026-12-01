@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/types"
@@ -60,13 +61,20 @@ func AuthoringChildContext(ctx context.Context, bin string, args []string, dir s
 	return sandbox.WithPolicy(ctx, p), nil
 }
 
+// authoringHookControl reports exactly the calls the shipped hook templates make. A
+// verdict's flags vary by host, but --tee names a file the child would write.
 func authoringHookControl(args []string) bool {
 	if len(args) == 0 {
 		return false
 	}
 	switch args[0] {
-	case "shell", "version":
-		return true
+	case "version":
+		return len(args) == 1
+	case "shell":
+		return !slices.ContainsFunc(args, func(a string) bool {
+			name, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+			return name == "tee" && name != a
+		})
 	case "session":
 		return len(args) == 2 && args[1] == "--brief" || len(args) == 4 && slices.Equal(args[:3], []string{"session", "checkpoint", "--agent-name"})
 	}
