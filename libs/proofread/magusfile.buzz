@@ -85,7 +85,9 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     final checked = prose\lint("libs/proofread", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
     if (args.len() == 0) {
-        ctx.needs(golangci_lint);
+        ctx.needs(workspace\install_linter);
+        ctx.readsFiles(["go.mod", "go.sum", "../../.golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
+        golangci\lintLib("libs/proofread", false);
         go["go-vet"](ctx);
         return;
     }

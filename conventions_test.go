@@ -1379,6 +1379,7 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, calls, "magusfiles/quality/run-golangci/lintLib", "vet skips the module's custom analyzers")
 			assert.True(t, deps[types.TargetRef{Project: ".", Target: "install-linter"}], "lint must obtain the custom binary from its producer")
+			assert.False(t, deps[types.TargetRef{Project: p.Path, Target: "golangci-lint"}], "a dependency inherits rw, so lint would run golangci-lint --fix")
 			producer := m.buildStep(m.Get("."), "install-linter")
 			inputs = slices.Concat(inputs, producer.Sources)
 			checkInput(".golangci.yml")
