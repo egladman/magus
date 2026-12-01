@@ -1,7 +1,7 @@
 import "magus";
 import "../../../magusfiles/quality/prose-lint" as prose;
 import "../../../magusfiles/quality/run-golangci" as golangci;
-import "project/../../.." as workspace;
+import "project/.." as proofreadlib;
 import "../../../magusfiles/quality/advisories" as advisories;
 
 import "magus/spell/go";
@@ -11,6 +11,7 @@ import "magus/spell/go";
 // replaces libs/proofread with the tree above it.
 magus\project({
     "spells": [go],
+    "depends_on": [".."],
     "targets": {
         "install": {"skip_cache": "downloads into the shared module cache, which no cache entry records"},
         "security": {"skip_cache": "reads the Go vulnerability database, which changes independently of this tree"},
@@ -25,15 +26,16 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(workspace\project_analyzer_check);
+    ctx.needs(proofreadlib\proofread_build);
+    golangci\checkAnalyzers();
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
-                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml",
+                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../../.gitattributes", "../../../.markdownlintignore", "../../../magus.yaml", "../../../magusfiles/quality/prose-lint.buzz", "../../../hack/lint/*.buzz", "../../../hack/lint/*.mjs", "../../../hack/policy/*.buzz", "../../../hack/policy/gen/proofread-decisions.json", "../../../libs/proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
     final checked = prose\lint("libs/proofread/train", root: "../../..", args: args);
     if (checked.error -> e) { throw e.message; }
     if (args.len() == 0) {
-        ctx.needs(workspace\install_linter);
-        ctx.readsFiles(["go.mod", "go.sum", "../../../.golangci.yml", "../../../magusfiles/quality/run-golangci.buzz"]);
+        golangci\installLinter();
+        ctx.readsFiles(["go.mod", "go.sum", "../../../.golangci.yml", "../../../libs/testpairing/.custom-gcl.yml", "../../../libs/testpairing/go.mod", "../../../libs/testpairing/go.sum", "../../../libs/testpairing/**/*.go", "../../../libs/conventions/go.mod", "../../../libs/conventions/go.sum", "../../../libs/conventions/**/*.go", "../../../libs/proofread/go.mod", "../../../libs/proofread/go.sum", "../../../libs/proofread/**/*.go", "../../../libs/proofread/internal/wordclass/gen/model.gz", "../../../magusfiles/quality/run-golangci.buzz"]);
         golangci\lintLib("libs/proofread/train", false);
         go["go-vet"](ctx);
         return;
@@ -48,9 +50,9 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
 // The tree-wide conventions over this module, through .magus/custom-gcl.
 // It needs the root install-linter, which builds that binary.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(workspace\install_linter);
-    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml",
-                    "../../../.golangci.yml", "../../../magusfiles/quality/run-golangci.buzz"]);
+    golangci\installLinter();
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../../.gitattributes", "../../../.markdownlintignore", "../../../magus.yaml", "../../../magusfiles/quality/prose-lint.buzz", "../../../hack/lint/*.buzz", "../../../hack/lint/*.mjs", "../../../hack/policy/*.buzz", "../../../hack/policy/gen/proofread-decisions.json", "../../../libs/proofread/proofread.buzz",
+                    "../../../.golangci.yml", "../../../libs/testpairing/.custom-gcl.yml", "../../../libs/testpairing/go.mod", "../../../libs/testpairing/go.sum", "../../../libs/testpairing/**/*.go", "../../../libs/conventions/go.mod", "../../../libs/conventions/go.sum", "../../../libs/conventions/**/*.go", "../../../libs/proofread/go.mod", "../../../libs/proofread/go.sum", "../../../libs/proofread/**/*.go", "../../../libs/proofread/internal/wordclass/gen/model.gz", "../../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/proofread/train", ctx.hasCharm("rw"));
 }
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx, {"args": ["./..."]}); }

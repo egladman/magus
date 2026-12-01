@@ -5,13 +5,14 @@ import "proc";
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
 import "../../magusfiles/quality/prose-lint" as prose;
-import "project/../.." as workspace;
+import "project/../proofread" as proofreadlib;
 
 import "magus/spell/go";
 import "../../spells/golang/gomod" as gomod;
 
 magus\project({
     "spells": [go],
+    "depends_on": ["../proofread"],
     // No spell claims .buzz, so this line declares the mark's script a source.
     "sources": ["assets/*.buzz", "*.md"],
     // MAGUS.md is declared on index_generate, not here.
@@ -78,15 +79,16 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(workspace\project_analyzer_check);
+    ctx.needs(proofreadlib\proofread_build);
+    golangci\checkAnalyzers();
     ctx.readsFiles(["**/*.go", "**/*.md", "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs",
                     "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "go.mod", "go.sum", "go.work", "go.work.sum",
                     "analyzers.yaml"]);
     final checked = prose\lint("libs/safetyscissors", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
     if (args.len() == 0) {
-        ctx.needs(workspace\install_linter);
-        ctx.readsFiles(["go.mod", "go.sum", "../../.golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
+        golangci\installLinter();
+        ctx.readsFiles(["go.mod", "go.sum", "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
         golangci\lintLib("libs/safetyscissors", false);
         go["go-vet"](ctx);
         return;
@@ -100,9 +102,9 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
 // The tree-wide conventions over this module, through .magus/custom-gcl.
 // It needs the root install-linter, which builds that binary.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(workspace\install_linter);
-    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml",
-                    "../../.golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
+    golangci\installLinter();
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/safetyscissors", ctx.hasCharm("rw"));
 }
 // mark_lint type-checks the mark's script and fails on any BZZ diagnostic. --check

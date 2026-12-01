@@ -1,7 +1,8 @@
 // No build target: each consumer's esbuild bundles src/ inline.
 
 import "magus";
-import "project/../.." as workspace;
+import "project/../proofread" as proofreadlib;
+import "../../magusfiles/quality/run-golangci" as golangci;
 import "../../magusfiles/quality/prose-lint" as prose;
 import "../../magusfiles/build/index" as index;
 import "fs";
@@ -12,6 +13,7 @@ import "magus/spell/typescript";
 import "../../magusfiles/release/toolchain-policy" as policy;
 
 magus\project({
+    "depends_on": ["../proofread"],
     "tools": {"node": policy\node},
     "spells": [typescript],
     // Affected tracks this glob, not the import graph, so it names every input.
@@ -44,9 +46,10 @@ export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
 // lint runs the TypeScript type-check and Biome.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(install);
-    ctx.needs(workspace\project_analyzer_check);
+    ctx.needs(proofreadlib\proofread_build);
+    golangci\checkAnalyzers();
     ctx.readsFiles(["package.json", "pnpm-lock.yaml", "tsconfig.json", "biome.json",
-                    "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml"]);
+                    "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz"]);
     final checked = prose\lint("libs/textsearch", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
     if (args.len() > 0 and args.filter(fun (i: int, arg: str) > bool =>

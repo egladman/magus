@@ -4,6 +4,8 @@
 
 Up: [workspace index](../../MAGUS.md)
 
+Depends on: [libs/proofread](../proofread/MAGUS.md)
+
 Query: `magus query project=libs/gopherbuzz`
 
 | Target               | What it does                                                                              |

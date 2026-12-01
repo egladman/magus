@@ -98,6 +98,21 @@ export fun linkFresh() > result\Result::<bool> {
     }
 }
 
+// installLinter links the custom build for a project's lint. A root target would put a
+// lib-to-root edge under the root's own edges to its libs.
+export fun installLinter() > void !> any {
+    final fresh = linkFresh();
+    if (fresh.error -> e) { throw e.message; }
+}
+
+// checkAnalyzers parses the shared analyzer scripts every project's lint runs.
+export fun checkAnalyzers() > void !> any {
+    final root = magus\describe.project().workspace;
+    _ = magus\cmd("buzz", args: ["--check", root + "/magusfiles/quality/prose-lint.buzz"]);
+    _ = proc\exec("node", args: ["--check", root + "/hack/lint/no-throw.mjs"], dir: root);
+    _ = proc\exec("node", args: ["--check", root + "/hack/lint/closed-switches-name-every-member.mjs"], dir: root);
+}
+
 // golangci-lint cannot see the module policy our custom analyzers read.
 fun cacheDir(root: str, dir: str) > result\Result::<str> {
     try {
