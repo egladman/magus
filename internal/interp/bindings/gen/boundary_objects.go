@@ -2971,6 +2971,7 @@ func ObjectConformanceItem(v types.ConformanceItem) vm.Value {
 	out.MapSet("id", vm.StringValue(v.ID))
 	out.MapSet("source", vm.StringValue(v.Source))
 	out.MapSet("measure", vm.IntValue(int64(v.Measure)))
+	out.MapSet("own", vm.IntValue(int64(v.Own)))
 	out.MapSet("home", vm.StringValue(v.Home))
 	out.MapSet("unshared", vm.BoolValue(v.Unshared))
 	out.MapSet("rename", vm.StringValue(v.Rename))
