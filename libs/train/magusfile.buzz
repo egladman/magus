@@ -82,13 +82,12 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     }
 }
 
+// The tree-wide conventions over this module, through .magus/custom-gcl.
+// It needs the root install-linter, which builds that binary.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(workspace\install_linter);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "config/*.yaml", "inputs.yaml", "embed/inputs.yaml", "gen/split.digest",
-                    "../../.golangci.yml", "../../magusfiles/quality/run-golangci.buzz",
-                    "../../libs/testpairing/.custom-gcl.yml", "../../libs/testpairing/**/*.go", "../../libs/testpairing/go.mod", "../../libs/testpairing/go.sum",
-                    "../../libs/conventions/**/*.go", "../../libs/conventions/go.mod", "../../libs/conventions/go.sum",
-                    "../../libs/proofread/**/*.go", "../../libs/proofread/go.mod", "../../libs/proofread/go.sum"]);
+                    "../../.golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/train", ctx.hasCharm("rw"));
 }
 export fun build(ctx: magus\Context, args: [str]) > void {
