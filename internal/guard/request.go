@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/types"
 )
 
@@ -36,8 +37,30 @@ func measureLineWrites(command string, d Dialect, dir string, at location) lineW
 			m.unplaced = append(m.unplaced, w.word)
 		}
 	}
-	m.unclassified = !lineWithinInvocations(command, d, authoringInvocation) && !writesOnlyOutside(command, d, start, at.workspace, home)
+	seen := map[string]bool{}
+	m.placed = slices.DeleteFunc(m.placed, func(p string) bool {
+		dup := seen[p]
+		seen[p] = true
+		return dup
+	})
+	classified := func(call hint.Invocation, dynamic bool) bool {
+		return authoringInvocation(call, dynamic) || !dynamic && measuredWriter(call)
+	}
+	m.unclassified = !lineWithinInvocations(command, d, classified) && !writesOnlyOutside(command, d, start, at.workspace, home)
 	return m
+}
+
+// measuredWriter reports a program that writes no file but the destinations
+// commandDestinations names, which measureLineWrites has already placed. A shell builtin
+// that only sets variables writes none.
+func measuredWriter(call hint.Invocation) bool {
+	switch call.Name {
+	case "export", "unset", "set", "declare", "local", "readonly":
+		return true
+	case "tee", "touch", "truncate", "cp", "install", "ln", "dd":
+		return len(commandDestinations(call.Name, call.Args)) != 0
+	}
+	return false
 }
 
 // directAuthoringCommand is agent-authoring's refusal of the line an agent types, "" when
@@ -206,6 +229,7 @@ var shellVarRe = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
 // unplacedDenial refuses a destination only the shell can place. A variable the guard's
 // own environment holds is expanded in the remedy, so the literal is ready to paste.
 func unplacedDenial(what, word string) string {
+	word = shownWord(word)
 	m := shellVarRe.FindStringSubmatch(word)
 	if m == nil {
 		return authoringDenial(types.AuthoringSpawnUnclassified, what+" writes "+word+", which only running the line places", remedyLiteral, remedySplice, remedyTarget, remedyTemp)
@@ -221,6 +245,16 @@ func unplacedDenial(what, word string) string {
 		literal += ", such as " + filepath.Clean(expanded)
 	}
 	return authoringDenial(types.AuthoringPathUnexpanded, fmt.Sprintf("%s writes %s, and $%s is expanded only by the shell, so the guard cannot place it", what, word, m[1]), literal, remedySplice, remedyTarget)
+}
+
+// shownWord is an unplaced word as the agent typed it: placeableWord's unresolved marker
+// dropped, and one pair of enclosing quotes with it.
+func shownWord(word string) string {
+	word = strings.TrimPrefix(word, unresolved)
+	if len(word) >= 2 && (word[0] == '"' || word[0] == '\'') && word[len(word)-1] == word[0] {
+		word = word[1 : len(word)-1]
+	}
+	return word
 }
 
 const (
@@ -239,9 +273,14 @@ var remedyTemp = "for a write outside the workspace, use a literal temp path, su
 func authoringDenial(code types.DiagnosticCode, what string, remedies ...string) string {
 	var b strings.Builder
 	b.WriteString(what)
+	// One line: a host shows a denial's first line, and the remedies are the point.
 	b.WriteString(". Instead:")
 	for i, r := range remedies {
-		fmt.Fprintf(&b, "\n  %d. %s", i+1, r)
+		sep := ";"
+		if i == len(remedies)-1 {
+			sep = "."
+		}
+		fmt.Fprintf(&b, " %d. %s%s", i+1, r, sep)
 	}
 	return types.FormatDiagnostic(code, b.String())
 }

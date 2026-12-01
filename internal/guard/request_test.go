@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/types"
 )
 
@@ -21,7 +22,10 @@ func TestBuzzMeasureSuite(t *testing.T) { suite.Run(t, new(BuzzMeasureSuite)) }
 
 func (s *BuzzMeasureSuite) SetupTest() {
 	ctx, root, _ := writeFixture(s.T())
-	s.root = root
+	// The placers resolve symlinks, as the temp dir on macOS is one.
+	resolved, err := filepath.EvalSymlinks(root)
+	s.Require().NoError(err)
+	s.root = resolved
 	s.at = hookLocation(ctx, Dependencies{})
 }
 
@@ -116,6 +120,22 @@ func (s *BuzzMeasureSuite) TestATypedWorkspaceWriteNamesThePath() {
 		[]string{filepath.Join(s.root, "note.txt")}, remedySplice, remedyTarget)
 }
 
+func (s *BuzzMeasureSuite) TestACopyToALiteralPathOutsidePasses() {
+	outside := filepath.Join(s.T().TempDir(), "copy.go")
+	s.Empty(directAuthoringCommand("cp internal/guard/request.go "+outside, DialectBash, s.root, s.at))
+	s.refused(directAuthoringCommand("cp "+outside+" note.txt", DialectBash, s.root, s.at), types.AuthoringWriteUnspliced,
+		[]string{filepath.Join(s.root, "note.txt")}, remedySplice, remedyTarget)
+}
+
+func (s *BuzzMeasureSuite) TestSettingAVariablePasses() {
+	s.Empty(directAuthoringCommand("export BAGGAGE=magus.lease=x && ./magus run test .", DialectBash, s.root, s.at))
+}
+
+func (s *BuzzMeasureSuite) TestTheRemediesStayOnTheFirstLine() {
+	reason := directAuthoringCommand("printf hello > note.txt", DialectBash, s.root, s.at)
+	s.NotContains(reason, "\n")
+}
+
 func (s *BuzzMeasureSuite) TestARenameWritesBothPaths() {
 	writes := buzzFsWrites(`fs\rename("a.txt", dst: "b.txt");`, s.root)
 	s.Equal([]types.CommandWrite{
@@ -140,7 +160,7 @@ func (s *BuzzMeasureSuite) TestAWorkspaceScriptIsNotRead() {
 
 func (s *BuzzMeasureSuite) TestTheRequestCarriesTheMeasures() {
 	in := commandRuleInput{command: `magus buzz -e 'fs\writeFile("note.txt", "x"); proc\exec("ls", args: ["docs"]);'`, dialect: DialectBash}
-	req := commandRequest(s.T().Context(), in, hookAttribution{}, s.at, nil)
+	req := commandRequest(s.T().Context(), in, hookAttribution{}, s.at, hint.Gate{})
 	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "note.txt")}}, req.Writes)
 	s.Require().Len(req.Spawns, 1)
 	s.Equal(`proc\exec`, req.Spawns[0].Call)
