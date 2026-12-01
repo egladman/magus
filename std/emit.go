@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -156,7 +157,8 @@ func EmitPlan(ctx context.Context, files []types.EmitFile) (types.EditPlan, erro
 	first := map[string]int{}
 	exists := map[string]bool{}
 	for i, f := range files {
-		abs := resolvePath(ctx, f.Path)
+		// Cleaned, so ./gen/a.go and gen/a.go are one path, as splice reports it.
+		abs := filepath.Clean(resolvePath(ctx, f.Path))
 		if j, seen := first[abs]; seen {
 			refused = append(refused, types.EditRefusal{Path: f.Path, Rule: string(types.EmitDuplicatePath),
 				Reason: fmt.Sprintf("is written twice (files %d and %d): keep one file per path", j+1, i+1)})
@@ -175,7 +177,7 @@ func EmitPlan(ctx context.Context, files []types.EmitFile) (types.EditPlan, erro
 			continue
 		}
 		if existsWithOther(ctx, f.Path, out) {
-			exists[f.Path] = true
+			exists[abs] = true
 			refused = append(refused, types.EditRefusal{Path: f.Path, Rule: string(types.EditPlanRefused),
 				Reason: "exists and holds other bytes, and emit writes only new files: change it with splice, or remove it and plan again"})
 		}
@@ -194,7 +196,7 @@ func EmitPlan(ctx context.Context, files []types.EmitFile) (types.EditPlan, erro
 	// splice refuses an existing path too, with a fix that names old and new;
 	// emit's refusal for that path replaces it.
 	for _, r := range p.Refused {
-		if !exists[r.Path] {
+		if !exists[filepath.Clean(resolvePath(ctx, r.Path))] {
 			refused = append(refused, r)
 		}
 	}
