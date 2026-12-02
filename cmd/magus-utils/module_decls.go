@@ -71,7 +71,7 @@ func writeModuleDecls(outDir string) error {
 		}
 		written[filepath.Join(outDir, module+".buzz")] = true
 	}
-	if err := pruneGenerated(outDir, ".buzz", moduleDeclsHeader, written); err != nil {
+	if err := emit.Prune(outDir, ".buzz", moduleDeclsHeader, written); err != nil {
 		return fmt.Errorf("prune %s: %w", outDir, err)
 	}
 	return nil
