@@ -20,6 +20,7 @@ import "hack/lint/code-comments-follow-proofread-rules" as codecomments;
 import "hack/lint/code-follows-mined-precedents" as precedents;
 import "hack/lint/closed-switches-name-every-member" as closedswitches;
 import "hack/lint/code-stays-within-the-conformance-ceiling" as conformanceceiling;
+import "hack/lint/new-names-follow-the-workspace-convention" as namingconformance;
 import "hack/lint/decisions-meet-their-evidence" as decisionsevidence;
 import "hack/lint/diagnostic-codes-have-docs-pages" as codepages;
 import "hack/lint/diagram-imports-are-named" as diagramimports;
@@ -120,6 +121,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("prose-names-targets-that-exist", tier: MECHANICAL, reads: prosetargets\reads(), check: prosetargets\check),
         rule("code-follows-mined-precedents", tier: MECHANICAL, reads: precedents\reads(), check: precedents\check),
         rule("code-stays-within-the-conformance-ceiling", tier: MEASURED, reads: conformanceceiling\reads(), check: conformanceceiling\check),
+        rule("new-names-follow-the-workspace-convention", tier: MEASURED, reads: namingconformance\reads(), check: namingconformance\check),
         rule("symbol-docs-follow-proofread-rules", tier: MECHANICAL, reads: symbolproofread\reads(), check: symbolproofread\check),
         rule("code-comments-follow-proofread-rules", tier: MEASURED, reads: codecomments\reads(), check: codecomments\check),
         rule("cli-help-follows-proofread-rules", tier: MECHANICAL, reads: clihelp\reads(), check: clihelp\check),
