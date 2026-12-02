@@ -11,6 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/types"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // lineWrites is what one shell line writes, as agent-authoring measures it.
@@ -84,10 +85,30 @@ func directAuthoringCommand(command string, d Dialect, dir string, at location) 
 		return authoringDenial(types.AuthoringWriteUnspliced, what+" writes "+firstInWorkspace(m.placed, at)+", a workspace file, outside splice", remedySplice, remedyTarget)
 	case len(m.unplaced) != 0:
 		return unplacedDenial(what, m.unplaced[0])
+	case m.unclassified && runsGit(command, d):
+		return authoringDenial(types.AuthoringSpawnUnclassified, what+" runs a program whose workspace writes the guard cannot classify", remedyPublish, remedySplice, remedyTarget)
 	case m.unclassified:
 		return authoringDenial(types.AuthoringSpawnUnclassified, what+" runs a program whose workspace writes the guard cannot classify", remedySplice, remedyTarget, remedyTemp)
 	}
 	return ""
+}
+
+// runsGit reports a line that starts git anywhere in it.
+func runsGit(command string, d Dialect) bool {
+	f, err := parseFile(command, d)
+	if err != nil {
+		return false
+	}
+	found := false
+	syntax.Walk(f, func(n syntax.Node) bool {
+		if call, ok := n.(*syntax.CallExpr); ok && len(call.Args) != 0 {
+			for _, inv := range peelWrappers(literalWords(call.Args), d) {
+				found = found || inv.Name == "git"
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 func writesInWorkspace(paths []string, at location) bool {
@@ -276,6 +297,12 @@ const (
 // remedyTemp names the temp directory as a literal, since a variable is what the guard
 // cannot place.
 var remedyTemp = "for a write outside the workspace, use a literal temp path, such as " + filepath.Join(os.TempDir(), "<name>")
+
+// remedyPublish lands commits on another branch. Switch, worktree and cherry-pick move a
+// checkout, and the guard cannot place a clone.
+const remedyPublish = "to put commits on another branch without moving this checkout, build them in the object store, one call each: " +
+	"`git replay --ref-action=print --onto <base> <first>^..<last>` (or `git merge-tree --write-tree` then `git commit-tree`), " +
+	"then `git push origin <new sha>:refs/heads/<branch>`; `git format-patch --stdout <range>` prints them as a patch"
 
 // authoringDenial is one agent-authoring refusal: the code, what was refused, and the
 // remedies in the order to try them.

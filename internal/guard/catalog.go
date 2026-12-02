@@ -764,7 +764,9 @@ var ruleDocGrantIsAPersons = types.RuleDoc{
 var ruleDocAgentAuthoring = types.RuleDoc{
 	Name:    string(denyRuleAgentAuthoring),
 	Catches: "an agent writing a workspace file outside splice",
-	Why:     "Splice grades the planned contents and the lease before publishing the file.",
+	Why: "Splice grades the planned contents and the lease before publishing the file. " +
+		"Commits for another branch, such as a fix for an open pull request, need no checkout at all: `git replay --ref-action=print`, `git merge-tree --write-tree`, `git commit-tree` and `git format-patch --stdout` write only objects and print what they made, so they pass, and `git push origin <sha>:refs/heads/<branch>` publishes the result. " +
+		"A refused git line names that route, since switch, worktree, cherry-pick and a clone all move or write a checkout.",
 }
 
 var ruleDocEditUngraded = types.RuleDoc{

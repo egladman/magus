@@ -666,7 +666,7 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 	switch call.Name {
 	case "git":
 		g := parseGit(call.Args)
-		return !g.opaque && slices.Contains([]string{"add", "commit"}, g.sub)
+		return !g.opaque && (slices.Contains([]string{"add", "commit"}, g.sub) || objectOnlyGit(g))
 	case "magus":
 		words := magusSubcommandWords(call.Args)
 		if len(words) == 0 {
@@ -679,6 +679,27 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		case "job":
 			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))
 		}
+	}
+	return false
+}
+
+// objectOnlyGit reports a git command that only writes objects and prints what it made.
+// An agent builds a commit for another branch this way; no ref moves until it pushes.
+func objectOnlyGit(g gitCommand) bool {
+	if g.configured {
+		return false
+	}
+	switch g.sub {
+	case "commit-tree":
+		return true
+	case "merge-tree":
+		return slices.Contains(g.rest, "--write-tree")
+	case "replay":
+		return slices.Contains(g.rest, "--ref-action=print")
+	case "format-patch":
+		return slices.Contains(g.rest, "--stdout") && !slices.ContainsFunc(g.rest, func(a string) bool {
+			return a == "-o" || strings.HasPrefix(a, "--output")
+		})
 	}
 	return false
 }
