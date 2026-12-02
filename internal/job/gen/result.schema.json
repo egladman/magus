@@ -11,14 +11,14 @@
     "api_version": {
       "type": "string",
       "const": "safetyscissors.job-result/v1alpha1",
-      "description": "Version is the format this record is written in. A reader refuses any other, so no reader acts on a record it cannot read."
+      "description": "Version is the format this record is written in. A reader refuses any other."
     },
     "requires": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Requires names the features a reader must implement to act on this record at all. A reader lacking one treats the record as read-only; the records around it stay usable. Set only for content an older reader would act on wrongly, never for an added field it can ignore."
+      "description": "Requires names the features a reader must implement to act on this record at all. A reader lacking one treats the record read-only. Set only for content an older reader would act on wrongly."
     },
     "findings": {
       "type": "array",
