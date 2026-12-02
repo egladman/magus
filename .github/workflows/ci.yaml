@@ -550,6 +550,16 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
+      # Lints only run .magus/custom-gcl and refuse when it is missing or stale; the root
+      # install is its one writer. The gate's --cache .magus carries it into the shard's run.
+      - name: Install the root linter for shard
+        uses: ./.github/actions/magus
+        env:
+          TMPDIR: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}:${{ runner.temp }}:/home/runner/.cache/magus/checkouts
+        with:
+          command: queue gate --sandbox=required --cache .magus -- magus run install --no-default-charms .
+
       # --shard names a stage 0 shard by its ID, as a `stage-1` shard is named.
       - name: Run stage zero for shard
         uses: ./.github/actions/magus
@@ -892,6 +902,16 @@ jobs:
           echo "${free}G free on /, under 40G: removing the unused preinstalled SDKs"
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
+
+      # Lints only run .magus/custom-gcl and refuse when it is missing or stale; the root
+      # install is its one writer. The gate's --cache .magus carries it into the shard's run.
+      - name: Install the root linter for shard
+        uses: ./.github/actions/magus
+        env:
+          TMPDIR: ${{ runner.temp }}
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}:${{ runner.temp }}:/home/runner/.cache/magus/checkouts
+        with:
+          command: queue gate --sandbox=required --cache .magus -- magus run install --no-default-charms .
 
       - name: Run CI for shard
         uses: ./.github/actions/magus

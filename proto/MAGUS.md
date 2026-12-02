@@ -4,6 +4,8 @@
 
 Up: [workspace index](../MAGUS.md)
 
+Depends on: [libs/proofread](../libs/proofread/MAGUS.md)
+
 Query: `magus query project=proto`
 
 | Target           | What it does                                                                                 |

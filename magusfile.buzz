@@ -236,7 +236,7 @@ magus\project({
             "skip_cache": "drives the installed agent hosts, whose versions and logins no input glob can key",
             "human_only": "drives Claude Code, Codex, Cursor and OpenCode on the person's own logins and spends model tokens on each",
         },
-        "install-linter": {"skip_cache": "declares no outputs, so a replay would skip the link and restore no binary; the body relinks only when the linter sources moved"},
+        "install": {"skip_cache": "declares no outputs, so a replay would skip the link and restore no binary; the body relinks only when the linter sources moved"},
         "go-build": {
             "skip_cache": "places the development binary and refreshes and verifies its harnesses; a replay would skip those local writes",
             "relinks": "./magus",
@@ -3097,20 +3097,23 @@ export fun build(ctx: magus\Context, args: [str])  > void {
         ctx.needs(go_build);
     }
 }
-// Builds .magus/custom-gcl, the golangci-lint carrying this repo's own linters.
-// It declares no outputs, so a read-only run leaves no binary.
-export fun install_linter(ctx: magus\Context, args: [str]) > void !> any {
-    // The custom linters read Go sources that format may rewrite. Keep the reader after
-    // that writer whenever lint runs on its own as well as under the CI composition.
-    ctx.needs(format);
+// Downloads the root module, links .magus/custom-gcl (the golangci-lint carrying this
+// repo's own linters) and parses the shared analyzer scripts. It is the one writer of
+// that binary: every lint only runs it, and refuses naming this target when it is stale.
+export fun install(ctx: magus\Context, args: [str]) > void !> any {
+    go["go-mod-download"](ctx);
     // golangci\LINTER_SOURCES, copied: readsFiles takes only a literal.
-    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
+    ctx.readsFiles(["go.mod", "go.sum", "libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
                     "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
                     "libs/conventions/go.mod", "libs/conventions/go.sum",
                     "libs/conventions/**/*.go",
-                    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go"]);
+                    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
+                    "libs/proofread/internal/wordclass/gen/model.gz",
+                    "magusfiles/quality/prose-lint.buzz", "hack/lint/*.mjs"]);
     final fresh = golangci\linkFresh();
-    if (fresh.error != null) { throw fresh.error!.message; }
+    if (fresh.error -> e) { throw e.message; }
+    final analyzed = golangci\checkAnalyzers();
+    if (analyzed.error -> e) { throw e.message; }
 }
 
 // Measures the change's base for the conformance ceiling rule, which only reads the measure.
@@ -3238,38 +3241,64 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     }
 }
 
-// golangci-lint over the root module through .magus/custom-gcl, built first; the stock
-// binary the go spell would run cannot read .golangci.yml.
+// golangci-lint over the root module through .magus/custom-gcl, which `install` links; the
+// stock binary the go spell would run cannot read .golangci.yml.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(install_linter);
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",
-                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml"]);
+                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "analyzers.yaml"]);
     final fixed = golangci\run(".", if (ctx.hasCharm("rw")) ["--fix"] else []);
     if (fixed.error != null) { throw fixed.error!.message; }
 }
 
-// Builds the linter first, then golangci-lint, go vet, markdownlint,
-// shellcheck, and the actionlint cantrip. govulncheck lives in `security`. install_linter compiles
-// golangci-lint with the go on PATH, so mise must pin one go for build and analysis.
+// golangci-lint through the binary `install` links, go vet, markdownlint, shellcheck and
+// actionlint. govulncheck lives in `security`.
 //
-// Files after `--` scope it to them, as a job's lint postcondition passes the files it writes: each
-// tool runs over those files or the packages holding them, and only a finding at one of
-// them fails. The scoped run needs no format or generate, whose drift elsewhere in the tree
-// is not the files' to meet; harness-drift and the wasm build judge the whole tree too, so
-// they are left to bare lint, the integrator's.
+// Files after `--` scope every tool to them, and only a finding at one of them fails.
+// Format, generate, harness-drift and the wasm build judge the whole tree, so only bare lint
+// runs them.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (args.len() > 0) {
         // The child's conformance ceiling rule reads the base's measure and never makes one.
         ctx.needs(proofreadlib\proofread_build, conformance_base);
         ctx.readsFiles(["analyzers.buzz", "libs/analyzer/*.buzz", "hack/lint/*.buzz", "hack/policy/*.buzz",
-                        "hack/policy/gen/proofread-decisions.json", ".gitattributes",
-                        "libs/safetyscissors/**/*.go", "libs/safetyscissors/**/*.md", "libs/safetyscissors/analyzers.yaml"]);
+                        "hack/lint/*.mjs", "hack/policy/gen/proofread-decisions.json", ".gitattributes",
+                        "analyzers.yaml", "libs/textsearch/package.json", "libs/textsearch/pnpm-lock.yaml",
+                        "console/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "docs/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "docs/guides/integrations/agents/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/apiversion/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/clikit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/codec/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/conventions/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/diagnostics/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/diagram/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/embed/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/gopherbuzz/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/kustomize/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/proofread/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/proofread/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/safetyscissors/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/scipbuzz/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/secrets/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/ssg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/termkit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/testpairing/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/text/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/textsearch/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/xdg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "proto/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "testdata/latex/onepage/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}"]);
     } else {
-        ctx.needs(install_linter, conventions, harness_drift, conventions_test, conformance_base);
+        ctx.needs(conventions, harness_drift, conventions_test, conformance_base);
+        // Dependencies inherit rw. Bare lint checks Go even when the caller enables writes.
+        if (!ctx.hasCharm("rw")) {
+            ctx.needs(golangci_lint);
+        }
     }
     // Not go["golangci-lint"]: that runs the stock binary off PATH. These reads key the
     // custom linter by content.
-    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml",
+    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "analyzers.yaml",
                     "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
     // Restated because readsFiles replaces the footprint; see `test`.
     ctx.readsFiles(["**/*.go", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
@@ -3288,12 +3317,16 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
         }
         return;
     }
-    final linted = golangci\run(".", []);
-    if (linted.error != null) { throw linted.error!.message; }
-    // golangci-lint stops at a go.mod, so each other module gets its own run of the
-    // tree-wide conventions.
-    foreach (mod in fs\glob("libs/**/go.mod")) {
-        golangci\lintLib(fs\dirname(mod.value), false);
+    if (ctx.hasCharm("rw")) {
+        final linted = golangci\run(".", []);
+        if (linted.error != null) { throw linted.error!.message; }
+    }
+    // golangci-lint stops at a go.mod. A project's lint runs its own module, so this runs
+    // the tree-wide conventions over each module no project owns.
+    final mods = fs\glob("libs/**/go.mod").map(fun (i: int, mod: Path) > str => fs\dirname(mod.value));
+    final owners = magus\describe.project().projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+    foreach (dir in golangci\ownerlessModules(mods, projects: owners)) {
+        golangci\lintLib(dir, false);
     }
     go["go-vet"](ctx);
     // Type-checks the playground for wasm, which nothing else in ci does. Stock go, not
@@ -3331,8 +3364,6 @@ fun lintFiles(ctx: magus\Context, args: [str]) > result\Result::<bool> {
         if (files.len() == 0) {
             return result\ok::<bool>(true);
         }
-        final fresh = golangci\linkFresh();
-        if (fresh.error -> e) { return result\Result::<bool>{ error = e }; }
         final failures = mut [<str>];
         // The rules judge from the symbol indexes.
         // magus\graph() freshens them, as in conventions.

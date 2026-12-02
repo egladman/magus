@@ -1,12 +1,15 @@
 import "magus";
+import "../../magusfiles/quality/prose-lint" as prose;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
+import "project/../proofread" as proofreadlib;
 
 import "magus/spell/go";
 import "../../spells/golang/gomod" as gomod;
 
 magus\project({
     "spells": [go],
+    "depends_on": ["../proofread"],
     // MAGUS.md is declared on index_generate, not here.
     "targets": {
         "generate": {"skip_cache": "the engine drift-gates the MAGUS.md it writes; a replay would skip the check"},
@@ -36,11 +39,30 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-fmt"](ctx);
     go["go-mod-tidy"](ctx);
 }
-export fun lint(ctx: magus\Context, args: [str]) > void { go["go-vet"](ctx); }
-// The tree-wide conventions over this module, through .magus/custom-gcl. The root
-// install-linter builds it; this target does not, so a missing binary fails naming it.
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\proofread_build);
+    ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
+                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "go.mod", "go.sum", "go.work", "go.work.sum"]);
+    final checked = prose\lint("libs/codec", root: "../..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    if (args.len() == 0) {
+        ctx.readsFiles(["go.mod", "go.sum", "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
+        golangci\lintLib("libs/codec", false);
+        go["go-vet"](ctx);
+        return;
+    }
+    final packages = golangci\vetPackages("libs/codec", args: args);
+    if (packages.error -> e) { throw e.message; }
+    if (packages.value!.len() > 0) {
+        go["go-vet"](ctx, {"args": packages.value!});
+    }
+}
+// The tree-wide conventions over this module, through .magus/custom-gcl.
+// `magus run install .` builds that binary; until then this refuses.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    golangci\readLibFiles(ctx);
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/codec", ctx.hasCharm("rw"));
 }
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx); }

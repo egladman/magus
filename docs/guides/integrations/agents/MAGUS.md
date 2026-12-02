@@ -4,7 +4,7 @@
 
 Up: [workspace index](../../../../MAGUS.md)
 
-Depends on: [(workspace root)](../../../../MAGUS.md)
+Depends on: [(workspace root)](../../../../MAGUS.md), [libs/proofread](../../../../libs/proofread/MAGUS.md), [libs/textsearch](../../../../libs/textsearch/MAGUS.md)
 
 Query: `magus query project=docs/guides/integrations/agents`
 

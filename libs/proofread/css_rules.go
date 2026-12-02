@@ -103,8 +103,11 @@ func placeBudget(p cssPlace) int {
 		return budgetDeclaration
 	case placeTrailing:
 		return budgetTrailing
+	case placeInline:
+		return budgetInline
 	}
 
+	// cssPlace is a string, so a value outside the set reads as inline.
 	return budgetInline
 }
 
@@ -120,8 +123,11 @@ func placeName(p cssPlace) string {
 		return "above a declaration"
 	case placeTrailing:
 		return "after a declaration"
+	case placeInline:
+		return "inside a block"
 	}
 
+	// cssPlace is a string, so a value outside the set reads as inline.
 	return "inside a block"
 }
 

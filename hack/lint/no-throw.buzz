@@ -24,6 +24,7 @@ namespace nothrow;
 
 import "assert";
 import "proc";
+import "vcs";
 import "result";
 import "std";
 import "encoding/json";
@@ -130,75 +131,85 @@ export fun policyFile(project: str) > str {
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
-    final projects = mut [<str>];
-    final projectsResult = support\projects();
-    if (projectsResult.error != null) {
-        throw projectsResult.error!.message;
-    }
-    foreach (p in projectsResult.value!.projects) {
-        projects.append(p.path);
-    }
-    final ceilings = mut {<str: Ceiling>};
-    final exits = mut [<Entry>];
-    final sources = mut [<Path>];
-    final found = mut [<Site>];
-    final marked = mut [<Finding>];
-    foreach (f in files) {
-        if (f.value == POLICY or f.value.endsWith("/" + POLICY)) {
-            final project = owner(f.value, projects: projects);
-            if (f.value == policyFile(project)) {
-                final readResult = support\read(f);
-                if (readResult.error != null) {
-                    throw readResult.error!.message;
-                }
-                final rule = yaml\parse(readResult.value!)["no-throw"];
-                if (rule != null) {
-                    final p = policy(rule, project: project);
-                    foreach (k, c in p.ceilings) {
-                        ceilings[k] = c;
+    final checked = checkSelected(files, includes: fun (p: str) > bool => true);
+    if (checked.error -> e) { throw e.message; }
+    return checked.value!;
+}
+
+export fun checkSelected(files: [Path], includes: fun (p: str) > bool) > result\Result::<[Finding]> {
+    try {
+        final projects = mut [<str>];
+        final projectsResult = support\projects();
+        if (projectsResult.error != null) {
+            return result\fail::<[Finding]>(projectsResult.error!.message);
+        }
+        foreach (p in projectsResult.value!.projects) {
+            projects.append(p.path);
+        }
+        final ceilings = mut {<str: Ceiling>};
+        final exits = mut [<Entry>];
+        final sources = mut [<Path>];
+        final found = mut [<Site>];
+        final marked = mut [<Finding>];
+        foreach (f in files) {
+            if (f.value == POLICY or f.value.endsWith("/" + POLICY)) {
+                final project = owner(f.value, projects: projects);
+                if (f.value == policyFile(project)) {
+                    final readResult = support\read(f);
+                    if (readResult.error != null) {
+                        return result\fail::<[Finding]>(readResult.error!.message);
                     }
-                    foreach (e in p.exits) {
-                        exits.append(e);
+                    final rule = yaml\parse(readResult.value!)["no-throw"];
+                    if (rule != null) {
+                        final p = policy(rule, project: project);
+                        foreach (k, c in p.ceilings) {
+                            if (includes(c.path)) { ceilings[k] = c; }
+                        }
+                        foreach (e in p.exits) {
+                            if (includes(e.path)) { exits.append(e); }
+                        }
                     }
                 }
-            }
-        } else if (scanned(f.value)) {
-            sources.append(f);
-            final readResult3 = support\read(f);
-            if (readResult3.error != null) {
-                throw readResult3.error!.message;
-            }
-            foreach (m in exemptions(f.value, src: readResult3.value!)) {
-                marked.append(m);
-            }
-        } else if (scannedBuzz(f.value)) {
-            final readResult2 = support\read(f);
-            if (readResult2.error != null) {
-                throw readResult2.error!.message;
-            }
-            foreach (s in buzzSites(f.value, src: readResult2.value!)) {
-                found.append(s);
-            }
-            foreach (m in exemptions(f.value, src: readResult2.value!)) {
-                marked.append(m);
+            } else if (scanned(f.value)) {
+                sources.append(f);
+                final readResult3 = support\read(f);
+                if (readResult3.error != null) {
+                    return result\fail::<[Finding]>(readResult3.error!.message);
+                }
+                foreach (m in exemptions(f.value, src: readResult3.value!)) {
+                    marked.append(m);
+                }
+            } else if (scannedBuzz(f.value)) {
+                final readResult2 = support\read(f);
+                if (readResult2.error != null) {
+                    return result\fail::<[Finding]>(readResult2.error!.message);
+                }
+                foreach (s in buzzSites(f.value, src: readResult2.value!)) {
+                    found.append(s);
+                }
+                foreach (m in exemptions(f.value, src: readResult2.value!)) {
+                    marked.append(m);
+                }
             }
         }
+        final ran = sites(sources);
+        if (ran.error != null) {
+            return result\fail::<[Finding]>(ran.error!.message);
+        }
+        foreach (s in ran.value!) {
+            found.append(s);
+        }
+        final judged = mut [<Finding>];
+        foreach (j in judge(found, ceilings: ceilings, entries: exits, projects: projects)) {
+            judged.append(j);
+        }
+        foreach (m in marked) {
+            judged.append(m);
+        }
+        return result\ok::<[Finding]>(judged);
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err, doing: "check no-throw");
     }
-    final ran = sites(sources);
-    if (ran.error != null) {
-        throw ran.error!.message;
-    }
-    foreach (s in ran.value!) {
-        found.append(s);
-    }
-    final judged = mut [<Finding>];
-    foreach (j in judge(found, ceilings: ceilings, entries: exits, projects: projects)) {
-        judged.append(j);
-    }
-    foreach (m in marked) {
-        judged.append(m);
-    }
-    return judged;
 }
 
 // exemptions answers each comment in src that tries to waive no-throw.
@@ -409,7 +420,7 @@ export fun sites(files: [Path]) > result\Result::<[Site]> {
         }
         final found = mut [<Site>];
         foreach (base in support\sorted(byBase.keys())) {
-            final run = proc\exec("node", args: [PARSER, base],
+            final run = proc\exec("node", args: ["{vcs\root()}/{PARSER}", base],
                 opts: proc\ExecOptions{ stdin = byBase[base]!.join("\n"), quiet = true, allowFailure = true });
             if (run.code != 0) {
                 throw "{PARSER} exited {run.code}: " + run.stderr.trim();
@@ -554,6 +565,14 @@ export function unreachable(x: never): never \{
 const note = "a throw in a string is not one";
 // throw in a comment is not one either
 `;
+
+test "only a full run reconciles an unselected deleted file" {
+    final files = support\fixture({"analyzers.yaml": "no-throw:\n  baseline:\n    throw:\n      deleted.ts: 1\n"}).value!;
+    final selected = checkSelected(files, includes: fun (p: str) > bool => p == "sibling.ts");
+    assert\equal(selected.value!.len(), want: 0, message: "leave a sibling's row alone");
+    final full = checkSelected(files, includes: fun (p: str) > bool => true);
+    assert\equal(full.value!.len(), want: 1, message: "report the deleted file's row");
+}
 
 fun lines(found: [Finding]) > [str] {
     final acc = mut [<str>];
