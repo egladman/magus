@@ -173,6 +173,24 @@ func (p *Policy) WithReadOnlyObjects() (*Policy, error) {
 	return &q, nil
 }
 
+// ForAuthoringChild requires kernel confinement for a standalone interpreter's child.
+// Only the private temp directory can retain a write grant.
+func (p *Policy) ForAuthoringChild() *Policy {
+	q := *p
+	q.Mode = types.SandboxModeRequired
+	q.opts, q.scoped, q.nested = nil, nil, nil
+	q.FS.Rules = nil
+	for _, r := range p.FS.Rules {
+		if !filesystem.Under(r.Path, p.TempDir) || filesystem.Under(p.TempDir, p.Workspace) || filesystem.Under(p.Workspace, r.Path) {
+			r.Write, r.Create = false, false
+		}
+		if r.Read || r.Write || r.Exec {
+			q.FS.Rules = append(q.FS.Rules, r)
+		}
+	}
+	return q.withConfinement()
+}
+
 // scopedPolicies memoizes the policies Scoped builds from one workspace policy.
 type scopedPolicies struct {
 	mu       sync.Mutex
@@ -344,6 +362,11 @@ func (p *Policy) controlFile(abs string) bool {
 		}
 	}
 	return false
+}
+
+// ContainsPath resolves existing ancestors before checking a destination that may be new.
+func ContainsPath(dir, path string) bool {
+	return filesystem.Under(filesystem.ResolveRulePath(path), filesystem.ResolveRulePath(dir))
 }
 
 // relUnder is abs relative to root when abs is at or under it; root "" holds nothing.

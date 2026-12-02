@@ -491,6 +491,10 @@ func ProcExec(ctx context.Context, cmd string, args []string, dir string, opts t
 		return types.ExecResult{}, err
 	}
 	wd := resolveDir(ctx, dir)
+	ctx, err := AuthoringChildContext(ctx, cmd, args, wd)
+	if err != nil {
+		return types.ExecResult{}, err
+	}
 	warnIfMagusBinary(ctx, cmd, wd, args)
 	if wd != "" {
 		if err := checkRead(ctx, wd); err != nil {

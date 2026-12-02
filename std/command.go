@@ -65,7 +65,12 @@ func runMagus(ctx context.Context, label string, args []string, opts types.Magus
 	var rec types.ExecResult
 	var cmdErr error
 	runFn := func() error {
-		res, err := spawn.Exec(nestedMagusContext(ctx), self, full, nestedExecOptions(ctx, opts, env))
+		nested, err := nestedMagusContext(ctx, self, full, resolveRunDir(ctx, opts))
+		if err != nil {
+			cmdErr = fmt.Errorf("magus.%s: %w", label, err)
+			return nil
+		}
+		res, err := spawn.Exec(nested, self, full, nestedExecOptions(ctx, opts, env))
 		rec, cmdErr = nestedResult(label, full, res, err, opts)
 		return nil
 	}
@@ -130,9 +135,10 @@ func nestedResult(label string, full []string, res spawn.ExecResult, err error, 
 
 // nestedMagusContext confines a nested magus under every target's layer.
 // It runs targets, and a landlock domain grants them nothing it lacks.
+// Standalone Buzz confines it as AuthoringChildContext confines any child.
 // The caller's own children keep ctx's policy.
-func nestedMagusContext(ctx context.Context) context.Context {
-	return sandbox.WithPolicy(ctx, sandbox.PolicyFromContext(ctx).ForNestedMagus())
+func nestedMagusContext(ctx context.Context, bin string, argv []string, dir string) (context.Context, error) {
+	return AuthoringChildContext(sandbox.WithPolicy(ctx, sandbox.PolicyFromContext(ctx).ForNestedMagus()), bin, argv, dir)
 }
 
 // recursiveMagusEnv rebuilds BAGGAGE from the context so a script cannot

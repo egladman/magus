@@ -2,13 +2,24 @@ package interp
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/std"
 )
+
+func TestLazyWorkspaceCoversNewFileThroughSymlinkedParent(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	alias := filepath.Join(outside, "linked")
+	require.NoError(t, os.Symlink(root, alias))
+	require.True(t, sandbox.ContainsPath(root, filepath.Join(alias, "nested", "new.txt")))
+	require.False(t, sandbox.ContainsPath(root, filepath.Join(outside, "new.txt")))
+}
 
 func TestLazyScriptWorkspaceLanguages(t *testing.T) {
 	for _, tc := range []struct {

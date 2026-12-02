@@ -2,9 +2,20 @@ package std
 
 import (
 	"context"
+<<<<<<< 2b20c4a52
 	"path/filepath"
 
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
+=======
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/egladman/magus/internal/sandbox"
+	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
+	"github.com/egladman/magus/types"
+>>>>>>> 6746601c0
 )
 
 // CheckRead refuses a read of path, resolved against ctx's working directory, that the
@@ -41,17 +52,76 @@ type EditJudge struct {
 	Grade func(ctx context.Context, path string, before, after []byte) error
 }
 
+// AuthoringChildContext confines a child outside a named target to read-only workspace access.
+func AuthoringChildContext(ctx context.Context, bin string, args []string, dir string) (context.Context, error) {
+	if _, ok := EditJudgeFromContext(ctx); !ok || types.ActiveDispatchFromContext(ctx) != nil {
+		return ctx, nil
+	}
+	// Installed hook scripts ask this same binary for a verdict and its version.
+	// Check the executable identity before permitting that control-plane call.
+	if filepath.IsAbs(bin) && authoringHookControl(args) && isOwnBinary(bin, dir) {
+		return ctx, nil
+	}
+	p := sandbox.PolicyFromContext(ctx)
+	if p == nil {
+		return nil, errors.New("agent-authoring: standalone Buzz cannot launch a child without a read-only workspace sandbox, use a named target")
+	}
+	p = p.ForAuthoringChild()
+	if _, err := p.KernelConfines(); err != nil {
+		return nil, err
+	}
+	return sandbox.WithPolicy(ctx, p), nil
+}
+
+// authoringHookControl reports exactly the calls the shipped hook templates make. A
+// verdict's flags vary by host, but --tee names a file the child would write.
+func authoringHookControl(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "version":
+		return len(args) == 1
+	case "shell":
+		return !slices.ContainsFunc(args, func(a string) bool {
+			name, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+			return name == "tee" && name != a
+		})
+	case "session":
+		return len(args) == 2 && args[1] == "--brief" || len(args) == 4 && slices.Equal(args[:3], []string{"session", "checkpoint", "--agent-name"})
+	}
+	return false
+}
+
 type editJudgeKey struct{}
+<<<<<<< 2b20c4a52
 type namespaceEditKey struct{}
 
 // gradedPath is path as the edit judge is handed it, every symlink resolved. A rename,
 // link or removal changes the entry itself, so its last element stays as written.
 func gradedPath(ctx context.Context, path string) string {
+=======
+type spliceGradeKey struct{}
+type namespaceEditKey struct{}
+
+// GradedPath is path as an edit judge places it, every symlink resolved. A rename,
+// link or removal changes the directory entry itself, so its last element stays as
+// written: a workspace link to a file outside is still a workspace entry.
+func GradedPath(ctx context.Context, path string) string {
+>>>>>>> 6746601c0
 	if ctx.Value(namespaceEditKey{}) == nil {
 		return filesystem.ResolveRulePath(path)
 	}
 	return filepath.Join(filesystem.ResolveRulePath(filepath.Dir(path)), filepath.Base(path))
 }
+<<<<<<< 2b20c4a52
+=======
+
+// GradingSplice reports whether splice is grading the contents of one planned write.
+func GradingSplice(ctx context.Context) bool {
+	return ctx.Value(spliceGradeKey{}) != nil
+}
+>>>>>>> 6746601c0
 
 // WithEditJudge returns ctx carrying j for the fs writers.
 // A ctx with a sandbox policy and no judge refuses every content write:
