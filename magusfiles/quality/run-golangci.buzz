@@ -53,9 +53,10 @@ fun linkerInputs(root: str) > result\Result::<str> {
     try {
         final lines = mut [<str>];
         foreach (pattern in LINTER_SOURCES) {
-            foreach (path in fs\glob(root + "/" + pattern)) {
-                final rel = path.value.sub(root.len() + 1, len: path.value.len() - root.len() - 1);
-                lines.append("{rel} {crypto\sha256File(path.value)}");
+            foreach (source in fs\glob(root + "/" + pattern)) {
+                // fs\glob answers relative to the run's directory, which differs per project.
+                final rel = path\rel(root, target: path\abs(source.value));
+                lines.append("{rel} {crypto\sha256File(source.value)}");
             }
         }
         _ = lines.sort(fun (left: str, right: str) > bool => left < right);
