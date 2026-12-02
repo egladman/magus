@@ -1305,6 +1305,23 @@ func (s *MainRefreshSuite) TestTheRefreshNamesTheProjectAsDotNotAnAbsolutePath()
 	s.NotContains(s.deny().Say, "go-build "+s.main)
 }
 
+<<<<<<< 4fcc8704494db6b566a32ee0bf404fe1d7b0774f
+=======
+func (s *MainRefreshSuite) TestAMissingGeneratedTypeNamesTheCheckoutHook() {
+	root := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "go.mod"), []byte(fmt.Sprintf("module %s\n", ownModule)), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "magus.yaml"), []byte("checkout:\n  bootstrap: hack/dev/bootstrap-checkout.buzz\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "magus"), []byte("binary"), 0o755))
+	failures := []string{`import "./hack/policy/guard": [BZZ1002] buzz: line 177:1: undefined type "NewDirs"`}
+
+	d := staleBinaryDenial(judgedCall{what: "this command", builds: true}, unloadStale, failures, true, root)
+	s.Contains(d.Say, "`./magus buzz hack/dev/bootstrap-checkout.buzz -- --here --verify-ready`")
+
+	d = staleBinaryDenial(judgedCall{what: "this command", builds: true}, unloadStale, []string{"import \"./x\": [BZZ1001] other"}, true, root)
+	s.NotContains(d.Say, "bootstrap-checkout.buzz")
+}
+
+>>>>>>> 761075f3996a
 func (s *MainRefreshSuite) TestADetachedMainCheckoutSwitchesBackFirst() {
 	fixtureGit(s.T(), s.main, "checkout", "-q", "--detach")
 	s.Contains(s.deny().Say, fmt.Sprintf("`git -C %[1]s switch main`, `git -C %[1]s pull --ff-only`", s.main))
