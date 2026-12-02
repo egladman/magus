@@ -110,7 +110,7 @@ func TestConformanceFlagsEntryPointFrom(t *testing.T) {
 
 	assert.Equal(t, map[string][]check.Check{symID(subj): {advice(diff.CheckNamingAffix,
 		"`EntryPointFrom`: 8 of 9 functions shaped `func(ctx) value` that say From or Context are named `<X>FromContext`",
-		"named <X>FromContext: BaseFromContext, CharmsFromContext, CwdFromContext",
+		"named <X>FromContext: BaseFromContext, CharmsFromContext, CwdFromContext, and 5 more",
 		"not: RecorderFrom",
 	)}}, got)
 }
@@ -272,6 +272,25 @@ func TestConformanceSkipsTheTargetAMagusfileFunctionDeclares(t *testing.T) {
 	)}}, got, "the target the function declares is itself; another project's target of that name still collides")
 }
 
+func TestConformanceSkipsATargetNameManyProjectsDeclare(t *testing.T) {
+	ns := "buzz `magusfile.buzz`/"
+	fn := types.KnowledgeSymbol{
+		Key: ns + "install().", Label: "install", Language: "buzz", Namespace: ns,
+		Signature: "export fun install(ctx: magus\\Context, args: [str]) > void",
+		Source:    "magusfile.buzz:1", Defs: []string{"magusfile.buzz"},
+	}
+	g := namingGraph(t, []types.KnowledgeSymbol{fn},
+		types.KnowledgeNode{ID: "project:.", Kind: types.KindProject, Label: ".", Source: "."},
+		types.KnowledgeNode{ID: "target:.:install", Kind: types.KindTarget, Label: "install", Source: "."},
+		types.KnowledgeNode{ID: "target:docs:install", Kind: types.KindTarget, Label: "install", Source: "docs"},
+		types.KnowledgeNode{ID: "target:console:install", Kind: types.KindTarget, Label: "install", Source: "console"},
+		types.KnowledgeNode{ID: "target:libs/embed:install", Kind: types.KindTarget, Label: "install", Source: "libs/embed"})
+
+	got := g.ConformanceChecks(ConformanceChange{Conformance: testConformance(), Subjects: subjectIDs(fn)})
+
+	assert.Empty(t, got, "a target name three other projects declare is a convention, not a collision")
+}
+
 // A word already carrying other senses is a judgment about meaning, which the index cannot
 // prove, so it says nothing.
 func TestConformanceSilentOnAWordCarryingOtherSenses(t *testing.T) {
@@ -312,7 +331,7 @@ func TestConformanceFindsDriftInAnIndexWithNoSignatures(t *testing.T) {
 
 	assert.Equal(t, map[string][]check.Check{symID(subj): {advice(diff.CheckNamingAffix,
 		"`offsetFrom`: 6 of 7 functions shaped `function` that say From or Event are named `<X>FromEvent`",
-		"named <X>FromEvent: chordFromEvent, keyFromEvent, modsFromEvent",
+		"named <X>FromEvent: chordFromEvent, keyFromEvent, modsFromEvent, and 3 more",
 		"not: parseEvent",
 	)}}, got)
 }

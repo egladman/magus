@@ -489,12 +489,14 @@ func (collisionCheck) run(x *namingIndex) []finding {
 			continue
 		}
 		mine := subj.folded
+		declares := false
 		var hits []string
 		for _, n := range x.domain {
 			if !slices.Equal(foldedWords(nameWords(n.Label)), mine) {
 				continue
 			}
 			if n.Kind == types.KindTarget && definesTarget(subj.file(), n.ID) {
+				declares = true
 				continue
 			}
 			hit := fmt.Sprintf("%s `%s`", n.Kind, n.Label)
@@ -504,6 +506,10 @@ func (collisionCheck) run(x *namingIndex) []finding {
 			if !slices.Contains(hits, hit) {
 				hits = append(hits, hit)
 			}
+		}
+		isTarget := func(h string) bool { return strings.HasPrefix(h, types.KindTarget+" ") }
+		if declares && countFunc(hits, isTarget) >= conventionTargets {
+			hits = slices.DeleteFunc(hits, isTarget)
 		}
 		if len(hits) == 0 {
 			continue
@@ -518,6 +524,21 @@ func (collisionCheck) run(x *namingIndex) []finding {
 		})
 	}
 	return out
+}
+
+// conventionTargets is how many other projects declaring a target of one name make it a
+// convention, such as install or test, rather than a collision.
+const conventionTargets = 3
+
+// countFunc counts the xs keep reports.
+func countFunc(xs []string, keep func(string) bool) int {
+	n := 0
+	for _, x := range xs {
+		if keep(x) {
+			n++
+		}
+	}
+	return n
 }
 
 // definesTarget reports whether file is the magusfile whose function declares target id: a
@@ -661,7 +682,10 @@ func labels(ds []*namingDecl) []string {
 		}
 	}
 	slices.Sort(out)
-	return capList(out, conformanceExamples)
+	if extra := len(out) - conformanceExamples; extra > 0 {
+		return append(capList(out, conformanceExamples), fmt.Sprintf("and %d more", extra))
+	}
+	return out
 }
 
 func capList(xs []string, n int) []string {

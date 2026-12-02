@@ -34,7 +34,7 @@ func TestConformanceFindsParameterOrderDrift(t *testing.T) {
 
 	assert.Equal(t, map[string][]check.Check{symID(subj): {advice(diff.CheckParamOrder,
 		"`jobWatchFiles` takes `out` before `root`; 5 of 5 functions in its scope that take both take `root` first",
-		"`root` first: applyDoctorFixes, checkpointCmd, notifyCmd",
+		"`root` first: applyDoctorFixes, checkpointCmd, notifyCmd, and 2 more",
 	)}}, got)
 }
 
@@ -53,7 +53,7 @@ func TestConformanceFindsParameterOrderDriftInTypeScript(t *testing.T) {
 
 	assert.Equal(t, map[string][]check.Check{symID(subj): {advice(diff.CheckParamOrder,
 		"`drawBadge` takes `row` before `host`; 5 of 5 functions in its scope that take both take `host` first",
-		"`host` first: drawFold, drawGutter, drawHunk",
+		"`host` first: drawFold, drawGutter, drawHunk, and 2 more",
 	)}}, got)
 }
 
