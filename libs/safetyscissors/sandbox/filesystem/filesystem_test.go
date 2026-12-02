@@ -15,17 +15,14 @@ type filesystemSuite struct{ suite.Suite }
 
 func TestFilesystem(t *testing.T) { suite.Run(t, new(filesystemSuite)) }
 
-// allowlist builds a Ruleset over dir with the given grants, normalizing the rule
-// path the way a policy build must. See TestUnnormalizedRulePathMatchesNothing for
-// what happens when a caller forgets.
+// allowlist builds a Ruleset over dir with the given grants and a normalized path.
 func allowlist(t *testing.T, dir string, read, write, exec bool) Ruleset {
 	t.Helper()
 	return Ruleset{Rules: []Rule{{Path: ResolveRulePath(dir), Read: read, Write: write, Exec: exec}}}
 }
 
-// requireGrants checks a rule over a fresh directory granting exactly read, write and
-// exec: each access is allowed inside it only when its flag is set, and a path outside
-// every rule is denied whatever the flags say.
+// requireGrants checks that each access is allowed inside a fresh directory only when
+// its flag is set, and a path outside every rule is denied.
 func (s *filesystemSuite) requireGrants(read, write, exec bool) {
 	t := s.T()
 	dir := t.TempDir()
@@ -57,10 +54,8 @@ func (s *filesystemSuite) TestARuleGrantingNothingGrantsNothing() {
 	s.requireGrants(false, false, false)
 }
 
-// TestSiblingSharingAPathPrefixIsNotUnderTheRule guards the containment check.
-// "under" compares strings, so without the separator it appends, a rule on
-// /ws/allowed would also grant /ws/allowed-evil, a sibling directory the policy
-// never mentioned. This is the single most consequential line in the package.
+// TestSiblingSharingAPathPrefixIsNotUnderTheRule: without the separator Under appends,
+// a rule on /ws/allowed would also grant /ws/allowed-evil.
 func (s *filesystemSuite) TestSiblingSharingAPathPrefixIsNotUnderTheRule() {
 	t := s.T()
 	root := t.TempDir()
@@ -77,11 +72,9 @@ func (s *filesystemSuite) TestSiblingSharingAPathPrefixIsNotUnderTheRule() {
 	require.NoError(t, rs.Check(allowed, Read), "the rule's own directory is under itself")
 }
 
-// TestUnnormalizedRulePathMatchesNothing is why ResolveRulePath exists. A checked
-// path is symlink-resolved before comparison, so a rule carrying the unresolved
-// form compares against a different string and silently matches nothing: the
-// policy looks configured and grants none of what it names. On macOS the temp dir
-// sits under /var, itself a symlink to /private/var, which makes this reproducible.
+// TestUnnormalizedRulePathMatchesNothing is why ResolveRulePath exists: a checked path
+// is resolved, so an unresolved rule silently matches nothing. On macOS the temp dir
+// is under /var, a symlink to /private/var, which reproduces it.
 func (s *filesystemSuite) TestUnnormalizedRulePathMatchesNothing() {
 	t := s.T()
 	dir := t.TempDir()
@@ -100,8 +93,8 @@ func (s *filesystemSuite) TestUnnormalizedRulePathMatchesNothing() {
 		"the same rule normalized does grant it")
 }
 
-// TestTraversalIsNormalizedBeforeTheAllowlistCheck: the check runs on the resolved
-// path, so ../ cannot be used to leave the allowlist and still match it.
+// TestTraversalIsNormalizedBeforeTheAllowlistCheck: ../ cannot leave the allowlist and
+// still match it.
 func (s *filesystemSuite) TestTraversalIsNormalizedBeforeTheAllowlistCheck() {
 	t := s.T()
 	root := t.TempDir()
@@ -118,8 +111,8 @@ func (s *filesystemSuite) TestTraversalIsNormalizedBeforeTheAllowlistCheck() {
 		"a path that traverses out of the allowlist is denied on its resolved form")
 }
 
-// A ".." after a symlink climbs out of the link's TARGET, as the kernel walks it.
-// Cleaning first would read /ws/l/../x as /ws/x and admit a file outside the rule.
+// A ".." after a symlink climbs out of the link's target, as in the kernel; cleaning
+// first would read /ws/l/../x as /ws/x.
 func (s *filesystemSuite) TestDotDotAfterASymlinkClimbsTheTarget() {
 	t := s.T()
 	root := t.TempDir()
@@ -139,8 +132,7 @@ func (s *filesystemSuite) TestDotDotAfterASymlinkClimbsTheTarget() {
 	assert.Equal(t, filepath.Join(ResolveRulePath(home), "x"), got)
 }
 
-// A dangling link inside the allowlist names a file outside it. Creating through the
-// link creates the target, so the target is what gets checked.
+// Creating through a dangling link creates its target, so the target is checked.
 func (s *filesystemSuite) TestWriteThroughADanglingSymlinkChecksItsTarget() {
 	t := s.T()
 	root := t.TempDir()
@@ -167,14 +159,9 @@ func (s *filesystemSuite) TestSymlinkLoopIsDenied() {
 	assert.ErrorIs(t, rs.Check(filepath.Join(dir, "a"), Read), ErrDenied)
 }
 
-// TestWriteToANonExistentPathResolvesItsNearestRealAncestor covers the create
-// case: a write target does not exist yet, so its existing prefix is resolved and
-// the missing tail re-attached.
-//
-// Resolving only the IMMEDIATE parent once left the whole path lexical whenever
-// that parent was also missing, so a symlink above it went unresolved and could
-// never match a resolved rule path. On macOS every temp dir is under such a symlink
-// (/var -> /private/var), so nested creates were denied outright.
+// TestWriteToANonExistentPathResolvesItsNearestRealAncestor: the existing prefix of a
+// create target is resolved and the missing tail re-attached, even when the immediate
+// parent is missing too. On macOS temp dirs sit under /var -> /private/var.
 func (s *filesystemSuite) TestWriteToANonExistentPathResolvesItsNearestRealAncestor() {
 	t := s.T()
 	dir := t.TempDir()
@@ -188,8 +175,8 @@ func (s *filesystemSuite) TestWriteToANonExistentPathResolvesItsNearestRealAnces
 		"and it keeps walking for arbitrarily deep missing tails")
 }
 
-// TestAnyMatchingRuleGrants: rules are alternatives, not a first-match-wins list,
-// so a narrow read-only rule does not veto a broader one that grants write.
+// TestAnyMatchingRuleGrants: rules are alternatives, so a narrow read-only rule does
+// not veto a broader one that grants write.
 func (s *filesystemSuite) TestAnyMatchingRuleGrants() {
 	t := s.T()
 	root := t.TempDir()
@@ -204,8 +191,8 @@ func (s *filesystemSuite) TestAnyMatchingRuleGrants() {
 		"the broader rule still grants write even though a narrower read-only rule matched first")
 }
 
-// TestEmptyInputsAreDenied: an empty rule path matches nothing (it would otherwise
-// prefix-match every absolute path), and an empty checked path is rejected outright.
+// TestEmptyInputsAreDenied: an empty rule path matches nothing, and an empty checked
+// path is rejected.
 func (s *filesystemSuite) TestEmptyInputsAreDenied() {
 	t := s.T()
 	assert.False(t, Under("/anything", ""), "an empty rule path must match nothing")
@@ -219,9 +206,8 @@ func (s *filesystemSuite) TestEmptyInputsAreDenied() {
 	assert.NotErrorIs(t, err, errors.ErrUnsupported)
 }
 
-// TestResolveRulePathFallsBackToLexicalClean keeps the policy builder total: a path
-// normalizePath rejects still yields something comparable rather than an empty
-// string, which would match nothing and silently drop the rule.
+// TestResolveRulePathFallsBackToLexicalClean: a rejected path yields a clean path, not
+// an empty string that would silently drop the rule.
 func (s *filesystemSuite) TestResolveRulePathFallsBackToLexicalClean() {
 	t := s.T()
 	assert.Equal(t, ".", ResolveRulePath(""), "the empty path cleans to . rather than staying empty")
@@ -234,7 +220,6 @@ func (s *filesystemSuite) TestAccessString() {
 		[]string{Read.String(), Write.String(), Exec.String(), Access(9).String()})
 }
 
-// FuzzNormalizePath exercises path-shape handling with adversarial inputs.
 func FuzzNormalizePath(f *testing.F) {
 	f.Add("/workspace/foo")
 	f.Add("/workspace/../etc/passwd")

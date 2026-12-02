@@ -81,7 +81,9 @@ func (c *lazyWorkspaceContext) Value(key any) any {
 			return c.languages
 		}
 	case editJudgeContextKey:
-		return c.editJudge()
+		if _, err := workspace.FindRoot(c.root); err == nil {
+			return c.editJudge()
+		}
 	}
 	return c.Context.Value(key)
 }
@@ -110,8 +112,12 @@ func (c *lazyWorkspaceContext) editJudge() std.EditJudge {
 	}
 }
 
-// inDir reports whether path, made absolute, lies under dir.
+// inDir reports whether path, made absolute, lies under dir. dir's symlinks are resolved,
+// since std resolves the path it grades.
 func inDir(dir, path string) bool {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false

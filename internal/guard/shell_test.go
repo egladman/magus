@@ -2654,6 +2654,19 @@ func TestRefsRenameIsNotAGraphRead(t *testing.T) {
 
 // A rename's process names no session, so its writes are graded under the lease it claims,
 // and in a checkout where one lease is held, claiming none is graded under that one.
+func TestShellAuthoringGradesWorkspaceDestinations(t *testing.T) {
+	ctx, root, _ := writeFixture(t)
+	at := hookLocation(ctx, Dependencies{})
+	for _, cmd := range []string{"printf hello > note.txt", "cp /tmp/source note.txt", "touch note.txt", "./unclassified-worker", "./magus run format . && ./unclassified-worker",
+		`./magus version -o 'template={{"package x"}}' --tee note.go`, "./magus describe graph -o markdown --tee=MAGUS.md"} {
+		require.NotEmpty(t, directAuthoringCommand(cmd, effectiveDialect(""), root, at), cmd)
+	}
+	outside := filepath.Join(t.TempDir(), "graph.json")
+	for _, cmd := range []string{"cat note.txt", "./magus run format .", "printf hello > /dev/null", "./magus describe graph -o json --tee " + outside, "./magus refs ledger.Store --rename Ledger"} {
+		require.Empty(t, directAuthoringCommand(cmd, effectiveDialect(""), root, at), cmd)
+	}
+}
+
 func TestRefsRenameEditIsGradedUnderTheClaimedLease(t *testing.T) {
 	ctx, root := fleetFixture(t, fixture.FleetLeases()...)
 	edit := func(rel string) verdict.Judgment {

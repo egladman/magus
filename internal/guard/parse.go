@@ -448,6 +448,8 @@ var writeReaders = map[string]bool{
 	"du": true, "tree": true, "cd": true, "git": true,
 	"sort": true, "awk": true, "find": true, "sed": true,
 	"magus": true,
+	// They print their operands; only a redirect writes a file.
+	"echo": true, "printf": true,
 }
 
 // onlyReads reports a command that only reads what it was pointed at. Four of the readers
@@ -739,6 +741,8 @@ func commandDestinations(name string, args []string) []string {
 			}
 		}
 		return out
+	case "magus":
+		return magusTeeFiles(args)
 	case "go":
 		if len(args) == 0 || args[0] != "build" {
 			return nil
@@ -753,6 +757,26 @@ func commandDestinations(name string, args []string) []string {
 		}
 	}
 	return nil
+}
+
+// magusTeeFiles are the files a magus argv's `--tee` names, in either flag spelling.
+// Words after `--` belong to an underlying tool.
+func magusTeeFiles(args []string) []string {
+	var out []string
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		name, value, joined := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		switch {
+		case name != "tee" || name == a:
+		case joined:
+			out = append(out, value)
+		case i+1 < len(args):
+			out = append(out, args[i+1])
+		}
+	}
+	return out
 }
 
 // writeTargetCandidates names every word the line's writes could be aimed at, in the order

@@ -919,6 +919,26 @@ const PolicySnapshotUnavailable DiagnosticCode = "MGS3063"
 // so its steps start without a seat. Under `broker: required` the same answer is
 // [BrokerUnavailable], an error.
 const CapacityNotArbitrated DiagnosticCode = "MGS3064"
+
+// AuthoringArgvComputed is an agent's Buzz program starting a command whose argv is
+// built at run time, so the guard cannot read what it runs.
+const AuthoringArgvComputed DiagnosticCode = "MGS3065"
+
+// AuthoringPathComputed is an fs writer in an agent's Buzz program whose destination is
+// built at run time, so the guard cannot place it.
+const AuthoringPathComputed DiagnosticCode = "MGS3066"
+
+// AuthoringSpawnUnclassified is a command an agent runs, typed or started from Buzz,
+// whose workspace writes the guard cannot classify before it runs.
+const AuthoringSpawnUnclassified DiagnosticCode = "MGS3067"
+
+// AuthoringWriteUnspliced is an agent writing a workspace file outside splice, where no
+// lease grades the planned contents.
+const AuthoringWriteUnspliced DiagnosticCode = "MGS3068"
+
+// AuthoringPathUnexpanded is a write whose destination names a shell variable, such as
+// $TMPDIR, that only the shell expands, so the guard cannot place it.
+const AuthoringPathUnexpanded DiagnosticCode = "MGS3069"
 const RaceDetected DiagnosticCode = "MGS4001"
 const OutputOverlapDetected DiagnosticCode = "MGS4002"
 const NondeterministicOutput DiagnosticCode = "MGS4003"
@@ -1297,6 +1317,11 @@ var allDiagnosticCodes = []DiagnosticCode{
 	SessionNotRecorded,
 	PolicySnapshotUnavailable,
 	CapacityNotArbitrated,
+	AuthoringArgvComputed,
+	AuthoringPathComputed,
+	AuthoringSpawnUnclassified,
+	AuthoringWriteUnspliced,
+	AuthoringPathUnexpanded,
 	RaceDetected,
 	OutputOverlapDetected,
 	NondeterministicOutput,

@@ -180,6 +180,11 @@ Two layers run together:
 - [MGS3062](MGS3062.md): an invocation the session store could not record.
 - [MGS3063](MGS3063.md): a guard judgment that could not use its policy snapshot.
 - [MGS3064](MGS3064.md): a run under `broker: best-effort` that no broker answered.
+- [MGS3065](MGS3065.md): an agent's Buzz program starts a command from a computed argv.
+- [MGS3066](MGS3066.md): an agent's Buzz program writes to a computed path.
+- [MGS3067](MGS3067.md): an agent runs a program whose workspace writes the guard cannot classify.
+- [MGS3068](MGS3068.md): an agent writes a workspace file outside splice.
+- [MGS3069](MGS3069.md): an agent writes to a path named through a shell variable.
 
 MGS3061 to MGS3064 are degraded causes: the run lost a capability it normally has, and
 its results stay correct, so each is a warning.

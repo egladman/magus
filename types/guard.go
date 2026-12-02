@@ -123,6 +123,43 @@ type CommandRequest struct {
 	// --checkout` made for jobs the caller may work in. An unreadable job
 	// store leaves it empty, owning none.
 	OwnedCheckouts []string
+	// Spawns are the calls the line's agent Buzz programs make to proc\exec, proc\shell,
+	// magus\cmd, vcs\cmd and os\execute. A program counts when the line carries it inline
+	// or runs it from outside the workspace.
+	Spawns []CommandSpawn
+	// Writes are the destinations those programs' fs writers name: the fs members that
+	// create, change, move or remove a path.
+	Writes []CommandWrite
+}
+
+// CommandSpawn is one call an agent's Buzz program makes to start a command.
+type CommandSpawn struct {
+	// Call is the Buzz member, such as `proc\exec`.
+	Call string
+	// Line is the command as it would be typed, empty when Computed. vcs\cmd picks its
+	// backend at run time and is spelled as git.
+	Line string
+	// Computed marks an argv built at run time, which magus cannot spell.
+	Computed bool
+	// Writes are the absolute paths the line's redirects, patches and writing commands
+	// name, in or out of a workspace.
+	Writes []string
+	// Unplaced are the destination words only running the line places, such as
+	// `$TMPDIR/out.txt`.
+	Unplaced []string
+	// Unclassified marks a program magus knows neither to only read nor to grade its own
+	// writes, or a patch whose destinations do not parse.
+	Unclassified bool
+}
+
+// CommandWrite is one destination an fs writer in an agent's Buzz program names.
+type CommandWrite struct {
+	// Call is the Buzz member, such as `fs\writeFile`.
+	Call string
+	// Path is the absolute destination, empty when Computed.
+	Path string
+	// Computed marks a destination built at run time, which magus cannot place.
+	Computed bool
 }
 
 // CommandPush is what a shell line publishes, as magus reads it before the line runs.

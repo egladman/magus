@@ -3,11 +3,16 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
 // Confines and Command follow the mode against what the host probe answers.
@@ -15,14 +20,23 @@ type ConfinesSuite struct{ suite.Suite }
 
 func TestConfinesSuite(t *testing.T) { suite.Run(t, new(ConfinesSuite)) }
 
-// unheard is the WithUnconfined a test gives a BestEffort policy whose unconfined
-// children it does not inspect.
+// unheard is a WithUnconfined for tests that ignore unconfined children.
 func unheard(context.Context, error) {}
 
 func (s *ConfinesSuite) policy(level int, err error, opts ...Option) *Policy {
 	p, newErr := New(Config{}, append(opts, WithKernelProbe(func() (int, error) { return level, err }))...)
 	s.Require().NoError(newErr)
 	return p
+}
+
+// Probe is the one question a policy without WithKernelProbe asks the host.
+func (s *ConfinesSuite) TestAPolicyWithoutAProbeAgreesWithProbe() {
+	level, probeErr := Probe()
+	p, err := New(Config{})
+	s.Require().NoError(err)
+	ok, err := p.Confines()
+	s.Equal(probeErr == nil && level >= RequiredLevel, ok)
+	s.Equal(ok, err == nil)
 }
 
 func (s *ConfinesSuite) TestANilPolicyIsRefused() {
@@ -156,4 +170,41 @@ func (s *RelaunchSuite) TestAnEmptyLauncherNameIsRefused() {
 	s.False(handled)
 	var refused *OptionError
 	s.ErrorAs(err, &refused)
+}
+
+// createMissing makes what a confinement needs to exist and says when it cannot.
+type CreateMissingSuite struct{ suite.Suite }
+
+func TestCreateMissingSuite(t *testing.T) { suite.Run(t, new(CreateMissingSuite)) }
+
+// A missing writable Create bind is made; any other missing path is left alone.
+func (s *CreateMissingSuite) TestItMakesOnlyWritableCreateBinds() {
+	t := s.T()
+	root := t.TempDir()
+	cache, workspace, absent := filepath.Join(root, "cache", "buf"), filepath.Join(root, "gone"), filepath.Join(root, "absent")
+	require.NoError(t, createMissing([]filesystem.Rule{
+		{Path: cache, Read: true, Write: true, Create: true},
+		{Path: workspace, Read: true, Write: true, Exec: true},
+		{Path: absent, Read: true, Create: true},
+	}))
+	assert.DirExists(t, cache)
+	assert.NoDirExists(t, workspace)
+	assert.NoDirExists(t, absent)
+}
+
+// A bind that cannot be made is an error naming it, so the child never runs without it.
+func (s *CreateMissingSuite) TestItReportsABindItCannotMake() {
+	t := s.T()
+	file := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	err := createMissing([]filesystem.Rule{{Path: filepath.Join(file, "cache"), Read: true, Write: true, Create: true}})
+	assert.ErrorContains(t, err, file)
+}
+
+// Each platform's refusal says what to do there, never another platform's remedy.
+func (s *ConfinesSuite) TestTheRefusalNamesThisPlatformsRemedy() {
+	t := s.T()
+	assert.Contains(t, (&UnsupportedError{}).Error(), remedy)
+	assert.Contains(t, (&UnsupportedError{Err: errors.New("no")}).Error(), remedy)
+	assert.Contains(t, (&UnconfinedError{Have: 1, Need: 3}).Error(), remedy)
 }

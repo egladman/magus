@@ -17,44 +17,45 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 )
 
-// LauncherFiles is how many ExtraFiles a confining Cmd from Command carries ahead of
-// any a caller appends: the ruleset.
-const LauncherFiles = 1
+// KeepsArgv0 is true: the launcher execs the command with the argv[0] it was handed.
+const KeepsArgv0 = true
 
-// requiredLevel is the landlock ABI Required accepts.
-const requiredLevel = RequiredABI
+// requiredLevel is landlock ABI 3. Below it the kernel cannot deny truncation, so a
+// confined child could empty any file its user owns
+// (https://docs.kernel.org/userspace-api/landlock.html#file-truncation-abi-3).
+const requiredLevel = 3
 
-// defaultProbe is the running kernel's landlock ABI.
-func defaultProbe() (int, error) { return ABI() }
+// remedy is what a person on this platform does to get a sandbox.
+const remedy = "run on Linux 6.2 or newer with landlock enabled (/sys/kernel/security/landlock)"
 
-// confine starts path as a launcher that applies p's compiled landlock ruleset to
-// itself and execs path with argv name, args. The ruleset rides in ExtraFiles,
-// closed in the launcher before the exec, so nothing of the policy reaches the
-// command. This process's copy closes when the Cmd is collected; close
-// cmd.ExtraFiles[0] after Start to release it sooner.
+func defaultProbe() (int, error) { return abi() }
+
+// confine returns a launcher Cmd that applies p's ruleset to itself, then execs path
+// with argv name, args. The ruleset rides in ExtraFiles[0].
 func confine(ctx context.Context, p *Policy, path, name string, args []string) (*exec.Cmd, error) {
-	abi, err := ABI()
+	level, err := abi()
 	if err != nil {
 		return nil, err
 	}
+	if err := createMissing(p.rules.Rules); err != nil {
+		return nil, err
+	}
 	self, rest := procSelfRules(p.rules.Rules, os.Getpid())
-	rulesetFD, err := buildRuleset(rest, abi, handledScopes(abi))
+	rulesetFD, err := buildRuleset(rest, level, handledScopes(level))
 	if err != nil {
 		return nil, err
 	}
 
 	// /proc/self/exe, not os.Executable: it names the running image even after a
-	// rebuild replaces the file on disk, so the launcher always speaks this protocol.
+	// rebuild replaces the file, so the launcher speaks this protocol.
 	cmd := exec.CommandContext(ctx, "/proc/self/exe")
 	cmd.ExtraFiles = []*os.File{os.NewFile(uintptr(rulesetFD), "landlock-ruleset")}
-	// ExtraFiles[0] is descriptor 3 in the child.
 	cmd.Args = append([]string{p.launcher, "3", encodeRules(self), path, name}, args...)
 	return cmd, nil
 }
 
-// launch is the launcher half of Command. args is the ruleset descriptor, the rules on
-// the launcher's own procfs entries (see procSelfRules), the resolved path, then the
-// command's argv.
+// launch is the launcher half of Command. args is the ruleset descriptor, the
+// procSelfRules rules, the resolved path, then the command's argv.
 func launch(args []string) error {
 	if len(args) < 4 {
 		return errors.New("sandbox: launcher: want a ruleset descriptor, its /proc/self rules, a path and an argv")
@@ -69,30 +70,27 @@ func launch(args []string) error {
 	}
 	path, argv := args[2], args[3:]
 
-	// Only this thread is confined, and that is enough: it is the one that execs, and
-	// execve leaves the new image with this thread alone. Confining every thread
-	// instead would fail under cgo and, on kernels without landlock erratum 2,
-	// deadlock on the signal scope.
+	// Only this thread is confined: it execs, and the new image keeps it alone.
+	// Confining every thread fails under cgo and can deadlock the signal scope.
 	runtime.LockOSThread()
 	if len(self) > 0 {
-		// The exec keeps this pid, so this process's /proc entries are the command's.
-		abi, err := ABI()
+		// The exec keeps this pid, so these /proc entries are the command's.
+		level, err := abi()
 		if err != nil {
 			return err
 		}
-		if err := addPathRules(rulesetFD, self, handledAccessFS(abi)); err != nil {
+		if err := addPathRules(rulesetFD, self, handledAccessFS(level)); err != nil {
 			return err
 		}
 	}
 	if err := restrictSelf(rulesetFD); err != nil {
 		return err
 	}
-	// An exec does no os/exec descriptor setup. Close the ruleset descriptor
-	// explicitly so the command never inherits descriptor 3.
+	// A raw exec does no os/exec descriptor setup; close it so the command never
+	// inherits descriptor 3.
 	if err := unix.Close(rulesetFD); err != nil {
 		return fmt.Errorf("sandbox: launcher: close ruleset descriptor: %w", err)
 	}
-	// path is the command the parent chose and resolved, now under the ruleset.
 	if err := unix.Exec(path, argv, os.Environ()); err != nil {
 		return fmt.Errorf("sandbox: launcher: exec %s: %w", path, err)
 	}
@@ -100,10 +98,8 @@ func launch(args []string) error {
 }
 
 // procSelfRules splits rules into those on process pid's own procfs entries, rewritten
-// under /proc/self, and the rest. Rule paths are resolved when the policy is built, so
-// /proc/self and /dev/fd name the pid of the process that built it. A ruleset built
-// there would grant a child that process's own entries and none of the child's, which
-// do not exist yet; the launcher grants those for itself.
+// under /proc/self, and the rest. Rule paths resolve at build time, so /proc/self names
+// the builder's pid. The launcher grants the child its own entries instead.
 func procSelfRules(rules []filesystem.Rule, pid int) (self, rest []filesystem.Rule) {
 	own := "/proc/" + strconv.Itoa(pid)
 	for _, r := range rules {
@@ -118,10 +114,8 @@ func procSelfRules(rules []filesystem.Rule, pid int) (self, rest []filesystem.Ru
 }
 
 // encodeRules renders rules for the launcher's argv as "rwx:/path" words joined by
-// commas, a dash for an access not granted.
-//
-// A path's backslashes and commas are backslash-escaped.
-// Otherwise a path holding ",rwx:/" would inject a rule.
+// commas, a dash for an access not granted. Backslashes and commas in a path are
+// escaped, or a path holding ",rwx:/" would inject a rule.
 func encodeRules(rules []filesystem.Rule) string {
 	escaper := strings.NewReplacer(`\`, `\\`, `,`, `\,`)
 	words := make([]string, 0, len(rules))
@@ -137,7 +131,6 @@ func encodeRules(rules []filesystem.Rule) string {
 	return strings.Join(words, ",")
 }
 
-// splitRuleWords splits s at its unescaped commas and unescapes each word.
 func splitRuleWords(s string) ([]string, error) {
 	var words []string
 	var w strings.Builder
@@ -159,7 +152,7 @@ func splitRuleWords(s string) ([]string, error) {
 	return append(words, w.String()), nil
 }
 
-// decodeRules is encodeRules undone.
+// decodeRules undoes encodeRules.
 func decodeRules(s string) ([]filesystem.Rule, error) {
 	if s == "" {
 		return nil, nil

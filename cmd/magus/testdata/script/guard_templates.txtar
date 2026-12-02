@@ -365,6 +365,15 @@ cd $WORK
 
 # --- magus-path.buzz: the same hosts, their file-writing tool -----------
 
+# case: path/deny
+cd default-authoring
+stdin $WORK/deny-authoring.json
+exec magus buzz -s $__MAGUS_TEMPLATES/magus-path.buzz -- --agent-name $HOST_NAME
+stdout '"permissionDecision":"deny"'
+stdout 'Use the Magus splice tool'
+! exists probe.txt
+cd $WORK
+
 # case: path/advise
 stdin advise-path.json
 exec magus buzz -s $__MAGUS_TEMPLATES/magus-path.buzz -- --agent-name $HOST_NAME
@@ -1510,7 +1519,9 @@ env __MAGUS_BIN=
 
 # case: command/ask
 # Any other ask on preToolUse is a deny, and user_message tells the person why. No rule asks
-# about a write today, so a stand-in magus answers ask.
+# about a write today, so a stand-in magus answers ask. Run this reply-rendering
+# fixture outside the workspace, where the executable is explicitly a test double.
+cd $WORK
 env __MAGUS_BIN=$WORK/asking-magus
 stdin $WORK/cursor-pre-write-ask.json
 exec magus buzz -s $__MAGUS_TEMPLATES/cursor-hook.buzz -- --agent-name cursor
@@ -1553,7 +1564,7 @@ magus\project({
     "sources": ["*.buzz"],
     "no_language": "fixture workspace: only the guard's view of a message and the call after it matters here",
 });
-magus\guard.builtins({"architecture-before-skill": "deny"});
+magus\guard.builtins({"architecture-before-skill": "deny", "agent-authoring": "off"});
 -- prompt-architecture.json --
 {"session_id": "arch-1", "hook_event_name": "UserPromptSubmit", "prompt": "does this respect our current architecture patterns?"}
 -- prompt-ordinary.json --
@@ -1726,6 +1737,10 @@ magus\guard.command(judge);
 {"session_id": "s1", "tool_name": "mcp__magus__client", "tool_input": {"script": "import \"magus\"; magus\\describe(\"targets\")", "command": "git stash"}}
 -- advise-path-whole.json --
 {"session_id": "s-whole-write", "tool_name": "Write", "tool_input": {"file_path": "AGENTS.md"}}
+-- default-authoring/magusfile.buzz --
+import "magus";
+-- deny-authoring.json --
+{"session_id": "s1", "tool_name": "Write", "tool_input": {"file_path": "probe.txt", "content": "draft"}}
 -- advise-path.json --
 {"session_id": "s1", "tool_name": "Write", "tool_input": {"file_path": "AGENTS.md"}}
 -- notebook-path.json --

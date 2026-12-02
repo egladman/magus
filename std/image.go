@@ -441,21 +441,14 @@ func ImageGoEnv(_ context.Context, platform imagetypes.Platform) (map[string]str
 
 // imageCheck confines reads and writes to the target's sandbox, as archive does.
 func imageCheck(ctx context.Context, reads, writes []string) error {
-	p := sandbox.PolicyFromContext(ctx)
-	if p == nil {
-		return nil
-	}
-	for _, r := range reads {
-		if err := p.CheckRead(ctx, r); err != nil {
-			return err
+	if p := sandbox.PolicyFromContext(ctx); p != nil {
+		for _, r := range reads {
+			if err := p.CheckRead(ctx, r); err != nil {
+				return err
+			}
 		}
 	}
-	for _, w := range writes {
-		if err := p.CheckWrite(ctx, w); err != nil {
-			return err
-		}
-	}
-	return nil
+	return checkGradedWrite(ctx, writes...)
 }
 
 func imageReads(s image.Spec) []string {
