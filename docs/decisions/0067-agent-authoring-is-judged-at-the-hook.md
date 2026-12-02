@@ -67,6 +67,7 @@ or runs it from a file outside the workspace. A workspace's own scripts are revi
 the diff, as `interpreter-script` already treats them.
 
 ### 2. What magus measures
+
 The measures sit on `types.CommandRequest`, so a workspace's `magus\guard.command` rule
 and a person's `user.guard_policy` read the same values the built-in reads:
 
@@ -93,12 +94,12 @@ The built-in refuses what it cannot verify before the line runs. Each refusal ca
 code, names the call and the path where known, and lists the remedies in order on its
 first line, since a host shows a denial's first line:
 
-| code    | refuses                                                        |
-| ------- | -------------------------------------------------------------- |
-| MGS3065 | a command started from a computed argv                         |
-| MGS3066 | an fs write to a computed destination                          |
-| MGS3067 | a program whose workspace writes cannot be classified          |
-| MGS3068 | a workspace file written outside splice                        |
+| code    | refuses                                                       |
+| ------- | ------------------------------------------------------------- |
+| MGS3065 | a command started from a computed argv                        |
+| MGS3066 | an fs write to a computed destination                         |
+| MGS3067 | a program whose workspace writes cannot be classified         |
+| MGS3068 | a workspace file written outside splice                       |
 | MGS3069 | a destination named through a shell variable, such as $TMPDIR |
 
 The remedies, in order: write the path or argv as a literal; for a workspace edit, use
@@ -111,14 +112,15 @@ sets variables, such as `export`.
 
 ### State
 
-| item                                                                | enforcement                                                   | State |
-| ------------------------------------------------------------------- | ------------------------------------------------------------- | ----- |
-| the runtime child and fs-write checks are removed                   | `std/checks.go`, `internal/sandbox/policy.go`                 | done  |
-| spawns read from `magus\cmd`, `vcs\cmd` and `os\execute` too        | `internal/guard/request_test.go`                              | done  |
-| `Spawns` and `Writes` on the request, each carrying its call        | `TestTheRequestCarriesTheMeasures`                            | done  |
-| MGS3065 to MGS3069, each with its call, path and ordered remedies   | `BuzzMeasureSuite` in `internal/guard/request_test.go`        | done  |
+| item                                                                | enforcement                                                          | State |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------- | ----- |
+| the runtime child and fs-write checks are removed                   | `std/checks.go`, `internal/sandbox/policy.go`                        | done  |
+| spawns read from `magus\cmd`, `vcs\cmd` and `os\execute` too        | `internal/guard/request_test.go`                                     | done  |
+| `Spawns` and `Writes` on the request, each carrying its call        | `TestTheRequestCarriesTheMeasures`                                   | done  |
+| MGS3065 to MGS3069, each with its call, path and ordered remedies   | `BuzzMeasureSuite` in `internal/guard/request_test.go`               | done  |
 | a `cp` to a literal path outside the workspace, and `export`, pass  | `TestACopyToALiteralPathOutsidePasses`, `TestSettingAVariablePasses` | done  |
-| `magus\guard.builtins({"agent-authoring": "off"})` turns it all off | `refuse` reads the setting; no test pins the Buzz path        | done  |
+| `magus\guard.builtins({"agent-authoring": "off"})` turns it all off | `refuse` reads the setting; no test pins the Buzz path               | done  |
+
 ### Principles checked
 
 - [Measures in, verdicts out](../design/principles/measures-in-verdicts-out.md): the
