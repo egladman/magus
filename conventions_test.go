@@ -1451,7 +1451,7 @@ func analyzerDependencies(m *Magus, p *types.Project, target string) map[types.T
 	return seen
 }
 
-// Lints run in parallel, so one that links .magus/custom-gcl rewrites the binary another
+// Lints run in parallel, so one that links gen/custom-gcl/custom-gcl rewrites the binary another
 // is executing. Only the root install links it. A project's own install stays: a
 // TypeScript lint needs its node_modules.
 func assertLintBuildsNothing(t *testing.T, p *types.Project, deps map[types.TargetRef]bool) {

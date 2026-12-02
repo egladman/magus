@@ -1,7 +1,7 @@
 # Build configuration for a golangci-lint binary carrying this repo's own linters.
 # `golangci-lint custom` reads this from its working directory and takes no config
-# flag, so the build runs HERE and writes the binary to .magus/, where
-# .golangci.yml and the lint target expect .magus/custom-gcl.
+# flag, so the build runs HERE and writes gen/custom-gcl/custom-gcl, a declared
+# output of the root `install` target.
 #
 # One binary carries every in-repo plugin, so a second linter is another entry in
 # the list below rather than a second file.
@@ -12,8 +12,9 @@
 # which linters and settings keys exist.
 version: v2.12.2
 
-# Relative to this directory: the workspace root's .magus/ cache dir.
-destination: ../../.magus
+# Relative to this directory. Not .magus/: only magus writes there, and the guard
+# refuses a script that does.
+destination: ../../gen/custom-gcl
 
 plugins:
   # testpairing reports a test file whose name narrows a source file's name.

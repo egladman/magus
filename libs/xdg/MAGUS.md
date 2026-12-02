@@ -8,13 +8,13 @@ Depends on: [libs/proofread](../proofread/MAGUS.md)
 
 Query: `magus query project=libs/xdg`
 
-| Target           | What it does                                                           |
-| ---------------- | ---------------------------------------------------------------------- |
-| `generate`       | Regenerates MAGUS.md.                                                  |
-| `format`         |                                                                        |
-| `golangci-lint`  | The tree-wide conventions over this module, through .magus/custom-gcl. |
-| `ci`             | The anchor `magus affected ci` keys off.                               |
-| `index-generate` | Renders MAGUS.md, this project's target catalog.                       |
-| `lint`           |                                                                        |
-| `build`          |                                                                        |
-| `test`           | Runs the suite; the root merges coverage.out into its coverage badge.  |
+| Target           | What it does                                                                  |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `generate`       | Regenerates MAGUS.md.                                                         |
+| `format`         |                                                                               |
+| `golangci-lint`  | The tree-wide conventions over this module, through the custom golangci-lint. |
+| `ci`             | The anchor `magus affected ci` keys off.                                      |
+| `index-generate` | Renders MAGUS.md, this project's target catalog.                              |
+| `lint`           |                                                                               |
+| `build`          |                                                                               |
+| `test`           | Runs the suite; the root merges coverage.out into its coverage badge.         |

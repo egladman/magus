@@ -87,7 +87,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     final native = packages.value!.filter(fun (i: int, p: str) > bool => p != "./wasm");
     if (native.len() > 0) { go["go-vet"](ctx, {"args": native}); }
 }
-// The tree-wide conventions over this module, through .magus/custom-gcl.
+// The tree-wide conventions over this module, through the custom golangci-lint.
 // `magus run install .` builds that binary; until then this refuses.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",

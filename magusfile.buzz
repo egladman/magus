@@ -3097,8 +3097,8 @@ export fun build(ctx: magus\Context, args: [str])  > void {
         ctx.needs(go_build);
     }
 }
-// Downloads the root module, links .magus/custom-gcl (the golangci-lint carrying this
-// repo's own linters) and parses the shared analyzer scripts. It is the one writer of
+// Downloads the root module, links gen/custom-gcl/custom-gcl (the golangci-lint carrying
+// this repo's own linters) and parses the shared analyzer scripts. It is the one writer of
 // that binary: every lint only runs it, and refuses naming this target when it is stale.
 export fun install(ctx: magus\Context, args: [str]) > void !> any {
     go["go-mod-download"](ctx);
@@ -3110,6 +3110,8 @@ export fun install(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
                     "libs/proofread/internal/wordclass/gen/model.gz",
                     "magusfiles/quality/prose-lint.buzz", "hack/lint/*.mjs"]);
+    // Declared, so a hit restores the binary and the digest its lints compare.
+    ctx.writesFiles(["gen/custom-gcl/custom-gcl", "gen/custom-gcl/inputs"]);
     final fresh = golangci\linkFresh();
     if (fresh.error -> e) { throw e.message; }
     final analyzed = golangci\checkAnalyzers();
@@ -3241,7 +3243,7 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     }
 }
 
-// golangci-lint over the root module through .magus/custom-gcl, which `install` links; the
+// golangci-lint over the root module through gen/custom-gcl/custom-gcl, which `install` links; the
 // stock binary the go spell would run cannot read .golangci.yml.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",

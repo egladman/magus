@@ -14,7 +14,7 @@ Query: `magus query project=libs/proofread`
 | `wordclass-generate` | Trains the word-class tagger's model on UD English EWT, fetched by a pinned digest, and writes the test split its accuracy test reads. |
 | `format`             |                                                                                                                                        |
 | `lint`               |                                                                                                                                        |
-| `golangci-lint`      | The tree-wide conventions over this module, through .magus/custom-gcl.                                                                 |
+| `golangci-lint`      | The tree-wide conventions over this module, through the custom golangci-lint.                                                          |
 | `ci`                 | The anchor `magus affected ci` keys off.                                                                                               |
 | `index-generate`     | Renders MAGUS.md, this project's target catalog.                                                                                       |
 | `build`              |                                                                                                                                        |

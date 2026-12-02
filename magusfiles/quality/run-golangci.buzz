@@ -1,4 +1,4 @@
-// run-golangci.buzz - runs .magus/custom-gcl, the golangci-lint carrying this repo's own linters.
+// run-golangci.buzz - runs gen/custom-gcl/custom-gcl, the golangci-lint carrying this repo's own linters.
 // .golangci.yml names those linters, so the stock binary on PATH refuses it with
 // `plugin("...") not found`. Nothing here falls back to the stock binary.
 namespace golangci;
@@ -16,7 +16,7 @@ import "encoding/json";
 import "assert";
 
 // LINTER_SOURCES are the files `golangci-lint custom` compiles into
-// .magus/custom-gcl. libs/proofread enters through a go.mod replace.
+// BINARY. libs/proofread enters through a go.mod replace.
 // The root install's readsFiles repeats this list; keep the two in step.
 export final LINTER_SOURCES = ["libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
     "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
@@ -24,8 +24,11 @@ export final LINTER_SOURCES = ["libs/testpairing/.custom-gcl.yml", "libs/testpai
     "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
     "libs/proofread/internal/wordclass/gen/model.gz"];
 
-// The digest of LINTER_SOURCES the build at .magus/custom-gcl was linked from.
-final LINKED_FROM = ".magus/custom-gcl.inputs";
+// The root install declares both as outputs. Neither lives in .magus/: only magus
+// writes there, and the guard refuses a script that does.
+final BINARY = "gen/custom-gcl/custom-gcl";
+// The digest of LINTER_SOURCES the build at BINARY was linked from.
+final LINKED_FROM = "gen/custom-gcl/inputs";
 
 // binary is the workspace's custom build. It fails naming the install when the build is
 // missing or stale. A lint never links it: lints run in parallel, and a link rewrites what
@@ -33,7 +36,7 @@ final LINKED_FROM = ".magus/custom-gcl.inputs";
 export fun binary() > result\Result::<str> {
     try {
         final root = magus\describe.project().workspace;
-        final path = root + "/.magus/custom-gcl";
+        final path = root + "/" + BINARY;
         final linked = linkerInputs(root);
         if (linked.error -> e) {
             return result\Result::<str>{ error = e };
@@ -69,17 +72,17 @@ fun linkerInputs(root: str) > result\Result::<str> {
 // whyRelink says why the build must be linked again, or "" when it may run.
 fun whyRelink(linked: bool, linkedFrom: str, inputs: str) > str {
     if (!linked) {
-        return ".magus/custom-gcl is not built";
+        return "{BINARY} is not built";
     }
     if (linkedFrom.trim() != inputs) {
-        return ".magus/custom-gcl was linked from other linter sources than the tree holds";
+        return "{BINARY} was linked from other linter sources than the tree holds";
     }
     return "";
 }
 
 // linkFresh links the custom build unless the one at hand was linked from
-// the linter sources the tree holds. A digest decides, not a cache key:
-// the root install declares no outputs, so its replay restores no binary.
+// the linter sources the tree holds. The install's cache key also covers the
+// analyzer scripts, so a miss can find a binary that is still current.
 export fun linkFresh() > result\Result::<bool> {
     try {
         final root = magus\describe.project().workspace;
@@ -88,17 +91,14 @@ export fun linkFresh() > result\Result::<bool> {
             return result\Result::<bool>{ error = e };
         }
         final inputs = linked.value!;
-        final why = whyRelink(fs\exists(root + "/.magus/custom-gcl"), linkedFrom: fs\readFile(root + "/" + LINKED_FROM) catch "", inputs: inputs);
+        final why = whyRelink(fs\exists(root + "/" + BINARY), linkedFrom: fs\readFile(root + "/" + LINKED_FROM) catch "", inputs: inputs);
         if (why == "") {
             return result\ok::<bool>(true);
         }
         magus\log.info("linking the custom golangci-lint: {why}");
         // A fresh inode: macOS keys the code signature on the inode, and an
         // in-place rewrite gets the next exec SIGKILLed.
-        fs\remove(root + "/.magus/custom-gcl");
-        // custom-gcl's version salt hashes only plugin dirs with a path, so a
-        // rebuilt binary would replay stale findings from this cache.
-        fs\removeAll(root + "/.magus/golangci-lint");
+        fs\remove(root + "/" + BINARY) catch void;
         _ = proc\exec("golangci-lint", args: ["custom"], dir: root + "/libs/testpairing");
         fs\writeFile(root + "/" + LINKED_FROM, content: inputs + "\n");
         return result\ok::<bool>(true);
@@ -125,7 +125,11 @@ fun cacheDir(root: str, dir: str) > result\Result::<str> {
     try {
         final policy = root + "/" + dir + "/analyzers.yaml";
         final key = if (fs\exists(policy)) crypto\sha256File(policy) else "no-policy";
-        return result\ok::<str>(root + "/.magus/golangci-lint/" + key);
+        // custom-gcl's version salt hashes only plugin dirs with a path, so a relinked
+        // binary would replay an older build's findings from a cache it shared.
+        final linked = (fs\readFile(root + "/" + LINKED_FROM) catch "").trim();
+        final build = if (linked.len() >= 16) linked.sub(0, len: 16) else "unlinked";
+        return result\ok::<str>(root + "/.magus/golangci-lint/" + key + "-" + build);
     } catch (err: any) {
         return result\caught::<str>(err, doing: "read analyzer policy for {dir}");
     }
