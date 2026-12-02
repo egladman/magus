@@ -436,7 +436,10 @@ func OpenEntry(row Job, rel string) (Entry, bool) {
 func (s *Store) ConsumeEntry(ctx context.Context, id, rel string) error {
 	_, err := s.Mutate(ctx, id, AsObservation, func(cur *Job, exists bool, now int64) error {
 		if !exists {
-			return fmt.Errorf("job: no such lease %q: %w", id, errNoSuchJob)
+			return fmt.Errorf("%w: %q", errNoSuchJob, id)
+		}
+		if !cur.State.Live() {
+			return fmt.Errorf("job: lease %q is %s", id, cur.State)
 		}
 		for i, e := range cur.Entries {
 			if e.Consumed == 0 && Covers(e.Path, rel) {
@@ -444,11 +447,8 @@ func (s *Store) ConsumeEntry(ctx context.Context, id, rel string) error {
 				return nil
 			}
 		}
-		return nil
+		return fmt.Errorf("job: lease %q has no open entry covering %q", id, rel)
 	})
-	if errors.Is(err, errNoSuchJob) {
-		return nil
-	}
 	return err
 }
 

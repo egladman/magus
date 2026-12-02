@@ -53,6 +53,14 @@ func gradedPath(ctx context.Context, path string) string {
 	return filepath.Join(filesystem.ResolveRulePath(filepath.Dir(path)), filepath.Base(path))
 }
 
+type editPreviewKey struct{}
+
+// IsEditPreview reports whether the edit judge was called to preview a splice.
+// A preview can check permissions without spending them.
+func IsEditPreview(ctx context.Context) bool {
+	return ctx.Value(editPreviewKey{}) != nil
+}
+
 // WithEditJudge returns ctx carrying j for the fs writers.
 // A ctx with a sandbox policy and no judge refuses every content write:
 // a door that confines a script grades it too.

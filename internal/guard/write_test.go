@@ -637,6 +637,38 @@ func unattributedWrites(t *testing.T, store *job.Store, id string) []jobtypes.Un
 	return nil
 }
 
+func TestGradeEntryRefusesWhenConsumptionCannotBeRecorded(t *testing.T) {
+	ctx, _ := fleetFixture(t)
+	owner := jobtypes.Job{
+		ID:      "missing-owner",
+		Entries: []jobtypes.Entry{{Path: "file.go", At: 1}},
+	}
+	g, covered := gradeEntry(ctx, Dependencies{}, hookLocation(ctx, Dependencies{}), owner, "file.go")
+
+	require.True(t, covered)
+	assert.Equal(t, verdict.Deny, g.Decision)
+	assert.Contains(t, g.Reason, "lease missing-owner's entry for file.go could not be spent")
+	assert.Contains(t, g.Reason, "nothing was written; retry the write", "the denial must name a next step")
+}
+
+// TestGradeEntryRefusesALeaseThatEndedSinceItWasRead pins the race between reading the
+// owner's row and spending its entry: the row says running, the store says it passed.
+func TestGradeEntryRefusesALeaseThatEndedSinceItWasRead(t *testing.T) {
+	entries := []jobtypes.Entry{{Path: "internal/ledger/store.go", At: 1}}
+	ended := fixture.FleetLeases()[0]
+	ended.State, ended.Entries = jobtypes.StatePass, entries
+	ctx, _ := fleetFixture(t, ended)
+	read := ended
+	read.State = jobtypes.StateRunning
+
+	g, covered := gradeEntry(ctx, Dependencies{}, hookLocation(ctx, Dependencies{}), read, "internal/ledger/store.go")
+
+	require.True(t, covered)
+	assert.Equal(t, verdict.Deny, g.Decision)
+	assert.Contains(t, g.Reason, `lease "lease-a" is pass`)
+	assert.Contains(t, g.Reason, "retry the write to grade it against the lease as it stands now")
+}
+
 // TestGradeLeasedWriteRecordsWhatItAdvisedAbout is the half the advisory was missing.
 //
 // Telling the WRITER to coordinate left the lease whose file moved as the only party never
@@ -648,10 +680,16 @@ func TestGradeLeasedWriteRecordsWhatItAdvisedAbout(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(owned), 0o755))
 	require.NoError(t, os.WriteFile(owned, []byte("package ledger // edited by hand\n"), 0o644))
 
-	got := gradeLeasedWrite(ctx, Dependencies{}, "", owned)
+	store := fleetLedger(t, ctx)
+	preview, cancel := withDryRunDeadline(ctx)
+	t.Cleanup(cancel)
+	got := gradeLeasedEdit(preview, Dependencies{}, "", owned, writeFields{})
+	require.Equal(t, verdict.Advise, got.Decision)
+	require.Empty(t, unattributedWrites(t, store, "lease-a"))
+
+	got = gradeLeasedWrite(ctx, Dependencies{}, "", owned)
 	require.Equal(t, verdict.Advise, got.Decision)
 
-	store := fleetLedger(t, ctx)
 	recorded := unattributedWrites(t, store, "lease-a")
 	require.Len(t, recorded, 1, "the owner is told what moved under it")
 	assert.Equal(t, "internal/ledger/store.go", recorded[0].Path)
