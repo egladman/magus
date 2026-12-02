@@ -32,6 +32,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "Affected", Zero: types.AffectedResult{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAffectedResult(v.(types.AffectedResult)) }},
 	{Name: "Affinity", Zero: types.Affinity{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAffinity(v.(types.Affinity)) }},
+	{Name: "Applied", Zero: types.Applied{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectApplied(v.(types.Applied)) }},
 	{Name: "ArchiveEntry", Zero: types.ArchiveEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArchiveEntry(v.(types.ArchiveEntry)) }},
 	{Name: "Artifact", Zero: types.TargetArtifact{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTargetArtifact(v.(types.TargetArtifact)) }},
 	{Name: "ArtifactRequest", Zero: types.ArtifactRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArtifactRequest(v.(types.ArtifactRequest)) }},
@@ -52,6 +53,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "Case", Zero: types.Case{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCase(v.(types.Case)) }},
 	{Name: "ChainStep", Zero: types.ChainStep{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChainStep(v.(types.ChainStep)) }},
 	{Name: "Change", Zero: types.Change{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChange(v.(types.Change), enums) }},
+	{Name: "Change", Zero: types.SpliceChange{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSpliceChange(v.(types.SpliceChange), enums) }},
 	{Name: "ChangeRisk", Zero: types.ChangeRisk{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChangeRisk(v.(types.ChangeRisk), enums) }},
 	{Name: "ChangeRiskFunction", Zero: types.ChangeRiskFunction{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectChangeRiskFunction(v.(types.ChangeRiskFunction), enums)
@@ -153,14 +155,9 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "EdgeRef", Zero: types.KnowledgeEdgeRef{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectKnowledgeEdgeRef(v.(types.KnowledgeEdgeRef), enums)
 	}},
-	{Name: "EditApplied", Zero: types.EditApplied{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditApplied(v.(types.EditApplied)) }},
-	{Name: "EditChange", Zero: types.EditChange{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditChange(v.(types.EditChange)) }},
-	{Name: "EditDocument", Zero: types.EditDocument{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditDocument(v.(types.EditDocument)) }},
 	{Name: "EditPosition", Zero: types.EditPosition{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditPosition(v.(types.EditPosition)) }},
-	{Name: "EditRefusal", Zero: types.EditRefusal{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditRefusal(v.(types.EditRefusal)) }},
 	{Name: "EditSpan", Zero: types.EditSpan{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditSpan(v.(types.EditSpan)) }},
 	{Name: "EditedFile", Zero: types.EditedFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditedFile(v.(types.EditedFile)) }},
-	{Name: "EmitFile", Zero: types.EmitFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEmitFile(v.(types.EmitFile)) }},
 	{Name: "Empty", Zero: types.Empty{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEmpty(v.(types.Empty)) }},
 	{Name: "Encoding", Zero: spells.Encoding{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEncoding(v.(spells.Encoding)) }},
 	{Name: "Entry", Zero: imagetypes.Entry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectImageEntry(v.(imagetypes.Entry), enums) }},
@@ -329,6 +326,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 		return ObjectKnowledgePathStep(v.(types.KnowledgePathStep), enums)
 	}},
 	{Name: "PipeRecord", Zero: types.PipeRecord{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectPipeRecord(v.(types.PipeRecord)) }},
+	{Name: "Plan", Zero: types.Plan{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectPlan(v.(types.Plan), enums) }},
 	{Name: "Platform", Zero: imagetypes.Platform{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectImagePlatform(v.(imagetypes.Platform), enums) }},
 	{Name: "Postcondition", Zero: types.Postcondition{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectPostcondition(v.(types.Postcondition), enums) }},
 	{Name: "Precedent", Zero: types.Precedent{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectPrecedent(v.(types.Precedent), enums) }},
@@ -392,6 +390,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "RefsResult", Zero: types.KnowledgeRefsOutput{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectKnowledgeRefsOutput(v.(types.KnowledgeRefsOutput), enums)
 	}},
+	{Name: "Refusal", Zero: types.Refusal{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectRefusal(v.(types.Refusal)) }},
 	{Name: "RegionChange", Zero: job.RegionChange{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobRegionChange(v.(job.RegionChange), enums) }},
 	{Name: "ReplyReviewRequest", Zero: types.ReplyReviewRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectReplyReviewRequest(v.(types.ReplyReviewRequest))
@@ -426,7 +425,6 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "SpellCache", Zero: types.SpellCache{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSpellCache(v.(types.SpellCache)) }},
 	{Name: "SpellToolchain", Zero: types.SpellToolchain{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSpellToolchain(v.(types.SpellToolchain)) }},
 	{Name: "SpellVersion", Zero: types.SpellVersion{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSpellVersion(v.(types.SpellVersion)) }},
-	{Name: "SplicePlan", Zero: types.EditPlan{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditPlan(v.(types.EditPlan)) }},
 	{Name: "Stage", Zero: releasetypes.Stage{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectReleaseStage(v.(releasetypes.Stage)) }},
 	{Name: "Status", Zero: types.StatusRecord{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectStatusRecord(v.(types.StatusRecord)) }},
 	{Name: "Step", Zero: step.Step{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectStep(v.(step.Step)) }},
@@ -472,6 +470,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "UnverifiedReport", Zero: types.UnverifiedReport{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectUnverifiedReport(v.(types.UnverifiedReport)) }},
 	{Name: "UpdateRef", Zero: types.UpdateRef{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectUpdateRef(v.(types.UpdateRef)) }},
 	{Name: "VCSInvocation", Zero: types.VCSInvocation{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectVCSInvocation(v.(types.VCSInvocation)) }},
+	{Name: "ValueOp", Zero: types.ValueOp{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectValueOp(v.(types.ValueOp), enums) }},
 	{Name: "VerificationEvidence", Zero: job.VerificationEvidence{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectJobVerificationEvidence(v.(job.VerificationEvidence))
 	}},

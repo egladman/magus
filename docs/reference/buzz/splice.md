@@ -2,91 +2,230 @@
 title: splice module
 generated_from: reference/buzz/
 aliases: [modules/splice]
-description: "Explicit file edits: plan literal and regex replacements and new files, grade them under the lease, preview the diff and apply the plan."
+description: "File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan."
 tags: [splice, module, stdlib, magusfile]
 ---
 
 # splice
 
-Explicit file edits: plan literal and regex replacements and new files, grade them under the lease, preview the diff and apply the plan.
+File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan.
 
 > **Naming convention:** import the module under its bare name (`import "splice"`), reach members with a backslash, and call methods in `camelCase`: `splice\someMethod`.
 
+<!-- -->
+
+> [!NOTE]
+> The examples below are reference-only. `splice` performs real IO (filesystem, process, network, or environment access) that the in-browser playground's sandbox cannot provide, so it is not registered there and its examples have no Run button. Pure-compute modules such as `strings` and `json` run their examples live in the page.
+
 ## Methods
-
-### replace
-
-A change replacing old with new in path. old must occur exactly once when planned.
-
-**Signature:** `splice\replace(path, old, new) -> EditChange` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
-
-| Parameter | Type     | Optional | Description |
-| --------- | -------- | -------- | ----------- |
-| `path`    | `string` |          |             |
-| `old`     | `string` |          |             |
-| `new`     | `string` |          |             |
-
-**Returns:** map[string]any
-
-### replaceAll
-
-A change replacing every occurrence of old with new in path. old must occur at least once when planned. old inside an occurrence of new is not replaced, so `a -> ab` applies once.
-
-**Signature:** `splice\replaceAll(path, old, new) -> EditChange` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
-
-| Parameter | Type     | Optional | Description |
-| --------- | -------- | -------- | ----------- |
-| `path`    | `string` |          |             |
-| `old`     | `string` |          |             |
-| `new`     | `string` |          |             |
-
-**Returns:** map[string]any
-
-### replaceRegex
-
-A change replacing every match of the RE2 pattern in path with template, expanded with $1 and ${name}. A pattern that does not compile is a refusal plan reports.
-
-**Signature:** `splice\replaceRegex(path, pattern, template) -> EditChange` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
-
-| Parameter  | Type     | Optional | Description |
-| ---------- | -------- | -------- | ----------- |
-| `path`     | `string` |          |             |
-| `pattern`  | `string` |          |             |
-| `template` | `string` |          |             |
-
-**Returns:** map[string]any
 
 ### create
 
-A change creating path holding content. path must not exist when planned, unless it already holds exactly content.
+A change creating path holding content, the whole body. path must not exist when planned, unless it already holds exactly content. opts is a CreateOptions: mode is regular or executable.
 
-**Signature:** `splice\create(path, content) -> EditChange` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+**Signature:** `splice\create(path, content, [opts]) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter | Type             | Optional | Description |
+| --------- | ---------------- | -------- | ----------- |
+| `path`    | `string`         |          |             |
+| `content` | `string`         |          |             |
+| `opts`    | `map[string]any` | yes      |             |
+
+**Returns:** map[string]any
+
+### createFrom
+
+A change creating path holding template rendered for it. plan renders the template and refuses a render problem, a path named twice and an output with no final newline. opts is a CreateOptions.
+
+**Signature:** `splice\createFrom(path, template, [opts]) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter  | Type             | Optional | Description |
+| ---------- | ---------------- | -------- | ----------- |
+| `path`     | `string`         |          |             |
+| `template` | `map[string]any` |          |             |
+| `opts`     | `map[string]any` | yes      |             |
+
+**Returns:** map[string]any
+
+### replace
+
+A change replacing old with new in path. opts is a ReplaceOptions: count is once (the default: old must occur exactly once) or every (at least once); syntax is literal (the default) or regex, where old is an RE2 pattern and new expands $1 and ${name}. With every, old inside an occurrence of new is not replaced, so `a -> ab` applies once.
+
+**Signature:** `splice\replace(path, old, new, [opts]) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter | Type             | Optional | Description |
+| --------- | ---------------- | -------- | ----------- |
+| `path`    | `string`         |          |             |
+| `old`     | `string`         |          |             |
+| `new`     | `string`         |          |             |
+| `opts`    | `map[string]any` | yes      |             |
+
+**Returns:** map[string]any
+
+### replaceFrom
+
+A change replacing the one occurrence of old in path with template rendered for path. plan renders the template and refuses a render problem.
+
+**Signature:** `splice\replaceFrom(path, old, template) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter  | Type             | Optional | Description |
+| ---------- | ---------------- | -------- | ----------- |
+| `path`     | `string`         |          |             |
+| `old`      | `string`         |          |             |
+| `template` | `map[string]any` |          |             |
+
+**Returns:** map[string]any
+
+### replaceAcross
+
+A change replacing old with new in every file of paths that holds it. A file with no match is skipped; plan refuses only when nothing matched anywhere. opts is a ReplaceOptions, as replace reads it.
+
+**Signature:** `splice\replaceAcross(paths, old, new, [opts]) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter | Type             | Optional | Description |
+| --------- | ---------------- | -------- | ----------- |
+| `paths`   | `[]string`       |          |             |
+| `old`     | `string`         |          |             |
+| `new`     | `string`         |          |             |
+| `opts`    | `map[string]any` | yes      |             |
+
+**Returns:** map[string]any
+
+### remove
+
+A change removing the file at path. A path already absent is a change the tree holds. opts is a RemoveOptions: recursive takes a directory, which plan refuses without it.
+
+**Signature:** `splice\remove(path, [opts]) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter | Type             | Optional | Description |
+| --------- | ---------------- | -------- | ----------- |
+| `path`    | `string`         |          |             |
+| `opts`    | `map[string]any` | yes      |             |
+
+**Returns:** map[string]any
+
+### move
+
+A change moving the file at path to the path to, keeping its bytes and mode.
+
+**Signature:** `splice\move(path, to) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
 
 | Parameter | Type     | Optional | Description |
 | --------- | -------- | -------- | ----------- |
 | `path`    | `string` |          |             |
-| `content` | `string` |          |             |
+| `to`      | `string` |          |             |
 
 **Returns:** map[string]any
 
-### blocks
+### patch
 
-Parse a block document: `## <path>` sections of fenced old, old all, pattern, new and create blocks. name labels its refusals. A document with a refusal carries no changes.
+A change applying a unified diff. Each file's hunks match by their context lines; line numbers are hints. Create, delete and rename headers are read.
 
-**Signature:** `splice\blocks(text, [name]) -> EditDocument` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+**Signature:** `splice\patch(diff) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `diff`    | `string` |          |             |
+
+**Returns:** map[string]any
+
+### jsonPatch
+
+A change applying RFC 6902 operations to the JSON or YAML file at path, in order. Each ValueOp names its op, the JSON Pointer at as a list of tokens, fromAt for move and copy, and a value.
+
+**Signature:** `splice\jsonPatch(path, ops) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `path`    | `string` |          |             |
+| `ops`     | `any`    |          |             |
+
+**Returns:** map[string]any
+
+### template
+
+Read the template file at path and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.
+
+**Signature:** `splice\template(path, values) -> result\Result::<Template>` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
+
+| Parameter | Type             | Optional | Description |
+| --------- | ---------------- | -------- | ----------- |
+| `path`    | `string`         |          |             |
+| `values`  | `map[string]any` |          |             |
+
+**Returns:** map[string]any
+
+### templateText
+
+A template of static text, with no interpolation.
+
+**Signature:** `splice\templateText(text) -> Template` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
 
 | Parameter | Type     | Optional | Description |
 | --------- | -------- | -------- | ----------- |
 | `text`    | `string` |          |             |
-| `name`    | `string` | yes      |             |
 
 **Returns:** map[string]any
 
+### templateValue
+
+A template of one interpolation, written with the named encoding. An int, a double or a bool is written in its string form, as !s writes it. expression names the interpolation in a refusal.
+
+**Signature:** `splice\templateValue(value, encoding, [expression]) -> Template` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
+
+| Parameter    | Type     | Optional | Description |
+| ------------ | -------- | -------- | ----------- |
+| `value`      | `any`    |          |             |
+| `encoding`   | `string` |          |             |
+| `expression` | `string` | yes      |             |
+
+**Returns:** map[string]any
+
+### templateJoin
+
+The templates in parts joined with sep between them. sep is static text, and sep "" is concatenation.
+
+**Signature:** `splice\templateJoin(parts, sep) -> Template` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `parts`   | `any`    |          |             |
+| `sep`     | `string` |          |             |
+
+**Returns:** map[string]any
+
+### render
+
+The text template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.
+
+**Signature:** `splice\render(template, path) -> result\Result::<str>` - [source](https://github.com/egladman/magus/blob/main/std/emit.go)
+
+| Parameter  | Type             | Optional | Description |
+| ---------- | ---------------- | -------- | ----------- |
+| `template` | `map[string]any` |          |             |
+| `path`     | `string`         |          |             |
+
+**Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "../../../internal/emit/template/testdata/gen/example" as example;
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final names = example\Example{ valueFirst = "Round", valueSecond = "Zero" };
+    final text = example\render(names, path: "price/names.go");
+    if (text.error -> err) { throw err.message; }
+    std\print(text.value!);
+}
+```
+
 ### plan
 
-Resolve changes against the tree and grade every file under the lease, writing nothing. Paths resolve against the working directory as fs paths do. Refusals, and changes the tree already holds, are fields of the plan.
+Render every template, resolve the changes against the tree and grade every file under the lease, writing nothing. Paths resolve against the working directory as fs paths do. Refusals, and changes the tree already holds, are fields of the plan.
 
-**Signature:** `splice\plan(changes) -> SplicePlan` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+**Signature:** `splice\plan(changes) -> Plan` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
 
 | Parameter | Type  | Optional | Description |
 | --------- | ----- | -------- | ----------- |
@@ -96,14 +235,14 @@ Resolve changes against the tree and grade every file under the lease, writing n
 
 ### diff
 
-Render a plan as a unified diff. The Result carries the complete patch or the refusal. A created file diffs against nothing. context is the unchanged lines around each hunk, 3 by default.
+Render a plan as a unified diff. The Result carries the complete patch or the refusal. A created file diffs against nothing. opts is a DiffOptions: context is the unchanged lines around each hunk, 3 when null; paths limits the patch to those files.
 
-**Signature:** `splice\diff(plan, [context]) -> result\Result::<str>` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+**Signature:** `splice\diff(plan, [opts]) -> result\Result::<str>` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
 
 | Parameter | Type             | Optional | Description |
 | --------- | ---------------- | -------- | ----------- |
 | `plan`    | `map[string]any` |          |             |
-| `context` | `int`            | yes      |             |
+| `opts`    | `map[string]any` | yes      |             |
 
 **Returns:** map[string]any
 
@@ -111,7 +250,7 @@ Render a plan as a unified diff. The Result carries the complete patch or the re
 
 Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing.
 
-**Signature:** `splice\apply(plan) -> result\Result::<EditApplied>` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
+**Signature:** `splice\apply(plan) -> result\Result::<Applied>` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
 
 | Parameter | Type             | Optional | Description |
 | --------- | ---------------- | -------- | ----------- |

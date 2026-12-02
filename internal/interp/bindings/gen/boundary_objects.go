@@ -144,176 +144,6 @@ func ObjectCharm(v spells.Charm, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
-func ObjectInterpolation(v types.Interpolation) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("value", ffi.AnyVal(v.Value))
-	out.MapSet("expression", vm.StringValue(v.Expression))
-	out.MapSet("conversion", vm.StringValue(v.Conversion))
-	out.MapSet("encoding", vm.StringValue(v.Encoding))
-	return out
-}
-
-func ObjectTemplate(v types.Template) vm.Value {
-	out := vm.NewMap()
-	itemsStrings := make([]vm.Value, len(v.Strings))
-	for indexStrings := range v.Strings {
-		itemsStrings[indexStrings] = vm.StringValue(v.Strings[indexStrings])
-	}
-	out.MapSet("strings", vm.ListValue(itemsStrings))
-	itemsInterpolations := make([]vm.Value, len(v.Interpolations))
-	for indexInterpolations := range v.Interpolations {
-		itemsInterpolations[indexInterpolations] = ObjectInterpolation(v.Interpolations[indexInterpolations])
-	}
-	out.MapSet("interpolations", vm.ListValue(itemsInterpolations))
-	out.MapSet("source", vm.StringValue(v.Source))
-	return out
-}
-
-func ObjectDiagnostic(v types.Diagnostic) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("code", vm.StringValue(v.Code))
-	out.MapSet("message", vm.StringValue(v.Message))
-	out.MapSet("url", vm.StringValue(v.URL))
-	out.MapSet("hint", vm.StringValue(v.Hint))
-	return out
-}
-
-func ObjectResultOfTemplate(v types.Result[types.Template]) vm.Value {
-	out := vm.NewMap()
-	if v.Error != nil {
-		out.MapSet("value", vm.Null)
-		out.MapSet("error", ObjectDiagnostic(*v.Error))
-		return out
-	}
-	out.MapSet("value", ObjectTemplate(v.Value))
-	optError := vm.Null
-	if v.Error != nil {
-		optError = ObjectDiagnostic((*v.Error))
-	}
-	out.MapSet("error", optError)
-	return out
-}
-
-func ObjectResultOfString(v types.Result[string]) vm.Value {
-	out := vm.NewMap()
-	if v.Error != nil {
-		out.MapSet("value", vm.Null)
-		out.MapSet("error", ObjectDiagnostic(*v.Error))
-		return out
-	}
-	out.MapSet("value", vm.StringValue(v.Value))
-	optError := vm.Null
-	if v.Error != nil {
-		optError = ObjectDiagnostic((*v.Error))
-	}
-	out.MapSet("error", optError)
-	return out
-}
-
-func ObjectEmitFile(v types.EmitFile) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("template", ObjectTemplate(v.Template))
-	return out
-}
-
-func ObjectEditChange(v types.EditChange) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("old", vm.StringValue(v.Old))
-	out.MapSet("new", vm.StringValue(v.New))
-	out.MapSet("count", vm.IntValue(int64(v.Count)))
-	out.MapSet("regex", vm.BoolValue(v.Regex))
-	out.MapSet("create", vm.BoolValue(v.Create))
-	return out
-}
-
-func ObjectResultOfEditChange(v types.Result[types.EditChange]) vm.Value {
-	out := vm.NewMap()
-	if v.Error != nil {
-		out.MapSet("value", vm.Null)
-		out.MapSet("error", ObjectDiagnostic(*v.Error))
-		return out
-	}
-	out.MapSet("value", ObjectEditChange(v.Value))
-	optError := vm.Null
-	if v.Error != nil {
-		optError = ObjectDiagnostic((*v.Error))
-	}
-	out.MapSet("error", optError)
-	return out
-}
-
-func ObjectEditedFile(v types.EditedFile) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("digestBefore", vm.StringValue(v.DigestBefore))
-	out.MapSet("digestAfter", vm.StringValue(v.DigestAfter))
-	return out
-}
-
-func ObjectEditPosition(v types.EditPosition) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("line", vm.IntValue(int64(v.Line)))
-	out.MapSet("column", vm.IntValue(int64(v.Column)))
-	return out
-}
-
-func ObjectEditSpan(v types.EditSpan) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("start", ObjectEditPosition(v.Start))
-	out.MapSet("end", ObjectEditPosition(v.End))
-	return out
-}
-
-func ObjectEditRefusal(v types.EditRefusal) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("line", vm.IntValue(int64(v.Line)))
-	out.MapSet("column", vm.IntValue(int64(v.Column)))
-	out.MapSet("rule", vm.StringValue(v.Rule))
-	out.MapSet("reason", vm.StringValue(v.Reason))
-	return out
-}
-
-func ObjectEditPlan(v types.EditPlan) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("digest", vm.StringValue(v.Digest))
-	itemsChanges := make([]vm.Value, len(v.Changes))
-	for indexChanges := range v.Changes {
-		itemsChanges[indexChanges] = ObjectEditChange(v.Changes[indexChanges])
-	}
-	out.MapSet("changes", vm.ListValue(itemsChanges))
-	itemsFiles := make([]vm.Value, len(v.Files))
-	for indexFiles := range v.Files {
-		itemsFiles[indexFiles] = ObjectEditedFile(v.Files[indexFiles])
-	}
-	out.MapSet("files", vm.ListValue(itemsFiles))
-	itemsSpans := make([]vm.Value, len(v.Spans))
-	for indexSpans := range v.Spans {
-		itemsSpans[indexSpans] = ObjectEditSpan(v.Spans[indexSpans])
-	}
-	out.MapSet("spans", vm.ListValue(itemsSpans))
-	itemsMakesDirs := make([]vm.Value, len(v.MakesDirs))
-	for indexMakesDirs := range v.MakesDirs {
-		itemsMakesDirs[indexMakesDirs] = vm.StringValue(v.MakesDirs[indexMakesDirs])
-	}
-	out.MapSet("makesDirs", vm.ListValue(itemsMakesDirs))
-	itemsAlready := make([]vm.Value, len(v.Already))
-	for indexAlready := range v.Already {
-		itemsAlready[indexAlready] = ObjectEditChange(v.Already[indexAlready])
-	}
-	out.MapSet("already", vm.ListValue(itemsAlready))
-	itemsRefused := make([]vm.Value, len(v.Refused))
-	for indexRefused := range v.Refused {
-		itemsRefused[indexRefused] = ObjectEditRefusal(v.Refused[indexRefused])
-	}
-	out.MapSet("refused", vm.ListValue(itemsRefused))
-	out.MapSet("nothingToDo", vm.BoolValue(v.NothingToDo))
-	return out
-}
-
 func ObjectFlagParse(v types.FlagParse) vm.Value {
 	out := vm.NewMap()
 	mappedValues := vm.NewMap()
@@ -2785,6 +2615,15 @@ func ObjectDiffReviewed(v difftypes.Reviewed) vm.Value {
 	return out
 }
 
+func ObjectDiagnostic(v types.Diagnostic) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("code", vm.StringValue(v.Code))
+	out.MapSet("message", vm.StringValue(v.Message))
+	out.MapSet("url", vm.StringValue(v.URL))
+	out.MapSet("hint", vm.StringValue(v.Hint))
+	return out
+}
+
 func ObjectDiffUncovered(v difftypes.Uncovered, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("project", vm.StringValue(v.Project))
@@ -3498,6 +3337,22 @@ func ObjectShellCommand(v types.ShellCommand) vm.Value {
 	return out
 }
 
+func ObjectResultOfString(v types.Result[string]) vm.Value {
+	out := vm.NewMap()
+	if v.Error != nil {
+		out.MapSet("value", vm.Null)
+		out.MapSet("error", ObjectDiagnostic(*v.Error))
+		return out
+	}
+	out.MapSet("value", vm.StringValue(v.Value))
+	optError := vm.Null
+	if v.Error != nil {
+		optError = ObjectDiagnostic((*v.Error))
+	}
+	out.MapSet("error", optError)
+	return out
+}
+
 func ObjectScreenTheme(v screen.Theme) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("background", vm.StringValue(v.Background))
@@ -3532,22 +3387,161 @@ func ObjectSemverNext(v types.SemverNext) vm.Value {
 	return out
 }
 
-func ObjectEditDocument(v types.EditDocument) vm.Value {
+func ObjectInterpolation(v types.Interpolation) vm.Value {
 	out := vm.NewMap()
-	itemsChanges := make([]vm.Value, len(v.Changes))
-	for indexChanges := range v.Changes {
-		itemsChanges[indexChanges] = ObjectEditChange(v.Changes[indexChanges])
-	}
-	out.MapSet("changes", vm.ListValue(itemsChanges))
-	itemsRefused := make([]vm.Value, len(v.Refused))
-	for indexRefused := range v.Refused {
-		itemsRefused[indexRefused] = ObjectEditRefusal(v.Refused[indexRefused])
-	}
-	out.MapSet("refused", vm.ListValue(itemsRefused))
+	out.MapSet("value", ffi.AnyVal(v.Value))
+	out.MapSet("expression", vm.StringValue(v.Expression))
+	out.MapSet("conversion", vm.StringValue(v.Conversion))
+	out.MapSet("encoding", vm.StringValue(v.Encoding))
 	return out
 }
 
-func ObjectEditApplied(v types.EditApplied) vm.Value {
+func ObjectTemplate(v types.Template) vm.Value {
+	out := vm.NewMap()
+	itemsStrings := make([]vm.Value, len(v.Strings))
+	for indexStrings := range v.Strings {
+		itemsStrings[indexStrings] = vm.StringValue(v.Strings[indexStrings])
+	}
+	out.MapSet("strings", vm.ListValue(itemsStrings))
+	itemsInterpolations := make([]vm.Value, len(v.Interpolations))
+	for indexInterpolations := range v.Interpolations {
+		itemsInterpolations[indexInterpolations] = ObjectInterpolation(v.Interpolations[indexInterpolations])
+	}
+	out.MapSet("interpolations", vm.ListValue(itemsInterpolations))
+	out.MapSet("source", vm.StringValue(v.Source))
+	return out
+}
+
+func ObjectValueOp(v types.ValueOp, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("op", enums.Case("PatchOpKind", string(v.Op)))
+	itemsAt := make([]vm.Value, len(v.At))
+	for indexAt := range v.At {
+		itemsAt[indexAt] = vm.StringValue(v.At[indexAt])
+	}
+	out.MapSet("at", vm.ListValue(itemsAt))
+	itemsFromAt := make([]vm.Value, len(v.FromAt))
+	for indexFromAt := range v.FromAt {
+		itemsFromAt[indexFromAt] = vm.StringValue(v.FromAt[indexFromAt])
+	}
+	out.MapSet("fromAt", vm.ListValue(itemsFromAt))
+	out.MapSet("value", ffi.AnyVal(v.Value))
+	return out
+}
+
+func ObjectSpliceChange(v types.SpliceChange, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("kind", enums.Case("ChangeKind", string(v.Kind)))
+	out.MapSet("path", vm.StringValue(v.Path))
+	itemsPaths := make([]vm.Value, len(v.Paths))
+	for indexPaths := range v.Paths {
+		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
+	}
+	out.MapSet("paths", vm.ListValue(itemsPaths))
+	out.MapSet("to", vm.StringValue(v.To))
+	out.MapSet("old", vm.StringValue(v.Old))
+	out.MapSet("new", vm.StringValue(v.New))
+	out.MapSet("count", enums.Case("ReplaceCount", string(v.Count)))
+	out.MapSet("syntax", enums.Case("MatchSyntax", string(v.Syntax)))
+	out.MapSet("template", ObjectTemplate(v.Template))
+	out.MapSet("diff", vm.StringValue(v.Diff))
+	itemsOps := make([]vm.Value, len(v.Ops))
+	for indexOps := range v.Ops {
+		itemsOps[indexOps] = ObjectValueOp(v.Ops[indexOps], enums)
+	}
+	out.MapSet("ops", vm.ListValue(itemsOps))
+	out.MapSet("mode", enums.Case("FileMode", string(v.Mode)))
+	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	return out
+}
+
+func ObjectResultOfTemplate(v types.Result[types.Template]) vm.Value {
+	out := vm.NewMap()
+	if v.Error != nil {
+		out.MapSet("value", vm.Null)
+		out.MapSet("error", ObjectDiagnostic(*v.Error))
+		return out
+	}
+	out.MapSet("value", ObjectTemplate(v.Value))
+	optError := vm.Null
+	if v.Error != nil {
+		optError = ObjectDiagnostic((*v.Error))
+	}
+	out.MapSet("error", optError)
+	return out
+}
+
+func ObjectEditedFile(v types.EditedFile) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("digestBefore", vm.StringValue(v.DigestBefore))
+	out.MapSet("digestAfter", vm.StringValue(v.DigestAfter))
+	return out
+}
+
+func ObjectEditPosition(v types.EditPosition) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("line", vm.IntValue(int64(v.Line)))
+	out.MapSet("column", vm.IntValue(int64(v.Column)))
+	return out
+}
+
+func ObjectEditSpan(v types.EditSpan) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("start", ObjectEditPosition(v.Start))
+	out.MapSet("end", ObjectEditPosition(v.End))
+	return out
+}
+
+func ObjectRefusal(v types.Refusal) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("line", vm.IntValue(int64(v.Line)))
+	out.MapSet("column", vm.IntValue(int64(v.Column)))
+	out.MapSet("rule", vm.StringValue(v.Rule))
+	out.MapSet("reason", vm.StringValue(v.Reason))
+	return out
+}
+
+func ObjectPlan(v types.Plan, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("digest", vm.StringValue(v.Digest))
+	itemsChanges := make([]vm.Value, len(v.Changes))
+	for indexChanges := range v.Changes {
+		itemsChanges[indexChanges] = ObjectSpliceChange(v.Changes[indexChanges], enums)
+	}
+	out.MapSet("changes", vm.ListValue(itemsChanges))
+	itemsFiles := make([]vm.Value, len(v.Files))
+	for indexFiles := range v.Files {
+		itemsFiles[indexFiles] = ObjectEditedFile(v.Files[indexFiles])
+	}
+	out.MapSet("files", vm.ListValue(itemsFiles))
+	itemsSpans := make([]vm.Value, len(v.Spans))
+	for indexSpans := range v.Spans {
+		itemsSpans[indexSpans] = ObjectEditSpan(v.Spans[indexSpans])
+	}
+	out.MapSet("spans", vm.ListValue(itemsSpans))
+	itemsMakesDirs := make([]vm.Value, len(v.MakesDirs))
+	for indexMakesDirs := range v.MakesDirs {
+		itemsMakesDirs[indexMakesDirs] = vm.StringValue(v.MakesDirs[indexMakesDirs])
+	}
+	out.MapSet("makesDirs", vm.ListValue(itemsMakesDirs))
+	itemsAlready := make([]vm.Value, len(v.Already))
+	for indexAlready := range v.Already {
+		itemsAlready[indexAlready] = ObjectSpliceChange(v.Already[indexAlready], enums)
+	}
+	out.MapSet("already", vm.ListValue(itemsAlready))
+	itemsRefused := make([]vm.Value, len(v.Refused))
+	for indexRefused := range v.Refused {
+		itemsRefused[indexRefused] = ObjectRefusal(v.Refused[indexRefused])
+	}
+	out.MapSet("refused", vm.ListValue(itemsRefused))
+	out.MapSet("nothingToDo", vm.BoolValue(v.NothingToDo))
+	return out
+}
+
+func ObjectApplied(v types.Applied) vm.Value {
 	out := vm.NewMap()
 	itemsWritten := make([]vm.Value, len(v.Written))
 	for indexWritten := range v.Written {
@@ -3559,14 +3553,14 @@ func ObjectEditApplied(v types.EditApplied) vm.Value {
 	return out
 }
 
-func ObjectResultOfEditApplied(v types.Result[types.EditApplied]) vm.Value {
+func ObjectResultOfApplied(v types.Result[types.Applied]) vm.Value {
 	out := vm.NewMap()
 	if v.Error != nil {
 		out.MapSet("value", vm.Null)
 		out.MapSet("error", ObjectDiagnostic(*v.Error))
 		return out
 	}
-	out.MapSet("value", ObjectEditApplied(v.Value))
+	out.MapSet("value", ObjectApplied(v.Value))
 	optError := vm.Null
 	if v.Error != nil {
 		optError = ObjectDiagnostic((*v.Error))
@@ -5949,10 +5943,31 @@ func ObjectCoverage(v spells.Coverage, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
+func ObjectCreateOptions(v types.CreateOptions, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("mode", enums.Case("FileMode", string(v.Mode)))
+	return out
+}
+
 func ObjectImageDependency(v imagetypes.Dependency, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("uri", vm.StringValue(v.URI))
 	out.MapSet("digest", ObjectImageDigest(v.Digest, enums))
+	return out
+}
+
+func ObjectDiffOptions(v types.DiffOptions) vm.Value {
+	out := vm.NewMap()
+	optContext := vm.Null
+	if v.Context != nil {
+		optContext = vm.IntValue(int64((*v.Context)))
+	}
+	out.MapSet("context", optContext)
+	itemsPaths := make([]vm.Value, len(v.Paths))
+	for indexPaths := range v.Paths {
+		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
+	}
+	out.MapSet("paths", vm.ListValue(itemsPaths))
 	return out
 }
 
@@ -6751,6 +6766,19 @@ func ObjectImageRegistryAuth(v imagetypes.RegistryAuth) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("username", vm.StringValue(v.Username))
 	out.MapSet("password", ObjectSecret(v.Password))
+	return out
+}
+
+func ObjectRemoveOptions(v types.RemoveOptions) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("recursive", vm.BoolValue(v.Recursive))
+	return out
+}
+
+func ObjectReplaceOptions(v types.ReplaceOptions, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("count", enums.Case("ReplaceCount", string(v.Count)))
+	out.MapSet("syntax", enums.Case("MatchSyntax", string(v.Syntax)))
 	return out
 }
 

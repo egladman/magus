@@ -1,13 +1,13 @@
 ---
 title: yaml spell
 generated_from: spells/yaml/spell.buzz
-description: "YAML spell: the .yaml and .yml language and the ident and string encodings emit writes it with."
-tags: [yaml, spell, language, emit, tools]
+description: "YAML spell: the .yaml and .yml language and the ident and string encodings splice writes it with."
+tags: [yaml, spell, language, splice, tools]
 ---
 
 # yaml
 
-The `yaml` spell declares the YAML language and runs no tool. It holds the ident and string encodings `emit` uses for `.yaml` and `.yml` files; an ident is a plain-scalar key that avoids words a reader would take as another type, and a string is double-quoted.
+The `yaml` spell declares the YAML language and runs no tool. It holds the ident and string encodings `splice` uses for `.yaml` and `.yml` files; an ident is a plain-scalar key that avoids words a reader would take as another type, and a string is double-quoted.
 
 **Runtime name:** `yaml` (source `spells/yaml/`)
 

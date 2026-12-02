@@ -454,15 +454,6 @@ github.com/egladman/magus/std.EditJudge.Covers field func(ctx context.Context, p
 github.com/egladman/magus/std.EditJudge.Grade field func(ctx context.Context, path string, before []byte, after []byte) error
 github.com/egladman/magus/std.EditJudgeFromContext func(ctx context.Context) (EditJudge, bool)
 github.com/egladman/magus/std.EffectiveCurrentWorkingDirectory func(ctx context.Context) (string, error)
-github.com/egladman/magus/std.Emit var Module
-github.com/egladman/magus/std.EmitFile func(_ context.Context, path string, t github.com/egladman/magus/types.Template) (github.com/egladman/magus/types.EmitFile, error)
-github.com/egladman/magus/std.EmitInterpolation func(_ context.Context, value any, encoding string, expression string) (github.com/egladman/magus/types.Template, error)
-github.com/egladman/magus/std.EmitJoin func(_ context.Context, parts []github.com/egladman/magus/types.Template, sep string) (github.com/egladman/magus/types.Template, error)
-github.com/egladman/magus/std.EmitLoad func(ctx context.Context, path string, values map[string]any) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.Template], error)
-github.com/egladman/magus/std.EmitPatch func(ctx context.Context, path string, old string, replacement github.com/egladman/magus/types.Template) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.EditChange], error)
-github.com/egladman/magus/std.EmitPlan func(ctx context.Context, files []github.com/egladman/magus/types.EmitFile) (github.com/egladman/magus/types.EditPlan, error)
-github.com/egladman/magus/std.EmitRender func(ctx context.Context, t github.com/egladman/magus/types.Template, path string) (github.com/egladman/magus/types.Result[string], error)
-github.com/egladman/magus/std.EmitText func(_ context.Context, text string) (github.com/egladman/magus/types.Template, error)
 github.com/egladman/magus/std.Env var Module
 github.com/egladman/magus/std.EnvExpand func(ctx context.Context, s string) (string, error)
 github.com/egladman/magus/std.EnvGet func(ctx context.Context, name string) (string, error)
@@ -833,14 +824,23 @@ github.com/egladman/magus/std.SourceModule.Path field string
 github.com/egladman/magus/std.SourceModule.Source field string
 github.com/egladman/magus/std.SourceModulesAsModules func() []Module
 github.com/egladman/magus/std.Splice var Module
-github.com/egladman/magus/std.SpliceApply func(ctx context.Context, plan github.com/egladman/magus/types.EditPlan) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.EditApplied], error)
-github.com/egladman/magus/std.SpliceBlocks func(_ context.Context, text string, name string) (github.com/egladman/magus/types.EditDocument, error)
-github.com/egladman/magus/std.SpliceCreate func(_ context.Context, path string, content string) (github.com/egladman/magus/types.EditChange, error)
-github.com/egladman/magus/std.SpliceDiff func(ctx context.Context, plan github.com/egladman/magus/types.EditPlan, contextLines int) (github.com/egladman/magus/types.Result[string], error)
-github.com/egladman/magus/std.SplicePlan func(ctx context.Context, changes []github.com/egladman/magus/types.EditChange) (github.com/egladman/magus/types.EditPlan, error)
-github.com/egladman/magus/std.SpliceReplace func(_ context.Context, path string, old string, repl string) (github.com/egladman/magus/types.EditChange, error)
-github.com/egladman/magus/std.SpliceReplaceAll func(_ context.Context, path string, old string, repl string) (github.com/egladman/magus/types.EditChange, error)
-github.com/egladman/magus/std.SpliceReplaceRegex func(_ context.Context, path string, pattern string, template string) (github.com/egladman/magus/types.EditChange, error)
+github.com/egladman/magus/std.SpliceApply func(ctx context.Context, plan github.com/egladman/magus/types.Plan) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.Applied], error)
+github.com/egladman/magus/std.SpliceCreate func(_ context.Context, path string, content string, opts github.com/egladman/magus/types.CreateOptions) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SpliceDiff func(ctx context.Context, plan github.com/egladman/magus/types.Plan, opts github.com/egladman/magus/types.DiffOptions) (github.com/egladman/magus/types.Result[string], error)
+github.com/egladman/magus/std.SpliceJSONPatch func(_ context.Context, path string, ops []github.com/egladman/magus/types.ValueOp) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SpliceMove func(_ context.Context, path string, to string) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SplicePatch func(_ context.Context, diff string) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SplicePlan func(ctx context.Context, changes []github.com/egladman/magus/types.SpliceChange) (github.com/egladman/magus/types.Plan, error)
+github.com/egladman/magus/std.SpliceRemove func(_ context.Context, path string, opts github.com/egladman/magus/types.RemoveOptions) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SpliceRender func(ctx context.Context, t github.com/egladman/magus/types.Template, path string) (github.com/egladman/magus/types.Result[string], error)
+github.com/egladman/magus/std.SpliceReplace func(_ context.Context, path string, old string, repl string, opts github.com/egladman/magus/types.ReplaceOptions) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SpliceReplaceAcross func(_ context.Context, paths []string, old string, repl string, opts github.com/egladman/magus/types.ReplaceOptions) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SpliceTemplate func(ctx context.Context, path string, values map[string]any) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.Template], error)
+github.com/egladman/magus/std.SpliceTemplateJoin func(_ context.Context, parts []github.com/egladman/magus/types.Template, sep string) (github.com/egladman/magus/types.Template, error)
+github.com/egladman/magus/std.SpliceTemplateText func(_ context.Context, text string) (github.com/egladman/magus/types.Template, error)
+github.com/egladman/magus/std.SpliceTemplateValue func(_ context.Context, value any, encoding string, expression string) (github.com/egladman/magus/types.Template, error)
+github.com/egladman/magus/std.SpliceTemplatedCreate func(_ context.Context, path string, t github.com/egladman/magus/types.Template, opts github.com/egladman/magus/types.CreateOptions) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SpliceTemplatedReplace func(_ context.Context, path string, old string, t github.com/egladman/magus/types.Template) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.StatusError type struct
 github.com/egladman/magus/std.StatusError.Body field string
 github.com/egladman/magus/std.StatusError.BuzzError method(ptr) func() map[string]string
@@ -1032,6 +1032,10 @@ github.com/egladman/magus/types.AncestryReporter type interface
 github.com/egladman/magus/types.AncestryReporter.IsAncestor imethod func(ctx context.Context, dir string, ancestor string, descendant string) (bool, error)
 github.com/egladman/magus/types.AppendInvocationAncestor func(ctx context.Context, pid int, id string) context.Context
 github.com/egladman/magus/types.AppendRef func[T InputRef | OutputRef | UpdateRef](refs []T, ref T) []T
+github.com/egladman/magus/types.Applied type struct
+github.com/egladman/magus/types.Applied.Already field int "json:\"already\"       yaml:\"already\""
+github.com/egladman/magus/types.Applied.NothingToDo field bool "json:\"nothing_to_do\" yaml:\"nothing_to_do\""
+github.com/egladman/magus/types.Applied.Written field []EditedFile "json:\"written\"       yaml:\"written\""
 github.com/egladman/magus/types.ArchiveEntry type struct
 github.com/egladman/magus/types.ArchiveEntry.IsDir field bool "buzz:\"is_dir\""
 github.com/egladman/magus/types.ArchiveEntry.Name field string
@@ -1294,9 +1298,19 @@ github.com/egladman/magus/types.Change.Base field string "json:\"base\""
 github.com/egladman/magus/types.Change.Files field map[string]string "json:\"files\""
 github.com/egladman/magus/types.Change.Patch field string "json:\"patch\""
 github.com/egladman/magus/types.Change.Rev field string "json:\"rev\""
+github.com/egladman/magus/types.ChangeCreate const ChangeKind = "create"
+github.com/egladman/magus/types.ChangeJSONPatch const ChangeKind = "json-patch"
+github.com/egladman/magus/types.ChangeKind type string
+github.com/egladman/magus/types.ChangeKind.String method func() string
+github.com/egladman/magus/types.ChangeKind.Valid method func() bool
+github.com/egladman/magus/types.ChangeKind.Values method func() []string
+github.com/egladman/magus/types.ChangeMove const ChangeKind = "move"
 github.com/egladman/magus/types.ChangeOptions type struct
 github.com/egladman/magus/types.ChangeOptions.Patch field string "json:\"patch\""
 github.com/egladman/magus/types.ChangeOptions.Rev field string "json:\"rev\""
+github.com/egladman/magus/types.ChangePatch const ChangeKind = "patch"
+github.com/egladman/magus/types.ChangeRemove const ChangeKind = "remove"
+github.com/egladman/magus/types.ChangeReplace const ChangeKind = "replace"
 github.com/egladman/magus/types.ChangeRisk type struct
 github.com/egladman/magus/types.ChangeRisk.Base field string
 github.com/egladman/magus/types.ChangeRisk.Definition field string
@@ -1630,6 +1644,8 @@ github.com/egladman/magus/types.ContextWindow.Window field int64
 github.com/egladman/magus/types.ContextWithGraphObserver func(ctx context.Context, o Observer) context.Context
 github.com/egladman/magus/types.CountLines func(b []byte) int
 github.com/egladman/magus/types.CountTextPresence func(root string, hits []TextHit) KnowledgeTextPresence
+github.com/egladman/magus/types.CreateOptions type struct
+github.com/egladman/magus/types.CreateOptions.Mode field FileMode "json:\"mode,omitempty\" yaml:\"mode,omitempty\""
 github.com/egladman/magus/types.CrossDepOwnerUnknown const DiagnosticCode = "MGS1015"
 github.com/egladman/magus/types.CrossFileMember const untyped string = "file"
 github.com/egladman/magus/types.CrossNeedsUndeclared const DiagnosticCode = "MGS1062"
@@ -1774,6 +1790,9 @@ github.com/egladman/magus/types.DiffDriver.Globs field []string
 github.com/egladman/magus/types.DiffDriver.Name field string
 github.com/egladman/magus/types.DiffDriver.OpaqueLines method func(lines []string) []bool
 github.com/egladman/magus/types.DiffDrivers var []DiffDriver
+github.com/egladman/magus/types.DiffOptions type struct
+github.com/egladman/magus/types.DiffOptions.Context field *int "json:\"context,omitempty\" yaml:\"context,omitempty\""
+github.com/egladman/magus/types.DiffOptions.Paths field []string "json:\"paths,omitempty\" yaml:\"paths,omitempty\""
 github.com/egladman/magus/types.DiffStater type interface
 github.com/egladman/magus/types.DiffStater.DiffStat imethod func(ctx context.Context, dir string, base string) ([]FileStat, error)
 github.com/egladman/magus/types.Dir type struct
@@ -1895,39 +1914,13 @@ github.com/egladman/magus/types.DutyNotesVerify const Duty = "notes-verify"
 github.com/egladman/magus/types.EdgeDirection type string
 github.com/egladman/magus/types.EdgeIn const EdgeDirection = "in"
 github.com/egladman/magus/types.EdgeOut const EdgeDirection = "out"
-github.com/egladman/magus/types.EditApplied type struct
-github.com/egladman/magus/types.EditApplied.Already field int "json:\"already\"       yaml:\"already\""
-github.com/egladman/magus/types.EditApplied.NothingToDo field bool "json:\"nothing_to_do\" yaml:\"nothing_to_do\""
-github.com/egladman/magus/types.EditApplied.Written field []EditedFile "json:\"written\"       yaml:\"written\""
-github.com/egladman/magus/types.EditChange type struct
-github.com/egladman/magus/types.EditChange.Count field int "json:\"count\" yaml:\"count\""
-github.com/egladman/magus/types.EditChange.Create field bool "json:\"create,omitempty\" yaml:\"create,omitempty\""
-github.com/egladman/magus/types.EditChange.New field string "json:\"new\"           yaml:\"new\""
-github.com/egladman/magus/types.EditChange.Old field string "json:\"old,omitempty\" yaml:\"old,omitempty\""
-github.com/egladman/magus/types.EditChange.Path field string "json:\"path\"          yaml:\"path\""
-github.com/egladman/magus/types.EditChange.Regex field bool "json:\"regex,omitempty\" yaml:\"regex,omitempty\""
 github.com/egladman/magus/types.EditDocument type struct
-github.com/egladman/magus/types.EditDocument.Changes field []EditChange "json:\"changes\"           yaml:\"changes\""
-github.com/egladman/magus/types.EditDocument.Refused field []EditRefusal "json:\"refused,omitempty\" yaml:\"refused,omitempty\""
-github.com/egladman/magus/types.EditPlan type struct
-github.com/egladman/magus/types.EditPlan.Already field []EditChange "json:\"already,omitempty\"    yaml:\"already,omitempty\""
-github.com/egladman/magus/types.EditPlan.Changes field []EditChange "json:\"changes\"              yaml:\"changes\""
-github.com/egladman/magus/types.EditPlan.Digest field string "json:\"digest\"               yaml:\"digest\""
-github.com/egladman/magus/types.EditPlan.Files field []EditedFile "json:\"files\"                yaml:\"files\""
-github.com/egladman/magus/types.EditPlan.MakesDirs field []string "json:\"makes_dirs,omitempty\" yaml:\"makes_dirs,omitempty\""
-github.com/egladman/magus/types.EditPlan.NothingToDo field bool "json:\"nothing_to_do\"        yaml:\"nothing_to_do\""
-github.com/egladman/magus/types.EditPlan.Refused field []EditRefusal "json:\"refused,omitempty\"    yaml:\"refused,omitempty\""
-github.com/egladman/magus/types.EditPlan.Spans field []EditSpan "json:\"spans\"                yaml:\"spans\""
+github.com/egladman/magus/types.EditDocument.Changes field []SpliceChange "json:\"changes\"           yaml:\"changes\""
+github.com/egladman/magus/types.EditDocument.Refused field []Refusal "json:\"refused,omitempty\" yaml:\"refused,omitempty\""
 github.com/egladman/magus/types.EditPlanRefused const DiagnosticCode = "MGS1063"
 github.com/egladman/magus/types.EditPosition type struct
 github.com/egladman/magus/types.EditPosition.Column field int "json:\"column\" yaml:\"column\""
 github.com/egladman/magus/types.EditPosition.Line field int "json:\"line\"   yaml:\"line\""
-github.com/egladman/magus/types.EditRefusal type struct
-github.com/egladman/magus/types.EditRefusal.Column field int "json:\"column,omitempty\" yaml:\"column,omitempty\""
-github.com/egladman/magus/types.EditRefusal.Line field int "json:\"line,omitempty\"   yaml:\"line,omitempty\""
-github.com/egladman/magus/types.EditRefusal.Path field string "json:\"path,omitempty\"   yaml:\"path,omitempty\""
-github.com/egladman/magus/types.EditRefusal.Reason field string "json:\"reason\"           yaml:\"reason\""
-github.com/egladman/magus/types.EditRefusal.Rule field string "json:\"rule,omitempty\"   yaml:\"rule,omitempty\""
 github.com/egladman/magus/types.EditSpan type struct
 github.com/egladman/magus/types.EditSpan.End field EditPosition "json:\"end\" yaml:\"end\""
 github.com/egladman/magus/types.EditSpan.Path field string "json:\"path\"  yaml:\"path\""
@@ -1945,9 +1938,6 @@ github.com/egladman/magus/types.EmitBlockShape const DiagnosticCode = "MGS1076"
 github.com/egladman/magus/types.EmitConversion const DiagnosticCode = "MGS1075"
 github.com/egladman/magus/types.EmitDiagnostic func(ctx context.Context, ev DiagnosticEvent)
 github.com/egladman/magus/types.EmitDuplicatePath const DiagnosticCode = "MGS1078"
-github.com/egladman/magus/types.EmitFile type struct
-github.com/egladman/magus/types.EmitFile.Path field string
-github.com/egladman/magus/types.EmitFile.Template field Template
 github.com/egladman/magus/types.EmitMissingValue const DiagnosticCode = "MGS1068"
 github.com/egladman/magus/types.EmitNoEncoding const DiagnosticCode = "MGS1071"
 github.com/egladman/magus/types.EmitNoFinalNewline const DiagnosticCode = "MGS1079"
@@ -2093,6 +2083,7 @@ github.com/egladman/magus/types.FileEntry.Path field string "json:\"path\" yaml:
 github.com/egladman/magus/types.FileEntry.Project field string "json:\"project,omitempty\" yaml:\"project,omitempty\""
 github.com/egladman/magus/types.FileEntry.Role field string "json:\"role\" yaml:\"role\""
 github.com/egladman/magus/types.FileEntry.SourceOf field []string "json:\"source_of,omitempty\" yaml:\"source_of,omitempty\""
+github.com/egladman/magus/types.FileExecutable const FileMode = "executable"
 github.com/egladman/magus/types.FileHotspot type struct
 github.com/egladman/magus/types.FileHotspot.Authors field int "json:\"authors\"               yaml:\"authors\""
 github.com/egladman/magus/types.FileHotspot.Commits field int "json:\"commits\"               yaml:\"commits\""
@@ -2106,11 +2097,16 @@ github.com/egladman/magus/types.FileInfo.IsDir field bool "buzz:\"is_dir\""
 github.com/egladman/magus/types.FileInfo.Mode field int64
 github.com/egladman/magus/types.FileInfo.Mtime field float64
 github.com/egladman/magus/types.FileInfo.Size field int64
+github.com/egladman/magus/types.FileMode type string
+github.com/egladman/magus/types.FileMode.String method func() string
+github.com/egladman/magus/types.FileMode.Valid method func() bool
+github.com/egladman/magus/types.FileMode.Values method func() []string
 github.com/egladman/magus/types.FileRef type struct
 github.com/egladman/magus/types.FileRef.IsDir field bool "json:\"is_dir,omitempty\""
 github.com/egladman/magus/types.FileRef.PathFromRef method func() Path
 github.com/egladman/magus/types.FileRef.Value field string "json:\"value\""
 github.com/egladman/magus/types.FileRefFromPath func(p Path) FileRef
+github.com/egladman/magus/types.FileRegular const FileMode = "regular"
 github.com/egladman/magus/types.FileReport type struct
 github.com/egladman/magus/types.FileReport.Count field int "json:\"count\"      yaml:\"count\""
 github.com/egladman/magus/types.FileReport.Definition field string "json:\"definition\" yaml:\"definition\""
@@ -2934,7 +2930,7 @@ github.com/egladman/magus/types.KnowledgeRenameOutput.FileCount field int "json:
 github.com/egladman/magus/types.KnowledgeRenameOutput.Files field []EditedFile "json:\"files,omitempty\"     yaml:\"files,omitempty\""
 github.com/egladman/magus/types.KnowledgeRenameOutput.From field string "json:\"from\"                yaml:\"from\""
 github.com/egladman/magus/types.KnowledgeRenameOutput.Label field string "json:\"label\"          yaml:\"label\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Refused field []EditRefusal "json:\"refused,omitempty\"   yaml:\"refused,omitempty\""
+github.com/egladman/magus/types.KnowledgeRenameOutput.Refused field []Refusal "json:\"refused,omitempty\"   yaml:\"refused,omitempty\""
 github.com/egladman/magus/types.KnowledgeRenameOutput.SiteCount field int "json:\"site_count\"          yaml:\"site_count\""
 github.com/egladman/magus/types.KnowledgeRenameOutput.Sites field []EditSpan "json:\"sites,omitempty\"     yaml:\"sites,omitempty\""
 github.com/egladman/magus/types.KnowledgeRenameOutput.Symbol field string "json:\"symbol\"         yaml:\"symbol\""
@@ -3209,6 +3205,12 @@ github.com/egladman/magus/types.MarkerVerb.Valid method func() bool
 github.com/egladman/magus/types.MarkerVerb.Values method func() []string
 github.com/egladman/magus/types.MatchDiffDriver func(p string) (DiffDriver, bool)
 github.com/egladman/magus/types.MatchGlobs func(globs []Glob, path string) bool
+github.com/egladman/magus/types.MatchLiteral const MatchSyntax = "literal"
+github.com/egladman/magus/types.MatchRegex const MatchSyntax = "regex"
+github.com/egladman/magus/types.MatchSyntax type string
+github.com/egladman/magus/types.MatchSyntax.String method func() string
+github.com/egladman/magus/types.MatchSyntax.Valid method func() bool
+github.com/egladman/magus/types.MatchSyntax.Values method func() []string
 github.com/egladman/magus/types.MatchTargetPatterns func(names []string, patterns []string) ([]string, error)
 github.com/egladman/magus/types.McpHTTP const McpTransport = "http"
 github.com/egladman/magus/types.McpServer type struct
@@ -3537,6 +3539,15 @@ github.com/egladman/magus/types.PlacementDependency const DuplicationPlacement =
 github.com/egladman/magus/types.PlacementMember const DuplicationPlacement = "member"
 github.com/egladman/magus/types.PlacementNewPackage const DuplicationPlacement = "new-package"
 github.com/egladman/magus/types.PlacementUnknown const DuplicationPlacement = "unknown"
+github.com/egladman/magus/types.Plan type struct
+github.com/egladman/magus/types.Plan.Already field []SpliceChange "json:\"already,omitempty\"    yaml:\"already,omitempty\""
+github.com/egladman/magus/types.Plan.Changes field []SpliceChange "json:\"changes\"              yaml:\"changes\""
+github.com/egladman/magus/types.Plan.Digest field string "json:\"digest\"               yaml:\"digest\""
+github.com/egladman/magus/types.Plan.Files field []EditedFile "json:\"files\"                yaml:\"files\""
+github.com/egladman/magus/types.Plan.MakesDirs field []string "json:\"makes_dirs,omitempty\" yaml:\"makes_dirs,omitempty\""
+github.com/egladman/magus/types.Plan.NothingToDo field bool "json:\"nothing_to_do\"        yaml:\"nothing_to_do\""
+github.com/egladman/magus/types.Plan.Refused field []Refusal "json:\"refused,omitempty\"    yaml:\"refused,omitempty\""
+github.com/egladman/magus/types.Plan.Spans field []EditSpan "json:\"spans\"                yaml:\"spans\""
 github.com/egladman/magus/types.PlatformStyle type string
 github.com/egladman/magus/types.PlatformStyle.String method func() string
 github.com/egladman/magus/types.PlatformStyle.Valid method func() bool
@@ -3763,6 +3774,12 @@ github.com/egladman/magus/types.RefMatch.Project field string
 github.com/egladman/magus/types.RefMatch.Target field string
 github.com/egladman/magus/types.RefreshHookInstaller type interface
 github.com/egladman/magus/types.RefreshHookInstaller.InstallRefreshHook imethod func(ctx context.Context, root string, command string) ([]string, error)
+github.com/egladman/magus/types.Refusal type struct
+github.com/egladman/magus/types.Refusal.Column field int "json:\"column,omitempty\" yaml:\"column,omitempty\""
+github.com/egladman/magus/types.Refusal.Line field int "json:\"line,omitempty\"   yaml:\"line,omitempty\""
+github.com/egladman/magus/types.Refusal.Path field string "json:\"path,omitempty\"   yaml:\"path,omitempty\""
+github.com/egladman/magus/types.Refusal.Reason field string "json:\"reason\"           yaml:\"reason\""
+github.com/egladman/magus/types.Refusal.Rule field string "json:\"rule,omitempty\"   yaml:\"rule,omitempty\""
 github.com/egladman/magus/types.RefuseVersion func(want APIVersion, got APIVersion, what string, fix string) error
 github.com/egladman/magus/types.RegionReporter type interface
 github.com/egladman/magus/types.RegionReporter.Drivers imethod func(ctx context.Context, root string, paths []string) (map[string]string, error)
@@ -3811,12 +3828,23 @@ github.com/egladman/magus/types.RemoteSyncer.embeds Pusher
 github.com/egladman/magus/types.RemoteSyncer.embeds RemoteConfigReporter
 github.com/egladman/magus/types.RemoteSyncer.embeds RemoteReporter
 github.com/egladman/magus/types.RemoteSyncer.embeds RevisionFetcher
+github.com/egladman/magus/types.RemoveOptions type struct
+github.com/egladman/magus/types.RemoveOptions.Recursive field bool "json:\"recursive,omitempty\" yaml:\"recursive,omitempty\""
 github.com/egladman/magus/types.RemovedOption const DiagnosticCode = "MGS1038"
 github.com/egladman/magus/types.RemovedOptions var map[string]string
 github.com/egladman/magus/types.RenamedCharmError func(name string) error
 github.com/egladman/magus/types.RepairedFile type struct
 github.com/egladman/magus/types.RepairedFile.Digest field string "json:\"digest\""
 github.com/egladman/magus/types.RepairedFile.Path field string "json:\"path\""
+github.com/egladman/magus/types.ReplaceCount type string
+github.com/egladman/magus/types.ReplaceCount.String method func() string
+github.com/egladman/magus/types.ReplaceCount.Valid method func() bool
+github.com/egladman/magus/types.ReplaceCount.Values method func() []string
+github.com/egladman/magus/types.ReplaceEvery const ReplaceCount = "every"
+github.com/egladman/magus/types.ReplaceOnce const ReplaceCount = "once"
+github.com/egladman/magus/types.ReplaceOptions type struct
+github.com/egladman/magus/types.ReplaceOptions.Count field ReplaceCount "json:\"count,omitempty\"  yaml:\"count,omitempty\""
+github.com/egladman/magus/types.ReplaceOptions.Syntax field MatchSyntax "json:\"syntax,omitempty\" yaml:\"syntax,omitempty\""
 github.com/egladman/magus/types.ReplyReviewRequest type struct
 github.com/egladman/magus/types.ReplyReviewRequest.Body field string
 github.com/egladman/magus/types.ReplyReviewRequest.ID field string
@@ -4110,6 +4138,20 @@ github.com/egladman/magus/types.SpellVersion.CacheKey field string "json:\"cache
 github.com/egladman/magus/types.SpellVersion.Error field string "json:\"error,omitempty\" yaml:\"error,omitempty\""
 github.com/egladman/magus/types.SpellVersion.Tool field string "json:\"tool\" yaml:\"tool\""
 github.com/egladman/magus/types.SpellVersion.Version field string "json:\"version,omitempty\" yaml:\"version,omitempty\""
+github.com/egladman/magus/types.SpliceChange type struct
+github.com/egladman/magus/types.SpliceChange.Count field ReplaceCount "json:\"count,omitempty\"  yaml:\"count,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Diff field string "json:\"diff,omitempty\" yaml:\"diff,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Kind field ChangeKind "json:\"kind\"            yaml:\"kind\""
+github.com/egladman/magus/types.SpliceChange.Mode field FileMode "json:\"mode,omitempty\" yaml:\"mode,omitempty\""
+github.com/egladman/magus/types.SpliceChange.New field string "json:\"new,omitempty\"    yaml:\"new,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Old field string "json:\"old,omitempty\" yaml:\"old,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Ops field []ValueOp "json:\"ops,omitempty\"  yaml:\"ops,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Path field string "json:\"path,omitempty\"  yaml:\"path,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Paths field []string "json:\"paths,omitempty\" yaml:\"paths,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Recursive field bool "json:\"recursive,omitempty\" yaml:\"recursive,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Syntax field MatchSyntax "json:\"syntax,omitempty\" yaml:\"syntax,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Template field Template "json:\"template,omitzero\" yaml:\"template,omitempty\""
+github.com/egladman/magus/types.SpliceChange.To field string "json:\"to,omitempty\" yaml:\"to,omitempty\""
 github.com/egladman/magus/types.SplitExplainedOutputs func(files []FileEntry, alsoChangedIn map[string]bool) (explained []string, unexplained []string)
 github.com/egladman/magus/types.SplitLines func(b []byte) []string
 github.com/egladman/magus/types.SplitSourceLines func(b []byte) [][]byte
@@ -4670,6 +4712,11 @@ github.com/egladman/magus/types.VCSUnsupportedError.VCS field string
 github.com/egladman/magus/types.ValidDriftPolicy func(s DriftPolicy) bool
 github.com/egladman/magus/types.ValidateCharmName func(name string) error
 github.com/egladman/magus/types.ValidateTargetName func(name string) error
+github.com/egladman/magus/types.ValueOp type struct
+github.com/egladman/magus/types.ValueOp.At field []string "json:\"at\"                yaml:\"at\""
+github.com/egladman/magus/types.ValueOp.FromAt field []string "json:\"from_at,omitempty\" yaml:\"from_at,omitempty\""
+github.com/egladman/magus/types.ValueOp.Op field github.com/egladman/magus/spells.PatchOpKind "json:\"op\"                yaml:\"op\""
+github.com/egladman/magus/types.ValueOp.Value field any "json:\"value,omitempty\"   yaml:\"value,omitempty\""
 github.com/egladman/magus/types.VerdictAbsent const KnowledgeVerdict = "absent"
 github.com/egladman/magus/types.VerdictApprove const ReviewVerdict = "approve"
 github.com/egladman/magus/types.VerdictComment const ReviewVerdict = "comment"
