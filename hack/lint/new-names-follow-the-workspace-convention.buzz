@@ -1,0 +1,195 @@
+// Tier 2, measured shape: a symbol the change adds, renames or re-signs follows the naming
+// convention the existing declarations hold. magus\change().diff derives each norm.
+// The only exit is a reasoned row under naming-conformance in the owning project's
+// analyzers.yaml. A project with no such file allows none.
+namespace namingconformance;
+
+import "assert";
+import "std";
+import "vcs";
+import "magus";
+import "result";
+import "encoding/yaml";
+import "magus/lint";
+import "hack/lint/support" as support;
+
+final POLICY = "analyzers.yaml";
+final SECTION = "naming-conformance";
+
+// REFUSED are the checks about a name. call-sequence, sibling-sprawl, shared-loop and the
+// size and package checks judge shape, which a person weighs case by case.
+export final REFUSED = ["naming-affix", "name-collision", "rename-leftover", "param-order", "import-alias"];
+
+// Outlier is one refused check on one changed symbol.
+export object Outlier {
+    path: str,
+    symbol: str,
+    check: str,
+    message: str,
+}
+
+// Exit is one exit row, at its workspace path, and the analyzers.yaml that holds it.
+export object Exit {
+    path: str,
+    symbol: str,
+    check: str,
+    reason: str,
+    file: str = POLICY,
+}
+
+export fun reads() > [str] {
+    return ["**/*.go", "libs/**/*.go", "**/*.buzz", "**/" + POLICY, POLICY, "magus.yaml"];
+}
+
+// owner is the project holding path: the deepest project root it sits under, or ".".
+export fun owner(path: str, projects: [str]) > str {
+    var best = ".";
+    foreach (p in projects) {
+        if (p != "." and path.startsWith(p + "/") and (best == "." or p.len() > best.len())) {
+            best = p;
+        }
+    }
+    return best;
+}
+
+// policyFile is the analyzers.yaml at project's root.
+export fun policyFile(project: str) > str {
+    return if (project == ".") POLICY else project + "/" + POLICY;
+}
+
+// exits reads the naming-conformance rows of one project's analyzers.yaml, paths made
+// workspace-relative.
+export fun exits(doc: {str: any}, project: str) > [Exit] {
+    final rows = mut [<Exit>];
+    final section: {str: any} = doc[SECTION] ?? {<str: any>};
+    final listed: [any] = section["exits"] ?? [<any>];
+    foreach (raw in listed) {
+        final row: {str: any} = raw;
+        final rel: str = row["path"] ?? "";
+        rows.append(Exit{
+            path = if (project == ".") rel else project + "/" + rel,
+            symbol = row["symbol"] ?? "",
+            check = row["check"] ?? "",
+            reason = row["reason"] ?? "",
+            file = policyFile(project),
+        });
+    }
+    return rows;
+}
+
+// judge refuses each outlier no exit row names, and each row that gives no reason.
+export fun judge(outliers: [Outlier], exits: [Exit], projects: [str]) > [Finding] {
+    final found = mut [<Finding>];
+    foreach (e in exits) {
+        if (e.reason.trim() == "") {
+            found.append(Finding{ path = e.file,
+                message = "the {SECTION} exit for {e.symbol} in {e.path} gives no reason",
+                hint = "Say why {e.symbol} diverges from the convention in the row's reason, or rename it and drop the row." });
+        }
+    }
+    foreach (o in outliers) {
+        if (REFUSED.indexOf(o.check) == null or excused(o, exits: exits)) {
+            continue;
+        }
+        final file = policyFile(owner(o.path, projects: projects));
+        found.append(Finding{ path = o.path,
+            message = "{o.symbol} ({o.check}): {o.message}",
+            hint = "Change it to follow the convention the message names. If it diverges on purpose, "
+                + "add a row with path, symbol " + o.symbol + ", check " + o.check + " and a reason under "
+                + SECTION + " exits in " + file + "." });
+    }
+    return found;
+}
+
+fun excused(o: Outlier, exits: [Exit]) > bool {
+    foreach (e in exits) {
+        if (e.path == o.path and e.symbol == o.symbol and e.check == o.check) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// outliers collects the checks on every changed symbol of review. Keyed by path, symbol
+// and check, a symbol both committed and edited in the tree is judged once.
+export fun outliers(review: magus\Diff, into: mut {str: Outlier}) > void {
+    foreach (f in review.files) {
+        foreach (s in f.symbols) {
+            final name: str = if (s.qualified != "") s.qualified else s.label;
+            foreach (c in s.checks) {
+                final detail = if (c.details.len() == 0) "" else " ({c.details.join("; ")})";
+                into["{f.path}\t{name}\t{c.name}"] = Outlier{ path = f.path, symbol = name, check = c.name,
+                    message = c.message + detail };
+            }
+        }
+    }
+}
+
+// check reviews what HEAD added since the base, then the tree's edits on top. A review
+// magus could not check is a finding, never an empty pass.
+export fun check(files: [Path]) > [Finding] !> any {
+    final base = vcs\base();
+    final change = magus\change(base);
+    final reviews = [change.diff(opts: magus\DiffOptions{ rev = base + "...HEAD" }), change.diff()];
+    final found = mut [<Finding>];
+    final byKey = mut {<str: Outlier>};
+    foreach (r in reviews) {
+        if (r.conformanceError -> e) {
+            found.append(Finding{ path = ".", message = "magus could not run the naming checks: [{e.code}] {e.message}",
+                hint = "Fix what {e.code} names, then rerun lint." });
+        }
+        foreach (u in r.uncovered) {
+            std\print("{SECTION}: not checked: {u.project} ({u.reason.value})");
+        }
+        outliers(r, into: byKey);
+    }
+    if (found.len() > 0) {
+        return found;
+    }
+    final projectsResult = support\projects();
+    if (projectsResult.error -> e) { throw e.message; }
+    final projects = mut [<str>];
+    foreach (p in projectsResult.value!.projects) { projects.append(p.path); }
+    final rows = mut [<Exit>];
+    foreach (f in files) {
+        if (f.value == POLICY or f.value.endsWith("/" + POLICY)) {
+            final project = owner(f.value, projects: projects);
+            if (f.value == policyFile(project)) {
+                final text = support\read(f);
+                if (text.error -> e) { throw e.message; }
+                final doc: {str: any} = yaml\parse(text.value!);
+                foreach (e in exits(doc, project: project)) { rows.append(e); }
+            }
+        }
+    }
+    return judge(byKey.values(), exits: rows, projects: projects);
+}
+
+test "a naming outlier with no exit is refused and names the row that would excuse it" {
+    final o = Outlier{ path = "libs/x/a.go", symbol = "Load", check = "param-order", message = "takes dir before at" };
+    final found = judge([o], exits: [<Exit>], projects: [".", "libs/x"]);
+    assert\equal(found.len(), want: 1, message: "one finding");
+    assert\equal(found[0].path, want: "libs/x/a.go", message: "at the symbol's file");
+    std\assert(found[0].hint!.indexOf("libs/x/analyzers.yaml") != null, message: "the owning project's policy");
+}
+
+test "an exit row with a reason excuses its outlier, and a structural check never refuses" {
+    final o = Outlier{ path = "a.go", symbol = "Load", check = "param-order", message = "m" };
+    final shape = Outlier{ path = "a.go", symbol = "Run", check = "sibling-sprawl", message = "m" };
+    final e = Exit{ path = "a.go", symbol = "Load", check = "param-order", reason = "matches io.ReaderAt" };
+    assert\equal(judge([o, shape], exits: [e], projects: ["."]).len(), want: 0, message: "nothing refused");
+}
+
+test "an exit row with no reason is refused" {
+    final e = Exit{ path = "a.go", symbol = "Load", check = "param-order", reason = " " };
+    final found = judge([<Outlier>], exits: [e], projects: ["."]);
+    assert\equal(found.len(), want: 1, message: "the row itself");
+    assert\equal(found[0].path, want: POLICY, message: "at the policy file");
+}
+
+test "exits makes a nested project's rows workspace-relative" {
+    final doc: {str: any} = yaml\parse("naming-conformance:\n  exits:\n    - path: a.go\n      symbol: Load\n      check: param-order\n      reason: r\n");
+    final rows = exits(doc, project: "libs/x");
+    assert\equal(rows[0].path, want: "libs/x/a.go", message: "joined to the project root");
+    assert\equal(rows[0].file, want: "libs/x/analyzers.yaml", message: "names its file");
+}
