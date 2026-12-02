@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Exercises the bash completion script magus ships, inside the official bash image.
-# Run by the `completion-test` target with the repo mounted at the working directory;
-# there is no magus binary in the container, so this asserts the STATIC candidates
-# only - the project completions shell out to `magus ls` and are legitimately empty.
+# Exercises static candidates using the generated completion in the installed shell.
 set -euo pipefail
 
 # shellcheck source=/dev/null

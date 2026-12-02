@@ -14,31 +14,29 @@ import (
 type WriteStage int
 
 const (
-	// StageAuthorize runs after the store graded the write, before anything else: the
-	// hook adds the rules only its caller knows, and an [AsClaim] write is graded here
-	// alone. Refusing refuses the write.
+	// StageAuthorize runs after the store graded the write, before anything else: the hook
+	// adds the rules only its caller knows, and an [AsClaim] write is graded here alone.
+	// Refusing refuses the write.
 	StageAuthorize WriteStage = iota
-	// StageRefork runs when an ended row is declared again, the fork of its next attempt.
-	// Attempts holds every stored try and Denials the guard's denials of the last holder.
-	// The hook may refuse the fork, and sets Fold to the attempt the row ends, which the
-	// store appends once the write lands.
+	// StageRefork runs when an ended row is declared again. Attempts holds every stored try
+	// and Denials the last holder's denials. The hook may refuse the fork, and sets Fold to
+	// the attempt the row ends, which the store appends once the write lands.
 	StageRefork
-	// StageEnd runs once the store set the row's end reason: the previous one, cleared on a
-	// live row. The hook sets the reason a write that ends a live row records.
+	// StageEnd runs once the store set the row's end reason. The hook sets the reason a
+	// write that ends a live row records.
 	StageEnd
-	// StageTier runs once the store stamped the row's times: the hook assigns the row's
-	// model tier and may refuse a row its parent may not spawn.
+	// StageTier runs once the store stamped the row's times: the hook assigns the model tier
+	// and may refuse a row its parent may not spawn.
 	StageTier
-	// StagePlaced runs once the row is placed among Rows. The hook may queue work in
-	// After, such as recording the outcome of a row that just ended.
+	// StagePlaced runs once the row is placed among Rows. The hook may queue work in After.
 	StagePlaced
 	// StageDelete runs before [Store.Delete] drops the row, Rows being the rows that stay.
-	// Refusing keeps the row; the hook may change it, as a checkout it removed.
+	// Refusing keeps the row.
 	StageDelete
 )
 
-// WriteHook is a caller's part of a row write; see [WithWriteHook]. It runs while the
-// store's locks are held, so it must not touch the store.
+// WriteHook is a caller's part of a row write; see [WithWriteHook]. It runs under the
+// store's locks and must not touch the store.
 type WriteHook func(ctx context.Context, e *WriteEvent) error
 
 // WriteEvent is one row write as a [WriteHook] sees it at one stage.
@@ -60,35 +58,34 @@ type WriteEvent struct {
 	Now int64
 	// Attempts are the stored tries, set for StageRefork and StageEnd.
 	Attempts Attempts
-	// Denials and DenialsKnown are the denials of the ended row's last holder, set for
-	// StageRefork.
+	// Denials and DenialsKnown are the last holder's denials, set for StageRefork.
 	Denials      []Denial
 	DenialsKnown bool
 	// Fold is the attempt a StageRefork hook folds the ended row into.
 	Fold *Attempt
-	// After runs once the write has landed and the store's locks are released. An error
-	// from one is the write's, though the row stays written.
+	// After runs once the write has landed and the locks are released. An error from one is
+	// the write's, though the row stays written.
 	After []func(context.Context) error
 }
 
-// Mutate is the locked read-modify-write every row write shares, and the only place a row
-// is written row-wise. kind says what the write is; see [WriteKind]. apply may fail, and
-// nothing is written then.
+// Mutate is the locked read-modify-write every row write shares, and the only place a
+// row is written row-wise. kind says what the write is; see [WriteKind]. When apply
+// fails nothing is written.
 func (s *Store) Mutate(ctx context.Context, id string, kind WriteKind, apply func(cur *Job, exists bool, now int64) error) (Job, error) {
 	return s.MutateSeeing(ctx, id, kind, func(cur *Job, exists bool, now int64, _ []Job) error {
 		return apply(cur, exists, now)
 	})
 }
 
-// MutateSeeing is Mutate whose apply also sees every stored row.
-// The rows are read under the same lock; apply must not change them.
+// MutateSeeing is Mutate whose apply also sees every stored row, read under the same
+// lock; apply must not change them.
 func (s *Store) MutateSeeing(ctx context.Context, id string, kind WriteKind, apply func(cur *Job, exists bool, now int64, rows []Job) error) (Job, error) {
 	if strings.TrimSpace(id) == "" {
 		return Job{}, ErrNoID
 	}
 	w := &rowWrite{s: s, id: id, kind: kind}
-	// Read before the lock: the record may be another checkout's, and only a declaration
-	// of an ended row folds it.
+	// Read before the lock: the record may be another checkout's, and only a declaration of
+	// an ended row folds it.
 	if kind == AsDeclaration {
 		w.denials, w.denialsKnown = s.endedAttemptDenials(ctx, id)
 	}
@@ -105,8 +102,8 @@ func (s *Store) MutateSeeing(ctx context.Context, id string, kind WriteKind, app
 		w.f = f
 		return w.run(ctx, apply)
 	}, func() error {
-		// After the row, so a refused write folds nothing, and under its lock, so no other
-		// writer's fork reads the attempts between the row and its fold.
+		// After the row, so a refused write folds nothing; under its lock, so no other fork
+		// reads the attempts between the row and its fold.
 		if w.folded != nil {
 			if err := s.appendAttempts(ctx, *w.folded); err != nil {
 				foldErr = fmt.Errorf("%s was forked again, and its last attempt was not folded: %w", id, err)
@@ -129,8 +126,8 @@ func (s *Store) MutateSeeing(ctx context.Context, id string, kind WriteKind, app
 	return w.stored, nil
 }
 
-// rowWrite is one locked write of a row: what the steps of [Store.MutateSeeing] pass
-// between them, in the order run calls them.
+// rowWrite is one locked write of a row, passed between the steps of
+// [Store.MutateSeeing].
 type rowWrite struct {
 	s            *Store
 	id           string
@@ -145,8 +142,8 @@ type rowWrite struct {
 	prev Job
 	row  Job
 	now  int64
-	// entering is a declaration whose only change is one entry. refork is an
-	// ended row declared again.
+	// entering is a declaration whose only change is one entry; refork an ended row declared
+	// again.
 	entering, refork bool
 
 	folded *Attempt
@@ -156,7 +153,6 @@ type rowWrite struct {
 
 func (w *rowWrite) exists() bool { return w.i >= 0 }
 
-// event is the write at stage, as a hook sees it.
 func (w *rowWrite) event(stage WriteStage) WriteEvent {
 	return WriteEvent{
 		Stage: stage, Kind: w.kind, ID: w.id, Actor: w.actor, Prev: w.prev, Row: &w.row,
@@ -164,7 +160,6 @@ func (w *rowWrite) event(stage WriteStage) WriteEvent {
 	}
 }
 
-// hook runs the store's hook over e, keeping what it queued.
 func (w *rowWrite) hook(ctx context.Context, e *WriteEvent) error {
 	if w.s.hook == nil {
 		return nil
@@ -176,7 +171,6 @@ func (w *rowWrite) hook(ctx context.Context, e *WriteEvent) error {
 	return nil
 }
 
-// run is the write over w.f, under both locks.
 func (w *rowWrite) run(ctx context.Context, apply func(cur *Job, exists bool, now int64, rows []Job) error) error {
 	w.folded, w.after = nil, nil
 	w.i = slices.IndexFunc(w.f.Jobs, func(e Job) bool { return e.ID == w.id })
@@ -222,10 +216,9 @@ func (w *rowWrite) run(ctx context.Context, apply func(cur *Job, exists bool, no
 	return w.place(ctx)
 }
 
-// declare gives a declaration the state it implies.
 func (w *rowWrite) declare() error {
-	// Every door into the store declares here, so a record naming no state
-	// is stored as declared: an empty state reads as ended.
+	// Every door declares here, so a record naming no state is stored as declared: an empty
+	// state reads as ended.
 	if w.kind == AsDeclaration && w.row.State == "" {
 		w.row.State = StateDeclared
 	}
@@ -242,16 +235,14 @@ func (w *rowWrite) declare() error {
 	return nil
 }
 
-// boundaryFields are the declared fields a widen or narrow changes, in ChangedFields'
-// spelling.
+// boundaryFields are the declared fields a widen or narrow changes.
 func boundaryFields() []string { return []string{"paths.write", "paths.deny", "paths.read"} }
 
 // widensInPlace reports a declaration that changes a live row's boundaries and nothing
-// else it declares, while resetting a state its holder already moved past declared: a
-// re-fork that only moves paths. Such a write keeps the stored state, since resetting it
-// would hand the holder's job out again. A deadline may move with it. A re-fork that
-// changes no boundary still resets the state, which is how a rejected job is handed out
-// again.
+// else, while resetting a state its holder already moved past declared: a re-fork that
+// only moves paths. It keeps the stored state, since resetting would hand the holder's
+// job out again. A re-fork that changes no boundary still resets the state, which is how
+// a rejected job is handed out again.
 func widensInPlace(prev, next Job, spec CheckSpec) (bool, error) {
 	if !prev.State.Live() || prev.State == StateDeclared || next.State != StateDeclared {
 		return false, nil
@@ -272,7 +263,6 @@ func widensInPlace(prev, next Job, spec CheckSpec) (bool, error) {
 	return moved, nil
 }
 
-// authorize grades the write and stamps the entry an entry declaration adds.
 func (w *rowWrite) authorize(ctx context.Context) error {
 	w.entering = w.kind == AsDeclaration && requestsEntry(w.prev, w.row)
 	switch {
@@ -283,7 +273,6 @@ func (w *rowWrite) authorize(ctx context.Context) error {
 		e := &w.row.Entries[len(w.row.Entries)-1]
 		e.By, e.At, e.Consumed = w.s.callerOrigin(ctx), w.now, 0
 	case w.kind == AsClaim && w.s.hook != nil:
-		// Only the caller's claim rule grades a claim; see [AsClaim].
 	case w.kind == AsAdvance:
 		if err := w.s.authorizeAdvance(ctx, w.actor, w.id, w.prev, w.f.Jobs); err != nil {
 			return w.s.wrap(err)
@@ -294,7 +283,6 @@ func (w *rowWrite) authorize(ctx context.Context) error {
 			return w.s.wrap(err)
 		}
 	}
-	// An ended row declared again is a fork of the job's next attempt.
 	w.refork = w.kind == AsDeclaration && w.exists() && w.prev.State.Terminal() && w.row.State.Live()
 	if !w.entering && w.kind.Graded() {
 		e := w.event(StageAuthorize)
@@ -305,12 +293,12 @@ func (w *rowWrite) authorize(ctx context.Context) error {
 	return nil
 }
 
-// carryRecord keeps the store's own record of what HAPPENED, which is not a
-// caller's to send.
+// carryRecord keeps the store's own record of what happened, which is not a caller's to
+// send.
 func (w *rowWrite) carryRecord(ctx context.Context) error {
 	row, prev := &w.row, w.prev
-	// An existing row carries it forward, so a whole-row write neither forges
-	// nor erases a registration. A row a bound caller creates carries none.
+	// An existing row carries it forward, so a whole-row write neither forges nor erases a
+	// registration.
 	switch {
 	case w.exists():
 		if w.kind != AsExec {
@@ -337,8 +325,8 @@ func (w *rowWrite) carryRecord(ctx context.Context) error {
 }
 
 // fold puts the ended row being forked again to the [StageRefork] hook, which folds its
-// live attempt and may refuse a fork past the cap. With no hook the attempt is not folded,
-// and a fork past max_attempts is refused.
+// live attempt and may refuse a fork past the cap. With no hook a fork past max_attempts
+// is refused.
 func (w *rowWrite) fold(ctx context.Context) error {
 	all, err := w.s.Attempts(ctx)
 	if err != nil {
@@ -360,8 +348,7 @@ func (w *rowWrite) fold(ctx context.Context) error {
 	return nil
 }
 
-// settlePaths fixes what a write may not decide of the row's paths and
-// requests.
+// settlePaths fixes what a write may not decide of the row's paths and requests.
 func (w *rowWrite) settlePaths() {
 	row, prev := &w.row, w.prev
 	if !w.exists() {
@@ -371,16 +358,15 @@ func (w *rowWrite) settlePaths() {
 	if w.kind == AsDeclaration && w.exists() {
 		keepDerived(row, prev)
 	}
-	// Hardening is one-way: a re-declaration cannot soften a path the holder
-	// wrote, and a soft path that is no write path claims nothing.
+	// Hardening is one-way: a re-declaration cannot soften a path the holder wrote.
 	row.Paths.Soft = slices.DeleteFunc(row.Paths.Soft, func(p string) bool {
 		return !slices.Contains(row.Paths.Write, p) ||
 			w.exists() && slices.Contains(prev.Paths.Write, p) && !slices.Contains(prev.Paths.Soft, p)
 	})
 }
 
-// endReason sets the reason the store writes for an ended row: the stored one, none on a
-// live row, and whatever the [StageEnd] hook writes for a write that ends a live row.
+// endReason sets the reason for an ended row: the stored one, none on a live row, and
+// what the [StageEnd] hook writes for a write that ends a live row.
 func (w *rowWrite) endReason(ctx context.Context) error {
 	row, prev := &w.row, w.prev
 	row.EndReason = prev.EndReason
@@ -401,22 +387,19 @@ func (w *rowWrite) endReason(ctx context.Context) error {
 	return w.hook(ctx, &e)
 }
 
-// stamp sets the times and carries what only the store writes.
 func (w *rowWrite) stamp() {
 	row, prev := &w.row, w.prev
 	row.Updated = w.now
-	// A wait that refuses records why and leaves the row where it was,
-	// heartbeat included: the waiter is not the holder.
+	// A wait that refuses records why and leaves the row where it was, heartbeat included:
+	// the waiter is not the holder.
 	if (w.kind == AsObservation || w.kind == AsAdvance || w.entering || (w.kind == AsVerdict && row.State == prev.State)) && w.exists() {
 		row.Updated = prev.Updated
 	}
 	row.Created = w.now
-	// The record keeps what a newer writer stored; see [Rows].
 	row.Unknown = prev.Unknown
 	row.ModelTier = prev.ModelTier
-	// Only an exec adopting a checkout for an untaken row writes the
-	// worktree record. The next attempt keeps a checkout that stands and
-	// forgets one that was removed.
+	// Only an exec adopting a checkout for an untaken row writes the worktree record. The
+	// next attempt keeps a checkout that stands and forgets one that was removed.
 	if w.kind != AsExec || !adoptsUntaken(prev, *row) {
 		row.Worktree = prev.Clone().Worktree
 	}
@@ -428,15 +411,13 @@ func (w *rowWrite) stamp() {
 	}
 }
 
-// assignTier puts the row to the [StageTier] hook, which assigns its model tier.
 func (w *rowWrite) assignTier(ctx context.Context) error {
 	e := w.event(StageTier)
 	return w.hook(ctx, &e)
 }
 
-// count carries the store's counters. A whole-row write cannot set them, and
-// only a write that adds write paths to a row its holder already took counts
-// a widening.
+// count carries the store's counters. A whole-row write cannot set them; only a write
+// adding paths to a row its holder already took counts a widening.
 func (w *rowWrite) count() {
 	row, prev := &w.row, w.prev
 	row.Widenings = prev.Widenings
@@ -452,12 +433,11 @@ func (w *rowWrite) count() {
 	}
 }
 
-// conclude sets the generation, the evidence, and what the row requires and
-// releases. A fork of the next attempt starts the evidence and counters over.
+// conclude sets the generation, the evidence, and what the row requires and releases. A
+// fork of the next attempt starts the evidence and counters over.
 func (w *rowWrite) conclude(ctx context.Context) error {
 	row, prev := &w.row, w.prev
-	// The generation and the evidence are the store's too. Only a wait
-	// records a rejection.
+	// Only a wait records a rejection.
 	generation, err := nextGeneration(prev, *row, w.exists(), w.kind, w.s.checks.host())
 	if err != nil {
 		return w.s.wrap(err)
@@ -489,8 +469,7 @@ func (w *rowWrite) conclude(ctx context.Context) error {
 	return nil
 }
 
-// forkedIn is the absolute root a fork through this store runs in, "" when
-// it names none.
+// forkedIn is the absolute root a fork through this store runs in, "" when none.
 func (s *Store) forkedIn() string {
 	if s.root == "" {
 		return ""
@@ -502,7 +481,6 @@ func (s *Store) forkedIn() string {
 	return abs
 }
 
-// place stores the row in the ledger.
 func (w *rowWrite) place(ctx context.Context) error {
 	row, prev := &w.row, w.prev
 	if w.exists() {
@@ -521,10 +499,10 @@ func (w *rowWrite) place(ctx context.Context) error {
 	return nil
 }
 
-// nextGeneration is row's Generation once written over prev: 1 for a new row, and one more
+// nextGeneration is row's Generation once written over prev: 1 for a new row, one more
 // than prev's for a write that changes the declared spec ([SpecChanges]). An observation
-// declares nothing, and neither does a write that only widens the write paths: evidence
-// taken under the narrower set still asks what the wider one asks.
+// and a write that only widens the write paths change nothing: evidence taken under the
+// narrower set still asks what the wider one asks.
 func nextGeneration(prev, row Job, exists bool, kind WriteKind, spec CheckSpec) (int, error) {
 	if !exists {
 		return 1, nil
@@ -540,8 +518,8 @@ func nextGeneration(prev, row Job, exists bool, kind WriteKind, spec CheckSpec) 
 	return generation, err
 }
 
-// changesSpec reports whether row declares anything prev did not, other than write paths
-// that each hold every path prev held.
+// changesSpec reports whether row declares anything prev did not, other than write
+// paths that each hold every path prev held.
 func changesSpec(prev, row Job, spec CheckSpec) (bool, error) {
 	changes, err := SpecChanges(prev, row, spec)
 	if err != nil {
@@ -553,16 +531,14 @@ func changesSpec(prev, row Job, spec CheckSpec) (bool, error) {
 	return len(changes) > 0, nil
 }
 
-// widens reports whether every path in held lies within some path of next.
 func widens(held, next []string) bool {
 	return !slices.ContainsFunc(held, func(h string) bool {
 		return !slices.ContainsFunc(next, func(n string) bool { return PathWithin(h, n) })
 	})
 }
 
-// adoptsUntaken reports whether row binds prev, which nobody took, to a
-// checkout it adopts. prev had none, or one its fork adopted elsewhere. A
-// checkout a fork made stays its job's.
+// adoptsUntaken reports whether row binds prev, which nobody took, to a checkout it
+// adopts. A checkout a fork made stays its job's.
 func adoptsUntaken(prev, row Job) bool {
 	if prev.CheckoutRoot != "" || !row.Worktree.Standing() || row.Worktree.Made {
 		return false
@@ -573,8 +549,8 @@ func adoptsUntaken(prev, row Job) bool {
 	return !prev.Worktree.Made && !samePath(prev.Worktree.Root, row.Worktree.Root)
 }
 
-// samePath compares two absolute paths by where they land, symlinks resolved. A copy of
-// the checkout layer's, which this package does not import.
+// samePath compares two absolute paths with symlinks resolved. It copies the checkout
+// layer's, which this package does not import.
 func samePath(a, b string) bool {
 	return a != "" && b != "" && resolvedPath(a) == resolvedPath(b)
 }

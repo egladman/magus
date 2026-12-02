@@ -14,15 +14,10 @@ func (e *InvalidIDError) Error() string {
 }
 
 // ValidFileID reports whether id can name a store file: an invocation id, or the host
-// session id a load files under. A loader can refuse a host id with it before writing
-// half a stream. The rule is the file name's, which is why it is strict: an id that could
-// contain a separator could escape the store directory. It is an ASCII letter or digit
-// followed by letters, digits, hyphens and underscores.
-//
-// Minting an id is the caller's: the package keeps no process state to make one unique.
-//
-// journal.ValidInvocationID is a copy of this loop: it judges only invocation
-// ids, and this one also judges host session ids and fold kinds.
+// session id a load files under. A loader can refuse a host id before writing half a
+// stream. It is strict because an id containing a separator could escape the store
+// directory: an ASCII letter or digit, then letters, digits, hyphens and underscores.
+// Minting an id is the caller's.
 func ValidFileID(id string) bool {
 	if id == "" || !isAlnum(id[0]) {
 		return false

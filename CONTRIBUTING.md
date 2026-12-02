@@ -44,8 +44,9 @@ go test -race ./...
 Integration tests sit behind `//go:build integration` and are named
 `TestIntegration*`, in a file of their own such as `claim_integration_test.go`;
 the `testpair` linter refuses either half alone. `go test ./...` runs the unit
-tests, and `magus run integration-test` runs the integration tests, raced, as CI
-does.
+tests. Run `magus run test:integration` to include integration tests as CI does.
+The root suite also needs the native xz and zstd development libraries, Bash,
+and PowerShell for codec and completion tests.
 
 Lint and the vuln check run as pinned binaries from `mise.toml`, so the linter's
 large dependency tree stays out of magus's module graph entirely:

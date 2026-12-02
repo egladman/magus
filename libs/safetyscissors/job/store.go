@@ -23,8 +23,7 @@ import (
 )
 
 // ErrNoID reports a lease with no id. The id is what Update upserts on, so a row without
-// one could never be updated or referred to again: it is unaddressable, not merely
-// incomplete.
+// one is unaddressable.
 var ErrNoID = errors.New("job: a lease needs an id")
 
 // ErrMaxAttempts is a fork of an ended job that would start an attempt past its
@@ -41,8 +40,7 @@ var ErrSkipWrite = errors.New("job: skip this write")
 const (
 	jobsFileName     = "jobs.jsonl"
 	attemptsFileName = "attempts.jsonl"
-	// grantsFileName sits beside jobsFileName, so a grant lives and dies with the plan it
-	// names.
+	// grantsFileName sits beside jobsFileName so a grant lives and dies with its plan.
 	grantsFileName = "grants.jsonl"
 	// gradesFileName holds the runs the store recorded and the grades it gave from them.
 	gradesFileName = "grades.jsonl"
@@ -51,36 +49,28 @@ const (
 )
 
 // Store is a job ledger, one JSON Lines file in the directory [Open] names. Every
-// operation reads the file, acts, and writes what changed, so a Store is cheap to open and
-// holds no state between calls beyond its options and its lock.
+// operation reads the file, acts, and writes what changed, so a Store holds no state
+// between calls beyond its options and its locks.
 //
-// TWO locks, because there are two kinds of concurrent writer and neither lock sees the
-// other's:
+// Writers take two locks for the span of one call: a mutex for writers in this process
+// and an OS file lock beside jobs.jsonl for other processes. A caller that merges fields
+// by List then a whole-row write takes them twice and can lose a field; [Store.Update]
+// does that merge under one acquisition.
 //
-//   - The mutex serializes writers within one process while they share a Store.
-//   - An OS file lock beside jobs.jsonl serializes writers across PROCESSES. Every
-//     process holds its own Store on the same file. Two read-modify-writes that
-//     interleave drop whichever row the loser had not read.
-//
-// Both are taken for the span of ONE call. A caller that merges fields by reading with
-// List and writing back the whole row takes them twice, and two such merges on one id
-// then lose whichever field the second one read before the first wrote. [Store.Update] is
-// that merge done under a single acquisition.
-//
-// READS take neither. A write appends whole lines in one write or replaces the file by
-// rename, so a reader sees each row's previous line or its next one, waiting [tailWait] out
-// an append it caught mid-write.
+// Reads take neither lock. A write appends whole lines or replaces the file by rename,
+// so a reader sees a row's previous line or its next, waiting [tailWait] out an append
+// it caught mid-write.
 type Store struct {
 	mu sync.Mutex
 	storeConfig
-	// dryEnded are the rows a dry run ended, which [Store.Unswept] reads as ended so a dry
-	// run ending a tree ends its descendants before their ancestors, as a real one.
+	// dryEnded are the rows a dry run ended, so a dry run ending a tree ends descendants
+	// before ancestors, as a real one.
 	dryEnded map[string]Job
 }
 
 // Denials reads the denials recorded against the holder of job id since the unix second
-// since, from the checkout holderCheckout names ("" for the store's own), and whether the
-// record reaches back that far. A fork of an ended job folds them into its last attempt.
+// since, from the checkout holderCheckout names ("" for the store's own), and whether
+// the record reaches back that far.
 type Denials func(ctx context.Context, holderCheckout, id string, since int64) ([]Denial, bool, error)
 
 // Notice is something a store did that its caller did not ask about, such as a rewrite
@@ -108,8 +98,8 @@ func (s *Store) As(a Actor) *Store {
 	return v
 }
 
-// Actor is who this Store writes as RIGHT NOW, for a door that has to refuse before it
-// computes anything. Resolved per call unless [Store.As] pinned one.
+// Actor is who this Store writes as right now. Resolved per call unless [Store.As]
+// pinned one.
 func (s *Store) Actor() Actor {
 	switch {
 	case s.pinned != nil:
@@ -120,8 +110,8 @@ func (s *Store) Actor() Actor {
 	return Actor{}
 }
 
-// Path is the JSON Lines file this Store reads and writes. The file itself may not exist
-// yet, which is an empty ledger and not an error.
+// Path is the JSON Lines file this Store reads and writes. A file that does not exist
+// yet is an empty ledger.
 func (s *Store) Path() (string, error) { return s.path, s.err }
 
 // Now is the Store's clock.
@@ -183,8 +173,8 @@ func (s *Store) needWriter(op string) error {
 	return nil
 }
 
-// refuseDocument fails when the store's directory still holds the plan an older writer
-// kept as one JSON document.
+// refuseDocument fails when the directory still holds the plan an older writer kept as
+// one JSON document.
 func (s *Store) refuseDocument() error {
 	old := filepath.Join(filepath.Dir(s.path), documentFileName)
 	if err := codec.RefuseOld(old); err != nil {
@@ -195,12 +185,10 @@ func (s *Store) refuseDocument() error {
 
 // Rows is the ledger as read: the header and the rows.
 //
-// The file is JSON Lines. The header is the line without an id, written first by every
-// rewrite, and each other line is one version of one row. A row's LAST line is the row, and
-// it keeps the place its first line had, so the rows read in the order they were declared.
-//
-// The header's api_version is the store version [WithMigrations] names, and its requires
-// annotation refuses the whole file to a reader lacking a feature it names.
+// The header is the line without an id, written first by every rewrite. A row's last
+// line is the row, and it keeps the place its first line had. The header's api_version
+// is the store version [WithMigrations] names, and its requires annotation refuses the
+// file to a reader lacking a feature it names.
 type Rows struct {
 	apiversion.TypeMeta
 	Metadata apiversion.Metadata `json:"metadata,omitzero"`
@@ -210,13 +198,13 @@ type Rows struct {
 	// unknown holds every header member Rows does not declare, written back unchanged;
 	// [Rows.Unknown] names them and [Rows.WithMember] adds one.
 	unknown map[string]codec.RawMessage `codec:"unknown"`
-	// stored are the rows' records as read, by id, so a rewrite keeps
-	// what this build does not declare.
+	// stored are the rows' records as read, by id, so a rewrite keeps what this build does
+	// not declare.
 	stored map[string]jobRecord
 }
 
-// Unknown names the header members Rows does not declare, sorted: what a newer writer or
-// a host stored, which a rewrite carries back out unchanged. Nil when there are none.
+// Unknown names the header members Rows does not declare, sorted, which a rewrite
+// carries back out unchanged.
 func (f Rows) Unknown() []string { return slices.Sorted(maps.Keys(f.unknown)) }
 
 // WithMember is f with the header member name set to raw, a member Rows does not
@@ -270,13 +258,13 @@ type jobLedger struct {
 	migrationLines []codec.Line
 }
 
-// tailWait is how long a reader waits for an append it caught mid-write to finish before
-// it reports the file's last line as one no writer finished.
+// tailWait is how long a reader waits for an append caught mid-write before it reports
+// the file's last line as unfinished.
 const tailWait = 50 * time.Millisecond
 
-// Unwritable refuses a write to row when it requires a feature this build lacks. The row
-// stays listed and graded; only writing it is out of reach, since a write by a reader that
-// cannot act on the row's content could corrupt it.
+// Unwritable refuses a write to row when it requires a feature this build lacks. The
+// row stays listed and graded; a write by a reader that cannot act on its content could
+// corrupt it.
 func Unwritable(row Job) error {
 	lacks := row.Unmet()
 	if lacks == nil {
@@ -285,11 +273,9 @@ func Unwritable(row Job) error {
 	return &NewerRecordsError{Record: row.ID, Lacks: lacks}
 }
 
-// requiredFeatures are the JobSchema features row's content needs a reader to implement,
-// sorted: a `file#Declaration` claim, a `signature` postcondition and an attempt record (a cap, a
-// prior attempt, a second attempt) are each read wrongly by a reader older than the version
-// that named them, so a row carrying one is read-only to it. Derived from the content on
-// every write, so a row that drops its last claim is writable again.
+// requiredFeatures are the JobSchema features row's content needs a reader to
+// implement, sorted. Derived on every write, so a row that drops its last claim is
+// writable again.
 func requiredFeatures(row Job) []string {
 	var out []string
 	if slices.ContainsFunc(slices.Concat(row.Paths.Write, row.Paths.Deny), HasClaim) {
@@ -307,26 +293,18 @@ func requiredFeatures(row Job) []string {
 	return out
 }
 
-// Update applies apply to the row with this id and writes the result back while holding
-// both of the Store's locks ONCE: a merge spread across List and a whole-row write
-// releases them in between, so two concurrent writers advancing different fields of one
-// row each read it before the other wrote, and the second write reverts the first.
+// Update applies apply to the row with this id and writes the result back under both
+// locks held once. A merge spread across List and a whole-row write releases them in
+// between, and the second write reverts the first.
 //
-// A caller that wants to replace a row whole rather than merge fields passes an apply that
-// does `*cur = row`; the timestamps and everything else the store computes are ignored on
-// the way in and returned on the way out.
+// To replace a row whole, apply does `*cur = row`; the timestamps and everything else
+// the store computes are ignored on the way in and returned on the way out. The row is
+// created when absent, and the id is the key: whatever apply writes into ID is
+// overwritten. A write that drops a path from the write paths stamps its release here.
 //
-// The row is CREATED when absent, so declaring a lease and advancing one are the same
-// call, and the id is the key: whatever apply writes into ID is overwritten with it.
-//
-// Releases are stamped here because they are the store's to say: a write that drops a path
-// from the write paths IS the release announcement.
-//
-// apply runs while the lock is held, so it must not touch the store, and it cannot fail:
-// anything that could be rejected belongs in the caller, before the call.
-//
-// ctx reaches the release digests and the hooks. A cancelled call still WRITES the row,
-// since the merge is already done, but it stops hashing files.
+// apply runs under the lock, so it must not touch the store and cannot fail. ctx reaches
+// the release digests and the hooks; a cancelled call still writes the merged row but
+// stops hashing files.
 func (s *Store) Update(ctx context.Context, id string, apply func(*Job)) (Job, error) {
 	return s.Mutate(ctx, id, AsDeclaration, func(cur *Job, _ bool, _ int64) error {
 		apply(cur)
@@ -334,26 +312,24 @@ func (s *Store) Update(ctx context.Context, id string, apply func(*Job)) (Job, e
 	})
 }
 
-// maxUnattributedWrites bounds how many outside-written paths one row keeps. The newest are
-// kept, since a lease asking what moved is asking about the tree it faces now.
+// maxUnattributedWrites bounds how many outside-written paths one row keeps. The newest
+// are kept.
 const maxUnattributedWrites = 32
 
-// errNoSuchJob is how an observation's apply declines a row that is not there without
-// inventing a lease nobody declared.
+// errNoSuchJob is how an observation's apply declines a missing row without inventing a
+// lease.
 var errNoSuchJob = errors.New("job: no such lease")
 
-// RecordUnattributedWrite notes that somebody outside lease id wrote one of its write paths,
-// with the content they left behind.
-//
-// ONE ROW PER PATH, newest wins. A missing row is not an error: the lease may have ended
-// between the grading and this call.
+// RecordUnattributedWrite notes that somebody outside lease id wrote one of its write
+// paths, with the content they left. One row per path, newest wins. A missing row is not
+// an error: the lease may have ended in between.
 func (s *Store) RecordUnattributedWrite(ctx context.Context, id, path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return nil
 	}
-	// An OBSERVATION, and ungraded: the row it lands on is by definition somebody else's,
-	// so grading it would throw the notice away precisely when it matters.
+	// An observation, and ungraded: the row is somebody else's, so grading would throw the
+	// notice away when it matters.
 	_, err := s.Mutate(ctx, id, AsObservation, func(cur *Job, exists bool, now int64) error {
 		if !exists {
 			return fmt.Errorf("job: no such lease %q: %w", id, errNoSuchJob)
@@ -377,17 +353,17 @@ func (s *Store) RecordUnattributedWrite(ctx context.Context, id, path string) er
 	return err
 }
 
-// MaxJobEntries is how many entries one job takes. Past it, the job wants its holder
-// resumed or its lease ended, not a third visitor.
+// MaxJobEntries is how many entries one job takes. Past it, resume the holder or end the
+// lease.
 const MaxJobEntries = 2
 
 // Enter records that the caller will write rel, inside the write paths of live job id,
 // once. A guard then lets one write by somebody other than the holder through and stamps
 // it consumed; see [Store.ConsumeEntry].
 //
-// Refused, and nothing is written, when the job is not live, when the caller is its
-// holder, when rel is outside its write paths (that wants widening, not entering), when
-// an entry for rel is still open, and when the job already took [MaxJobEntries].
+// It refuses, writing nothing, when the job is not live, the caller is its holder, rel
+// is outside its write paths, an entry for rel is still open, or the job already took
+// [MaxJobEntries].
 func (s *Store) Enter(ctx context.Context, id, rel string) (Job, error) {
 	rel, err := EntryPath(rel)
 	if err != nil {
@@ -397,7 +373,7 @@ func (s *Store) Enter(ctx context.Context, id, rel string) (Job, error) {
 }
 
 // requestsEntry reports a write whose only change is one unstamped entry appended to
-// prev's, which is how Enter reaches Mutate.
+// prev's.
 func requestsEntry(prev, next Job) bool {
 	n := len(prev.Entries)
 	if len(next.Entries) != n+1 || next.Entries[n].At != 0 {
@@ -411,8 +387,7 @@ func requestsEntry(prev, next Job) bool {
 	return true
 }
 
-// authorizeEntry grades an entry: prev is the row before it and next carries the one
-// entry appended to it.
+// authorizeEntry grades an entry: prev is the row before it and next carries the entry.
 func authorizeEntry(actor Actor, id string, prev, next Job, exists bool, rows []Job, spec CheckSpec) error {
 	entry := next.Entries[len(next.Entries)-1]
 	if !exists {
@@ -456,8 +431,8 @@ func OpenEntry(row Job, rel string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// ConsumeEntry stamps the open entry on job id covering rel as used. An observation, like
-// RecordUnattributedWrite. A job with no open entry for rel is left alone.
+// ConsumeEntry stamps the open entry on job id covering rel as used. An observation. A
+// job with no open entry for rel is left alone.
 func (s *Store) ConsumeEntry(ctx context.Context, id, rel string) error {
 	_, err := s.Mutate(ctx, id, AsObservation, func(cur *Job, exists bool, now int64) error {
 		if !exists {
@@ -478,13 +453,11 @@ func (s *Store) ConsumeEntry(ctx context.Context, id, rel string) error {
 }
 
 // ReasonIntegratorRegenerates is the reason of a deviation a fork derives for an output
-// outside the write paths that the integrator regenerates. A whole-row record that omits
-// it keeps it (see keepDerived).
+// outside the write paths that the integrator regenerates (see keepDerived).
 const ReasonIntegratorRegenerates = "the integrator regenerates it"
 
 // keepDerived carries what the fork derived for prev onto a whole-row record that omits
-// it, so a projection never hardens a path. That is prev's soft paths, unless row names
-// paths.soft for one, and the deviations the integrator regenerates.
+// it: prev's soft paths unless row names paths.soft, and the integrator deviations.
 func keepDerived(row *Job, prev Job) {
 	if !slices.ContainsFunc(row.Paths.Soft, func(p string) bool { return slices.Contains(prev.Paths.Write, p) }) {
 		for _, p := range prev.Paths.Soft {
@@ -512,9 +485,8 @@ func AttemptStart(row Job, tries Attempts) int64 {
 }
 
 // endedAttemptDenials are the denials of the holder of job id since its last attempt
-// began, for the fold a fork of the ended row makes, and whether the record still reaches
-// back to that start. Only an ended row is read. A store with no [WithDenials], or one
-// whose record cannot be read, gives none and unknown, which the fold records as unknown.
+// began, and whether the record still reaches back to that start. Only an ended row is
+// read; a store with no [WithDenials], or an unreadable record, gives none and unknown.
 func (s *Store) endedAttemptDenials(ctx context.Context, id string) ([]Denial, bool) {
 	if s.denials == nil {
 		return nil, false
@@ -539,12 +511,9 @@ func (s *Store) endedAttemptDenials(ctx context.Context, id string) ([]Denial, b
 	return denials, known
 }
 
-// List returns every row in the order it was first recorded. The rows are copies, so a
-// caller may keep or mutate them without reaching back into the file's next read.
-//
-// With [WithSweep] every read sweeps first: the sweep may end a row it can prove dead,
-// which is the one write a read makes. ctx bounds the lock a migration or the sweep's
-// write waits on, and reaches the sweep.
+// List returns every row in the order it was first recorded, as copies. With
+// [WithSweep] every read sweeps first, which may end a row it can prove dead: the one
+// write a read makes. ctx bounds the lock a migration or the sweep's write waits on.
 func (s *Store) List(ctx context.Context) ([]Job, error) {
 	f, err := s.Read(ctx)
 	if err != nil {
@@ -558,9 +527,8 @@ func (s *Store) List(ctx context.Context) ([]Job, error) {
 	return cloneRows(f.Jobs), nil
 }
 
-// Unswept is [Store.List] without the sweep, for a verb scoped to the rows it names:
-// ending one job must not end, or probe the landed work of, every other row in the plan.
-// A row [Store.EndDry] ended reads as ended.
+// Unswept is [Store.List] without the sweep, for a verb scoped to the rows it names. A
+// row [Store.EndDry] ended reads as ended.
 func (s *Store) Unswept(ctx context.Context) ([]Job, error) {
 	f, err := s.Read(ctx)
 	if err != nil {
@@ -577,8 +545,7 @@ func (s *Store) Unswept(ctx context.Context) ([]Job, error) {
 	return rows, nil
 }
 
-// EndDry records row as a dry run ended it: [Store.Unswept] reads it so from now on, and
-// nothing is written.
+// EndDry records row as a dry run ended it; nothing is written.
 func (s *Store) EndDry(row Job) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -596,14 +563,10 @@ func cloneRows(rows []Job) []Job {
 	return out
 }
 
-// Clear drops every row, which is how a fresh plan starts, ARCHIVING what it dropped to a
-// timestamped sibling file (jobs-<UTC time>.jsonl) first, and returns how many rows it
-// dropped. Clearing an empty or absent ledger is not an error and archives nothing.
-//
-// The COUNT comes from inside the lock: a preceding List to derive it undercounts a row a
-// concurrent registrant appended between the two calls.
-//
-// A bound worker is refused. ctx bounds the wait for the lock and nothing else.
+// Clear drops every row, archiving them first to a timestamped sibling file
+// (jobs-<UTC time>.jsonl), and returns how many it dropped. Clearing an empty or absent
+// ledger archives nothing. The count comes from inside the lock, so a concurrent
+// registrant is not undercounted. A bound worker is refused.
 func (s *Store) Clear(ctx context.Context) (int, error) {
 	if err := authorizeClear(s.Actor()); err != nil {
 		return 0, err
@@ -625,10 +588,10 @@ func (s *Store) Clear(ctx context.Context) (int, error) {
 	return dropped, nil
 }
 
-// archive writes the rows a clear or a delete is about to drop beside the ledger, in the
-// ledger's own shape and named for the moment they were dropped, with their attempts. A
-// second drop within the same second takes the next free "-<n>" suffix, because an
-// archive is a forced delete's only record. The caller holds the store's lock.
+// archive writes the rows a clear or a delete is about to drop beside the ledger, with
+// their attempts, named for the moment they were dropped. A second drop within the
+// second takes the next free "-<n>" suffix, since an archive is a forced delete's only
+// record. The caller holds the store's lock.
 func (s *Store) archive(ctx context.Context, f Rows) error {
 	lines, err := s.encodeJobs(f)
 	if err != nil {
@@ -664,14 +627,13 @@ func reserveArchive(dir, stamp string) (string, error) {
 	}
 }
 
-// Rewrite runs fn over the ledger as it stands, holding both of the Store's locks, so a
-// read-modify-write cannot interleave with one from this process or another, and writes
-// what fn leaves, after the [WithRetention] pass. fn returning an error, [ErrSkipWrite]
-// included, writes nothing; ErrSkipWrite is no error.
+// Rewrite runs fn over the ledger under both locks and writes what fn leaves, after the
+// [WithRetention] pass. An error from fn, [ErrSkipWrite] included, writes nothing;
+// ErrSkipWrite is no error.
 //
-// fn must not touch the store, and must leave each id once: a second row under an id is a
-// [*DuplicateRowError] and nothing is written. The lock wait is BOUNDED: a ledger write is a small append,
-// so a longer wait means a stuck holder.
+// fn must not touch the store and must leave each id once: a second row under an id is
+// a [*DuplicateRowError]. The lock wait is bounded, since a ledger write is a small
+// append and a longer wait means a stuck holder.
 func (s *Store) Rewrite(ctx context.Context, fn func(*Rows) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -679,8 +641,7 @@ func (s *Store) Rewrite(ctx context.Context, fn func(*Rows) error) error {
 }
 
 // rewrite is Rewrite for a caller holding s.mu. then, when not nil, runs after the rows
-// are written and still under both locks, so what it appends cannot interleave with
-// another writer's.
+// are written, still under both locks.
 func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() error) error {
 	if err := s.needWriter("Rewrite"); err != nil {
 		return err
@@ -688,8 +649,8 @@ func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() e
 	if s.checks == nil {
 		return s.wrap(&UnconfiguredError{Op: "Rewrite", Option: "WithCheckSpec"})
 	}
-	// Made here, before the lock and file helpers create it world-readable. Rows carry a
-	// repository's plan and its checkout paths.
+	// Made here, before the lock and file helpers create it world-readable: rows carry a
+	// repository's plan and checkout paths.
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("job: create store %s: %w", filepath.Dir(s.path), err)
 	}
@@ -722,8 +683,8 @@ func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() e
 		for _, row := range f.Jobs {
 			delete(gone, row.ID)
 		}
-		// Before the rows: a dropped row whose tries outlived it would hand them to the
-		// next job forked under its id.
+		// Before the rows: a dropped row's tries would outlive it and reach the next job forked
+		// under its id.
 		if err := s.dropAttempts(ctx, gone); err != nil {
 			return err
 		}
@@ -746,8 +707,8 @@ func (s *Store) rewrite(ctx context.Context, fn func(*Rows) error, then func() e
 	})
 }
 
-// closeAttempts ends the running try of each job in ids, rows that just ended, at now as
-// [AttemptEndJob]. An end observed later replaces it; see [Store.ChangeLiveAttempt].
+// closeAttempts ends the running try of each job in ids at now as [AttemptEndJob]. An
+// end observed later replaces it; see [Store.ChangeLiveAttempt].
 func (s *Store) closeAttempts(ctx context.Context, ids []string, now int64) error {
 	if len(ids) == 0 {
 		return nil
@@ -781,10 +742,9 @@ func (s *Store) closeAttempts(ctx context.Context, ids []string, now int64) erro
 	return nil
 }
 
-// write records f against log, the file it was read from: the lines of the rows that
-// changed are appended, and the file is rewritten to one line per row instead when a row
-// was dropped, the header changed, the file ended in a line no writer finished, or the
-// appended lines would make it [codec.CompactDue].
+// write records f against log, the file it was read from. Changed rows are appended;
+// the file is rewritten to one line per row when a row was dropped, the header changed,
+// the file ended in an unfinished line, or the append would make it [codec.CompactDue].
 func (s *Store) write(f Rows, log jobsLog) error {
 	if err := refuseDuplicateRows(f.Jobs); err != nil {
 		return s.wrap(err)
@@ -819,8 +779,8 @@ func (s *Store) write(f Rows, log jobsLog) error {
 	return codec.RewriteLines(s.path, lines, 0o600)
 }
 
-// DuplicateRowError is a rewrite leaving two rows under one id. A row is keyed by its id,
-// so the file would read back as the last of them and the others would be dropped.
+// DuplicateRowError is a rewrite leaving two rows under one id; the file would read
+// back as the last.
 type DuplicateRowError struct{ ID string }
 
 func (e *DuplicateRowError) Error() string {
@@ -838,9 +798,8 @@ func refuseDuplicateRows(rows []Job) error {
 	return nil
 }
 
-// Read loads the file. An absent file is an empty ledger, not a failure: nothing has
-// been recorded yet. ctx bounds the wait for an append in flight and for the lock a
-// migration takes.
+// Read loads the file. An absent file is an empty ledger. ctx bounds the wait for an
+// append in flight and for the lock a migration takes.
 func (s *Store) Read(ctx context.Context) (Rows, error) {
 	ledger, err := s.readFile(ctx, true)
 	return ledger.rows, err
@@ -848,17 +807,15 @@ func (s *Store) Read(ctx context.Context) (Rows, error) {
 
 // readFile parses the ledger and the log a write compares against.
 //
-// A reader holding no lock may catch an append mid-write, so with wait it reads again for
-// up to [tailWait] while the file ends in an unfinished line, and reports one that stays
-// unfinished. A writer holds the lock, so an unfinished line it finds was left by a writer
-// that died, and the write drops it.
+// A reader holding no lock may catch an append mid-write, so with wait it re-reads for
+// up to [tailWait] while the file ends in an unfinished line. A writer holds the lock,
+// so an unfinished line it finds was left by a dead writer, and the write drops it.
 //
-// A row newer than this build is read like any other. The members it does not declare
-// ride in its stored record and go back out on the next write. A row requiring a feature
-// this build lacks is read too, and only a write to it is refused (see [Unwritable]).
-//
-// A file at another store version is converted first, once, under the lock (see
-// [WithMigrations]); without wait the caller already holds it.
+// A row newer than this build is read like any other: its undeclared members ride in
+// its stored record. A row requiring a feature this build lacks is read too; only a
+// write to it is refused (see [Unwritable]). A file at another store version is
+// converted first, once, under the lock (see [WithMigrations]); without wait the caller
+// already holds it.
 func (s *Store) readFile(ctx context.Context, wait bool) (jobLedger, error) {
 	ledger, err := s.parse(ctx, wait)
 	if err != nil || s.current(ledger) || ledger.log.lines == 0 {
@@ -870,8 +827,8 @@ func (s *Store) readFile(ctx context.Context, wait bool) (jobLedger, error) {
 		return jobLedger{}, s.refuseVersion(ledger.rows)
 	}
 	if wait {
-		// The lines were read before the lock: re-read them under it, so a writer that
-		// migrated or appended in between is migrated from what it left.
+		// Re-read under the lock, so a writer that migrated or appended in between is migrated
+		// from what it left.
 		err = s.locked(ctx, func() error {
 			ledger, err := s.parse(ctx, false)
 			if err != nil || s.current(ledger) {
@@ -889,7 +846,7 @@ func (s *Store) readFile(ctx context.Context, wait bool) (jobLedger, error) {
 }
 
 // parse reads the file as it stands; see [Store.readFile]. A file at another store
-// version than this build's has no rows decoded: they are returned as lines.
+// version has its rows returned as lines, undecoded.
 func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
 	if s.err != nil {
 		return jobLedger{}, s.err
@@ -928,9 +885,9 @@ func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
 	return ledger, nil
 }
 
-// readLines reads the file's lines. With wait it reads again, a millisecond apart, for up
-// to [tailWait] while the file ends in a line no writer finished. It counts tries rather
-// than read a clock: a store clock [WithClock] holds still would never reach the deadline.
+// readLines reads the file's lines. With wait it re-reads a millisecond apart for up to
+// [tailWait] while the file ends in an unfinished line. It counts tries rather than read
+// a clock, since a store clock [WithClock] holds still would never reach the deadline.
 func (s *Store) readLines(ctx context.Context, wait bool) (codec.Lines, error) {
 	for try := time.Duration(0); ; try += time.Millisecond {
 		read, err := codec.ReadLines(s.path)
@@ -981,7 +938,7 @@ func (s *Store) takeHeader(lines []codec.Line, f *Rows, log *jobsLog) ([]inspect
 }
 
 // decodeRows decodes the row lines into f and log, a later line of a row replacing the
-// earlier one in place.
+// earlier in place.
 func (s *Store) decodeRows(texts []inspectedRow, f *Rows, log *jobsLog) error {
 	at := map[string]int{}
 	for _, line := range texts {
@@ -1028,8 +985,8 @@ func (s *Store) refuseUnmetFeatures(f Rows) error {
 	return s.wrap(&NewerWriterError{Path: s.path, Lacks: names})
 }
 
-// encodeJobs renders the ledger as its lines: the header first, then one line per row.
-// Every row, touched this call or not, keeps what its stored record carries.
+// encodeJobs renders the ledger as its lines: the header first, then one per row. Every
+// row keeps what its stored record carries.
 func (s *Store) encodeJobs(f Rows) ([][]byte, error) {
 	f.TypeMeta = s.listType()
 	header, err := codec.Marshal(f)
@@ -1052,8 +1009,8 @@ func (s *Store) encodeJobs(f Rows) ([][]byte, error) {
 	return lines, nil
 }
 
-// MarshalRecord is row as the line jobs.jsonl stores, with unknown kept beside its
-// declared members, for a migration that writes a row an older layout held.
+// MarshalRecord is row as the line jobs.jsonl stores, with unknown kept, for a
+// migration that writes a row an older layout held.
 func MarshalRecord(row Job, unknown map[string]codec.RawMessage) ([]byte, error) {
 	r := recordJob(row, nil)
 	r.Unknown = unknown
@@ -1061,23 +1018,18 @@ func MarshalRecord(row Job, unknown map[string]codec.RawMessage) ([]byte, error)
 }
 
 // MarshalHeader is the header line of a file whose rows require features, for a
-// migration that writes the header an older layout held.
+// migration.
 func MarshalHeader(features []apiversion.Feature) ([]byte, error) {
 	return codec.Marshal(Rows{TypeMeta: jobListType(), Metadata: apiversion.Metadata{}.WithRequires(recordGroup, features)})
 }
 
-// Delete removes ONE row and returns it, or reports that no such row exists.
+// Delete removes one row and returns it, or reports that none exists. It is for a row
+// that should never have been written: an ended job's row is the record of what
+// happened, and Clear would take every other row with it.
 //
-// A row that is over is still a row: ending a job moves it to a terminal state, which is
-// the RECORD of what happened. Delete is for a row that should never have been written,
-// and it is the only way to take one out without Clear taking every other lease's row
-// with it.
-//
-// It refuses a TERMINAL row unless force: deleting the record of a job that actually ran
-// destroys the only account of it.
-//
-// A row owning a checkout is put to the [StageDelete] hook first, which may keep the row
-// with its checkout by refusing. The dropped row is archived first, as Clear archives.
+// It refuses a terminal row unless force, since deleting a job that ran destroys the
+// only account of it. A row owning a checkout is put to the [StageDelete] hook first,
+// which may keep the row by refusing. The dropped row is archived first, as Clear does.
 func (s *Store) Delete(ctx context.Context, id string, force bool) (Job, error) {
 	id = strings.TrimSpace(id)
 	if err := authorizeDelete(s.Actor(), id); err != nil {
@@ -1120,12 +1072,9 @@ func (s *Store) Delete(ctx context.Context, id string, force bool) (Job, error) 
 }
 
 // Releases carries the row's recorded releases forward and adds the paths this write
-// gave up, the ones prev owned and next does not.
-//
-// A path that is owned again drops OUT of the list. A path released twice keeps its
-// position and takes the NEWER digest, because the version the next agent inherits is the
-// one left behind last. revoked marks what this write gave up as taken from its holder
-// rather than given up by it.
+// gave up, the ones prev owned and next does not. A path owned again drops out of the
+// list. A path released twice keeps its position and takes the newer digest. revoked
+// marks the paths as taken from the holder rather than given up by it.
 func (s *Store) Releases(ctx context.Context, prev, next Job, now int64, revoked bool) []Release {
 	refork := prev.State.Terminal() && next.State.Live()
 	out := slices.DeleteFunc(slices.Clone(prev.Releases), func(r Release) bool {
@@ -1153,17 +1102,13 @@ func (s *Store) Releases(ctx context.Context, prev, next Job, now int64, revoked
 }
 
 // Digest identifies the content at a released path, resolved inside the store's root.
-// Computed here rather than passed in: a digest the releaser supplied would describe the
-// tree it believed it left rather than the one it did.
+// It is computed here because a digest the releaser supplied would describe the tree it
+// believed it left.
 //
-// Everything that is not a readable file inside the root answers with one of the three
-// markers rather than a hash: [DigestAbsent], [DigestDir] and [DigestUnreadable]. A path
-// escaping the root is absent by the same rule.
-//
-// Runs under the store's mutex, which is why every branch below is bounded.
-//
-// A released declaration (`run.go#executeStages`) digests what [WithDeclarationDigest]
-// answers for the file now.
+// Anything that is not a readable file inside the root answers with [DigestAbsent],
+// [DigestDir] or [DigestUnreadable]; a path escaping the root is absent. It runs under
+// the store's mutex, so every branch is bounded. A released declaration
+// (`run.go#executeStages`) digests what [WithDeclarationDigest] answers for the file.
 func (s *Store) Digest(ctx context.Context, declared string) string {
 	p, decl := SplitClaim(declared)
 	if decl != "" {
@@ -1182,8 +1127,7 @@ func (s *Store) fileDigest(ctx context.Context, declared string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// readReleased reads the released file at declared, or names the marker Digest answers
-// for it instead.
+// readReleased reads the released file at declared, or names the marker Digest answers.
 func (s *Store) readReleased(ctx context.Context, declared string) ([]byte, string) {
 	if s.root == "" {
 		s.notice(Notice{Path: declared, Text: "the store names no root (WithRoot), so its release records " + DigestAbsent})
@@ -1192,9 +1136,8 @@ func (s *Store) readReleased(ctx context.Context, declared string) ([]byte, stri
 	if ctx.Err() != nil {
 		return nil, DigestUnreadable
 	}
-	// Symlinks are resolved on BOTH sides before the containment check, so a link inside
-	// the root pointing outside it is never hashed, and a root reached through a symlinked
-	// parent does not read as an escape from itself.
+	// Symlinks are resolved on both sides before the containment check, so a link out of
+	// the root is never hashed and a root behind a symlinked parent is not an escape.
 	full, ok := s.resolve(declared)
 	if !ok {
 		return nil, DigestAbsent
@@ -1202,8 +1145,8 @@ func (s *Store) readReleased(ctx context.Context, declared string) ([]byte, stri
 	return readRegular(full)
 }
 
-// resolve is declared inside the root with symlinks resolved, and false when nothing
-// resolves there or it escapes the root.
+// resolve is declared inside the root with symlinks resolved, false when nothing
+// resolves or it escapes the root.
 func (s *Store) resolve(declared string) (string, bool) {
 	root, err := filepath.EvalSymlinks(s.root)
 	if err != nil {
@@ -1221,8 +1164,8 @@ func (s *Store) resolve(declared string) (string, bool) {
 	return full, true
 }
 
-// declarationDigest is Digest for one declaration of the file at p. The file passes every
-// check Digest makes of a whole file before a line of it is placed.
+// declarationDigest is Digest for one declaration of the file at p, after every check
+// Digest makes of a whole file.
 func (s *Store) declarationDigest(ctx context.Context, p, decl string) string {
 	body, marker := s.readReleased(ctx, p)
 	if marker != "" {
@@ -1235,8 +1178,7 @@ func (s *Store) declarationDigest(ctx context.Context, p, decl string) string {
 	return s.declared(ctx, p, decl, body)
 }
 
-// attemptsLog is attempts.jsonl beside the rows: an attempt lives and dies with the row
-// it is a try of.
+// attemptsLog is attempts.jsonl beside the rows: an attempt lives and dies with its row.
 func (s *Store) attemptsLog() (codec.JSONL[attemptRecord], error) {
 	if s.err != nil {
 		return codec.JSONL[attemptRecord]{}, s.err
@@ -1250,8 +1192,7 @@ func (s *Store) attemptsLog() (codec.JSONL[attemptRecord], error) {
 	})
 }
 
-// refuseAttemptVersion refuses a line another writer's version stored, which this one
-// cannot tell the meaning of.
+// refuseAttemptVersion refuses a line another writer's version stored.
 func (s *Store) refuseAttemptVersion(r attemptRecord) error {
 	if r.TypeMeta == attemptType() {
 		return nil
@@ -1262,8 +1203,8 @@ func (s *Store) refuseAttemptVersion(r attemptRecord) error {
 	})
 }
 
-// Attempts is every try the store holds, in the order their last lines were written, as
-// stored: [Attempt.Bound] reads one under its job's deadline. An absent file holds none.
+// Attempts is every try the store holds, in the order their last lines were written. An
+// absent file holds none.
 func (s *Store) Attempts(ctx context.Context) ([]Attempt, error) {
 	log, err := s.attemptsLog()
 	if err != nil {
@@ -1287,11 +1228,9 @@ func (s *Store) Attempts(ctx context.Context) ([]Attempt, error) {
 	return out, nil
 }
 
-// ChangeLiveAttempt shows change job id's try in progress under the attempts lock, and
-// appends it when change reports it changed. It returns the try as change left it.
-//
-// A try the store closed as [AttemptEndJob] shows as unended. An end its holder observed,
-// such as the exit that ended the row, then replaces the store's. Unchanged, it stands.
+// ChangeLiveAttempt shows job id's try in progress under the attempts lock and appends
+// it when change reports it changed. A try the store closed as [AttemptEndJob] shows as
+// unended, so an end its holder observed replaces the store's.
 func (s *Store) ChangeLiveAttempt(ctx context.Context, id string, change func(*Attempt) bool) (Attempt, error) {
 	log, err := s.attemptsLog()
 	if err != nil {
@@ -1324,7 +1263,8 @@ func (s *Store) ChangeLiveAttempt(ctx context.Context, id string, change func(*A
 	return live, nil
 }
 
-// decodeAttempts reads recs as tries, refusing a record of a version this store cannot read.
+// decodeAttempts reads recs as tries, refusing a record of a version this store cannot
+// read.
 func (s *Store) decodeAttempts(recs []attemptRecord) ([]Attempt, error) {
 	all := make([]Attempt, 0, len(recs))
 	for _, r := range recs {
@@ -1359,7 +1299,7 @@ func (s *Store) appendAttempts(ctx context.Context, attempts ...Attempt) error {
 }
 
 // MarshalAttempt is a as the line attempts.jsonl stores, dropped marking a try whose row
-// is gone, for a migration that writes a try an older layout held.
+// is gone, for a migration.
 func MarshalAttempt(a Attempt, dropped bool) ([]byte, error) {
 	r := recordAttempt(a)
 	r.Status.Dropped = dropped
@@ -1372,8 +1312,8 @@ func (s *Store) AttemptsPath() (string, error) {
 	return log.Path(), err
 }
 
-// dropAttempts ends every try of the jobs gone names, whose rows a write dropped, so an
-// id declared again starts on its first try.
+// dropAttempts ends every try of the jobs gone names, so an id declared again starts on
+// its first try.
 func (s *Store) dropAttempts(ctx context.Context, gone map[string]bool) error {
 	if len(gone) == 0 {
 		return nil
@@ -1394,8 +1334,7 @@ func (s *Store) dropAttempts(ctx context.Context, gone map[string]bool) error {
 	}))
 }
 
-// archiveAttempts writes the tries of rows to path beside the rows' archive, so a cleared
-// or deleted job keeps its results there too.
+// archiveAttempts writes the tries of rows to path beside the rows' archive.
 func (s *Store) archiveAttempts(ctx context.Context, path string, rows []Job) error {
 	all, err := s.Attempts(ctx)
 	if err != nil {
@@ -1435,9 +1374,9 @@ func (s *Store) grantsLog() (codec.JSONL[grantRecord], error) {
 	})
 }
 
-// grantRecord is a [Grant] as grants.jsonl stores it. It refuses a member this build does
-// not declare, because the compaction after an older build's read would drop it, and a
-// dropped member of a grant can widen what the grant lowers.
+// grantRecord is a [Grant] as grants.jsonl stores it. It refuses a member this build
+// does not declare: compaction would drop it, and a dropped member can widen what the
+// grant lowers.
 type grantRecord struct {
 	Job     string       `json:"job"`
 	Rule    string       `json:"rule"`
@@ -1467,9 +1406,9 @@ func (r grantRecord) grant(creds wireEnum[CredentialKind]) (Grant, error) {
 }
 
 // Grant records a person's approval lowering rule to advice for job id's calls until the
-// unix second until, or for the job's live attempt when until is zero. A later grant for the
-// same job and rule replaces it. The caller has checked rule is grantable; the store
-// refuses a lease holder, an unknown job and one that already ended.
+// unix second until, or for the job's live attempt when until is zero. A later grant for
+// the same job and rule replaces it. The store refuses a lease holder, an unknown job
+// and one that already ended.
 func (s *Store) Grant(ctx context.Context, id, rule string, until int64) (Grant, error) {
 	return s.appendGrant(ctx, id, rule, func(row Job, g *Grant) error {
 		if row.State.Terminal() {
@@ -1484,8 +1423,8 @@ func (s *Store) Grant(ctx context.Context, id, rule string, until int64) (Grant,
 	})
 }
 
-// Revoke ends job id's grant of rule, recording who ended it. Revoking a grant that is not
-// there still writes the line.
+// Revoke ends job id's grant of rule, recording who ended it. Revoking an absent grant
+// still writes the line.
 func (s *Store) Revoke(ctx context.Context, id, rule string) (Grant, error) {
 	return s.appendGrant(ctx, id, rule, func(_ Job, g *Grant) error {
 		g.Revoked = true
@@ -1494,7 +1433,7 @@ func (s *Store) Revoke(ctx context.Context, id, rule string) (Grant, error) {
 }
 
 // GrantRefusedError is a grant or revocation made under a lease: a grant is a person's
-// keystroke, and a process acting under a lease is a worker.
+// keystroke.
 type GrantRefusedError struct {
 	Lease string
 }

@@ -267,6 +267,15 @@ test "coverage is a go profile the project's tests leave in .magus" {
     std\assert(coverage.profile == ".magus/coverage.out", message: "profile");
 }
 
+test "go-test maps each test kind to a build tag the runner joins" {
+    final test = command("go-test");
+    std\assert(test.joins["-tags"] == ",", message: "go keeps the last -tags, so the runner joins them");
+    final values = fun (charm: str) > str => test.charms[charm]!.ops.map(fun (i: int, op: PatchOp) > str => op.value).join(" ");
+    std\assert(values("integration") == "-tags integration", message: "integration");
+    std\assert(values("e2e") == "-tags e2e", message: "e2e");
+    std\assert(test.args.join(" ") == "test -trimpath", message: "no tag without a kind");
+}
+
 test "go-test scopes to one package directory" {
     std\assert(command("go-test").testScope.join(" ") == "./\{dir\}", message: "scope");
 }

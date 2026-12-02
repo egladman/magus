@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// Attempt is one try of a Job: what the guard saw start it, how its
-// end was observed, and what it left. A fork of the ended job starts
-// the next try. The store keeps them in attempts.jsonl (ADR 0044).
+// Attempt is one try of a Job: how its start and end were observed, and what it left. A
+// fork of the ended job starts the next try. The store keeps them in attempts.jsonl
+// (ADR 0044).
 type Attempt struct {
 	// Job is the job this is a try of; N numbers its tries from 1.
 	Job    string        `json:"job"    yaml:"job"`
@@ -17,22 +17,22 @@ type Attempt struct {
 	Status AttemptStatus `json:"status" yaml:"status"`
 }
 
-// AttemptStatus is what the store's caller observed of one try. The store
-// records what it was told and starts nothing.
+// AttemptStatus is what the store's caller observed of one try; the store records what
+// it was told and starts nothing.
 type AttemptStatus struct {
-	// Started is the unix second the guard let a spawn or continuation
-	// naming the job through, zero when it saw none.
+	// Started is the unix second the guard let a spawn or continuation naming the job
+	// through, zero when it saw none.
 	Started int64 `json:"started,omitzero" yaml:"started,omitempty"`
-	// Ended is the unix second the end was observed, and End how.
-	// A started try with neither is "started, end unobserved".
+	// Ended is the unix second the end was observed, and End how. A started try with
+	// neither is "started, end unobserved".
 	Ended int64      `json:"ended,omitzero" yaml:"ended,omitempty"`
 	End   AttemptEnd `json:"end,omitempty"  yaml:"end,omitempty"`
 	// Result is what the holder filed when it exited.
 	Result *Result `json:"result,omitzero" yaml:"result,omitempty"`
 	// Rejections holds the grades addressed by resubmissions, oldest first.
 	Rejections []Rejection `json:"rejections,omitempty" yaml:"rejections,omitempty"`
-	// The members below are written when a fork of the ended job starts
-	// the next try. State is what the job ended as, "" until then.
+	// The members below are written when a fork of the ended job starts the next try. State
+	// is what the job ended as, "" until then.
 	State              State                `json:"state,omitempty"               yaml:"state,omitempty"`
 	ObservedGeneration int                  `json:"observed_generation,omitzero"  yaml:"observed_generation,omitempty"`
 	EndReason          string               `json:"end_reason,omitempty"          yaml:"end_reason,omitempty"`
@@ -45,8 +45,8 @@ type AttemptStatus struct {
 	Violations         []string             `json:"violations,omitempty"          yaml:"violations,omitempty"`
 	// FailingRefs are the output refs of the try's failed runs.
 	FailingRefs []string `json:"failing_refs,omitempty" yaml:"failing_refs,omitempty"`
-	// DenialsKnown is false once the trail rotated past the try, so
-	// empty Denials then means unknown rather than none.
+	// DenialsKnown is false once the trail rotated past the try, so empty Denials then means
+	// unknown rather than none.
 	Denials      []Denial     `json:"denials,omitempty"       yaml:"denials,omitempty"`
 	DenialsKnown bool         `json:"denials_known,omitzero"  yaml:"denials_known,omitempty"`
 	Retry        RetryVerdict `json:"retry,omitzero"          yaml:"retry,omitempty"`
@@ -77,11 +77,11 @@ const (
 	AttemptEndHandback AttemptEnd = "handback"
 	// AttemptEndStop is the host's subagent stop event, standing.
 	AttemptEndStop AttemptEnd = "stop"
-	// AttemptEndDeadline is the job's deadline passing first. It is
-	// read, never written: see [Attempt.Bound].
+	// AttemptEndDeadline is the job's deadline passing first. It is read, never written: see
+	// [Attempt.Bound].
 	AttemptEndDeadline AttemptEnd = "deadline"
-	// AttemptEndJob is the job ending with no end of the try observed,
-	// written when a fork starts the next try.
+	// AttemptEndJob is the job ending with no end of the try observed, written when a fork
+	// starts the next try.
 	AttemptEndJob AttemptEnd = "job"
 )
 
@@ -93,8 +93,8 @@ func (a Attempt) Running() bool {
 // Superseded reports a try a fork of its ended job followed.
 func (a Attempt) Superseded() bool { return a.Status.State != "" }
 
-// Bound is a read at now under its job's deadline, zero for none: a
-// try still running past it reads as ended there.
+// Bound is a read at now under its job's deadline, zero for none: a try still running
+// past it reads as ended there.
 func (a Attempt) Bound(deadline, now int64) Attempt {
 	if a.Running() && deadline != 0 && now >= deadline {
 		a.Status.Ended, a.Status.End = deadline, AttemptEndDeadline
@@ -136,8 +136,8 @@ func (r Rejection) clone() Rejection {
 	return r
 }
 
-// Attempts are a store's attempts by job, each job's in order of N.
-// A job with none reads as on its first try, nothing observed.
+// Attempts are a store's attempts by job, each job's in order of N. A job with none
+// reads as on its first try.
 type Attempts map[string][]Attempt
 
 // NewAttempts groups all by job.
@@ -152,8 +152,8 @@ func NewAttempts(all []Attempt) Attempts {
 	return out
 }
 
-// LiveN numbers job's try in progress: its newest try no fork
-// superseded, else one past the newest that was, else 1.
+// LiveN numbers job's try in progress: its newest try no fork superseded, else one past
+// the newest that was, else 1.
 func (as Attempts) LiveN(job string) int {
 	n := 1
 	for _, a := range as[job] {
@@ -166,8 +166,7 @@ func (as Attempts) LiveN(job string) int {
 	return n
 }
 
-// Live is job's try in progress, with only Job and N set when the
-// store holds nothing of it yet.
+// Live is job's try in progress, with only Job and N set when the store holds nothing.
 func (as Attempts) Live(job string) Attempt {
 	n := as.LiveN(job)
 	for _, a := range as[job] {
@@ -210,9 +209,9 @@ const (
 	RetryAfterUpgrade RetryChange = "upgrade"
 )
 
-// RetryVerdict is a classification of whether a failed action may be repeated. Change
-// and Reason are set only when Retryable is false; Code names the diagnostic whose entry
-// in the caller's non-retryable table decided it.
+// RetryVerdict classifies whether a failed action may be repeated. Change and Reason are
+// set only when Retryable is false; Code names the diagnostic whose entry in the
+// caller's non-retryable table decided it.
 type RetryVerdict struct {
 	Retryable bool        `json:"retryable"        yaml:"retryable"`
 	Change    RetryChange `json:"change,omitempty" yaml:"change,omitempty"`
@@ -234,18 +233,17 @@ func (e *InvalidAttemptError) Error() string {
 
 // RecordAttempt records a try of a job that the caller started and ended itself, for a
 // host that runs its own attempts rather than forking the row again for each: a fork's
-// fold never records such a try, so this call is the only way it is stored.
+// fold never records such a try.
 //
 // The row a.Job must exist, or the error wraps [ErrUnknownJob]. a.N must be one past the
 // job's newest stored try, 1 for its first. a.Status.Started must be set and no later
 // than a.Status.Ended, and a.Status.End one of [AttemptEndExit], [AttemptEndHandback],
-// [AttemptEndStop] or [AttemptEndJob]; [AttemptEndDeadline] is read, never written. Any
-// other attempt is an [*InvalidAttemptError]. The rest of a.Status, ModelTier,
-// FailingRefs and Retry among it, is stored as given.
+// [AttemptEndStop] or [AttemptEndJob]. Any other attempt is an [*InvalidAttemptError].
+// The rest of a.Status is stored as given.
 //
-// The check and the append hold the store's row and attempts locks, so two hosts
-// recording the same N cannot both succeed. Like every write it needs a store opened
-// with [WithActor] and [WithNotices].
+// The check and the append hold the row and attempts locks, so two hosts recording the
+// same N cannot both succeed. Like every write it needs a store opened with [WithActor]
+// and [WithNotices].
 func (s *Store) RecordAttempt(ctx context.Context, a Attempt) error {
 	if err := s.needWriter("RecordAttempt"); err != nil {
 		return err

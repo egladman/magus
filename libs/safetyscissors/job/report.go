@@ -24,14 +24,13 @@ func (e *ReportError) Error() string {
 }
 
 // ReportRun records r as a run of the tree as it is now and returns its ref. It grades
-// only a postcondition that accepts [BasisReported]; every other postcondition reads it as a violation,
-// never as a pass. Named ReportRun so a caller's store that embeds this one keeps its own
-// Report.
+// only a postcondition that accepts [BasisReported]. It is named ReportRun so a store
+// embedding this one keeps its own Report.
 //
-// A report with no By is a [*ReportError], one whose check the store's [CheckSpec]
-// refuses a [*CheckRefusedError], one naming a postcondition its job does not declare as a check a
-// [*PostconditionError], and a store opened without [WithTree] or [WithCheckSpec] refuses with a
-// [*GradingUnconfiguredError].
+// A report with no By is a [*ReportError]; one whose check [CheckSpec] refuses, a
+// [*CheckRefusedError]; one naming a postcondition the job does not declare as a check,
+// a [*PostconditionError]. A store opened without [WithTree] or [WithCheckSpec] refuses
+// with a [*GradingUnconfiguredError].
 func (s *Store) ReportRun(ctx context.Context, r Report) (RunRef, error) {
 	if err := s.needTree("ReportRun"); err != nil {
 		return "", err

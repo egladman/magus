@@ -130,6 +130,11 @@ jobs:
       # The gate runs the same `ci` a shard does, compress-cgo-test included.
       - uses: ./.github/actions/codec-deps
 
+      - name: Verify integration test shells
+        run: |
+          bash --version
+          pwsh --version
+
       - uses: ./.github/actions/setup-magus
         with:
           installation-strategy: source

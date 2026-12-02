@@ -214,9 +214,8 @@ func (s *MachineSuite) TestClaimWithoutProfileCountsItsPeak() {
 	assert.True(t, early.Granted, "3000 flat fits beside the first's 7000 peak")
 }
 
-// TestMachineBudgetKeepsNothingForARefusedClaim pins that a refusal leaves no trace. A
-// refused claim reserving its room would turn away a smaller claim that fits, which is a
-// spurious exit 75 for a run that nothing was in the way of.
+// TestMachineBudgetKeepsNothingForARefusedClaim pins that a refusal leaves no trace: one
+// reserving its room would turn away a smaller claim that fits.
 func (s *MachineSuite) TestKeepsNothingForARefusedClaim() {
 	t := s.T()
 	b, _ := testBudget(t, 10_000, 8)
@@ -229,9 +228,9 @@ func (s *MachineSuite) TestKeepsNothingForARefusedClaim() {
 	assert.Len(t, b.Snapshot().Holders, 2, "only the granted claims are on record")
 }
 
-// TestMachineBudgetAssertRecordsWhatDoesNotFit pins the re-assert a holder makes on a new
-// broker: its step is already running, so the claim is recorded whatever it does to the
-// arithmetic, and the next request sees the memory as spent.
+// TestMachineBudgetAssertRecordsWhatDoesNotFit pins the re-assert a holder makes on a
+// new broker: its step already runs, so the claim is recorded whatever it does to the
+// arithmetic.
 func (s *MachineSuite) TestAssertRecordsWhatDoesNotFit() {
 	t := s.T()
 	b, _ := testBudget(t, 10_000, 8)
@@ -270,10 +269,9 @@ func (s *MachineSuite) TestExcludesAnAncestorsClaim() {
 	assert.Empty(t, child.Holders, "an ancestor is not a peer")
 }
 
-// The cross-process half of the in-process fan-out deadlock: four steps of ONE invocation
-// each shell out to a magus of their own, and every parent is blocked in exec waiting for
-// its child, so a child excused from one parent claim and kept out by the other three is
-// waiting on the very steps that are waiting on it.
+// The cross-process half of the in-process fan-out deadlock: four steps of one
+// invocation each shell out to a magus of their own, so a child kept out by the other
+// three parents' claims waits on steps that are waiting on it.
 func (s *MachineSuite) TestSeatsEveryChildOfAFannedOutParent() {
 	t := s.T()
 	b, _ := testBudget(t, 12_000, 16)
@@ -312,9 +310,9 @@ func (s *MachineSuite) TestSeatsEveryChildOfAFannedOutParent() {
 	assert.True(t, b.Request(child(3), 0).Granted, "the waiting child is seated once a peer finishes")
 }
 
-// The pair no exclusion can reach: two independent roots, each blocked in exec on a child
-// that needs more than the other root leaves free. Neither parent can release until its
-// child runs, so without make's free slot the machine parks forever.
+// The pair no exclusion can reach: two independent roots, each blocked in exec on a
+// child that needs more than the other leaves free. Without make's free slot the
+// machine parks forever.
 func (s *MachineSuite) TestSeatsAChildOfEachStalledRoot() {
 	t := s.T()
 	b, now := testBudget(t, 12_000, 16)
@@ -358,9 +356,9 @@ func (s *MachineSuite) TestSeatsAChildOfEachStalledRoot() {
 	assert.True(t, b.Request(stranger, 0).Granted, "and the machine drains")
 }
 
-// TestMachineBudgetFreeSeatsOneChildPerStalledAncestor is the bound. Make's tokens are
-// unit-sized, so a seat per requester costs it little; a claim here is megabytes, and
-// four seats under one parent would put 28 GB of children on a 12 GB machine.
+// TestMachineBudgetFreeSeatsOneChildPerStalledAncestor is the bound: a claim here is
+// megabytes, so four seats under one parent would put 28 GB of children on a 12 GB
+// machine.
 func (s *MachineSuite) TestFreeSeatsOneChildPerStalledAncestor() {
 	t := s.T()
 	b, now := testBudget(t, 12_000, 16)

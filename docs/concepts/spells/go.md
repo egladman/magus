@@ -112,7 +112,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
 
 go refuses -fuzz across more than one package, so a fuzz run cannot ride go-test's `./...` default. The caller supplies `-fuzz <name> -fuzztime <d> <pkg>`; `-run '^$'` keeps the package's ordinary tests out of the fuzz run. external = reads because the mutator is randomized: the same tree can pass one run and crash the next, so a replayed pass proves nothing. That makes the doctor ask any composing target for skip_cache. A crasher lands in <pkg>/testdata/fuzz/<name>/, a path only the caller knows, so the composing target declares it as an output.
 
-**Command:** `go test -trimpath -run ^$`
+**Command:** `go test -trimpath -run '^$'`
 
 ## go-generate
 
@@ -301,6 +301,54 @@ Appends `-v`.
     "op": "add",
     "path": "/-",
     "value": "-v"
+  }
+]
+```
+
+</details>
+
+### e2e
+
+Appends `-tags`, appends `e2e`.
+
+<details class="charm-patch">
+<summary>JSON Patch</summary>
+
+```json
+[
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "-tags"
+  },
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "e2e"
+  }
+]
+```
+
+</details>
+
+### integration
+
+Appends `-tags`, appends `integration`.
+
+<details class="charm-patch">
+<summary>JSON Patch</summary>
+
+```json
+[
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "-tags"
+  },
+  {
+    "op": "add",
+    "path": "/-",
+    "value": "integration"
   }
 ]
 ```

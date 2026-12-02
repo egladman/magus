@@ -324,7 +324,7 @@ func TestQueueGateKeysLikeTheCIShards(t *testing.T) {
 	require.NoError(t, err)
 	m := regexp.MustCompile(`final GATE = candidateMagus\("([^"]+)"\);`).FindSubmatch(raw)
 	require.NotNil(t, m, "hack/ci/merge-queue.buzz declares no GATE")
-	gate := strings.Replace(string(m[1]), harnessRunner+"gate", "run ci:gha --no-default-charms", 1)
+	gate := strings.Replace(string(m[1]), harnessRunner+"gate", "run ci:gha,integration --no-default-charms", 1)
 
 	cfg, err := config.LoadFile(filepath.Join(root, "magus.yaml"), false)
 	require.NoError(t, err)
@@ -352,6 +352,8 @@ func TestQueueGateKeysLikeTheCIShards(t *testing.T) {
 	}
 	shardCharms, shardArgs := charms(shard)
 	gateCharms, _ := charms(gate)
+	assert.ElementsMatch(t, []string{types.CharmGHA, types.CharmIntegration}, shardCharms)
+	assert.ElementsMatch(t, shardCharms, gateCharms)
 	// The shards name ci's members, and the gate reaches them by
 	// ctx.needs, which hands a member no args. Neither keys one.
 	assert.Empty(t, shardArgs, "main's ci.yaml shards %q forward args to the members of ci", shard)

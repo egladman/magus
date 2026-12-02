@@ -69,9 +69,8 @@ func (s *FollowerSuite) TestReplayDoesNotRepeatOnFollow() {
 	s.Empty(fresh)
 }
 
-// TestSkipsPartialLines: an output-triggered page flush can split a line,
-// and half a JSON object never reaches a subscriber nor is lost once the
-// rest of it lands.
+// TestSkipsPartialLines: a page flush can split a line, and half a JSON object never
+// reaches a subscriber nor is lost once the rest lands.
 func (s *FollowerSuite) TestSkipsPartialLines() {
 	dir := s.T().TempDir()
 	s.writeLog(dir, "inv1", `{"ts":1,"inv":"inv1","kind":"finished","status":"pass"}`+"\n"+`{"ts":2,"inv":"inv1","kind":"res`)

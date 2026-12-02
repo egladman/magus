@@ -267,8 +267,13 @@ func TestBuiltinCharmsUnchanged(t *testing.T) {
 			{Op: "add", Path: "/-", Value: "-coverprofile=coverage.out"},
 		}},
 		{"go", "go-mod-tidy", "update", []spells.PatchOp{{Op: "remove", Path: "/2"}}},
+		{"go", "go-test", "integration", []spells.PatchOp{{Op: "add", Path: "/-", Value: "-tags"}, {Op: "add", Path: "/-", Value: "integration"}}},
+		{"go", "go-test", "e2e", []spells.PatchOp{{Op: "add", Path: "/-", Value: "-tags"}, {Op: "add", Path: "/-", Value: "e2e"}}},
 		// py
 		{"python", "pytest", "debug", []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
+		// e2e's pair sits after integration's, so e2e, applied first, moves no index integration names.
+		{"python", "pytest", "integration", []spells.PatchOp{{Op: "remove", Path: "/3"}, {Op: "remove", Path: "/2"}}},
+		{"python", "pytest", "e2e", []spells.PatchOp{{Op: "remove", Path: "/5"}, {Op: "remove", Path: "/4"}}},
 		{"python", "ruff-check", "rw", []spells.PatchOp{{Op: "add", Path: "/3", Value: "--fix"}}},
 		{"python", "ruff-check", "gha", []spells.PatchOp{{Op: "add", Path: "/3", Value: "--output-format=github"}}},
 		{"python", "ruff-format", "rw", []spells.PatchOp{{Op: "remove", Path: "/3"}}},

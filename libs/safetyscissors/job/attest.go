@@ -9,10 +9,10 @@ import (
 	"github.com/egladman/magus/libs/codec"
 )
 
-// Statement is what an attester signs about one run of a check postcondition's check: a CI job, a
-// remote runner, any process holding a key the worker whose check it is cannot reach.
-// The payload [Store.Attest] reads is its JSON, decoded strictly, so a member the
-// attester did not sign as a Statement member is refused rather than dropped.
+// Statement is what an attester signs about one run of a check postcondition's check: a
+// CI job, a remote runner, any process holding a key the worker cannot reach. The
+// payload [Store.Attest] reads is its JSON, decoded strictly, so a member the attester
+// did not sign is refused rather than dropped.
 type Statement struct {
 	Job           string `json:"job"`
 	Postcondition string `json:"postcondition"`
@@ -26,8 +26,8 @@ type Statement struct {
 }
 
 // Verifier checks sig over payload and names who signed it, or fails. The store never
-// picks a key or a scheme: ed25519, sigstore or an OIDC token is the caller's choice, and
-// an attestation is as strong as the custody of the key behind the verifier.
+// picks a key or a scheme; an attestation is as strong as the custody of the key behind
+// the verifier.
 type Verifier func(payload, sig []byte) (signer string, err error)
 
 // SignatureError is an attestation the store's [Verifier] did not accept.
@@ -48,16 +48,15 @@ func (e *StatementError) Error() string {
 
 func (e *StatementError) Unwrap() error { return e.Err }
 
-// Attest records the run payload, a JSON [Statement], describes, once the store's
-// [Verifier] accepts sig, and returns its ref. The run grades only a postcondition that accepts
+// Attest records the run payload, a JSON [Statement], once the store's [Verifier]
+// accepts sig, and returns its ref. The run grades only a postcondition that accepts
 // [BasisAttested].
 //
 // A store opened without [WithVerifier], [WithTree] or [WithCheckSpec] refuses with a
-// [*GradingUnconfiguredError] rather than record a statement unchecked or ungradable.
-// A signature the verifier refuses, or one it names no signer for, is a
-// [*SignatureError]; a payload that is not a Statement, or one whose check the store's
-// [CheckSpec] refuses, a [*StatementError]; one naming a postcondition its job does not
-// declare as a check a [*PostconditionError].
+// [*GradingUnconfiguredError]. A refused or unnamed signature is a [*SignatureError]; a
+// payload that is not a Statement, or whose check [CheckSpec] refuses, a
+// [*StatementError]; a postcondition the job does not declare as a check, a
+// [*PostconditionError].
 func (s *Store) Attest(ctx context.Context, payload, sig []byte) (RunRef, error) {
 	if err := s.needTree("Attest"); err != nil {
 		return "", err

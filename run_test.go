@@ -1452,6 +1452,49 @@ func TestRun_NoVCSLeavesRevisionEmpty(t *testing.T) {
 	assert.False(t, desc.Dirty)
 }
 
+func TestDryRunShowsEffectiveTestCharms(t *testing.T) {
+	var traced, executed [][]string
+	spellName := register.Spell(t, "zzz-dry-run-charms-spell",
+		spells.WithTargets("test"),
+		spells.WithTargetCharms(map[string][]string{"test": {types.CharmIntegration, types.CharmE2E}}),
+		spells.WithInvoker(func(ctx context.Context, _ spells.InvokeRequest) (any, error) {
+			if types.Tracing(ctx) {
+				traced = append(traced, types.CharmsFromContext(ctx))
+			} else {
+				executed = append(executed, types.CharmsFromContext(ctx))
+			}
+			return nil, nil
+		}),
+	)
+	w := testkit.NewWorkspace(t)
+	w.Magusfile("")
+	reg := NewWorkspaceRegistry()
+	reg.RegisterProject(".", WithSpell(spellName))
+	m, err := Open(t.Context(), w.Root(), WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Close() })
+
+	targets := []types.Target{{Path: ".", Name: "test"}}
+	for _, tc := range []struct {
+		name   string
+		charms []string
+		want   []string
+	}{
+		{name: "plain"},
+		{name: "integration", charms: []string{"integration"}, want: []string{"integration"}},
+		{name: "e2e", charms: []string{"E2E"}, want: []string{"e2e"}},
+		{name: "combined", charms: []string{"integration", "E2E"}, want: []string{"integration", "e2e"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			traced, executed = nil, nil
+			require.NoError(t, m.Run(t.Context(), targets, WithCharms(tc.charms...), WithDryRun()))
+			require.NoError(t, m.Run(t.Context(), targets, WithCharms(tc.charms...), WithCache(false)))
+			require.Equal(t, [][]string{tc.want}, executed)
+			assert.Equal(t, executed, traced)
+		})
+	}
+}
+
 func TestRun_WritesEachDegradedCauseItMetOnce(t *testing.T) {
 	spellName := register.Spell(t, "zzz-degraded-run-record-spell",
 		spells.WithTargets("build", "test"),

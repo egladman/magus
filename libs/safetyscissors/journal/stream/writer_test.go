@@ -70,9 +70,8 @@ func (s *WriterSuite) TestOutputCarriesItsStream() {
 	}}, got)
 }
 
-// TestSplitsCachedFromSucceeded is the point of the adapter: the journal
-// conflates "succeeded" and "ran" into one three-valued status, and a
-// subscriber asks those separately.
+// TestSplitsCachedFromSucceeded is the adapter's point: the journal conflates
+// "succeeded" and "ran" into one status, and a subscriber asks them separately.
 func (s *WriterSuite) TestSplitsCachedFromSucceeded() {
 	got := s.mapped(rec(1, journal.Run{Status: journal.StatusCached}))
 	s.Equal(Target{Status: "ok", CacheHit: true}, got.Body)
@@ -137,9 +136,8 @@ func (s *WriterSuite) TestAnEventWithNoBodyIsAnError() {
 	s.Empty(buf.String())
 }
 
-// TestIsConcurrencySafe: a run fans out one goroutine per project, so an
-// unsynchronized write would interleave two objects on one line and every line
-// after it would fail to parse.
+// TestIsConcurrencySafe: a run fans out one goroutine per project, so an unsynchronized
+// write would interleave two objects on one line.
 func (s *WriterSuite) TestIsConcurrencySafe() {
 	var buf bytes.Buffer
 	w := NewWriter(&buf, Filter{})

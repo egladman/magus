@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -85,5 +86,5 @@ func (s *skipUnknownKeysSuite) TestWarnsOncePerProcess() {
 	warnings := []string{"/x/magus.yaml line 1: skipped unknown key \"once_per_process\""}
 	WarnSkippedKeys(&w, warnings)
 	WarnSkippedKeys(&w, warnings)
-	s.Equal("magus: warning: "+warnings[0]+"\n", w.String())
+	s.Equal(fmt.Sprintf("magus: warning: %s\n", warnings[0]), w.String())
 }

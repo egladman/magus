@@ -10,23 +10,20 @@ import (
 )
 
 // Machine is admission across every process on the host: one budget of concurrency
-// slots and declared memory, arbitrated in one place.
+// slots and declared memory, arbitrated in one place. The per-process [Limiter] cannot
+// answer this, since N checkouts each admit up to their own capacity. Both read the same
+// folded figure: the limiter throttles peers within a process, this decides whether the
+// machine can seat the step at all.
 //
-// The [Limiter] cannot answer this. It is per-process, so N checkouts each admit up to
-// their own capacity and nothing sums them. Both read the same folded figure: the
-// limiter throttles peers within a process, this decides whether the machine can seat
-// the step at all.
-//
-// It belongs in one process every client on the host can reach. That arbiter hangs each
+// It lives in one process every client on the host can reach. That arbiter hangs each
 // claim off the connection that took it and releases it when that connection closes, so
-// the budget trusts what it is told and never polls a pid: a holder killed outright is
-// released by the kernel closing its socket.
+// it never polls a pid: a holder killed outright is released by the kernel closing its
+// socket.
 //
-// DECLARED, not observed, so the same command on the same host reaches the same verdict
-// whatever a browser is doing. Refusing a machine the kernel calls failing is the
-// caller's, before it asks. A claim with a memory curve is charged by how long it has
-// run, a wall-clock fact rather than a host reading: two identical states at the same
-// elapsed time agree.
+// Memory is declared, not observed, so the same command on the same host reaches the
+// same verdict whatever a browser is doing; refusing a machine the kernel calls failing
+// is the caller's, before it asks. A claim with a memory curve is charged by how long it
+// has run, a wall-clock fact, so two identical states at the same elapsed time agree.
 //
 // A Machine is safe for concurrent use.
 type Machine struct {
@@ -52,9 +49,8 @@ type entry struct {
 // MachineOption configures a [Machine] at construction.
 type MachineOption func(*Machine)
 
-// NewMachine returns a budget of budgetMB megabytes and budgetSlots concurrency
-// slots. A non-positive figure leaves that half unlimited, the fallback for a host the
-// caller cannot measure.
+// NewMachine returns a budget of budgetMB megabytes and budgetSlots concurrency slots. A
+// non-positive figure leaves that half unlimited, for a host the caller cannot measure.
 func NewMachine(budgetMB, budgetSlots int, opts ...MachineOption) *Machine {
 	m := &Machine{
 		budgetMB:    budgetMB,
@@ -80,7 +76,7 @@ func WithWrappers(isWrapper func(invocation string) bool) MachineOption {
 }
 
 // WithClock charges curved claims by now instead of the real clock, so a caller that
-// replays or simulates a host reaches the verdict the host would have.
+// replays a host reaches the verdict the host would have.
 func WithClock(now func() time.Time) MachineOption {
 	return func(m *Machine) { m.now = now }
 }
@@ -97,18 +93,15 @@ func (b *Machine) clock() time.Time {
 }
 
 // Request asks for admission once. It grants and records the claim, or answers why not
-// and records nothing, and it never blocks: whether to ask again belongs to the client,
+// and records nothing; it never blocks, and whether to ask again belongs to the client,
 // which the verdict's OwnRun tells.
 //
 // Memory is admitted by curve: c is seated when at every future instant it fits beside
-// what counts against it (see fitsOverTime), so two claims whose peaks would not fit
-// together are seated when their curves say the peaks fall apart. Slots stay peaks.
-//
-// c is seated at SlotsFloor(c) and granted more up to Slots.
-// queued is the other claims the arbiter holds parked. With
-// none a grant takes what is free; with some, a fair share.
-// Slots carries the grant. A verdict that does not grant
-// names queued in Ahead.
+// what counts against it (see fitsOverTime), so claims whose peaks fall apart can share.
+// Slots stay peaks. c is seated at SlotsFloor(c) and granted more up to Slots. queued is
+// the other claims the arbiter holds parked: with none a grant takes what is free, with
+// some a fair share. Slots carries the grant, and a verdict that does not grant names
+// queued in Ahead.
 func (b *Machine) Request(c Claim, queued int) Verdict {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -144,8 +137,8 @@ func (b *Machine) Request(c Claim, queued int) Verdict {
 	return v
 }
 
-// SlotsFloor is the fewest slots c runs with. An unset or
-// oversized SlotsFloor means Slots: a claim of fixed width.
+// SlotsFloor is the fewest slots c runs with. An unset or oversized SlotsFloor means
+// Slots: a claim of fixed width.
 func SlotsFloor(c Claim) int {
 	ceiling := max(c.Slots, 1)
 	if c.SlotsFloor < 1 || c.SlotsFloor > ceiling {
@@ -154,9 +147,8 @@ func SlotsFloor(c Claim) int {
 	return c.SlotsFloor
 }
 
-// grant is the slots a seated claim takes beside heldSlots.
-// Each waiter keeps a share of what is free, so a burst
-// starts narrow. One seated past a full budget takes its floor.
+// grant is the slots a seated claim takes beside heldSlots. Each waiter keeps a share of
+// what is free, so a burst starts narrow. One seated past a full budget takes its floor.
 func (b *Machine) grant(ceiling, floor, heldSlots, queued int) int {
 	if b.budgetSlots <= 0 {
 		return ceiling
@@ -168,10 +160,9 @@ func (b *Machine) grant(ceiling, floor, heldSlots, queued int) int {
 	return max(floor, min(ceiling, share))
 }
 
-// Adopt records a claim without asking whether it fits, and returns its id. It is for
-// a claim granted by an arbiter that has since died: the step is already running, so its
-// memory is spent whatever this budget thinks, and refusing to record it would admit
-// new work against memory that is in use.
+// Adopt records a claim without asking whether it fits, and returns its id. It is for a
+// claim granted by an arbiter that has since died: the step is already running and its
+// memory spent, so refusing to record it would admit new work against memory in use.
 func (b *Machine) Adopt(c Claim) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -197,9 +188,8 @@ func (b *Machine) Release(id string) {
 	delete(b.claims, id)
 }
 
-// Overrun charges a granted claim its full peak, MemoryMB, until it is released: its
-// run held more than its curve predicted, so the curve no longer bounds it. Nothing is
-// preempted. An unknown id is ignored, as Release ignores one.
+// Overrun charges a granted claim its full peak, MemoryMB, until it is released: its run
+// held more than its curve predicted. Nothing is preempted. An unknown id is ignored.
 func (b *Machine) Overrun(id string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -208,8 +198,7 @@ func (b *Machine) Overrun(id string) {
 	}
 }
 
-// Snapshot reports the whole budget. Read-only, so a status command can ask what the
-// machine is doing without changing it.
+// Snapshot reports the whole budget, read-only.
 func (b *Machine) Snapshot() Snapshot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -224,36 +213,32 @@ func (b *Machine) Snapshot() Snapshot {
 	}
 }
 
-// held sums what counts against c: every live claim except the ones excused names.
+// held sums what counts against c: every live claim except the ones excused names. It
+// returns the skip that sum and fitsOverTime take.
 //
-// The ancestor exclusion is what makes a nested run possible. A target whose suite
-// starts another run of the build tool is a descendant of a run already holding that target's
-// declaration, and counting it would refuse its own child. The memory is not doubled
-// either, since the ancestor is blocked in exec.
+// Excusing ancestors is what makes a nested run possible: a target whose suite starts
+// another run of the build tool is a descendant of a run already holding that target's
+// declaration, and counting it would refuse its own child. Memory is not doubled, since
+// the ancestor is blocked in exec. It excuses every claim an ancestor invocation holds,
+// not just the largest: a child excused from one of four waits behind three that nobody
+// can return until it has run, so under-excluding hangs where over-excluding only blinds
+// a child to its parent's concurrent siblings. Sibling descendants still count against
+// each other, so a fan-out stays bounded, and a declaration larger than the whole budget
+// is still refused.
 //
-// EVERY claim an ancestor invocation holds, not just the largest. A parent running four
-// steps at once holds four claims, and a child excused from only one waits behind three
-// that nobody can return until this child has run: under-excluding hangs, where
-// over-excluding only blinds a child to its parent's concurrent siblings. Sibling
-// DESCENDANTS still count against each other, so a fan-out stays bounded, and a
-// declaration larger than the whole budget is still refused.
-//
-// Two INDEPENDENT roots whose children each need more than the other root leaves free
-// are past what any exclusion here can reach, since a holder does not report whether it
-// is blocked. freeSlot answers that pair structurally.
-//
-// It returns the skip that sum and fitsOverTime take.
+// Two independent roots whose children each need more than the other leaves free are
+// past what any exclusion reaches, since a holder does not report whether it is blocked;
+// freeSlot answers that pair.
 func (b *Machine) held(c Claim) func(id string, c Claim) bool {
 	excused := b.excused(c)
 	return func(id string, _ Claim) bool { return excused[id] }
 }
 
-// heldByOthers is held less the claims of c's own process and of c's own run: the part
-// of a full budget that nothing c's run is doing will release. When c fits beside that
-// alone, a refusal would fail the run over a wait on itself.
-//
-// The same process covers the server's adopted runs and a run's own concurrent steps;
-// the same run covers sibling nested processes under one root.
+// heldByOthers is held less the claims of c's own process and run: the part of a full
+// budget that nothing c's run is doing will release. When c fits beside that alone, a
+// refusal would fail the run over a wait on itself. The same process covers the server's
+// adopted runs and a run's concurrent steps; the same run covers sibling nested
+// processes under one root.
 func (b *Machine) heldByOthers(c Claim) func(id string, c Claim) bool {
 	excused := b.excused(c)
 	run := c.Run()
@@ -274,8 +259,8 @@ func (b *Machine) fitsOverTime(c Claim, skip func(id string, c Claim) bool) bool
 
 // breach is the first instant c, starting now, and the claims skip does not exclude
 // together pass the budget. Each contribution is a step function (see heldAt), so
-// checking now and every claim's breakpoints s + k*D10/K and s + k*D90/K is exact.
-// Slots are peaks and breach now.
+// checking now and every claim's breakpoints s + k*D10/K and s + k*D90/K is exact. Slots
+// are peaks and breach now.
 func (b *Machine) breach(c Claim, skip func(id string, c Claim) bool) (time.Time, bool) {
 	now := b.clock()
 	_, slots := b.sum(skip)
@@ -315,8 +300,8 @@ func (b *Machine) breach(c Claim, skip func(id string, c Claim) bool) (time.Time
 	return first, breached
 }
 
-// breakpoints calls yield with each instant e's curve can step at, s + k*D10/K and
-// s + k*D90/K, rounded up.
+// breakpoints calls yield with each instant e's curve can step at, s + k*D10/K and s +
+// k*D90/K, rounded up.
 func breakpoints(e entry, yield func(time.Time)) {
 	for _, ms := range []int64{e.claim.Profile.D10Ms, e.claim.Profile.D90Ms} {
 		d := int64(time.Duration(ms) * time.Millisecond)
@@ -326,9 +311,9 @@ func breakpoints(e entry, yield func(time.Time)) {
 	}
 }
 
-// NextChange is the next instant a curved claim crosses a breakpoint, so
-// the budget changes with no claim released. ok is false when nothing will.
-// An arbiter sets its wake timer to it for the requests it holds.
+// NextChange is the next instant a curved claim crosses a breakpoint, so the budget
+// changes with no claim released; ok is false when nothing will. An arbiter sets its
+// wake timer to it.
 func (b *Machine) NextChange() (at time.Time, ok bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -347,17 +332,17 @@ func (b *Machine) NextChange() (at time.Time, ok bool) {
 }
 
 // curved reports whether e is charged by its curve at now: it has a profile with a
-// duration band, has not yet run past its D90 and has not overrun its curve.
+// duration band, has not run past its D90 and has not overrun its curve.
 func curved(e entry, now time.Time) bool {
 	p := e.claim.Profile
 	d90 := time.Duration(p.D90Ms) * time.Millisecond
 	return !e.overrun && p.Runs > 0 && d90 > 0 && now.Sub(e.started) <= d90
 }
 
-// heldAt is what e holds at t, judged at now. A claim that is not curved (see curved)
-// holds its flat MemoryMB until released. A curved claim is
-// expected released past its D90 and holds nothing there; a run that is still held
-// then is an overrun, which the next verdict charges its peak.
+// heldAt is what e holds at t, judged at now. A claim that is not curved holds its flat
+// MemoryMB until released. A curved claim is expected released past its D90 and holds
+// nothing there; one still held then is an overrun, which the next verdict charges its
+// peak.
 func heldAt(e entry, now, t time.Time) int {
 	if !curved(e, now) {
 		return e.claim.MemoryMB
@@ -397,7 +382,7 @@ func (b *Machine) sum(skip func(id string, c Claim) bool) (mb, slots int) {
 }
 
 // excused is every claim that does not count against c: each one an ancestor invocation
-// holds, by the reasoning on held.
+// holds (see held).
 func (b *Machine) excused(c Claim) map[string]bool {
 	out := map[string]bool{}
 	for id, e := range b.claims {
@@ -408,38 +393,32 @@ func (b *Machine) excused(c Claim) map[string]bool {
 	return out
 }
 
-// freeSlot reports whether a claim that does not otherwise fit may be seated anyway.
+// freeSlot reports whether a claim that does not otherwise fit may be seated anyway. It
+// is GNU Make's jobserver rule: every make instance may run one job without a token, so
+// the bottom of every chain can always run and recursion cannot wedge. The entitlement
+// belongs to the blocked ancestor, and only while nothing under it is running.
 //
-// It is GNU Make's jobserver rule: every make instance may run one job without holding
-// a token, so the bottom of every chain can always run and recursive make cannot wedge
-// however it nests. The entitlement belongs to the blocked ANCESTOR, and only while
-// nothing under that ancestor is running.
+// Both halves are load-bearing. Make's tokens are unit-sized, so a free job per
+// requester over-admits by a bounded amount; a claim here is megabytes, and a parent
+// fanning four children of 4000 MB would free-seat all four on a 12000 MB machine.
+// Charging the seat to the stalled ancestor caps over-admission at one claim per stalled
+// ancestor. The running-descendant test keeps a fan-out bounded: a child kept out by its
+// own siblings waits for steps that are running (see heldByOthers). The pair this does
+// answer is two independent roots blocked in exec on children that each need more than
+// the other leaves free: each child has an ancestor holding a claim with nothing running
+// beneath it, so each is seated and both finish.
 //
-// Both halves of that are load-bearing. Make's tokens are unit-sized, so seating one
-// free job per REQUESTER over-admits by a bounded amount; a claim here is megabytes, and
-// one parent fanning four cross-process children of 4000 MB each would free-seat all
-// four on a 12000 MB machine. Charging the seat to the stalled ancestor caps
-// over-admission at one claim per stalled ancestor, which is make's own bound.
-//
-// The running-descendant test keeps a fan-out bounded rather than a stampede: a child
-// kept out by its own siblings is waiting for steps that are running, not for steps
-// waiting on it, so it needs no seat and waits for them (see heldByOthers). The pair
-// this DOES answer is two independent roots blocked in exec on children that each need
-// more than the other root leaves free. Each child has an ancestor holding a claim with
-// nothing running beneath it, so each is seated and both roots finish.
-//
-// Nothing is stored. A released claim stops counting as its ancestor's running
-// descendant, so the seat comes back through the same release as any other claim. A
-// claim with no ancestor holding anything gets no seat, so a stranger cannot get past a full budget with this, and a declaration larger than the whole budget is
-// refused before Request reaches here.
+// Nothing is stored: a released claim stops counting as its ancestor's running
+// descendant. A claim whose ancestors hold nothing gets no seat, and a declaration
+// larger than the whole budget is refused before Request reaches here.
 func (b *Machine) freeSlot(ancestors []string) bool {
 	if len(ancestors) == 0 {
 		return false
 	}
 	holding, running := map[string]bool{}, map[string]bool{}
 	for _, e := range b.claims {
-		// A wrapper runs no step: nothing is blocked in exec above its child,
-		// and it spends no seat of a step above it.
+		// A wrapper runs no step: nothing is blocked in exec above its child, and it spends no
+		// seat of a step above it.
 		if b.isWrapper(e.claim.Invocation) {
 			continue
 		}
@@ -459,7 +438,7 @@ func (b *Machine) freeSlot(ancestors []string) bool {
 }
 
 // holders lists every claim that counts against c, oldest first, so a refusal names who
-// is holding the budget.
+// holds the budget.
 func (b *Machine) holders(c Claim) []Claimant {
 	excused := b.excused(c)
 	out := make([]Claimant, 0, len(b.claims))
@@ -491,8 +470,7 @@ func isMachineAncestor(invocation string, ancestors []string) bool {
 
 // Breach is the first instant c, starting at now, and holders, each started at its Since,
 // together pass budgetMB, judging memory by curve as [Machine.Request] does; ok is false
-// when they never do. It explains a verdict after the fact from the holders the verdict
-// named.
+// when they never do. It explains a verdict after the fact.
 func Breach(budgetMB int, holders []Claimant, c Claim, now time.Time) (at time.Time, ok bool) {
 	b := NewMachine(budgetMB, 0, WithClock(func() time.Time { return now }))
 	for i, h := range holders {

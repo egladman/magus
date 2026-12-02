@@ -185,7 +185,7 @@ jobs:
       - name: Build release artifacts (static)
         run: magus run release-build --no-default-charms --concurrency-profile aggressive
 
-      # The dynamic binary ships the cgo codecs, which only the extended suite tests.
+      # The dynamic binary ships the cgo codecs, which the integration suite tests.
       - name: Test the cgo codecs
         if: ${{ inputs.include_dynamic_builds }}
         run: magus run compress-cgo-test . --no-default-charms
@@ -225,7 +225,7 @@ jobs:
       - name: Build release artifacts (static)
         run: magus run release-build --no-default-charms --concurrency-profile aggressive
 
-      # The dynamic binary ships the cgo codecs, which only the extended suite tests.
+      # The dynamic binary ships the cgo codecs, which the integration suite tests.
       - name: Test the cgo codecs
         if: ${{ inputs.include_dynamic_builds }}
         run: magus run compress-cgo-test . --no-default-charms
@@ -268,7 +268,7 @@ jobs:
       - name: Build release artifacts (static)
         run: magus run release-build --no-default-charms --concurrency-profile aggressive
 
-      # The dynamic binary ships the cgo codecs, which only the extended suite tests.
+      # The dynamic binary ships the cgo codecs, which the integration suite tests.
       - name: Test the cgo codecs
         if: ${{ inputs.include_dynamic_builds }}
         run: magus run compress-cgo-test . --no-default-charms
@@ -321,7 +321,7 @@ jobs:
       - name: Build release artifacts (static)
         run: magus run release-build --no-default-charms --concurrency-profile aggressive
 
-      # The dynamic binary ships the cgo codecs, which only the extended suite tests.
+      # The dynamic binary ships the cgo codecs, which the integration suite tests.
       - name: Test the cgo codecs
         if: ${{ inputs.include_dynamic_builds }}
         run: magus run compress-cgo-test . --no-default-charms

@@ -33,8 +33,7 @@ type Config struct {
 	// (see [job.WithCheckSpec]).
 	CheckSpec job.CheckSpec
 	// Retention and PruneErrors configure the prune opening the session writer runs (see
-	// [session.Config]): how long an invocation file outlives its newest fact, and who
-	// hears what went wrong.
+	// [session.Config]).
 	Retention   time.Duration
 	PruneErrors func(context.Context, error)
 
@@ -61,10 +60,10 @@ type Config struct {
 	errs []error
 }
 
-// Option adjusts a [Config] before [New] reads it. Options apply in order: a later option
-// replaces what an earlier one of the same name set, except [WithJobOptions], which adds
-// to it. An option given a nil or invalid value records an *[OptionError] on the Config
-// rather than being ignored, so New refuses the harness.
+// Option adjusts a [Config] before [New] reads it. Options apply in order: a later one
+// replaces an earlier one of the same name, except [WithJobOptions], which adds. An
+// option given a nil or invalid value records an *[OptionError] on the Config, so New
+// refuses the harness.
 type Option func(*Config)
 
 func (c *Config) fail(option, problem string) {
@@ -127,8 +126,8 @@ func WithClock(clock func() time.Time) Option {
 
 // WithJobOptions passes the job store's other seams through (see [job.Option]). They
 // apply before the store options New derives from [Config.Actor], [Config.Notices],
-// [Config.CheckSpec] and [WithClock], which win over the same seam passed here. No
-// options, or a nil one, is an *[OptionError].
+// [Config.CheckSpec] and [WithClock], which win. No options, or a nil one, is an
+// *[OptionError].
 func WithJobOptions(opts ...job.Option) Option {
 	return func(c *Config) {
 		if len(opts) == 0 || slices.ContainsFunc(opts, func(o job.Option) bool { return o == nil }) {
@@ -141,8 +140,7 @@ func WithJobOptions(opts ...job.Option) Option {
 
 // WithDirs replaces the places [New] lays the stores out at under its dir. No two of
 // Jobs, Sessions and Activity may name one directory, compared cleaned, since each
-// reader would read the other's files as its own. A Dirs that sets no field is an
-// *[OptionError].
+// reader would read the other's files. A Dirs that sets no field is an *[OptionError].
 func WithDirs(d Dirs) Option {
 	return func(c *Config) {
 		if d == (Dirs{}) {
@@ -166,8 +164,8 @@ func WithSlots(n int, opts ...budget.LimiterOption) Option {
 }
 
 // WithMachine configures a machine budget of megabytes and slots (see
-// [budget.NewMachine]). A figure below 1 is refused: the budget reads it as unlimited,
-// and a caller that means that builds the budget with budget.NewMachine itself.
+// [budget.NewMachine]). A figure below 1 is refused, since the budget reads it as
+// unlimited; a caller that means that builds the budget itself.
 func WithMachine(megabytes, slots int, opts ...budget.MachineOption) Option {
 	return func(c *Config) {
 		if megabytes < 1 || slots < 1 {
@@ -185,8 +183,8 @@ func WithTiers(decl tier.Declaration) Option {
 	return func(c *Config) { c.tiers, c.withTiers = decl, true }
 }
 
-// WithSandbox confines every child [SafetyScissors.Command] starts to binds, narrowed
-// to a lease's write paths over the checkout at root (see [sandbox.New] and
+// WithSandbox confines every child [SafetyScissors.Command] starts to binds, narrowed to
+// a lease's write paths over the checkout at root (see [sandbox.New] and
 // [sandbox.LeaseBoundary]). The policy keeps sandbox's Required mode unless opts set
 // another, so New refuses a host that cannot confine a child. An empty root is an
 // *[OptionError].
