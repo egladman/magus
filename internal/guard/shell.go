@@ -652,31 +652,6 @@ func renamesSymbol(args []string) bool {
 	return namesRename(args) && !magusFlag(args, "dry-run", "u")
 }
 
-<<<<<<< 2b20c4a52
-=======
-func directAuthoringCommand(command string, d Dialect, dir string, at location) string {
-	home := userHome()
-	start := cmp.Or(dir, at.dir, at.workspace)
-	writes, unread := patchWrites(command, 0, d, start, home)
-	if len(unread) != 0 {
-		return "The patch destinations could not be verified. Use the Magus splice tool to apply the changes."
-	}
-	for _, w := range slices.Concat(writes, placedWriteCandidates(command, d, start, home), destinationOperands(command, d, start, home)) {
-		if strings.HasPrefix(w.word, "-") {
-			continue
-		}
-		target, placed := w.place(home)
-		if !placed || !outsideAnyWorkspace(target, at) {
-			return "Use the Magus splice tool to create or replace workspace content."
-		}
-	}
-	if lineWithinInvocations(command, d, authoringInvocation) || writesOnlyOutside(command, d, start, at.workspace, home) {
-		return ""
-	}
-	return "The guard cannot verify this shell command's workspace writes. Use a declared target to run the program, or author the change with Magus splice."
-}
-
->>>>>>> 6746601c0
 // authoringInvocation admits reads and the operations that grade their effects separately.
 func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 	if readOnlyInvocation(call, dynamic, magusReadOnly) {
@@ -797,10 +772,6 @@ func rewritesThroughGrader(c locatedCall, heredoc, hook, placement string) bool 
 // there is never inferred. An unreadable store is a deny.
 // dryRun judges as [Request.DryRun] does.
 func judgeEdit(ctx context.Context, deps Dependencies, root, rel string, before, after []byte, dryRun bool) verdict.Judgment {
-	return judgeEditWithGrade(ctx, deps, root, rel, before, after, EditGrade{DryRun: dryRun})
-}
-
-func judgeEditWithGrade(ctx context.Context, deps Dependencies, root, rel string, before, after []byte, grade EditGrade) verdict.Judgment {
 	envelope, _ := codec.Marshal(map[string]any{
 		"cwd": root,
 		"tool_input": map[string]any{
@@ -819,7 +790,7 @@ func judgeEditWithGrade(ctx context.Context, deps Dependencies, root, rel string
 			"An unread store hides the leases that would grade the edit.")
 	}
 	lease, from := job.RunLease(ctx, at.jobs())
-	v := Judge(ctx, deps, Request{Input: string(envelope), DryRun: grade.DryRun, Lease: lease, gradedAuthoring: grade.Splice || grade.InRun, runtimeAuthoring: grade.Buzz})
+	v := Judge(ctx, deps, Request{Input: string(envelope), DryRun: dryRun, Lease: lease})
 	if lease != "" && v.Lease == lease {
 		v.LeaseFrom = string(from)
 	}
@@ -833,10 +804,6 @@ type EditGrade struct {
 	// InRun passes a declared output:
 	// a target run is how one gets made.
 	InRun bool
-	// Splice identifies a single write planned and graded by splice.
-	Splice bool
-	// Buzz identifies a filesystem write in the interpreter.
-	Buzz bool
 }
 
 // GradeEdit grades a whole-file rewrite of rel in ws
@@ -852,7 +819,7 @@ func GradeEdit(ctx context.Context, deps Dependencies, ws types.WorkspaceReposit
 	case reason != "":
 		return "", reason
 	}
-	v := judgeEditWithGrade(ctx, deps, ws.Root(), rel, before, after, o)
+	v := judgeEdit(ctx, deps, ws.Root(), rel, before, after, o.DryRun)
 	switch v.Decision {
 	case verdict.Deny, verdict.Ask:
 		return v.Rule, strings.TrimSpace(v.Reason)

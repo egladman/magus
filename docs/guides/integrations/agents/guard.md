@@ -10,13 +10,9 @@ tags: [agents, guard, hooks, magus session hook, telemetry, activity]
 
 Use the Magus MCP `splice` tool for an agent-authored change. A `## path` section with a `create` fence creates a file. An `old` fence followed by a `new` fence replaces text. Preview the plan first and set `apply` to publish it. Buzz scripts can pass rendered text to `splice\create` or `splice\replace`, then call `splice\plan` and `splice\apply`. Each path and its resulting contents are graded before publication. Named targets continue to produce their declared outputs.
 
-<<<<<<< 2b20c4a52
 The host hook checks the shell command before the host runs it. It refuses programs whose workspace effects it cannot classify. The rule is judged only there, where the host says an agent is acting: a standalone Buzz script a person or CI runs starts children and writes files unchanged ([ADR 0067](../../../decisions/0067-agent-authoring-is-judged-at-the-hook.md)).
 
 An agent's Buzz program on the line, inline with `magus buzz -e` or run from a file outside the workspace, is read too. Each command it starts through `proc\exec`, `proc\shell`, `magus\cmd`, `vcs\cmd` or `os\execute` is judged as the line it would be typed as, and each `fs\` write is judged by its destination. A command or destination computed at run time, or a path named through a shell variable such as `$TMPDIR`, cannot be verified, so it is refused. Each refusal carries a code from [MGS3065](../../../reference/codes/sandbox/MGS3065.md) to [MGS3069](../../../reference/codes/sandbox/MGS3069.md) and the remedies in order: write it as a literal, use splice for a workspace edit, run the target that declares generated output, or write scratch output to a literal temp path. A workspace's `magus\guard.command` rule reads the same measures as `Spawns` and `Writes` on its request.
-=======
-The host hook checks the shell command before the host runs it. It refuses programs whose workspace effects it cannot classify. Standalone Buzz processes need kernel confinement to keep workspace files read-only. On a host without the required Landlock support, run the external tool through its declared target. In-process splice and file reads work on either host.
->>>>>>> 6746601c0
 
 So the hook refuses a shell command that would write workspace files itself: a `go build` or `go test` that writes into the workspace, `mkdir`, `git checkout -- <file>`, `git stash pop`, a redirect, and a magus `--tee` aimed at a workspace file. Write the change with splice instead, or run the program through a target that declares its outputs. Reads, `git add`, `git commit`, `magus run`, `magus buzz` and `magus refs --rename`, which grades each file it rewrites, still pass.
 

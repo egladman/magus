@@ -19,31 +19,6 @@ import (
 	"github.com/egladman/magus/spells"
 )
 
-func TestAuthoringChildKeepsOnlyPrivateTempWritable(t *testing.T) {
-	root := filesystem.ResolveRulePath(t.TempDir())
-	tmp := filesystem.ResolveRulePath(t.TempDir())
-	p := &Policy{Workspace: root, TempDir: tmp, FS: filesystem.Ruleset{Rules: []filesystem.Rule{
-		{Path: filepath.Dir(root), Read: true, Write: true},
-		{Path: root, Read: true, Write: true},
-		{Path: tmp, Read: true, Write: true},
-	}}}
-	child := p.ForAuthoringChild()
-	require.Error(t, child.CheckWrite(t.Context(), filepath.Join(root, "new.txt")))
-	require.NoError(t, child.CheckRead(t.Context(), filepath.Join(root, "new.txt")))
-	require.NoError(t, child.CheckWrite(t.Context(), filepath.Join(tmp, "scratch.txt")))
-	require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(root, "new.txt")))
-}
-
-// A temp grant holding the workspace would carry a write into it.
-func TestAuthoringChildKeepsAWorkspaceUnderTempReadOnly(t *testing.T) {
-	tmp := filesystem.ResolveRulePath(t.TempDir())
-	root := filepath.Join(tmp, "ws")
-	p := &Policy{Workspace: root, TempDir: tmp, FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: tmp, Read: true, Write: true}}}}
-	child := p.ForAuthoringChild()
-	require.Error(t, child.CheckWrite(t.Context(), filepath.Join(root, "new.txt")))
-	require.NoError(t, child.CheckRead(t.Context(), filepath.Join(root, "new.txt")))
-}
-
 func TestPolicyContextRoundTrip(t *testing.T) {
 	p := &Policy{}
 	assert.Same(t, p, PolicyFromContext(WithPolicy(context.Background(), p)))

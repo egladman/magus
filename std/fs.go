@@ -790,14 +790,9 @@ func checkNamespaceEdit(ctx context.Context, paths ...string) error {
 	}
 	ctx = context.WithValue(ctx, namespaceEditKey{}, true)
 	for _, path := range paths {
-<<<<<<< 2b20c4a52
 		graded := gradedPath(ctx, path)
 		if judge.Covers(ctx, graded) {
 			if err := judge.Grade(ctx, graded, nil, nil); err != nil {
-=======
-		if judge.Covers(ctx, path) {
-			if err := judge.Grade(ctx, path, nil, nil); err != nil {
->>>>>>> 6746601c0
 				return err
 			}
 		}

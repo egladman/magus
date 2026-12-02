@@ -138,7 +138,7 @@ func (c *upstreamCaller) wrap(mod vm.Value, label, name string, guard upstreamGu
 	}
 	mod.MapSet(name, vm.DirectValue(label, func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		orig := func() (vm.Value, error) { return c.call(ctx, fn, args) }
-		if _, judged := std.EditJudgeFromContext(ctx); !judged && sandbox.PolicyFromContext(ctx) == nil {
+		if sandbox.PolicyFromContext(ctx) == nil {
 			return orig()
 		}
 		return guard(ctx, args, orig)
@@ -180,10 +180,6 @@ func upstreamExecute(ctx context.Context, args []vm.Value, orig func() (vm.Value
 		return vm.Null, err
 	}
 	cwd, _ := std.CurrentWorkingDirectoryFromContext(ctx)
-	ctx, err := std.AuthoringChildContext(ctx, argv[0], argv[1:], cwd)
-	if err != nil {
-		return vm.Null, err
-	}
 	res, err := spawn.Exec(ctx, argv[0], argv[1:], spawn.ExecOptions{Dir: cwd})
 	if res.Started {
 		return vm.IntValue(int64(res.Code)), nil

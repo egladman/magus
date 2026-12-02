@@ -185,7 +185,7 @@ func leaseGrade(ctx context.Context) func(root string) edit.Option {
 			if err := checkWrite(ctx, abs); err != nil {
 				return "", err.Error()
 			}
-			if err := checkEdit(context.WithValue(ctx, spliceGradeKey{}, true), abs, replacing(after)); err != nil {
+			if err := checkEdit(ctx, abs, replacing(after)); err != nil {
 				return "", err.Error()
 			}
 			return "", ""

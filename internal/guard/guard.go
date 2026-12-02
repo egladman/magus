@@ -643,10 +643,8 @@ func (h heldAdvice) speak(markers hint.Gate, judgment *verdict.Judgment, whys ma
 // own flags said about it. A host envelope arriving as Input still answers the same
 // questions, and an explicit flag wins over what the envelope implies.
 type Request struct {
-	gradedAuthoring  bool
-	runtimeAuthoring bool
-	Input            string
-	IsPath           bool
+	Input  string
+	IsPath bool
 	// Observe records the input as a path the agent REACHED and judges nothing.
 	Observe bool
 	// Message reads the input as a message the person typed. It judges nothing and
@@ -1294,11 +1292,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		pending.speak(markers, &judgment, whys)
 		// The workspace's magus\guard.write rule, last because it may only add.
 		judgment, ruleRecord = gradeWorkspaceWrite(ctx, deps, judgment, input, write, actingLease, who, stateAt)
-<<<<<<< 2b20c4a52
 		if req.Form != "" && location.workspace != "" && judgment.Decision != verdict.Deny && !outsideAnyWorkspace(input, location) {
-=======
-		if !req.gradedAuthoring && (req.Form != "" || req.runtimeAuthoring) && location.workspace != "" && judgment.Decision != verdict.Deny && !outsideAnyWorkspace(input, location) {
->>>>>>> 6746601c0
 			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
 		}
 		gradeRemainingPatchFiles(ctx, deps, req, who, callDir, actingLease, env.Patch, &judgment)
@@ -1396,11 +1390,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			}
 		}
 		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool {
-<<<<<<< 2b20c4a52
 			if reason := agentAuthoringCommand(input, shellD, callDir, location); reason != "" {
-=======
-			if reason := directAuthoringCommand(input, shellD, callDir, location); reason != "" {
->>>>>>> 6746601c0
 				refuse(denyRuleAgentAuthoring, reason)
 			}
 		}

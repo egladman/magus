@@ -759,13 +759,8 @@ func commandDestinations(name string, args []string) []string {
 	return nil
 }
 
-<<<<<<< 2b20c4a52
 // magusTeeFiles are the files a magus argv's `--tee` names, in either flag spelling.
 // Words after `--` belong to an underlying tool.
-=======
-// magusTeeFiles are the files a magus argv's `--tee` writes, in either spelling Go's flag
-// package reads, up to the `--` that hands the rest to an underlying tool.
->>>>>>> 6746601c0
 func magusTeeFiles(args []string) []string {
 	var out []string
 	for i, a := range args {

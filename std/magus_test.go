@@ -1177,8 +1177,7 @@ func (s *stdSuite) TestNestedMagusCarriesTheTargetLayerItsCallerDoesNot() {
 	})
 	ctx := sandbox.WithPolicy(s.T().Context(), p)
 
-	nested, err := nestedMagusContext(ctx, "magus", []string{"run", "test", "."}, "")
-	s.Require().NoError(err)
+	nested := nestedMagusContext(ctx)
 	s.Require().NoError(sandbox.PolicyFromContext(nested).CheckRead(nested, granted), "the nested magus")
 	s.Error(sandbox.PolicyFromContext(ctx).CheckRead(ctx, granted), "the script's own exec")
 }

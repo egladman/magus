@@ -81,12 +81,7 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 	}
 	judge := std.WithEditJudge(ctx, std.EditJudge{
 		Covers: func(context.Context, string) bool { return true },
-<<<<<<< 2b20c4a52
 		Grade: func(_ context.Context, _ string, before, after []byte) error {
-=======
-		Grade: func(ctx context.Context, _ string, before, after []byte) error {
-			require.True(t, std.GradingSplice(ctx))
->>>>>>> 6746601c0
 			require.Empty(t, before)
 			require.Equal(t, "hello\n", string(after))
 			return fmt.Errorf("refused new content")

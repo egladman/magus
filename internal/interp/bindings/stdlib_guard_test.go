@@ -165,36 +165,6 @@ func TestUpstreamOsExecuteRefusesVCS(t *testing.T) {
 
 // TestUpstreamOsExecuteGoesThroughRunExec: os.execute forked with the whole process
 // environment, proc socket included, and with no exec check.
-func TestAuthoringChildReadsAndCannotWriteWorkspace(t *testing.T) {
-	sh, err := exec.LookPath("sh")
-	require.NoError(t, err)
-	resolved, err := filepath.EvalSymlinks(sh)
-	require.NoError(t, err)
-	f := newGuardFixture(t, filesystem.Rule{Path: filepath.Dir(resolved), Read: true, Exec: true})
-	ctx := std.WithEditJudge(f.confined(t), std.EditJudge{})
-	path := filepath.Join(f.ws, "sample.txt")
-	require.NoError(t, os.WriteFile(path, []byte("original\n"), 0o644))
-	run := func(line string) (vm.Value, error) {
-		cmd := vm.ListValue([]vm.Value{vm.StringValue(sh), vm.StringValue("-c"), vm.StringValue(line)})
-		return f.call(t, ctx, "os", "execute", cmd)
-	}
-	code, err := run("read value < sample.txt && test \"$value\" = original")
-	if _, unsupported := f.policy.ForAuthoringChild().KernelConfines(); unsupported != nil {
-		require.ErrorContains(t, err, "MGS2012")
-		_, err = run("printf changed > sample.txt")
-		require.ErrorContains(t, err, "MGS2012")
-	} else {
-		require.NoError(t, err)
-		require.Zero(t, code.AsInt())
-		code, err = run("printf changed > sample.txt")
-		require.NoError(t, err)
-		require.NotZero(t, code.AsInt())
-	}
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	require.Equal(t, "original\n", string(data))
-}
-
 func TestUpstreamOsExecuteGoesThroughRunExec(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {

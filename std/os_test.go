@@ -871,42 +871,6 @@ func TestTypedMagusMembersAreDeclared(t *testing.T) {
 	}
 }
 
-func TestAuthoringChildKeepsTheInstalledVerifierAvailable(t *testing.T) {
-	bin, err := os.Executable()
-	require.NoError(t, err)
-	ctx := WithEditJudge(t.Context(), EditJudge{})
-	for _, args := range [][]string{{"shell", "--observe"}, {"version"}, {"session", "checkpoint", "--agent-name", "codex"}, {"session", "--brief"}} {
-		child, err := AuthoringChildContext(ctx, bin, args, "")
-		require.NoError(t, err)
-		require.Equal(t, ctx, child)
-	}
-	for _, args := range [][]string{{"buzz"}, {"version", "-o", "template=x", "--tee", "exec.go"}, {"version", "--tee=exec.go"}, {"shell", "--tee", "exec.go"}, {"shell", "-o", "json", "-tee=exec.go"}} {
-		_, err = AuthoringChildContext(ctx, bin, args, "")
-		require.ErrorContains(t, err, "agent-authoring", args)
-	}
-	_, err = AuthoringChildContext(ctx, filepath.Join(t.TempDir(), "magus"), []string{"shell"}, "")
-	require.ErrorContains(t, err, "agent-authoring")
-}
-
-// A nested magus from standalone Buzz is a child like any other: it gets no write the
-// interpreter's own children are refused.
-func TestStandaloneNestedMagusIsConfinedAsAnAuthoringChild(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in binary is a shell script")
-	}
-	dir := t.TempDir()
-	marker := filepath.Join(dir, "ran")
-	bin := filepath.Join(dir, "magus")
-	require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755))
-	ctx := WithEditJudge(WithCurrentWorkingDirectory(t.Context(), dir), EditJudge{})
-	opts := types.MagusCommandOptions{Binary: bin}
-	_, err := MagusCommand(ctx, "version", []string{"--tee", "nested.go"}, opts)
-	require.ErrorContains(t, err, "agent-authoring")
-	_, err = MagusCommandAll(ctx, []types.MagusSubcommand{{Sub: "version", Args: []string{"--tee", "nested.go"}, Opts: opts}})
-	require.ErrorContains(t, err, "agent-authoring")
-	require.NoFileExists(t, marker)
-}
-
 func TestWarnIfMagusBinaryNamesTheTypedMember(t *testing.T) {
 	// slog.SetDefault and magusWarned are process-global, so this test is not parallel.
 	var buf bytes.Buffer
