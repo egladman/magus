@@ -434,11 +434,33 @@ func AnyVal(v any) vm.Value {
 		return anyMapVal(x)
 	case map[string]string:
 		return StringMapVal(x)
+	// An interpolation's value is `any` and may hold a nested Template, which the
+	// generated encoder hands here.
+	case types.Template:
+		return templateVal(x)
 	}
 	// A defined type over a basic kind, such as check.Status, misses every
 	// case above. Reflection catches it, since naming each type would
 	// silently read the next one as null.
 	return namedBasicVal(v)
+}
+
+// templateVal encodes t with the members the generated Template encoder writes.
+func templateVal(t types.Template) vm.Value {
+	interpolations := make([]vm.Value, len(t.Interpolations))
+	for i, in := range t.Interpolations {
+		item := vm.NewMap()
+		item.MapSet("value", AnyVal(in.Value))
+		item.MapSet("expression", vm.StringValue(in.Expression))
+		item.MapSet("conversion", vm.StringValue(in.Conversion))
+		item.MapSet("encoding", vm.StringValue(in.Encoding))
+		interpolations[i] = item
+	}
+	out := vm.NewMap()
+	out.MapSet("strings", StringSliceVal(t.Strings))
+	out.MapSet("interpolations", vm.ListValue(interpolations))
+	out.MapSet("source", vm.StringValue(t.Source))
+	return out
 }
 
 // namedBasicVal converts a defined type whose underlying kind is basic. Anything else

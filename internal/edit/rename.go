@@ -54,20 +54,20 @@ func ResolveRenameSymbol(ref string, matches []types.KnowledgeMatch, defined fun
 // complete and exact: a stale file may be missing sites no check can see, an unverified
 // site points at text that moved, and a site holding another spelling (a package's import
 // path) is not one a name substitution can rewrite.
-func RenameSites(files []types.SymbolOccurrenceFile, from, to string) ([]Site, []types.EditRefusal) {
+func RenameSites(files []types.SymbolOccurrenceFile, from, to string) ([]Site, []types.Refusal) {
 	refused := identifierRefusals(to, files)
 	if to == from {
-		refused = append(refused, types.EditRefusal{Reason: fmt.Sprintf("the symbol is already named %q", to)})
+		refused = append(refused, types.Refusal{Reason: fmt.Sprintf("the symbol is already named %q", to)})
 	}
 	var sites []Site
 	for _, f := range files {
 		if f.Stale {
-			refused = append(refused, types.EditRefusal{Path: f.File, Reason: fmt.Sprintf(
+			refused = append(refused, types.Refusal{Path: f.File, Reason: fmt.Sprintf(
 				"changed after it was indexed, so it may hold sites the index never saw; refresh with `%s`", hint.GraphBuild)})
 			continue
 		}
 		for _, occ := range f.Occurrences {
-			at := types.EditRefusal{Path: f.File, Line: occ.Line, Column: occ.Column}
+			at := types.Refusal{Path: f.File, Line: occ.Line, Column: occ.Column}
 			switch {
 			case occ.Status != types.SymbolOccurrenceVerified:
 				at.Reason = fmt.Sprintf("the site is %s, not verified; refresh with `%s`", occ.Status, hint.GraphBuild)
@@ -88,7 +88,7 @@ func RenameSites(files []types.SymbolOccurrenceFile, from, to string) ([]Site, [
 		}
 	}
 	if len(sites) == 0 && len(refused) == 0 {
-		refused = append(refused, types.EditRefusal{Reason: "the index records no occurrence of the symbol"})
+		refused = append(refused, types.Refusal{Reason: "the index records no occurrence of the symbol"})
 	}
 	return sites, refused
 }
@@ -96,7 +96,7 @@ func RenameSites(files []types.SymbolOccurrenceFile, from, to string) ([]Site, [
 // RenameCollisions refuses a new name the workspace already defines where the rename writes
 // it: in a file a site rewrites or, for Go, in a package one does, where the rename would
 // redeclare or shadow that symbol. definedIn lists the files that define a symbol id.
-func RenameCollisions(to string, matches []types.KnowledgeMatch, definedIn func(id string) []string, sites []Site) []types.EditRefusal {
+func RenameCollisions(to string, matches []types.KnowledgeMatch, definedIn func(id string) []string, sites []Site) []types.Refusal {
 	files, goPackages := map[string]bool{}, map[string]bool{}
 	for _, s := range sites {
 		file := path.Clean(s.Path)
@@ -105,7 +105,7 @@ func RenameCollisions(to string, matches []types.KnowledgeMatch, definedIn func(
 			goPackages[path.Dir(file)] = true
 		}
 	}
-	var refused []types.EditRefusal
+	var refused []types.Refusal
 	for _, m := range matches {
 		if m.Kind != types.KindSymbol || m.Label != to {
 			continue
@@ -113,7 +113,7 @@ func RenameCollisions(to string, matches []types.KnowledgeMatch, definedIn func(
 		for _, file := range definedIn(m.ID) {
 			file = path.Clean(file)
 			if files[file] || (fileLanguage(file) == langGo && goPackages[path.Dir(file)]) {
-				refused = append(refused, types.EditRefusal{Path: file, Reason: fmt.Sprintf("already defines %q (%s), which the new name would collide with", to, m.ID)})
+				refused = append(refused, types.Refusal{Path: file, Reason: fmt.Sprintf("already defines %q (%s), which the new name would collide with", to, m.ID)})
 			}
 		}
 	}
@@ -172,7 +172,7 @@ var (
 // identifierRefusals checks to against the language of every file the rename writes, since
 // a name valid in one (`$x` in TypeScript) is a syntax error in another. A file of no
 // known language is held to the shape every language shares and none of their keywords.
-func identifierRefusals(to string, files []types.SymbolOccurrenceFile) []types.EditRefusal {
+func identifierRefusals(to string, files []types.SymbolOccurrenceFile) []types.Refusal {
 	langs := map[string]bool{}
 	for _, f := range files {
 		langs[fileLanguage(f.File)] = true
@@ -180,10 +180,10 @@ func identifierRefusals(to string, files []types.SymbolOccurrenceFile) []types.E
 	if len(langs) == 0 {
 		langs[""] = true
 	}
-	var refused []types.EditRefusal
+	var refused []types.Refusal
 	for _, lang := range slices.Sorted(maps.Keys(langs)) {
 		if reason := notIdentifier(lang, to); reason != "" {
-			refused = append(refused, types.EditRefusal{Reason: reason})
+			refused = append(refused, types.Refusal{Reason: reason})
 		}
 	}
 	return refused
@@ -264,7 +264,7 @@ func buzzReservedReason(name string) string {
 //
 // importers lists the workspace-relative files that import file, and read returns a file's
 // source. A file that cannot be read or lexed is refused, since its uses are unknown.
-func BuzzNameCaptures(to string, sites []Site, importers func(file string) []string, read func(file string) ([]byte, error)) []types.EditRefusal {
+func BuzzNameCaptures(to string, sites []Site, importers func(file string) []string, read func(file string) ([]byte, error)) []types.Refusal {
 	files := map[string]bool{}
 	for _, s := range sites {
 		file := path.Clean(s.Path)
@@ -278,19 +278,19 @@ func BuzzNameCaptures(to string, sites []Site, importers func(file string) []str
 			}
 		}
 	}
-	var refused []types.EditRefusal
+	var refused []types.Refusal
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		src, err := read(file)
 		if err != nil {
-			refused = append(refused, types.EditRefusal{Path: file, Reason: fmt.Sprintf("cannot be read to check it does not already use %q: %v", to, err)})
+			refused = append(refused, types.Refusal{Path: file, Reason: fmt.Sprintf("cannot be read to check it does not already use %q: %v", to, err)})
 			continue
 		}
 		uses, err := hasIdentifier(string(src), to)
 		switch {
 		case err != nil:
-			refused = append(refused, types.EditRefusal{Path: file, Reason: fmt.Sprintf("does not lex as Buzz, so whether it already uses %q is unknown: %v", to, err)})
+			refused = append(refused, types.Refusal{Path: file, Reason: fmt.Sprintf("does not lex as Buzz, so whether it already uses %q is unknown: %v", to, err)})
 		case uses:
-			refused = append(refused, types.EditRefusal{Path: file, Reason: fmt.Sprintf(
+			refused = append(refused, types.Refusal{Path: file, Reason: fmt.Sprintf(
 				"already uses %q as an identifier, which the symbol index does not record, so a renamed site could bind to it", to)})
 		}
 	}
@@ -306,7 +306,7 @@ func BuzzNameCaptures(to string, sites []Site, importers func(file string) []str
 // however it imports it. A file that cannot be read or parsed is refused, since its uses
 // are unknown. An explicit `b: b` or `w = w` is refused as well: the AST does not tell it
 // from the implicit form.
-func BuzzLabelUses(from string, defs []string, sites []Site, importers func(file string) []string, read func(file string) ([]byte, error)) []types.EditRefusal {
+func BuzzLabelUses(from string, defs []string, sites []Site, importers func(file string) []string, read func(file string) ([]byte, error)) []types.Refusal {
 	files := map[string]bool{}
 	for _, def := range defs {
 		def = path.Clean(def)
@@ -325,20 +325,20 @@ func BuzzLabelUses(from string, defs []string, sites []Site, importers func(file
 			files[file] = true
 		}
 	}
-	var refused []types.EditRefusal
+	var refused []types.Refusal
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		src, err := read(file)
 		if err != nil {
-			refused = append(refused, types.EditRefusal{Path: file, Reason: fmt.Sprintf("cannot be read to check how it uses %q: %v", from, err)})
+			refused = append(refused, types.Refusal{Path: file, Reason: fmt.Sprintf("cannot be read to check how it uses %q: %v", from, err)})
 			continue
 		}
 		prog, err := buzz.ParseEmbedded(string(src))
 		if err != nil {
-			refused = append(refused, types.EditRefusal{Path: file, Reason: fmt.Sprintf("does not parse as Buzz, so whether it uses %q as a label is unknown: %v", from, err)})
+			refused = append(refused, types.Refusal{Path: file, Reason: fmt.Sprintf("does not parse as Buzz, so whether it uses %q as a label is unknown: %v", from, err)})
 			continue
 		}
 		for _, at := range labelUses(prog, from) {
-			refused = append(refused, types.EditRefusal{Path: file, Line: at.Line, Column: at.Col, Reason: fmt.Sprintf(
+			refused = append(refused, types.Refusal{Path: file, Line: at.Line, Column: at.Col, Reason: fmt.Sprintf(
 				"uses %q as a label as well as a value, which the symbol index records no site for; write the label out (`%s: %s`, `%s = %s`) first", from, from, from, from, from)})
 		}
 	}

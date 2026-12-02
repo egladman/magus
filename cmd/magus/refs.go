@@ -342,7 +342,7 @@ func refsRenameCommand(ctx context.Context, root string, opts output.Options, g 
 		APIVersion: types.KnowledgeAPIVersion,
 		To:         to,
 	}
-	refuse := func(refused ...types.EditRefusal) error {
+	refuse := func(refused ...types.Refusal) error {
 		out.Refused = refused
 		if opts.Format != outputText && opts.Format != outputName {
 			if err := emitFormatted(opts, out); err != nil {
@@ -362,7 +362,7 @@ func refsRenameCommand(ctx context.Context, root string, opts output.Options, g 
 		return ok && len(refs.Defs) > 0
 	})
 	if err != nil {
-		return refuse(types.EditRefusal{Reason: err.Error()})
+		return refuse(types.Refusal{Reason: err.Error()})
 	}
 	refs, _ := g.Refs(id)
 	out.Symbol, out.Label = refs.Symbol, refs.Label
@@ -377,10 +377,10 @@ func refsRenameCommand(ctx context.Context, root string, opts output.Options, g 
 	key := strings.TrimPrefix(id, types.KindSymbol+":")
 	read, probed := workspacegraph.SymbolOccurrences(ctx, ws, ws.Root(), globalCfg, slog.Default(), key)
 	if !probed {
-		return refuse(append(blind, types.EditRefusal{Reason: "cannot read the symbol indexes"})...)
+		return refuse(append(blind, types.Refusal{Reason: "cannot read the symbol indexes"})...)
 	}
 	for _, gap := range knowledge.NarrowGaps(read.Unreadable, language) {
-		blind = append(blind, types.EditRefusal{Reason: fmt.Sprintf("project %s: symbol index %s; rebuild it with `%s`", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
+		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s: symbol index %s; rebuild it with `%s`", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
 	}
 	if len(read.Names) > 0 {
 		out.From = read.Names[0]

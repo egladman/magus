@@ -1507,7 +1507,7 @@ func TestBuzzIndexBesideGoIndexOnOneProject(t *testing.T) {
 	require.Empty(t, read.Unreadable)
 	for _, refused := range []string{"fun", "final"} {
 		_, refusals := edit.RenameSites(read.Files, "parsePull", refused)
-		assert.Equal(t, []types.EditRefusal{{Reason: fmt.Sprintf("%q is a Buzz keyword", refused)}}, refusals)
+		assert.Equal(t, []types.Refusal{{Reason: fmt.Sprintf("%q is a Buzz keyword", refused)}}, refusals)
 	}
 	sites, refusals := edit.RenameSites(read.Files, "parsePull", "pullOf")
 	assert.Empty(t, refusals)
@@ -1520,7 +1520,7 @@ func TestBuzzIndexBesideGoIndexOnOneProject(t *testing.T) {
 	assert.Empty(t, edit.BuzzNameCaptures("pullOf", sites, noImporters, readFile))
 	assert.Empty(t, edit.BuzzLabelUses("parsePull", []string{"hack/ci/pull-requests.buzz"}, sites, noImporters, readFile))
 	captured, _ := edit.RenameSites(read.Files, "parsePull", "raw")
-	assert.Equal(t, []types.EditRefusal{{Path: "hack/ci/pull-requests.buzz",
+	assert.Equal(t, []types.Refusal{{Path: "hack/ci/pull-requests.buzz",
 		Reason: `already uses "raw" as an identifier, which the symbol index does not record, so a renamed site could bind to it`}},
 		edit.BuzzNameCaptures("raw", captured, noImporters, readFile))
 }

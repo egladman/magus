@@ -281,3 +281,30 @@ template.
 - Typed bindings move argument checks to the caller. Spell encodings and
   file contents still need runtime checks.
   [The checker catches it](../design/principles/the-checker-catches-it.md)
+
+### 2026-12-02: one typed module
+
+The module is `splice`. The `emit` module and `splice\blocks` leave Buzz in a
+deliberate break, recorded in `changes/unreleased/splice-is-one-typed-module.md`.
+`internal/edit` still parses a block document for the MCP `splice` tool.
+
+| Was                                                      | Is                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------ |
+| `emit\load(path, values:)`                               | `splice\template(path, values:)`                       |
+| `emit\text`, `emit\interpolation`, `emit\join`           | `splice\templateText`, `templateValue`, `templateJoin` |
+| `emit\render`                                            | `splice\render`                                        |
+| `emit\file` then `emit\plan`                             | `splice\createFrom` then `splice\plan`                 |
+| `emit\patch`                                             | `splice\replaceFrom`                                   |
+| `splice\replaceAll`, `splice\replaceRegex`               | `splice\replace` with `ReplaceOptions{count, syntax}`  |
+| `EditChange`, `SplicePlan`, `EditRefusal`, `EditApplied` | `Change`, `Plan`, `Refusal`, `Applied`                 |
+
+| Behavior                                                                                                                                                                | Enforcement                                                              | State   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
+| One Buzz module, `splice`, holds the change constructors, the template builders, `render`, `plan`, `diff` and `apply`.                                                  | a test pins the module's method names; `std/gen/std-api.lock`            | done    |
+| A change names its kind, count, syntax and mode with enums. No boolean or signed count selects behavior.                                                                | method sets in `types/enums.go`; the closed switch in `internal/edit`    | done    |
+| A constructor returns a `Change` and never a `Result`. `splice\plan` renders each templated change, and a render problem is a refusal of the plan at its template line. | `std/splice_test.go`, `std/emit_test.go`                                 | done    |
+| `replaceAcross`, `move`, `patch`, `jsonPatch`, a recursive remove, a create mode and `DiffOptions.paths` are declared. Each refuses and names what to plan instead.     | one `kind_*.go` file per kind in `internal/edit`; tests pin each refusal | planned |
+
+This replaces the Decision row that kept `emit` to the `create` kind and gave
+`types.EditChange` no field. A template now fills a creation or a replacement,
+and the change type carries a kind.

@@ -1,5 +1,7 @@
 package types
 
+import "github.com/egladman/magus/spells"
+
 // KnowledgeRenameDefinition is the human-readable description of the rename view.
 const KnowledgeRenameDefinition = "refs --rename replaces a symbol's name at every site its verified occurrences " +
 	"name, after grading every file under the acting lease: every file is written or none is. " +
@@ -14,17 +16,18 @@ type KnowledgeRenameOutput struct {
 	Symbol     string     `json:"symbol"         yaml:"symbol"`
 	Label      string     `json:"label"          yaml:"label"`
 	// From is the spelling every site held; To replaces it.
-	From      string        `json:"from"                yaml:"from"`
-	To        string        `json:"to"                  yaml:"to"`
-	Applied   bool          `json:"applied"             yaml:"applied"`
-	FileCount int           `json:"file_count"          yaml:"file_count"`
-	SiteCount int           `json:"site_count"          yaml:"site_count"`
-	Files     []EditedFile  `json:"files,omitempty"     yaml:"files,omitempty"`
-	Sites     []EditSpan    `json:"sites,omitempty"     yaml:"sites,omitempty"`
-	Refused   []EditRefusal `json:"refused,omitempty"   yaml:"refused,omitempty"`
+	From      string       `json:"from"                yaml:"from"`
+	To        string       `json:"to"                  yaml:"to"`
+	Applied   bool         `json:"applied"             yaml:"applied"`
+	FileCount int          `json:"file_count"          yaml:"file_count"`
+	SiteCount int          `json:"site_count"          yaml:"site_count"`
+	Files     []EditedFile `json:"files,omitempty"     yaml:"files,omitempty"`
+	Sites     []EditSpan   `json:"sites,omitempty"     yaml:"sites,omitempty"`
+	Refused   []Refusal    `json:"refused,omitempty"   yaml:"refused,omitempty"`
 }
 
 // EditedFile is one file an edit rewrites, with its digest before and after.
+// DigestBefore is empty for a created file, DigestAfter for a removed one.
 type EditedFile struct {
 	Path         string `json:"path"          yaml:"path"`
 	DigestBefore string `json:"digest_before" yaml:"digest_before"`
@@ -45,9 +48,9 @@ type EditPosition struct {
 	Column int `json:"column" yaml:"column"`
 }
 
-// EditRefusal is one reason an edit was not applied. Line is 0 for a reason that belongs
+// Refusal is one reason a change was not applied. Line is 0 for a reason that belongs
 // to the whole file; Rule names the guard rule behind a lease refusal.
-type EditRefusal struct {
+type Refusal struct {
 	Path   string `json:"path,omitempty"   yaml:"path,omitempty"`
 	Line   int    `json:"line,omitempty"   yaml:"line,omitempty"`
 	Column int    `json:"column,omitempty" yaml:"column,omitempty"`
@@ -55,48 +58,139 @@ type EditRefusal struct {
 	Reason string `json:"reason"           yaml:"reason"`
 }
 
-// EditChange is one change an edit plan makes: a literal
-// replacement, a regex replacement or a new file. Path is
-// workspace-relative.
-type EditChange struct {
-	Path string `json:"path"          yaml:"path"`
-	Old  string `json:"old,omitempty" yaml:"old,omitempty"`
-	New  string `json:"new"           yaml:"new"`
-	// Count is how many times the file must hold Old: 1 or -1,
-	// every occurrence. Any other value is refused, so a zero
-	// value is loud.
-	Count int `json:"count" yaml:"count"`
-	// Regex reads Old as an RE2 pattern and New as its expansion.
-	Regex bool `json:"regex,omitempty" yaml:"regex,omitempty"`
-	// Create writes a new file holding New; Old is empty.
-	Create bool `json:"create,omitempty" yaml:"create,omitempty"`
+// ChangeKind names what one change does. The zero value is no kind,
+// and a plan refuses it.
+type ChangeKind string
+
+const (
+	ChangeCreate    ChangeKind = "create"
+	ChangeReplace   ChangeKind = "replace"
+	ChangeRemove    ChangeKind = "remove"
+	ChangeMove      ChangeKind = "move"
+	ChangePatch     ChangeKind = "patch"
+	ChangeJSONPatch ChangeKind = "json-patch"
+)
+
+// ReplaceCount is how many matches a replacement must find. The zero
+// value in options is once.
+type ReplaceCount string
+
+const (
+	// ReplaceOnce refuses a file holding more than one match.
+	ReplaceOnce ReplaceCount = "once"
+	// ReplaceEvery replaces every match and needs at least one.
+	ReplaceEvery ReplaceCount = "every"
+)
+
+// MatchSyntax is how a replacement reads its old text. The zero value
+// in options is literal.
+type MatchSyntax string
+
+const (
+	MatchLiteral MatchSyntax = "literal"
+	// MatchRegex reads old as an RE2 pattern and new as its expansion,
+	// with $1 and ${name}.
+	MatchRegex MatchSyntax = "regex"
+)
+
+// FileMode is the permission class of a created file. The zero value
+// in options is regular.
+type FileMode string
+
+const (
+	FileRegular    FileMode = "regular"
+	FileExecutable FileMode = "executable"
+)
+
+// ValueOp is one RFC 6902 operation on a JSON or YAML document. At
+// and FromAt are JSON Pointers as their tokens, unescaped; a last
+// token "-" appends to a list.
+type ValueOp struct {
+	Op     spells.PatchOpKind `json:"op"                yaml:"op"`
+	At     []string           `json:"at"                yaml:"at"`
+	FromAt []string           `json:"from_at,omitempty" yaml:"from_at,omitempty"`
+	Value  any                `json:"value,omitempty"   yaml:"value,omitempty"`
+}
+
+// SpliceChange is one change a plan makes; Kind says which fields it
+// reads. Paths are workspace-relative. Buzz names it splice\Change:
+// this package's Change is magus\change's.
+type SpliceChange struct {
+	Kind ChangeKind `json:"kind"            yaml:"kind"`
+	Path string     `json:"path,omitempty"  yaml:"path,omitempty"`
+	// Paths are the files a replacement across files reads, in place
+	// of Path.
+	Paths []string `json:"paths,omitempty" yaml:"paths,omitempty"`
+	// To is where a move puts Path.
+	To string `json:"to,omitempty" yaml:"to,omitempty"`
+	// Old is the text or pattern a replacement finds.
+	Old string `json:"old,omitempty" yaml:"old,omitempty"`
+	// New is a replacement's text, or a created file's whole content.
+	New    string       `json:"new,omitempty"    yaml:"new,omitempty"`
+	Count  ReplaceCount `json:"count,omitempty"  yaml:"count,omitempty"`
+	Syntax MatchSyntax  `json:"syntax,omitempty" yaml:"syntax,omitempty"`
+	// Template renders New for Path when it holds any string; a plan
+	// carries the rendered change.
+	Template Template `json:"template,omitzero" yaml:"template,omitempty"`
+	// Diff is a patch change's unified diff.
+	Diff string `json:"diff,omitempty" yaml:"diff,omitempty"`
+	// Ops are a JSON patch's operations, applied in order.
+	Ops  []ValueOp `json:"ops,omitempty"  yaml:"ops,omitempty"`
+	Mode FileMode  `json:"mode,omitempty" yaml:"mode,omitempty"`
+	// Recursive lets a removal take a directory.
+	Recursive bool `json:"recursive,omitempty" yaml:"recursive,omitempty"`
+}
+
+// CreateOptions are the options of splice\create and splice\createFrom.
+type CreateOptions struct {
+	Mode FileMode `json:"mode,omitempty" yaml:"mode,omitempty"`
+}
+
+// RemoveOptions are the options of splice\remove.
+type RemoveOptions struct {
+	// Recursive removes a directory's files; without it a directory is refused.
+	Recursive bool `json:"recursive,omitempty" yaml:"recursive,omitempty"`
+}
+
+// ReplaceOptions are the options of splice\replace and splice\replaceAcross.
+type ReplaceOptions struct {
+	Count  ReplaceCount `json:"count,omitempty"  yaml:"count,omitempty"`
+	Syntax MatchSyntax  `json:"syntax,omitempty" yaml:"syntax,omitempty"`
+}
+
+// DiffOptions are the options of splice\diff.
+type DiffOptions struct {
+	// Context is the unchanged lines around each hunk; null is 3.
+	Context *int `json:"context,omitempty" yaml:"context,omitempty"`
+	// Paths limits the patch to these files; empty is every file.
+	Paths []string `json:"paths,omitempty" yaml:"paths,omitempty"`
 }
 
 // EditDocument is the changes a block document carries. A
 // document with refusals carries no changes, so none of it is
 // planned by accident.
 type EditDocument struct {
-	Changes []EditChange  `json:"changes"           yaml:"changes"`
-	Refused []EditRefusal `json:"refused,omitempty" yaml:"refused,omitempty"`
+	Changes []SpliceChange `json:"changes"           yaml:"changes"`
+	Refused []Refusal      `json:"refused,omitempty" yaml:"refused,omitempty"`
 }
 
-// EditPlan is a set of changes resolved against the tree, before
+// Plan is a set of changes resolved against the tree, before
 // anything is written. A plan whose every change is already
 // applied has NothingToDo set and is applicable.
-type EditPlan struct {
-	Digest      string        `json:"digest"               yaml:"digest"`
-	Changes     []EditChange  `json:"changes"              yaml:"changes"`
-	Files       []EditedFile  `json:"files"                yaml:"files"`
-	Spans       []EditSpan    `json:"spans"                yaml:"spans"`
-	MakesDirs   []string      `json:"makes_dirs,omitempty" yaml:"makes_dirs,omitempty"`
-	Already     []EditChange  `json:"already,omitempty"    yaml:"already,omitempty"`
-	Refused     []EditRefusal `json:"refused,omitempty"    yaml:"refused,omitempty"`
-	NothingToDo bool          `json:"nothing_to_do"        yaml:"nothing_to_do"`
+type Plan struct {
+	Digest      string         `json:"digest"               yaml:"digest"`
+	Changes     []SpliceChange `json:"changes"              yaml:"changes"`
+	Files       []EditedFile   `json:"files"                yaml:"files"`
+	Spans       []EditSpan     `json:"spans"                yaml:"spans"`
+	MakesDirs   []string       `json:"makes_dirs,omitempty" yaml:"makes_dirs,omitempty"`
+	Already     []SpliceChange `json:"already,omitempty"    yaml:"already,omitempty"`
+	Refused     []Refusal      `json:"refused,omitempty"    yaml:"refused,omitempty"`
+	NothingToDo bool           `json:"nothing_to_do"        yaml:"nothing_to_do"`
 }
 
-// EditApplied is what applying an edit plan wrote. Already
-// counts the changes the tree held before the apply.
-type EditApplied struct {
+// Applied is what applying a plan wrote. Already counts the changes
+// the tree held before the apply.
+type Applied struct {
 	Written     []EditedFile `json:"written"       yaml:"written"`
 	Already     int          `json:"already"       yaml:"already"`
 	NothingToDo bool         `json:"nothing_to_do" yaml:"nothing_to_do"`

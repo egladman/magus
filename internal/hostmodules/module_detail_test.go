@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/types"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -69,6 +70,19 @@ func (s *DescribeModuleObjectsSuite) TestTheDetailListsObjectMethods() {
 	PrintModuleDetail(&b, out[0])
 	s.Contains(b.String(), "\nobject methods (1):\n  Digest.string\n")
 	s.Contains(b.String(), "    Signature: Digest.string() -> string\n")
+}
+
+func (s *DescribeModuleObjectsSuite) TestAMethodHeadingIsItsCallableName() {
+	var b strings.Builder
+
+	PrintModuleDetail(&b, types.ModuleEntry{Name: "splice", Methods: []types.ModuleMethodEntry{
+		{Name: "create_from", Buzz: `splice\createFrom(path, template, [opts]) -> Change`},
+		{Name: "unsigned"},
+	}})
+
+	s.Equal("module: splice\n\nmethods (2):\n"+
+		"  createFrom\n    Signature: splice\\createFrom(path, template, [opts]) -> Change\n"+
+		"  unsigned\n    Signature: \n", b.String())
 }
 
 func (s *DescribeModuleObjectsSuite) TestAModuleWithoutObjectsPrintsNoSection() {

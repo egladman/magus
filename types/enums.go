@@ -192,6 +192,30 @@ func (v ConformanceMetric) Values() []string { return conformanceMetrics.Strings
 func (v ConformanceMetric) Valid() bool      { return conformanceMetrics.Valid(v) }
 func (v ConformanceMetric) String() string   { return enum.String(v) }
 
+var changeKinds = enum.Set[ChangeKind]{ChangeCreate, ChangeReplace, ChangeRemove, ChangeMove, ChangePatch, ChangeJSONPatch}
+
+func (v ChangeKind) Values() []string { return changeKinds.Strings() }
+func (v ChangeKind) Valid() bool      { return changeKinds.Valid(v) }
+func (v ChangeKind) String() string   { return enum.String(v) }
+
+var replaceCounts = enum.Set[ReplaceCount]{ReplaceOnce, ReplaceEvery}
+
+func (v ReplaceCount) Values() []string { return replaceCounts.Strings() }
+func (v ReplaceCount) Valid() bool      { return replaceCounts.Valid(v) }
+func (v ReplaceCount) String() string   { return enum.String(v) }
+
+var matchSyntaxes = enum.Set[MatchSyntax]{MatchLiteral, MatchRegex}
+
+func (v MatchSyntax) Values() []string { return matchSyntaxes.Strings() }
+func (v MatchSyntax) Valid() bool      { return matchSyntaxes.Valid(v) }
+func (v MatchSyntax) String() string   { return enum.String(v) }
+
+var fileModes = enum.Set[FileMode]{FileRegular, FileExecutable}
+
+func (v FileMode) Values() []string { return fileModes.Strings() }
+func (v FileMode) Valid() bool      { return fileModes.Valid(v) }
+func (v FileMode) String() string   { return enum.String(v) }
+
 var conformancePopulations = enum.Set[ConformancePopulation]{ConformancePopSource, ConformancePopMain, ConformancePopTest}
 
 func (v ConformancePopulation) Values() []string { return conformancePopulations.Strings() }

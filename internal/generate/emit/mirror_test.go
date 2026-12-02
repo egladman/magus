@@ -11,10 +11,10 @@ import (
 )
 
 func TestResultArgument(t *testing.T) {
-	arg, ok := ResultArgument(reflect.TypeFor[types.Result[types.EditApplied]]())
+	arg, ok := ResultArgument(reflect.TypeFor[types.Result[types.Applied]]())
 	require.True(t, ok)
-	assert.Equal(t, reflect.TypeFor[types.EditApplied](), arg)
+	assert.Equal(t, reflect.TypeFor[types.Applied](), arg)
 
-	_, ok = ResultArgument(reflect.TypeFor[types.EditApplied]())
+	_, ok = ResultArgument(reflect.TypeFor[types.Applied]())
 	assert.False(t, ok)
 }

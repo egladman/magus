@@ -3,6 +3,7 @@ package hostmodules
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/egladman/magus/internal/describe"
 	"github.com/egladman/magus/types"
@@ -41,7 +42,7 @@ func PrintModuleDetail(w io.Writer, m types.ModuleEntry) {
 
 func printModuleMethods(w io.Writer, methods []types.ModuleMethodEntry) {
 	for _, meth := range methods {
-		fmt.Fprintf(w, "  %s\n", meth.Name)
+		fmt.Fprintf(w, "  %s\n", callableName(meth))
 		if meth.Doc != "" {
 			fmt.Fprintf(w, "    %s\n", meth.Doc)
 		}
@@ -50,4 +51,17 @@ func printModuleMethods(w io.Writer, methods []types.ModuleMethodEntry) {
 			fmt.Fprintf(w, "    (also in Buzz's stdlib: %s - the extra form is sandbox-aware)\n", meth.BuzzStdlib)
 		}
 	}
+}
+
+// callableName is the name a script calls the method by, read from its signature.
+// The entry's own name is the declared one, snake_case for a module method.
+func callableName(meth types.ModuleMethodEntry) string {
+	head, _, called := strings.Cut(meth.Buzz, "(")
+	if !called {
+		return meth.Name
+	}
+	if i := strings.LastIndex(head, `\`); i >= 0 {
+		return head[i+1:]
+	}
+	return head
 }

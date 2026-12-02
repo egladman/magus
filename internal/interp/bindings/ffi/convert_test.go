@@ -204,6 +204,32 @@ func TestAnyValNamedStringOnTargetRun(t *testing.T) {
 	assert.Equal(t, "passed", got.AsString())
 }
 
+func TestAnyValKeepsATemplateNestedInAnInterpolation(t *testing.T) {
+	inner := types.Template{Strings: []string{"a", "b"}, Interpolations: []types.Interpolation{{Value: "x", Encoding: "go"}}, Source: "case.go.tmpl"}
+	got := AnyVal(types.Template{Strings: []string{"", ""}, Interpolations: []types.Interpolation{{Value: inner, Expression: "cases"}}})
+
+	outer, ok := got.MapGet("interpolations")
+	require.True(t, ok)
+	items := outer.ListItems()
+	require.Len(t, items, 1)
+	nested, ok := items[0].MapGet("value")
+	require.True(t, ok)
+	require.True(t, nested.IsMap(), "a nested template crossed as %s", nested.Kind())
+	source, _ := nested.MapGet("source")
+	assert.Equal(t, "case.go.tmpl", source.AsString())
+	strs, _ := nested.MapGet("strings")
+	parts := strs.ListItems()
+	require.Len(t, parts, 2)
+	assert.Equal(t, "b", parts[1].AsString())
+	innerItems, _ := nested.MapGet("interpolations")
+	values := innerItems.ListItems()
+	require.Len(t, values, 1)
+	value, _ := values[0].MapGet("value")
+	assert.Equal(t, "x", value.AsString())
+	encoding, _ := values[0].MapGet("encoding")
+	assert.Equal(t, "go", encoding.AsString())
+}
+
 // Reflection covers every basic kind, not just string, so the next defined type does
 // not reintroduce the same silent null.
 func TestAnyValNamedBasicKinds(t *testing.T) {

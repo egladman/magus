@@ -15,74 +15,11 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// Emit is the "emit" host module, splice's write side: it renders new text from a
-// template file with typed interpolations. No method raises. A plan only creates files, so
-// a file that exists with other bytes is refused.
-var Emit = Module{
-	Name: "emit",
-	Doc:  "Code templates as values with typed interpolations: load a template file, fill its interpolations, render it for an output path and plan new files for splice to preview and apply.",
-	Methods: []Method{
-		{
-			Name:    "load",
-			Doc:     "Read a template file and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.",
-			Args:    []Arg{{Name: "path"}, {Name: "values"}},
-			Returns: []Ret{{Object: `result\Result::<Template>`}},
-			Impl:    EmitLoad,
-		},
-		{
-			Name:    "text",
-			Doc:     "Use a str as static template text.",
-			Args:    []Arg{{Name: "text"}},
-			Returns: []Ret{{Object: "Template"}},
-			Impl:    EmitText,
-		},
-		{
-			Name:    "interpolation",
-			Doc:     "Build a template with one interpolation using the named encoding. An int, a double or a bool is written in its string form, as !s writes it. expression names the interpolation in a refusal.",
-			Args:    []Arg{{Name: "value"}, {Name: "encoding"}, {Name: "expression", Optional: true, Default: ""}},
-			Returns: []Ret{{Object: "Template"}},
-			Impl:    EmitInterpolation,
-		},
-		{
-			Name:    "join",
-			Doc:     "Parts joined with sep between them. sep is static text, and sep \"\" is template concatenation.",
-			Args:    []Arg{{Name: "parts", Object: "[Template]"}, {Name: "sep"}},
-			Returns: []Ret{{Object: "Template"}},
-			Impl:    EmitJoin,
-		},
-		{
-			Name:    "render",
-			Doc:     "The text a template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.",
-			Args:    []Arg{{Name: "template", Object: "Template"}, {Name: "path"}},
-			Returns: []Ret{{Object: `result\Result::<str>`}},
-			Impl:    EmitRender,
-		},
-		{
-			Name:    "file",
-			Doc:     "A file to write: path, resolved as fs paths are when planned, and the template it holds.",
-			Args:    []Arg{{Name: "path"}, {Name: "template", Object: "Template"}},
-			Returns: []Ret{{Object: "EmitFile"}},
-			Impl:    EmitFile,
-		},
-		{
-			Name:    "patch",
-			Doc:     "Render the replacement for path and return a change replacing one occurrence of old. Pass the change to splice\\plan alongside other edits.",
-			Args:    []Arg{{Name: "path"}, {Name: "old"}, {Name: "replacement", Object: "Template"}},
-			Returns: []Ret{{Object: `result\Result::<EditChange>`}},
-			Impl:    EmitPatch,
-		},
-		{
-			Name:    "plan",
-			Doc:     "Render every file and resolve each as a new file under the lease, writing nothing. A path named twice, an output with no final newline and a path that exists with other bytes are refused. Refusals are fields of the plan; splice\\diff previews it and splice\\apply writes it.",
-			Args:    []Arg{{Name: "files", Object: "[EmitFile]"}},
-			Returns: []Ret{{Object: "SplicePlan"}},
-			Impl:    EmitPlan,
-		},
-	},
-}
+// The template half of the splice module: a template is a value with
+// typed interpolations, rendered for the path it is written to.
 
-// EmitLoad is emit\load.
-func EmitLoad(ctx context.Context, path string, values map[string]any) (types.Result[types.Template], error) {
+// SpliceTemplate is splice\template.
+func SpliceTemplate(ctx context.Context, path string, values map[string]any) (types.Result[types.Template], error) {
 	src, err := FsReadFile(ctx, path)
 	if err != nil {
 		return types.Fail[types.Template](errorDiagnostic(err)), nil
@@ -103,13 +40,13 @@ func EmitLoad(ctx context.Context, path string, values map[string]any) (types.Re
 	return types.Ok(t), nil
 }
 
-// EmitText is emit\text.
-func EmitText(_ context.Context, text string) (types.Template, error) {
+// SpliceTemplateText is splice\templateText.
+func SpliceTemplateText(_ context.Context, text string) (types.Template, error) {
 	return types.Template{Strings: []string{text}}, nil
 }
 
-// EmitInterpolation is emit\interpolation.
-func EmitInterpolation(_ context.Context, value any, encoding, expression string) (types.Template, error) {
+// SpliceTemplateValue is splice\templateValue.
+func SpliceTemplateValue(_ context.Context, value any, encoding, expression string) (types.Template, error) {
 	h := types.Interpolation{Value: value, Expression: expression, Encoding: encoding}
 	switch value.(type) {
 	case bool, int, int64, float64:
@@ -118,13 +55,13 @@ func EmitInterpolation(_ context.Context, value any, encoding, expression string
 	return types.Template{Strings: []string{"", ""}, Interpolations: []types.Interpolation{h}}, nil
 }
 
-// EmitJoin is emit\join.
-func EmitJoin(_ context.Context, parts []types.Template, sep string) (types.Template, error) {
+// SpliceTemplateJoin is splice\templateJoin.
+func SpliceTemplateJoin(_ context.Context, parts []types.Template, sep string) (types.Template, error) {
 	return emit.Join(parts, sep), nil
 }
 
-// EmitRender is emit\render.
-func EmitRender(ctx context.Context, t types.Template, path string) (types.Result[string], error) {
+// SpliceRender is splice\render.
+func SpliceRender(ctx context.Context, t types.Template, path string) (types.Result[string], error) {
 	index, missing := encodingIndex(ctx)
 	if missing != nil {
 		return types.Fail[string](*missing), nil
@@ -141,80 +78,70 @@ func EmitRender(ctx context.Context, t types.Template, path string) (types.Resul
 	return types.Ok(out), nil
 }
 
-// EmitFile is emit\file.
-func EmitFile(_ context.Context, path string, t types.Template) (types.EmitFile, error) {
-	return types.EmitFile{Path: path, Template: t}, nil
+// carried marks t as a change's template: a change reads a template
+// with no strings as none, and the empty template is one empty string.
+func carried(t types.Template) types.Template {
+	if len(t.Strings) == 0 {
+		t.Strings = []string{""}
+	}
+	return t
 }
 
-// EmitPlan is emit\plan. Every outcome, a refusal included, is the returned plan.
-func EmitPlan(ctx context.Context, files []types.EmitFile) (types.EditPlan, error) {
-	index, missing := encodingIndex(ctx)
-	if missing != nil {
-		return refusedPlan(nil, []types.EditRefusal{{Rule: missing.Code, Reason: fmt.Sprintf("%s: %s", missing.Message, missing.Hint)}}), nil
+func templated(c types.SpliceChange) bool { return len(c.Template.Strings) > 0 }
+
+// renderTemplates renders each templated creation and replacement to
+// literal text for its path, and drops the ones it refuses. A path
+// created twice and a missing final newline are refused here.
+func renderTemplates(ctx context.Context, changes []types.SpliceChange) ([]types.SpliceChange, []types.Refusal) {
+	if !slices.ContainsFunc(changes, templated) {
+		return changes, nil
 	}
-	var refused []types.EditRefusal
-	changes := make([]types.EditChange, 0, len(files))
+	index, missing := encodingIndex(ctx)
+	var refused []types.Refusal
+	out := make([]types.SpliceChange, 0, len(changes))
 	first := map[string]int{}
-	exists := map[string]bool{}
-	for i, f := range files {
-		// Cleaned, so ./gen/a.go and gen/a.go are one path, as splice reports it.
-		abs := filepath.Clean(resolvePath(ctx, f.Path))
-		if j, seen := first[abs]; seen {
-			refused = append(refused, types.EditRefusal{Path: f.Path, Rule: string(types.EmitDuplicatePath),
-				Reason: fmt.Sprintf("is written twice (files %d and %d): keep one file per path", j+1, i+1)})
+	for i, c := range changes {
+		creates := c.Kind == types.ChangeCreate
+		switch {
+		case !templated(c), !creates && c.Kind != types.ChangeReplace:
+			// A template on any other kind is the planner's to refuse.
+			out = append(out, c)
+			continue
+		case missing != nil:
+			refused = append(refused, types.Refusal{Path: c.Path, Rule: missing.Code, Reason: fmt.Sprintf("%s; %s", missing.Message, missing.Hint)})
 			continue
 		}
-		first[abs] = i
-		change, issues := prepareTemplateCreation(ctx, f, index)
+		if creates {
+			// Cleaned, so ./gen/a.go and gen/a.go are one path, as the planner reports it.
+			abs := filepath.Clean(resolvePath(ctx, c.Path))
+			if j, seen := first[abs]; seen {
+				refused = append(refused, types.Refusal{Path: c.Path, Rule: string(types.EmitDuplicatePath),
+					Reason: fmt.Sprintf("is created twice (changes %d and %d); keep one creation per path", j+1, i+1)})
+				continue
+			}
+			first[abs] = i
+		}
+		text, issues := renderedText(ctx, c, index)
 		if len(issues) > 0 {
 			refused = append(refused, issues...)
 			continue
 		}
-		out := change.New
-		if out != "" && !strings.HasSuffix(out, "\n") {
-			refused = append(refused, types.EditRefusal{Path: f.Path, Rule: string(types.EmitNoFinalNewline),
-				Reason: fmt.Sprintf("does not end in a line feed: end %s with a newline", templateName(f.Template))})
+		if creates && text != "" && !strings.HasSuffix(text, "\n") {
+			refused = append(refused, types.Refusal{Path: c.Path, Rule: string(types.EmitNoFinalNewline),
+				Reason: fmt.Sprintf("does not end in a line feed; end %s with a newline", templateName(c.Template))})
 			continue
 		}
-		if existsWithOther(ctx, f.Path, out) {
-			exists[abs] = true
-			refused = append(refused, types.EditRefusal{Path: f.Path, Rule: string(types.EditPlanRefused),
-				Reason: "exists and holds other bytes, and emit writes only new files: change it with splice, or remove it and plan again"})
-		}
-		changes = append(changes, change)
+		c.New, c.Template = text, types.Template{}
+		out = append(out, c)
 	}
-	if len(changes) == 0 && len(refused) > 0 {
-		return refusedPlan(changes, refused), nil
-	}
-	p, err := SplicePlan(ctx, changes)
-	if err != nil {
-		return types.EditPlan{}, err
-	}
-	if len(refused) == 0 {
-		return p, nil
-	}
-	// splice refuses an existing path too, with a fix that names old and new;
-	// emit's refusal for that path replaces it.
-	for _, r := range p.Refused {
-		if !exists[filepath.Clean(resolvePath(ctx, r.Path))] {
-			refused = append(refused, r)
-		}
-	}
-	return refusedPlan(changes, refused), nil
+	return out, refused
 }
 
-// existsWithOther reports a readable path that holds bytes other than content. A
-// path that cannot be read is left to splice, which names why.
-func existsWithOther(ctx context.Context, path, content string) bool {
-	body, err := FsReadFile(ctx, path)
-	return err == nil && body != content
-}
-
-func refusedPlan(changes []types.EditChange, refused []types.EditRefusal) types.EditPlan {
+func refusedPlan(changes []types.SpliceChange, refused []types.Refusal) types.Plan {
 	if changes == nil {
-		changes = []types.EditChange{}
+		changes = []types.SpliceChange{}
 	}
-	return types.EditPlan{
+	return types.Plan{
 		Changes: changes,
 		Files:   []types.EditedFile{},
 		Spans:   []types.EditSpan{},
@@ -224,13 +151,13 @@ func refusedPlan(changes []types.EditChange, refused []types.EditRefusal) types.
 
 // renderRefusals places each problem in the template file when it came from one,
 // and on the output path when the template was built in Buzz.
-func renderRefusals(f types.EmitFile, problems emit.Problems) []types.EditRefusal {
-	out := make([]types.EditRefusal, len(problems))
+func renderRefusals(path string, t types.Template, problems emit.Problems) []types.Refusal {
+	out := make([]types.Refusal, len(problems))
 	for i, p := range problems {
-		r := types.EditRefusal{Path: f.Path, Rule: string(p.Code), Reason: p.Message}
-		if f.Template.Source != "" {
-			r = types.EditRefusal{Path: f.Template.Source, Line: p.Line, Column: p.Column, Rule: string(p.Code),
-				Reason: fmt.Sprintf("%s (writing %s)", p.Message, f.Path)}
+		r := types.Refusal{Path: path, Rule: string(p.Code), Reason: p.Message}
+		if t.Source != "" {
+			r = types.Refusal{Path: t.Source, Line: p.Line, Column: p.Column, Rule: string(p.Code),
+				Reason: fmt.Sprintf("%s (writing %s)", p.Message, path)}
 		}
 		out[i] = r
 	}

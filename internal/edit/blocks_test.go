@@ -22,12 +22,12 @@ func (s *BlocksSuite) parse(lines ...string) types.EditDocument {
 }
 
 func (s *BlocksSuite) refusal(line int, reason string) types.EditDocument {
-	return types.EditDocument{Refused: []types.EditRefusal{{Path: "edits.md", Line: line, Column: 1, Reason: reason}}}
+	return types.EditDocument{Refused: []types.Refusal{{Path: "edits.md", Line: line, Column: 1, Reason: reason}}}
 }
 
 func (s *BlocksSuite) TestOldThenNewIsOneLiteral() {
-	s.Equal(types.EditDocument{Changes: []types.EditChange{
-		{Path: "internal/edit/edit.go", Old: "func Resolve(root string) {", New: "func Resolve(root string, req Request) {", Count: 1},
+	s.Equal(types.EditDocument{Changes: []types.SpliceChange{
+		{Path: "internal/edit/edit.go", Old: "func Resolve(root string) {", New: "func Resolve(root string, req Request) {", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace},
 	}}, s.parse(
 		"## internal/edit/edit.go",
 		"",
@@ -42,41 +42,50 @@ func (s *BlocksSuite) TestOldThenNewIsOneLiteral() {
 }
 
 func (s *BlocksSuite) TestOldAllIsEveryOccurrence() {
-	s.Equal([]types.EditChange{{Path: "a.go", Old: "f()", New: "g()", Count: -1}},
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: "f()", New: "g()", Count: types.ReplaceEvery, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}},
 		s.parse("## a.go", "```old all", "f()", "```", "```new", "g()", "```").Changes)
 }
 
 func (s *BlocksSuite) TestPatternIsARegexOverEveryMatch() {
-	s.Equal([]types.EditChange{{Path: "a.go", Old: `v(\d)alpha1`, New: "v${1}beta1", Count: -1, Regex: true}},
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: `v(\d)alpha1`, New: "v${1}beta1", Count: types.ReplaceEvery, Syntax: types.MatchRegex, Kind: types.ChangeReplace}},
 		s.parse("## a.go", "```pattern", `v(\d)alpha1`, "```", "```new", "v${1}beta1", "```").Changes)
 }
 
 func (s *BlocksSuite) TestCreateKeepsEveryTerminator() {
-	s.Equal([]types.EditChange{{Path: "b/new.go", New: "package b\n\nvar x = 1\n", Create: true}},
+	s.Equal([]types.SpliceChange{{Path: "b/new.go", New: "package b\n\nvar x = 1\n", Kind: types.ChangeCreate}},
 		s.parse("## b/new.go", "```create", "package b", "", "var x = 1", "```").Changes)
 }
 
 func (s *BlocksSuite) TestCreateInACRLFDocumentKeepsCRLF() {
 	text := []byte("## a.txt\r\n```create\r\none\r\ntwo\r\n```\r\n")
 
-	s.Equal([]types.EditChange{{Path: "a.txt", New: "one\r\ntwo\r\n", Create: true}}, ParseBlocks("edits.md", text).Changes)
+	s.Equal([]types.SpliceChange{{Path: "a.txt", New: "one\r\ntwo\r\n", Kind: types.ChangeCreate}}, ParseBlocks("edits.md", text).Changes)
 }
 
 func (s *BlocksSuite) TestEmptyCreateIsAnEmptyFile() {
-	s.Equal([]types.EditChange{{Path: "b/.keep", Create: true}}, s.parse("## b/.keep", "```create", "```").Changes)
+	s.Equal([]types.SpliceChange{{Path: "b/.keep", Kind: types.ChangeCreate}}, s.parse("## b/.keep", "```create", "```").Changes)
+}
+
+func (s *BlocksSuite) TestEmptyRemoveRemovesTheSectionsFile() {
+	s.Equal([]types.SpliceChange{{Path: "b/old.go", Kind: types.ChangeRemove}}, s.parse("## b/old.go", "```remove", "```").Changes)
+}
+
+func (s *BlocksSuite) TestRemoveHoldingTextIsRefused() {
+	s.Equal(s.refusal(2, "a ```remove block holds nothing: the section's path is the file it removes"),
+		s.parse("## b/old.go", "```remove", "x", "```"))
 }
 
 func (s *BlocksSuite) TestEmptyNewDeletes() {
-	s.Equal([]types.EditChange{{Path: "a.go", Old: "// gone", Count: 1}},
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: "// gone", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}},
 		s.parse("## a.go", "```old", "// gone", "```", "```new", "```").Changes)
 }
 
 func (s *BlocksSuite) TestSectionsCarryTheirOwnPath() {
-	s.Equal([]types.EditChange{
-		{Path: "a.go", Old: "1", New: "2", Count: 1},
-		{Path: "a.go", Old: "3", New: "4", Count: 1},
-		{Path: "b.go", New: "b\n", Create: true},
-		{Path: "a.go", Old: "5", New: "6", Count: 1},
+	s.Equal([]types.SpliceChange{
+		{Path: "a.go", Old: "1", New: "2", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace},
+		{Path: "a.go", Old: "3", New: "4", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace},
+		{Path: "b.go", New: "b\n", Kind: types.ChangeCreate},
+		{Path: "a.go", Old: "5", New: "6", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace},
 	}, s.parse(
 		"## a.go",
 		"```old", "1", "```", "```new", "2", "```",
@@ -89,7 +98,7 @@ func (s *BlocksSuite) TestSectionsCarryTheirOwnPath() {
 }
 
 func (s *BlocksSuite) TestNotesAndOtherHeadingsAreNotRead() {
-	s.Equal(types.EditDocument{Changes: []types.EditChange{{Path: "a.go", Old: "x", New: "y", Count: 1}}}, s.parse(
+	s.Equal(types.EditDocument{Changes: []types.SpliceChange{{Path: "a.go", Old: "x", New: "y", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}}}, s.parse(
 		"# Rename x",
 		"This note says why.",
 		"## a.go",
@@ -104,12 +113,12 @@ func (s *BlocksSuite) TestNotesAndOtherHeadingsAreNotRead() {
 
 func (s *BlocksSuite) TestTextIsByteForByte() {
 	text := "\tif x { return `raw` } // {brace} \\{ $1 \"q\"  "
-	s.Equal([]types.EditChange{{Path: "a.go", Old: text, New: fmt.Sprintf("\n%s\n", text), Count: 1}},
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: text, New: fmt.Sprintf("\n%s\n", text), Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}},
 		s.parse("## a.go", "```old", text, "```", "```new", "", text, "", "```").Changes)
 }
 
 func (s *BlocksSuite) TestALongerFenceHoldsAFence() {
-	s.Equal([]types.EditChange{{Path: "README.md", Old: "```sh\nmake\n```", New: "~~~\n```sh\nmagus run build\n```", Count: 1}},
+	s.Equal([]types.SpliceChange{{Path: "README.md", Old: "```sh\nmake\n```", New: "~~~\n```sh\nmagus run build\n```", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}},
 		s.parse("## README.md",
 			"````old", "```sh", "make", "```", "````",
 			"~~~~new", "~~~", "```sh", "magus run build", "```", "~~~~",
@@ -117,37 +126,37 @@ func (s *BlocksSuite) TestALongerFenceHoldsAFence() {
 }
 
 func (s *BlocksSuite) TestAShorterFenceDoesNotClose() {
-	s.Equal([]types.EditChange{{Path: "a.md", Old: "```", New: "~~~", Count: 1}},
+	s.Equal([]types.SpliceChange{{Path: "a.md", Old: "```", New: "~~~", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}},
 		s.parse("## a.md", "````old", "```", "`````", "```new", "~~~", "```").Changes)
 }
 
 func (s *BlocksSuite) TestATildeFenceClosesOnlyOnTildes() {
-	s.Equal([]types.EditChange{{Path: "a.md", Old: "```\nx", New: "y", Count: 1}},
+	s.Equal([]types.SpliceChange{{Path: "a.md", Old: "```\nx", New: "y", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}},
 		s.parse("## a.md", "~~~old", "```", "x", "~~~", "```new", "y", "```").Changes)
 }
 
 func (s *BlocksSuite) TestCRLFTerminatorsLeaveTheText() {
 	text := []byte("## a.go\r\n```old\r\none\r\ntwo\r\n```\r\n```new\r\nthree\r\n```\r\n")
 
-	s.Equal([]types.EditChange{{Path: "a.go", Old: "one\r\ntwo", New: "three", Count: 1}}, ParseBlocks("edits.md", text).Changes)
+	s.Equal([]types.SpliceChange{{Path: "a.go", Old: "one\r\ntwo", New: "three", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}}, ParseBlocks("edits.md", text).Changes)
 }
 
 func (s *BlocksSuite) TestUnknownKindRefused() {
-	s.Equal(s.refusal(2, `unknown block kind "go": expected old, old all, pattern, new or create`),
+	s.Equal(s.refusal(2, `unknown block kind "go": expected old, old all, pattern, new, create or remove`),
 		s.parse("## a.go", "```go", "x", "```"))
 }
 
 func (s *BlocksSuite) TestOldWithAnotherWordRefused() {
 	got := s.parse("## a.go", "```old some", "x", "```", "```new", "y", "```")
 
-	s.Equal([]types.EditRefusal{
-		{Path: "edits.md", Line: 2, Column: 1, Reason: `unknown block kind "old some": expected old, old all, pattern, new or create`},
+	s.Equal([]types.Refusal{
+		{Path: "edits.md", Line: 2, Column: 1, Reason: `unknown block kind "old some": expected old, old all, pattern, new, create or remove`},
 		{Path: "edits.md", Line: 5, Column: 1, Reason: "```new has no ```old, ```old all or ```pattern before it"},
 	}, got.Refused)
 }
 
 func (s *BlocksSuite) TestAFenceWithoutAKindRefused() {
-	s.Equal(s.refusal(2, "the fence names no kind: expected old, old all, pattern, new or create"),
+	s.Equal(s.refusal(2, "the fence names no kind: expected old, old all, pattern, new, create or remove"),
 		s.parse("## a.go", "```", "x", "```"))
 }
 
@@ -182,7 +191,7 @@ func (s *BlocksSuite) TestAnUnclosedFenceRefused() {
 }
 
 func (s *BlocksSuite) TestASectionWithoutABlockRefused() {
-	s.Equal(s.refusal(1, "the section holds no block: expected ```old then ```new, or ```create"),
+	s.Equal(s.refusal(1, "the section holds no block: expected ```old then ```new, ```create or ```remove"),
 		s.parse("## a.go", "notes only", "## b.go", "```create", "```"))
 }
 
