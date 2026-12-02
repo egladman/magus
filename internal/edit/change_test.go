@@ -19,13 +19,13 @@ func TestEditExpand(t *testing.T) {
 	suite.Run(t, new(ExpandSuite))
 }
 
-func (s *ExpandSuite) expand(files map[string]string, changes ...types.EditChange) Expansion {
+func (s *ExpandSuite) expand(files map[string]string, changes ...types.SpliceChange) Expansion {
 	return Expand(s.T().Context(), writeFiles(s.T(), files), changes, nil)
 }
 
 // expandCommitted expands with committed as the revision's files;
 // a path it lacks reads as absent at that revision.
-func (s *ExpandSuite) expandCommitted(files, committed map[string]string, changes ...types.EditChange) Expansion {
+func (s *ExpandSuite) expandCommitted(files, committed map[string]string, changes ...types.SpliceChange) Expansion {
 	return Expand(s.T().Context(), writeFiles(s.T(), files), changes, committedFiles(committed))
 }
 
@@ -39,36 +39,84 @@ func committedFiles(files map[string]string) CommittedFile {
 	}
 }
 
-func replace(path, old, repl string) types.EditChange {
-	return types.EditChange{Path: path, Old: old, New: repl, Count: 1}
+func replace(path, old, repl string) types.SpliceChange {
+	return types.SpliceChange{Kind: types.ChangeReplace, Path: path, Old: old, New: repl, Count: types.ReplaceOnce, Syntax: types.MatchLiteral}
 }
 
-func replaceAll(path, old, repl string) types.EditChange {
-	return types.EditChange{Path: path, Old: old, New: repl, Count: -1}
+func replaceAll(path, old, repl string) types.SpliceChange {
+	return types.SpliceChange{Kind: types.ChangeReplace, Path: path, Old: old, New: repl, Count: types.ReplaceEvery, Syntax: types.MatchLiteral}
 }
 
-func replaceRegex(path, pattern, template string) types.EditChange {
-	return types.EditChange{Path: path, Old: pattern, New: template, Count: -1, Regex: true}
+func replaceRegex(path, pattern, template string) types.SpliceChange {
+	return types.SpliceChange{Kind: types.ChangeReplace, Path: path, Old: pattern, New: template, Count: types.ReplaceEvery, Syntax: types.MatchRegex}
 }
 
-func create(path, content string) types.EditChange {
-	return types.EditChange{Path: path, New: content, Create: true}
+func create(path, content string) types.SpliceChange {
+	return types.SpliceChange{Kind: types.ChangeCreate, Path: path, New: content}
+}
+
+func remove(path string) types.SpliceChange {
+	return types.SpliceChange{Kind: types.ChangeRemove, Path: path}
 }
 
 func at(line, col int) types.EditPosition { return types.EditPosition{Line: line, Column: col} }
 
 func (s *ExpandSuite) TestRemovalOfAFileIsOneRemove() {
-	s.Equal(Expansion{Removes: []string{"a.go"}}, s.expand(map[string]string{"a.go": "x"}, types.EditChange{Path: "./a.go", Remove: true}))
+	s.Equal(Expansion{Removes: []string{"a.go"}}, s.expand(map[string]string{"a.go": "x"}, remove("./a.go")))
 }
 
 func (s *ExpandSuite) TestRemovalOfAnAbsentFileIsAlreadyHeld() {
-	s.Equal(Expansion{Already: []types.EditChange{{Path: "gone.go", Remove: true}}},
-		s.expand(nil, types.EditChange{Path: "gone.go", Remove: true}))
+	s.Equal(Expansion{Already: []types.SpliceChange{remove("gone.go")}}, s.expand(nil, remove("gone.go")))
 }
 
 func (s *ExpandSuite) TestRemovalCarryingMoreThanItsPathIsRefused() {
-	s.Equal(Expansion{Refused: []types.EditRefusal{{Path: "a.go", Reason: "a removal carries only its path; drop old, new, count and create"}}},
-		s.expand(map[string]string{"a.go": "x"}, types.EditChange{Path: "a.go", Create: true, Remove: true}))
+	c := remove("a.go")
+	c.New = "y"
+
+	s.Equal(Expansion{Refused: []types.Refusal{{Path: "a.go", Reason: "a removal carries only its path and options; drop old, new, count and syntax"}}},
+		s.expand(map[string]string{"a.go": "x"}, c))
+}
+
+func (s *ExpandSuite) TestAChangeWithNoKindIsRefused() {
+	x := s.expand(map[string]string{"a.go": "x\n"}, types.SpliceChange{Path: "a.go", Old: "x", New: "y"})
+
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: `"" is not a change kind; build the change with a splice constructor`}}, x.Refused)
+}
+
+func (s *ExpandSuite) TestKindsNotBuiltYetRefuseNamingWhatToPlanInstead() {
+	files := map[string]string{"a.go": "x\n", "conf.json": "{}\n"}
+	across := replace("", "x", "y")
+	across.Paths = []string{"a.go", "b.go"}
+	recursive := remove("dir")
+	recursive.Recursive = true
+	executable := create("run.sh", "#!/bin/sh\n")
+	executable.Mode = types.FileExecutable
+
+	x := s.expand(files,
+		across,
+		types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"},
+		types.SpliceChange{Kind: types.ChangePatch, Diff: "--- a/a.go\n+++ b/a.go\n"},
+		types.SpliceChange{Kind: types.ChangeJSONPatch, Path: "conf.json"},
+		recursive,
+		executable,
+	)
+
+	s.Equal(Expansion{Refused: []types.Refusal{
+		{Path: "a.go", Reason: `replaceAcross is not built yet; plan one splice\replace per path`},
+		{Path: "a.go", Reason: `move is not built yet; create the file at its new path with splice\create, then remove this one with splice\remove`},
+		{Reason: `patch is not built yet; plan each edit with splice\replace, splice\create or splice\remove`},
+		{Path: "conf.json", Reason: `jsonPatch is not built yet; replace the text with splice\replace`},
+		{Path: "dir", Reason: `recursive remove is not built yet; plan one splice\remove per file`},
+		{Path: "run.sh", Reason: "create mode is not built yet; leave mode unset to create a regular file"},
+	}}, x)
+}
+
+func (s *ExpandSuite) TestAnUnrenderedTemplateIsRefused() {
+	c := create("a.go", "")
+	c.Template = types.Template{Strings: []string{"package a\n"}}
+
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: `carries a template this planner cannot render; plan it with splice\plan`}},
+		s.expand(nil, c).Refused)
 }
 
 func (s *ExpandSuite) TestLiteralOnceIsOneSite() {
@@ -87,8 +135,8 @@ func (s *ExpandSuite) TestLiteralTwiceListsEveryOccurrence() {
 	x := s.expand(map[string]string{"a.go": "f()\n  f()\n"}, replace("a.go", "f()", "g()"))
 
 	s.Empty(x.Sites)
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "old occurs 2 times, at a.go:1:1, a.go:2:3: pass the line's own text, " +
-		"or replace every occurrence (`replaceAll`, or an `old all` block)"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old occurs 2 times, at a.go:1:1, a.go:2:3: pass the line's own text, " +
+		"or set count to every"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestLiteralAllIsEverySite() {
@@ -106,21 +154,21 @@ func (s *ExpandSuite) TestLiteralAppliedIsAlready() {
 	c := replace("a.go", "x = 1", "x = 2")
 	x := s.expand(map[string]string{"a.go": "var x = 2\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestLiteralAllAppliedIsAlready() {
 	c := replaceAll("a.go", "f()", "g()")
 	x := s.expand(map[string]string{"a.go": "g(); g()\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestNewHoldingOldIsAlreadyOnceApplied() {
 	c := replace("a.go", "Plan", "Plan2")
 	x := s.expand(map[string]string{"a.go": "var p Plan2\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestNewHoldingOldReplacesOnlyBareOld() {
@@ -136,28 +184,28 @@ func (s *ExpandSuite) TestDeletionTheCommittedRevisionHoldsIsAlready() {
 	c := replace("a.go", "// gone\n", "")
 	x := s.expandCommitted(map[string]string{"a.go": "package a\n"}, map[string]string{"a.go": "package a\n// gone\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestDeletionTheCommittedRevisionLacksRefused() {
 	x := s.expandCommitted(map[string]string{"a.go": "package a\n"}, map[string]string{"a.go": "package a\n"},
 		replace("a.go", "// gone\n", ""))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "old is absent here and in the committed revision, " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent here and in the committed revision, " +
 		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestDeletionOfAFileTheCommittedRevisionLacksRefused() {
 	x := s.expandCommitted(map[string]string{"a.go": "package a\n"}, nil, replace("a.go", "// gone\n", ""))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "old is absent and the committed revision cannot be read " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent and the committed revision cannot be read " +
 		"(absent at the revision), so whether this deletion was applied cannot be told: name a line that stays, in old and in new"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestDeletionWithoutVersionControlRefused() {
 	x := s.expand(map[string]string{"a.go": "package a\n"}, replace("a.go", "// gone\n", ""))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "old is absent and no version control holds a committed revision to compare, " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent and no version control holds a committed revision to compare, " +
 		"so whether this deletion was applied cannot be told: name a line that stays, in old and in new"}}, x.Refused)
 }
 
@@ -165,13 +213,13 @@ func (s *ExpandSuite) TestDeletionNamingALineThatStaysIsAlready() {
 	c := replace("a.go", "package a\n// gone\n", "package a\n")
 	x := s.expand(map[string]string{"a.go": "package a\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestOldAbsentAndNewTwiceRefused() {
 	x := s.expand(map[string]string{"a.go": "g()\ng()\n"}, replace("a.go", "f()", "g()"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "old is absent and new occurs 2 times, so whether " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is absent and new occurs 2 times, so whether " +
 		"this change was applied cannot be told: pass more of the line's text"}}, x.Refused)
 }
 
@@ -179,66 +227,74 @@ func (s *ExpandSuite) TestNeitherOldNorNewNamesTheNearestLine() {
 	x := s.expand(map[string]string{"a.go": "package a\n\nfunc Resolve(root string) {}\n"},
 		replace("a.go", "func Reslove(root string) {}", "func Resolve(root string, req Request) {}"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Line: 3, Column: 1, Reason: "not found; the file holds neither old nor new; " +
+	s.Equal([]types.Refusal{{Path: "a.go", Line: 3, Column: 1, Reason: "not found; the file holds neither old nor new; " +
 		`the nearest text is line 3: "func Resolve(root string) {}"`}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestNeitherOldNorNewNamesTheNearestLines() {
 	x := s.expand(map[string]string{"a.go": "a\nif x {\n\treturn\n}\n"}, replace("a.go", "if x {\n    return\n}", "if y {"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Line: 2, Column: 1, Reason: "not found; the file holds neither old nor new; " +
+	s.Equal([]types.Refusal{{Path: "a.go", Line: 2, Column: 1, Reason: "not found; the file holds neither old nor new; " +
 		`the nearest text is line 2: "if x {\n\treturn\n}"`}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestNeitherOldNorNewFarFromEveryLine() {
 	x := s.expand(map[string]string{"a.go": "package a\n"}, replace("a.go", "something else entirely", "x"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "not found; the file holds neither old nor new"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "not found; the file holds neither old nor new"}}, x.Refused)
 }
 
-func (s *ExpandSuite) TestCountZeroRefused() {
-	x := s.expand(map[string]string{"a.go": "x\n"}, types.EditChange{Path: "a.go", Old: "x", New: "y"})
+func (s *ExpandSuite) TestAReplacementWithNoCountIsRefused() {
+	x := s.expand(map[string]string{"a.go": "x\n"}, types.SpliceChange{Kind: types.ChangeReplace, Path: "a.go", Old: "x", New: "y"})
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "count 0 is neither 1, one occurrence, nor -1, every occurrence"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: `count "" is neither once nor every; build the change with splice\replace`}}, x.Refused)
+}
+
+func (s *ExpandSuite) TestAReplacementWithAnUnknownSyntaxIsRefused() {
+	c := replace("a.go", "x", "y")
+	c.Syntax = "glob"
+
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: `syntax "glob" is neither literal nor regex; build the change with splice\replace`}},
+		s.expand(map[string]string{"a.go": "x\n"}, c).Refused)
 }
 
 func (s *ExpandSuite) TestEmptyOldRefused() {
 	x := s.expand(map[string]string{"a.go": "x\n"}, replace("a.go", "", "y"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "old is empty: name the text to replace; a new file is a creation"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old is empty: name the text to replace; a new file is a creation"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestSameOldAndNewRefused() {
 	x := s.expand(map[string]string{"a.go": "x\n"}, replace("a.go", "x", "x"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "old and new are the same text, so the change changes nothing"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "old and new are the same text, so the change changes nothing"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestMissingFileNamesCreation() {
 	x := s.expand(nil, replace("a.go", "x", "y"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "no such file; a new file is a creation"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "no such file; a new file is a creation"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestAPathUnderAFileIsNoSuchFile() {
 	x := s.expand(map[string]string{"a.go": "x\n"}, replace("a.go/b.go", "x", "y"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go/b.go", Reason: "no such file; a new file is a creation"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go/b.go", Reason: "no such file; a new file is a creation"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestOutsidePathRefused() {
 	x := s.expand(nil, replace("../a.go", "x", "y"))
 
-	s.Equal([]types.EditRefusal{{Path: "../a.go", Reason: "not a path inside the workspace"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "../a.go", Reason: "not a path inside the workspace"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestNoChangesRefused() {
-	s.Equal([]types.EditRefusal{{Reason: "nothing to edit"}}, s.expand(nil).Refused)
+	s.Equal([]types.Refusal{{Reason: "nothing to edit"}}, s.expand(nil).Refused)
 }
 
 func (s *ExpandSuite) TestCreationRefusesCount() {
 	c := create("a.go", "new")
-	c.Count = 1
+	c.Count = types.ReplaceOnce
 	x := s.expand(nil, c)
 	s.Require().Len(x.Refused, 1)
 	s.Empty(x.Creates)
@@ -248,7 +304,7 @@ func (s *ExpandSuite) TestCancellationDuringCommittedReadDropsPartialBatch() {
 	ctx, cancel := context.WithCancel(s.T().Context())
 	defer cancel()
 	root := writeFiles(s.T(), map[string]string{"a.go": "present"})
-	x := Expand(ctx, root, []types.EditChange{create("first", "first"), replace("a.go", "gone", ""), create("last", "last")},
+	x := Expand(ctx, root, []types.SpliceChange{create("first", "first"), replace("a.go", "gone", ""), create("last", "last")},
 		func(string) (string, error) {
 			cancel()
 			return "gone", nil
@@ -292,13 +348,13 @@ func (s *ExpandSuite) TestRegexNoMatchTheCommittedRevisionMatchesIsAlready() {
 	c := replaceRegex("a.go", `old\w+`, "new")
 	x := s.expandCommitted(map[string]string{"a.go": "new\n"}, map[string]string{"a.go": "oldName\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestRegexNoMatchHereOrCommittedRefused() {
 	x := s.expandCommitted(map[string]string{"a.go": "new\n"}, map[string]string{"a.go": "new\n"}, replaceRegex("a.go", `old\w+`, "new"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "the pattern matches nothing here and in the committed revision, " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "the pattern matches nothing here and in the committed revision, " +
 		"so whether this change was applied cannot be told: write the pattern to match its own output too, " +
 		"such as `(?:old|new)`, so a rerun reads as applied"}}, x.Refused)
 }
@@ -314,29 +370,29 @@ func (s *ExpandSuite) TestRegexMatchingItsOwnOutputIsAlready() {
 	c := replaceRegex("a.go", `(?:old|new)Name`, "newName")
 	x := s.expand(map[string]string{"a.go": "newName\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestRegexMatchReadingAsItsExpansionIsAlready() {
 	c := replaceRegex("a.go", `Count: \d+`, "Count: 1")
 	x := s.expand(map[string]string{"a.go": "Count: 1\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestRegexThatIsNotRE2Refused() {
 	x := s.expand(map[string]string{"a.go": "x\n"}, replaceRegex("a.go", `a(?=b)`, "c"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "the pattern is not RE2: error parsing regexp: invalid or unsupported Perl syntax: `(?=`"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "the pattern is not RE2: error parsing regexp: invalid or unsupported Perl syntax: `(?=`"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestRegexOnceMatchingTwiceRefused() {
 	c := replaceRegex("a.go", `f\(\)`, "g()")
-	c.Count = 1
+	c.Count = types.ReplaceOnce
 	x := s.expand(map[string]string{"a.go": "f() f()\n"}, c)
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "the pattern matches 2 times, at a.go:1:1, a.go:1:5: " +
-		"anchor it to one match, or set count -1 to replace every match"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "the pattern matches 2 times, at a.go:1:1, a.go:1:5: " +
+		"anchor it to one match, or set count to every"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestCreationOfANewPath() {
@@ -349,26 +405,26 @@ func (s *ExpandSuite) TestCreationHoldingItsContentIsAlready() {
 	c := create("a.go", "package a\n")
 	x := s.expand(map[string]string{"a.go": "package a\n"}, c)
 
-	s.Equal(Expansion{Already: []types.EditChange{c}}, x)
+	s.Equal(Expansion{Already: []types.SpliceChange{c}}, x)
 }
 
 func (s *ExpandSuite) TestCreationOverOtherContentRefused() {
 	x := s.expand(map[string]string{"a.go": "package b\n"}, create("a.go", "package a\n"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "exists and holds other content; change it with old and new, or remove it first"}}, x.Refused)
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "exists and holds other content; change it with old and new, or remove it first"}}, x.Refused)
 }
 
 func (s *ExpandSuite) TestCreationWithOldRefused() {
 	c := create("a.go", "x")
 	c.Old = "y"
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "a creation carries no old text or pattern; drop old, or drop create"}},
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "a creation carries no old text, count or syntax; drop them, or plan a replacement"}},
 		s.expand(nil, c).Refused)
 }
 
 func (s *ExpandSuite) TestRerunOfAnAppliedPlanHasNothingToDo() {
 	root := writeFiles(s.T(), map[string]string{"a.go": "var x = 1\nf(); f()\nconst k = 3\n"})
-	changes := []types.EditChange{
+	changes := []types.SpliceChange{
 		replace("a.go", "x = 1", "x = 2"),
 		replaceAll("a.go", "f()", "g()"),
 		replaceRegex("a.go", `const (\w+) = 3`, "const $1 = 4"),
@@ -400,7 +456,7 @@ func (s *ExpandSuite) TestRerunOfAnAppliedPlanHasNothingToDo() {
 func (s *ExpandSuite) TestARegexWhoseOutputRematchesRefused() {
 	x := s.expand(map[string]string{"a.go": "a\n"}, replaceRegex("a.go", `a(b*)`, "ab$1"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "the pattern matches its own output at line 1 of the edited file, " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "the pattern matches its own output at line 1 of the edited file, " +
 		"so a rerun would apply it again: write the pattern so its output does not match it, or matches as itself"}}, x.Refused)
 }
 
@@ -421,7 +477,7 @@ func (s *ExpandSuite) TestARegexWhoseOutputMatchesAsItselfConverges() {
 func (s *ExpandSuite) TestAChainRefused() {
 	x := s.expand(map[string]string{"a.go": "one two\n"}, replace("a.go", "one", "two"), replace("a.go", "two", "three"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "another change in the plan writes text this change replaces " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "another change in the plan writes text this change replaces " +
 		"(a chain or a swap) at line 1 of the edited file, so a rerun would apply it again: " +
 		"write one change from the text the file holds to the text it should hold"}}, x.Refused)
 }
@@ -438,7 +494,7 @@ func (s *ExpandSuite) TestASwapRefusesBothChanges() {
 func (s *ExpandSuite) TestACollapseThatFormsOldAgainRefused() {
 	x := s.expand(map[string]string{"a.go": "a\n\n\n\n\nb\n"}, replaceAll("a.go", "\n\n\n", "\n\n"))
 
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "the replacement forms old again at line 1 of the edited file, " +
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "the replacement forms old again at line 1 of the edited file, " +
 		"so a rerun would apply it again: replace the whole run in one change, such as a pattern that matches every repeat"}}, x.Refused)
 }
 

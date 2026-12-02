@@ -116,50 +116,50 @@ func TestRenameSitesRefusals(t *testing.T) {
 		name  string
 		files []types.SymbolOccurrenceFile
 		to    string
-		want  []types.EditRefusal
+		want  []types.Refusal
 	}{
-		{"not an identifier", []types.SymbolOccurrenceFile{good}, "de code", []types.EditRefusal{{Reason: `"de code" is not a Go identifier`}}},
-		{"syntax in the name", []types.SymbolOccurrenceFile{good}, "x()", []types.EditRefusal{{Reason: `"x()" is not a Go identifier`}}},
-		{"a Go keyword", []types.SymbolOccurrenceFile{good}, "func", []types.EditRefusal{{Reason: `"func" is a Go keyword`}}},
-		{"a dollar in Go", []types.SymbolOccurrenceFile{good}, "$parse", []types.EditRefusal{{Reason: `"$parse" is not a Go identifier`}}},
-		{"the blank identifier", []types.SymbolOccurrenceFile{good}, "_", []types.EditRefusal{{Reason: `"_" is not a Go identifier`}}},
+		{"not an identifier", []types.SymbolOccurrenceFile{good}, "de code", []types.Refusal{{Reason: `"de code" is not a Go identifier`}}},
+		{"syntax in the name", []types.SymbolOccurrenceFile{good}, "x()", []types.Refusal{{Reason: `"x()" is not a Go identifier`}}},
+		{"a Go keyword", []types.SymbolOccurrenceFile{good}, "func", []types.Refusal{{Reason: `"func" is a Go keyword`}}},
+		{"a dollar in Go", []types.SymbolOccurrenceFile{good}, "$parse", []types.Refusal{{Reason: `"$parse" is not a Go identifier`}}},
+		{"the blank identifier", []types.SymbolOccurrenceFile{good}, "_", []types.Refusal{{Reason: `"_" is not a Go identifier`}}},
 		{"a dollar in TypeScript", []types.SymbolOccurrenceFile{ts}, "$parse", nil},
-		{"a keyword of one language the rename writes", []types.SymbolOccurrenceFile{ts, py}, "class", []types.EditRefusal{
+		{"a keyword of one language the rename writes", []types.SymbolOccurrenceFile{ts, py}, "class", []types.Refusal{
 			{Reason: `"class" is a Python keyword`}, {Reason: `"class" is a TypeScript keyword`},
 		}},
 		{"a keyword of the other only", []types.SymbolOccurrenceFile{py}, "type", nil},
-		{"a Rust keyword", []types.SymbolOccurrenceFile{rs}, "fn", []types.EditRefusal{{Reason: `"fn" is a Rust keyword`}}},
-		{"a Buzz keyword", []types.SymbolOccurrenceFile{bz}, "fun", []types.EditRefusal{{Reason: `"fun" is a Buzz keyword`}}},
-		{"another Buzz keyword", []types.SymbolOccurrenceFile{bz}, "final", []types.EditRefusal{{Reason: `"final" is a Buzz keyword`}}},
-		{"a Buzz reserved identifier", []types.SymbolOccurrenceFile{bz}, "str", []types.EditRefusal{{Reason: `"str" is reserved in Buzz`}}},
-		{"a dollar in Buzz", []types.SymbolOccurrenceFile{bz}, "$parse", []types.EditRefusal{{Reason: `"$parse" is not a Buzz identifier`}}},
-		{"a raw Buzz identifier", []types.SymbolOccurrenceFile{bz}, `@"parse"`, []types.EditRefusal{{Reason: `"@\"parse\"" is not a Buzz identifier`}}},
+		{"a Rust keyword", []types.SymbolOccurrenceFile{rs}, "fn", []types.Refusal{{Reason: `"fn" is a Rust keyword`}}},
+		{"a Buzz keyword", []types.SymbolOccurrenceFile{bz}, "fun", []types.Refusal{{Reason: `"fun" is a Buzz keyword`}}},
+		{"another Buzz keyword", []types.SymbolOccurrenceFile{bz}, "final", []types.Refusal{{Reason: `"final" is a Buzz keyword`}}},
+		{"a Buzz reserved identifier", []types.SymbolOccurrenceFile{bz}, "str", []types.Refusal{{Reason: `"str" is reserved in Buzz`}}},
+		{"a dollar in Buzz", []types.SymbolOccurrenceFile{bz}, "$parse", []types.Refusal{{Reason: `"$parse" is not a Buzz identifier`}}},
+		{"a raw Buzz identifier", []types.SymbolOccurrenceFile{bz}, `@"parse"`, []types.Refusal{{Reason: `"@\"parse\"" is not a Buzz identifier`}}},
 		{"a name gopherbuzz lexes as a letter", []types.SymbolOccurrenceFile{bz}, "größe", nil},
 		{"a non-ASCII digit after a letter", []types.SymbolOccurrenceFile{bz}, "x٣", nil},
-		{"a non-ASCII symbol", []types.SymbolOccurrenceFile{bz}, "x·y", []types.EditRefusal{{Reason: `"x·y" is not a Buzz identifier`}}},
+		{"a non-ASCII symbol", []types.SymbolOccurrenceFile{bz}, "x·y", []types.Refusal{{Reason: `"x·y" is not a Buzz identifier`}}},
 		{"Buzz admits test as a name", []types.SymbolOccurrenceFile{bz}, "test", nil},
-		{"an unknown language takes Buzz keywords too", []types.SymbolOccurrenceFile{other}, "fun", []types.EditRefusal{{Reason: `"fun" is a Buzz keyword`}}},
-		{"an unknown language takes the shared shape", []types.SymbolOccurrenceFile{other}, "$parse", []types.EditRefusal{{Reason: `"$parse" is not an identifier`}}},
-		{"an unknown language takes every keyword", []types.SymbolOccurrenceFile{other}, "def", []types.EditRefusal{{Reason: `"def" is a Python keyword`}}},
-		{"the same name", []types.SymbolOccurrenceFile{good}, "parse", []types.EditRefusal{{Reason: `the symbol is already named "parse"`}}},
-		{"no occurrences", nil, "decode", []types.EditRefusal{{Reason: "the index records no occurrence of the symbol"}}},
+		{"an unknown language takes Buzz keywords too", []types.SymbolOccurrenceFile{other}, "fun", []types.Refusal{{Reason: `"fun" is a Buzz keyword`}}},
+		{"an unknown language takes the shared shape", []types.SymbolOccurrenceFile{other}, "$parse", []types.Refusal{{Reason: `"$parse" is not an identifier`}}},
+		{"an unknown language takes every keyword", []types.SymbolOccurrenceFile{other}, "def", []types.Refusal{{Reason: `"def" is a Python keyword`}}},
+		{"the same name", []types.SymbolOccurrenceFile{good}, "parse", []types.Refusal{{Reason: `the symbol is already named "parse"`}}},
+		{"no occurrences", nil, "decode", []types.Refusal{{Reason: "the index records no occurrence of the symbol"}}},
 		{
 			"a stale file",
 			[]types.SymbolOccurrenceFile{good, {File: "b.go", Stale: true, Occurrences: []types.SymbolOccurrence{occurrence(2, 3, "parse", verified)}}},
 			"decode",
-			[]types.EditRefusal{{Path: "b.go", Reason: "changed after it was indexed, so it may hold sites the index never saw; refresh with `magus graph build`"}},
+			[]types.Refusal{{Path: "b.go", Reason: "changed after it was indexed, so it may hold sites the index never saw; refresh with `magus graph build`"}},
 		},
 		{
 			"an unverified site",
 			[]types.SymbolOccurrenceFile{{File: "a.go", Occurrences: []types.SymbolOccurrence{occurrence(4, 2, "other", types.SymbolOccurrenceMismatch)}}},
 			"decode",
-			[]types.EditRefusal{{Path: "a.go", Line: 4, Column: 2, Reason: "the site is mismatch, not verified; refresh with `magus graph build`"}},
+			[]types.Refusal{{Path: "a.go", Line: 4, Column: 2, Reason: "the site is mismatch, not verified; refresh with `magus graph build`"}},
 		},
 		{
 			"another spelling",
 			[]types.SymbolOccurrenceFile{good, {File: "c.go", Occurrences: []types.SymbolOccurrence{occurrence(3, 8, "example.com/parse", verified)}}},
 			"decode",
-			[]types.EditRefusal{{Path: "c.go", Line: 3, Column: 8, Reason: `the site spells the symbol "example.com/parse", which renaming "parse" does not rewrite; edit it by hand`}},
+			[]types.Refusal{{Path: "c.go", Line: 3, Column: 8, Reason: `the site spells the symbol "example.com/parse", which renaming "parse" does not rewrite; edit it by hand`}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -200,7 +200,7 @@ func TestRenameCollisions(t *testing.T) {
 		{ID: "target:.:decode", Kind: types.KindTarget, Label: "decode"},
 	}, definedIn, sites)
 
-	assert.Equal(t, []types.EditRefusal{
+	assert.Equal(t, []types.Refusal{
 		{Path: "a.go", Reason: `already defines "decode" (` + sameFile + `), which the new name would collide with`},
 		{Path: "a_other.go", Reason: `already defines "decode" (` + samePackage + `), which the new name would collide with`},
 	}, got, "a Go package is one scope; another directory or a Python sibling module is not")
@@ -229,7 +229,7 @@ func TestBuzzNameCaptures(t *testing.T) {
 	}
 	sites := []Site{site("lib/util.buzz", 1, 12, "foo", "x"), site("./main.buzz", 2, 30, "foo", "x"), site("a.go", 1, 1, "foo", "x")}
 
-	assert.Equal(t, []types.EditRefusal{
+	assert.Equal(t, []types.Refusal{
 		{Path: "importer.buzz", Reason: `already uses "x" as an identifier, which the symbol index does not record, so a renamed site could bind to it`},
 		{Path: "main.buzz", Reason: `already uses "x" as an identifier, which the symbol index does not record, so a renamed site could bind to it`},
 	}, BuzzNameCaptures("x", sites, importers, read), "the parameter in main.buzz, the interpolation in importer.buzz")
@@ -282,7 +282,7 @@ func TestBuzzLabelUses(t *testing.T) {
 	reason := "uses \"w\" as a label as well as a value, which the symbol index records no site for; write the label out (`w: w`, `w = w`) first"
 
 	got := BuzzLabelUses("w", []string{"lib/util.buzz"}, []Site{site("main.buzz", 2, 26, "w", "width")}, importers, read)
-	assert.Equal(t, []types.EditRefusal{
+	assert.Equal(t, []types.Refusal{
 		{Path: "alias.buzz", Line: 2, Column: 29, Reason: reason},
 		{Path: "lib/util.buzz", Line: 4, Column: 38, Reason: reason},
 	}, got, "other.buzz neither defines, imports nor holds a site; main.buzz labels its w")

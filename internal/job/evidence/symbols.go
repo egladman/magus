@@ -104,7 +104,7 @@ type CallersEnv struct {
 	// PickSymbol resolves ref to one symbol id, or lists the ids it is ambiguous between.
 	PickSymbol func(g *knowledge.Graph, ref string) (symbol string, ambiguous []string)
 	// RenameBlindSpots lists what keeps a symbol's references from being read whole.
-	RenameBlindSpots func(id, language string, cov knowledge.Coverage) []types.EditRefusal
+	RenameBlindSpots func(id, language string, cov knowledge.Coverage) []types.Refusal
 	// SymbolCoverage is how much of the workspace the symbol indexes cover; seeded says the
 	// input is a symbol id.
 	SymbolCoverage func(ctx context.Context, root, input string, seeded bool) knowledge.Coverage
@@ -149,9 +149,9 @@ func ExpandCallers(ctx context.Context, root, name string, env CallersEnv) ([]jo
 	if !probed {
 		return nil, exit.Usagef("magus job apply: callers of %s: cannot read the symbol indexes", name)
 	}
-	var unreadable []types.EditRefusal
+	var unreadable []types.Refusal
 	for _, gap := range knowledge.NarrowGaps(read.Unreadable, language) {
-		unreadable = append(unreadable, types.EditRefusal{Reason: fmt.Sprintf("project %s: symbol index %s; rebuild it with `%s`", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
+		unreadable = append(unreadable, types.Refusal{Reason: fmt.Sprintf("project %s: symbol index %s; rebuild it with `%s`", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
 	}
 	if len(unreadable) > 0 {
 		return nil, callersRefusal(name, unreadable)
@@ -183,7 +183,7 @@ func callersSymbol(g *knowledge.Graph, name string, pick func(*knowledge.Graph, 
 	return id, nil
 }
 
-func callersRefusal(name string, refused []types.EditRefusal) error {
+func callersRefusal(name string, refused []types.Refusal) error {
 	reasons := make([]string, len(refused))
 	for i, r := range refused {
 		reasons[i] = r.Reason

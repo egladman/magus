@@ -30,64 +30,81 @@ func (t templateContent) Text(_ context.Context, target code.Target) (string, er
 	return out, nil
 }
 
-func prepareTemplateCreation(ctx context.Context, file types.EmitFile, index map[string]spells.LanguageEncodings) (types.EditChange, []types.EditRefusal) {
-	change, err := code.PrepareFileCreation(ctx, code.FileCreation{
-		Target:  code.Target{Path: file.Path},
-		Content: templateContent{file.Template, index},
-	})
+// renderedText renders c's template as the text of c.Path, through the
+// code tool that prepares the same creation or patch for any host.
+func renderedText(ctx context.Context, c types.SpliceChange, index map[string]spells.LanguageEncodings) (string, []types.Refusal) {
+	target := code.Target{Path: c.Path}
+	content := templateContent{c.Template, index}
+	var prepared code.FileChange
+	var err error
+	if c.Kind == types.ChangeCreate {
+		prepared, err = code.PrepareFileCreation(ctx, code.FileCreation{Target: target, Content: content})
+	} else {
+		prepared, err = code.PrepareFilePatch(ctx, code.FilePatch{Target: target, Content: content, Old: c.Old, Count: 1})
+	}
 	if err != nil {
 		var failure templateFailure
 		if errors.As(err, &failure) {
-			return types.EditChange{}, renderRefusals(file, failure.problems)
+			return "", renderRefusals(c.Path, c.Template, failure.problems)
 		}
-		return types.EditChange{}, []types.EditRefusal{{Path: file.Path, Reason: err.Error()}}
+		return "", []types.Refusal{{Path: c.Path, Reason: err.Error()}}
 	}
-	return editChange(change), nil
+	return prepared.Text, nil
 }
 
-// EmitPatch renders a replacement for its destination and describes one literal replacement.
-func EmitPatch(ctx context.Context, path, old string, replacement types.Template) (types.Result[types.EditChange], error) {
-	index, missing := encodingIndex(ctx)
-	if missing != nil {
-		return types.Fail[types.EditChange](*missing), nil
+// spliceChange reads a prepared file change as a creation or a
+// replacement. The code tool counts 1 or -1 and flags a pattern.
+func spliceChange(c code.FileChange) types.SpliceChange {
+	if c.Create {
+		return types.SpliceChange{Kind: types.ChangeCreate, Path: c.Target.Path, New: c.Text}
 	}
-	change, err := code.PrepareFilePatch(ctx, code.FilePatch{
-		Target: code.Target{Path: path}, Content: templateContent{replacement, index},
-		Old: old, Count: 1,
-	})
-	if err != nil {
-		var failure templateFailure
-		if errors.As(err, &failure) {
-			return types.Fail[types.EditChange](types.Diagnostic{
-				Code: string(failure.problems[0].Code), URL: types.CodeURL(failure.problems[0].Code),
-				Message: strings.Join(failure.problems.Lines(templateName(replacement)), "\n"),
-			}), nil
-		}
-		return types.Fail[types.EditChange](types.Diagnostic{Message: err.Error()}), nil
+	out := types.SpliceChange{
+		Kind: types.ChangeReplace, Path: c.Target.Path, Old: c.Old, New: c.Text,
+		Count: types.ReplaceOnce, Syntax: types.MatchLiteral,
 	}
-	return types.Ok(editChange(change)), nil
+	if c.Count == -1 {
+		out.Count = types.ReplaceEvery
+	}
+	if c.Regex {
+		out.Syntax = types.MatchRegex
+	}
+	return out
 }
 
-func editChange(c code.FileChange) types.EditChange {
-	return types.EditChange{Path: c.Target.Path, New: c.Text, Old: c.Old, Count: c.Count, Create: c.Create, Regex: c.Regex}
+// preparable reports a change the code tool's file changes can carry:
+// a plain creation, or a valid replacement in one file.
+func preparable(c types.SpliceChange) bool {
+	switch c.Kind {
+	case types.ChangeCreate:
+		return c.Mode == "" && c.Old == "" && c.Count == "" && c.Syntax == ""
+	case types.ChangeReplace:
+		return len(c.Paths) == 0 &&
+			(c.Count == types.ReplaceOnce || c.Count == types.ReplaceEvery) &&
+			(c.Syntax == types.MatchLiteral || c.Syntax == types.MatchRegex)
+	case types.ChangeRemove, types.ChangeMove, types.ChangePatch, types.ChangeJSONPatch:
+	}
+	return false
 }
 
-func planLiteralChanges(ctx context.Context, changes []types.EditChange) types.EditPlan {
+func planLiteralChanges(ctx context.Context, changes []types.SpliceChange) types.Plan {
 	files := make([]code.FileChange, 0, len(changes))
 	for _, c := range changes {
-		if c.Remove {
-			// A removal renders no template, so the code planner has nothing to prepare.
+		if !preparable(c) {
+			// The planner places or refuses every other change itself.
 			return resolveFileChanges(ctx, changes)
 		}
 		target := code.Target{Path: c.Path}
 		var f code.FileChange
 		var err error
-		if c.Create {
+		if c.Kind == types.ChangeCreate {
 			f, err = code.PrepareFileCreation(ctx, code.FileCreation{Target: target, Content: code.Text(c.New)})
-			f.Old, f.Regex, f.Count = c.Old, c.Regex, c.Count
 		} else {
+			count := 1
+			if c.Count == types.ReplaceEvery {
+				count = -1
+			}
 			f, err = code.PrepareFilePatch(ctx, code.FilePatch{
-				Target: target, Content: code.Text(c.New), Old: c.Old, Regex: c.Regex, Count: c.Count,
+				Target: target, Content: code.Text(c.New), Old: c.Old, Regex: c.Syntax == types.MatchRegex, Count: count,
 			})
 		}
 		if err != nil {
@@ -101,14 +118,14 @@ func planLiteralChanges(ctx context.Context, changes []types.EditChange) types.E
 }
 
 type workspaceFilePlanner struct{}
-type workspaceFilePlan struct{ plan types.EditPlan }
+type workspaceFilePlan struct{ plan types.Plan }
 
 // The Buzz plan carries every refusal so callers can present them individually.
-type refusedFilePlan struct{ plan types.EditPlan }
+type refusedFilePlan struct{ plan types.Plan }
 
 func (r refusedFilePlan) Error() string { return editRefused(r.plan.Refused).Message }
 
-func resolvePreparedFiles(ctx context.Context, files []code.FileChange) types.EditPlan {
+func resolvePreparedFiles(ctx context.Context, files []code.FileChange) types.Plan {
 	var planner code.FilePlanner = workspaceFilePlanner{}
 	result, err := planner.PlanFiles(ctx, files)
 	if err != nil {
@@ -116,20 +133,20 @@ func resolvePreparedFiles(ctx context.Context, files []code.FileChange) types.Ed
 		if errors.As(err, &refusal) {
 			return refusal.plan
 		}
-		return refusedPlan(nil, []types.EditRefusal{{Reason: err.Error()}})
+		return refusedPlan(nil, []types.Refusal{{Reason: err.Error()}})
 	}
 	preview, ok := result.(workspaceFilePlan)
 	if !ok {
-		return refusedPlan(nil, []types.EditRefusal{{Reason: "the workspace file planner returned an unknown plan"}})
+		return refusedPlan(nil, []types.Refusal{{Reason: "the workspace file planner returned an unknown plan"}})
 	}
 	return preview.plan
 }
 
 //nolint:ireturn // The shared FilePlanner contract lets each host own its prepared plan.
 func (workspaceFilePlanner) PlanFiles(ctx context.Context, files []code.FileChange) (code.FilePlan, error) {
-	changes := make([]types.EditChange, len(files))
+	changes := make([]types.SpliceChange, len(files))
 	for i, file := range files {
-		changes[i] = editChange(file)
+		changes[i] = spliceChange(file)
 	}
 	plan := resolveFileChanges(ctx, changes)
 	if len(plan.Refused) > 0 {

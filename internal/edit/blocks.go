@@ -60,15 +60,15 @@ type blockParser struct {
 
 // pendingBlock is an old or pattern block waiting for its new.
 type pendingBlock struct {
-	line  int
-	kind  string
-	text  string
-	count int
-	regex bool
+	line   int
+	kind   string
+	text   string
+	count  types.ReplaceCount
+	syntax types.MatchSyntax
 }
 
 func (b *blockParser) refuse(n int, reason string) {
-	b.doc.Refused = append(b.doc.Refused, types.EditRefusal{Path: b.name, Line: n, Column: 1, Reason: reason})
+	b.doc.Refused = append(b.doc.Refused, types.Refusal{Path: b.name, Line: n, Column: 1, Reason: reason})
 }
 
 func (b *blockParser) content(i int) string {
@@ -177,9 +177,12 @@ func (b *blockParser) block(n int, info string, from, to int) {
 		if b.pending != nil {
 			b.unpaired()
 		}
-		b.pending = &pendingBlock{line: n, kind: kind, text: b.body(from, to), count: 1}
+		b.pending = &pendingBlock{line: n, kind: kind, text: b.body(from, to), count: types.ReplaceOnce, syntax: types.MatchLiteral}
 		if kind != "old" {
-			b.pending.count, b.pending.regex = -1, kind == "pattern"
+			b.pending.count = types.ReplaceEvery
+		}
+		if kind == "pattern" {
+			b.pending.syntax = types.MatchRegex
 		}
 	case "new":
 		if b.pending == nil {
@@ -188,13 +191,15 @@ func (b *blockParser) block(n int, info string, from, to int) {
 		}
 		p := b.pending
 		b.pending = nil
-		b.doc.Changes = append(b.doc.Changes, types.EditChange{Path: b.path, Old: p.text, New: b.body(from, to), Count: p.count, Regex: p.regex})
+		b.doc.Changes = append(b.doc.Changes, types.SpliceChange{
+			Kind: types.ChangeReplace, Path: b.path, Old: p.text, New: b.body(from, to), Count: p.count, Syntax: p.syntax,
+		})
 	case "create":
 		if b.pending != nil {
 			b.unpaired()
 		}
 		content := string(b.text[b.lines[from].start:b.lines[to].start])
-		b.doc.Changes = append(b.doc.Changes, types.EditChange{Path: b.path, New: content, Create: true})
+		b.doc.Changes = append(b.doc.Changes, types.SpliceChange{Kind: types.ChangeCreate, Path: b.path, New: content})
 	case "remove":
 		if b.pending != nil {
 			b.unpaired()
@@ -203,7 +208,7 @@ func (b *blockParser) block(n int, info string, from, to int) {
 			b.refuse(n, "a ```remove block holds nothing: the section's path is the file it removes")
 			return
 		}
-		b.doc.Changes = append(b.doc.Changes, types.EditChange{Path: b.path, Remove: true})
+		b.doc.Changes = append(b.doc.Changes, types.SpliceChange{Kind: types.ChangeRemove, Path: b.path})
 	case "":
 		b.refuse(n, "the fence names no kind: expected "+blockKinds)
 	default:

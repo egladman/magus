@@ -78,7 +78,7 @@ func TestEditResolve(t *testing.T) {
 
 func (s *ResolveSuite) tree(files map[string]string) string { return writeFiles(s.T(), files) }
 
-func (s *ResolveSuite) refusals(root string, req Request) []types.EditRefusal {
+func (s *ResolveSuite) refusals(root string, req Request) []types.Refusal {
 	return Resolve(root, req).Refused()
 }
 
@@ -89,7 +89,7 @@ func (s *ResolveSuite) TestRefusedPlanWritesNothing() {
 	p := Resolve(root, sites(site("a.go", 3, 5, "x", "z"), site("b/b.go", 3, 5, "w", "z")))
 
 	s.Require().ErrorIs(p.Apply(), ErrRefused)
-	s.Equal([]types.EditRefusal{
+	s.Equal([]types.Refusal{
 		{Path: "b/b.go", Line: 3, Column: 5, Reason: `holds "y", not "w": the file changed since it was read`},
 	}, p.Refused())
 	s.Nil(p.Files())
@@ -146,7 +146,7 @@ func (s *ResolveSuite) TestGradeRefusesTheFile() {
 
 	s.Require().ErrorIs(p.Apply(), ErrRefused)
 	s.Equal([]string{"a.go: x\n -> y\n", "b.go: x\n -> y\n"}, graded)
-	s.Equal([]types.EditRefusal{{Path: "b.go", Rule: "claimed-declaration", Reason: "lease other claims it"}}, p.Refused())
+	s.Equal([]types.Refusal{{Path: "b.go", Rule: "claimed-declaration", Reason: "lease other claims it"}}, p.Refused())
 	for rel, body := range files {
 		s.Equal(body, readFile(s.T(), root, rel), rel)
 	}
@@ -233,60 +233,60 @@ func (s *ResolveSuite) TestEmptyRequestWritesNothing() {
 }
 
 func (s *ResolveSuite) TestOutsidePathRefused() {
-	s.Equal([]types.EditRefusal{{Path: "../x.go", Reason: "not a path inside the workspace"}},
+	s.Equal([]types.Refusal{{Path: "../x.go", Reason: "not a path inside the workspace"}},
 		s.refusals(s.tree(nil), sites(site("../x.go", 1, 1, "a", "b"))))
 }
 
 func (s *ResolveSuite) TestAbsolutePathRefused() {
-	s.Equal([]types.EditRefusal{{Path: "/etc/hosts", Reason: "not a path inside the workspace"}},
+	s.Equal([]types.Refusal{{Path: "/etc/hosts", Reason: "not a path inside the workspace"}},
 		s.refusals(s.tree(nil), sites(site("/etc/hosts", 1, 1, "a", "b"))))
 }
 
 func (s *ResolveSuite) TestMissingFileRefused() {
-	s.Equal([]types.EditRefusal{{Path: "nope.go", Reason: "no such file"}},
+	s.Equal([]types.Refusal{{Path: "nope.go", Reason: "no such file"}},
 		s.refusals(s.tree(nil), sites(site("nope.go", 1, 1, "a", "b"))))
 }
 
 func (s *ResolveSuite) TestDirectoryRefused() {
 	root := s.tree(map[string]string{"dir/keep": ""})
-	s.Equal([]types.EditRefusal{{Path: "dir", Reason: "not a regular file (d---------)"}},
+	s.Equal([]types.Refusal{{Path: "dir", Reason: "not a regular file (d---------)"}},
 		s.refusals(root, sites(site("dir", 1, 1, "a", "b"))))
 }
 
 func (s *ResolveSuite) TestSymlinkRefused() {
 	root := s.tree(map[string]string{"a.go": "ab\n"})
 	s.Require().NoError(os.Symlink("a.go", filepath.Join(root, "link.go")))
-	s.Equal([]types.EditRefusal{{Path: "link.go", Reason: "not a regular file (L---------)"}},
+	s.Equal([]types.Refusal{{Path: "link.go", Reason: "not a regular file (L---------)"}},
 		s.refusals(root, sites(site("link.go", 1, 1, "a", "b"))))
 }
 
 func (s *ResolveSuite) TestLinePastTheEndRefused() {
 	root := s.tree(map[string]string{"a.go": "ab\ncd"})
-	s.Equal([]types.EditRefusal{{Path: "a.go", Line: 3, Column: 1, Reason: "3:1 is not a position in the file"}},
+	s.Equal([]types.Refusal{{Path: "a.go", Line: 3, Column: 1, Reason: "3:1 is not a position in the file"}},
 		s.refusals(root, sites(site("a.go", 3, 1, "", "b"))))
 }
 
 func (s *ResolveSuite) TestColumnPastTheTerminatorRefused() {
 	root := s.tree(map[string]string{"a.go": "ab\ncd"})
-	s.Equal([]types.EditRefusal{{Path: "a.go", Line: 1, Column: 3, Reason: "1:4 is not a position in the file after the start"}},
+	s.Equal([]types.Refusal{{Path: "a.go", Line: 1, Column: 3, Reason: "1:4 is not a position in the file after the start"}},
 		s.refusals(root, sites(site("a.go", 1, 3, "\n", ""))))
 }
 
 func (s *ResolveSuite) TestOldDiffersRefused() {
 	root := s.tree(map[string]string{"a.go": "ab\ncd"})
-	s.Equal([]types.EditRefusal{{Path: "a.go", Line: 2, Column: 1, Reason: `holds "cd", not "cx": the file changed since it was read`}},
+	s.Equal([]types.Refusal{{Path: "a.go", Line: 2, Column: 1, Reason: `holds "cd", not "cx": the file changed since it was read`}},
 		s.refusals(root, sites(site("a.go", 2, 1, "cx", "b"))))
 }
 
 func (s *ResolveSuite) TestOverlapRefused() {
 	root := s.tree(map[string]string{"over.go": "abc\n"})
-	s.Equal([]types.EditRefusal{{Path: "over.go", Line: 1, Column: 2, Reason: "overlaps the site at 1:1"}},
+	s.Equal([]types.Refusal{{Path: "over.go", Line: 1, Column: 2, Reason: "overlaps the site at 1:1"}},
 		s.refusals(root, sites(site("over.go", 1, 1, "ab", "x"), site("over.go", 1, 2, "bc", "y"))))
 }
 
 func (s *ResolveSuite) TestSameStartRefused() {
 	root := s.tree(map[string]string{"over.go": "abc\n"})
-	s.Equal([]types.EditRefusal{{Path: "over.go", Line: 1, Column: 1, Reason: "overlaps the site at 1:1"}},
+	s.Equal([]types.Refusal{{Path: "over.go", Line: 1, Column: 1, Reason: "overlaps the site at 1:1"}},
 		s.refusals(root, sites(site("over.go", 1, 1, "a", "x"), site("over.go", 1, 1, "ab", "y"))))
 }
 
@@ -299,9 +299,9 @@ func (s *ResolveSuite) TestUnterminatedLastLine() {
 }
 
 func (s *ResolveSuite) TestFormatRefusal() {
-	s.Equal("a.go:3:5: gone [claimed-declaration]", FormatRefusal(types.EditRefusal{Path: "a.go", Line: 3, Column: 5, Rule: "claimed-declaration", Reason: "gone"}))
-	s.Equal("a.go: no such file", FormatRefusal(types.EditRefusal{Path: "a.go", Reason: "no such file"}))
-	s.Equal("nothing to edit", FormatRefusal(types.EditRefusal{Reason: "nothing to edit"}))
+	s.Equal("a.go:3:5: gone [claimed-declaration]", FormatRefusal(types.Refusal{Path: "a.go", Line: 3, Column: 5, Rule: "claimed-declaration", Reason: "gone"}))
+	s.Equal("a.go: no such file", FormatRefusal(types.Refusal{Path: "a.go", Reason: "no such file"}))
+	s.Equal("nothing to edit", FormatRefusal(types.Refusal{Reason: "nothing to edit"}))
 }
 
 func (s *ResolveSuite) TestCreatesFileAndParents() {
@@ -334,41 +334,41 @@ func (s *ResolveSuite) TestCreationBesideARewrite() {
 
 func (s *ResolveSuite) TestCreationOverAnExistingFileRefused() {
 	root := s.tree(map[string]string{"a.go": "one\n"})
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "already exists; change it with old and new"}},
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "already exists; change it with old and new"}},
 		s.refusals(root, Request{Creates: []Creation{{Path: "a.go", Content: "x"}}}))
 }
 
 func (s *ResolveSuite) TestCreationOutsideRefused() {
-	s.Equal([]types.EditRefusal{{Path: "../new.go", Reason: "not a path inside the workspace"}},
+	s.Equal([]types.Refusal{{Path: "../new.go", Reason: "not a path inside the workspace"}},
 		s.refusals(s.tree(nil), Request{Creates: []Creation{{Path: "../new.go", Content: "x"}}}))
 }
 
 func (s *ResolveSuite) TestCreationUnderAFileRefused() {
 	root := s.tree(map[string]string{"a.go": "one\n"})
-	s.Equal([]types.EditRefusal{{Path: "a.go/b/new.go", Reason: "a.go is not a directory"}},
+	s.Equal([]types.Refusal{{Path: "a.go/b/new.go", Reason: "a.go is not a directory"}},
 		s.refusals(root, Request{Creates: []Creation{{Path: "a.go/b/new.go", Content: "x"}}}))
 }
 
 func (s *ResolveSuite) TestCreationThroughASymlinkedDirectoryRefused() {
 	root := s.tree(nil)
 	s.Require().NoError(os.Symlink(s.T().TempDir(), filepath.Join(root, "out")))
-	s.Equal([]types.EditRefusal{{Path: "out/new.go", Reason: "resolves outside the workspace through a symlinked directory"}},
+	s.Equal([]types.Refusal{{Path: "out/new.go", Reason: "resolves outside the workspace through a symlinked directory"}},
 		s.refusals(root, Request{Creates: []Creation{{Path: "out/new.go", Content: "x"}}}))
 }
 
 func (s *ResolveSuite) TestCreatedTwiceRefused() {
-	s.Equal([]types.EditRefusal{{Path: "new.go", Reason: "created twice; keep one creation"}},
+	s.Equal([]types.Refusal{{Path: "new.go", Reason: "created twice; keep one creation"}},
 		s.refusals(s.tree(nil), Request{Creates: []Creation{{Path: "new.go", Content: "x"}, {Path: "./new.go", Content: "y"}}}))
 }
 
 func (s *ResolveSuite) TestCreatedAndEditedRefused() {
 	root := s.tree(map[string]string{"a.go": "one\n"})
 	s.Contains(s.refusals(root, Request{Sites: []Site{site("a.go", 1, 1, "one", "two")}, Creates: []Creation{{Path: "a.go", Content: "x"}}}),
-		types.EditRefusal{Path: "a.go", Reason: "both created and edited; create it with its final content"})
+		types.Refusal{Path: "a.go", Reason: "both created and edited; create it with its final content"})
 }
 
 func (s *ResolveSuite) TestCreationAsAnotherCreationsParentRefused() {
-	s.Equal([]types.EditRefusal{{Path: "a", Reason: "created as a file and as the parent of another creation"}},
+	s.Equal([]types.Refusal{{Path: "a", Reason: "created as a file and as the parent of another creation"}},
 		s.refusals(s.tree(nil), Request{Creates: []Creation{{Path: "a", Content: "x"}, {Path: "a/b.go", Content: "y"}}}))
 }
 
@@ -385,7 +385,7 @@ func (s *ResolveSuite) TestCreationIsGradedWithNilBefore() {
 
 	s.True(graded)
 	s.Nil(before)
-	s.Equal([]types.EditRefusal{{Path: "new.go", Rule: "path-write-denied", Reason: "outside the lease's write paths"}}, p.Refused())
+	s.Equal([]types.Refusal{{Path: "new.go", Rule: "path-write-denied", Reason: "outside the lease's write paths"}}, p.Refused())
 	s.Nil(p.MakesDirs())
 }
 
@@ -453,7 +453,7 @@ func (s *ResolveSuite) TestFailedApplyRestoresARemovedFile() {
 }
 
 func (s *ResolveSuite) TestRemovalOfAFileAlsoWrittenIsRefused() {
-	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "both removed and written; keep one change"}},
+	s.Equal([]types.Refusal{{Path: "a.go", Reason: "both removed and written; keep one change"}},
 		s.refusals(s.tree(map[string]string{"a.go": "x\n"}),
 			Request{Sites: []Site{site("a.go", 1, 1, "x", "y")}, Removes: []string{"a.go"}}))
 }

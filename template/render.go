@@ -119,7 +119,7 @@ func isBlank(s string) bool { return strings.Trim(s, " \t") == "" }
 // renderInterpolation writes one interpolation. drop asks the caller to remove the interpolation's line.
 func (r *renderer) renderInterpolation(h types.Interpolation, prefix string, alone bool, at place, fail refuse) (text string, drop, ok bool) {
 	if h.Expression == "" {
-		h.Expression = "an emit\\interpolation value with no expression"
+		h.Expression = "an splice\\templateValue value with no expression"
 	}
 	switch h.Conversion {
 	case "":
@@ -147,7 +147,7 @@ func (r *renderer) renderInterpolation(h types.Interpolation, prefix string, alo
 		}
 		switch {
 		case s == "":
-			fail(types.EmitRefusedValue, fmt.Sprintf("%s is empty and :raw refuses that; pass emit\\text(\"\") to a :block interpolation for nothing", h.Expression))
+			fail(types.EmitRefusedValue, fmt.Sprintf("%s is empty and :raw refuses that; pass splice\\templateText(\"\") to a :block interpolation for nothing", h.Expression))
 			return "", false, false
 		case strings.Contains(s, "\n"):
 			fail(types.EmitRefusedValue, fmt.Sprintf("%s holds a line feed and :raw refuses that; pass a template to a :block interpolation", h.Expression))
@@ -228,7 +228,7 @@ func (r *renderer) lookup(h types.Interpolation, fail refuse) (spells.Encoding, 
 func (r *renderer) block(h types.Interpolation, prefix string, alone bool, at place, fail refuse) (string, bool, bool) {
 	nested, isTemplate := asTemplate(h.Value)
 	if !isTemplate {
-		fail(types.EmitWrongKind, fmt.Sprintf("%s is %s and :block takes a template; wrap it with emit\\text", h.Expression, kindName(h.Value)))
+		fail(types.EmitWrongKind, fmt.Sprintf("%s is %s and :block takes a template; wrap it with splice\\templateText", h.Expression, kindName(h.Value)))
 		return "", false, false
 	}
 	mark := len(r.probs)

@@ -17,7 +17,7 @@ var liveModules = map[string]bool{
 // answerModules return data, which a record can answer.
 var answerModules = map[string]bool{
 	"archive": true, "base64": true, "buzz": true, "charm": true, "crypto": true, "cryptocore": true,
-	"csv": true, "diff": true, "emit": true, "env": true, "flags": true, "fmt": true, "fs": true, "hex": true,
+	"csv": true, "diff": true, "env": true, "flags": true, "fmt": true, "fs": true, "hex": true,
 	"html": true, "http": true, "image": true, "ini": true, "json": true, "log": true,
 	"markdown": true, "math": true, "merge": true, "net": true, "os": true, "path": true,
 	"platform": true, "proc": true, "semver": true, "sort": true, "splice": true, "strings": true,
@@ -59,10 +59,12 @@ var repeatable = map[string]bool{
 	"url": true, "hex": true, "base64": true, "json": true, "yaml": true, "toml": true, "csv": true,
 	"xml": true, "ini": true, "time": true, "uuid": true,
 
-	"emit.file": true, "emit.interpolation": true, "emit.join": true, "emit.patch": true,
-	"emit.render": true, "emit.text": true,
-	// Loading and planning can read the workspace. The write happens in splice.apply.
-	"emit.load": true, "emit.plan": true,
+	"splice.create": true, "splice.createFrom": true, "splice.replace": true, "splice.replaceFrom": true,
+	"splice.replaceAcross": true, "splice.remove": true, "splice.move": true, "splice.patch": true,
+	"splice.jsonPatch": true, "splice.templateText": true, "splice.templateValue": true,
+	"splice.templateJoin": true, "splice.render": true,
+	// Loading, planning and diffing can read the workspace. The write happens in splice.apply.
+	"splice.template": true, "splice.plan": true, "splice.diff": true,
 
 	"fs.basename": true, "fs.dirname": true, "fs.ext": true, "fs.join": true, "fs.currentDirectory": true,
 	"fs.diskUsage": true, "fs.exists": true, "fs.glob": true, "fs.isDir": true, "fs.isFile": true,

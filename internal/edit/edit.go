@@ -72,7 +72,7 @@ type Plan struct {
 	opts    options
 	root    string
 	files   []*fileEdit
-	refused []types.EditRefusal
+	refused []types.Refusal
 }
 
 type fileEdit struct {
@@ -108,7 +108,7 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 	for _, s := range req.Sites {
 		rel, ok := localPath(s.Path)
 		if !ok {
-			p.refuse(types.EditRefusal{Path: s.Path, Reason: notLocal})
+			p.refuse(types.Refusal{Path: s.Path, Reason: notLocal})
 			continue
 		}
 		byPath[rel] = append(byPath[rel], s)
@@ -120,11 +120,11 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 		_, twice := creates[rel]
 		switch {
 		case !ok:
-			p.refuse(types.EditRefusal{Path: c.Path, Reason: notLocal})
+			p.refuse(types.Refusal{Path: c.Path, Reason: notLocal})
 		case edited:
-			p.refuse(types.EditRefusal{Path: rel, Reason: "both created and edited; create it with its final content"})
+			p.refuse(types.Refusal{Path: rel, Reason: "both created and edited; create it with its final content"})
 		case twice:
-			p.refuse(types.EditRefusal{Path: rel, Reason: "created twice; keep one creation"})
+			p.refuse(types.Refusal{Path: rel, Reason: "created twice; keep one creation"})
 		default:
 			creates[rel] = c.Content
 		}
@@ -136,9 +136,9 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 		_, created := creates[rel]
 		switch {
 		case !ok:
-			p.refuse(types.EditRefusal{Path: r, Reason: notLocal})
+			p.refuse(types.Refusal{Path: r, Reason: notLocal})
 		case edited, created:
-			p.refuse(types.EditRefusal{Path: rel, Reason: "both removed and written; keep one change"})
+			p.refuse(types.Refusal{Path: rel, Reason: "both removed and written; keep one change"})
 		default:
 			removes[rel] = true
 		}
@@ -162,13 +162,13 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 	dirs := p.MakesDirs()
 	for _, f := range p.files {
 		if f.created && slices.Contains(dirs, f.path) {
-			p.refuse(types.EditRefusal{Path: f.path, Reason: "created as a file and as the parent of another creation"})
+			p.refuse(types.Refusal{Path: f.path, Reason: "created as a file and as the parent of another creation"})
 		}
 	}
 	return p
 }
 
-func (p *Plan) refuse(r types.EditRefusal) { p.refused = append(p.refused, r) }
+func (p *Plan) refuse(r types.Refusal) { p.refused = append(p.refused, r) }
 
 func (p *Plan) abs(rel string) string { return filepath.Join(p.root, filepath.FromSlash(rel)) }
 
@@ -209,7 +209,7 @@ func readRegular(root, rel string) ([]byte, fs.FileMode, string) {
 func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 	before, mode, reason := readRegular(p.root, rel)
 	if reason != "" {
-		p.refuse(types.EditRefusal{Path: rel, Reason: reason})
+		p.refuse(types.Refusal{Path: rel, Reason: reason})
 		return nil
 	}
 
@@ -219,7 +219,7 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 	for _, s := range sites {
 		start, end, reason := lines.byteRange(before, s)
 		if reason != "" {
-			p.refuse(types.EditRefusal{Path: rel, Line: s.Start.Line, Column: s.Start.Column, Reason: reason})
+			p.refuse(types.Refusal{Path: rel, Line: s.Start.Line, Column: s.Start.Column, Reason: reason})
 			ok = false
 			continue
 		}
@@ -235,7 +235,7 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 		// Two spans starting together overlap even when one is empty: which lands first is
 		// not something the sites say.
 		if prev, cur := spans[k-1], spans[k]; cur.start < prev.end || cur.start == prev.start {
-			p.refuse(types.EditRefusal{Path: rel, Line: cur.at.Line, Column: cur.at.Column,
+			p.refuse(types.Refusal{Path: rel, Line: cur.at.Line, Column: cur.at.Column,
 				Reason: fmt.Sprintf("overlaps the site at %d:%d", prev.at.Line, prev.at.Column)})
 			ok = false
 		}
@@ -257,7 +257,7 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 // refuses and returns nil.
 func (p *Plan) createFile(rel, content string) *fileEdit {
 	refuseFile := func(reason string) {
-		p.refuse(types.EditRefusal{Path: rel, Reason: reason})
+		p.refuse(types.Refusal{Path: rel, Reason: reason})
 	}
 	var missing []string
 	root, err := os.OpenRoot(p.root)
@@ -306,7 +306,7 @@ func (p *Plan) createFile(rel, content string) *fileEdit {
 func (p *Plan) removeFile(rel string) *fileEdit {
 	before, mode, reason := readRegular(p.root, rel)
 	if reason != "" {
-		p.refuse(types.EditRefusal{Path: rel, Reason: reason})
+		p.refuse(types.Refusal{Path: rel, Reason: reason})
 		return nil
 	}
 	return p.graded(&fileEdit{path: rel, mode: mode, before: before, digestBefore: digest(before), removed: true})
@@ -316,7 +316,7 @@ func (p *Plan) removeFile(rel string) *fileEdit {
 func (p *Plan) graded(f *fileEdit) *fileEdit {
 	if p.opts.grade != nil {
 		if rule, reason := p.opts.grade(f.path, f.before, f.after); reason != "" {
-			p.refuse(types.EditRefusal{Path: f.path, Rule: rule, Reason: reason})
+			p.refuse(types.Refusal{Path: f.path, Rule: rule, Reason: reason})
 			return nil
 		}
 	}
@@ -409,7 +409,7 @@ func digest(content []byte) string {
 }
 
 // Refused lists every reason the plan cannot be applied, in the order found.
-func (p *Plan) Refused() []types.EditRefusal { return slices.Clone(p.refused) }
+func (p *Plan) Refused() []types.Refusal { return slices.Clone(p.refused) }
 
 // Files are the files the plan writes, sorted by path.
 // DigestBefore is empty for a created file. Empty for a refused
@@ -622,7 +622,7 @@ func stage(root *os.Root, rel string, content []byte, mode fs.FileMode) (string,
 }
 
 // FormatRefusal renders a refusal as one line.
-func FormatRefusal(r types.EditRefusal) string {
+func FormatRefusal(r types.Refusal) string {
 	var b strings.Builder
 	switch {
 	case r.Path != "" && r.Line > 0:
