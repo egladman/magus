@@ -34,13 +34,6 @@ const maxClaimCommand = 640
 // maxClaimSource is the largest file a proof reads; a larger one proves nothing.
 const maxClaimSource = 1 << 20
 
-// defaultMaxClaims is how many proved claims one attempt takes when its job names no
-// max_claims.
-const defaultMaxClaims = 3
-
-// advisedMaxClaims is the most a fork asks for before it is told to keep the number small.
-const advisedMaxClaims = 5
-
 // TODO: move these to types/job.go beside ClaimRefs and into claimKinds in types/enums.go.
 // Until then ClaimKind.Valid refuses them, so ProposeClaim skips them and the store
 // records neither.
@@ -58,18 +51,30 @@ type claimLimit struct {
 	Source string
 }
 
-// claimCap is the cap row's attempt takes: its max_claims, or the default when it
-// names none. A cap above jobs.max_claims is an error naming both values and
-// where each came from.
+// claimCap is the cap row's attempt takes: its max_claims, or jobs.max_claims when it
+// names none. A row's cap above jobs.max_claims is an error naming both values, and so
+// is a jobs.max_claims that was never read.
 func claimCap(row job.Job, limits config.Jobs) (claimLimit, error) {
-	limit := claimLimit{Max: defaultMaxClaims, Source: fmt.Sprintf("magus's default of %d, since %s sets no max_claims", defaultMaxClaims, row.ID)}
-	if row.MaxClaims > 0 {
-		limit = claimLimit{Max: row.MaxClaims, Source: "max_claims on job " + row.ID}
+	if limits.MaxClaims <= 0 {
+		return claimLimit{}, fmt.Errorf("jobs.max_claims is %d, so nothing caps the claims of job %s: magus read no jobs config", limits.MaxClaims, row.ID)
 	}
-	if limits.MaxClaims > 0 && limit.Max > limits.MaxClaims {
-		return limit, fmt.Errorf("%d claims (%s) is past the ceiling of %d (jobs.max_claims in magus.yaml)", limit.Max, limit.Source, limits.MaxClaims)
+	limit := claimLimit{Max: limits.MaxClaims, Source: workspaceClaimSource(row, limits)}
+	if row.MaxClaims > 0 {
+		limit = claimLimit{Max: row.MaxClaims, Source: fmt.Sprintf("max_claims on job %s; raise it up to jobs.max_claims, %d", row.ID, limits.MaxClaims)}
+	}
+	if limit.Max > limits.MaxClaims {
+		return limit, fmt.Errorf("%d claims (max_claims on job %s) is past the ceiling of %d (jobs.max_claims in magus.yaml)", limit.Max, row.ID, limits.MaxClaims)
 	}
 	return limit, nil
+}
+
+// workspaceClaimSource names jobs.max_claims as the cap of row, which names none, and
+// says whether the value is magus's own default.
+func workspaceClaimSource(row job.Job, limits config.Jobs) string {
+	if limits.MaxClaims == config.Defaults().Jobs.MaxClaims {
+		return fmt.Sprintf("jobs.max_claims, magus's default of %d, since %s sets no max_claims; raise it in magus.yaml", limits.MaxClaims, row.ID)
+	}
+	return fmt.Sprintf("jobs.max_claims, since %s sets no max_claims; raise it in magus.yaml", row.ID)
 }
 
 // claimFacts is what the tree says about one job's change, read before the store's lock
@@ -880,7 +885,13 @@ func claimRefusal(actor job.Actor, id, rule string) error {
 	return fmt.Errorf("job: %s: %s", id, rule)
 }
 
+// claimCeilingProblems judges a fork's own max_claims against jobs.max_claims. With no
+// jobs config read it judges nothing: the fork claims nothing, and [claimCap] refuses
+// the first claim instead.
 func claimCeilingProblems(row job.Job, limits config.Jobs) types.JobProblems {
+	if limits.MaxClaims <= 0 {
+		return nil
+	}
 	if _, err := claimCap(row, limits); err != nil {
 		return types.JobProblems{{
 			Code: types.JobForkLimitExceeded, Field: "max_claims", Message: err.Error(),
@@ -888,12 +899,4 @@ func claimCeilingProblems(row job.Job, limits config.Jobs) types.JobProblems {
 		}}
 	}
 	return nil
-}
-
-// claimLimitAdvice advises and never refuses: a small cap keeps each claim a decision.
-func claimLimitAdvice(row job.Job) string {
-	if row.MaxClaims <= advisedMaxClaims {
-		return ""
-	}
-	return fmt.Sprintf("%s asks for %d claims; %d or fewer keeps each one a decision the root can read", row.ID, row.MaxClaims, advisedMaxClaims)
 }

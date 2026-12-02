@@ -566,13 +566,6 @@ func TestForkNotes(t *testing.T) {
 		})
 	}
 
-	t.Run("a claim cap past the advised number", func(t *testing.T) {
-		t.Parallel()
-		got := ForkNotes(ctx, s, nil, job.Job{ID: "B", Paths: job.Paths{Write: []string{"run.go"}}, MaxClaims: 8})
-		assert.Equal(t, []string{claimLimitAdvice(job.Job{ID: "B", MaxClaims: 8})}, got)
-		assert.Empty(t, ForkNotes(ctx, s, nil, job.Job{ID: "B", Paths: job.Paths{Write: []string{"run.go"}}, MaxClaims: 5}))
-	})
-
 	t.Run("a file shared with a job not yet taken", func(t *testing.T) {
 		t.Parallel()
 		rows := []job.Job{{ID: "A", State: job.StateDeclared, Paths: job.Paths{Write: []string{"run.go"}}}}

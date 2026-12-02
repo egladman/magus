@@ -397,7 +397,7 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 : How many projects one glob write path may reach before a job record refuses it as too broad (MGS3043). Default 1; zero or negative is an error. Workspace only, like StaleAfter (default: 1). Config file key: **jobs.max_claim_projects**.
 
 **MAGUS_JOBS_MAX_CLAIMS**
-: The most proved claims any job may be given through its max_claims; a fork or a claim past it is refused. Default 10; zero or negative is an error. Workspace only, like StaleAfter (default: 10). Config file key: **jobs.max_claims**.
+: Caps the proved claims of a job that names no max_claims, and is the most a job's own max_claims may name. A claim past the cap, or a fork naming more, is refused. Default 10; zero or negative is an error. Workspace only, like StaleAfter (default: 10). Config file key: **jobs.max_claims**.
 
 **MAGUS_DISK_MIN_FREE_MB**
 : The free space in MB (binary) below which the hook reclaims. Default 51200; 0 turns reclaiming off and leaves the samples (default: 51200). Config file key: **disk.min_free_mb**.

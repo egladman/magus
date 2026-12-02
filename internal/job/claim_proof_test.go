@@ -389,7 +389,7 @@ func TestClaimRefusals(t *testing.T) {
 				{Path: "cmd/magus/gen/flags.go", Because: "output:.:config-generate"},
 				{Path: "cmd/magus/testdata/script/guard_git.txtar", Because: "test:cmd/magus/vcs.go"},
 			},
-			refused: "past max_claims, 1 (max_claims on job cli-ls-files)",
+			refused: "past max_claims, 1 (max_claims on job cli-ls-files; raise it up to jobs.max_claims, 10)",
 		},
 		"a cap past the ceiling": {
 			actor: "cli-ls-files", cap: 11,
@@ -418,23 +418,6 @@ func TestClaimRefusals(t *testing.T) {
 	}
 }
 
-func TestClaimCapSaysWhereItCameFrom(t *testing.T) {
-	t.Parallel()
-
-	jobs := config.Defaults().Jobs
-	defaulted, err := claimCap(job.Job{ID: "a"}, jobs)
-	require.NoError(t, err)
-	assert.Equal(t, 3, defaulted.Max)
-	assert.Contains(t, defaulted.Source, "default")
-
-	named, err := claimCap(job.Job{ID: "a", MaxClaims: 7}, jobs)
-	require.NoError(t, err)
-	assert.Equal(t, claimLimit{Max: 7, Source: "max_claims on job a"}, named)
-
-	_, err = claimCap(job.Job{ID: "a", MaxClaims: 7}, config.Jobs{})
-	assert.NoError(t, err, "a config that names no ceiling enforces none")
-}
-
 // The line the guard serves is the record apply decodes, bounded so a refusal never grows
 // a context.
 func TestClaimCommandIsOneApplyLine(t *testing.T) {
@@ -461,27 +444,6 @@ func TestClaimCommandIsOneApplyLine(t *testing.T) {
 	assert.False(t, ok, "a line past the budget is not served")
 }
 
-func TestForkRefusesAClaimCapPastTheCeiling(t *testing.T) {
-	t.Parallel()
-
-	jobs := config.Defaults().Jobs
-	assert.Empty(t, claimCeilingProblems(job.Job{ID: "a", MaxClaims: 10}, jobs))
-	assert.Empty(t, claimCeilingProblems(job.Job{ID: "a"}, jobs))
-
-	err := claimCeilingProblems(job.Job{ID: "a", MaxClaims: 11}, jobs).Error()
-	require.ErrorIs(t, err, types.JobForkLimitExceeded)
-	assert.Contains(t, err.Error(), "11 claims (max_claims on job a)")
-	assert.Contains(t, err.Error(), "ceiling of 10 (jobs.max_claims in magus.yaml)")
-}
-
-func TestForkAdvisesASmallClaimCap(t *testing.T) {
-	t.Parallel()
-
-	assert.Empty(t, claimLimitAdvice(job.Job{ID: "a", MaxClaims: advisedMaxClaims}))
-	assert.Empty(t, claimLimitAdvice(job.Job{ID: "a"}))
-	assert.Contains(t, claimLimitAdvice(job.Job{ID: "a", MaxClaims: 8}), "a asks for 8 claims")
-}
-
 // deadHolderStore is claimStore with a live job "gone" holding internal/free/free.go, and
 // facts holding its holder dead as the store wrote the row.
 func deadHolderStore(t *testing.T) (Location, job.Job, job.Job, claimFacts) {
@@ -502,11 +464,11 @@ func TestProposeClaimTakesADeadHoldersPath(t *testing.T) {
 	assert.Equal(t, job.ClaimRequest{Path: "internal/free/free.go", Because: "dead:gone"}, req)
 	assert.Equal(t, "job gone held internal/free/free.go, and its holder is dead: its holder's session ended, at 2027-01-15T08:00:00Z", proof)
 
-	d := DecideAutoClaim(row, "internal/free/free.go", facts, []job.Job{row, gone}, []*types.Project{}, leafFanIn)
+	d := DecideAutoClaim(row, "internal/free/free.go", facts, []job.Job{row, gone}, []*types.Project{}, leafFanIn, config.Defaults().Jobs)
 	assert.Equal(t, AutoClaim{Request: req, Proof: proof, Proved: true, Appliable: true}, d, "a dead holder's path is claimed without asking")
 
 	alive := facts.WithDeadHolders(nil)
-	d = DecideAutoClaim(row, "internal/free/free.go", alive, []job.Job{row, gone}, []*types.Project{}, leafFanIn)
+	d = DecideAutoClaim(row, "internal/free/free.go", alive, []job.Job{row, gone}, []*types.Project{}, leafFanIn, config.Defaults().Jobs)
 	assert.False(t, d.Proved, "a live holder's path is no claim's: %s", d.Stop)
 }
 
