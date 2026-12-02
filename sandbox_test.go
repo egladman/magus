@@ -215,7 +215,7 @@ import "splice";
 import "result";
 export fun apply(ctx: magus\Context, args: [str]) > str {
     final change = splice\create(args[0], "written");
-    final outcome: result\Result::<splice\Applied> = splice\apply(splice\plan([change]));
+    final outcome: result\Result::<splice\EditApplied> = splice\apply(splice\plan([change]));
     if (outcome.error != null) {
         return outcome.error!.code;
     }

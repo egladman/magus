@@ -1,0 +1,13 @@
+import "emit";
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final path = "std/examples/emit/render.buzz";
+    final replacement = emit\interpolation("Rounded", encoding: "raw");
+    final change = emit\patch(path, old: "Round", replacement: replacement);
+    if (change.error -> err) { throw err.message; }
+    final preview = splice\diff(splice\plan([change.value!]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}

@@ -64,12 +64,10 @@ func (s *ClassSuite) TestAnUnknownModuleHasNoClass() {
 	s.False(ok)
 }
 
-func (s *ClassSuite) TestSpliceCallsBeforeApplyReplay() {
+func (s *ClassSuite) TestEmitCallsReplay() {
 	for _, name := range []string{
-		"splice.create", "splice.createFrom", "splice.replace", "splice.replaceFrom", "splice.replaceAcross",
-		"splice.remove", "splice.move", "splice.patch", "splice.jsonPatch", "splice.template",
-		"splice.templateText", "splice.templateValue", "splice.templateJoin", "splice.render",
-		"splice.plan", "splice.diff",
+		"emit.file", "emit.interpolation", "emit.join", "emit.load",
+		"emit.patch", "emit.plan", "emit.render", "emit.text",
 	} {
 		s.Run(name, func() {
 			recorded := vm.StringValue("recorded")
@@ -78,7 +76,7 @@ func (s *ClassSuite) TestSpliceCallsBeforeApplyReplay() {
 			ctx := s.T().Context()
 			player := NewPlayer(Header{}, []Call{call}, NativeClass, nil, nil)
 			got, err := player.InterceptCall(ctx, name, nil, func(context.Context, []vm.Value) (vm.Value, error) {
-				s.Fail("a completed splice call ran again")
+				s.Fail("a completed emit call ran again")
 				return vm.Null, nil
 			})
 			s.Require().NoError(err)

@@ -17,6 +17,12 @@ type Template struct {
 	Source         string
 }
 
+// EmitFile is one file to write: where, and what.
+type EmitFile struct {
+	Path     string
+	Template Template
+}
+
 // EmitBadHeader marks a first line without a valid interpolation delimiter.
 const EmitBadHeader DiagnosticCode = "MGS1064"
 

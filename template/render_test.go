@@ -85,7 +85,7 @@ func (s *RenderSuite) TestKindsAreChecked() {
 
 	_, ps = s.render(tmpl([]string{"", ""}, interpolation("body", "", "block", "text")))
 	s.Equal([]types.DiagnosticCode{types.EmitWrongKind}, s.codes(ps))
-	s.Contains(ps[0].Message, `splice\templateText`)
+	s.Contains(ps[0].Message, `emit\text`)
 
 	_, ps = s.render(tmpl([]string{"", ""}, interpolation("n", "", "ident", types.Template{Strings: []string{""}})))
 	s.Equal([]types.DiagnosticCode{types.EmitWrongKind}, s.codes(ps))
@@ -224,7 +224,7 @@ func (s *RenderSuite) TestARecursiveBlockReturnsAProblem() {
 func (s *RenderSuite) TestAnInterpolationWithNoExpressionIsStillNamed() {
 	_, ps := s.render(tmpl([]string{"", ""}, interpolation("", "", "", "x")))
 	s.Require().Len(ps, 1)
-	s.True(strings.HasPrefix(ps[0].Message, "an splice\\templateValue value with no expression names no encoding"), ps[0].Message)
+	s.True(strings.HasPrefix(ps[0].Message, "an emit\\interpolation value with no expression names no encoding"), ps[0].Message)
 }
 
 func (s *RenderSuite) TestAnUnknownEncodingNamesTheLanguageWhenTheSpellIsUnknown() {

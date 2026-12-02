@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/egladman/magus"
-	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
@@ -27,8 +26,8 @@ type spliceTool struct {
 }
 
 type spliceResponse struct {
-	Plan    types.Plan                   `json:"plan"`
-	Applied *types.Result[types.Applied] `json:"applied,omitempty"`
+	Plan    types.EditPlan                   `json:"plan"`
+	Applied *types.Result[types.EditApplied] `json:"applied,omitempty"`
 }
 
 func (t *spliceTool) Name() string { return hint.ToolSplice.String() }
@@ -49,11 +48,14 @@ func (t *spliceTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spel
 	if err != nil {
 		return spells.InvokeResponse{}, err
 	}
-	parsed := edit.ParseBlocks("MCP splice", []byte(document))
-	plan := types.Plan{Changes: parsed.Changes, Files: []types.EditedFile{}, Spans: []types.EditSpan{}, Refused: parsed.Refused}
+	parsed, err := std.SpliceBlocks(ctx, document, "MCP splice")
+	if err != nil {
+		return spells.InvokeResponse{}, err
+	}
+	plan := types.EditPlan{Changes: parsed.Changes, Files: []types.EditedFile{}, Spans: []types.EditSpan{}, Refused: parsed.Refused}
 	for _, change := range parsed.Changes {
 		if !filepath.IsLocal(change.Path) {
-			plan.Refused = append(plan.Refused, types.Refusal{Path: change.Path, Reason: "path must stay inside the workspace"})
+			plan.Refused = append(plan.Refused, types.EditRefusal{Path: change.Path, Reason: "path must stay inside the workspace"})
 		}
 	}
 	if len(plan.Refused) == 0 {

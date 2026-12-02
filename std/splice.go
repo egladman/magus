@@ -14,225 +14,124 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// Splice is the "splice" host module, the Buzz door to internal/edit
-// and the template renderer. No method raises. A change constructor
-// only describes: every refusal is a field of the plan. The calls
-// that read or write the tree return failures in their Result.
+// Splice is the "splice" host module, the Buzz door to internal/edit.
+// No method raises: a refusal is data in the value returned, and
+// diff and apply return failures in their Result.
 var Splice = Module{
 	Name: "splice",
-	Doc:  "File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan.",
+	Doc:  "Explicit file edits: plan literal and regex replacements and new files, grade them under the lease, preview the diff and apply the plan.",
 	Methods: []Method{
 		{
-			Name:    "create",
-			Doc:     "A change creating path holding content, the whole body. path must not exist when planned, unless it already holds exactly content. opts is a CreateOptions: mode is regular or executable.",
-			Args:    []Arg{{Name: "path"}, {Name: "content"}, {Name: "opts", Optional: true, Object: "CreateOptions"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SpliceCreate,
-		},
-		{
-			Name:    "create_from",
-			Doc:     "A change creating path holding template rendered for it. plan renders the template and refuses a render problem, a path named twice and an output with no final newline. opts is a CreateOptions.",
-			Args:    []Arg{{Name: "path"}, {Name: "template", Object: "Template"}, {Name: "opts", Optional: true, Object: "CreateOptions"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SpliceTemplatedCreate,
-		},
-		{
 			Name:    "replace",
-			Doc:     "A change replacing old with new in path. opts is a ReplaceOptions: count is once (the default: old must occur exactly once) or every (at least once); syntax is literal (the default) or regex, where old is an RE2 pattern and new expands $1 and ${name}. With every, old inside an occurrence of new is not replaced, so `a -> ab` applies once.",
-			Args:    []Arg{{Name: "path"}, {Name: "old"}, {Name: "new"}, {Name: "opts", Optional: true, Object: "ReplaceOptions"}},
-			Returns: []Ret{{Object: "Change"}},
+			Doc:     "A change replacing old with new in path. old must occur exactly once when planned.",
+			Args:    []Arg{{Name: "path"}, {Name: "old"}, {Name: "new"}},
+			Returns: []Ret{{Object: "EditChange"}},
 			Impl:    SpliceReplace,
 		},
 		{
-			Name:    "replace_from",
-			Doc:     "A change replacing the one occurrence of old in path with template rendered for path. plan renders the template and refuses a render problem.",
-			Args:    []Arg{{Name: "path"}, {Name: "old"}, {Name: "template", Object: "Template"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SpliceTemplatedReplace,
+			Name:    "replace_all",
+			Doc:     "A change replacing every occurrence of old with new in path. old must occur at least once when planned. old inside an occurrence of new is not replaced, so `a -> ab` applies once.",
+			Args:    []Arg{{Name: "path"}, {Name: "old"}, {Name: "new"}},
+			Returns: []Ret{{Object: "EditChange"}},
+			Impl:    SpliceReplaceAll,
 		},
 		{
-			Name:    "replace_across",
-			Doc:     "A change replacing old with new in every file of paths that holds it. A file with no match is skipped; plan refuses only when nothing matched anywhere. opts is a ReplaceOptions, as replace reads it.",
-			Args:    []Arg{{Name: "paths"}, {Name: "old"}, {Name: "new"}, {Name: "opts", Optional: true, Object: "ReplaceOptions"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SpliceReplaceAcross,
+			Name:    "replace_regex",
+			Doc:     "A change replacing every match of the RE2 pattern in path with template, expanded with $1 and ${name}. A pattern that does not compile is a refusal plan reports.",
+			Args:    []Arg{{Name: "path"}, {Name: "pattern"}, {Name: "template"}},
+			Returns: []Ret{{Object: "EditChange"}},
+			Impl:    SpliceReplaceRegex,
 		},
 		{
-			Name:    "remove",
-			Doc:     "A change removing the file at path. A path already absent is a change the tree holds. opts is a RemoveOptions: recursive takes a directory, which plan refuses without it.",
-			Args:    []Arg{{Name: "path"}, {Name: "opts", Optional: true, Object: "RemoveOptions"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SpliceRemove,
+			Name:    "create",
+			Doc:     "A change creating path holding content. path must not exist when planned, unless it already holds exactly content.",
+			Args:    []Arg{{Name: "path"}, {Name: "content"}},
+			Returns: []Ret{{Object: "EditChange"}},
+			Impl:    SpliceCreate,
 		},
 		{
-			Name:    "move",
-			Doc:     "A change moving the file at path to the path to, keeping its bytes and mode.",
-			Args:    []Arg{{Name: "path"}, {Name: "to"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SpliceMove,
-		},
-		{
-			Name:    "patch",
-			Doc:     "A change applying a unified diff. Each file's hunks match by their context lines; line numbers are hints. Create, delete and rename headers are read.",
-			Args:    []Arg{{Name: "diff"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SplicePatch,
-		},
-		{
-			Name:    "json_patch",
-			Doc:     "A change applying RFC 6902 operations to the JSON or YAML file at path, in order. Each ValueOp names its op, the JSON Pointer at as a list of tokens, fromAt for move and copy, and a value.",
-			Args:    []Arg{{Name: "path"}, {Name: "ops", Object: "[ValueOp]"}},
-			Returns: []Ret{{Object: "Change"}},
-			Impl:    SpliceJSONPatch,
-		},
-		{
-			Name:    "template",
-			Doc:     "Read the template file at path and bind every interpolation to its value. values must name every interpolation and nothing else, and no value may be null. Reads through the fs read policy and writes nothing. The Result's error lists every problem in the file, one per line.",
-			Args:    []Arg{{Name: "path"}, {Name: "values"}},
-			Returns: []Ret{{Object: `result\Result::<Template>`}},
-			Impl:    SpliceTemplate,
-		},
-		{
-			Name:    "template_text",
-			Doc:     "A template of static text, with no interpolation.",
-			Args:    []Arg{{Name: "text"}},
-			Returns: []Ret{{Object: "Template"}},
-			Impl:    SpliceTemplateText,
-		},
-		{
-			Name:    "template_value",
-			Doc:     "A template of one interpolation, written with the named encoding. An int, a double or a bool is written in its string form, as !s writes it. expression names the interpolation in a refusal.",
-			Args:    []Arg{{Name: "value"}, {Name: "encoding"}, {Name: "expression", Optional: true, Default: ""}},
-			Returns: []Ret{{Object: "Template"}},
-			Impl:    SpliceTemplateValue,
-		},
-		{
-			Name:    "template_join",
-			Doc:     "The templates in parts joined with sep between them. sep is static text, and sep \"\" is concatenation.",
-			Args:    []Arg{{Name: "parts", Object: "[Template]"}, {Name: "sep"}},
-			Returns: []Ret{{Object: "Template"}},
-			Impl:    SpliceTemplateJoin,
-		},
-		{
-			Name:    "render",
-			Doc:     "The text template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.",
-			Args:    []Arg{{Name: "template", Object: "Template"}, {Name: "path"}},
-			Returns: []Ret{{Object: `result\Result::<str>`}},
-			Impl:    SpliceRender,
+			Name:    "blocks",
+			Doc:     "Parse a block document: `## <path>` sections of fenced old, old all, pattern, new and create blocks. name labels its refusals. A document with a refusal carries no changes.",
+			Args:    []Arg{{Name: "text"}, {Name: "name", Optional: true, Default: "<document>"}},
+			Returns: []Ret{{Object: "EditDocument"}},
+			Impl:    SpliceBlocks,
 		},
 		{
 			Name:    "plan",
-			Doc:     "Render every template, resolve the changes against the tree and grade every file under the lease, writing nothing. Paths resolve against the working directory as fs paths do. Refusals, and changes the tree already holds, are fields of the plan.",
-			Args:    []Arg{{Name: "changes", Object: "[Change]"}},
-			Returns: []Ret{{Object: "Plan"}},
+			Doc:     "Resolve changes against the tree and grade every file under the lease, writing nothing. Paths resolve against the working directory as fs paths do. Refusals, and changes the tree already holds, are fields of the plan.",
+			Args:    []Arg{{Name: "changes", Object: "[EditChange]"}},
+			Returns: []Ret{{Object: "SplicePlan"}},
 			Impl:    SplicePlan,
 		},
 		{
 			Name:    "diff",
-			Doc:     "Render a plan as a unified diff. The Result carries the complete patch or the refusal. A created file diffs against nothing. opts is a DiffOptions: context is the unchanged lines around each hunk, 3 when null; paths limits the patch to those files.",
-			Args:    []Arg{{Name: "plan", Object: "Plan"}, {Name: "opts", Optional: true, Object: "DiffOptions"}},
+			Doc:     "Render a plan as a unified diff. The Result carries the complete patch or the refusal. A created file diffs against nothing. context is the unchanged lines around each hunk, 3 by default.",
+			Args:    []Arg{{Name: "plan", Object: "SplicePlan"}, {Name: "context", Optional: true, Default: 3}},
 			Returns: []Ret{{Object: `result\Result::<str>`}},
 			Impl:    SpliceDiff,
 		},
 		{
 			Name:    "apply",
 			Doc:     "Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing.",
-			Args:    []Arg{{Name: "plan", Object: "Plan"}},
-			Returns: []Ret{{Object: `result\Result::<Applied>`}},
+			Args:    []Arg{{Name: "plan", Object: "SplicePlan"}},
+			Returns: []Ret{{Object: `result\Result::<EditApplied>`}},
 			Impl:    SpliceApply,
 		},
 	},
 }
 
-// SpliceCreate is splice\create.
-func SpliceCreate(_ context.Context, path, content string, opts types.CreateOptions) (types.SpliceChange, error) {
-	return types.SpliceChange{Kind: types.ChangeCreate, Path: path, New: content, Mode: opts.Mode}, nil
-}
-
-// SpliceTemplatedCreate is splice\createFrom.
-func SpliceTemplatedCreate(_ context.Context, path string, t types.Template, opts types.CreateOptions) (types.SpliceChange, error) {
-	return types.SpliceChange{Kind: types.ChangeCreate, Path: path, Template: carried(t), Mode: opts.Mode}, nil
-}
-
 // SpliceReplace is splice\replace.
-func SpliceReplace(_ context.Context, path, old, repl string, opts types.ReplaceOptions) (types.SpliceChange, error) {
-	c := replacement(old, repl, opts)
-	c.Path = path
-	return c, nil
+func SpliceReplace(_ context.Context, path, old, repl string) (types.EditChange, error) {
+	return types.EditChange{Path: path, Old: old, New: repl, Count: 1}, nil
 }
 
-// SpliceTemplatedReplace is splice\replaceFrom.
-func SpliceTemplatedReplace(_ context.Context, path, old string, t types.Template) (types.SpliceChange, error) {
-	c := replacement(old, "", types.ReplaceOptions{})
-	c.Path, c.Template = path, carried(t)
-	return c, nil
+// SpliceReplaceAll is splice\replaceAll.
+func SpliceReplaceAll(_ context.Context, path, old, repl string) (types.EditChange, error) {
+	return types.EditChange{Path: path, Old: old, New: repl, Count: -1}, nil
 }
 
-// SpliceReplaceAcross is splice\replaceAcross.
-func SpliceReplaceAcross(_ context.Context, paths []string, old, repl string, opts types.ReplaceOptions) (types.SpliceChange, error) {
-	c := replacement(old, repl, opts)
-	c.Paths = paths
-	return c, nil
+// SpliceReplaceRegex is splice\replaceRegex.
+func SpliceReplaceRegex(_ context.Context, path, pattern, template string) (types.EditChange, error) {
+	return types.EditChange{Path: path, Old: pattern, New: template, Count: -1, Regex: true}, nil
 }
 
-// replacement fills the defaults ReplaceOptions leaves unset. A value
-// outside either enum is kept for plan to refuse.
-func replacement(old, repl string, opts types.ReplaceOptions) types.SpliceChange {
-	c := types.SpliceChange{Kind: types.ChangeReplace, Old: old, New: repl, Count: opts.Count, Syntax: opts.Syntax}
-	if c.Count == "" {
-		c.Count = types.ReplaceOnce
-	}
-	if c.Syntax == "" {
-		c.Syntax = types.MatchLiteral
-	}
-	return c
+// SpliceCreate is splice\create.
+func SpliceCreate(_ context.Context, path, content string) (types.EditChange, error) {
+	return types.EditChange{Path: path, New: content, Create: true}, nil
 }
 
-// SpliceRemove is splice\remove.
-func SpliceRemove(_ context.Context, path string, opts types.RemoveOptions) (types.SpliceChange, error) {
-	return types.SpliceChange{Kind: types.ChangeRemove, Path: path, Recursive: opts.Recursive}, nil
-}
-
-// SpliceMove is splice\move.
-func SpliceMove(_ context.Context, path, to string) (types.SpliceChange, error) {
-	return types.SpliceChange{Kind: types.ChangeMove, Path: path, To: to}, nil
-}
-
-// SplicePatch is splice\patch.
-func SplicePatch(_ context.Context, diff string) (types.SpliceChange, error) {
-	return types.SpliceChange{Kind: types.ChangePatch, Diff: diff}, nil
-}
-
-// SpliceJSONPatch is splice\jsonPatch.
-func SpliceJSONPatch(_ context.Context, path string, ops []types.ValueOp) (types.SpliceChange, error) {
-	return types.SpliceChange{Kind: types.ChangeJSONPatch, Path: path, Ops: ops}, nil
+// SpliceBlocks is splice\blocks.
+func SpliceBlocks(_ context.Context, text, name string) (types.EditDocument, error) {
+	return edit.ParseBlocks(name, []byte(text)), nil
 }
 
 // editRun is one expansion and resolution of a plan's changes.
 type editRun struct {
 	expansion edit.Expansion
 	plan      *edit.Plan
-	refused   []types.Refusal
+	refused   []types.EditRefusal
 }
 
 // planEdits expands changes against the working directory and
 // resolves them with grade. A path the read policy denies is
 // refused before anything reads it.
-func planEdits(ctx context.Context, changes []types.SpliceChange, grade func(root string) edit.Option) editRun {
+func planEdits(ctx context.Context, changes []types.EditChange, grade func(root string) edit.Option) editRun {
 	root, err := EffectiveCurrentWorkingDirectory(ctx)
 	if err != nil {
-		return editRun{plan: edit.Resolve("", edit.Request{}), refused: []types.Refusal{
+		return editRun{plan: edit.Resolve("", edit.Request{}), refused: []types.EditRefusal{
 			{Reason: fmt.Sprintf("no working directory to resolve paths against: %v", err)}}}
 	}
-	var denied []types.Refusal
-	readable := make([]types.SpliceChange, 0, len(changes))
+	var denied []types.EditRefusal
+	readable := make([]types.EditChange, 0, len(changes))
 	for _, c := range changes {
 		if err := ctx.Err(); err != nil {
-			return editRun{refused: []types.Refusal{{Path: c.Path, Reason: err.Error()}}}
+			return editRun{refused: []types.EditRefusal{{Path: c.Path, Reason: err.Error()}}}
 		}
-		if refusal, ok := unreadable(ctx, root, c); ok {
-			denied = append(denied, refusal)
-			continue
+		if !filepath.IsAbs(c.Path) && c.Path != "" {
+			if err := checkRead(ctx, filepath.Join(root, filepath.FromSlash(c.Path))); err != nil {
+				denied = append(denied, types.EditRefusal{Path: c.Path, Reason: err.Error()})
+				continue
+			}
 		}
 		readable = append(readable, c)
 	}
@@ -240,22 +139,8 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, grade func(roo
 	if len(changes) > 0 && len(readable) == 0 {
 		x.Refused = nil
 	}
-	p := edit.Resolve(root, edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes}, grade(root))
+	p := edit.Resolve(root, edit.Request{Sites: x.Sites, Creates: x.Creates}, grade(root))
 	return editRun{expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
-}
-
-// unreadable is the read policy's refusal of the first path c names
-// that it denies.
-func unreadable(ctx context.Context, root string, c types.SpliceChange) (types.Refusal, bool) {
-	for _, p := range append([]string{c.Path, c.To}, c.Paths...) {
-		if p == "" || filepath.IsAbs(p) {
-			continue
-		}
-		if err := checkRead(ctx, filepath.Join(root, filepath.FromSlash(p))); err != nil {
-			return types.Refusal{Path: p, Reason: err.Error()}, true
-		}
-	}
-	return types.Refusal{}, false
 }
 
 // committedFiles reads files under root at the committed revision
@@ -309,22 +194,14 @@ func leaseGrade(ctx context.Context) func(root string) edit.Option {
 }
 
 // SplicePlan is splice\plan. Every outcome, a refusal included, is
-// the returned plan, and the plan carries each templated change as
-// the text it rendered to.
-func SplicePlan(ctx context.Context, changes []types.SpliceChange) (types.Plan, error) {
-	rendered, refused := renderTemplates(ctx, changes)
-	if len(refused) == 0 {
-		return planLiteralChanges(ctx, rendered), nil
-	}
-	if len(rendered) > 0 {
-		refused = append(refused, planLiteralChanges(ctx, rendered).Refused...)
-	}
-	return refusedPlan(rendered, refused), nil
+// the returned plan.
+func SplicePlan(ctx context.Context, changes []types.EditChange) (types.EditPlan, error) {
+	return planLiteralChanges(ctx, changes), nil
 }
 
-func resolveFileChanges(ctx context.Context, changes []types.SpliceChange) types.Plan {
+func resolveFileChanges(ctx context.Context, changes []types.EditChange) types.EditPlan {
 	run := planEdits(ctx, changes, leaseGrade(ctx))
-	out := types.Plan{
+	out := types.EditPlan{
 		Changes: changes,
 		Files:   []types.EditedFile{},
 		Spans:   []types.EditSpan{},
@@ -346,19 +223,9 @@ func resolveFileChanges(ctx context.Context, changes []types.SpliceChange) types
 
 // SpliceDiff is splice\diff. It renders the tree as it reads now, so
 // a file changed since the plan diffs as it would be written.
-func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (types.Result[string], error) {
+func SpliceDiff(ctx context.Context, plan types.EditPlan, contextLines int) (types.Result[string], error) {
 	if len(plan.Refused) > 0 {
 		return types.Fail[string](editRefused(plan.Refused)), nil
-	}
-	if len(opts.Paths) > 0 {
-		// TODO: not built. The preview becomes a summary, with the full
-		// patch of each path named here.
-		return types.Fail[string](editRefused([]types.Refusal{{
-			Path: opts.Paths[0], Reason: "DiffOptions.paths is not built yet; leave paths unset to diff every file"}})), nil
-	}
-	contextLines := 3
-	if opts.Context != nil {
-		contextLines = *opts.Context
 	}
 	type contents struct{ before, after []byte }
 	seen := map[string]contents{}
@@ -385,19 +252,19 @@ func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (t
 
 // SpliceApply is splice\apply. The error it returns is always nil: a
 // failure is the Result's.
-func SpliceApply(ctx context.Context, plan types.Plan) (types.Result[types.Applied], error) {
+func SpliceApply(ctx context.Context, plan types.EditPlan) (types.Result[types.EditApplied], error) {
 	return applyPlan(ctx, plan), nil
 }
 
-func applyPlan(ctx context.Context, plan types.Plan) types.Result[types.Applied] {
+func applyPlan(ctx context.Context, plan types.EditPlan) types.Result[types.EditApplied] {
 	if len(plan.Refused) > 0 {
-		return types.Fail[types.Applied](editRefused(plan.Refused))
+		return types.Fail[types.EditApplied](editRefused(plan.Refused))
 	}
 	run := planEdits(ctx, plan.Changes, leaseGrade(ctx))
 	if len(run.refused) > 0 {
-		return types.Fail[types.Applied](editRefused(run.refused))
+		return types.Fail[types.EditApplied](editRefused(run.refused))
 	}
-	applied := types.Applied{Written: []types.EditedFile{}, Already: len(run.expansion.Already)}
+	applied := types.EditApplied{Written: []types.EditedFile{}, Already: len(run.expansion.Already)}
 	if files := run.plan.Files(); len(files) == 0 {
 		// The tree holds every change, so a plan made before it did
 		// is done rather than stale.
@@ -405,17 +272,17 @@ func applyPlan(ctx context.Context, plan types.Plan) types.Result[types.Applied]
 		return types.Ok(applied)
 	}
 	if now := run.plan.Digest(); now != plan.Digest {
-		return types.Fail[types.Applied](editRefused([]types.Refusal{{Reason: fmt.Sprintf(
+		return types.Fail[types.EditApplied](editRefused([]types.EditRefusal{{Reason: fmt.Sprintf(
 			"the tree changed since the plan was made (digest %s, now %s): plan again", plan.Digest, now)}}))
 	}
 	if err := run.plan.Apply(); err != nil {
-		return types.Fail[types.Applied](types.Diagnostic{Message: err.Error()})
+		return types.Fail[types.EditApplied](types.Diagnostic{Message: err.Error()})
 	}
 	applied.Written = run.plan.Files()
 	return types.Ok(applied)
 }
 
-func editRefused(refused []types.Refusal) types.Diagnostic {
+func editRefused(refused []types.EditRefusal) types.Diagnostic {
 	lines := make([]string, len(refused))
 	for i, r := range refused {
 		lines[i] = edit.FormatRefusal(r)

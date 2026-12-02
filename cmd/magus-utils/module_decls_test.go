@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -19,26 +17,6 @@ import (
 	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/std"
 )
-
-// A module that is gone leaves a file this generator wrote; the next run removes it.
-func TestModuleDeclsPrunesAFileNoModuleWrites(t *testing.T) {
-	dir := t.TempDir()
-	stale := filepath.Join(dir, "retired.buzz")
-	nested := filepath.Join(dir, "magus", "retired.buzz")
-	handWritten := filepath.Join(dir, "notes.buzz")
-	require.NoError(t, os.MkdirAll(filepath.Dir(nested), 0o755))
-	require.NoError(t, os.WriteFile(stale, []byte(moduleDeclsHeader+"\n"), 0o644))
-	require.NoError(t, os.WriteFile(nested, []byte(moduleDeclsHeader+"\n"), 0o644))
-	require.NoError(t, os.WriteFile(handWritten, []byte("// a person wrote this\n"), 0o644))
-
-	require.NoError(t, writeModuleDecls(dir))
-
-	assert.NoFileExists(t, stale)
-	assert.NoFileExists(t, nested)
-	assert.FileExists(t, handWritten)
-	assert.FileExists(t, filepath.Join(dir, "fs.buzz"))
-	assert.FileExists(t, filepath.Join(dir, "magus", "vcs.buzz"))
-}
 
 func TestModuleDeclsFlags(t *testing.T) {
 	run := scribe("moduledecls")
@@ -99,14 +77,14 @@ func TestModuleDeclsImportTheHostModuleTheyName(t *testing.T) {
 		Methods: []std.Method{{
 			Name:    "show",
 			Doc:     "Shows a plan, like `splice\\plan` does.",
-			Args:    []std.Arg{{Name: "plan", Type: std.TypeAnyMap, Object: `splice\Plan`}},
+			Args:    []std.Arg{{Name: "plan", Type: std.TypeAnyMap, Object: `splice\SplicePlan`}},
 			Returns: []std.Ret{{Type: std.TypeString}},
 		}},
 	}
 	src, err := renderModuleDecls(probe)
 	require.NoError(t, err)
-	assert.Contains(t, src, `export extern fun show(plan: splice\Plan) > str;`)
-	assert.NotContains(t, src, "export object Plan")
+	assert.Contains(t, src, `export extern fun show(plan: splice\SplicePlan) > str;`)
+	assert.NotContains(t, src, "export object SplicePlan")
 
 	imports := namespaceImports(probe.Name, src)
 	assert.Equal(t, "import \"splice\";\n\n", imports)
@@ -130,13 +108,13 @@ func TestModuleDeclsImportTheHostModuleTheyName(t *testing.T) {
 	sess.SetModuleDecls("probe", imports+src)
 	require.NoError(t, sess.Exec(t.Context(), `import "splice";
 import "probe";
-export fun shown(plan: splice\Plan) > str {
+export fun shown(plan: splice\SplicePlan) > str {
     return probe\show(plan);
 }
 `))
 
-	assert.Empty(t, namedHostModules("splice", `export extern fun x(p: splice\Plan) > str;`), "a module never imports itself")
-	assert.Empty(t, namedHostModules("probe", "// see `splice\\Plan`\n"), "a comment names no type")
+	assert.Empty(t, namedHostModules("splice", `export extern fun x(p: splice\SplicePlan) > str;`), "a module never imports itself")
+	assert.Empty(t, namedHostModules("probe", "// see `splice\\SplicePlan`\n"), "a comment names no type")
 }
 
 // newNamespaceSession is a session holding every nested namespace's

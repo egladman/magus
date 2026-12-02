@@ -16,7 +16,6 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// EmitModuleSuite covers the template half of the splice module.
 type EmitModuleSuite struct {
 	suite.Suite
 	root string
@@ -57,7 +56,7 @@ func (s *EmitModuleSuite) inRoot() context.Context {
 }
 
 func (s *EmitModuleSuite) load(ctx context.Context, rel string, values map[string]any) types.Result[types.Template] {
-	r, err := SpliceTemplate(ctx, rel, values)
+	r, err := EmitLoad(ctx, rel, values)
 	s.Require().NoError(err)
 	return r
 }
@@ -68,16 +67,10 @@ func (s *EmitModuleSuite) loaded(values map[string]any) types.Template {
 	return r.Value
 }
 
-func (s *EmitModuleSuite) plan(ctx context.Context, changes ...types.SpliceChange) types.Plan {
-	p, err := SplicePlan(ctx, changes)
+func (s *EmitModuleSuite) plan(ctx context.Context, files ...types.EmitFile) types.EditPlan {
+	p, err := EmitPlan(ctx, files)
 	s.Require().NoError(err)
 	return p
-}
-
-func (s *EmitModuleSuite) templatedCreate(path string, t types.Template) types.SpliceChange {
-	c, err := SpliceTemplatedCreate(context.Background(), path, t, types.CreateOptions{})
-	s.Require().NoError(err)
-	return c
 }
 
 func (s *EmitModuleSuite) TestLoadBindsEveryInterpolation() {
@@ -119,41 +112,41 @@ func (s *EmitModuleSuite) TestLoadReadsThroughTheReadPolicy() {
 }
 
 func (s *EmitModuleSuite) TestTextHoldsNoInterpolation() {
-	t, err := SpliceTemplateText(s.inRoot(), "{{pkg:ident}}")
+	t, err := EmitText(s.inRoot(), "{{pkg:ident}}")
 	s.Require().NoError(err)
 	s.Equal(types.Template{Strings: []string{"{{pkg:ident}}"}}, t)
 }
 
 func (s *EmitModuleSuite) TestInterpolationWritesAScalarInItsStringForm() {
-	t, err := SpliceTemplateValue(s.inRoot(), int64(8080), "raw", "port")
+	t, err := EmitInterpolation(s.inRoot(), int64(8080), "raw", "port")
 	s.Require().NoError(err)
 	s.Equal(types.Template{Strings: []string{"", ""}, Interpolations: []types.Interpolation{
 		{Value: int64(8080), Expression: "port", Conversion: "s", Encoding: "raw"}}}, t)
 
-	out, err := SpliceRender(s.inRoot(), t, "a.go")
+	out, err := EmitRender(s.inRoot(), t, "a.go")
 	s.Require().NoError(err)
 	s.Equal(types.Ok("8080"), out)
 }
 
 func (s *EmitModuleSuite) TestJoinPutsSepBetweenParts() {
-	a, _ := SpliceTemplateValue(s.inRoot(), "A", "ident", "a")
-	b, _ := SpliceTemplateValue(s.inRoot(), "B", "ident", "b")
-	t, err := SpliceTemplateJoin(s.inRoot(), []types.Template{a, b}, ", ")
+	a, _ := EmitInterpolation(s.inRoot(), "A", "ident", "a")
+	b, _ := EmitInterpolation(s.inRoot(), "B", "ident", "b")
+	t, err := EmitJoin(s.inRoot(), []types.Template{a, b}, ", ")
 	s.Require().NoError(err)
 
-	out, err := SpliceRender(s.inRoot(), t, "a.go")
+	out, err := EmitRender(s.inRoot(), t, "a.go")
 	s.Require().NoError(err)
 	s.Equal(types.Ok("A, B"), out)
 }
 
 func (s *EmitModuleSuite) TestRenderWritesTheFileText() {
-	out, err := SpliceRender(s.inRoot(), s.loaded(map[string]any{"pkg": "price", "name": "say \"hi\""}), "x/price.go")
+	out, err := EmitRender(s.inRoot(), s.loaded(map[string]any{"pkg": "price", "name": "say \"hi\""}), "x/price.go")
 	s.Require().NoError(err)
 	s.Equal(types.Ok("package price\n\nconst Name = \"say \\\"hi\\\"\"\n"), out)
 }
 
 func (s *EmitModuleSuite) TestRenderRefusalNamesTheTemplateLineAndCode() {
-	out, err := SpliceRender(s.inRoot(), s.loaded(map[string]any{"pkg": "type", "name": "x"}), "x/price.go")
+	out, err := EmitRender(s.inRoot(), s.loaded(map[string]any{"pkg": "type", "name": "x"}), "x/price.go")
 	s.Require().NoError(err)
 	s.Require().False(out.IsOk())
 	s.Equal(types.Diagnostic{
@@ -166,9 +159,9 @@ func (s *EmitModuleSuite) TestRenderRefusalNamesTheTemplateLineAndCode() {
 
 func (s *EmitModuleSuite) TestRenderWithoutLanguagesIsRefused() {
 	ctx := WithCurrentWorkingDirectory(context.Background(), s.root)
-	t, _ := SpliceTemplateText(ctx, "x\n")
+	t, _ := EmitText(ctx, "x\n")
 
-	out, err := SpliceRender(ctx, t, "a.go")
+	out, err := EmitRender(ctx, t, "a.go")
 
 	s.Require().NoError(err)
 	s.Require().False(out.IsOk())
@@ -186,7 +179,7 @@ func (s *EmitModuleSuite) TestANestedTemplateFromBuzzRendersAsABlock() {
 		},
 	}}}
 
-	out, err := SpliceRender(s.inRoot(), outer, "a.go")
+	out, err := EmitRender(s.inRoot(), outer, "a.go")
 
 	s.Require().NoError(err)
 	s.Equal(types.Ok("func f() {\n\ta()\n\tb()\n}\n"), out)
@@ -197,27 +190,24 @@ func (s *EmitModuleSuite) TestAMapThatIsNotATemplateIsRefusedByKind() {
 		Expression: "body", Encoding: "block", Value: map[string]any{"strings": []any{"a"}},
 	}}}
 
-	out, err := SpliceRender(s.inRoot(), outer, "a.go")
+	out, err := EmitRender(s.inRoot(), outer, "a.go")
 
 	s.Require().NoError(err)
 	s.Require().False(out.IsOk())
 	s.Equal(string(types.EmitWrongKind), out.Error.Code)
 }
 
-func (s *EmitModuleSuite) TestCreateFromCarriesPathAndTemplate() {
-	t, _ := SpliceTemplateText(s.inRoot(), "x\n")
-
-	s.Equal(types.SpliceChange{Kind: types.ChangeCreate, Path: "a.go", Template: t}, s.templatedCreate("a.go", t))
+func (s *EmitModuleSuite) TestFileCarriesPathAndTemplate() {
+	t, _ := EmitText(s.inRoot(), "x\n")
+	f, err := EmitFile(s.inRoot(), "a.go", t)
+	s.Require().NoError(err)
+	s.Equal(types.EmitFile{Path: "a.go", Template: t}, f)
 }
 
-func (s *EmitModuleSuite) TestCreateFromAnEmptyTemplateStillCarriesOne() {
-	s.Equal(types.Template{Strings: []string{""}}, s.templatedCreate("a.go", types.Template{}).Template)
-}
-
-// A script loads a template, fills its interpolations and writes a file that did
-// not exist, and a second run writes nothing.
+// The create-only rule: a script loads a template, fills its interpolations and writes a
+// file that did not exist, and a second run writes nothing.
 func (s *EmitModuleSuite) TestPlanCreatesANewFileThatApplyWrites() {
-	f := s.templatedCreate("price/price.go", s.loaded(map[string]any{"pkg": "price", "name": "p"}))
+	f := types.EmitFile{Path: "price/price.go", Template: s.loaded(map[string]any{"pkg": "price", "name": "p"})}
 
 	p := s.plan(s.inRoot(), f)
 
@@ -225,8 +215,8 @@ func (s *EmitModuleSuite) TestPlanCreatesANewFileThatApplyWrites() {
 	s.Require().Len(p.Files, 1)
 	got := p
 	got.Digest, got.Files = "", nil
-	s.Equal(types.Plan{
-		Changes:   []types.SpliceChange{{Kind: types.ChangeCreate, Path: "price/price.go", New: "package price\n\nconst Name = \"p\"\n"}},
+	s.Equal(types.EditPlan{
+		Changes:   []types.EditChange{{Path: "price/price.go", New: "package price\n\nconst Name = \"p\"\n", Create: true}},
 		Spans:     []types.EditSpan{},
 		MakesDirs: []string{"price"},
 	}, got)
@@ -244,22 +234,23 @@ func (s *EmitModuleSuite) TestPlanCreatesANewFileThatApplyWrites() {
 
 func (s *EmitModuleSuite) TestPlanRefusesAnUncleanPathToAFileOnce() {
 	s.write("price/price.go", "package mine\n")
-	f := s.templatedCreate("./price/price.go", s.loaded(map[string]any{"pkg": "price", "name": "p"}))
+	f := types.EmitFile{Path: "./price/price.go", Template: s.loaded(map[string]any{"pkg": "price", "name": "p"})}
 
 	p := s.plan(s.inRoot(), f)
 
 	s.Require().Len(p.Refused, 1, "%+v", p.Refused)
-	s.Contains(p.Refused[0].Reason, "exists and holds other content")
+	s.Equal(string(types.EditPlanRefused), p.Refused[0].Rule)
+	s.Contains(p.Refused[0].Reason, "emit writes only new files")
 }
 
 func (s *EmitModuleSuite) TestPlanRefusesToOverwriteAFile() {
 	s.write("price/price.go", "package mine\n")
-	f := s.templatedCreate("price/price.go", s.loaded(map[string]any{"pkg": "price", "name": "p"}))
+	f := types.EmitFile{Path: "price/price.go", Template: s.loaded(map[string]any{"pkg": "price", "name": "p"})}
 
 	p := s.plan(s.inRoot(), f)
 
-	s.Equal([]types.Refusal{{Path: "price/price.go",
-		Reason: "exists and holds other content; change it with old and new, or remove it first"}}, p.Refused)
+	s.Equal([]types.EditRefusal{{Path: "price/price.go", Rule: string(types.EditPlanRefused),
+		Reason: "exists and holds other bytes, and emit writes only new files: change it with splice, or remove it and plan again"}}, p.Refused)
 	s.Empty(p.Digest)
 	s.Empty(p.Files)
 	r, err := SpliceApply(s.inRoot(), p)
@@ -270,59 +261,59 @@ func (s *EmitModuleSuite) TestPlanRefusesToOverwriteAFile() {
 }
 
 func (s *EmitModuleSuite) TestPlanRefusesAPathNamedTwice() {
-	t, _ := SpliceTemplateText(s.inRoot(), "x\n")
+	t, _ := EmitText(s.inRoot(), "x\n")
 
-	p := s.plan(s.inRoot(), s.templatedCreate("a.go", t), s.templatedCreate("./a.go", t))
+	p := s.plan(s.inRoot(), types.EmitFile{Path: "a.go", Template: t}, types.EmitFile{Path: "./a.go", Template: t})
 
-	s.Equal([]types.Refusal{{Path: "./a.go", Rule: string(types.EmitDuplicatePath),
-		Reason: "is created twice (changes 1 and 2); keep one creation per path"}}, p.Refused)
+	s.Equal([]types.EditRefusal{{Path: "./a.go", Rule: string(types.EmitDuplicatePath),
+		Reason: "is written twice (files 1 and 2): keep one file per path"}}, p.Refused)
 }
 
 func (s *EmitModuleSuite) TestPlanRefusesAnOutputWithNoFinalNewline() {
-	t, _ := SpliceTemplateText(s.inRoot(), "x")
+	t, _ := EmitText(s.inRoot(), "x")
 
-	p := s.plan(s.inRoot(), s.templatedCreate("a.go", t))
+	p := s.plan(s.inRoot(), types.EmitFile{Path: "a.go", Template: t})
 
-	s.Equal([]types.Refusal{{Path: "a.go", Rule: string(types.EmitNoFinalNewline),
-		Reason: "does not end in a line feed; end a template built in Buzz with a newline"}}, p.Refused)
+	s.Equal([]types.EditRefusal{{Path: "a.go", Rule: string(types.EmitNoFinalNewline),
+		Reason: "does not end in a line feed: end a template built in Buzz with a newline"}}, p.Refused)
 }
 
 func (s *EmitModuleSuite) TestPlanPlacesARenderRefusalInTheTemplate() {
-	f := s.templatedCreate("a.go", s.loaded(map[string]any{"pkg": "range", "name": "p"}))
+	f := types.EmitFile{Path: "a.go", Template: s.loaded(map[string]any{"pkg": "range", "name": "p"})}
 
 	p := s.plan(s.inRoot(), f)
 
-	s.Equal([]types.Refusal{{Path: "tmpl/pkg.go.tmpl", Line: 2, Column: 9, Rule: string(types.EmitRefusedValue),
+	s.Equal([]types.EditRefusal{{Path: "tmpl/pkg.go.tmpl", Line: 2, Column: 9, Rule: string(types.EmitRefusedValue),
 		Reason: "pkg: \"range\" is reserved, so :ident refuses it (writing a.go)"}}, p.Refused)
 	s.Empty(p.Files)
 }
 
 func (s *EmitModuleSuite) TestPlanWithoutLanguagesIsRefused() {
-	t, _ := SpliceTemplateText(context.Background(), "x\n")
+	t, _ := EmitText(context.Background(), "x\n")
 
-	p := s.plan(WithCurrentWorkingDirectory(context.Background(), s.root), s.templatedCreate("a.go", t))
+	p := s.plan(WithCurrentWorkingDirectory(context.Background(), s.root), types.EmitFile{Path: "a.go", Template: t})
 
 	s.Require().Len(p.Refused, 1)
 	s.Equal(string(types.EmitUnknownEncoding), p.Refused[0].Rule)
 }
 
-// A plan carries each templated creation as the text it rendered to.
-func (s *EmitModuleSuite) TestAPlanCarriesRenderedCreations() {
-	a, _ := SpliceTemplateText(s.inRoot(), "a\n")
-	b, _ := SpliceTemplateText(s.inRoot(), "b\n")
+// An emit plan asks for nothing splice\create could not: every change creates.
+func (s *EmitModuleSuite) TestEveryChangeIsACreation() {
+	a, _ := EmitText(s.inRoot(), "a\n")
+	b, _ := EmitText(s.inRoot(), "b\n")
 
-	p := s.plan(s.inRoot(), s.templatedCreate("a.go", a), s.templatedCreate("b/b.go", b))
+	p := s.plan(s.inRoot(), types.EmitFile{Path: "a.go", Template: a}, types.EmitFile{Path: "b/b.go", Template: b})
 
-	s.Equal([]types.SpliceChange{
-		{Kind: types.ChangeCreate, Path: "a.go", New: "a\n"},
-		{Kind: types.ChangeCreate, Path: "b/b.go", New: "b\n"},
-	}, p.Changes)
+	s.Require().Len(p.Changes, 2)
+	for _, c := range p.Changes {
+		s.True(c.Create, c.Path)
+		s.Empty(c.Old, c.Path)
+	}
 }
 
-func (s *EmitModuleSuite) TestATemplatedChangeOfAnotherKindIsRefusedByThePlanner() {
-	t, _ := SpliceTemplateText(s.inRoot(), "x\n")
-
-	p := s.plan(s.inRoot(), types.SpliceChange{Kind: types.ChangeRemove, Path: "a.go", Template: t})
-
-	s.Equal([]types.Refusal{{Path: "a.go", Reason: "a removal carries only its path and options; drop old, new, count and syntax"}}, p.Refused)
+func (s *EmitModuleSuite) TestNoMethodRaises() {
+	for _, m := range Emit.Methods {
+		s.False(m.Raises, m.Name)
+	}
+	s.NoError(ValidateModule(Emit.WithTags()))
 }

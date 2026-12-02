@@ -20,9 +20,8 @@ type Creation struct{ Path, Content string }
 type Expansion struct {
 	Sites   []Site
 	Creates []Creation
-	Removes []string
-	Already []types.SpliceChange
-	Refused []types.Refusal
+	Already []types.EditChange
+	Refused []types.EditRefusal
 }
 
 // CommittedFile reads a workspace-relative path as the committed
@@ -34,14 +33,14 @@ type CommittedFile func(rel string) (string, error)
 // Old inside new is skipped, so `a -> ab` applies once.
 // Absent deletions and unmatched patterns are Already only if committed
 // proves a prior match. A change that would apply again is refused.
-func Expand(ctx context.Context, root string, changes []types.SpliceChange, committed CommittedFile) Expansion {
+func Expand(ctx context.Context, root string, changes []types.EditChange, committed CommittedFile) Expansion {
 	x := expander{root: root, files: map[string]readResult{}, committed: committed}
 	if len(changes) == 0 {
-		x.refuse(types.SpliceChange{}, "nothing to edit")
+		x.refuse(types.EditChange{}, "nothing to edit")
 	}
 	for i, c := range changes {
 		if err := ctx.Err(); err != nil {
-			return Expansion{Refused: []types.Refusal{{Path: c.Path, Reason: err.Error()}}}
+			return Expansion{Refused: []types.EditRefusal{{Path: c.Path, Reason: err.Error()}}}
 		}
 		x.current = i
 		x.expand(c)
@@ -52,7 +51,7 @@ func Expand(ctx context.Context, root string, changes []types.SpliceChange, comm
 		x.converge(ctx, changes)
 	}
 	if err := ctx.Err(); err != nil {
-		return Expansion{Refused: []types.Refusal{{Reason: err.Error()}}}
+		return Expansion{Refused: []types.EditRefusal{{Reason: err.Error()}}}
 	}
 	return x.out
 }
@@ -81,11 +80,11 @@ type expander struct {
 	current int
 }
 
-func (x *expander) refuse(c types.SpliceChange, reason string) {
-	x.out.Refused = append(x.out.Refused, types.Refusal{Path: c.Path, Reason: reason})
+func (x *expander) refuse(c types.EditChange, reason string) {
+	x.out.Refused = append(x.out.Refused, types.EditRefusal{Path: c.Path, Reason: reason})
 }
 
-func (x *expander) already(c types.SpliceChange) { x.out.Already = append(x.out.Already, c) }
+func (x *expander) already(c types.EditChange) { x.out.Already = append(x.out.Already, c) }
 
 func (x *expander) read(rel string) readResult {
 	r, ok := x.files[rel]
@@ -121,113 +120,47 @@ func (x *expander) site(rel string, body []byte, start, end int, repl string) {
 	x.owners = append(x.owners, x.current)
 }
 
-// unrendered refuses a change whose template nothing rendered: this
-// package plans text and knows no encodings.
-const unrendered = "carries a template this planner cannot render; plan it with splice\\plan"
-
-func templated(c types.SpliceChange) bool { return len(c.Template.Strings) > 0 }
-
-// expand dispatches c on its kind. A kind not built yet refuses in
-// its own file, naming what to plan in its place.
-func (x *expander) expand(c types.SpliceChange) {
-	switch c.Kind {
-	case types.ChangeCreate:
-		x.atPath(c, x.planCreate)
-		return
-	case types.ChangeReplace:
-		if len(c.Paths) > 0 {
-			x.replaceAcross(c)
-			return
-		}
-		x.atPath(c, x.planReplace)
-		return
-	case types.ChangeRemove:
-		x.atPath(c, x.planRemove)
-		return
-	case types.ChangeMove:
-		x.move(c)
-		return
-	case types.ChangePatch:
-		x.patch(c)
-		return
-	case types.ChangeJSONPatch:
-		x.jsonPatch(c)
-		return
-	}
-	x.refuse(c, fmt.Sprintf("%q is not a change kind; build the change with a splice constructor", string(c.Kind)))
-}
-
-// atPath runs plan on c with its path cleaned, or refuses a path
-// that leaves the workspace.
-func (x *expander) atPath(c types.SpliceChange, plan func(types.SpliceChange)) {
+func (x *expander) expand(c types.EditChange) {
 	rel, ok := localPath(c.Path)
-	if !ok {
+	switch {
+	case !ok:
 		x.refuse(c, notLocal)
 		return
-	}
-	c.Path = rel
-	plan(c)
-}
-
-func (x *expander) planCreate(c types.SpliceChange) {
-	switch {
-	case c.Old != "" || c.Count != "" || c.Syntax != "":
-		x.refuse(c, "a creation carries no old text, count or syntax; drop them, or plan a replacement")
-	case templated(c):
-		x.refuse(c, unrendered)
-	case c.Mode == types.FileExecutable:
-		x.refuse(c, "create mode is not built yet; leave mode unset to create a regular file")
-	case c.Mode != "" && c.Mode != types.FileRegular:
-		x.refuse(c, fmt.Sprintf("mode %q is neither regular nor executable; leave it unset", string(c.Mode)))
-	default:
+	case c.Create && (c.Regex || c.Old != ""):
+		x.refuse(c, "a creation carries no old text or pattern; drop old, or drop create")
+		return
+	case c.Create && c.Count != 0:
+		x.refuse(c, "a creation carries no count; drop count, or drop create")
+		return
+	case c.Create:
+		c.Path = rel
 		x.create(c)
-	}
-}
-
-func (x *expander) planReplace(c types.SpliceChange) {
-	regex := c.Syntax == types.MatchRegex
-	switch {
-	case c.Count != types.ReplaceOnce && c.Count != types.ReplaceEvery:
-		x.refuse(c, fmt.Sprintf("count %q is neither once nor every; build the change with splice\\replace", string(c.Count)))
 		return
-	case c.Syntax != types.MatchLiteral && !regex:
-		x.refuse(c, fmt.Sprintf("syntax %q is neither literal nor regex; build the change with splice\\replace", string(c.Syntax)))
-		return
-	case templated(c):
-		x.refuse(c, unrendered)
+	case c.Count != 1 && c.Count != -1:
+		x.refuse(c, fmt.Sprintf("count %d is neither 1, one occurrence, nor -1, every occurrence", c.Count))
 		return
 	case c.Old == "":
 		x.refuse(c, "old is empty: name the text to replace; a new file is a creation")
 		return
-	case !regex && c.Old == c.New:
+	case !c.Regex && c.Old == c.New:
 		x.refuse(c, "old and new are the same text, so the change changes nothing")
 		return
 	}
-	r := x.read(c.Path)
+	c.Path = rel
+	r := x.read(rel)
 	switch {
 	case r.reason == noSuchFile:
 		x.refuse(c, "no such file; a new file is a creation")
 	case r.reason != "":
 		x.refuse(c, r.reason)
-	case regex:
+	case c.Regex:
 		x.regex(c, r.body)
 	default:
 		x.literal(c, r.body)
 	}
 }
 
-func (x *expander) planRemove(c types.SpliceChange) {
-	switch {
-	case c.Old != "" || c.New != "" || c.Count != "" || c.Syntax != "" || templated(c):
-		x.refuse(c, "a removal carries only its path and options; drop old, new, count and syntax")
-	case c.Recursive:
-		x.refuse(c, "recursive remove is not built yet; plan one splice\\remove per file")
-	default:
-		x.remove(c)
-	}
-}
-
-func (x *expander) create(c types.SpliceChange) {
+func (x *expander) create(c types.EditChange) {
 	r := x.read(c.Path)
 	switch {
 	case r.reason == noSuchFile:
@@ -241,18 +174,7 @@ func (x *expander) create(c types.SpliceChange) {
 	}
 }
 
-func (x *expander) remove(c types.SpliceChange) {
-	switch r := x.read(c.Path); r.reason {
-	case noSuchFile:
-		x.already(c)
-	case "":
-		x.out.Removes = append(x.out.Removes, c.Path)
-	default:
-		x.refuse(c, r.reason)
-	}
-}
-
-func (x *expander) literal(c types.SpliceChange, body []byte) {
+func (x *expander) literal(c types.EditChange, body []byte) {
 	content := string(body)
 	olds := occurrences(content, c.Old)
 	if strings.Contains(c.New, c.Old) {
@@ -263,8 +185,8 @@ func (x *expander) literal(c types.SpliceChange, body []byte) {
 	switch {
 	case len(olds) == 0:
 		x.absent(c, content)
-	case c.Count == types.ReplaceOnce && len(olds) > 1:
-		x.ambiguous(c, body, olds, "old occurs", "pass the line's own text, or set count to every")
+	case c.Count == 1 && len(olds) > 1:
+		x.ambiguous(c, body, olds, "old occurs", "pass the line's own text, or replace every occurrence (`replaceAll`, or an `old all` block)")
 	default:
 		for _, at := range olds {
 			x.site(c.Path, body, at, at+len(c.Old), c.New)
@@ -274,7 +196,7 @@ func (x *expander) literal(c types.SpliceChange, body []byte) {
 
 // absent places a literal change whose old text the file does not
 // hold: applied already, or a miss whose fix the refusal names.
-func (x *expander) absent(c types.SpliceChange, content string) {
+func (x *expander) absent(c types.EditChange, content string) {
 	if c.New == "" {
 		x.unproven(c, func(committed string) int {
 			return strings.Count(committed, c.Old)
@@ -284,13 +206,13 @@ func (x *expander) absent(c types.SpliceChange, content string) {
 	}
 	news := strings.Count(content, c.New)
 	switch {
-	case news == 1, c.Count == types.ReplaceEvery && news > 1:
+	case news == 1, c.Count == -1 && news > 1:
 		x.already(c)
 	case news > 1:
 		x.refuse(c, fmt.Sprintf("old is absent and new occurs %d times, so whether "+
 			"this change was applied cannot be told: pass more of the line's text", news))
 	default:
-		r := types.Refusal{Path: c.Path, Reason: "not found; the file holds neither old nor new"}
+		r := types.EditRefusal{Path: c.Path, Reason: "not found; the file holds neither old nor new"}
 		if line, text, ok := nearest(content, c.Old); ok {
 			r.Line, r.Column = line, 1
 			r.Reason += fmt.Sprintf("; the nearest text is line %d: %q", line, text)
@@ -299,7 +221,7 @@ func (x *expander) absent(c types.SpliceChange, content string) {
 	}
 }
 
-func (x *expander) ambiguous(c types.SpliceChange, body []byte, at []int, what, fix string) {
+func (x *expander) ambiguous(c types.EditChange, body []byte, at []int, what, fix string) {
 	where := make([]string, len(at))
 	for i, off := range at {
 		pos := positionAt(body, off)
@@ -308,7 +230,7 @@ func (x *expander) ambiguous(c types.SpliceChange, body []byte, at []int, what, 
 	x.refuse(c, fmt.Sprintf("%s %d times, at %s: %s", what, len(at), strings.Join(where, ", "), fix))
 }
 
-func (x *expander) regex(c types.SpliceChange, body []byte) {
+func (x *expander) regex(c types.EditChange, body []byte) {
 	re, err := regexp.Compile(c.Old)
 	if err != nil {
 		x.refuse(c, fmt.Sprintf("the pattern is not RE2: %v", err))
@@ -329,12 +251,12 @@ func (x *expander) regex(c types.SpliceChange, body []byte) {
 			return len(re.FindAllStringIndex(committed, 2))
 		}, "the pattern matches nothing", "this change",
 			"write the pattern to match its own output too, such as `(?:old|new)`, so a rerun reads as applied")
-	case c.Count == types.ReplaceOnce && len(matches) > 1:
+	case c.Count == 1 && len(matches) > 1:
 		starts := make([]int, len(matches))
 		for i, m := range matches {
 			starts[i] = m[0]
 		}
-		x.ambiguous(c, body, starts, "the pattern matches", "anchor it to one match, or set count to every")
+		x.ambiguous(c, body, starts, "the pattern matches", "anchor it to one match, or set count -1 to replace every match")
 	case len(found) == 0:
 		x.already(c)
 	default:
@@ -346,7 +268,7 @@ func (x *expander) regex(c types.SpliceChange, body []byte) {
 
 // unproven places a change its absence cannot prove applied. It is
 // Already when holds finds the text in the committed revision.
-func (x *expander) unproven(c types.SpliceChange, count func(committed string) int, what, change, fix string) {
+func (x *expander) unproven(c types.EditChange, count func(committed string) int, what, change, fix string) {
 	cannot := fmt.Sprintf("so whether %s was applied cannot be told: %s", change, fix)
 	if x.committed == nil {
 		x.refuse(c, fmt.Sprintf("%s and no version control holds a committed revision to compare, %s", what, cannot))
@@ -360,7 +282,7 @@ func (x *expander) unproven(c types.SpliceChange, count func(committed string) i
 		switch n := count(text); {
 		case n == 0:
 			x.refuse(c, fmt.Sprintf("%s here and in the committed revision, %s", what, cannot))
-		case n > 1 && c.Count == types.ReplaceOnce:
+		case n > 1 && c.Count == 1:
 			x.refuse(c, fmt.Sprintf("%s and the committed revision has multiple matches, %s", what, cannot))
 		default:
 			x.already(c)
@@ -371,7 +293,7 @@ func (x *expander) unproven(c types.SpliceChange, count func(committed string) i
 // converge refuses each change that would apply again to the
 // plan's own output. A file whose sites overlap is left to
 // [Resolve], which refuses the overlap.
-func (x *expander) converge(ctx context.Context, changes []types.SpliceChange) {
+func (x *expander) converge(ctx context.Context, changes []types.EditChange) {
 	after := map[string][]byte{}
 	for rel, spans := range x.spansByFile(-1) {
 		if ctx.Err() != nil {
@@ -387,7 +309,7 @@ func (x *expander) converge(ctx context.Context, changes []types.SpliceChange) {
 		}
 		rel, _ := localPath(c.Path)
 		body, edited := after[rel]
-		if c.Kind != types.ChangeReplace || !edited {
+		if c.Create || !edited {
 			continue
 		}
 		if left, again := x.reapply(c, rel, body); again {
@@ -410,7 +332,7 @@ func (x *expander) spansByFile(owner int) map[string][]span {
 
 // reapply expands c alone over body, the text of rel once edited,
 // and returns the first site it would still make.
-func (x *expander) reapply(c types.SpliceChange, rel string, body []byte) (Site, bool) {
+func (x *expander) reapply(c types.EditChange, rel string, body []byte) (Site, bool) {
 	again := expander{root: x.root, files: map[string]readResult{rel: {body: body}}}
 	again.expand(c)
 	if len(again.out.Sites) == 0 {
@@ -421,12 +343,12 @@ func (x *expander) reapply(c types.SpliceChange, rel string, body []byte) (Site,
 
 // diverges refuses change i, which would apply again at left. The
 // fix depends on whose output it rematches: its own or another's.
-func (x *expander) diverges(i int, c types.SpliceChange, rel string, left Site) {
+func (x *expander) diverges(i int, c types.EditChange, rel string, left Site) {
 	alone, _ := composed(x.files[rel].body, x.spansByFile(i)[rel])
 	_, self := x.reapply(c, rel, alone)
 	var what, fix string
 	switch {
-	case self && c.Syntax == types.MatchRegex:
+	case self && c.Regex:
 		what, fix = "the pattern matches its own output",
 			"write the pattern so its output does not match it, or matches as itself"
 	case self:

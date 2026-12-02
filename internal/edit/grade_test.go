@@ -48,8 +48,8 @@ func TestRenameBlindSpotsCountOnlyTheSymbolsLanguage(t *testing.T) {
 	staleGo := types.KnowledgeStaleIndex{Project: ".", Language: "go", Op: "scip"}
 	staleBuzz := types.KnowledgeStaleIndex{Project: ".", Language: "buzz", Op: "scip-buzz"}
 	missingBuzz := types.KnowledgeSymbolGap{Project: types.NewProjectRef(".", ""), Language: "buzz", State: types.SymbolIndexNotBuilt}
-	refused := func(index string) types.Refusal {
-		return types.Refusal{Reason: fmt.Sprintf("project . changed after its %s was built; refresh with `%s`", index, hint.GraphBuild)}
+	refused := func(index string) types.EditRefusal {
+		return types.EditRefusal{Reason: fmt.Sprintf("project . changed after its %s was built; refresh with `%s`", index, hint.GraphBuild)}
 	}
 
 	for _, tc := range []struct {
@@ -57,14 +57,14 @@ func TestRenameBlindSpotsCountOnlyTheSymbolsLanguage(t *testing.T) {
 		id    string
 		stale []types.KnowledgeStaleIndex
 		gaps  []types.KnowledgeSymbolGap
-		want  []types.Refusal
+		want  []types.EditRefusal
 	}{
 		{name: "go symbol beside a stale buzz index", id: goID, stale: []types.KnowledgeStaleIndex{staleBuzz}},
 		{name: "go symbol beside a missing buzz index", id: goID, gaps: []types.KnowledgeSymbolGap{missingBuzz}},
-		{name: "go symbol beside a stale go index", id: goID, stale: []types.KnowledgeStaleIndex{staleBuzz, staleGo}, want: []types.Refusal{refused("go index")}},
+		{name: "go symbol beside a stale go index", id: goID, stale: []types.KnowledgeStaleIndex{staleBuzz, staleGo}, want: []types.EditRefusal{refused("go index")}},
 		{name: "buzz symbol beside a stale go index", id: buzzID, stale: []types.KnowledgeStaleIndex{staleGo}},
-		{name: "buzz symbol beside a stale buzz index", id: buzzID, stale: []types.KnowledgeStaleIndex{staleGo, staleBuzz}, want: []types.Refusal{refused("buzz index")}},
-		{name: "a symbol of no known language counts every index", id: bareID, stale: []types.KnowledgeStaleIndex{staleBuzz}, want: []types.Refusal{refused("buzz index")}},
+		{name: "buzz symbol beside a stale buzz index", id: buzzID, stale: []types.KnowledgeStaleIndex{staleGo, staleBuzz}, want: []types.EditRefusal{refused("buzz index")}},
+		{name: "a symbol of no known language counts every index", id: bareID, stale: []types.KnowledgeStaleIndex{staleBuzz}, want: []types.EditRefusal{refused("buzz index")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cov := knowledge.Coverage{Seeded: true, Probed: true, Stale: tc.stale, Gaps: tc.gaps}

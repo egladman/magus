@@ -8,13 +8,12 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-const blockKinds = "old, old all, pattern, new, create or remove"
+const blockKinds = "old, old all, pattern, new or create"
 
 // ParseBlocks reads a block document: `## <path>` sections of
-// fenced old, old all, pattern, new, create and remove blocks. A
-// block's text is the bytes between its fences, less the last line's
-// terminator. A create block keeps every terminator; a remove block
-// is empty. A
+// fenced old, old all, pattern, new and create blocks. A block's
+// text is the bytes between its fences, less the last line's
+// terminator; a create block keeps every terminator. A
 // refusal names the document, the line and the form expected
 // there, and voids every change.
 func ParseBlocks(name string, text []byte) types.EditDocument {
@@ -60,15 +59,15 @@ type blockParser struct {
 
 // pendingBlock is an old or pattern block waiting for its new.
 type pendingBlock struct {
-	line   int
-	kind   string
-	text   string
-	count  types.ReplaceCount
-	syntax types.MatchSyntax
+	line  int
+	kind  string
+	text  string
+	count int
+	regex bool
 }
 
 func (b *blockParser) refuse(n int, reason string) {
-	b.doc.Refused = append(b.doc.Refused, types.Refusal{Path: b.name, Line: n, Column: 1, Reason: reason})
+	b.doc.Refused = append(b.doc.Refused, types.EditRefusal{Path: b.name, Line: n, Column: 1, Reason: reason})
 }
 
 func (b *blockParser) content(i int) string {
@@ -148,7 +147,7 @@ func (b *blockParser) section(n int, path string) {
 		b.unpaired()
 	}
 	if b.path != "" && b.blocks == 0 {
-		b.refuse(b.heading, "the section holds no block: expected ```old then ```new, ```create or ```remove")
+		b.refuse(b.heading, "the section holds no block: expected ```old then ```new, or ```create")
 	}
 	if n > 0 && path == "" {
 		b.refuse(n, "a section heading names a workspace-relative path: `## <path>`")
@@ -177,12 +176,9 @@ func (b *blockParser) block(n int, info string, from, to int) {
 		if b.pending != nil {
 			b.unpaired()
 		}
-		b.pending = &pendingBlock{line: n, kind: kind, text: b.body(from, to), count: types.ReplaceOnce, syntax: types.MatchLiteral}
+		b.pending = &pendingBlock{line: n, kind: kind, text: b.body(from, to), count: 1}
 		if kind != "old" {
-			b.pending.count = types.ReplaceEvery
-		}
-		if kind == "pattern" {
-			b.pending.syntax = types.MatchRegex
+			b.pending.count, b.pending.regex = -1, kind == "pattern"
 		}
 	case "new":
 		if b.pending == nil {
@@ -191,24 +187,13 @@ func (b *blockParser) block(n int, info string, from, to int) {
 		}
 		p := b.pending
 		b.pending = nil
-		b.doc.Changes = append(b.doc.Changes, types.SpliceChange{
-			Kind: types.ChangeReplace, Path: b.path, Old: p.text, New: b.body(from, to), Count: p.count, Syntax: p.syntax,
-		})
+		b.doc.Changes = append(b.doc.Changes, types.EditChange{Path: b.path, Old: p.text, New: b.body(from, to), Count: p.count, Regex: p.regex})
 	case "create":
 		if b.pending != nil {
 			b.unpaired()
 		}
 		content := string(b.text[b.lines[from].start:b.lines[to].start])
-		b.doc.Changes = append(b.doc.Changes, types.SpliceChange{Kind: types.ChangeCreate, Path: b.path, New: content})
-	case "remove":
-		if b.pending != nil {
-			b.unpaired()
-		}
-		if from != to {
-			b.refuse(n, "a ```remove block holds nothing: the section's path is the file it removes")
-			return
-		}
-		b.doc.Changes = append(b.doc.Changes, types.SpliceChange{Kind: types.ChangeRemove, Path: b.path})
+		b.doc.Changes = append(b.doc.Changes, types.EditChange{Path: b.path, New: content, Create: true})
 	case "":
 		b.refuse(n, "the fence names no kind: expected "+blockKinds)
 	default:
