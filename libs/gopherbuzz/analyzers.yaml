@@ -6,7 +6,7 @@ exhaustive-switch:
   # Functions that may still hold a switch over a closed set that misses a member or keeps a default
   # arm. A count may only shrink; a function holding fewer switches than its row fails.
   baseline:
-    - {path: vm/vm.go, symbol: Exec}
+    - {path: vm/value.go, symbol: ObjectFieldNames}
   # Switches a person accepted, each with the reason it stays.
   exits:
     - {path: parser.go, symbol: compoundAssignOp, type: Kind, reason: "Only compound-assignment tokens map to a binary operator; every other token returns false so the parser follows the ordinary expression-assignment path."}

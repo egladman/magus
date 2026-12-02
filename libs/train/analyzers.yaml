@@ -2,6 +2,14 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+exhaustive-switch:
+  # Functions that may still hold a switch over a closed set that misses a member or keeps a default
+  # arm. A count may only shrink; a function holding fewer switches than its row fails.
+  baseline:
+    - {path: completion/fim/spans.go, symbol: lexBuzz}
+    - {path: completion/fim/spans.go, symbol: closerEnd}
+    - {path: completion/fim/spans.go, symbol: buzzConstructs}
+
 no-throw:
   # construct: {file: count}
   baseline:
