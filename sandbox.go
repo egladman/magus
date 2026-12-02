@@ -272,7 +272,10 @@ func (m *Magus) editJudge() std.EditJudge {
 				return fmt.Errorf("fs write %s: refused: the guard rules that grade it did not load: %w", r, depsErr)
 			}
 			inRun := types.ActiveDispatchFromContext(ctx) != nil
-			rule, reason := guard.GradeEdit(ctx, deps, m, r, before, after, guard.EditGrade{InRun: inRun})
+			rule, reason := guard.GradeEdit(ctx, deps, m, r, before, after, guard.EditGrade{
+				DryRun: std.IsEditPreview(ctx),
+				InRun:  inRun,
+			})
 			switch {
 			case reason == "":
 				return nil
