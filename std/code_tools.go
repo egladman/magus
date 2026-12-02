@@ -75,6 +75,10 @@ func editChange(c code.FileChange) types.EditChange {
 func planLiteralChanges(ctx context.Context, changes []types.EditChange) types.EditPlan {
 	files := make([]code.FileChange, 0, len(changes))
 	for _, c := range changes {
+		if c.Remove {
+			// A removal renders no template, so the code planner has nothing to prepare.
+			return resolveFileChanges(ctx, changes)
+		}
 		target := code.Target{Path: c.Path}
 		var f code.FileChange
 		var err error

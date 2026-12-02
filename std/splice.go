@@ -50,6 +50,13 @@ var Splice = Module{
 			Impl:    SpliceCreate,
 		},
 		{
+			Name:    "remove",
+			Doc:     "A change removing the file at path. A path already absent is a change the tree holds; a path that is not a regular file is a refusal plan reports.",
+			Args:    []Arg{{Name: "path"}},
+			Returns: []Ret{{Object: "EditChange"}},
+			Impl:    SpliceRemove,
+		},
+		{
 			Name:    "blocks",
 			Doc:     "Parse a block document: `## <path>` sections of fenced old, old all, pattern, new and create blocks. name labels its refusals. A document with a refusal carries no changes.",
 			Args:    []Arg{{Name: "text"}, {Name: "name", Optional: true, Default: "<document>"}},
@@ -100,6 +107,11 @@ func SpliceCreate(_ context.Context, path, content string) (types.EditChange, er
 	return types.EditChange{Path: path, New: content, Create: true}, nil
 }
 
+// SpliceRemove is splice\remove.
+func SpliceRemove(_ context.Context, path string) (types.EditChange, error) {
+	return types.EditChange{Path: path, Remove: true}, nil
+}
+
 // SpliceBlocks is splice\blocks.
 func SpliceBlocks(_ context.Context, text, name string) (types.EditDocument, error) {
 	return edit.ParseBlocks(name, []byte(text)), nil
@@ -139,7 +151,7 @@ func planEdits(ctx context.Context, changes []types.EditChange, grade func(root 
 	if len(changes) > 0 && len(readable) == 0 {
 		x.Refused = nil
 	}
-	p := edit.Resolve(root, edit.Request{Sites: x.Sites, Creates: x.Creates}, grade(root))
+	p := edit.Resolve(root, edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes}, grade(root))
 	return editRun{expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
 }
 

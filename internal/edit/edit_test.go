@@ -422,6 +422,53 @@ func (s *ResolveSuite) TestCreationRacedOnDiskIsNotOverwritten() {
 	s.Equal([]string{"new.go"}, dirEntries(s.T(), root))
 }
 
+func (s *ResolveSuite) TestRemovalDeletesTheFileAndIsGradedWithNilAfter() {
+	root := s.tree(map[string]string{"gone.go": "x\n", "kept.go": "y\n"})
+	after, graded := []byte("unset"), false
+	p := Resolve(root, Request{Removes: []string{"gone.go"}}, WithGrade(func(_ string, _, a []byte) (string, string) {
+		after, graded = a, true
+		return "", ""
+	}))
+	s.Require().Empty(p.Refused())
+
+	s.Require().NoError(p.Apply())
+
+	s.True(graded)
+	s.Nil(after)
+	s.Equal([]string{"kept.go"}, dirEntries(s.T(), root))
+	s.Equal([]types.EditedFile{{Path: "gone.go", DigestBefore: digest([]byte("x\n"))}}, p.Files())
+}
+
+func (s *ResolveSuite) TestFailedApplyRestoresARemovedFile() {
+	root := s.tree(map[string]string{"gone.go": "x\n", "z.go": "one\n"})
+	p := Resolve(root, Request{Sites: []Site{site("z.go", 1, 1, "one", "two")}, Removes: []string{"gone.go"}})
+	s.Require().Empty(p.Refused())
+	p.opts.rename = func(*os.Root, string, string) error { return errors.New("injected") }
+
+	err := p.Apply()
+
+	s.Require().EqualError(err, "every file written before it was restored: edit: write z.go: injected")
+	s.Equal([]string{"gone.go", "z.go"}, dirEntries(s.T(), root))
+	s.Equal("x\n", readFile(s.T(), root, "gone.go"))
+}
+
+func (s *ResolveSuite) TestRemovalOfAFileAlsoWrittenIsRefused() {
+	s.Equal([]types.EditRefusal{{Path: "a.go", Reason: "both removed and written; keep one change"}},
+		s.refusals(s.tree(map[string]string{"a.go": "x\n"}),
+			Request{Sites: []Site{site("a.go", 1, 1, "x", "y")}, Removes: []string{"a.go"}}))
+}
+
+func (s *ResolveSuite) TestRemovalRacedOnDiskIsNotDeleted() {
+	root := s.tree(map[string]string{"gone.go": "x\n"})
+	p := Resolve(root, Request{Removes: []string{"gone.go"}})
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "gone.go"), []byte("theirs\n"), 0o644))
+
+	err := p.Apply()
+
+	s.Require().ErrorContains(err, "edit: write gone.go: changed on disk since it was read")
+	s.Equal("theirs\n", readFile(s.T(), root, "gone.go"))
+}
+
 func (s *ResolveSuite) TestApplyConfinesDirectoriesCreatedAfterResolve() {
 	root := s.tree(nil)
 	outside := s.T().TempDir()

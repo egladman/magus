@@ -57,6 +57,20 @@ func create(path, content string) types.EditChange {
 
 func at(line, col int) types.EditPosition { return types.EditPosition{Line: line, Column: col} }
 
+func (s *ExpandSuite) TestRemovalOfAFileIsOneRemove() {
+	s.Equal(Expansion{Removes: []string{"a.go"}}, s.expand(map[string]string{"a.go": "x"}, types.EditChange{Path: "./a.go", Remove: true}))
+}
+
+func (s *ExpandSuite) TestRemovalOfAnAbsentFileIsAlreadyHeld() {
+	s.Equal(Expansion{Already: []types.EditChange{{Path: "gone.go", Remove: true}}},
+		s.expand(nil, types.EditChange{Path: "gone.go", Remove: true}))
+}
+
+func (s *ExpandSuite) TestRemovalCarryingMoreThanItsPathIsRefused() {
+	s.Equal(Expansion{Refused: []types.EditRefusal{{Path: "a.go", Reason: "a removal carries only its path; drop old, new, count and create"}}},
+		s.expand(map[string]string{"a.go": "x"}, types.EditChange{Path: "a.go", Create: true, Remove: true}))
+}
+
 func (s *ExpandSuite) TestLiteralOnceIsOneSite() {
 	x := s.expand(map[string]string{"a.go": "package a\n\nvar x = 1\n"}, replace("./a.go", "x = 1", "x = 2"))
 

@@ -8,12 +8,13 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-const blockKinds = "old, old all, pattern, new or create"
+const blockKinds = "old, old all, pattern, new, create or remove"
 
 // ParseBlocks reads a block document: `## <path>` sections of
-// fenced old, old all, pattern, new and create blocks. A block's
-// text is the bytes between its fences, less the last line's
-// terminator; a create block keeps every terminator. A
+// fenced old, old all, pattern, new, create and remove blocks. A
+// block's text is the bytes between its fences, less the last line's
+// terminator. A create block keeps every terminator; a remove block
+// is empty. A
 // refusal names the document, the line and the form expected
 // there, and voids every change.
 func ParseBlocks(name string, text []byte) types.EditDocument {
@@ -147,7 +148,7 @@ func (b *blockParser) section(n int, path string) {
 		b.unpaired()
 	}
 	if b.path != "" && b.blocks == 0 {
-		b.refuse(b.heading, "the section holds no block: expected ```old then ```new, or ```create")
+		b.refuse(b.heading, "the section holds no block: expected ```old then ```new, ```create or ```remove")
 	}
 	if n > 0 && path == "" {
 		b.refuse(n, "a section heading names a workspace-relative path: `## <path>`")
@@ -194,6 +195,15 @@ func (b *blockParser) block(n int, info string, from, to int) {
 		}
 		content := string(b.text[b.lines[from].start:b.lines[to].start])
 		b.doc.Changes = append(b.doc.Changes, types.EditChange{Path: b.path, New: content, Create: true})
+	case "remove":
+		if b.pending != nil {
+			b.unpaired()
+		}
+		if from != to {
+			b.refuse(n, "a ```remove block holds nothing: the section's path is the file it removes")
+			return
+		}
+		b.doc.Changes = append(b.doc.Changes, types.EditChange{Path: b.path, Remove: true})
 	case "":
 		b.refuse(n, "the fence names no kind: expected "+blockKinds)
 	default:

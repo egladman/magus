@@ -20,6 +20,7 @@ type Creation struct{ Path, Content string }
 type Expansion struct {
 	Sites   []Site
 	Creates []Creation
+	Removes []string
 	Already []types.EditChange
 	Refused []types.EditRefusal
 }
@@ -126,6 +127,13 @@ func (x *expander) expand(c types.EditChange) {
 	case !ok:
 		x.refuse(c, notLocal)
 		return
+	case c.Remove && (c.Create || c.Regex || c.Old != "" || c.New != "" || c.Count != 0):
+		x.refuse(c, "a removal carries only its path; drop old, new, count and create")
+		return
+	case c.Remove:
+		c.Path = rel
+		x.remove(c)
+		return
 	case c.Create && (c.Regex || c.Old != ""):
 		x.refuse(c, "a creation carries no old text or pattern; drop old, or drop create")
 		return
@@ -171,6 +179,17 @@ func (x *expander) create(c types.EditChange) {
 		x.already(c)
 	default:
 		x.refuse(c, "exists and holds other content; change it with old and new, or remove it first")
+	}
+}
+
+func (x *expander) remove(c types.EditChange) {
+	switch r := x.read(c.Path); r.reason {
+	case noSuchFile:
+		x.already(c)
+	case "":
+		x.out.Removes = append(x.out.Removes, c.Path)
+	default:
+		x.refuse(c, r.reason)
 	}
 }
 
@@ -309,7 +328,7 @@ func (x *expander) converge(ctx context.Context, changes []types.EditChange) {
 		}
 		rel, _ := localPath(c.Path)
 		body, edited := after[rel]
-		if c.Create || !edited {
+		if c.Create || c.Remove || !edited {
 			continue
 		}
 		if left, again := x.reapply(c, rel, body); again {

@@ -43,10 +43,11 @@ type Site struct {
 }
 
 // Request is every write one plan makes: sites in files that
-// exist, and files that do not exist yet.
+// exist, files that do not exist yet, and files to remove.
 type Request struct {
 	Sites   []Site
 	Creates []Creation
+	Removes []string
 }
 
 // Option configures [Resolve].
@@ -60,7 +61,7 @@ type options struct {
 // WithGrade refuses every file for which grade returns a reason.
 // It sees each file's bytes before and after, so a grader can
 // place the change. It runs only for files whose every site
-// resolved. Before is nil for a created file.
+// resolved. Before is nil for a created file, and after for a removed one.
 func WithGrade(grade func(path string, before, after []byte) (rule, reason string)) Option {
 	return func(o *options) { o.grade = grade }
 }
@@ -82,6 +83,7 @@ type fileEdit struct {
 	digestAfter   string
 	spans         []types.EditSpan
 	created       bool
+	removed       bool
 	// makesDirs are the missing parents of a created file.
 	makesDirs []string
 }
@@ -127,6 +129,20 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 			creates[rel] = c.Content
 		}
 	}
+	removes := map[string]bool{}
+	for _, r := range req.Removes {
+		rel, ok := localPath(r)
+		_, edited := byPath[rel]
+		_, created := creates[rel]
+		switch {
+		case !ok:
+			p.refuse(types.EditRefusal{Path: r, Reason: notLocal})
+		case edited, created:
+			p.refuse(types.EditRefusal{Path: rel, Reason: "both removed and written; keep one change"})
+		default:
+			removes[rel] = true
+		}
+	}
 	for _, rel := range slices.Sorted(maps.Keys(byPath)) {
 		if f := p.readFile(rel, byPath[rel]); f != nil {
 			p.files = append(p.files, f)
@@ -134,6 +150,11 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 	}
 	for _, rel := range slices.Sorted(maps.Keys(creates)) {
 		if f := p.createFile(rel, creates[rel]); f != nil {
+			p.files = append(p.files, f)
+		}
+	}
+	for _, rel := range slices.Sorted(maps.Keys(removes)) {
+		if f := p.removeFile(rel); f != nil {
 			p.files = append(p.files, f)
 		}
 	}
@@ -278,6 +299,17 @@ func (p *Plan) createFile(rel, content string) *fileEdit {
 		path: rel, mode: createdMode, after: after, digestAfter: digest(after),
 		created: true, makesDirs: missing,
 	})
+}
+
+// removeFile plans the removal of a regular file, or refuses and
+// returns nil.
+func (p *Plan) removeFile(rel string) *fileEdit {
+	before, mode, reason := readRegular(p.root, rel)
+	if reason != "" {
+		p.refuse(types.EditRefusal{Path: rel, Reason: reason})
+		return nil
+	}
+	return p.graded(&fileEdit{path: rel, mode: mode, before: before, digestBefore: digest(before), removed: true})
 }
 
 // graded returns f, or nil when the grader refuses it.
@@ -473,6 +505,9 @@ func (p *Plan) Apply() error {
 		}
 	}
 	for i, f := range p.files {
+		if f.removed {
+			continue
+		}
 		s, err := stage(root, f.path, f.after, f.mode)
 		if err != nil {
 			return errors.Join(fmt.Errorf("stage %s, nothing written: %w", f.path, err), discard())
@@ -482,9 +517,12 @@ func (p *Plan) Apply() error {
 	for i, f := range p.files {
 		err := checkUnchanged(root, f)
 		if err == nil {
-			if f.created {
+			switch {
+			case f.removed:
+				err = root.Remove(f.path)
+			case f.created:
 				err = root.Link(staged[i], f.path)
-			} else {
+			default:
 				err = rename(root, staged[i], f.path)
 			}
 		}
@@ -544,7 +582,9 @@ func restore(root *os.Root, rename func(*os.Root, string, string) error, files [
 			continue
 		}
 		s, err := stage(root, f.path, f.before, f.mode)
-		if err == nil {
+		if err == nil && f.removed {
+			err = errors.Join(root.Link(s, f.path), root.Remove(s))
+		} else if err == nil {
 			err = rename(root, s, f.path)
 			if err != nil {
 				err = errors.Join(err, root.Remove(s))

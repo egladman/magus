@@ -25,6 +25,7 @@ type KnowledgeRenameOutput struct {
 }
 
 // EditedFile is one file an edit rewrites, with its digest before and after.
+// DigestBefore is empty for a created file, DigestAfter for a removed one.
 type EditedFile struct {
 	Path         string `json:"path"          yaml:"path"`
 	DigestBefore string `json:"digest_before" yaml:"digest_before"`
@@ -56,8 +57,8 @@ type EditRefusal struct {
 }
 
 // EditChange is one change an edit plan makes: a literal
-// replacement, a regex replacement or a new file. Path is
-// workspace-relative.
+// replacement, a regex replacement, a new file or a removal. Path
+// is workspace-relative.
 type EditChange struct {
 	Path string `json:"path"          yaml:"path"`
 	Old  string `json:"old,omitempty" yaml:"old,omitempty"`
@@ -70,6 +71,9 @@ type EditChange struct {
 	Regex bool `json:"regex,omitempty" yaml:"regex,omitempty"`
 	// Create writes a new file holding New; Old is empty.
 	Create bool `json:"create,omitempty" yaml:"create,omitempty"`
+	// Remove deletes the file at Path; Old, New and Count are empty.
+	// A path already absent is a change the tree holds.
+	Remove bool `json:"remove,omitempty" yaml:"remove,omitempty"`
 }
 
 // EditDocument is the changes a block document carries. A

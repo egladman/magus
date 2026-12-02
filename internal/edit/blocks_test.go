@@ -66,6 +66,15 @@ func (s *BlocksSuite) TestEmptyCreateIsAnEmptyFile() {
 	s.Equal([]types.EditChange{{Path: "b/.keep", Create: true}}, s.parse("## b/.keep", "```create", "```").Changes)
 }
 
+func (s *BlocksSuite) TestEmptyRemoveRemovesTheSectionsFile() {
+	s.Equal([]types.EditChange{{Path: "b/old.go", Remove: true}}, s.parse("## b/old.go", "```remove", "```").Changes)
+}
+
+func (s *BlocksSuite) TestRemoveHoldingTextIsRefused() {
+	s.Equal(s.refusal(2, "a ```remove block holds nothing: the section's path is the file it removes"),
+		s.parse("## b/old.go", "```remove", "x", "```"))
+}
+
 func (s *BlocksSuite) TestEmptyNewDeletes() {
 	s.Equal([]types.EditChange{{Path: "a.go", Old: "// gone", Count: 1}},
 		s.parse("## a.go", "```old", "// gone", "```", "```new", "```").Changes)
@@ -133,7 +142,7 @@ func (s *BlocksSuite) TestCRLFTerminatorsLeaveTheText() {
 }
 
 func (s *BlocksSuite) TestUnknownKindRefused() {
-	s.Equal(s.refusal(2, `unknown block kind "go": expected old, old all, pattern, new or create`),
+	s.Equal(s.refusal(2, `unknown block kind "go": expected old, old all, pattern, new, create or remove`),
 		s.parse("## a.go", "```go", "x", "```"))
 }
 
@@ -141,13 +150,13 @@ func (s *BlocksSuite) TestOldWithAnotherWordRefused() {
 	got := s.parse("## a.go", "```old some", "x", "```", "```new", "y", "```")
 
 	s.Equal([]types.EditRefusal{
-		{Path: "edits.md", Line: 2, Column: 1, Reason: `unknown block kind "old some": expected old, old all, pattern, new or create`},
+		{Path: "edits.md", Line: 2, Column: 1, Reason: `unknown block kind "old some": expected old, old all, pattern, new, create or remove`},
 		{Path: "edits.md", Line: 5, Column: 1, Reason: "```new has no ```old, ```old all or ```pattern before it"},
 	}, got.Refused)
 }
 
 func (s *BlocksSuite) TestAFenceWithoutAKindRefused() {
-	s.Equal(s.refusal(2, "the fence names no kind: expected old, old all, pattern, new or create"),
+	s.Equal(s.refusal(2, "the fence names no kind: expected old, old all, pattern, new, create or remove"),
 		s.parse("## a.go", "```", "x", "```"))
 }
 
@@ -182,7 +191,7 @@ func (s *BlocksSuite) TestAnUnclosedFenceRefused() {
 }
 
 func (s *BlocksSuite) TestASectionWithoutABlockRefused() {
-	s.Equal(s.refusal(1, "the section holds no block: expected ```old then ```new, or ```create"),
+	s.Equal(s.refusal(1, "the section holds no block: expected ```old then ```new, ```create or ```remove"),
 		s.parse("## a.go", "notes only", "## b.go", "```create", "```"))
 }
 
