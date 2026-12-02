@@ -1,8 +1,3 @@
-// Package eval holds the datasets stage S1 builds for evaluation (the FIM dev and test
-// sets and the Buzz pass@k task set), the 13-gram decontamination that keeps training text
-// away from them, the temporal holdout listing and the G1 report. From stage S3 it also
-// scores a model on them: the completion metrics of plan 6.1, pass@k of 6.2 and the
-// latency replay, each with the interval and the clustered p-value plan 6 asks for.
 package eval
 
 import (
@@ -21,6 +16,10 @@ const (
 
 // DevTailShare is the share of a dev file's lines, counted from its end, reserved for the
 // dev set. Training reads the file without them.
+//
+// The temporal holdout, 13-gram decontamination, and split listing keep the
+// evaluation inputs separate from training. Model scoring uses those inputs
+// for FIM completion, Buzz pass@k, and latency replay.
 const DevTailShare = 0.2
 
 // Entry is one row of split.jsonl, which split.buzz writes: a hand-written file, its

@@ -1,10 +1,3 @@
-// Package reflink copies regular files using the most efficient mechanism the
-// host platform and filesystem provide, transparently falling back to a plain
-// userspace copy where no acceleration is available.
-//
-// The platform-specific implementations live in the clone_<goos>.go files; this
-// file owns the package's exported API so callers see one documented API
-// regardless of build target.
 package reflink
 
 // Clone copies the regular file src to dst. dst must not already exist; the

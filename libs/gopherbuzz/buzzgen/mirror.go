@@ -1,16 +1,3 @@
-// Package buzzgen mirrors Go types into Buzz. Given a reflect.Type it renders the
-// `export object` declaration a Buzz checker reads, and the Go methods that hand the
-// value across at run time.
-//
-// It lives beside the language rather than in any one host because the knowledge it
-// needs is the language's: which identifiers are reserved, how a field name is spelled,
-// which Go shapes have a Buzz equivalent. The generator that grew this code originally
-// sat in a host program and reached back here for every one of those facts, which is
-// the usual sign a boundary is drawn in the wrong place.
-//
-// It knows nothing about any particular host. A caller supplies a Namer saying what a
-// struct type is CALLED in Buzz, because that mapping is the host's registry, not a
-// property of the Go type.
 package buzzgen
 
 import (
@@ -28,10 +15,8 @@ import (
 
 // Namer resolves a Go struct type to the name its Buzz mirror is declared under.
 //
-// It is injected rather than derived because the two names routinely differ: a host
-// may mirror StatusTargetRun as TargetRun, or ProjectsOutput as Projects. Deriving the
-// name from the Go type emits references to objects that were never declared, and the
-// failure surfaces at check time in a magusfile rather than here.
+// The caller owns the registry. A host may mirror ProjectsOutput as Projects;
+// deriving the name from the Go type would leave Buzz references unresolved.
 type Namer func(reflect.Type) string
 
 // EnumType resolves a Go type to the Buzz enum it mirrors as: the enum's declared

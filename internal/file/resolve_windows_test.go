@@ -1,10 +1,5 @@
 //go:build windows
 
-// These test cases exercise the Windows-specific backslash normalisation in
-// Resolve. No separate resolve_windows.go is needed because the implementation
-// uses filepath.ToSlash unconditionally; on non-Windows hosts ToSlash is a
-// no-op, so these cases are only meaningful under GOOS=windows.
-
 package file
 
 import (

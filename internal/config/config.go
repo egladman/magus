@@ -1,6 +1,3 @@
-// Package config holds the magus configuration schema and yaml-based loader.
-// Config is loaded in priority order: defaults → magus.yaml → MAGUS_* env vars → CLI flags.
-// Env vars use MAGUS_ prefix + yaml-tag path uppercased (e.g. cache.dir → MAGUS_CACHE_DIR).
 package config
 
 import (
@@ -21,6 +18,10 @@ import (
 )
 
 // Config is the top-level magus configuration.
+//
+// Values resolve from defaults, magus.yaml, MAGUS_* environment variables and CLI flags in
+// increasing priority. Environment names use the uppercased YAML-tag path, for example
+// cache.dir becomes MAGUS_CACHE_DIR.
 type Config struct {
 	Cache      Cache      `json:"cache" yaml:"cache"`
 	CI         CI         `json:"ci" yaml:"ci"`

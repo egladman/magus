@@ -1,19 +1,3 @@
-// Command buzz is a standalone runner for the Buzz language, mirroring the
-// upstream `buzz` CLI (https://buzz-lang.dev). It runs a script from a file,
-// stdin, or an inline snippet, and can type-check or dump the AST without
-// running. The Buzz standard library is available (import "std", "math", …);
-// no magus host bindings are installed.
-//
-// Its command line is declared through libs/clikit, as every Go command in
-// the magus repository is, and no third-party CLI framework is used.
-//
-//	buzz script.buzz             # run a file
-//	buzz                         # run stdin
-//	buzz -e 'import "std"; std.print("hi");'
-//	buzz -c script.buzz          # type-check only
-//	buzz -t script.buzz          # run its test "..." {} blocks
-//	buzz --ast script.buzz       # dump the AST as JSON
-//	buzz -L ./lib script.buzz    # add an import search path
 package main
 
 import (

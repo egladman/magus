@@ -1,10 +1,3 @@
-// Package hostvocab reports a string literal in guard code that spells an agent
-// host's name for one of its tools.
-//
-// A switch or lookup table over "Read" or "Bash" is a per-host branch with the
-// host's name filed off: no host name appears in it, so hostagnostic passes it,
-// and the next time a host renames a tool it costs a release. The literal
-// is the whole signal; comments that quote the words are not reported.
 package hostvocab
 
 import (

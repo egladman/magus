@@ -1,9 +1,3 @@
-// Package console is the pure application logic behind the browser Graph Explorer,
-// dashboard, and log viewer. It computes DOMAIN values (a status report, a knowledge
-// graph, a target graph, display journals, viewer links) and knows nothing about HTTP:
-// the route handlers in internal/handler/{status,graph} wrap these methods and own all
-// wire encoding, CORS, and streaming. Keeping this package free of any HTTP dependency
-// makes the read-only bridge testable as plain function calls.
 package console
 
 import (
@@ -24,6 +18,9 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/types"
 )
+
+// HTTP handlers own wire encoding, CORS and streaming. The console service returns domain
+// values and stays testable without HTTP.
 
 // Service assembles the read-only workspace views the console serves. It holds the
 // opened workspace plus the static status base, and exposes exported methods that return

@@ -20,10 +20,10 @@ proofread:
   # count may only fall.
   baseline:
     cmd/train/main.go: {code-comment-budget: 1}
-    completion/fim/fim.go: {code-comment-budget: 1, code-comment-sentence: 4}
+    completion/fim/fim.go: {code-comment-sentence: 3}
     completion/fim/spans.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    completion/serve/serve.go: {code-comment-sentence: 4}
-    dedup/lex.go: {code-comment-sentence: 1, comment-caps: 1}
+    completion/serve/serve.go: {code-comment-sentence: 3}
+    dedup/lex.go: {comment-caps: 1}
     dedup/minhash.go: {code-comment-sentence: 1, comment-history: 1}
     dedup/pairs.go: {code-comment-budget: 1, code-comment-sentence: 1}
     embed/cmd/embed/bench.go: {code-comment-budget: 2, code-comment-sentence: 4}
@@ -68,7 +68,6 @@ proofread:
     eval/scrub.go: {code-comment-sentence: 2}
     eval/sets.go: {code-comment-sentence: 2}
     eval/splice.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 1}
-    eval/split.go: {code-comment-budget: 1, code-comment-sentence: 2}
     eval/stats.go: {code-comment-budget: 1, code-comment-sentence: 3}
     magusfile.buzz: {code-comment-budget: 4, code-comment-sentence: 11, comment-caps: 8}
     probe/bench.go: {comment-caps: 1}

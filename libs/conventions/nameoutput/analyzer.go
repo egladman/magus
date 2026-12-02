@@ -1,13 +1,3 @@
-// Package nameoutput keeps a name output format on the structured-output
-// destination.
-//
-// When a generic formatter cannot render the name format, every command answers
-// it in its own switch arm, and an arm that prints to stdout directly bypasses
-// wherever structured output was sent: the destination flag is accepted, nothing
-// is written, and nothing says so. Each arm selecting the configured identifier
-// must call an emitter, where an emitter is one of the seeds or any package
-// function that calls one. The closure is what keeps a command's own helper
-// from needing an allowlist entry.
 package nameoutput
 
 import (

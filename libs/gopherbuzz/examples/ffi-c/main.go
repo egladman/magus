@@ -1,10 +1,3 @@
-// Command ffi-c is a runnable demonstration of gopherbuzz's C FFI. It compiles
-// the bundled mathx.c into a shared library, then runs demo.buzz against it —
-// exercising a scalar call, pointer out-parameters, and a callback.
-//
-//	cd examples/ffi-c && go run .
-//
-// Requires a C compiler (cc/clang/gcc) on PATH and a purego-supported platform.
 package main
 
 import (

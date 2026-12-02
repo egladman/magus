@@ -1,6 +1,3 @@
-// Package probe measures what stage S0 of the local-models plan needs before any long
-// run: tokenizer fertility, short mlx-lm training pilots and llama-bench numbers. Each
-// measurement is one line appended to libs/train/runs.jsonl.
 package probe
 
 import (

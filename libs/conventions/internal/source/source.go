@@ -1,6 +1,3 @@
-// Package source gives the conventions analyzers the files a tree walk would
-// see: a package's compiled files plus the ones its build constraints exclude
-// on this platform, each addressed by its path inside the module.
 package source
 
 import (

@@ -1,10 +1,3 @@
-// Package compress provides the streaming compression primitives Magus uses for
-// cache artifacts and archives. The compressors have cgo fast paths (libzstd,
-// liblzma) selected by build tag, with pure-Go fallbacks so the module builds
-// and runs without a C toolchain.
-//
-// Not "codec": that name covers JSON and protobuf too, and here it already meant
-// JSON until internal/codec/json.go became internal/json.
 package compress
 
 import "io"
@@ -16,6 +9,8 @@ import "io"
 // NewZstdWriter returns a streaming zstd compressor writing to w. level is the
 // compression level (-1 = default, 1-19); threads sets encoder concurrency
 // (0 = single-threaded on the cgo build; GOMAXPROCS on the pure-Go fallback).
+//
+// Build tags select the cgo compression fast paths. Pure Go builds work without a C toolchain.
 func NewZstdWriter(w io.Writer, level, threads int) (io.WriteCloser, error) {
 	return newZstdWriter(w, level, threads)
 }

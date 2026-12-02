@@ -1,4 +1,3 @@
-// Package attr names the attributes magus attaches to its slog records.
 package attr
 
 import (

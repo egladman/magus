@@ -100,3 +100,16 @@ docs diagrams group by them.
 
 Keep the arrows pointing down that list: a handler imports its service, httpx (to mount
 routes), and the repositories; nothing in a repository or in httpx imports a handler.
+
+## Console contracts
+
+The graph route emits snake_case protojson for browser compatibility. Its target-graph
+variant emits domain JSON because it has no proto message.
+
+The metrics handler maps OpenTelemetry data to the dashboard wire contract and keeps a
+rolling sample ring for backfill. The observability provider stays independent of the
+metrics proto.
+
+The job handler submits maintenance through the same coalescing mechanism as the CLI.
+The server mounts it behind bearer authentication. The notes handler is read-only because
+the author is the note's provenance. Clients render the body as text.

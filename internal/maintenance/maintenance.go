@@ -1,10 +1,3 @@
-// Package maintenance is the server's built-in background maintenance scheduler: a low-key,
-// idle-gated loop that runs the rotation and sync JOBS on their configured intervals when the
-// server is quiet. It submits through the same coalescing proc mechanism a manual trigger uses,
-// so a scheduled run and a manual one never double-run; and it reads "last run" from the activity
-// trail, so a manual trigger through any path (CLI or RPC) resets the countdown and the schedule
-// survives a server restart. The server (cmd/magus) owns the wiring and passes the runtime
-// handles in via Options; the scheduling logic lives here.
 package maintenance
 
 import (
@@ -51,6 +44,9 @@ type scheduledJob struct {
 
 // Start launches the scheduler in a goroutine bound to ctx. It is a no-op when every configured
 // interval is zero (all jobs disabled), so a workspace that opts out costs nothing.
+//
+// Scheduled and manual launches use the same coalescing proc jobs. The activity trail provides
+// the last-run time so a manual trigger resets the schedule and restarts preserve it.
 func Start(ctx context.Context, opts Options) {
 	schedule := buildSchedule(opts.Schedule)
 	if len(schedule) == 0 {

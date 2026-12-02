@@ -184,7 +184,7 @@ linters:
           msg: AddDate steps calendar days in the receiver's zone; use t.UTC().AddDate or Add(n*24*time.Hour)
     depguard:
       rules:
-        # types/doc.go's contract: no filesystem, VCS, or process execution. What it
+        # The types package's contract: no filesystem, VCS, or process execution. What it
         # forbids is REACHING THE WORLD; string work over paths and host:port stays
         # legal, which is why path/filepath and net are not here. Of magus it may
         # import only the four packages allowed below. libs/codec is one because
@@ -495,7 +495,7 @@ linters:
             - std/markdown.go
             - std/buzz_stdlib.go
             - std/archive.go
-            - std/buzz_signature.go
+            - std/buzz.go
             - internal/cache/output.go
 
       accessorclone:

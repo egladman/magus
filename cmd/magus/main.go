@@ -1,28 +1,3 @@
-// Command magus is the magus CLI: a standalone build orchestrator and
-// content-addressed cache for multi-language monorepos, and an evolution of
-// Mage.
-//
-// magus provides workspace-aware subcommands for building, testing, linting,
-// and inspecting projects without requiring Mage to be installed. It reads
-// optional configuration from magus.yaml (XDG or CWD) and MAGUS_* environment
-// variables.
-//
-// A few commands to start with:
-//
-//	magus ls                            list all discovered projects
-//	magus run <target> [project...]     run a target for selected projects
-//	magus affected <target>             run a target for VCS-diff affected projects
-//	magus x [filter...]                 interactive shorthand: pick project + target
-//	magus doctor                        validate the workspace
-//
-// magus help prints the full list of top-level subcommands, in the order and with the
-// descriptions internal/commands declares as the single source of truth,
-// kept short here rather than a second enumeration that can drift
-// from it, as this comment once did (it advertised a `magus tail` that was
-// never a real subcommand).
-//
-// Run any subcommand with -h/--help for its own flag list.
-//
 //go:generate go run ../magus-utils config -config ../../internal/config/config.go -settings-out ../../internal/config/gen/settings/settings.go -settings-pkg settings -apply-env-out ../../internal/config/gen/env.go -apply-env-pkg configgen
 //go:generate go run ../magus-utils cliflags -out gen/cli_flags.go -pkg flaggen
 //go:generate go run ../magus-utils completions -out completions
@@ -1188,6 +1163,7 @@ func brokerAtStartup(ctx context.Context, phase func(name string) func()) {
 	}
 }
 
+<<<<<<< 632c4f5f3e7f4b00b2ed45d566b6b0d756a84e45
 // ignoreUnknownKeys reads the flag from args, else env, ahead of the main flag parse.
 // The last flag wins. An unparsable value reads as unset; the environment pass rejects it.
 func ignoreUnknownKeys(args []string, env string) bool {
@@ -1216,4 +1192,35 @@ func ignoreUnknownKeys(args []string, env string) bool {
 	}
 	b, _ := strconv.ParseBool(env)
 	return b
+=======
+// diagnosticArgs attaches the diagnostic rationale and marks workspace codes.
+func diagnosticArgs(err error) []any {
+	var args []any
+	if why := types.DiagnosticRationale(err); why != "" {
+		args = append(args, attr.Why(why))
+	}
+	if ev, ok := types.ErrorDiagnosticEvent(err, ""); ok && types.CodeOrigin(ev.Code) == types.DiagnosticOriginWorkspace {
+		args = append(args, slog.String("origin", string(types.DiagnosticOriginWorkspace)))
+	}
+	return args
+}
+
+// mapExitCode logs a dispatch error once and returns its exit code.
+func mapExitCode(err error) int {
+	code := exit.Code(err)
+	if code != exit.OK && !exit.AlreadyReported(err) && !saidWhereRaised(err) {
+		slog.Error(err.Error(), diagnosticArgs(err)...) //nolint:errmsg // the final error line has no verdict beyond the error itself; an attr.Error with an empty message would print a different line and log an empty message to non-display handlers
+	}
+	return code
+}
+
+// The dispatcher reports plain causes and cache refusals that have no earlier message.
+func saidWhereRaised(err error) bool {
+	var exitErr types.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+	var diagnostic *types.DiagnosticError
+	return exitErr.Err == nil || (errors.As(exitErr.Err, &diagnostic) && !cache.Unsaid(err))
+>>>>>>> a58c0eadec58
 }

@@ -1,23 +1,3 @@
-// Package sessions is magus's use of the session store in libs/safetyscissors/session:
-// where a repository's store lives, and the records magus adds to it.
-//
-// The store is a third one beside the two that already exist, and SCOPE is what tells
-// the three apart:
-//
-//   - internal/journal is the EXECUTION JOURNAL, scoped to a run: every line one
-//     invocation emitted (exec, output, result), discarded with that invocation.
-//   - internal/trail is the ACTIVITY TRAIL, scoped to a machine: consequential
-//     actions taken against the server.
-//   - the session store holds INVOCATIONS, scoped to a repository: the durable facts
-//     of each, folded across worktrees. It answers "what has been happening in this
-//     repo lately", which neither of the others can, because one is per-run and the
-//     other is per-server.
-//
-// The record writer, reader, fold and pruning are the module's. What reads magus's
-// version control or user state stays here: [Dir] resolves the store, and the kinds
-// magus adds (attention, gates, checkpoints, advice, contact) are folded here. An
-// attention request straddles two invocation files, so every writer here opens with
-// [AttentionTie], which keeps pruning from splitting one.
 package sessions
 
 import (
@@ -30,6 +10,9 @@ import (
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/vcs"
 )
+
+// The invocation store is repository-scoped and spans worktrees. The execution journal is per
+// run, and the activity trail is per machine.
 
 // Dir resolves the per-repository session store,
 // <XDG state>/magus/sessions/<repo-basename>-<hash12>.

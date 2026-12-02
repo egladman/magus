@@ -1,11 +1,3 @@
-// Package guard holds the agent guard: the rules that judge one shell command, or one
-// file path an edit is about to write, and answer with a deny, an advisory, an ask, or a
-// defer that leaves the call to the host.
-//
-// It lives outside cmd/magus so the rules are reachable from the callers that have to
-// agree with them (the CLI hook, the MCP door, the dogfood tests), rather than restated
-// in each. Everything host-specific stays in the caller: this package never reads a flag,
-// a host's tool vocabulary, or the display options a verdict is rendered with.
 package guard
 
 import (
@@ -41,6 +33,9 @@ import (
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
+
+// Host-specific flags, tool names and verdict presentation belong in the caller so the CLI
+// hook, MCP and tests can share the same decision rules.
 
 // Dependencies are the workspace facts the rules cannot resolve for themselves: they depend on the
 // caller's loaded config and on plumbing that belongs to the CLI. Passed rather than

@@ -484,6 +484,11 @@ compiler), gopherbuzz is C-ABI native: `zdef` takes C prototypes and `ffi.sizeOf
 & friends take C type-name strings. Parsing works on every target; binding works
 where purego does, and returns a clear "unsupported" error elsewhere (e.g. wasm).
 
+On Linux, purego's `go:cgo_import_dynamic` imports give the binary a dynamic
+loader and shared-library dependencies even with `CGO_ENABLED=0`. Use
+`-tags noffi` for scratch or static images without those dependencies. The
+fallback provider then reports FFI as unsupported.
+
 Full reference: [`docs/ffi.md`](docs/ffi.md) · runnable demo:
 [`examples/ffi-c/`](examples/ffi-c/) (`go run .`) · a larger showcase:
 [`examples/bubblegum/`](examples/bubblegum/), an i3-flavored macOS tiling

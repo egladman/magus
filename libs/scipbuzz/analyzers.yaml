@@ -10,7 +10,7 @@ proofread:
     bind.go: {code-comment-budget: 4, code-comment-sentence: 6}
     bind_test.go: {code-comment-sentence: 4}
     document.go: {code-comment-sentence: 1}
-    index.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    index.go: {code-comment-sentence: 2}
     index_test.go: {code-comment-sentence: 2}
     magusfile.buzz: {doc-path: 3}
     positions.go: {code-comment-budget: 2, code-comment-sentence: 5}

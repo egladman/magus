@@ -1,23 +1,3 @@
-// Package testkit builds the fixtures a magus test needs: a throwaway workspace on
-// disk, the domain values a test asserts against, and an environment built from an
-// allowlist (Environ, Isolate, Main), so a variable nobody listed never reaches a test.
-// A package whose tests need more names states them as Main's keep list.
-//
-// It is public because the audience is not only magus's own tests. A program that
-// embeds magus as a library (see the magus SDK) has the same problem magus does:
-// exercising workspace-shaped behavior requires a workspace-shaped fixture, and
-// hand-rolling one per package is how a tree ends up with four spellings of the same
-// helper. magus had exactly that before this package existed.
-//
-// It lives in the main module rather than carrying its own go.mod, because it builds
-// magus's own domain types and a separate module would make magus and testkit require
-// each other.
-//
-// Every constructor takes a TB and fails the test on error rather than
-// returning one. A fixture that cannot be built is not a condition a test handles; it
-// is the test being unable to start, and threading an error through every call site
-// buys nothing but noise. Environ is the exception: a generator outside any test calls
-// it, so it returns its error.
 package testkit
 
 import (

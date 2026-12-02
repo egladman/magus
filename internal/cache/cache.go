@@ -1,7 +1,3 @@
-// Package cache implements magus's content-addressed build cache.
-// Layout: cas/ (blobs) + manifests/ + logs/. The store is local; an optional
-// pluggable [types.CacheBackend] (see remote.go) lets a miss restore from, and a build
-// publish to, a shared store.
 package cache
 
 import (
@@ -44,6 +40,9 @@ import (
 )
 
 // Cache is an on-disk content-addressed build cache handle.
+//
+// The local store separates blobs (cas/), manifests and logs. An optional types.CacheBackend
+// restores misses and publishes builds to a shared store.
 type Cache struct {
 	// dir holds what one checkout keeps: its output store, run journals, mtime memo,
 	// in-flight records and live build logs.

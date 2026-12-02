@@ -1,4 +1,3 @@
-// Package spawn is the shared subprocess helper for magus spells.
 package spawn
 
 import (

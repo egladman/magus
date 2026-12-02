@@ -1,5 +1,3 @@
-// Package sourcetest builds a module on disk for the tests that check a
-// setting against the tree it names.
 package sourcetest
 
 import (

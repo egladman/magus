@@ -1,13 +1,3 @@
-// Package plugin adapts testpairing to golangci-lint's module plugin system.
-//
-// Separate from the analyzers so that testpairing itself carries no golangci-lint
-// dependency and stays usable under go vet or singlechecker. Nothing calls into
-// this package: `golangci-lint custom` blank-imports it, and the init below is
-// the whole contract.
-//
-// It registers two linters. testpair is a plugin of its own, not a second analyzer
-// inside testpairing, because golangci-lint reports every analyzer a plugin builds
-// under the plugin's name, and a //nolint:testpairing would then silence pairing too.
 package plugin
 
 import (
@@ -18,6 +8,9 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+// This subpackage keeps golangci-lint dependencies out of the analyzers.
+// golangci-lint reports each analyzer under its plugin's name, so testpair
+// registers separately to keep //nolint:testpairing from silencing it.
 func init() { //nolint:gochecknoinits // golangci-lint's plugin-module-register API registers only from init
 	register.Plugin("testpairing", newPlugin)
 	register.Plugin("testpair", newPairingPlugin)

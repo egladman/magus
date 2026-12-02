@@ -1,4 +1,3 @@
-// Package types defines the Buzz static type system used by the type checker.
 package types
 
 import (

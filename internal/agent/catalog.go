@@ -1,12 +1,3 @@
-// Package agent owns the two provider-neutral halves of Magus's agent integration.
-//
-// The first is the agent-skill artifact (this file): command packages supply embedded
-// source files, and this package renders, installs and verifies the generated skills
-// without knowing about a particular CLI host.
-//
-// The second is the guard verdict wire contract (guard.go). It lives here because
-// `package main` cannot be imported, so a parity check outside cmd/magus would otherwise
-// have to restate it.
 package agent
 
 import (
@@ -73,6 +64,9 @@ const LocalSkillName = "magus-local-development"
 
 // AgentSkill is Magus's provider-neutral skill contract. Renderers own provider
 // metadata and file shape; the Markdown body only explains the workflow.
+//
+// Command packages provide embedded sources. Rendering and installation stay host-neutral so
+// every CLI host installs the same artifact.
 type AgentSkill struct {
 	Name        string
 	Description string

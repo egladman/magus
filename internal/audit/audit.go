@@ -1,5 +1,3 @@
-// Package audit detects cross-project writes: when a spell's downward walk crosses into a descendant
-// project. Begin/Finish snapshot and diff descendant trees; no-op when no descendants or read-only.
 package audit
 
 import (

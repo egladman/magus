@@ -1,19 +1,3 @@
-// Command magus-manpage renders magus's man pages from its command tree.
-//
-// Two modes, selected by -format:
-//
-//	roff (default) - groff_man(7) .1 source for `man`, written to -out
-//	                 (default: manpage/). A distribution artifact, owned at the
-//	                 repo root and shipped for the `man` command.
-//	md             - Markdown for the docs site, written to -out
-//	                 (default: docs/reference/manpage/). Docs-site content, owned by the docs
-//	                 project (docs/magusfile.buzz), which renders these to HTML like
-//	                 any other doc.
-//
-// Usage:
-//
-//	go run ./cmd/magus-manpage [-format roff] [-out manpage] [-date ""] [-version dev]
-//	go run ./cmd/magus-manpage  -format md   [-out docs/reference/manpage]
 package main
 
 import (
@@ -33,6 +17,8 @@ import (
 	"github.com/egladman/magus/libs/clikit/generate"
 )
 
+// The roff output is shipped for man(1). The docs project renders the
+// Markdown output to HTML with the rest of the site's reference material.
 func main() {
 	var format, out, date, ver string
 	command.Main(command.Command{

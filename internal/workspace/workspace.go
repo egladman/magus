@@ -1,18 +1,3 @@
-// Package workspace holds the shared building blocks for opening a workspace:
-// the WorkspaceRegistry and the project, spell, and target option constructors
-// that a magusfile's register(...) calls produce, plus the Load accumulator for
-// Open/Inspect.
-//
-// It is a separate package for two reasons:
-//
-//   - Import cycle: package magus imports internal/interp to evaluate magusfiles,
-//     and internal/interp's Buzz bindings build project options when Buzz code
-//     calls magus.project(...). Those option types cannot live in package
-//     magus, and not in project either (the watch-ignore constructors need
-//     internal/file/watch, which already imports project).
-//   - Signatures: Load and WithLimiter carry internal types (*config.Config,
-//     *budget.Limiter). Keeping them here lets the server inject a shared limiter
-//     without those internals leaking onto the public magus API.
 package workspace
 
 import (
@@ -27,6 +12,9 @@ import (
 )
 
 // Load is the accumulated state of an Open or Inspect call.
+//
+// The workspace package lets the interpreter build registration options without a cycle through
+// the public API. It also keeps internal config and limiter types out of public signatures.
 type Load struct {
 	ConfigPath string
 	Preloaded  *config.Config

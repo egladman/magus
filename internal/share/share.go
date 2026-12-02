@@ -1,19 +1,3 @@
-// Package share implements the server side of "share to phone": an on-demand,
-// time-boxed LAN listener that serves the console's READ routes to a phone on
-// the same network, guarded by a single short-lived read-only token.
-//
-// Deliberately a THIRD listener, distinct from the server's loopback-bound standing
-// ones: it binds the machine's LAN IPv4 on an ephemeral port and exists only while a
-// share is active. There is no loopback guard (the phone is remote, which is the
-// point), so the TOKEN is the sole gate, and listener and token are created and
-// destroyed together so neither outlives the other.
-//
-// This package is the subject of two diagrams on the docs site; edit them alongside it.
-// magus:diagram server-share (the boxes "/api/v1/share" and "LAN listener").
-// magus:diagram server-http (the box "/api/v1/share").
-//
-// The console app is served from the SAME origin as its API on this listener, so
-// the phone's browser never issues a cross-origin request and CORS never engages.
 package share
 
 import (
@@ -206,6 +190,12 @@ type Route struct {
 	Format  rpcerr.Format
 	Needs   map[string]auth.Need
 }
+
+// The LAN listener and its read-only token expire together. The phone loads the
+// console and the API from that one origin, so requests never cross origins.
+
+// magus:diagram server-share (the boxes "/api/v1/share" and "LAN listener").
+// magus:diagram server-http (the box "/api/v1/share").
 
 // Start mints a fresh read-only token and opens a new LAN listener serving the
 // console from consoleDir at /console/ (unauthenticated static assets) and every

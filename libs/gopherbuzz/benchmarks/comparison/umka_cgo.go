@@ -1,13 +1,5 @@
 //go:build cgo_engines
 
-// Umka bindings for the comparison harness, via cgo. The Umka C99 source is
-// vendored under internal/umka and compiled as one translation unit through the
-// amalgamation (see internal/umka/umka_amalg.c), so no loose .c files sit in the
-// Go package directory. Compiled only under -tags cgo_engines.
-//
-// Umka is a statically typed interpreter (not a JIT); it executes a compiled
-// bytecode program. umkaRun is re-runnable, so the warm path compiles once and
-// re-runs the same instance.
 package comparison
 
 /*
@@ -58,6 +50,8 @@ func umkaNew(src string) (umkaState, string) {
 }
 
 // run executes main once. A non-empty string is a runtime error.
+// Umka interprets compiled bytecode. The warm benchmark re-runs this instance
+// after compiling once.
 func (s umkaState) run() string {
 	if e := C.uRun(s.u); e != nil {
 		return C.GoString(e)
