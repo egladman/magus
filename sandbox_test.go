@@ -127,6 +127,27 @@ func TestWarnKernelUnavailableOncePerTopLevelInvocation(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(buf.String(), kernelLayer(runtime.GOOS)+" unavailable"), "once per process")
 }
 
+// Partial confinement is said once, naming what is missing, and never by a nested magus.
+func TestWarnKernelPartialOncePerTopLevelInvocation(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	warnedKernelPartial = sync.Once{}
+	t.Cleanup(func() { warnedKernelPartial = sync.Once{} })
+	ctx := context.Background()
+	why := &sandbox.PartialError{Missing: "denying truncation"}
+
+	t.Setenv("MAGUS_LEVEL", "1")
+	warnKernelPartial(ctx, why)
+	assert.Empty(t, buf.String(), "a nested magus stays quiet")
+
+	t.Setenv("MAGUS_LEVEL", "0")
+	warnKernelPartial(ctx, fmt.Errorf("wrapped: %w", why))
+	warnKernelPartial(ctx, why)
+	assert.Equal(t, 1, strings.Count(buf.String(), "denying truncation"), "once per process")
+}
+
 // MGS2005 names the layer the host lacks, never landlock where Seatbelt is the layer.
 func TestKernelLayerNamesThePlatformsSandbox(t *testing.T) {
 	assert.Equal(t, "kernel sandbox (landlock)", kernelLayer("linux"))
