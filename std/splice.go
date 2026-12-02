@@ -177,11 +177,10 @@ func committedFiles(ctx context.Context, root string) edit.CommittedFile {
 	}
 }
 
-// leaseGrade grades a file as an fs write of it is graded: the
-// sandbox write check, then the edit judge on an existing file.
-// Resolving grades it as a preview, which spends nothing; Apply
-// grades it again under ctx once every check has passed, which
-// spends what the write uses, such as a lease entry.
+// leaseGrade runs the sandbox write check, then the edit judge on an
+// existing file. Resolving grades a preview and spends nothing. Apply
+// grades again under ctx once every check passes, spending what the
+// write uses, such as a lease entry.
 func leaseGrade(ctx context.Context) func(root string) []edit.Option {
 	preview := context.WithValue(ctx, editPreviewKey{}, true)
 	return func(root string) []edit.Option {
