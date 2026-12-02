@@ -550,7 +550,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      # Lints only run .magus/custom-gcl and refuse when it is missing or stale; the root
+      # Lints only run gen/custom-gcl and refuse when it is missing or stale; the root
       # install is its one writer. The gate's --cache .magus carries it into the shard's run.
       - name: Install the root linter for shard
         uses: ./.github/actions/magus
@@ -903,7 +903,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      # Lints only run .magus/custom-gcl and refuse when it is missing or stale; the root
+      # Lints only run gen/custom-gcl and refuse when it is missing or stale; the root
       # install is its one writer. The gate's --cache .magus carries it into the shard's run.
       - name: Install the root linter for shard
         uses: ./.github/actions/magus
