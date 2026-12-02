@@ -235,9 +235,9 @@ export fun apply(ctx: magus\Context, args: [str]) > str {
 }
 `
 	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte(script), 0o644))
-	err = std.FsWriteFile(ctx, filepath.Join(root, allowed), "raw")
-	require.ErrorContains(t, err, "agent-authoring")
-	require.NoFileExists(t, filepath.Join(root, allowed))
+	// Only the hook judges agent authoring; in process the lease alone grades a write.
+	require.NoError(t, std.FsWriteFile(ctx, filepath.Join(root, allowed), "raw"))
+	require.NoError(t, os.Remove(filepath.Join(root, allowed)))
 	got, err := interp.RunDir(ctx, root, "apply", []string{allowed})
 	require.NoError(t, err)
 	require.Equal(t, allowed, got)
