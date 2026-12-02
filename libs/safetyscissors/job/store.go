@@ -431,8 +431,8 @@ func OpenEntry(row Job, rel string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// ConsumeEntry stamps the open entry on job id covering rel as used. An observation. A
-// job with no open entry for rel is left alone.
+// ConsumeEntry stamps the open entry on job id covering rel as used. An observation. It
+// returns an error when the job is unknown or not live, or holds no open entry for rel.
 func (s *Store) ConsumeEntry(ctx context.Context, id, rel string) error {
 	_, err := s.Mutate(ctx, id, AsObservation, func(cur *Job, exists bool, now int64) error {
 		if !exists {

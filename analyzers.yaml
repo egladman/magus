@@ -2126,7 +2126,7 @@ proofread:
     lock_test.go: {banner: 1, code-comment-budget: 8, code-comment-sentence: 24, comment-caps: 14, comment-first-person: 4, comment-history: 2}
     magus.go: {code-comment-budget: 76, code-comment-sentence: 105, comment-caps: 39, comment-first-person: 1, comment-history: 1}
     magus_test.go: {code-comment-budget: 21, code-comment-sentence: 25, comment-caps: 17, comment-first-person: 1, comment-history: 1}
-    magusfile.buzz: {code-comment-budget: 25, code-comment-sentence: 26, comment-caps: 14, comment-history: 1, doc-path: 12}
+    magusfile.buzz: {code-comment-budget: 24, code-comment-sentence: 24, comment-caps: 14, comment-history: 1, doc-path: 12}
     magusfiles/build/image.buzz: {comment-caps: 3, doc-path: 1}
     magusfiles/build/index.buzz: {doc-path: 1}
     magusfiles/quality/advisories.buzz: {code-comment-budget: 12, code-comment-sentence: 17, comment-caps: 16, comment-first-person: 1, comment-history: 3, doc-path: 1}
