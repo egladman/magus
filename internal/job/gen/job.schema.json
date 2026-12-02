@@ -11,14 +11,14 @@
     "api_version": {
       "type": "string",
       "const": "safetyscissors.job/v1alpha1",
-      "description": "Version is the format this record is written in. A reader refuses any other, so no reader acts on a record it cannot read."
+      "description": "Version is the format this record is written in. A reader refuses any other."
     },
     "requires": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Requires names the features a reader must implement to act on this record at all. A reader lacking one treats the record as read-only; the records around it stay usable. Set only for content an older reader would act on wrongly, never for an added field it can ignore."
+      "description": "Requires names the features a reader must implement to act on this record at all. A reader lacking one treats the record read-only. Set only for content an older reader would act on wrongly."
     },
     "id": {
       "type": "string",
@@ -137,7 +137,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Breaks are the flags, JSON keys, exported symbols or stored formats the root approved this job breaking; empty means it breaks nothing on its own authority. See [Job.Breaks]."
+      "description": "Breaks are the flags, JSON keys, exported symbols or stored formats the root approved this job breaking. See [Job.Breaks]."
     },
     "weight": {
       "type": "number",
@@ -164,7 +164,7 @@
     "checkout": {
       "type": "string",
       "pattern": "^/",
-      "description": "Checkout is an absolute directory, outside the workspace, where the fork makes a new checkout of the repository for this job at its checkpoint, or at the forking checkout's revision when it names none. The job owns it: see [Worktree]. Empty works wherever the job is taken."
+      "description": "Checkout is an absolute directory, outside the workspace, where the fork makes a new checkout of the repository at the job's checkpoint, or at the forking checkout's revision when none. The job owns it: see [Worktree]."
     },
     "check": {
       "type": "object",
@@ -228,7 +228,7 @@
     "state": {
       "type": "string",
       "enum": ["", "declared", "running", "exited", "pass", "fail", "no_return"],
-      "description": "State is the job's lifecycle position, empty for a job that has not said where it stands. no_return is a lease that never reported, which is not a failure."
+      "description": "State is the job's lifecycle position, empty for a job that has not said where it stands."
     },
     "read_only": {
       "type": "boolean",
@@ -260,12 +260,12 @@
           "kind": {
             "type": "string",
             "enum": ["check", "paths", "symbol"],
-            "description": "Kind names WHAT this postcondition examines and Expect names what must be true of it. Two fields rather than one, because the alternative is a kind per pair: `paths` beside `exists` beside `absent` beside `no-symbol`, which is a vocabulary that grows by multiplication and reads inconsistently the moment it has four members."
+            "description": "Kind names what this postcondition examines and Expect what must be true of it. Both are resolved before a job is stored, so no reader applies a default on read."
           },
           "expect": {
             "type": "string",
             "enum": ["", "passed", "changed", "present", "absent", "unreferenced", "signature"],
-            "description": "Expect is optional and defaults to the kind's own: passed for check, changed for paths and symbol. The common postcondition names only its kind and its subject."
+            "description": "Expect defaults to the kind's own: passed for check, changed for paths and symbol."
           },
           "check": {
             "type": "object",
@@ -342,7 +342,7 @@
           },
           "signature": {
             "type": "string",
-            "description": "Signature is the declaration an ExpectSignature postcondition holds its one symbol to, in the form the symbol index renders it. A fork that declares none records the indexed one, which is how a stub the root wrote becomes the contract. Zero on every other postcondition."
+            "description": "Signature is the declaration an ExpectSignature postcondition holds its one symbol to, as the symbol index renders it. A fork that declares none records the indexed one, so a stub the root wrote becomes the contract. Zero on every other postcondition."
           },
           "accept": {
             "type": "array",
@@ -350,7 +350,7 @@
               "type": "string",
               "enum": ["witnessed", "attested", "reported"]
             },
-            "description": "Accept are the bases a run of a PostconditionKindCheck postcondition's check may rest on (see [Store.Grade]). A check postcondition names at least one: [Postcondition.Resolve] fills none in, so one accepting nothing is a fault, never a postcondition that takes the strongest or the weakest. Zero on every other kind."
+            "description": "Accept are the bases a run of a check postcondition may rest on (see [Store.Grade]). [Postcondition.Resolve] fills none in, so a check accepting nothing is a fault. Zero on every other kind."
           },
           "derived": {
             "type": "boolean"
@@ -362,7 +362,7 @@
     "timeout": {
       "type": "string",
       "pattern": "^(?:(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:ns|us|µs|μs|ms|s|m|h))*(?:[0-9]*[1-9][0-9]*(?:\\.[0-9]*)?|[0-9]*\\.[0-9]*[1-9][0-9]*)(?:ns|us|µs|μs|ms|s|m|h)(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:ns|us|µs|μs|ms|s|m|h))*)?$",
-      "description": "Timeout bounds the lease, as a Go duration. The store stamps Job.Deadline from it when it writes the job, so a declaration carries a length and never an instant. Empty is no bound; there is no default here (a workspace may set jobs.default_timeout)."
+      "description": "Timeout bounds the lease, as a Go duration. The store stamps Job.Deadline from it, so a declaration carries a length and never an instant. Empty is no bound (a workspace may set jobs.default_timeout)."
     },
     "max_attempts": {
       "type": "integer",
@@ -396,7 +396,7 @@
     },
     "enter": {
       "type": "string",
-      "description": "Enter turns the record into an entry rather than a declaration: it acknowledges one write into this path, inside the write paths of the live job ID names, by somebody other than its holder. A record carrying it declares nothing else."
+      "description": "Enter turns the record into an entry rather than a declaration: it acknowledges one write into this path, inside the write paths of the live job ID names, by somebody other than its holder. It declares nothing else."
     },
     "claim": {
       "type": "array",
@@ -419,7 +419,7 @@
           }
         }
       },
-      "description": "Claim turns the record into a proved claim of the job ID names: each entry adds one write path with the proof the store re-proves before it writes. A record carrying it declares nothing else."
+      "description": "Claim turns the record into a proved claim of the job ID names: each entry adds one write path with the proof the store re-proves. It declares nothing else."
     },
     "deferred": {
       "type": "array",
@@ -441,7 +441,7 @@
           }
         }
       },
-      "description": "Deferred and LeftUnmerged turn the record into a settlement of the job ID names, ended or not. It declares nothing else."
+      "description": "Deferred and LeftUnmerged turn the record into a settlement of the job ID names. It declares nothing else."
     },
     "left_unmerged": {
       "type": "string"
