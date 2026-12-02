@@ -2,32 +2,88 @@ namespace proselint;
 
 import "fs";
 import "path";
+import "vcs";
 import "result";
+import "std";
+import "magus";
 import "magus/lint";
+import "hack/lint/closed-switches-name-every-member" as switches;
 import "hack/lint/code-comments-follow-proofread-rules" as comments;
 import "hack/lint/markdown-proofread" as markdown;
+import "hack/lint/no-throw" as throwsites;
+import "hack/lint/support" as support;
 
 export fun check(project: str, root: str, args: [str]) > result\Result::<[Finding]> {
     try {
         final base = path\abs(root);
-        final scoped = if (args.len() == 0)
-            (fs\glob("**/*.go") + fs\glob("**/*.md")).map(fun (i: int, file: Path) > str => file.value)
-            else args;
+        if (base != vcs\root()) {
+            return result\fail::<[Finding]>("lint root {base} differs from the checkout root {vcs\root()}");
+        }
+        final listed = support\projects();
+        if (listed.error -> err) { return result\fail::<[Finding]>(err.message); }
+        final projects = mut [<str>];
+        foreach (p in listed.value!.projects) { projects.append(p.path); }
+        if (projects.indexOf(project) == null) {
+            return result\fail::<[Finding]>("unknown lint project {project}");
+        }
+        final policy = comments\policyFile(project);
+        final selected = mut {<str: bool>};
+        final dirs = mut [<str>];
+        var full = args.len() == 0;
+        foreach (arg in args) {
+            final clean = path\clean(arg);
+            final rel = if (project == "." or clean == project or clean.startsWith(project + "/")
+                or comments\owner(clean, projects: projects) != ".") clean else path\clean("{project}/{clean}");
+            if (rel == project) { full = true; continue; }
+            if (rel.startsWith("/") or rel.startsWith("../") or comments\owner(rel, projects: projects) != project) {
+                return result\fail::<[Finding]>("{arg} is outside lint project {project}");
+            }
+            if (fs\isDir("{base}/{rel}")) { dirs.append(rel + "/"); continue; }
+            if (!fs\isFile("{base}/{rel}")) { dirs.append(rel + "/"); }
+            selected[rel] = true;
+            if (rel == policy) { full = true; }
+        }
+        final paths = mut [<str>];
+        if (full or dirs.len() > 0) {
+            final scope = if (project == ".") ":(top)**" else ":(top){project}/**";
+            final tracked = vcs\cmd(["ls-files", "--full-name", "-z", "--", scope],
+                opts: vcs\CommandOptions{ dir = base, quiet = true });
+            foreach (name in tracked.stdout.split(std\char(0))) {
+                if (name == "" or comments\owner(name, projects: projects) != project) { continue; }
+                if (full) { paths.append(name); continue; }
+                foreach (dir in dirs) {
+                    if (name.startsWith(dir)) { selected[name] = true; break; }
+                }
+            }
+        }
+        if (!full) {
+            foreach (name in selected.keys()) { paths.append(name); }
+        }
+
+        final generated = mut {<str: bool>};
+        if (paths.len() > 0) {
+            final nul = std\char(0);
+            final attrs = vcs\cmd(["check-attr", "--stdin", "-z", "linguist-generated"],
+                opts: vcs\CommandOptions{ dir = base, stdin = paths.join(nul) + nul, quiet = true });
+            final fields = attrs.stdout.split(nul);
+            for (var i = 0; i + 2 < fields.len(); i = i + 3) {
+                if (fields[i + 2] == "set" or fields[i + 2] == "true") {
+                    generated[fields[i]] = true;
+                }
+            }
+        }
         final prose = mut [Path{ value = ".gitattributes", base = base }, Path{ value = ".markdownlintignore", base = base }];
         final code = mut [<Path>];
-        foreach (arg in scoped) {
-            final clean = path\clean(arg);
-            final rel = if (clean.startsWith(project + "/")) clean else "{project}/{clean}";
-            if (path\clean(rel) != rel or !fs\isFile("{base}/{rel}")) {
-                continue;
-            }
-            final file = Path{ value = rel, base = base };
-            if (rel.endsWith(".md")) {
+        foreach (name in paths) {
+            if ((generated[name] ?? false) or !fs\isFile("{base}/{name}")) { continue; }
+            final file = Path{ value = name, base = base };
+            if (name.endsWith(".md")) {
                 prose.append(file);
-            } else if (rel.endsWith(".go") and comments\judged(rel)) {
+            } else if (comments\judged(name) or throwsites\scanned(name)) {
                 code.append(file);
             }
         }
+<<<<<<< e6be5d99bd1ca4fbe12ce5d61278415aa33bfece
         final found = markdown\checkFrom(prose, toolRoot: base);
         if (found.error != null or code.len() == 0) {
             return found;
@@ -37,7 +93,33 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
             code.append(Path{ value = policy, base = base });
         }
         return result\ok::<[Finding]>(found.value! + comments\check(code));
+=======
+        if (fs\isFile("{base}/{policy}")) { code.append(Path{ value = policy, base = base }); }
+        final includes = fun (p: str) > bool => comments\inScope(p, project: project, projects: projects,
+            full: full, files: selected, dirs: dirs);
+        final judged = comments\checkSelected(code, includes: includes);
+        if (judged.error -> err) { return result\fail::<[Finding]>(err.message); }
+        final exceptions = throwsites\checkSelected(code, includes: includes);
+        if (exceptions.error -> err) { return result\fail::<[Finding]>(err.message); }
+        final exhaustive = switches\checkSelected(code, includes: includes);
+        if (exhaustive.error -> err) { return result\fail::<[Finding]>(err.message); }
+        final found = markdown\checkFrom(prose, toolRoot: base);
+        if (found.error -> err) { return result\fail::<[Finding]>(err.message); }
+        return result\ok::<[Finding]>(found.value! + judged.value! + exceptions.value! + exhaustive.value!);
+>>>>>>> 9d1c6bd36176
     } catch (err: any) {
-        return result\caught::<[Finding]>(err, doing: "lint {project} prose");
+        return result\caught::<[Finding]>(err, doing: "lint {project}");
     }
+}
+
+export fun lint(project: str, root: str, args: [str]) > result\Result::<bool> {
+    final checked = check(project, root: root, args: args);
+    if (checked.error -> e) { return result\fail::<bool>(e.message); }
+    foreach (f in checked.value!) {
+        magus\log.info("{f.path}:{f.line}: {f.message}\n  {f.hint}");
+    }
+    if (checked.value!.len() > 0) {
+        return result\fail::<bool>("lint: project analyzers reported findings above");
+    }
+    return result\ok::<bool>(true);
 }

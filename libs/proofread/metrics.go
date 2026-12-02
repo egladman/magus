@@ -72,6 +72,7 @@ func readKind(text string, kind Kind) []paragraph {
 		return paragraphs(prose, keep)
 	case FormatTemplate, FormatStylesheet, FormatCode:
 		r = markdownPage
+	case FormatMarkdown:
 	}
 
 	_, prose := readMarkdown(blankBoilerplate(raw), r)

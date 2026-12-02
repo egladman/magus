@@ -28,8 +28,13 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/interp"
+	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/libs/codec"
+	buzzast "github.com/egladman/magus/libs/gopherbuzz/ast"
+	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1302,4 +1307,237 @@ func skipJSONScanDir(name string) bool {
 	default:
 		return false
 	}
+}
+
+// The aggregate lint can pass while a module only runs vet.
+func TestProjectAnalyzerCoverage(t *testing.T) {
+	root, err := filepath.Abs(".")
+	require.NoError(t, err)
+	m, err := Open(t.Context(), root, WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, m.Close()) })
+
+	runtime, err := interp.NewBuzzReplSession(t.Context(), root, false)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, runtime.Close()) })
+	require.NoError(t, runtime.DoString(t.Context(), `import "libs/analyzer/policy" as policy; final projectPolicy = policy\FILE;`))
+	policyFile, ok := runtime.GetGlobal("projectPolicy").AsString()
+	require.True(t, ok)
+
+	require.NotEmpty(t, m.All())
+	backend, err := vcs.Resolve(t.Context(), root, "", types.VCSOptions{})
+	require.NoError(t, err)
+	require.NotNil(t, backend.VCS)
+	tracked, err := backend.VCS.TrackedFiles(t.Context(), root, []string{"."})
+	require.NoError(t, err)
+	owner := m.projectOwner()
+	files := map[string][]string{}
+	for _, path := range tracked {
+		switch filepath.Ext(path) {
+		case ".go", ".ts", ".tsx", ".js", ".mjs", ".buzz", ".md":
+			project := owner(path)
+			files[project] = append(files[project], path)
+		}
+	}
+	for _, p := range m.All() {
+		if p.Origin != types.OriginMagusfile || strings.HasPrefix(p.Path, "testdata/") {
+			continue
+		}
+		t.Run(p.Path, func(t *testing.T) {
+			ci := analyzerDependencies(m, p, "ci")
+			assert.True(t, ci[types.TargetRef{Project: p.Path, Target: "lint"}], "ci must reach the project's own lint")
+			inputs := m.buildStep(p, "lint").Sources
+			checkInput := func(path string) {
+				t.Helper()
+				assert.True(t, slices.ContainsFunc(inputs, func(g types.Glob) bool { return g.Match(path) }), "lint cache misses %s", path)
+			}
+			checkInput(filepath.Join(p.Path, policyFile))
+			if p.Path == "." {
+				// The custom analyzers read the module policy.
+				policy := filepath.Join(p.Path, policyFile)
+				assert.True(t, slices.ContainsFunc(m.buildStep(p, "golangci-lint").Sources, func(g types.Glob) bool { return g.Match(policy) }), "golangci-lint cache misses %s", policy)
+				// A job's scoped root lint judges any project's files. A root glob stops at a
+				// nested project, so root lint needs a glob for each project.
+				var nested []string
+				for _, q := range m.All() {
+					if q.Path != "." {
+						nested = append(nested, q.Path)
+					}
+				}
+				for project, paths := range files {
+					if project == "." {
+						continue
+					}
+					for _, path := range paths {
+						claimed := slices.ContainsFunc(inputs, func(g types.Glob) bool { return g.Match(path) && types.GlobClaims(g.Pattern, path, nested) })
+						assert.True(t, claimed, "root lint cache misses %s; add %s to its scoped reads", path, project)
+					}
+				}
+				assertLintBuildsNothing(t, p, analyzerDependencies(m, p, "lint"))
+				install := m.buildStep(p, "install")
+				for _, path := range []string{"libs/proofread/internal/wordclass/gen/model.gz", "libs/testpairing/.custom-gcl.yml", "magusfiles/quality/prose-lint.buzz", "hack/lint/no-throw.mjs"} {
+					assert.True(t, slices.ContainsFunc(install.Sources, func(g types.Glob) bool { return g.Match(path) }), "install cache misses %s", path)
+				}
+				for _, plugin := range []string{"libs/testpairing", "libs/conventions", "libs/proofread"} {
+					for _, path := range []string{filepath.Join(plugin, "go.mod"), filepath.Join(plugin, "go.sum"), filepath.Join(plugin, "new_analyzer.go")} {
+						assert.True(t, slices.ContainsFunc(install.Sources, func(g types.Glob) bool { return g.Match(path) }), "install cache misses %s", path)
+					}
+				}
+				installCalls := analyzerLintCalls(t, p, map[types.TargetRef]bool{{Project: ".", Target: "install"}: true})
+				assert.Contains(t, installCalls, "magusfiles/quality/run-golangci/linkFresh", "install must link the custom binary")
+				assert.Contains(t, installCalls, "magusfiles/quality/run-golangci/checkAnalyzers", "install must check the shared analyzer scripts")
+				return // The root also runs workspace-wide rules.
+			}
+			deps := analyzerDependencies(m, p, "lint")
+			assertLintBuildsNothing(t, p, deps)
+			for _, path := range []string{".gitattributes", "magusfiles/quality/prose-lint.buzz", "hack/lint/no-throw.mjs", "hack/policy/gen/proofread-decisions.json", "libs/proofread/proofread.buzz"} {
+				checkInput(path)
+			}
+			outputs := p.AllOutputs()
+			authoredGo := false
+			for _, path := range files[p.Path] {
+				generated := slices.ContainsFunc(outputs, func(g types.Glob) bool { return g.Root(p.Path).Match(path) })
+				if generated {
+					continue
+				}
+				checkInput(path)
+				authoredGo = authoredGo || strings.HasSuffix(path, ".go")
+			}
+			calls := analyzerLintCalls(t, p, deps)
+			assert.True(t, slices.Contains(calls, "magusfiles/quality/prose-lint/lint") || slices.Contains(calls, "magusfiles/quality/prose-lint/check"), "lint must run the shared prose checker")
+			if !authoredGo {
+				return
+			}
+			_, err := os.Stat(filepath.Join(p.Dir, "go.mod"))
+			if os.IsNotExist(err) {
+				return // The enclosing Go module runs these packages.
+			}
+			require.NoError(t, err)
+			assert.Contains(t, calls, "magusfiles/quality/run-golangci/lintLib", "vet skips the module's custom analyzers")
+			assert.False(t, deps[types.TargetRef{Project: p.Path, Target: "golangci-lint"}], "a dependency inherits rw, so lint would run golangci-lint --fix")
+			// The installed binary is stale once these move, so lint must rerun and refuse.
+			checkInput(".golangci.yml")
+			checkInput("libs/proofread/internal/wordclass/gen/model.gz")
+			checkInput("libs/testpairing/.custom-gcl.yml")
+			for _, plugin := range []string{"libs/testpairing", "libs/conventions", "libs/proofread"} {
+				checkInput(filepath.Join(plugin, "go.mod"))
+				checkInput(filepath.Join(plugin, "go.sum"))
+				checkInput(filepath.Join(plugin, "new_analyzer.go"))
+			}
+		})
+	}
+}
+
+func analyzerDependencies(m *Magus, p *types.Project, target string) map[types.TargetRef]bool {
+	seen := map[types.TargetRef]bool{}
+	var visit func(*types.Project, string)
+	visit = func(p *types.Project, target string) {
+		ref := types.TargetRef{Project: p.Path, Target: target}
+		if seen[ref] {
+			return
+		}
+		seen[ref] = true
+		for _, step := range invokedChain(p.TargetChains[target], nil) {
+			owner := p
+			if step.Project != "" {
+				owner = m.Get(step.Project)
+			}
+			if owner != nil {
+				visit(owner, step.Target)
+			}
+		}
+	}
+	visit(p, target)
+	return seen
+}
+
+// Lints run in parallel, so one that links .magus/custom-gcl rewrites the binary another
+// is executing. Only the root install links it. A project's own install stays: a
+// TypeScript lint needs its node_modules.
+func assertLintBuildsNothing(t *testing.T, p *types.Project, deps map[types.TargetRef]bool) {
+	t.Helper()
+	assert.False(t, deps[types.TargetRef{Project: ".", Target: "install"}], "lint reaches the root install; it must only run the installed binary")
+	calls := analyzerLintCalls(t, p, deps)
+	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/linkFresh", "lint must refuse a stale binary, never link one")
+	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/checkAnalyzers", "install checks the shared analyzer scripts")
+}
+
+// Imported aliases and local wrappers do not change which analyzer runs.
+func analyzerLintCalls(t *testing.T, p *types.Project, deps map[types.TargetRef]bool) []string {
+	t.Helper()
+	files, err := interp.FindAll(p.Dir)
+	require.NoError(t, err)
+	funcs := map[string]*buzzast.FunDecl{}
+	modules := map[string]string{}
+	for _, src := range files {
+		for _, file := range src.Files {
+			text, err := os.ReadFile(file)
+			require.NoError(t, err)
+			program, err := parsecache.Shared().ParseEmbedded(string(text))
+			require.NoError(t, err)
+			for _, stmt := range program.Stmts {
+				switch decl := stmt.(type) {
+				case *buzzast.FunDecl:
+					funcs[decl.Name] = decl
+				case *buzzast.ImportStmt:
+					name := filepath.Base(decl.Path)
+					alias := decl.Alias
+					if alias == "" {
+						alias = name
+					}
+					module := decl.Path
+					if strings.HasPrefix(module, ".") {
+						module = filepath.Join(p.Path, module)
+					}
+					modules[alias] = filepath.ToSlash(module)
+				}
+			}
+		}
+	}
+	var calls []string
+	seen := map[string]bool{}
+	var visit func(string)
+	visit = func(name string) {
+		fn := funcs[name]
+		if fn == nil || seen[name] {
+			return
+		}
+		seen[name] = true
+		buzzast.Inspect(fn.Body, func(node buzzast.Node) bool {
+			call, ok := node.(*buzzast.CallExpr)
+			if !ok {
+				return true
+			}
+			switch callee := call.Callee.(type) {
+			case *buzzast.IdentExpr:
+				visit(callee.Name)
+			case *buzzast.MemberExpr:
+				id, ok := callee.Object.(*buzzast.IdentExpr)
+				if ok && callee.Namespaced {
+					module := modules[id.Name]
+					calls = append(calls, filepath.ToSlash(filepath.Join(module, callee.Name)))
+				}
+			}
+			return true
+		})
+	}
+	for ref := range deps {
+		if ref.Project == p.Path {
+			visit(strings.ReplaceAll(ref.Target, "-", "_"))
+		}
+	}
+	return calls
+}
+
+func TestProjectAnalyzerCoverageVetOnly(t *testing.T) {
+	dir := t.TempDir()
+	const source = `import "magus";
+import "magus/spell/go";
+import "magusfiles/quality/prose-lint" as prose;
+magus\project({"spells": [go]});
+export fun lint(ctx: magus\Context, args: [str]) > void { go["go-vet"](ctx); }`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "magusfile.buzz"), []byte(source), 0o600))
+	calls := analyzerLintCalls(t, &types.Project{Dir: dir}, map[types.TargetRef]bool{{Target: "lint"}: true})
+	assert.NotContains(t, calls, "magusfiles/quality/prose-lint/lint", "an unused import provides no coverage")
+	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/lintLib", "vet runs no custom analyzer")
 }

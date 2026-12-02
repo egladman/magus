@@ -218,9 +218,7 @@ func parseHeader(header string, doc proofread.RuleDoc) (labeledCase, bool, error
 	parsed, _ := proofread.ParseKind(kind)
 	out := labeledCase{Label: label(verdict), Kind: parsed}
 
-	switch out.Label {
-	case labelHit, labelPass, labelFalsePositive, labelFalseNegative, labelAuthor:
-	default:
+	if !slices.Contains([]label{labelHit, labelPass, labelFalsePositive, labelFalseNegative, labelAuthor}, out.Label) {
 		return labeledCase{}, false, fmt.Errorf("label %q is none of hit, pass, fp, fn or author", verdict)
 	}
 
@@ -524,9 +522,11 @@ func decisionRank(d proofread.Decision) int {
 		return 2
 	case proofread.DecisionAdvise:
 		return 1
-	default:
+	case proofread.DecisionOff:
 		return 0
 	}
+
+	return 0
 }
 
 func supported(firings int, lower *float64) proofread.Decision {

@@ -6,6 +6,7 @@ namespace golangci;
 import "result";
 import "fs";
 import "os";
+import "path";
 import "proc";
 import "std";
 import "magus";
@@ -16,21 +17,30 @@ import "assert";
 
 // LINTER_SOURCES are the files `golangci-lint custom` compiles into
 // .magus/custom-gcl. libs/proofread enters through a go.mod replace.
-// install_linter's readsFiles repeats this list; keep the two in step.
+// The root install's readsFiles repeats this list; keep the two in step.
 export final LINTER_SOURCES = ["libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
     "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
     "libs/conventions/go.mod", "libs/conventions/go.sum", "libs/conventions/**/*.go",
-    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go"];
+    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
+    "libs/proofread/internal/wordclass/gen/model.gz"];
 
 // The digest of LINTER_SOURCES the build at .magus/custom-gcl was linked from.
 final LINKED_FROM = ".magus/custom-gcl.inputs";
 
-// binary is the workspace's custom build; it throws, naming the target that builds it, when absent.
+// binary is the workspace's custom build. It fails naming the install when the build is
+// missing or stale. A lint never links it: lints run in parallel, and a link rewrites what
+// they exec.
 export fun binary() > result\Result::<str> {
     try {
-        final path = magus\describe.project().workspace + "/.magus/custom-gcl";
-        if (!fs\exists(path)) {
-            return result\fail::<str>("{path} is missing; build it with `magus run install-linter .`. The stock golangci-lint cannot read .golangci.yml");
+        final root = magus\describe.project().workspace;
+        final path = root + "/.magus/custom-gcl";
+        final linked = linkerInputs(root);
+        if (linked.error -> e) {
+            return result\Result::<str>{ error = e };
+        }
+        final why = whyRelink(fs\exists(path), linkedFrom: fs\readFile(root + "/" + LINKED_FROM) catch "", inputs: linked.value!);
+        if (why != "") {
+            return result\fail::<str>("{why}; run `magus run install .` to link it. The stock golangci-lint cannot read .golangci.yml");
         }
         return result\ok::<str>(path);
     } catch (err: any) {
@@ -43,9 +53,10 @@ fun linkerInputs(root: str) > result\Result::<str> {
     try {
         final lines = mut [<str>];
         foreach (pattern in LINTER_SOURCES) {
-            foreach (path in fs\glob(root + "/" + pattern)) {
-                final rel = path.value.sub(root.len() + 1, len: path.value.len() - root.len() - 1);
-                lines.append("{rel} {crypto\sha256File(path.value)}");
+            foreach (source in fs\glob(root + "/" + pattern)) {
+                // fs\glob answers relative to the run's directory, which differs per project.
+                final rel = path\rel(root, target: path\abs(source.value));
+                lines.append("{rel} {crypto\sha256File(source.value)}");
             }
         }
         _ = lines.sort(fun (left: str, right: str) > bool => left < right);
@@ -68,7 +79,7 @@ fun whyRelink(linked: bool, linkedFrom: str, inputs: str) > str {
 
 // linkFresh links the custom build unless the one at hand was linked from
 // the linter sources the tree holds. A digest decides, not a cache key:
-// install-linter declares no outputs, so its replay restores no binary.
+// the root install declares no outputs, so its replay restores no binary.
 export fun linkFresh() > result\Result::<bool> {
     try {
         final root = magus\describe.project().workspace;
@@ -96,13 +107,17 @@ export fun linkFresh() > result\Result::<bool> {
     }
 }
 
-// readLibFiles declares what a lib module's run reads. Restated in full because readsFiles
-// replaces the project baseline.
-export fun readLibFiles(ctx: magus\Context) > void !> any {
-    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml",
-                    "../../.golangci.yml", "../testpairing/.custom-gcl.yml",
-                    "../testpairing/**/*.go", "../testpairing/go.mod", "../testpairing/go.sum",
-                    "../conventions/**/*.go", "../conventions/go.mod", "../conventions/go.sum"]);
+// checkAnalyzers parses the shared analyzer scripts every project's lint runs.
+export fun checkAnalyzers() > result\Result::<bool> {
+    try {
+        final root = magus\describe.project().workspace;
+        _ = magus\cmd("buzz", args: ["--check", root + "/magusfiles/quality/prose-lint.buzz"]);
+        _ = proc\exec("node", args: ["--check", root + "/hack/lint/no-throw.mjs"], dir: root);
+        _ = proc\exec("node", args: ["--check", root + "/hack/lint/closed-switches-name-every-member.mjs"], dir: root);
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "check the shared analyzer scripts");
+    }
 }
 
 // golangci-lint cannot see the module policy our custom analyzers read.
@@ -116,8 +131,57 @@ fun cacheDir(root: str, dir: str) > result\Result::<str> {
     }
 }
 
+// Pass is one golangci-lint run over packages of a module: wasm runs it for wasip1, the
+// only platform those packages build for. No packages is the module's ./...
+object Pass {
+    packages: [str],
+    wasm: bool,
+}
+
+// passes splits packages of the module at dir into the runs that lint them. gopherbuzz's
+// ./wasm builds only for wasip1, so a host run never sees it; the bare and scoped runs
+// both get its pass here.
+fun passes(dir: str, packages: [str]) > [Pass] {
+    final wasm = if (dir == "libs/gopherbuzz") "./wasm" else "";
+    if (wasm == "") {
+        return [Pass{ packages = packages, wasm = false }];
+    }
+    if (packages.len() == 0) {
+        return [Pass{ packages = packages, wasm = false }, Pass{ packages = [wasm], wasm = true }];
+    }
+    final native = packages.filter(fun (i: int, p: str) > bool => p != wasm);
+    final runs = mut [<Pass>];
+    if (native.len() > 0) {
+        runs.append(Pass{ packages = native, wasm = false });
+    }
+    if (native.len() < packages.len()) {
+        runs.append(Pass{ packages = [wasm], wasm = true });
+    }
+    return runs;
+}
+
+// train links its native backend and reads JSON v2 through libs/embed.
+fun lintEnv(dir: str, cache: str, wasm: bool) > {str: str} {
+    final env = mut {"GOLANGCI_LINT_CACHE": cache};
+    if (wasm) {
+        env["GOOS"] = "wasip1";
+        env["GOARCH"] = "wasm";
+    }
+    if (dir == "libs/train") {
+        env["CGO_ENABLED"] = "1";
+    }
+    if (dir == "libs/train" or dir == "libs/embed" or dir == ".") {
+        env["GOEXPERIMENT"] = "jsonv2";
+    }
+    return env;
+}
+
 // run executes the custom build with the workspace config. dir is workspace-relative.
 export fun run(dir: str, args: [str]) > result\Result::<bool> {
+    return runFor(dir, args: args, wasm: false);
+}
+
+fun runFor(dir: str, args: [str], wasm: bool) > result\Result::<bool> {
     try {
         final root = magus\describe.project().workspace;
         final built = binary();
@@ -131,7 +195,7 @@ export fun run(dir: str, args: [str]) > result\Result::<bool> {
         if (cache.error -> e) {
             return result\Result::<bool>{ error = e };
         }
-        os\withEnv({"GOLANGCI_LINT_CACHE": cache.value!}, callback: fun () > void !> any {
+        os\withEnv(lintEnv(dir, cache: cache.value!, wasm: wasm), callback: fun () > void !> any {
             _ = proc\exec(bin, args: ["run", "--config", root + "/.golangci.yml"] + args, dir: root + "/" + dir);
         });
         return result\ok::<bool>(true);
@@ -140,24 +204,37 @@ export fun run(dir: str, args: [str]) > result\Result::<bool> {
     }
 }
 
-// lintLib runs the tree-wide conventions over the lib module at dir; a module is a separate
-// golangci-lint root, so the root run never reaches it. gopherbuzz's error text follows
-// upstream Buzz, not Go's error-string idiom, so it skips errmsg. The --enable-only list
-// stays on one line: hack/lint/testpairing-pairing-has-no-exemptions.buzz refuses it without testpair.
+// lintLib runs the tree-wide conventions over the lib module at dir, a separate golangci-lint root.
+// A lint target passes fix false and calls this itself, since a dependency inherits rw.
 export fun lintLib(dir: str, fix: bool) > void !> any {
     final args = libArgs(dir).cloneMutable();
     if (fix) {
         args.append("--fix");
     }
-    final ran = run(dir, args);
-    if (ran.error != null) {
-        throw ran.error!.message;
+    foreach (pass in passes(dir, packages: [<str>])) {
+        final ran = runFor(dir, args: args + pass.packages, wasm: pass.wasm);
+        if (ran.error != null) {
+            throw ran.error!.message;
+        }
     }
 }
 
+// ownerlessModules is the module dirs among mods no project in projects is rooted at. A
+// project's lint runs golangci-lint over its own module, so root lint runs only these.
+export fun ownerlessModules(mods: [str], projects: [str]) > [str] {
+    return mods.filter(fun (i: int, dir: str) > bool => projects.indexOf(dir) == null);
+}
+
+test "root lint leaves a project's module to the project's lint" {
+    final got = ownerlessModules(["libs/a", "libs/a/bench", "libs/b"], projects: [".", "libs/a", "libs/b"]);
+    assert\equal(got, want: ["libs/a/bench"], message: "only the module no project owns");
+}
+
+// gopherbuzz skips errmsg: its error text follows upstream Buzz. The list stays on one line,
+// which hack/lint/testpairing-pairing-has-no-exemptions.buzz needs to see testpair.
 fun libArgs(dir: str) > [str] {
     final errorStrings = if (fs\basename(dir) != "gopherbuzz") ",errmsg" else "";
-    return ["--enable-only", "filenames,hostagnostic,namewords,stutter,testifylint,testpairing,testpair,clikitmain" + errorStrings];
+    return ["--enable-only", "filenames,hostagnostic,namewords,stutter,testifylint,testpairing,testpair,clikitmain,closedswitch" + errorStrings];
 }
 
 // packagesOf groups the Go files among files by the module holding them, "." or one of
@@ -192,6 +269,50 @@ export fun packagesOf(files: [str], libs: [str]) > {str: [str]} {
     return packages;
 }
 
+// vetPackages drops prose, sibling projects and deleted files before invoking go vet,
+// which refuses a package directory that is gone.
+export fun vetPackages(project: str, args: [str]) > result\Result::<[str]> {
+    try {
+        final workspace = magus\describe.project();
+        final roots = workspace.projects.map(fun (i: int, p: magus\ProjectEntry) > str => p.path);
+        final exists = fun (rel: str) > bool => fs\exists(workspace.workspace + "/" + rel) catch false;
+        return result\ok::<[str]>(scopedVetPackages(project, args: args, root: workspace.workspace, roots: roots, exists: exists));
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "select Go packages for {project}");
+    }
+}
+
+fun scopedVetPackages(project: str, args: [str], root: str, roots: [str], exists: fun (rel: str) > bool) > [str] {
+    final files = mut [<str>];
+    foreach (arg in args) {
+        final clean = path\clean(arg);
+        if (path\isAbs(clean)) {
+            if (clean.startsWith(root + "/")) {
+                files.append(clean.sub(root.len() + 1, len: clean.len() - root.len() - 1));
+            }
+        } else {
+            final qualified = roots.filter(fun (i: int, dir: str) > bool => dir != "." and clean.startsWith(dir + "/")).len() > 0;
+            files.append(if (qualified) clean else path\clean(project + "/" + clean));
+        }
+    }
+    return packagesOf(files.filter(fun (i: int, f: str) > bool => exists(f)), libs: roots)[project] ?? [<str>];
+}
+
+test "mixed vet operands select packages owned by this project" {
+    final args = ["lib.go", "README.md", "libs/a/cmd/main.go", "libs/b/other.go",
+        "testdata/fixture.go", "/w/libs/a/cmd/another.go", "child/pkg.go", "/outside/other.go"];
+    final selected = scopedVetPackages("libs/a", args: args, root: "/w", roots: [".", "libs/a", "libs/a/child", "libs/b"],
+        exists: fun (rel: str) > bool => true);
+    assert\equal(selected.join(","), want: ".,./cmd", message: "owned packages, once each");
+}
+
+test "a deleted package is not handed to go vet" {
+    final args = ["lib.go", "gone/old.go"];
+    final selected = scopedVetPackages("libs/a", args: args, root: "/w", roots: [".", "libs/a"],
+        exists: fun (rel: str) > bool => rel != "libs/a/gone/old.go");
+    assert\equal(selected, want: ["."], message: "the deleted package's file is dropped");
+}
+
 // atOrUnder is the files among files that are one of paths or lie under one.
 export fun atOrUnder(files: [str], paths: [str]) > [str] {
     return files.filter(fun (i: int, f: str) > bool => paths.filter(fun (j: int, p: str) > bool => f == p or f.startsWith(p + "/")).len() > 0);
@@ -221,9 +342,8 @@ export fun issuesIn(report: str, root: str, files: [str]) > result\Result::<[str
     }
 }
 
-// reportArgs is the argument list issuesAt runs. The default text writer and
-// the stats also print to stdout, so the writer goes to stderr and the stats
-// go off: stdout stays the JSON report.
+// reportArgs is the argument list issuesAt runs. The text writer goes to stderr and the stats
+// go off, so stdout stays the JSON report.
 export fun reportArgs(root: str, dir: str, packages: [str]) > [str] {
     return ["run", "--config", root + "/.golangci.yml", "--output.json.path", "stdout",
         "--output.text.path", "stderr", "--show-stats=false", "--path-mode", "abs", "--issues-exit-code", "0"]
@@ -234,6 +354,16 @@ export fun reportArgs(root: str, dir: str, packages: [str]) > [str] {
 // lintLib's linters for a lib, and returns [issuesIn] files. Paths are
 // workspace-relative.
 export fun issuesAt(dir: str, packages: [str], files: [str]) > result\Result::<[str]> {
+    final found = mut [<str>];
+    foreach (pass in passes(dir, packages: packages)) {
+        final issues = packageIssues(dir, packages: pass.packages, files: files, wasm: pass.wasm);
+        if (issues.error != null) { return issues; }
+        foreach (issue in issues.value!) { found.append(issue); }
+    }
+    return result\ok::<[str]>(found);
+}
+
+fun packageIssues(dir: str, packages: [str], files: [str], wasm: bool) > result\Result::<[str]> {
     try {
         final root = magus\describe.project().workspace;
         final built = binary();
@@ -247,7 +377,7 @@ export fun issuesAt(dir: str, packages: [str], files: [str]) > result\Result::<[
         if (cache.error -> e) {
             return result\Result::<[str]>{ error = e };
         }
-        os\withEnv({"GOLANGCI_LINT_CACHE": cache.value!}, callback: fun () > void !> any {
+        os\withEnv(lintEnv(dir, cache: cache.value!, wasm: wasm), callback: fun () > void !> any {
             run = proc\exec(bin, args: args, dir: root + "/" + dir, opts: proc\ExecOptions{quiet = true, allowFailure = true});
         });
         return reportOf(run, root: root, dir: dir, packages: packages, files: files);
@@ -341,4 +471,35 @@ test "a report followed by the text writer's line is refused as invalid JSON" {
     final mixed = "\{\"Issues\":null\}\n0 issues.\n";
     final message = issuesIn(mixed, root: "/w", files: ["a.go"]).error?.message ?? "";
     assert\equal(message.indexOf("json.parse") != null, want: true, message: "the parse error names the mixed input");
+}
+
+test "module lint and scoped reports enable the policy-backed Go analyzers" {
+    final libs = libArgs("libs/gopherbuzz")[1].split(",");
+    assert\equal(libs.indexOf("closedswitch") != null, want: true, message: "the module's exhaustive-switch policy runs");
+    assert\equal(libs.indexOf("errmsg") == null, want: true, message: "upstream Buzz error strings");
+    final report = reportArgs("/w", dir: "libs/train", packages: ["./cmd/train"]);
+    assert\equal(report.indexOf(libArgs("libs/train")[1]) != null, want: true, message: "scoped and full runs use the same module linters");
+    assert\equal(libArgs("libs/train")[1].split(",").indexOf("clikitmain") != null, want: true, message: "the train CLI policy runs");
+}
+
+test "train lint sees its native and JSON build constraints" {
+    final env = lintEnv("libs/train", cache: "/cache", wasm: false);
+    assert\equal(env["CGO_ENABLED"], want: "1", message: "native backend");
+    assert\equal(env["GOEXPERIMENT"], want: "jsonv2", message: "embed dependency");
+    assert\equal(env["GOLANGCI_LINT_CACHE"], want: "/cache", message: "module policy cache");
+}
+
+test "the bare and scoped runs both lint gopherbuzz's wasm package for wasip1" {
+    final bare = passes("libs/gopherbuzz", packages: [<str>]);
+    assert\equal(bare.len(), want: 2, message: "the module's ./... and its wasm package");
+    assert\equal(bare[1].packages, want: ["./wasm"], message: "the bare run's wasm pass");
+    assert\equal(bare[1].wasm, want: true, message: "for wasip1");
+    final scoped = passes("libs/gopherbuzz", packages: [".", "./wasm"]);
+    assert\equal(scoped[0].packages, want: ["."], message: "the host packages");
+    assert\equal(scoped[1].packages, want: ["./wasm"], message: "the scoped run's wasm pass");
+    assert\equal(passes("libs/gopherbuzz", packages: ["."]).len(), want: 1, message: "no wasm file, no wasm pass");
+    assert\equal(passes("libs/xdg", packages: [<str>]).len(), want: 1, message: "another module has one run");
+    final env = lintEnv("libs/gopherbuzz", cache: "/cache", wasm: true);
+    assert\equal(env["GOOS"], want: "wasip1", message: "wasm pass platform");
+    assert\equal(env["GOARCH"], want: "wasm", message: "wasm pass architecture");
 }
