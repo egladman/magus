@@ -1,13 +1,13 @@
 ---
-title: "ADR 0068: a cross-checkout hold is a record, built in stages"
+title: "ADR 0068: a hold protects only what a job owns"
 order: 68
-description: Where two writers share a checkout, a write path stays an exclusive hold. Across checkouts, a hold is meant to become a record checked where work meets the base, by per-key digests against the base ref, with merges batched by conflict group behind a compare-and-swap of the base. Three stages that need no bet on optimism are decided and planned first. Generated outputs, lock files and baselines never enter a write set. An intent index prints the overlap where the fork refuses today. The job store gets an id index, and the dead-job sweep leaves the read path. Turning cross-checkout holds into records is not decided, because its conflict rate is not yet measured well enough to price it.
+description: A write path holds only what the job authors. Generated outputs and lock files belong to the target that computes them and are recomputed in the integrated tree; baselines belong to the person who records them, split so each analyzer's baseline is its own key. Where two writers share a checkout a hold stays exclusive. Decided and planned first, with no bet on optimism: generated outputs, lock files and baselines never enter a write set, an intent index prints the overlap where the fork refuses today, and the job store gets an id index with the dead-job sweep off the read path. Turning a cross-checkout hold into a record checked against the base ref stays proposed, because its conflict rate is not yet measured well enough to price it.
 tags: [adr, decision, jobs, leases, claims, concurrency, merge, queue, scale]
-status: accepted (first stages planned; cross-checkout records unmeasured)
+status: accepted (first stages planned; cross-checkout records proposed)
 date: 2026-12-01
 ---
 
-# ADR 0068: a cross-checkout hold is a record, built in stages
+# ADR 0068: a hold protects only what a job owns
 
 Evidence comes from the research note `lock-concurrency-research-2026-12-01.md`, written
 at `a2e73b23b` from this machine's stores: `jobs.jsonl` (597 jobs, 434 writers, created
@@ -74,34 +74,71 @@ hold with a lifetime breaks.
 
 ## Decision
 
-Exclusive only where two writers share bytes. Across checkouts, the direction is a hold
-that becomes a record, validated where work meets the base. The boundary half of a write
-path stays as it is.
+A hold protects only what a job owns. A job owns the source it authors. A generated
+output or a lock file is owned by the target that computes it, and a baseline by the
+person who records it, so neither enters a job's write set. A hold is exclusive only
+where two writers share bytes. Across checkouts, the direction is a hold that becomes a
+record, validated where work meets the base. The boundary half of a write path stays as
+it is.
 
-The person decided the direction and the first three stages. The stage that changes
-whether a hold in another checkout excludes anyone waits for a better measurement.
+The person decided the direction, the first stages and the rulings in sections 1.1 and
+1.2. The stage that changes whether a hold in another checkout excludes anyone stays
+proposed until a better measurement prices it.
 
 ### 1. Decided: the first stages
 
-| stage                                                               | what is built                                                                                                                                                                                                                                                                                                                                                                                                                                                          | State   |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| generated outputs, lock files and baselines never enter a write set | A path some target writes (a `gen/` output, a file rewritten in place, `MAGUS.md`), a lock file (`go.sum`, `pnpm-lock.yaml`, `api.lock`, `api-go.lock`, `magus.lock`) or an analyzer baseline is not a write path. Its owning target regenerates or recomputes it in the integrated tree. The fork refuses a write path that names one and names the target that owns it. MGS3044, which today asks for the output in the write paths, is retired with it              | planned |
-| an intent index prints instead of refusing                          | Across checkouts, a write path is entered into an index from path prefix to job ids, rebuilt from the live rows. It is advisory and may be stale, because nothing correct depends on it. A fork looks up its own paths in O(P · depth + hits), in place of testing every pair, and prints who else holds each file. MGS3032 stops refusing an unproved pair and prints that line. It still refuses the one case it can prove: two rows that reach the same declaration | planned |
-| the job store gets an id index                                      | An index from job id to byte offset in `jobs.jsonl`, rebuilt on compaction, so a guard call reads one row instead of parsing the file. The dead-job sweep moves off the read path to the commands that list jobs. `jobs.jsonl` stays the one store and the index is derived from it                                                                                                                                                                                    | planned |
+| stage                                                               | what is built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | State   |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| generated outputs, lock files and baselines never enter a write set | A path some target writes (a `gen/` output, a file rewritten in place, `MAGUS.md`), a lock file (`go.sum`, `pnpm-lock.yaml`, `api.lock`, `api-go.lock`, `magus.lock`) or an analyzer baseline is not a write path. Its owning target regenerates or recomputes a generated output or a lock file in the integrated tree; a person records a baseline (section 1.2). The fork refuses a write path that names one and names its owner. MGS3044, which today asks for the output in the write paths, is retired with it | planned |
+| `analyzers.yaml` baselines split by analyzer                        | Each analyzer's baseline becomes its own key or its own file, so two baselines recorded for different analyzers never meet in one key                                                                                                                                                                                                                                                                                                                                                                                 | planned |
+| an intent index prints instead of refusing                          | Across checkouts, a write path is entered into an index from path prefix to job ids, rebuilt from the live rows. It is advisory and may be stale, because nothing correct depends on it. A fork looks up its own paths in O(P · depth + hits), in place of testing every pair, and prints who else holds each file. MGS3032 stops refusing an unproved pair and prints that line. It still refuses the one case it can prove: two rows that reach the same declaration                                                | planned |
+| the job store gets an id index                                      | An index from job id to byte offset in `jobs.jsonl`, rebuilt on compaction, so a guard call reads one row instead of parsing the file. The dead-job sweep moves off the read path to the commands that list jobs. `jobs.jsonl` stays the one store and the index is derived from it                                                                                                                                                                                                                                   | planned |
 
-The intent index changes a refusal into a line, so it ships as a deliberate break with
-its own change note. The guard's cross-checkout rows (`lease-write`, `leased-path`,
+The person accepted both deliberate breaks: MGS3032 becomes a printed line for an
+unproved pair, and MGS3044 is retired. Each ships with its own change note. The guard's cross-checkout rows (`lease-write`, `leased-path`,
 `claimed-declaration`) and MGS3059 do not change in these stages. MGS3032 already admits
 two whole-file holds on a file without a diff driver, and the guard never refused a peer
 whose write path names the same file, so printing in place of refusing creates no guard
 deadlock.
+
+### 1.1. A lock file a worker's own check needs
+
+The model answers this case; it needs no rule of its own. A hold protects only what a job
+owns, and a lock file is owned by the target that computes it from its source, as a
+generated file is (section 4: one owner per generated file, regenerating is the conflict
+resolution).
+
+A worker that adds a dependency:
+
+- owns the edit to `go.mod`. That is authored source and a write path like any other.
+  `go.mod` has no diff driver, so it is one whole-file key, and ADR 0010 keeps it to one
+  owner;
+- runs the target that owns `go.sum` in its own checkout, so its check builds. The bytes
+  that target writes are the target's output, not the job's change. `job wait` notes the
+  file in the diff rather than grading it as a write, as it already does for a generated
+  output outside the write paths;
+- does not carry `go.sum` as a write key. The candidate recomputes it from the merged
+  `go.mod`, and the worker's copy is discarded there.
+
+So two jobs that each add a dependency meet only where they really meet, in `go.mod`, and
+never in `go.sum`. The same holds for every lock file in stage 1's list.
+
+### 1.2. Baselines stay a person's
+
+ADR 0062 has a person record a baseline (`magus run lint:rw . -- --record <name>`) and
+never the runner, and ADR 0021 has a change accept the findings it causes by name. Both
+stand. A job neither holds nor recomputes a baseline. A person records one, and nothing
+recomputes it in the integrated tree, because that would accept findings nobody named.
+The split by analyzer removes the hot key the replay found in `analyzers.yaml` (20 of 70
+same-header rows) by giving each analyzer's baseline its own key, so recordings for
+different analyzers commute.
 
 ### 2. Not decided: a cross-checkout hold becomes a record
 
 | stage                                    | what it would build                                                                                                                                                                                 | State                                                     |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | measure                                  | record on each row when it exited, passed, reached the local base and reached the default branch; count guard denials by rule; run the replay again                                                 | proposed                                                  |
-| a hold becomes a record across checkouts | the guard's other-job rows apply only when the other job works in the caller's checkout; MGS3059 stops blocking across checkouts                                                                    | not built (unmeasured)                                    |
+| a hold becomes a record across checkouts | the guard's other-job rows apply only when the other job works in the caller's checkout; MGS3059 stops blocking across checkouts                                                                    | proposed (unmeasured)                                     |
 | validate at `job wait`                   | a change record at exit with `{key, pre, post}` digests per write key; three verdicts against the base ref: clean, clean after rebase, or a conflict naming the key and the commits that touched it | proposed                                                  |
 | batch through the queue                  | ADR 0025's `jobs` provider: one candidate per conflict group, every member's check on it, bisect on red, compare-and-swap of the local base; ADR 0010's settle moves into it                        | proposed                                                  |
 | binary by digest                         | the declared rebuild's product keyed by the digest of its build inputs; a placement becomes a lookup                                                                                                | proposed                                                  |
@@ -175,7 +212,7 @@ step needs a daemon.
 | a misplaced hunk, or a renamed or moved declaration  | the key is missing at the tip; validation fails closed                          | a false conflict, never a silent merge                                    |
 | the worker's real base differs from the recorded one | `pre` digests are wrong; `base_verdict` refuses validation                      | a refusal                                                                 |
 | a crash between swap and record                      | the row is not marked merged; the next read derives it from the ref             | none                                                                      |
-| a flaky or non-hermetic check                        | a false kick-back, or a cached pass that would fail fresh                       | a wasted run; the cache-key rules are the only defence against the second |
+| a flaky or non-hermetic check                        | a false kick-back, or a cached pass that would fail fresh                       | a wasted run; the cache-key rules are the only defense against the second |
 | a file with no diff driver                           | a whole-file key                                                                | coarser conflicts on JSON, YAML and TOML                                  |
 | a VCS with no tree-level merge                       | the candidate needs a working copy                                              | O(cone) in place of O(writes)                                             |
 
@@ -282,29 +319,24 @@ its own interface.
 - A job can no longer list a generated output, a lock file or a baseline. MGS3044 goes,
   and the deny list's "shared build input" rows for lock files stop being something a job
   can ask to hold.
+- A leased worker has to be able to run the target that owns a lock file in its own
+  checkout, since that target's bytes are not the job's change (section 1.1). Stage 1
+  builds that where the guard refuses it.
+- `analyzers.yaml` changes shape when its baselines split by analyzer: a deliberate break
+  for any reader of the old layout.
 - Guard calls stop paying a full parse of `jobs.jsonl` and the dead-job sweep. Listing
   jobs pays the sweep instead.
 - Until the record stage is decided, two models coexist: exclusive within a checkout,
   and across checkouts printed at fork but still excluded by the guard. The dividing line
   is physical, the checkout.
 - Write skew stays the main risk once the record stage ships: two jobs that pass alone and
-  break together. The candidate's checks are the only defence, so a batch must run every
+  break together. The candidate's checks are the only defense, so a batch must run every
   member's check.
 - The widening cost (115 jobs, 26 percent of writers, needed one) belongs to the boundary
   and is untouched by any stage here.
 
 ## Open questions
 
-- **Lock files a worker's check needs.** A worker that adds a dependency edits `go.mod`,
-  and its own check cannot build without the matching `go.sum` lines. Which target
-  computes them in the worker's checkout without the lock file entering the write set is
-  not decided.
-- **Baselines.** ADR 0062 has a person record a baseline and never the runner, and ADR
-  0021 has a change accept the findings it causes by name. Recomputing a baseline in the
-  integrated tree would accept new findings no one named. How a baseline entry a job
-  means to add reaches the candidate is open. `analyzers.yaml` is the hottest key in the
-  replay (20 of 70 same-header rows); whether its baselines are split out, or kept as one
-  file per entry, is the person's call.
 - **Where the 89 minutes go.** Integration round, review and hosted CI cannot be told
   apart until rows record when work reached the local base and the default branch.
 - **Where the 1.15 s read goes.** If parsing dominates, the id index fixes it; if the
