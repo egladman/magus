@@ -105,7 +105,7 @@ func TestChildEnvNamesTheJobserverWhereItLands(t *testing.T) {
 // heldFile is a Confiner that holds one file for the launch, as the kernel's does.
 type heldFile struct{ released *bool }
 
-func (heldFile) Available(context.Context) error { return nil }
+func (heldFile) Supported(context.Context) (bool, error) { return true, nil }
 
 func (h heldFile) Confine(cmd *exec.Cmd, _ sandbox.Rules) (func(), error) {
 	f, err := os.Open(os.DevNull)
