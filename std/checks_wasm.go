@@ -33,6 +33,15 @@ func checkWrite(_ context.Context, path string) error {
 	return errorNoFilesystem("write", path)
 }
 
+// checkNamespaceEdit refuses as checkWrite does: the wasm build has no directory entries
+// to change.
+func checkNamespaceEdit(_ context.Context, paths ...string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	return errorNoFilesystem("write", paths[0])
+}
+
 func errorNoFilesystem(op, path string) error {
 	return fmt.Errorf("fs %s %q: not supported in the magus/buzz embedding: the wasm build has no filesystem", op, path)
 }
