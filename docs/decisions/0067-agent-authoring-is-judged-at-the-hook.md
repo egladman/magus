@@ -37,8 +37,8 @@ CI step exactly as they refused an agent:
 - CI run 46740337076 failed `doctor` on `hack/ci/run-with-harnesses.buzz` with the same
   refusal, and `advice` with 13 failed advisors.
 - `ForAuthoringChild` requires landlock. Every host without it, macOS included, refuses
-  the child with MGS2012 even when a policy is present
-  (`libs/safetyscissors/sandbox/landlock_other.go`).
+  the child with MGS2012 even when a policy is present (the sandbox module's
+  landlock_other.go, which the macOS launch has since replaced).
 - `magus\guard.builtins({"agent-authoring": "off"})` did not turn the runtime half off,
   since that half never consulted the workspace's settings.
 
