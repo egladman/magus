@@ -50,7 +50,7 @@ func (e *UnconfinedError) Error() string {
 	if e.Err != nil {
 		return fmt.Sprintf("%s: %v%s", head, e.Err, tail)
 	}
-	return fmt.Sprintf("%s: the host's sandbox level (on Linux, its landlock ABI) is %d, below the %d it needs; %s%s", head, e.Have, e.Need, remedy, tail)
+	return fmt.Sprintf("%s: the host's sandbox level (on Linux, its landlock ABI) is %d, below the %d it needs: %s%s", head, e.Have, e.Need, remedy, tail)
 }
 
 func (e *UnconfinedError) Unwrap() error { return e.Err }
@@ -82,9 +82,9 @@ type UnsupportedError struct {
 
 func (e *UnsupportedError) Error() string {
 	if e.Err == nil {
-		return "sandbox: kernel sandbox unsupported on " + runtime.GOOS + "; " + remedy
+		return "sandbox: kernel sandbox unsupported on " + runtime.GOOS + ": " + remedy
 	}
-	return "sandbox: kernel sandbox unsupported on this host: " + e.Err.Error() + "; " + remedy
+	return "sandbox: kernel sandbox unsupported on this host: " + e.Err.Error() + ": " + remedy
 }
 
 func (e *UnsupportedError) Unwrap() error { return e.Err }

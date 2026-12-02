@@ -82,7 +82,7 @@ func (s *sandboxExecSuite) TestAWriteOutsideTheBindsIsDenied() {
 func (s *sandboxExecSuite) TestACreateBindIsMadeAndWritable() {
 	cache := filepath.Join(s.inside, "cache", "tool")
 	p := s.policy(Bind{Path: cache, Mode: "rw", Create: true})
-	s.NoError(s.run(p, "/bin/sh", "-c", "echo y > "+filepath.Join(cache, "entry")))
+	s.Require().NoError(s.run(p, "/bin/sh", "-c", "echo y > "+filepath.Join(cache, "entry")))
 	s.FileExists(filepath.Join(cache, "entry"))
 }
 

@@ -217,7 +217,8 @@ func (e *Event) UnmarshalJSON(line []byte) error {
 			return err
 		}
 		body = b
-	default:
+	}
+	if body == nil {
 		return fmt.Errorf("decode stream event: unknown type %q", head.Type)
 	}
 	*e = Event{Ts: head.Ts, Workspace: head.Workspace, Inv: head.Inv, Body: body}

@@ -181,7 +181,7 @@ func writeEnvCase(b *bytes.Buffer, s configuration.Setting, imports map[string]b
 	case command.StringList:
 		imports["strings"] = true
 		fmt.Fprintf(b, "\t\tparts := strings.Split(v, \",\")\n\t\tout := parts[:0]\n\t\tfor _, p := range parts {\n\t\t\tif p = strings.TrimSpace(p); p != \"\" {\n\t\t\t\tout = append(out, p)\n\t\t\t}\n\t\t}\n\t\t%s = out\n", dst)
-	default:
+	case command.Custom, command.StringMap:
 		return fmt.Errorf("a %s setting has no variable form", s.Kind)
 	}
 	b.WriteString("\t}\n")

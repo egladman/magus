@@ -62,9 +62,9 @@ func (k declKind) suffix() scip.Descriptor_Suffix {
 		return scip.Descriptor_Method
 	case kindObject, kindProtocol, kindEnum:
 		return scip.Descriptor_Type
-	default:
-		return scip.Descriptor_Term
+	case kindFinal, kindVar:
 	}
+	return scip.Descriptor_Term
 }
 
 func (k declKind) scipKind() scip.SymbolInformation_Kind {
@@ -81,9 +81,8 @@ func (k declKind) scipKind() scip.SymbolInformation_Kind {
 		return scip.SymbolInformation_Protocol
 	case kindEnum:
 		return scip.SymbolInformation_Enum
-	default:
-		return scip.SymbolInformation_UnspecifiedKind
 	}
+	return scip.SymbolInformation_UnspecifiedKind
 }
 
 // isType reports whether a name of this kind may appear in a type annotation.

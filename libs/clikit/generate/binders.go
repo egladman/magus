@@ -375,6 +375,7 @@ func goType(k command.Kind) (string, error) {
 		return "string", nil
 	case command.StringList:
 		return "[]string", nil
+	case command.Custom, command.Float, command.OptionalBool, command.StringMap, command.Text:
 	}
 	return "", fmt.Errorf("unknown flag kind %s", k)
 }
@@ -389,6 +390,7 @@ func bindMethod(k command.Kind) (string, error) {
 		return "Duration", nil
 	case command.String:
 		return "String", nil
+	case command.Custom, command.Float, command.OptionalBool, command.StringList, command.StringMap, command.Text:
 	}
 	return "", fmt.Errorf("unknown flag kind %s", k)
 }
@@ -417,6 +419,7 @@ func flagDefaultLiteral(f command.Flag) (string, error) {
 		return fmt.Sprintf("%q", v), err
 	case command.StringList:
 		return "nil", nil
+	case command.Custom, command.Float, command.OptionalBool, command.StringMap, command.Text:
 	}
 	return "", fmt.Errorf("unknown flag kind %s", f.Kind)
 }

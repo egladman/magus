@@ -79,7 +79,7 @@ func confine(ctx context.Context, p *Policy, path, _ string, args []string) (*ex
 // seatbeltCommand runs path under rules' profile. The profile rides in ExtraFiles[0] as
 // /dev/fd/3, so no process listing shows it and no argv limit caps it.
 func seatbeltCommand(ctx context.Context, rules []filesystem.Rule, path string, args []string) (*exec.Cmd, error) {
-	profile, err := pipeOf(seatbeltProfile(rules, path))
+	profile, err := pipeReader(seatbeltProfile(rules, path))
 	if err != nil {
 		return nil, err
 	}
@@ -88,10 +88,10 @@ func seatbeltCommand(ctx context.Context, rules []filesystem.Rule, path string, 
 	return cmd, nil
 }
 
-// pipeOf returns a pipe's read end that yields s. A goroutine writes it, so a profile
+// pipeReader returns a pipe's read end that yields s. A goroutine writes it, so a profile
 // larger than the pipe buffer cannot block the caller. It ends once s is read or every
 // copy of the read end is closed.
-func pipeOf(s string) (*os.File, error) {
+func pipeReader(s string) (*os.File, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: profile pipe: %w", err)
