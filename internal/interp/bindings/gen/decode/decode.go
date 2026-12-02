@@ -967,6 +967,33 @@ func decodeCoverage(v vm.Value, path string) (spells.Coverage, error) {
 	return out, nil
 }
 
+// DecodeCreateOptions decodes a Buzz CreateOptions, an object instance or a map, into a types.CreateOptions.
+func DecodeCreateOptions(v vm.Value) (types.CreateOptions, error) {
+	return decodeCreateOptions(v, "createOptions")
+}
+
+func decodeCreateOptions(v vm.Value, path string) (types.CreateOptions, error) {
+	var out types.CreateOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "CreateOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "mode":
+			sMode, err := decodeEnum(item, path+".mode", "FileMode", enumFileModeValues)
+			if err != nil {
+				return out, err
+			}
+			out.Mode = types.FileMode(sMode)
+		default:
+			return out, unknownMember(path, "CreateOptions", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeJobCredential decodes a Buzz Credential, an object instance or a map, into a job.Credential.
 func DecodeJobCredential(v vm.Value) (job.Credential, error) {
 	return decodeJobCredential(v, "credential")
@@ -1213,6 +1240,43 @@ func decodeDiagnosticCodeRef(v vm.Value, path string) (types.DiagnosticCodeRef, 
 			out.Origin = types.DiagnosticOrigin(sOrigin)
 		default:
 			return out, unknownMember(path, "DiagnosticCode", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeDiffOptions decodes a Buzz DiffOptions, an object instance or a map, into a types.DiffOptions.
+func DecodeDiffOptions(v vm.Value) (types.DiffOptions, error) {
+	return decodeDiffOptions(v, "diffOptions")
+}
+
+func decodeDiffOptions(v vm.Value, path string) (types.DiffOptions, error) {
+	var out types.DiffOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "DiffOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "context":
+			if !item.IsNull() {
+				var optContext int
+				nContext, err := decodeInt(item, path+".context")
+				if err != nil {
+					return out, err
+				}
+				optContext = int(nContext)
+				out.Context = &optContext
+			}
+		case "paths":
+			strsPaths, err := decodeStringList(item, path+".paths")
+			if err != nil {
+				return out, err
+			}
+			out.Paths = strsPaths
+		default:
+			return out, unknownMember(path, "DiffOptions", key)
 		}
 	}
 	return out, nil
@@ -1517,63 +1581,6 @@ func decodeImageDocument(v vm.Value, path string) (imagetypes.Document, error) {
 	return out, nil
 }
 
-// DecodeEditChange decodes a Buzz EditChange, an object instance or a map, into a types.EditChange.
-func DecodeEditChange(v vm.Value) (types.EditChange, error) {
-	return decodeEditChange(v, "editChange")
-}
-
-func decodeEditChange(v vm.Value, path string) (types.EditChange, error) {
-	var out types.EditChange
-	fields, ok := v.MapView()
-	if !ok {
-		return out, mismatch(path, "EditChange", v)
-	}
-	for _, key := range fields.MapKeys() {
-		item, _ := fields.MapGet(key)
-		switch key {
-		case "path":
-			sPath, err := decodeString(item, path+".path")
-			if err != nil {
-				return out, err
-			}
-			out.Path = sPath
-		case "old":
-			sOld, err := decodeString(item, path+".old")
-			if err != nil {
-				return out, err
-			}
-			out.Old = sOld
-		case "new":
-			sNew, err := decodeString(item, path+".new")
-			if err != nil {
-				return out, err
-			}
-			out.New = sNew
-		case "count":
-			nCount, err := decodeInt(item, path+".count")
-			if err != nil {
-				return out, err
-			}
-			out.Count = int(nCount)
-		case "regex":
-			bRegex, err := decodeBool(item, path+".regex")
-			if err != nil {
-				return out, err
-			}
-			out.Regex = bRegex
-		case "create":
-			bCreate, err := decodeBool(item, path+".create")
-			if err != nil {
-				return out, err
-			}
-			out.Create = bCreate
-		default:
-			return out, unknownMember(path, "EditChange", key)
-		}
-	}
-	return out, nil
-}
-
 // DecodeEditPosition decodes a Buzz EditPosition, an object instance or a map, into a types.EditPosition.
 func DecodeEditPosition(v vm.Value) (types.EditPosition, error) {
 	return decodeEditPosition(v, "editPosition")
@@ -1602,57 +1609,6 @@ func decodeEditPosition(v vm.Value, path string) (types.EditPosition, error) {
 			out.Column = int(nColumn)
 		default:
 			return out, unknownMember(path, "EditPosition", key)
-		}
-	}
-	return out, nil
-}
-
-// DecodeEditRefusal decodes a Buzz EditRefusal, an object instance or a map, into a types.EditRefusal.
-func DecodeEditRefusal(v vm.Value) (types.EditRefusal, error) {
-	return decodeEditRefusal(v, "editRefusal")
-}
-
-func decodeEditRefusal(v vm.Value, path string) (types.EditRefusal, error) {
-	var out types.EditRefusal
-	fields, ok := v.MapView()
-	if !ok {
-		return out, mismatch(path, "EditRefusal", v)
-	}
-	for _, key := range fields.MapKeys() {
-		item, _ := fields.MapGet(key)
-		switch key {
-		case "path":
-			sPath, err := decodeString(item, path+".path")
-			if err != nil {
-				return out, err
-			}
-			out.Path = sPath
-		case "line":
-			nLine, err := decodeInt(item, path+".line")
-			if err != nil {
-				return out, err
-			}
-			out.Line = int(nLine)
-		case "column":
-			nColumn, err := decodeInt(item, path+".column")
-			if err != nil {
-				return out, err
-			}
-			out.Column = int(nColumn)
-		case "rule":
-			sRule, err := decodeString(item, path+".rule")
-			if err != nil {
-				return out, err
-			}
-			out.Rule = sRule
-		case "reason":
-			sReason, err := decodeString(item, path+".reason")
-			if err != nil {
-				return out, err
-			}
-			out.Reason = sReason
-		default:
-			return out, unknownMember(path, "EditRefusal", key)
 		}
 	}
 	return out, nil
@@ -1731,39 +1687,6 @@ func decodeEditedFile(v vm.Value, path string) (types.EditedFile, error) {
 			out.DigestAfter = sDigestAfter
 		default:
 			return out, unknownMember(path, "EditedFile", key)
-		}
-	}
-	return out, nil
-}
-
-// DecodeEmitFile decodes a Buzz EmitFile, an object instance or a map, into a types.EmitFile.
-func DecodeEmitFile(v vm.Value) (types.EmitFile, error) {
-	return decodeEmitFile(v, "emitFile")
-}
-
-func decodeEmitFile(v vm.Value, path string) (types.EmitFile, error) {
-	var out types.EmitFile
-	fields, ok := v.MapView()
-	if !ok {
-		return out, mismatch(path, "EmitFile", v)
-	}
-	for _, key := range fields.MapKeys() {
-		item, _ := fields.MapGet(key)
-		switch key {
-		case "path":
-			sPath, err := decodeString(item, path+".path")
-			if err != nil {
-				return out, err
-			}
-			out.Path = sPath
-		case "template":
-			xTemplate, err := decodeTemplate(item, path+".template")
-			if err != nil {
-				return out, err
-			}
-			out.Template = xTemplate
-		default:
-			return out, unknownMember(path, "EmitFile", key)
 		}
 	}
 	return out, nil
@@ -5052,6 +4975,125 @@ func decodePerson(v vm.Value, path string) (types.Person, error) {
 	return out, nil
 }
 
+// DecodePlan decodes a Buzz Plan, an object instance or a map, into a types.Plan.
+func DecodePlan(v vm.Value) (types.Plan, error) {
+	return decodePlan(v, "plan")
+}
+
+func decodePlan(v vm.Value, path string) (types.Plan, error) {
+	var out types.Plan
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Plan", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "digest":
+			sDigest, err := decodeString(item, path+".digest")
+			if err != nil {
+				return out, err
+			}
+			out.Digest = sDigest
+		case "changes":
+			listChanges, err := decodeList(item, path+".changes", "[Change]")
+			if err != nil {
+				return out, err
+			}
+			if len(listChanges) > 0 {
+				itemsChanges := make([]types.SpliceChange, len(listChanges))
+				for indexChanges, itemChanges := range listChanges {
+					xChangesItem, err := decodeSpliceChange(itemChanges, fmt.Sprintf("%s[%d]", path+".changes", indexChanges))
+					if err != nil {
+						return out, err
+					}
+					itemsChanges[indexChanges] = xChangesItem
+				}
+				out.Changes = itemsChanges
+			}
+		case "files":
+			listFiles, err := decodeList(item, path+".files", "[EditedFile]")
+			if err != nil {
+				return out, err
+			}
+			if len(listFiles) > 0 {
+				itemsFiles := make([]types.EditedFile, len(listFiles))
+				for indexFiles, itemFiles := range listFiles {
+					xFilesItem, err := decodeEditedFile(itemFiles, fmt.Sprintf("%s[%d]", path+".files", indexFiles))
+					if err != nil {
+						return out, err
+					}
+					itemsFiles[indexFiles] = xFilesItem
+				}
+				out.Files = itemsFiles
+			}
+		case "spans":
+			listSpans, err := decodeList(item, path+".spans", "[EditSpan]")
+			if err != nil {
+				return out, err
+			}
+			if len(listSpans) > 0 {
+				itemsSpans := make([]types.EditSpan, len(listSpans))
+				for indexSpans, itemSpans := range listSpans {
+					xSpansItem, err := decodeEditSpan(itemSpans, fmt.Sprintf("%s[%d]", path+".spans", indexSpans))
+					if err != nil {
+						return out, err
+					}
+					itemsSpans[indexSpans] = xSpansItem
+				}
+				out.Spans = itemsSpans
+			}
+		case "makesDirs":
+			strsMakesDirs, err := decodeStringList(item, path+".makesDirs")
+			if err != nil {
+				return out, err
+			}
+			out.MakesDirs = strsMakesDirs
+		case "already":
+			listAlready, err := decodeList(item, path+".already", "[Change]")
+			if err != nil {
+				return out, err
+			}
+			if len(listAlready) > 0 {
+				itemsAlready := make([]types.SpliceChange, len(listAlready))
+				for indexAlready, itemAlready := range listAlready {
+					xAlreadyItem, err := decodeSpliceChange(itemAlready, fmt.Sprintf("%s[%d]", path+".already", indexAlready))
+					if err != nil {
+						return out, err
+					}
+					itemsAlready[indexAlready] = xAlreadyItem
+				}
+				out.Already = itemsAlready
+			}
+		case "refused":
+			listRefused, err := decodeList(item, path+".refused", "[Refusal]")
+			if err != nil {
+				return out, err
+			}
+			if len(listRefused) > 0 {
+				itemsRefused := make([]types.Refusal, len(listRefused))
+				for indexRefused, itemRefused := range listRefused {
+					xRefusedItem, err := decodeRefusal(itemRefused, fmt.Sprintf("%s[%d]", path+".refused", indexRefused))
+					if err != nil {
+						return out, err
+					}
+					itemsRefused[indexRefused] = xRefusedItem
+				}
+				out.Refused = itemsRefused
+			}
+		case "nothingToDo":
+			bNothingToDo, err := decodeBool(item, path+".nothingToDo")
+			if err != nil {
+				return out, err
+			}
+			out.NothingToDo = bNothingToDo
+		default:
+			return out, unknownMember(path, "Plan", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeImagePlatform decodes a Buzz Platform, an object instance or a map, into a imagetypes.Platform.
 func DecodeImagePlatform(v vm.Value) (imagetypes.Platform, error) {
 	return decodeImagePlatform(v, "platform")
@@ -7296,6 +7338,57 @@ func decodeKnowledgeRefsOptions(v vm.Value, path string) (types.KnowledgeRefsOpt
 	return out, nil
 }
 
+// DecodeRefusal decodes a Buzz Refusal, an object instance or a map, into a types.Refusal.
+func DecodeRefusal(v vm.Value) (types.Refusal, error) {
+	return decodeRefusal(v, "refusal")
+}
+
+func decodeRefusal(v vm.Value, path string) (types.Refusal, error) {
+	var out types.Refusal
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Refusal", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "line":
+			nLine, err := decodeInt(item, path+".line")
+			if err != nil {
+				return out, err
+			}
+			out.Line = int(nLine)
+		case "column":
+			nColumn, err := decodeInt(item, path+".column")
+			if err != nil {
+				return out, err
+			}
+			out.Column = int(nColumn)
+		case "rule":
+			sRule, err := decodeString(item, path+".rule")
+			if err != nil {
+				return out, err
+			}
+			out.Rule = sRule
+		case "reason":
+			sReason, err := decodeString(item, path+".reason")
+			if err != nil {
+				return out, err
+			}
+			out.Reason = sReason
+		default:
+			return out, unknownMember(path, "Refusal", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeImageRegistryAuth decodes a Buzz RegistryAuth, an object instance or a map, into a imagetypes.RegistryAuth.
 func DecodeImageRegistryAuth(v vm.Value) (imagetypes.RegistryAuth, error) {
 	return decodeImageRegistryAuth(v, "registryAuth")
@@ -7375,6 +7468,66 @@ func decodeReleaseCycle(v vm.Value, path string) (spells.ReleaseCycle, error) {
 			out.Latest = sLatest
 		default:
 			return out, unknownMember(path, "ReleaseCycle", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeRemoveOptions decodes a Buzz RemoveOptions, an object instance or a map, into a types.RemoveOptions.
+func DecodeRemoveOptions(v vm.Value) (types.RemoveOptions, error) {
+	return decodeRemoveOptions(v, "removeOptions")
+}
+
+func decodeRemoveOptions(v vm.Value, path string) (types.RemoveOptions, error) {
+	var out types.RemoveOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "RemoveOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "recursive":
+			bRecursive, err := decodeBool(item, path+".recursive")
+			if err != nil {
+				return out, err
+			}
+			out.Recursive = bRecursive
+		default:
+			return out, unknownMember(path, "RemoveOptions", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeReplaceOptions decodes a Buzz ReplaceOptions, an object instance or a map, into a types.ReplaceOptions.
+func DecodeReplaceOptions(v vm.Value) (types.ReplaceOptions, error) {
+	return decodeReplaceOptions(v, "replaceOptions")
+}
+
+func decodeReplaceOptions(v vm.Value, path string) (types.ReplaceOptions, error) {
+	var out types.ReplaceOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "ReplaceOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "count":
+			sCount, err := decodeEnum(item, path+".count", "ReplaceCount", enumReplaceCountValues)
+			if err != nil {
+				return out, err
+			}
+			out.Count = types.ReplaceCount(sCount)
+		case "syntax":
+			sSyntax, err := decodeEnum(item, path+".syntax", "MatchSyntax", enumMatchSyntaxValues)
+			if err != nil {
+				return out, err
+			}
+			out.Syntax = types.MatchSyntax(sSyntax)
+		default:
+			return out, unknownMember(path, "ReplaceOptions", key)
 		}
 	}
 	return out, nil
@@ -8195,125 +8348,6 @@ func decodeImageSpec(v vm.Value, path string) (imagetypes.Spec, error) {
 	return out, nil
 }
 
-// DecodeEditPlan decodes a Buzz SplicePlan, an object instance or a map, into a types.EditPlan.
-func DecodeEditPlan(v vm.Value) (types.EditPlan, error) {
-	return decodeEditPlan(v, "splicePlan")
-}
-
-func decodeEditPlan(v vm.Value, path string) (types.EditPlan, error) {
-	var out types.EditPlan
-	fields, ok := v.MapView()
-	if !ok {
-		return out, mismatch(path, "SplicePlan", v)
-	}
-	for _, key := range fields.MapKeys() {
-		item, _ := fields.MapGet(key)
-		switch key {
-		case "digest":
-			sDigest, err := decodeString(item, path+".digest")
-			if err != nil {
-				return out, err
-			}
-			out.Digest = sDigest
-		case "changes":
-			listChanges, err := decodeList(item, path+".changes", "[EditChange]")
-			if err != nil {
-				return out, err
-			}
-			if len(listChanges) > 0 {
-				itemsChanges := make([]types.EditChange, len(listChanges))
-				for indexChanges, itemChanges := range listChanges {
-					xChangesItem, err := decodeEditChange(itemChanges, fmt.Sprintf("%s[%d]", path+".changes", indexChanges))
-					if err != nil {
-						return out, err
-					}
-					itemsChanges[indexChanges] = xChangesItem
-				}
-				out.Changes = itemsChanges
-			}
-		case "files":
-			listFiles, err := decodeList(item, path+".files", "[EditedFile]")
-			if err != nil {
-				return out, err
-			}
-			if len(listFiles) > 0 {
-				itemsFiles := make([]types.EditedFile, len(listFiles))
-				for indexFiles, itemFiles := range listFiles {
-					xFilesItem, err := decodeEditedFile(itemFiles, fmt.Sprintf("%s[%d]", path+".files", indexFiles))
-					if err != nil {
-						return out, err
-					}
-					itemsFiles[indexFiles] = xFilesItem
-				}
-				out.Files = itemsFiles
-			}
-		case "spans":
-			listSpans, err := decodeList(item, path+".spans", "[EditSpan]")
-			if err != nil {
-				return out, err
-			}
-			if len(listSpans) > 0 {
-				itemsSpans := make([]types.EditSpan, len(listSpans))
-				for indexSpans, itemSpans := range listSpans {
-					xSpansItem, err := decodeEditSpan(itemSpans, fmt.Sprintf("%s[%d]", path+".spans", indexSpans))
-					if err != nil {
-						return out, err
-					}
-					itemsSpans[indexSpans] = xSpansItem
-				}
-				out.Spans = itemsSpans
-			}
-		case "makesDirs":
-			strsMakesDirs, err := decodeStringList(item, path+".makesDirs")
-			if err != nil {
-				return out, err
-			}
-			out.MakesDirs = strsMakesDirs
-		case "already":
-			listAlready, err := decodeList(item, path+".already", "[EditChange]")
-			if err != nil {
-				return out, err
-			}
-			if len(listAlready) > 0 {
-				itemsAlready := make([]types.EditChange, len(listAlready))
-				for indexAlready, itemAlready := range listAlready {
-					xAlreadyItem, err := decodeEditChange(itemAlready, fmt.Sprintf("%s[%d]", path+".already", indexAlready))
-					if err != nil {
-						return out, err
-					}
-					itemsAlready[indexAlready] = xAlreadyItem
-				}
-				out.Already = itemsAlready
-			}
-		case "refused":
-			listRefused, err := decodeList(item, path+".refused", "[EditRefusal]")
-			if err != nil {
-				return out, err
-			}
-			if len(listRefused) > 0 {
-				itemsRefused := make([]types.EditRefusal, len(listRefused))
-				for indexRefused, itemRefused := range listRefused {
-					xRefusedItem, err := decodeEditRefusal(itemRefused, fmt.Sprintf("%s[%d]", path+".refused", indexRefused))
-					if err != nil {
-						return out, err
-					}
-					itemsRefused[indexRefused] = xRefusedItem
-				}
-				out.Refused = itemsRefused
-			}
-		case "nothingToDo":
-			bNothingToDo, err := decodeBool(item, path+".nothingToDo")
-			if err != nil {
-				return out, err
-			}
-			out.NothingToDo = bNothingToDo
-		default:
-			return out, unknownMember(path, "SplicePlan", key)
-		}
-	}
-	return out, nil
-}
-
 // DecodeStrings decodes a Buzz Strings, an object instance or a map, into a types.Strings.
 func DecodeStrings(v vm.Value) (types.Strings, error) {
 	return decodeStrings(v, "strings")
@@ -8887,6 +8921,51 @@ func decodeImageTree(v vm.Value, path string) (imagetypes.Tree, error) {
 	}
 	if !hasSymlinks {
 		return out, missingMember(path, "Tree", "symlinks")
+	}
+	return out, nil
+}
+
+// DecodeValueOp decodes a Buzz ValueOp, an object instance or a map, into a types.ValueOp.
+func DecodeValueOp(v vm.Value) (types.ValueOp, error) {
+	return decodeValueOp(v, "valueOp")
+}
+
+func decodeValueOp(v vm.Value, path string) (types.ValueOp, error) {
+	var out types.ValueOp
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "ValueOp", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "op":
+			sOp, err := decodeEnum(item, path+".op", "PatchOpKind", enumPatchOpKindValues)
+			if err != nil {
+				return out, err
+			}
+			out.Op = spells.PatchOpKind(sOp)
+		case "at":
+			strsAt, err := decodeStringList(item, path+".at")
+			if err != nil {
+				return out, err
+			}
+			out.At = strsAt
+		case "fromAt":
+			strsFromAt, err := decodeStringList(item, path+".fromAt")
+			if err != nil {
+				return out, err
+			}
+			out.FromAt = strsFromAt
+		case "value":
+			aValue, err := decodeAny(item, path+".value")
+			if err != nil {
+				return out, err
+			}
+			out.Value = aValue
+		default:
+			return out, unknownMember(path, "ValueOp", key)
+		}
 	}
 	return out, nil
 }
@@ -9794,6 +9873,115 @@ func decodePickOptions(v vm.Value, path string) (pick.Options, error) {
 	return out, nil
 }
 
+// DecodeSpliceChange decodes a Buzz Change, an object instance or a map, into a types.SpliceChange.
+func DecodeSpliceChange(v vm.Value) (types.SpliceChange, error) {
+	return decodeSpliceChange(v, "change")
+}
+
+func decodeSpliceChange(v vm.Value, path string) (types.SpliceChange, error) {
+	var out types.SpliceChange
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Change", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "kind":
+			sKind, err := decodeEnum(item, path+".kind", "ChangeKind", enumChangeKindValues)
+			if err != nil {
+				return out, err
+			}
+			out.Kind = types.ChangeKind(sKind)
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "paths":
+			strsPaths, err := decodeStringList(item, path+".paths")
+			if err != nil {
+				return out, err
+			}
+			out.Paths = strsPaths
+		case "to":
+			sTo, err := decodeString(item, path+".to")
+			if err != nil {
+				return out, err
+			}
+			out.To = sTo
+		case "old":
+			sOld, err := decodeString(item, path+".old")
+			if err != nil {
+				return out, err
+			}
+			out.Old = sOld
+		case "new":
+			sNew, err := decodeString(item, path+".new")
+			if err != nil {
+				return out, err
+			}
+			out.New = sNew
+		case "count":
+			sCount, err := decodeEnum(item, path+".count", "ReplaceCount", enumReplaceCountValues)
+			if err != nil {
+				return out, err
+			}
+			out.Count = types.ReplaceCount(sCount)
+		case "syntax":
+			sSyntax, err := decodeEnum(item, path+".syntax", "MatchSyntax", enumMatchSyntaxValues)
+			if err != nil {
+				return out, err
+			}
+			out.Syntax = types.MatchSyntax(sSyntax)
+		case "template":
+			xTemplate, err := decodeTemplate(item, path+".template")
+			if err != nil {
+				return out, err
+			}
+			out.Template = xTemplate
+		case "diff":
+			sDiff, err := decodeString(item, path+".diff")
+			if err != nil {
+				return out, err
+			}
+			out.Diff = sDiff
+		case "ops":
+			listOps, err := decodeList(item, path+".ops", "[ValueOp]")
+			if err != nil {
+				return out, err
+			}
+			if len(listOps) > 0 {
+				itemsOps := make([]types.ValueOp, len(listOps))
+				for indexOps, itemOps := range listOps {
+					xOpsItem, err := decodeValueOp(itemOps, fmt.Sprintf("%s[%d]", path+".ops", indexOps))
+					if err != nil {
+						return out, err
+					}
+					itemsOps[indexOps] = xOpsItem
+				}
+				out.Ops = itemsOps
+			}
+		case "mode":
+			sMode, err := decodeEnum(item, path+".mode", "FileMode", enumFileModeValues)
+			if err != nil {
+				return out, err
+			}
+			out.Mode = types.FileMode(sMode)
+		case "recursive":
+			bRecursive, err := decodeBool(item, path+".recursive")
+			if err != nil {
+				return out, err
+			}
+			out.Recursive = bRecursive
+		default:
+			return out, unknownMember(path, "Change", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeVCSCommandOptions decodes a Buzz CommandOptions, an object instance or a map, into a types.VCSCommandOptions.
 func DecodeVCSCommandOptions(v vm.Value) (types.VCSCommandOptions, error) {
 	return decodeVCSCommandOptions(v, "commandOptions")
@@ -10289,6 +10477,7 @@ var enumArchitectureValues = []string{"", "amd64", "arm64"}
 var enumBasisValues = []string{"", "witnessed", "attested", "reported"}
 var enumBindingStatusValues = []string{"", "bound", "unsupported"}
 var enumBriefFormatValues = []string{"", "markdown", "buzz"}
+var enumChangeKindValues = []string{"", "create", "replace", "remove", "move", "patch", "json-patch"}
 var enumClaimKindValues = []string{"", "refs", "test", "output", "released", "dead"}
 var enumCoverageFormatValues = []string{"", "lcov", "go-coverprofile"}
 var enumDiagnosticOriginValues = []string{"", "builtin", "workspace"}
@@ -10296,11 +10485,13 @@ var enumDiscoveryRoleValues = []string{"", "project", "member"}
 var enumEdgeDirectionValues = []string{"", "out", "in"}
 var enumEntryPointValues = []string{"", "cli", "hook", "mcp", "rpc", "server"}
 var enumExternalValues = []string{"", "reads-external", "mutates-external"}
+var enumFileModeValues = []string{"", "regular", "executable"}
 var enumGuardDecisionValues = []string{"", "defer", "advise", "ask", "deny"}
 var enumHookPointValues = []string{"", "shell", "edit", "stop", "subagent-stop", "spawn", "session-start", "compact", "mcp", "attach"}
 var enumJobBaseVerdictValues = []string{"", "match", "revision-match", "diverged", "unknown"}
 var enumJobStateValues = []string{"", "declared", "running", "exited", "pass", "fail", "no_return"}
 var enumJobWriteProofValues = []string{"", "alone", "disjoint", "overlapping"}
+var enumMatchSyntaxValues = []string{"", "literal", "regex"}
 var enumMcpTransportValues = []string{"", "stdio", "http"}
 var enumModePolicyValues = []string{"", "fixed", "executable-bit"}
 var enumModelTierSourceValues = []string{"job", "matrix", "user-matrix", "default"}
@@ -10309,6 +10500,7 @@ var enumPatchOpKindValues = []string{"", "add", "remove", "replace", "move", "co
 var enumPostconditionExpectValues = []string{"", "passed", "changed", "present", "absent", "unreferenced", "signature"}
 var enumPostconditionKindValues = []string{"", "check", "paths", "symbol"}
 var enumRelationIDValues = []string{"", "depends_on", "contains", "uses", "references", "documents", "calls", "implements", "imports", "rationale_for", "emits", "owns", "defines", "produces", "consumes", "authored", "annotates", "depicts", "co_changes", "splits"}
+var enumReplaceCountValues = []string{"", "once", "every"}
 var enumSandboxAccessValues = []string{"", "ro", "rx", "rw", "rwx"}
 var enumSkillFormValues = []string{"", "both", "short", "full"}
 var enumSkillVariantValues = []string{"short", "full"}

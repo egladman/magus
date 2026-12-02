@@ -12,64 +12,200 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	vm "github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/std"
+	"github.com/egladman/magus/types"
 )
 
 // RegisterSplice builds the "splice" module map and returns it.
-// Explicit file edits: plan literal and regex replacements and new files, grade them under the lease, preview the diff and apply the plan.
+// File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan.
 func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = ctx
 	_ = sess
 	m := vm.NewMap()
+	enums := ffi.SessionEnums(ctx, sess, "splice")
+	m.MapSet("create", vm.DirectValue("splice.create", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		path := ffi.String(bzArgs, 0)
+		content := ffi.String(bzArgs, 1)
+		var opts types.CreateOptions
+		if ffi.Present(bzArgs, 2) {
+			x, err := ffi.Object("splice\\create", "opts", bzArgs, 2, decode.DecodeCreateOptions)
+			if err != nil {
+				return vm.Null, ffi.Error(err)
+			}
+			opts = x
+		}
+		ret0, err := std.SpliceCreate(ctx, path, content, opts)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectSpliceChange(ret0, enums), nil
+	}))
+	m.MapSet("createFrom", vm.DirectValue("splice.createFrom", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		path := ffi.String(bzArgs, 0)
+		template, err := ffi.Object("splice\\createFrom", "template", bzArgs, 1, decode.DecodeTemplate)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		var opts types.CreateOptions
+		if ffi.Present(bzArgs, 2) {
+			x, err := ffi.Object("splice\\createFrom", "opts", bzArgs, 2, decode.DecodeCreateOptions)
+			if err != nil {
+				return vm.Null, ffi.Error(err)
+			}
+			opts = x
+		}
+		ret0, err := std.SpliceTemplatedCreate(ctx, path, template, opts)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectSpliceChange(ret0, enums), nil
+	}))
 	m.MapSet("replace", vm.DirectValue("splice.replace", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		path := ffi.String(bzArgs, 0)
 		old := ffi.String(bzArgs, 1)
 		new := ffi.String(bzArgs, 2)
-		ret0, err := std.SpliceReplace(ctx, path, old, new)
+		var opts types.ReplaceOptions
+		if ffi.Present(bzArgs, 3) {
+			x, err := ffi.Object("splice\\replace", "opts", bzArgs, 3, decode.DecodeReplaceOptions)
+			if err != nil {
+				return vm.Null, ffi.Error(err)
+			}
+			opts = x
+		}
+		ret0, err := std.SpliceReplace(ctx, path, old, new, opts)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectEditChange(ret0), nil
+		return ObjectSpliceChange(ret0, enums), nil
 	}))
-	m.MapSet("replaceAll", vm.DirectValue("splice.replaceAll", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+	m.MapSet("replaceFrom", vm.DirectValue("splice.replaceFrom", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		path := ffi.String(bzArgs, 0)
 		old := ffi.String(bzArgs, 1)
+		template, err := ffi.Object("splice\\replaceFrom", "template", bzArgs, 2, decode.DecodeTemplate)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.SpliceTemplatedReplace(ctx, path, old, template)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectSpliceChange(ret0, enums), nil
+	}))
+	m.MapSet("replaceAcross", vm.DirectValue("splice.replaceAcross", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		paths := ffi.StringSlice(bzArgs, 0)
+		old := ffi.String(bzArgs, 1)
 		new := ffi.String(bzArgs, 2)
-		ret0, err := std.SpliceReplaceAll(ctx, path, old, new)
+		var opts types.ReplaceOptions
+		if ffi.Present(bzArgs, 3) {
+			x, err := ffi.Object("splice\\replaceAcross", "opts", bzArgs, 3, decode.DecodeReplaceOptions)
+			if err != nil {
+				return vm.Null, ffi.Error(err)
+			}
+			opts = x
+		}
+		ret0, err := std.SpliceReplaceAcross(ctx, paths, old, new, opts)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectEditChange(ret0), nil
+		return ObjectSpliceChange(ret0, enums), nil
 	}))
-	m.MapSet("replaceRegex", vm.DirectValue("splice.replaceRegex", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+	m.MapSet("remove", vm.DirectValue("splice.remove", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		path := ffi.String(bzArgs, 0)
-		pattern := ffi.String(bzArgs, 1)
-		template := ffi.String(bzArgs, 2)
-		ret0, err := std.SpliceReplaceRegex(ctx, path, pattern, template)
+		var opts types.RemoveOptions
+		if ffi.Present(bzArgs, 1) {
+			x, err := ffi.Object("splice\\remove", "opts", bzArgs, 1, decode.DecodeRemoveOptions)
+			if err != nil {
+				return vm.Null, ffi.Error(err)
+			}
+			opts = x
+		}
+		ret0, err := std.SpliceRemove(ctx, path, opts)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectEditChange(ret0), nil
+		return ObjectSpliceChange(ret0, enums), nil
 	}))
-	m.MapSet("create", vm.DirectValue("splice.create", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+	m.MapSet("move", vm.DirectValue("splice.move", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		path := ffi.String(bzArgs, 0)
-		content := ffi.String(bzArgs, 1)
-		ret0, err := std.SpliceCreate(ctx, path, content)
+		to := ffi.String(bzArgs, 1)
+		ret0, err := std.SpliceMove(ctx, path, to)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectEditChange(ret0), nil
+		return ObjectSpliceChange(ret0, enums), nil
 	}))
-	m.MapSet("blocks", vm.DirectValue("splice.blocks", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+	m.MapSet("patch", vm.DirectValue("splice.patch", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		diff := ffi.String(bzArgs, 0)
+		ret0, err := std.SplicePatch(ctx, diff)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectSpliceChange(ret0, enums), nil
+	}))
+	m.MapSet("jsonPatch", vm.DirectValue("splice.jsonPatch", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		path := ffi.String(bzArgs, 0)
+		ops, err := ffi.Objects("splice\\jsonPatch", "ops", bzArgs, 1, decode.DecodeValueOp)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.SpliceJSONPatch(ctx, path, ops)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectSpliceChange(ret0, enums), nil
+	}))
+	m.MapSet("template", vm.DirectValue("splice.template", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		path := ffi.String(bzArgs, 0)
+		values := ffi.AnyMap(bzArgs, 1)
+		ret0, err := std.SpliceTemplate(ctx, path, values)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectResultOfTemplate(ret0), nil
+	}))
+	m.MapSet("templateText", vm.DirectValue("splice.templateText", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		text := ffi.String(bzArgs, 0)
-		name := ffi.String(bzArgs, 1)
-		ret0, err := std.SpliceBlocks(ctx, text, name)
+		ret0, err := std.SpliceTemplateText(ctx, text)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectEditDocument(ret0), nil
+		return ObjectTemplate(ret0), nil
+	}))
+	m.MapSet("templateValue", vm.DirectValue("splice.templateValue", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		value := ffi.Any(bzArgs, 0)
+		encoding := ffi.String(bzArgs, 1)
+		expression := ffi.String(bzArgs, 2)
+		ret0, err := std.SpliceTemplateValue(ctx, value, encoding, expression)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectTemplate(ret0), nil
+	}))
+	m.MapSet("templateJoin", vm.DirectValue("splice.templateJoin", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		parts, err := ffi.Objects("splice\\templateJoin", "parts", bzArgs, 0, decode.DecodeTemplate)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		sep := ffi.String(bzArgs, 1)
+		ret0, err := std.SpliceTemplateJoin(ctx, parts, sep)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectTemplate(ret0), nil
+	}))
+	m.MapSet("render", vm.DirectValue("splice.render", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		template, err := ffi.Object("splice\\render", "template", bzArgs, 0, decode.DecodeTemplate)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		path := ffi.String(bzArgs, 1)
+		ret0, err := std.SpliceRender(ctx, template, path)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectResultOfString(ret0), nil
 	}))
 	m.MapSet("plan", vm.DirectValue("splice.plan", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		changes, err := ffi.Objects("splice\\plan", "changes", bzArgs, 0, decode.DecodeEditChange)
+		changes, err := ffi.Objects("splice\\plan", "changes", bzArgs, 0, decode.DecodeSpliceChange)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
@@ -77,22 +213,29 @@ func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectEditPlan(ret0), nil
+		return ObjectPlan(ret0, enums), nil
 	}))
 	m.MapSet("diff", vm.DirectValue("splice.diff", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		plan, err := ffi.Object("splice\\diff", "plan", bzArgs, 0, decode.DecodeEditPlan)
+		plan, err := ffi.Object("splice\\diff", "plan", bzArgs, 0, decode.DecodePlan)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		context := ffi.Int(bzArgs, 1, 3)
-		ret0, err := std.SpliceDiff(ctx, plan, context)
+		var opts types.DiffOptions
+		if ffi.Present(bzArgs, 1) {
+			x, err := ffi.Object("splice\\diff", "opts", bzArgs, 1, decode.DecodeDiffOptions)
+			if err != nil {
+				return vm.Null, ffi.Error(err)
+			}
+			opts = x
+		}
+		ret0, err := std.SpliceDiff(ctx, plan, opts)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
 		return ObjectResultOfString(ret0), nil
 	}))
 	m.MapSet("apply", vm.DirectValue("splice.apply", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		plan, err := ffi.Object("splice\\apply", "plan", bzArgs, 0, decode.DecodeEditPlan)
+		plan, err := ffi.Object("splice\\apply", "plan", bzArgs, 0, decode.DecodePlan)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
@@ -100,7 +243,7 @@ func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectResultOfEditApplied(ret0), nil
+		return ObjectResultOfApplied(ret0), nil
 	}))
 	return m
 }
