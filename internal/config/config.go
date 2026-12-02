@@ -356,9 +356,9 @@ type Jobs struct {
 	// record refuses it as too broad (MGS3043). Default 1; zero or negative is an error.
 	// Workspace only, like StaleAfter.
 	MaxClaimProjects int `json:"max_claim_projects" yaml:"max_claim_projects" validate:"gt=0" merge:"written"`
-	// MaxClaims is the most proved claims any job may be given through its
-	// max_claims; a fork or a claim past it is refused. Default 10; zero or negative is an
-	// error. Workspace only, like StaleAfter.
+	// MaxClaims caps the proved claims of a job that names no max_claims, and is the most
+	// a job's own max_claims may name. A claim past the cap, or a fork naming more, is
+	// refused. Default 10; zero or negative is an error. Workspace only, like StaleAfter.
 	MaxClaims int `json:"max_claims" yaml:"max_claims" validate:"gt=0" merge:"written"`
 }
 

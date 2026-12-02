@@ -841,7 +841,7 @@ var ruleDocLeaseClaim = types.RuleDoc{
 		"test:<file>, a test beside a file the job changed (a _test file in its directory, or a file under its testdata) that names what the file defines; " +
 		"output:<project>:<target>, a declared output of a target whose sources the job changed; and released, a path this attempt's holder released. " +
 		"The store proves the record again under its lock when it applies, and refuses a path another live job holds (MGS3032), a deny path, " +
-		"a path outside the checkout, and any claim past the job's max_claims (3 when unset), which jobs.max_claims in magus.yaml (default 10) caps. A write no proof covers stays lease-write. " +
+		"a path outside the checkout, and any claim past the job's cap: its max_claims, or jobs.max_claims in magus.yaml (default 10) when it names none, which is also the most a job may name.A write no proof covers stays lease-write. " +
 		"Every message is rendered by magus from the row and the tree; no model is asked.",
 }
 

@@ -148,7 +148,7 @@ func TestGradeLeasedWriteDeniesWhatItWillNotClaim(t *testing.T) {
 		"the cap reached": {
 			path:      "internal/capped/capped.go",
 			maxClaims: 1, before: "internal/guard/render.go",
-			stop: "render-change holds 1 proved claim(s), its max_claims (max_claims on job render-change)",
+			stop: "render-change holds 1 proved claim(s), its cap (max_claims on job render-change; raise it up to jobs.max_claims, 10)",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

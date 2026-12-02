@@ -742,9 +742,6 @@ func ForkNotes(ctx context.Context, store *Store, rows []job.Job, row job.Job) [
 		notes = append(notes, note)
 	}
 	var configs []string
-	if note := claimLimitAdvice(row); note != "" {
-		notes = append(notes, note)
-	}
 	for _, entry := range row.Paths.Write {
 		file, ok := literalClaimableFile(store.root, entry)
 		if !ok {

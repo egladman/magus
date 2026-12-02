@@ -851,8 +851,8 @@ var Settings = []configuration.Setting{
 		EnvVar:   "MAGUS_JOBS_MAX_CLAIMS",
 		Flag:     configuration.FlagNames{Long: "jobs-max-claims"},
 		Kind:     command.Int,
-		Usage:    "MAGUS_JOBS_MAX_CLAIMS: MaxClaims is the most proved claims any job may be given through its max_claims; a fork or a claim past it is refused.",
-		Doc:      "The most proved claims any job may be given through its max_claims; a fork or a claim past it is refused. Default 10; zero or negative is an error. Workspace only, like StaleAfter",
+		Usage:    "MAGUS_JOBS_MAX_CLAIMS: MaxClaims caps the proved claims of a job that names no max_claims, and is the most a job's own max_claims may name.",
+		Doc:      "Caps the proved claims of a job that names no max_claims, and is the most a job's own max_claims may name. A claim past the cap, or a fork naming more, is refused. Default 10; zero or negative is an error. Workspace only, like StaleAfter",
 		Default:  "10",
 	},
 	{

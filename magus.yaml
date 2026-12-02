@@ -297,6 +297,10 @@ agents:
       cache_write_5m: 5.0
       cache_write_1h: 8.0
 
+jobs:
+  # A wide redesign widens one job many times; at 10 the orchestrator re-forks to keep going.
+  max_claims: 25
+
 # GitHub Actions runs `ci` on every pushed commit of a pull request.
 ci:
   remote_gate: github-actions

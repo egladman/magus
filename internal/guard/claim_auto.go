@@ -35,12 +35,16 @@ func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, chec
 	if repo, err := deps.inspect(ctx, checkout); err == nil && repo != nil {
 		projects = repo.All()
 	}
+	cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(at.workspace))
+	if err != nil {
+		return writeGrade{}, "magus could not read jobs.max_claims from magus.yaml: " + err.Error()
+	}
 	facts := job.ObserveClaim(ctx, checkout, me, []string{rel}, projects).WithDeadHolders(dead)
-	d := job.DecideAutoClaim(me, rel, facts, rows, projects, deps.fileFanIn)
+	d := job.DecideAutoClaim(me, rel, facts, rows, projects, deps.fileFanIn, cfg.Jobs)
 	switch {
 	case d.Stop == "":
 		store := job.NewStore(at.jobs()).As(jobtypes.Actor{Lease: me.ID})
-		if _, err := store.Claim(ctx, me.ID, []jobtypes.ClaimRequest{d.Request}, facts, config.Jobs{}, false); err != nil {
+		if _, err := store.Claim(ctx, me.ID, []jobtypes.ClaimRequest{d.Request}, facts, cfg.Jobs, false); err != nil {
 			return writeGrade{}, "the job store refused the claim: " + err.Error()
 		}
 		return writeGrade{Decision: verdict.Advise,

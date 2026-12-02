@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -50,7 +51,7 @@ func decideEach(t *testing.T, cases map[string]autoClaimCase) {
 			}
 			facts := readClaimFacts(root, row, seen, []string{tc.path}, projects)
 
-			assert.Equal(t, tc.want, DecideAutoClaim(row, tc.path, facts, rows, projects, tc.fanIn))
+			assert.Equal(t, tc.want, DecideAutoClaim(row, tc.path, facts, rows, projects, tc.fanIn, config.Defaults().Jobs))
 		})
 	}
 }
@@ -166,7 +167,7 @@ func TestDecideAutoClaimStopsTheWiderEdges(t *testing.T) {
 				row.MaxClaims = 1
 				row.Claims = []job.Claim{{Path: "cmd/magus/vcs_test.go"}}
 			},
-			want: stopped("cli-ls-files holds 1 proved claim(s), its max_claims (max_claims on job cli-ls-files)", false),
+			want: stopped("cli-ls-files holds 1 proved claim(s), its cap (max_claims on job cli-ls-files; raise it up to jobs.max_claims, 10)", false),
 		},
 	})
 }
@@ -211,7 +212,7 @@ func TestDecideAutoClaimStopsWhatTheStoreWouldRefuse(t *testing.T) {
 	refused.Appliable = false
 	held, capped := refused, refused
 	held.Stop = "[" + string(types.WritePathFileShared) + "] internal/guard/render.go is held by live job renderer, and a proof never takes a path another job holds"
-	capped.Stop = "cli-ls-files holds 1 proved claim(s), its max_claims (max_claims on job cli-ls-files)"
+	capped.Stop = "cli-ls-files holds 1 proved claim(s), its cap (max_claims on job cli-ls-files; raise it up to jobs.max_claims, 10)"
 	decideEach(t, map[string]autoClaimCase{
 		"a path another live job holds": {
 			path: autoCaller, fanIn: leafFanIn, want: held,

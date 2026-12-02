@@ -47,14 +47,10 @@ type AutoClaim struct {
 }
 
 // DecideAutoClaim decides whether magus claims rel for row without asking. It claims a
-// path one graph edge from what the job changed: a reference to a declaration its diff
-// changed, a call to a function whose signature it changed, the declaration of a name a
-// changed file uses, or a test beside a file the job holds. It also claims the write path
-// covering rel of a live job whose holder the facts hold dead, whole. It never claims a
-// generated output, magusfile, hub or path another live job holds, nor past the row's
-// max_claims, which the fork held under jobs.max_claims. projects say which files targets
-// generate; nil stops every claim. rows are every job.
-func DecideAutoClaim(row job.Job, rel string, facts claimFacts, rows []job.Job, projects []*types.Project, fanIn fanInFunc) AutoClaim {
+// path one graph edge from what the job changed, or a dead holder's write path, whole.
+// It never claims a generated output, magusfile, hub or path another live job holds. Nor
+// does it pass the cap [claimCap] reads from limits. A nil projects stops every claim.
+func DecideAutoClaim(row job.Job, rel string, facts claimFacts, rows []job.Job, projects []*types.Project, fanIn fanInFunc, limits config.Jobs) AutoClaim {
 	rel = path.Clean(rel)
 	req, proof, ok := ProposeClaim(row, rel, facts, nil)
 	if !ok {
@@ -64,7 +60,7 @@ func DecideAutoClaim(row job.Job, rel string, facts claimFacts, rows []job.Job, 
 		return AutoClaim{Stop: fmt.Sprintf("%s is more than one edge from what the job changed: no refs, calls, defines or test proof holds for it", rel)}
 	}
 	d := AutoClaim{Request: req, Proof: proof, Proved: true, Appliable: true}
-	limit, err := claimCap(row, config.Jobs{})
+	limit, err := claimCap(row, limits)
 	e, _ := job.ParseClaimEvidence(req.Because)
 	held := checkClaimPath(row, rel, rows)
 	if e.Kind == job.ClaimDeadHolder {
@@ -76,7 +72,7 @@ func DecideAutoClaim(row job.Job, rel string, facts claimFacts, rows []job.Job, 
 	case held != nil:
 		d.Stop, d.Appliable = held.Error(), false
 	case len(row.Claims) >= limit.Max:
-		d.Stop, d.Appliable = fmt.Sprintf("%s holds %d proved claim(s), its max_claims (%s)", row.ID, len(row.Claims), limit.Source), false
+		d.Stop, d.Appliable = fmt.Sprintf("%s holds %d proved claim(s), its cap (%s)", row.ID, len(row.Claims), limit.Source), false
 	case e.Kind == job.ClaimOutput:
 		d.Stop = rel + " is a generated output, which its target regenerates"
 	case e.Kind == job.ClaimReleased:
