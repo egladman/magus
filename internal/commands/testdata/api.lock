@@ -361,6 +361,7 @@ flag where/glob
 flag where/literal
 flag where/no-all
 flag where/regex
+guard-rule agent-authoring
 guard-rule agent-sign-off
 guard-rule ambiguous-ci-word
 guard-rule architecture-before-skill

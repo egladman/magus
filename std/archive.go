@@ -445,9 +445,9 @@ func ArchiveUncompress(ctx context.Context, src, dest string, opts types.Archive
 		if err := p.CheckRead(ctx, src); err != nil {
 			return types.UncompressResult{}, fmt.Errorf("archive.uncompress: %w", err)
 		}
-		if err := p.CheckWrite(ctx, dest); err != nil {
-			return types.UncompressResult{}, fmt.Errorf("archive.uncompress: %w", err)
-		}
+	}
+	if err := checkGradedWrite(ctx, dest); err != nil {
+		return types.UncompressResult{}, fmt.Errorf("archive.uncompress: %w", err)
 	}
 
 	threads, release, err := archiveHoldThreads(ctx, opts)
@@ -505,9 +505,9 @@ func ArchiveCompress(ctx context.Context, src, dest string, opts types.ArchiveOp
 		if err := p.CheckRead(ctx, src); err != nil {
 			return types.CompressResult{}, fmt.Errorf("archive.compress: %w", err)
 		}
-		if err := p.CheckWrite(ctx, dest); err != nil {
-			return types.CompressResult{}, fmt.Errorf("archive.compress: %w", err)
-		}
+	}
+	if err := checkGradedWrite(ctx, dest); err != nil {
+		return types.CompressResult{}, fmt.Errorf("archive.compress: %w", err)
 	}
 
 	// Resolve dest via EvalSymlinks to defeat a pre-planted symlink pivot: an

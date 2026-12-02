@@ -100,6 +100,13 @@ func TestLeaseWriteGradesVCSRemovesAndMoves(t *testing.T) {
 	assert.Empty(t, denyWriteOutsideLease(ctx, Dependencies{}, "", "git rm internal/ledger/store.go"))
 }
 
+// printf and echo print their operands; only the redirect is a destination.
+func TestPrintedOperandsAreNoWriteTarget(t *testing.T) {
+	assert.Equal(t, []string{"out.txt"}, writeTargetCandidates(`printf '%s\n' note.txt > out.txt`, DialectBash))
+	assert.Equal(t, []string{"out.txt"}, writeTargetCandidates("echo note.txt > out.txt", DialectBash))
+	assert.Nil(t, writeTargetCandidates("printf note.txt", DialectBash))
+}
+
 func TestDescriptorDuplicationNamesNoWriteTarget(t *testing.T) {
 	cases := map[string][]string{
 		"./magus ls jobs 2>&1":       nil,

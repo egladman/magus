@@ -168,11 +168,11 @@ func TestExecDoesNotClassifyAnExitedProcess(t *testing.T) {
 // the host's would hand every secret in it to the child.
 func TestChildEnvUnderAPolicyNeverInheritsTheHost(t *testing.T) {
 	t.Setenv("MAGUS_TEST_HOST_SECRET", "s3cret")
-	env, _ := childEnv(context.Background(), &sandbox.Policy{}, nil)
+	env, _ := childEnv(context.Background(), &sandbox.Policy{}, nil, firstExtraFD)
 	for _, kv := range env {
 		assert.False(t, strings.HasPrefix(kv, "MAGUS_TEST_HOST_SECRET="), "host env leaked: %s", kv)
 	}
-	env, _ = childEnv(context.Background(), nil, nil)
+	env, _ = childEnv(context.Background(), nil, nil, firstExtraFD)
 	assert.Contains(t, env, "MAGUS_TEST_HOST_SECRET=s3cret", "with the sandbox off the child inherits the host")
 }
 
@@ -181,11 +181,11 @@ func TestChildEnvUnderAPolicyNeverInheritsTheHost(t *testing.T) {
 // held, an installed release too old to load the tree.
 func TestChildEnvPutsTheRunningBinaryFirstOnPath(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin"+string(os.PathListSeparator)+"/bin")
-	env, _ := childEnv(t.Context(), nil, nil)
+	env, _ := childEnv(t.Context(), nil, nil, firstExtraFD)
 	assert.Equal(t, []string{fmt.Sprintf("PATH=%s%c/usr/bin%c/bin", filepath.Dir(magusExe()), os.PathListSeparator, os.PathListSeparator)},
 		envValues(env, "PATH"), "one PATH, the running binary's directory first")
 
-	env, _ = childEnv(t.Context(), nil, []string{"PATH=/opt/target/bin"})
+	env, _ = childEnv(t.Context(), nil, []string{"PATH=/opt/target/bin"}, firstExtraFD)
 	assert.Equal(t, "PATH=/opt/target/bin", envValues(env, "PATH")[len(envValues(env, "PATH"))-1],
 		"a target that sets PATH itself keeps its own, which exec resolves as the last entry")
 }
@@ -228,7 +228,7 @@ func TestMain(m *testing.M) {
 	testkit.Main(m)
 }
 
-// Where the host has landlock, a policy's child is confined by the kernel: cat cannot
+// Where the host confines, a policy's child is held by the kernel: cat cannot
 // read a file outside the grant, though no binding ever sees that read. Without it
 // best-effort still runs the child, and required refuses before anything starts.
 func TestExecConfinesTheChildWhereTheKernelCan(t *testing.T) {
@@ -243,10 +243,11 @@ func TestExecConfinesTheChildWhereTheKernelCan(t *testing.T) {
 		return sandbox.WithPolicy(withTestResolver(t.Context()), p)
 	}
 	opts := ExecOptions{Dir: ws, Capture: true, Quiet: true}
-	abi, abiErr := scissors.ABI()
+	level, probeErr := scissors.Probe()
+	confines := probeErr == nil && level >= scissors.RequiredLevel
 
 	res, err := Exec(policy(types.SandboxModeBestEffort), "cat", []string{secretFile}, opts)
-	if abiErr == nil && abi >= 1 {
+	if confines {
 		assert.NotEqual(t, 0, res.Code, "the kernel refuses a read outside the grant")
 		assert.NotContains(t, res.Stdout, "s3cret")
 	} else {
@@ -255,7 +256,7 @@ func TestExecConfinesTheChildWhereTheKernelCan(t *testing.T) {
 	}
 
 	res, err = Exec(policy(types.SandboxModeRequired), "cat", []string{secretFile}, opts)
-	if abiErr != nil || abi < scissors.RequiredABI {
+	if !confines {
 		require.ErrorIs(t, err, types.SandboxRequired)
 		assert.False(t, res.Started, "nothing starts unconfined")
 	} else {
@@ -420,7 +421,7 @@ func TestChildEnvHoldsTheSandboxFloor(t *testing.T) {
 	t.Setenv("MAGUS_HISTORY_PATH", "/parent/run-history.jsonl")
 	p := &sandbox.Policy{BaseEnv: []string{"PATH=/usr/bin"}, Mode: types.SandboxModeRequired}
 	env, _ := childEnv(sandbox.WithPolicy(t.Context(), p), p,
-		[]string{SandboxEnvVar + "=off", "XDG_STATE_HOME=/target/state"})
+		[]string{SandboxEnvVar + "=off", "XDG_STATE_HOME=/target/state"}, firstExtraFD)
 
 	var got []string
 	for _, kv := range env {
@@ -433,11 +434,11 @@ func TestChildEnvHoldsTheSandboxFloor(t *testing.T) {
 	assert.Equal(t, "/target/state", envValue(env, "XDG_STATE_HOME"), "a location the target set wins")
 	assert.Equal(t, "/parent/run-history.jsonl", envValue(env, "MAGUS_HISTORY_PATH"), "a nested run records history where the parent does")
 
-	env, _ = childEnv(sandbox.WithPolicy(t.Context(), p), p, []string{"MAGUS_HISTORY_PATH=/target/history.jsonl"})
+	env, _ = childEnv(sandbox.WithPolicy(t.Context(), p), p, []string{"MAGUS_HISTORY_PATH=/target/history.jsonl"}, firstExtraFD)
 	assert.Equal(t, "/target/history.jsonl", envValue(env, "MAGUS_HISTORY_PATH"), "a history path the target set wins")
 
 	t.Setenv(SandboxEnvVar, "")
-	env, _ = childEnv(t.Context(), nil, nil)
+	env, _ = childEnv(t.Context(), nil, nil, firstExtraFD)
 	assert.Empty(t, envValue(env, SandboxEnvVar), "an unsandboxed run adds nothing")
 }
 
@@ -449,18 +450,18 @@ func TestBrokerHandDownSuite(t *testing.T) { suite.Run(t, new(BrokerHandDownSuit
 
 func (s *BrokerHandDownSuite) TestTheParentsResolvedPolicyReachesAChild() {
 	s.T().Setenv(brokerEnvVar, "best-effort")
-	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), types.BrokerOff), nil, []string{brokerEnvVar + "=required"})
+	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), types.BrokerOff), nil, []string{brokerEnvVar + "=required"}, firstExtraFD)
 	s.Equal("off", envValue(env, brokerEnvVar))
 }
 
 func (s *BrokerHandDownSuite) TestAnUnsetPolicyIsHandedResolved() {
-	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), ""), nil, nil)
+	env, _ := childEnv(WithBrokerPolicy(s.T().Context(), ""), nil, nil, firstExtraFD)
 	s.Equal("best-effort", envValue(env, brokerEnvVar))
 }
 
 func (s *BrokerHandDownSuite) TestASandboxedChildIsHandedWhatItsConfinementAllows() {
 	p := sandbox.BuildPolicy(sandbox.PolicyOptions{Mode: types.SandboxModeBestEffort, Workspace: s.T().TempDir()})
-	env, _ := childEnv(sandbox.WithPolicy(WithBrokerPolicy(s.T().Context(), types.BrokerRequired), p), p, nil)
+	env, _ := childEnv(sandbox.WithPolicy(WithBrokerPolicy(s.T().Context(), types.BrokerRequired), p), p, nil, firstExtraFD)
 	confined, _ := p.KernelConfines()
 	s.Equal(handedBroker(types.BrokerRequired, confined).String(), envValue(env, brokerEnvVar))
 }
@@ -472,7 +473,7 @@ func (s *BrokerHandDownSuite) TestAConfinedChildHoldsNoHandleToTheBroker() {
 
 func (s *BrokerHandDownSuite) TestARunThatResolvedNoneHandsNone() {
 	p := &sandbox.Policy{BaseEnv: []string{"PATH=/usr/bin"}, Mode: types.SandboxModeRequired}
-	env, _ := childEnv(sandbox.WithPolicy(s.T().Context(), p), p, nil)
+	env, _ := childEnv(sandbox.WithPolicy(s.T().Context(), p), p, nil, firstExtraFD)
 	s.Empty(envValue(env, brokerEnvVar))
 }
 

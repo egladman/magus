@@ -269,3 +269,26 @@ func TestNarrowToLeaseLeavesEveryUnnarrowableCaseAlone(t *testing.T) {
 		})
 	}
 }
+
+// The kernel holds a confined child to the lease boundary, as the binding checks do.
+// It keeps the cache dir and its temp dir, and reads stay wide.
+func TestAConfinedChildIsHeldToTheLeaseBoundary(t *testing.T) {
+	requireSeatbelt(t)
+	root, cacheDir := leaseWorkspace(t, jobtypes.Job{
+		ID: "fleet/w1", Parent: "fleet/root", State: jobtypes.StateRunning,
+		Paths: jobtypes.Paths{Write: []string{"pkg/a/**"}},
+	})
+	p := narrowed(t, root, cacheDir, "fleet/w1")
+	confines, err := p.KernelConfines()
+	require.NoError(t, err)
+	require.True(t, confines)
+
+	require.NoError(t, runConfined(t, p, "echo y > "+filepath.Join(root, "pkg", "a", "x.txt")))
+	require.NoError(t, runConfined(t, p, "echo y > "+filepath.Join(cacheDir, "out")))
+	require.NoError(t, runConfined(t, p, `echo y > "$TMPDIR/scratch"`))
+	require.NoError(t, runConfined(t, p, "cat "+filepath.Join(root, "pkg", "a", "x.txt")))
+	assert.Error(t, runConfined(t, p, "echo y > "+filepath.Join(root, "pkg", "b", "x.txt")))
+	assert.Error(t, runConfined(t, p, "echo y > "+filepath.Join(root, "x.txt")))
+	assert.NoFileExists(t, filepath.Join(root, "pkg", "b", "x.txt"))
+	assert.NoFileExists(t, filepath.Join(root, "x.txt"))
+}

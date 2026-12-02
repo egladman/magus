@@ -10,8 +10,7 @@ import (
 	"syscall"
 )
 
-// ErrDenied is returned by Ruleset.Check when a requested operation falls outside
-// the configured allowlist.
+// ErrDenied is what Ruleset.Check wraps when an access falls outside the allowlist.
 var ErrDenied = errors.New("filesystem: operation denied by the sandbox policy")
 
 // Access is one kind of filesystem access a check asks about.
@@ -23,7 +22,7 @@ const (
 	Exec                // execve a binary
 )
 
-// String names a for metrics and messages: read, write or exec.
+// String names a: read, write or exec.
 func (a Access) String() string {
 	switch a {
 	case Read:
@@ -36,18 +35,15 @@ func (a Access) String() string {
 	return fmt.Sprintf("access(%d)", int(a))
 }
 
-// Rule is one entry in the policy's filesystem allowlist. Each flag grants its
-// access alone: Exec without Read permits execve and nothing else, and Read
-// without Exec is enough for dlopen and mmap but not for execve. The kernel layer
-// and Check read the flags the same way, so a host without landlock refuses the
-// same exec a host with it does.
+// Rule is one entry in the filesystem allowlist. Each flag grants its access alone.
+// Exec without Read permits execve and nothing else; Read without Exec suffices for
+// dlopen and mmap but not execve. The kernel layer and Check read the flags alike.
 type Rule struct {
 	Path  string
 	Read  bool
 	Write bool
 	Exec  bool
-	// Create lets the kernel layer make Path as a directory when it is missing, so a
-	// tool's declared cache can be granted before the tool first creates it. Only a
+	// Create lets the kernel layer make Path as a directory when it is missing. Only a
 	// declared grant sets it: a missing workspace or git directory stays missing.
 	Create bool
 }
@@ -70,9 +66,9 @@ type Ruleset struct {
 	Rules []Rule
 }
 
-// Check reports whether the ruleset permits access to path. path is resolved
-// through every symlink first, a dangling one included, so the check lands on the
-// file the operation would touch. An error wraps ErrDenied.
+// Check reports whether the ruleset permits access to path, resolved through every
+// symlink first, a dangling one included. An error wraps ErrDenied. The check races the
+// operation: landlock confines magus's children, never magus itself.
 func (rs Ruleset) Check(path string, access Access) error {
 	abs, err := normalizePath(path)
 	if err != nil {
@@ -86,21 +82,12 @@ func (rs Ruleset) Check(path string, access Access) error {
 	return fmt.Errorf("%w: %s %s is outside the allowlist", ErrDenied, access, abs)
 }
 
-// maxSymlinks bounds link expansion, matching Linux's MAXSYMLINKS.
+// maxSymlinks bounds link expansion, as Linux does.
 const maxSymlinks = 40
 
-// normalizePath returns path absolute, clean, and resolved through every symlink
-// in it, the way the kernel would walk it.
-//
-// Components are resolved in order and ".." is applied to the RESOLVED prefix, so
-// /ws/l/../x with l -> /home/u/.config is /home/u/x, not /ws/x. A lexical clean
-// before resolution would check a path the kernel never opens.
-//
-// A missing component and everything after it are kept lexically: a write target
-// need not exist yet. A symlink is followed even when its target is missing, so a
-// write through a dangling link is checked against where the file would be created
-// rather than against the link. The window between this check and the operation stays
-// open: the landlock layer confines magus's children, never magus itself.
+// normalizePath returns path absolute, clean and resolved through every symlink. ".."
+// applies to the resolved prefix, as the kernel does. A missing component and what
+// follows stay lexical, so a write target need not exist; a dangling link is followed.
 func normalizePath(path string) (string, error) {
 	if path == "" {
 		return "", errors.New("empty path")
@@ -113,7 +100,7 @@ func normalizePath(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		// Joined by hand: filepath.Join cleans, and cleaning before resolution is the bug.
+		// Not filepath.Join: it cleans, and cleaning before resolution is the bug.
 		path = fmt.Sprintf("%s%c%s", wd, filepath.Separator, path)
 	}
 	vol := filepath.VolumeName(path)
@@ -164,10 +151,9 @@ func splitPath(p string) []string {
 	return strings.FieldsFunc(p, func(r rune) bool { return os.IsPathSeparator(uint8(r)) })
 }
 
-// ResolveRulePath normalizes path the way Check does, so rule and checked paths
-// compare as the same string. Rule paths must go through it at policy-build time: an
-// unresolved rule matches nothing. A path normalizePath rejects comes back lexically
-// clean.
+// ResolveRulePath normalizes path as Check does, so rule and checked paths compare
+// equal. Rule paths must pass through it at build time: an unresolved rule matches
+// nothing. A path normalizePath rejects comes back lexically clean.
 func ResolveRulePath(path string) string {
 	resolved, err := normalizePath(path)
 	if err != nil {
@@ -176,8 +162,8 @@ func ResolveRulePath(path string) string {
 	return resolved
 }
 
-// Under reports whether child is at or beneath parent (both must be absolute and
-// lexically clean). An empty parent contains nothing.
+// Under reports whether child is at or beneath parent, both absolute and clean. An
+// empty parent contains nothing.
 func Under(child, parent string) bool {
 	if parent == "" {
 		return false

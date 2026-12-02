@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -95,8 +97,8 @@ func TestApplySandboxNarrowsToTheLeaseOnTheContext(t *testing.T) {
 // Required is refused where the kernel cannot confine the children, before any run
 // starts, rather than at the first child.
 func TestApplySandboxRefusesARequiredWorkspaceTheKernelCannotConfine(t *testing.T) {
-	if abi, err := scissors.ABI(); err == nil && abi >= scissors.RequiredABI {
-		t.Skipf("landlock ABI %d confines children here", abi)
+	if level, err := scissors.Probe(); err == nil && level >= scissors.RequiredLevel {
+		t.Skipf("the %s at level %d confines children here", kernelLayer(runtime.GOOS), level)
 	}
 	m := openSandboxed(t, types.SandboxModeRequired)
 	_, err := m.ApplySandbox(t.Context())
@@ -122,7 +124,35 @@ func TestWarnKernelUnavailableOncePerTopLevelInvocation(t *testing.T) {
 	warnKernelUnavailable(ctx)
 	warnKernelUnavailable(ctx)
 	assert.Contains(t, buf.String(), string(types.SandboxUnsupported))
-	assert.Equal(t, 1, strings.Count(buf.String(), "kernel landlock unavailable"), "once per process")
+	assert.Equal(t, 1, strings.Count(buf.String(), kernelLayer(runtime.GOOS)+" unavailable"), "once per process")
+}
+
+// Partial confinement is said once, naming what is missing, and never by a nested magus.
+func TestWarnKernelPartialOncePerTopLevelInvocation(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	warnedKernelPartial = sync.Once{}
+	t.Cleanup(func() { warnedKernelPartial = sync.Once{} })
+	ctx := context.Background()
+	why := &sandbox.PartialError{Missing: "denying truncation"}
+
+	t.Setenv("MAGUS_LEVEL", "1")
+	warnKernelPartial(ctx, why)
+	assert.Empty(t, buf.String(), "a nested magus stays quiet")
+
+	t.Setenv("MAGUS_LEVEL", "0")
+	warnKernelPartial(ctx, fmt.Errorf("wrapped: %w", why))
+	warnKernelPartial(ctx, why)
+	assert.Equal(t, 1, strings.Count(buf.String(), "denying truncation"), "once per process")
+}
+
+// MGS2005 names the layer the host lacks, never landlock where Seatbelt is the layer.
+func TestKernelLayerNamesThePlatformsSandbox(t *testing.T) {
+	assert.Equal(t, "kernel sandbox (landlock)", kernelLayer("linux"))
+	assert.Equal(t, "kernel sandbox (Seatbelt)", kernelLayer("darwin"))
+	assert.Equal(t, "kernel sandbox", kernelLayer("windows"))
 }
 
 // A nested magus can grant a target nothing its script's domain lacks.
@@ -198,14 +228,17 @@ func leased(t testing.TB, ctx context.Context, lease string) context.Context {
 
 func TestSpliceApplyThroughBuzzLease(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	m := openSandboxed(t, types.SandboxModeBestEffort)
-	root := m.ws.Root
+	repo := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "", "magus.yaml": "sandbox:\n  mode: best-effort\n"})
+	root := repo.Root()
+	m, err := Open(t.Context(), root, WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Close() })
 	const lease = "splice/writer"
 	const allowed = "pkg/allowed.txt"
 	require.NoError(t, os.Mkdir(filepath.Join(root, "pkg"), 0o755))
 	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: root})
-	_, err := store.Update(t.Context(), lease, func(cur *jobtypes.Job) {
-		*cur = jobtypes.Job{ID: lease, Parent: "splice/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{allowed}}}
+	_, err = store.Update(t.Context(), lease, func(cur *jobtypes.Job) {
+		*cur = jobtypes.Job{ID: lease, Parent: "splice/root", State: jobtypes.StateRunning, Authority: repo.Head(), CheckoutRoot: root, Registered: 1, Paths: jobtypes.Paths{Write: []string{allowed}}}
 	})
 	require.NoError(t, err)
 	ctx, err := m.ApplySandbox(leased(t, t.Context(), lease))
@@ -217,12 +250,15 @@ export fun apply(ctx: magus\Context, args: [str]) > str {
     final change = splice\create(args[0], "written");
     final outcome: result\Result::<splice\EditApplied> = splice\apply(splice\plan([change]));
     if (outcome.error != null) {
-        return outcome.error!.code;
+        return outcome.error!.code + ": " + outcome.error!.message;
     }
     return outcome.value!.written[0].path;
 }
 `
 	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte(script), 0o644))
+	// Only the hook judges agent authoring; in process the lease alone grades a write.
+	require.NoError(t, std.FsWriteFile(ctx, filepath.Join(root, allowed), "raw"))
+	require.NoError(t, os.Remove(filepath.Join(root, allowed)))
 	got, err := interp.RunDir(ctx, root, "apply", []string{allowed})
 	require.NoError(t, err)
 	require.Equal(t, allowed, got)
@@ -232,6 +268,6 @@ export fun apply(ctx: magus\Context, args: [str]) > str {
 
 	got, err = interp.RunDir(ctx, root, "apply", []string{"denied.txt"})
 	require.NoError(t, err)
-	assert.Equal(t, string(types.EditPlanRefused), got)
+	assert.Contains(t, got, string(types.EditPlanRefused))
 	assert.NoFileExists(t, filepath.Join(root, "denied.txt"))
 }

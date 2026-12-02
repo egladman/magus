@@ -31,7 +31,7 @@ import (
 // trace, and one that grants more is not a sandbox. An entry reading env or a base is
 // the exception by design: it names where a tool would look, and a variable left unset
 // is a tool left at its default.
-func FromConfig(root, cacheDir, storeDir string, cfg config.SandboxConfig, spellGrants map[string]spells.Sandbox, providers ...string) (*Policy, error) {
+func FromConfig(root, cacheDir, storeDir string, cfg config.SandboxConfig, spellGrants map[string]spells.Sandbox, providers []string, opts ...Option) (*Policy, error) {
 	tmp, err := privateTempDir(os.TempDir(), root)
 	if err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ func FromConfig(root, cacheDir, storeDir string, cfg config.SandboxConfig, spell
 	if storeDir == cacheDir {
 		storeDir = ""
 	}
-	return buildFromConfig(root, cfg, spellGrants, PolicyOptions{CacheDir: cacheDir, StoreDir: storeDir, TempDir: tmp, Home: home, Environ: os.Environ(), Providers: providers})
+	return buildFromConfig(root, cfg, spellGrants, PolicyOptions{CacheDir: cacheDir, StoreDir: storeDir, TempDir: tmp, Home: home, Environ: os.Environ(), Providers: providers}, opts...)
 }
 
 // Box is a home and a temporary directory of their own for a policy's children, apart
@@ -77,7 +77,7 @@ func FromConfigBoxed(root string, cfg config.SandboxConfig, spellGrants map[stri
 
 // buildFromConfig refuses what FromConfig documents and builds the policy o describes
 // with root, cfg, spellGrants and the rest of this host filled in.
-func buildFromConfig(root string, cfg config.SandboxConfig, spellGrants map[string]spells.Sandbox, o PolicyOptions) (*Policy, error) {
+func buildFromConfig(root string, cfg config.SandboxConfig, spellGrants map[string]spells.Sandbox, o PolicyOptions, opts ...Option) (*Policy, error) {
 	var errs []error
 	for i, a := range cfg.Allow {
 		if err := checkAllow(a); err != nil {
@@ -113,7 +113,7 @@ func buildFromConfig(root string, cfg config.SandboxConfig, spellGrants map[stri
 	o.Mode, o.Workspace, o.Executable = cfg.Mode, root, exe
 	o.GitDir, o.GitCommonDir = gitDirs(root)
 	o.GOOS, o.Sandbox, o.Spells = runtime.GOOS, cfg.Declaration(), spellGrants
-	return BuildPolicy(o), nil
+	return BuildPolicy(o, opts...), nil
 }
 
 // privateTempDir returns base/magus-sandbox-<uid>-<hash of root>, creating it 0700.
