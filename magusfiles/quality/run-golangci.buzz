@@ -17,7 +17,7 @@ import "assert";
 
 // LINTER_SOURCES are the files `golangci-lint custom` compiles into
 // .magus/custom-gcl. libs/proofread enters through a go.mod replace.
-// install_linter's readsFiles repeats this list; keep the two in step.
+// The root install's readsFiles repeats this list; keep the two in step.
 export final LINTER_SOURCES = ["libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
     "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
     "libs/conventions/go.mod", "libs/conventions/go.sum", "libs/conventions/**/*.go",
@@ -27,12 +27,20 @@ export final LINTER_SOURCES = ["libs/testpairing/.custom-gcl.yml", "libs/testpai
 // The digest of LINTER_SOURCES the build at .magus/custom-gcl was linked from.
 final LINKED_FROM = ".magus/custom-gcl.inputs";
 
-// binary is the workspace's custom build; it throws, naming the target that builds it, when absent.
+// binary is the workspace's custom build. It fails naming the install when the build is
+// missing or stale. A lint never links it: lints run in parallel, and a link rewrites what
+// they exec.
 export fun binary() > result\Result::<str> {
     try {
-        final path = magus\describe.project().workspace + "/.magus/custom-gcl";
-        if (!fs\exists(path)) {
-            return result\fail::<str>("{path} is missing; build it with `magus run install-linter .`. The stock golangci-lint cannot read .golangci.yml");
+        final root = magus\describe.project().workspace;
+        final path = root + "/.magus/custom-gcl";
+        final linked = linkerInputs(root);
+        if (linked.error -> e) {
+            return result\Result::<str>{ error = e };
+        }
+        final why = whyRelink(fs\exists(path), linkedFrom: fs\readFile(root + "/" + LINKED_FROM) catch "", inputs: linked.value!);
+        if (why != "") {
+            return result\fail::<str>("{why}; run `magus run install .` to link it. The stock golangci-lint cannot read .golangci.yml");
         }
         return result\ok::<str>(path);
     } catch (err: any) {
@@ -70,7 +78,7 @@ fun whyRelink(linked: bool, linkedFrom: str, inputs: str) > str {
 
 // linkFresh links the custom build unless the one at hand was linked from
 // the linter sources the tree holds. A digest decides, not a cache key:
-// install-linter declares no outputs, so its replay restores no binary.
+// the root install declares no outputs, so its replay restores no binary.
 export fun linkFresh() > result\Result::<bool> {
     try {
         final root = magus\describe.project().workspace;

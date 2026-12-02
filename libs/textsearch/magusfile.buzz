@@ -2,7 +2,6 @@
 
 import "magus";
 import "project/../proofread" as proofreadlib;
-import "../../magusfiles/quality/run-golangci" as golangci;
 import "../../magusfiles/quality/prose-lint" as prose;
 import "../../magusfiles/build/index" as index;
 import "fs";
@@ -48,8 +47,6 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(install);
     ctx.needs(generate);
     ctx.needs(proofreadlib\proofread_build);
-    final analyzed = golangci\checkAnalyzers();
-    if (analyzed.error -> e) { throw e.message; }
     ctx.readsFiles(["package.json", "pnpm-lock.yaml", "tsconfig.json", "biome.json",
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz"]);
     final checked = prose\lint("libs/textsearch", root: "../..", args: args);

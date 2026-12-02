@@ -236,7 +236,7 @@ magus\project({
             "skip_cache": "drives the installed agent hosts, whose versions and logins no input glob can key",
             "human_only": "drives Claude Code, Codex, Cursor and OpenCode on the person's own logins and spends model tokens on each",
         },
-        "install-linter": {"skip_cache": "declares no outputs, so a replay would skip the link and restore no binary; the body relinks only when the linter sources moved"},
+        "install": {"skip_cache": "declares no outputs, so a replay would skip the link and restore no binary; the body relinks only when the linter sources moved"},
         "go-build": {
             "skip_cache": "places the development binary and refreshes and verifies its harnesses; a replay would skip those local writes",
             "relinks": "./magus",
@@ -3097,33 +3097,23 @@ export fun build(ctx: magus\Context, args: [str])  > void {
         ctx.needs(go_build);
     }
 }
-// Builds .magus/custom-gcl, the golangci-lint carrying this repo's own linters.
-// It declares no outputs, so a read-only run leaves no binary.
-export fun install_linter(ctx: magus\Context, args: [str]) > void !> any {
+// Downloads the root module, links .magus/custom-gcl (the golangci-lint carrying this
+// repo's own linters) and parses the shared analyzer scripts. It is the one writer of
+// that binary: every lint only runs it, and refuses naming this target when it is stale.
+export fun install(ctx: magus\Context, args: [str]) > void !> any {
+    go["go-mod-download"](ctx);
     // golangci\LINTER_SOURCES, copied: readsFiles takes only a literal.
-    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
+    ctx.readsFiles(["go.mod", "go.sum", "libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
                     "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
                     "libs/conventions/go.mod", "libs/conventions/go.sum",
                     "libs/conventions/**/*.go",
                     "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
-                    "libs/proofread/internal/wordclass/gen/model.gz"]);
+                    "libs/proofread/internal/wordclass/gen/model.gz",
+                    "magusfiles/quality/prose-lint.buzz", "hack/lint/*.mjs"]);
     final fresh = golangci\linkFresh();
-    if (fresh.error != null) { throw fresh.error!.message; }
-}
-
-// Checks the shared analyzers every project's lint runs, which key each project's lint cache.
-// It lives on the root: a ctx.needs on a root target adds no depends_on edge (MGS1061).
-export fun project_analyzer_check(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\proofread_build);
-    ctx.readsFiles([".gitattributes", ".markdownlintignore", "magus.yaml",
-                    "magusfiles/quality/prose-lint.buzz", "hack/lint/*.buzz",
-                    "hack/lint/no-throw.mjs", "hack/lint/closed-switches-name-every-member.mjs",
-                    "hack/policy/*.buzz", "hack/policy/gen/proofread-decisions.json",
-                    "libs/proofread/proofread.buzz", "libs/textsearch/package.json",
-                    "libs/textsearch/pnpm-lock.yaml"]);
-    _ = magus\cmd("buzz", args: ["--check", "magusfiles/quality/prose-lint.buzz"]);
-    _ = proc\exec("node", ["--check", "hack/lint/no-throw.mjs"]);
-    _ = proc\exec("node", ["--check", "hack/lint/closed-switches-name-every-member.mjs"]);
+    if (fresh.error -> e) { throw e.message; }
+    final analyzed = golangci\checkAnalyzers();
+    if (analyzed.error -> e) { throw e.message; }
 }
 
 // Measures the change's base for the conformance ceiling rule, which only reads the measure.
@@ -3251,29 +3241,25 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     }
 }
 
-// golangci-lint over the root module through .magus/custom-gcl, built first; the stock
-// binary the go spell would run cannot read .golangci.yml.
+// golangci-lint over the root module through .magus/custom-gcl, which `install` links; the
+// stock binary the go spell would run cannot read .golangci.yml.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(install_linter);
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",
                     "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "analyzers.yaml"]);
     final fixed = golangci\run(".", if (ctx.hasCharm("rw")) ["--fix"] else []);
     if (fixed.error != null) { throw fixed.error!.message; }
 }
 
-// Builds the linter first, then golangci-lint, go vet, markdownlint,
-// shellcheck, and the actionlint cantrip. govulncheck lives in `security`. install_linter compiles
-// golangci-lint with the go on PATH, so mise must pin one go for build and analysis.
+// golangci-lint through the binary `install` links, go vet, markdownlint, shellcheck and
+// actionlint. govulncheck lives in `security`.
 //
-// Files after `--` scope it to them, as a job's lint postcondition passes the files it writes: each
-// tool runs over those files or the packages holding them, and only a finding at one of
-// them fails. The scoped run needs no format or generate, whose drift elsewhere in the tree
-// is not the files' to meet; harness-drift and the wasm build judge the whole tree too, so
-// they are left to bare lint, the integrator's.
+// Files after `--` scope every tool to them, and only a finding at one of them fails.
+// Format, generate, harness-drift and the wasm build judge the whole tree, so only bare lint
+// runs them.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (args.len() > 0) {
         // The child's conformance ceiling rule reads the base's measure and never makes one.
-        ctx.needs(install_linter, proofreadlib\proofread_build, conformance_base);
+        ctx.needs(proofreadlib\proofread_build, conformance_base);
         ctx.readsFiles(["analyzers.buzz", "libs/analyzer/*.buzz", "hack/lint/*.buzz", "hack/policy/*.buzz",
                         "hack/lint/*.mjs", "hack/policy/gen/proofread-decisions.json", ".gitattributes",
                         "analyzers.yaml", "libs/textsearch/package.json", "libs/textsearch/pnpm-lock.yaml",
@@ -3306,9 +3292,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     } else {
         ctx.needs(conventions, harness_drift, conventions_test, conformance_base);
         // Dependencies inherit rw. Bare lint checks Go even when the caller enables writes.
-        if (ctx.hasCharm("rw")) {
-            ctx.needs(install_linter);
-        } else {
+        if (!ctx.hasCharm("rw")) {
             ctx.needs(golangci_lint);
         }
     }

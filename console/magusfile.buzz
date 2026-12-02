@@ -9,6 +9,7 @@ import "fs";
 import "proc";
 import "std";
 import "project/../libs/textsearch";
+import "project/../libs/proofread" as proofreadlib;
 import "project/../docs";
 import "encoding/json";
 import "project/.." as root;
@@ -232,8 +233,12 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
         ctx.needs(format);
         ctx.needs(textsearch\lint);
     }
-    ctx.needs(root\project_analyzer_check, textsearch\install);
-    ctx.readsFiles(["*.buzz", "src/**/*.ts", "src/**/*.css", "src/**/*.html", "index.html",
+    ctx.needs(proofreadlib\proofread_build, textsearch\install);
+    ctx.readsFiles(["../.gitattributes", "../.markdownlintignore", "../magus.yaml",
+                    "../magusfiles/quality/prose-lint.buzz", "../hack/lint/*.buzz", "../hack/lint/*.mjs",
+                    "../hack/policy/*.buzz", "../hack/policy/gen/proofread-decisions.json",
+                    "../libs/proofread/proofread.buzz",
+                    "*.buzz", "src/**/*.ts", "src/**/*.css", "src/**/*.html", "index.html",
                     "manifest.webmanifest", "sw.js", "scripts/**/*.mjs", "package.json",
                     "pnpm-lock.yaml", "tsconfig.json", "tsconfig.test.json", "stylelint*.mjs",
                     "src/assets/**", "src/apps/diff/demo.patch",

@@ -1373,11 +1373,26 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 						assert.True(t, claimed, "root lint cache misses %s; add %s to its scoped reads", path, project)
 					}
 				}
+				assertLintBuildsNothing(t, p, analyzerDependencies(m, p, "lint"))
+				install := m.buildStep(p, "install")
+				for _, path := range []string{"libs/proofread/internal/wordclass/gen/model.gz", "libs/testpairing/.custom-gcl.yml", "magusfiles/quality/prose-lint.buzz", "hack/lint/no-throw.mjs"} {
+					assert.True(t, slices.ContainsFunc(install.Sources, func(g types.Glob) bool { return g.Match(path) }), "install cache misses %s", path)
+				}
+				for _, plugin := range []string{"libs/testpairing", "libs/conventions", "libs/proofread"} {
+					for _, path := range []string{filepath.Join(plugin, "go.mod"), filepath.Join(plugin, "go.sum"), filepath.Join(plugin, "new_analyzer.go")} {
+						assert.True(t, slices.ContainsFunc(install.Sources, func(g types.Glob) bool { return g.Match(path) }), "install cache misses %s", path)
+					}
+				}
+				installCalls := analyzerLintCalls(t, p, map[types.TargetRef]bool{{Project: ".", Target: "install"}: true})
+				assert.Contains(t, installCalls, "magusfiles/quality/run-golangci/linkFresh", "install must link the custom binary")
+				assert.Contains(t, installCalls, "magusfiles/quality/run-golangci/checkAnalyzers", "install must check the shared analyzer scripts")
 				return // The root also runs workspace-wide rules.
 			}
 			deps := analyzerDependencies(m, p, "lint")
-			// The root hosts the check: a project hosting it would be every lint's depends_on, which keys every target.
-			assert.True(t, deps[types.TargetRef{Project: ".", Target: "project-analyzer-check"}], "lint must track shared analyzer inputs")
+			assertLintBuildsNothing(t, p, deps)
+			for _, path := range []string{".gitattributes", "magusfiles/quality/prose-lint.buzz", "hack/lint/no-throw.mjs", "hack/policy/gen/proofread-decisions.json", "libs/proofread/proofread.buzz"} {
+				checkInput(path)
+			}
 			outputs := p.AllOutputs()
 			authoredGo := false
 			for _, path := range files[p.Path] {
@@ -1399,10 +1414,8 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Contains(t, calls, "magusfiles/quality/run-golangci/lintLib", "vet skips the module's custom analyzers")
-			assert.True(t, deps[types.TargetRef{Project: ".", Target: "install-linter"}], "lint must obtain the custom binary from its producer")
 			assert.False(t, deps[types.TargetRef{Project: p.Path, Target: "golangci-lint"}], "a dependency inherits rw, so lint would run golangci-lint --fix")
-			producer := m.buildStep(m.Get("."), "install-linter")
-			inputs = slices.Concat(inputs, producer.Sources)
+			// The installed binary is stale once these move, so lint must rerun and refuse.
 			checkInput(".golangci.yml")
 			checkInput("libs/proofread/internal/wordclass/gen/model.gz")
 			checkInput("libs/testpairing/.custom-gcl.yml")
@@ -1436,6 +1449,17 @@ func analyzerDependencies(m *Magus, p *types.Project, target string) map[types.T
 	}
 	visit(p, target)
 	return seen
+}
+
+// Lints run in parallel, so one that links .magus/custom-gcl rewrites the binary another
+// is executing. Only the root install links it. A project's own install stays: a
+// TypeScript lint needs its node_modules.
+func assertLintBuildsNothing(t *testing.T, p *types.Project, deps map[types.TargetRef]bool) {
+	t.Helper()
+	assert.False(t, deps[types.TargetRef{Project: ".", Target: "install"}], "lint reaches the root install; it must only run the installed binary")
+	calls := analyzerLintCalls(t, p, deps)
+	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/linkFresh", "lint must refuse a stale binary, never link one")
+	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/checkAnalyzers", "install checks the shared analyzer scripts")
 }
 
 // Imported aliases and local wrappers do not change which analyzer runs.

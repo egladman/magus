@@ -1,7 +1,6 @@
 // No build target: std/lib.go embeds diagram.buzz into the binary.
 import "magus";
 import "project/../proofread" as proofreadlib;
-import "../../magusfiles/quality/run-golangci" as golangci;
 import "../../magusfiles/quality/prose-lint" as prose;
 
 magus\project({
@@ -21,8 +20,6 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
 // --check exits 0 on a warning, so lint grades the output itself.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(proofreadlib\proofread_build);
-    final analyzed = golangci\checkAnalyzers();
-    if (analyzed.error -> e) { throw e.message; }
     ctx.readsFiles(["diagram.buzz",
                     "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz"]);
     final checked = prose\lint("libs/diagram", root: "../..", args: args);
