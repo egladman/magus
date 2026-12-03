@@ -971,7 +971,7 @@ linters:
       #   plugin and marketplace manifests - internal/agent/harness_plugin.go
       #   opencode        - internal/interp/bindings/opencode/runtime.go
       #   MCP envelope    - internal/handler/mcp
-      #   hook payloads and the Claude transcript - internal/guard/spawn_rule.go
+      #   hook payloads and the Claude transcript - internal/guard/spawn.go
       #   Connect error details - internal/rpcerr
       #   go list and go test -json - internal/risk/golang, benchmarks/agent
       #   golangci-lint plugin settings - libs/conventions, libs/testpairing
@@ -979,7 +979,7 @@ linters:
       #
       # libs/gopherbuzz/buzzgen/config.go is not external: .buzzgen.yaml spells zeroCase
       # and casesFrom in camelCase, and renaming them is a separate break.
-      - path: ^(libs/proofread/cmd/proofread/format|internal/langservice/server|internal/deps/node|internal/agent/harness_plugin|internal/interp/bindings/opencode/runtime|internal/guard/spawn_rule|internal/risk/golang/golang|libs/testpairing/testpairing|libs/gopherbuzz/buzzgen/config)(_test)?\.go$
+      - path: ^(libs/proofread/cmd/proofread/format|internal/langservice/server|internal/deps/node|internal/agent/harness_plugin|internal/interp/bindings/opencode/runtime|internal/guard/spawn|internal/risk/golang/golang|libs/testpairing/testpairing|libs/gopherbuzz/buzzgen/config)(_test)?\.go$
         linters: [tagliatelle]
       - path: ^(libs/oci|libs/image|libs/conventions|libs/train/embed/teacher|internal/handler/mcp|internal/rpcerr|benchmarks/agent)/
         linters: [tagliatelle]
