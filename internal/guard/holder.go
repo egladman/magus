@@ -94,7 +94,7 @@ func HolderState(workspace string, row jobtypes.Job, now time.Time) string {
 		}
 	}
 	if row.HolderStopped != 0 {
-		return "stopped at " + time.Unix(row.HolderStopped, 0).UTC().Format(time.RFC3339) + " with nothing filed"
+		return fmt.Sprintf("stopped at %s with nothing filed", time.Unix(row.HolderStopped, 0).UTC().Format(time.RFC3339))
 	}
 	return "working"
 }

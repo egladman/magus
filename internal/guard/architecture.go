@@ -95,7 +95,7 @@ func personTyped(message string) string {
 			return b.String()
 		}
 		b.WriteString(message[:m[0]])
-		closing := "</" + message[m[2]:m[3]] + ">"
+		closing := fmt.Sprintf("</%s>", message[m[2]:m[3]])
 		rest := message[m[1]:]
 		end := strings.Index(rest, closing)
 		if end < 0 {

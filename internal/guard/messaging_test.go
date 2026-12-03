@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egladman/magus/internal/job"
@@ -26,9 +27,8 @@ func (s *MessageNeverRefusedSuite) SetupTest() {
 }
 
 func (s *MessageNeverRefusedSuite) send(to, kind, text, lease string) verdict.Judgment {
-	input := `{"session_id":"8f2c6a1e","cwd":"/Users/dev/repo","hook_event_name":"PreToolUse",` +
-		`"tool_name":"SendMessage","tool_input":{"to":"` + to + `","message":"` + text + `",` +
-		`"recipient":"` + to + `","recipient_kind":"` + kind + `"},"tool_use_id":"toolu_11"}`
+	input := fmt.Sprintf(`{"session_id":"8f2c6a1e","cwd":"/Users/dev/repo","hook_event_name":"PreToolUse","tool_name":"SendMessage",`+
+		`"tool_input":{"to":"%s","message":"%s","recipient":"%s","recipient_kind":"%s"},"tool_use_id":"toolu_11"}`, to, text, to, kind)
 	return Judge(s.f.testContext(s.T()), Dependencies{}, Request{Input: input, Host: "claude-code", Lease: lease, RendersAsk: true})
 }
 

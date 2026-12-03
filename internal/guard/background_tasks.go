@@ -507,8 +507,8 @@ func adviseMovedUnbounded(transcript string, ceiling time.Duration, d Dialect, s
 	}
 	bound := fmt.Sprintf("%dm", int(ceiling.Minutes()))
 	return advice{
-		Say: fmt.Sprintf("magus workspace: the host moved %s to the background at its timeout, and nothing bounds %s:\n%s\nLet a run that will finish go on. Stop one that will not, and rerun it backgrounded and bounded: `magus job exec --timeout %s -- <command>`; its completion notice wakes you. Bound a command you expect to run long the same way from the start.",
-			plural.Word(len(moved), "a foreground shell command", "foreground shell commands"), plural.Word(len(moved), "it", "them"), stoppableTasks(moved, now), bound),
+		Say: fmt.Sprintf("magus workspace: the host moved %s to the background at its timeout:\n%s\nStop one that will not finish; rerun it as `magus job exec --timeout %s -- <command>`.",
+			plural.Word(len(moved), "a foreground shell command", "foreground shell commands"), stoppableTasks(moved, now), bound),
 		Why: "A host moves a foreground call that outlives its tool timeout to the background, and from then on it runs unbounded: the host stops it only when asked, and an agent that ends first leaves it running with nobody told. " +
 			"PreToolUse judged the call as foreground, so background-unbounded could not refuse it; the host reports the move only in the call's result. " +
 			"magus reads that result from the transcript on the session's next call and advises once per task. A magus target run and a `job exec --timeout` run are bounded already and are not named.",
