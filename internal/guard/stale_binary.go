@@ -18,6 +18,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/hint"
+	jobstore "github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -858,7 +859,7 @@ func binaryRemedy(own bool, root, lease string, builds bool) binaryFix {
 	switch {
 	case lease != "" && own:
 		fix := binaryFix{
-			say:      "ask the main session to place a ./magus that loads this workspace",
+			say:      fmt.Sprintf("ask the main session to place a ./magus that loads this workspace and pin it with `%s`", jobstore.PinCommand(lease)),
 			why:      onePerBase,
 			placeFor: lease,
 			root:     root,

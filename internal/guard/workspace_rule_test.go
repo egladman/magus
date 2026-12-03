@@ -401,7 +401,7 @@ func TestJudgingBinaryNoteForAWorkerNamesThePlacement(t *testing.T) {
 	stale := types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "out of date")
 	judge := Dependencies{Binary: filepath.Join(root, "magus")}
 
-	assert.Equal(t, fmt.Sprintf("Judged by %s, this checkout's ./magus. It was built from another contract than the tree carries. Fix: ask the main session to place a ./magus that loads this workspace.", filepath.Join(root, "magus")),
+	assert.Equal(t, fmt.Sprintf("Judged by %s, this checkout's ./magus. It was built from another contract than the tree carries. Fix: ask the main session to place a ./magus that loads this workspace and pin it with `./magus job pin lease-a`.", filepath.Join(root, "magus")),
 		judgingBinaryNote(ctx, judge, at, stale, "lease-a"))
 	assert.Equal(t, fmt.Sprintf("Judged by %s, this checkout's ./magus. It was built from another contract than the tree carries. Fix: %s.", filepath.Join(root, "magus"), rebuildOwnFix(root)),
 		judgingBinaryNote(ctx, judge, at, stale, ""))
