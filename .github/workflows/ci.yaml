@@ -126,6 +126,10 @@ jobs:
       # output, never a file in the artifact: the artifact is what is being checked.
       magus_artifact: ${{ steps.magus.outputs.artifact }}
       magus_sha256:   ${{ steps.magus.outputs.sha256 }}
+      # The shard plan's artifact, named by the attempt that ran this job. A rerun of
+      # failed jobs keeps this job's outputs from that attempt, so its shards ask for
+      # the artifact that attempt uploaded, not one named after their own attempt.
+      plan_artifact:  magus-plan-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,6 +246,9 @@ jobs:
       contents: read
       # The runs API behind last-passed, as in the plan job.
       actions: read
+    outputs:
+      # By the attempt that ran this job, as the plan job's plan_artifact.
+      cache_artifact: magus-generate-${{ github.run_attempt }}
     env:
       # The plan's base (see the plan step), so generate checks the projects the plan shards.
       MAGUS_VCS_BASE_REF: ${{ github.event_name != 'pull_request' && 'last-passed' || '' }}
@@ -481,24 +488,12 @@ jobs:
           pwsh --version
 
       # The gate box builds with GOCACHE and GOMODCACHE under its --cache, in
-      # .magus/spell-caches/go (internal/queue's spellCacheEnv, internal/cache's
-      # SpellCacheDir), which the local tier's cas, manifests and logs leave out. Only
-      # a green main run exports them as a signed bundle, so while main is red every
-      # shard compiles Go and downloads modules cold. A pull request keeps its own
-      # copy, saved by its previous run and keyed on go.sum so a changed module set
-      # falls back to the newest older copy.
-      - name: Restore the Go caches of the pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .magus/spell-caches/go/GOCACHE
-            .magus/spell-caches/go/GOMODCACHE
-          key: ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-${{ hashFiles('**/go.sum') }}-stage0-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-${{ hashFiles('**/go.sum') }}-
-            ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-
-
+      # .magus/spell-caches/go, which the local tier's cas, manifests and logs leave
+      # out. Only main's signed bundle, restored here, warms them. No Actions cache
+      # carries a pull request's copy: one is 4 GiB, a save per shard per run
+      # overflowed the repository's 10 GiB quota, and the eviction took the local
+      # tier's entries with it, so no rerun replayed anything (runs 47072335831 and
+      # 47084589966).
       - name: Restore the spells' caches
         uses: ./.github/actions/magus
         env:
@@ -515,7 +510,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: magus-generate-${{ github.run_attempt }}
+          name: ${{ needs.generate.outputs.cache_artifact }}
           path: ${{ runner.temp }}/generate
 
       - name: Import the cache generate built
@@ -535,7 +530,7 @@ jobs:
       - name: Download the shard plan
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: magus-plan-${{ github.run_attempt }}
+          name: ${{ needs.plan.outputs.plan_artifact }}
           path: ${{ github.workspace }}/.magus
 
       - name: Free runner disk if it is short, and report it
@@ -575,17 +570,6 @@ jobs:
           sha256sum cache.tar.gz > cache.tar.gz.sha256
           cat cache.tar.gz.sha256
 
-      # Saved on a red shard too, as the local tier is. The run id and attempt end the
-      # key because Actions never overwrites one.
-      - name: Save the Go caches of the pull request
-        if: github.event_name == 'pull_request' && (success() || failure())
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .magus/spell-caches/go/GOCACHE
-            .magus/spell-caches/go/GOMODCACHE
-          key: ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-${{ hashFiles('**/go.sum') }}-stage0-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-
       - name: Upload the cache stage zero built
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -600,6 +584,9 @@ jobs:
         with:
           name: magus-logs-${{ matrix.shard }}
           path: .magus/logs/
+          # A rerun of a failed shard replaces the earlier attempt's logs, which a
+          # second upload of this name would otherwise refuse.
+          overwrite: true
           if-no-files-found: ignore
           retention-days: 7
 
@@ -744,20 +731,6 @@ jobs:
             ${{ github.workflow }}-magus-store-v1-${{ runner.os }}-${{ matrix.digest }}-
             ${{ github.workflow }}-magus-store-v1-${{ runner.os }}-
 
-      # See the `stage-0` job's step of this name for why a pull request needs its own
-      # Go caches.
-      - name: Restore the Go caches of the pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .magus/spell-caches/go/GOCACHE
-            .magus/spell-caches/go/GOMODCACHE
-          key: ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-${{ hashFiles('**/go.sum') }}-stage1-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-${{ hashFiles('**/go.sum') }}-
-            ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-
-
       # conformance-base measures the base commit, cold, in a gate that finds no measure:
       # 3m33 to 5m10 (runs 42030377752, 42002954798; 4m41 in 43519003561). No Actions
       # cache step carries the measures or the symbol packs: nothing an Actions cache
@@ -810,7 +783,7 @@ jobs:
       - name: Download the shard plan
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: magus-plan-${{ github.run_attempt }}
+          name: ${{ needs.plan.outputs.plan_artifact }}
           path: ${{ github.workspace }}/.magus
 
       # Generate's cache, for the drift check the plan job no longer carries. An
@@ -821,7 +794,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: magus-generate-${{ github.run_attempt }}
+          name: ${{ needs.generate.outputs.cache_artifact }}
           path: ${{ runner.temp }}/generate
 
       - name: Import the cache generate built
@@ -848,9 +821,11 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          pattern: magus-stage-zero-*-${{ github.run_attempt }}
+          pattern: magus-stage-zero-*
           path: ${{ runner.temp }}/stage-zero
 
+      # Every attempt's archives, since a rerun of failed jobs reruns only the stage-zero
+      # shards that failed. Each shard's newest attempt is imported.
       - name: Import the caches stage zero built
         if: fromJSON(needs.plan.outputs.stage_zero_count) > 0
         shell: bash
@@ -859,7 +834,17 @@ jobs:
           DOWNLOAD: ${{ steps.stage-zero-download.outcome }}
         run: |
           shopt -s nullglob
-          dirs=("$RUNNER_TEMP"/stage-zero/*/)
+          declare -A newest
+          for dir in "$RUNNER_TEMP"/stage-zero/magus-stage-zero-*/; do
+            name=$(basename "$dir")
+            attempt=${name##*-}
+            shard=${name%-*}
+            kept=${newest[$shard]:-}
+            if [ -z "$kept" ] || [ "$attempt" -gt "$(basename "$kept" | sed 's/.*-//')" ]; then
+              newest[$shard]=$dir
+            fi
+          done
+          dirs=("${newest[@]}")
           if [ "$DOWNLOAD" != success ] || [ "${#dirs[@]}" -ne "$WANT" ]; then
             echo "::warning title=stage zero::found ${#dirs[@]} of $WANT stage-zero cache archive(s) (download: $DOWNLOAD); this shard computes the rest of the shared prerequisites itself"
           fi
@@ -978,17 +963,6 @@ jobs:
             .magus/logs
           key: ${{ github.workflow }}-magus-store-v1-${{ runner.os }}-${{ matrix.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # Saved on a red shard too, as the local tier is. The run id and attempt end the
-      # key because Actions never overwrites one.
-      - name: Save the Go caches of the pull request
-        if: github.event_name == 'pull_request' && (success() || failure())
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .magus/spell-caches/go/GOCACHE
-            .magus/spell-caches/go/GOMODCACHE
-          key: ${{ github.workflow }}-magus-go-v1-${{ runner.os }}-${{ hashFiles('**/go.sum') }}-stage1-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-
       # The notes store's anchors, gated on the ONE finding worth blocking a merge for.
       #
       # --strict fails on a dangling anchor and on nothing else. A dangling anchor means a
@@ -1042,6 +1016,9 @@ jobs:
         with:
           name: magus-logs-${{ matrix.shard }}
           path: .magus/logs/
+          # A rerun of a failed shard replaces the earlier attempt's logs, which a
+          # second upload of this name would otherwise refuse.
+          overwrite: true
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1142,6 +1119,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      # By the attempt that ran this job, as the plan job's plan_artifact.
+      index_artifact: magus-advice-index-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1311,7 +1291,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: magus-advice-index-${{ github.run_attempt }}
+          name: ${{ needs.advice-index.outputs.index_artifact }}
           path: ${{ runner.temp }}/advice-index
 
       - name: Import the indexes advice-index built
