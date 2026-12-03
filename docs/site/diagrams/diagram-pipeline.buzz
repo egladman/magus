@@ -62,7 +62,7 @@ export fun diagramPipelineDiagram() > result\Result::<diagram\Diagram> {
                 why: "the apiVersion, kind and conditions envelope records carry; no diagram passes through it")
             .except([magus\graph().dir("libs/proofread")],
                 why: "the prose judge; a diagram's text is not judged by it")
-            .except([magus\graph().dir("libs/codec")],
+            .except([magus\graph().dir("libs/codec/json")],
                 why: "the JSON encoding records carry on the type; no diagram passes through it")
             .except([magus\graph().dir("libs/safetyscissors")],
                 why: "the job, lease and sandbox SDK; the job plan diagram draws through internal/job")

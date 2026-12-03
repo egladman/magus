@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/types"
 )
@@ -85,7 +85,7 @@ func (s *OutputStore) PersistKeyInputs(ctx context.Context, cacheKey string, inp
 	if err != nil {
 		return err
 	}
-	data, err := codec.Marshal(masked)
+	data, err := json.Marshal(masked)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func readKeyInputs(dir string) ([]string, error) {
 		return nil, err
 	}
 	var lines []string
-	if err := codec.Unmarshal(data, &lines); err != nil {
+	if err := json.Unmarshal(data, &lines); err != nil {
 		return nil, err
 	}
 	return lines, nil

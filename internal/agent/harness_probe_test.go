@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/rogpeppe/go-internal/txtar"
 	"github.com/stretchr/testify/assert"
@@ -483,7 +483,7 @@ func (s *failOpenSuite) SetupTest() {
 // verify installs line as the config's one PreToolUse hook and a ./magus whose glue
 // runs script, then verifies the harness.
 func (s *failOpenSuite) verify(line, script string) HarnessVerification {
-	body, err := codec.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []any{
+	body, err := codecjson.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []any{
 		map[string]any{"hooks": []any{map[string]any{"type": "command", "command": line}}},
 	}}})
 	s.Require().NoError(err)

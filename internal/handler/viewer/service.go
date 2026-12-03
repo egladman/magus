@@ -11,7 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	viewerv1 "github.com/egladman/magus/proto/gen/go/magus/viewer/v1alpha1"
 	"github.com/egladman/magus/proto/gen/go/magus/viewer/v1alpha1/viewerv1alpha1connect"
@@ -100,7 +100,7 @@ func (s *Service) GetJournal(ctx context.Context, req *connect.Request[viewerv1.
 func collect(seq iter.Seq2[journal.Record, error]) ([]journal.Record, error) {
 	var out []journal.Record
 	for r, err := range seq {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, lines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {

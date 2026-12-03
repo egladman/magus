@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // hyperfineOutput is the JSON schema emitted by hyperfine --export-json.
@@ -109,7 +109,7 @@ func loadResult(path string) (*benchResult, error) {
 	defer f.Close()
 
 	var out hyperfineOutput
-	if err := codec.NewDecoder(f).Decode(&out); err != nil {
+	if err := json.NewDecoder(f).Decode(&out); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if len(out.Results) == 0 {

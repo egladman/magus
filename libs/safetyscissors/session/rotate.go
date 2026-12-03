@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // DefaultRetention is a [Config.Retention] a caller may choose: thirty days past an
@@ -317,7 +318,7 @@ func newestLegacyTs(path string) int64 {
 			var dated struct {
 				Ts int64 `json:"ts"`
 			}
-			if olderVersion(bytes.TrimSpace(line)) && codec.Unmarshal(bytes.TrimSpace(line), &dated) == nil {
+			if olderVersion(bytes.TrimSpace(line)) && json.Unmarshal(bytes.TrimSpace(line), &dated) == nil {
 				newest = max(newest, dated.Ts)
 			}
 		}

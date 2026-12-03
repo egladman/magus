@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -74,7 +74,7 @@ func hookCallDir(input string) string {
 		return ""
 	}
 	var ev hookEvent
-	if codec.Unmarshal([]byte(input), &ev) != nil {
+	if json.Unmarshal([]byte(input), &ev) != nil {
 		return ""
 	}
 	at := func(p string) string {
@@ -240,7 +240,7 @@ func reportedStamp(ctx context.Context, bin string) (reportedBuild, error) {
 		return reportedBuild{}, fmt.Errorf("it did not report its version: %w", err)
 	}
 	var stamp reportedBuild
-	if err := codec.Unmarshal(out.Bytes(), &stamp); err != nil {
+	if err := json.Unmarshal(out.Bytes(), &stamp); err != nil {
 		return reportedBuild{}, fmt.Errorf("it reported a version this binary cannot read: %w", err)
 	}
 	return stamp, nil

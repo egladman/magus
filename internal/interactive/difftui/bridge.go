@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/types/diff"
 )
@@ -123,7 +123,7 @@ func DialBridge(ctx context.Context, tk Tokens, addr string, paths []string, asO
 		return nil
 	}
 	var sess diff.Review
-	if err := codec.NewDecoder(resp.Body).Decode(&sess); err != nil {
+	if err := codecjson.NewDecoder(resp.Body).Decode(&sess); err != nil {
 		warn("the review is not shared with the server: its session did not decode", attr.Error(err))
 		return nil
 	}
@@ -319,7 +319,7 @@ func (b *Bridge) drainBudget() time.Duration {
 // lost mark. close cancels it once the drain budget is spent, so a post outlives the process's
 // interest in it by nothing.
 func (b *Bridge) post(ctx context.Context, op sessionOp) {
-	body, err := codec.Marshal(op)
+	body, err := codecjson.Marshal(op)
 	if err != nil {
 		return
 	}

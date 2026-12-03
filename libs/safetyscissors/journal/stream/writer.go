@@ -5,7 +5,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 )
 
@@ -92,7 +92,7 @@ func (w *Writer) Write(e Event) error {
 	if !w.filter.Allows(e.Body.EventType()) {
 		return nil
 	}
-	line, err := codec.Marshal(e)
+	line, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}

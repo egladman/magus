@@ -18,7 +18,8 @@ import (
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -734,16 +735,16 @@ func seedFiled(t *testing.T, store *job.Store, id string, result *jobtypes.Resul
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)
-	raw, err := codec.Marshal(result)
+	raw, err := json.Marshal(result)
 	require.NoError(t, err)
 	var filed map[string]any
-	require.NoError(t, codec.Unmarshal(raw, &filed))
+	require.NoError(t, json.Unmarshal(raw, &filed))
 	// An attempt stores its result without the result's own api_version, as the store writes it.
 	delete(filed, "api_version")
-	line, err := codec.Marshal(map[string]any{
+	line, err := json.Marshal(map[string]any{
 		"api_version": jobtypes.APIVersion, "kind": "Attempt",
 		"spec": map[string]any{"job": id, "n": 1}, "status": map[string]any{"result": filed},
 	})
 	require.NoError(t, err)
-	require.NoError(t, codec.AppendLines(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
+	require.NoError(t, lines.Append(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
 }

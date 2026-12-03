@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 type AttemptSuite struct {
@@ -141,7 +141,7 @@ func (s *AttemptSuite) TestResultIsWhatTheLiveTryFiled() {
 }
 
 func (s *AttemptSuite) TestAZeroStatusWritesNoMembers() {
-	out, err := codec.Marshal(AttemptStatus{})
+	out, err := json.Marshal(AttemptStatus{})
 	s.Require().NoError(err)
 	s.JSONEq(`{}`, string(out))
 }

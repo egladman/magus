@@ -27,7 +27,7 @@ import (
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/spells"
@@ -443,7 +443,7 @@ func (e *queueEnv) writeDocument(opts output.Options, doc []byte, shape any, nam
 	case outputText, outputYAML:
 	}
 	var record map[string]any
-	if err := codec.Unmarshal(doc, &record); err != nil {
+	if err := codecjson.Unmarshal(doc, &record); err != nil {
 		return err
 	}
 	return writeFormatted(e.stdout, opts, record)

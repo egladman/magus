@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 )
 
@@ -88,7 +88,7 @@ func (s *WriterSuite) TestAnUnknownStatusIsNotGreen() {
 // behavior, so a kind gaining a mapping by accident should fail here.
 func (s *WriterSuite) TestSkipsKindsWithNoStreamEquivalent() {
 	var unknown journal.Record
-	s.Require().NoError(codec.Unmarshal([]byte(`{"ts":1,"kind":"warn","text":"x"}`), &unknown))
+	s.Require().NoError(json.Unmarshal([]byte(`{"ts":1,"kind":"warn","text":"x"}`), &unknown))
 	for name, r := range map[string]journal.Record{
 		"exec":   rec(1, journal.Exec{Command: "x"}),
 		"scope":  rec(1, journal.Scope{}),

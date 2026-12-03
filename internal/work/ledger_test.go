@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/gen/typestest"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -290,13 +290,13 @@ func (s *ledgerSuite) TestAStashIsSurveyedWhenTheBackendListsIt() {
 
 func (s *ledgerSuite) TestAWorkItemRefusesAnUnknownState() {
 	var w workItem
-	err := codec.Unmarshal([]byte(`{"kind":"branch","name":"topic","state":"lost","at":1}`), &w) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
+	err := json.Unmarshal([]byte(`{"kind":"branch","name":"topic","state":"lost","at":1}`), &w) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
 	s.Require().Error(err)
 	s.Contains(err.Error(), `state "lost"`)
 }
 
 func (s *ledgerSuite) TestAWorkItemRefusesAnUnknownKind() {
-	_, err := codec.Marshal(workItem{Kind: "tag", Name: "v1", State: stateClear}) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
+	_, err := json.Marshal(workItem{Kind: "tag", Name: "v1", State: stateClear}) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
 	s.Require().Error(err)
 	s.Contains(err.Error(), `kind "tag"`)
 }
@@ -304,9 +304,9 @@ func (s *ledgerSuite) TestAWorkItemRefusesAnUnknownKind() {
 func (s *ledgerSuite) TestAWorkItemRoundTrips() {
 	in := workItem{Kind: kindBranch, Name: "topic", Repo: s.repo, State: stateEnded,
 		Head: "h1", Base: "b0", Commits: 2, Reason: "dropped", At: 5}
-	data, err := codec.Marshal(in) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
+	data, err := json.Marshal(in) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
 	s.Require().NoError(err)
 	var out workItem
-	s.Require().NoError(codec.Unmarshal(data, &out)) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
+	s.Require().NoError(json.Unmarshal(data, &out)) //nolint:musttag // workItem encodes through MarshalJSON and its tagged workItemWire
 	s.Equal(in, out)
 }

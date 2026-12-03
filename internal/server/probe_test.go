@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types/daemon"
 
 	"github.com/stretchr/testify/assert"
@@ -369,7 +369,7 @@ func TestReadinessHTTPHandler(t *testing.T) {
 		require.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 
 		var report daemon.ReadinessReport
-		require.NoError(t, codec.Unmarshal(rec.Body.Bytes(), &report))
+		require.NoError(t, codecjson.Unmarshal(rec.Body.Bytes(), &report))
 		require.Equal(t, daemon.ReadinessReport{
 			Ready: true,
 			Components: []daemon.ReadinessComponent{
@@ -389,7 +389,7 @@ func TestReadinessHTTPHandler(t *testing.T) {
 		require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 
 		var report daemon.ReadinessReport
-		require.NoError(t, codec.Unmarshal(rec.Body.Bytes(), &report))
+		require.NoError(t, codecjson.Unmarshal(rec.Body.Bytes(), &report))
 		require.False(t, report.Ready)
 	})
 
@@ -398,7 +398,7 @@ func TestReadinessHTTPHandler(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 
 		var report daemon.ReadinessReport
-		require.NoError(t, codec.Unmarshal(rec.Body.Bytes(), &report))
+		require.NoError(t, codecjson.Unmarshal(rec.Body.Bytes(), &report))
 		require.Equal(t, daemon.ReadinessReport{
 			Ready: true,
 			Components: []daemon.ReadinessComponent{

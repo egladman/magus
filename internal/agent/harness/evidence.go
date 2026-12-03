@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types"
@@ -79,7 +79,7 @@ func readBlob[T any](t *testing.T, w *workspace, ref string) T {
 		t.Logf("trail blob %s: %v", ref, err)
 		return v
 	}
-	if err := codec.Unmarshal(body, &v); err != nil {
+	if err := json.Unmarshal(body, &v); err != nil {
 		t.Logf("trail blob %s: %v", ref, err)
 	}
 	return v
@@ -129,7 +129,7 @@ func (w *workspace) spawnedAgents(t *testing.T) []spawnedAgent {
 			t.Fatal(err)
 		}
 		var rec spawnedAgent
-		if err := codec.Unmarshal(body, &rec); err != nil {
+		if err := json.Unmarshal(body, &rec); err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
 		out = append(out, rec)
@@ -149,7 +149,7 @@ func (w *workspace) checkpoints(t *testing.T) []checkpoint {
 	var listing struct {
 		Checkpoints []checkpoint `json:"checkpoints"`
 	}
-	if err := codec.Unmarshal([]byte(w.magus(t, "session", "-o", "json", "--limit", "0")), &listing); err != nil {
+	if err := json.Unmarshal([]byte(w.magus(t, "session", "-o", "json", "--limit", "0")), &listing); err != nil {
 		t.Fatalf("magus session -o json: %v", err)
 	}
 	return listing.Checkpoints
@@ -159,7 +159,7 @@ func (w *workspace) checkpoints(t *testing.T) []checkpoint {
 func (w *workspace) jobRow(t *testing.T, id string) job.Job {
 	t.Helper()
 	var listing job.List
-	if err := codec.Unmarshal([]byte(w.magus(t, "ls", "jobs", "-o", "json")), &listing); err != nil {
+	if err := json.Unmarshal([]byte(w.magus(t, "ls", "jobs", "-o", "json")), &listing); err != nil {
 		t.Fatalf("magus ls jobs -o json: %v", err)
 	}
 	i := slices.IndexFunc(listing.Jobs, func(r job.Job) bool { return r.ID == id })

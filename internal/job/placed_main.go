@@ -3,7 +3,8 @@ package job
 import (
 	"path/filepath"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/vcs"
 )
@@ -41,13 +42,13 @@ func readPlacedMain(root string) map[placedMain]bool {
 	if path == "" {
 		return out
 	}
-	read, err := codec.ReadLines(path)
+	read, err := lines.Read(path)
 	if err != nil {
 		return out
 	}
 	for _, line := range read.Lines {
 		var m placedMain
-		if codec.Unmarshal(line.Text, &m) == nil && m.ID != "" && m.Head != "" {
+		if json.Unmarshal(line.Text, &m) == nil && m.ID != "" && m.Head != "" {
 			out[m] = true
 		}
 	}
@@ -69,12 +70,12 @@ func recordPlacedMain(root string, placed []workPlace) error {
 			continue
 		}
 		known[m] = true
-		if line, err := codec.Marshal(m); err == nil {
+		if line, err := json.Marshal(m); err == nil {
 			fresh = append(fresh, line)
 		}
 	}
 	if len(fresh) == 0 {
 		return nil
 	}
-	return codec.AppendLines(path, fresh, 0o644)
+	return lines.Append(path, fresh, 0o644)
 }

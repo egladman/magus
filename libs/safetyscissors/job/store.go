@@ -18,7 +18,8 @@ import (
 	"time"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
 )
 
@@ -135,9 +136,9 @@ func (s *Store) notice(n Notice) {
 	}
 }
 
-// dropped is the [codec.JSONL] OnDrop of every log beside the rows: a rewrite that dropped
+// dropped is the [codeclines.Store] OnDrop of every log beside the rows: a rewrite that dropped
 // a line no writer finished is reported as a notice rather than refused.
-func (s *Store) dropped(_ context.Context, d codec.Dropped) {
+func (s *Store) dropped(_ context.Context, d codeclines.Dropped) {
 	s.notice(Notice{Path: d.Path, Text: fmt.Sprintf("line %d was one no writer finished; the rewrite dropped it", d.Line)})
 }
 
@@ -177,7 +178,7 @@ func (s *Store) needWriter(op string) error {
 // one JSON document.
 func (s *Store) refuseDocument() error {
 	old := filepath.Join(filepath.Dir(s.path), documentFileName)
-	if err := codec.RefuseOld(old); err != nil {
+	if err := codeclines.RefuseOld(old); err != nil {
 		return s.wrap(&LegacyDocumentError{Path: s.path, Document: old, Err: err})
 	}
 	return nil
@@ -197,7 +198,7 @@ type Rows struct {
 	Jobs     []Job `json:"-"`
 	// unknown holds every header member Rows does not declare, written back unchanged;
 	// [Rows.Unknown] names them and [Rows.WithMember] adds one.
-	unknown map[string]codec.RawMessage `codec:"unknown"`
+	unknown map[string]json.RawMessage `codec:"unknown"`
 	// stored are the rows' records as read, by id, so a rewrite keeps what this build does
 	// not declare.
 	stored map[string]jobRecord
@@ -209,10 +210,10 @@ func (f Rows) Unknown() []string { return slices.Sorted(maps.Keys(f.unknown)) }
 
 // WithMember is f with the header member name set to raw, a member Rows does not
 // declare, such as a host's stamp of the build that wrote the store.
-func (f Rows) WithMember(name string, raw codec.RawMessage) Rows {
+func (f Rows) WithMember(name string, raw json.RawMessage) Rows {
 	f.unknown = maps.Clone(f.unknown)
 	if f.unknown == nil {
-		f.unknown = map[string]codec.RawMessage{}
+		f.unknown = map[string]json.RawMessage{}
 	}
 	f.unknown[name] = raw
 	return f
@@ -221,14 +222,14 @@ func (f Rows) WithMember(name string, raw codec.RawMessage) Rows {
 // MarshalJSON writes the header with the members it does not declare that it kept.
 func (f Rows) MarshalJSON() ([]byte, error) {
 	type plain Rows
-	return codec.MarshalWithUnknown(plain(f), f.unknown)
+	return json.MarshalWithUnknown(plain(f), f.unknown)
 }
 
 // UnmarshalJSON reads the header, keeping the members it does not declare.
 func (f *Rows) UnmarshalJSON(data []byte) error {
 	type plain Rows
 	var p plain
-	unknown, err := codec.UnmarshalWithUnknown(data, &p)
+	unknown, err := json.UnmarshalWithUnknown(data, &p)
 	if err != nil {
 		return err
 	}
@@ -255,7 +256,7 @@ type jobLedger struct {
 	rows Rows
 	log  jobsLog
 	// An older version must reach the migration with its original row bytes.
-	migrationLines []codec.Line
+	migrationLines []codeclines.Entry
 }
 
 // tailWait is how long a reader waits for an append caught mid-write before it reports
@@ -605,7 +606,7 @@ func (s *Store) archive(ctx context.Context, f Rows) error {
 	if err := s.archiveAttempts(ctx, filepath.Join(dir, stem+".attempts.jsonl"), f.Jobs); err != nil {
 		return err
 	}
-	return codec.RewriteLines(filepath.Join(dir, stem+".jsonl"), lines, 0o600)
+	return codeclines.Rewrite(filepath.Join(dir, stem+".jsonl"), lines, 0o600)
 }
 
 // reserveArchive creates an empty jobs-<stamp>.jsonl, or jobs-<stamp>-<n>.jsonl for the
@@ -744,7 +745,7 @@ func (s *Store) closeAttempts(ctx context.Context, ids []string, now int64) erro
 
 // write records f against log, the file it was read from. Changed rows are appended;
 // the file is rewritten to one line per row when a row was dropped, the header changed,
-// the file ended in an unfinished line, or the append would make it [codec.CompactDue].
+// the file ended in an unfinished line, or the append would make it [codeclines.CompactDue].
 func (s *Store) write(f Rows, log jobsLog) error {
 	if err := refuseDuplicateRows(f.Jobs); err != nil {
 		return s.wrap(err)
@@ -770,13 +771,13 @@ func (s *Store) write(f Rows, log jobsLog) error {
 		return nil
 	}
 	sameHeader := bytes.Equal(header, log.header)
-	if !dropped && sameHeader && !log.partial && !codec.CompactDue(log.lines+len(changed), len(f.Jobs)) {
-		return codec.AppendLines(s.path, changed, 0o600)
+	if !dropped && sameHeader && !log.partial && !codeclines.CompactDue(log.lines+len(changed), len(f.Jobs)) {
+		return codeclines.Append(s.path, changed, 0o600)
 	}
 	if log.partial {
 		s.notice(Notice{Path: s.path, Text: "ended in a line no writer finished; the rewrite dropped it"})
 	}
-	return codec.RewriteLines(s.path, lines, 0o600)
+	return codeclines.Rewrite(s.path, lines, 0o600)
 }
 
 // DuplicateRowError is a rewrite leaving two rows under one id; the file would read
@@ -867,9 +868,9 @@ func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
 		return jobLedger{}, err
 	}
 	if !s.current(ledger) {
-		ledger.migrationLines = make([]codec.Line, len(texts))
+		ledger.migrationLines = make([]codeclines.Entry, len(texts))
 		for i, row := range texts {
-			ledger.migrationLines[i] = row.Line
+			ledger.migrationLines[i] = row.Entry
 		}
 		return ledger, nil
 	}
@@ -888,38 +889,38 @@ func (s *Store) parse(ctx context.Context, wait bool) (jobLedger, error) {
 // readLines reads the file's lines. With wait it re-reads a millisecond apart for up to
 // [tailWait] while the file ends in an unfinished line. It counts tries rather than read
 // a clock, since a store clock [WithClock] holds still would never reach the deadline.
-func (s *Store) readLines(ctx context.Context, wait bool) (codec.Lines, error) {
+func (s *Store) readLines(ctx context.Context, wait bool) (codeclines.File, error) {
 	for try := time.Duration(0); ; try += time.Millisecond {
-		read, err := codec.ReadLines(s.path)
+		read, err := codeclines.Read(s.path)
 		if err != nil {
-			return codec.Lines{}, fmt.Errorf("job: %w", err)
+			return codeclines.File{}, fmt.Errorf("job: %w", err)
 		}
 		if !read.Partial || !wait {
 			return read, nil
 		}
 		if try >= tailWait {
-			return codec.Lines{}, fmt.Errorf("job: %s ends in a line no writer finished, so the next write to the plan drops it", s.path)
+			return codeclines.File{}, fmt.Errorf("job: %s ends in a line no writer finished, so the next write to the plan drops it", s.path)
 		}
 		select {
 		case <-ctx.Done():
-			return codec.Lines{}, fmt.Errorf("job: waiting out an append in flight to %s: %w", s.path, ctx.Err())
+			return codeclines.File{}, fmt.Errorf("job: waiting out an append in flight to %s: %w", s.path, ctx.Err())
 		case <-time.After(time.Millisecond):
 		}
 	}
 }
 
 type inspectedRow struct {
-	codec.Line
-	fields codec.InspectedObject
+	codeclines.Entry
+	fields json.InspectedObject
 }
 
 // takeHeader retains each row's field inspection until the header admits its version.
-func (s *Store) takeHeader(lines []codec.Line, f *Rows, log *jobsLog) ([]inspectedRow, error) {
+func (s *Store) takeHeader(lines []codeclines.Entry, f *Rows, log *jobsLog) ([]inspectedRow, error) {
 	var texts []inspectedRow
 	for _, line := range lines {
 		fields, err := jobgen.Job.Inspect(line.Text)
 		if err != nil {
-			return nil, s.wrap(&codec.LineError{Path: s.path, Line: line.N, Err: err})
+			return nil, s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
 		_, id := fields.RootFields["id"]
 		_, spec := fields.RootFields["spec"]
@@ -928,8 +929,8 @@ func (s *Store) takeHeader(lines []codec.Line, f *Rows, log *jobsLog) ([]inspect
 			continue
 		}
 		header := Rows{}
-		if err := codec.Unmarshal(line.Text, &header); err != nil {
-			return nil, s.wrap(&codec.LineError{Path: s.path, Line: line.N, Err: err})
+		if err := json.Unmarshal(line.Text, &header); err != nil {
+			return nil, s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
 		header.stored, log.header = f.stored, line.Text
 		*f = header
@@ -944,14 +945,14 @@ func (s *Store) decodeRows(texts []inspectedRow, f *Rows, log *jobsLog) error {
 	for _, line := range texts {
 		var r jobRecord
 		if err := r.decode(line.fields); err != nil {
-			return s.wrap(&codec.LineError{Path: s.path, Line: line.N, Err: err})
+			return s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
 		row, err := r.job(s.creds)
 		if refused, ok := errors.AsType[*apiversion.RefusedError](err); ok {
 			return s.refuseRecord(refused.Want, refused.Got, line.N)
 		}
 		if err != nil {
-			return s.wrap(&codec.LineError{Path: s.path, Line: line.N, Err: err})
+			return s.wrap(&codeclines.EntryError{Path: s.path, Line: line.N, Err: err})
 		}
 		log.rows[row.ID] = line.Text
 		f.stored[row.ID] = r
@@ -989,7 +990,7 @@ func (s *Store) refuseUnmetFeatures(f Rows) error {
 // row keeps what its stored record carries.
 func (s *Store) encodeJobs(f Rows) ([][]byte, error) {
 	f.TypeMeta = s.listType()
-	header, err := codec.Marshal(f)
+	header, err := json.Marshal(f)
 	if err != nil {
 		return nil, err
 	}
@@ -1000,7 +1001,7 @@ func (s *Store) encodeJobs(f Rows) ([][]byte, error) {
 		if r, ok := f.stored[row.ID]; ok {
 			stored = &r
 		}
-		line, err := codec.Marshal(recordJob(row, stored))
+		line, err := json.Marshal(recordJob(row, stored))
 		if err != nil {
 			return nil, fmt.Errorf("job: %s: %w", row.ID, err)
 		}
@@ -1011,16 +1012,16 @@ func (s *Store) encodeJobs(f Rows) ([][]byte, error) {
 
 // MarshalRecord is row as the line jobs.jsonl stores, with unknown kept, for a
 // migration that writes a row an older layout held.
-func MarshalRecord(row Job, unknown map[string]codec.RawMessage) ([]byte, error) {
+func MarshalRecord(row Job, unknown map[string]json.RawMessage) ([]byte, error) {
 	r := recordJob(row, nil)
 	r.Unknown = unknown
-	return codec.Marshal(r)
+	return json.Marshal(r)
 }
 
 // MarshalHeader is the header line of a file whose rows require features, for a
 // migration.
 func MarshalHeader(features []apiversion.Feature) ([]byte, error) {
-	return codec.Marshal(Rows{TypeMeta: jobListType(), Metadata: apiversion.Metadata{}.WithRequires(recordGroup, features)})
+	return json.Marshal(Rows{TypeMeta: jobListType(), Metadata: apiversion.Metadata{}.WithRequires(recordGroup, features)})
 }
 
 // Delete removes one row and returns it, or reports that none exists. It is for a row
@@ -1179,11 +1180,11 @@ func (s *Store) declarationDigest(ctx context.Context, p, decl string) string {
 }
 
 // attemptsLog is attempts.jsonl beside the rows: an attempt lives and dies with its row.
-func (s *Store) attemptsLog() (codec.JSONL[attemptRecord], error) {
+func (s *Store) attemptsLog() (codeclines.Store[attemptRecord], error) {
 	if s.err != nil {
-		return codec.JSONL[attemptRecord]{}, s.err
+		return codeclines.Store[attemptRecord]{}, s.err
 	}
-	return codec.NewJSONL(codec.JSONLConfig[attemptRecord]{
+	return codeclines.NewStore(codeclines.Config[attemptRecord]{
 		Path:   filepath.Join(filepath.Dir(s.path), attemptsFileName),
 		Perm:   0o600,
 		Key:    attemptRecord.key,
@@ -1303,7 +1304,7 @@ func (s *Store) appendAttempts(ctx context.Context, attempts ...Attempt) error {
 func MarshalAttempt(a Attempt, dropped bool) ([]byte, error) {
 	r := recordAttempt(a)
 	r.Status.Dropped = dropped
-	return codec.Marshal(r)
+	return json.Marshal(r)
 }
 
 // AttemptsPath is the attempts file beside the store's rows.
@@ -1349,7 +1350,7 @@ func (s *Store) archiveAttempts(ctx context.Context, path string, rows []Job) er
 		if !named[a.Job] {
 			continue
 		}
-		line, err := codec.Marshal(recordAttempt(a))
+		line, err := json.Marshal(recordAttempt(a))
 		if err != nil {
 			return err
 		}
@@ -1358,15 +1359,15 @@ func (s *Store) archiveAttempts(ctx context.Context, path string, rows []Job) er
 	if len(lines) == 0 {
 		return nil
 	}
-	return codec.RewriteLines(path, lines, 0o600)
+	return codeclines.Rewrite(path, lines, 0o600)
 }
 
-func (s *Store) grantsLog() (codec.JSONL[grantRecord], error) {
+func (s *Store) grantsLog() (codeclines.Store[grantRecord], error) {
 	path, err := s.Path()
 	if err != nil {
-		return codec.JSONL[grantRecord]{}, err
+		return codeclines.Store[grantRecord]{}, err
 	}
-	return codec.NewJSONL(codec.JSONLConfig[grantRecord]{
+	return codeclines.NewStore(codeclines.Config[grantRecord]{
 		Path:   filepath.Join(filepath.Dir(path), grantsFileName),
 		Perm:   0o600,
 		Key:    func(r grantRecord) string { return Grant{Job: r.Job, Rule: r.Rule}.Key() },

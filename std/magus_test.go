@@ -23,7 +23,7 @@ import (
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/sandbox"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/diagnostics"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -1126,7 +1126,7 @@ func TestMagusJobSchemaIsTheDeclarationSchema(t *testing.T) {
 	require.NoError(t, err)
 
 	var want map[string]any
-	require.NoError(t, codec.Unmarshal([]byte(job.DeclarationSchema), &want))
+	require.NoError(t, json.Unmarshal([]byte(job.DeclarationSchema), &want))
 	assert.Equal(t, want, got)
 	assert.Contains(t, got, "properties")
 }

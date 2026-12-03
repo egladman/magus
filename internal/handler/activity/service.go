@@ -22,7 +22,7 @@ import (
 
 	jobstore "github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	activityv1 "github.com/egladman/magus/proto/gen/go/magus/activity/v1alpha1"
@@ -248,7 +248,7 @@ func readMerged(ctx context.Context, workspaces []Workspace, limit int) []journa
 func readCalls(ctx context.Context, cacheDir string, limit int) ([]journal.Call, error) {
 	var out []journal.Call
 	for c, err := range recorder.ReadCalls(ctx, cacheDir, limit) {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, lines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {

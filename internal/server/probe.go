@@ -19,7 +19,7 @@ import (
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/service/console"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 )
 
@@ -427,7 +427,7 @@ func readinessHTTPHandler(status statusFunc, extra readinessExtras) http.Handler
 		} else {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
-		_ = codec.NewEncoder(w).Encode(report)
+		_ = codecjson.NewEncoder(w).Encode(report)
 	}
 }
 

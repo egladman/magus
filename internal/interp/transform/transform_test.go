@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
@@ -21,7 +21,7 @@ func TestMain(m *testing.M) { testkit.Main(m) }
 func TestRunReturnsJSON(t *testing.T) {
 	got, err := Run(context.Background(), Request{
 		Script: `fun transform(input: any, args: [str]) > any { return input; }`,
-		Input:  codec.RawMessage(`{"name":"magus","count":2}`),
+		Input:  json.RawMessage(`{"name":"magus","count":2}`),
 	})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"name":"magus","count":2}`, string(got.JSON))
@@ -32,7 +32,7 @@ func TestRunReturnsJSON(t *testing.T) {
 func TestRunDecodesIntegralInputAsInt(t *testing.T) {
 	got, err := Run(context.Background(), Request{
 		Script: `fun transform(input: any, args: [str]) > any { return input is int; }`,
-		Input:  codec.RawMessage(`2`),
+		Input:  json.RawMessage(`2`),
 	})
 	require.NoError(t, err)
 	assert.JSONEq(t, `true`, string(got.JSON))
@@ -67,7 +67,7 @@ func TestRunLimitsInputBeforeExecuting(t *testing.T) {
 	assert.ErrorContains(t, err, "buzz: script must be")
 	_, err = Run(context.Background(), Request{
 		Script: `fun transform(input: any, args: [str]) > any { return input; }`,
-		Input:  codec.RawMessage(strings.Repeat("x", MaxInputBytes+1)),
+		Input:  json.RawMessage(strings.Repeat("x", MaxInputBytes+1)),
 	})
 	assert.ErrorContains(t, err, "buzz: input exceeds")
 	_, err = Run(context.Background(), Request{
@@ -86,9 +86,9 @@ func TestMagusImportHasDiagnostic(t *testing.T) {
 
 func TestServe(t *testing.T) {
 	t.Setenv(WorkerEnv, "1")
-	wire, err := codec.Marshal(Request{
+	wire, err := json.Marshal(Request{
 		Script: `fun transform(input: any, args: [str]) > any { return input; }`,
-		Input:  codec.RawMessage(`{"ok":true}`),
+		Input:  json.RawMessage(`{"ok":true}`),
 	})
 	require.NoError(t, err)
 	var stdout, stderr bytes.Buffer
@@ -96,7 +96,7 @@ func TestServe(t *testing.T) {
 	_, set := os.LookupEnv(WorkerEnv)
 	assert.False(t, set, "a nested magus would start as another worker")
 	var result Result
-	require.NoError(t, codec.UnmarshalStrict(stdout.Bytes(), &result))
+	require.NoError(t, json.UnmarshalStrict(stdout.Bytes(), &result))
 	assert.JSONEq(t, `{"ok":true}`, string(result.JSON))
 }
 
@@ -111,15 +111,15 @@ func TestServeRejectsOversizedRequest(t *testing.T) {
 func TestBuzzWorker(t *testing.T) {
 	req := Request{
 		Script: `fun transform(input: any, args: [str]) > any { return input; }`,
-		Input:  codec.RawMessage(`{"ok":true}`),
+		Input:  json.RawMessage(`{"ok":true}`),
 	}
-	wire, err := codec.Marshal(req)
+	wire, err := json.Marshal(req)
 	require.NoError(t, err)
 	var stdout, stderr bytes.Buffer
 	assert.Zero(t, Serve(context.Background(), bytes.NewReader(wire), &stdout, &stderr))
 	assert.Empty(t, stderr.String())
 	var result Result
-	require.NoError(t, codec.UnmarshalStrict(stdout.Bytes(), &result))
+	require.NoError(t, json.UnmarshalStrict(stdout.Bytes(), &result))
 	assert.JSONEq(t, `{"ok":true}`, string(result.JSON))
 }
 

@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/rpcerr"
 	"github.com/egladman/magus/internal/share"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types/daemon"
@@ -63,7 +63,7 @@ func TestShareHandlerRefusesInTheAIPShape(t *testing.T) {
 					Details []detail `json:"details"`
 				} `json:"error"`
 			}
-			require.NoError(t, codec.Unmarshal(rr.Body.Bytes(), &body), rr.Body.String())
+			require.NoError(t, codecjson.Unmarshal(rr.Body.Bytes(), &body), rr.Body.String())
 			assert.Equal(t, tc.status, body.Error.Code)
 			assert.Contains(t, body.Error.Message, tc.reason)
 			require.NotEmpty(t, body.Error.Details)
@@ -91,7 +91,7 @@ func TestShareMintIsAudited(t *testing.T) {
 	h.ServeHTTP(rr, req)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	var resp shareResponse
-	require.NoError(t, codec.Unmarshal(rr.Body.Bytes(), &resp))
+	require.NoError(t, codecjson.Unmarshal(rr.Body.Bytes(), &resp))
 	_, secret, ok := strings.Cut(resp.URL, "#token=")
 	require.True(t, ok)
 
@@ -114,7 +114,7 @@ func TestShareMintIsAudited(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(blob), secret)
 	var rec recorder.MintRecord
-	require.NoError(t, codec.Unmarshal(blob, &rec))
+	require.NoError(t, codecjson.Unmarshal(blob, &rec))
 	assert.Len(t, rec.Minted.ID, 8)
 	assert.Equal(t, recorder.MintRecord{
 		Minted:  auth.Credential{Kind: auth.KindShare, ID: rec.Minted.ID, Name: rec.Minted.Name, Grant: auth.AccessViewer()},

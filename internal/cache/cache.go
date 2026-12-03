@@ -36,7 +36,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/xdg"
@@ -2165,7 +2165,7 @@ func (c *Cache) manifestBlobs(ctx context.Context, dir string) (map[string]struc
 			return nil
 		}
 		var m Manifest
-		if jErr := codec.Unmarshal(data, &m); jErr != nil {
+		if jErr := json.Unmarshal(data, &m); jErr != nil {
 			c.log.WarnContext(ctx, "cache.warn", slog.String("msg", fmt.Sprintf("gc: corrupt manifest %s: %v", p, jErr)))
 			return nil
 		}

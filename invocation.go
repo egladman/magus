@@ -8,7 +8,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types"
 )
@@ -150,13 +150,13 @@ type eventWire struct {
 
 // MarshalJSON encodes e in the journal line's form.
 func (e Event) MarshalJSON() ([]byte, error) {
-	return codec.Marshal(eventWire{eventFields: eventFields(e), DurationMs: e.Duration.Milliseconds()})
+	return json.Marshal(eventWire{eventFields: eventFields(e), DurationMs: e.Duration.Milliseconds()})
 }
 
 // UnmarshalJSON decodes a journal line into e.
 func (e *Event) UnmarshalJSON(data []byte) error {
 	var w eventWire
-	if err := codec.Unmarshal(data, &w); err != nil {
+	if err := json.Unmarshal(data, &w); err != nil {
 		return err
 	}
 	*e = Event(w.eventFields)
@@ -172,6 +172,6 @@ func newEvent(r journal.Record) (Event, error) {
 		return Event{}, err
 	}
 	var ev Event
-	err = codec.Unmarshal(line, &ev)
+	err = json.Unmarshal(line, &ev)
 	return ev, err
 }

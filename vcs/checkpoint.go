@@ -15,7 +15,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 	typesvcs "github.com/egladman/magus/types/vcs"
@@ -147,7 +147,7 @@ func capturesLedger() (file.JSONL[Capture], error) {
 	if err != nil {
 		return file.JSONL[Capture]{}, fmt.Errorf("vcs preserve: no state directory for the capture ledger: %w", err)
 	}
-	return file.NewJSONL(codec.JSONLConfig[Capture]{
+	return file.NewJSONL(lines.Config[Capture]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(state, "magus", "captures.jsonl"),
 		Perm: 0o644,

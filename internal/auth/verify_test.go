@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 )
@@ -57,7 +57,7 @@ func plantRecord(t *testing.T, name, secret string, grant Access) {
 		ID: sum[:8], Name: name, Kind: KindStored, SHA256: sum, Grant: grant,
 		Created: time.Now().Add(-time.Minute).UTC(), Expires: time.Now().Add(time.Hour).UTC(),
 	}}
-	b, err := codec.Marshal(rec)
+	b, err := json.Marshal(rec)
 	require.NoError(t, err)
 	dir, err := StateDir()
 	require.NoError(t, err)

@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 type AttestSuite struct {
@@ -35,7 +35,7 @@ func (s *AttestSuite) verify(payload, sig []byte) (string, error) {
 }
 
 func (s *AttestSuite) statement(exit int, started time.Time) []byte {
-	b, err := codec.Marshal(Statement{Job: "j1", Postcondition: "tests", Check: testCheck(), Tree: s.tree, Exit: exit,
+	b, err := json.Marshal(Statement{Job: "j1", Postcondition: "tests", Check: testCheck(), Tree: s.tree, Exit: exit,
 		Started: started, Ended: started.Add(time.Second)})
 	s.Require().NoError(err)
 	return b

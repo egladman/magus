@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 type JudgmentSuite struct{ suite.Suite }
@@ -32,19 +32,19 @@ func (s *JudgmentSuite) TestWireShapeKeepsEveryKeyInOrder() {
 			Reads: true,
 		}},
 	}
-	got, err := codec.Marshal(full)
+	got, err := json.Marshal(full)
 	s.Require().NoError(err)
 	s.Equal(`{"api_version":"safetyscissors.verdict/v1alpha2","decision":"deny","reason":"no <b>","context":"fyi","rule":"some-rule",`+
 		`"lease":"job-a","lease_from":"flag","next_steps":[{"id":"deny-remedy-some-rule","run":"magus run test . && echo done",`+
 		`"argv":["magus","run","test","."],"why":"because","reads":true}]}`, string(got))
 
 	var back Judgment
-	s.Require().NoError(codec.Unmarshal(got, &back))
+	s.Require().NoError(json.Unmarshal(got, &back))
 	s.Equal(full, back)
 }
 
 func (s *JudgmentSuite) TestADeferNamesOnlyItsDecision() {
-	deferred, err := codec.Marshal(Judgment{APIVersion: APIVersion, Decision: Defer})
+	deferred, err := json.Marshal(Judgment{APIVersion: APIVersion, Decision: Defer})
 	s.Require().NoError(err)
 	s.Equal(`{"api_version":"safetyscissors.verdict/v1alpha1","decision":"defer"}`, string(deferred))
 }
@@ -54,7 +54,7 @@ func (s *JudgmentSuite) TestADeferNamesOnlyItsDecision() {
 func (s *JudgmentSuite) TestUnmarshalRefusesTheRetiredDecisions() {
 	for _, name := range []string{"pass", "allow"} {
 		var back Judgment
-		err := codec.Unmarshal([]byte(`{"api_version":"safetyscissors.verdict/v1alpha1","decision":"`+name+`"}`), &back)
+		err := json.Unmarshal([]byte(`{"api_version":"safetyscissors.verdict/v1alpha1","decision":"`+name+`"}`), &back)
 		var unknown *UnknownDecisionError
 		s.Require().ErrorAs(err, &unknown, name)
 		s.Equal(name, unknown.Decision)

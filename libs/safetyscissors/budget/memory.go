@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // CurveBuckets is how many equal slices of a run's duration a [Curve] holds, 5% each.
@@ -27,7 +27,7 @@ func (c Curve) PeakMB() int {
 
 // MarshalJSON encodes the curve as a JSON array of exactly CurveBuckets numbers.
 func (c *Curve) MarshalJSON() ([]byte, error) {
-	return codec.Marshal([CurveBuckets]uint32(*c))
+	return json.Marshal([CurveBuckets]uint32(*c))
 }
 
 // UnmarshalJSON decodes a JSON array of exactly CurveBuckets numbers. Any other length is
@@ -35,7 +35,7 @@ func (c *Curve) MarshalJSON() ([]byte, error) {
 // nothing for its last slices.
 func (c *Curve) UnmarshalJSON(b []byte) error {
 	var buckets []uint32
-	if err := codec.Unmarshal(b, &buckets); err != nil {
+	if err := json.Unmarshal(b, &buckets); err != nil {
 		return fmt.Errorf("budget: decode memory curve: %w", err)
 	}
 	if len(buckets) != CurveBuckets {

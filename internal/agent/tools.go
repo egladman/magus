@@ -14,7 +14,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
@@ -320,7 +320,7 @@ func (r ToolRows) Limits() (types.Limits, error) {
 		return types.Limits{}, fmt.Errorf("no host limits at %s, rewrite them with `magus agent harness install`: %w", r.Dir, err)
 	}
 	var limits types.Limits
-	if err := codec.Unmarshal(bytes.TrimSpace(body), &limits); err != nil {
+	if err := json.Unmarshal(bytes.TrimSpace(body), &limits); err != nil {
 		return types.Limits{}, fmt.Errorf("the host limits at %s do not read, rewrite them with `magus agent harness install`: %w", r.Dir, err)
 	}
 	return limits, nil
@@ -376,7 +376,7 @@ func decodeModelRows(body []byte) ([]model.Row, error) {
 	var rows []model.Row
 	for i, raw := range jsonLines(body) {
 		var line modelRowLine
-		if err := codec.Unmarshal(raw, &line); err != nil {
+		if err := json.Unmarshal(raw, &line); err != nil {
 			return nil, fmt.Errorf("line %d: %w", i+1, err)
 		}
 		row := model.Row{
@@ -441,7 +441,7 @@ func decodeTiers(lines [][]byte) (*tier.Set, error) {
 		return nil, fmt.Errorf("%d lines, and a declaration is one", len(lines))
 	}
 	var line tierLine
-	if err := codec.Unmarshal(lines[0], &line); err != nil {
+	if err := json.Unmarshal(lines[0], &line); err != nil {
 		return nil, err
 	}
 	decl := tier.Declaration{Enum: line.Enum, Site: line.Site, Cases: line.Cases, Default: line.Default, Skills: line.Skills}
@@ -457,7 +457,7 @@ func decodeTiers(lines [][]byte) (*tier.Set, error) {
 // writeJSONLine appends v as one line. Each value written holds only strings, numbers and
 // lists and maps of them, which always marshal.
 func writeJSONLine(b *strings.Builder, v any) {
-	raw, _ := codec.Marshal(v)
+	raw, _ := json.Marshal(v)
 	b.Write(raw)
 	b.WriteByte('\n')
 }

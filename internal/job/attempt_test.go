@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -184,7 +184,7 @@ func (s *attemptStoreSuite) TestATryIsStoredAsAnAttemptRecord() {
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(s.storePath()), attemptsFileName))
 	s.Require().NoError(err)
 	var line map[string]any
-	s.Require().NoError(codec.Unmarshal([]byte(strings.TrimSpace(string(raw))), &line))
+	s.Require().NoError(json.Unmarshal([]byte(strings.TrimSpace(string(raw))), &line))
 	s.Equal(map[string]any{
 		"api_version": "safetyscissors.job/v1alpha1", "kind": "Attempt",
 		"spec": map[string]any{"job": "a", "n": float64(1)},

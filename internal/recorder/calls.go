@@ -16,7 +16,8 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -185,7 +186,7 @@ func DecodeRequestBlob(base, ref string, raw []byte, req *AgentCommandRequest) e
 // log under base, into v. A retired decision is a [*RetiredDecisionError];
 // any other failure is returned as is.
 func DecodeAgentBlob(base, ref string, raw []byte, v any) error {
-	err := codec.Unmarshal(raw, v)
+	err := json.Unmarshal(raw, v)
 	var unknown *verdict.UnknownDecisionError
 	if errors.As(err, &unknown) && slices.Contains([]string{"pass", "allow"}, unknown.Decision) {
 		return &RetiredDecisionError{Store: callsDir(base), Ref: ref, Decision: unknown.Decision}
@@ -248,7 +249,7 @@ func AppendAgentCommand(ctx context.Context, base string, command AgentCommand) 
 		return
 	}
 	command.ContextModel = clampRunes(command.ContextModel, MaxSpawnerLen)
-	requestBody, _ := codec.Marshal(AgentCommandRequest{
+	requestBody, _ := json.Marshal(AgentCommandRequest{
 		APIVersion: agentCommandAPIVersion,
 		Host:       command.Host,
 		Session:    command.Session,
@@ -259,7 +260,7 @@ func AppendAgentCommand(ctx context.Context, base string, command AgentCommand) 
 		Path:       command.Path,
 		AgentFacts: command.AgentFacts,
 	})
-	responseBody, _ := codec.Marshal(AgentCommandResponse{
+	responseBody, _ := json.Marshal(AgentCommandResponse{
 		APIVersion:      agentCommandAPIVersion,
 		Decision:        command.Decision,
 		Reason:          command.Reason,
@@ -455,7 +456,7 @@ func AppendAgentSpawn(ctx context.Context, base string, spawn AgentSpawn) {
 	if err != nil {
 		return
 	}
-	body, _ := codec.Marshal(AgentSpawnRequest{
+	body, _ := json.Marshal(AgentSpawnRequest{
 		APIVersion:    agentSpawnAPIVersion,
 		Host:          spawn.Host,
 		Session:       spawn.Session,
@@ -741,7 +742,7 @@ func RecentCalls(ctx context.Context, base string, limit int) ([]journal.Call, e
 	}
 	var out []journal.Call
 	for c, err := range ReadCalls(ctx, base, limit) {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, codeclines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {
@@ -777,7 +778,7 @@ func AppendCall(ctx context.Context, base string, c journal.Call) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return
 	}
-	_ = codec.AppendLines(path, [][]byte{line}, 0o600, codec.WithoutSync())
+	_ = codeclines.Append(path, [][]byte{line}, 0o600, codeclines.WithoutSync())
 }
 
 // WritePayload stores data under a provenance prefix such as "mcp" and
@@ -946,7 +947,7 @@ func selectKept(lines []string, keep int) []string {
 			continue
 		}
 		var lk lineKind
-		if err := codec.Unmarshal([]byte(l), &lk); err != nil {
+		if err := json.Unmarshal([]byte(l), &lk); err != nil {
 			continue
 		}
 		kindOf[i] = lk.Kind

@@ -12,7 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
@@ -106,7 +106,7 @@ func messageTranscriptCaller(f *os.File, who hookAttribution, root string) (type
 	scan.Buffer(nil, agentUsageTail)
 	for scan.Scan() {
 		var row transcriptUsage
-		if codec.Unmarshal(scan.Bytes(), &row) == nil && (row.Type == "user" || row.Type == "assistant") && row.SessionID == who.Session && row.IsSidechain != nil && !*row.IsSidechain {
+		if json.Unmarshal(scan.Bytes(), &row) == nil && (row.Type == "user" || row.Type == "assistant") && row.SessionID == who.Session && row.IsSidechain != nil && !*row.IsSidechain {
 			return types.AgentThreadMain, row.SessionID
 		}
 	}
@@ -121,18 +121,18 @@ func rolloutTranscriptCaller(f *os.File, who hookAttribution, usage *types.Conte
 	var row struct {
 		Type    string `json:"type"`
 		Payload struct {
-			ID     string           `json:"id"`
-			Thread string           `json:"thread_source"`
-			Source codec.RawMessage `json:"source"`
+			ID     string          `json:"id"`
+			Thread string          `json:"thread_source"`
+			Source json.RawMessage `json:"source"`
 		} `json:"payload"`
 	}
-	if codec.Unmarshal(line, &row) != nil || row.Type != "session_meta" || row.Payload.ID == "" {
+	if json.Unmarshal(line, &row) != nil || row.Type != "session_meta" || row.Payload.ID == "" {
 		return types.AgentThreadUnknown, ""
 	}
 	switch row.Payload.Thread {
 	case "user":
 		var source string
-		if who.Agent == "" && row.Payload.ID == who.Session && codec.Unmarshal(row.Payload.Source, &source) == nil && source != "" {
+		if who.Agent == "" && row.Payload.ID == who.Session && json.Unmarshal(row.Payload.Source, &source) == nil && source != "" {
 			return types.AgentThreadMain, row.Payload.ID
 		}
 	case "subagent":
@@ -143,7 +143,7 @@ func rolloutTranscriptCaller(f *os.File, who hookAttribution, usage *types.Conte
 				} `json:"thread_spawn"`
 			} `json:"subagent"`
 		}
-		if codec.Unmarshal(row.Payload.Source, &source) != nil {
+		if json.Unmarshal(row.Payload.Source, &source) != nil {
 			break
 		}
 		parent := source.Subagent.Spawn.Parent

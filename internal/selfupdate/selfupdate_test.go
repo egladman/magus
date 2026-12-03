@@ -23,7 +23,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,7 +46,7 @@ const testExpiry = "2999-01-01T00:00:00Z"
 func buildIndex(t *testing.T, priv ed25519.PrivateKey, releases []IndexRelease) ([]byte, []byte) {
 	t.Helper()
 	idx := ReleaseIndex{APIVersion: releaseIndexAPIVersion, ExpiresAt: testExpiry, Releases: releases}
-	data, err := codec.Marshal(idx)
+	data, err := codecjson.Marshal(idx)
 	require.NoError(t, err)
 	sig := ed25519.Sign(priv, data)
 	return data, sig
@@ -164,7 +164,7 @@ func TestFetchAndVerifyIndex_WrongSchemaVersion(t *testing.T) {
 	t.Parallel()
 	pub, priv := makeTestKey(t)
 
-	data, _ := codec.Marshal(map[string]any{"api_version": "magus.release-index/v99", "releases": []any{}})
+	data, _ := codecjson.Marshal(map[string]any{"api_version": "magus.release-index/v99", "releases": []any{}})
 	sig := ed25519.Sign(priv, data)
 	srv := startIndexServer(t, data, sig)
 
@@ -178,7 +178,7 @@ func TestFetchAndVerifyIndex_RefusesAnIndexWithoutExpiry(t *testing.T) {
 	t.Parallel()
 	pub, priv := makeTestKey(t)
 
-	data, err := codec.Marshal(ReleaseIndex{APIVersion: releaseIndexAPIVersion, Releases: []IndexRelease{{Version: "v1.0.0", Artifacts: []IndexArtifact{{Name: "f.tar.gz"}}}}})
+	data, err := codecjson.Marshal(ReleaseIndex{APIVersion: releaseIndexAPIVersion, Releases: []IndexRelease{{Version: "v1.0.0", Artifacts: []IndexArtifact{{Name: "f.tar.gz"}}}}})
 	require.NoError(t, err)
 	srv := startIndexServer(t, data, ed25519.Sign(priv, data))
 
@@ -368,7 +368,7 @@ func TestReleaseIndex_PrereleasesDecodeApart(t *testing.T) {
 	data := []byte(`{"api_version":"magus.release-index/v1alpha1","key_id":"k","releases":[{"version":"v0.4.3","artifacts":[]}],` +
 		`"prereleases":[{"version":"v0.5.0-rc.1","artifacts":[{"name":"rc.tar.gz"}]}]}`)
 	var idx ReleaseIndex
-	require.NoError(t, codec.Unmarshal(data, &idx))
+	require.NoError(t, codecjson.Unmarshal(data, &idx))
 	require.Equal(t, ReleaseIndex{
 		APIVersion:  releaseIndexAPIVersion,
 		KeyID:       "k",
@@ -379,7 +379,7 @@ func TestReleaseIndex_PrereleasesDecodeApart(t *testing.T) {
 	var shipped struct {
 		Releases []IndexRelease `json:"releases"`
 	}
-	require.NoError(t, codec.Unmarshal(data, &shipped))
+	require.NoError(t, codecjson.Unmarshal(data, &shipped))
 	require.Equal(t, []IndexRelease{{Version: "v0.4.3", Artifacts: []IndexArtifact{}}}, shipped.Releases)
 }
 

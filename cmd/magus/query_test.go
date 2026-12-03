@@ -38,7 +38,7 @@ import (
 	"github.com/egladman/magus/internal/server"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
@@ -509,7 +509,7 @@ func (f graphReadFixture) localAnswer(tb testing.TB, verb string, read knowledge
 		}
 	}
 	require.NoError(tb, err)
-	b, err := codec.Marshal(res)
+	b, err := codecjson.Marshal(res)
 	require.NoError(tb, err)
 	return string(b)
 }
@@ -528,7 +528,7 @@ func (f graphReadFixture) servedAnswer(tb testing.TB, verb string, read knowledg
 		res = &refsResult{}
 	}
 	require.NoError(tb, proc.Read(context.Background(), f.addr, version, f.root, verb, read, res))
-	b, err := codec.Marshal(res)
+	b, err := codecjson.Marshal(res)
 	require.NoError(tb, err)
 	return string(b)
 }
@@ -540,7 +540,7 @@ func mergedSearch(tb testing.TB, ws types.WorkspaceRepository, cfg config.Config
 	ctx := context.Background()
 	g, err := graphReads.LoadGraph(ctx, ws, cfg, false, false, true)
 	require.NoError(tb, err)
-	b, err := codec.Marshal(workspacegraph.SearchLoaded(ctx, g, read, embedtable.Cached, graphReads.MeasuredCoverage(ctx, ws, cfg)))
+	b, err := codecjson.Marshal(workspacegraph.SearchLoaded(ctx, g, read, embedtable.Cached, graphReads.MeasuredCoverage(ctx, ws, cfg)))
 	require.NoError(tb, err)
 	return string(b)
 }
@@ -610,7 +610,7 @@ func TestLoadedGraphReadsAnswerAsTheLocalReadDoes(t *testing.T) {
 	gs := f.loadGraphs(t)
 	for _, tc := range graphReadCases {
 		t.Run(tc.name, func(t *testing.T) {
-			b, err := codec.Marshal(f.loadedAnswer(t, gs, tc.verb, tc.read))
+			b, err := codecjson.Marshal(f.loadedAnswer(t, gs, tc.verb, tc.read))
 			require.NoError(t, err)
 			assert.JSONEq(t, f.localAnswer(t, tc.verb, tc.read), string(b))
 		})

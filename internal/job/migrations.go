@@ -10,7 +10,7 @@ import (
 
 	"github.com/egladman/magus/internal/store/migrate"
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
@@ -80,11 +80,11 @@ const batchMagusGroup = "batch.magus"
 func regroup(e migrate.Entry) (migrate.Entry, error) {
 	if raw, ok := e["apiVersion"]; ok {
 		var v apiversion.APIVersion
-		if err := codec.Unmarshal(raw, &v); err != nil {
+		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, fmt.Errorf("reading apiVersion: %w", err)
 		}
 		if v.Group() == batchMagusGroup {
-			next, err := codec.Marshal(apiversion.APIVersion(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Version())))
+			next, err := json.Marshal(apiversion.APIVersion(fmt.Sprintf("%s/%s", job.APIVersion.Group(), v.Version())))
 			if err != nil {
 				return nil, err
 			}
@@ -95,8 +95,8 @@ func regroup(e migrate.Entry) (migrate.Entry, error) {
 	if !ok {
 		return e, nil
 	}
-	var meta map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &meta); err != nil {
+	var meta map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &meta); err != nil {
 		return nil, fmt.Errorf("reading metadata: %w", err)
 	}
 	notesRaw, ok := meta["annotations"]
@@ -104,7 +104,7 @@ func regroup(e migrate.Entry) (migrate.Entry, error) {
 		return e, nil
 	}
 	var notes map[string]string
-	if err := codec.Unmarshal(notesRaw, &notes); err != nil {
+	if err := json.Unmarshal(notesRaw, &notes); err != nil {
 		return nil, fmt.Errorf("reading metadata.annotations: %w", err)
 	}
 	moved := make(map[string]string, len(notes))
@@ -115,8 +115,8 @@ func regroup(e migrate.Entry) (migrate.Entry, error) {
 		moved[k] = v
 	}
 	var err error
-	if meta["annotations"], err = codec.Marshal(moved); err == nil {
-		e["metadata"], err = codec.Marshal(meta)
+	if meta["annotations"], err = json.Marshal(moved); err == nil {
+		e["metadata"], err = json.Marshal(meta)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("writing metadata.annotations: %w", err)
@@ -134,11 +134,11 @@ func pathsNested(e migrate.Entry) (migrate.Entry, error) {
 	if !ok {
 		return e, nil
 	}
-	var spec map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &spec); err != nil {
+	var spec map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &spec); err != nil {
 		return nil, fmt.Errorf("reading spec: %w", err)
 	}
-	paths := map[string]codec.RawMessage{}
+	paths := map[string]json.RawMessage{}
 	for _, m := range []struct{ flat, nested string }{
 		{"writePaths", "write"}, {"readPaths", "read"}, {"denyPaths", "deny"}, {"softPaths", "soft"},
 	} {
@@ -151,8 +151,8 @@ func pathsNested(e migrate.Entry) (migrate.Entry, error) {
 		return e, nil
 	}
 	var err error
-	if spec["paths"], err = codec.Marshal(paths); err == nil {
-		e["spec"], err = codec.Marshal(spec)
+	if spec["paths"], err = json.Marshal(paths); err == nil {
+		e["spec"], err = json.Marshal(spec)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("writing spec.paths: %w", err)
@@ -167,19 +167,19 @@ func modelTierSourceJob(e migrate.Entry) (migrate.Entry, error) {
 	if !ok {
 		return e, nil
 	}
-	var status map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &status); err != nil {
+	var status map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &status); err != nil {
 		return nil, fmt.Errorf("reading status: %w", err)
 	}
-	var record map[string]codec.RawMessage
+	var record map[string]json.RawMessage
 	if body, ok := status["modelTier"]; ok {
-		if err := codec.Unmarshal(body, &record); err != nil {
+		if err := json.Unmarshal(body, &record); err != nil {
 			return nil, fmt.Errorf("reading status.modelTier: %w", err)
 		}
 	}
 	var source string
 	if body, ok := record["source"]; ok {
-		if err := codec.Unmarshal(body, &source); err != nil {
+		if err := json.Unmarshal(body, &source); err != nil {
 			return nil, fmt.Errorf("reading status.modelTier.source: %w", err)
 		}
 	}
@@ -190,9 +190,9 @@ func modelTierSourceJob(e migrate.Entry) (migrate.Entry, error) {
 	}
 	var err error
 	// The wire spelling of the source when this migration was written.
-	if record["source"], err = codec.Marshal("Job"); err == nil {
-		if status["modelTier"], err = codec.Marshal(record); err == nil {
-			e["status"], err = codec.Marshal(status)
+	if record["source"], err = json.Marshal("Job"); err == nil {
+		if status["modelTier"], err = json.Marshal(record); err == nil {
+			e["status"], err = json.Marshal(status)
 		}
 	}
 	if err != nil {
@@ -225,14 +225,14 @@ func envelopeRow(e migrate.Entry) (migrate.Entry, error) {
 	}
 	if raw, ok := e["apiVersion"]; ok {
 		var v apiversion.APIVersion
-		if err := codec.Unmarshal(raw, &v); err != nil {
+		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, fmt.Errorf("reading apiVersion: %w", err)
 		}
 		if v == job.APIVersion {
 			return e, nil
 		}
 	}
-	text, err := codec.Marshal(e)
+	text, err := json.Marshal(e)
 	if err != nil {
 		return nil, err
 	}
@@ -246,10 +246,10 @@ func envelopeRow(e migrate.Entry) (migrate.Entry, error) {
 		SoftPaths  []string            `json:"soft_paths"`
 		Goals      []job.Postcondition `json:"goals"`
 	}
-	if err := codec.Unmarshal(text, &row); err != nil {
+	if err := json.Unmarshal(text, &row); err != nil {
 		return nil, fmt.Errorf("reading the row: %w", err)
 	}
-	if err := codec.Unmarshal(text, &flat); err != nil {
+	if err := json.Unmarshal(text, &flat); err != nil {
 		return nil, fmt.Errorf("reading holder: %w", err)
 	}
 	if _, old := e["schema_version"]; old || (flat.APIVersion != "" && flat.APIVersion.Compare(types.APIVersion(job.APIVersion)) < 0) {
@@ -271,12 +271,12 @@ func envelopeRow(e migrate.Entry) (migrate.Entry, error) {
 	if row.ModelTier != nil && row.ModelTier.Source == "row" {
 		row.ModelTier.Source = tier.SourceJob
 	}
-	var unknown map[string]codec.RawMessage
+	var unknown map[string]json.RawMessage
 	declared, read := jsonNames(reflect.TypeFor[job.Job]()), jsonNames(reflect.TypeOf(flat))
 	for k, v := range e {
 		if !declared[k] && !read[k] {
 			if unknown == nil {
-				unknown = map[string]codec.RawMessage{}
+				unknown = map[string]json.RawMessage{}
 			}
 			unknown[k] = v
 		}
@@ -293,7 +293,7 @@ func envelopeRow(e migrate.Entry) (migrate.Entry, error) {
 func envelopeHeader(e migrate.Entry) (migrate.Entry, error) {
 	var requires []string
 	if raw, ok := e["requires"]; ok {
-		if err := codec.Unmarshal(raw, &requires); err != nil {
+		if err := json.Unmarshal(raw, &requires); err != nil {
 			return nil, fmt.Errorf("reading requires: %w", err)
 		}
 	}
@@ -320,7 +320,7 @@ func envelopeHeader(e migrate.Entry) (migrate.Entry, error) {
 // decodeEntry is the line text as an entry.
 func decodeEntry(text []byte) (migrate.Entry, error) {
 	var e migrate.Entry
-	if err := codec.Unmarshal(text, &e); err != nil {
+	if err := json.Unmarshal(text, &e); err != nil {
 		return nil, err
 	}
 	return e, nil
@@ -354,19 +354,19 @@ func workerResumed(e migrate.Entry) (migrate.Entry, error) {
 	if !ok {
 		return e, nil
 	}
-	var section map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &section); err != nil {
+	var section map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &section); err != nil {
 		return nil, fmt.Errorf("reading the agent section: %w", err)
 	}
-	var worker map[string]codec.RawMessage
+	var worker map[string]json.RawMessage
 	if body, ok := section["worker"]; ok {
-		if err := codec.Unmarshal(body, &worker); err != nil {
+		if err := json.Unmarshal(body, &worker); err != nil {
 			return nil, fmt.Errorf("reading agent.worker: %w", err)
 		}
 	}
 	var typ string
 	if body, ok := worker["type"]; ok {
-		if err := codec.Unmarshal(body, &typ); err != nil {
+		if err := json.Unmarshal(body, &typ); err != nil {
 			return nil, fmt.Errorf("reading agent.worker.type: %w", err)
 		}
 	}
@@ -374,9 +374,9 @@ func workerResumed(e migrate.Entry) (migrate.Entry, error) {
 		return e, nil
 	}
 	var err error
-	if worker["type"], err = codec.Marshal(job.WorkerTypeResumed); err == nil {
-		if section["worker"], err = codec.Marshal(worker); err == nil {
-			e["agent"], err = codec.Marshal(section)
+	if worker["type"], err = json.Marshal(job.WorkerTypeResumed); err == nil {
+		if section["worker"], err = json.Marshal(worker); err == nil {
+			e["agent"], err = json.Marshal(section)
 		}
 	}
 	if err != nil {
@@ -399,15 +399,15 @@ func agentSection(e migrate.Entry) (migrate.Entry, error) {
 			Model  string `json:"model"`
 		} `json:"model_tier"`
 	}
-	flat := map[string]codec.RawMessage{}
+	flat := map[string]json.RawMessage{}
 	for _, key := range []string{"criteria", "model", "fresh_reason", "holder", "model_tier"} {
 		if v, ok := e[key]; ok {
 			flat[key] = v
 		}
 	}
-	body, err := codec.Marshal(flat)
+	body, err := json.Marshal(flat)
 	if err == nil {
-		err = codec.Unmarshal(body, &old)
+		err = json.Unmarshal(body, &old)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the flat agent members: %w", err)
@@ -430,7 +430,7 @@ func agentSection(e migrate.Entry) (migrate.Entry, error) {
 	if old.FreshReason != "" {
 		spec.Worker = job.Worker{Type: job.WorkerTypeNew, Reason: old.FreshReason}
 	}
-	if e["agent"], err = codec.Marshal(spec); err != nil {
+	if e["agent"], err = json.Marshal(spec); err != nil {
 		return nil, fmt.Errorf("writing the agent section: %w", err)
 	}
 	return e, nil
@@ -526,18 +526,18 @@ func snakeKey(keys map[string]string, k string) string {
 
 // snakeValue is raw at path with every object's keys respelled, members in opaque left as
 // they are.
-func snakeValue(keys map[string]string, opaque map[string]bool, path string, raw codec.RawMessage) (codec.RawMessage, error) {
+func snakeValue(keys map[string]string, opaque map[string]bool, path string, raw json.RawMessage) (json.RawMessage, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
 		return raw, nil
 	}
 	switch trimmed[0] {
 	case '{':
-		var obj map[string]codec.RawMessage
-		if err := codec.Unmarshal(raw, &obj); err != nil {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil {
 			return nil, fmt.Errorf("reading %s: %w", path, err)
 		}
-		out := make(map[string]codec.RawMessage, len(obj))
+		out := make(map[string]json.RawMessage, len(obj))
 		for k, v := range obj {
 			name := snakeKey(keys, k)
 			if _, dup := out[name]; dup {
@@ -551,10 +551,10 @@ func snakeValue(keys map[string]string, opaque map[string]bool, path string, raw
 			}
 			out[name] = v
 		}
-		return codec.Marshal(out)
+		return json.Marshal(out)
 	case '[':
-		var items []codec.RawMessage
-		if err := codec.Unmarshal(raw, &items); err != nil {
+		var items []json.RawMessage
+		if err := json.Unmarshal(raw, &items); err != nil {
 			return nil, fmt.Errorf("reading %s: %w", path, err)
 		}
 		for i, v := range items {
@@ -563,7 +563,7 @@ func snakeValue(keys map[string]string, opaque map[string]bool, path string, raw
 				return nil, err
 			}
 		}
-		return codec.Marshal(items)
+		return json.Marshal(items)
 	}
 	return raw, nil
 }
@@ -662,7 +662,7 @@ func storedStates() []job.State {
 func snakeEnums(e migrate.Entry) error {
 	var kind string
 	if raw, ok := e["kind"]; ok {
-		if err := codec.Unmarshal(raw, &kind); err != nil {
+		if err := json.Unmarshal(raw, &kind); err != nil {
 			return fmt.Errorf("reading kind: %w", err)
 		}
 	}
@@ -684,13 +684,13 @@ func snakeEnums(e migrate.Entry) error {
 }
 
 // walkEnum is raw, found at at, with the enum below it along path respelled.
-func walkEnum(raw codec.RawMessage, at string, path []string, enum storedEnum) (codec.RawMessage, error) {
+func walkEnum(raw json.RawMessage, at string, path []string, enum storedEnum) (json.RawMessage, error) {
 	if len(path) == 0 {
 		return respellEnum(raw, at, enum)
 	}
 	if path[0] == "[]" {
-		var items []codec.RawMessage
-		if err := codec.Unmarshal(raw, &items); err != nil {
+		var items []json.RawMessage
+		if err := json.Unmarshal(raw, &items); err != nil {
 			return nil, fmt.Errorf("reading %s: %w", at, err)
 		}
 		for i, item := range items {
@@ -700,10 +700,10 @@ func walkEnum(raw codec.RawMessage, at string, path []string, enum storedEnum) (
 			}
 			items[i] = next
 		}
-		return codec.Marshal(items)
+		return json.Marshal(items)
 	}
-	var obj map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &obj); err != nil {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		return nil, fmt.Errorf("reading %s: %w", at, err)
 	}
 	member, ok := obj[path[0]]
@@ -715,14 +715,14 @@ func walkEnum(raw codec.RawMessage, at string, path []string, enum storedEnum) (
 		return nil, err
 	}
 	obj[path[0]] = next
-	return codec.Marshal(obj)
+	return json.Marshal(obj)
 }
 
 // respellEnum is raw, a value or an array of values of enum, as its Go values.
-func respellEnum(raw codec.RawMessage, at string, enum storedEnum) (codec.RawMessage, error) {
+func respellEnum(raw json.RawMessage, at string, enum storedEnum) (json.RawMessage, error) {
 	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && trimmed[0] == '[' {
 		var values []string
-		if err := codec.Unmarshal(raw, &values); err != nil {
+		if err := json.Unmarshal(raw, &values); err != nil {
 			return nil, fmt.Errorf("reading %s: %w", at, err)
 		}
 		for i, v := range values {
@@ -731,17 +731,17 @@ func respellEnum(raw codec.RawMessage, at string, enum storedEnum) (codec.RawMes
 				return nil, err
 			}
 		}
-		return codec.Marshal(values)
+		return json.Marshal(values)
 	}
 	var v string
-	if err := codec.Unmarshal(raw, &v); err != nil {
+	if err := json.Unmarshal(raw, &v); err != nil {
 		return nil, fmt.Errorf("reading %s: %w", at, err)
 	}
 	next, err := enum.read(at, v)
 	if err != nil {
 		return nil, err
 	}
-	return codec.Marshal(next)
+	return json.Marshal(next)
 }
 
 // snakeChecks respells noDefaultCharms inside the check of a row's spec and of each of its
@@ -751,8 +751,8 @@ func snakeChecks(e migrate.Entry) error {
 	if !ok {
 		return nil
 	}
-	var spec map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &spec); err != nil {
+	var spec map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &spec); err != nil {
 		return fmt.Errorf("reading spec: %w", err)
 	}
 	var err error
@@ -762,8 +762,8 @@ func snakeChecks(e migrate.Entry) error {
 		}
 	}
 	if postconditionsRaw, ok := spec["postconditions"]; ok {
-		var postconditions []map[string]codec.RawMessage
-		if err := codec.Unmarshal(postconditionsRaw, &postconditions); err != nil {
+		var postconditions []map[string]json.RawMessage
+		if err := json.Unmarshal(postconditionsRaw, &postconditions); err != nil {
 			return fmt.Errorf("reading spec.postconditions: %w", err)
 		}
 		for i, g := range postconditions {
@@ -773,11 +773,11 @@ func snakeChecks(e migrate.Entry) error {
 				}
 			}
 		}
-		if spec["postconditions"], err = codec.Marshal(postconditions); err != nil {
+		if spec["postconditions"], err = json.Marshal(postconditions); err != nil {
 			return err
 		}
 	}
-	if e["spec"], err = codec.Marshal(spec); err != nil {
+	if e["spec"], err = json.Marshal(spec); err != nil {
 		return err
 	}
 	return nil
@@ -785,12 +785,12 @@ func snakeChecks(e migrate.Entry) error {
 
 // snakeCheck is the stored check raw, at at, with noDefaultCharms respelled. A null check
 // is kept.
-func snakeCheck(raw codec.RawMessage, at string) (codec.RawMessage, error) {
+func snakeCheck(raw json.RawMessage, at string) (json.RawMessage, error) {
 	if trimmed := bytes.TrimSpace(raw); len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return raw, nil
 	}
-	var check map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &check); err != nil {
+	var check map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &check); err != nil {
 		return nil, fmt.Errorf("reading %s: %w", at, err)
 	}
 	v, ok := check["noDefaultCharms"]
@@ -802,7 +802,7 @@ func snakeCheck(raw codec.RawMessage, at string) (codec.RawMessage, error) {
 	}
 	delete(check, "noDefaultCharms")
 	check["no_default_charms"] = v
-	return codec.Marshal(check)
+	return json.Marshal(check)
 }
 
 // attemptPostconditionIDs respells gate_id as postcondition_id in each of a row's
@@ -813,16 +813,16 @@ func attemptPostconditionIDs(e migrate.Entry) error {
 	if !ok {
 		return nil
 	}
-	var status map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &status); err != nil {
+	var status map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &status); err != nil {
 		return fmt.Errorf("reading status: %w", err)
 	}
 	attemptsRaw, ok := status["postcondition_attempts"]
 	if !ok {
 		return nil
 	}
-	var attempts []map[string]codec.RawMessage
-	if err := codec.Unmarshal(attemptsRaw, &attempts); err != nil {
+	var attempts []map[string]json.RawMessage
+	if err := json.Unmarshal(attemptsRaw, &attempts); err != nil {
 		return fmt.Errorf("reading status.postcondition_attempts: %w", err)
 	}
 	for i, a := range attempts {
@@ -837,10 +837,10 @@ func attemptPostconditionIDs(e migrate.Entry) error {
 		a["postcondition_id"] = id
 	}
 	var err error
-	if status["postcondition_attempts"], err = codec.Marshal(attempts); err != nil {
+	if status["postcondition_attempts"], err = json.Marshal(attempts); err != nil {
 		return err
 	}
-	if e["status"], err = codec.Marshal(status); err != nil {
+	if e["status"], err = json.Marshal(status); err != nil {
 		return err
 	}
 	return nil
@@ -856,8 +856,8 @@ func respellFeatures(e migrate.Entry) (migrate.Entry, error) {
 	if !ok {
 		return e, nil
 	}
-	var meta map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &meta); err != nil {
+	var meta map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &meta); err != nil {
 		return nil, fmt.Errorf("reading metadata: %w", err)
 	}
 	annotationsRaw, ok := meta["annotations"]
@@ -865,7 +865,7 @@ func respellFeatures(e migrate.Entry) (migrate.Entry, error) {
 		return e, nil
 	}
 	var annotations map[string]string
-	if err := codec.Unmarshal(annotationsRaw, &annotations); err != nil {
+	if err := json.Unmarshal(annotationsRaw, &annotations); err != nil {
 		return nil, fmt.Errorf("reading metadata.annotations: %w", err)
 	}
 	renamed, changed := map[string]string{"signature-goals": "signature-postconditions"}, false
@@ -885,10 +885,10 @@ func respellFeatures(e migrate.Entry) (migrate.Entry, error) {
 		return e, nil
 	}
 	var err error
-	if meta["annotations"], err = codec.Marshal(annotations); err != nil {
+	if meta["annotations"], err = json.Marshal(annotations); err != nil {
 		return nil, err
 	}
-	if e["metadata"], err = codec.Marshal(meta); err != nil {
+	if e["metadata"], err = json.Marshal(meta); err != nil {
 		return nil, err
 	}
 	return e, nil

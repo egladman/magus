@@ -16,7 +16,8 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
 const recordFile = "calls.jsonl"
@@ -218,15 +219,15 @@ func (r *Log) append(v any, sync bool) error {
 	if r.closed {
 		return fmt.Errorf("replay: %s is closed", r.path)
 	}
-	b, err := codec.Marshal(v)
+	b, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("replay: %s: %w", r.path, err)
 	}
-	var opts []codec.AppendOption
+	var opts []lines.AppendOption
 	if !sync {
-		opts = append(opts, codec.WithoutSync())
+		opts = append(opts, lines.WithoutSync())
 	}
-	if err := codec.AppendLines(r.path, [][]byte{b}, 0o644, opts...); err != nil {
+	if err := lines.Append(r.path, [][]byte{b}, 0o644, opts...); err != nil {
 		return fmt.Errorf("replay: %s: %w", r.path, err)
 	}
 	if sync {
@@ -291,8 +292,8 @@ func parse(path string, raw []byte) (Header, []Call, bool, error) {
 		}
 		if !seen {
 			seen = true
-			if err := codec.Unmarshal(line, &h); err != nil {
-				return h, nil, false, &codec.LineError{Path: path, Line: n, Err: err}
+			if err := json.Unmarshal(line, &h); err != nil {
+				return h, nil, false, &lines.EntryError{Path: path, Line: n, Err: err}
 			}
 			if h.Format != format {
 				return h, nil, false, fmt.Errorf("replay: %s:%d: format %q is not %s", path, n, h.Format, format)
@@ -300,7 +301,7 @@ func parse(path string, raw []byte) (Header, []Call, bool, error) {
 			continue
 		}
 		var f footerLine
-		if err := codec.Unmarshal(line, &f); err == nil && f.Finished != nil {
+		if err := json.Unmarshal(line, &f); err == nil && f.Finished != nil {
 			finished = *f.Finished
 			continue
 		}
@@ -308,7 +309,7 @@ func parse(path string, raw []byte) (Header, []Call, bool, error) {
 			Imports map[string]string `json:"imports"`
 			Unread  *string           `json:"imports_unread"`
 		}
-		if err := codec.Unmarshal(line, &imp); err == nil && (imp.Imports != nil || imp.Unread != nil) {
+		if err := json.Unmarshal(line, &imp); err == nil && (imp.Imports != nil || imp.Unread != nil) {
 			h.Imports = imp.Imports
 			if imp.Unread != nil {
 				h.ImportsUnread = *imp.Unread
@@ -316,8 +317,8 @@ func parse(path string, raw []byte) (Header, []Call, bool, error) {
 			continue
 		}
 		var c Call
-		if err := codec.Unmarshal(line, &c); err != nil {
-			return h, nil, false, &codec.LineError{Path: path, Line: n, Err: err}
+		if err := json.Unmarshal(line, &c); err != nil {
+			return h, nil, false, &lines.EntryError{Path: path, Line: n, Err: err}
 		}
 		byKey[c.Seq] = c
 	}

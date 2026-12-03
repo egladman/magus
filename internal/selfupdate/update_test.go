@@ -18,7 +18,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -109,7 +109,7 @@ func newIndexFixture(t *testing.T, tag string, shape func(served IndexRelease) R
 	// http.Client transport that redirects github.com -> artifactSrv.
 	_ = artifactBase // used via transport below
 
-	indexData, err := codec.Marshal(idx)
+	indexData, err := codecjson.Marshal(idx)
 	require.NoError(t, err)
 	indexSig := ed25519.Sign(priv, indexData)
 

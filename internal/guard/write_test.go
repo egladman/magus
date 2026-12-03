@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/session"
@@ -182,7 +182,7 @@ func TestGradeLeasedWriteIdleFleet(t *testing.T) {
 		leases[0].State, leases[1].State = "", ""
 		var body []byte
 		for _, row := range leases {
-			line, err := codec.Marshal(row)
+			line, err := codecjson.Marshal(row)
 			require.NoError(t, err)
 			body = append(append(body, line...), '\n')
 		}

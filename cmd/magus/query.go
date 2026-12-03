@@ -41,7 +41,7 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types"
 )
@@ -763,7 +763,7 @@ func createRefreshLog(dir string) (*os.File, error) {
 // under cfg, the configuration the server resolves for m's root now.
 func serveGraphRead(ctx context.Context, m *magus.Magus, cfg config.Config, verb string, request []byte) ([]byte, error) {
 	var read knowledge.GraphRead
-	if err := codec.Unmarshal(request, &read); err != nil {
+	if err := codecjson.Unmarshal(request, &read); err != nil {
 		return nil, fmt.Errorf("magus server: decode the %s read: %w", verb, err)
 	}
 	if digest := config.ReadDigest(cfg); digest == "" || read.Config != digest {
@@ -800,7 +800,7 @@ func serveGraphRead(ctx context.Context, m *magus.Magus, cfg config.Config, verb
 	if err != nil {
 		return nil, err
 	}
-	return codec.Marshal(res)
+	return codecjson.Marshal(res)
 }
 
 // splitCSV splits a comma-separated flag value, trimming blanks.

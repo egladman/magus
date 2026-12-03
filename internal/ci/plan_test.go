@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
@@ -232,7 +232,7 @@ func TestSavedPlanJSONContainsTypedInputsWithoutMarkdown(t *testing.T) {
 		{Target: "ci", Inherit: &PlanInherit{Run: "42", Commit: "abc123"}},
 		{Target: "ci", Risk: &PlanRisk{Tier: check.RiskTrivial, Paths: []check.TierEvidence{{Path: "notes/v1.md", Tier: check.RiskTrivial, Why: "no gate step reads it"}}}},
 	} {
-		body, err := codec.Marshal(out)
+		body, err := json.Marshal(out)
 		require.NoError(t, err)
 		assert.NotContains(t, string(body), "summary")
 		assert.NotContains(t, string(body), "# CI plan")

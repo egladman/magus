@@ -12,7 +12,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 const journalExt = ".jsonl"
@@ -63,7 +64,7 @@ func openJournal(dir, id string) (*os.File, string, error) {
 }
 
 // Records returns the records of the journal dir holds for id, in file order. A
-// *codec.LineError is one complete line that does not decode, and the records after it
+// *codeclines.EntryError is one complete line that does not decode, and the records after it
 // still come. Any other error is the read failing, and is the last pair. A line no
 // newline closes is left out.
 func Records(ctx context.Context, dir, id string) iter.Seq2[Record, error] {
@@ -103,15 +104,15 @@ func yieldLine(yield func(Record, error) bool, path string, n int, raw []byte) b
 		return true
 	}
 	var r Record
-	if err := codec.Unmarshal(raw, &r); err != nil {
-		return yield(Record{}, &codec.LineError{Path: path, Line: n, Err: err})
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return yield(Record{}, &codeclines.EntryError{Path: path, Line: n, Err: err})
 	}
 	return yield(r, nil)
 }
 
 // RecordsSince reads the journal for id from byte offset to its last complete line, under
 // the rule Records states. next is the offset just past those records. A journal shorter
-// than offset was replaced and is read from its start. A *codec.LineError's Line counts
+// than offset was replaced and is read from its start. A *codeclines.EntryError's Line counts
 // from offset.
 func RecordsSince(ctx context.Context, dir, id string, offset int64) (records iter.Seq2[Record, error], next int64, err error) {
 	if err := ctx.Err(); err != nil {
@@ -175,7 +176,7 @@ func ReadInvocation(ctx context.Context, dir, id string) (Invocation, error) {
 		return Invocation{}, fmt.Errorf("journal: read %s: %w", path, err)
 	}
 	var first Record
-	if codec.Unmarshal(bytes.TrimSpace(head), &first) == nil {
+	if json.Unmarshal(bytes.TrimSpace(head), &first) == nil {
 		if started, ok := first.Started(); ok {
 			inv.Started = first.Time
 			inv.Command = started.Command
@@ -223,7 +224,7 @@ func lastRecord(ctx context.Context, f *os.File, path string) (Record, bool, err
 			continue
 		}
 		var r Record
-		if codec.Unmarshal(raw, &r) == nil && r.Kind() != "" {
+		if json.Unmarshal(raw, &r) == nil && r.Kind() != "" {
 			return r, true, nil
 		}
 	}

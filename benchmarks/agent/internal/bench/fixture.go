@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 type armSpec struct {
@@ -180,7 +180,7 @@ func trailLines(arm string) []any {
 }
 
 func writeJSON(file string, value any) error {
-	raw, err := codec.MarshalIndent(value, "", "  ")
+	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func writeJSON(file string, value any) error {
 func writeJSONL(file string, values []any) error {
 	var out []byte
 	for _, value := range values {
-		raw, err := codec.Marshal(value)
+		raw, err := json.Marshal(value)
 		if err != nil {
 			return err
 		}

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -175,7 +175,7 @@ func (s *CallsSuite) TestAppendAgentCommand_NormalizesHookObservation() {
 	request, err := readBlob(dir, event.Request.Ref)
 	require.NoError(t, err)
 	var gotRequest AgentCommandRequest
-	require.NoError(t, codec.Unmarshal(request, &gotRequest))
+	require.NoError(t, codecjson.Unmarshal(request, &gotRequest))
 	require.Equal(t, AgentCommandRequest{
 		APIVersion: agentCommandAPIVersion,
 		Host:       "codex",
@@ -188,7 +188,7 @@ func (s *CallsSuite) TestAppendAgentCommand_NormalizesHookObservation() {
 	response, err := readBlob(dir, event.Response.Ref)
 	require.NoError(t, err)
 	var gotResponse AgentCommandResponse
-	require.NoError(t, codec.Unmarshal(response, &gotResponse))
+	require.NoError(t, codecjson.Unmarshal(response, &gotResponse))
 	require.Equal(t, AgentCommandResponse{APIVersion: agentCommandAPIVersion, Decision: verdict.Defer}, gotResponse)
 }
 
@@ -310,13 +310,13 @@ func (s *CallsSuite) TestAppendAgentCommand_PathUsesFallbackEntryPointAndAction(
 	request, err := readBlob(dir, event.Request.Ref)
 	require.NoError(t, err)
 	var gotRequest AgentCommandRequest
-	require.NoError(t, codec.Unmarshal(request, &gotRequest))
+	require.NoError(t, codecjson.Unmarshal(request, &gotRequest))
 	require.Equal(t, AgentCommandRequest{APIVersion: agentCommandAPIVersion, Path: "AGENTS.md"}, gotRequest)
 
 	response, err := readBlob(dir, event.Response.Ref)
 	require.NoError(t, err)
 	var gotResponse AgentCommandResponse
-	require.NoError(t, codec.Unmarshal(response, &gotResponse))
+	require.NoError(t, codecjson.Unmarshal(response, &gotResponse))
 	require.Equal(t, AgentCommandResponse{
 		APIVersion: agentCommandAPIVersion,
 		Decision:   verdict.Advise,
@@ -346,7 +346,7 @@ func (s *CallsSuite) TestAppendAgentCommand_RecordsTheCostFacts() {
 	raw, err := readBlob(dir, events[0].Request.Ref)
 	require.NoError(t, err)
 	var got AgentCommandRequest
-	require.NoError(t, codec.Unmarshal(raw, &got))
+	require.NoError(t, codecjson.Unmarshal(raw, &got))
 	assert.Equal(t, want, got.AgentFacts)
 	for _, key := range []string{"thread", "thread_from", "context_tokens", "context_model", "billing", "delegable_class", "result_chars", "shadow"} {
 		assert.Contains(t, string(raw), fmt.Sprintf(`"%s"`, key), "the facts sit inline in the request blob")
@@ -379,7 +379,7 @@ func (s *CallsSuite) TestAppendAgentCommand_KeepsAnObservedEmptyResult() {
 	raw, err := readBlob(dir, events[0].Request.Ref)
 	require.NoError(t, err)
 	var got AgentCommandRequest
-	require.NoError(t, codec.Unmarshal(raw, &got))
+	require.NoError(t, codecjson.Unmarshal(raw, &got))
 	require.NotNil(t, got.ResultChars)
 	assert.Zero(t, *got.ResultChars)
 }
@@ -400,7 +400,7 @@ func (s *CallsSuite) TestAppendAgentSpawn_RecordsTheCostFacts() {
 	raw, err := readBlob(dir, events[0].Request.Ref)
 	require.NoError(t, err)
 	var got AgentSpawnRequest
-	require.NoError(t, codec.Unmarshal(raw, &got))
+	require.NoError(t, codecjson.Unmarshal(raw, &got))
 	wantRequest := got
 	wantRequest.AgentFacts, wantRequest.DeclaredModel = want, "claude-haiku-5-5"
 	assert.Equal(t, wantRequest, got)
@@ -444,7 +444,7 @@ func (s *CallsSuite) TestAppendAgentSpawn_RecordsHandedContext() {
 	request, err := readBlob(dir, requestRef)
 	require.NoError(t, err)
 	var gotRequest AgentSpawnRequest
-	require.NoError(t, codec.Unmarshal(request, &gotRequest))
+	require.NoError(t, codecjson.Unmarshal(request, &gotRequest))
 	require.Equal(t, AgentSpawnRequest{
 		APIVersion: agentSpawnAPIVersion,
 		Host:       "claude-code",

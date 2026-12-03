@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +24,7 @@ func outputRecordLine(t *testing.T, mutate func(map[string]any)) string {
 	if mutate != nil {
 		mutate(rec)
 	}
-	b, err := codec.Marshal(rec)
+	b, err := codecjson.Marshal(rec)
 	require.NoError(t, err)
 	return string(b) + "\n"
 }
@@ -184,6 +184,6 @@ func TestOutputImportNeutralizesWhatItPrints(t *testing.T) {
 }
 
 func jsonMarshalLine(v any) ([]byte, error) {
-	b, err := codec.Marshal(v)
+	b, err := codecjson.Marshal(v)
 	return append(b, '\n'), err
 }

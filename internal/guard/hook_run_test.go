@@ -26,7 +26,7 @@ import (
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/step"
@@ -47,9 +47,9 @@ type reportedExit interface {
 func testHookEnv() HookEnv {
 	self := func() (string, error) { return os.Executable() }
 	writer := output.Writer{
-		Codec: output.Codec{Marshal: codec.Marshal, Unmarshal: codec.Unmarshal},
+		Codec: output.Codec{Marshal: json.Marshal, Unmarshal: json.Unmarshal},
 		Funcs: template.FuncMap{"toJson": func(v any) string {
-			b, _ := codec.Marshal(v)
+			b, _ := json.Marshal(v)
 			return string(b)
 		}},
 	}
@@ -332,7 +332,7 @@ func recordedRequest(t *testing.T, cacheDir string) recorder.AgentCommandRequest
 	raw, err := recorder.ReadCallPayload(cacheDir, calls[0].Request)
 	require.NoError(t, err)
 	var req recorder.AgentCommandRequest
-	require.NoError(t, codec.Unmarshal(raw, &req))
+	require.NoError(t, json.Unmarshal(raw, &req))
 	return req
 }
 
@@ -734,7 +734,7 @@ func shellStep(t *testing.T, step step.Step) (string, error) {
 	t.Setenv(recorder.EnvBaggage, "")
 	t.Chdir(t.TempDir())
 	installHostRows(t, "claude-code", types.Limits{}, types.HarnessTool{Name: "TodoWrite", Capability: types.ToolInert})
-	raw, err := codec.Marshal(step)
+	raw, err := json.Marshal(step)
 	require.NoError(t, err)
 	var out bytes.Buffer
 	ctx := WithLocation(context.Background(), t.TempDir(), "/repo/magus", "")
@@ -1413,7 +1413,7 @@ func TestShellReadsHowTheHostRunsTheCall(t *testing.T) {
 		args := append([]string{"--lease", row.ID, "-o", "json"}, flags...)
 		_ = hookStdin(ctx, strings.NewReader("magus run test . --budget-wait 0"), &out, args)
 		var v verdict.Judgment
-		require.NoError(t, codec.Unmarshal(out.Bytes(), &v), out.String())
+		require.NoError(t, json.Unmarshal(out.Bytes(), &v), out.String())
 		return v
 	}
 	refused := run("--call-background")
@@ -1443,7 +1443,7 @@ func TestShellDurationRecordsTheToolAndPasses(t *testing.T) {
 	require.NoError(t, hookStdin(ctx, strings.NewReader("Bash"), &out,
 		[]string{"--duration", "420ms", "--event", "PostToolUse", "--session", "s1", "-o", "json"}))
 	var v verdict.Judgment
-	require.NoError(t, codec.Unmarshal(out.Bytes(), &v), out.String())
+	require.NoError(t, json.Unmarshal(out.Bytes(), &v), out.String())
 	assert.Equal(t, verdict.Defer, v.Decision)
 
 	events, err := loggedCalls(ctx, cacheDir, 1)
@@ -1459,7 +1459,7 @@ func TestShellDurationRecordsTheToolAndPasses(t *testing.T) {
 func installHostRows(t *testing.T, host string, limits types.Limits, rows ...types.HarnessTool) {
 	t.Helper()
 	dir := filepath.Join("."+host, "magus", "tools")
-	raw, err := codec.Marshal(limits)
+	raw, err := json.Marshal(limits)
 	require.NoError(t, err)
 	files := append(agent.ToolFiles(types.HarnessTools{Dir: dir, Tools: rows}, nil),
 		types.AgentFile{Path: filepath.Join(dir, types.ToolHostFile), Content: host + "\n"},

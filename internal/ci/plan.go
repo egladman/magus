@@ -12,7 +12,7 @@ import (
 	"sync"
 
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
@@ -179,7 +179,7 @@ func PlanOutputs(out PlanOutput) ([]PlanPublish, error) {
 	for i := range include {
 		include[i].Units = nil
 	}
-	matrix, err := codec.Marshal(map[string]any{"include": include})
+	matrix, err := json.Marshal(map[string]any{"include": include})
 	if err != nil {
 		return nil, fmt.Errorf("magus affected --plan: encode matrix: %w", err)
 	}

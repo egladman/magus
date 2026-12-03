@@ -14,6 +14,7 @@ import (
 
 	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 type StoreSuite struct {
@@ -220,7 +221,7 @@ func (s *StoreSuite) TestAnOlderFileIsMigratedUnderTheLock() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, jobsFileName),
 		[]byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"), 0o600))
 	var found []apiversion.APIVersion
-	migrate := func(_ context.Context, path string, from apiversion.APIVersion, _ []codec.Line) error {
+	migrate := func(_ context.Context, path string, from apiversion.APIVersion, _ []codeclines.Entry) error {
 		found = append(found, from)
 		return os.WriteFile(path, []byte(`{"api_version":"safetyscissors.job/v1alpha2","kind":"JobList"}`+"\n"), 0o600)
 	}
@@ -234,7 +235,7 @@ func (s *StoreSuite) TestAnOlderFileIsMigratedUnderTheLock() {
 
 func (s *StoreSuite) TestAStoreVersionThatDoesNotParseIsRefused() {
 	_, err := Open(s.T().Context(), Config{Dir: s.dir},
-		WithMigrations("v2", func(context.Context, string, apiversion.APIVersion, []codec.Line) error { return nil }))
+		WithMigrations("v2", func(context.Context, string, apiversion.APIVersion, []codeclines.Entry) error { return nil }))
 
 	s.Require().ErrorContains(err, `job: option WithMigrations: api version "v2" is not group`)
 }
@@ -245,7 +246,7 @@ func (s *StoreSuite) TestAMigrationReReadsTheFileUnderTheLock() {
 	path := filepath.Join(s.dir, jobsFileName)
 	s.Require().NoError(os.WriteFile(path, []byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"), 0o600))
 	migrated := 0
-	migrate := func(context.Context, string, apiversion.APIVersion, []codec.Line) error {
+	migrate := func(context.Context, string, apiversion.APIVersion, []codeclines.Entry) error {
 		migrated++
 		return nil
 	}
@@ -371,7 +372,7 @@ func (s *StoreSuite) TestTwoDropsWithinASecondKeepBothArchives() {
 		"jobs-19700101T000140Z-2.jsonl", "jobs-19700101T000140Z-2.attempts.jsonl",
 	}, baseNames(rows))
 	for _, stem := range []string{"jobs-19700101T000140Z", "jobs-19700101T000140Z-2"} {
-		read, err := codec.ReadLines(filepath.Join(s.dir, stem+".jsonl"))
+		read, err := codeclines.Read(filepath.Join(s.dir, stem+".jsonl"))
 		s.Require().NoError(err)
 		s.Len(read.Lines, 2, "%s holds its header and the one row it dropped", stem)
 	}
@@ -472,7 +473,7 @@ func (s *StoreSuite) TestARowWhoseTriesCannotEndIsKept() {
 		return nil
 	})
 
-	s.Require().ErrorIs(err, codec.ErrLineUndecodable)
+	s.Require().ErrorIs(err, codeclines.ErrUndecodable)
 	rows, err := st.List(ctx)
 	s.Require().NoError(err)
 	s.Len(rows, 1)

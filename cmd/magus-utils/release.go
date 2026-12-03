@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/selfupdate"
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/types"
 	"golang.org/x/mod/semver"
@@ -476,7 +476,7 @@ func releaseIndex(releasesDir, outDir, expiresAt string, skipSign bool) error {
 	} else if _, err := time.Parse(time.RFC3339, expiresAt); err != nil {
 		return fmt.Errorf("-expires %q is not RFC3339: %w", expiresAt, err)
 	}
-	data, err := codec.Marshal(buildIndex(manifests, active.ID, expiresAt, selfupdate.ReleaseKeys().RevokedIDs()))
+	data, err := json.Marshal(buildIndex(manifests, active.ID, expiresAt, selfupdate.ReleaseKeys().RevokedIDs()))
 	if err != nil {
 		return fmt.Errorf("marshal index: %w", err)
 	}

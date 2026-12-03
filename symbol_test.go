@@ -23,7 +23,7 @@ import (
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
@@ -1635,10 +1635,10 @@ func TestDiagnosticOfKeepsTheCode(t *testing.T) {
 	reasoned := toDiagnostic(fmt.Errorf("diff: %w",
 		types.DiagnosticErrorf(types.SymbolIndexNotCurrent, "stale").WithWhy(conformanceSkippedWhy)))
 	assert.Equal(t, conformanceSkippedWhy, reasoned.Why, "-o json carries the reason beside the verdict")
-	encoded, err := codec.Marshal(reasoned)
+	encoded, err := codecjson.Marshal(reasoned)
 	require.NoError(t, err)
 	assert.Contains(t, string(encoded), fmt.Sprintf(`"why":"%s"`, conformanceSkippedWhy))
-	encoded, err = codec.Marshal(d)
+	encoded, err = codecjson.Marshal(d)
 	require.NoError(t, err)
 	assert.NotContains(t, string(encoded), `"why"`, "a diagnostic with no reason omits the field")
 

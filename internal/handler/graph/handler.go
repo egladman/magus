@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/handler"
 	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/internal/rpcerr"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 )
 
@@ -115,7 +115,7 @@ func (h *GraphHandler) body(ctx context.Context, flavor, level, sel string) ([]b
 		if err != nil {
 			return nil, err
 		}
-		return codec.Marshal(tg)
+		return codecjson.Marshal(tg)
 	}
 
 	var kgFlavor string

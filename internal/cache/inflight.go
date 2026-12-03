@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/sys/pid"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // inflight records which targets are RUNNING, on disk, so the answer survives a death
@@ -179,12 +180,12 @@ func (i *inflight) start(project, target string) func() {
 // lines land in edge order. Errors are dropped: a run must not fail because
 // its breadcrumb could not be written.
 func (i *inflight) appendLocked(e inflightEvent) {
-	b, err := codec.Marshal(e)
+	b, err := json.Marshal(e)
 	if err != nil {
 		return
 	}
 	// Unsynced: the kernel keeps a killed process's writes.
-	_ = codec.AppendLines(i.path, [][]byte{b}, 0o600, codec.WithoutSync())
+	_ = lines.Append(i.path, [][]byte{b}, 0o600, lines.WithoutSync())
 }
 
 // replayInflight returns the targets with a start line and no stop line.
@@ -193,7 +194,7 @@ func replayInflight(b []byte) []inflightTarget {
 	live := map[uint64]inflightTarget{}
 	for line := range strings.SplitSeq(string(b), "\n") {
 		var e inflightEvent
-		if line == "" || codec.Unmarshal([]byte(line), &e) != nil {
+		if line == "" || json.Unmarshal([]byte(line), &e) != nil {
 			continue
 		}
 		switch {

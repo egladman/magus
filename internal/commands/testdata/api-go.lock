@@ -3943,7 +3943,7 @@ github.com/egladman/magus/types.SandboxWeakened const DiagnosticCode = "MGS2010"
 github.com/egladman/magus/types.SavedPlanRefused const DiagnosticCode = "MGS3029"
 github.com/egladman/magus/types.Schema type struct
 github.com/egladman/magus/types.Schema.Requires field []string "json:\"requires,omitempty\" yaml:\"requires,omitempty\""
-github.com/egladman/magus/types.Schema.Unknown field map[string]github.com/egladman/magus/libs/codec.RawMessage "json:\",unknown\" yaml:\"-\" buzz:\"-\""
+github.com/egladman/magus/types.Schema.Unknown field map[string]github.com/egladman/magus/libs/codec/json.RawMessage "json:\",unknown\" yaml:\"-\" buzz:\"-\""
 github.com/egladman/magus/types.Schema.Unmet method func(known []string) []string
 github.com/egladman/magus/types.Schema.Version field APIVersion "json:\"api_version\" yaml:\"api_version\" buzz:\"apiVersion\""
 github.com/egladman/magus/types.SecretGrantInvalid const DiagnosticCode = "MGS1027"

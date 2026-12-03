@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/types"
 )
@@ -98,7 +98,7 @@ func (c *Cache) PublishOutput(ctx context.Context, ref string) (string, error) {
 	}
 	lines, _ := c.outputs.KeyInputsByRef(ref) // absent is fine: the bytes are the point
 	bundle := OutputBundle{Schema: bundleSchema, Descriptor: desc, KeyInputs: lines}
-	meta, err := codec.Marshal(bundle)
+	meta, err := json.Marshal(bundle)
 	if err != nil {
 		return "", err
 	}
@@ -271,7 +271,7 @@ func (c *Cache) readBundle(r io.Reader) ([]byte, OutputBundle, error) {
 		return nil, OutputBundle{}, fmt.Errorf("output bundle: %w", err)
 	}
 	var b OutputBundle
-	if err := codec.Unmarshal(meta, &b); err != nil {
+	if err := json.Unmarshal(meta, &b); err != nil {
 		return nil, OutputBundle{}, fmt.Errorf("output bundle: parse: %w", err)
 	}
 	if b.Schema != bundleSchema {
@@ -338,7 +338,7 @@ func (c *Cache) storeFetchedBundle(ctx context.Context, data []byte, b OutputBun
 	if file.ReplaceFile(filepath.Join(dir, b.Descriptor.Attempt+outExt), data, 0o644) != nil {
 		return
 	}
-	if meta, err := codec.Marshal(b.Descriptor); err == nil {
+	if meta, err := json.Marshal(b.Descriptor); err == nil {
 		if meta, err = secrets.Redact(ctx, meta); err == nil {
 			_ = file.ReplaceFile(filepath.Join(dir, b.Descriptor.Attempt+descExt), meta, 0o644)
 		}

@@ -29,7 +29,8 @@ import (
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
@@ -152,18 +153,18 @@ func seedFiled(t *testing.T, store *job.Store, id string, result *jobtypes.Resul
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)
-	raw, err := codec.Marshal(result)
+	raw, err := codecjson.Marshal(result)
 	require.NoError(t, err)
 	var filed map[string]any
-	require.NoError(t, codec.Unmarshal(raw, &filed))
+	require.NoError(t, codecjson.Unmarshal(raw, &filed))
 	// An attempt stores its result without the result's own api_version, as the store writes it.
 	delete(filed, "api_version")
-	line, err := codec.Marshal(map[string]any{
+	line, err := codecjson.Marshal(map[string]any{
 		"api_version": "safetyscissors.job/v1alpha1", "kind": "Attempt",
 		"spec": map[string]any{"job": id, "n": 1}, "status": map[string]any{"result": filed},
 	})
 	require.NoError(t, err)
-	require.NoError(t, codec.AppendLines(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
+	require.NoError(t, codeclines.Append(filepath.Join(filepath.Dir(path), "attempts.jsonl"), [][]byte{line}, 0o600))
 }
 
 // A deny path naming a declaration of a file no diff driver reads is refused at fork
@@ -734,7 +735,7 @@ func TestJobForkSaysReferencedOutsideIsUnknownWithoutASymbolIndex(t *testing.T) 
 		require.NoError(t, jobFork(t.Context(), root, []string{"unindexed-json", "--check", "test .", "--write-paths", "a.go"}))
 	})
 	var got map[string]any
-	require.NoError(t, codec.Unmarshal([]byte(raw), &got))
+	require.NoError(t, codecjson.Unmarshal([]byte(raw), &got))
 	assert.Equal(t, job.NoSymbolIndex(), got["referenced_outside_gap"], "-o json carries the gap beside the empty list")
 }
 
@@ -1358,7 +1359,7 @@ func TestJobApplyContract(t *testing.T) { suite.Run(t, new(jobApplyContractSuite
 
 func (s *jobApplyContractSuite) apply(root string, record jobtypes.Declaration) (string, error) {
 	s.T().Helper()
-	data, err := codec.Marshal(record)
+	data, err := codecjson.Marshal(record)
 	s.Require().NoError(err)
 	path := filepath.Join(s.T().TempDir(), "job.jsonl")
 	s.Require().NoError(os.WriteFile(path, append(data, '\n'), 0o600))

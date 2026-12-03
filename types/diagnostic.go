@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -1479,7 +1479,7 @@ type degradedRecordWire struct {
 
 // MarshalJSON writes r as one degraded record line.
 func (r DegradedRecord) MarshalJSON() ([]byte, error) {
-	return codec.Marshal(degradedRecordWire{
+	return json.Marshal(degradedRecordWire{
 		APIVersion: DegradedRecordAPIVersion, Run: r.Run, At: r.At, Code: r.Code,
 		Lost: r.Lost, Fix: r.Fix, Message: r.Message, URL: r.URL,
 	})
@@ -1488,7 +1488,7 @@ func (r DegradedRecord) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON reads one degraded record line, refusing another api_version.
 func (r *DegradedRecord) UnmarshalJSON(b []byte) error {
 	var w degradedRecordWire
-	if err := codec.Unmarshal(b, &w); err != nil {
+	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
 	if w.APIVersion != DegradedRecordAPIVersion {

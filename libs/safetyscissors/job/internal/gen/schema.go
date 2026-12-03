@@ -2,20 +2,20 @@
 
 package jobgen
 
-import "github.com/egladman/magus/libs/codec"
+import "github.com/egladman/magus/libs/codec/json"
 
-var workerRecord = codec.ObjectSchema{Name: "workerRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var workerRecord = json.ObjectSchema{Name: "workerRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"type":   nil,
 	"reason": nil,
 }}
 
-var agentRecord = codec.ObjectSchema{Name: "agentRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var agentRecord = json.ObjectSchema{Name: "agentRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"model":        nil,
 	"instructions": nil,
 	"worker":       &workerRecord,
 }}
 
-var postconditionRecord = codec.ObjectSchema{Name: "postconditionRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var postconditionRecord = json.ObjectSchema{Name: "postconditionRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"id":          nil,
 	"description": nil,
 	"depends_on":  nil,
@@ -29,7 +29,7 @@ var postconditionRecord = codec.ObjectSchema{Name: "postconditionRecord", Closed
 	"derived":     nil,
 }}
 
-var jobSpec = codec.ObjectSchema{Name: "jobSpec", Closed: false, Fields: map[string]*codec.ObjectSchema{
+var jobSpec = json.ObjectSchema{Name: "jobSpec", Closed: false, Fields: map[string]*json.ObjectSchema{
 	"parent":         nil,
 	"agent":          &agentRecord,
 	"checkpoint":     nil,
@@ -48,12 +48,12 @@ var jobSpec = codec.ObjectSchema{Name: "jobSpec", Closed: false, Fields: map[str
 	"weight":         nil,
 	"check":          nil,
 	"validation":     nil,
-	"postconditions": &codec.ObjectSchema{Element: &postconditionRecord},
+	"postconditions": &json.ObjectSchema{Element: &postconditionRecord},
 	"read_only":      nil,
 	"deviations":     nil,
 }}
 
-var modelTierRecord = codec.ObjectSchema{Name: "modelTierRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var modelTierRecord = json.ObjectSchema{Name: "modelTierRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"name":   nil,
 	"rank":   nil,
 	"skills": nil,
@@ -64,18 +64,18 @@ var modelTierRecord = codec.ObjectSchema{Name: "modelTierRecord", Closed: true, 
 	"shared": nil,
 }}
 
-var claimEvidenceRecord = codec.ObjectSchema{Name: "claimEvidenceRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var claimEvidenceRecord = json.ObjectSchema{Name: "claimEvidenceRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"kind":    nil,
 	"subject": nil,
 }}
 
-var credentialRecord = codec.ObjectSchema{Name: "credentialRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var credentialRecord = json.ObjectSchema{Name: "credentialRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"class": nil,
 	"id":    nil,
 	"name":  nil,
 }}
 
-var originRecord = codec.ObjectSchema{Name: "originRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var originRecord = json.ObjectSchema{Name: "originRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"user":        nil,
 	"uid":         nil,
 	"entry_point": nil,
@@ -85,7 +85,7 @@ var originRecord = codec.ObjectSchema{Name: "originRecord", Closed: true, Fields
 	"credential":  &credentialRecord,
 }}
 
-var claimRecord = codec.ObjectSchema{Name: "claimRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var claimRecord = json.ObjectSchema{Name: "claimRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"path":     nil,
 	"evidence": &claimEvidenceRecord,
 	"proof":    nil,
@@ -93,7 +93,7 @@ var claimRecord = codec.ObjectSchema{Name: "claimRecord", Closed: true, Fields: 
 	"by":       &originRecord,
 }}
 
-var verificationRecord = codec.ObjectSchema{Name: "verificationRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var verificationRecord = json.ObjectSchema{Name: "verificationRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"id":         nil,
 	"verified":   nil,
 	"output_ref": nil,
@@ -102,15 +102,15 @@ var verificationRecord = codec.ObjectSchema{Name: "verificationRecord", Closed: 
 	"violations": nil,
 }}
 
-var rejectionRecord = codec.ObjectSchema{Name: "rejectionRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var rejectionRecord = json.ObjectSchema{Name: "rejectionRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"submission":          nil,
-	"unmet":               &codec.ObjectSchema{Element: &verificationRecord},
+	"unmet":               &json.ObjectSchema{Element: &verificationRecord},
 	"violations":          nil,
 	"at":                  nil,
 	"observed_generation": nil,
 }}
 
-var releaseRecord = codec.ObjectSchema{Name: "releaseRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var releaseRecord = json.ObjectSchema{Name: "releaseRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"path":         nil,
 	"digest":       nil,
 	"released_at":  nil,
@@ -120,14 +120,14 @@ var releaseRecord = codec.ObjectSchema{Name: "releaseRecord", Closed: true, Fiel
 	"narrowed":     nil,
 }}
 
-var entryRecord = codec.ObjectSchema{Name: "entryRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var entryRecord = json.ObjectSchema{Name: "entryRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"path":     nil,
 	"by":       &originRecord,
 	"at":       nil,
 	"consumed": nil,
 }}
 
-var worktreeRecord = codec.ObjectSchema{Name: "worktreeRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var worktreeRecord = json.ObjectSchema{Name: "worktreeRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"root":          nil,
 	"source":        nil,
 	"base":          nil,
@@ -139,7 +139,7 @@ var worktreeRecord = codec.ObjectSchema{Name: "worktreeRecord", Closed: true, Fi
 	"made":          nil,
 }}
 
-var runAttemptRecord = codec.ObjectSchema{Name: "runAttemptRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var runAttemptRecord = json.ObjectSchema{Name: "runAttemptRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"found":               nil,
 	"ref":                 nil,
 	"timestamp_ms":        nil,
@@ -156,12 +156,12 @@ var runAttemptRecord = codec.ObjectSchema{Name: "runAttemptRecord", Closed: true
 	"observed_generation": nil,
 }}
 
-var postconditionAttemptRecord = codec.ObjectSchema{Name: "postconditionAttemptRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var postconditionAttemptRecord = json.ObjectSchema{Name: "postconditionAttemptRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"postcondition_id": nil,
 	"attempt":          &runAttemptRecord,
 }}
 
-var runRecord = codec.ObjectSchema{Name: "runRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var runRecord = json.ObjectSchema{Name: "runRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"invocation":      nil,
 	"ended":           nil,
 	"duration_ms":     nil,
@@ -171,20 +171,20 @@ var runRecord = codec.ObjectSchema{Name: "runRecord", Closed: true, Fields: map[
 	"bytes_reclaimed": nil,
 }}
 
-var integrationRecord = codec.ObjectSchema{Name: "integrationRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var integrationRecord = json.ObjectSchema{Name: "integrationRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"checkout":            nil,
 	"at":                  nil,
 	"verified":            nil,
-	"gates":               &codec.ObjectSchema{Element: &verificationRecord},
+	"gates":               &json.ObjectSchema{Element: &verificationRecord},
 	"observed_generation": nil,
 }}
 
-var jobStatus = codec.ObjectSchema{Name: "jobStatus", Closed: false, Fields: map[string]*codec.ObjectSchema{
+var jobStatus = json.ObjectSchema{Name: "jobStatus", Closed: false, Fields: map[string]*json.ObjectSchema{
 	"conditions":             nil,
 	"model_tier":             &modelTierRecord,
 	"rework_rounds":          nil,
 	"widenings":              nil,
-	"claims":                 &codec.ObjectSchema{Element: &claimRecord},
+	"claims":                 &json.ObjectSchema{Element: &claimRecord},
 	"landed":                 nil,
 	"head":                   nil,
 	"head_unread":            nil,
@@ -193,9 +193,9 @@ var jobStatus = codec.ObjectSchema{Name: "jobStatus", Closed: false, Fields: map
 	"pause_reason":           nil,
 	"paused_until":           nil,
 	"rejection":              &rejectionRecord,
-	"releases":               &codec.ObjectSchema{Element: &releaseRecord},
+	"releases":               &json.ObjectSchema{Element: &releaseRecord},
 	"unattributed":           nil,
-	"entries":                &codec.ObjectSchema{Element: &entryRecord},
+	"entries":                &json.ObjectSchema{Element: &entryRecord},
 	"release_requests":       nil,
 	"write_proof":            nil,
 	"validated":              nil,
@@ -213,13 +213,13 @@ var jobStatus = codec.ObjectSchema{Name: "jobStatus", Closed: false, Fields: map
 	"updated":                nil,
 	"deadline":               nil,
 	"attempt":                &runAttemptRecord,
-	"postcondition_attempts": &codec.ObjectSchema{Element: &postconditionAttemptRecord},
+	"postcondition_attempts": &json.ObjectSchema{Element: &postconditionAttemptRecord},
 	"last_run":               &runRecord,
 	"integration":            &integrationRecord,
 	"waiter_evidence":        &integrationRecord,
 }}
 
-var Job = codec.ObjectSchema{Name: "jobRecord", Closed: false, Fields: map[string]*codec.ObjectSchema{
+var Job = json.ObjectSchema{Name: "jobRecord", Closed: false, Fields: map[string]*json.ObjectSchema{
 	"api_version": nil,
 	"kind":        nil,
 	"metadata":    nil,
@@ -227,38 +227,38 @@ var Job = codec.ObjectSchema{Name: "jobRecord", Closed: false, Fields: map[strin
 	"status":      &jobStatus,
 }}
 
-var attemptSpec = codec.ObjectSchema{Name: "attemptSpec", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var attemptSpec = json.ObjectSchema{Name: "attemptSpec", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"job": nil,
 	"n":   nil,
 }}
 
-var resultValidationRecord = codec.ObjectSchema{Name: "resultValidationRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var resultValidationRecord = json.ObjectSchema{Name: "resultValidationRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"command":    nil,
 	"output_ref": nil,
 	"owed":       nil,
 	"unrun":      nil,
 }}
 
-var evidenceRecord = codec.ObjectSchema{Name: "evidenceRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var evidenceRecord = json.ObjectSchema{Name: "evidenceRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"gate_id":    nil,
 	"output_ref": nil,
 	"owed":       nil,
 	"unrun":      nil,
 }}
 
-var resultRecord = codec.ObjectSchema{Name: "resultRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var resultRecord = json.ObjectSchema{Name: "resultRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"job":                   nil,
 	"changed_paths":         nil,
 	"findings":              nil,
 	"validation":            &resultValidationRecord,
-	"verification_evidence": &codec.ObjectSchema{Element: &evidenceRecord},
+	"verification_evidence": &json.ObjectSchema{Element: &evidenceRecord},
 	"descendants":           nil,
 	"unresolved_risks":      nil,
 	"follow_ups":            nil,
 	"observed_generation":   nil,
 }}
 
-var denialRecord = codec.ObjectSchema{Name: "denialRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var denialRecord = json.ObjectSchema{Name: "denialRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"rule":        nil,
 	"reason":      nil,
 	"action":      nil,
@@ -266,15 +266,15 @@ var denialRecord = codec.ObjectSchema{Name: "denialRecord", Closed: true, Fields
 	"ts":          nil,
 }}
 
-var retryRecord = codec.ObjectSchema{Name: "retryRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var retryRecord = json.ObjectSchema{Name: "retryRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"retryable": nil,
 	"change":    nil,
 	"reason":    nil,
 	"code":      nil,
 }}
 
-var attemptStatusRecord = codec.ObjectSchema{Name: "attemptStatusRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
-	"rejections":          &codec.ObjectSchema{Element: &rejectionRecord},
+var attemptStatusRecord = json.ObjectSchema{Name: "attemptStatusRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
+	"rejections":          &json.ObjectSchema{Element: &rejectionRecord},
 	"started":             nil,
 	"ended":               nil,
 	"end":                 nil,
@@ -287,23 +287,23 @@ var attemptStatusRecord = codec.ObjectSchema{Name: "attemptStatusRecord", Closed
 	"reported_base":       nil,
 	"rework_rounds":       nil,
 	"widenings":           nil,
-	"unmet":               &codec.ObjectSchema{Element: &verificationRecord},
+	"unmet":               &json.ObjectSchema{Element: &verificationRecord},
 	"violations":          nil,
 	"failing_refs":        nil,
-	"denials":             &codec.ObjectSchema{Element: &denialRecord},
+	"denials":             &json.ObjectSchema{Element: &denialRecord},
 	"denials_known":       nil,
 	"retry":               &retryRecord,
 	"dropped":             nil,
 }}
 
-var Attempt = codec.ObjectSchema{Name: "attemptRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var Attempt = json.ObjectSchema{Name: "attemptRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"api_version": nil,
 	"kind":        nil,
 	"spec":        &attemptSpec,
 	"status":      &attemptStatusRecord,
 }}
 
-var Grant = codec.ObjectSchema{Name: "grantRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var Grant = json.ObjectSchema{Name: "grantRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"job":     nil,
 	"rule":    nil,
 	"by":      &originRecord,
@@ -313,7 +313,7 @@ var Grant = codec.ObjectSchema{Name: "grantRecord", Closed: true, Fields: map[st
 	"revoked": nil,
 }}
 
-var CheckRun = codec.ObjectSchema{Name: "checkRunRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var CheckRun = json.ObjectSchema{Name: "checkRunRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"api_version":   nil,
 	"kind":          nil,
 	"ref":           nil,
@@ -333,7 +333,7 @@ var CheckRun = codec.ObjectSchema{Name: "checkRunRecord", Closed: true, Fields: 
 	"by":            nil,
 }}
 
-var postconditionGradeRecord = codec.ObjectSchema{Name: "postconditionGradeRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var postconditionGradeRecord = json.ObjectSchema{Name: "postconditionGradeRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"postcondition": nil,
 	"ref":           nil,
 	"basis":         nil,
@@ -342,11 +342,11 @@ var postconditionGradeRecord = codec.ObjectSchema{Name: "postconditionGradeRecor
 	"violations":    nil,
 }}
 
-var Grade = codec.ObjectSchema{Name: "gradeRecord", Closed: true, Fields: map[string]*codec.ObjectSchema{
+var Grade = json.ObjectSchema{Name: "gradeRecord", Closed: true, Fields: map[string]*json.ObjectSchema{
 	"api_version":    nil,
 	"kind":           nil,
 	"job":            nil,
 	"graded":         nil,
 	"verified":       nil,
-	"postconditions": &codec.ObjectSchema{Element: &postconditionGradeRecord},
+	"postconditions": &json.ObjectSchema{Element: &postconditionGradeRecord},
 }}

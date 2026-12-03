@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/rpcerr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 )
 
@@ -114,7 +114,7 @@ func (h *RunHandler) serve(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		handler.LimitRequestBody(w, r)
 		var req diffRunRequest
-		if err := codec.NewDecoder(r.Body).Decode(&req); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			handler.Refuse(w, r, rpcerr.Invalid("the request body is not JSON of the form {\"target\": ..., \"project\": ...}"))
 			return
 		}

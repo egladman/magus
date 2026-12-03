@@ -45,7 +45,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types/vcs"
 )
 
@@ -66,7 +66,7 @@ const receiptFile = "review/receipts.jsonl"
 const oldReceiptFile = "review/receipts.json"
 
 func receiptLog(cacheDir string) (file.JSONL[Receipt], error) {
-	return file.NewJSONL(codec.JSONLConfig[Receipt]{
+	return file.NewJSONL(codeclines.Config[Receipt]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(cacheDir, filepath.FromSlash(receiptFile)),
 		Perm: 0o600,

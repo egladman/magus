@@ -5,7 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/vcs"
 )
@@ -41,14 +42,14 @@ func readMissingCache(root string) *missingCache {
 	if c.path == "" {
 		return c
 	}
-	read, err := codec.ReadLines(c.path)
+	read, err := codeclines.Read(c.path)
 	if err != nil {
 		return c
 	}
 	c.lines, c.partial = len(read.Lines), read.Partial
 	for _, line := range read.Lines {
 		var a missingAnswer
-		if codec.Unmarshal(line.Text, &a) == nil && a.Head != "" && a.Tip != "" {
+		if json.Unmarshal(line.Text, &a) == nil && a.Head != "" && a.Tip != "" {
 			c.known[missingKey{a.Head, a.Tip}] = a.Missing
 		}
 	}
@@ -74,12 +75,12 @@ func (c *missingCache) write(revs ...string) error {
 	}
 	var fresh [][]byte
 	for _, a := range c.learned {
-		if line, err := codec.Marshal(a); err == nil {
+		if line, err := json.Marshal(a); err == nil {
 			fresh = append(fresh, line)
 		}
 	}
-	if !c.partial && !codec.CompactDue(c.lines+len(fresh), len(c.known)) {
-		return codec.AppendLines(c.path, fresh, 0o644)
+	if !c.partial && !codeclines.CompactDue(c.lines+len(fresh), len(c.known)) {
+		return codeclines.Append(c.path, fresh, 0o644)
 	}
 	var kept []missingAnswer
 	for k, n := range c.known {
@@ -90,11 +91,11 @@ func (c *missingCache) write(revs ...string) error {
 	slices.SortFunc(kept, func(a, b missingAnswer) int { return cmp.Or(cmp.Compare(a.Head, b.Head), cmp.Compare(a.Tip, b.Tip)) })
 	all := make([][]byte, 0, len(kept))
 	for _, a := range kept {
-		if line, err := codec.Marshal(a); err == nil {
+		if line, err := json.Marshal(a); err == nil {
 			all = append(all, line)
 		}
 	}
-	return codec.RewriteLines(c.path, all, 0o644)
+	return codeclines.Rewrite(c.path, all, 0o644)
 }
 
 // missingCommitsPath is "" when no state dir answers.

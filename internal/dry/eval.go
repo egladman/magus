@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
 	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
 	"github.com/egladman/magus/internal/spell"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/std"
 )
 
@@ -305,7 +305,7 @@ type DrawResult struct {
 // drift from the module's unnoticed.
 func DrawDiagram(ctx context.Context, figJSON, anchorHref string) DrawResult {
 	var fig diagram.Diagram
-	if err := codec.UnmarshalStrict([]byte(figJSON), &fig); err != nil {
+	if err := json.UnmarshalStrict([]byte(figJSON), &fig); err != nil {
 		return DrawResult{Diag: &Diag{Msg: "diagram record: " + err.Error()}}
 	}
 	var out bytes.Buffer

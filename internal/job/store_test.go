@@ -26,7 +26,8 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/store/migrate"
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -639,7 +640,7 @@ func storedLines(t *testing.T, path string) []map[string]any {
 	var out []map[string]any
 	for line := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var m map[string]any
-		require.NoError(t, codec.Unmarshal([]byte(line), &m), "line %q", line)
+		require.NoError(t, codecjson.Unmarshal([]byte(line), &m), "line %q", line)
 		out = append(out, m)
 	}
 	return out
@@ -824,7 +825,7 @@ func TestStoreUpdateAppendsTheRowsNextLine(t *testing.T) {
 	assert.Equal(t, "moved", rows[0].Instructions())
 }
 
-// The file is rewritten to one line per row once superseded lines make it codec.CompactDue.
+// The file is rewritten to one line per row once superseded lines make it codeclines.CompactDue.
 func TestStoreCompactsPastTheBound(t *testing.T) {
 	t.Parallel()
 
@@ -832,11 +833,11 @@ func TestStoreCompactsPastTheBound(t *testing.T) {
 	seed(t, s, lease("a"))
 	path, err := s.Path()
 	require.NoError(t, err)
-	bound := 2 + codec.CompactSlack
+	bound := 2 + codeclines.CompactSlack
 	for i := range bound {
 		_, err := s.Update(t.Context(), "a", func(u *job.Job) { u.Agent = job.Instructed(fmt.Sprint(i)) })
 		require.NoError(t, err)
-		assert.False(t, codec.CompactDue(len(storedLines(t, path)), 1))
+		assert.False(t, codeclines.CompactDue(len(storedLines(t, path)), 1))
 	}
 	lines := storedLines(t, path)
 	assert.Less(t, len(lines), bound, "the bound was crossed and the file rewritten")
@@ -907,12 +908,12 @@ func TestStoreRefusesTheOneDocumentPlan(t *testing.T) {
 	require.NoError(t, os.WriteFile(old, []byte(`{"jobs":[{"id":"a"}]}`+"\n"), 0o644))
 
 	_, err = s.List(t.Context())
-	require.ErrorIs(t, err, codec.ErrLegacyStore)
+	require.ErrorIs(t, err, codeclines.ErrLegacyStore)
 	require.ErrorIs(t, err, types.LegacyStorePresent)
 	require.ErrorContains(t, err, "preserve it")
 	require.ErrorContains(t, err, fmt.Sprintf("set it aside with `mv %s %s.old`", old, old), "the refusal names the move made below")
 	_, err = s.Update(t.Context(), "a", func(*job.Job) {})
-	require.ErrorIs(t, err, codec.ErrLegacyStore, "a write is refused too")
+	require.ErrorIs(t, err, codeclines.ErrLegacyStore, "a write is refused too")
 	raw, err := os.ReadFile(old)
 	require.NoError(t, err)
 	assert.Equal(t, "{\"jobs\":[{\"id\":\"a\"}]}\n", string(raw))
@@ -1405,7 +1406,7 @@ func BenchmarkStoreAtRealSize(b *testing.B) {
 	for _, tc := range []struct {
 		name   string
 		retain time.Duration
-		// due fills the file with superseded lines up to the bound codec.CompactDue sets, the
+		// due fills the file with superseded lines up to the bound codeclines.CompactDue sets, the
 		// most a read ever decodes.
 		due bool
 	}{
@@ -1432,14 +1433,14 @@ func BenchmarkStoreAtRealSize(b *testing.B) {
 				b.Fatal(err)
 			}
 			var superseded [][]byte
-			for len(rows)+1+len(superseded) < 2*len(rows)+codec.CompactSlack {
-				line, err := codec.Marshal(rows[len(superseded)%len(rows)])
+			for len(rows)+1+len(superseded) < 2*len(rows)+codeclines.CompactSlack {
+				line, err := codecjson.Marshal(rows[len(superseded)%len(rows)])
 				if err != nil {
 					b.Fatal(err)
 				}
 				superseded = append(superseded, line)
 			}
-			if err := codec.AppendLines(path, superseded, 0o644); err != nil {
+			if err := codeclines.Append(path, superseded, 0o644); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -1495,8 +1496,8 @@ func (s *jobSuite) migratingStore(body string, migrations ...migrate.Migration) 
 // of every row carrying it.
 func renamed(version int, from, to string) migrate.Migration {
 	return migrate.Migration{Name: fmt.Sprintf("%s to %s", from, to), To: storeVersion(version), Up: func(e migrate.Entry) (migrate.Entry, error) {
-		var spec map[string]codec.RawMessage
-		if err := codec.Unmarshal(e["spec"], &spec); err != nil {
+		var spec map[string]codecjson.RawMessage
+		if err := codecjson.Unmarshal(e["spec"], &spec); err != nil {
 			return nil, err
 		}
 		if v, ok := spec[from]; ok {
@@ -1504,7 +1505,7 @@ func renamed(version int, from, to string) migrate.Migration {
 			spec[to] = v
 		}
 		var err error
-		e["spec"], err = codec.Marshal(spec)
+		e["spec"], err = codecjson.Marshal(spec)
 		return e, err
 	}}
 }
@@ -1608,9 +1609,9 @@ func behindStore(t *testing.T, root string) (*Store, string, *bytes.Buffer) {
 	line, err := job.MarshalRecord(job.Job{ID: "a", State: job.StateRunning, Created: 1, Updated: 1}, nil)
 	require.NoError(t, err)
 	var row map[string]any
-	require.NoError(t, codec.Unmarshal(line, &row))
+	require.NoError(t, codecjson.Unmarshal(line, &row))
 	row["spec"].(map[string]any)["postcondition"] = "ship it"
-	line, err = codec.Marshal(row)
+	line, err = codecjson.Marshal(row)
 	require.NoError(t, err)
 	notices := &bytes.Buffer{}
 	st = st.withMigrations([]migrate.Migration{renamed(1, "postcondition", "parent")})

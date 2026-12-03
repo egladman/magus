@@ -50,7 +50,7 @@ import (
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
@@ -1766,7 +1766,7 @@ func jobWatchFiles(ctx context.Context, out io.Writer, root string, plan func() 
 func recentTrail(ctx context.Context, cacheDir string) []journal.Call {
 	var calls []journal.Call
 	for c, err := range recorder.ReadCalls(ctx, cacheDir, jobWatchWindow) {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, lines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {

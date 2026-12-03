@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 type StoreVersionSuite struct {
@@ -55,7 +55,7 @@ func BenchmarkStoreUpdate(b *testing.B) {
 	}
 	const line = `{"api_version":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"a"},"spec":{},"status":{"created":0,"updated":0}}` + "\n"
 	path := filepath.Join(dir, jobsFileName)
-	b.Run(codec.Version(), func(b *testing.B) {
+	b.Run(json.Version(), func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			b.StopTimer()
@@ -151,13 +151,13 @@ func (s *StoreVersionSuite) TestAShellWordIsQuotedOnlyWhenItMustBe() {
 	s.Equal(`'it'\''s here'`, shellQuote("it's here"))
 }
 
-func (s *StoreVersionSuite) line(text string) map[string]codec.RawMessage {
-	var line map[string]codec.RawMessage
-	s.Require().NoError(codec.Unmarshal([]byte(text), &line))
+func (s *StoreVersionSuite) line(text string) map[string]json.RawMessage {
+	var line map[string]json.RawMessage
+	s.Require().NoError(json.Unmarshal([]byte(text), &line))
 	return line
 }
 
-func (s *StoreVersionSuite) spec(line map[string]codec.RawMessage) string {
+func (s *StoreVersionSuite) spec(line map[string]json.RawMessage) string {
 	return string(line["spec"])
 }
 
@@ -191,7 +191,7 @@ func (s *StoreVersionSuite) TestAMigratedRowKeepsTheOlderLayout() {
 
 	got, err := AcceptWitnessed(line)
 	s.Require().NoError(err)
-	text, err := codec.Marshal(got)
+	text, err := json.Marshal(got)
 	s.Require().NoError(err)
 	_, _, err = readRecord(text)
 

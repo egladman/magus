@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 )
 
@@ -173,7 +173,7 @@ func (f *Follower) drain(ctx context.Context, name string, emit func(Event) erro
 	for r, err := range records {
 		// A line that does not decode is skipped here and nowhere else: magus
 		// doctor reads with Records and reports it.
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, lines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {

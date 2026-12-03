@@ -1,4 +1,4 @@
-// Package codec is one JSON policy for every program that shares the bytes it writes:
+// Package json is one JSON policy for every program that shares the bytes it writes:
 // deterministic output, nil slices and maps as null, <, > and & written as typed, time
 // durations as strings through [Duration], and a refusal where a document is ambiguous
 // (a repeated object key, invalid UTF-8, trailing data).

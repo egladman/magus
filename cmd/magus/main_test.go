@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/server"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
 )
@@ -165,7 +165,7 @@ func jsonlRecords(ts *testscript.TestScript, neg bool, args []string) {
 				Schema *int   `json:"schema"`
 				Type   string `json:"type"`
 			}
-			if err := codec.Unmarshal([]byte(line), &head); err != nil || head.Schema == nil || head.Type == "" {
+			if err := json.Unmarshal([]byte(line), &head); err != nil || head.Schema == nil || head.Type == "" {
 				ts.Fatalf("%s line %d is not a record: %q", stream, i+1, line)
 			}
 			seen[head.Type] = true

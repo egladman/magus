@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 )
 
@@ -312,13 +312,13 @@ type noticeWire struct {
 
 // MarshalJSON writes Level by name.
 func (n Notice) MarshalJSON() ([]byte, error) {
-	return codec.Marshal(noticeWire{Level: levelName(n.Level), Code: n.Code, Message: n.Message, Attrs: n.Attrs})
+	return json.Marshal(noticeWire{Level: levelName(n.Level), Code: n.Code, Message: n.Message, Attrs: n.Attrs})
 }
 
 // UnmarshalJSON reads a line [Notice.MarshalJSON] wrote.
 func (n *Notice) UnmarshalJSON(b []byte) error {
 	var w noticeWire
-	if err := codec.Unmarshal(b, &w); err != nil {
+	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
 	var l slog.Level

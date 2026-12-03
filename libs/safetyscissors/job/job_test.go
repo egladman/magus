@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
@@ -222,17 +222,17 @@ func (s *jobSuite) TestADeclarationKeepsUnknownMembersThroughEncodingJSON() {
 	s.Require().NoError(err)
 	s.Contains(string(out), `"later":{"x":[1]}`)
 	var back Declaration
-	s.Require().NoError(codec.Unmarshal(out, &back))
+	s.Require().NoError(codecjson.Unmarshal(out, &back))
 	s.Equal(d, back)
 }
 
 func (s *jobSuite) TestAStrictDecodeRefusesAnAuthoredDeclarationsUnknownMember() {
 	var d Declaration
-	s.Require().ErrorIs(codec.UnmarshalStrict([]byte(declared), &d), codec.ErrUnknownField)
-	s.Require().NoError(codec.UnmarshalStrict([]byte(`{"api_version":"safetyscissors.job/v1alpha1","id":"a","check":{"target":"t","x":1}}`), &d),
+	s.Require().ErrorIs(codecjson.UnmarshalStrict([]byte(declared), &d), codecjson.ErrUnknownField)
+	s.Require().NoError(codecjson.UnmarshalStrict([]byte(`{"api_version":"safetyscissors.job/v1alpha1","id":"a","check":{"target":"t","x":1}}`), &d),
 		"a check is opaque here: the store's CheckSpec refuses what it does not declare")
 	s.JSONEq(`{"target":"t","x":1}`, d.Check.String())
-	s.Require().NoError(codec.UnmarshalStrict([]byte(`{"api_version":"safetyscissors.job/v1alpha1","id":"a"}`), &d))
+	s.Require().NoError(codecjson.UnmarshalStrict([]byte(`{"api_version":"safetyscissors.job/v1alpha1","id":"a"}`), &d))
 	s.Nil(d.Unknown())
 }
 
@@ -240,21 +240,21 @@ func (s *jobSuite) TestAResultKeepsUnknownMembersToo() {
 	var r Result
 	s.Require().NoError(json.Unmarshal([]byte(`{"api_version":"v","job":"a","changed_paths":[],"unresolved_risks":[],"confidence":"high"}`), &r))
 	s.Equal([]string{"confidence"}, r.Unknown())
-	out, err := codec.Marshal(r)
+	out, err := codecjson.Marshal(r)
 	s.Require().NoError(err)
 	s.Contains(string(out), `"confidence":"high"`)
-	s.Require().ErrorIs(codec.UnmarshalStrict([]byte(`{"api_version":"v","confidence":"high"}`), &r), codec.ErrUnknownField)
+	s.Require().ErrorIs(codecjson.UnmarshalStrict([]byte(`{"api_version":"v","confidence":"high"}`), &r), codecjson.ErrUnknownField)
 }
 
 func (s *jobSuite) TestAStoreHeaderKeepsUnknownMembersAndAddsOneOnACopy() {
 	var h Rows
 	s.Require().NoError(json.Unmarshal([]byte(`{"api_version":"v","retained":3,"later":{"x":[1]}}`), &h))
 	s.Equal([]string{"later"}, h.Unknown())
-	stamped := h.WithMember("writer", codec.RawMessage(`"w"`))
+	stamped := h.WithMember("writer", codecjson.RawMessage(`"w"`))
 	s.Equal([]string{"later", "writer"}, stamped.Unknown())
 	s.Equal([]string{"later"}, h.Unknown(), "WithMember derives a copy")
 	s.Equal([]string{"later", "writer"}, stamped.Header().Unknown())
-	out, err := codec.Marshal(stamped)
+	out, err := codecjson.Marshal(stamped)
 	s.Require().NoError(err)
 	s.Contains(string(out), `"later":{"x":[1]}`)
 	s.Contains(string(out), `"writer":"w"`)
@@ -429,23 +429,23 @@ func (s *jobSuite) TestAncestors() {
 // A footprint that is not known still says so on the wire: footprint_known is never
 // omitted, so a reader cannot take a missing footprint for an empty one.
 func (s *jobSuite) TestFootprintsCrossJSON() {
-	status, err := codec.Marshal(Status{Job: "a", FootprintReason: "git does not report changed regions (RegionReporter)"})
+	status, err := codecjson.Marshal(Status{Job: "a", FootprintReason: "git does not report changed regions (RegionReporter)"})
 	s.Require().NoError(err)
 	s.JSONEq(`{"job":"a","verified":false,"footprint_known":false,"footprint_reason":"git does not report changed regions (RegionReporter)","lines_added":0,"lines_deleted":0,"symbol_delta_known":false}`, string(status))
 
-	status, err = codec.Marshal(Status{Job: "a", FootprintKnown: true, Footprint: []RegionChange{
+	status, err = codecjson.Marshal(Status{Job: "a", FootprintKnown: true, Footprint: []RegionChange{
 		{File: FileChange{Path: "a.go"}, Side: RegionNew, Lines: [2]int{1, 4}, Declaration: "func X() {", Driver: "golang"},
 	}})
 	s.Require().NoError(err)
 	s.JSONEq(`{"job":"a","verified":false,"footprint_known":true,"footprint":[`+
 		`{"file":{"path":"a.go"},"side":"new","lines":[1,4],"declaration":"func X() {","driver":"golang"}],"lines_added":0,"lines_deleted":0,"symbol_delta_known":false}`, string(status))
 
-	status, err = codec.Marshal(Status{Job: "a", ObservedGeneration: 2, PriorGeneration: 1})
+	status, err = codecjson.Marshal(Status{Job: "a", ObservedGeneration: 2, PriorGeneration: 1})
 	s.Require().NoError(err)
 	s.JSONEq(`{"job":"a","verified":false,"footprint_known":false,"lines_added":0,"lines_deleted":0,"symbol_delta_known":false,`+
 		`"observed_generation":2,"prior_generation":1}`, string(status))
 
-	overlap, err := codec.Marshal(Overlap{JobA: "a", JobB: "b", PathsA: []string{"x"}, PathsB: []string{"x"},
+	overlap, err := codecjson.Marshal(Overlap{JobA: "a", JobB: "b", PathsA: []string{"x"}, PathsB: []string{"x"},
 		Footprint: &OverlapFootprint{Verdict: FootprintShared, Shared: []string{"x/a.go#func X() {"}}})
 	s.Require().NoError(err)
 	s.JSONEq(`{"job_a":"a","job_b":"b","paths_a":["x"],"paths_b":["x"],`+
@@ -736,7 +736,7 @@ func (s *ListSuite) TestATerminalDependentIsNotReportedBlocked() {
 }
 
 func (s *ListSuite) TestBlockedJSONNamesTheReason() {
-	got, err := codec.Marshal(NewList([]Job{owner("dep", StateFail), dependent("waiter", StateDeclared, "dep")}))
+	got, err := codecjson.Marshal(NewList([]Job{owner("dep", StateFail), dependent("waiter", StateDeclared, "dep")}))
 	s.Require().NoError(err)
 	s.Contains(string(got), `"blocked":[{"job":"waiter","on":"dep","state":"fail"}]`)
 }

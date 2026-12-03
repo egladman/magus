@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/parsecache"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -80,7 +80,7 @@ func ShippedDir(name string) (string, bool) {
 // keys). Hashing the resolved registry rather than the source keeps it tied to spell
 // semantics, not to a comment edit.
 var BuiltinsHash = sync.OnceValue(func() string {
-	b, err := codec.Marshal(Builtins())
+	b, err := codecjson.Marshal(Builtins())
 	if err != nil {
 		panic("magus/spell: marshal builtin spells: " + err.Error())
 	}

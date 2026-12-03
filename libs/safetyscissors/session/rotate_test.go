@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 const retention = 30 * 24 * time.Hour
@@ -38,7 +39,7 @@ func testTie() Tie {
 			return ""
 		}
 		var g grouped
-		if codec.Unmarshal(rec.Payload, &g) != nil {
+		if json.Unmarshal(rec.Payload, &g) != nil {
 			return ""
 		}
 		return g.Group
@@ -70,7 +71,7 @@ func TestPrune(t *testing.T) { suite.Run(t, new(PruneSuite)) }
 func (s *PruneSuite) SetupTest() { s.dir = s.T().TempDir() }
 
 func (s *PruneSuite) record(invocation string, seq uint64, ts int64, kind string, payload any) Record {
-	raw, err := codec.Marshal(payload)
+	raw, err := json.Marshal(payload)
 	s.Require().NoError(err)
 	return Record{V: APIVersion, Invocation: invocation, Seq: seq, Kind: kind, Ts: ts, Payload: raw}
 }

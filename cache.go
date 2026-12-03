@@ -22,7 +22,7 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/spells"
@@ -593,7 +593,7 @@ func (m *Magus) InvocationEventsByID(inv string) (Invocation, []Event, error) {
 	}
 	var events []Event
 	for r, err := range journal.Records(ctx, m.runsDir(), inv) {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, codeclines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -393,7 +393,7 @@ func BenchmarkMtimeStoreGzipRoundTrip(b *testing.B) {
 			b.Fatal(err)
 		}
 		gz := gzip.NewWriter(f)
-		if err := codec.NewEncoder(gz).Encode(shard); err != nil {
+		if err := codecjson.NewEncoder(gz).Encode(shard); err != nil {
 			b.Fatal(err)
 		}
 		if err := gz.Close(); err != nil {
@@ -410,7 +410,7 @@ func BenchmarkMtimeStoreGzipRoundTrip(b *testing.B) {
 			b.Fatal(err)
 		}
 		var out map[string]mtimeEntry
-		_ = codec.NewDecoder(gz2).Decode(&out)
+		_ = codecjson.NewDecoder(gz2).Decode(&out)
 		gz2.Close()
 		f.Close()
 	}

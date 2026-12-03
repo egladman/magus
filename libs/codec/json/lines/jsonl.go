@@ -10,15 +10,18 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+
+	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // A store is JSON Lines: one object per line, appended when an entry changes, the last
 // line for a key being the entry. See docs/design/principles/everything-is-a-file.md.
 
-// Lines is what [ReadLines] found in a JSON Lines file.
-type Lines struct {
+// File is what [Read] found in a JSON File file.
+type File struct {
 	// Lines are the complete lines, blank ones dropped, in file order.
-	Lines []Line
+	Lines []Entry
 	// Partial says the file ends in bytes no newline closes: an append caught mid-write, or
 	// the remains of a writer that died in one. A writer appending after them would glue its
 	// first line onto them, so it rewrites the file instead.
@@ -27,28 +30,28 @@ type Lines struct {
 	PartialLine int
 }
 
-// Line is one complete line and its 1-based line number.
-type Line struct {
+// Entry is one complete line and its 1-based line number.
+type Entry struct {
 	N    int
 	Text []byte
 }
 
-// ReadLines reads the JSON Lines file at path. An absent file has no lines.
-func ReadLines(path string) (Lines, error) {
+// Read reads the JSON Lines file at path. An absent file has no lines.
+func Read(path string) (File, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Lines{}, nil
+		return File{}, nil
 	}
 	if err != nil {
-		return Lines{}, err
+		return File{}, err
 	}
 	end := bytes.LastIndexByte(raw, '\n') + 1
-	out := Lines{Partial: len(bytes.TrimSpace(raw[end:])) > 0}
+	out := File{Partial: len(bytes.TrimSpace(raw[end:])) > 0}
 	n := 0
 	for line := range bytes.SplitSeq(raw[:end], []byte{'\n'}) {
 		n++
 		if len(bytes.TrimSpace(line)) > 0 {
-			out.Lines = append(out.Lines, Line{N: n, Text: line})
+			out.Lines = append(out.Lines, Entry{N: n, Text: line})
 		}
 	}
 	// raw[:end] ends in a newline, so its last split is the empty start of line n.
@@ -58,10 +61,10 @@ func ReadLines(path string) (Lines, error) {
 	return out, nil
 }
 
-// AppendLines adds lines to the end of the file at path in one write, so a reader sees each
+// Append adds lines to the end of the file at path in one write, so a reader sees each
 // of them whole or not at all, and syncs it. It creates the file with perm and its
-// directory with the mode [JSONLConfig.Perm] documents.
-func AppendLines(path string, lines [][]byte, perm os.FileMode, opts ...AppendOption) error {
+// directory with the mode [Config.Perm] documents.
+func Append(path string, lines [][]byte, perm os.FileMode, opts ...AppendOption) error {
 	var o appendOptions
 	for _, opt := range opts {
 		opt(&o)
@@ -80,7 +83,7 @@ func AppendLines(path string, lines [][]byte, perm os.FileMode, opts ...AppendOp
 	return errors.Join(err, f.Close())
 }
 
-// AppendOption changes how [AppendLines] writes.
+// AppendOption changes how [Append] writes.
 type AppendOption func(*appendOptions)
 
 type appendOptions struct{ skipSync bool }
@@ -90,9 +93,9 @@ type appendOptions struct{ skipSync bool }
 // costs more than a lost tail; on macOS a sync is an F_FULLFSYNC and takes milliseconds.
 func WithoutSync() AppendOption { return func(o *appendOptions) { o.skipSync = true } }
 
-// RewriteLines replaces the file at path with lines through a rename, so a reader sees the
-// old file or the new one. It creates the directory with the mode [JSONLConfig.Perm] documents.
-func RewriteLines(path string, lines [][]byte, perm os.FileMode) error {
+// Rewrite replaces the file at path with lines through a rename, so a reader sees the
+// old file or the new one. It creates the directory with the mode [Config.Perm] documents.
+func Rewrite(path string, lines [][]byte, perm os.FileMode) error {
 	return writeAtomic(path, joinLines(lines), perm)
 }
 
@@ -158,26 +161,26 @@ const CompactSlack = 64
 var (
 	// ErrLegacyStore matches a [*LegacyStoreError].
 	ErrLegacyStore = errors.New("store version conflict")
-	// ErrLineUndecodable matches a [*LineError].
-	ErrLineUndecodable = errors.New("store line does not decode")
-	// ErrUnfinishedLine matches an [*UnfinishedLineError].
-	ErrUnfinishedLine = errors.New("store ends in a line no writer finished")
+	// ErrUndecodable matches a [*EntryError].
+	ErrUndecodable = errors.New("store line does not decode")
+	// ErrUnfinished matches an [*UnfinishedError].
+	ErrUnfinished = errors.New("store ends in a line no writer finished")
 )
 
-// UnfinishedLineError is an Update refused because its rewrite would drop the line no
+// UnfinishedError is an Update refused because its rewrite would drop the line no
 // writer finished at Path's line Line, and the store has neither a Log nor an OnDrop to
 // say so.
-type UnfinishedLineError struct {
+type UnfinishedError struct {
 	Path string
 	// Line is the 1-based line number.
 	Line int
 }
 
-func (e *UnfinishedLineError) Error() string {
-	return fmt.Sprintf("%s:%d: %v: dropping it in a rewrite needs a Log or an OnDrop to report it", e.Path, e.Line, ErrUnfinishedLine)
+func (e *UnfinishedError) Error() string {
+	return fmt.Sprintf("%s:%d: %v: dropping it in a rewrite needs a Log or an OnDrop to report it", e.Path, e.Line, ErrUnfinished)
 }
 
-func (e *UnfinishedLineError) Unwrap() error { return ErrUnfinishedLine }
+func (e *UnfinishedError) Unwrap() error { return ErrUnfinished }
 
 // Dropped is the line no writer finished that an Update's rewrite dropped.
 type Dropped struct {
@@ -197,17 +200,17 @@ func (e *LegacyStoreError) Error() string {
 
 func (e *LegacyStoreError) Unwrap() error { return ErrLegacyStore }
 
-// LineError is a complete line of a store at Path that does not decode as its entry.
-type LineError struct {
+// EntryError is a complete line of a store at Path that does not decode as its entry.
+type EntryError struct {
 	Path string
 	// Line is the 1-based line number.
 	Line int
 	Err  error
 }
 
-func (e *LineError) Error() string { return fmt.Sprintf("%s:%d: %v", e.Path, e.Line, e.Err) }
+func (e *EntryError) Error() string { return fmt.Sprintf("%s:%d: %v", e.Path, e.Line, e.Err) }
 
-func (e *LineError) Unwrap() []error { return []error{ErrLineUndecodable, e.Err} }
+func (e *EntryError) Unwrap() []error { return []error{ErrUndecodable, e.Err} }
 
 // RefuseOld preserves a store this build cannot read: it fails with a [*LegacyStoreError]
 // while old exists. Moving it aside while an older writer still writes it would create two
@@ -223,13 +226,13 @@ func RefuseOld(old string) error {
 	return &LegacyStoreError{Path: old}
 }
 
-// JSONL is an append-only JSON Lines file of T. Key names an entry, and the last line for a
+// Store is an append-only JSON Lines file of T. Key names an entry, and the last line for a
 // key is the entry; a line Live reports false for ends its key. A line is T's own JSON, so
 // the store never parses fields.
 //
-// Build one with [NewJSONL]. The zero JSONL was never built, and Load and Update refuse it
-// with a [*JSONLConfigError].
-type JSONL[T any] struct {
+// Build one with [NewStore]. The zero Store was never built, and Load and Update refuse it
+// with a [*ConfigError].
+type Store[T any] struct {
 	path   string
 	perm   os.FileMode
 	key    func(T) string
@@ -239,8 +242,8 @@ type JSONL[T any] struct {
 	onDrop func(context.Context, Dropped)
 }
 
-// JSONLConfig is what [NewJSONL] builds a [JSONL] from. Path, Perm and Key are required.
-type JSONLConfig[T any] struct {
+// Config is what [NewStore] builds a [Store] from. Path, Perm and Key are required.
+type Config[T any] struct {
 	Path string
 	// Perm is the file's mode, and zero is refused. Its directory is created with
 	// read and search for whoever may read the file: 0600 files get a 0700 directory.
@@ -254,19 +257,19 @@ type JSONLConfig[T any] struct {
 	// Log receives the warning an Update logs when it drops a line no writer finished.
 	Log *slog.Logger
 	// OnDrop is told of each line no writer finished that an Update drops. With neither
-	// it nor Log set, such an Update fails with an [*UnfinishedLineError] and writes
+	// it nor Log set, such an Update fails with an [*UnfinishedError] and writes
 	// nothing.
 	OnDrop func(context.Context, Dropped)
 
 	errs []error
 }
 
-// JSONLOption adjusts a [JSONLConfig] before [NewJSONL] validates it. An option given a nil
+// Option adjusts a [Config] before [NewStore] validates it. An option given a nil
 // or empty value records an [*OptionError] on the config rather than ignoring it, so
 // NewJSONL refuses the construction.
-type JSONLOption[T any] func(*JSONLConfig[T])
+type Option[T any] func(*Config[T])
 
-// OptionError is a [JSONLOption] given a value it cannot use.
+// OptionError is a [Option] given a value it cannot use.
 type OptionError struct {
 	Option  string
 	Problem string
@@ -276,24 +279,24 @@ func (e *OptionError) Error() string {
 	return fmt.Sprintf("codec: option %s: %s", e.Option, e.Problem)
 }
 
-// JSONLConfigError is a [JSONLConfig] field [NewJSONL] cannot build a store from.
-type JSONLConfigError struct {
+// ConfigError is a [Config] field [NewStore] cannot build a store from.
+type ConfigError struct {
 	Field   string
 	Problem string
 }
 
-func (e *JSONLConfigError) Error() string {
+func (e *ConfigError) Error() string {
 	return fmt.Sprintf("codec: JSONL %s: %s", e.Field, e.Problem)
 }
 
-func (c *JSONLConfig[T]) fail(option, problem string) {
+func (c *Config[T]) fail(option, problem string) {
 	c.errs = append(c.errs, &OptionError{Option: option, Problem: problem})
 }
 
 // WithLive sets which lines are entries: a line live reports false for ends its key.
 // Without it every line is an entry. A nil function is an *[OptionError].
-func WithLive[T any](live func(T) bool) JSONLOption[T] {
-	return func(c *JSONLConfig[T]) {
+func WithLive[T any](live func(T) bool) Option[T] {
+	return func(c *Config[T]) {
 		if live == nil {
 			c.fail("WithLive", "nil function")
 			return
@@ -304,8 +307,8 @@ func WithLive[T any](live func(T) bool) JSONLOption[T] {
 
 // WithOld sets the file an older writer kept this store in. While it exists, Load and
 // Update fail with [RefuseOld]'s error. An empty path is an *[OptionError].
-func WithOld[T any](old string) JSONLOption[T] {
-	return func(c *JSONLConfig[T]) {
+func WithOld[T any](old string) Option[T] {
+	return func(c *Config[T]) {
 		if old == "" {
 			c.fail("WithOld", "empty path")
 			return
@@ -316,8 +319,8 @@ func WithOld[T any](old string) JSONLOption[T] {
 
 // WithLog sets the logger told of the line an Update drops. A nil logger is an
 // *[OptionError].
-func WithLog[T any](l *slog.Logger) JSONLOption[T] {
-	return func(c *JSONLConfig[T]) {
+func WithLog[T any](l *slog.Logger) Option[T] {
+	return func(c *Config[T]) {
 		if l == nil {
 			c.fail("WithLog", "nil logger")
 			return
@@ -328,8 +331,8 @@ func WithLog[T any](l *slog.Logger) JSONLOption[T] {
 
 // WithOnDrop sets the function told of each line an Update drops. A nil function is an
 // *[OptionError].
-func WithOnDrop[T any](fn func(context.Context, Dropped)) JSONLOption[T] {
-	return func(c *JSONLConfig[T]) {
+func WithOnDrop[T any](fn func(context.Context, Dropped)) Option[T] {
+	return func(c *Config[T]) {
 		if fn == nil {
 			c.fail("WithOnDrop", "nil function")
 			return
@@ -338,43 +341,43 @@ func WithOnDrop[T any](fn func(context.Context, Dropped)) JSONLOption[T] {
 	}
 }
 
-// NewJSONL builds a store from cfg and opts. It fails with every problem found, joined: an
-// [*OptionError] for each refused option, and a [*JSONLConfigError] for an empty Path, a
+// NewStore builds a store from cfg and opts. It fails with every problem found, joined: an
+// [*OptionError] for each refused option, and a [*ConfigError] for an empty Path, a
 // Perm that is zero or holds bits outside [os.ModePerm], and a nil Key.
-func NewJSONL[T any](cfg JSONLConfig[T], opts ...JSONLOption[T]) (JSONL[T], error) {
+func NewStore[T any](cfg Config[T], opts ...Option[T]) (Store[T], error) {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
 	errs := cfg.errs
 	if cfg.Path == "" {
-		errs = append(errs, &JSONLConfigError{Field: "Path", Problem: "empty"})
+		errs = append(errs, &ConfigError{Field: "Path", Problem: "empty"})
 	}
 	if cfg.Perm == 0 || cfg.Perm&^os.ModePerm != 0 {
-		errs = append(errs, &JSONLConfigError{Field: "Perm", Problem: fmt.Sprintf("%v is not a nonzero permission mode", cfg.Perm)})
+		errs = append(errs, &ConfigError{Field: "Perm", Problem: fmt.Sprintf("%v is not a nonzero permission mode", cfg.Perm)})
 	}
 	if cfg.Key == nil {
-		errs = append(errs, &JSONLConfigError{Field: "Key", Problem: "nil function"})
+		errs = append(errs, &ConfigError{Field: "Key", Problem: "nil function"})
 	}
 	if err := errors.Join(errs...); err != nil {
-		return JSONL[T]{}, err
+		return Store[T]{}, err
 	}
-	return JSONL[T]{path: cfg.Path, perm: cfg.Perm, key: cfg.Key, live: cfg.Live, old: cfg.Old, log: cfg.Log, onDrop: cfg.OnDrop}, nil
+	return Store[T]{path: cfg.Path, perm: cfg.Perm, key: cfg.Key, live: cfg.Live, old: cfg.Old, log: cfg.Log, onDrop: cfg.OnDrop}, nil
 }
 
 // Path is the file the store keeps its lines in.
-func (l JSONL[T]) Path() string { return l.path }
+func (l Store[T]) Path() string { return l.path }
 
-func (l JSONL[T]) built() error {
+func (l Store[T]) built() error {
 	if l.key == nil {
-		return &JSONLConfigError{Field: "JSONL", Problem: "not built by NewJSONL"}
+		return &ConfigError{Field: "JSONL", Problem: "not built by NewJSONL"}
 	}
 	return nil
 }
 
 // Load returns the entries, in the order their last lines appear. An absent file has none.
 // A last line with no newline is an append in flight and is left unread. A complete line
-// that does not decode fails the load with a [*LineError].
-func (l JSONL[T]) Load() ([]T, error) {
+// that does not decode fails the load with a [*EntryError].
+func (l Store[T]) Load() ([]T, error) {
 	all, _, err := l.read()
 	if err != nil {
 		return nil, err
@@ -388,7 +391,7 @@ func (l JSONL[T]) Load() ([]T, error) {
 // appended after it. The file is rewritten to its entries when [CompactDue] says so, and
 // when it ends in a line no writer finished, which the rewrite drops and Log and OnDrop
 // are told of. ctx bounds only the wait for the lock.
-func (l JSONL[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
+func (l Store[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
 	if err := l.built(); err != nil {
 		return err
 	}
@@ -397,7 +400,7 @@ func (l JSONL[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
 	if err := os.MkdirAll(filepath.Dir(l.path), dirMode(l.perm)); err != nil {
 		return fmt.Errorf("codec: %s: %w", l.path, err)
 	}
-	return WithLock(ctx, l.path+".lock", LockWait, func() error {
+	return codec.WithLock(ctx, l.path+".lock", codec.LockWait, func() error {
 		all, partial, err := l.read()
 		if err != nil {
 			return err
@@ -410,16 +413,16 @@ func (l JSONL[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
 		live := l.fold(all)
 		if partial == 0 && !CompactDue(len(all), len(live)) {
 			return l.write(func(path string, lines [][]byte, perm os.FileMode) error {
-				return AppendLines(path, lines, perm)
+				return Append(path, lines, perm)
 			}, add)
 		}
 		if partial == 0 {
-			return l.write(RewriteLines, live)
+			return l.write(Rewrite, live)
 		}
 		if l.log == nil && l.onDrop == nil {
-			return &UnfinishedLineError{Path: l.path, Line: partial}
+			return &UnfinishedError{Path: l.path, Line: partial}
 		}
-		if err := l.write(RewriteLines, live); err != nil {
+		if err := l.write(Rewrite, live); err != nil {
 			return err
 		}
 		if l.log != nil {
@@ -435,7 +438,7 @@ func (l JSONL[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
 
 // read returns the lines' entries and the number of the line no writer finished, 0 when
 // none.
-func (l JSONL[T]) read() ([]T, int, error) {
+func (l Store[T]) read() ([]T, int, error) {
 	if err := l.built(); err != nil {
 		return nil, 0, err
 	}
@@ -444,15 +447,15 @@ func (l JSONL[T]) read() ([]T, int, error) {
 			return nil, 0, err
 		}
 	}
-	read, err := ReadLines(l.path)
+	read, err := Read(l.path)
 	if err != nil {
 		return nil, 0, err
 	}
 	all := make([]T, 0, len(read.Lines))
 	for _, line := range read.Lines {
 		var v T
-		if err := Unmarshal(line.Text, &v); err != nil {
-			return nil, 0, &LineError{Path: l.path, Line: line.N, Err: err}
+		if err := json.Unmarshal(line.Text, &v); err != nil {
+			return nil, 0, &EntryError{Path: l.path, Line: line.N, Err: err}
 		}
 		all = append(all, v)
 	}
@@ -461,7 +464,7 @@ func (l JSONL[T]) read() ([]T, int, error) {
 
 // fold is the entries the lines say: each key's last line, in the order those lines appear,
 // without the keys that ended.
-func (l JSONL[T]) fold(all []T) []T {
+func (l Store[T]) fold(all []T) []T {
 	last := make(map[string]int, len(all))
 	for i, v := range all {
 		last[l.key(v)] = i
@@ -475,10 +478,10 @@ func (l JSONL[T]) fold(all []T) []T {
 	return out
 }
 
-func (l JSONL[T]) write(to func(string, [][]byte, os.FileMode) error, entries []T) error {
+func (l Store[T]) write(to func(string, [][]byte, os.FileMode) error, entries []T) error {
 	lines := make([][]byte, 0, len(entries))
 	for _, v := range entries {
-		b, err := Marshal(v)
+		b, err := json.Marshal(v)
 		if err != nil {
 			return err
 		}

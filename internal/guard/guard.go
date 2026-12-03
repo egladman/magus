@@ -32,7 +32,7 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sys/pid"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -2042,7 +2042,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 			return hookRequest{}, false
 		}
 		env = hookEnvelope{ToolName: step.Name, ToolInput: step.Input, Cwd: step.Dir, SessionID: step.Session, AgentID: step.Agent}
-	} else if err := codec.Unmarshal([]byte(raw), &env); err != nil {
+	} else if err := json.Unmarshal([]byte(raw), &env); err != nil {
 		return hookRequest{}, false
 	}
 	req := hookRequest{Cwd: env.Cwd, Who: hookAttribution{
@@ -2297,7 +2297,7 @@ func HostAttribution(raw string) (session, transcript string) {
 		return "", ""
 	}
 	var env hookEnvelope
-	if codec.Unmarshal([]byte(raw), &env) != nil {
+	if json.Unmarshal([]byte(raw), &env) != nil {
 		return "", ""
 	}
 	if env.SessionID != "" {

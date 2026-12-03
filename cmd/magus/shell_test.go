@@ -29,7 +29,7 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -607,7 +607,7 @@ func (s *staleConfigSuite) judge(command string) verdict.Judgment {
 	var out bytes.Buffer
 	_ = shellCommandWithErrorWriter(ctx, strings.NewReader(""), &out, io.Discard, []string{"-o", "json", command})
 	var v verdict.Judgment
-	s.Require().NoError(codec.Unmarshal(out.Bytes(), &v), out.String())
+	s.Require().NoError(json.Unmarshal(out.Bytes(), &v), out.String())
 	return v
 }
 
@@ -655,7 +655,7 @@ func (s *staleConfigSuite) startupJudges(doc, command string) (stdout, stderr st
 
 func (s *staleConfigSuite) parseJudgment(stdout string) verdict.Judgment {
 	var v verdict.Judgment
-	s.Require().NoError(codec.Unmarshal([]byte(stdout), &v), stdout)
+	s.Require().NoError(json.Unmarshal([]byte(stdout), &v), stdout)
 	return v
 }
 

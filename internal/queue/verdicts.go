@@ -15,7 +15,8 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/queue/types"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // The entries of a [VerdictDir].
@@ -226,11 +227,11 @@ type faultWaitLine struct {
 	Count  int    `json:"count"`
 }
 
-func (w faultWait) MarshalJSON() ([]byte, error) { return codec.Marshal(faultWaitLine(w)) }
+func (w faultWait) MarshalJSON() ([]byte, error) { return json.Marshal(faultWaitLine(w)) }
 
 func (w *faultWait) UnmarshalJSON(b []byte) error {
 	var l faultWaitLine
-	if err := codec.Unmarshal(b, &l); err != nil {
+	if err := json.Unmarshal(b, &l); err != nil {
 		return err
 	}
 	*w = faultWait(l)
@@ -238,7 +239,7 @@ func (w *faultWait) UnmarshalJSON(b []byte) error {
 }
 
 func (d *VerdictDir) faultWaits() (file.JSONL[faultWait], error) {
-	return file.NewJSONL(codec.JSONLConfig[faultWait]{Log: slog.With(attr.Component("magus")), Path: filepath.Join(d.Path, faultWaitsFile), Perm: 0o644,
+	return file.NewJSONL(codeclines.Config[faultWait]{Log: slog.With(attr.Component("magus")), Path: filepath.Join(d.Path, faultWaitsFile), Perm: 0o644,
 		Key: func(w faultWait) string { return w.Change }})
 }
 

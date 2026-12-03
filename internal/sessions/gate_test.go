@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
 )
@@ -195,7 +195,7 @@ func (s *GateScopeSuite) TestRecordGateRefusesAResultWithNoScope() {
 
 func (s *GateScopeSuite) TestAnUnknownScopeIsAnError() {
 	var g GateResult
-	s.Error(codec.Unmarshal([]byte(`{"target":"ci","scope":"branch"}`), &g))
+	s.Error(json.Unmarshal([]byte(`{"target":"ci","scope":"branch"}`), &g))
 }
 
 // FailuresOwedSuite pins which targets a red gate still owes a pass of its own, the record

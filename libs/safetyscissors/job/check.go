@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // Check is one check as its host wrote it. The store keeps it, compares it and renders
@@ -20,7 +20,7 @@ type Check struct{ raw []byte }
 // NewCheck is v, the host's value, as a Check. A v that encodes as JSON null is the
 // zero Check.
 func NewCheck(v any) (Check, error) {
-	b, err := codec.Marshal(v)
+	b, err := json.Marshal(v)
 	if err != nil {
 		return Check{}, fmt.Errorf("job: encode a check: %w", err)
 	}
@@ -44,7 +44,7 @@ func (c Check) Decode(v any) error {
 	if c.IsZero() {
 		return ErrNoCheck
 	}
-	return codec.UnmarshalStrict(c.raw, v)
+	return json.UnmarshalStrict(c.raw, v)
 }
 
 // String is c's JSON, for a log line; a message names a check through
@@ -67,7 +67,7 @@ func (c *Check) UnmarshalJSON(data []byte) error {
 		*c = Check{}
 		return nil
 	}
-	canonical, err := codec.Marshal(codec.RawMessage(trimmed))
+	canonical, err := json.Marshal(json.RawMessage(trimmed))
 	if err != nil {
 		return fmt.Errorf("job: read a check: %w", err)
 	}

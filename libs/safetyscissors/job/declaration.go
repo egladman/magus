@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // Declaration is the typed input for one lease: the fields a caller declares, and
@@ -518,7 +518,7 @@ func trimmedNonEmpty(in []string) []string {
 // MarshalJSON writes the declaration with the members it does not declare that it kept.
 func (d Declaration) MarshalJSON() ([]byte, error) {
 	type plain Declaration
-	return codec.MarshalWithUnknown(plain(d), d.unknown)
+	return json.MarshalWithUnknown(plain(d), d.unknown)
 }
 
 // UnmarshalJSON reads the declaration, keeping the members it does not declare.
@@ -526,7 +526,7 @@ func (d Declaration) MarshalJSON() ([]byte, error) {
 func (d *Declaration) UnmarshalJSON(data []byte) error {
 	type plain Declaration
 	var p plain
-	unknown, err := codec.UnmarshalWithUnknown(data, &p)
+	unknown, err := json.UnmarshalWithUnknown(data, &p)
 	if err != nil {
 		return err
 	}

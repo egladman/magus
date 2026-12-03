@@ -10,7 +10,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types/check"
 )
 
@@ -84,7 +84,7 @@ func configRecordsCheckpoint(root string, body []byte) bool {
 		return true
 	}
 	var decoded any
-	if err := codec.Unmarshal(body, &decoded); err != nil {
+	if err := json.Unmarshal(body, &decoded); err != nil {
 		return false
 	}
 	for _, cmd := range collectJSONStringFields(decoded, "command") {

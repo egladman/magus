@@ -23,7 +23,8 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -311,7 +312,7 @@ type recordsPass struct {
 
 // recordsSweptLog keys every pass alike, so the last one is the log's one entry.
 func (s *Store) recordsSweptLog() (file.JSONL[recordsPass], error) {
-	return file.NewJSONL(codec.JSONLConfig[recordsPass]{Log: slog.With(attr.Component("magus")), Path: filepath.Join(filepath.Dir(s.path), recordsSweptFile),
+	return file.NewJSONL(lines.Config[recordsPass]{Log: slog.With(attr.Component("magus")), Path: filepath.Join(filepath.Dir(s.path), recordsSweptFile),
 		Perm: 0o644, Key: func(recordsPass) string { return "" }})
 }
 
@@ -1048,7 +1049,7 @@ func withPlaces(facts job.ForkFacts, placed []workPlace) job.ForkFacts {
 		}
 	}
 	if len(branches) > 0 {
-		record, _ := codec.Marshal(map[string]any{
+		record, _ := json.Marshal(map[string]any{
 			"api_version": job.APIVersion,
 			"id":          fmt.Sprintf("integrate-%s-branches", strconv.Itoa(len(branches))),
 			"agent":       map[string]any{"instructions": "merge each finished branch with --no-ff, resolve, regenerate, and pass the check", "worker": map[string]string{"type": "resumed"}},

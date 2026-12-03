@@ -20,7 +20,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/secrets"
@@ -272,7 +272,7 @@ func (s *OutputStore) Persist(ctx context.Context, cacheKey string, output []byt
 	if err := file.ReplaceFile(filepath.Join(dir, d.Attempt+outExt), output, privateFilePerm); err != nil {
 		return OutputDescriptor{}, err
 	}
-	descriptor, err := codec.Marshal(d)
+	descriptor, err := json.Marshal(d)
 	if err != nil {
 		return OutputDescriptor{}, err
 	}
@@ -308,11 +308,11 @@ func readDescriptor(path string) (OutputDescriptor, error) {
 		return OutputDescriptor{}, err
 	}
 	var m OutputDescriptor
-	if err := codec.Unmarshal(data, &m); err != nil {
+	if err := json.Unmarshal(data, &m); err != nil {
 		var probe struct {
 			KeyVersion any `json:"key_version"`
 		}
-		if codec.Unmarshal(data, &probe) == nil {
+		if json.Unmarshal(data, &probe) == nil {
 			if _, isString := probe.KeyVersion.(string); probe.KeyVersion != nil && !isString {
 				return OutputDescriptor{}, fmt.Errorf("%s: %w", filepath.Base(path), errOldDescriptor)
 			}

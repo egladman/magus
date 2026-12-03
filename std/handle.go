@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	difftypes "github.com/egladman/magus/types/diff"
@@ -594,7 +594,7 @@ func MagusJobWait(ctx context.Context, j types.Job, result map[string]any) (jobt
 // decodeJobResult reads a result map through the strict, versioned decoder
 // a JSON result uses, so an unknown field is refused here too.
 func decodeJobResult(result map[string]any) (jobtypes.Result, error) {
-	raw, err := codec.Marshal(result)
+	raw, err := json.Marshal(result)
 	if err != nil {
 		return jobtypes.Result{}, fmt.Errorf("magus\\Job: encode result: %w", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // envelope is the wire-format wrapper; drain goroutine marshals body and splices
@@ -42,7 +42,7 @@ func (e envelope) appendJSONL(dst []byte) []byte {
 
 // body is e.Body marshaled, refusing anything but a JSON object.
 func (e envelope) body() ([]byte, error) {
-	body, err := codec.Marshal(e.Body)
+	body, err := json.Marshal(e.Body)
 	if err != nil {
 		return nil, fmt.Errorf("report: cannot encode %s event: %w", e.Type, err)
 	}

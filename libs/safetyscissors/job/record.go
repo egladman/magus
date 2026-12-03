@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
@@ -21,36 +21,36 @@ import (
 // status, is what a newer writer stored, carried back out unchanged.
 type jobRecord struct {
 	apiversion.TypeMeta
-	Metadata apiversion.Metadata         `json:"metadata"`
-	Spec     jobSpec                     `json:"spec"`
-	Status   jobStatus                   `json:"status"`
-	Unknown  map[string]codec.RawMessage `json:"-" codec:"unknown"`
+	Metadata apiversion.Metadata        `json:"metadata"`
+	Spec     jobSpec                    `json:"spec"`
+	Status   jobStatus                  `json:"status"`
+	Unknown  map[string]json.RawMessage `json:"-" codec:"unknown"`
 }
 
 // jobSpec is what a declaration writes.
 type jobSpec struct {
-	Parent         string                      `json:"parent,omitempty"`
-	Agent          *agentRecord                `json:"agent,omitzero"`
-	Checkpoint     string                      `json:"checkpoint,omitempty"`
-	Paths          Paths                       `json:"paths,omitzero"`
-	DependsOn      []string                    `json:"depends_on,omitempty"`
-	Integrates     []string                    `json:"integrates,omitempty"`
-	Breaks         []string                    `json:"breaks,omitempty"`
-	BriefFormat    string                      `json:"brief_format,omitempty"`
-	Delivery       string                      `json:"delivery,omitempty"`
-	ParentHead     string                      `json:"parent_head,omitempty"`
-	Follows        string                      `json:"follows,omitempty"`
-	MaxAttempts    int                         `json:"max_attempts,omitzero"`
-	MaxClaims      int                         `json:"max_claims,omitzero"`
-	Deferred       []Deferred                  `json:"deferred,omitempty"`
-	LeftUnmerged   string                      `json:"left_unmerged,omitempty"`
-	Weight         float64                     `json:"weight,omitzero"`
-	Check          Check                       `json:"check,omitzero"`
-	Validation     string                      `json:"validation,omitempty"`
-	Postconditions []postconditionRecord       `json:"postconditions,omitempty"`
-	ReadOnly       bool                        `json:"read_only,omitzero"`
-	Deviations     []Deviation                 `json:"deviations,omitempty"`
-	Unknown        map[string]codec.RawMessage `json:"-" codec:"unknown"`
+	Parent         string                     `json:"parent,omitempty"`
+	Agent          *agentRecord               `json:"agent,omitzero"`
+	Checkpoint     string                     `json:"checkpoint,omitempty"`
+	Paths          Paths                      `json:"paths,omitzero"`
+	DependsOn      []string                   `json:"depends_on,omitempty"`
+	Integrates     []string                   `json:"integrates,omitempty"`
+	Breaks         []string                   `json:"breaks,omitempty"`
+	BriefFormat    string                     `json:"brief_format,omitempty"`
+	Delivery       string                     `json:"delivery,omitempty"`
+	ParentHead     string                     `json:"parent_head,omitempty"`
+	Follows        string                     `json:"follows,omitempty"`
+	MaxAttempts    int                        `json:"max_attempts,omitzero"`
+	MaxClaims      int                        `json:"max_claims,omitzero"`
+	Deferred       []Deferred                 `json:"deferred,omitempty"`
+	LeftUnmerged   string                     `json:"left_unmerged,omitempty"`
+	Weight         float64                    `json:"weight,omitzero"`
+	Check          Check                      `json:"check,omitzero"`
+	Validation     string                     `json:"validation,omitempty"`
+	Postconditions []postconditionRecord      `json:"postconditions,omitempty"`
+	ReadOnly       bool                       `json:"read_only,omitzero"`
+	Deviations     []Deviation                `json:"deviations,omitempty"`
+	Unknown        map[string]json.RawMessage `json:"-" codec:"unknown"`
 }
 
 // jobStatus is what the store computes; its conditions are the row's lifecycle (see
@@ -93,14 +93,14 @@ type jobStatus struct {
 	LastRun               *runRecord                   `json:"last_run,omitzero"`
 	Integration           *integrationRecord           `json:"integration,omitzero"`
 	WaiterEvidence        *integrationRecord           `json:"waiter_evidence,omitzero"`
-	Unknown               map[string]codec.RawMessage  `json:"-" codec:"unknown"`
+	Unknown               map[string]json.RawMessage   `json:"-" codec:"unknown"`
 }
 
 // MarshalJSON writes the record with the members it kept in Unknown, under
 // encoding/json and encoding/json/v2 alike.
 func (r jobRecord) MarshalJSON() ([]byte, error) {
 	type plain jobRecord
-	return codec.MarshalWithUnknown(plain(r), r.Unknown)
+	return json.MarshalWithUnknown(plain(r), r.Unknown)
 }
 
 // UnmarshalJSON reads the record, keeping the members it does not declare in Unknown.
@@ -112,13 +112,13 @@ func (r *jobRecord) UnmarshalJSON(data []byte) error {
 	return r.decode(fields)
 }
 
-func (r *jobRecord) decode(fields codec.InspectedObject) error {
+func (r *jobRecord) decode(fields json.InspectedObject) error {
 	if err := rejectUnknown(fields.Rejected); err != nil {
 		return err
 	}
 	type plain jobRecord
 	var p plain
-	if err := codec.Unmarshal(fields.Known, &p); err != nil {
+	if err := json.Unmarshal(fields.Known, &p); err != nil {
 		return err
 	}
 	*r = jobRecord(p)
@@ -131,13 +131,13 @@ func (r *jobRecord) decode(fields codec.InspectedObject) error {
 // MarshalJSON writes the spec with the members it kept in Unknown.
 func (s jobSpec) MarshalJSON() ([]byte, error) {
 	type plain jobSpec
-	return codec.MarshalWithUnknown(plain(s), s.Unknown)
+	return json.MarshalWithUnknown(plain(s), s.Unknown)
 }
 
 // MarshalJSON writes the status with the members it kept in Unknown.
 func (st jobStatus) MarshalJSON() ([]byte, error) {
 	type plain jobStatus
-	return codec.MarshalWithUnknown(plain(st), st.Unknown)
+	return json.MarshalWithUnknown(plain(st), st.Unknown)
 }
 
 // recordJob is row as the line jobs.jsonl stores. stored is the row's record as read,
@@ -158,7 +158,7 @@ func recordJob(row Job, stored *jobRecord) jobRecord {
 }
 
 // recordSpec is the declared half of row's record.
-func recordSpec(row Job, unknown map[string]codec.RawMessage) jobSpec {
+func recordSpec(row Job, unknown map[string]json.RawMessage) jobSpec {
 	spec := jobSpec{
 		Parent: row.Parent, Agent: recordAgent(row.Agent), Checkpoint: row.Checkpoint,
 		Paths:     row.Paths,
@@ -320,7 +320,7 @@ func (st jobStatus) populate(row *Job, bad *wireReads, creds wireEnum[Credential
 }
 
 // unknownMembers names the members of top, spec and status, as [Job.Unknown] spells them.
-func unknownMembers(top, spec, status map[string]codec.RawMessage) []string {
+func unknownMembers(top, spec, status map[string]json.RawMessage) []string {
 	if len(top)+len(spec)+len(status) == 0 {
 		return nil
 	}
@@ -942,7 +942,7 @@ func (e *UnknownMemberError) Error() string {
 
 // Only the store owns the schemas below. Embedded domain types keep their own decoding
 // rules, and the job envelope carries unknown fields forward.
-func rejectUnknown(fields []codec.UnknownField) error {
+func rejectUnknown(fields []json.UnknownField) error {
 	if len(fields) == 0 {
 		return nil
 	}
@@ -959,7 +959,7 @@ func rejectUnknown(fields []codec.UnknownField) error {
 	return refusal
 }
 
-func unmarshalWithSchema(data []byte, dst any, schema *codec.ObjectSchema) error {
+func unmarshalWithSchema(data []byte, dst any, schema *json.ObjectSchema) error {
 	fields, err := schema.Inspect(data)
 	if err != nil {
 		return err
@@ -967,7 +967,7 @@ func unmarshalWithSchema(data []byte, dst any, schema *codec.ObjectSchema) error
 	if err := rejectUnknown(fields.Rejected); err != nil {
 		return err
 	}
-	return codec.Unmarshal(fields.Known, dst)
+	return json.Unmarshal(fields.Known, dst)
 }
 
 func (r *attemptRecord) UnmarshalJSON(data []byte) error {

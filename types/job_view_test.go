@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"gopkg.in/yaml.v3"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -38,9 +38,9 @@ func (s *JobViewSuite) TestTheViewEncodesAsTheJobDoes() {
 	view, err := NewJob(row)
 	s.Require().NoError(err)
 
-	want, err := codec.Marshal(row)
+	want, err := codecjson.Marshal(row)
 	s.Require().NoError(err)
-	got, err := codec.Marshal(view)
+	got, err := codecjson.Marshal(view)
 	s.Require().NoError(err)
 	s.JSONEq(string(want), string(got))
 }
@@ -118,24 +118,24 @@ func (s *JobViewSuite) TestTheDeclarationReadsAndWritesAsTheModulesDoes() {
 	text := `{"api_version":"safetyscissors.job/v1alpha1","id":"w","check":{"target":"test","project":"."},` +
 		`"postconditions":[{"id":"lint","kind":"check","check":{"target":"lint"},"accept":["witnessed"]}],"later":true}`
 	var view Declaration
-	s.Require().NoError(codec.Unmarshal([]byte(text), &view))
+	s.Require().NoError(codecjson.Unmarshal([]byte(text), &view))
 
 	s.Equal(&LeaseCheck{Target: "test", Project: "."}, view.Check)
 	s.Equal("lint", view.Postconditions[0].Check.Target)
 	s.Equal([]string{"later"}, view.Unknown(), "a member the declaration does not declare is kept")
 
 	var module job.Declaration
-	s.Require().NoError(codec.Unmarshal([]byte(text), &module))
-	want, err := codec.Marshal(module)
+	s.Require().NoError(codecjson.Unmarshal([]byte(text), &module))
+	want, err := codecjson.Marshal(module)
 	s.Require().NoError(err)
-	got, err := codec.Marshal(view)
+	got, err := codecjson.Marshal(view)
 	s.Require().NoError(err)
 	s.JSONEq(string(want), string(got))
 }
 
 func (s *JobViewSuite) TestTheDeclarationRefusesACheckThatDoesNotRead() {
 	var view Declaration
-	err := codec.Unmarshal([]byte(`{"id":"w","check":{"target":"test","bogus":1}}`), &view)
+	err := codecjson.Unmarshal([]byte(`{"id":"w","check":{"target":"test","bogus":1}}`), &view)
 
 	var decode *CheckDecodeError
 	s.Require().ErrorAs(err, &decode)

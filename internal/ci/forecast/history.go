@@ -77,7 +77,8 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/types"
 )
@@ -893,7 +894,7 @@ func (r Run) matches(ref, target string) bool {
 }
 
 // oldHistoryFile is the JSON document an older magus kept the history in, beside the
-// store. It is named when found, never read; see [codec.RefuseOld].
+// store. It is named when found, never read; see [codeclines.RefuseOld].
 const oldHistoryFile = "v1.json"
 
 // historyLine is one line of the history store: one entry, or, with Removed set, the
@@ -931,7 +932,7 @@ type statsEntry struct {
 func (l *historyLine) UnmarshalJSON(b []byte) error {
 	type plain historyLine
 	var p plain
-	if err := codec.Unmarshal(b, &p); err != nil {
+	if err := json.Unmarshal(b, &p); err != nil {
 		return err
 	}
 	set := 0
@@ -968,7 +969,7 @@ func historyLog(path string) (file.JSONL[historyLine], error) {
 	if old == filepath.Clean(path) {
 		old = ""
 	}
-	return file.NewJSONL(codec.JSONLConfig[historyLine]{
+	return file.NewJSONL(codeclines.Config[historyLine]{
 		Path: path,
 		Perm: 0o644,
 		Key:  historyLine.key,
@@ -1117,7 +1118,7 @@ func UpdateHistory(ctx context.Context, path string, fn func(*History) error) er
 func changedLines(path string, entries []historyLine, fn func(*History) error) ([]historyLine, error) {
 	before := make(map[string][]byte, len(entries))
 	for _, e := range entries {
-		b, err := codec.Marshal(e)
+		b, err := json.Marshal(e)
 		if err != nil {
 			return nil, err
 		}
@@ -1136,7 +1137,7 @@ func changedLines(path string, entries []historyLine, fn func(*History) error) (
 	for _, l := range h.lines() {
 		k := l.key()
 		kept[k] = true
-		b, err := codec.Marshal(l)
+		b, err := json.Marshal(l)
 		if err != nil {
 			return nil, err
 		}

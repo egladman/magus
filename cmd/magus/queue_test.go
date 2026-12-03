@@ -30,7 +30,7 @@ import (
 	"github.com/egladman/magus/internal/queue"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
 	magustypes "github.com/egladman/magus/types"
@@ -116,7 +116,7 @@ func queueEvents(t *testing.T, out []byte) []queue.Event {
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	for sc.Scan() {
 		var e queue.Event
-		require.NoError(t, codec.Unmarshal(sc.Bytes(), &e), "stdout is JSONL only: %q", sc.Text())
+		require.NoError(t, json.Unmarshal(sc.Bytes(), &e), "stdout is JSONL only: %q", sc.Text())
 		evs = append(evs, e)
 	}
 	return evs

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // LastEntry returns the manifest and log-file path of the most recently
@@ -122,7 +122,7 @@ func (c *Cache) lastEntry(projectPath, target string) (*Manifest, string, error)
 			continue
 		}
 		var m Manifest
-		if codec.Unmarshal(data, &m) != nil {
+		if json.Unmarshal(data, &m) != nil {
 			continue
 		}
 		if target != "" && m.Target != target {

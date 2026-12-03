@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/queue/types"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -392,7 +392,7 @@ func TestAnAutoResolvedChangeMergesThroughAnUpdateCommitApplySettledItself(t *te
 // jsonString is s as a JSON string literal, the way an event line carries it.
 func jsonString(t *testing.T, s string) string {
 	t.Helper()
-	b, err := codec.Marshal(s)
+	b, err := json.Marshal(s)
 	require.NoError(t, err)
 	return string(b)
 }

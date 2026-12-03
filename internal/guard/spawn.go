@@ -16,7 +16,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -185,7 +185,7 @@ type pendingSpawn struct {
 // recordPendingSpawn files a spawn that passed, for the start of the child it makes to be
 // joined to it. A host whose finished spawn already names the child never reads it.
 func recordPendingSpawn(facts hint.Gate, env hookRequest, spawner string, now time.Time) {
-	body, err := codec.Marshal(pendingSpawn{
+	body, err := json.Marshal(pendingSpawn{
 		Record:    spawnedAgent{Description: env.Spawn.Description, Name: env.Spawn.Name, Model: env.DeclaredModel},
 		Spawner:   spawner,
 		AgentType: env.Spawn.AgentType,
@@ -315,7 +315,7 @@ func hostSpawnTitle(transcript, child string) (title string, ok bool) {
 		var meta struct {
 			Description string `json:"description"`
 		}
-		if codec.Unmarshal(body, &meta) == nil && meta.Description != "" {
+		if json.Unmarshal(body, &meta) == nil && meta.Description != "" {
 			return meta.Description, true
 		}
 	}

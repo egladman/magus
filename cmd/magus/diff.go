@@ -31,7 +31,7 @@ import (
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/types"
 	difftypes "github.com/egladman/magus/types/diff"
@@ -428,7 +428,7 @@ func annotateDiff(ctx context.Context, m *magus.Magus, content review.Content, p
 		if rerr != nil {
 			return difftypes.Diff{}, fmt.Errorf("magus diff: read --baseline: %w", rerr)
 		}
-		if uerr := codec.Unmarshal(raw, &baseline); uerr != nil {
+		if uerr := codecjson.Unmarshal(raw, &baseline); uerr != nil {
 			return difftypes.Diff{}, fmt.Errorf("magus diff: decode --baseline %s (expected `%s` output): %w",
 				baselinePath, hint.GraphExport.With("--symbols", "-o", "json"), uerr)
 		}

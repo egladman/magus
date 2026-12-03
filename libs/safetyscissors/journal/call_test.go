@@ -11,7 +11,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -31,7 +32,7 @@ func (s *CallsSuite) writeLines(lines ...string) {
 }
 
 func (s *CallsSuite) line(c Call) string {
-	b, err := codec.Marshal(c)
+	b, err := codecjson.Marshal(c)
 	s.Require().NoError(err)
 	return string(b)
 }
@@ -62,8 +63,8 @@ var writtenCalls = []string{
 func (s *CallsSuite) TestEveryWrittenCallRoundTripsByteForByte() {
 	for _, line := range writtenCalls {
 		var c Call
-		s.Require().NoError(codec.Unmarshal([]byte(line), &c))
-		got, err := codec.Marshal(c)
+		s.Require().NoError(codecjson.Unmarshal([]byte(line), &c))
+		got, err := codecjson.Marshal(c)
 		s.Require().NoError(err)
 		s.Equal(line, string(got))
 	}
@@ -71,14 +72,14 @@ func (s *CallsSuite) TestEveryWrittenCallRoundTripsByteForByte() {
 
 func (s *CallsSuite) TestAGuardedCallReadsItsGuard() {
 	var c Call
-	s.Require().NoError(codec.Unmarshal([]byte(writtenCalls[1]), &c))
+	s.Require().NoError(codecjson.Unmarshal([]byte(writtenCalls[1]), &c))
 	s.Require().NotNil(c.Guard)
 	s.Equal(12*time.Millisecond, c.Guard.Duration)
 	s.Equal("grd0123456789abcdef", c.Guard.Verdict.Ref)
 	s.Equal(Payload{Ref: "agent0123456789abcdef", Bytes: 40}, c.Request)
 
 	var plain Call
-	s.Require().NoError(codec.Unmarshal([]byte(writtenCalls[0]), &plain))
+	s.Require().NoError(codecjson.Unmarshal([]byte(writtenCalls[0]), &plain))
 	s.Nil(plain.Guard, "a call no guard judged has no Guard")
 	s.Equal("graph build", plain.Name)
 }
@@ -136,7 +137,7 @@ func (s *CallsSuite) TestNoLimitIsRefused() {
 	s.Len(s.refusals(s.dir, 0), 1)
 }
 
-// TestABadLineIsALineError: a corrupt line comes back as a *codec.LineError and the read
+// TestABadLineIsALineError: a corrupt line comes back as a *codeclines.EntryError and the read
 // goes on.
 func (s *CallsSuite) TestABadLineIsALineError() {
 	s.writeLines(
@@ -149,7 +150,7 @@ func (s *CallsSuite) TestABadLineIsALineError() {
 	s.Equal("good-two", got[0].Name)
 	s.Equal("good-one", got[1].Name)
 	s.Require().Len(errs, 1)
-	var lineErr *codec.LineError
+	var lineErr *codeclines.EntryError
 	s.Require().ErrorAs(errs[0], &lineErr)
 	s.Equal(2, lineErr.Line)
 }
@@ -166,7 +167,7 @@ func (s *CallsSuite) TestALongLineIsALineErrorAndTheRestRead() {
 	s.Equal("after", got[0].Name)
 	s.Equal("before", got[1].Name)
 	s.Require().Len(errs, 1)
-	var lineErr *codec.LineError
+	var lineErr *codeclines.EntryError
 	s.Require().ErrorAs(errs[0], &lineErr)
 	s.Equal(2, lineErr.Line)
 	s.ErrorIs(errs[0], errLineTooLong)

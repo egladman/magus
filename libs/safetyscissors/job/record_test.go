@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
 
@@ -18,11 +18,11 @@ func TestRecordSuite(t *testing.T) { suite.Run(t, new(RecordSuite)) }
 
 func BenchmarkStoredJobRead(b *testing.B) {
 	line := []byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"review"},"spec":{"postconditions":[{"id":"tests","kind":"check"},{"id":"format","kind":"check"}]},"status":{"created":0,"updated":0,"registered_by":{"credential":{}}}}`)
-	b.Run(codec.Version(), func(b *testing.B) {
+	b.Run(json.Version(), func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			var r jobRecord
-			if err := codec.Unmarshal(line, &r); err != nil {
+			if err := json.Unmarshal(line, &r); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -33,7 +33,7 @@ func BenchmarkStoredJobRead(b *testing.B) {
 // row, such as the header.
 func readRecord(text []byte) (Job, bool, error) {
 	var r jobRecord
-	if err := codec.Unmarshal(text, &r); err != nil {
+	if err := json.Unmarshal(text, &r); err != nil {
 		return Job{}, false, err
 	}
 	if r.Kind != jobType().Kind {
@@ -106,11 +106,11 @@ func (s *RecordSuite) TestAMemberANewerWriterStoredGoesBackOut() {
 	s.Equal([]string{"extra", "spec.later", "status.future"}, row.Unknown)
 
 	var r jobRecord
-	s.Require().NoError(codec.Unmarshal(line, &r))
+	s.Require().NoError(json.Unmarshal(line, &r))
 	out, err := MarshalRecord(row, r.Unknown)
 	s.Require().NoError(err)
 	s.Contains(string(out), `"extra":true`)
-	out, err = codec.Marshal(r)
+	out, err = json.Marshal(r)
 	s.Require().NoError(err)
 	s.JSONEq(string(line), string(out))
 }
@@ -181,7 +181,7 @@ func (s *RecordSuite) TestAMemberANewerWriterStoredTwoLevelsDownIsRefused() {
 func (s *RecordSuite) TestNamesOnOneRejectedObjectAreReportedTogether() {
 	line := []byte(`{"spec":{"postconditions":[{"z_future":1,"a_future":2}]}}`)
 	var row jobRecord
-	err := codec.Unmarshal(line, &row)
+	err := json.Unmarshal(line, &row)
 	refused := s.nestedRefusal(err)
 	s.Equal("postconditionRecord", refused.Record)
 	s.Equal([]string{"a_future", "z_future"}, refused.Members)
@@ -190,7 +190,7 @@ func (s *RecordSuite) TestNamesOnOneRejectedObjectAreReportedTogether() {
 func (s *RecordSuite) TestAllUnknownPathsInOneEntry() {
 	const line = `{"extension":{"ok":1},"status":{"registered_by":{"credential":{"extra":1}}},"spec":{"postconditions":[{"typo":1},{"typo":2}]}}`
 	var row jobRecord
-	err := codec.Unmarshal([]byte(line), &row)
+	err := json.Unmarshal([]byte(line), &row)
 	want := []string{"spec.postconditions[0].typo", "spec.postconditions[1].typo", "status.registered_by.credential.extra"}
 	s.Equal(want, s.nestedRefusal(err).Paths)
 	for _, path := range want {
@@ -202,7 +202,7 @@ func (s *RecordSuite) TestAMemberANewerWriterStoredOnAnAttemptIsRefused() {
 	line := []byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"Attempt","spec":{"job":"a","n":1},"status":{"started":1,"later":1}}`)
 
 	var r attemptRecord
-	err := codec.Unmarshal(line, &r)
+	err := json.Unmarshal(line, &r)
 
 	s.Equal("attemptStatusRecord", s.nestedRefusal(err).Record)
 }

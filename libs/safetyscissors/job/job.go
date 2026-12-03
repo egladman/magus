@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/internal/apigroup"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 )
@@ -1010,7 +1010,7 @@ type Schema struct {
 	Requires []string `json:"requires,omitempty" yaml:"requires,omitempty"`
 	// unknown holds every member the record's type does not declare, re-emitted unchanged
 	// on write.
-	unknown map[string]codec.RawMessage `codec:"unknown"`
+	unknown map[string]json.RawMessage `codec:"unknown"`
 }
 
 // Unknown names the members the record's type does not declare, sorted: what a newer
@@ -1038,14 +1038,14 @@ func (s Schema) clone() Schema {
 // MarshalJSON writes the result with the members it does not declare that it kept.
 func (r Result) MarshalJSON() ([]byte, error) {
 	type plain Result
-	return codec.MarshalWithUnknown(plain(r), r.unknown)
+	return json.MarshalWithUnknown(plain(r), r.unknown)
 }
 
 // UnmarshalJSON reads the result, keeping the members it does not declare.
 func (r *Result) UnmarshalJSON(data []byte) error {
 	type plain Result
 	var p plain
-	unknown, err := codec.UnmarshalWithUnknown(data, &p)
+	unknown, err := json.UnmarshalWithUnknown(data, &p)
 	if err != nil {
 		return err
 	}

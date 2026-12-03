@@ -16,7 +16,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/egladman/magus/internal/sandbox"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/image"
 	"github.com/egladman/magus/libs/oci"
 	"github.com/egladman/magus/libs/secrets"
@@ -394,7 +394,7 @@ func ImageReferrers(ctx context.Context, path, name string) ([]imagetypes.Docume
 			return nil, fmt.Errorf("image.referrers: referrer %s: %w", r.Digest, err)
 		}
 		var m ocispec.Manifest
-		if err := codec.Unmarshal(data, &m); err != nil {
+		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, fmt.Errorf("image.referrers: referrer %s: %w", r.Digest, err)
 		}
 		if len(m.Layers) == 0 {

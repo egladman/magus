@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types/enum"
 )
 
@@ -119,15 +119,15 @@ type Call struct {
 // callLine is a Call as a line holds it. Result is embedded JSON, not an
 // escaped string, so a reader of the file sees the value.
 type callLine struct {
-	Seq         *int             `json:"seq"`
-	Parent      *int             `json:"parent"`
-	Name        string           `json:"name"`
-	ArgsDigest  string           `json:"args_digest"`
-	End         callEnd          `json:"end"`
-	Result      codec.RawMessage `json:"result,omitempty"`
-	Error       string           `json:"error,omitempty"`
-	Unencodable string           `json:"unencodable,omitempty"`
-	StartedAt   int64            `json:"started_at"`
+	Seq         *int            `json:"seq"`
+	Parent      *int            `json:"parent"`
+	Name        string          `json:"name"`
+	ArgsDigest  string          `json:"args_digest"`
+	End         callEnd         `json:"end"`
+	Result      json.RawMessage `json:"result,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	Unencodable string          `json:"unencodable,omitempty"`
+	StartedAt   int64           `json:"started_at"`
 }
 
 // MarshalJSON writes c as one record line. A Result that is not JSON is an error.
@@ -140,12 +140,12 @@ func (c Call) MarshalJSON() ([]byte, error) {
 		Error: c.Error, Unencodable: c.Unencodable, StartedAt: c.StartedAt,
 	}
 	if c.Result != "" {
-		if !codec.Valid([]byte(c.Result)) {
+		if !json.Valid([]byte(c.Result)) {
 			return nil, fmt.Errorf("call %d %s: result is not JSON", c.Seq, c.Name)
 		}
-		line.Result = codec.RawMessage(c.Result)
+		line.Result = json.RawMessage(c.Result)
 	}
-	return codec.Marshal(line)
+	return json.Marshal(line)
 }
 
 // UnmarshalJSON reads one record line. A line missing seq, parent or name is an error,
@@ -153,7 +153,7 @@ func (c Call) MarshalJSON() ([]byte, error) {
 // a zero value would name one.
 func (c *Call) UnmarshalJSON(data []byte) error {
 	var line callLine
-	if err := codec.Unmarshal(data, &line); err != nil {
+	if err := json.Unmarshal(data, &line); err != nil {
 		return err
 	}
 	if line.Seq == nil || line.Parent == nil {

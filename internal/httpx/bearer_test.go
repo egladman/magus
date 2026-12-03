@@ -19,7 +19,7 @@ import (
 	"github.com/egladman/magus/internal/auth"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/rpcerr"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -370,7 +370,7 @@ type wireLink struct {
 func decodeStatus(t *testing.T, body []byte) wireStatus {
 	t.Helper()
 	var s wireStatus
-	require.NoError(t, codec.Unmarshal(body, &s), "body %s", body)
+	require.NoError(t, codecjson.Unmarshal(body, &s), "body %s", body)
 	return s
 }
 

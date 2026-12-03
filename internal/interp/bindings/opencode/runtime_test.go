@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -144,7 +144,7 @@ func (s *runtimeSuite) TestEnvelopesAndSessionScopedAdvisories() {
 	s.Require().NoError(err)
 	s.Equal(dispatchResult{Context: "first advice"}, result)
 	var body map[string]any
-	s.Require().NoError(codec.Unmarshal([]byte(captured.Input), &body))
+	s.Require().NoError(codecjson.Unmarshal([]byte(captured.Input), &body))
 	s.Equal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "mcp__magus__magus_query", "session_id": "root", "agent_id": "child", "cwd": "/workspace", "tool_input": map[string]any{"query": "hello"}}, body)
 	_, err = runtime.Dispatch(context.Background(), hookEvent{Kind: "remember", SessionID: "b", CallID: "same", Context: "other advice"})
 	s.Require().NoError(err)
@@ -172,7 +172,7 @@ func (s *runtimeSuite) TestOverlappingCallsAreSerialized() {
 				Command string `json:"command"`
 			} `json:"tool_input"`
 		}
-		if err := codec.Unmarshal([]byte(inv.Input), &envelope); err != nil {
+		if err := codecjson.Unmarshal([]byte(inv.Input), &envelope); err != nil {
 			return processOutput{}, err
 		}
 		if envelope.ToolInput.Command == "first" {
@@ -183,7 +183,7 @@ func (s *runtimeSuite) TestOverlappingCallsAreSerialized() {
 				return processOutput{}, ctx.Err()
 			}
 		}
-		encoded, _ := codec.Marshal(map[string]any{"api_version": "safetyscissors.verdict/v1alpha1", "decision": "advise", "context": envelope.ToolInput.Command})
+		encoded, _ := codecjson.Marshal(map[string]any{"api_version": "safetyscissors.verdict/v1alpha1", "decision": "advise", "context": envelope.ToolInput.Command})
 		return processOutput{Stdout: string(encoded)}, nil
 	})
 	var wg sync.WaitGroup

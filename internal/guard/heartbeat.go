@@ -14,7 +14,8 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/xdg"
 )
@@ -51,13 +52,13 @@ type heartbeatJSON struct {
 
 // MarshalJSON writes At as unix seconds, which is all the throttle and the report resolve.
 func (h heartbeat) MarshalJSON() ([]byte, error) {
-	return codec.Marshal(heartbeatJSON{Session: h.Session, Lease: h.Lease, Transcript: h.Transcript, At: h.At.Unix()})
+	return json.Marshal(heartbeatJSON{Session: h.Session, Lease: h.Lease, Transcript: h.Transcript, At: h.At.Unix()})
 }
 
 // UnmarshalJSON reads a stamp written by MarshalJSON.
 func (h *heartbeat) UnmarshalJSON(b []byte) error {
 	var raw heartbeatJSON
-	if err := codec.Unmarshal(b, &raw); err != nil {
+	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
 	}
 	*h = heartbeat{Session: raw.Session, Lease: raw.Lease, Transcript: raw.Transcript, At: time.Unix(raw.At, 0)}
@@ -75,7 +76,7 @@ func heartbeatStore(root string) (file.JSONL[heartbeat], error) {
 		return file.JSONL[heartbeat]{}, fmt.Errorf("resolve the user state dir for the session heartbeat: %w", err)
 	}
 	sum := sha256.Sum256([]byte(root))
-	return file.NewJSONL(codec.JSONLConfig[heartbeat]{
+	return file.NewJSONL(codeclines.Config[heartbeat]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(stateBase, "magus", "heartbeat", fmt.Sprintf("%s.jsonl", hex.EncodeToString(sum[:8]))),
 		Perm: heartbeatPerm,
@@ -159,7 +160,7 @@ func compactHeartbeats(ctx context.Context, store file.JSONL[heartbeat], now tim
 			}
 			lines = append(lines, line)
 		}
-		return codec.RewriteLines(store.Path(), lines, heartbeatPerm)
+		return codeclines.Rewrite(store.Path(), lines, heartbeatPerm)
 	})
 }
 
