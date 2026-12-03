@@ -1072,6 +1072,9 @@ export object FinishedBranch {
 export object JobForkFacts {
     finishedBranches: [FinishedBranch] = [],
     branchesUnknown: str = "",
+    unreadRows: [str] = [],
+    changesUnread: str = "",
+    changesRefresh: str = "",
     integrateRecord: str = "",
     commitsSinceTest: int = 0,
     lastTestRef: str = "",

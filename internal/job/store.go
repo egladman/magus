@@ -115,6 +115,8 @@ type storeConfig struct {
 	unfenced *sync.Once
 	// authorizer is Location.Authorizer.
 	authorizer job.Authorizer
+	// personAtTerminal is Location.PersonAtTerminal.
+	personAtTerminal func() bool
 }
 
 // Location is where a Store lives: the repository whose rows these are, the state base
@@ -201,6 +203,10 @@ type Location struct {
 	// refuses every advance. The rules live above this package, so a door that serves
 	// an advance fills it in.
 	Authorizer job.Authorizer
+	// PersonAtTerminal reports whether a person runs this call at a terminal. Only then
+	// does an apply that sets pushed or local work aside answer its own attention
+	// request. Nil answers no, so a door that cannot tell files the request and refuses.
+	PersonAtTerminal func() bool
 }
 
 // NewStore returns the ledger for loc's repository. The file itself is created by the
@@ -215,7 +221,7 @@ type Location struct {
 func NewStore(loc Location) *Store {
 	s := &Store{storeConfig: storeConfig{root: loc.Root, actor: loc.Actor, cacheDir: loc.CacheDir, stateBase: loc.StateBase, outputs: loc.Outputs, activityBase: loc.ActivityBase, grader: loc.Grader, dryRun: loc.DryRun, build: cmp.Or(loc.Build, buildinfo.Build()), clock: loc.Clock,
 		modelTiers: loc.ModelTiers, modelRows: loc.ModelRows, modelTierMatrix: loc.ModelTierMatrix, spawnRule: loc.SpawnRule, spawnCeiling: loc.SpawnCeiling, owners: loc.Owners, priceContext: loc.PriceContext,
-		migrations: jobMigrations(), skew: loc.Skew, unfenced: new(sync.Once), authorizer: loc.Authorizer}}
+		migrations: jobMigrations(), skew: loc.Skew, unfenced: new(sync.Once), authorizer: loc.Authorizer, personAtTerminal: loc.PersonAtTerminal}}
 	s.path, s.err = jobsPath(loc)
 	return s.open()
 }

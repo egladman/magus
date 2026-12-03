@@ -127,7 +127,12 @@ func placeWith(ctx context.Context, driver types.VCSDriver, root string, work []
 	if err != nil {
 		return nil, "", fmt.Errorf("the branch upstreams: %w", err)
 	}
-	changes, changeNote := usableChanges(ctx, driver, root, open, now)
+	// A list too old to trust is ForkFacts' ChangesUnread, never a note.
+	var changes []qtypes.Change
+	var changeNote string
+	if why, _ := changeListUnread(open, now); why == "" {
+		changes, changeNote = fetchedChanges(ctx, driver, root, open)
+	}
 	r := placeRead{driver: driver, root: root, bases: bases, tips: tips, upstreams: upstreams, changes: changes,
 		answers: readMissingCache(root), mu: &sync.Mutex{}}
 	out := make([]workPlace, len(work))
@@ -156,19 +161,31 @@ func placeWith(ctx context.Context, driver types.VCSDriver, root string, work []
 	return out, joinNotes(note, changeNote), nil
 }
 
-// usableChanges is the open changes a row may be placed on, and why the list
-// answers for fewer. A row no list places reads pushed or local and counts
-// alone: an over-report, never an under-report.
-func usableChanges(ctx context.Context, driver types.VCSDriver, root string, open OpenChanges, now time.Time) ([]qtypes.Change, string) {
+// changeListUnread says why open places no row on an open change, and the
+// command that reads the list again. Both are "" while the list is fresh.
+func changeListUnread(open OpenChanges, now time.Time) (why, refresh string) {
 	// internal/hint declares no path for `queue ls`, so the command is spelled here.
 	if open.Fetch == nil {
-		return nil, fmt.Sprintf("no change list was read, so no row is placed on an open change; run `%s queue ls --provider <provider> --base <base>`",
-			hint.BinaryName())
+		return "no change list was read", hint.BinaryName() + " queue ls --provider <provider> --base <base>"
 	}
 	if age := now.Sub(time.Unix(open.Fetch.At, 0)); age > changeListMaxAge {
-		return nil, fmt.Sprintf("the change list is %s old, past %s, so no row is placed on an open change; run `%s queue ls --provider %s --base %s`",
-			age.Round(time.Minute), changeListMaxAge, hint.BinaryName(), open.Fetch.Provider, open.Fetch.Base)
+		return fmt.Sprintf("the change list is %s old, past %s", age.Round(time.Minute), changeListMaxAge),
+			fmt.Sprintf("%s queue ls --provider %s --base %s", hint.BinaryName(), open.Fetch.Provider, open.Fetch.Base)
 	}
+	return "", ""
+}
+
+// usableChanges is the open changes a row may be placed on, and why the list
+// answers for fewer.
+func usableChanges(ctx context.Context, driver types.VCSDriver, root string, open OpenChanges, now time.Time) ([]qtypes.Change, string) {
+	if why, refresh := changeListUnread(open, now); why != "" {
+		return nil, fmt.Sprintf("%s, so no row is placed on an open change; run `%s`", why, refresh)
+	}
+	return fetchedChanges(ctx, driver, root, open)
+}
+
+// fetchedChanges is open's changes whose heads this repository holds.
+func fetchedChanges(ctx context.Context, driver types.VCSDriver, root string, open OpenChanges) ([]qtypes.Change, string) {
 	all := slices.Clone(open.Changes.Changes)
 	for _, u := range open.Changes.Unqueued {
 		all = append(all, qtypes.Change{ID: u.ID, Head: u.Head, Branch: u.Branch, Base: u.Base, Title: u.Title})

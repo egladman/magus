@@ -1173,6 +1173,13 @@ func ObjectJobForkFacts(v job.ForkFacts) vm.Value {
 	}
 	out.MapSet("finishedBranches", vm.ListValue(itemsFinishedBranches))
 	out.MapSet("branchesUnknown", vm.StringValue(v.BranchesUnknown))
+	itemsUnreadRows := make([]vm.Value, len(v.UnreadRows))
+	for indexUnreadRows := range v.UnreadRows {
+		itemsUnreadRows[indexUnreadRows] = vm.StringValue(v.UnreadRows[indexUnreadRows])
+	}
+	out.MapSet("unreadRows", vm.ListValue(itemsUnreadRows))
+	out.MapSet("changesUnread", vm.StringValue(v.ChangesUnread))
+	out.MapSet("changesRefresh", vm.StringValue(v.ChangesRefresh))
 	out.MapSet("integrateRecord", vm.StringValue(v.IntegrateRecord))
 	out.MapSet("commitsSinceTest", vm.IntValue(int64(v.CommitsSinceTest)))
 	out.MapSet("lastTestRef", vm.StringValue(v.LastTestRef))

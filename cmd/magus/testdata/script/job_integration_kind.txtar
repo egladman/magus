@@ -33,7 +33,7 @@ exec magus job exec done-a
 exec magus job exit done-a
 exec git switch -q main
 exec magus job fork reader --read-only --instructions 'read the tax code'
-stderr 'note: 1 place\(s\) hold work off the base: done-a \(job done-a, local, 1 commit\(s\)\); unread: no change list was read'
+stderr 'note: 1 place\(s\) hold work off the base: done-a \(job done-a, local, 1 commit\(s\)\); no change list was read, so no row is placed on an open change'
 stderr 'commits since the last full test: unknown, '
 stderr '"integrates":\["done-a"\]'
 stderr 'magus job fork --stdin --checkout <dir>'

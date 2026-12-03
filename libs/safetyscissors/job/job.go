@@ -635,6 +635,14 @@ type ForkFacts struct {
 	// sharing a Change are one place; every other row is a place of its own.
 	FinishedBranches []FinishedBranch `json:"finished_branches,omitempty" yaml:"finished_branches,omitempty"`
 	BranchesUnknown  string           `json:"branches_unknown,omitempty"  yaml:"branches_unknown,omitempty"`
+	// UnreadRows names each finished row no read could place, with its fix. None counts
+	// toward a place.
+	UnreadRows []string `json:"unread_rows,omitempty" yaml:"unread_rows,omitempty"`
+	// ChangesUnread says why no row is placed on an open change. Every such row then
+	// counts as a place of its own, so a reader counts places only once it is empty.
+	// ChangesRefresh is the command that reads the change list again.
+	ChangesUnread  string `json:"changes_unread,omitempty"  yaml:"changes_unread,omitempty"`
+	ChangesRefresh string `json:"changes_refresh,omitempty" yaml:"changes_refresh,omitempty"`
 	// IntegrateRecord is the JSON job record an integration fork of them takes.
 	IntegrateRecord  string `json:"integrate_record,omitempty"   yaml:"integrate_record,omitempty"`
 	CommitsSinceTest int    `json:"commits_since_test"           yaml:"commits_since_test"`

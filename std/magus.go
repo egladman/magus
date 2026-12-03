@@ -1697,7 +1697,7 @@ func MagusForkFactsJob(ctx context.Context, workspace string) (jobtypes.ForkFact
 	open, openErr := queue.OpenChanges(workspace)
 	facts := job.ForkFacts(ctx, workspace, rows, last, open)
 	if openErr != nil {
-		facts.BranchesUnknown = strings.TrimPrefix(fmt.Sprintf("%s; the change list could not be read: %v", facts.BranchesUnknown, openErr), "; ")
+		facts.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
 	}
 	return facts, nil
 }

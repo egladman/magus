@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/hint"
 	qtypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec"
@@ -934,8 +935,35 @@ func TestARowWithNoHeadIsUnreadWithAFix(t *testing.T) {
 	facts := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh())
 
 	assert.Empty(t, facts.FinishedBranches)
-	assert.Contains(t, facts.BranchesUnknown, "job old: no head is recorded: the row was stored before rows recorded a head")
-	assert.Contains(t, facts.BranchesUnknown, `"left_unmerged":"<why>"`)
+	require.Len(t, facts.UnreadRows, 1)
+	assert.Contains(t, facts.UnreadRows[0], "job old: no head is recorded: the row was stored before rows recorded a head")
+	assert.Contains(t, facts.UnreadRows[0], `"left_unmerged":"<why>"`)
+	assert.Empty(t, facts.BranchesUnknown, "an unread row is named once")
+}
+
+// A change list too old to trust is its own fact with the command that reads
+// it again, never a note among the places.
+func TestAStaleChangeListIsItsOwnFact(t *testing.T) {
+	t.Parallel()
+	s, _, repo := worktreeStore(t)
+	main := repo.Git("symbolic-ref", "--short", "HEAD")
+	repo.Git("switch", "-q", "-c", "w", main)
+	repo.Commit("w", map[string]string{"w.txt": "w\n"})
+	repo.Git("switch", "-q", main)
+	plant(t, s, taken(repo, job.Job{ID: "w", State: job.StatePass}))
+	rows, err := s.List(t.Context())
+	require.NoError(t, err)
+	old := fresh(qtypes.Change{ID: "7", Head: tip(repo, "w")})
+	old.Fetch.At = time.Now().Add(-2 * changeListMaxAge).Unix()
+
+	stale := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, old)
+	current := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh(qtypes.Change{ID: "7", Head: tip(repo, "w")}))
+
+	assert.Contains(t, stale.ChangesUnread, "the change list is 2h0m0s old, past 1h0m0s")
+	assert.Equal(t, hint.BinaryName()+" queue ls --provider github --base main", stale.ChangesRefresh)
+	assert.Empty(t, stale.BranchesUnknown)
+	assert.Empty(t, current.ChangesUnread)
+	assert.Equal(t, "7", current.FinishedBranches[0].Change)
 }
 
 func TestForkFactsCountOnlyTheForkersOwnTree(t *testing.T) {
@@ -1020,7 +1048,7 @@ func TestAnUnreadBranchIsUnreadNotMerged(t *testing.T) {
 
 	facts := withPlaces(job.ForkFacts{}, append(got, workPlace{Job: "done", Branch: "done", Place: placeLocal, Commits: 2}))
 	assert.Equal(t, []job.FinishedBranch{{Branch: "done", Job: "done", Commits: 2, Place: "local"}}, facts.FinishedBranches, "an unread row is not unmerged")
-	assert.Contains(t, facts.BranchesUnknown, "1 finished row(s) unread, so not counted: job pending")
+	assert.Len(t, facts.UnreadRows, 1)
 	assert.Contains(t, facts.IntegrateRecord, `"integrates":["done"]`)
 	line := ForkFactsLine(facts)
 	assert.Contains(t, line, "1 place(s) hold work off the base: done")

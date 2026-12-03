@@ -32,13 +32,13 @@ const endSource = "job/end"
 const asideSource = "job/left-unmerged"
 
 // confirmSetAside is nil once each record stating left_unmerged names a row a base
-// holds, or a person disposed the request to set it aside. Until then it files that
-// request and refuses. An agent's reason alone would forget work.
+// holds, or a person set it aside. Only an unbound caller at a terminal counts as
+// the person; the guard refuses an agent's such apply too.
 func (s *Store) confirmSetAside(ctx context.Context, rows []job.Job, records []job.Declaration) error {
-	asked := map[string]bool{}
+	asked := map[string]string{}
 	for _, rec := range records {
 		if rec.LeftUnmerged != "" {
-			asked[rec.ID] = true
+			asked[rec.ID] = rec.LeftUnmerged
 		}
 	}
 	if len(asked) == 0 {
@@ -50,8 +50,8 @@ func (s *Store) confirmSetAside(ctx context.Context, rows []job.Job, records []j
 	}
 	var errs []error
 	for _, p := range placed {
-		if asked[p.Job] && p.Place != placeMain && p.Place != placeProposed {
-			errs = append(errs, s.confirmAside(ctx, p))
+		if reason := asked[p.Job]; reason != "" && p.Place != placeMain && p.Place != placeProposed {
+			errs = append(errs, s.confirmAside(ctx, p, reason))
 		}
 	}
 	return errors.Join(errs...)
@@ -59,7 +59,7 @@ func (s *Store) confirmSetAside(ctx context.Context, rows []job.Job, records []j
 
 // confirmAside is [Store.confirmSetAside] for one placed row. The request is keyed by
 // the row and its head, so each attempt at one disposal lands on one request.
-func (s *Store) confirmAside(ctx context.Context, p workPlace) error {
+func (s *Store) confirmAside(ctx context.Context, p workPlace, reason string) error {
 	where := p.Head
 	if where == "" {
 		where = "no recorded head"
@@ -74,8 +74,8 @@ func (s *Store) confirmAside(ctx context.Context, p workPlace) error {
 		Source:   asideSource,
 		Where:    p.Job,
 		Lease:    s.Actor().Lease,
-		Message: fmt.Sprintf("setting %s aside forgets its work at %s, which reads %s and no base holds; a person disposes this request (`%s`) to confirm, and the same apply then proceeds",
-			p.Job, where, p.Place, hint.SessionDispose.With("<request>")),
+		Message: fmt.Sprintf("setting %s aside forgets its work at %s, which reads %s and no base holds; a person runs the same apply (`%s`), which disposes this request",
+			p.Job, where, p.Place, hint.JobApply.With("--stdin")),
 	}
 	id := sessions.RequestID(asideSource, open)
 	fold, err := session.ReadAll(ctx, dir)
@@ -85,13 +85,21 @@ func (s *Store) confirmAside(ctx context.Context, p workPlace) error {
 	if slices.ContainsFunc(sessions.Attention(fold), func(r sessions.AttentionRequest) bool { return r.ID == id && r.Disposed }) {
 		return nil
 	}
-	if !s.dryRun {
-		if _, _, err := sessions.OpenRequest(ctx, dir, asideSource, open, session.InvocationStart{Origin: recorder.LocalOrigin(ctx), Workspace: s.root}); err != nil {
-			return fmt.Errorf("job: setting %s aside needs a person's confirmation, and the request for one cannot be filed: %w", p.Job, err)
-		}
+	if s.dryRun {
+		return nil
 	}
-	return fmt.Errorf("job: %s's work at %s reads %s, so setting it aside forgets it: a person disposes attention request %s (`%s`), which an agent may not, then the same apply proceeds",
-		p.Job, where, p.Place, id, hint.SessionDispose.With(id))
+	start := session.InvocationStart{Origin: recorder.LocalOrigin(ctx), Workspace: s.root}
+	if _, _, err := sessions.OpenRequest(ctx, dir, asideSource, open, start); err != nil {
+		return fmt.Errorf("job: setting %s aside needs a person's confirmation, and the request for one cannot be filed: %w", p.Job, err)
+	}
+	if s.Actor().Bound() || s.personAtTerminal == nil || !s.personAtTerminal() {
+		return fmt.Errorf("job: %s's work at %s reads %s, so setting it aside forgets it: a person runs the same apply (`%s`), which disposes attention request %s and an agent may not",
+			p.Job, where, p.Place, hint.JobApply.With("--stdin"), id)
+	}
+	if _, err := sessions.DisposeRequest(ctx, dir, id, reason, start); err != nil {
+		return fmt.Errorf("job: setting %s aside could not dispose attention request %s: %w", p.Job, id, err)
+	}
+	return nil
 }
 
 // WrittenPaths reports which of paths, relative to the checkout at root, the workspace

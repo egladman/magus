@@ -51,6 +51,7 @@ import (
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -240,6 +241,8 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 		return nil, err
 	}
 	loc.Authorizer = advance
+	// stderr, not stdin: a person's `--stdin` apply pipes its record in.
+	loc.PersonAtTerminal = func() bool { return termkit.IsTerminalWriter(os.Stderr, termkit.SystemProbe) }
 	loc.Grader = guard.NewCheckGrader(loadGuardDependencies)
 	loc.ActivityBase = func(checkoutRoot string) (string, error) { return magus.ResolveCacheDir(checkoutRoot, cliOptions()...) }
 	if root != "" {
@@ -301,7 +304,7 @@ func reportForkFacts(ctx context.Context, store *job.Store, root string) {
 	open, openErr := queue.OpenChanges(root)
 	facts := job.ForkFacts(ctx, root, rows, last, open)
 	if openErr != nil {
-		facts.BranchesUnknown = strings.TrimPrefix(fmt.Sprintf("%s; the change list could not be read: %v", facts.BranchesUnknown, openErr), "; ")
+		facts.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
 	}
 	if dirErr != nil {
 		facts.TestUnknown = fmt.Sprintf("the output store could not be read: %s", dirErr)
