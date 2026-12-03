@@ -238,6 +238,28 @@ func TestShapeDenyNeverShortensAStaleBinaryDeny(t *testing.T) {
 	}
 }
 
+// Each agent of a session reads a deny in full once. A repeat with no remedy keeps
+// the command its verdict words.
+func TestShapeDenySpeaksInFullToEachAgent(t *testing.T) {
+	cacheDir := t.TempDir()
+	parent := hookAttribution{Host: "claude-code", Form: "buzz", Session: "s1"}
+	child := parent
+	child.Agent = "a1"
+	assert.Equal(t, parent.callerKey(), parent.readerKey())
+	assert.Equal(t, parent.callerKey()+"/agent/a1", child.readerKey())
+
+	rule := string(denyRuleWholeTree)
+	const say = "this destroys uncommitted work: `git stash` it first."
+	deny := func(who hookAttribution) string {
+		got, _, _ := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, who.readerKey()), rule, say, "the rationale.", "", nil, false)
+		return got
+	}
+	assert.True(t, strings.HasPrefix(deny(parent), say))
+	assert.True(t, strings.HasPrefix(deny(child), say), "the child has not read the parent's firing")
+	again := deny(child)
+	assert.True(t, strings.HasPrefix(again, fmt.Sprintf("denied again [%s]: %s", rule, say)), again)
+}
+
 // TestWholeTreeStoresTheBackendsScratchCheckout pins the scratch checkout a whole-tree deny
 // names for its backend. It sits in the stored verdict, and an hg or jj user is never told
 // to add a git worktree, which they cannot follow.
