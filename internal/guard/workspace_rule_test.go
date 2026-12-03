@@ -209,7 +209,7 @@ func TestLoadFailureDenyNamesTheRebuildInMagusOwnCheckout(t *testing.T) {
 		"  worktree: the magusfile failed to load: %[2]s\n"+
 		"  approved: the rule could not be resolved: approved magusfile: %[2]s\n"+
 		"Edits, spawns, pushes and commands that change state wait until a magus loads the tree. "+
-		"Reads, `git status` and the fix still run, and so do a read-only scout's `magus job exec`, `magus job exit` and `magus buzz --record`. "+
+		"Reads, `git status` and the fix still run, and so do a holder's `magus job exit <its own job>` and a read-only scout's `magus job exec`, `magus job exit` and `magus buzz --record`. "+
 		"So does getting the tree back to one a binary can be built from, each alone on its line: "+
 		"`git cherry-pick`, `git merge`, `git rebase` or `git revert` with `--abort` or `--skip`, "+
 		"`git cherry-pick <commit>...` to finish a series, `git worktree add`, and `git reset --keep <checkpoint>` to a revision a job row records as its checkpoint. "+
