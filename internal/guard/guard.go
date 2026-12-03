@@ -2577,7 +2577,7 @@ func rereadJobStoreRows(ctx context.Context, at location) context.Context {
 	// An embedder's reader answers rows alone: its tasks keep no attempts.
 	var tries []jobtypes.Attempt
 	if err == nil && store != nil {
-		tries, err = store.Attempts(ctx)
+		tries, err = store.HeldAttempts(ctx, rows, time.Now().Unix())
 	}
 	return job.WithSnapshot(ctx, job.Snapshot{Rows: rows, Attempts: tries, Err: err})
 }

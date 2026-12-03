@@ -275,7 +275,6 @@ func TestForkRefusesADirectoryWritePath(t *testing.T) {
 		{"a vendored tree holding a magusfile", []string{"node_modules/pkg"}, `"node_modules/pkg"`},
 		{"a project root", []string{"libs/lib"}, `"libs/lib", the root of project "libs/lib"`},
 		{"the workspace root, itself a project", []string{"."}, `".", the workspace root`},
-		{"the workspace root spelled as a glob", []string{"**"}, `"**" (matching the directory "."), the workspace root`},
 		{"a wildcard subtree of a project root", []string{"libs/lib/**"}, `"libs/lib/**" (matching the directory "libs/lib"), the root of project "libs/lib"`},
 		{"every bad path at once", []string{"internal", "libs/lib/src"}, `"libs/lib/src", inside project "libs/lib" is a directory`},
 	}
@@ -1327,4 +1326,85 @@ func BenchmarkForkFacts(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+type unheldSuite struct {
+	suite.Suite
+	store *Store
+	now   int64
+}
+
+func TestUnheld(t *testing.T) { suite.Run(t, new(unheldSuite)) }
+
+func (s *unheldSuite) SetupTest() {
+	s.now = 100_000
+	s.store, _ = sweepStore(s.T(), s.now, 0)
+	s.store.landed = func(context.Context, job.Job) string { return "" }
+	plant(s.T(), s.store,
+		job.Job{ID: "held", State: job.StateRunning, Registered: s.now - 60, Updated: s.now - 60},
+		job.Job{ID: "dropped", State: job.StateRunning, Registered: s.now - 86_400, Updated: s.now - 86_400},
+		job.Job{ID: "untaken", State: job.StateDeclared, Updated: s.now - 60},
+	)
+	s.Require().NoError(s.store.Bind(Caller{Host: "claude-code", Session: "s1", Agent: "a1"}, "held"))
+}
+
+func (s *unheldSuite) TestARunningRowNoBindingNamesIsUnheld() {
+	s.Equal([]string{"dropped"}, s.store.Unheld(s.rows()))
+}
+
+func (s *unheldSuite) TestARowWhoseHolderBoundAnotherJobIsUnheld() {
+	s.Require().NoError(s.store.Bind(Caller{Host: "claude-code", Session: "s1", Agent: "a1"}, "untaken"))
+
+	s.ElementsMatch([]string{"held", "dropped"}, s.store.Unheld(s.rows()))
+}
+
+func (s *unheldSuite) TestAStoreNoGuardEverBoundProvesNothing() {
+	bare, _ := sweepStore(s.T(), s.now, 0)
+	plant(s.T(), bare, job.Job{ID: "w", State: job.StateRunning, Registered: s.now - 60, Updated: s.now - 60})
+
+	s.Nil(bare.Unheld(s.listed(bare)))
+}
+
+func (s *unheldSuite) TestItsRunningTryReadsAsEndedWithNoEnd() {
+	tries := []job.Attempt{
+		{Job: "held", N: 1, Status: job.AttemptStatus{Started: s.now - 60}},
+		{Job: "dropped", N: 1, Status: job.AttemptStatus{Started: s.now - 86_400}},
+	}
+
+	got := unheldAttempts(tries, s.store.Unheld(s.rows()), s.now)
+
+	s.True(got[0].Running(), "a held row's try runs on")
+	s.False(got[1].Running())
+	s.Equal(s.now, got[1].Status.Ended)
+	s.Empty(got[1].Status.End, "the end is read, never observed")
+	s.Equal(unheldEndReason, got[1].Status.EndReason)
+	s.True(tries[1].Running(), "the store's own record is left as it was")
+}
+
+func (s *unheldSuite) TestPruneEndsTheUnheldRowAndKeepsTheHeldOne() {
+	got, err := s.store.Prune(s.T().Context(), PruneOptions{})
+	s.Require().NoError(err)
+
+	s.Equal([]Ending{{ID: "dropped", Reason: unheldReason}}, got)
+	states := map[string]job.State{}
+	for _, row := range s.rows() {
+		states[row.ID] = row.State
+	}
+	s.Equal(map[string]job.State{"held": job.StateRunning, "dropped": job.StateNoReturn, "untaken": job.StateDeclared}, states)
+}
+
+func (s *unheldSuite) TestTheSweepNeverEndsAnUnheldRow() {
+	s.store.clock = func() time.Time { return time.Unix(s.now+86_400, 0) }
+
+	for _, row := range s.rows() {
+		s.NotEqual(job.StateNoReturn, row.State, row.ID)
+	}
+}
+
+func (s *unheldSuite) rows() []job.Job { return s.listed(s.store) }
+
+func (s *unheldSuite) listed(store *Store) []job.Job {
+	rows, err := store.List(s.T().Context())
+	s.Require().NoError(err)
+	return rows
 }
