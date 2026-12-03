@@ -69,6 +69,44 @@ test "a narrow branch whose name covers under half is denied with the topics it 
     std\assert(rules(branches\judgeName("cache-sandbox", topic: topic)) == "", message: "two of four is half");
 }
 
+test "a two-topic branch is served a name for both, never one topic's word" {
+    final topic = branches\withSubjects(branches\unknownTopic(), subjects: [
+        fragment("fork-refuses-unmapped-model", headline: "Job fork refuses a model the tiers do not map"),
+        fragment("guard-repair-lines-pass", headline: "The guard's repair lines pass the guard"),
+    ]);
+    final v = branches\judgeName("harness-gap-fixes", topic: topic);
+    std\assert(rules(v) == "coverage", message: rules(v));
+    std\assert(v.served.split("-").len() > 1, message: "one word covers one topic: {v.served}");
+    std\assert(rules(branches\judgeName(v.served, topic: topic)) == "", message: "the served name passes: {v.served}");
+}
+
+test "every name the rule serves passes the rule" {
+    final topics = [
+        branches\withSubjects(branches\unknownTopic(), subjects: squash()),
+        branches\withSubjects(branches\unknownTopic(), subjects: [fragment("cache-keys", headline: "Cache keys include the toolchain"), fragment("guard-floors", headline: "Guard floors apply")]),
+        branches\withSubjects(branches\readTopic(["internal/guard/push.go", "hack/policy/branches.buzz"]), subjects: [branches\commitSubjectTopic("fix(guard): close the bypasses")]),
+    ];
+    foreach (topic in topics) {
+        foreach (name in ["harness-gap-fixes", "feat/x", "Startup_Latency", "wip-2026-12-03", "cache"]) {
+            final v = branches\judgeName(name, topic: topic);
+            if (v.served != "") {
+                std\assert(rules(branches\judgeName(v.served, topic: topic)) == "", message: "{name} serves {v.served}, which fails {rules(branches\judgeName(v.served, topic: topic))}");
+            }
+        }
+    }
+}
+
+test "a refusal says which branch a stacked one's topics are read against" {
+    final topic = branches\readAgainst(branches\withSubjects(branches\unknownTopic(), subjects: [fragment("cache-keys", headline: "Cache keys include the toolchain"), fragment("guard-floors", headline: "Guard floors apply"), fragment("release-notes", headline: "Release notes group by type")]), stack: "origin/harness-gap-fixes", unread: "");
+    final read = fun (source: str, name: str) > branches\Topic => topic;
+    final remote = branches\Remote{ base = "origin/main", branches = [<str>] };
+    final v = branches\decideNames(helpers\vcsRequest([["git", "push", "-u", "origin", "HEAD:startup-latency"]]), current: "", remote: remote, topic: read, once: helpers\counter());
+    std\assert(v.reason.indexOf("read against `origin/harness-gap-fixes`") != null, message: v.reason);
+    final unread = branches\readAgainst(topic, stack: "", unread: "git branch failed");
+    final w = branches\decideNames(helpers\vcsRequest([["git", "push", "-u", "origin", "HEAD:startup-latency"]]), current: "", remote: remote, topic: fun (source: str, name: str) > branches\Topic => unread, once: helpers\counter());
+    std\assert(w.reason.indexOf("could not be read (git branch failed)") != null, message: w.reason);
+}
+
 test "commit subjects stand in when the branch adds no fragment" {
     final subjects = [
         branches\commitSubjectTopic("feat(image): assemble OCI image layouts"),
@@ -80,7 +118,7 @@ test "commit subjects stand in when the branch adds no fragment" {
 }
 
 test "a coverage miss is denied at the push, naming the topics" {
-    final topic = fun (source: str) > branches\Topic {
+    final topic = fun (source: str, name: str) > branches\Topic {
         return branches\withSubjects(branches\unknownTopic(), subjects: squash());
     };
     final push = helpers\vcsRequest([["git", "push", "-u", "origin", "HEAD:portable-lint"]]);
@@ -91,7 +129,7 @@ test "a coverage miss is denied at the push, naming the topics" {
 }
 
 test "a coverage miss on a two-topic branch advises at the push" {
-    final topic = fun (source: str) > branches\Topic {
+    final topic = fun (source: str, name: str) > branches\Topic {
         return branches\withSubjects(branches\unknownTopic(), subjects: [
             fragment("guard-rule-precision", headline: "The guard judges a rule only where it applies."),
             fragment("proofread-local-path", headline: "proofread flags a local path in a reply."),
@@ -128,8 +166,8 @@ fun merged() > [branches\Subject] {
 
 // placedAt reads the topic where the guard placed the request, as guard.buzz's
 // branchTopic does: narrow at a pushed fork, wide at the host's hook-lease.
-fun placedAt(placed: str, seen: mut [str]) > fun (source: str) > branches\Topic {
-    return fun (source: str) > branches\Topic {
+fun placedAt(placed: str, seen: mut [str]) > fun (source: str, name: str) > branches\Topic {
+    return fun (source: str, name: str) > branches\Topic {
         seen.append(source);
         if (source == "bafc60786" or placed != "/w/root") {
             return branches\withSubjects(branches\unknownTopic(), subjects: [

@@ -299,6 +299,8 @@ export object Topic {
     counts: {str: int},
     depths: {str: int},
     subjects: [Subject] = [<Subject>],
+    stack: str = "",
+    unread: str = "",
 }
 
 export fun unknownTopic() > Topic {
@@ -363,7 +365,13 @@ export fun commitSubjectTopic(subject: str) > Subject {
 
 // withSubjects is topic with the subjects the branch adds.
 export fun withSubjects(topic: Topic, subjects: [Subject]) > Topic {
-    return Topic{ known = topic.known, words = topic.words, counts = topic.counts, depths = topic.depths, subjects = subjects };
+    return Topic{ known = topic.known, words = topic.words, counts = topic.counts, depths = topic.depths, subjects = subjects, stack = topic.stack, unread = topic.unread };
+}
+
+// readAgainst is topic read against stack, the pushed branch the push merges; unread says why
+// the remote branches could not be read. A refusal names either.
+export fun readAgainst(topic: Topic, stack: str, unread: str) > Topic {
+    return Topic{ known = topic.known, words = topic.words, counts = topic.counts, depths = topic.depths, subjects = topic.subjects, stack = stack, unread = unread };
 }
 
 // readTopic reads the words of paths, extensions, numbers and stop words left out. A changelog
@@ -545,8 +553,9 @@ fun listed(labels: [str]) > str {
     return labels.sub(0, len: 8).join(", ") + ", and {labels.len() - 8} more";
 }
 
-// coverName joins the subject words that cover the most uncovered subjects,
-// until half are covered. "" for a wide branch, which has no such name.
+// coverName joins the subject words that cover the most uncovered subjects, until all are
+// covered or the name is full. Stopping at half served one topic's word for two. "" for a
+// wide branch, which has no such name.
 fun coverName(subjects: [Subject]) > str {
     if (subjects.len() > maxNarrow) {
         return "";
@@ -556,7 +565,7 @@ fun coverName(subjects: [Subject]) > str {
     foreach (s in subjects) { done.append(false); }
     var covered = 0;
     var chars = 0;
-    while (covered * 2 < subjects.len() and chosen.len() < 3) {
+    while (covered < subjects.len() and chosen.len() < 3) {
         var best = "";
         var bestGain = 0;
         foreach (s in subjects) {
@@ -670,8 +679,17 @@ fun isYear(w: str) > bool {
     return w.len() == 4 and isDigits(w) and (w.startsWith("19") or w.startsWith("20"));
 }
 
-// judgeName judges name against topic. A topic that is not known is not judged.
+// judgeName judges name against topic. A topic that is not known is not judged. The name it
+// serves passes the rule itself, or none is served.
 export fun judgeName(name: str, topic: Topic) > Verdict {
+    final v = judged(name, topic: topic);
+    if (v.served != "" and judged(v.served, topic: topic).failures.len() > 0) {
+        return Verdict{ failures = v.failures, served = "" };
+    }
+    return v;
+}
+
+fun judged(name: str, topic: Topic) > Verdict {
     final failures = mut [<Failure>];
     var rest = name;
     final slash = name.indexOf("/");
@@ -880,7 +898,7 @@ final release = $"^v[0-9]";
 // decideNames judges every branch the line publishes but the base branch and a version. A
 // mechanical failure denies; a topic miss alone advises. A name the remote already has, and
 // every `gh pr create` (which opens from a pushed branch), is judged once per session.
-export fun decideNames(programs: [helpers\Program], current: str, remote: Remote, topic: fun (source: str) > Topic, once: fun (key: str) > bool) > GuardVerdict {
+export fun decideNames(programs: [helpers\Program], current: str, remote: Remote, topic: fun (source: str, name: str) > Topic, once: fun (key: str) > bool) > GuardVerdict {
     final pushes = findPushes(programs, current: current);
     if (pushes.len() == 0) {
         return magus\guard.defer();
@@ -897,9 +915,9 @@ export fun decideNames(programs: [helpers\Program], current: str, remote: Remote
         if (p.name == "" or p.name == baseName or release.match(p.name) != null) {
             continue;
         }
-        var read = topic(p.source);
+        var read = topic(p.source, name: p.name);
         if (!read.known and p.tool == "gh" and p.source != "") {
-            read = topic(p.name);
+            read = topic(p.name, name: p.name);
         }
         var verdict = judgeName(p.name, topic: read);
         if (p.generated) {
@@ -927,6 +945,11 @@ export fun decideNames(programs: [helpers\Program], current: str, remote: Remote
         }
         if (verdict.served != "") {
             lines.append("Publish it as `{verdict.served}`:\n" + rename(p, name: verdict.served, current: current));
+        }
+        if (read.stack != "") {
+            lines.append("The topics are this branch's own, read against `{read.stack}`, the pushed branch it merges.");
+        } else if (read.unread != "") {
+            lines.append("The pushed branches this one may merge could not be read ({read.unread}), so its topics are read against the base and can include another branch's.");
         }
         if (update) {
             lines.append("The remote already has `{p.name}`; this is said once per session, so the push goes through if you keep it.");
@@ -1097,7 +1120,7 @@ fun remote(branches: [str]) > Remote {
     return Remote{ base = "origin/main", branches = branches };
 }
 
-fun practical(source: str) > Topic {
+fun practical(source: str, name: str) > Topic {
     return readTopic(practicalPaths);
 }
 
@@ -1146,7 +1169,7 @@ test "the served name's pull request opens from a local branch renamed first" {
 test "gh pr create --head or -H judges that branch, not the checkout's" {
     foreach (flag in ["--head", "-H"]) {
         final asked = mut [<str>];
-        final topic = fun (source: str) > Topic {
+        final topic = fun (source: str, name: str) > Topic {
             asked.append(source);
             return readTopic(practicalPaths);
         };
@@ -1161,7 +1184,7 @@ test "gh pr create --head or -H judges that branch, not the checkout's" {
 
 test "gh pr create --head falls back to the local branch when origin lacks it" {
     final asked = mut [<str>];
-    final topic = fun (source: str) > Topic {
+    final topic = fun (source: str, name: str) > Topic {
         asked.append(source);
         if (source.startsWith("origin/")) {
             return unknownTopic();
@@ -1176,7 +1199,7 @@ test "gh pr create --head falls back to the local branch when origin lacks it" {
 
 test "gh pr create with no head judges the checkout's branch" {
     final asked = mut [<str>];
-    final topic = fun (source: str) > Topic {
+    final topic = fun (source: str, name: str) > Topic {
         asked.append(source);
         return readTopic(practicalPaths);
     };
