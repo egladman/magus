@@ -1,23 +1,28 @@
-# A passing `run -s` prints its output ref as one line, so a caller does not rerun
-# without -s only to learn it. Everything else about a pass stays dropped.
+# A passing `run -s` prints each output ref on a line naming its status and run, so a
+# caller does not rerun without -s only to learn it. Everything else about a pass
+# stays dropped.
 
 cd ws
 
 exec magus run ok:rw . -s
-stderr '^ref  out[0-9a-f]+$'
-! stderr '\[pass\]'
+stderr '^\[pass\] ok:rw \.  out[0-9a-f]+$'
+! stderr '\(ran, '
+! stderr 'magus run ok'
 
 # A replay mints no new execution but still names the ref that holds the output.
 exec magus run ok:rw . -s
-stderr '^ref  out[0-9a-f]+$'
+stderr '^\[cached\] ok:rw \.  out[0-9a-f]+$'
 
 # A structured format owns stdout and stderr's records, so no free-text line joins it.
+# The record carries the same association.
 exec magus run ok:rw . -s -o json
-! stderr '^ref  '
+! stderr '  out[0-9a-f]+$'
+stdout '"target": ?"ok:rw"'
+stdout '"ref": ?"out[0-9a-f]+"'
 
 # A failure keeps its own output; no success line is added.
 ! exec magus run bad:rw . -s
-! stderr '^refs? '
+! stderr '^\[(pass|cached)\] '
 
 -- ws/magus.yaml --
 {}

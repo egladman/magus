@@ -92,7 +92,7 @@ func TestPrettyHandlerPlainOutput(t *testing.T) {
 		h := newTestHandler(&buf)
 		require.NoError(t, h.Handle(withResolver(context.Background()), buildRecord(
 			"cache.miss",
-			slog.String("project", "api"),
+			slog.String("project", "api"), slog.String("target", "build"),
 			slog.Int64("duration", int64(80*time.Millisecond)),
 			slog.String("ref", "out1a2b3c4d"),
 		)))
@@ -101,7 +101,7 @@ func TestPrettyHandlerPlainOutput(t *testing.T) {
 		// makes it findable in build output, the trailing blank separates this target
 		// from the next one while keeping the ref attached to its own result, and the
 		// id being last is what makes a double-click select exactly it.
-		assert.Contains(t, out, "\nref  out1a2b3c4d\n\n", "the ref must be labelled, trail a blank line, and be last on its line")
+		assert.Contains(t, out, "\nref  build api  out1a2b3c4d\n\n", "the ref must name its run, trail a blank line, and be last on its line")
 		assert.NotContains(t, out, "  magus run", "the repro command is unindented so copying it needs no trimming")
 		assert.NotContains(t, out, "full output:", "a passing run gets no failure hint")
 	})
@@ -975,7 +975,7 @@ func TestBlockedCascadeReportsTheRootOnce(t *testing.T) {
 	// plus the summary. The cause is worth reading once.
 	assert.Equal(t, 9, strings.Count(out, "\n"),
 		"one failure block, one blocked-by line, one summary, the root's ref line and the legend")
-	assert.Contains(t, out, "[fail] docs diagrams-generate  out177c63a16c3e\n", "only the root gets a ref line")
+	assert.Contains(t, out, "[fail] diagrams-generate docs  out177c63a16c3e\n", "only the root gets a ref line")
 }
 
 // One cause shared by many independent steps (every formatter step tripping MGS4007)

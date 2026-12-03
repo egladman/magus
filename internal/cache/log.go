@@ -517,13 +517,13 @@ func (h *PrettyHandler) Handle(ctx context.Context, r slog.Record) error {
 		}
 		h.printf(ctx, "%s %s (cached%s, %s%s)\n", Glyph(colorize, "pass", colDimGreen), label, from, FormatDuration(dur), remote)
 		h.printRepro(ctx, project, recordString(r, "target"))
-		h.printRef(ctx, ref)
+		h.printRef(ctx, project, recordString(r, "target"), ref)
 		h.status.cached++
 		h.paintStatus()
 	case "cache.miss":
 		h.printf(ctx, "%s %s (ran, %s%s)\n", Glyph(colorize, "pass", colGreen), label, FormatDuration(dur), remote)
 		h.printRepro(ctx, project, recordString(r, "target"))
-		h.printRef(ctx, ref)
+		h.printRef(ctx, project, recordString(r, "target"), ref)
 		h.status.passed++
 		h.paintStatus()
 	case "cache.error":
@@ -1306,12 +1306,20 @@ func failureCauses(cause string) []string {
 // Bare rather than wrapped in a command: a passing target prints one of these EACH,
 // so spelling the retrieval out per line would add a line per target. The summary
 // legend carries that once instead.
-func (h *PrettyHandler) printRef(ctx context.Context, ref string) {
+func (h *PrettyHandler) printRef(ctx context.Context, project, target, ref string) {
 	if ref == "" {
 		return
 	}
 	h.mintedRef = true
-	h.printf(ctx, "ref  %s\n\n", ref)
+	h.printf(ctx, "ref  %s  %s\n\n", runName(project, target), ref)
+}
+
+// runName is a result's run as `magus run` takes it: target, then project.
+func runName(project, target string) string {
+	if target == "" {
+		return project
+	}
+	return target + " " + project
 }
 
 // printFailedRefs names each failed target and its ref under the summary line,
@@ -1326,11 +1334,7 @@ func (h *PrettyHandler) printFailedRefs(ctx context.Context, colorize bool) {
 func (h *PrettyHandler) failedRefLines(colorize bool) string {
 	var b strings.Builder
 	for _, f := range h.failedRefs {
-		name := f.Project
-		if f.Target != "" {
-			name += " " + f.Target
-		}
-		fmt.Fprintf(&b, "%s %s  %s\n", Glyph(colorize, "fail", colRed), name, f.OutputRef)
+		fmt.Fprintf(&b, "%s %s  %s\n", Glyph(colorize, "fail", colRed), runName(f.Project, f.Target), f.OutputRef)
 	}
 	return b.String()
 }

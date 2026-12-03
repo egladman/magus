@@ -473,7 +473,7 @@ func runTarget(ctx context.Context, root string, _ runConfig, args []string) err
 	}
 	emitConcurrencyNudge(ctx, sink, m, os.Args[1:])
 	if global.silent && opts.Format == outputText {
-		if line := report.RefLine(refs.List()); line != "" {
+		if line := report.RefLines(refs.List()); line != "" {
 			slog.InfoContext(ctx, line, attr.Notice(""), attr.Result())
 		}
 	}
@@ -482,7 +482,7 @@ func runTarget(ctx context.Context, root string, _ runConfig, args []string) err
 	switch opts.Format {
 	case outputJSON, outputYAML, outputTemplate:
 		// No undeclared seeds: `magus run` names its own selection, so no changed file seeded it.
-		return emitRunResult(ctx, m, opts, targetName, charms, targets, readReturns(targetName), statuses, nil)
+		return emitRunResult(ctx, m, opts, targetName, charms, targets, readReturns(targetName), statuses, refs.List(), nil)
 	case outputName:
 		return emitProjectNames(m, targets)
 	case outputJSONL, outputText:
@@ -676,8 +676,8 @@ type runConfig struct {
 // produced it. It DOES report the return value, because a dry run evaluates the
 // target body under a tracing context: the value is real, and omitting it made
 // `-o json` claim "no return value" for a target that had just produced one.
-func emitRunResult(ctx context.Context, m *magus.Magus, opts output.Options, target string, charms []string, selection []types.Target, returns types.Returns, statuses *report.ResultStatuses, undeclaredSeeds []string) error {
-	out := report.RunOutput{Target: target, Charms: charms, DryRun: globalCfg.DryRun, Permitted: m.CacheStats().Permitted, UndeclaredSeeds: undeclaredSeeds}
+func emitRunResult(ctx context.Context, m *magus.Magus, opts output.Options, target string, charms []string, selection []types.Target, returns types.Returns, statuses *report.ResultStatuses, refs []report.RunRef, undeclaredSeeds []string) error {
+	out := report.RunOutput{Target: target, Charms: charms, DryRun: globalCfg.DryRun, Permitted: m.CacheStats().Permitted, UndeclaredSeeds: undeclaredSeeds, Refs: refs}
 	projects := m.ResolveProjects(selection)
 	out.Count = len(projects)
 

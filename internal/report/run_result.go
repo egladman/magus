@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -9,14 +10,24 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 )
 
+// RunRef is one target result and the output ref it left. Target is the journal's
+// step name, charms included.
+type RunRef struct {
+	Target  string `json:"target"           yaml:"target"`
+	Project string `json:"project"          yaml:"project"`
+	Status  string `json:"status,omitempty" yaml:"status,omitempty"`
+	Ref     string `json:"ref"              yaml:"ref"`
+}
+
 // ResultRefs collects the output ref of every target result the invocation's journal
 // records, in the order the results arrive.
 type ResultRefs struct {
 	mu   sync.Mutex
-	refs []string
+	refs []RunRef
 }
 
-// Handle keeps r's output ref when r is a run; it is a recorder.Sink.
+// Handle keeps r's output ref when r is a run; it is a recorder.Sink. A ref seen
+// twice stays under the run that first named it.
 func (c *ResultRefs) Handle(_ context.Context, r journal.Record) {
 	run, ok := r.Run()
 	if !ok || run.Ref == "" {
@@ -24,13 +35,17 @@ func (c *ResultRefs) Handle(_ context.Context, r journal.Record) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !slices.Contains(c.refs, run.Ref) {
-		c.refs = append(c.refs, run.Ref)
+	if slices.ContainsFunc(c.refs, func(k RunRef) bool { return k.Ref == run.Ref }) {
+		return
 	}
+	c.refs = append(c.refs, RunRef{Target: run.Target, Project: run.Project, Status: string(run.Status), Ref: run.Ref})
 }
 
-// List is the refs collected so far, in arrival order.
-func (c *ResultRefs) List() []string {
+// List is the refs collected so far, in arrival order. A nil collector holds none.
+func (c *ResultRefs) List() []RunRef {
+	if c == nil {
+		return nil
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.refs)
@@ -75,19 +90,38 @@ func (c *ResultStatuses) Of(project string) string {
 	return c.status[project]
 }
 
-// RefLine is the one line a successful `-s` run prints: every other line of a pass is
-// dropped, and without the ref a caller reruns without -s just to learn it. It mirrors the
-// "ref  <id>" line a default run prints under each target; "" when no target left a ref.
-func RefLine(refs []string) string {
-	switch len(refs) {
-	case 0:
-		return ""
-	case 1:
-		return "ref  " + refs[0]
-	default:
-		return "refs  " + strings.Join(refs, " ")
+// RefLines is what a successful `-s` run prints in place of every other line. One
+// line per ref names its run:
+//
+//	[pass] lint libs/conventions  oute1d40e978ba1
+//
+// Lines group by target in first-arrival order, a blank line between groups. The ref
+// stays last, so a double-click selects exactly it. "" for no refs.
+func RefLines(refs []RunRef) string {
+	var order []string
+	byTarget := map[string][]RunRef{}
+	statusWidth, runWidth := 0, 0
+	for _, r := range refs {
+		if _, seen := byTarget[r.Target]; !seen {
+			order = append(order, r.Target)
+		}
+		byTarget[r.Target] = append(byTarget[r.Target], r)
+		statusWidth = max(statusWidth, len(r.Status))
+		runWidth = max(runWidth, len(runName(r)))
 	}
+	groups := make([]string, 0, len(order))
+	for _, target := range order {
+		var b strings.Builder
+		for _, r := range byTarget[target] {
+			pad := strings.Repeat(" ", statusWidth-len(r.Status))
+			fmt.Fprintf(&b, "[%s]%s %-*s  %s\n", r.Status, pad, runWidth, runName(r), r.Ref)
+		}
+		groups = append(groups, strings.TrimSuffix(b.String(), "\n"))
+	}
+	return strings.Join(groups, "\n\n")
 }
+
+func runName(r RunRef) string { return r.Target + " " + r.Project }
 
 // RunArtifact is one file the run produced, with the classification `magus describe
 // file` would give it. Role rides along because "where did the build put it" and "is
@@ -129,4 +163,7 @@ type RunOutput struct {
 	// Absent rather than empty when there are none, so a consumer counting the debt can
 	// tell "none" from "not reported".
 	UndeclaredSeeds []string `json:"undeclared_seeds,omitempty" yaml:"undeclared_seeds,omitempty"`
+	// Refs is every result the run recorded with an output ref, dependencies included,
+	// in arrival order. Projects cannot name the child targets a target fans out to.
+	Refs []RunRef `json:"refs,omitempty" yaml:"refs,omitempty"`
 }

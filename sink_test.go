@@ -278,7 +278,7 @@ func (s *TextSinkSummarySuite) TestPlainFooterNamesFailedRefs() {
 	out.Reset()
 
 	s.Require().NoError(term.EndRun(ctx, "summary: 0 cached, 1 ran, 1 failed (1s)\n"))
-	s.Contains(out.String(), "summary: 0 cached, 1 ran, 1 failed (1s)\n[fail] api test  outfail00000001\n")
+	s.Contains(out.String(), "summary: 0 cached, 1 ran, 1 failed (1s)\n[fail] test api  outfail00000001\n")
 	s.Contains(out.String(), "outputs: ")
 }
 

@@ -138,7 +138,7 @@ You are a machine reader; no news is good news. Shape the output instead of
 truncating it after the fact:
 {{end}}
 {{if .Full}}- `-s` / `--silent`: the default for every CLI run. Progress is dropped; a pass
-  prints one line, `ref  <output ref>`, and a failure keeps a bounded tail of
+  prints one line per output ref, `[pass] <target> <project>  <ref>`, and a failure keeps a bounded tail of
   the failing project plus the ref to fetch the rest. With `--tee <file>` a
   structured record goes to the file alone.
   DROP it when the question is what RAN versus what replayed. The per-target
