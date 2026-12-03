@@ -239,9 +239,9 @@ func TestStaleBinaryDeniesEveryWriteSeam(t *testing.T) {
 	}
 }
 
-// A repeat within a session shortens to the rule and what it catches, like every other
-// catalogued deny.
-func TestStaleBinaryRepeatNamesTheRule(t *testing.T) {
+// A repeat within a session keeps the cause and its repair. The glue reads that first
+// line into the trail of a call no magus could judge.
+func TestStaleBinaryRepeatKeepsTheCause(t *testing.T) {
 	ctx, cacheDir := spawnFixture(t)
 	root := ownCheckout(t, ctx, true)
 	declareGuardRule(t, root)
@@ -250,9 +250,7 @@ func TestStaleBinaryRepeatNamesTheRule(t *testing.T) {
 	first := Judge(ctx, deps, Request{Input: "touch a", Host: "claude-code", Session: "s1"})
 	shortDeny(t, cacheDir, first, denyRuleStaleBinary, staleOwnSay(root))
 	repeat := Judge(ctx, deps, Request{Input: "touch b", Host: "claude-code", Session: "s1"})
-	doc, ok := Rule(string(denyRuleStaleBinary))
-	require.True(t, ok)
-	assert.True(t, strings.HasPrefix(repeat.Reason, fmt.Sprintf("denied again [stale-binary]: %s\n", doc.Catches)), repeat.Reason)
+	assert.True(t, strings.HasPrefix(repeat.Reason, staleOwnSay(root)), repeat.Reason)
 }
 
 // StaleBinaryRemedySuite pins the fix a stale ./magus names: the relink for the
@@ -362,6 +360,30 @@ func TestStaleBinaryLetsAReadOnlyScoutRecord(t *testing.T) {
 	}
 	for _, line := range []string{"./magus buzz probe.buzz", "./magus job fork x --read-only", "./magus job exit scout > out.json"} {
 		v := Judge(ctx, deps, Request{Input: line, Host: "claude-code", Session: line, Lease: "scout"})
+		assert.Equal(t, verdict.Deny, v.Decision, line)
+	}
+}
+
+// A holder whose judge cannot load the tree still ends its own row, and only its own.
+func TestStaleBinaryLetsAHolderExitItsOwnRow(t *testing.T) {
+	ctx, _ := fleetFixture(t, fixture.FleetLeases()[0])
+	root := ownCheckout(t, ctx, true)
+	declareGuardRule(t, root)
+	deps := unloadedDependencies(types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "%s", errMissingMember))
+
+	for _, line := range []string{
+		"./magus job exit lease-a --stdin <<'EOF'\n{}\nEOF",
+		"./magus job exit lease-a --stdin < result.json",
+	} {
+		v := Judge(ctx, deps, Request{Input: line, Host: "claude-code", Session: line, Lease: "lease-a"})
+		assert.NotEqual(t, verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+	}
+	for _, line := range []string{
+		"./magus job exit lease-b --stdin <<'EOF'\n{}\nEOF",
+		"./magus job exit lease-a > out.json",
+		"./magus job exit lease-a && ./magus job fork x",
+	} {
+		v := Judge(ctx, deps, Request{Input: line, Host: "claude-code", Session: line, Lease: "lease-a"})
 		assert.Equal(t, verdict.Deny, v.Decision, line)
 	}
 }
@@ -696,6 +718,13 @@ func TestReadOnlyLineReadsMagusListings(t *testing.T) {
 		assert.True(t, readOnlyLine(line, DialectBash), line)
 	}
 	assert.False(t, readOnlyLine("./magus vcs resolve a.go", DialectBash))
+}
+
+func TestReadOnlyLineJudgesASubstitutionByItsPrograms(t *testing.T) {
+	assert.True(t, readOnlyLine("git log -1 $(git merge-base HEAD main)", DialectBash))
+	assert.True(t, readOnlyLine(`grep -n x "$(git ls-files)"`, DialectBash))
+	assert.False(t, readOnlyLine("ls $(touch note.txt)", DialectBash))
+	assert.False(t, readOnlyLine("git log $(cat flags.txt)", DialectBash))
 }
 
 // WorkerRouteSuite pins the one line a worker's own row can always run.

@@ -1102,8 +1102,6 @@ func TestWaitGradesEveryPostcondition(t *testing.T) {
 		{name: "paths changed fails when it is untouched", postcondition: paths("", "keep.go"), why: `nothing matching "keep.go" changed`},
 		{name: "paths changed fails when the diff is unreadable", postcondition: paths("", "api.go"), checkpoint: "0123456789abcdef0123456789abcdef01234567",
 			why: "could not read what this job changed"},
-		{name: "paths changed fails when the job's checkout is gone and the waiter's is clean", postcondition: paths("", "api.go"),
-			checkout: filepath.Join(t.TempDir(), "removed"), why: `nothing matching "api.go" changed`},
 		{name: "paths present holds when it is there", postcondition: paths(job.ExpectPresent, "new.go"), holds: true},
 		{name: "paths present fails when it is gone", postcondition: paths(job.ExpectPresent, "legacy.go"), why: `nothing matching "legacy.go" is in the tree`},
 		{name: "paths absent holds when it is gone", postcondition: paths(job.ExpectAbsent, "legacy.go"), holds: true},
@@ -1167,10 +1165,31 @@ func TestWaitGradesEveryPostcondition(t *testing.T) {
 			}
 			assert.False(t, status.Gates[0].Verified)
 			assert.Contains(t, strings.Join(status.Gates[0].Violations, "\n"), tc.why)
-			// Not StateRunning: the sweep ends a job whose checkout is gone before wait grades it.
 			assert.NotEqual(t, job.StatePass, rows[0].State, "an unmet postcondition never passes the job")
 		})
 	}
+}
+
+// The sweep ends a job whose checkout is gone, and a wait then answers that verdict
+// rather than grade the waiter's tree in its place.
+func TestWaitOnAJobWhoseCheckoutIsGoneAnswersItsEnd(t *testing.T) {
+	t.Parallel()
+	row := job.Job{
+		ID: "gone", Agent: job.Instructed("the work is done"), Paths: job.Paths{Write: []string{"."}}, State: job.StateRunning, Created: 1,
+		CheckoutRoot:   filepath.Join(t.TempDir(), "removed"),
+		Postconditions: []job.Postcondition{{ID: "gone", Kind: job.PostconditionKindPaths, Paths: []string{"api.go"}}},
+	}
+	loc := tempLocation(t, t.TempDir())
+	plant(t, NewStore(loc), row)
+	result := job.Result{Schema: job.Schema{Version: job.ResultAPIVersion}, Job: "gone", ChangedPaths: []string{"api.go"}}
+
+	status, err := Wait(t.Context(), NewStore(loc), "gone", &result,
+		func(context.Context, string) (job.CapturedRun, error) { return job.CapturedRun{}, nil }, nil, nil)
+	require.NoError(t, err)
+	assert.False(t, status.Verified)
+	assert.Empty(t, status.Gates, "nothing is graded again")
+	require.Len(t, status.Violations, 1)
+	assert.Contains(t, status.Violations[0], "that recorded verdict stands")
 }
 
 // pruneRows is a plan with one row for each reason prune ends a job and each it keeps one.

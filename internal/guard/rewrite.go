@@ -602,11 +602,12 @@ func inPlaceRewrites(c hint.Invocation, heredoc string) ([]string, bool) {
 	return nil, true
 }
 
-// sedEditedFiles are the files an in-place sed edits under either reading of a bare -i:
-// GNU's, where the next word is the script, and BSD's, where it is the backup suffix. An
-// empty suffix is never a file and the script is never one, so dropping both leaves the
-// files under each.
+// sedEditedFiles are the files an in-place sed edits. A bare -i takes the script next in
+// GNU sed and a backup suffix in BSD sed. No GNU script starts with a dot or is empty.
 func sedEditedFiles(args []string) []string {
+	if i := slices.Index(args, "-i"); i >= 0 && i+1 < len(args) && strings.HasPrefix(args[i+1], ".") {
+		args = slices.Delete(slices.Clone(args), i+1, i+2)
+	}
 	ops := operands(args, "ef")
 	if len(ops) > 0 && ops[0] == "" {
 		ops = ops[1:]

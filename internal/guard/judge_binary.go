@@ -68,6 +68,7 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 	} else {
 		why += "\n" + noPlacementScript
 	}
+	fix += fmt.Sprintf("; the root or an unleased caller then pins it with `%s`", job.PinCommand(row.ID))
 	return denial{
 		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and job %s's checkout %s carries %.12s and %s carries %.12s; %s.",
 			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), own.Binary, row.ID, own.Root, own.Tree,

@@ -1469,8 +1469,9 @@ func denyVCSOffSwitch(actingLease, writePath string, fields writeFields) writeGr
 	}.full()}
 }
 
-// skipUnknownKeys is config.SkipUnknownKeysFromEnv with the hook's stderr as the writer,
-// which is where a person reading the guard's output sees a skipped key named.
+// skipUnknownKeys forgives the unknown keys config.IgnoreUnknownKeysEnv skips. It names
+// none of them: startup loaded the same magus.yaml and named each one already.
 func skipUnknownKeys(cfg config.Config, err error) (config.Config, error) {
-	return config.SkipUnknownKeysFromEnv(os.Stderr, cfg, err)
+	cfg, _, err = config.SkipUnknownKeys(cfg, err, config.IgnoreUnknownKeysFromEnv(os.Getenv))
+	return cfg, err
 }

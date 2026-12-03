@@ -2813,7 +2813,7 @@ fun shippedDiff(fragments: [str]) > Facts {
 
 fun lockDiff(fragments: [str]) > Facts {
     final base = shippedDiff(fragments);
-    final changed = ["internal/commands/testdata/api.lock"] + fragments;
+    final changed = ["internal/commands/registry.go", "internal/commands/testdata/api.lock"] + fragments;
     return Facts{ known = true, fragments = base.fragments, shipped = 1, lines = 10, paths = changed,
         changed = changed, added = base.added, texts = base.texts };
 }

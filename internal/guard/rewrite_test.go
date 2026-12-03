@@ -115,6 +115,9 @@ func TestDenyInterpreterRewriteStaysQuiet(t *testing.T) {
 		// A bare (no `=`) comparison, same reasoning.
 		"awk '$1 > 5' internal/ledger/store.go",
 
+		// A BSD backup suffix is no file, so this sed rewrites only scratch.
+		"sed -i .bak 's/a/b/' /tmp/out.go",
+
 		// Not an interpreter: a heredoc into cat is data, and the write-path rule is what judges
 		// where it lands.
 		"cat > internal/ledger/store.go <<'EOF'\npackage ledger\nEOF",

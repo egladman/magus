@@ -375,6 +375,7 @@ func (s *DelegateToCheckoutSuite) TestABinaryRewrittenSinceItsPinIsJudgedHere() 
 	s.False(handled)
 	s.Empty(out)
 	s.Contains(declined, "its bytes do not hash to what job pinned pins")
+	s.Contains(declined, "the root or an unleased caller pins them with `./magus job pin pinned`")
 }
 
 func (s *DelegateToCheckoutSuite) TestAPinOnAnEndedRowHandsNothingOn() {

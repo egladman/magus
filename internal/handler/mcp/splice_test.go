@@ -20,11 +20,21 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
+	"github.com/egladman/magus/types"
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// spliceReply is the part of a splice reply these tests read back off the wire.
+type spliceReply struct {
+	Plan struct {
+		Files   []types.EditedFile `json:"files"`
+		Refused []types.Refusal    `json:"refused"`
+	} `json:"plan"`
+	Applied *types.Result[types.Applied] `json:"applied"`
+}
 
 func TestSpliceToolAppliesExistingBlockDocument(t *testing.T) {
 	m := fixtureMagus(t)
@@ -74,7 +84,7 @@ func TestSplicePublicProtocolPlansAndApplies(t *testing.T) {
 	require.False(t, refused.IsError, refused.Content)
 	data, err := codec.Marshal(refused.StructuredContent)
 	require.NoError(t, err)
-	var response spliceResponse
+	var response spliceReply
 	require.NoError(t, codec.Unmarshal(data, &response))
 	require.Len(t, response.Plan.Refused, 1)
 	assert.Contains(t, response.Plan.Refused[0].Reason, "caller refused file.txt")
@@ -121,7 +131,7 @@ func testSpliceCallerPolicy(t *testing.T, mode string) {
 			require.False(t, reply.IsError, reply.Content)
 			data, err := codec.Marshal(reply.StructuredContent)
 			require.NoError(t, err)
-			var response spliceResponse
+			var response spliceReply
 			require.NoError(t, codec.Unmarshal(data, &response))
 			require.NotEmpty(t, response.Plan.Refused)
 			access := "read"

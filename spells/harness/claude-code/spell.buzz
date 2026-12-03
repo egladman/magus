@@ -256,7 +256,9 @@ fun claude_tools() > [HarnessTool] {
     foreach (name in ["Write", "Edit", "MultiEdit", "NotebookEdit"]) { rows.append(HarnessTool{name = name, capability = ToolCapability.writes}); }
     foreach (name in ["Agent", "Task", "ScheduleWakeup"]) { rows.append(HarnessTool{name = name, capability = ToolCapability.spawns}); }
     rows.append(HarnessTool{name = "SendMessage", capability = ToolCapability.continues});
+    rows.append(HarnessTool{name = "CrossSessionMessage", capability = ToolCapability.continues});
     rows.append(HarnessTool{name = "ReadNotifications", capability = ToolCapability.reads});
+    rows.append(HarnessTool{name = "FetchInboxMessage", capability = ToolCapability.reads});
     // Inert, as the desktop app's own send_message row is.
     rows.append(HarnessTool{name = "mcp__claude-code-remote__send_message", capability = ToolCapability.inert});
     foreach (name in [
@@ -715,6 +717,8 @@ test "mgs_listTools names each tool once" {
     assert\isTrue(seen["Read"] ?? false, message: "the read tool is known");
     assert\isTrue(seen["mcp__terminal__run_in_terminal"] ?? false, message: "the terminal panel is known");
     assert\isTrue(seen["ReadNotifications"] ?? false, message: "the notifications read is known");
+    assert\isTrue(seen["FetchInboxMessage"] ?? false, message: "the inbox read is known");
+    assert\isTrue(seen["CrossSessionMessage"] ?? false, message: "the cross-session message is known");
     assert\isTrue(seen["SendUserFile"] ?? false, message: "the file hand-off is known");
     assert\isTrue(seen["mcp__ccd_turn__update_plan"] ?? false, message: "the desktop plan tool is known");
     assert\isTrue(seen["mcp__ccd_turn__wrap_up"] ?? false, message: "the desktop wrap-up tool is known");
@@ -727,12 +731,14 @@ test "the desktop app's tools carry what each can do, and auto-merge has no row"
         "Agent": "spawns",
         "Task": "spawns",
         "SendMessage": "continues",
+        "CrossSessionMessage": "continues",
         "ScheduleWakeup": "spawns",
         "mcp__ccd_session__start_session": "spawns",
         "mcp__ccd_session__hand_off_to_session": "spawns",
         "mcp__ccd_turn__update_plan": "inert",
         "mcp__ccd_turn__wrap_up": "inert",
         "ReadNotifications": "reads",
+        "FetchInboxMessage": "reads",
         "SendUserFile": "inert",
         "mcp__ccd_host__sync_with_base_branch": "writes",
         "mcp__ccd_host__clean_up_worktrees": "writes",

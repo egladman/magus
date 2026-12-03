@@ -1046,7 +1046,8 @@ func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
 			return !Editing(r) || !samePath(r.CheckoutRoot, checkout) && (!r.Worktree.Standing() || !samePath(r.Worktree.Root, checkout))
 		})
 		if len(holders) > 0 {
-			why := fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary", holders[0].ID)
+			why := fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary until the root or an unleased caller runs `%s`",
+				holders[0].ID, PinCommand(holders[0].ID))
 			return Unpinned{Why: why, Holders: holders}, nil
 		}
 		return Unpinned{Why: "no live job row records it as its checkout's binary", Unheld: true}, nil
@@ -1058,7 +1059,14 @@ func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
 	if slices.ContainsFunc(pinning, func(r job.Job) bool { return r.Worktree.BinaryDigest == digest }) {
 		return Unpinned{}, nil
 	}
-	return Unpinned{Why: fmt.Sprintf("its bytes do not hash to what job %s pins, so neither its fork, its placement nor its integrator wrote it last", pinning[0].ID)}, nil
+	return Unpinned{Why: fmt.Sprintf("its bytes do not hash to what job %s pins, so neither its fork, its placement nor its integrator wrote it last; the root or an unleased caller pins them with `%s`",
+		pinning[0].ID, PinCommand(pinning[0].ID))}, nil
+}
+
+// PinCommand is the line that records the hash of the ./magus in job id's checkout,
+// as [Store.PinBinary] does. Only the root or the row's integrator may run it.
+func PinCommand(id string) string {
+	return fmt.Sprintf("./%s job pin %s", binaryName, id)
 }
 
 // PinBinary records the hash ./magus in job id's checkout has now on every
