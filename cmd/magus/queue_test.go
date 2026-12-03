@@ -617,9 +617,8 @@ func TestCIShardsGateInTheBoxTheQueueGatesACandidateIn(t *testing.T) {
 }
 
 // The gate builds with the spells' caches CI carries: restored before it and saved after
-// it in boxes of the gate's own --cache, which keeps them in one place for all three,
-// with commands and flags that exist for everything else. The save runs on main alone,
-// once the run is green, from the shard that runs the root module, so nothing a pull
+// it in boxes of the gate's own --cache. The save runs on main alone, red or green but
+// never cancelled. It runs from the shard holding the root module, so nothing a pull
 // request's code writes is ever signed.
 func TestCIShardsCarryTheSpellsCachesTheGateBuildsWith(t *testing.T) {
 	flag := func(argv []string, name string) string {
@@ -663,7 +662,7 @@ func TestCIShardsCarryTheSpellsCachesTheGateBuildsWith(t *testing.T) {
 	restore, save := steps[at["restore"]], steps[at["save"]]
 	assert.Empty(t, restore.If, "every shard restores: a bundle is verified before a byte of it is placed")
 	assert.NotContains(t, flag(argvs[at["restore"]], "--env"), "MAGUS_CACHE_SIGNING_KEY", "a restore signs nothing")
-	assert.True(t, strings.HasPrefix(save.If, "success() && "), save.If)
+	assert.True(t, strings.HasPrefix(save.If, "(success() || failure()) && "), save.If)
 	for _, cond := range []string{"github.event_name != 'pull_request'", "github.ref == 'refs/heads/main'", "contains(format(' {0} ', matrix.duties), ' cache-export ')"} {
 		assert.Contains(t, save.If, cond)
 	}
