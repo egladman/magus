@@ -1008,7 +1008,7 @@ proofread:
     internal/guard/background_tasks.go: {code-comment-budget: 14, code-comment-sentence: 23}
     internal/guard/background_tasks_test.go: {code-comment-sentence: 6, provenance: 2}
     internal/guard/background_test.go: {code-comment-sentence: 4}
-    internal/guard/binding.go: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 1, comment-history: 1, doc-path: 2}
+    internal/guard/binding.go: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 1, comment-history: 1, doc-path: 2}
     internal/guard/bootstrap.go: {code-comment-budget: 7, code-comment-sentence: 11, comment-caps: 4, comment-history: 1}
     internal/guard/bootstrap_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/guard/brief.go: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 1, comment-history: 1, provenance: 1}
@@ -1128,7 +1128,7 @@ proofread:
     internal/guard/reset_test.go: {code-comment-sentence: 1}
     internal/guard/resume_warm.go: {code-comment-sentence: 3}
     internal/guard/rework.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    internal/guard/rewrite.go: {code-comment-budget: 12, code-comment-sentence: 15, comment-caps: 5, comment-history: 1}
+    internal/guard/rewrite.go: {code-comment-budget: 11, code-comment-sentence: 14, comment-caps: 5, comment-history: 1}
     internal/guard/rewrite_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
     internal/guard/root.go: {code-comment-budget: 11, code-comment-sentence: 13, comment-history: 1}
     internal/guard/root_test.go: {code-comment-sentence: 11}
@@ -1158,7 +1158,7 @@ proofread:
     internal/guard/spawn_test.go: {code-comment-budget: 1, code-comment-sentence: 9, comment-caps: 2, comment-history: 1, doc-path: 1}
     internal/guard/split_run.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 11}
     internal/guard/split_run_test.go: {code-comment-sentence: 2, comment-caps: 5}
-    internal/guard/stale_binary.go: {code-comment-budget: 9, code-comment-sentence: 6, doc-path: 1}
+    internal/guard/stale_binary.go: {code-comment-budget: 8, code-comment-sentence: 5, doc-path: 1}
     internal/guard/stale_binary_test.go: {code-comment-sentence: 12}
     internal/guard/stall.go: {code-comment-budget: 3, code-comment-sentence: 5}
     internal/guard/stall_test.go: {code-comment-sentence: 1}
@@ -1450,7 +1450,7 @@ proofread:
     internal/job/checkpoint.go: {code-comment-budget: 2, code-comment-sentence: 4}
     internal/job/checkpoint_test.go: {code-comment-sentence: 4}
     internal/job/claim.go: {code-comment-budget: 14, code-comment-sentence: 20}
-    internal/job/claim_auto.go: {code-comment-budget: 4, code-comment-sentence: 6, provenance: 2}
+    internal/job/claim_auto.go: {code-comment-budget: 3, code-comment-sentence: 5, provenance: 2}
     internal/job/claim_auto_test.go: {code-comment-sentence: 2}
     internal/job/claim_proof.go: {code-comment-budget: 6, code-comment-sentence: 12}
     internal/job/claim_proof_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
@@ -1494,7 +1494,7 @@ proofread:
     internal/job/merge.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 2}
     internal/job/migrations.go: {code-comment-budget: 4, code-comment-sentence: 4, comment-history: 2, doc-path: 1}
     internal/job/migrations_test.go: {code-comment-budget: 1, code-comment-sentence: 7}
-    internal/job/model_tier.go: {code-comment-budget: 4, code-comment-sentence: 6, comment-history: 2}
+    internal/job/model_tier.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 2}
     internal/job/modeltiers.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/job/narrow.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/job/narrow_test.go: {code-comment-sentence: 1}
