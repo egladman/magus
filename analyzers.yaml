@@ -1450,7 +1450,7 @@ proofread:
     internal/job/checkpoint.go: {code-comment-budget: 2, code-comment-sentence: 4}
     internal/job/checkpoint_test.go: {code-comment-sentence: 4}
     internal/job/claim.go: {code-comment-budget: 14, code-comment-sentence: 20}
-    internal/job/claim_auto.go: {code-comment-budget: 4, code-comment-sentence: 6, provenance: 2}
+    internal/job/claim_auto.go: {code-comment-budget: 3, code-comment-sentence: 5, provenance: 2}
     internal/job/claim_auto_test.go: {code-comment-sentence: 2}
     internal/job/claim_proof.go: {code-comment-budget: 6, code-comment-sentence: 12}
     internal/job/claim_proof_test.go: {code-comment-budget: 1, code-comment-sentence: 2}
