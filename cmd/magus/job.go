@@ -514,11 +514,26 @@ func describeJob(ctx context.Context, root string, args []string) error {
 			return err
 		}
 		job.PrintChange(os.Stdout, joined.Changes, row.ID)
-		pointAtConsole(ctx, row.ID, false)
+		pointAtHolder(ctx, root, store, row.ID)
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
 	return emitFormatted(opts, job.DescribeOutput{Terms: brief, Postconditions: status})
+}
+
+// pointAtHolder prints what the holder of job id is doing, then points at the job's
+// console page. A row that is not live prints no holder line.
+func pointAtHolder(ctx context.Context, root string, store *job.Store, id string) {
+	rows, err := store.List(ctx)
+	if err != nil {
+		fmt.Printf("holder: unknown, since the job list did not read: %v\n", err)
+	}
+	if i := slices.IndexFunc(rows, func(r jobtypes.Job) bool { return r.ID == id }); i >= 0 {
+		if state := guard.HolderState(root, rows[i], time.Now()); state != "" {
+			fmt.Printf("holder: %s\n", state)
+		}
+	}
+	pointAtConsole(ctx, id, false)
 }
 
 // checkoutBaseToken is the base this checkout is on, in the one form the store compares
@@ -1577,7 +1592,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 		err = emitNames(os.Stdout, []string{status.Job})
 	case outputText:
 		job.PrintStatus(os.Stdout, status)
-		pointAtConsole(ctx, status.Job, false)
+		pointAtHolder(ctx, root, store, status.Job)
 		told = os.Stdout
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 		err = emitFormatted(opts, status)

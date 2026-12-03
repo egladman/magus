@@ -51,8 +51,8 @@ lease":
 | `stop-unfiled` and `holder_stopped` by lease | done |
 | addressee by the binding on the harness session id | done |
 | messages never refused; `continue-cold-worker` removed | done |
-| the holder's state, derived (`holderState`) | done |
-| the holder's state printed by `describe job` and `job wait` | planned (waits on the codec move, which holds `cmd/magus/job.go`) |
+| the holder's state, derived (`HolderState`) | done |
+| the holder's state printed by `describe job` and `job wait` | done |
 | deleting the `startSessionTool` exemption | not built (waits for a separate ruling) |
 | recording a mapping from an app's session id to the harness's | not built |
 
