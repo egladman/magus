@@ -769,7 +769,7 @@ jobs:
       # - --cache .magus keeps the gate's local tier where the restore and save steps
       #   around this one carry it between pushes, and where the logs are uploaded from,
       #   and the spells' caches beside it. A pull request's code may write those, and
-      #   nothing it writes is kept: only main saves them, after a green run, and every
+      #   nothing it writes is kept: only main saves them, and every
       #   restore verifies main's signature. The queue keeps both in the box, since one
       #   candidate must not replay or build with another's.
       # - --env hands the gate's own magus what reports and caches: the CI provider, the
@@ -940,8 +940,11 @@ jobs:
       # cache-export duty saves, the one holding the most root units: the day's first
       # bundle stands, and one from a shard that compiled a corner would claim the key. Restored entries are dated a day back and
       # the gate re-dates what it uses, so the save leaves out what this run never read.
+      # A red shard saves too: its compiled packages are as valid as a green one's, and
+      # this bundle is the only Go cache a pull request restores. Gated on green, it was
+      # never written while main stayed red, and every pull request built Go cold.
       - name: Save the spells' caches
-        if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && contains(format(' {0} ', matrix.duties), ' cache-export ')
+        if: (success() || failure()) && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && contains(format(' {0} ', matrix.duties), ' cache-export ')
         uses: ./.github/actions/magus
         env:
           TMPDIR: ${{ runner.temp }}
