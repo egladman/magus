@@ -2990,7 +2990,9 @@ func (s *RemedyReplaySuite) testContext() context.Context { return s.layers.of(s
 var quotedCommandRe = regexp.MustCompile("`((?:\\./)?(?:magus|git) [^`<>]*)`")
 
 // root is the session that forked the row, acting under no lease.
-func (s *RemedyReplaySuite) root() hookAttribution { return hookAttribution{Host: s.who.Host, Session: s.who.Session} }
+func (s *RemedyReplaySuite) root() hookAttribution {
+	return hookAttribution{Host: s.who.Host, Session: s.who.Session}
+}
 
 func (s *RemedyReplaySuite) replay(as hookAttribution, texts ...string) {
 	var lines []string

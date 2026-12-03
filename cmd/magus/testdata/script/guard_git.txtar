@@ -114,12 +114,12 @@ stdout 'every project the diff reaches'
 
 stdin add-paths.txt
 exec magus shell
-stdout 'advise \[[a-z-]+\]: magus workspace: classify the dirty tree first'
-stdout 'magus describe file'
+stdout 'advise \[[a-z-]+\]: magus workspace: list the paths this change wants first'
+stdout 'magus vcs ls-files'
 
 stdin commit.txt
 exec magus shell
-stdout 'advise \[[a-z-]+\]: magus workspace: classify the dirty tree first'
+stdout 'advise \[[a-z-]+\]: magus workspace: list the paths this change wants first'
 
 stdin checkout-path.txt
 exec magus shell
