@@ -1203,7 +1203,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		// The notes rule DENIES, so it is checked before the advisories: a verdict that
 		// blocks is not something to fall through to.
 		if judgment.Decision == verdict.Defer && !spoken {
-			if reason := denyNotesWrite(deps, input); reason != "" {
+			if reason := denyNotesWrite(ctx, deps, input); reason != "" {
 				refuse(denyRuleNotesAuthor, reason)
 			}
 		}
@@ -1750,7 +1750,7 @@ func (d Dependencies) judging(dir string) judgeSource {
 // holds: Evaluate's, then the ones that read the filesystem. Each is graded before it is
 // ranked, so a demoted one outranks only an advisory.
 func judgeShellLine(ctx context.Context, deps Dependencies, at location, callDir, line string, d Dialect) ShellVerdict {
-	v := rankOwnBuild(Evaluate(ctx, deps, hardResetAsSwitch(ctx, deps, at, callDir, line, d)), ownBuildVerdict(ctx, deps, callDir, line, d))
+	v := rankOwnBuild(ctx, Evaluate(ctx, deps, hardResetAsSwitch(ctx, deps, at, callDir, line, d)), ownBuildVerdict(ctx, deps, callDir, line, d))
 	// A remedy computed from a script's line would run outside the directory and the
 	// lines around it that the script sets up.
 	script := denyScriptContent(ctx, deps, callDir, line, d)
@@ -1758,8 +1758,8 @@ func judgeShellLine(ctx context.Context, deps Dependencies, at location, callDir
 	v = rankScriptContent(v, script)
 	v = deps.rankGraded(v, denyRuleSiblingCheckout, denySiblingCheckout(callDir, line, d, lineOwns(ctx, deps, at, line, d)), rankSiblingCheckout)
 	v = stronger(v, deps.grade(denyWorktreeRemove(ctx, deps, at, callDir, line, d)))
-	v = deps.rankGraded(v, denyRuleInterpreterRewrite, denyInterpreterRewrite(at, line, d), rankInterpreterRewrite)
-	v = deps.rankGraded(v, denyRuleConflictRewrite, denyConflictRewrite(at, line, d), rankConflictRewrite)
+	v = deps.rankGraded(v, denyRuleInterpreterRewrite, denyInterpreterRewrite(ctx, at, line, d), rankInterpreterRewrite)
+	v = deps.rankGraded(v, denyRuleConflictRewrite, denyConflictRewrite(ctx, at, line, d), rankConflictRewrite)
 	v = deps.rankGraded(v, denyRuleConflictCommit, denyConflictCommit(ctx, at, line, d), rankConflictCommit)
 	v = deps.rankGraded(v, denyRuleUnreadCommand, denyUnreadCommand(line, d), rankUnreadCommand)
 	v = deps.rankGraded(v, denyRuleCacheClear, denyCacheClear(line, d), rankCacheClear)
@@ -1853,7 +1853,7 @@ func servableRemedy(ctx context.Context, deps Dependencies, req Request, who hoo
 	// The recursive judgment still grades the command.
 	if len(next) == 1 {
 		n := next[0]
-		if n.ID == hint.DenyRemedyPrefix+string(denyRuleLeaseClaim) || placesBinary(root, n, actingLease) || preparesOwnCheckout(n, standing.row, actingLease) {
+		if n.ID == hint.DenyRemedyPrefix+string(denyRuleLeaseClaim) || placesBinary(ctx, root, n, actingLease) || preparesOwnCheckout(n, standing.row, actingLease) {
 			candidates = next
 		}
 	}

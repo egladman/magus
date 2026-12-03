@@ -33,16 +33,26 @@ func SkipUnknownKeys(cfg Config, err error, skip bool) (Config, []string, error)
 	return cfg, unknown.Warnings(), nil
 }
 
-// warned holds every warning [WarnSkippedKeys] has written in this process. Startup and
+// warned holds every warning [UnwarnedSkips] has returned in this process. Startup and
 // each guard rule load the same file, and the person needs each skipped key once.
 var warned sync.Map
 
-// WarnSkippedKeys writes each warning to w as a "magus: warning:" line, once per process.
-// Safe for concurrent use.
-func WarnSkippedKeys(w io.Writer, warnings []string) {
+// UnwarnedSkips returns the warnings no earlier call in this process returned, and records
+// them as named. Safe for concurrent use.
+func UnwarnedSkips(warnings []string) []string {
+	var out []string
 	for _, warning := range warnings {
 		if _, dup := warned.LoadOrStore(warning, true); !dup {
-			fmt.Fprintf(w, "magus: warning: %s\n", warning)
+			out = append(out, warning)
 		}
+	}
+	return out
+}
+
+// WarnSkippedKeys writes each warning [UnwarnedSkips] keeps to w as a "magus: warning:"
+// line. Safe for concurrent use.
+func WarnSkippedKeys(w io.Writer, warnings []string) {
+	for _, warning := range UnwarnedSkips(warnings) {
+		fmt.Fprintf(w, "magus: warning: %s\n", warning)
 	}
 }

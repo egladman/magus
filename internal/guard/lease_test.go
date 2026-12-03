@@ -976,7 +976,7 @@ func TestWorkerCheckOnlyNamesThePlacementForTheBinary(t *testing.T) {
 	row := testCheckLease()
 	ctx, root := fleetFixture(t, row)
 	servesPlacement(t, root)
-	argv, ok := placementArgv(root, row.ID)
+	argv, ok := placementArgv(t.Context(), root, row.ID)
 	require.True(t, ok)
 
 	reason := denyWorkerCheckOnly(ctx, composingWorkspace(t), row.ID, "./magus run go-build .")

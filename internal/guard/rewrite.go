@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path"
@@ -118,7 +119,7 @@ func scriptWrites(name, script string, args []string) bool {
 // It walks the AST itself rather than reading writeTargetCandidates, because it needs the
 // SCRIPT as one text to ask whether it writes at all, and the heredoc body is a redirect
 // rather than an argument.
-func denyInterpreterRewrite(location location, command string, d Dialect) string {
+func denyInterpreterRewrite(ctx context.Context, location location, command string, d Dialect) string {
 	if location.workspace == "" {
 		return ""
 	}
@@ -167,7 +168,7 @@ func denyInterpreterRewrite(location location, command string, d Dialect) string
 	if hit == "" || rewriteStaysOutside(scopeAt(location), command, d) {
 		return ""
 	}
-	return interpreterRewriteDenial(hit) + scriptLines(servedScripts(location.workspace, denyRuleInterpreterRewrite, nil))
+	return interpreterRewriteDenial(hit) + scriptLines(servedScripts(ctx, location.workspace, denyRuleInterpreterRewrite, nil))
 }
 
 // rewrittenWorkspaceFile names the first file already in the tree that the script would

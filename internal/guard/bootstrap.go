@@ -253,7 +253,7 @@ type ownBuildOutcome struct {
 }
 
 // apply layers this outcome onto v, the raw-tool deny it refines.
-func (o *ownBuildOutcome) apply(v ShellVerdict) ShellVerdict {
+func (o *ownBuildOutcome) apply(ctx context.Context, v ShellVerdict) ShellVerdict {
 	switch {
 	case o.recovery && o.lease == "":
 		return o.recoveryAdvisory
@@ -263,7 +263,7 @@ func (o *ownBuildOutcome) apply(v ShellVerdict) ShellVerdict {
 %s`, onePerBase, denial{Say: v.Deny, Why: v.Why}.full())
 		v.Deny = workerBuildVerdict
 		v.Next, v.Lead = nil, ""
-		next, ok := placementNext(o.root, denyRuleRawTool, o.lease)
+		next, ok := placementNext(ctx, o.root, denyRuleRawTool, o.lease)
 		if !ok {
 			v.Deny = "a worker does not build magus, and no script serves " + placementSituation + " to place it"
 			v.Why += "\n" + noPlacementScript
@@ -440,7 +440,7 @@ func ownBuildVerdict(ctx context.Context, deps Dependencies, cwd, command string
 
 // rankOwnBuild refines a raw-tool deny with the bootstrap correction; every other verdict
 // passes through untouched.
-func rankOwnBuild(v ShellVerdict, oc *ownBuildOutcome) ShellVerdict {
+func rankOwnBuild(ctx context.Context, v ShellVerdict, oc *ownBuildOutcome) ShellVerdict {
 	switch {
 	case oc == nil:
 		return v
@@ -449,7 +449,7 @@ func rankOwnBuild(v ShellVerdict, oc *ownBuildOutcome) ShellVerdict {
 	case v.Rule.Name != denyRuleRawTool || v.Deny == "":
 		return v
 	}
-	return oc.apply(v)
+	return oc.apply(ctx, v)
 }
 
 // checkoutBootstrapDir is the checkout a line's magus call hands hook, the

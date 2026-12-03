@@ -193,7 +193,7 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 			note := ruleFailureNote(ruleFailureReport{
 				gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamSpawn, failures: failures, answered: asked.answered, toldInFull: asked.lapse != nil,
 				judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, actingLease) },
-				lead:    loadFailureLead(deps.LoadFailure, at.workspace),
+				lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 			})
 			judged = applyRuleFailureNote(judged, note, advisorySpawnRuleFailed)
 		}

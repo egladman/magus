@@ -63,7 +63,7 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 	}
 	why := onePerBase
 	fix := "and no script places a matching one here"
-	if placement, ok := placementLine(at.workspace, row); ok {
+	if placement, ok := placementLine(ctx, at.workspace, row); ok {
 		fix = fmt.Sprintf("the session that forked it places a matching one with `%s`, alone on its line", placement)
 	} else {
 		why += "\n" + noPlacementScript
@@ -80,9 +80,9 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 // placementLine is the placement the workspace at root declares for row. It
 // runs from the checkout row was forked in, so it reads as a person runs it.
 // With no such checkout it keeps the placeholder [placementArgv] serves.
-func placementLine(root string, row jobtypes.Job) (string, bool) {
+func placementLine(ctx context.Context, root string, row jobtypes.Job) (string, bool) {
 	from := cmp.Or(row.ForkedIn, mainCheckout)
-	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(root), placementSituation, map[string]string{"lease": row.ID, "checkout": from})
+	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(ctx, root), placementSituation, map[string]string{"lease": row.ID, "checkout": from})
 	if !ok {
 		return "", false
 	}

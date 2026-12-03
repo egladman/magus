@@ -219,7 +219,7 @@ func TestLoadFailureDenyNamesTheRebuildInMagusOwnCheckout(t *testing.T) {
 		"`git restore` and `git checkout --` also put back any other file the load error names.\n"+
 		"%[4]s\n"+
 		"see: %[3]sstale-binary/", staleOwnSay(root), errStaleLoad.Error(), ruleDocsBase, rebuildWhy), stored)
-	d := staleBinaryDenial(judgedCall{seam: seamCommand, what: "`git push`"}, unloadStale, failureLines(staleFailures), true, root)
+	d := staleBinaryDenial(t.Context(), judgedCall{seam: seamCommand, what: "`git push`"}, unloadStale, failureLines(staleFailures), true, root)
 	assert.Equal(t, fmt.Sprintf("%s\nsee: %sstale-binary/", d.full(), ruleDocsBase), stored)
 }
 
@@ -246,7 +246,7 @@ func TestLoadFailureDenyNamesThePlacementForALeasedWorker(t *testing.T) {
 
 	v := Judge(ctx, unloadedDeps(), Request{Input: "git push", Host: "claude-code", Session: "s1", Lease: "lease-a"})
 	want := verdictWithRule(verdict.Deny, string(denyRuleStaleBinary))
-	next, ok := placementNext(root, denyRuleStaleBinary, "lease-a")
+	next, ok := placementNext(t.Context(), root, denyRuleStaleBinary, "lease-a")
 	require.True(t, ok)
 	want.NextSteps = []verdict.NextStep{verdict.NextStep(next)}
 	assert.Equal(t, want, unworded(v))
@@ -273,7 +273,7 @@ func TestLoadFailureOfATypoRefusesChangesNamingTheError(t *testing.T) {
 	push := Judge(ctx, deps, Request{Input: "git push", Host: "claude-code", Session: "s1"})
 	stored := shortDeny(t, cacheDir, push, denyRulePolicyUnloaded,
 		fmt.Sprintf("`git push` waits for this workspace's guard policy to load; %s.", rebuildOwnFix(root)))
-	d := unloadedDenial(judgedCall{seam: seamCommand, verb: "`git push`"}, failures, true, true, hookLocation(ctx, deps).workspace)
+	d := unloadedDenial(ctx, judgedCall{seam: seamCommand, verb: "`git push`"}, failures, true, true, hookLocation(ctx, deps).workspace)
 	assert.Equal(t, fmt.Sprintf("%s\nsee: %spolicy-unloaded/", d.full(), ruleDocsBase), stored)
 	assert.Contains(t, stored, "\nThe likeliest cause is a ./magus older than the tree.\n")
 
@@ -498,7 +498,7 @@ func TestLoadFailureDeniesASpawn(t *testing.T) {
 	// Worded like the command and write seams: the verdict inline, the rest behind the ref.
 	v := Judge(ctx, unloadedDeps(), Request{Input: claudeSpawnEnvelope, Host: "claude-code"})
 	stored := shortDeny(t, cacheDir, v, denyRuleStaleBinary, staleElsewhereSay)
-	d := staleBinaryDenial(judgedCall{seam: seamSpawn, verb: "a subagent spawn", what: "a subagent spawn", changes: true},
+	d := staleBinaryDenial(t.Context(), judgedCall{seam: seamSpawn, verb: "a subagent spawn", what: "a subagent spawn", changes: true},
 		unloadStale, failureLines(staleFailures), false, hookLocation(ctx, Dependencies{}).workspace)
 	assert.Equal(t, fmt.Sprintf("%s\nsee: %sstale-binary/", d.full(), ruleDocsBase), stored)
 	spawns := callsOfKind(t, cacheDir, journal.CallKindAgentSpawn)

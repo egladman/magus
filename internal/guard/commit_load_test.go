@@ -126,7 +126,7 @@ func (s *UnloadableCommitSuite) TestARebaseContinueOnAStaleBinaryNamesTheRelink(
 	s.deps.Binary = filepath.Join(s.root, "magus")
 	v := s.judge("git rebase --continue")
 	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
-	s.Contains(v.Context, fmt.Sprintf("Fix: %s.", binaryRemedy(ownSourceRoot(s.root), s.root, "", false).say))
+	s.Contains(v.Context, fmt.Sprintf("Fix: %s.", binaryRemedy(s.T().Context(), ownSourceRoot(s.root), s.root, "", false).say))
 }
 
 func (s *UnloadableCommitSuite) TestAnHgCommitOnAStaleBinaryStandsDown() {

@@ -333,7 +333,7 @@ func TestSearchTranslationDeclarations(t *testing.T) {
 		cmds := parseForTest(t, tt.command)
 		v, ok := translateSearches(tt.deps, root, cmds)
 		if !ok {
-			v, ok = searchVerdictAt(tt.deps, root, cmds)
+			v, ok = searchVerdictAt(t.Context(), tt.deps, root, cmds)
 		}
 		if tt.rule == (denyRule{}) {
 			assert.False(t, ok && v.Deny != "", "%q must not deny: %s", tt.command, v.Deny)

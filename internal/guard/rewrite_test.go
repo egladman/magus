@@ -23,16 +23,16 @@ func (s *RewriteCallDirSuite) SetupTest() {
 }
 
 func (s *RewriteCallDirSuite) TestARelativeWriteFromASubdirectoryIsDenied() {
-	reason := denyInterpreterRewrite(s.at, `python3 -c "open('ledger/store.go','w').write(x)"`, DialectBash)
+	reason := denyInterpreterRewrite(s.T().Context(), s.at, `python3 -c "open('ledger/store.go','w').write(x)"`, DialectBash)
 	s.Contains(reason, "internal/ledger/store.go")
 }
 
 func (s *RewriteCallDirSuite) TestARootRelativeNameFromASubdirectoryIsANewFile() {
-	s.Empty(denyInterpreterRewrite(s.at, `python3 -c "open('internal/ledger/store.go','w').write(x)"`, DialectBash))
+	s.Empty(denyInterpreterRewrite(s.T().Context(), s.at, `python3 -c "open('internal/ledger/store.go','w').write(x)"`, DialectBash))
 }
 
 func (s *RewriteCallDirSuite) TestABuzzWriteFromASubdirectoryIsDenied() {
-	reason := denyInterpreterRewrite(s.at, `magus buzz -e 'fs\writeFile("ledger/store.go", content: x);'`, DialectBash)
+	reason := denyInterpreterRewrite(s.T().Context(), s.at, `magus buzz -e 'fs\writeFile("ledger/store.go", content: x);'`, DialectBash)
 	s.Contains(reason, "internal/ledger/store.go")
 }
 
@@ -87,7 +87,7 @@ PY`,
 		"magus buzz - <<'BZ'\nfinal p: str = \"internal/ledger/store.go\";\nfs\\writeFileAtomic(p, content: out);\nBZ",
 		"magus buzz --embedded <<'BZ'\nfs\\writeLines(\"internal/ledger/store.go\", lines: rows);\nBZ",
 	} {
-		assert.NotEmpty(t, denyInterpreterRewrite(at, command, DialectBash), "%q rewrites a tracked file", command)
+		assert.NotEmpty(t, denyInterpreterRewrite(t.Context(), at, command, DialectBash), "%q rewrites a tracked file", command)
 	}
 }
 
@@ -144,11 +144,11 @@ func TestDenyInterpreterRewriteStaysQuiet(t *testing.T) {
 		`magus buzz -e 'std\print(fs\readFile("internal/ledger/store.go"));'`,
 		"magus buzz hack/rewrite.buzz",
 	} {
-		assert.Empty(t, denyInterpreterRewrite(at, command, DialectBash), "%q", command)
+		assert.Empty(t, denyInterpreterRewrite(t.Context(), at, command, DialectBash), "%q", command)
 	}
 
 	t.Run("no workspace", func(t *testing.T) {
-		assert.Empty(t, denyInterpreterRewrite(location{},
+		assert.Empty(t, denyInterpreterRewrite(t.Context(), location{},
 			"python3 -c \"open('internal/ledger/store.go','w').write(x)\"", DialectBash))
 	})
 }
@@ -170,7 +170,7 @@ func TestRankInterpreterRewriteNeverReplacesADeny(t *testing.T) {
 
 func TestInterpreterRewriteAdvisesWhenSetToAdvise(t *testing.T) {
 	at := rewriteFixture(t)
-	reason := denyInterpreterRewrite(at, `python3 -c "open('internal/ledger/store.go','w').write(out)"`, DialectBash)
+	reason := denyInterpreterRewrite(t.Context(), at, `python3 -c "open('internal/ledger/store.go','w').write(out)"`, DialectBash)
 
 	v := advising(Dependencies{}).rankGraded(ShellVerdict{}, denyRuleInterpreterRewrite, reason, rankInterpreterRewrite)
 

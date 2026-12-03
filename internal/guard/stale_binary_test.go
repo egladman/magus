@@ -404,7 +404,7 @@ func TestBootstrapIsTheMainSessionsNotAWorkers(t *testing.T) {
 	assert.Equal(t, verdict.Advise, orchestrator.Decision, orchestrator.Reason)
 
 	worker := Judge(ctx, deps, Request{Input: line, Host: "claude-code", Session: "s1", Lease: "lease-a"})
-	next, ok := placementNext(own, denyRuleRawTool, "lease-a")
+	next, ok := placementNext(t.Context(), own, denyRuleRawTool, "lease-a")
 	require.True(t, ok)
 	stored := servedDeny(t, hookLocation(ctx, Dependencies{}).cacheDir, worker, denyRuleRawTool,
 		"a worker does not build magus; ask the main session to place ./magus", next)
@@ -743,29 +743,29 @@ func (s *WorkerRouteSuite) SetupTest() {
 }
 
 func (s *WorkerRouteSuite) TestAWorkerWithABinaryAsksForAPlacement() {
-	fix := binaryRemedy(true, s.root, "lease-a", false)
+	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
 	s.NotContains(fix.say, ward.RelinkAt(s.root))
 	s.Equal("lease-a", fix.placeFor)
 }
 
 func (s *WorkerRouteSuite) TestAWorkerWithNoPlacementScriptIsToldHowToDeclareOne() {
-	fix := binaryRemedy(true, s.root, "lease-a", false)
+	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
 	s.Contains(fix.why, noPlacementScript)
-	s.Empty(fix.next(denyRuleStaleBinary))
+	s.Empty(fix.next(s.T().Context(), denyRuleStaleBinary))
 }
 
 func (s *WorkerRouteSuite) TestAWorkerIsServedThePlacementTheIndexDeclares() {
 	servesPlacement(s.T(), s.root)
-	fix := binaryRemedy(true, s.root, "lease-a", false)
+	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
 	s.NotContains(fix.why, noPlacementScript)
-	next := fix.next(denyRuleStaleBinary)
+	next := fix.next(s.T().Context(), denyRuleStaleBinary)
 	s.Require().Len(next, 1)
 	s.Equal([]string{"<main checkout>/magus", "buzz", "hack/dev/bootstrap-worktree.buzz", "--", "--job", "lease-a", "--from", "<main checkout>"}, next[0].Argv)
 }
 
 func (s *WorkerRouteSuite) TestTheIntegratorWithABinaryIsToldToRebuildIt() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), []byte(fmt.Sprintf("module %s\n", ownModule)), 0o644))
-	fix := binaryRemedy(true, s.root, "lease-a", true)
+	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", true)
 	s.Contains(fix.say, config.SourceCommand(s.root, "", "", true))
 	s.Empty(fix.placeFor)
 }
@@ -799,7 +799,7 @@ func (s *ConsumerWorkspaceSuite) noSourceLine(text string) {
 func (s *ConsumerWorkspaceSuite) TestTheRemedyNeverBuildsMagusFromSource() {
 	for _, lease := range []string{"", "lease-a"} {
 		for _, builds := range []bool{false, true} {
-			fix := binaryRemedy(ownSourceRoot(s.root), s.root, lease, builds)
+			fix := binaryRemedy(s.T().Context(), ownSourceRoot(s.root), s.root, lease, builds)
 			s.noSourceLine(fix.say)
 			s.noSourceLine(fix.why)
 		}
@@ -808,7 +808,7 @@ func (s *ConsumerWorkspaceSuite) TestTheRemedyNeverBuildsMagusFromSource() {
 
 func (s *ConsumerWorkspaceSuite) TestTheDenialNeverBuildsMagusFromSource() {
 	for _, cause := range []unloadKind{unloadStale, unloadNoBinary} {
-		d := staleBinaryDenial(judgedCall{what: "this command", builds: true}, cause, s.failures, ownSourceRoot(s.root), s.root)
+		d := staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true}, cause, s.failures, ownSourceRoot(s.root), s.root)
 		s.noSourceLine(d.Say)
 		s.noSourceLine(d.Why)
 	}
@@ -816,7 +816,7 @@ func (s *ConsumerWorkspaceSuite) TestTheDenialNeverBuildsMagusFromSource() {
 
 func (s *WorkerRouteSuite) TestAWorkerWithNoBinaryAsksForAPlacement() {
 	s.Require().NoError(os.Remove(filepath.Join(s.root, "magus")))
-	fix := binaryRemedy(true, s.root, "lease-a", false)
+	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
 	s.Equal("lease-a", fix.placeFor)
 }
 
@@ -825,7 +825,7 @@ func (s *WorkerRouteSuite) TestTheNamedLinePassesWithTheLeaseExportInFront() {
 	at := magusRepoAt
 	at.workspace = s.root
 	line := "export BAGGAGE=magus.lease=lease-a; " + job.CheckoutBootstrap(testCheckoutHook, s.root)
-	s.True(recoveryLine(line, DialectBash, "lease-a", false, at))
+	s.True(recoveryLine(s.T().Context(), line, DialectBash, "lease-a", false, at))
 }
 
 // The first line is a read pipeline a lapse once denied as state-changing.
@@ -904,7 +904,7 @@ func TestStaleBinaryMCPDenyFollowsTheCaller(t *testing.T) {
 
 	worker := Judge(ctx, deps, Request{Input: mcpEnvelope(t, "client", map[string]any{"script": "x"}), Host: "claude-code", Session: "s1", Lease: "lease-a"})
 	want := verdictWithRule(verdict.Deny, string(denyRuleStaleBinary))
-	next, ok := placementNext(root, denyRuleStaleBinary, "lease-a")
+	next, ok := placementNext(t.Context(), root, denyRuleStaleBinary, "lease-a")
 	require.True(t, ok)
 	want.NextSteps = []verdict.NextStep{verdict.NextStep(next)}
 	assert.Equal(t, want, unworded(worker))
@@ -972,7 +972,7 @@ func TestRecoveryLine(t *testing.T) {
 		{workerPlacementRun, "lease-a", true, true},
 		{"./magus run test .", "lease-a", true, false},
 	} {
-		assert.Equal(t, tc.want, recoveryLine(tc.line, DialectBash, tc.lease, tc.builds, at), "%s (lease %q, builds %v)", tc.line, tc.lease, tc.builds)
+		assert.Equal(t, tc.want, recoveryLine(t.Context(), tc.line, DialectBash, tc.lease, tc.builds, at), "%s (lease %q, builds %v)", tc.line, tc.lease, tc.builds)
 	}
 	for _, tc := range []struct {
 		line, lease string
@@ -1006,7 +1006,7 @@ func TestRecoveryLine(t *testing.T) {
 		{"./magus buzz hack/dev/bootstrap-checkout.buzz && git push", "lease-a", false},
 		{"/repo/magus buzz hack/dev/bootstrap-worktree.buzz -- --job x --from /repo", "", true},
 	} {
-		assert.Equal(t, tc.want, recoveryLine(tc.line, DialectBash, tc.lease, tc.lease == "", at), "%s (lease %q)", tc.line, tc.lease)
+		assert.Equal(t, tc.want, recoveryLine(t.Context(), tc.line, DialectBash, tc.lease, tc.lease == "", at), "%s (lease %q)", tc.line, tc.lease)
 	}
 }
 
@@ -1023,7 +1023,7 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 			}
 			at := magusRepoAt
 			at.workspace, at.dir = root, root
-			fix := binaryRemedy(true, root, tc.lease, tc.builds)
+			fix := binaryRemedy(t.Context(), true, root, tc.lease, tc.builds)
 			var named []string
 			switch {
 			case hasBinary && tc.builds:
@@ -1032,12 +1032,12 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 				named = []string{ward.BootstrapCommand, config.SourceCommand(root, "", "", true)}
 			default:
 				servesPlacement(t, root)
-				argv, ok := placementArgv(root, tc.lease)
+				argv, ok := placementArgv(t.Context(), root, tc.lease)
 				require.True(t, ok)
 				named = []string{strings.ReplaceAll(strings.Join(argv, " "), "<main checkout>", "/repo")}
 			}
 			for _, line := range named {
-				assert.True(t, recoveryLine(line, DialectBash, tc.lease, tc.builds, at), "%s (binary %v) names %q: %s", tc.name, hasBinary, line, fix.say)
+				assert.True(t, recoveryLine(t.Context(), line, DialectBash, tc.lease, tc.builds, at), "%s (binary %v) names %q: %s", tc.name, hasBinary, line, fix.say)
 			}
 		}
 	}
@@ -1050,7 +1050,7 @@ func TestStaleBinaryDenialNamesThePolicyFallback(t *testing.T) {
 	call := commandCall(context.Background(), commandRuleInput{command: "./magus run go-build .", dialect: DialectBash}, at)
 	assert.Equal(t, policyUnreadNote, call.policyNote)
 
-	d := staleBinaryDenial(call, unloadStale, nil, false, t.TempDir())
+	d := staleBinaryDenial(t.Context(), call, unloadStale, nil, false, t.TempDir())
 	assert.True(t, strings.HasSuffix(d.Why, "\n"+policyUnreadNote), d.Why)
 }
 
@@ -1262,10 +1262,10 @@ func (s *NoBinaryRemedySuite) SetupTest() {
 func (s *NoBinaryRemedySuite) TestItNamesTheBootstrapThenTheCheckoutHook() {
 	ready := "./magus buzz " + testCheckoutHook
 	bootstrap := config.SourceCommand(s.root, "", "", true)
-	fix := binaryRemedy(true, s.root, "", true)
+	fix := binaryRemedy(s.T().Context(), true, s.root, "", true)
 	s.Equal(fmt.Sprintf("bootstrap ./magus with `%s`, then ready the checkout with `%s`, each alone on its line", bootstrap, ready), fix.say)
 	at := location{workspace: s.root, policies: magusRepoAt.policies}
-	s.True(recoveryLine(ready, DialectBash, "", true, at), ready)
+	s.True(recoveryLine(s.T().Context(), ready, DialectBash, "", true, at), ready)
 }
 
 // productLineSuite pins that a line running a product path (bin/magus) reads
@@ -1288,7 +1288,7 @@ func (s *productLineSuite) TestItsJobVerbsChangeState() {
 
 func (s *productLineSuite) TestAWorkerMayNotRecoverThroughIt() {
 	at := location{workspace: s.T().TempDir(), policies: magusRepoAt.policies}
-	s.False(recoveryLine("bin/magus run go-build .", DialectBash, "lease-b", false, at))
+	s.False(recoveryLine(s.T().Context(), "bin/magus run go-build .", DialectBash, "lease-b", false, at))
 }
 
 // MainRefreshSuite pins the stale-binary deny an orchestrator gets in a worktree. The main
@@ -1320,7 +1320,7 @@ func (s *MainRefreshSuite) SetupTest() {
 }
 
 func (s *MainRefreshSuite) deny() denial {
-	return staleBinaryDenial(judgedCall{what: "this command", builds: true, judge: s.judge}, unloadStale, nil, true, s.tree)
+	return staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true, judge: s.judge}, unloadStale, nil, true, s.tree)
 }
 
 func (s *MainRefreshSuite) TestTheOrchestratorIsToldToRefreshTheMainCheckout() {

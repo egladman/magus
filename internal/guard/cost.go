@@ -747,7 +747,7 @@ func observeMainThread(ctx context.Context, at location, who hookAttribution, in
 	case tool == hookToolWrite && !notesPath(input, at):
 		call.work = types.DelegableEdit
 	}
-	out.Shadow = shadowVerdicts(st, call)
+	out.Shadow = shadowVerdicts(ctx, st, call)
 	results := st.readTranscript(who.Transcript)
 	if ran && tool == hookToolCommand {
 		noteFork(&st, input, now)

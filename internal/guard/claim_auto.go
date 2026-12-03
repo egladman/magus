@@ -35,7 +35,8 @@ func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, chec
 	if repo, err := deps.inspect(ctx, checkout); err == nil && repo != nil {
 		projects = repo.All()
 	}
-	cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(at.workspace))
+	cfg, err := config.LoadWorkspaceOnly(at.workspace)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
 	if err != nil {
 		return writeGrade{}, "magus could not read jobs.max_claims from magus.yaml: " + err.Error()
 	}

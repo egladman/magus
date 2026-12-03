@@ -517,7 +517,8 @@ func (ev *pushEvidence) readUngated(ctx context.Context, r *pushReads, deps Depe
 	switch ev.cover {
 	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
 		remote := pushStep(ctx, r, phasePushRemoteGate, func() string {
-			cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(at.workspace))
+			cfg, err := config.LoadWorkspaceOnly(at.workspace)
+			cfg, err = skipUnknownKeys(ctx, cfg, err)
 			if err != nil {
 				return ""
 			}
