@@ -51,6 +51,7 @@ import (
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -240,6 +241,8 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 		return nil, err
 	}
 	loc.Authorizer = advance
+	// stderr, not stdin: a person's `--stdin` apply pipes its record in.
+	loc.PersonAtTerminal = func() bool { return termkit.IsTerminalWriter(os.Stderr, termkit.SystemProbe) }
 	loc.Grader = guard.NewCheckGrader(loadGuardDependencies)
 	loc.ActivityBase = func(checkoutRoot string) (string, error) { return magus.ResolveCacheDir(checkoutRoot, cliOptions()...) }
 	if root != "" {

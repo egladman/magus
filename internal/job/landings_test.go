@@ -20,6 +20,7 @@ import (
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
@@ -872,25 +873,64 @@ func (s *unmergedSuite) TestSettleRecordsAStatedReason() {
 	s.Equal("dropped", got[0].LeftUnmerged)
 }
 
-// An agent's reason alone must not forget work only this repository or a
-// remote branch holds: a person disposes the request first.
-func (s *unmergedSuite) TestSettingAsideUnmergedWorkWaitsOnAPerson() {
+// The guard refuses an agent's apply that sets work aside. So an unbound apply
+// is the person's, and it settles and disposes in one step.
+func (s *unmergedSuite) TestSettingAsidePushedWorkSettlesAndDisposesWhenAPersonApplies() {
+	head := strings.TrimSpace(s.repo.Git("rev-parse", s.branch("w")))
+	s.repo.Git("update-ref", "refs/remotes/origin/w", head)
+	plant(s.T(), s.store, job.Job{ID: "w", State: job.StateNoReturn, Registered: 1, Head: head})
+	person := s.store.withPersonAtTerminal(func() bool { return true })
+
+	got, err := person.Settle(s.T().Context(), []job.Declaration{{ID: "w", LeftUnmerged: "dropped"}}, false)
+
+	s.Require().NoError(err)
+	s.Equal("dropped", got[0].LeftUnmerged)
+	s.Empty(slices.DeleteFunc(attentionRows(s.T(), s.repo.Root()), func(r sessions.AttentionRequest) bool { return r.Source != asideSource }), "no request stays open")
+	dir, err := sessions.Dir(s.repo.Root())
+	s.Require().NoError(err)
+	fold, err := session.ReadAll(s.T().Context(), dir)
+	s.Require().NoError(err)
+	answered := slices.DeleteFunc(sessions.Attention(fold), func(r sessions.AttentionRequest) bool { return r.Source != asideSource })
+	s.Require().Len(answered, 1)
+	s.True(answered[0].Disposed)
+	s.Equal("dropped", answered[0].Note)
+}
+
+func (s *Store) withPersonAtTerminal(at func() bool) *Store {
+	v := s.view()
+	v.personAtTerminal = at
+	return v
+}
+
+// A caller off a terminal, or a bound one, is never the person: its apply files
+// the request and stops.
+func (s *unmergedSuite) TestSettingAsidePushedWorkOffATerminalFilesTheRequest() {
 	head := strings.TrimSpace(s.repo.Git("rev-parse", s.branch("w")))
 	s.repo.Git("update-ref", "refs/remotes/origin/w", head)
 	plant(s.T(), s.store, job.Job{ID: "w", State: job.StateNoReturn, Registered: 1, Head: head})
 
 	_, err := s.settle(job.Declaration{ID: "w", LeftUnmerged: "dropped"})
 
-	s.Require().ErrorContains(err, "reads pushed, so setting it aside forgets it")
+	s.Require().ErrorContains(err, "reads pushed, so setting it aside forgets it: a person runs the same apply")
 	s.Empty(storedRows(s.T(), s.store)["w"].LeftUnmerged, "the row stays listed")
 	requests := slices.DeleteFunc(attentionRows(s.T(), s.repo.Root()), func(r sessions.AttentionRequest) bool { return r.Source != asideSource })
+	s.Len(requests, 1)
+}
+
+// A bound caller is never the person, at a terminal or not.
+func (s *unmergedSuite) TestSettingAsidePushedWorkRefusesABoundCaller() {
+	head := strings.TrimSpace(s.repo.Git("rev-parse", s.branch("w")))
+	s.repo.Git("update-ref", "refs/remotes/origin/w", head)
+	plant(s.T(), s.store, job.Job{ID: "w", State: job.StateNoReturn, Registered: 1, Head: head})
+	rows := storedRows(s.T(), s.store)
+	unstamped := NewStore(Location{Root: s.repo.Root(), StateBase: s.T().TempDir(), Actor: &job.Actor{Unstamped: true}, PersonAtTerminal: func() bool { return true }})
+
+	err := unstamped.confirmSetAside(s.T().Context(), []job.Job{rows["w"]}, []job.Declaration{{ID: "w", LeftUnmerged: "dropped"}})
+
+	s.Require().ErrorContains(err, "reads pushed, so setting it aside forgets it")
+	requests := slices.DeleteFunc(attentionRows(s.T(), s.repo.Root()), func(r sessions.AttentionRequest) bool { return r.Source != asideSource })
 	s.Require().Len(requests, 1)
-
-	dispose(s.T(), s.repo.Root(), requests[0].ID)
-	got, err := s.settle(job.Declaration{ID: "w", LeftUnmerged: "dropped"})
-
-	s.Require().NoError(err)
-	s.Equal("dropped", got[0].LeftUnmerged)
+	s.False(requests[0].Disposed)
 }
 
 func (s *unmergedSuite) TestSettingAsideWorkABaseHoldsWritesAtOnce() {
