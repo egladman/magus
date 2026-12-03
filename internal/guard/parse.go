@@ -513,7 +513,7 @@ const writeScanDepth = 4
 var genericWriteVerbs = map[string]bool{
 	"rm": true, "rmdir": true, "mkdir": true, "touch": true, "truncate": true,
 	"chmod": true, "chown": true, "tee": true, "dd": true, "ln": true, "mv": true,
-	"find": true, "sort": true, "sed": true,
+	"find": true, "sort": true,
 }
 
 // placedWord is a word a line names, as placeableWord renders it, and the directory its statement
@@ -731,6 +731,11 @@ func commandDestinations(name string, args []string) []string {
 			return nil
 		}
 		return ops[len(ops)-1:]
+	case "sed":
+		if !sedEditsInPlace(args) {
+			return nil
+		}
+		return sedEditedFiles(args)
 	case "dd":
 		var out []string
 		for _, a := range args {
@@ -825,6 +830,10 @@ func commandWriteCandidates(c hint.Invocation, heredoc string) []string {
 		// Only the paths: the subcommand and a global's value (`git -C dir`) are words a
 		// write path could name without the line writing them.
 		return paths
+	}
+	if name == "sed" {
+		// Its script and a BSD backup suffix are words too, and neither is a path.
+		return commandDestinations(name, c.Args)
 	}
 	words := c.Args
 	if name == "cp" || name == "install" {

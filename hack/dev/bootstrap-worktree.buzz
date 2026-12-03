@@ -18,7 +18,7 @@ import "assert";
 final SUMMARY = "place ./magus and a lease in a job's worktree";
 final SERVES = ["rule:stale-binary -- --job \{lease} --from \{checkout}"];
 
-final USAGE = "usage: magus buzz hack/dev/bootstrap-worktree.buzz -- (--job <id> [--from <checkout> | --build-from <checkout>] | --check --from <checkout>)";
+final USAGE = "usage: magus buzz hack/dev/bootstrap-worktree.buzz -- (--job <id> [--from <checkout> | --build-from <checkout> | --into <dir>] | --check --from <checkout>)";
 final HELP = "cost: a binary copy, a graph build and a lease, in seconds; this script compiles magus only under --build-from\n{USAGE}\n\n"
     + "Makes a fresh worktree of this repository usable for the worker holding <id>: places the root checkout's ./magus\n"
     + "(the main checkout, or the one --from names), seeds its symbol index from there, takes the job's lease, refuses\n"
@@ -37,6 +37,9 @@ final HELP = "cost: a binary copy, a graph build and a lease, in seconds; this s
     + "judges that binary the same way. It runs after the main-checkout refusal and never loads <checkout>'s magusfile, so a checkout whose\n"
     + "own change its old ./magus cannot load still builds; it links the checked-in generated files, and regenerating a stale one is the\n"
     + "integrator's `go-build`. A session holding a job lease is refused, since a worker never compiles magus.\n"
+    + "--into <dir> runs from the root checkout on the root's own binary and aims at the job checkout <dir>, whose contract moved so its\n"
+    + "./magus cannot load the tree. It links a plain `go build` of <dir> (which loads no magusfile), stamps with that binary, relinks stamped\n"
+    + "as go-build stamps it, places the result as <dir>/magus and pins the row. It never runs <dir>'s own ./magus. It needs --job and no lease.\n"
     + "--check prints that verdict and writes nothing.";
 final MODULE = "module github.com/egladman/magus";
 
@@ -290,6 +293,122 @@ export fun buildRefusal(lease: str, source: str, root: str = "", described: str 
         + "or to place a built binary with `--from {source}`.";
 }
 
+// linkOf is the build identity go-build links for the tree in source, with stamp.
+fun linkOf(source: str, stamp: str) > result\Result::<Link> {
+    try {
+        final at = vcs\CommandOptions{ dir = source, quiet = true };
+        final described = vcs\cmd(["describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"], opts: at).stdout.trim();
+        return result\ok::<Link>(Link{
+            stamp = stamp,
+            version = if (described == "") "unknown" else described,
+            commit = vcs\cmd(["rev-parse", "HEAD"], opts: at).stdout.trim(),
+            commitDate = vcs\cmd(["show", "-s", "--format=%cI", "HEAD"], opts: at).stdout.trim(),
+            builtBy = env\getOr("BUILT_BY", def: "") catch "",
+        });
+    } catch (err: any) {
+        return result\caught::<Link>(err, doing: "bootstrap-worktree: read the build identity of {source}");
+    }
+}
+
+// plainBuildArgs is the `env` run that links dest from source with no stamp.
+// Plain `go build` loads no magusfile, so a tree whose contract moved still builds.
+export fun plainBuildArgs(source: str, dest: str) > [str] {
+    return ["GOEXPERIMENT=jsonv2", "go", "-C", source, "build", "-trimpath", "-o", dest, "./cmd/magus"];
+}
+
+// Steps are the effects relinkInto performs, so a test can see which binary each one runs.
+export object Steps {
+    plain: fun (dest: str) > result\Result::<bool>,
+    stampWith: fun (bin: str) > result\Result::<str>,
+    link: fun (stamp: str, dest: str) > result\Result::<bool>,
+    place: fun (src: str, dst: str) > result\Result::<bool>,
+}
+
+// relinkInto places a stamped ./magus in into without running into's own ./magus.
+// A plain build stamps the tree, then the stamped link replaces ./magus.
+// It returns the placed path.
+export fun relinkInto(into: str, steps: Steps) > result\Result::<str> {
+    final boot = "{into}/magus.boot";
+    final built = "{into}/magus.build";
+    final plain = steps.plain(boot);
+    if (plain.error -> e) {
+        return result\fail::<str>("bootstrap-worktree: plain build of {into}: {e.message}");
+    }
+    final stamped = steps.stampWith(boot);
+    if (stamped.error -> e) {
+        return result\fail::<str>("bootstrap-worktree: stamp the build of {into}: {e.message}");
+    }
+    if (stamped.value!.trim() == "") {
+        return result\fail::<str>("bootstrap-worktree: {into}'s hack/policy/stale.buzz could not stamp its tree, so nothing was placed");
+    }
+    final linked = steps.link(stamped.value!.trim(), dest: built);
+    if (linked.error -> e) {
+        return result\fail::<str>("bootstrap-worktree: link {into}/magus: {e.message}");
+    }
+    final put = steps.place(built, dst: "{into}/magus");
+    if (put.error -> e) {
+        return result\fail::<str>("bootstrap-worktree: place {into}/magus: {e.message}");
+    }
+    return result\ok::<str>("{into}/magus");
+}
+
+// intoJob places ./magus in into from this root checkout, then pins job's row to it.
+// A session holding a lease is refused, since a worker never compiles magus.
+fun intoJob(into: str, job: str) > result\Result::<bool> {
+    final lease = leaseOf(env\getOr("BAGGAGE", def: "") catch "");
+    if (lease != "") {
+        return result\fail::<bool>("bootstrap-worktree: --into compiles magus, and this session holds the lease `{lease}`; ask the main session to run `<main checkout>/magus buzz hack/dev/bootstrap-worktree.buzz -- --job {job} --into {into}`");
+    }
+    final found = checkRepository(into);
+    if (found.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final steps = Steps{
+        plain = fun (dest: str) > result\Result::<bool> {
+            try {
+                _ = proc\exec("env", args: plainBuildArgs(into, dest: dest));
+                return result\ok::<bool>(true);
+            } catch (err: any) {
+                return result\caught::<bool>(err, doing: "go build {into}");
+            }
+        },
+        stampWith = fun (bin: str) > result\Result::<str> => magusAt(bin, root: into, args: ["buzz", "-e", buildStampProbe]),
+        link = fun (stamp: str, dest: str) > result\Result::<bool> {
+            try {
+                final identity = linkOf(into, stamp: stamp);
+                if (identity.error -> e) {
+                    return result\fail::<bool>(e.message);
+                }
+                _ = proc\exec("env", args: buildArgs(into, link: identity.value!, dest: dest));
+                return result\ok::<bool>(true);
+            } catch (err: any) {
+                return result\caught::<bool>(err, doing: "go build {into}");
+            }
+        },
+        place = fun (src: str, dst: str) > result\Result::<bool> {
+            try {
+                // The first exec of a new executable is slow on macOS; pay for it here.
+                _ = proc\exec(src, args: ["version"], dir: into, opts: proc\ExecOptions{ quiet = true });
+                fs\rename(src, dst: dst);
+                fs\remove("{into}/magus.boot") catch null;
+                return result\ok::<bool>(true);
+            } catch (err: any) {
+                return result\caught::<bool>(err, doing: "place {dst}");
+            }
+        },
+    };
+    final placedAt = relinkInto(into, steps: steps);
+    if (placedAt.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final pinned = magusAt(placedAt.value!, root: into, args: ["job", "pin", job]);
+    if (pinned.error -> e) {
+        return result\fail::<bool>("bootstrap-worktree: placed {placedAt.value!}, and no row pins it: {e.message}");
+    }
+    std\print("placed {placedAt.value!} and pinned job {job}; take it there with `./magus job exec {job}`");
+    return result\ok::<bool>(true);
+}
+
 // buildFrom compiles magus in source with the checkout's own ./magus, so the go-build target
 // stamps it, for placing in root. A lease that may not build is refused.
 fun buildFrom(source: str, root: str) > result\Result::<bool> {
@@ -319,15 +438,11 @@ fun buildFrom(source: str, root: str) > result\Result::<bool> {
         return result\fail::<bool>("bootstrap-worktree: {source}'s hack/policy/stale.buzz could not stamp its tree, so nothing was built");
     }
     try {
-        final at = vcs\CommandOptions{ dir = source, quiet = true };
-        final described = vcs\cmd(["describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"], opts: at).stdout.trim();
-        final link = Link{
-            stamp = stamped.value!.trim(),
-            version = if (described == "") "unknown" else described,
-            commit = vcs\cmd(["rev-parse", "HEAD"], opts: at).stdout.trim(),
-            commitDate = vcs\cmd(["show", "-s", "--format=%cI", "HEAD"], opts: at).stdout.trim(),
-            builtBy = env\getOr("BUILT_BY", def: "") catch "",
-        };
+        final identity = linkOf(source, stamp: stamped.value!.trim());
+        if (identity.error -> e) {
+            return result\fail::<bool>(e.message);
+        }
+        final link = identity.value!;
         // Link beside ./magus and rename over it, as bootstrap places its copy.
         final built = "{bin}.build";
         _ = proc\exec("env", args: buildArgs(source, link: link, dest: built));
@@ -540,7 +655,7 @@ export fun sourceChecked(values: {str: str}, root: str, refuse: fun () > result\
 }
 
 export fun main(args: [str]) > void !> any {
-    final parsed = flags\parse(args, switches: ["--help", "--check"], valued: ["--job", "--from", "--build-from"]);
+    final parsed = flags\parse(args, switches: ["--help", "--check"], valued: ["--job", "--from", "--build-from", "--into"]);
     if (parsed.values["--help"] != null) {
         std\print(HELP);
         return;
@@ -549,6 +664,18 @@ export fun main(args: [str]) > void !> any {
         throw "bootstrap-worktree: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
     }
     final root = vcs\root();
+    final into = parsed.values["--into"] ?? "";
+    if (into != "") {
+        final intoJobId = parsed.values["--job"] ?? "";
+        if (intoJobId == "" or parsed.values["--from"] != null or parsed.values["--build-from"] != null or parsed.values["--check"] != null) {
+            throw "bootstrap-worktree: --into needs --job and takes no --from, --build-from or --check\n{USAGE}";
+        }
+        final done = intoJob(into, job: intoJobId);
+        if (done.error -> err) {
+            throw err.message;
+        }
+        return;
+    }
     final chosen = sourceChecked(
         parsed.values,
         root: root,
@@ -862,4 +989,56 @@ test "ldFlags names the symbols magusfile.buzz ld_flags does, plus the build sta
     final link = Link{stamp = "s", version = "v", commit = "c", commitDate = "d", builtBy = "b"};
     assert\equal(flagNames(ldFlags(link)), want: want, message: "the copy names the same -X symbols in the same order");
     assert\equal(ldFlags(link).startsWith("-w -s "), want: true, message: "the copy strips the same way");
+}
+
+test "--into places a binary when the checkout's own ./magus cannot load the tree" {
+    final ran = mut [<str>];
+    final steps = Steps{
+        plain = fun (dest: str) > result\Result::<bool> {
+            ran.append("plain {dest}");
+            return result\ok::<bool>(true);
+        },
+        stampWith = fun (bin: str) > result\Result::<str> {
+            ran.append("stamp {bin}");
+            if (bin == "/j/magus") {
+                return result\fail::<str>("stale ./magus cannot load the tree");
+            }
+            return result\ok::<str>("a=1,@inputs=ff\n");
+        },
+        link = fun (stamp: str, dest: str) > result\Result::<bool> {
+            ran.append("link {stamp} {dest}");
+            return result\ok::<bool>(true);
+        },
+        place = fun (src: str, dst: str) > result\Result::<bool> {
+            ran.append("place {src} {dst}");
+            return result\ok::<bool>(true);
+        },
+    };
+    final placedAt = relinkInto("/j", steps: steps);
+    assert\equal(placedAt.value!, want: "/j/magus", message: "a binary is placed");
+    assert\equal(ran.join("|"), want: "plain /j/magus.boot|stamp /j/magus.boot|link a=1,@inputs=ff /j/magus.build|place /j/magus.build /j/magus",
+        message: "the stamp comes from the plain build, never from /j/magus");
+    assert\equal(plainBuildArgs("/j", dest: "/j/magus.boot"), want: ["GOEXPERIMENT=jsonv2", "go", "-C", "/j", "build", "-trimpath", "-o", "/j/magus.boot", "./cmd/magus"], message: "plain go build argv");
+}
+
+test "--into names the step that failed and places nothing after it" {
+    final ran = mut [<str>];
+    final steps = Steps{
+        plain = fun (dest: str) > result\Result::<bool> => result\fail::<bool>("exit 1"),
+        stampWith = fun (bin: str) > result\Result::<str> {
+            ran.append("stamp");
+            return result\ok::<str>("s");
+        },
+        link = fun (stamp: str, dest: str) > result\Result::<bool> {
+            ran.append("link");
+            return result\ok::<bool>(true);
+        },
+        place = fun (src: str, dst: str) > result\Result::<bool> {
+            ran.append("place");
+            return result\ok::<bool>(true);
+        },
+    };
+    final failed = relinkInto("/j", steps: steps);
+    assert\equal(failed.error!.message, want: "bootstrap-worktree: plain build of /j: exit 1", message: "names the step");
+    assert\equal(ran.len(), want: 0, message: "nothing after the failed build ran");
 }

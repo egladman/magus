@@ -203,3 +203,10 @@ func (s *BypassClassSuite) TestSedThatPrintsPasses() {
 		s.passes(line)
 	}
 }
+
+func (s *BypassClassSuite) TestASedNamesItsFileOperands() {
+	s.Equal([]string{"f"}, commandDestinations("sed", []string{"-i", "", "s/a/b/", "f"}))
+	s.Equal([]string{"f"}, commandDestinations("sed", []string{"-i", ".bak", "-e", "1d", "f"}))
+	s.Equal([]string{"f", "g"}, commandDestinations("sed", []string{"-i", "-f", "script.sed", "f", "g"}))
+	s.Empty(commandDestinations("sed", []string{"s/a/b/", "f"}))
+}

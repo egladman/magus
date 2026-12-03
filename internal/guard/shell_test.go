@@ -2962,3 +2962,61 @@ func (s *PersonLeaseSuite) TestTheWiringAdviceToAPersonNamesNoOrchestrator() {
 func (s *GradeEditSuite) testContext() context.Context { return s.layers.of(s.T()) }
 
 func (s *PersonLeaseSuite) testContext() context.Context { return s.layers.of(s.T()) }
+
+// RemedyReplaySuite runs each command a rule's line names through Judge as the
+// role the line was written for. A remedy the guard refuses strands its reader.
+type RemedyReplaySuite struct {
+	suite.Suite
+	layers ctxLayers
+	who    hookAttribution
+}
+
+func TestRemedyReplaySuite(t *testing.T) { suite.Run(t, new(RemedyReplaySuite)) }
+
+const replayJob = "replay-job"
+
+func (s *RemedyReplaySuite) SetupTest() {
+	row := jobtypes.Job{ID: replayJob, Agent: jobtypes.Instructed("replay the remedies"), State: jobtypes.StateRunning,
+		Paths: jobtypes.Paths{Write: []string{"internal/held/**"}}, Checkpoint: "rev-a", ReportedBase: "rev-a", BaseVerdict: jobtypes.BaseMatch, Registered: 1}
+	s.layers, _ = fleetLayers(s.T(), row)
+	s.who = hookAttribution{Host: "claude-code", Session: "5e1d0c2b", Agent: "f0e1d2"}
+	bindCaller(s.T(), s.testContext(), s.who, replayJob)
+}
+
+func (s *RemedyReplaySuite) testContext() context.Context { return s.layers.of(s.T()) }
+
+// quotedCommandRe finds a backquoted line a reader can paste: magus or git, with no
+// placeholder for the reader to fill in.
+var quotedCommandRe = regexp.MustCompile("`((?:\\./)?(?:magus|git) [^`<>]*)`")
+
+// root is the session that forked the row, acting under no lease.
+func (s *RemedyReplaySuite) root() hookAttribution {
+	return hookAttribution{Host: s.who.Host, Session: s.who.Session}
+}
+
+func (s *RemedyReplaySuite) replay(as hookAttribution, texts ...string) {
+	var lines []string
+	for _, t := range texts {
+		for _, m := range quotedCommandRe.FindAllStringSubmatch(t, -1) {
+			if !strings.Contains(m[1], "...") && !slices.Contains(lines, m[1]) {
+				lines = append(lines, m[1])
+			}
+		}
+	}
+	s.Require().NotEmpty(lines)
+	for _, line := range lines {
+		v := Judge(s.testContext(), Dependencies{}, Request{Input: bashCall(s.T(), as.Session, as.Agent, line), Host: as.Host, Form: "buzz"})
+		s.NotEqual(verdict.Deny, v.Decision, "%q is a remedy the guard refuses: %s", line, v.Reason)
+	}
+}
+
+func (s *RemedyReplaySuite) TestTheVCSAdvisoriesNameLinesTheirReaderRuns() {
+	for _, as := range []hookAttribution{s.who, s.root()} {
+		s.replay(as, vcsGuardContext, vcsGuardContextWhy, checkpointGuardContext, checkpointGuardContextWhy, revertGuardContext, revertGuardContextWhy)
+	}
+}
+
+// Only the root publishes, so only the root reads the push advisory.
+func (s *RemedyReplaySuite) TestThePushAdvisoryNamesLinesTheRootRuns() {
+	s.replay(s.root(), pushGuardContext, pushGuardContextWhy)
+}

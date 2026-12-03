@@ -827,9 +827,8 @@ func TestHookCmdShortensARepeatedDenial(t *testing.T) {
 	repeat := run("echo hi && git stash", "session-1")
 	lines := strings.Split(strings.TrimSpace(repeat), "\n")
 	require.Len(t, lines, 3, "repeat: %q", repeat)
-	doc, ok := Rule("whole-tree")
-	require.True(t, ok)
-	assert.Equal(t, "deny [whole-tree]: denied again [whole-tree]: "+doc.Catches, lines[0])
+	assert.Equal(t, "deny [whole-tree]: denied again [whole-tree]: "+strings.TrimPrefix(strings.Split(first, "\n")[0], "deny [whole-tree]: "), lines[0],
+		"a repeat keeps the command its verdict words")
 	assert.Equal(t, "nothing ran (2 commands)", lines[1], "the repeat still says how much of the line was refused")
 	ref := regexp.MustCompile(`^details: \S*magus query output (grd[0-9a-f]{16})$`).FindStringSubmatch(lines[2])
 	require.Len(t, ref, 2, "line %q must cite a grd ref", lines[2])

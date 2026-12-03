@@ -18,8 +18,10 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/clikit/command"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -94,8 +96,8 @@ func judgedContract(ctx context.Context, at location, lease, root string) (contr
 
 // pinnedAuthority is the authority row pins its calls to, "" for none. Only a
 // declared or running row pins, so an ended id can be forked at a newer commit.
-func pinnedAuthority(row job.Job) string {
-	if row.State != job.StateDeclared && row.State != job.StateRunning {
+func pinnedAuthority(row jobtypes.Job) string {
+	if row.State != jobtypes.StateDeclared && row.State != jobtypes.StateRunning {
 		return ""
 	}
 	return row.Authority
@@ -253,9 +255,8 @@ func ForeignJudgeDeps(deps Dependencies, root, binary string) Dependencies {
 }
 
 // readOnlyLine reports a shell line that changes nothing: every program it runs reads,
-// no redirect writes a file, and nothing in it is computed by a substitution the guard
-// cannot see into. A line it cannot prove read-only is not one, so a stale binary errs
-// toward refusing.
+// in a command substitution too, and no redirect writes a file. A line it cannot prove
+// read-only is not one, so a stale binary errs toward refusing.
 func readOnlyLine(command string, d Dialect) bool {
 	return lineWithin(command, d, magusReadOnly)
 }
@@ -263,6 +264,15 @@ func readOnlyLine(command string, d Dialect) bool {
 // scoutLine is readOnlyLine for a read-only scout, which may also record its work.
 func scoutLine(command string, d Dialect) bool {
 	return lineWithin(command, d, func(args []string) bool { return magusReadOnly(args) || scoutRecord(args) })
+}
+
+// exitLine is readOnlyLine for a holder ending its own row with `magus job exit
+// <lease>`, which writes only that row.
+func exitLine(command string, d Dialect, lease string) bool {
+	return lineWithin(command, d, func(args []string) bool {
+		words := magusSubcommandWords(args)
+		return magusReadOnly(args) || (len(words) == 3 && words[0] == "job" && words[1] == "exit" && words[2] == lease)
+	})
 }
 
 // lineWithin reports a line that changes nothing beyond the magus invocations magusAllowed
@@ -278,7 +288,7 @@ func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool
 			return false
 		}
 		switch n := n.(type) {
-		case *syntax.CmdSubst, *syntax.ProcSubst, *syntax.FuncDecl, *syntax.CoprocClause:
+		case *syntax.ProcSubst, *syntax.FuncDecl, *syntax.CoprocClause:
 			ok = false
 		case *syntax.Stmt:
 			if n.Background || n.Coprocess || !readOnlyRedirects(n.Redirs) {
@@ -301,9 +311,39 @@ func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool
 }
 
 // dynamicArgs reports a call with an argument whose value a parameter or substitution
-// supplies, so its flags are unknown.
+// supplies, so its flags are unknown. A substitution printing only object names
+// supplies no flag.
 func dynamicArgs(call *syntax.CallExpr) bool {
-	return slices.ContainsFunc(call.Args[1:], func(w *syntax.Word) bool { return !staticParts(w.Parts) })
+	return slices.ContainsFunc(call.Args[1:], func(w *syntax.Word) bool { return !flagFreeParts(w.Parts) })
+}
+
+// flagFreeParts reports word parts that cannot spell a flag: text known without
+// running anything, or a substitution printing only object names.
+func flagFreeParts(parts []syntax.WordPart) bool {
+	return !slices.ContainsFunc(parts, func(p syntax.WordPart) bool {
+		switch p := p.(type) {
+		case *syntax.CmdSubst:
+			return !printsObjectNames(p)
+		case *syntax.DblQuoted:
+			return !flagFreeParts(p.Parts)
+		}
+		return !staticParts([]syntax.WordPart{p})
+	})
+}
+
+// printsObjectNames reports a substitution running only `git merge-base`, which prints
+// commit names, and a commit name never starts with a dash.
+func printsObjectNames(cs *syntax.CmdSubst) bool {
+	if len(cs.Stmts) != 1 || len(cs.Stmts[0].Redirs) != 0 {
+		return false
+	}
+	call, ok := cs.Stmts[0].Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) == 0 || dynamicArgs(call) {
+		return false
+	}
+	words := literalWords(call.Args)
+	g := parseGit(words[1:])
+	return path.Base(words[0]) == "git" && g.alias == "" && g.sub == "merge-base"
 }
 
 // staticParts reports word parts whose text is known without running anything.
@@ -467,28 +507,14 @@ func ghReadOnly(args []string) bool {
 	return false
 }
 
-// magusReadVerbs are the magus verbs that answer a question and write nothing shared.
-var magusReadVerbs = []string{"version", "ls", "describe", "query", "explain", "refs", "doctor", "where"}
-
-// magusReadOnly reports a magus invocation that reads. Asking for help always does, and so
-// does `affected --explain`, which says why each project is affected and runs nothing.
+// magusReadOnly reports a magus invocation that reads: a help request, the global
+// --dry-run, or an argv whose declared Effect is EffectRead.
 func magusReadOnly(args []string) bool {
 	if magusHelpRequest(args) || magusFlag(args, "dry-run") {
 		return true
 	}
-	if renamesSymbol(args) || magusFlag(args, "fix") {
-		return false
-	}
-	words := magusSubcommandWords(args)
-	switch {
-	case len(words) == 0:
-		return false
-	case words[0] == "affected":
-		return magusFlag(args, "explain")
-	case words[0] == "vcs":
-		return len(words) > 1 && words[1] == "ls-files"
-	}
-	return slices.Contains(magusReadVerbs, words[0]) || isServerStatus(words)
+	effect, ok := magusEffect(args)
+	return ok && effect == command.EffectRead
 }
 
 // scoutRecord reports a magus invocation a read-only scout records its work with: `job
@@ -655,7 +681,7 @@ func checkpointReset(ctx context.Context, command string, d Dialect, at location
 	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(rows, func(r job.Job) bool {
+	return slices.ContainsFunc(rows, func(r jobtypes.Job) bool {
 		rev, digest := types.ParseCheckpointToken(r.Checkpoint)
 		return digest == "" && len(rev) >= 7 && strings.HasPrefix(resolved[0], rev)
 	})
@@ -733,16 +759,21 @@ func commandCall(ctx context.Context, in commandRuleInput, at location) judgedCa
 		call.what, call.changes = call.verb, true
 		return call
 	}
+	// A tool's line spells its op as an operand the tree reads as a path, so only the
+	// tool's own classification says whether it reads.
 	if in.mcpTool != "" {
 		call.what = fmt.Sprintf("this call to the magus %s tool", in.mcpTool)
 	}
-	call.changes = !in.readOnly && !readOnlyLine(in.command, in.dialect) && !recoveryLine(in.command, in.dialect, in.lease, call.builds, at) &&
+	call.changes = !in.readOnly && (in.mcpTool != "" || !readOnlyLine(in.command, in.dialect)) && !recoveryLine(in.command, in.dialect, in.lease, call.builds, at) &&
 		!writesOnlyOutside(in.command, in.dialect, cmp.Or(at.dir, at.workspace), at.workspace, userHome()) &&
 		!checkpointReset(ctx, in.command, in.dialect, at) && !unpushedUndo(ctx, in.command, in.dialect, at) &&
 		(in.lease != "" || !refreshesCheckout(ctx, in.command, at, nil))
 	if call.changes && in.lease != "" && scoutLine(in.command, in.dialect) {
 		_, row := actingRole(ctx, at, in.lease, "")
 		call.changes = !row.ReadOnly
+	}
+	if call.changes && in.lease != "" && exitLine(in.command, in.dialect, in.lease) {
+		call.changes = false
 	}
 	return call
 }
@@ -776,7 +807,7 @@ func staleBinaryDenial(call judgedCall, cause unloadKind, failures []string, own
 		why.WriteString("\n  " + f)
 	}
 	why.WriteString("\nEdits, spawns, pushes and commands that change state wait until a magus loads the tree. " +
-		"Reads, `git status` and the fix still run, and so do a read-only scout's `magus job exec`, `magus job exit` and `magus buzz --record`. " +
+		"Reads, `git status` and the fix still run, and so do a holder's `magus job exit <its own job>` and a read-only scout's `magus job exec`, `magus job exit` and `magus buzz --record`. " +
 		"So does getting the tree back to one a binary can be built from, each alone on its line: " +
 		"`git cherry-pick`, `git merge`, `git rebase` or `git revert` with `--abort` or `--skip`, " +
 		"`git cherry-pick <commit>...` to finish a series, `git worktree add`, and `git reset --keep <checkpoint>` to a revision a job row records as its checkpoint. " +
@@ -858,7 +889,7 @@ func binaryRemedy(own bool, root, lease string, builds bool) binaryFix {
 	switch {
 	case lease != "" && own:
 		fix := binaryFix{
-			say:      "ask the main session to place a ./magus that loads this workspace",
+			say:      fmt.Sprintf("ask the main session to place a ./magus that loads this workspace and pin it with `%s`", job.PinCommand(lease)),
 			why:      onePerBase,
 			placeFor: lease,
 			root:     root,

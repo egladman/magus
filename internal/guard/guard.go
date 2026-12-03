@@ -1679,7 +1679,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		if tool == hookToolCommand {
 			note = nothingRanNote(input, effectiveDialect(deps.ShellDialect))
 		}
-		shapeGate := markers
+		shapeGate := hint.NewGate(stateAt.cacheDir, who.readerKey())
 		if req.DryRun {
 			shapeGate = hint.Gate{} // spends and stores nothing
 		}
@@ -2463,6 +2463,18 @@ func (who hookAttribution) callerKey() string {
 		return ""
 	}
 	return fmt.Sprintf("%s/%s/%s", callerKeyEscaper.Replace(who.Host), callerKeyEscaper.Replace(who.Form), callerKeyEscaper.Replace(id))
+}
+
+// readerKey keys a deny's full text by who read it: callerKey, and the subagent beneath
+// it. A subagent shares its parent's session and none of its context, so a parent's
+// firing has told it nothing.
+func (who hookAttribution) readerKey() string {
+	key := who.callerKey()
+	agentID := strings.TrimSpace(who.Agent)
+	if key == "" || agentID == "" {
+		return key
+	}
+	return fmt.Sprintf("%s/agent/%s", key, callerKeyEscaper.Replace(agentID))
 }
 
 type location struct {
