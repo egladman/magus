@@ -46,7 +46,7 @@ type textEdit struct {
 // built-in rules did not deny, strengthen only, the way gradeWorkspaceCommand asks about a
 // command.
 func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.Judgment, path string, fields writeFields, lease string, who hookAttribution, at location) (verdict.Judgment, workspaceRuleRecord) {
-	judged = gradeStall(deps, gradeMainWrite(deps, judged, path, lease, who, at), lease, at)
+	judged = gradeStall(deps, gradeMainWrite(ctx, deps, judged, path, lease, who, at), lease, at)
 	if deps.WriteRule == nil && deps.ApprovedWriteRule == nil && deps.LoadFailure == nil {
 		return judged, workspaceRuleRecord{}
 	}
@@ -112,7 +112,7 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 	note := ruleFailureNote(ruleFailureReport{
 		gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamWrite, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil,
 		judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, lease) },
-		lead:    loadFailureLead(deps.LoadFailure, at.workspace),
+		lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 	})
 	if spared {
 		note = fmt.Sprintf("%s\n\n%s", fmt.Sprintf("magus ran out of time judging this write (%s) and lets it through, because the guard loads this file itself: "+

@@ -65,8 +65,8 @@ func conflictedWorkspaceFile(scope workspaceScope, candidates []string) string {
 
 // resolveCommand is the first script the workspace's scripts index serves for
 // conflict-rewrite, bound to file, or "" when none serves it.
-func resolveCommand(workspace, file string) string {
-	next, _ := hint.MatchScripts(workspaceCacheDir(workspace), hint.SituationRule+string(denyRuleConflictRewrite), map[string]string{"file": file})
+func resolveCommand(ctx context.Context, workspace, file string) string {
+	next, _ := hint.MatchScripts(workspaceCacheDir(ctx, workspace), hint.SituationRule+string(denyRuleConflictRewrite), map[string]string{"file": file})
 	if len(next) == 0 {
 		return ""
 	}
@@ -81,7 +81,7 @@ func resolveCommand(workspace, file string) string {
 // from a program that carries a conflict marker: it parses hunks and writes somewhere it does
 // not name, which is resolving conflicts by script. A destination it cannot read also counts
 // any conflicted file the program names as a literal.
-func denyConflictRewrite(location location, command string, d Dialect) string {
+func denyConflictRewrite(ctx context.Context, location location, command string, d Dialect) string {
 	if location.workspace == "" {
 		return ""
 	}
@@ -112,7 +112,7 @@ func denyConflictRewrite(location location, command string, d Dialect) string {
 	if !found || rewriteStaysOutside(scopeAt(location), command, d) {
 		return ""
 	}
-	return conflictRewriteDenial(location.workspace, hit)
+	return conflictRewriteDenial(ctx, location.workspace, hit)
 }
 
 // conflictRewriteTarget names the conflicted file c's program would write, "" with found
@@ -155,14 +155,14 @@ func namesAPath(s string) bool {
 
 // conflictRewriteDenial is the deny for a script writing rel, a file holding conflict
 // markers, or for one writing a file it does not name when rel is "".
-func conflictRewriteDenial(workspace, rel string) string {
+func conflictRewriteDenial(ctx context.Context, workspace, rel string) string {
 	what, file := fmt.Sprintf("a script rewrites %s, which holds merge conflict markers", rel), rel
 	if rel == "" {
 		what, file = "a script resolves conflict hunks and writes a file it does not name", "<file>"
 	}
 	say := what + "; use your editor tool on it."
 	// The command names the file, so the verdict does not name it twice.
-	if cmd := resolveCommand(workspace, file); cmd != "" && rel != "" {
+	if cmd := resolveCommand(ctx, workspace, file); cmd != "" && rel != "" {
 		say = fmt.Sprintf("a script rewrites a file holding conflict markers; resolve its hunks with `%s`.", cmd)
 	} else if cmd != "" {
 		say = fmt.Sprintf("%s; resolve its hunks with `%s`.", what, cmd)
@@ -292,19 +292,19 @@ func conflictedPolicyFiles(loadFailure error, root string) []string {
 
 // loadFailureLead is the lead ruleFailureNote opens with for the workspace at root whose
 // magusfile failed to load with loadFailure.
-func loadFailureLead(loadFailure error, root string) string {
-	return conflictedPolicyLead(root, conflictedPolicyFiles(loadFailure, root))
+func loadFailureLead(ctx context.Context, loadFailure error, root string) string {
+	return conflictedPolicyLead(ctx, root, conflictedPolicyFiles(loadFailure, root))
 }
 
 // conflictedPolicyLead is the line a rule-failure note opens with while conflicted lists
 // policy files holding conflict markers, "" when it lists none.
-func conflictedPolicyLead(root string, conflicted []string) string {
+func conflictedPolicyLead(ctx context.Context, root string, conflicted []string) string {
 	if len(conflicted) == 0 {
 		return ""
 	}
 	why := fmt.Sprintf(`
 Only the built-in rules judge calls while these files the magusfile loads hold merge conflict markers: %s.`, strings.Join(conflicted, ", "))
-	if cmd := resolveCommand(root, conflicted[0]); cmd != "" {
+	if cmd := resolveCommand(ctx, root, conflicted[0]); cmd != "" {
 		return fmt.Sprintf("workspace guard rules are off until this file is resolved: `%s`.%s", cmd, why)
 	}
 	return fmt.Sprintf("workspace guard rules are off until %s holds no conflict markers.%s", strings.Join(conflicted, ", "), why)

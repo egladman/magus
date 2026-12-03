@@ -1759,7 +1759,7 @@ func servesScript(t *testing.T, root, rel, summary string, serves ...string) {
 	}))
 	x, err := hint.BuildScriptsIndex(root, scripts, func(string) bool { return true })
 	require.NoError(t, err)
-	require.NoError(t, hint.WriteScriptsIndex(workspaceCacheDir(root), x))
+	require.NoError(t, hint.WriteScriptsIndex(workspaceCacheDir(t.Context(), root), x))
 }
 
 // TestDenyTextsNameTheScriptsServingTheRule: a refusal names, once, each script the
@@ -1799,7 +1799,7 @@ func TestDenyTextsNameTheScriptsServingTheRule(t *testing.T) {
 	}
 
 	at := location{workspace: root, dir: root}
-	got := denyInterpreterRewrite(at, `python3 -c "open('internal/x.go','w').write(x)"`, DialectBash)
+	got := denyInterpreterRewrite(t.Context(), at, `python3 -c "open('internal/x.go','w').write(x)"`, DialectBash)
 	assert.True(t, strings.HasSuffix(got, rename), got)
 }
 
@@ -2921,7 +2921,7 @@ func (s *PersonLeaseSuite) TestACheckoutRecordGradesWithNoClaim() {
 func (s *PersonLeaseSuite) TestTheBootstrapScriptsTakeNoClaim() {
 	declareCheckoutHook(s.T(), s.root)
 	servesPlacement(s.T(), s.root)
-	for _, script := range []string{placementScriptAt(s.root), testCheckoutHook} {
+	for _, script := range []string{placementScriptAt(s.T().Context(), s.root), testCheckoutHook} {
 		s.Require().NoError(os.MkdirAll(filepath.Dir(filepath.Join(s.root, script)), 0o755))
 		s.script(script, buzzWritesAFile)
 		s.NotEqual(string(denyRuleEditUngraded), s.judgeBound("./magus buzz "+script).Rule, script)

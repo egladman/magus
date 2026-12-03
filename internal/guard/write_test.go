@@ -1,8 +1,10 @@
 package guard
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"os/exec"
@@ -496,7 +498,7 @@ func TestDenyNotesWrite(t *testing.T) {
 
 	// Nothing declared: the feature is off, so nothing is judged and nothing is guessed.
 	for _, path := range []string{"notes/a.md", filepath.Join(root, "notes", "a.md"), "internal/foo.go"} {
-		assert.Empty(t, denyNotesWrite(Dependencies{}, path),
+		assert.Empty(t, denyNotesWrite(t.Context(), Dependencies{}, path),
 			"with no declared store, %q must pass - a deny fired on a guess blocks work in a workspace that never opted in", path)
 	}
 
@@ -506,7 +508,7 @@ func TestDenyNotesWrite(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "team", "notes"), 0o755))
 
 	for _, path := range []string{"notes/a.md", "./notes/a.md", filepath.Join(root, "notes", "a.md"), "  notes/nested/b.md  "} {
-		reason := denyNotesWrite(deps, path)
+		reason := denyNotesWrite(t.Context(), deps, path)
 		require.NotEmpty(t, reason, "expected a deny for %q", path)
 		assert.Contains(t, reason, "NOTES store", "the reason names what was blocked")
 		assert.Contains(t, reason, "magus notes edit", "and says how a person writes it instead")
@@ -515,13 +517,13 @@ func TestDenyNotesWrite(t *testing.T) {
 	// A path outside the declared store is untouched, including one that merely looks
 	// like it (notes-archive shares the prefix but is a different directory).
 	for _, path := range []string{"internal/foo.go", "docs/notes.md", "notes-archive/a.md", "../outside/a.md"} {
-		assert.Empty(t, denyNotesWrite(deps, path), "%q is not in the declared store", path)
+		assert.Empty(t, denyNotesWrite(t.Context(), deps, path), "%q is not in the declared store", path)
 	}
 
 	// The exclusion follows the declaration, not the name.
 	wide := Dependencies{NotesShared: "team/notes"}
-	assert.Empty(t, denyNotesWrite(wide, "notes/a.md"), "a different directory named notes is not the store")
-	assert.NotEmpty(t, denyNotesWrite(wide, "team/notes/a.md"))
+	assert.Empty(t, denyNotesWrite(t.Context(), wide, "notes/a.md"), "a different directory named notes is not the store")
+	assert.NotEmpty(t, denyNotesWrite(t.Context(), wide, "team/notes/a.md"))
 }
 
 // TestDenyNotesWriteRequiresTheStoreToExist closes the hole a user-global config opens.
@@ -545,11 +547,11 @@ func TestDenyNotesWriteIgnoresAForeignDeclaration(t *testing.T) {
 
 	// No magus.yaml here, so the declaration can only have come from elsewhere on the
 	// machine. This repo never opted in.
-	assert.Empty(t, denyNotesWrite(deps, "notes/a.md"),
+	assert.Empty(t, denyNotesWrite(t.Context(), deps, "notes/a.md"),
 		"a declaration this repo did not make must not deny writes in it")
 
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "notes"), 0o755))
-	assert.NotEmpty(t, denyNotesWrite(deps, "notes/a.md"),
+	assert.NotEmpty(t, denyNotesWrite(t.Context(), deps, "notes/a.md"),
 		"a store that exists on disk is defended whoever declared it")
 }
 
@@ -575,12 +577,12 @@ func TestDenyNotesWriteDefendsAnEmptyDeclaredStore(t *testing.T) {
 	deps := Dependencies{NotesShared: "notes"}
 
 	require.NoDirExists(t, filepath.Join(root, "notes"), "the store has no files yet - that is the case under test")
-	assert.NotEmpty(t, denyNotesWrite(deps, "notes/first.md"),
+	assert.NotEmpty(t, denyNotesWrite(t.Context(), deps, "notes/first.md"),
 		"a repo that committed the key is defended before its first note exists, or an agent writes that first note")
-	assert.NotEmpty(t, denyNotesWrite(deps, filepath.Join(root, "notes", "nested", "deep.md")))
+	assert.NotEmpty(t, denyNotesWrite(t.Context(), deps, filepath.Join(root, "notes", "nested", "deep.md")))
 
 	// Still scoped: declaring a notes store does not defend the rest of the repo.
-	assert.Empty(t, denyNotesWrite(deps, "internal/foo.go"))
+	assert.Empty(t, denyNotesWrite(t.Context(), deps, "internal/foo.go"))
 }
 
 // TestGuardDeniesAuthoringANote closes the gap the path rule cannot see: these verbs
@@ -1768,10 +1770,13 @@ func spawnLayers(t *testing.T) (ctxLayers, string) {
 	return locationLayers(ctx), cacheDir
 }
 
-// unknownKeysSuite reads the workspace's notes store, one guard rule's config load.
+// unknownKeysSuite reads the workspace's notes store, one guard rule's config load, with
+// the default logger captured.
 type unknownKeysSuite struct {
 	suite.Suite
-	root string
+	root   string
+	logged bytes.Buffer
+	prev   *slog.Logger
 }
 
 func TestUnknownKeysSuite(t *testing.T) {
@@ -1781,7 +1786,12 @@ func TestUnknownKeysSuite(t *testing.T) {
 func (s *unknownKeysSuite) SetupTest() {
 	s.root = s.T().TempDir()
 	s.T().Setenv(config.IgnoreUnknownKeysEnv, "")
+	s.logged.Reset()
+	s.prev = slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&s.logged, nil)))
 }
+
+func (s *unknownKeysSuite) TearDownTest() { slog.SetDefault(s.prev) }
 
 func (s *unknownKeysSuite) write(doc string) {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.root, config.Filename), []byte(doc), 0o644))
@@ -1789,17 +1799,31 @@ func (s *unknownKeysSuite) write(doc string) {
 
 func (s *unknownKeysSuite) TestAnUnknownKeyLeavesTheConfigUnreadByDefault() {
 	s.write("knowledge:\n  notes:\n    shared: notes\nfrom_a_newer_magus_default: 1\n")
-	s.False(workspaceDeclaresNotes(s.root))
+	s.False(workspaceDeclaresNotes(s.T().Context(), s.root))
+	s.Empty(s.logged.String(), "a refused load skips nothing")
 }
 
 func (s *unknownKeysSuite) TestTheEnvironmentSkipsTheKey() {
 	s.T().Setenv(config.IgnoreUnknownKeysEnv, "1")
 	s.write("knowledge:\n  notes:\n    shared: notes\nfrom_a_newer_magus_skipped: 1\n")
-	s.True(workspaceDeclaresNotes(s.root), "the rule judges with the known keys")
+	s.True(workspaceDeclaresNotes(s.T().Context(), s.root), "the rule judges with the known keys")
+}
+
+func (s *unknownKeysSuite) TestEachSkippedKeyIsLoggedOnce() {
+	s.T().Setenv(config.IgnoreUnknownKeysEnv, "1")
+	s.write("knowledge:\n  notes:\n    shared: notes\nfrom_a_newer_magus_logged_a: 1\nfrom_a_newer_magus_logged_b: 1\n")
+	s.True(workspaceDeclaresNotes(s.T().Context(), s.root))
+	s.True(workspaceDeclaresNotes(s.T().Context(), s.root), "a second rule loads the same file")
+	logged := s.logged.String()
+	for _, key := range []string{"from_a_newer_magus_logged_a", "from_a_newer_magus_logged_b"} {
+		s.Equal(1, strings.Count(logged, fmt.Sprintf(`skipped unknown key \"%s\"`, key)), "%s in %s", key, logged)
+	}
+	s.Equal(2, strings.Count(logged, "level=WARN"), logged)
+	s.Equal(2, strings.Count(logged, "notice=warning"), logged)
 }
 
 func (s *unknownKeysSuite) TestABadValueStaysUnreadWithTheEnvironmentSet() {
 	s.T().Setenv(config.IgnoreUnknownKeysEnv, "1")
 	s.write("knowledge:\n  notes:\n    shared: notes\nconcurrency: nope\nfrom_a_newer_magus_bad_value: 1\n")
-	s.False(workspaceDeclaresNotes(s.root))
+	s.False(workspaceDeclaresNotes(s.T().Context(), s.root))
 }

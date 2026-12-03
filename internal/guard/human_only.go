@@ -231,7 +231,8 @@ func humanOnlyHistory(ctx context.Context, root string, p humanOnlyPair) string 
 	if p.skipCache {
 		cached = "never cached (skip_cache)"
 	}
-	cfg, err := skipUnknownKeys(config.LoadWithRoot("", root))
+	cfg, err := config.LoadWithRoot("", root)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
 	if err != nil || configgen.ApplyEnv(&cfg, os.Getenv) != nil || cfg.HistoryPath == "" {
 		return fmt.Sprintf("Run history unread; %s.", cached)
 	}

@@ -539,7 +539,7 @@ func scoutRecord(args []string) bool {
 // Only it runs the rebuild target, the relink, the regenerate or the bootstrap,
 // since any other leased build leaves a binary no row pins. The placement
 // passes for any caller.
-func recoveryLine(command string, d Dialect, lease string, builds bool, at location) bool {
+func recoveryLine(ctx context.Context, command string, d Dialect, lease string, builds bool, at location) bool {
 	command = withoutLeaseExport(command, d)
 	call, ok := soleCall(command, d)
 	if !ok {
@@ -554,7 +554,7 @@ func recoveryLine(command string, d Dialect, lease string, builds bool, at locat
 	}
 	// denyCheckoutBootstrap still judges who may build which checkout.
 	places := onlyBaggageAssigns(call.Assigns) && len(words) >= 3 && path.Base(words[0]) == "magus" && words[1] == "buzz" &&
-		(words[2] == placementScriptAt(at.workspace) || words[2] == checkoutHook(at.workspace))
+		(words[2] == placementScriptAt(ctx, at.workspace) || words[2] == checkoutHook(at.workspace))
 	if places {
 		return true
 	}
@@ -764,7 +764,7 @@ func commandCall(ctx context.Context, in commandRuleInput, at location) judgedCa
 	if in.mcpTool != "" {
 		call.what = fmt.Sprintf("this call to the magus %s tool", in.mcpTool)
 	}
-	call.changes = !in.readOnly && (in.mcpTool != "" || !readOnlyLine(in.command, in.dialect)) && !recoveryLine(in.command, in.dialect, in.lease, call.builds, at) &&
+	call.changes = !in.readOnly && (in.mcpTool != "" || !readOnlyLine(in.command, in.dialect)) && !recoveryLine(ctx, in.command, in.dialect, in.lease, call.builds, at) &&
 		!writesOnlyOutside(in.command, in.dialect, cmp.Or(at.dir, at.workspace), at.workspace, userHome()) &&
 		!checkpointReset(ctx, in.command, in.dialect, at) && !unpushedUndo(ctx, in.command, in.dialect, at) &&
 		(in.lease != "" || !refreshesCheckout(ctx, in.command, at, nil))
@@ -781,9 +781,9 @@ func commandCall(ctx context.Context, in commandRuleInput, at location) judgedCa
 // staleBinaryDenial is the deny for a call that changes state while the binary judging it
 // cannot load the tree's guard policy for reason: the cause and the likeliest fix inline,
 // the call, the failures and the fallbacks behind the ref.
-func staleBinaryDenial(call judgedCall, cause unloadKind, failures []string, own bool, root string) denial {
+func staleBinaryDenial(ctx context.Context, call judgedCall, cause unloadKind, failures []string, own bool, root string) denial {
 	hasBinary := hasMagusBinary(root)
-	fix := binaryRemedy(own, root, call.lease, call.builds)
+	fix := binaryRemedy(ctx, own, root, call.lease, call.builds)
 	if cause == unloadNoBinary && own && !hasBinary && (call.lease == "" || call.builds) {
 		fix = binaryFix{say: bootstrapSay(ownBootstrapLine(root), readyCheckoutLine(root))}
 	}
@@ -866,11 +866,11 @@ func sameFile(a, b string) bool {
 type binaryFix struct{ say, why, placeFor, root string }
 
 // next is the fix's command, served as the deny's next under rule.
-func (f binaryFix) next(rule denyRuleName) []types.NextStep {
+func (f binaryFix) next(ctx context.Context, rule denyRuleName) []types.NextStep {
 	if f.placeFor == "" {
 		return nil
 	}
-	n, ok := placementNext(f.root, rule, f.placeFor)
+	n, ok := placementNext(ctx, f.root, rule, f.placeFor)
 	if !ok {
 		return nil
 	}
@@ -880,7 +880,7 @@ func (f binaryFix) next(rule denyRuleName) []types.NextStep {
 // binaryRemedy is the fix for a binary that cannot load the tree at root, by who is asking.
 // Only own, a checkout of magus itself, gets a line that builds ./cmd/magus;
 // any other workspace is told to install a release.
-func binaryRemedy(own bool, root, lease string, builds bool) binaryFix {
+func binaryRemedy(ctx context.Context, own bool, root, lease string, builds bool) binaryFix {
 	if builds {
 		lease = ""
 	}
@@ -894,7 +894,7 @@ func binaryRemedy(own bool, root, lease string, builds bool) binaryFix {
 			placeFor: lease,
 			root:     root,
 		}
-		if _, ok := placementArgv(root, lease); !ok {
+		if _, ok := placementArgv(ctx, root, lease); !ok {
 			fix.why += "\n" + noPlacementScript
 		}
 		return fix
@@ -978,8 +978,8 @@ const workerBuildVerdict = "a worker does not build magus; ask the main session 
 
 // placementNext places the main checkout's ./magus in lease's checkout.
 // False when root's scripts index has no script for it.
-func placementNext(root string, rule denyRuleName, lease string) (types.NextStep, bool) {
-	argv, ok := placementArgv(root, lease)
+func placementNext(ctx context.Context, root string, rule denyRuleName, lease string) (types.NextStep, bool) {
+	argv, ok := placementArgv(ctx, root, lease)
 	if !ok {
 		return types.NextStep{}, false
 	}
@@ -987,9 +987,9 @@ func placementNext(root string, rule denyRuleName, lease string) (types.NextStep
 }
 
 // placementArgv is placementNext's command, read from the scripts index.
-func placementArgv(root, lease string) ([]string, bool) {
+func placementArgv(ctx context.Context, root, lease string) ([]string, bool) {
 	facts := map[string]string{"lease": lease, "checkout": mainCheckout}
-	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(root), placementSituation, facts)
+	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(ctx, root), placementSituation, facts)
 	if !ok {
 		return nil, false
 	}
@@ -998,8 +998,8 @@ func placementArgv(root, lease string) ([]string, bool) {
 
 // placementScriptAt is the workspace-relative path of the script serving the
 // placement, "" when none does.
-func placementScriptAt(root string) string {
-	argv, ok := placementArgv(root, "lease")
+func placementScriptAt(ctx context.Context, root string) string {
+	argv, ok := placementArgv(ctx, root, "lease")
 	if !ok {
 		return ""
 	}
@@ -1007,8 +1007,8 @@ func placementScriptAt(root string) string {
 }
 
 // placementClause words the placement as a remedy, or names the missing script.
-func placementClause(root, lease string) string {
-	argv, ok := placementArgv(root, lease)
+func placementClause(ctx context.Context, root, lease string) string {
+	argv, ok := placementArgv(ctx, root, lease)
 	if !ok {
 		return noPlacementScript
 	}
@@ -1016,8 +1016,8 @@ func placementClause(root, lease string) string {
 }
 
 // placesBinary reports whether n is lease's placement of ./magus.
-func placesBinary(root string, n types.NextStep, lease string) bool {
-	argv, ok := placementArgv(root, lease)
+func placesBinary(ctx context.Context, root string, n types.NextStep, lease string) bool {
+	argv, ok := placementArgv(ctx, root, lease)
 	return ok && lease != "" && slices.Equal(n.Argv, argv)
 }
 

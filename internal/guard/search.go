@@ -91,15 +91,15 @@ func routesIndexed(routes []searchRoute) bool {
 // searchVerdict judges the searches on a line against the index, reporting false when no
 // search there is one it has anything to say about. The first search whose verdict settles
 // it answers, walked as matchWalk says.
-func searchVerdict(deps Dependencies, cmds []hint.Invocation) (ShellVerdict, bool) {
+func searchVerdict(ctx context.Context, deps Dependencies, cmds []hint.Invocation) (ShellVerdict, bool) {
 	dir, ok := deps.workingDir()
 	if !ok {
 		return ShellVerdict{}, false
 	}
-	return searchVerdictAt(deps, dir, cmds)
+	return searchVerdictAt(ctx, deps, dir, cmds)
 }
 
-func searchVerdictAt(deps Dependencies, dir string, cmds []hint.Invocation) (ShellVerdict, bool) {
+func searchVerdictAt(ctx context.Context, deps Dependencies, dir string, cmds []hint.Invocation) (ShellVerdict, bool) {
 	noGraph := ""
 	var walk matchWalk
 	for i, typed := range cmds {
@@ -107,7 +107,7 @@ func searchVerdictAt(deps Dependencies, dir string, cmds []hint.Invocation) (She
 		if !hint.IsSearchTool(c.Name) {
 			continue
 		}
-		switch placeSearch(deps, dir, typed, c) {
+		switch placeSearch(ctx, deps, dir, typed, c) {
 		case reachNone:
 			continue
 		case reachFile:
@@ -163,7 +163,7 @@ const (
 
 // placeSearch places one search. typed is the command as written, c the same command read
 // as a search, which differs for `git grep`.
-func placeSearch(deps Dependencies, dir string, typed, c hint.Invocation) searchReach {
+func placeSearch(ctx context.Context, deps Dependencies, dir string, typed, c hint.Invocation) searchReach {
 	paths := invocationPaths(c)
 	switch hint.Classify(c) {
 	case hint.ClassSearchSource:
@@ -181,7 +181,7 @@ func placeSearch(deps Dependencies, dir string, typed, c hint.Invocation) search
 		paths = []string{"."}
 	}
 	// refs answers for THIS workspace, so a search of another tree has no replacement here.
-	if allOutside(deps.scope, paths) || searchesRevision(typed, dir) || !searchesCode(c, deps.scope.root, dir, paths, indexedExtensions(deps)) {
+	if allOutside(deps.scope, paths) || searchesRevision(typed, dir) || !searchesCode(c, deps.scope.root, dir, paths, indexedExtensions(ctx, deps)) {
 		return reachNone
 	}
 	return reachTree
@@ -212,8 +212,8 @@ func isNamedFile(dir, p string) bool {
 // declares a symbol indexer for that runs in this workspace: the files refs can answer
 // for. An external SCIP indexer the workspace's magus.yaml does not opt in builds no
 // index, so a search of its files is text to refs. An unwired catalog indexes nothing.
-func indexedExtensions(deps Dependencies) map[string]bool {
-	optIns := workspaceSpellsConfig(deps.scope.root)
+func indexedExtensions(ctx context.Context, deps Dependencies) map[string]bool {
+	optIns := workspaceSpellsConfig(ctx, deps.scope.root)
 	out := map[string]bool{}
 	for _, s := range deps.spells() {
 		if s == nil || !optIns.RunsSymbolIndexer(s.Name(), s.SymbolIndexer()) {
@@ -229,11 +229,12 @@ func indexedExtensions(deps Dependencies) map[string]bool {
 // workspaceSpellsConfig is the spells section root's own magus.yaml declares. A root that
 // is unknown or whose config does not load opts nothing in, which can only send fewer
 // searches to refs: the one direction a guard that could not read its input may err in.
-func workspaceSpellsConfig(root string) config.SpellsConfig {
+func workspaceSpellsConfig(ctx context.Context, root string) config.SpellsConfig {
 	if root == "" {
 		return config.SpellsConfig{}
 	}
-	cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(root))
+	cfg, err := config.LoadWorkspaceOnly(root)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
 	if err != nil {
 		return config.SpellsConfig{}
 	}

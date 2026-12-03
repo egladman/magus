@@ -166,7 +166,7 @@ func denyContractSkew(ctx context.Context, deps Dependencies, at location, line 
 	if err == nil && !skew.Differs() {
 		return ""
 	}
-	if readOnlyLine(line, d) || recoveryLine(line, d, deps.lease, deps.lease == "", at) || replacesStaleMagus(line, at) {
+	if readOnlyLine(line, d) || recoveryLine(ctx, line, d, deps.lease, deps.lease == "", at) || replacesStaleMagus(line, at) {
 		return ""
 	}
 	fix, why := skewRemedy(ctx, at, deps.lease, root)
@@ -200,7 +200,7 @@ func skewRemedy(ctx context.Context, at location, lease, root string) (fix, why 
 		return ward.RelinkAndStampAt(root), relinkWhy
 	}
 	role, _ := actingRole(ctx, at, lease, "")
-	f := binaryRemedy(true, root, lease, lease == "" || role == types.AgentRoleIntegrator)
+	f := binaryRemedy(ctx, true, root, lease, lease == "" || role == types.AgentRoleIntegrator)
 	return f.say, f.why
 }
 

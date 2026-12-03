@@ -140,9 +140,9 @@ type costFinding struct {
 // orchestrator-groundwork judges a session by its role, and the meters only advise. The
 // streak and repeat meters nudge a session toward delegating, so one already orchestrating
 // skips them: its every repeat is groundwork, which the role rule judges.
-func mainFindings(setting func(string) builtin.Setting, st costState, c mainCall) []costFinding {
+func mainFindings(ctx context.Context, setting func(string) builtin.Setting, st costState, c mainCall) []costFinding {
 	var out []costFinding
-	if f, ok := groundworkFinding(setting(string(denyRuleOrchestratorGroundwork)), c); ok {
+	if f, ok := groundworkFinding(ctx, setting(string(denyRuleOrchestratorGroundwork)), c); ok {
 		out = append(out, f)
 	}
 	s := setting(string(denyRuleRootContextBudget))
@@ -195,7 +195,7 @@ var groundworkWork = map[types.DelegableClass]string{
 // with a live row it handed out. Proof under a deny setting refuses; an inferred record,
 // or an advise setting, advises once per class. A session with no live row is never
 // judged. Where no spawn would pass, the remedy is holding a row, never a dead end.
-func groundworkFinding(s builtin.Setting, c mainCall) (costFinding, bool) {
+func groundworkFinding(ctx context.Context, s builtin.Setting, c mainCall) (costFinding, bool) {
 	if c.work == "" || c.orchestration == "" || (s.Decision != builtin.Advise && s.Decision != builtin.Deny) {
 		return costFinding{}, false
 	}
@@ -207,7 +207,7 @@ func groundworkFinding(s builtin.Setting, c mainCall) (costFinding, bool) {
 	if callsJobExec(c.line) {
 		say += " This line takes a row and uses it at once, and a line is judged before it runs: run `./magus job exec <row>` alone on its line, then the rest."
 	}
-	say = withPolicyNote(say+integrationScriptNote(c), c.policyNote)
+	say = withPolicyNote(say+integrationScriptNote(ctx, c), c.policyNote)
 	return costFinding{
 		rule: denyRuleOrchestratorGroundwork,
 		deny: s.Decision == builtin.Deny && c.orchestration == types.OrchestrationProven,
@@ -231,7 +231,7 @@ func callsJobExec(line string) bool {
 // integrationScriptNote names the scripts the workspace declares replace the line's merge or
 // cherry-pick, in the finding's first line so the once-per-session advice keeps them. A
 // reset or a rebase is a root folding a worker's commits, which is the integrator's to run.
-func integrationScriptNote(c mainCall) string {
+func integrationScriptNote(ctx context.Context, c mainCall) string {
 	if c.work != delegableIntegrate {
 		return ""
 	}
@@ -244,7 +244,7 @@ func integrationScriptNote(c mainCall) string {
 			"or spawn `<root>/integrate <job>` in the job's checkout, "+
 			"which runs the fold there: `git reset --soft <checkpoint>`, then one commit.", hint.JobFork.With("--stdin"))
 	}
-	return strings.ReplaceAll(scriptLines(servedScripts(c.root, "", cmds)), "\n", " ")
+	return strings.ReplaceAll(scriptLines(servedScripts(ctx, c.root, "", cmds)), "\n", " ")
 }
 
 // spawnBroken is why a spawn by host would be refused whatever its brief: at a deny
@@ -330,7 +330,7 @@ func gradeMainCommand(ctx context.Context, deps Dependencies, judged verdict.Jud
 		call.spawnBroken = spawnBroken(deps, who.Host)
 		call.policyNote = runPolicyNote(in.command, at)
 	}
-	return applyFindings(gate, judged, mainFindings(deps.settingLookup, st, call), from)
+	return applyFindings(gate, judged, mainFindings(ctx, deps.settingLookup, st, call), from)
 }
 
 // readsOutputRef reports a line that is one `magus query output <ref>` and nothing else: no
@@ -371,7 +371,7 @@ func readsOutputRef(line string) bool {
 // the workspace's repository by orchestrator-groundwork. A write while the checkout is
 // midway through a merge or a cherry-pick may resolve a conflict, which is integration, so
 // it is advised and never refused there. A notes path is never judged.
-func gradeMainWrite(deps Dependencies, judged verdict.Judgment, path string, lease string, who hookAttribution, at location) verdict.Judgment {
+func gradeMainWrite(ctx context.Context, deps Dependencies, judged verdict.Judgment, path string, lease string, who hookAttribution, at location) verdict.Judgment {
 	if judged.Decision == verdict.Deny || lease != "" || at.cacheDir == "" || notesPath(path, at) {
 		return judged
 	}
@@ -379,12 +379,12 @@ func gradeMainWrite(deps Dependencies, judged verdict.Judgment, path string, lea
 	if thread != types.AgentThreadMain {
 		return judged
 	}
-	st := sessionCostState(at, who, liveRowLookup(context.Background(), at), time.Now())
+	st := sessionCostState(at, who, liveRowLookup(ctx, at), time.Now())
 	call := mainCall{from: from, line: path, orchestration: orchestration(st, from), work: types.DelegableEdit}
 	if call.orchestration != "" {
 		call.spawnBroken = spawnBroken(deps, who.Host)
 	}
-	f, ok := groundworkFinding(deps.settingLookup(string(denyRuleOrchestratorGroundwork)), call)
+	f, ok := groundworkFinding(ctx, deps.settingLookup(string(denyRuleOrchestratorGroundwork)), call)
 	if !ok {
 		return judged
 	}
@@ -435,11 +435,11 @@ var levelSettings = sync.OnceValue(func() map[types.GuardProfile]map[string]buil
 // shadowVerdicts is what each level would decide for c by the main-thread cost rules,
 // whichever is in force. It counts a match before the once-per-session hold, so an
 // advice a session was already given still counts as one.
-func shadowVerdicts(st costState, c mainCall) map[types.GuardProfile]verdict.Decision {
+func shadowVerdicts(ctx context.Context, st costState, c mainCall) map[types.GuardProfile]verdict.Decision {
 	out := map[types.GuardProfile]verdict.Decision{}
 	for level, settings := range levelSettings() {
 		decision := verdict.Defer
-		for _, f := range mainFindings(func(rule string) builtin.Setting { return settings[rule] }, st, c) {
+		for _, f := range mainFindings(ctx, func(rule string) builtin.Setting { return settings[rule] }, st, c) {
 			if f.deny && c.from == types.ThreadReported {
 				decision = verdict.Deny
 				break

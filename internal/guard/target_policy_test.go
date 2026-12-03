@@ -127,7 +127,7 @@ func (s *targetPolicySuite) TestARunTheRecordAnsweredCarriesNoNote() {
 }
 
 func (s *targetPolicySuite) TestAGroundworkFindingSaysHowThePoliciesWereRead() {
-	f, ok := groundworkFinding(builtin.Setting{Decision: builtin.Deny}, mainCall{
+	f, ok := groundworkFinding(s.T().Context(), builtin.Setting{Decision: builtin.Deny}, mainCall{
 		work: types.DelegableRun, orchestration: types.OrchestrationProven, line: "./magus run lint .", policyNote: policyUnreadNote,
 	})
 	s.True(ok)

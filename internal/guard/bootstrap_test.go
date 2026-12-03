@@ -49,7 +49,7 @@ func judgeOwnBuild(ctx context.Context, cwd, command string) ShellVerdict {
 
 func judgeOwnBuildWith(ctx context.Context, deps Dependencies, cwd, command string) ShellVerdict {
 	d := effectiveDialect("")
-	return rankOwnBuild(Evaluate(ctx, deps, command), ownBuildVerdict(ctx, deps, cwd, command, d))
+	return rankOwnBuild(ctx, Evaluate(ctx, deps, command), ownBuildVerdict(ctx, deps, cwd, command, d))
 }
 
 // loadingAs is testDependencies with the workspace load answering err, counting each load.
@@ -407,7 +407,7 @@ func (s *CheckoutBootstrapSuite) verdict(lease, cwd, command string) ShellVerdic
 	if lease != "" {
 		deps.caller.Agent = "agent-a1b2c3"
 	}
-	return rankOwnBuild(Evaluate(s.T().Context(), deps, command), ownBuildVerdict(s.layers.of(s.T()), deps, cwd, command, effectiveDialect("")))
+	return rankOwnBuild(s.T().Context(), Evaluate(s.T().Context(), deps, command), ownBuildVerdict(s.layers.of(s.T()), deps, cwd, command, effectiveDialect("")))
 }
 
 func (s *CheckoutBootstrapSuite) refused(v ShellVerdict, lease string) {

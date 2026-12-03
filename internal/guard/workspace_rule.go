@@ -416,10 +416,10 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 			}
 		}
 		call.judge = asked.judge
-		d, asked.rule = staleBinaryDenial(call, cause, failureLines(asked.failures), own, at.workspace), denyRuleStaleBinary
+		d, asked.rule = staleBinaryDenial(ctx, call, cause, failureLines(asked.failures), own, at.workspace), denyRuleStaleBinary
 	case call.verb != "" && (recorded || unknown):
 		broken = false
-		d, asked.rule = unloadedDenial(call, asked.failures, own, recorded, at.workspace), denyRulePolicyUnloaded
+		d, asked.rule = unloadedDenial(ctx, call, asked.failures, own, recorded, at.workspace), denyRulePolicyUnloaded
 	case broken:
 		d, asked.rule = brokenPolicyDenial(call, failureLines(asked.failures)), denyRulePolicyUnloaded
 	default:
@@ -428,7 +428,7 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 	// One string, verdict first: verdictParts splits it again when the deny is worded.
 	asked.answer = verdict.Verdict{Decision: verdict.Deny, Reason: d.full()}
 	if !broken {
-		asked.next = binaryRemedy(own, at.workspace, call.lease, call.builds).next(asked.rule)
+		asked.next = binaryRemedy(ctx, own, at.workspace, call.lease, call.builds).next(ctx, asked.rule)
 	}
 	asked.by = decidedByBuiltin
 	return true
@@ -468,9 +468,9 @@ func failureLines(failures []recorder.RuleFailure) []string {
 // unloadedDenial is the deny for a gated verb while the policy does not load. recorded is
 // whether the last policy that loaded registered seam's rule; false means no policy is on
 // record here. own is a checkout of magus itself, where the fix is a rebuild of ./magus.
-func unloadedDenial(call judgedCall, failures []recorder.RuleFailure, own, recorded bool, root string) denial {
+func unloadedDenial(ctx context.Context, call judgedCall, failures []recorder.RuleFailure, own, recorded bool, root string) denial {
 	hasBinary := hasMagusBinary(root)
-	fix := binaryRemedy(own, root, call.lease, call.builds)
+	fix := binaryRemedy(ctx, own, root, call.lease, call.builds)
 	var why strings.Builder
 	if recorded {
 		fmt.Fprintf(&why, "This workspace registered a %s rule the last time it loaded, and now neither the working tree nor its approved copy loads:", call.seam.member())
@@ -658,7 +658,7 @@ func judgingBinaryNote(ctx context.Context, deps Dependencies, at location, load
 		}
 		if unloadCause(ctx, loadFailure, at, lease) == unloadStale {
 			j.stale = true
-			j.fix = binaryRemedy(ownSourceRoot(j.root), j.root, lease, false).say
+			j.fix = binaryRemedy(ctx, ownSourceRoot(j.root), j.root, lease, false).say
 		}
 	}
 	return j.String()

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/notes"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
@@ -118,8 +120,9 @@ func regenerateAdvice(f types.FileEntry, owner string) string {
 // workspaceDeclaresNotes reports whether THIS repository's own magus.yaml declares a shared
 // notes store. A read failure reports false, degrading to the on-disk check rather than
 // denying writes in a workspace whose intent cannot be read.
-func workspaceDeclaresNotes(root string) bool {
-	cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(root))
+func workspaceDeclaresNotes(ctx context.Context, root string) bool {
+	cfg, err := config.LoadWorkspaceOnly(root)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
 	if err != nil {
 		return false
 	}
@@ -138,7 +141,7 @@ func workspaceDeclaresNotes(root string) bool {
 //
 // Silent unless the store is DECLARED, and on a host with no pre-write file hook the deny
 // arrives after the write has landed, which its template records as deny=human.
-func denyNotesWrite(deps Dependencies, writePath string) string {
+func denyNotesWrite(ctx context.Context, deps Dependencies, writePath string) string {
 	path := strings.TrimSpace(writePath)
 	if path == "" {
 		return ""
@@ -163,7 +166,7 @@ func denyNotesWrite(deps Dependencies, writePath string) string {
 	// A declaration from anywhere else (an explicit --config, user-global) is in effect in
 	// every workspace on the machine, so that one still needs the store to exist, or one
 	// setting would deny writes in repos that never opted in.
-	if !workspaceDeclaresNotes(root) {
+	if !workspaceDeclaresNotes(ctx, root) {
 		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 			return ""
 		}
@@ -1469,9 +1472,13 @@ func denyVCSOffSwitch(actingLease, writePath string, fields writeFields) writeGr
 	}.full()}
 }
 
-// skipUnknownKeys forgives the unknown keys config.IgnoreUnknownKeysEnv skips. It names
-// none of them: startup loaded the same magus.yaml and named each one already.
-func skipUnknownKeys(cfg config.Config, err error) (config.Config, error) {
-	cfg, _, err = config.SkipUnknownKeys(cfg, err, config.IgnoreUnknownKeysFromEnv(os.Getenv))
+// skipUnknownKeys forgives the unknown keys config.IgnoreUnknownKeysEnv skips, and logs
+// each as a warning notice through ctx's logger. A key startup or an earlier rule already
+// named is not logged again.
+func skipUnknownKeys(ctx context.Context, cfg config.Config, err error) (config.Config, error) {
+	cfg, warnings, err := config.SkipUnknownKeys(cfg, err, config.IgnoreUnknownKeysFromEnv(os.Getenv))
+	for _, warning := range config.UnwarnedSkips(warnings) {
+		slog.WarnContext(ctx, warning, attr.Notice("warning"))
+	}
 	return cfg, err
 }

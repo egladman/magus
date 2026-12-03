@@ -131,14 +131,14 @@ func TestDenyConflictRewriteCatchesTheTruncatingMerge(t *testing.T) {
 		// The destination is unreadable, and the program names the conflicted file.
 		"python3 - <<'EOF'\nimport sys\nTARGETS = {'internal/agent/catalog.go': 1}\nopen(sys.argv[1] if len(sys.argv) > 1 else next(iter(TARGETS)), 'w').write(x)\nEOF",
 	} {
-		assert.Equal(t, named, firstLine(denyConflictRewrite(at, command, DialectBash)), "%q", command)
+		assert.Equal(t, named, firstLine(denyConflictRewrite(t.Context(), at, command, DialectBash)), "%q", command)
 	}
 
 	t.Run("a program that parses hunks and writes where it does not say", func(t *testing.T) {
 		command := "python3 - <<'EOF'\nimport subprocess\nfor p in subprocess.check_output(['git', 'diff', '--name-only', '--diff-filter=U']).split():\n" +
 			"    s = open(p).read()\n    if '<<<<<<<' in s:\n        open(p, 'w').write(resolve(s))\nEOF"
 		assert.Equal(t, "a script resolves conflict hunks and writes a file it does not name; use your editor tool on it.",
-			firstLine(denyConflictRewrite(at, command, DialectBash)))
+			firstLine(denyConflictRewrite(t.Context(), at, command, DialectBash)))
 	})
 }
 
@@ -155,16 +155,16 @@ func TestDenyConflictRewriteStaysQuiet(t *testing.T) {
 		"grep -n '<<<<<<<' internal/agent/catalog.go",
 		"magus buzz hack/dev/resolve-conflicts.buzz -- --file internal/agent/catalog.go --take 1=ours --apply",
 	} {
-		assert.Empty(t, denyConflictRewrite(at, command, DialectBash), "%q", command)
+		assert.Empty(t, denyConflictRewrite(t.Context(), at, command, DialectBash), "%q", command)
 	}
-	assert.Empty(t, denyConflictRewrite(location{}, `python3 -c "open('internal/agent/catalog.go','w').write(x)"`, DialectBash), "no workspace")
+	assert.Empty(t, denyConflictRewrite(t.Context(), location{}, `python3 -c "open('internal/agent/catalog.go','w').write(x)"`, DialectBash), "no workspace")
 }
 
 func TestConflictRewriteServesTheResolveScript(t *testing.T) {
 	at := conflictFixture(t)
 	servesScript(t, at.workspace, "hack/dev/resolve-conflicts.buzz", "settle a conflicted file", "rule:conflict-rewrite -- --file {file}")
-	got := denyConflictRewrite(at, `python3 -c "open('internal/agent/catalog.go','w').write(x)"`, DialectBash)
-	want := fmt.Sprintf("a script rewrites a file holding conflict markers; resolve its hunks with `%s`.", resolveCommand(at.workspace, "internal/agent/catalog.go"))
+	got := denyConflictRewrite(t.Context(), at, `python3 -c "open('internal/agent/catalog.go','w').write(x)"`, DialectBash)
+	want := fmt.Sprintf("a script rewrites a file holding conflict markers; resolve its hunks with `%s`.", resolveCommand(t.Context(), at.workspace, "internal/agent/catalog.go"))
 	assert.Equal(t, want, firstLine(got))
 	assert.Contains(t, want, "hack/dev/resolve-conflicts.buzz -- --file internal/agent/catalog.go")
 	assert.LessOrEqual(t, len([]rune(want)), 160, "the verdict fits one line")
@@ -234,15 +234,15 @@ func TestConflictedPolicyFiles(t *testing.T) {
 
 func TestConflictedPolicyLeadNamesTheFix(t *testing.T) {
 	root := t.TempDir()
-	assert.Empty(t, conflictedPolicyLead(root, nil))
+	assert.Empty(t, conflictedPolicyLead(t.Context(), root, nil))
 	why := "\nOnly the built-in rules judge calls while these files the magusfile loads hold merge conflict markers: hack/policy/pull_requests.buzz."
 	assert.Equal(t,
 		"workspace guard rules are off until hack/policy/pull_requests.buzz holds no conflict markers."+why,
-		conflictedPolicyLead(root, []string{"hack/policy/pull_requests.buzz"}))
+		conflictedPolicyLead(t.Context(), root, []string{"hack/policy/pull_requests.buzz"}))
 
 	servesScript(t, root, "hack/dev/resolve-conflicts.buzz", "settle a conflicted file", "rule:conflict-rewrite -- --file {file}")
-	got := conflictedPolicyLead(root, []string{"hack/policy/pull_requests.buzz"})
-	assert.Equal(t, fmt.Sprintf("workspace guard rules are off until this file is resolved: `%s`.%s", resolveCommand(root, "hack/policy/pull_requests.buzz"), why), got)
+	got := conflictedPolicyLead(t.Context(), root, []string{"hack/policy/pull_requests.buzz"})
+	assert.Equal(t, fmt.Sprintf("workspace guard rules are off until this file is resolved: `%s`.%s", resolveCommand(t.Context(), root, "hack/policy/pull_requests.buzz"), why), got)
 	assert.LessOrEqual(t, len([]rune(firstLine(got))), 160, "the lead fits one line")
 }
 
@@ -255,7 +255,7 @@ func TestConflictedPolicySaysSoOnEveryCall(t *testing.T) {
 	placeFile(t, root, "hack/policy/guard.buzz", "")
 	placeFile(t, root, "hack/policy/pull_requests.buzz", conflictedGo)
 	ctx := WithLocation(t.Context(), cacheDir, root, root)
-	lead := conflictedPolicyLead(root, []string{"hack/policy/pull_requests.buzz"})
+	lead := conflictedPolicyLead(t.Context(), root, []string{"hack/policy/pull_requests.buzz"})
 
 	first := Judge(ctx, unloadedDependencies(errConflictedLoad), Request{Input: "ls", Host: "claude-code", Session: "s1"})
 	assert.Equal(t, verdict.Advise, first.Decision)

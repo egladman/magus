@@ -79,31 +79,31 @@ func TestMainFindingsByLevel(t *testing.T) {
 	quiet := mainCall{from: types.ThreadReported, window: 1_000_000, line: "git status --short"}
 
 	st := costState{Tokens: 520_000, Streak: 7, Repeats: map[string]int{lineDigest("git diff"): 2}, Results: map[string]int{"Bash": 45_000}}
-	assert.Equal(t, map[denyRuleName]bool{}, denyByRule(mainFindings(levelSetting(types.GuardProfileOff), st, diff)))
+	assert.Equal(t, map[denyRuleName]bool{}, denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileOff), st, diff)))
 	assert.Equal(t, map[denyRuleName]bool{
 		denyRuleRootContextBudget: false,
 		denyRuleRootResultCap:     false,
-	}, denyByRule(mainFindings(levelSetting(types.GuardProfileLight), st, diff)))
-	assert.Equal(t, map[denyRuleName]bool{
-		denyRuleRootContextBudget: false,
-		denyRuleRootHeavyCommand:  false,
-		denyRuleRootRepeat:        false,
-		denyRuleRootResultCap:     false,
-	}, denyByRule(mainFindings(levelSetting(types.GuardProfileStandard), st, diff)))
+	}, denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileLight), st, diff)))
 	assert.Equal(t, map[denyRuleName]bool{
 		denyRuleRootContextBudget: false,
 		denyRuleRootHeavyCommand:  false,
 		denyRuleRootRepeat:        false,
 		denyRuleRootResultCap:     false,
-	}, denyByRule(mainFindings(levelSetting(types.GuardProfileStrict), st, diff)), "a strict session with no record of orchestrating is only advised")
+	}, denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileStandard), st, diff)))
+	assert.Equal(t, map[denyRuleName]bool{
+		denyRuleRootContextBudget: false,
+		denyRuleRootHeavyCommand:  false,
+		denyRuleRootRepeat:        false,
+		denyRuleRootResultCap:     false,
+	}, denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileStrict), st, diff)), "a strict session with no record of orchestrating is only advised")
 
 	assert.Equal(t, map[denyRuleName]bool{
 		denyRuleRootContextBudget: false,
 		denyRuleRootResultCap:     false,
-	}, denyByRule(mainFindings(levelSetting(types.GuardProfileStrict), st, quiet)), "a call no subagent would make is never counted or refused")
+	}, denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileStrict), st, quiet)), "a call no subagent would make is never counted or refused")
 
 	small := costState{Tokens: 90_000, Streak: 3, Results: map[string]int{"Bash": 5_000}}
-	assert.Empty(t, mainFindings(levelSetting(types.GuardProfileStrict), small, diff))
+	assert.Empty(t, mainFindings(t.Context(), levelSetting(types.GuardProfileStrict), small, diff))
 }
 
 // A main thread past its budget and its streak is neither refused nor advised for a call
@@ -116,7 +116,7 @@ func TestFreeCallsEscapeTheBudgetRules(t *testing.T) {
 	}
 	for _, level := range []types.GuardProfile{types.GuardProfileLight, types.GuardProfileStandard, types.GuardProfileStrict} {
 		for _, line := range costFreeLines {
-			rules := denyByRule(mainFindings(levelSetting(level), st, call(line)))
+			rules := denyByRule(mainFindings(t.Context(), levelSetting(level), st, call(line)))
 			assert.NotContains(t, rules, denyRuleRootContextBudget, "%s at %s", line, level)
 			assert.NotContains(t, rules, denyRuleRootHeavyCommand, "%s at %s", line, level)
 		}
@@ -125,12 +125,12 @@ func TestFreeCallsEscapeTheBudgetRules(t *testing.T) {
 		if delegableClass(line, magusRepoAt) == "" {
 			continue
 		}
-		rules := denyByRule(mainFindings(levelSetting(types.GuardProfileStrict), st, call(line)))
+		rules := denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileStrict), st, call(line)))
 		assert.Contains(t, rules, denyRuleRootContextBudget, line)
 		assert.Contains(t, rules, denyRuleRootHeavyCommand, line)
 	}
 	for _, line := range []string{"./magus describe job a1 -o json", "git status"} {
-		rules := denyByRule(mainFindings(levelSetting(types.GuardProfileStandard), st, call(line)))
+		rules := denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileStandard), st, call(line)))
 		assert.Contains(t, rules, denyRuleRootContextBudget, "a call that is not free is still advised: %s", line)
 	}
 }
@@ -183,7 +183,7 @@ func TestResultCapKeys(t *testing.T) {
 	st := costState{Results: map[string]int{"Bash": 50_000, "Read": 60_000}}
 	keys := func(level types.GuardProfile) []hint.MarkerKind {
 		var out []hint.MarkerKind
-		for _, f := range mainFindings(levelSetting(level), st, mainCall{}) {
+		for _, f := range mainFindings(t.Context(), levelSetting(level), st, mainCall{}) {
 			out = append(out, f.key)
 		}
 		return out
@@ -228,7 +228,7 @@ func TestShadowVerdicts(t *testing.T) {
 		types.GuardProfileLight:    verdict.Defer,
 		types.GuardProfileStandard: verdict.Advise,
 		types.GuardProfileStrict:   verdict.Advise,
-	}, shadowVerdicts(st, call), "with no record of orchestrating, no level refuses")
+	}, shadowVerdicts(t.Context(), st, call), "with no record of orchestrating, no level refuses")
 
 	call.orchestration = types.OrchestrationProven
 	assert.Equal(t, map[types.GuardProfile]verdict.Decision{
@@ -236,10 +236,10 @@ func TestShadowVerdicts(t *testing.T) {
 		types.GuardProfileLight:    verdict.Deny,
 		types.GuardProfileStandard: verdict.Deny,
 		types.GuardProfileStrict:   verdict.Deny,
-	}, shadowVerdicts(st, call), "orchestrator-groundwork refuses proof at every level, off included")
+	}, shadowVerdicts(t.Context(), st, call), "orchestrator-groundwork refuses proof at every level, off included")
 
 	call.from, call.orchestration = types.ThreadInferred, types.OrchestrationInferred
-	for level, decision := range shadowVerdicts(st, call) {
+	for level, decision := range shadowVerdicts(t.Context(), st, call) {
 		assert.Equal(t, verdict.Advise, decision, "an inferred thread is never refused, at %s", level)
 	}
 }
@@ -259,36 +259,36 @@ func TestOrchestratorGroundworkByRole(t *testing.T) {
 		return slices.ContainsFunc(findings, func(f costFinding) bool { return f.deny })
 	}
 	for _, line := range orchestrationLines(notes) {
-		findings := mainFindings(strict, st, call(line, types.OrchestrationProven))
+		findings := mainFindings(t.Context(), strict, st, call(line, types.OrchestrationProven))
 		assert.NotContains(t, denyByRule(findings), denyRuleOrchestratorGroundwork, line)
 		assert.False(t, refuses(findings), line)
 	}
 	for _, g := range groundworkLines {
-		rules := denyByRule(mainFindings(strict, st, call(g.line, types.OrchestrationProven)))
+		rules := denyByRule(mainFindings(t.Context(), strict, st, call(g.line, types.OrchestrationProven)))
 		assert.True(t, rules[denyRuleOrchestratorGroundwork], g.line)
 		assert.NotContains(t, rules, denyRuleRootHeavyCommand, "an orchestrator is past the nudge: %s", g.line)
 		assert.NotContains(t, rules, denyRuleRootRepeat, g.line)
 
-		rules = denyByRule(mainFindings(levelSetting(types.GuardProfileOff), costState{}, call(g.line, types.OrchestrationProven)))
+		rules = denyByRule(mainFindings(t.Context(), levelSetting(types.GuardProfileOff), costState{}, call(g.line, types.OrchestrationProven)))
 		assert.True(t, rules[denyRuleOrchestratorGroundwork], "at any size and level, off included: %s", g.line)
 
-		findings := mainFindings(strict, st, call(g.line, types.OrchestrationInferred))
+		findings := mainFindings(t.Context(), strict, st, call(g.line, types.OrchestrationInferred))
 		assert.Contains(t, denyByRule(findings), denyRuleOrchestratorGroundwork, g.line)
 		assert.False(t, refuses(findings), "an inferred record is only advised: %s", g.line)
 
-		findings = mainFindings(strict, st, call(g.line, ""))
+		findings = mainFindings(t.Context(), strict, st, call(g.line, ""))
 		assert.NotContains(t, denyByRule(findings), denyRuleOrchestratorGroundwork, g.line)
 		assert.False(t, refuses(findings), "a strict session with no record is only advised: %s", g.line)
 	}
 
 	advise := builtin.Setting{Decision: builtin.Advise}
-	f, ok := groundworkFinding(advise, call("git diff", types.OrchestrationProven))
+	f, ok := groundworkFinding(t.Context(), advise, call("git diff", types.OrchestrationProven))
 	require.True(t, ok)
 	assert.False(t, f.deny, "a workspace that sets the rule to advise is advised")
-	_, ok = groundworkFinding(builtin.Setting{Decision: builtin.Off}, call("git diff", types.OrchestrationProven))
+	_, ok = groundworkFinding(t.Context(), builtin.Setting{Decision: builtin.Off}, call("git diff", types.OrchestrationProven))
 	assert.False(t, ok)
-	inferred, _ := groundworkFinding(advise, call("git diff", types.OrchestrationInferred))
-	search, _ := groundworkFinding(advise, call("rg x", types.OrchestrationInferred))
+	inferred, _ := groundworkFinding(t.Context(), advise, call("git diff", types.OrchestrationInferred))
+	search, _ := groundworkFinding(t.Context(), advise, call("rg x", types.OrchestrationInferred))
 	assert.NotEqual(t, inferred.key, search.key, "advised once per kind of work")
 }
 
@@ -307,7 +307,7 @@ func TestGroundworkNamesTheMergeScript(t *testing.T) {
 	named := "This workspace's script for it, to merge job branches: `magus buzz hack/dev/merge-job-branches.buzz`"
 	base := "This workspace's script for it, to bring the base into each branch: `magus buzz hack/dev/merge-base-into-branches.buzz`"
 	for line, wantBase := range map[string]bool{"git cherry-pick abc123": false, "git merge job-branch": true, "git merge origin/main": true} {
-		f, ok := groundworkFinding(deny, call(line, root))
+		f, ok := groundworkFinding(t.Context(), deny, call(line, root))
 		require.True(t, ok)
 		assert.True(t, f.deny, line)
 		assert.Equal(t, 1, strings.Count(f.say, named), line)
@@ -319,10 +319,10 @@ func TestGroundworkNamesTheMergeScript(t *testing.T) {
 			assert.NotContains(t, f.say, "merge-base-into-branches", line)
 		}
 
-		f, _ = groundworkFinding(deny, call(line, t.TempDir()))
+		f, _ = groundworkFinding(t.Context(), deny, call(line, t.TempDir()))
 		assert.NotContains(t, f.say, "hack/", "%q in a workspace without the script", line)
 	}
-	f, _ := groundworkFinding(deny, call("git commit -m x", root))
+	f, _ := groundworkFinding(t.Context(), deny, call("git commit -m x", root))
 	assert.NotContains(t, f.say, "hack/", "a commit is not a branch merge")
 }
 
@@ -336,7 +336,7 @@ func TestGroundworkNamesTheIntegratorForAReset(t *testing.T) {
 		return mainCall{from: types.ThreadReported, orchestration: types.OrchestrationProven, work: delegableIntegrate, line: line, root: t.TempDir()}
 	}
 	for _, line := range []string{"git reset --soft abc123", "git -C ../w reset HEAD~3", "git rebase -i origin/main"} {
-		f, ok := groundworkFinding(deny, call(line))
+		f, ok := groundworkFinding(t.Context(), deny, call(line))
 		require.True(t, ok, line)
 		assert.True(t, f.deny, line)
 		first, _, _ := strings.Cut(f.say, "\n")
@@ -345,7 +345,7 @@ func TestGroundworkNamesTheIntegratorForAReset(t *testing.T) {
 		assert.Contains(t, first, "`git reset --soft <checkpoint>`, then one commit", line)
 	}
 	for _, line := range []string{"git commit -m x", "git merge job-branch"} {
-		f, _ := groundworkFinding(deny, call(line))
+		f, _ := groundworkFinding(t.Context(), deny, call(line))
 		assert.NotContains(t, f.say, "<root>/integrate", line)
 	}
 }
@@ -392,7 +392,7 @@ func TestGradeMainWrite(t *testing.T) {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(at.workspace, path)
 		}
-		return gradeMainWrite(deps, verdict.Judgment{Decision: verdict.Defer}, path, lease, who, at)
+		return gradeMainWrite(t.Context(), deps, verdict.Judgment{Decision: verdict.Defer}, path, lease, who, at)
 	}
 
 	v := grade(types.OrchestrationProven, "internal/a.go", "", nil)
@@ -463,12 +463,12 @@ func TestOrchestrationFollowsTheLiveRows(t *testing.T) {
 func TestGroundworkNamesJobExecWhenSpawningIsBroken(t *testing.T) {
 	t.Parallel()
 	call := mainCall{from: types.ThreadReported, orchestration: types.OrchestrationProven, work: types.DelegableRead}
-	f, ok := groundworkFinding(builtin.Setting{Decision: builtin.Deny}, call)
+	f, ok := groundworkFinding(t.Context(), builtin.Setting{Decision: builtin.Deny}, call)
 	require.True(t, ok)
 	assert.Contains(t, f.say, "spawn a worker")
 
 	call.spawnBroken = "harness claude-code maps no model"
-	f, ok = groundworkFinding(builtin.Setting{Decision: builtin.Deny}, call)
+	f, ok = groundworkFinding(t.Context(), builtin.Setting{Decision: builtin.Deny}, call)
 	require.True(t, ok)
 	assert.True(t, f.deny)
 	assert.Contains(t, f.say, "spawning is broken: harness claude-code maps no model; take a row with `./magus job exec <row>`")
@@ -1215,10 +1215,10 @@ func TestGroundworkSaysJobExecRunsAlone(t *testing.T) {
 		return mainCall{from: types.ThreadReported, orchestration: types.OrchestrationProven, work: types.DelegableSearch, line: line}
 	}
 	const sentence = "run `./magus job exec <row>` alone on its line, then the rest."
-	f, ok := groundworkFinding(deny, call("./magus job exec dx-a && rg foo"))
+	f, ok := groundworkFinding(t.Context(), deny, call("./magus job exec dx-a && rg foo"))
 	require.True(t, ok)
 	assert.Contains(t, f.say, sentence)
-	f, ok = groundworkFinding(deny, call("rg foo"))
+	f, ok = groundworkFinding(t.Context(), deny, call("rg foo"))
 	require.True(t, ok)
 	assert.NotContains(t, f.say, sentence)
 }

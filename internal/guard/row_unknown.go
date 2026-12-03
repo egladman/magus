@@ -37,7 +37,7 @@ func replacesJudge(ctx context.Context, deps Dependencies, lease, command string
 	if call, ok := soleCall(command, d); ok && vcsRecoveryLine(literalWords(call.Args)) {
 		return false
 	}
-	return recoveryLine(command, d, lease, false, hookLocation(ctx, deps))
+	return recoveryLine(ctx, command, d, lease, false, hookLocation(ctx, deps))
 }
 
 // unknownRowSpawnDenial refuses a spawn bound to a row this build cannot read.

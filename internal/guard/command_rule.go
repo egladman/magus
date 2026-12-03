@@ -115,7 +115,7 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 	note := ruleFailureNote(ruleFailureReport{
 		gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamCommand, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil,
 		judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, in.lease) },
-		lead:    loadFailureLead(deps.LoadFailure, at.workspace),
+		lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 	})
 	return applyRuleFailureNote(judged, note, advisoryCommandRuleFailed), workspaceRuleRecord{decidedBy: decided, failures: asked.failures}
 }

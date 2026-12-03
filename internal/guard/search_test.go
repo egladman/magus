@@ -155,7 +155,7 @@ func TestSymbolSearchOnNamedFiles(t *testing.T) {
 		// A pipe is not a file.
 		{`cat internal/api/handler.go | grep -n HandleRequest`, deps, ""},
 	} {
-		v, _ := searchVerdictAt(tt.deps, root, parseForTest(t, tt.command))
+		v, _ := searchVerdictAt(t.Context(), tt.deps, root, parseForTest(t, tt.command))
 		assert.Empty(t, v.Deny, "%q must not deny", tt.command)
 		if tt.advice == "" {
 			assert.NotContains(t, v.Brief, "this for every file", tt.command)
@@ -301,7 +301,7 @@ func TestSymbolSearchAnswersTreeSearches(t *testing.T) {
 		{`grep -n HandleRequest internal/api/*.go`, deps, "refs HandleRequest --occurrences", "", false},
 		{`grep -rn HandleRequest internal | wc -l`, blind, "refs HandleRequest --occurrences", "", true},
 	} {
-		v, ok := searchVerdictAt(tt.deps, root, parseForTest(t, tt.command))
+		v, ok := searchVerdictAt(t.Context(), tt.deps, root, parseForTest(t, tt.command))
 		require.True(t, ok && v.Deny != "", tt.command)
 		assert.Equal(t, denyRuleSymbolSearch, v.Rule.Name, tt.command)
 		assert.Contains(t, v.Deny, tt.run, tt.command)
@@ -327,15 +327,15 @@ func TestSearchVerdictWalksPastADemotedSearch(t *testing.T) {
 	deps := advising(Dependencies{SymbolDefined: func(name string) (bool, bool) { return indexed[name], true }, Spells: spellCatalog, scope: workspaceScope{root: root}}, string(denyRuleSymbolSearch))
 	const tree, file = `grep -rn ParseConfig internal`, `grep -n HandleRequest internal/api/handler.go`
 	line := parseForTest(t, tree+" && "+file)
-	read, _ := searchVerdictAt(deps, root, parseForTest(t, file))
+	read, _ := searchVerdictAt(t.Context(), deps, root, parseForTest(t, file))
 
-	v, ok := searchVerdictAt(deps, root, line)
+	v, ok := searchVerdictAt(t.Context(), deps, root, line)
 	require.True(t, ok)
 	assert.Equal(t, denyRule{Name: denyRuleSymbolSearch, Arg: "ParseConfig"}, v.Rule, "the demoted tree search outranks the precedent advisory")
 	assert.Equal(t, ShellVerdict{Context: v.Deny, Why: v.Why, Kind: hint.MarkerKind(denyRuleSymbolSearch), demoted: true}, deps.grade(v))
 
 	deps.Builtins[string(advisoryPrecedent)] = builtin.Setting{Decision: builtin.Deny}
-	v, ok = searchVerdictAt(deps, root, line)
+	v, ok = searchVerdictAt(t.Context(), deps, root, line)
 	require.True(t, ok)
 	assert.Equal(t, read, v)
 	assert.Equal(t, ShellVerdict{Deny: read.Context, Why: read.Why, Rule: denyRule{Name: denyRuleName(advisoryPrecedent)}}, deps.grade(v))
@@ -677,16 +677,16 @@ func TestSymbolSearchOnAStaleIndex(t *testing.T) {
 // runs here, read from the catalog rather than a list in the guard. TypeScript's is an
 // external SCIP indexer, so its files count only where magus.yaml opts it in.
 func TestIndexedExtensionsFollowTheSpellCatalog(t *testing.T) {
-	exts := indexedExtensions(Dependencies{Spells: spellCatalog})
+	exts := indexedExtensions(t.Context(), Dependencies{Spells: spellCatalog})
 	assert.True(t, exts[".go"], "%v", exts)
 	assert.False(t, exts[".ts"], "scip-typescript runs only when opted in: %v", exts)
 	assert.True(t, exts[".buzz"], "the buzz spell indexes in process")
 	assert.False(t, exts[".md"])
-	assert.Empty(t, indexedExtensions(Dependencies{}))
+	assert.Empty(t, indexedExtensions(t.Context(), Dependencies{}))
 
 	optedIn := testkit.NewWorkspace(t)
 	optedIn.Write("magus.yaml", "spells:\n  symbol_indexers: [typescript]\n")
-	exts = indexedExtensions(Dependencies{Spells: spellCatalog, scope: workspaceScope{root: optedIn.Root()}})
+	exts = indexedExtensions(t.Context(), Dependencies{Spells: spellCatalog, scope: workspaceScope{root: optedIn.Root()}})
 	assert.True(t, exts[".ts"], "a workspace that opts typescript in indexes its files: %v", exts)
 
 	root := recordedSearchTree(t)

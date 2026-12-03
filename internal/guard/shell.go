@@ -687,7 +687,7 @@ func denyUngradedRewrite(ctx context.Context, deps Dependencies, actingLease, co
 		return true
 	})
 	calls, ok := locateCalls(command, d, cmp.Or(deps.callDir, at.dir, at.workspace), isMagusInvocation, false)
-	hook, placement := checkoutHook(at.workspace), placementScriptAt(at.workspace)
+	hook, placement := checkoutHook(at.workspace), placementScriptAt(ctx, at.workspace)
 	if !ok || !slices.ContainsFunc(calls, func(c locatedCall) bool { return rewritesThroughGrader(c, heredoc.String(), hook, placement) }) {
 		return denial{}
 	}
@@ -2643,22 +2643,22 @@ func Evaluate(ctx context.Context, deps Dependencies, command string) ShellVerdi
 	// text was correct and complete about the redirect every time. What it never said was
 	// how much else went with it.
 	if v.Deny != "" {
-		v.Deny += servedScriptsNote(deps.scope.root, v.Rule.Name, command, d) + nothingRanNote(command, d)
+		v.Deny += servedScriptsNote(ctx, deps.scope.root, v.Rule.Name, command, d) + nothingRanNote(command, d)
 	}
 	return v
 }
 
 // servedScriptsNote is referenceScriptNote with the scripts declaring they replace a
 // command the line runs, each named once.
-func servedScriptsNote(root string, rule denyRuleName, command string, d Dialect) string {
+func servedScriptsNote(ctx context.Context, root string, rule denyRuleName, command string, d Dialect) string {
 	cmds, _ := ParseCommandsDialect(command, d)
-	return scriptLines(servedScripts(root, rule, cmds))
+	return scriptLines(servedScripts(ctx, root, rule, cmds))
 }
 
 // servedScripts is what the scripts index of the workspace at root serves for rule, then
 // for each command shape cmds carry; rule "" asks only for the shapes.
-func servedScripts(root string, rule denyRuleName, cmds []hint.Invocation) []types.NextStep {
-	cacheDir := workspaceCacheDir(root)
+func servedScripts(ctx context.Context, root string, rule denyRuleName, cmds []hint.Invocation) []types.NextStep {
+	cacheDir := workspaceCacheDir(ctx, root)
 	var next []types.NextStep
 	if rule != "" {
 		next, _ = hint.MatchScripts(cacheDir, hint.SituationRule+string(rule), nil)
@@ -2683,11 +2683,12 @@ func scriptLines(next []types.NextStep) string {
 // workspaceCacheDir is where `magus graph build` wrote the scripts index of the workspace
 // at root, "" outside one. It resolves as config.CacheDir does from the root's magus.yaml
 // and the environment: the callers hold a root, not Dependencies.CacheDir.
-func workspaceCacheDir(root string) string {
+func workspaceCacheDir(ctx context.Context, root string) string {
 	if root == "" {
 		return ""
 	}
-	cfg, err := skipUnknownKeys(config.LoadWorkspaceOnly(root))
+	cfg, err := config.LoadWorkspaceOnly(root)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
 	if err != nil || configgen.ApplyEnv(&cfg, os.Getenv) != nil {
 		return ""
 	}
@@ -3034,7 +3035,7 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 			return v
 		}
 	}
-	if v, ok := searchVerdict(deps, cmds); ok {
+	if v, ok := searchVerdict(ctx, deps, cmds); ok {
 		if v, ok := held.ends(deps, v); ok {
 			return v
 		}

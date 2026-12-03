@@ -134,7 +134,7 @@ func judgeScript(ctx context.Context, deps Dependencies, lang scriptLang, body s
 		// in a Buzz script writes exactly what open(p, 'w') does in a python one.
 		if rel := existingWorkspaceFile(deps.scope, buzzWriteDestinations(body)); rel != "" {
 			return deps.grade(ShellVerdict{
-				Deny: interpreterRewriteDenial(rel) + scriptLines(servedScripts(deps.scope.root, denyRuleInterpreterRewrite, nil)),
+				Deny: interpreterRewriteDenial(rel) + scriptLines(servedScripts(ctx, deps.scope.root, denyRuleInterpreterRewrite, nil)),
 				Rule: denyRule{Name: denyRuleInterpreterRewrite},
 			})
 		}
