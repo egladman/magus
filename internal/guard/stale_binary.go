@@ -20,6 +20,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	jobstore "github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
+	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -468,28 +469,14 @@ func ghReadOnly(args []string) bool {
 	return false
 }
 
-// magusReadVerbs are the magus verbs that answer a question and write nothing shared.
-var magusReadVerbs = []string{"version", "ls", "describe", "query", "explain", "refs", "doctor", "where"}
-
-// magusReadOnly reports a magus invocation that reads. Asking for help always does, and so
-// does `affected --explain`, which says why each project is affected and runs nothing.
+// magusReadOnly reports a magus invocation that reads: a help request, the global
+// --dry-run, or an argv whose declared Effect is EffectRead.
 func magusReadOnly(args []string) bool {
 	if magusHelpRequest(args) || magusFlag(args, "dry-run") {
 		return true
 	}
-	if renamesSymbol(args) || magusFlag(args, "fix") {
-		return false
-	}
-	words := magusSubcommandWords(args)
-	switch {
-	case len(words) == 0:
-		return false
-	case words[0] == "affected":
-		return magusFlag(args, "explain")
-	case words[0] == "vcs":
-		return len(words) > 1 && words[1] == "ls-files"
-	}
-	return slices.Contains(magusReadVerbs, words[0]) || isServerStatus(words)
+	effect, ok := magusEffect(args)
+	return ok && effect == command.EffectRead
 }
 
 // scoutRecord reports a magus invocation a read-only scout records its work with: `job
@@ -734,10 +721,12 @@ func commandCall(ctx context.Context, in commandRuleInput, at location) judgedCa
 		call.what, call.changes = call.verb, true
 		return call
 	}
+	// A tool's line spells its op as an operand the tree reads as a path, so only the
+	// tool's own classification says whether it reads.
 	if in.mcpTool != "" {
 		call.what = fmt.Sprintf("this call to the magus %s tool", in.mcpTool)
 	}
-	call.changes = !in.readOnly && !readOnlyLine(in.command, in.dialect) && !recoveryLine(in.command, in.dialect, in.lease, call.builds, at) &&
+	call.changes = !in.readOnly && (in.mcpTool != "" || !readOnlyLine(in.command, in.dialect)) && !recoveryLine(in.command, in.dialect, in.lease, call.builds, at) &&
 		!writesOnlyOutside(in.command, in.dialect, cmp.Or(at.dir, at.workspace), at.workspace, userHome()) &&
 		!checkpointReset(ctx, in.command, in.dialect, at) && !unpushedUndo(ctx, in.command, in.dialect, at) &&
 		(in.lease != "" || !refreshesCheckout(ctx, in.command, at, nil))

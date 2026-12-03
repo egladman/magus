@@ -2521,7 +2521,7 @@ record when it refuses a write it can prove. It applies alone.`,
 		},
 		{
 			Name:   "wait",
-			Effect: command.EffectRead,
+			Effect: command.EffectLocalWrite,
 			Short:  "Verify the result a job was exited with",
 			Flags: []command.Flag{
 				{Name: "schema", Kind: command.Bool, Default: false, Doc: "Print the JSON schema a result must satisfy, and exit"},
