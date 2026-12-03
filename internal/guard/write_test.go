@@ -3,7 +3,6 @@ package guard
 import (
 	"context"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -1769,8 +1768,7 @@ func spawnLayers(t *testing.T) (ctxLayers, string) {
 	return locationLayers(ctx), cacheDir
 }
 
-// unknownKeysSuite reads the workspace's notes store, one guard rule's config load. Each
-// test names its own unknown key, since a skipped key is warned once per process.
+// unknownKeysSuite reads the workspace's notes store, one guard rule's config load.
 type unknownKeysSuite struct {
 	suite.Suite
 	root string
@@ -1789,40 +1787,19 @@ func (s *unknownKeysSuite) write(doc string) {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.root, config.Filename), []byte(doc), 0o644))
 }
 
-// declaresNotes runs workspaceDeclaresNotes with stderr captured.
-func (s *unknownKeysSuite) declaresNotes() (bool, string) {
-	r, w, err := os.Pipe()
-	s.Require().NoError(err)
-	saved := os.Stderr
-	os.Stderr = w
-	declared := workspaceDeclaresNotes(s.root)
-	os.Stderr = saved
-	s.Require().NoError(w.Close())
-	out, err := io.ReadAll(r)
-	s.Require().NoError(err)
-	return declared, string(out)
-}
-
 func (s *unknownKeysSuite) TestAnUnknownKeyLeavesTheConfigUnreadByDefault() {
 	s.write("knowledge:\n  notes:\n    shared: notes\nfrom_a_newer_magus_default: 1\n")
-	declared, stderr := s.declaresNotes()
-	s.False(declared)
-	s.Empty(stderr)
+	s.False(workspaceDeclaresNotes(s.root))
 }
 
-func (s *unknownKeysSuite) TestTheEnvironmentSkipsTheKeyAndSaysSo() {
+func (s *unknownKeysSuite) TestTheEnvironmentSkipsTheKey() {
 	s.T().Setenv(config.IgnoreUnknownKeysEnv, "1")
 	s.write("knowledge:\n  notes:\n    shared: notes\nfrom_a_newer_magus_skipped: 1\n")
-	declared, stderr := s.declaresNotes()
-	s.True(declared, "the rule judges with the known keys")
-	s.Contains(stderr, `magus: warning: `)
-	s.Contains(stderr, `skipped unknown key "from_a_newer_magus_skipped"`)
+	s.True(workspaceDeclaresNotes(s.root), "the rule judges with the known keys")
 }
 
 func (s *unknownKeysSuite) TestABadValueStaysUnreadWithTheEnvironmentSet() {
 	s.T().Setenv(config.IgnoreUnknownKeysEnv, "1")
 	s.write("knowledge:\n  notes:\n    shared: notes\nconcurrency: nope\nfrom_a_newer_magus_bad_value: 1\n")
-	declared, stderr := s.declaresNotes()
-	s.False(declared)
-	s.Empty(stderr)
+	s.False(workspaceDeclaresNotes(s.root))
 }

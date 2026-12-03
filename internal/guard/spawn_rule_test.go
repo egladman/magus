@@ -189,6 +189,24 @@ func TestSpawnDenyIsTheVerdictAndARef(t *testing.T) {
 	assert.True(t, strings.HasPrefix(repeat.Reason, fmt.Sprintf("denied again [spawn-before-skill]: %s\ndetails: ", doc.Catches)), repeat.Reason)
 }
 
+// A subagent shares its parent's session and none of its context. Its first spawn deny is
+// told in full however often the parent was refused.
+func TestSpawnDenySpeaksInFullToEachAgent(t *testing.T) {
+	ctx, cacheDir := spawnFixture(t)
+	deps := strict(Dependencies{})
+	parent := Request{Input: claudeSpawnEnvelope, Host: "claude-code", ObservesSkillLoads: true}
+	shortDeny(t, cacheDir, Judge(ctx, deps, parent), denySpawnUnbriefed,
+		"spawning before the magus-multi-agent skill loaded; load Skill(magus-multi-agent), then retry.")
+	require.True(t, strings.HasPrefix(Judge(ctx, deps, parent).Reason, "denied again [spawn-before-skill]"))
+
+	child := parent
+	child.Input = strings.Replace(claudeSpawnEnvelope, `"session_id":"8f2c6a1e",`, `"session_id":"8f2c6a1e","agent_id":"a1",`, 1)
+	first := Judge(ctx, deps, child)
+	require.Equal(t, verdict.Deny, first.Decision)
+	assert.False(t, strings.HasPrefix(first.Reason, "denied again"), first.Reason)
+	assert.True(t, strings.HasPrefix(Judge(ctx, deps, child).Reason, "denied again [spawn-before-skill]"))
+}
+
 // The trail row of a denied spawn names the ref the deny cited, as a command's row does, so a
 // reader of the row can reopen the refusal the agent was shown.
 func TestSpawnDenyTrailRowCarriesTheVerdictRef(t *testing.T) {

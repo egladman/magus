@@ -67,6 +67,22 @@ func (s *ExitedHolderBindingSuite) exitOwnJob() {
 	s.setState(jobtypes.StateExited)
 }
 
+func (s *ExitedHolderBindingSuite) TestAnExecTheStoreRefusedBindsNobody() {
+	root := s.who
+	root.Agent = ""
+	bindCaller(s.T(), s.testContext(), root, "next-job")
+	s.Equal(job.Binding{}, boundJob(root, s.at))
+	v := s.judge("./magus job fork other-job --instructions 'the other one'", true)
+	s.NotEqual(string(denyRuleLeaseRebind), v.Rule, v.Reason)
+}
+
+func (s *ExitedHolderBindingSuite) TestASpawnedChildKeepsADeclaredRow() {
+	child := s.who
+	child.Agent = "d4e5f6"
+	bindCaller(s.T(), s.testContext(), child, "next-job")
+	s.Equal(job.Binding{Job: "next-job"}, boundJob(child, s.at))
+}
+
 func (s *ExitedHolderBindingSuite) TestOwnExitKeepsTheBinding() {
 	s.exitOwnJob()
 	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))

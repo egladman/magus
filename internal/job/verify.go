@@ -464,6 +464,22 @@ func (o Observed) covering(declared string, paths []string) bool {
 	return slices.ContainsFunc(paths, func(p string) bool { return job.Covers(declared, p) })
 }
 
+// recordedVerdict answers a wait on an ended row with the verdict it ended under. A job is
+// verified once. Its checkout may be gone, and the diff rules would then read another tree.
+func recordedVerdict(row job.Job, v Status) Status {
+	v.Verified = row.State == job.StatePass
+	said := fmt.Sprintf("job %s ended %s; that recorded verdict stands, and nothing was graded again", row.ID, row.State)
+	if row.EndReason != "" {
+		said += ": " + row.EndReason
+	}
+	if v.Verified {
+		v.Notes = append(v.Notes, said)
+	} else {
+		v.Violations = append(v.Violations, said+". Fork a new job to try the work again")
+	}
+	return v
+}
+
 // VerifyGates checks a holder's result against the job it was given: every changed path
 // inside the declared write paths, outside the deny list and in the diff magus observed, no
 // descendant still live, descendants the store carries, and a recorded passing run behind
@@ -491,8 +507,7 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 		v.Violations = append(v.Violations, fmt.Sprintf("the result is filed under job %q and this one is %q", rep.Job, row.ID))
 	}
 	if row.State.Terminal() {
-		v.Violations = append(v.Violations, fmt.Sprintf("job %s is already %s, and a job is verified once:"+
-			" clear the plan or fork a new job rather than re-verifying a closed one", row.ID, row.State))
+		return recordedVerdict(row, v)
 	}
 
 	checkDelivery(&v, row, rep, seen)

@@ -484,3 +484,6 @@ tags/mgs-5001/
 tags/mgs-5002/
 # knowledge.workspaces moved to user.knowledge_workspaces, so its tag page's slug changed.
 tags/knowledge-workspaces/
+# emit folded into splice, so its module page and tag page are gone.
+reference/buzz/emit/
+tags/emit/

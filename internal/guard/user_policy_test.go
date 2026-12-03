@@ -38,14 +38,14 @@ magus\guard.command(fun (req: CommandRequest) > GuardVerdict => magus\guard.defe
 // call `magus shell` judges, never lift one, and refuse with a repair while broken.
 type UserPolicySuite struct {
 	suite.Suite
-	ctx context.Context
 }
 
 func TestUserPolicySuite(t *testing.T) { suite.Run(t, new(UserPolicySuite)) }
 
-func (s *UserPolicySuite) SetupTest() {
+// hookCtx is a fresh spawn fixture's context, entered from a hook.
+func (s *UserPolicySuite) hookCtx() context.Context {
 	ctx, _ := spawnFixture(s.T())
-	s.ctx = recorder.ContextWithEntryPoint(ctx, job.EntryPointHook)
+	return recorder.ContextWithEntryPoint(ctx, job.EntryPointHook)
 }
 
 func (s *UserPolicySuite) module(src string) string {
@@ -55,14 +55,13 @@ func (s *UserPolicySuite) module(src string) string {
 }
 
 func (s *UserPolicySuite) judge(deps Dependencies, line string) verdict.Judgment {
-	return Judge(s.ctx, deps, Request{Input: line, Host: "claude-code"})
+	return Judge(s.hookCtx(), deps, Request{Input: line, Host: "claude-code"})
 }
 
 func (s *UserPolicySuite) TestAUserDenyAddsARefusal() {
 	deps := withUserPolicy(Dependencies{}, s.module(userDeniesRm))
 	got := s.judge(deps, "rm -rf build")
-	s.Equal(verdict.Deny, got.Decision)
-	s.Equal("user:no-rm", got.Rule)
+	s.Equal(verdict.Judgment{APIVersion: got.APIVersion, Decision: verdict.Deny, Reason: got.Reason, Rule: "user:no-rm", Lease: got.Lease, LeaseFrom: got.LeaseFrom, NextSteps: got.NextSteps}, got)
 	s.Contains(got.Reason, "Not on my machine.")
 	s.NotEqual(verdict.Deny, s.judge(deps, "ls").Decision)
 }
@@ -125,13 +124,13 @@ func (s *UserPolicySuite) TestAMissingModuleRefuses() {
 
 func (s *UserPolicySuite) TestADryRunIsNotJudgedByTheUserPolicy() {
 	deps := withUserPolicy(Dependencies{}, s.module(userDeniesRm))
-	got := Judge(s.ctx, deps, Request{Input: "rm -rf build", Host: "claude-code", DryRun: true})
+	got := Judge(s.hookCtx(), deps, Request{Input: "rm -rf build", Host: "claude-code", DryRun: true})
 	s.NotEqual(verdict.Deny, got.Decision)
 }
 
 func (s *UserPolicySuite) TestTheServerIsNotJudgedByTheUserPolicy() {
 	deps := withUserPolicy(Dependencies{}, s.module(userDeniesRm))
-	ctx := recorder.ContextWithEntryPoint(s.ctx, job.EntryPointServer)
+	ctx := recorder.ContextWithEntryPoint(s.hookCtx(), job.EntryPointServer)
 	got := Judge(ctx, deps, Request{Input: "rm -rf build", Host: "claude-code"})
 	s.NotEqual(verdict.Deny, got.Decision)
 }

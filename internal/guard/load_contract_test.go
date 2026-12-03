@@ -68,7 +68,7 @@ func (s *ContractSkewSuite) TestADifferingContractAtMagusSourceAsksAWorkerForAPl
 	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
 	s.deps.lease = "worker"
 	msg := s.deny("touch notes.txt")
-	s.Contains(msg, "ask the main session to place a ./magus that loads this workspace")
+	s.Contains(msg, "ask the main session to place a ./magus that loads this workspace and pin it with `./magus job pin worker`")
 	s.Contains(msg, onePerBase)
 	s.NotContains(msg, config.SourceCommand(s.root, "", "", true))
 }

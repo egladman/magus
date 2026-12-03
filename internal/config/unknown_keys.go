@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"sync"
 )
@@ -46,13 +45,4 @@ func WarnSkippedKeys(w io.Writer, warnings []string) {
 			fmt.Fprintf(w, "magus: warning: %s\n", warning)
 		}
 	}
-}
-
-// SkipUnknownKeysFromEnv is [SkipUnknownKeys] for a process that reads only the
-// environment. Skipping is on when [IgnoreUnknownKeysEnv] is. Each skipped key is named on
-// w through [WarnSkippedKeys].
-func SkipUnknownKeysFromEnv(w io.Writer, cfg Config, err error) (Config, error) {
-	cfg, warnings, err := SkipUnknownKeys(cfg, err, IgnoreUnknownKeysFromEnv(os.Getenv))
-	WarnSkippedKeys(w, warnings)
-	return cfg, err
 }
