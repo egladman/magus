@@ -489,7 +489,10 @@ func unjudged(ctx context.Context, base Dependencies, req Request, log *phaseLog
 	case isPath:
 		tool = hookToolWrite
 		call = judgedCall{seam: seamWrite, changes: true, what: "this file write", lease: lease}
-	case env.IsSpawn || env.IsContinue:
+	case env.IsContinue:
+		// A message changes nothing magus judges, so a lapse never holds it.
+		call = judgedCall{seam: seamSpawn, what: "a message", lease: lease}
+	case env.IsSpawn:
 		call = judgedCall{seam: seamSpawn, changes: true, what: "a subagent spawn", lease: lease}
 	default:
 		d := effectiveDialect(base.ShellDialect)

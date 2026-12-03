@@ -85,7 +85,7 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 	// which is what lets that child's own later calls name their parent and their job.
 	if env.AfterCall {
 		if env.IsContinue {
-			recordRework(ctx, at, facts, env.Target)
+			recordRework(ctx, at, facts, who.Host, env.Target)
 			markAgentSeen(facts, env)
 			if note := startNamedAttempt(ctx, at, facts, env, who.Agent, nil, time.Now()); note != "" {
 				return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Advise, Context: note}
@@ -198,13 +198,9 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 			judged = applyRuleFailureNote(judged, note, advisorySpawnRuleFailed)
 		}
 	}
-	if env.IsContinue && judged.Decision != verdict.Deny {
-		note := adviseContinueHandedBack(ctx, at, facts, env.Target).Say
-		judged = applyRuleFailureNote(judged, note, hint.MarkerKind(advisoryLeaseState))
-		if next, cold := coldContinuationVerdict(ctx, at, facts, env, actingLease, req, judged, time.Now()); cold {
-			judged = next
-			decided = decidedByBuiltin
-		}
+	if env.IsContinue {
+		judged = adviseOnly(judged)
+		judged = applyRuleFailureNote(judged, adviseContinueHandedBack(ctx, at, facts, who.Host, env.Target).Say, hint.MarkerKind(advisoryLeaseState))
 	}
 	// Worded as the command and write seams word theirs: the verdict, at most one next and
 	// the ref holding the rest. A rule the catalog does not list keeps its whole reason.

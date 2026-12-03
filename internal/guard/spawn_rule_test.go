@@ -136,12 +136,7 @@ func TestSpawnRuleSeesEveryHostsEnvelope(t *testing.T) {
 			ctx, _ := spawnFixture(t)
 			probe := &spawnRuleProbe{}
 			v := Judge(ctx, Dependencies{SpawnRule: probe.rule()}, Request{Input: tc.event, Host: tc.host})
-			if tc.want.Kind == types.SpawnKindContinue {
-				assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRuleSpawnColdContinuation)}, judgedAs(v),
-					"unknown continuation cost cannot dispatch without a prompt: %s", v.Reason)
-			} else {
-				assert.Equal(t, verdict.Defer, v.Decision)
-			}
+			assert.Equal(t, verdict.Defer, v.Decision, v.Reason)
 			require.Len(t, probe.asked, 1, "the rule is asked once per event")
 			at, _ := ctx.Value(locationKey{}).(location)
 			tc.want.Checkout = at.workspace
@@ -248,8 +243,13 @@ func TestSpawnUnbriefedAdvisesWhenSetToAdvise(t *testing.T) {
 func TestSpawnRuleDenyAndAdviseReachTheVerdict(t *testing.T) {
 	ctx, _ := spawnFixture(t)
 	deny := &spawnRuleProbe{answer: verdict.Verdict{Decision: verdict.Deny, Reason: "Name a model."}}
-	v := Judge(ctx, Dependencies{SpawnRule: deny.rule()}, Request{Input: claudeContinueEnvelope, Host: "claude-code"})
+	v := Judge(ctx, Dependencies{SpawnRule: deny.rule()}, Request{Input: cursorGlueEnvelope, Host: "cursor"})
 	assert.Equal(t, verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Deny, Reason: "Name a model.", Rule: workspaceSpawnRule}, v)
+
+	// A message is never refused: the rule's deny reaches it as advice.
+	ctx, _ = spawnFixture(t)
+	v = Judge(ctx, Dependencies{SpawnRule: deny.rule()}, Request{Input: claudeContinueEnvelope, Host: "claude-code"})
+	assert.Equal(t, verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Advise, Context: "Name a model.", Rule: workspaceSpawnRule}, v)
 
 	ctx, _ = spawnFixture(t)
 	advise := &spawnRuleProbe{answer: verdict.Verdict{Decision: verdict.Advise, Reason: "Add a Done when section."}}

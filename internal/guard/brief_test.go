@@ -127,14 +127,13 @@ func TestContinuationToABoundWorkerIsNotGradedAgainstItsRow(t *testing.T) {
 		return string(raw)
 	}
 	unbound := Judge(ctx, deps, Request{Input: message("ghost"), Host: "claude-code"})
-	assert.Equal(t, verdict.Deny, unbound.Decision, "a message to an agent magus never saw is graded as a brief")
-	assert.Contains(t, unbound.Reason, string(denyRuleWorkerCheckOnly))
+	assert.Equal(t, verdict.Advise, unbound.Decision, "a message to an agent magus never saw is graded as a brief, and only advised")
+	assert.Contains(t, unbound.Context, string(denyRuleWorkerCheckOnly))
 
 	Judge(ctx, deps, Request{Input: finishedSpawn(t, "orchestrator/feat guard/slice", "brisk-heron", "sonnet", "", "a1b2c3"), Host: "claude-code"})
 	bound := Judge(ctx, deps, Request{Input: message("brisk-heron"), Host: "claude-code"})
-	assert.Equal(t, verdict.Deny, bound.Decision, bound.Reason)
-	assert.NotContains(t, bound.Reason, string(denyRuleWorkerCheckOnly), "the recorded target still bypasses the new-worker check")
-	assert.Contains(t, bound.Reason, "context size is unknown", "the cold-dispatch gate requires cost evidence")
+	assert.NotContains(t, []verdict.Decision{verdict.Deny, verdict.Ask}, bound.Decision, bound.Reason)
+	assert.NotContains(t, bound.Context, string(denyRuleWorkerCheckOnly), "the recorded target still bypasses the new-worker check")
 }
 
 // Both a spawn and a continuation carry a brief, so both reach the rule through Judge.
@@ -150,18 +149,19 @@ func TestJudgeRefusesASpawnWhoseBriefTeachesADeniedCommand(t *testing.T) {
 		require.NoError(t, err)
 		return string(raw)
 	}
-	for _, input := range []string{
-		envelope("Agent", "prompt", "Build with `MAGUS_NO_WAIT=1 ./magus run go-build .` first."),
-		envelope("SendMessage", "message", "Now run `MAGUS_NO_WAIT=1 ./magus run lint .` again."),
-	} {
-		ctx, _ := spawnFixture(t)
-		v := Judge(ctx, strict(Dependencies{}), Request{Input: input, Host: "claude-code"})
-		assert.Equal(t, verdictWithRule("deny", string(denyRuleBriefCommand)), unworded(v), input)
-		assert.Contains(t, v.Reason, "MAGUS_NO_WAIT")
-	}
-
 	ctx, _ := spawnFixture(t)
-	v := Judge(ctx, strict(Dependencies{}), Request{Input: envelope("Agent", "prompt", "Never use `MAGUS_NO_WAIT=1`."), Host: "claude-code"})
+	v := Judge(ctx, strict(Dependencies{}), Request{Input: envelope("Agent", "prompt", "Build with `MAGUS_NO_WAIT=1 ./magus run go-build .` first."), Host: "claude-code"})
+	assert.Equal(t, verdictWithRule("deny", string(denyRuleBriefCommand)), unworded(v))
+	assert.Contains(t, v.Reason, "MAGUS_NO_WAIT")
+
+	// A message is never refused: the same brief sent to a running worker is advice.
+	ctx, _ = spawnFixture(t)
+	v = Judge(ctx, strict(Dependencies{}), Request{Input: envelope("SendMessage", "message", "Now run `MAGUS_NO_WAIT=1 ./magus run lint .` again."), Host: "claude-code"})
+	assert.Equal(t, verdict.Advise, v.Decision, v.Reason)
+	assert.Contains(t, v.Context, "MAGUS_NO_WAIT")
+
+	ctx, _ = spawnFixture(t)
+	v = Judge(ctx, strict(Dependencies{}), Request{Input: envelope("Agent", "prompt", "Never use `MAGUS_NO_WAIT=1`."), Host: "claude-code"})
 	assert.NotEqual(t, verdict.Deny, v.Decision)
 
 	ctx, _ = spawnFixture(t)
