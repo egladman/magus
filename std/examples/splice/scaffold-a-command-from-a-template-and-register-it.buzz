@@ -1,0 +1,47 @@
+import "result";
+import "splice";
+import "std";
+
+final dir = "std/examples/splice/testdata/scaffold";
+
+// scaffold plans the new command's file and the line that registers it in
+// register.go, as one plan: either both apply or neither does.
+fun scaffold(name: str, word: str) > result\Result::<[splice\Change]> {
+    final values: {str: any} = { "name": name, "word": word };
+    final bound = splice\template("{dir}/command.go.tmpl", values: values);
+    if (bound.error -> err) { return result\Result::<[splice\Change]>{ error = err }; }
+    final created = splice\createFrom("{dir}/commands/{word}.go", template: bound.value!);
+    final registered = splice\replace(
+        "{dir}/commands/register.go",
+        old: "\t// register:next",
+        new: "\t{name},\n\t// register:next",
+    );
+    return result\Result::<[splice\Change]>{ value = [created, registered] };
+}
+
+fun preview(name: str, word: str) > result\Result::<str> {
+    final changes = scaffold(name, word: word);
+    if (changes.error -> err) { return result\Result::<str>{ error = err }; }
+    final plan = splice\plan(changes.value!);
+    if (plan.refused.len() > 0) {
+        final first = plan.refused[0];
+        return result\fail("{first.path}: {first.reason}");
+    }
+    return splice\diff(plan);
+}
+
+fun main(args: [str]) > void !> any {
+    final text = preview("Lint", word: "lint");
+    if (text.error -> err) { throw err.message; }
+    std\print(text.value!);
+}
+
+test "scaffold creates the command and registers it" {
+    final text = preview("Lint", word: "lint").value!;
+    std\assert(text.indexOf("+func Lint() error \{") != null, message: "command file");
+    std\assert(text.indexOf("+\tLint,") != null, message: "registration");
+}
+
+test "scaffold refuses a name that is not an identifier" {
+    std\assert(preview("not an ident", word: "lint").error != null, message: "refused");
+}

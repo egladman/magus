@@ -168,3 +168,10 @@ Three moves lock a session out of every state-changing call. Each needs the pers
 - **Resuming a worker after its host worktree is gone.** The host deletes a worker's worktree when
   the worker ends without changes, and a resumed worker cannot get it back. The spawn guard still
   counts that worker as the job's holder, so fork the job again under a new id and spawn fresh.
+
+<!-- rule: splice-examples-teach-the-module; added: 2026-12-03; origin: person, Eli;
+     evidence: the 12-02 splice API plan, "Examples and discovery";
+     retire-when: the splice module's docs carry runnable examples of their own -->
+## 13. Learn splice from its examples
+
+Read `std/examples/splice/` before writing a splice change: one fragment per method, and whole patterns with `test` blocks, run with `./magus buzz -t --embedded <file>`.

@@ -1,0 +1,17 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\replace("std/examples/splice/testdata/greeting/greeting.go", old: "hello", new: "hi");
+    final plan = splice\plan([change]);
+    final preview = splice\diff(plan);
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+
+    // Run with "apply" to write the fixture; the default only previews.
+    if (args.len() > 0 and args[0] == "apply") {
+        final done = splice\apply(plan);
+        if (done.error -> err) { throw err.message; }
+        std\print("written={done.value!.written.len()}");
+    }
+}

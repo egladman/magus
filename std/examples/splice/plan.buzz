@@ -1,0 +1,14 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final plan = splice\plan([
+        splice\remove("std/examples/splice/testdata/retired/legacy/handler.go"),
+        splice\remove("std/examples/splice/testdata/retired/legacy/missing.go"),
+        splice\replace("std/examples/splice/testdata/greeting/greeting.go", old: "absent", new: "present"),
+    ]);
+    std\print("files={plan.files.len()} already={plan.already.len()} nothingToDo={plan.nothingToDo}");
+    foreach (refusal in plan.refused) {
+        std\print("refused {refusal.path}: {refusal.reason}");
+    }
+}
