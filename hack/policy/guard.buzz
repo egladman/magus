@@ -241,8 +241,8 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
         return commented;
     }
     final pusher = requestPusher(req);
-    final topic = fun (source: str) > branches\Topic {
-        return branchTopic(req.dir, source: source);
+    final topic = fun (source: str, name: str) > branches\Topic {
+        return branchTopic(req.dir, source: source, name: name);
     };
     final texts = withHeredocs(programs, line: req.command);
     final decided = decide(texts, caller: cadence\Caller{ role = req.role, title = req.parent, holdsCheckout = cadence\gatesInHeldCheckout(req.lease, programs: programs, dir: req.dir, workspace: req.workspace), dir = req.dir, workspace = req.workspace }, checkout: checkout,
@@ -384,7 +384,7 @@ export object Publishing {
     pusher: branches\Pusher,
     current: str,
     remote: branches\Remote,
-    topic: fun (source: str) > branches\Topic,
+    topic: fun (source: str, name: str) > branches\Topic,
     verified: fun () > GuardVerdict,
 }
 
@@ -408,17 +408,72 @@ fun requestRemote(req: CommandRequest) > branches\Remote {
     return branches\Remote{ base = base!, branches = [<str>] };
 }
 
-// branchTopic is the topic of what a push publishes: source against base.
-// An empty source is dir's HEAD. A diff it cannot read is no topic.
-fun branchTopic(dir: str, source: str) > branches\Topic {
-    final paths = mut [<str>];
+// StackBase is the pushed branch a push's tip merges and the base does not hold. ref is ""
+// when there is none; unread says why the remote branches could not be read.
+object StackBase {
+    ref: str,
+    unread: str = "",
+}
+
+// stackBase leaves out the pushed name's own remote branch: an update descends from it.
+fun stackBase(dir: str, base: str, tip: str, name: str) > StackBase {
+    final opts = vcs\CommandOptions{ dir = dir, quiet = true };
     try {
-        if (source == "") {
+        var remoteName = "origin";
+        final slash = base.indexOf("/");
+        if (slash != null) {
+            remoteName = base.sub(0, len: slash!);
+        }
+        final held = mut {<str: bool>};
+        foreach (line in vcs\cmd(["branch", "-r", "--format=%(refname:short)", "--merged", base], opts: opts).stdout.split("\n")) {
+            held[line.trim()] = true;
+        }
+        var best = "";
+        var bestBehind = -1;
+        foreach (line in vcs\cmd(["branch", "-r", "--format=%(refname:short)", "--merged", tip], opts: opts).stdout.split("\n")) {
+            final ref = line.trim();
+            if (ref == "" or (held[ref] ?? false) or ref == base or ref == remoteName or ref == "{remoteName}/{name}" or ref.endsWith("/HEAD")) {
+                continue;
+            }
+            final behind = std\parseInt(vcs\cmd(["rev-list", "--count", "{ref}..{tip}"], opts: opts).stdout.trim()) ?? -1;
+            if (behind >= 0 and (bestBehind < 0 or behind < bestBehind)) {
+                best = ref;
+                bestBehind = behind;
+            }
+        }
+        return StackBase{ ref = best };
+    } catch (e) {
+        return StackBase{ ref = "", unread = "{e}" };
+    }
+}
+
+// branchTopic is the topic of what a push publishes: source against the branch it stacks on,
+// else against base. An empty source is dir's HEAD. A diff it cannot read is no topic.
+fun branchTopic(dir: str, source: str, name: str) > branches\Topic {
+    var tip = "HEAD";
+    if (source != "") {
+        tip = source;
+    }
+    final paths = mut [<str>];
+    var since = "";
+    var stack = StackBase{ ref = "" };
+    try {
+        since = vcs\base(dir: dir);
+        stack = stackBase(dir, base: since, tip: tip, name: name);
+        if (stack.ref != "") {
+            since = stack.ref;
+            final diff = vcs\cmd(["diff", "--name-only", since + "..." + tip], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+            foreach (line in diff.stdout.split("\n")) {
+                if (line.trim() != "") {
+                    paths.append(line.trim());
+                }
+            }
+        } else if (source == "") {
             foreach (p in vcs\changedFiles(dir: dir)) {
                 paths.append(p.value);
             }
         } else {
-            final diff = vcs\cmd(["diff", "--name-only", vcs\base(dir: dir) + "..." + source], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+            final diff = vcs\cmd(["diff", "--name-only", since + "..." + source], opts: vcs\CommandOptions{ dir = dir, quiet = true });
             foreach (line in diff.stdout.split("\n")) {
                 if (line.trim() != "") {
                     paths.append(line.trim());
@@ -428,12 +483,13 @@ fun branchTopic(dir: str, source: str) > branches\Topic {
     } catch (e) {
         return branches\unknownTopic();
     }
-    return branches\withSubjects(branches\readTopic(paths), subjects: branchSubjects(dir, paths: paths, source: source));
+    final topic = branches\withSubjects(branches\readTopic(paths), subjects: branchSubjects(dir, paths: paths, source: source, since: since));
+    return branches\readAgainst(topic, stack: stack.ref, unread: stack.unread);
 }
 
-// branchSubjects are the topics the branch adds: its changelog fragments,
+// branchSubjects are the topics the branch adds since since: its changelog fragments,
 // else its commit subjects. A fragment or a log it cannot read adds none.
-fun branchSubjects(dir: str, paths: [str], source: str) > [branches\Subject] {
+fun branchSubjects(dir: str, paths: [str], source: str, since: str) > [branches\Subject] {
     final found = mut [<branches\Subject>];
     foreach (path in paths) {
         if (!path.startsWith("changes/unreleased/") or !path.endsWith(".md")) {
@@ -459,7 +515,7 @@ fun branchSubjects(dir: str, paths: [str], source: str) > [branches\Subject] {
         tip = source;
     }
     try {
-        final log = vcs\cmd(["log", "--format=%s", vcs\base(dir: dir) + ".." + tip], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+        final log = vcs\cmd(["log", "--format=%s", since + ".." + tip], opts: vcs\CommandOptions{ dir = dir, quiet = true });
         foreach (line in log.stdout.split("\n")) {
             if (line.trim() != "") {
                 found.append(branches\commitSubjectTopic(line.trim()));
@@ -711,6 +767,46 @@ test "a write into a run log is denied with the verdict a command's read gets" {
     verdict\assertVerdict(write.reason, label: "a write into a run log");
 }
 
+test "a stacked branch is read against the pushed branch it merges, never its own" {
+    final dir = fs\tempDir("stack-base") catch "";
+    std\assert(dir != "", message: "a temp dir");
+    final git = fun (args: [str]) > void {
+        final r = pullRequests\seedGit(dir, args: args);
+        std\assert(r.error == null, message: "git {args.join(" ")}: {r.error?.message ?? ""}");
+    };
+    final fragment = fun (slug: str) > void {
+        fs\mkdirAll("{dir}/changes/unreleased") catch void;
+        fs\writeFile("{dir}/changes/unreleased/{slug}.md", content: "### Added\n\n- **{slug}.** Body.\n") catch void;
+        git(["add", "."]);
+        git(["commit", "-qm", slug]);
+    };
+    git(["init", "-q", "-b", "main"]);
+    fragment("first");
+    git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(["checkout", "-qb", "parent"]);
+    fragment("guard-repair-lines-pass");
+    git(["update-ref", "refs/remotes/origin/parent", "HEAD"]);
+    git(["checkout", "-qb", "child"]);
+    fragment("ci-store-survives-eviction");
+
+    final stack = stackBase(dir, base: "origin/main", tip: "HEAD", name: "child");
+    std\assert(stack.ref == "origin/parent" and stack.unread == "", message: "{stack.ref} {stack.unread}");
+    git(["update-ref", "refs/remotes/origin/child", "HEAD"]);
+    std\assert(stackBase(dir, base: "origin/main", tip: "HEAD", name: "child").ref == "origin/parent", message: "an update skips its own remote branch");
+    std\assert(stackBase(dir, base: "origin/main", tip: "parent", name: "parent").ref == "", message: "a branch on the base stacks on nothing");
+
+    final paths = mut [<str>];
+    final diff = vcs\cmd(["diff", "--name-only", "origin/parent...HEAD"], opts: vcs\CommandOptions{ dir = dir, quiet = true }) catch null;
+    foreach (line in diff?.stdout.split("\n") ?? [<str>]) {
+        if (line.trim() != "") { paths.append(line.trim()); }
+    }
+    final labels = mut [<str>];
+    foreach (s in branchSubjects(dir, paths: paths, source: "HEAD", since: "origin/parent")) { labels.append(s.label); }
+    std\assert(labels.join(",") == "ci-store-survives-eviction", message: labels.join(","));
+    std\assert(stackBase("{dir}/gone", base: "origin/main", tip: "HEAD", name: "child").unread != "", message: "an unreadable checkout says why");
+    fs\removeAll(dir) catch void;
+}
+
 test "a push is refused to a subagent the host names, under no lease and unseen spawning" {
     final push = CommandInvocation{ program = "git", args = ["push", "origin", "HEAD:x"],
         vcs = VCSInvocation{ tool = "git", subcommand = "push", args = ["origin", "HEAD:x"] } };
@@ -771,7 +867,7 @@ fun decidePushAs(role: magus\AgentRole, title: str, lease: str, verified: fun ()
         pusher = branches\Pusher{ role = role, title = title, session = "s1", lease = lease },
         current = "topic",
         remote = branches\Remote{ base = "main", branches = [<str>] },
-        topic = fun (source: str) > branches\Topic { return branches\unknownTopic(); },
+        topic = fun (source: str, name: str) > branches\Topic { return branches\unknownTopic(); },
         verified = verified,
     };
     final facts = fun (head: str, base: str, number: str) > pullRequests\Facts {
