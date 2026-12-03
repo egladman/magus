@@ -75,15 +75,7 @@ func resolveUnknownArgv(args []string) (unknownArgv, bool) {
 			if len(chain) > 0 && !closedGroupUsage.MatchString(chain[len(chain)-1].Usage) {
 				break
 			}
-			names := make([]string, len(level))
-			for j, c := range level {
-				names[j] = c.Name
-			}
-			near := hint.Nearest(w, names)
-			if near != "" {
-				near = strings.Join(append(slices.Clone(path), near), " ")
-			}
-			return unknownArgv{typed: strings.Join(append(slices.Clone(path), w), " "), nearest: near}, true
+			return unknownArgv{typed: strings.Join(append(slices.Clone(path), w), " "), nearest: nearestCommand(w, path, level)}, true
 		}
 		chain = append(chain, level[i])
 		path = append(path, w)
@@ -97,6 +89,47 @@ func resolveUnknownArgv(args []string) (unknownArgv, bool) {
 		return unknownArgv{}, false
 	}
 	return unknownArgv{typed: "--" + name, nearest: strings.Join(path, " "), flag: true}, true
+}
+
+// listVerbs are the words that ask to enumerate.
+var listVerbs = map[string]bool{"ls": true, "list": true}
+
+// nearestCommand is the command path to offer for the unknown word w under path, ""
+// for none. A word asking to list never gets a command that writes: `job ls` points at
+// `ls jobs`, never the nearer `job rm`.
+func nearestCommand(w string, path []string, level []command.Command) string {
+	reads := listVerbs[strings.ToLower(w)]
+	if reads && len(path) > 0 {
+		if noun, ok := lsNoun(path[0]); ok {
+			return "ls " + noun
+		}
+	}
+	var names []string
+	for _, c := range level {
+		if !reads || c.Effect == command.EffectRead {
+			names = append(names, c.Name)
+		}
+	}
+	near := hint.Nearest(w, names)
+	if near == "" {
+		return ""
+	}
+	return strings.Join(append(slices.Clone(path), near), " ")
+}
+
+// lsNoun is the noun `magus ls` takes for group, plural first.
+func lsNoun(group string) (string, bool) {
+	root := commands.Root.Spec.Children
+	i := slices.IndexFunc(root, func(c command.Command) bool { return c.Name == "ls" })
+	if i < 0 {
+		return "", false
+	}
+	for _, want := range []string{group + "s", group} {
+		if slices.ContainsFunc(root[i].Children, func(c command.Command) bool { return c.Name == want }) {
+			return want, true
+		}
+	}
+	return "", false
 }
 
 // unboundFlag returns the first flag in args that no command on the path,

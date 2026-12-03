@@ -48,6 +48,13 @@ func (s *UnknownMagusArgvSuite) TestUnknownNestedWordNamesTheNearestSibling() {
 	s.Contains(v.Deny, "`magus graph build`")
 }
 
+func (s *UnknownMagusArgvSuite) TestListWordUnderAGroupNamesTheLsNounNeverAWrite() {
+	v := s.refused("./magus job ls")
+	s.Contains(v.Deny, "`job ls`")
+	s.Contains(v.Deny, "`magus ls jobs`")
+	s.NotContains(v.Deny, "job rm")
+}
+
 func (s *UnknownMagusArgvSuite) TestUnbornCommandWithNothingNearNamesNone() {
 	v := s.refused("magus zzzzzzzzzz")
 	s.NotContains(v.Deny, "nearest")
