@@ -59,15 +59,35 @@ func (s *MessageNeverRefusedSuite) TestAWorkerToAnotherWorker() {
 	s.passes(s.send("brisk-heron", "agent", "Your path is free.", "guard-facts"))
 }
 
+// harnessSession is the session id the harness puts on a started session's hook calls,
+// the key its binding is filed under. appSession is the id the desktop app shows for
+// the same session; the two differ.
+const (
+	harnessSession = "3d1f7c52-9a4b-4e0e-8c21-5b7f0e6a9d14"
+	appSession     = "local_813e3352"
+)
+
 // A started session has no spawn record: the row it took is found by its binding.
 func (s *MessageNeverRefusedSuite) TestASessionHoldingAnExitedRowIsResolvedByItsBinding() {
 	s.f.putJob(s.T(), jobtypes.StateExited)
-	s.Require().NoError(s.f.store.Bind(job.Caller{Host: "claude-code", Session: "local_813e3352"}, "guard-facts"))
+	s.Require().NoError(s.f.store.Bind(job.Caller{Host: "claude-code", Session: harnessSession}, "guard-facts"))
 
-	v := s.send("local_813e3352", "session", "Widen and fix the review comments.", "")
+	v := s.send(harnessSession, "session", "Widen and fix the review comments.", "")
 
 	s.passes(v)
 	s.Contains(v.Context, "job guard-facts is exited")
+}
+
+// No mapping from the app's id to the harness's is recorded, so the app's id
+// resolves to no row rather than to a guessed one.
+func (s *MessageNeverRefusedSuite) TestAnAppSessionIDWithNoRecordedMappingResolvesNoRow() {
+	s.f.putJob(s.T(), jobtypes.StateExited)
+	s.Require().NoError(s.f.store.Bind(job.Caller{Host: "claude-code", Session: harnessSession}, "guard-facts"))
+
+	v := s.send(appSession, "session", "Widen and fix the review comments.", "")
+
+	s.passes(v)
+	s.NotContains(v.Context, "guard-facts")
 }
 
 // A command the guard denies, quoted in a message, is data: the receiver's guard

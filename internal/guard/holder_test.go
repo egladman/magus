@@ -33,7 +33,7 @@ func (s *LeasedSessionStopSuite) SetupTest() {
 	s.Require().NoError(err)
 	_, err = s.store.Exec(t.Context(), "w")
 	s.Require().NoError(err)
-	s.holder = job.Caller{Host: "claude-code", Session: "local_813e3352"}
+	s.holder = job.Caller{Host: "claude-code", Session: "3d1f7c52-9a4b-4e0e-8c21-5b7f0e6a9d14"}
 	s.Require().NoError(s.store.Bind(s.holder, "w"))
 }
 
@@ -67,6 +67,17 @@ func (s *LeasedSessionStopSuite) TestARefusedStopIsNotStamped() {
 	_, err := endStoppedSession(s.T().Context(), s.store, s.holder, rootStop(s.T(), writeTranscript(s.T())), "", verdict.Judgment{Decision: verdict.Deny})
 	s.Require().NoError(err)
 	s.Zero(s.holderStopped())
+}
+
+func (s *LeasedSessionStopSuite) TestHolderStateReadsTheStopStamp() {
+	now := time.Unix(1_800_000_000, 0)
+	running := jobtypes.Job{ID: "w", State: jobtypes.StateRunning}
+	s.Equal("working", HolderState("", running, now))
+
+	running.HolderStopped = now.Unix()
+	s.Equal("stopped at 2027-01-15T08:00:00Z with nothing filed", HolderState("", running, now))
+
+	s.Equal("filed", HolderState("", jobtypes.Job{ID: "w", State: jobtypes.StateExited, HolderStopped: now.Unix()}, now))
 }
 
 func (s *LeasedSessionStopSuite) TestTheWaitNamesTheRunAndItsDeadline() {
