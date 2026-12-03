@@ -107,6 +107,14 @@ func (s *githubErrorSuite) TestDescribeNeedsACredential() {
 	s.ErrorContains(err, "github: describe needs GITHUB_TOKEN or MERGEQUEUE_TOKEN, and neither is set")
 }
 
+func (s *githubErrorSuite) TestListChangesWithNoCredentialNamesTheGitHubCLIPrefix() {
+	s.T().Setenv("GITHUB_TOKEN", "")
+	s.T().Setenv("MERGEQUEUE_TOKEN", "")
+	_, err := s.open().ListChanges(s.T().Context(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
+	s.ErrorContains(err, "github: list_changes needs GITHUB_TOKEN or MERGEQUEUE_TOKEN, and neither is set")
+	s.ErrorContains(err, `run the same command prefixed with GITHUB_TOKEN="$(gh auth token)"`)
+}
+
 func (s *githubErrorSuite) TestDescribeRefusesARemoteOfAnotherHost() {
 	s.remote()
 	_, err := s.open().Describe(s.T().Context(), types.ListQuery{Base: "main", RemoteURL: "https://elsewhere.example/acme/widgets"})

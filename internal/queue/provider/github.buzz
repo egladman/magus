@@ -212,7 +212,8 @@ fun reading(op: str) > result\Result::<{str: str}> {
     try {
         final ref = readRef();
         if (getenv(ref) == "") {
-            return result\fail::<{str: str}>("github: {op} needs {READ_REF} or {WRITE_REF}, and neither is set");
+            return result\fail::<{str: str}>("github: {op} needs {READ_REF} or {WRITE_REF}, and neither is set; "
+                + "with the GitHub CLI signed in, run the same command prefixed with {READ_REF}=\"$(gh auth token)\"");
         }
         return result\ok::<{str: str}>(headers(ref));
     } catch (err: any) {
