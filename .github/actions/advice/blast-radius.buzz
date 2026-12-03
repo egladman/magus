@@ -28,6 +28,7 @@ import "result";
 import "std";
 
 final section = "blast-radius";
+final seedReason = "edited here";
 
 fun changed(base: str, head: str) > result\Result::<[str]> {
     final fetched = advice\fetchBase(base, refspec: false);
@@ -81,7 +82,27 @@ export fun reachGraph(reached: [str], seeds: [str], dependsOn: {str: [str]}) > d
 }
 
 // body renders the section.
+// editedOnly renders a reach made only of projects the diff edits. With nothing pulled in,
+// a table of identical reasons says less than one line naming them.
+fun editedOnly(projects: [str], total: int, link: str) > str {
+    final names = mut [<str>];
+    foreach (p in projects) { names.append("`" + p + "`"); }
+    final parts = mut ["**This change edits " + "{projects.len()}" + " of " + "{total}"
+        + " projects directly** and pulls in no other: " + names.join(", ") + ".\n"];
+    if (link != "") {
+        parts.append("\n[See these projects and how they depend on each other](" + link + ")\n");
+    }
+    if (projects.len() < total) {
+        parts.append("\nIf this is more than the change needs to touch, splitting it "
+            + "makes each piece cheaper to review and to revert.\n");
+    }
+    return parts.join("");
+}
+
 fun body(projects: [str], reasons: [str], total: int, link: str) > str {
+    if (reasons.filter(fun (i: int, r: str) > bool => r != seedReason).len() == 0) {
+        return editedOnly(projects, total: total, link: link);
+    }
     final parts = mut ["**This change reaches " + "{projects.len()}" + " of " + "{total}"
         + " projects.**\n\n"
         + "The reach comes from how this workspace is wired: a project is here because "
@@ -152,7 +173,7 @@ fun main() > void !> any {
     foreach (p in impact.affectedProjects) {
         reached.append(p.path);
         if (p.seed) { seeds.append(p.path); }
-        if (p.seed) { why.append("edited here"); }
+        if (p.seed) { why.append(seedReason); }
         else { if (p.files.len() == 0) { why.append("depends on a project you edited"); }
                else { why.append("depends on a project you edited, via `" + p.files[0] + "`"); } }
     }
@@ -204,6 +225,13 @@ test "body names every project and why it is in the set" {
     std\assert(text.indexOf("| `docs` | depends on a project you edited |") != null, message: "a pulled-in row");
     std\assert(text.indexOf("| `.` | edited here |") != null, message: "a seed row");
     std\assert(text.indexOf("splitting it") != null, message: "offers the option while it still helps");
+}
+
+test "body names edited projects in one line when nothing is pulled in" {
+    final text = body(["a", "b"], reasons: [seedReason, seedReason], total: 9, link: "");
+    std\assert(text.indexOf("edits 2 of 9 projects directly") != null, message: "says the reach is the diff");
+    std\assert(text.indexOf("`a`, `b`") != null, message: "names each project");
+    std\assert(text.indexOf("| project |") == null, message: "draws no table of identical reasons");
 }
 
 test "body says splitting will not help when everything is downstream" {

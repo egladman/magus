@@ -94,6 +94,21 @@ export fun body(entries: [Entry]) > str {
         + "profile to score.\n";
 }
 
+// unmeasured renders the section when no touched function was scored. It names each
+// distinct reason once, in place of a row per function.
+export fun unmeasured(entries: [Entry]) > str {
+    final reasons = mut [<str>];
+    foreach (e in entries) {
+        if (reasons.indexOf(e.message) == null) { reasons.append(e.message); }
+    }
+    final parts = mut ["**None of the " + "{entries.len()}" + " function(s) this change touches "
+        + "with a change-risk check was scored.**\n\n"];
+    foreach (r in reasons) {
+        parts.append("- " + r + "\n");
+    }
+    return parts.join("");
+}
+
 fun main() > void !> any {
     final pulled = advice\pullRequest();
     if (pulled.error -> err) { throw err.message; }
@@ -139,6 +154,14 @@ fun main() > void !> any {
         return;
     }
 
+    if (ofKind(entries, kind: "scored").len() == 0) {
+        final blind = advice\publish(repo, pr: pr, name: section,
+            title: "Change risk (not measured)", body: unmeasured(entries));
+        if (blind.error -> err) { throw err.message; }
+        std\print("change-risk: none of {entries.len()} functions was scored");
+        return;
+    }
+
     final posted = advice\publish(repo, pr: pr, name: section,
         title: "Change risk ({entries.len()})", body: body(ranked(entries)));
     if (posted.error -> err) { throw err.message; }
@@ -176,6 +199,17 @@ test "ranked orders by score, then unparsed, then gaps" {
     std\assert(order[1].label == "low", message: "then the lower score");
     std\assert(order[2].label == "odd", message: "then the unparsed");
     std\assert(order[3].label == "gap", message: "gaps last");
+}
+
+test "unmeasured names each reason once instead of a row per function" {
+    final reason = "no coverage profile at .magus/coverage.out: run the target that writes it";
+    final text = unmeasured([
+        classify("a.go", label: "A", message: "change risk unmeasured: " + reason),
+        classify("b.go", label: "B", message: "change risk unmeasured: " + reason),
+    ]);
+    std\assert(text.indexOf("None of the 2 function(s)") != null, message: "counts the functions");
+    std\assert(text.indexOf("`A`") == null, message: "lists no function");
+    std\assert(text.split(reason).len() == 2, message: "the shared reason once");
 }
 
 test "line says a gap is not measured and gives its reason" {
