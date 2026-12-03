@@ -33,17 +33,17 @@ stdin $WORK/named.json
 exec magus job fork --stdin
 stdout '^model tier: design \(rank 2\), job: "the job names the tier design"$'
 
-# A model that maps to no tier is kept as the job's word and takes the default's rank.
+# A model that maps to no tier is refused at fork, where the spawn hook would refuse it later.
 stdin $WORK/model.json
-exec magus job fork --stdin
-stdout '^model tier: bounded \(rank 1\), job: "the job names the model haiku, which no model tier maps to"$'
+! exec magus job fork --stdin
+stderr 'the model haiku maps to no model tier: name a tier in model.tier'
 
-# ls jobs shows the tier where the job names no model, and the model where it does.
+# ls jobs shows each job's tier, and the refused fork left no job.
 exec magus ls jobs
 stdout 'wave/small +- +declared +routine '
 stdout 'wave/wide +- +declared +bounded '
 stdout 'wave/named +- +declared +design '
-stdout 'wave/model +- +declared +haiku '
+! stdout 'wave/model'
 
 # A dry-run apply writes nothing and assigns no tier; the real one creates the job with one.
 stdin $WORK/applied.json

@@ -87,12 +87,6 @@ func (s *requestedModelSuite) TestATierTheWorkspaceDoesNotDeclareIsRefused() {
 	s.ErrorContains(err, "the job requests the tier opus")
 }
 
-func (s *requestedModelSuite) TestAnIDNamingATierIsNotReadAsOne() {
-	got, err := s.resolve(job.Model{ID: "design"})
-	s.Require().NoError(err)
-	s.Equal("bounded", got.Name, "an id no host maps takes the default")
-}
-
 func (s *requestedModelSuite) TestTheStoreReadsAModelWord() {
 	st := NewStore(Location{ModelTiers: tierSet(s.T())})
 	s.Equal(job.Model{Tier: "design"}, st.ModelRequest("design"))
@@ -212,16 +206,6 @@ func TestAssignModelTierPrecedence(t *testing.T) {
 			matrixCalls: 0,
 		},
 		{
-			name:   "a model naming no tier is kept with the default's rank",
-			row:    job.Job{ID: "a", Agent: modelRequest("gpt")},
-			matrix: countingMatrix{answer: routineAnswer()},
-			want: tier.Assignment{
-				Name: "bounded", Rank: 1, Skills: tier.SkillVariantShort, Source: tier.SourceJob,
-				Reason: "the job names the model gpt, which no model tier maps to", Model: "gpt",
-			},
-			matrixCalls: 0,
-		},
-		{
 			name:   "a model a host maps to a tier takes that tier and keeps the model",
 			row:    job.Job{ID: "a", Agent: modelRequest("opus")},
 			matrix: countingMatrix{answer: routineAnswer()},
@@ -306,8 +290,6 @@ func TestResolveModelTierReadsHarnessModelRowAliases(t *testing.T) {
 		{"sonnet", "bounded", 1, true},
 		{"opus", "design", 2, true},
 		{"claude-opus-9", "design", 2, true},
-		{"loose", "bounded", 1, false},
-		{"unlisted", "bounded", 1, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.model, func(t *testing.T) {
@@ -326,6 +308,33 @@ func TestResolveModelTierReadsHarnessModelRowAliases(t *testing.T) {
 			} else {
 				assert.Contains(t, reason, "no model tier maps")
 			}
+		})
+	}
+}
+
+func TestResolveModelTierRefusesAnIdTheSpawnHookWouldRefuse(t *testing.T) {
+	t.Parallel()
+
+	set := tierSet(t)
+	models := []model.Row{{ID: "claude-untiered-9", Alias: "loose"}}
+	tests := []struct {
+		id   string
+		want string
+	}{
+		{"design", "is a model tier's name: set model.tier to design"},
+		{"bounded", "set model.tier to bounded"},
+		{"gpt", "maps to no model tier"},
+		{"loose", "maps to no model tier"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.id, func(t *testing.T) {
+			t.Parallel()
+
+			row := job.Job{ID: "a", Agent: modelRequest(tt.id)}
+			req := mustTierRequest(t, row, nil, set, models, nil)
+			_, err := resolveModelTier(t.Context(), set, models, nil, req, row)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.want)
 		})
 	}
 }
