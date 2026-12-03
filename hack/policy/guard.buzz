@@ -177,6 +177,9 @@ fun countsFrom(facts: JobForkFacts) > spawn\ForkCounts {
     return spawn\ForkCounts{
         finishedBranches = facts.finishedBranches,
         branchesUnknown = facts.branchesUnknown,
+        unreadRows = facts.unreadRows,
+        changesUnread = facts.changesUnread,
+        changesRefresh = facts.changesRefresh,
         integrateRecord = facts.integrateRecord,
         commitsSinceTest = facts.commitsSinceTest,
         lastTest = "{facts.lastTestRef} at {facts.lastTestRevision}",

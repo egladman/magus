@@ -1014,12 +1014,14 @@ type FullTest struct {
 // ForkFacts reads what a fork leaves waiting at root, from rows and the
 // change list open. It refuses nothing, and a side it cannot read says why
 // rather than reading as zero. FinishedBranches holds one entry per row
-// whose work waits. BranchesUnknown names the unread rows, which count toward
-// no place. It times itself on ctx's [CallClock].
+// whose work waits. UnreadRows names the unread rows, which count toward no
+// place. It times itself on ctx's [CallClock].
 func ForkFacts(ctx context.Context, root string, rows []job.Job, last FullTest, open OpenChanges) job.ForkFacts {
 	defer timeCall(ctx, forkFactsCall)()
+	now := time.Now()
 	facts := job.ForkFacts{LastTestRef: last.Ref, LastTestRevision: last.Revision}
-	placed, note, err := placements(ctx, root, rows, open, time.Now())
+	facts.ChangesUnread, facts.ChangesRefresh = changeListUnread(open, now)
+	placed, note, err := placements(ctx, root, rows, open, now)
 	if err != nil {
 		facts.BranchesUnknown = err.Error()
 	}
@@ -1033,20 +1035,17 @@ func ForkFacts(ctx context.Context, root string, rows []job.Job, last FullTest, 
 // and change. A reader counts one place per open change holding rows and one
 // per row off every change, so stacking on an open change adds nothing.
 func withPlaces(facts job.ForkFacts, placed []workPlace) job.ForkFacts {
-	var branches, unread []string
+	var branches []string
 	for _, p := range placed {
 		switch {
 		case p.Place == placeUnread:
-			unread = append(unread, fmt.Sprintf("job %s: %s; %s", p.Job, p.Why, p.Fix))
+			facts.UnreadRows = append(facts.UnreadRows, fmt.Sprintf("job %s: %s; %s", p.Job, p.Why, p.Fix))
 		case p.Place == placeProposed || p.Waiting():
 			facts.FinishedBranches = append(facts.FinishedBranches, job.FinishedBranch{Branch: p.Name(), Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
 			if p.Place != placeProposed && p.Branch != "" {
 				branches = append(branches, p.Branch)
 			}
 		}
-	}
-	if len(unread) > 0 {
-		facts.BranchesUnknown = fmt.Sprintf("%d finished row(s) unread, so not counted: %s", len(unread), strings.Join(unread, "; "))
 	}
 	if len(branches) > 0 {
 		record, _ := codec.Marshal(map[string]any{
@@ -1118,8 +1117,14 @@ func ForkFactsLine(facts job.ForkFacts) string {
 		places := finishedPlaces(facts.FinishedBranches)
 		branches = fmt.Sprintf("%d place(s) hold work off the base: %s", len(places), strings.Join(places, ", "))
 	}
+	if len(facts.UnreadRows) > 0 {
+		branches += fmt.Sprintf("; %d finished row(s) unread, so not counted: %s", len(facts.UnreadRows), strings.Join(facts.UnreadRows, "; "))
+	}
 	if facts.BranchesUnknown != "" {
 		branches += "; unread: " + facts.BranchesUnknown
+	}
+	if facts.ChangesUnread != "" {
+		branches += fmt.Sprintf("; %s, so no row is placed on an open change; run `%s`", facts.ChangesUnread, facts.ChangesRefresh)
 	}
 	commits := "commits since the last full test: unknown, " + facts.TestUnknown
 	if facts.TestUnknown == "" {

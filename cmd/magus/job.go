@@ -301,7 +301,7 @@ func reportForkFacts(ctx context.Context, store *job.Store, root string) {
 	open, openErr := queue.OpenChanges(root)
 	facts := job.ForkFacts(ctx, root, rows, last, open)
 	if openErr != nil {
-		facts.BranchesUnknown = strings.TrimPrefix(fmt.Sprintf("%s; the change list could not be read: %v", facts.BranchesUnknown, openErr), "; ")
+		facts.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
 	}
 	if dirErr != nil {
 		facts.TestUnknown = fmt.Sprintf("the output store could not be read: %s", dirErr)

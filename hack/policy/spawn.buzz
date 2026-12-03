@@ -436,11 +436,14 @@ export final finishedBranchLimit = 10;
 
 // ForkCounts is what the rules read of magus\workspace().forkFacts().
 // It is copied out like Spawn. finishedBranches are the rows whose finished
-// work waits; placesOf counts them by place. branchesUnknown names the rows
-// core could not place.
+// work waits; placesOf counts them by place. unreadRows names the rows core
+// could not place, and branchesUnknown a read that answered for none.
 export object ForkCounts {
     finishedBranches: [FinishedBranch] = [],
     branchesUnknown: str = "",
+    unreadRows: [str] = [],
+    changesUnread: str = "",
+    changesRefresh: str = "",
     integrateRecord: str = "",
     commitsSinceTest: int = 0,
     lastTest: str = "",
@@ -460,9 +463,21 @@ export fun decideFork(fork: mandate\Fork, counts: ForkCounts, limit: int) > Guar
     if (fork.known and (fork.integrates.len() > 0 or fork.parent != "")) {
         return magus\guard.defer();
     }
+    // A list too old to trust counted every row on an open change alone. The
+    // count means nothing until the list is read again.
+    if (counts.changesUnread != "") {
+        final stale = "{counts.changesUnread}, so rows on open changes cannot be placed: {counts.changesRefresh}";
+        if (!fork.known) {
+            return magus\guard.advise("this fork's record could not be read, so it passes unjudged: {stale}");
+        }
+        return magus\guard.deny(stale);
+    }
     var unread = "";
+    if (counts.unreadRows.len() > 0) {
+        unread = "; {counts.unreadRows.len()} finished row(s) unread, so not counted: `./magus job fork --stdin --dry-run` with this record names each and its fix";
+    }
     if (counts.branchesUnknown != "") {
-        unread = "; unread, so not counted: {counts.branchesUnknown}";
+        unread = "{unread}; unread, so not counted: {counts.branchesUnknown}";
     }
     final facts = "{places.len()} place(s) hold finished work off the base: {places.join(", ")}{unread}; "
         + "{describeTest(counts)}. The limit is {limit} places, a starting guess: "
@@ -642,6 +657,33 @@ test "unread branches do not count, but enough unmerged ones still refuse and na
     std\assert(v.decision == magus\GuardDecision.deny and v.reason.indexOf("bad object") != null, message: v.reason);
     final fewer = ForkCounts{ finishedBranches = waiting(9).finishedBranches, branchesUnknown = counts.branchesUnknown };
     std\assert(decideFork(mandate\Fork{ id = "next" }, counts: fewer, limit: finishedBranchLimit).decision == magus\GuardDecision.defer, message: "nine known");
+}
+
+test "a stale change list past the limit refuses with only the command that reads it again" {
+    final some = waiting(12);
+    final counts = ForkCounts{
+        finishedBranches = some.finishedBranches,
+        changesUnread = "the change list is 1h5m0s old, past 1h0m0s",
+        changesRefresh = "./magus queue ls --provider github --base main",
+        integrateRecord = some.integrateRecord,
+    };
+    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: finishedBranchLimit);
+    std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
+    std\assert(v.reason == "the change list is 1h5m0s old, past 1h0m0s, so rows on open changes cannot be placed: ./magus queue ls --provider github --base main", message: v.reason);
+    final below = ForkCounts{ finishedBranches = waiting(9).finishedBranches, changesUnread = counts.changesUnread, changesRefresh = counts.changesRefresh };
+    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: below, limit: finishedBranchLimit).decision == magus\GuardDecision.defer, message: "an over-count below the limit passes");
+}
+
+test "unread rows print as a count and one command, never each row" {
+    final rows = mut [<str>];
+    for (var i = 0; i < 72; i = i + 1) {
+        rows.append("job old-{i}: no head is recorded; restore the commit");
+    }
+    final counts = ForkCounts{ finishedBranches = waiting(10).finishedBranches, unreadRows = rows };
+    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: finishedBranchLimit);
+    std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
+    std\assert(v.reason.indexOf("72 finished row(s) unread") != null and v.reason.indexOf("--dry-run") != null, message: v.reason);
+    std\assert(v.reason.indexOf("old-0") == null, message: v.reason);
 }
 
 test "a line reads the fork's record from a heredoc, a redirect, an echo or a cat" {
