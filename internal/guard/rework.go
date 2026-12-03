@@ -10,8 +10,6 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
-const denyRuleSpawnColdContinuation denyRuleName = "continue-cold-worker"
-
 // recordRework counts one rework round on the job whose worker addressed was sent a
 // continuation after handing back: the worker's spawn title names a job that has exited or
 // ended. The model-tier lens reads the count, as evidence that a tier needed another round.
@@ -39,7 +37,8 @@ func handedBackRow(ctx context.Context, at location, facts hint.Gate, host, addr
 }
 
 // continuedJob is the row addressed took: the one its spawn title names, else the one
-// bound to addressed as a session of host. A started session has no spawn record.
+// bound to addressed as host's own session id. An app's id for the session matches no
+// binding; magus never guesses the mapping.
 func continuedJob(ctx context.Context, at location, facts hint.Gate, host, addressed string) (jobtypes.Job, bool) {
 	if at.cacheDir == "" || addressed == "" {
 		return jobtypes.Job{}, false
