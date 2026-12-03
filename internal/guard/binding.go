@@ -25,13 +25,21 @@ func (who hookAttribution) caller() job.Caller {
 }
 
 // boundJob is the caller's own record, tombstone included: for an identified caller the
-// one keyed on exactly its host, session and agent, and for a caller with neither id this
-// checkout's. Zero when no record answers.
+// one keyed on its host, session and agent, else this checkout's. Zero when none
+// answers, or when the store refused the exec that wrote it.
 func boundJob(who hookAttribution, at location) job.Binding {
 	if who.caller().Identified() && at.workspace == "" {
 		return job.Binding{}
 	}
-	return job.NewStore(at.jobs()).Binding(who.caller())
+	b := job.NewStore(at.jobs()).Binding(who.caller())
+	if b.Job == "" || b.Gone || who.Agent != "" {
+		return b
+	}
+	// Only a spawn hands out a row before its exec, and only to a subagent.
+	if row, ok := leaseRow(context.Background(), at, b.Job); ok && row.State == jobtypes.StateDeclared {
+		return job.Binding{}
+	}
+	return b
 }
 
 // resolveActingLease is the lease a call acts under. See [resolveLease].

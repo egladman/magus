@@ -43,20 +43,30 @@ export fun readUnverified(dir: str, revision: str) > result\Result::<UnverifiedR
 // Files no target declares are named in an advisory and never block. The hook and
 // hack/dev/land-commits.buzz both call it, with the same read.
 export fun decidePush(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>) > GuardVerdict {
+    return decide(push, read: read, ready: false);
+}
+
+// decidePublish is decidePush for the hook. It refuses a non-draft pull request whose head
+// no passing run read, even while advising holds.
+export fun decidePublish(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>, draft: bool) > GuardVerdict {
+    return decide(push, read: read, ready: push != null and push!.opensPullRequest and !draft);
+}
+
+fun decide(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>, ready: bool) > GuardVerdict {
     if (push == null) {
         return magus\guard.defer();
     }
     final p = push!;
     if (p.revision == "") {
-        return refused(lineUnjudged(p.unknown));
+        return refused(lineUnjudged(p.unknown), ready: false);
     }
     final got = read(p.dir, revision: p.revision);
     if (got.error -> e) {
-        return refused(readUnjudged(e.message));
+        return refused(readUnjudged(e.message), ready: false);
     }
     final report = got.value!;
     if (report.unknown != "") {
-        return refused(readUnjudged(report.unknown));
+        return refused(readUnjudged(report.unknown), ready: false);
     }
     final checkable = mut [<UnverifiedFile>];
     final unclaimed = mut [<UnverifiedFile>];
@@ -73,20 +83,21 @@ export fun decidePush(push: CommandPush?, read: fun (dir: str, revision: str) > 
     if (checkable.len() == 0) {
         return magus\guard.advise(unclaimedNote(unclaimed, report: report, dir: p.dir), opts: {"rule": "push-unverified"});
     }
-    return refused(unverifiedDenial(p, report: report, checkable: checkable, unclaimed: unclaimed));
+    return refused(unverifiedDenial(p, report: report, checkable: checkable, unclaimed: unclaimed, ready: ready), ready: ready);
 }
 
-// later says what the answer does now: it advises while advising holds.
-fun later() > str {
-    if (advising) {
+// later says what the answer does now: it advises while advising holds, unless ready.
+fun later(ready: bool) > str {
+    if (advising and !ready) {
         return "this advises for now and will refuse later";
     }
-    return "this refuses the push";
+    return "refused";
 }
 
-// refused is the rule's answer where it would refuse: advice while advising holds.
-fun refused(text: str) > GuardVerdict {
-    if (advising) {
+// refused is the rule's answer where it would refuse: advice while advising holds, unless
+// ready, which opens a non-draft pull request.
+fun refused(text: str, ready: bool) > GuardVerdict {
+    if (advising and !ready) {
         return magus\guard.advise(text, opts: {"rule": "push-unverified"});
     }
     return magus\guard.deny(text, opts: {"rule": "push-unverified"});
@@ -116,7 +127,7 @@ fun published(p: CommandPush) > str {
 // lineUnjudged refuses a push whose commit magus cannot name before the line runs; why is
 // what about the line hides it.
 fun lineUnjudged(why: str) > str {
-    return "magus cannot tell, before the line runs, which commit this push publishes; {later()}:\n"
+    return "magus cannot tell, before the line runs, which commit this push publishes; {later(false)}:\n"
         + "{why}\n"
         + "Run the push as one call of its own, naming one revision in literal words.";
 }
@@ -124,7 +135,7 @@ fun lineUnjudged(why: str) > str {
 // readUnjudged refuses a push whose files the read could not weigh; why is the step that did
 // not finish.
 fun readUnjudged(why: str) > str {
-    return "magus could not finish checking this push's changed files against the recorded runs; {later()}:\n"
+    return "magus could not finish checking this push's changed files against the recorded runs; {later(false)}:\n"
         + "{why}\n"
         + "Nothing on the line is wrong. Run it again; if the same reason comes back twice, report it and stop.";
 }
@@ -223,9 +234,9 @@ export fun remedy(unread: [str]) > [str] {
     return lines;
 }
 
-fun unverifiedDenial(p: CommandPush, report: UnverifiedReport, checkable: [UnverifiedFile], unclaimed: [UnverifiedFile]) > str {
+fun unverifiedDenial(p: CommandPush, report: UnverifiedReport, checkable: [UnverifiedFile], unclaimed: [UnverifiedFile], ready: bool) > str {
     final n = checkable.len();
-    final lines = mut ["{published(p)} changes {files(n)} that no passing run has read as committed; {later()}: run the command on each line before you push"];
+    final lines = mut ["{published(p)} changes {files(n)} that no passing run has read as committed; {later(ready)}: run the command on each line before you push"];
     final unread = mut [<str>];
     foreach (f in report.unverified) {
         unread.append(f.path);
@@ -420,4 +431,30 @@ test "a pull request call is worded as opening one" {
     final report = UnverifiedReport{ revision = pr.revision, unverified = [UnverifiedFile{ path = "a.go", declared = true, commands = ["magus run test ."] }] };
     final v = decidePush(pr, read: stub(report, asked: mut [<str>]));
     std\assert(v.reason.split("\n")[0].startsWith("opening a pull request at 0123456789ab changes 1 file"), message: v.reason);
+}
+
+test "a non-draft pull request whose head no passing run read is refused" {
+    final pr = CommandPush{ tool = "gh", dir = "/w", revision = "0123456789abcdef0123", opensPullRequest = true };
+    final report = UnverifiedReport{ revision = pr.revision, unverified = [UnverifiedFile{ path = "a.go", declared = true }] };
+    final v = decidePublish(pr, read: stub(report, asked: mut [<str>]), draft: false);
+    std\assert(v.decision == magus\GuardDecision.deny, message: v.decision.value);
+    std\assert(verdict\checked(v, label: "a ready pull request").decision == v.decision, message: "a deny keeps the verdict shape");
+    std\assert(v.reason.indexOf("; refused:") != null, message: v.reason);
+}
+
+test "a draft pull request and a plain push whose head no run read still advise" {
+    final pr = CommandPush{ tool = "gh", dir = "/w", revision = "0123456789abcdef0123", opensPullRequest = true };
+    final report = UnverifiedReport{ revision = pr.revision, unverified = [UnverifiedFile{ path = "a.go", declared = true }] };
+    final draft = decidePublish(pr, read: stub(report, asked: mut [<str>]), draft: true);
+    std\assert(draft.decision == magus\GuardDecision.advise, message: draft.decision.value);
+    final plain = decidePublish(pushed, read: stub(report, asked: mut [<str>]), draft: false);
+    std\assert(plain.decision == magus\GuardDecision.advise, message: plain.decision.value);
+}
+
+test "a non-draft pull request whose head a run read is allowed, and an unjudged read advises" {
+    final pr = CommandPush{ tool = "gh", dir = "/w", revision = "0123456789abcdef0123", opensPullRequest = true };
+    final read = decidePublish(pr, read: stub(UnverifiedReport{ revision = pr.revision }, asked: mut [<str>]), draft: false);
+    std\assert(read.decision == magus\GuardDecision.defer, message: read.decision.value);
+    final unjudged = decidePublish(pr, read: stub(UnverifiedReport{ unknown = "no store" }, asked: mut [<str>]), draft: false);
+    std\assert(unjudged.decision == magus\GuardDecision.advise, message: unjudged.decision.value);
 }

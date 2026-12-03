@@ -102,28 +102,38 @@ func writeFileCount(writePaths []string) int {
 	return len(files)
 }
 
-// declaredModelTier is the tier a row's requested model names, false when it
-// names none. A requested tier must be one of set, and an id beside it must
-// map to no other tier. host is empty when the tier decides.
+// declaredModelTier is the tier a row's model names, false when it names none.
+// A tier's name used as an id, or an id nothing maps, is refused, as the spawn
+// hook refuses it. host is empty when the tier decides.
 func declaredModelTier(set *tier.Set, models []model.Row, m job.Model) (tier.Tier, string, bool, error) {
 	if set == nil || m.IsZero() {
 		return tier.Tier{}, "", false, nil
 	}
-	if m.Tier == "" {
-		return modelIDTier(set, models, m.ID)
+	var named tier.Tier
+	if m.Tier != "" {
+		var err error
+		named, err = set.Parse(m.Tier)
+		if err != nil {
+			return tier.Tier{}, "", false, fmt.Errorf("the job requests the tier %s: %w", m.Tier, err)
+		}
+		if m.ID == "" {
+			return named, "", true, nil
+		}
 	}
-	named, err := set.Parse(m.Tier)
-	if err != nil {
-		return tier.Tier{}, "", false, fmt.Errorf("the job requests the tier %s: %w", m.Tier, err)
-	}
-	if m.ID == "" {
-		return named, "", true, nil
+	if _, err := set.Parse(m.ID); err == nil {
+		return tier.Tier{}, "", false, fmt.Errorf("the model id %s is a model tier's name: set model.tier to %s and leave the id out", m.ID, m.ID)
 	}
 	idTier, host, ok, err := modelIDTier(set, models, m.ID)
 	if err != nil {
 		return tier.Tier{}, "", false, err
 	}
-	if ok && idTier.Rank() != named.Rank() {
+	if !ok {
+		return tier.Tier{}, "", false, fmt.Errorf("the model %s maps to no model tier: name a tier in model.tier, or map the model in the hosts magus\\modelTiers declares or in a harness model row", m.ID)
+	}
+	if m.Tier == "" {
+		return idTier, host, true, nil
+	}
+	if idTier.Rank() != named.Rank() {
 		return tier.Tier{}, "", false, fmt.Errorf("the job requests the tier %s and the model %s, which %s maps to the tier %s: drop one",
 			m.Tier, m.ID, mapper(host), idTier.Name())
 	}
@@ -190,21 +200,9 @@ func modelRowTier(set *tier.Set, models []model.Row, id string) (tier.Tier, bool
 	return t, err == nil
 }
 
-// resolveModelTier decides row's model tier and says why. It runs once, when the row is
-// created or its model changes, and nothing re-runs it: a tier moves only when someone
-// edits the row, the matrix or the declaration.
-//
-// The first step that answers decides, and the result records which:
-//
-//   - row: the agent section requests a tier of set, or a model id.
-//     An id no host maps takes the default's rank, since a refusal
-//     would force a tier onto a model that fits none.
-//   - matrix: matrix answered. It may decline with nil. An error from it, or an answer
-//     naming a tier outside set, a skill variant that is not one, or no reason, fails the
-//     assignment, so a matrix that is wrong never silently falls through to the default.
-//   - default: the declaration's default, with the skills the declaration gives it.
-//
-// A nil matrix declines. set must not be nil.
+// resolveModelTier decides row's model tier and says why, when the row is created
+// or its model changes. The row's tier or mapped model id decides first, then the
+// matrix, then the default. An id nothing maps is refused, never defaulted.
 func resolveModelTier(ctx context.Context, set *tier.Set, models []model.Row, matrix func(context.Context, types.ModelTierRequest) (*tier.Assignment, error), req types.ModelTierRequest, row job.Job) (tier.Assignment, error) {
 	if set == nil {
 		return tier.Assignment{}, errors.New("job: no model tiers to assign from")
@@ -239,20 +237,6 @@ func resolveModelTier(ctx context.Context, set *tier.Set, models []model.Row, ma
 			Skills: skills,
 			Source: tier.SourceJob,
 			Reason: fmt.Sprintf("the job names the model %s, which %s maps to the tier %s", requested.ID, mapper(host), declared.Name()),
-			Model:  requested.ID,
-		}, nil
-	case requested.ID != "":
-		def := set.Default()
-		skills, err := set.Skills(def)
-		if err != nil {
-			return tier.Assignment{}, fmt.Errorf("job: %s: %w", row.ID, err)
-		}
-		return tier.Assignment{
-			Name:   def.Name(),
-			Rank:   def.Rank(),
-			Skills: skills,
-			Source: tier.SourceJob,
-			Reason: fmt.Sprintf("the job names the model %s, which no model tier maps to", requested.ID),
 			Model:  requested.ID,
 		}, nil
 	}

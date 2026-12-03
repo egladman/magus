@@ -135,8 +135,15 @@ see: %s%s/`, ruleDocsBase, rule), doc.Catches
 	next := hint.NextForDenial(ref)
 	hint.AppendServedNext(markers.CacheDir(), append(slices.Clone(remedy), next))
 	lead := d.Say
-	if !first {
+	// The glue reads a stale-binary deny's first line into its fallback trail, the only
+	// place the cause and its relink reach the caller.
+	if !first && rule != string(denyRuleStaleBinary) {
 		lead = fmt.Sprintf("denied again [%s]: %s", rule, catches)
+		// A host that names no subagent shares one firing across agents. A repair
+		// worded into the verdict is then the line a new reader acts on.
+		if said := firstLine(d.Say); command == "" && strings.Count(said, "`") >= 2 {
+			lead = fmt.Sprintf("denied again [%s]: %s", rule, said)
+		}
 	}
 	return fmt.Sprintf(`%s%s%s
 details: %s`, lead, note, command, next.Run), ref, remedy
