@@ -58,6 +58,7 @@ Find the script by what you are doing; each row's flags are in its row under `de
 | recover a pull request whose base pull request squash-merged | `hack/dev/rebase-branches-onto-base.buzz` |
 | split the working change into stacked branches | `hack/dev/split-into-branches.buzz` |
 | settle a file's merge conflict hunks | `hack/dev/resolve-conflicts.buzz` |
+| learn the `splice` module: create, replace, remove, template, plan, diff, apply | `std/examples/splice/*.buzz`, one fragment per built method; `scaffold-a-command-from-a-template-and-register-it.buzz` is a whole pattern with `test` blocks (`./magus buzz -t --embedded <file>`) |
 | build `./magus` in a checkout, seed its symbol index from the checkout that placed it, or restart the daemon on it | `hack/dev/bootstrap-checkout.buzz` |
 | rebuild ./magus in a checkout your row moved | hack/dev/bootstrap-checkout.buzz |
 | set up a job's worktree | `hack/dev/bootstrap-worktree.buzz` |

@@ -1,0 +1,12 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final values: {str: any} = { "name": "Lint", "word": "lint" };
+    final bound = splice\template("std/examples/splice/testdata/scaffold/command.go.tmpl", values: values);
+    if (bound.error -> err) { throw err.message; }
+    final change = splice\createFrom("std/examples/splice/testdata/scaffold/commands/lint.go", template: bound.value!);
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}

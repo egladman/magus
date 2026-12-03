@@ -33,6 +33,20 @@ A change creating path holding content, the whole body. path must not exist when
 
 **Returns:** map[string]any
 
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\create("std/examples/splice/testdata/new/notes.md", content: "# Notes\n");
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
+
 ### createFrom
 
 A change creating path holding template rendered for it. plan renders the template and refuses a render problem, a path named twice and an output with no final newline. opts is a CreateOptions.
@@ -61,6 +75,20 @@ A change replacing old with new in path. opts is a ReplaceOptions: count is once
 | `opts`    | `map[string]any` | yes      |             |
 
 **Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\replace("std/examples/splice/testdata/rename/price/price.go", old: "Round", new: "RoundHalfUp", opts: splice\ReplaceOptions{ count = splice\ReplaceCount.every });
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
 
 ### replaceFrom
 
@@ -103,6 +131,20 @@ A change removing the file at path. A path already absent is a change the tree h
 | `opts`    | `map[string]any` | yes      |             |
 
 **Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\remove("std/examples/splice/testdata/retired/legacy/handler.go");
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
 
 ### move
 
@@ -154,6 +196,23 @@ Read the template file at path and bind every interpolation to its value. values
 | `values`  | `map[string]any` |          |             |
 
 **Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final values: {str: any} = { "name": "Lint", "word": "lint" };
+    final bound = splice\template("std/examples/splice/testdata/scaffold/command.go.tmpl", values: values);
+    if (bound.error -> err) { throw err.message; }
+    final change = splice\createFrom("std/examples/splice/testdata/scaffold/commands/lint.go", template: bound.value!);
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
 
 ### templateText
 
@@ -233,6 +292,25 @@ Render every template, resolve the changes against the tree and grade every file
 
 **Returns:** map[string]any
 
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final plan = splice\plan([
+        splice\remove("std/examples/splice/testdata/retired/legacy/handler.go"),
+        splice\remove("std/examples/splice/testdata/retired/legacy/missing.go"),
+        splice\replace("std/examples/splice/testdata/greeting/greeting.go", old: "absent", new: "present"),
+    ]);
+    std\print("files={plan.files.len()} already={plan.already.len()} nothingToDo={plan.nothingToDo}");
+    foreach (refusal in plan.refused) {
+        std\print("refused {refusal.path}: {refusal.reason}");
+    }
+}
+```
+
 ### diff
 
 Render a plan as a unified diff. The Result carries the complete patch or the refusal. A created file diffs against nothing. opts is a DiffOptions: context is the unchanged lines around each hunk, 3 when null; paths limits the patch to those files.
@@ -246,6 +324,23 @@ Render a plan as a unified diff. The Result carries the complete patch or the re
 
 **Returns:** map[string]any
 
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final plan = splice\plan([
+        splice\replace("std/examples/splice/testdata/rename/price/price.go", old: "Round", new: "RoundHalfUp", opts: splice\ReplaceOptions{ count = splice\ReplaceCount.every }),
+        splice\replace("std/examples/splice/testdata/greeting/greeting.go", old: "hello", new: "hi"),
+    ]);
+    final preview = splice\diff(plan, opts: splice\DiffOptions{ context = 1 });
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
+
 ### apply
 
 Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing.
@@ -257,4 +352,26 @@ Plan the changes again and publish each file. A refusal prevents publication. A 
 | `plan`    | `map[string]any` |          |             |
 
 **Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\replace("std/examples/splice/testdata/greeting/greeting.go", old: "hello", new: "hi");
+    final plan = splice\plan([change]);
+    final preview = splice\diff(plan);
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+
+    // Run with "apply" to write the fixture; the default only previews.
+    if (args.len() > 0 and args[0] == "apply") {
+        final done = splice\apply(plan);
+        if (done.error -> err) { throw err.message; }
+        std\print("written={done.value!.written.len()}");
+    }
+}
+```
 

@@ -1,0 +1,9 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\replace("std/examples/splice/testdata/rename/price/price.go", old: "Round", new: "RoundHalfUp", opts: splice\ReplaceOptions{ count = splice\ReplaceCount.every });
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}

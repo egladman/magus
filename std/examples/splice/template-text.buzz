@@ -1,0 +1,9 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\createFrom("std/examples/splice/testdata/new/header.go", template: splice\templateText("package price\n"));
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}

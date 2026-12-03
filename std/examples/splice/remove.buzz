@@ -1,0 +1,9 @@
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\remove("std/examples/splice/testdata/retired/legacy/handler.go");
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
