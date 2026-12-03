@@ -3602,7 +3602,7 @@ test "only a git commit is read, and -a reads the tracked changes too" {
 
 // seedGit sets identity and signing by environment: a lease refuses
 // inline -c config. A failed git call is the Result's error.
-fun seedGit(dir: str, args: [str]) > result\Result::<bool> {
+export fun seedGit(dir: str, args: [str]) > result\Result::<bool> {
     final failed = mut [<str>];
     final env = {
         "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
