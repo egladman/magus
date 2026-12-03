@@ -110,6 +110,8 @@ func userLayerApplies(ctx context.Context) bool {
 	switch recorder.EntryPointFromContext(ctx) {
 	case job.EntryPointHook, job.EntryPointCLI:
 		return true
+	case job.EntryPointMCP, job.EntryPointRPC, job.EntryPointServer:
+		return false
 	}
 	return false
 }
