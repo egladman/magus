@@ -698,6 +698,13 @@ func TestReadOnlyLineReadsMagusListings(t *testing.T) {
 	assert.False(t, readOnlyLine("./magus vcs resolve a.go", DialectBash))
 }
 
+func TestReadOnlyLineJudgesASubstitutionByItsPrograms(t *testing.T) {
+	assert.True(t, readOnlyLine("git log -1 $(git merge-base HEAD main)", DialectBash))
+	assert.True(t, readOnlyLine(`grep -n x "$(git ls-files)"`, DialectBash))
+	assert.False(t, readOnlyLine("ls $(touch note.txt)", DialectBash))
+	assert.False(t, readOnlyLine("git log $(cat flags.txt)", DialectBash))
+}
+
 // WorkerRouteSuite pins the one line a worker's own row can always run.
 type WorkerRouteSuite struct {
 	suite.Suite
