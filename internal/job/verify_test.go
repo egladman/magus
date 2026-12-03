@@ -823,18 +823,24 @@ func TestVerifyRejectsADescendantNoRowDeclares(t *testing.T) {
 	assert.Contains(t, v.Violations[0], "harness/ghost")
 }
 
-// A row somebody already verified is not re-verified: the second verdict overwrites the
-// first without anybody being told the first existed.
-func TestVerifyRefusesARowThatIsAlreadyClosed(t *testing.T) {
+// An ended row is not graded again. A wait answers the verdict it ended under, and the
+// diff rules never read a tree its removed checkout fell back to.
+func TestVerifyAnswersAnEndedRowsRecordedVerdict(t *testing.T) {
 	t.Parallel()
 
 	row := acceptRow()
 	row.State = job.StatePass
+	v := verifyClaim(row, job.Result{ChangedPaths: []string{"elsewhere.go"}}, passingRun, nil)
+	assert.True(t, v.Verified, "a pass stands: %v", v.Violations)
+	assert.Empty(t, v.Violations, "no diff rule ran")
+	require.Len(t, v.Notes, 1)
+	assert.Contains(t, v.Notes[0], "ended pass; that recorded verdict stands")
 
-	v := verifyClaim(row, passingResult(), passingRun, nil)
+	row.State, row.EndReason = job.StateFail, "its check failed"
+	v = verifyClaim(row, passingResult(), passingRun, nil)
 	assert.False(t, v.Verified)
 	require.Len(t, v.Violations, 1)
-	assert.Contains(t, v.Violations[0], "already pass")
+	assert.Contains(t, v.Violations[0], "ended fail; that recorded verdict stands, and nothing was graded again: its check failed")
 }
 
 // The ref is the whole of the evidence, so a ref that no longer resolves is a rejection
