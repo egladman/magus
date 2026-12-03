@@ -69,6 +69,7 @@ func recordMessageTopics(facts hint.Gate, message string) bool {
 	if facts.Session() == "" {
 		return false
 	}
+	message = personTyped(message)
 	if asksArchitecture(message) {
 		facts.MarkFired(topicArchitecture)
 		marked = facts.AlreadyFired(topicArchitecture)
@@ -77,6 +78,31 @@ func recordMessageTopics(facts hint.Gate, message string) bool {
 		marked = true
 	}
 	return marked
+}
+
+// hostEnvelopeOpen is the opening tag of a block a host adds to a prompt, such as
+// system-reminder or task-notification. Each such tag is hyphenated; HTML tags are not.
+var hostEnvelopeOpen = regexp.MustCompile(`<([a-z][a-z0-9]*(?:-[a-z0-9]+)+)(?:\s[^>]*)?>`)
+
+// personTyped is message without the blocks the host wrapped around it. A session name
+// in a reminder never reads as the person's words. An unclosed block runs to the end.
+func personTyped(message string) string {
+	var b strings.Builder
+	for {
+		m := hostEnvelopeOpen.FindStringSubmatchIndex(message)
+		if m == nil {
+			b.WriteString(message)
+			return b.String()
+		}
+		b.WriteString(message[:m[0]])
+		closing := "</" + message[m[2]:m[3]] + ">"
+		rest := message[m[1]:]
+		end := strings.Index(rest, closing)
+		if end < 0 {
+			return b.String()
+		}
+		message = rest[end+len(closing):]
+	}
 }
 
 // removesOnly reports a write that only deletes text: every edit

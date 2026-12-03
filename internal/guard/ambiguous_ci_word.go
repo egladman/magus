@@ -22,8 +22,9 @@ const topicAmbiguousCIWord hint.MarkerKind = "topic-ambiguous-ci-word"
 const topicCIWordResolved hint.MarkerKind = "topic-ci-word-resolved"
 
 // ciWord is the bare token that collides: magus's reserved target name, and the
-// everyday shorthand for a host's continuous-integration run.
-var ciWord = regexp.MustCompile(`(?i)\bci\b`)
+// everyday shorthand for a host's continuous-integration run. A name that only holds
+// it (`ci-1a-cache`, `feat/ci-1a`, `ci.yml`) is not the word.
+var ciWord = regexp.MustCompile(`(?i)(?:^|[^\w/.-])ci(?:$|[^\w/.-]|\.(?:\W|$))`)
 
 // ciMeansMagus is phrasing that picks the magus target. Any match clears the
 // ambiguity for the session.
