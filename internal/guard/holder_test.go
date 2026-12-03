@@ -72,12 +72,12 @@ func (s *LeasedSessionStopSuite) TestARefusedStopIsNotStamped() {
 func (s *LeasedSessionStopSuite) TestHolderStateReadsTheStopStamp() {
 	now := time.Unix(1_800_000_000, 0)
 	running := jobtypes.Job{ID: "w", State: jobtypes.StateRunning}
-	s.Equal("working", HolderState("", running, now))
+	s.Equal("working", holderState("", running, now))
 
 	running.HolderStopped = now.Unix()
-	s.Equal("stopped at 2027-01-15T08:00:00Z with nothing filed", HolderState("", running, now))
+	s.Equal("stopped at 2027-01-15T08:00:00Z with nothing filed", holderState("", running, now))
 
-	s.Equal("filed", HolderState("", jobtypes.Job{ID: "w", State: jobtypes.StateExited, HolderStopped: now.Unix()}, now))
+	s.Equal("filed", holderState("", jobtypes.Job{ID: "w", State: jobtypes.StateExited, HolderStopped: now.Unix()}, now))
 }
 
 func (s *LeasedSessionStopSuite) TestTheWaitNamesTheRunAndItsDeadline() {

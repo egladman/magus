@@ -1596,19 +1596,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				whys[a.Say] = a.Why
 			}
 		}
-		// background-unbounded's half for a call the host moved after it was judged. Root
-		// only: a subagent's hook names its parent's transcript.
-		if setting, ok := deps.setting(string(denyRuleBackgroundUnbounded)); ok && setting.Decision != builtin.Off && who.Agent == "" && !req.DryRun && judgment.Decision != verdict.Deny {
-			if a := adviseMovedUnbounded(who.Transcript, configuredBackgroundLimits(deps).ceiling, shellD, deps.heldBy(markers, string(denyRuleBackgroundUnbounded)), time.Now()); a.Say != "" {
-				whys[a.Say] = a.Why
-				if judgment.Decision == verdict.Advise {
-					judgment.Context += "\n\n" + a.Say
-				} else {
-					judgment.Decision, judgment.Context, judgment.Rule = verdict.Advise, a.Say, string(denyRuleBackgroundUnbounded)
-				}
-			}
-		}
-		judgment = deps.gradeAdvice(judgment)
+		judgment = deps.gradeAdvice(deps.movedUnboundedAdvice(markers, who, req.DryRun, shellD, judgment, whys))
 		// The workspace's magus\guard.command rule, last because it may only add to what
 		// every rule above said.
 		judgment, ruleRecord = gradeWorkspaceCommand(ctx, deps, judgment, commandRuleInput{

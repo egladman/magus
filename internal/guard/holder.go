@@ -76,10 +76,9 @@ func jobExecTimeout(command string) (time.Duration, bool) {
 	return 0, false
 }
 
-// HolderState says what the session holding a live row is doing: filed, waiting on its
-// own bounded run, stopped with nothing filed, or working. It is derived from the row
-// and the holder's transcript, never stored. "" for a row that is not live.
-func HolderState(workspace string, row jobtypes.Job, now time.Time) string {
+// holderState says what a live row's holder is doing: filed, waiting on its own bounded
+// run, stopped with nothing filed, or working. Derived, never stored; "" when not live.
+func holderState(workspace string, row jobtypes.Job, now time.Time) string {
 	switch {
 	case !row.State.Live():
 		return ""

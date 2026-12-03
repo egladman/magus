@@ -462,6 +462,26 @@ func judgeBackgroundSilent(transcript string, limits backgroundLimits, said hint
 	}
 }
 
+// movedUnboundedAdvice adds background-unbounded's half for a call the host moved after
+// it was judged to judgment. Root only: a subagent's hook names its parent's transcript.
+func (d Dependencies) movedUnboundedAdvice(markers hint.Gate, who hookAttribution, dryRun bool, dialect Dialect, judgment verdict.Judgment, whys map[string]string) verdict.Judgment {
+	setting, ok := d.setting(string(denyRuleBackgroundUnbounded))
+	if !ok || setting.Decision == builtin.Off || who.Agent != "" || dryRun || judgment.Decision == verdict.Deny {
+		return judgment
+	}
+	a := adviseMovedUnbounded(who.Transcript, configuredBackgroundLimits(d).ceiling, dialect, d.heldBy(markers, string(denyRuleBackgroundUnbounded)), time.Now())
+	if a.Say == "" {
+		return judgment
+	}
+	whys[a.Say] = a.Why
+	if judgment.Decision == verdict.Advise {
+		judgment.Context += "\n\n" + a.Say
+	} else {
+		judgment.Decision, judgment.Context, judgment.Rule = verdict.Advise, a.Say, string(denyRuleBackgroundUnbounded)
+	}
+	return judgment
+}
+
 // adviseMovedUnbounded is background-unbounded's word on a foreground call the host moved
 // to the background at its timeout. Only the call's result says so, so the next call
 // reads it from the transcript and advises once per task, never refusing.
