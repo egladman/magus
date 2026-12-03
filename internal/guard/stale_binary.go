@@ -266,6 +266,15 @@ func scoutLine(command string, d Dialect) bool {
 	return lineWithin(command, d, func(args []string) bool { return magusReadOnly(args) || scoutRecord(args) })
 }
 
+// exitLine is readOnlyLine for a holder ending its own row with `magus job exit
+// <lease>`, which writes only that row.
+func exitLine(command string, d Dialect, lease string) bool {
+	return lineWithin(command, d, func(args []string) bool {
+		words := magusSubcommandWords(args)
+		return magusReadOnly(args) || (len(words) == 3 && words[0] == "job" && words[1] == "exit" && words[2] == lease)
+	})
+}
+
 // lineWithin reports a line that changes nothing beyond the magus invocations magusAllowed
 // passes.
 func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool) bool {
@@ -763,6 +772,9 @@ func commandCall(ctx context.Context, in commandRuleInput, at location) judgedCa
 		_, row := actingRole(ctx, at, in.lease, "")
 		call.changes = !row.ReadOnly
 	}
+	if call.changes && in.lease != "" && exitLine(in.command, in.dialect, in.lease) {
+		call.changes = false
+	}
 	return call
 }
 
@@ -795,7 +807,7 @@ func staleBinaryDenial(call judgedCall, cause unloadKind, failures []string, own
 		why.WriteString("\n  " + f)
 	}
 	why.WriteString("\nEdits, spawns, pushes and commands that change state wait until a magus loads the tree. " +
-		"Reads, `git status` and the fix still run, and so do a read-only scout's `magus job exec`, `magus job exit` and `magus buzz --record`. " +
+		"Reads, `git status` and the fix still run, and so do a holder's `magus job exit <its own job>` and a read-only scout's `magus job exec`, `magus job exit` and `magus buzz --record`. " +
 		"So does getting the tree back to one a binary can be built from, each alone on its line: " +
 		"`git cherry-pick`, `git merge`, `git rebase` or `git revert` with `--abort` or `--skip`, " +
 		"`git cherry-pick <commit>...` to finish a series, `git worktree add`, and `git reset --keep <checkpoint>` to a revision a job row records as its checkpoint. " +

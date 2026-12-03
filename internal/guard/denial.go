@@ -135,7 +135,9 @@ see: %s%s/`, ruleDocsBase, rule), doc.Catches
 	next := hint.NextForDenial(ref)
 	hint.AppendServedNext(markers.CacheDir(), append(slices.Clone(remedy), next))
 	lead := d.Say
-	if !first {
+	// The glue reads a stale-binary deny's first line into its fallback trail, the only
+	// place the cause and its relink reach the caller.
+	if !first && rule != string(denyRuleStaleBinary) {
 		lead = fmt.Sprintf("denied again [%s]: %s", rule, catches)
 	}
 	return fmt.Sprintf(`%s%s%s

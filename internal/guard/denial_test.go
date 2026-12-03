@@ -227,6 +227,17 @@ func TestShapeDenyRepeatsOnlyTheSameReason(t *testing.T) {
 	assert.True(t, strings.HasPrefix(deny("this spawn names no model."), again), "the same reason is")
 }
 
+// The glue reads a stale-binary deny's first line into its fallback trail, so every
+// firing keeps the cause and its repair.
+func TestShapeDenyNeverShortensAStaleBinaryDeny(t *testing.T) {
+	gate := hint.NewGate(t.TempDir(), "s1")
+	const say = "./magus was built from another contract; relink it with `go build -o magus ./cmd/magus`."
+	for range 2 {
+		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleStaleBinary), say, "the rationale.", "", nil, false)
+		assert.True(t, strings.HasPrefix(got, say), got)
+	}
+}
+
 // TestWholeTreeStoresTheBackendsScratchCheckout pins the scratch checkout a whole-tree deny
 // names for its backend. It sits in the stored verdict, and an hg or jj user is never told
 // to add a git worktree, which they cannot follow.
