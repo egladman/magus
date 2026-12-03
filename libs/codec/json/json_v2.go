@@ -1,6 +1,6 @@
 //go:build goexperiment.jsonv2
 
-package codec
+package json
 
 import (
 	"encoding/json"

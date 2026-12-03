@@ -1,4 +1,4 @@
-package codec
+package lines
 
 import (
 	"bytes"

@@ -17,7 +17,7 @@
 //
 // The JSON Lines store in jsonl.go writes through this API. Nothing in the package reads
 // the environment, writes to stdout or stderr, or keeps process-wide state.
-package codec
+package json
 
 import (
 	"bytes"
