@@ -336,16 +336,27 @@ export fun hasBreakingEntry(text: str) > bool {
 }
 
 // owed returns the paths in changed that make a pull request owe an entry. A breaking title
-// owes for all of them; any other owes only for public API ones (see noticed).
+// owes for all of them; any other owes only for public API ones (see noticed). A lock that
+// no source change in the diff explains is a regeneration, and owes nothing.
 export fun owed(title: str, changed: [str]) > [str] {
     if (commits\isBreaking(title)) {
         return changed;
     }
+    final sourced = explained(changed);
     var seen = mut [<str>];
     foreach (path in changed) {
-        if (noticed(path)) { seen.append(path); }
+        if (noticed(path) and (sourced or !path.endsWith(".lock"))) { seen.append(path); }
     }
     return seen;
+}
+
+// explained reports whether changed holds a shipped change that is neither a lock nor
+// generated, so something other than regeneration moved the API.
+fun explained(changed: [str]) > bool {
+    foreach (path in changed) {
+        if (ships(path) and !path.endsWith(".lock") and path.indexOf("/gen/") == null) { return true; }
+    }
+    return false;
 }
 
 // noticed reports whether path is a public API lock or page: a change a magus user sees.
@@ -430,15 +441,22 @@ test "engine code ships and the exempt paths do not" {
 }
 
 test "a change to a public API lock or page without an entry fails" {
-    final got = problem("feat(cli): add a flag", changed: ["internal/commands/testdata/api.lock"], added: [<str>], marked: false);
+    final got = problem("feat(cli): add a flag", changed: ["internal/commands/testdata/api.lock", "internal/commands/flags.go"], added: [<str>], marked: false);
     std\assert(got.startsWith("\"feat(cli): add a flag\" is breaking or changes 1 public API path(s)"), message: got);
     std\assert(got.endsWith("\n  internal/commands/testdata/api.lock"), message: "names the path");
-    std\assert(problem("feat(cli): add a flag", changed: ["internal/commands/testdata/api.lock"], added: ["changes/unreleased/key.md"], marked: false) == "",
+    std\assert(problem("feat(cli): add a flag", changed: ["internal/commands/testdata/api.lock", "internal/commands/flags.go"], added: ["changes/unreleased/key.md"], marked: false) == "",
         message: "a fragment covers it");
     foreach (path in ["internal/commands/testdata/api-go.lock", "std/gen/std-api.lock", "internal/interp/bindings/testdata/magus-api.lock",
         "internal/config/gen/keys.go", "docs/reference/codes/magusfile/MGS1022.md"]) {
-        std\assert(problem("chore: regenerate", changed: [path], added: [<str>], marked: false) != "", message: path);
+        std\assert(problem("chore: regenerate", changed: [path, "internal/cache/key.go"], added: [<str>], marked: false) != "", message: path);
     }
+}
+
+test "a lock no source change explains owes nothing, and a page still does" {
+    foreach (path in ["internal/commands/testdata/api.lock", "std/gen/std-api.lock"]) {
+        std\assert(problem("chore: regenerate", changed: [path, "docs/install.md", "internal/gen/a.go"], added: [<str>], marked: false) == "", message: path);
+    }
+    std\assert(problem("chore: regenerate", changed: ["docs/reference/codes/magusfile/MGS1022.md"], added: [<str>], marked: false) != "", message: "a page");
 }
 
 test "a change outside the public API owes nothing, whatever its type" {
