@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/guard/builtin"
@@ -12,25 +13,33 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
-// denyRuleStopUnfiled names the refusal of a leased subagent's stop while its
+// denyRuleStopUnfiled names the refusal of a lease holder's stop while its
 // job row carries no filed result.
 const denyRuleStopUnfiled denyRuleName = "stop-unfiled"
 
-// judgeStopUnfiled refuses a leased subagent's first stop while the row it
-// holds has no result, false when it has nothing to say. A second stop passes
-// with a note, so a child that will not file is never held open.
+// judgeStopUnfiled refuses a lease holder's first stop while its row has no
+// result, subagent or not. A stop waiting on a bounded run passes with advice
+// naming it. A second stop passes with a note.
 func judgeStopUnfiled(ctx context.Context, deps Dependencies, raw string, who hookAttribution, at location, lease string) (verdict.Judgment, bool) {
 	setting, ok := deps.setting(string(denyRuleStopUnfiled))
 	if !ok || setting.Decision == builtin.Off || lease == "" || !slices.Contains(stopEvents, who.Event) {
 		return verdict.Judgment{}, false
 	}
 	env, ok := decodeStop(raw)
-	if !ok || (who.Event != "SubagentStop" && env.AgentID == "") {
+	if !ok {
 		return verdict.Judgment{}, false
 	}
 	row, found := unfiledRow(ctx, at, lease)
 	if !found {
 		return verdict.Judgment{}, false
+	}
+	if wait, waiting := stopWait(raw, at.cacheDir, time.Now()); waiting {
+		return verdict.Judgment{
+			APIVersion: agent.GuardAPIVersion,
+			Decision:   verdict.Advise,
+			Rule:       string(denyRuleStopUnfiled),
+			Context:    fmt.Sprintf("magus workspace: job %s is waiting on %s; its completion notice resumes this session.", row.ID, wait),
+		}, true
 	}
 	if env.StopHookActive != nil && *env.StopHookActive {
 		return verdict.Judgment{

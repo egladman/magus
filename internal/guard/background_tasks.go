@@ -315,9 +315,9 @@ func subagentStopped(raw string) bool {
 	return ok && stop.AgentID != ""
 }
 
-// endStoppedSession settles c's row when the guard let raw stand. A
-// SessionEnd ends the row and reports true. A subagent's stop stamps it,
-// unless the host resumes the subagent itself (see resumedStop).
+// endStoppedSession settles c's row when the guard let raw stand. A SessionEnd
+// ends it and reports true. A holder's stop stamps it unless the host resumes a
+// subagent (see resumedStop) or a session waits on a bounded run.
 func endStoppedSession(ctx context.Context, store *job.Store, c job.Caller, raw, resumesFrom string, v verdict.Judgment) (bool, error) {
 	switch {
 	case v.Decision == verdict.Deny:
@@ -336,8 +336,20 @@ func endStoppedSession(ctx context.Context, store *job.Store, c job.Caller, raw,
 			errs = append(errs, store.EndCallerAttempt(ctx, c, jobtypes.AttemptEndStop, now))
 		}
 		return false, errors.Join(errs...)
+	case holdsLease(store, c):
+		at, _ := ctx.Value(locationKey{}).(location)
+		if _, waiting := stopWait(raw, at.cacheDir, time.Now()); waiting {
+			return false, nil
+		}
+		return false, store.StampHolderStopped(ctx, c)
 	}
 	return false, nil
+}
+
+// holdsLease reports a live binding for c, which a session takes with `job exec`.
+func holdsLease(store *job.Store, c job.Caller) bool {
+	b := store.Binding(c)
+	return c.Identified() && b.Job != "" && !b.Gone
 }
 
 // waitingStop reports a subagent stop that leaves a background task running.

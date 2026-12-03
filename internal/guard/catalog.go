@@ -204,9 +204,10 @@ var ruleDocRegistry = []ruleDocEntry{
 
 var ruleDocStopUnfiled = types.RuleDoc{
 	Name:    string(denyRuleStopUnfiled),
-	Catches: "a leased subagent stopping before it filed its job's result",
+	Catches: "a lease holder stopping before it filed its job's result",
 	Why: "A parent reads what its child did through `magus job wait`, which waits on the row's filed JobResult; a child that stops without one leaves nothing to wait on, and a rule nobody is required to follow is one nobody follows (ADR 0043). " +
-		"At a subagent's stop, when the caller holds a lease whose live row has no result, the stop is refused once, naming `magus job exit <job> --stdin` and `magus job exit --schema`. A read-only row files one too, with an empty changed_paths, so a scout is held to the same rule. " +
+		"At any stop by a caller holding a lease whose live row has no result, the stop is refused once, naming `magus job exit <job> --stdin` and `magus job exit --schema`. The lease decides, not how the caller was started: a session another session started is a worker while it holds a row. A read-only row files one too, with an empty changed_paths, so a scout is held to the same rule. " +
+		"A stop that waits on its own `magus job exec --timeout` run passes with advice naming the run and its deadline, since its completion notice resumes the holder. " +
 		"The second stop passes with a note, since the host marks it as one a stop rule already held: nothing re-prompts the child, and `magus job wait` shows the row never passed. " +
 		"Where the host's stop hook can block, the refusal blocks the stop, so the child files the record itself. A host that reports no child stop never reaches it. Set to advise, the stop stands and the note says what was not filed.",
 }
