@@ -2780,6 +2780,9 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 		} else {
 			wait = wait.withRemedy(waitRemedy(ctx, deps, denyRuleBusyWait, command, d))
 		}
+		if hosted := hostedRunWait(command, d, configuredBackgroundLimits(deps).ceiling); hosted != "" {
+			wait.Deny += " " + hosted
+		}
 		if v, ok := held.ends(deps, wait); ok {
 			return v
 		}

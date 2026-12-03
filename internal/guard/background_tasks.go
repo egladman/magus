@@ -450,6 +450,39 @@ func judgeBackgroundSilent(transcript string, limits backgroundLimits, said hint
 	}
 }
 
+// adviseMovedUnbounded is background-unbounded's word on a foreground call the host moved
+// to the background at its timeout. Only the call's result says so, so the next call
+// reads it from the transcript and advises once per task, never refusing.
+func adviseMovedUnbounded(transcript string, ceiling time.Duration, d Dialect, said hint.Gate, now time.Time) advice {
+	if transcript == "" {
+		return advice{}
+	}
+	tasks, err := liveBackgroundTasks(transcript, said.CacheDir(), now)
+	if err != nil {
+		return advice{}
+	}
+	var moved []backgroundTask
+	for _, t := range tasks {
+		if !t.Moved || !denyUnboundedBackground(t.Command, true, d, ceiling).refused() {
+			continue
+		}
+		if !said.MarkFired(backgroundTaskKey(hint.MarkerKind(denyRuleBackgroundUnbounded), t)) {
+			moved = append(moved, t)
+		}
+	}
+	if len(moved) == 0 {
+		return advice{}
+	}
+	bound := fmt.Sprintf("%dm", int(ceiling.Minutes()))
+	return advice{
+		Say: fmt.Sprintf("magus workspace: the host moved %s to the background at its timeout, and nothing bounds %s:\n%s\nLet a run that will finish go on. Stop one that will not, and rerun it backgrounded and bounded: `magus job exec --timeout %s -- <command>`; its completion notice wakes you. Bound a command you expect to run long the same way from the start.",
+			plural.Word(len(moved), "a foreground shell command", "foreground shell commands"), plural.Word(len(moved), "it", "them"), stoppableTasks(moved, now), bound),
+		Why: "A host moves a foreground call that outlives its tool timeout to the background, and from then on it runs unbounded: the host stops it only when asked, and an agent that ends first leaves it running with nobody told. " +
+			"PreToolUse judged the call as foreground, so background-unbounded could not refuse it; the host reports the move only in the call's result. " +
+			"magus reads that result from the transcript on the session's next call and advises once per task. A magus target run and a `job exec --timeout` run are bounded already and are not named.",
+	}
+}
+
 // resumeAfterStop says what stopping a background task loses and how to pick its work
 // back up, so a stop is never a guess about lost output.
 func resumeAfterStop(ceiling time.Duration) string {
@@ -504,13 +537,22 @@ type backgroundTask struct {
 	Output string `json:"output,omitzero"`
 	// Heard is the newest event notice the task sent, zero for none.
 	Heard time.Time `json:"heard,omitzero"`
+	// Moved marks a foreground call the host moved to the background at its timeout.
+	// The guard judged it as a foreground call, so nothing bounded it then.
+	Moved bool `json:"moved,omitzero"`
 }
 
 // The host's words for a shell command it runs in the background: asked for, timed out
 // in the foreground, or a watcher started. Read from the call's result, the one record of
 // the id. Anchored, so a result that merely prints one of these (a search over
 // transcripts) starts nothing.
-var backgroundIDPattern = regexp.MustCompile(`^(?:Command running in background with ID: |Command did not complete[^\n]*? moved to the background \(ID: |Monitor started \(task )([A-Za-z0-9_-]+)`)
+var backgroundIDPattern = regexp.MustCompile(`^(?:Command running in background with ID: |` + movedWords + `|Monitor started \(task )([A-Za-z0-9_-]+)`)
+
+// movedWords open the result of a foreground call the host moved at its timeout, in
+// both wordings hosts have used.
+const movedWords = `Command (?:did not complete[^\n]*? |was )moved to the background \(ID: `
+
+var movedOpening = regexp.MustCompile(`^` + movedWords)
 
 // backgroundOutputPattern is the file the same result says the task writes to.
 var backgroundOutputPattern = regexp.MustCompile(`Output is being written to: (\S+)\.(?:\s|$)`)
@@ -928,6 +970,7 @@ func (r *taskReader) callResult(b transcriptBlock) {
 	}
 	r.start(b.ToolUseID, task)
 	r.live[b.ToolUseID].ID = m[1]
+	r.live[b.ToolUseID].Moved = movedOpening.MatchString(text)
 	if out := backgroundOutputPattern.FindStringSubmatch(text); out != nil {
 		r.live[b.ToolUseID].Output = out[1]
 	}
@@ -1006,8 +1049,12 @@ func denyUnboundedBackground(command string, background bool, d Dialect, ceiling
 		return denial{}
 	}
 	bound := fmt.Sprintf("%dm", int(ceiling.Minutes()))
+	say := fmt.Sprintf("magus workspace: `%s` runs in the background unbounded; bound it at the ceiling: `magus job exec --timeout %s -- <command>`.", program, bound)
+	if wait := hostedRunWait(command, d, ceiling); wait != "" {
+		say += " " + wait
+	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` runs in the background unbounded; bound it at the ceiling: `magus job exec --timeout %s -- <command>`.", program, bound),
+		Say: say,
 		Why: "A backgrounded command outlives the agent that started it: the host stops it only when asked, and an agent that finishes first leaves it running with nobody told. " +
 			"`magus job exec --timeout D -- cmd` runs it in its own process group under the broker, which names its owner (your lease) in `magus server status`, stops the whole group at the deadline or when the wrapper dies, and files one attention row when it does. " +
 			"`timeout N` or `gtimeout N` in front of each command that can run long also bounds it; stock macOS ships neither, and Homebrew's coreutils installs `gtimeout`. " +
@@ -1015,6 +1062,35 @@ func denyUnboundedBackground(command string, background bool, d Dialect, ceiling
 			"A magus target run is bounded by its target's timeout and passes, and so do builtins that return at once (cd, export, echo). A pipeline is bounded by its first command, since the rest end with its output. Running the command in the foreground passes too, since the host times a foreground call out. " +
 			"The ceiling is background-unbounded's ceiling_minutes in the workspace's magus\\guard.builtins.",
 	}
+}
+
+// hostedRunWait names the wait for a hosted CI run when line reads one with `gh run` or
+// `gh pr checks`, "" otherwise. Its completion notice is the only wake that costs nothing.
+func hostedRunWait(line string, d Dialect, ceiling time.Duration) string {
+	f, err := parseFile(line, effectiveDialect(d))
+	if err != nil {
+		return ""
+	}
+	found := false
+	syntax.Walk(f, func(n syntax.Node) bool {
+		if call, ok := n.(*syntax.CallExpr); ok && !found {
+			found = slices.ContainsFunc(peelWrappers(literalWords(call.Args), d), readsHostedRun)
+		}
+		return !found
+	})
+	if !found {
+		return ""
+	}
+	bound := fmt.Sprintf("%dm", int(ceiling.Minutes()))
+	return fmt.Sprintf("A hosted CI run is waited on backgrounded: `magus job exec --timeout %s -- gh run watch <run-id> --exit-status`, or `magus job exec --timeout %s -- gh pr checks <pr> --watch`; its completion notice wakes you.", bound, bound)
+}
+
+// readsHostedRun reports a `gh run` or `gh pr checks` invocation.
+func readsHostedRun(c hint.Invocation) bool {
+	if path.Base(c.Name) != "gh" || len(c.Args) == 0 {
+		return false
+	}
+	return c.Args[0] == "run" || (len(c.Args) > 1 && c.Args[0] == "pr" && c.Args[1] == "checks")
 }
 
 // unboundedStmts is the first program in stmts nothing bounds, "" when every one is bounded.

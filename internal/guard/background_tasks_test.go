@@ -62,7 +62,7 @@ func TestLiveBackgroundTasks(t *testing.T) {
 	movedStarted := bgTime(t, "2026-10-13T11:42:00Z")
 	watchStarted := bgTime(t, "2026-10-13T12:00:00Z")
 	search := backgroundTask{ID: "bc0m5o2bg", Command: "cd ~/.claude/projects; grep -rhoE 'denied' --include='*.jsonl' . | sort | uniq -c", Started: searchStarted, Output: "/private/tmp/claude-501/p/s/tasks/bc0m5o2bg.output"}
-	moved := backgroundTask{ID: "bwu4rorj7", Command: "grep -rhoE 'git (rm|mv)' --include='*.jsonl' .", Started: movedStarted, Output: "/private/tmp/claude-501/p/s/tasks/bwu4rorj7.output"}
+	moved := backgroundTask{ID: "bwu4rorj7", Command: "grep -rhoE 'git (rm|mv)' --include='*.jsonl' .", Started: movedStarted, Output: "/private/tmp/claude-501/p/s/tasks/bwu4rorj7.output", Moved: true}
 	watch := backgroundTask{ID: "bpbnai1yv", Command: "until grep -q . /tmp/t.output; do sleep 3; done; echo done", Started: watchStarted, Expires: watchStarted.Add(10 * time.Minute)}
 	persistent := strings.Replace(bgWatchCall, `"persistent":"false"`, `"persistent":true`, 1)
 	noWatchExpiry := watch
@@ -845,4 +845,84 @@ func (s *heldSubagentStopSuite) TestAFirstStopStandsRefused() {
 	v, ok := judgeStop(Dependencies{}, hint.Gate{}, subagentStop(t, "a05d44b006f8f68af", writeTranscript(t, bgSearchCall, bgSearchResult)), "", started.Add(4*time.Hour))
 	s.Require().True(ok)
 	s.Equal(verdict.Deny, v.Decision)
+}
+
+// MovedUnboundedSuite pins background-unbounded's word on a foreground call the host
+// moved to the background at its timeout.
+type MovedUnboundedSuite struct {
+	suite.Suite
+	started time.Time
+	ceiling time.Duration
+}
+
+func TestMovedUnbounded(t *testing.T) {
+	suite.Run(t, new(MovedUnboundedSuite))
+}
+
+func (s *MovedUnboundedSuite) SetupTest() {
+	s.started = bgTime(s.T(), "2026-10-13T11:42:00Z")
+	s.ceiling = configuredBackgroundLimits(Dependencies{}).ceiling
+}
+
+func (s *MovedUnboundedSuite) advise(transcript string, said hint.Gate) advice {
+	return adviseMovedUnbounded(transcript, s.ceiling, DialectBash, said, s.started.Add(time.Minute))
+}
+
+func (s *MovedUnboundedSuite) TestAMovedUnboundedCallIsAdvisedOnceWithTheBoundForm() {
+	said := hint.NewGate(s.T().TempDir(), "claude-code/8f2c6a1e")
+	transcript := writeTranscript(s.T(), movedCall, movedResult)
+	a := s.advise(transcript, said)
+	s.Contains(a.Say, "the host moved a foreground shell command to the background at its timeout")
+	s.Contains(a.Say, "bwu4rorj7")
+	s.Contains(a.Say, `TaskStop {"task_id": "bwu4rorj7"}`)
+	s.Contains(a.Say, "`magus job exec --timeout 30m -- <command>`")
+	s.Empty(s.advise(transcript, said).Say, "the same task is advised once per session")
+}
+
+func (s *MovedUnboundedSuite) TestAnAskedForBackgroundRunIsNotNamed() {
+	s.Empty(s.advise(writeTranscript(s.T(), bgSearchCall, bgSearchResult), hint.NewGate(s.T().TempDir(), "s")).Say)
+}
+
+func (s *MovedUnboundedSuite) TestAMovedBoundedRunIsNotNamed() {
+	call := strings.Replace(movedCall, `"command":"grep`, `"command":"./magus job exec --timeout 30m -- grep`, 1)
+	s.Empty(s.advise(writeTranscript(s.T(), call, movedResult), hint.NewGate(s.T().TempDir(), "s")).Say)
+}
+
+func (s *MovedUnboundedSuite) TestAStoppedMovedRunIsNotNamed() {
+	s.Empty(s.advise(writeTranscript(s.T(), movedCall, movedResult, movedStop), hint.NewGate(s.T().TempDir(), "s")).Say)
+}
+
+func (s *MovedUnboundedSuite) TestTheShorterMovedWordingIsReadToo() {
+	result := strings.Replace(movedResult, "Command did not complete within its 120s timeout and was moved to the background (ID: bwu4rorj7).",
+		"Command was moved to the background (ID: bwu4rorj7) after running for 180s.", 1)
+	s.Require().NotEqual(movedResult, result)
+	s.Contains(s.advise(writeTranscript(s.T(), movedCall, result), hint.NewGate(s.T().TempDir(), "s")).Say, "bwu4rorj7")
+}
+
+// HostedRunWaitSuite pins that a refusal of a wait on a hosted CI run names the wait form.
+type HostedRunWaitSuite struct {
+	suite.Suite
+}
+
+func TestHostedRunWait(t *testing.T) {
+	suite.Run(t, new(HostedRunWaitSuite))
+}
+
+func (s *HostedRunWaitSuite) TestBusyWaitOnPRChecksNamesTheWatch() {
+	v := Evaluate(s.T().Context(), strict(testDependencies()), `until gh pr checks 1075; do sleep 60; done`)
+	s.Equal(denyRuleBusyWait, v.Rule.Name)
+	s.Contains(v.Deny, "`magus job exec --timeout 30m -- gh run watch <run-id> --exit-status`")
+	s.Contains(v.Deny, "gh pr checks <pr> --watch")
+}
+
+func (s *HostedRunWaitSuite) TestUnboundedBackgroundGhRunNamesTheWatch() {
+	d := denyUnboundedBackground("gh run watch 123", true, DialectBash, 30*time.Minute)
+	s.True(d.refused())
+	s.Contains(d.Say, "gh run watch <run-id> --exit-status")
+}
+
+func (s *HostedRunWaitSuite) TestAnotherCommandGetsNoHostedWait() {
+	d := denyUnboundedBackground("rsync -a src/ dst/", true, DialectBash, 30*time.Minute)
+	s.True(d.refused())
+	s.NotContains(d.Say, "gh run watch")
 }
