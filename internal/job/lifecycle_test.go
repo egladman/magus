@@ -1176,7 +1176,7 @@ func TestWaitOnAJobWhoseCheckoutIsGoneAnswersItsEnd(t *testing.T) {
 	t.Parallel()
 	row := job.Job{
 		ID: "gone", Agent: job.Instructed("the work is done"), Paths: job.Paths{Write: []string{"."}}, State: job.StateRunning, Created: 1,
-		CheckoutRoot: filepath.Join(t.TempDir(), "removed"),
+		CheckoutRoot:   filepath.Join(t.TempDir(), "removed"),
 		Postconditions: []job.Postcondition{{ID: "gone", Kind: job.PostconditionKindPaths, Paths: []string{"api.go"}}},
 	}
 	loc := tempLocation(t, t.TempDir())
