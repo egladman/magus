@@ -90,7 +90,7 @@ func (s *ConformanceSuite) TestMarshalRefusesInvalidUTF8() {
 	s.Require().ErrorIs(err, ErrInvalidUTF8)
 	var encode *EncodeError
 	s.Require().ErrorAs(err, &encode)
-	s.Equal("codec: cannot encode: writing a string: invalid UTF-8", err.Error())
+	s.Equal("cannot encode: writing a string: invalid UTF-8", err.Error())
 }
 
 func (s *ConformanceSuite) TestMarshalIndent() {
@@ -349,7 +349,7 @@ func (s *ConformanceSuite) refusesInvalidUTF8(v any) {
 	s.Require().ErrorIs(err, ErrInvalidUTF8)
 	var encode *EncodeError
 	s.Require().ErrorAs(err, &encode)
-	s.Equal("codec: cannot encode: writing a string: invalid UTF-8", err.Error())
+	s.Equal("cannot encode: writing a string: invalid UTF-8", err.Error())
 }
 
 func (s *ConformanceSuite) TestMarshalRefusesInvalidUTF8InAMapKey() {

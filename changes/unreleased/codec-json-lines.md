@@ -1,13 +1,13 @@
 ### Changed
 
 - **Breaking for SDK callers: `libs/codec` splits into `libs/codec/json` and
-  `libs/codec/json/lines`.** Marshalling (`Marshal`, `Unmarshal`, `UnmarshalStrict`,
-  `RawMessage`, the error types and `ObjectSchema`) moves to package `json` under
-  `libs/codec/json`, names unchanged. The JSON Lines store moves to package `lines`
-  under `libs/codec/json/lines` with new names: `JSONL[T]` is `Store[T]`, `NewJSONL` is
-  `NewStore`, `ReadLines`, `AppendLines` and `RewriteLines` are `Read`, `Append` and
-  `Rewrite`, `JSONLConfig`, `JSONLOption` and `JSONLConfigError` are `Config`, `Option`
-  and `ConfigError`, `Lines`, `Line` and `LineError` are `File`, `Entry` and `EntryError`,
-  `ErrLineUndecodable` is `ErrUndecodable`, `UnfinishedLineError` is `UnfinishedError`
-  and `ErrUnfinishedLine` is `ErrUnfinished`. The file lock (`WithLock`, `LockWait`,
-  `LockHeldError`) stays in `libs/codec`. No alias remains at the old names.
+  `libs/codec/json/lines`.** Marshaling (`Marshal`, `Unmarshal`, `RawMessage`, the error
+  types, `ObjectSchema`) moves to package `json`, names unchanged. The JSON Lines store
+  moves to package `lines`, and `lines.Locked` takes a store's lock. The file lock stays
+  in `libs/codec`. No alias remains at the old names.
+- **Breaking for SDK callers: the `lines` names drop their prefixes.** `JSONL[T]`,
+  `NewJSONL`, `ReadLines`, `AppendLines` and `RewriteLines` are `Store[T]`, `NewStore`,
+  `Read`, `Append` and `Rewrite`. `JSONLConfig`, `JSONLOption`, `JSONLConfigError`,
+  `Lines`, `Line` and `LineError` are `Config`, `Option`, `ConfigError`, `File`, `Entry`
+  and `EntryError`. `ErrLineUndecodable`, `UnfinishedLineError` and `ErrUnfinishedLine`
+  are `ErrUndecodable`, `UnfinishedError` and `ErrUnfinished`.

@@ -40,11 +40,11 @@ func oldMarks(path string) string { return filepath.Join(filepath.Dir(path), "ma
 
 func set(add ...mark) func([]mark) []mark { return func([]mark) []mark { return add } }
 
-type LinesSuite struct{ suite.Suite }
+type FileSuite struct{ suite.Suite }
 
-func TestLines(t *testing.T) { suite.Run(t, new(LinesSuite)) }
+func TestLines(t *testing.T) { suite.Run(t, new(FileSuite)) }
 
-func (s *LinesSuite) TestReadLinesKeepsLineNumbersAndFlagsAnUnfinishedLine() {
+func (s *FileSuite) TestReadLinesKeepsLineNumbersAndFlagsAnUnfinishedLine() {
 	path := filepath.Join(s.T().TempDir(), "x.jsonl")
 	got, err := Read(path)
 	require.NoError(s.T(), err)
@@ -60,7 +60,7 @@ func (s *LinesSuite) TestReadLinesKeepsLineNumbersAndFlagsAnUnfinishedLine() {
 	}, got)
 }
 
-func (s *LinesSuite) TestAppendAndRewriteLines() {
+func (s *FileSuite) TestAppendAndRewriteLines() {
 	path := filepath.Join(s.T().TempDir(), "dir", "x.jsonl")
 	require.NoError(s.T(), Append(path, [][]byte{[]byte("one"), []byte("two")}, 0o644))
 	require.NoError(s.T(), Append(path, [][]byte{[]byte("three")}, 0o644, WithoutSync()))
@@ -234,7 +234,7 @@ func (s *ConfigSuite) TestRefusesAnEmptyPath() {
 	var got *ConfigError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), ConfigError{Field: "Path", Problem: "empty"}, *got)
-	assert.EqualError(s.T(), err, "codec: JSONL Path: empty")
+	assert.EqualError(s.T(), err, "JSONL store Path: empty")
 }
 
 func (s *ConfigSuite) TestRefusesAZeroPerm() {
@@ -269,7 +269,7 @@ func (s *ConfigSuite) TestRefusesANilLive() {
 	var got *OptionError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), OptionError{Option: "WithLive", Problem: "nil function"}, *got)
-	assert.EqualError(s.T(), err, "codec: option WithLive: nil function")
+	assert.EqualError(s.T(), err, "store option WithLive: nil function")
 }
 
 func (s *ConfigSuite) TestRefusesAnEmptyOld() {
@@ -300,7 +300,7 @@ func (s *ConfigSuite) TestReportsEveryProblemAtOnce() {
 	require.ErrorAs(s.T(), err, &opt)
 	require.ErrorAs(s.T(), err, &cfg)
 	for _, field := range []string{"Path", "Perm", "Key"} {
-		assert.ErrorContains(s.T(), err, "codec: JSONL "+field+": ")
+		assert.ErrorContains(s.T(), err, "JSONL store "+field+": ")
 	}
 }
 

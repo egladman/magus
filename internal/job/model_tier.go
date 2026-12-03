@@ -13,7 +13,6 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/store/migrate"
 	"github.com/egladman/magus/libs/codec/json"
-	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
@@ -419,15 +418,15 @@ func modelPrice(rows []model.Row, id string) string {
 	if i < 0 {
 		return id + "'s price is unknown, since no mgs_listModels row names it"
 	}
-	return fmt.Sprintf("%s costs %s and %s", id, usdPrice(rows[i].Input, "input"), usdPrice(rows[i].Output, "output"))
+	return fmt.Sprintf("%s costs %s and %s", id, usdPrice(float64(rows[i].Input), "input"), usdPrice(float64(rows[i].Output), "output"))
 }
 
-// usdPrice says p for what; a row leaves an unknown price 0.
-func usdPrice(p budget.USDPerMTok, what string) string {
+// usdPrice says p dollars per million tokens for what; a row leaves an unknown price 0.
+func usdPrice(p float64, what string) string {
 	if p <= 0 {
 		return fmt.Sprintf("an unknown %s price", what)
 	}
-	return fmt.Sprintf("$%.2f %s", float64(p), what)
+	return fmt.Sprintf("$%.2f %s", p, what)
 }
 
 // declaredTier is the tier record names in set, false when record is nil or set has no

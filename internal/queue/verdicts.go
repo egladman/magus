@@ -6,17 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/codec/json"
-	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // The entries of a [VerdictDir].
@@ -238,24 +236,43 @@ func (w *faultWait) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (d *VerdictDir) faultWaits() (file.JSONL[faultWait], error) {
-	return file.NewJSONL(codeclines.Config[faultWait]{Log: slog.With(attr.Component("magus")), Path: filepath.Join(d.Path, faultWaitsFile), Perm: 0o644,
-		Key: func(w faultWait) string { return w.Change }})
+// faultWaitChanges is how many changes' counts a compaction of [faultWaitsFile] keeps.
+const faultWaitChanges = 256
+
+func (d *VerdictDir) faultWaits() file.Log[faultWait] {
+	return file.Log[faultWait]{Path: filepath.Join(d.Path, faultWaitsFile), Perm: 0o644, Keep: faultWaitChanges, Select: lastPerChange}
+}
+
+// lastPerChange is the last line of each of the keep changes written most recently, in
+// file order.
+func lastPerChange(all []faultWait, keep int) []faultWait {
+	seen := map[string]bool{}
+	var kept []faultWait
+	for _, w := range slices.Backward(all) {
+		if len(kept) == keep {
+			break
+		}
+		if !seen[w.Change] {
+			seen[w.Change] = true
+			kept = append(kept, w)
+		}
+	}
+	slices.Reverse(kept)
+	return kept
 }
 
 // FaultWaits is how many runs in a row waited on a machine fault for c at its
 // current head. A new head starts the count again.
 func (d *VerdictDir) FaultWaits(c types.Change) (int, error) {
-	log, err := d.faultWaits()
+	all, err := d.faultWaits().Load()
 	if err != nil {
 		return 0, err
 	}
-	all, err := log.Load()
-	if err != nil {
-		return 0, err
-	}
-	for _, w := range all {
-		if w.Change == c.ID && w.Head == c.Head {
+	for _, w := range slices.Backward(all) {
+		if w.Change == c.ID {
+			if w.Head != c.Head {
+				return 0, nil
+			}
 			return w.Count, nil
 		}
 	}
@@ -273,13 +290,12 @@ func (d *VerdictDir) NoteFaultWait(ctx context.Context, c types.Change, waited b
 	if waited {
 		next = prior + 1
 	}
-	log, err := d.faultWaits()
-	if err != nil {
+	log := d.faultWaits()
+	if err := log.Append(ctx, faultWait{Change: c.ID, Head: c.Head, Count: next}); err != nil {
 		return err
 	}
-	return log.Update(ctx, func([]faultWait) []faultWait {
-		return []faultWait{{Change: c.ID, Head: c.Head, Count: next}}
-	})
+	_, err = log.Compact(ctx)
+	return err
 }
 
 // MarkDone writes the end-of-verdicts signal.

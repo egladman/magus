@@ -276,7 +276,7 @@ type OptionError struct {
 }
 
 func (e *OptionError) Error() string {
-	return fmt.Sprintf("codec: option %s: %s", e.Option, e.Problem)
+	return fmt.Sprintf("store option %s: %s", e.Option, e.Problem)
 }
 
 // ConfigError is a [Config] field [NewStore] cannot build a store from.
@@ -286,7 +286,7 @@ type ConfigError struct {
 }
 
 func (e *ConfigError) Error() string {
-	return fmt.Sprintf("codec: JSONL %s: %s", e.Field, e.Problem)
+	return fmt.Sprintf("JSONL store %s: %s", e.Field, e.Problem)
 }
 
 func (c *Config[T]) fail(option, problem string) {
@@ -374,6 +374,14 @@ func (l Store[T]) built() error {
 	return nil
 }
 
+// Locked runs fn under the lock at path+".lock", the one [Store.Update] takes on the
+// file at path, waiting up to [codec.LockWait]. A caller that rewrites the file from its
+// own read holds it, so no update lands between the read and the rewrite. ctx bounds
+// only the wait for the lock.
+func Locked(ctx context.Context, path string, fn func() error) error {
+	return codec.WithLock(ctx, path+".lock", codec.LockWait, fn)
+}
+
 // Load returns the entries, in the order their last lines appear. An absent file has none.
 // A last line with no newline is an append in flight and is left unread. A complete line
 // that does not decode fails the load with a [*EntryError].
@@ -386,11 +394,9 @@ func (l Store[T]) Load() ([]T, error) {
 }
 
 // Update shows fn the entries and appends the lines it returns, none when it returns none.
-// It runs under the lock at Path+".lock", waiting up to [LockWait]: the appends do not need
-// it and the compaction does, since a rewrite from an earlier read would drop a line
-// appended after it. The file is rewritten to its entries when [CompactDue] says so, and
-// when it ends in a line no writer finished, which the rewrite drops and Log and OnDrop
-// are told of. ctx bounds only the wait for the lock.
+// It holds [Locked]: a compaction from an earlier read would drop a later append. It
+// compacts when [CompactDue] says so, or when the file ends in a line no writer finished,
+// which Log and OnDrop hear of.
 func (l Store[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
 	if err := l.built(); err != nil {
 		return err
@@ -398,9 +404,9 @@ func (l Store[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
 	// The lock file sits beside the store, so its directory takes the store's mode before
 	// WithLock would create it world-searchable.
 	if err := os.MkdirAll(filepath.Dir(l.path), dirMode(l.perm)); err != nil {
-		return fmt.Errorf("codec: %s: %w", l.path, err)
+		return fmt.Errorf("update %s: %w", l.path, err)
 	}
-	return codec.WithLock(ctx, l.path+".lock", codec.LockWait, func() error {
+	return Locked(ctx, l.path, func() error {
 		all, partial, err := l.read()
 		if err != nil {
 			return err

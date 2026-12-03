@@ -16,7 +16,6 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/libs/codec/json"
-	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
 )
 
@@ -90,15 +89,11 @@ func assetPath(root, relative string) (string, error) {
 // readAssetReceipts maps each asset path to the digest magus last wrote there.
 func readAssetReceipts(path string) (map[string]string, error) {
 	known := map[string]string{}
-	lines, err := codeclines.Read(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+	entries, err := file.Log[harnessAssetReceipt]{Path: path}.Load()
+	if err != nil {
+		return nil, fmt.Errorf("read harness asset ownership: %w", err)
 	}
-	for _, line := range lines.Lines {
-		var entry harnessAssetReceipt
-		if err := json.Unmarshal(line.Text, &entry); err != nil {
-			return nil, fmt.Errorf("read harness asset ownership: %w", err)
-		}
+	for _, entry := range entries {
 		known[entry.Path] = entry.Digest
 	}
 	return known, nil

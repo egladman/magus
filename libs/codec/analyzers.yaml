@@ -11,7 +11,7 @@ proofread:
     json/codec_test.go: {code-comment-sentence: 10, comment-caps: 3}
     json/json_v1.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1}
     json/json_v2.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    json/lines/jsonl.go: {code-comment-budget: 2, code-comment-sentence: 8, doc-path: 1}
+    json/lines/jsonl.go: {code-comment-budget: 1, code-comment-sentence: 6, doc-path: 1}
     json/lines/jsonl_test.go: {code-comment-sentence: 3, comment-history: 1}
     lock.go: {code-comment-budget: 1, code-comment-sentence: 3}
     magusfile.buzz: {doc-path: 3}

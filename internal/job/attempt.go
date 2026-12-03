@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/store/migrate"
-	"github.com/egladman/magus/libs/codec"
 	"github.com/egladman/magus/libs/codec/json"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -22,7 +21,7 @@ func (s *Store) envelopeAttempts(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return codec.WithLock(ctx, path+".lock", codec.LockWait, func() error {
+	return codeclines.Locked(ctx, path, func() error {
 		read, err := codeclines.Read(path)
 		if err != nil || len(read.Lines) == 0 {
 			return err
@@ -70,7 +69,7 @@ func (s *Store) rewriteAttempts(ctx context.Context, up func(migrate.Entry) (mig
 	if err != nil {
 		return err
 	}
-	return codec.WithLock(ctx, path+".lock", codec.LockWait, func() error {
+	return codeclines.Locked(ctx, path, func() error {
 		read, err := codeclines.Read(path)
 		if err != nil || len(read.Lines) == 0 {
 			return err
@@ -241,7 +240,7 @@ func (s *Store) moveTries(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return codec.WithLock(ctx, path+".lock", codec.LockWait, func() error {
+	return codeclines.Locked(ctx, path, func() error {
 		return codeclines.Append(path, lines, 0o600)
 	})
 }
