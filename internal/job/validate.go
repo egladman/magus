@@ -58,6 +58,15 @@ import (
 func validateMerge(ctx context.Context, store *Store, rows []job.Job, id string, merge func(*job.Job), limits config.Jobs, read SymbolReader) types.JobValidation {
 	// A new row is not one HardenWritten changes, so its base reads the same before it runs.
 	prev, updates := mergeBase(rows, id, merge)
+	if early := mergeOnto(prev, merge); store != nil {
+		var held []string
+		if updates {
+			held = prev.Paths.Write
+		}
+		if kept, _ := leadingStarProblems(ctx, store.root, early, held, read).Permit(early.Deviations); len(kept) > 0 {
+			return types.JobValidation{Job: early, Problems: kept}
+		}
+	}
 	if !updates {
 		if v, refused := contendedFork(ctx, store, rows, id, mergeOnto(prev, merge), limits); refused {
 			return v

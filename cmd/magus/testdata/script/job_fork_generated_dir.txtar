@@ -1,7 +1,8 @@
 # A job may claim a whole directory when every file under it is a declared output: a
 # generated tree overlaps no job that edits by hand, so MGS3018 stands down, and the claim
 # holds the output glob under it, so MGS3044 has nothing to report. One file that is not an
-# output keeps the refusal and the message names it. A bare ** stays refused.
+# output keeps the refusal and the message names it. A bare ** is refused by MGS3043 before
+# anything expands it.
 env HOME=$WORK/home
 env XDG_STATE_HOME=$WORK/home/state
 env GIT_AUTHOR_NAME=Ana
@@ -29,7 +30,8 @@ stderr 'src/in\.txt is not a declared output'
 
 ! exec magus job fork pages/root --write-paths '**' --check 'test .'
 ! stdout .
-stderr 'MGS3018'
+stderr 'MGS3043'
+! stderr 'MGS3018'
 
 -- .gitignore --
 .magus/
