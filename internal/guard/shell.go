@@ -2014,7 +2014,7 @@ var (
 // error here instead of a verdict that names a command nobody can run. That makes these
 // vars rather than consts: a Command renders through a method call.
 var (
-	vcsGuardContext    = fmt.Sprintf("magus workspace: classify the dirty tree first with `%s`, then stage the reviewed paths explicitly.", hint.DescribeFile.With("$(git diff --name-only)"))
+	vcsGuardContext    = fmt.Sprintf("magus workspace: list the paths this change wants first with `%s`, then stage the reviewed paths explicitly.", hint.VCSLsFiles.String())
 	vcsGuardContextWhy = "Stage them by name: `git add -- <paths>`. role=output paths are generated: never hand-edit them, and commit them with the source change that moved them."
 	// The tail of runGuardContextFor, which supplies the replacements. This half
 	// carries only the WHY and the anti-retry line.
