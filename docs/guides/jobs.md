@@ -249,7 +249,7 @@ which is empty: they report, and never decide whether the job passes. She edits 
 magus run test .
 # [pass] shop-pricing (ran, <duration>)
 # magus run test .
-# ref  out<hex>
+# ref  test .  out<hex>
 ```
 
 The `ref` line names that run's captured output (see

@@ -39,7 +39,7 @@ pipe through `tail`, which would hide the exit status along with the noise.
 A pass, in full:
 
 ```text
-ref  out2ad91ba6e6f7
+[pass] test .  out2ad91ba6e6f7
 ```
 
 ## Bad

@@ -368,8 +368,8 @@ func affected(ctx context.Context, root string, _ runConfig, args []string) erro
 	// and CI runs through this path.
 	sinks = withInvocationJournal(ctx, sinks, m.Root(), "affected", args)
 	failed := &failedResults{}
-	statuses := report.NewResultStatuses(target)
-	sinks = append(sinks, failed.Handle, statuses.Handle)
+	statuses, refs := report.NewResultStatuses(target), &report.ResultRefs{}
+	sinks = append(sinks, failed.Handle, statuses.Handle, refs.Handle)
 	invCtx, endInvocation := m.BeginInvocation(ctx, magus.Command{
 		Arguments: append([]string{"affected"}, args...), Cwd: cwd, Trigger: string(trigger),
 	}, version, sinkFuncs(sinks)...)
@@ -408,7 +408,7 @@ func affected(ctx context.Context, root string, _ runConfig, args []string) erro
 	sink.RecordValues(target, readReturns(target))
 	switch opts.Format {
 	case outputJSON, outputYAML, outputTemplate:
-		return emitRunResult(ctx, m, opts, target, charms, targets, readReturns(target), statuses,
+		return emitRunResult(ctx, m, opts, target, charms, targets, readReturns(target), statuses, refs.List(),
 			slices.Sorted(maps.Keys(undeclaredOnly)))
 	case outputName:
 		return emitProjectNames(m, targets)
