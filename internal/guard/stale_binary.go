@@ -18,10 +18,10 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/hint"
-	jobstore "github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/command"
-	"github.com/egladman/magus/libs/safetyscissors/job"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -96,8 +96,8 @@ func judgedContract(ctx context.Context, at location, lease, root string) (contr
 
 // pinnedAuthority is the authority row pins its calls to, "" for none. Only a
 // declared or running row pins, so an ended id can be forked at a newer commit.
-func pinnedAuthority(row job.Job) string {
-	if row.State != job.StateDeclared && row.State != job.StateRunning {
+func pinnedAuthority(row jobtypes.Job) string {
+	if row.State != jobtypes.StateDeclared && row.State != jobtypes.StateRunning {
 		return ""
 	}
 	return row.Authority
@@ -255,9 +255,8 @@ func ForeignJudgeDeps(deps Dependencies, root, binary string) Dependencies {
 }
 
 // readOnlyLine reports a shell line that changes nothing: every program it runs reads,
-// no redirect writes a file, and nothing in it is computed by a substitution the guard
-// cannot see into. A line it cannot prove read-only is not one, so a stale binary errs
-// toward refusing.
+// in a command substitution too, and no redirect writes a file. A line it cannot prove
+// read-only is not one, so a stale binary errs toward refusing.
 func readOnlyLine(command string, d Dialect) bool {
 	return lineWithin(command, d, magusReadOnly)
 }
@@ -280,7 +279,7 @@ func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool
 			return false
 		}
 		switch n := n.(type) {
-		case *syntax.CmdSubst, *syntax.ProcSubst, *syntax.FuncDecl, *syntax.CoprocClause:
+		case *syntax.ProcSubst, *syntax.FuncDecl, *syntax.CoprocClause:
 			ok = false
 		case *syntax.Stmt:
 			if n.Background || n.Coprocess || !readOnlyRedirects(n.Redirs) {
@@ -303,9 +302,39 @@ func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool
 }
 
 // dynamicArgs reports a call with an argument whose value a parameter or substitution
-// supplies, so its flags are unknown.
+// supplies, so its flags are unknown. A substitution printing only object names
+// supplies no flag.
 func dynamicArgs(call *syntax.CallExpr) bool {
-	return slices.ContainsFunc(call.Args[1:], func(w *syntax.Word) bool { return !staticParts(w.Parts) })
+	return slices.ContainsFunc(call.Args[1:], func(w *syntax.Word) bool { return !flagFreeParts(w.Parts) })
+}
+
+// flagFreeParts reports word parts that cannot spell a flag: text known without
+// running anything, or a substitution printing only object names.
+func flagFreeParts(parts []syntax.WordPart) bool {
+	return !slices.ContainsFunc(parts, func(p syntax.WordPart) bool {
+		switch p := p.(type) {
+		case *syntax.CmdSubst:
+			return !printsObjectNames(p)
+		case *syntax.DblQuoted:
+			return !flagFreeParts(p.Parts)
+		}
+		return !staticParts([]syntax.WordPart{p})
+	})
+}
+
+// printsObjectNames reports a substitution running only `git merge-base`, which prints
+// commit names, and a commit name never starts with a dash.
+func printsObjectNames(cs *syntax.CmdSubst) bool {
+	if len(cs.Stmts) != 1 || len(cs.Stmts[0].Redirs) != 0 {
+		return false
+	}
+	call, ok := cs.Stmts[0].Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) == 0 || dynamicArgs(call) {
+		return false
+	}
+	words := literalWords(call.Args)
+	g := parseGit(words[1:])
+	return path.Base(words[0]) == "git" && g.alias == "" && g.sub == "merge-base"
 }
 
 // staticParts reports word parts whose text is known without running anything.
@@ -643,7 +672,7 @@ func checkpointReset(ctx context.Context, command string, d Dialect, at location
 	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(rows, func(r job.Job) bool {
+	return slices.ContainsFunc(rows, func(r jobtypes.Job) bool {
 		rev, digest := types.ParseCheckpointToken(r.Checkpoint)
 		return digest == "" && len(rev) >= 7 && strings.HasPrefix(resolved[0], rev)
 	})
@@ -848,7 +877,7 @@ func binaryRemedy(own bool, root, lease string, builds bool) binaryFix {
 	switch {
 	case lease != "" && own:
 		fix := binaryFix{
-			say:      fmt.Sprintf("ask the main session to place a ./magus that loads this workspace and pin it with `%s`", jobstore.PinCommand(lease)),
+			say:      fmt.Sprintf("ask the main session to place a ./magus that loads this workspace and pin it with `%s`", job.PinCommand(lease)),
 			why:      onePerBase,
 			placeFor: lease,
 			root:     root,
