@@ -598,6 +598,7 @@ func TestHelpRequestsPassRoutingRules(t *testing.T) {
 		{command: "magus config token print --help", rule: denyRule{Name: denyRuleCredentialVerb}},
 		{command: "magus notes capture --help", rule: denyRule{Name: denyRuleNotesAuthor}},
 		{command: "magus session dispose --help", rule: denyRule{Name: denyRuleAgentSignOff}},
+		{command: "magus job apply --help"},
 		{command: "sed -i --help", rule: denyRule{Name: denyRuleSedInPlace}},
 		{command: "MAGUS_NO_WAIT=1 go clean --help", rule: denyRule{Name: denyRuleUnknownEnv, Arg: "MAGUS_NO_WAIT"}},
 		{command: "go clean --help; echo $?", rule: denyRule{Name: denyRuleExitStatusEcho}},

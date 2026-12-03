@@ -305,6 +305,7 @@ var defaults = map[string]decision{
 	"unread-command":            Deny,
 
 	// Irreversible, or a boundary someone else drew.
+	"agent-set-aside":       Deny,
 	"agent-sign-off":        Deny,
 	"background-left":       Deny,
 	backgroundSilent:        Deny,

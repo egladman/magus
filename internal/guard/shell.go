@@ -2749,8 +2749,8 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 	}
 	// Beside the notes rule and for the same reason: both refuse an agent AUTHORING a
 	// human's statement, and both have to hold however the command is spelled.
-	if agentSignOffFires(cmds, parsed, command) {
-		if v, ok := held.ends(deps, ShellVerdict{Deny: denyAgentSignOff, Why: denyAgentSignOffWhy, Rule: denyRule{Name: denyRuleAgentSignOff}}); ok {
+	for _, verdict := range personOnlyVerdicts(cmds, parsed, command, deps.callDir, d) {
+		if v, ok := held.ends(deps, verdict); ok {
 			return v
 		}
 	}

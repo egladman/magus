@@ -100,6 +100,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocPolicyUnloaded, audience: audienceAgent},
 	{doc: ruleDocRawTool, audience: audiencePerson},
 	{doc: ruleDocAgentSignOff, audience: audienceAgent},
+	{doc: ruleDocAgentSetAside, audience: audienceAgent},
 	{doc: ruleDocPersonAdvisory, audience: audienceAgent},
 	{doc: ruleDocSedInPlace, audience: audiencePerson},
 	{doc: ruleDocSharedStash, audience: audiencePerson},
@@ -575,6 +576,13 @@ var ruleDocAgentSignOff = types.RuleDoc{
 	Why: "This is not a permission an agent is missing: there is no spelling of either an agent may use, because an agent stamping the changeset or closing its own block would make the measure mean nothing for everybody, including the human relying on it. " +
 		"Report what is unread instead: `magus diff --impact` names every changed file carrying no receipt, and `magus diff -o json` puts read_state on each file for a caller to branch on. " +
 		"Waiting on a request instead: say you are waiting on its id and hand it back; `magus session dispose <id>` is a person's to run.",
+}
+
+var ruleDocAgentSetAside = types.RuleDoc{
+	Name:    string(denyRuleAgentSetAside),
+	Catches: "an agent applying a job record that carries left_unmerged, or one whose record the guard cannot read",
+	Why: denyAgentSetAsideWhy +
+		" Hand the record back instead: a person runs `magus job apply --stdin` with it, which settles the row and disposes the request in one step.",
 }
 
 var ruleDocPersonAdvisory = types.RuleDoc{
