@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/commands"
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
@@ -23,6 +24,7 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/testkit/register"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
@@ -3028,6 +3030,27 @@ func (s *RemedyReplaySuite) TestTheVCSAdvisoriesNameLinesTheirReaderRuns() {
 	for _, as := range []hookAttribution{s.who, s.root()} {
 		s.replay(as, vcsGuardContext, vcsGuardContextWhy, checkpointGuardContext, checkpointGuardContextWhy, revertGuardContext, revertGuardContextWhy)
 	}
+}
+
+// The rebuild a stale-binary deny names in a worktree runs while nothing loads
+// the tree. Its result judges there, though built before the main checkout's binary.
+func (s *RemedyReplaySuite) TestTheRebuildLineClearsTheRefusal() {
+	repo := testkit.NewRepository(s.T(), map[string]string{"go.mod": "module " + ownModule + "\n", "magus.yaml": "{}\n"})
+	main, tree := repo.Root(), repo.AddWorktree("session").Root()
+	self := types.StampedBuild("v0.5.0", "1111111", "2026-12-01T00:00:00Z")
+	treeContract := changeContract(s.T(), tree)
+	stale := placeStub(s.T(), tree, olderStamp(false, "another"), "", 0)
+	s.NotEmpty(unheldRefusal(s.T().Context(), stale, main, self))
+
+	judge := judgeIdentity{path: filepath.Join(main, "magus"), commit: self.Commit}
+	d := staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true, judge: judge}, unloadStale, nil, true, tree)
+	rebuild := config.SourceCommand(tree, "", "", true)
+	s.Contains(d.Say, rebuild)
+	at := location{workspace: tree, policies: magusRepoAt.policies}
+	s.True(recoveryLine(s.T().Context(), rebuild, DialectBash, "", true, at), rebuild)
+
+	rebuilt := placeStub(s.T(), tree, olderStamp(false, treeContract), "", 0)
+	s.Empty(unheldRefusal(s.T().Context(), rebuilt, main, self))
 }
 
 // Only the root publishes, so only the root reads the push advisory.

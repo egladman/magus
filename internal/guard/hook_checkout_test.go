@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,10 +18,12 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/buildinfo"
+	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
+	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -425,6 +429,54 @@ func (s *DelegateToCheckoutSuite) TestAnUnpinnedBuildClaimingTheCheckoutsContrac
 	s.Contains(declined, "no live job row records it as its checkout's binary")
 }
 
+// changeContract writes an api.lock no binary embeds into root and returns the
+// tree's contract.
+func changeContract(t *testing.T, root string) string {
+	t.Helper()
+	lock := filepath.Join(root, "internal/commands/testdata/api.lock")
+	require.NoError(t, os.MkdirAll(filepath.Dir(lock), 0o755))
+	require.NoError(t, os.WriteFile(lock, []byte("a contract no binary embeds\n"), 0o644))
+	tree, err := contract.Tree(root)
+	require.NoError(t, err)
+	return tree
+}
+
+// carryBinaryContract writes the contract this test binary embeds into root and
+// returns it.
+func carryBinaryContract(t *testing.T, root string) string {
+	t.Helper()
+	write := func(rel string, body []byte) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, body, 0o644))
+	}
+	write("internal/commands/testdata/api.lock", commands.Lock())
+	buzz := spell.GeneratedBuzz()
+	require.NoError(t, fs.WalkDir(buzz, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		body, err := fs.ReadFile(buzz, p)
+		if err != nil {
+			return err
+		}
+		write(path.Join("internal/spell", p), body)
+		return nil
+	}))
+	tree, err := contract.Tree(root)
+	require.NoError(t, err)
+	bin, err := contract.Binary()
+	require.NoError(t, err)
+	require.Equal(t, bin, tree)
+	return tree
+}
+
+// olderStamp is a version answer stamped before the suites' running binary,
+// embedding embeds.
+func olderStamp(dirty bool, embeds string) string {
+	return fmt.Sprintf(`{"commit":"0000000","dirty":%t,"build_date":"2026-10-01T00:00:00Z","embedded":{"contract_sha256":%q}}`, dirty, embeds)
+}
+
 // UnheldRefusalSuite pins which ./magus judges in a checkout no live row works in:
 // a build of the session's repository newer than the session's, built clean.
 type UnheldRefusalSuite struct {
@@ -464,6 +516,26 @@ func (s *UnheldRefusalSuite) TestANewerCleanBuildOfTheRepositoryJudges() {
 func (s *UnheldRefusalSuite) TestAnOlderBuildNeverTakesOver() {
 	own := s.stampIn(s.repo.Root(), `{"commit":"0000000","dirty":false,"build_date":"2026-10-01T00:00:00Z"}`)
 	s.Contains(s.refusal(own), "is not newer than the running")
+}
+
+func (s *UnheldRefusalSuite) TestAnOlderBuildThatAloneLoadsTheTreeJudges() {
+	tree := changeContract(s.T(), s.repo.Root())
+	s.Empty(s.refusal(s.stampIn(s.repo.Root(), olderStamp(false, tree))))
+}
+
+func (s *UnheldRefusalSuite) TestAnOlderBuildOfAnotherContractNeverTakesOver() {
+	changeContract(s.T(), s.repo.Root())
+	s.Contains(s.refusal(s.stampIn(s.repo.Root(), olderStamp(false, "another"))), "is not newer than the running")
+}
+
+func (s *UnheldRefusalSuite) TestAnOlderBuildNeverTakesOverWhileThisBinaryLoadsTheTreeToo() {
+	tree := carryBinaryContract(s.T(), s.repo.Root())
+	s.Contains(s.refusal(s.stampIn(s.repo.Root(), olderStamp(false, tree))), "is not newer than the running")
+}
+
+func (s *UnheldRefusalSuite) TestAModifiedBuildThatAloneLoadsTheTreeNeverTakesOver() {
+	tree := changeContract(s.T(), s.repo.Root())
+	s.Contains(s.refusal(s.stampIn(s.repo.Root(), olderStamp(true, tree))), "built from a modified tree")
 }
 
 func (s *UnheldRefusalSuite) TestABuildOfAModifiedTreeNeverTakesOver() {
@@ -575,6 +647,25 @@ func (s *HeldRefusalSuite) TestABuildGoBuildDidNotStampNeverTakesOver() {
 func (s *HeldRefusalSuite) TestAHolderWithNoAuthorityHandsNothingOn() {
 	why := s.refusal(s.buildAt("v0.4.0-3-gabc", s.authority, false), jobtypes.Job{ID: "w1"})
 	s.Contains(why, "job w1 carries no authority")
+}
+
+// buildLoading writes a ./magus stamped at commit before s.self that embeds embeds.
+func (s *HeldRefusalSuite) buildLoading(commit, embeds string) string {
+	own := filepath.Join(s.repo.Root(), "magus")
+	body := fmt.Sprintf(`{"version":"v0.4.0-3-gabc","commit":%q,"dirty":false,"build_date":"2026-10-01T00:00:00Z","embedded":{"contract_sha256":%q}}`, commit, embeds)
+	s.Require().NoError(os.WriteFile(own, []byte(fmt.Sprintf("#!/bin/sh\nprintf '%%s' '%s'\n", body)), 0o755))
+	return own
+}
+
+func (s *HeldRefusalSuite) TestAnOlderBuildThatAloneLoadsTheTreeJudges() {
+	tree := changeContract(s.T(), s.repo.Root())
+	s.Empty(s.refusal(s.buildLoading(s.authority, tree)))
+}
+
+func (s *HeldRefusalSuite) TestABuildThatAloneLoadsTheTreeStillNeedsTheAuthority() {
+	tree := changeContract(s.T(), s.repo.Root())
+	ahead := s.repo.Commit("the worker's", nil)
+	s.Contains(s.refusal(s.buildLoading(ahead, tree)), "which the authority of job w1 does not hold")
 }
 
 func (s *HeldRefusalSuite) TestAnOlderBuildNeverTakesOver() {
