@@ -618,8 +618,8 @@ func (w *budgetWait) expire(gen int) {
 		return
 	}
 	w.fired = true
-	w.mu.Unlock()
 	w.cancel()
+	w.mu.Unlock()
 }
 
 // expired reports a wait its bound ended, not its caller.
