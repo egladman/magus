@@ -3035,7 +3035,7 @@ func (s *RemedyReplaySuite) TestTheVCSAdvisoriesNameLinesTheirReaderRuns() {
 // The rebuild a stale-binary deny names in a worktree runs while nothing loads
 // the tree. Its result judges there, though built before the main checkout's binary.
 func (s *RemedyReplaySuite) TestTheRebuildLineClearsTheRefusal() {
-	repo := testkit.NewRepository(s.T(), map[string]string{"go.mod": "module " + ownModule + "\n", "magus.yaml": "{}\n"})
+	repo := testkit.NewRepository(s.T(), map[string]string{"go.mod": fmt.Sprintf("module %s\n", ownModule), "magus.yaml": "{}\n"})
 	main, tree := repo.Root(), repo.AddWorktree("session").Root()
 	self := types.StampedBuild("v0.5.0", "1111111", "2026-12-01T00:00:00Z")
 	treeContract := changeContract(s.T(), tree)

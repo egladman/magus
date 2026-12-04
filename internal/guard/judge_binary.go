@@ -82,7 +82,8 @@ func placementFix(ctx context.Context, root string, row jobtypes.Job, moved bool
 	case ok:
 		fix = fmt.Sprintf("the session that forked it places a matching one with `%s`, alone on its line", placement)
 	default:
-		fix, why = "no script places a matching one here", why+"\n"+noPlacementScript
+		fix = "no script places a matching one here"
+		why += "\n" + noPlacementScript
 	}
 	return fix + fmt.Sprintf("; the root or an unleased caller then pins it with `%s`", job.PinCommand(row.ID)), why
 }

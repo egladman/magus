@@ -187,7 +187,7 @@ func heldRefusal(ctx context.Context, own, session string, self types.MagusBuild
 }
 
 // replacementStamp is own's build stamp, and why own may not judge in place of
-// self, "" when it may: a clean stamp of a checkout root of the session's
+// self, "" when it may. It needs a clean stamp at a checkout root of this
 // repository, newer than self or alone in loading its tree.
 func replacementStamp(ctx context.Context, own, session string, self types.MagusBuild) (reportedBuild, string) {
 	root, common, ok := gitCheckout(filepath.Dir(own))
