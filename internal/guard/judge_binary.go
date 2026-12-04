@@ -61,14 +61,7 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 	if endsRow(line, d, deps.lease) {
 		return "", true
 	}
-	why := onePerBase
-	fix := "and no script places a matching one here"
-	if placement, ok := placementLine(ctx, at.workspace, row); ok {
-		fix = fmt.Sprintf("the session that forked it places a matching one with `%s`, alone on its line", placement)
-	} else {
-		why += "\n" + noPlacementScript
-	}
-	fix += fmt.Sprintf("; the root or an unleased caller then pins it with `%s`", job.PinCommand(row.ID))
+	fix, why := placementFix(ctx, at.workspace, row, own.Tree != authority.Tree)
 	return denial{
 		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and job %s's checkout %s carries %.12s and %s carries %.12s; %s.",
 			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), own.Binary, row.ID, own.Root, own.Tree,
@@ -77,12 +70,38 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 	}.full(), true
 }
 
-// placementLine is the placement the workspace at root declares for row. It
-// runs from the checkout row was forked in, so it reads as a person runs it.
-// With no such checkout it keeps the placeholder [placementArgv] serves.
-func placementLine(ctx context.Context, root string, row jobtypes.Job) (string, bool) {
+// placementFix is the fix naming row's placement, and why it is the fix. A
+// checkout whose contract moved off its authority's loads no copy of the
+// root's binary, so its placement builds there and pins the row itself.
+func placementFix(ctx context.Context, root string, row jobtypes.Job, moved bool) (fix, why string) {
+	why = onePerBase
+	placement, ok := placementLine(ctx, root, row, moved)
+	switch {
+	case ok && moved:
+		return fmt.Sprintf("the session that forked it builds, places and pins a matching one with `%s`, alone on its line", placement), why
+	case ok:
+		fix = fmt.Sprintf("the session that forked it places a matching one with `%s`, alone on its line", placement)
+	default:
+		fix = "no script places a matching one here"
+		why += "\n" + noPlacementScript
+	}
+	return fix + fmt.Sprintf("; the root or an unleased caller then pins it with `%s`", job.PinCommand(row.ID)), why
+}
+
+// placementLine is the placement the workspace at root declares for row, run
+// from the checkout row was forked in, else the placeholder [placementArgv]
+// serves. into asks for the one that builds in row's checkout.
+func placementLine(ctx context.Context, root string, row jobtypes.Job, into bool) (string, bool) {
 	from := cmp.Or(row.ForkedIn, mainCheckout)
-	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(ctx, root), placementSituation, map[string]string{"lease": row.ID, "checkout": from})
+	situation, facts := placementSituation, map[string]string{"lease": row.ID, "checkout": from}
+	if into {
+		target := rowCheckout(row)
+		if target == "" {
+			return "", false
+		}
+		situation, facts["checkout"] = intoSituation, target
+	}
+	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(ctx, root), situation, facts)
 	if !ok {
 		return "", false
 	}

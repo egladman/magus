@@ -805,6 +805,8 @@ func staleBinaryDenial(ctx context.Context, call judgedCall, cause unloadKind, f
 	if own && call.lease == "" {
 		if behind, refresh, ok := mainRefreshFix(root, call.judge); ok {
 			problem, fix.say = behind, refresh
+		} else if row, ok := liveCheckoutRow(ctx, root); ok {
+			fix = jobCheckoutFix(ctx, root, row)
 		}
 	}
 	if ready := readyCheckoutLine(root); own && ready != "" && (call.lease == "" || call.builds) && missingGenerated(failures) {
@@ -844,13 +846,15 @@ func missingGenerated(failures []string) bool {
 	return false
 }
 
-// mainRefreshFix is the problem and fix when judge is the main checkout's ./magus, built
-// at a commit behind origin/HEAD. A main checkout holding changes is a person's to refresh.
+// mainRefreshFix is the problem and fix in the main checkout at root when judge is its
+// ./magus, built at a commit behind origin/HEAD. A main checkout holding changes is a
+// person's to refresh. Another checkout carries its own ./magus.
 func mainRefreshFix(root string, judge judgeIdentity) (problem, say string, ok bool) {
 	ctx := context.Background()
 	main := repositoryMainCheckout(root)
 	bin := filepath.Join(main, "magus")
-	if main == "" || judge.commit == "" || judge.commit == "unknown" || !sameFile(judge.path, bin) {
+	if main == "" || canonicalPath(root) != canonicalPath(main) ||
+		judge.commit == "" || judge.commit == "unknown" || !sameFile(judge.path, bin) {
 		return "", "", false
 	}
 	tip, okTip := gitCommit(ctx, main, "refs/remotes/origin/HEAD")
@@ -869,6 +873,48 @@ func mainRefreshFix(root string, judge judgeIdentity) (problem, say string, ok b
 		return problem, fmt.Sprintf("%s holds changes, so a person refreshes it: commit or set them aside, then run %s", main, lines), true
 	}
 	return problem, fmt.Sprintf("refresh the main checkout with %s, each alone on its line", lines), true
+}
+
+// liveCheckoutRow is the live row whose fork-made checkout stands at root. With
+// neither a pinned snapshot nor a location on ctx there is no store to read.
+func liveCheckoutRow(ctx context.Context, root string) (jobtypes.Job, bool) {
+	_, pinned := job.SnapshotFromContext(ctx)
+	at, located := ctx.Value(locationKey{}).(location)
+	if !pinned && !located {
+		return jobtypes.Job{}, false
+	}
+	rows, err := leaseRows(ctx, at)
+	if err != nil {
+		return jobtypes.Job{}, false
+	}
+	for _, row := range rows {
+		if row.State.Live() && row.Worktree.Standing() && samePath(row.Worktree.Root, root) {
+			return row, true
+		}
+	}
+	return jobtypes.Job{}, false
+}
+
+// jobCheckoutFix is the fix for row's checkout at root. A rebuild in place
+// carries no pin, so the forking session places ./magus and the row is pinned.
+func jobCheckoutFix(ctx context.Context, root string, row jobtypes.Job) binaryFix {
+	say, why := placementFix(ctx, root, row, contractMoved(ctx, root, row))
+	return binaryFix{say: fmt.Sprintf("for job %s's checkout, %s", row.ID, say), why: why, placeFor: row.ID, root: root}
+}
+
+// contractMoved reports a checkout at root whose working tree carries another
+// contract than row's authority. A contract that does not read is false, so the
+// copy and pin stay the fix.
+func contractMoved(ctx context.Context, root string, row jobtypes.Job) bool {
+	if row.Authority == "" {
+		return false
+	}
+	authority, err := authorityContract(ctx, root, row.Authority)
+	if err != nil {
+		return false
+	}
+	tree, err := contract.Tree(root)
+	return err == nil && tree != authority.Tree
 }
 
 // sameFile reports a and b one file on disk.
@@ -964,6 +1010,10 @@ func readyCheckoutLine(root string) string {
 
 // placementSituation is served by the script that places ./magus.
 const placementSituation = hint.SituationRule + string(denyRuleStaleBinary)
+
+// intoSituation is served by the script that builds ./magus in a job's checkout
+// and pins it. Its checkout fact is the job's checkout, not the forking one.
+const intoSituation = placementSituation + "/into"
 
 // mainCheckout stands in for a path a worker's checkout does not know.
 const mainCheckout = "<main checkout>"

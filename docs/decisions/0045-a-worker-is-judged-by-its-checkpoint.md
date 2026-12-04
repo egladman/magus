@@ -137,6 +137,14 @@ it places, and so does `hack/dev/bootstrap-worktree.buzz`. The integrator runs b
 its landing checkout after it relinks there, and the root runs `advance` after a merge and
 `pin` after it rebuilds a job's checkout. The store refuses both to any other bound caller.
 
+A copy of the root's binary loads a job's checkout only while that checkout carries its
+authority's contract. When a job regenerates the contract, the pinned binary carries
+neither, and no copy fixes that. The guard then serves
+`bootstrap-worktree.buzz --job <id> --into <checkout>`, under the `rule:stale-binary/into`
+situation. That line builds in the job's checkout, places the build and pins it, so the
+denial names no separate `magus job pin`. A checkout still on its authority's contract
+keeps `--from <checkout>`, then `pin`.
+
 Until the authority advances, the root's later commits count as the worker's own diff,
 and the verdict says the authority is behind.
 
@@ -287,3 +295,10 @@ Today's behavior. A worker approves its own loosening by committing it.
 - Whether a workspace that installs magus should pin its tool version the same way.
 
 ## Amendments
+
+### 2026-12-03: a moved contract is built into the job's checkout
+
+Section 5 gains the `--into` placement. A job that regenerates its load contract left
+its pinned binary stale. The served copy and `magus job pin` could not fix that, so the
+root re-placed and re-pinned by hand after every regeneration. The guard now serves the
+line that builds, places and pins in one step.

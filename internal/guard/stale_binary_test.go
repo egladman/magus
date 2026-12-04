@@ -96,7 +96,7 @@ const workerPlacementRun = `"<main checkout>/magus" buzz hack/dev/bootstrap-work
 func servesPlacement(t *testing.T, root string) {
 	t.Helper()
 	servesScript(t, root, "hack/dev/bootstrap-worktree.buzz", "place ./magus and a lease in a job's worktree",
-		placementSituation+" -- --job {lease} --from {checkout}")
+		placementSituation+" -- --job {lease} --from {checkout}", intoSituation+" -- --job {lease} --into {checkout}")
 }
 
 // staleOwnSay(root) is the verdict a stale-binary deny opens with in the
@@ -1291,8 +1291,8 @@ func (s *productLineSuite) TestAWorkerMayNotRecoverThroughIt() {
 	s.False(recoveryLine(s.T().Context(), "bin/magus run go-build .", DialectBash, "lease-b", false, at))
 }
 
-// MainRefreshSuite pins the stale-binary deny an orchestrator gets in a worktree. The main
-// checkout's ./magus judges, built at a commit one behind origin/main.
+// MainRefreshSuite pins the stale-binary deny in the main checkout and in a worktree of
+// it. The main checkout's ./magus judges, built at a commit one behind origin/main.
 type MainRefreshSuite struct {
 	suite.Suite
 	main, tree string
@@ -1320,14 +1320,41 @@ func (s *MainRefreshSuite) SetupTest() {
 }
 
 func (s *MainRefreshSuite) deny() denial {
-	return staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true, judge: s.judge}, unloadStale, nil, true, s.tree)
+	return s.denyIn(s.T().Context(), s.main)
 }
 
-func (s *MainRefreshSuite) TestTheOrchestratorIsToldToRefreshTheMainCheckout() {
+func (s *MainRefreshSuite) denyIn(ctx context.Context, root string) denial {
+	return staleBinaryDenial(ctx, judgedCall{what: "this command", builds: true, judge: s.judge}, unloadStale, nil, true, root)
+}
+
+func (s *MainRefreshSuite) TestTheMainCheckoutIsToldToRefresh() {
 	d := s.deny()
 	s.Contains(d.Say, fmt.Sprintf("%s/magus, built at %.12s, is older than main at %.12s", s.main, s.judge.commit, s.tip))
 	s.Contains(d.Say, fmt.Sprintf("`git -C %[1]s pull --ff-only`, then `%[1]s/magus --root %[1]s run go-build .`, each alone on its line", s.main))
 	s.NotContains(d.Say, "\n")
+}
+
+// A refresh of the main checkout leaves the worktree's own ./magus stale.
+func (s *MainRefreshSuite) TestAWorktreeIsToldToRebuildItsOwnBinary() {
+	d := s.denyIn(s.T().Context(), s.tree)
+	s.NotContains(d.Say, "is older than")
+	s.NotContains(d.Say, "pull --ff-only")
+	s.Contains(d.Say, config.SourceCommand(s.tree, "", "", true))
+}
+
+func (s *MainRefreshSuite) TestAJobCheckoutNamesItsPlacementAndPin() {
+	row := jobtypes.Job{ID: "w1", State: jobtypes.StateRunning, Worktree: &jobtypes.Worktree{Root: s.tree}}
+	d := s.denyIn(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
+	s.Contains(d.Say, "for job w1's checkout, no script places a matching one here")
+	s.Contains(d.Say, fmt.Sprintf("pins it with `%s`", job.PinCommand("w1")))
+	s.NotContains(d.Say, "pull --ff-only")
+	s.NotContains(d.Say, config.SourceCommand(s.tree, "", "", true))
+}
+
+func (s *MainRefreshSuite) TestAnEndedRowsCheckoutIsToldToRebuild() {
+	row := jobtypes.Job{ID: "w1", State: jobtypes.StatePass, Worktree: &jobtypes.Worktree{Root: s.tree}}
+	d := s.denyIn(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
+	s.NotContains(d.Say, "job pin")
 }
 
 func (s *MainRefreshSuite) TestTheRefreshNamesTheProjectAsDotNotAnAbsolutePath() {

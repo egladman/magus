@@ -372,14 +372,28 @@ func (s *OwnCheckoutContractSuite) TestAnEndedRowsCheckoutJudgesNothing() {
 	s.False(ok)
 }
 
+// The checkout carries its authority's contract, so a copy of the root's binary loads it.
 func (s *OwnCheckoutContractSuite) TestAMismatchedPinnedBinaryIsServedThePlacement() {
 	servesPlacement(s.T(), s.session)
-	carryContract(s.T(), s.checkout, "config third.key\n")
+	s.git(s.checkout, "reset", "-q", "--hard", s.authority)
 	msg := s.deny(s.session, "touch notes.txt")
 	s.Contains(msg, s.checkout)
 	s.Contains(msg, fmt.Sprintf("`%s/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --from %s`", s.session, s.session))
+	s.Contains(msg, "job pin worker")
 	s.NotContains(msg, "relink")
 	s.NotContains(msg, mainCheckout)
+	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
+}
+
+// The checkout's contract moved off its authority's, so no copy loads it: the placement
+// builds there and pins the row itself.
+func (s *OwnCheckoutContractSuite) TestAMovedContractIsServedTheBuildInto() {
+	servesPlacement(s.T(), s.session)
+	carryContract(s.T(), s.checkout, "config third.key\n")
+	msg := s.deny(s.session, "touch notes.txt")
+	s.Contains(msg, fmt.Sprintf("`%s/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --into %s`", s.session, s.checkout))
+	s.NotContains(msg, "--from")
+	s.NotContains(msg, "job pin")
 	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
 }
 

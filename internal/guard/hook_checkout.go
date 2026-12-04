@@ -17,6 +17,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/buildinfo"
+	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -186,8 +187,8 @@ func heldRefusal(ctx context.Context, own, session string, self types.MagusBuild
 }
 
 // replacementStamp is own's build stamp, and why own may not judge in place of
-// self, "" when it may. It may when it is a checkout root of the session's
-// repository, stamped clean and newer than self.
+// self, "" when it may. It needs a clean stamp at a checkout root of this
+// repository, newer than self or alone in loading its tree.
 func replacementStamp(ctx context.Context, own, session string, self types.MagusBuild) (reportedBuild, string) {
 	root, common, ok := gitCheckout(filepath.Dir(own))
 	_, sessionCommon, sessionOK := gitCheckout(session)
@@ -203,10 +204,28 @@ func replacementStamp(ctx context.Context, own, session string, self types.Magus
 	if err != nil {
 		return reportedBuild{}, err.Error()
 	}
-	if err := self.AcceptsReplacement(stamp.stamp()); err != nil {
+	judge := self
+	if loadsAlone(filepath.Dir(own), stamp.Embedded.Contract) {
+		// A build date orders two binaries that both load the tree. An
+		// unstamped judge keeps the clean-stamp checks and drops that order.
+		judge = types.MagusBuild{}
+	}
+	if err := judge.AcceptsReplacement(stamp.stamp()); err != nil {
 		return reportedBuild{}, fmt.Sprintf("this binary would not take it as its replacement: %v", err)
 	}
 	return stamp, ""
+}
+
+// loadsAlone reports a checkout whose tree carries embeds, the contract its own
+// ./magus reports, while this binary embeds another. A digest that does not
+// read is false, so the newer build decides.
+func loadsAlone(checkout, embeds string) bool {
+	tree, err := contract.Tree(checkout)
+	if err != nil || embeds == "" || tree != embeds {
+		return false
+	}
+	self, err := contract.Binary()
+	return err == nil && self != tree
 }
 
 // stampTimeout bounds the version call, which spends the hook's own budget.
@@ -219,6 +238,9 @@ type reportedBuild struct {
 	Commit    string `json:"commit"`
 	Dirty     bool   `json:"dirty"`
 	BuildDate string `json:"build_date"`
+	Embedded  struct {
+		Contract string `json:"contract_sha256"`
+	} `json:"embedded"`
 }
 
 func (b reportedBuild) stamp() types.BuildStamp {
