@@ -310,6 +310,9 @@ type TargetGraphNode struct {
 	// only records that ExecOverrides is an incomplete view of what the target will run
 	// with. Not serialized, same as DynamicIO.
 	DynamicExec bool `json:"-" yaml:"-" buzz:"-"`
+	// DynamicSpell is set when the body calls a spell op the static read cannot name: a
+	// computed bracket, or a handle passed on. Not a load error. Not serialized.
+	DynamicSpell bool `json:"-" yaml:"-" buzz:"-"`
 	// FootprintErr is a ctx.readsFiles/writesFiles call the static
 	// read refused (see ParseGlobs), naming the call. The load path rejects it the way it
 	// rejects DynamicIO. Not serialized, same as DynamicIO.
@@ -522,7 +525,8 @@ func (r UpdateRef) Rooted(projectPath string) Glob {
 // shared source of truth so the two cannot drift apart.
 const CrossFileMember = "file"
 
-// TargetSpellUse is one spell a target invokes and the ops it calls on it.
+// TargetSpellUse is one spell a target invokes and the ops it calls on it. Spell is the
+// spell's name, not the handle an aliased import binds.
 type TargetSpellUse struct {
 	Spell string   `json:"spell"         yaml:"spell"`
 	Ops   []string `json:"ops,omitempty" yaml:"ops,omitempty"`

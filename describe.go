@@ -520,6 +520,9 @@ func (m *Magus) applyTargetDepsAndFootprint(ctx context.Context) error {
 				if n.DispatchOnly && !slices.Contains(p.DispatchOnlyTargets, n.Name) {
 					p.DispatchOnlyTargets = append(p.DispatchOnlyTargets, n.Name)
 				}
+				if n.DynamicSpell && !slices.Contains(p.DynamicSpellTargets, n.Name) {
+					p.DynamicSpellTargets = append(p.DynamicSpellTargets, n.Name)
+				}
 				if n.ForwardsArgs && !slices.Contains(p.ForwardingTargets, n.Name) {
 					p.ForwardingTargets = append(p.ForwardingTargets, n.Name)
 				}
@@ -563,21 +566,7 @@ func (m *Magus) applyTargetDepsAndFootprint(ctx context.Context) error {
 					if p.TargetSpellOps == nil {
 						p.TargetSpellOps = map[string][]types.TargetSpellUse{}
 					}
-					// Merged by spell rather than appended, for the same reason the
-					// sibling loops dedup: a project can load several magusfile sources,
-					// and one target's ops can arrive split across them.
-					for _, u := range n.Spells {
-						i := slices.IndexFunc(p.TargetSpellOps[n.Name], func(e types.TargetSpellUse) bool { return e.Spell == u.Spell })
-						if i < 0 {
-							p.TargetSpellOps[n.Name] = append(p.TargetSpellOps[n.Name], u)
-							continue
-						}
-						for _, op := range u.Ops {
-							if !slices.Contains(p.TargetSpellOps[n.Name][i].Ops, op) {
-								p.TargetSpellOps[n.Name][i].Ops = append(p.TargetSpellOps[n.Name][i].Ops, op)
-							}
-						}
-					}
+					p.TargetSpellOps[n.Name] = mergeSpellUses(p.TargetSpellOps[n.Name], n.Spells)
 				}
 				if len(n.ExecOverrides) > 0 {
 					if p.TargetExecOverrides == nil {
@@ -1479,4 +1468,22 @@ func matchedClaims(p *types.Project, sources []types.Glob, path string) []types.
 		}
 	}
 	return out
+}
+
+// mergeSpellUses folds add into have by spell. A project can load several magusfile
+// sources, so one target's ops can arrive split across them.
+func mergeSpellUses(have, add []types.TargetSpellUse) []types.TargetSpellUse {
+	for _, u := range add {
+		i := slices.IndexFunc(have, func(e types.TargetSpellUse) bool { return e.Spell == u.Spell })
+		if i < 0 {
+			have = append(have, u)
+			continue
+		}
+		for _, op := range u.Ops {
+			if !slices.Contains(have[i].Ops, op) {
+				have[i].Ops = append(have[i].Ops, op)
+			}
+		}
+	}
+	return have
 }
