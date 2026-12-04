@@ -17,6 +17,7 @@ import (
 	"fmt"
 
 	queuetypes "github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/libs/codec/json/patch"
 	vm "github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -1685,6 +1686,12 @@ func decodeEditedFile(v vm.Value, path string) (types.EditedFile, error) {
 				return out, err
 			}
 			out.DigestAfter = sDigestAfter
+		case "mode":
+			sMode, err := decodeEnum(item, path+".mode", "FileMode", enumFileModeValues)
+			if err != nil {
+				return out, err
+			}
+			out.Mode = types.FileMode(sMode)
 		default:
 			return out, unknownMember(path, "EditedFile", key)
 		}
@@ -4658,6 +4665,39 @@ func decodeMcpServer(v vm.Value, path string) (types.McpServer, error) {
 	return out, nil
 }
 
+// DecodeMove decodes a Buzz Move, an object instance or a map, into a types.Move.
+func DecodeMove(v vm.Value) (types.Move, error) {
+	return decodeMove(v, "move")
+}
+
+func decodeMove(v vm.Value, path string) (types.Move, error) {
+	var out types.Move
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Move", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "from":
+			sFrom, err := decodeString(item, path+".from")
+			if err != nil {
+				return out, err
+			}
+			out.From = sFrom
+		case "to":
+			sTo, err := decodeString(item, path+".to")
+			if err != nil {
+				return out, err
+			}
+			out.To = sTo
+		default:
+			return out, unknownMember(path, "Move", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeKnowledgeNeighborhoodOptions decodes a Buzz NeighborhoodOptions, an object instance or a map, into a types.KnowledgeNeighborhoodOptions.
 func DecodeKnowledgeNeighborhoodOptions(v vm.Value) (types.KnowledgeNeighborhoodOptions, error) {
 	return decodeKnowledgeNeighborhoodOptions(v, "neighborhoodOptions")
@@ -4840,7 +4880,7 @@ func decodePatchOp(v vm.Value, path string) (spells.PatchOp, error) {
 			if err != nil {
 				return out, err
 			}
-			out.Op = spells.PatchOpKind(sOp)
+			out.Op = patch.OpKind(sOp)
 		case "path":
 			sPath, err := decodeString(item, path+".path")
 			if err != nil {
@@ -5049,6 +5089,50 @@ func decodePlan(v vm.Value, path string) (types.Plan, error) {
 				return out, err
 			}
 			out.MakesDirs = strsMakesDirs
+		case "moves":
+			listMoves, err := decodeList(item, path+".moves", "[Move]")
+			if err != nil {
+				return out, err
+			}
+			if len(listMoves) > 0 {
+				itemsMoves := make([]types.Move, len(listMoves))
+				for indexMoves, itemMoves := range listMoves {
+					xMovesItem, err := decodeMove(itemMoves, fmt.Sprintf("%s[%d]", path+".moves", indexMoves))
+					if err != nil {
+						return out, err
+					}
+					itemsMoves[indexMoves] = xMovesItem
+				}
+				out.Moves = itemsMoves
+			}
+		case "removes":
+			strsRemoves, err := decodeStringList(item, path+".removes")
+			if err != nil {
+				return out, err
+			}
+			out.Removes = strsRemoves
+		case "pruned":
+			strsPruned, err := decodeStringList(item, path+".pruned")
+			if err != nil {
+				return out, err
+			}
+			out.Pruned = strsPruned
+		case "kept":
+			listKept, err := decodeList(item, path+".kept", "[Refusal]")
+			if err != nil {
+				return out, err
+			}
+			if len(listKept) > 0 {
+				itemsKept := make([]types.Refusal, len(listKept))
+				for indexKept, itemKept := range listKept {
+					xKeptItem, err := decodeRefusal(itemKept, fmt.Sprintf("%s[%d]", path+".kept", indexKept))
+					if err != nil {
+						return out, err
+					}
+					itemsKept[indexKept] = xKeptItem
+				}
+				out.Kept = itemsKept
+			}
 		case "already":
 			listAlready, err := decodeList(item, path+".already", "[Change]")
 			if err != nil {
@@ -8944,7 +9028,7 @@ func decodeValueOp(v vm.Value, path string) (types.ValueOp, error) {
 			if err != nil {
 				return out, err
 			}
-			out.Op = spells.PatchOpKind(sOp)
+			out.Op = types.PatchOpKind(sOp)
 		case "at":
 			strsAt, err := decodeStringList(item, path+".at")
 			if err != nil {

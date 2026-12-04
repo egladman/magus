@@ -11,16 +11,23 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// Creation writes a new file at Path holding Content.
-type Creation struct{ Path, Content string }
+// Creation writes a new file at Path holding Content. Mode is
+// regular when empty.
+type Creation struct {
+	Path, Content string
+	Mode          types.FileMode
+}
 
 // Expansion is what [Expand] made of a list of changes: the
 // request to resolve, the changes the tree already holds, and
-// the changes it refused.
+// the changes it refused. Kept are the files a recursive removal
+// leaves in place, each with why.
 type Expansion struct {
 	Sites   []Site
 	Creates []Creation
 	Removes []string
+	Moves   []types.Move
+	Kept    []types.Refusal
 	Already []types.SpliceChange
 	Refused []types.Refusal
 }
@@ -30,12 +37,25 @@ type Expansion struct {
 // the revision holds none of its text.
 type CommittedFile func(rel string) (string, error)
 
+// Tree is what version control knows of the workspace. The zero
+// Tree is a workspace outside version control.
+type Tree struct {
+	// Committed is nil outside version control.
+	Committed CommittedFile
+	// Tracked lists the workspace-relative files version control
+	// tracks under dir.
+	Tracked func(dir string) ([]string, error)
+	// Removable says why rel may not be removed, or "" when it may.
+	Removable func(rel string) string
+}
+
 // Expand reads each file once to build a [Request] without writing.
 // Old inside new is skipped, so `a -> ab` applies once.
-// Absent deletions and unmatched patterns are Already only if committed
-// proves a prior match. A change that would apply again is refused.
-func Expand(ctx context.Context, root string, changes []types.SpliceChange, committed CommittedFile) Expansion {
-	x := expander{root: root, files: map[string]readResult{}, committed: committed}
+// Absent deletions and unmatched patterns are Already only if the
+// tree's committed revision proves a prior match. A change that
+// would apply again is refused.
+func Expand(ctx context.Context, root string, changes []types.SpliceChange, tree Tree) Expansion {
+	x := expander{root: root, files: map[string]readResult{}, tree: tree}
 	if len(changes) == 0 {
 		x.refuse(types.SpliceChange{}, "nothing to edit")
 	}
@@ -68,11 +88,11 @@ type committedRead struct {
 }
 
 type expander struct {
-	root      string
-	files     map[string]readResult
-	committed CommittedFile
-	heads     map[string]committedRead
-	out       Expansion
+	root  string
+	files map[string]readResult
+	tree  Tree
+	heads map[string]committedRead
+	out   Expansion
 
 	// spans and owners run parallel to out.Sites: each site's byte
 	// offsets, and the index of the change that made it.
@@ -100,7 +120,7 @@ func (x *expander) read(rel string) readResult {
 func (x *expander) readCommitted(rel string) (string, error) {
 	r, ok := x.heads[rel]
 	if !ok {
-		r.text, r.err = x.committed(rel)
+		r.text, r.err = x.tree.Committed(rel)
 		if x.heads == nil {
 			x.heads = map[string]committedRead{}
 		}
@@ -176,7 +196,7 @@ func (x *expander) planCreate(c types.SpliceChange) {
 	case templated(c):
 		x.refuse(c, unrendered)
 	case c.Mode == types.FileExecutable:
-		x.refuse(c, "create mode is not built yet; leave mode unset to create a regular file")
+		x.createExecutable(c)
 	case c.Mode != "" && c.Mode != types.FileRegular:
 		x.refuse(c, fmt.Sprintf("mode %q is neither regular nor executable; leave it unset", string(c.Mode)))
 	default:
@@ -221,7 +241,7 @@ func (x *expander) planRemove(c types.SpliceChange) {
 	case c.Old != "" || c.New != "" || c.Count != "" || c.Syntax != "" || templated(c):
 		x.refuse(c, "a removal carries only its path and options; drop old, new, count and syntax")
 	case c.Recursive:
-		x.refuse(c, "recursive remove is not built yet; plan one splice\\remove per file")
+		x.removeRecursive(c)
 	default:
 		x.remove(c)
 	}
@@ -231,7 +251,7 @@ func (x *expander) create(c types.SpliceChange) {
 	r := x.read(c.Path)
 	switch {
 	case r.reason == noSuchFile:
-		x.out.Creates = append(x.out.Creates, Creation{Path: c.Path, Content: c.New})
+		x.out.Creates = append(x.out.Creates, Creation{Path: c.Path, Content: c.New, Mode: c.Mode})
 	case r.reason != "":
 		x.refuse(c, r.reason)
 	case string(r.body) == c.New:
@@ -348,7 +368,7 @@ func (x *expander) regex(c types.SpliceChange, body []byte) {
 // Already when holds finds the text in the committed revision.
 func (x *expander) unproven(c types.SpliceChange, count func(committed string) int, what, change, fix string) {
 	cannot := fmt.Sprintf("so whether %s was applied cannot be told: %s", change, fix)
-	if x.committed == nil {
+	if x.tree.Committed == nil {
 		x.refuse(c, fmt.Sprintf("%s and no version control holds a committed revision to compare, %s", what, cannot))
 		return
 	}

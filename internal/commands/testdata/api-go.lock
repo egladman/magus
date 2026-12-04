@@ -1945,9 +1945,10 @@ github.com/egladman/magus/types.EditSpan.End field EditPosition "json:\"end\" ya
 github.com/egladman/magus/types.EditSpan.Path field string "json:\"path\"  yaml:\"path\""
 github.com/egladman/magus/types.EditSpan.Start field EditPosition "json:\"start\" yaml:\"start\""
 github.com/egladman/magus/types.EditedFile type struct
-github.com/egladman/magus/types.EditedFile.DigestAfter field string "json:\"digest_after\"  yaml:\"digest_after\""
-github.com/egladman/magus/types.EditedFile.DigestBefore field string "json:\"digest_before\" yaml:\"digest_before\""
-github.com/egladman/magus/types.EditedFile.Path field string "json:\"path\"          yaml:\"path\""
+github.com/egladman/magus/types.EditedFile.DigestAfter field string "json:\"digest_after\"   yaml:\"digest_after\""
+github.com/egladman/magus/types.EditedFile.DigestBefore field string "json:\"digest_before\"  yaml:\"digest_before\""
+github.com/egladman/magus/types.EditedFile.Mode field FileMode "json:\"mode,omitempty\" yaml:\"mode,omitempty\""
+github.com/egladman/magus/types.EditedFile.Path field string "json:\"path\"           yaml:\"path\""
 github.com/egladman/magus/types.EmitBadBraces const DiagnosticCode = "MGS1065"
 github.com/egladman/magus/types.EmitBadBytes const DiagnosticCode = "MGS1067"
 github.com/egladman/magus/types.EmitBadHeader const DiagnosticCode = "MGS1064"
@@ -3351,6 +3352,9 @@ github.com/egladman/magus/types.ModuleReport type struct
 github.com/egladman/magus/types.ModuleReport.Count field int "json:\"count\"      yaml:\"count\""
 github.com/egladman/magus/types.ModuleReport.Definition field string "json:\"definition\" yaml:\"definition\""
 github.com/egladman/magus/types.ModuleReport.Modules field []ModuleEntry "json:\"modules\"    yaml:\"modules\""
+github.com/egladman/magus/types.Move type struct
+github.com/egladman/magus/types.Move.From field string "json:\"from\" yaml:\"from\""
+github.com/egladman/magus/types.Move.To field string "json:\"to\"   yaml:\"to\""
 github.com/egladman/magus/types.MustParseGlobs func(declared ...string) []Glob
 github.com/egladman/magus/types.NameWords func(s string) []string
 github.com/egladman/magus/types.NearCycle type struct
@@ -3515,6 +3519,17 @@ github.com/egladman/magus/types.ParseJobTimeout func(s string) (time.Duration, e
 github.com/egladman/magus/types.ParseTarget func(s string) (Target, error)
 github.com/egladman/magus/types.ParseTimeout func(s string) (time.Duration, error)
 github.com/egladman/magus/types.ParseVersion func(s string) (v SemverVersion, ok bool)
+github.com/egladman/magus/types.PatchOpAdd const PatchOpKind = "add"
+github.com/egladman/magus/types.PatchOpCopy const PatchOpKind = "copy"
+github.com/egladman/magus/types.PatchOpKind type string
+github.com/egladman/magus/types.PatchOpKind.String method func() string
+github.com/egladman/magus/types.PatchOpKind.Valid method func() bool
+github.com/egladman/magus/types.PatchOpKind.Values method func() []string
+github.com/egladman/magus/types.PatchOpMove const PatchOpKind = "move"
+github.com/egladman/magus/types.PatchOpNone const PatchOpKind = ""
+github.com/egladman/magus/types.PatchOpRemove const PatchOpKind = "remove"
+github.com/egladman/magus/types.PatchOpReplace const PatchOpKind = "replace"
+github.com/egladman/magus/types.PatchOpTest const PatchOpKind = "test"
 github.com/egladman/magus/types.Path type struct
 github.com/egladman/magus/types.Path.Base field string "json:\"base,omitempty\""
 github.com/egladman/magus/types.Path.BuzzObject method func() BuzzObject
@@ -3563,9 +3578,13 @@ github.com/egladman/magus/types.Plan.Already field []SpliceChange "json:\"alread
 github.com/egladman/magus/types.Plan.Changes field []SpliceChange "json:\"changes\"              yaml:\"changes\""
 github.com/egladman/magus/types.Plan.Digest field string "json:\"digest\"               yaml:\"digest\""
 github.com/egladman/magus/types.Plan.Files field []EditedFile "json:\"files\"                yaml:\"files\""
+github.com/egladman/magus/types.Plan.Kept field []Refusal "json:\"kept,omitempty\"       yaml:\"kept,omitempty\""
 github.com/egladman/magus/types.Plan.MakesDirs field []string "json:\"makes_dirs,omitempty\" yaml:\"makes_dirs,omitempty\""
+github.com/egladman/magus/types.Plan.Moves field []Move "json:\"moves,omitempty\"      yaml:\"moves,omitempty\""
 github.com/egladman/magus/types.Plan.NothingToDo field bool "json:\"nothing_to_do\"        yaml:\"nothing_to_do\""
+github.com/egladman/magus/types.Plan.Pruned field []string "json:\"pruned,omitempty\" yaml:\"pruned,omitempty\""
 github.com/egladman/magus/types.Plan.Refused field []Refusal "json:\"refused,omitempty\"    yaml:\"refused,omitempty\""
+github.com/egladman/magus/types.Plan.Removes field []string "json:\"removes,omitempty\"    yaml:\"removes,omitempty\""
 github.com/egladman/magus/types.Plan.Spans field []EditSpan "json:\"spans\"                yaml:\"spans\""
 github.com/egladman/magus/types.PlatformStyle type string
 github.com/egladman/magus/types.PlatformStyle.String method func() string
@@ -4740,7 +4759,7 @@ github.com/egladman/magus/types.ValidateTargetName func(name string) error
 github.com/egladman/magus/types.ValueOp type struct
 github.com/egladman/magus/types.ValueOp.At field []string "json:\"at\"                yaml:\"at\""
 github.com/egladman/magus/types.ValueOp.FromAt field []string "json:\"from_at,omitempty\" yaml:\"from_at,omitempty\""
-github.com/egladman/magus/types.ValueOp.Op field github.com/egladman/magus/spells.PatchOpKind "json:\"op\"                yaml:\"op\""
+github.com/egladman/magus/types.ValueOp.Op field PatchOpKind "json:\"op\"                yaml:\"op\""
 github.com/egladman/magus/types.ValueOp.Value field any "json:\"value,omitempty\"   yaml:\"value,omitempty\""
 github.com/egladman/magus/types.VerdictAbsent const KnowledgeVerdict = "absent"
 github.com/egladman/magus/types.VerdictApprove const ReviewVerdict = "approve"

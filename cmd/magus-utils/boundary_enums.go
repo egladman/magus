@@ -62,8 +62,25 @@ func goKey(ref buzzgen.TypeRef) string {
 	return fmt.Sprintf("%s.%s", ref.Package, ref.Name)
 }
 
+func enumName(e buzzgen.Enum, rt reflect.Type) string {
+	if rt == nil {
+		return e.Name
+	}
+	for _, p := range boundaryPackages {
+		if p.path == rt.PkgPath() && p.prefixEnums {
+			return typeIdent(rt)
+		}
+	}
+	return e.Name
+}
+
+func (e *decodeEmitter) noteEnum(t reflect.Type, en boundaryEnum) {
+	e.enums[en.Name] = en
+	e.enumTypes[e.qualify(t)] = en
+}
+
 func newBoundaryEnum(e buzzgen.Enum, rt reflect.Type, ref buzzgen.TypeRef) boundaryEnum {
-	out := boundaryEnum{Name: e.Name, Type: rt, goKey: goKey(ref), Cases: e.Cases}
+	out := boundaryEnum{Name: enumName(e, rt), Type: rt, goKey: goKey(ref), Cases: e.Cases}
 	if ref.Settings.Module != nil {
 		out.Module = *ref.Settings.Module
 	}

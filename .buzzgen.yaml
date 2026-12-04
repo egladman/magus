@@ -216,6 +216,7 @@ packages:
       ModuleEntry: {config: {name: Module}}
       ProjectsOutput: {config: {name: Projects}}
       Result: {config: {ts: true}}
+      PatchOpKind: {config: {module: splice}}
       ReviewVerdict:
         config:
           open: a review provider op carries it, and a provider op's request encoder writes no session enum case

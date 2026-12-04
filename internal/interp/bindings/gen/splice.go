@@ -243,7 +243,7 @@ func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectResultOfApplied(ret0), nil
+		return ObjectResultOfApplied(ret0, enums), nil
 	}))
 	return m
 }

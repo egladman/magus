@@ -3,6 +3,7 @@ package std
 import (
 	"context"
 	"fmt"
+	"github.com/egladman/magus/libs/codec/json/patch"
 	"github.com/egladman/magus/spells"
 	"slices"
 	"strconv"
@@ -170,7 +171,7 @@ func jsonPointer(i int) string { return "/" + strconv.Itoa(i) }
 func addOps(start int, vals []string) spells.Charm {
 	ops := make([]spells.PatchOp, len(vals))
 	for k, v := range vals {
-		ops[k] = spells.PatchOp{Op: spells.OpAdd, Path: jsonPointer(start + k), Value: v}
+		ops[k] = spells.PatchOp{Op: patch.OpAdd, Path: jsonPointer(start + k), Value: v}
 	}
 	return charmResult(ops...)
 }
@@ -212,7 +213,7 @@ func anchorIndexFunc(ctx context.Context, argv []string, fn func(ctx context.Con
 func CharmAppend(_ context.Context, vals []string) (spells.Charm, error) {
 	ops := make([]spells.PatchOp, len(vals))
 	for i, v := range vals {
-		ops[i] = spells.PatchOp{Op: spells.OpAdd, Path: "/-", Value: v}
+		ops[i] = spells.PatchOp{Op: patch.OpAdd, Path: "/-", Value: v}
 	}
 	return charmResult(ops...), nil
 }
@@ -246,7 +247,7 @@ func CharmSet(_ context.Context, argv []string, anchor, val string) (spells.Char
 	if err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpReplace, Path: jsonPointer(i), Value: val}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpReplace, Path: jsonPointer(i), Value: val}), nil
 }
 
 // CharmDrop implements charm.drop.
@@ -255,7 +256,7 @@ func CharmDrop(_ context.Context, argv []string, anchor string) (spells.Charm, e
 	if err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpRemove, Path: jsonPointer(i)}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpRemove, Path: jsonPointer(i)}), nil
 }
 
 // CharmAfterFunc implements charm.after_func.
@@ -282,7 +283,7 @@ func CharmSetFunc(ctx context.Context, argv []string, fn func(ctx context.Contex
 	if err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpReplace, Path: jsonPointer(i), Value: val}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpReplace, Path: jsonPointer(i), Value: val}), nil
 }
 
 // CharmDropFunc implements charm.drop_func.
@@ -291,7 +292,7 @@ func CharmDropFunc(ctx context.Context, argv []string, fn func(ctx context.Conte
 	if err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpRemove, Path: jsonPointer(i)}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpRemove, Path: jsonPointer(i)}), nil
 }
 
 // CharmPath implements charm.path: the JSON Pointer of the anchor element.
@@ -330,7 +331,7 @@ func CharmMove(_ context.Context, argv []string, anchor, to string) (spells.Char
 	if err := destPointer(to); err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpMove, From: jsonPointer(i), Path: to}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpMove, From: jsonPointer(i), Path: to}), nil
 }
 
 // CharmMoveFunc implements charm.move_func.
@@ -342,7 +343,7 @@ func CharmMoveFunc(ctx context.Context, argv []string, fn func(ctx context.Conte
 	if err := destPointer(to); err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpMove, From: jsonPointer(i), Path: to}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpMove, From: jsonPointer(i), Path: to}), nil
 }
 
 // CharmCopy implements charm.copy.
@@ -354,7 +355,7 @@ func CharmCopy(_ context.Context, argv []string, anchor, to string) (spells.Char
 	if err := destPointer(to); err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpCopy, From: jsonPointer(i), Path: to}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpCopy, From: jsonPointer(i), Path: to}), nil
 }
 
 // CharmCopyFunc implements charm.copy_func.
@@ -366,7 +367,7 @@ func CharmCopyFunc(ctx context.Context, argv []string, fn func(ctx context.Conte
 	if err := destPointer(to); err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpCopy, From: jsonPointer(i), Path: to}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpCopy, From: jsonPointer(i), Path: to}), nil
 }
 
 // CharmTest implements charm.test: a guard asserting the anchor is still present
@@ -376,7 +377,7 @@ func CharmTest(_ context.Context, argv []string, anchor string) (spells.Charm, e
 	if err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpTest, Path: jsonPointer(i), Value: anchor}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpTest, Path: jsonPointer(i), Value: anchor}), nil
 }
 
 // CharmTestFunc implements charm.test_func.
@@ -385,5 +386,5 @@ func CharmTestFunc(ctx context.Context, argv []string, fn func(ctx context.Conte
 	if err != nil {
 		return spells.Charm{}, err
 	}
-	return charmResult(spells.PatchOp{Op: spells.OpTest, Path: jsonPointer(i), Value: argv[i]}), nil
+	return charmResult(spells.PatchOp{Op: patch.OpTest, Path: jsonPointer(i), Value: argv[i]}), nil
 }
