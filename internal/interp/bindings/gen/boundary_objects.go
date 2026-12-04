@@ -5314,6 +5314,14 @@ func ObjectServiceLease(v types.ServiceLease) vm.Value {
 	return out
 }
 
+func ObjectShellBlock(v types.ShellBlock, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("text", vm.StringValue(v.Text))
+	out.MapSet("decision", enums.Case("GuardDecision", string(v.Decision)))
+	out.MapSet("rule", vm.StringValue(v.Rule))
+	return out
+}
+
 func ObjectShippedAgent(v types.ShippedAgent) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("name", vm.StringValue(v.Name))
@@ -5558,6 +5566,12 @@ func ObjectStopRequest(v types.StopRequest, enums ffi.EnumCases) vm.Value {
 	out.MapSet("checkout", optCheckout)
 	out.MapSet("dir", vm.StringValue(v.Dir))
 	out.MapSet("workspace", vm.StringValue(v.Workspace))
+	itemsShellBlocks := make([]vm.Value, len(v.ShellBlocks))
+	for indexShellBlocks := range v.ShellBlocks {
+		itemsShellBlocks[indexShellBlocks] = ObjectShellBlock(v.ShellBlocks[indexShellBlocks], enums)
+	}
+	out.MapSet("shellBlocks", vm.ListValue(itemsShellBlocks))
+	out.MapSet("shellBlocksPending", vm.BoolValue(v.ShellBlocksPending))
 	return out
 }
 

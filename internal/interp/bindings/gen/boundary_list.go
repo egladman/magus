@@ -415,6 +415,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "ServiceLease", Zero: types.ServiceLease{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectServiceLease(v.(types.ServiceLease)) }},
 	{Name: "ServiceView", Zero: spells.ServiceView{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectServiceView(v.(spells.ServiceView)) }},
 	{Name: "Session", Zero: types.Session{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSession(v.(types.Session), enums) }},
+	{Name: "ShellBlock", Zero: types.ShellBlock{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShellBlock(v.(types.ShellBlock), enums) }},
 	{Name: "ShellCommand", Zero: types.ShellCommand{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShellCommand(v.(types.ShellCommand)) }},
 	{Name: "ShippedAgent", Zero: types.ShippedAgent{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShippedAgent(v.(types.ShippedAgent)) }},
 	{Name: "Skill", Zero: types.Skill{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSkill(v.(types.Skill)) }},
