@@ -33,8 +33,8 @@ func (s *MessageNeverRefusedSuite) send(to, kind, text, lease string) verdict.Ju
 }
 
 func (s *MessageNeverRefusedSuite) crossSession(toolInput string, lease string) verdict.Judgment {
-	input := `{"session_id":"8f2c6a1e","cwd":"/Users/dev/repo","hook_event_name":"PreToolUse","tool_name":"CrossSessionMessage",` +
-		`"tool_input":` + toolInput + `,"tool_use_id":"toolu_12"}`
+	input := fmt.Sprintf(`{"session_id":"8f2c6a1e","cwd":"/Users/dev/repo","hook_event_name":"PreToolUse","tool_name":"CrossSessionMessage",`+
+		`"tool_input":%s,"tool_use_id":"toolu_12"}`, toolInput)
 	return Judge(s.f.testContext(s.T()), Dependencies{}, Request{Input: input, Host: "claude-code", Lease: lease, RendersAsk: true})
 }
 
