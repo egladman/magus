@@ -32,7 +32,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "Affected", Zero: types.AffectedResult{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAffectedResult(v.(types.AffectedResult)) }},
 	{Name: "Affinity", Zero: types.Affinity{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectAffinity(v.(types.Affinity)) }},
-	{Name: "Applied", Zero: types.Applied{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectApplied(v.(types.Applied)) }},
+	{Name: "Applied", Zero: types.Applied{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectApplied(v.(types.Applied), enums) }},
 	{Name: "ArchiveEntry", Zero: types.ArchiveEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArchiveEntry(v.(types.ArchiveEntry)) }},
 	{Name: "Artifact", Zero: types.TargetArtifact{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTargetArtifact(v.(types.TargetArtifact)) }},
 	{Name: "ArtifactRequest", Zero: types.ArtifactRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectArtifactRequest(v.(types.ArtifactRequest)) }},
@@ -159,7 +159,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "EditPosition", Zero: types.EditPosition{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditPosition(v.(types.EditPosition)) }},
 	{Name: "EditSpan", Zero: types.EditSpan{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditSpan(v.(types.EditSpan)) }},
-	{Name: "EditedFile", Zero: types.EditedFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditedFile(v.(types.EditedFile)) }},
+	{Name: "EditedFile", Zero: types.EditedFile{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEditedFile(v.(types.EditedFile), enums) }},
 	{Name: "Empty", Zero: types.Empty{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEmpty(v.(types.Empty)) }},
 	{Name: "Encoding", Zero: spells.Encoding{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEncoding(v.(spells.Encoding)) }},
 	{Name: "Entry", Zero: imagetypes.Entry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectImageEntry(v.(imagetypes.Entry), enums) }},
@@ -306,6 +306,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "ModuleFieldEntry", Zero: types.ModuleFieldEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectModuleFieldEntry(v.(types.ModuleFieldEntry)) }},
 	{Name: "ModuleMethodEntry", Zero: types.ModuleMethodEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectModuleMethodEntry(v.(types.ModuleMethodEntry)) }},
 	{Name: "ModuleObjectEntry", Zero: types.ModuleObjectEntry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectModuleObjectEntry(v.(types.ModuleObjectEntry)) }},
+	{Name: "Move", Zero: types.Move{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectMove(v.(types.Move)) }},
 	{Name: "NeighborhoodOptions", Zero: types.KnowledgeNeighborhoodOptions{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectKnowledgeNeighborhoodOptions(v.(types.KnowledgeNeighborhoodOptions), enums)
 	}},

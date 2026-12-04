@@ -3478,11 +3478,12 @@ func ObjectResultOfTemplate(v types.Result[types.Template]) vm.Value {
 	return out
 }
 
-func ObjectEditedFile(v types.EditedFile) vm.Value {
+func ObjectEditedFile(v types.EditedFile, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("path", vm.StringValue(v.Path))
 	out.MapSet("digestBefore", vm.StringValue(v.DigestBefore))
 	out.MapSet("digestAfter", vm.StringValue(v.DigestAfter))
+	out.MapSet("mode", enums.Case("FileMode", string(v.Mode)))
 	return out
 }
 
@@ -3498,6 +3499,13 @@ func ObjectEditSpan(v types.EditSpan) vm.Value {
 	out.MapSet("path", vm.StringValue(v.Path))
 	out.MapSet("start", ObjectEditPosition(v.Start))
 	out.MapSet("end", ObjectEditPosition(v.End))
+	return out
+}
+
+func ObjectMove(v types.Move) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("from", vm.StringValue(v.From))
+	out.MapSet("to", vm.StringValue(v.To))
 	return out
 }
 
@@ -3521,7 +3529,7 @@ func ObjectPlan(v types.Plan, enums ffi.EnumCases) vm.Value {
 	out.MapSet("changes", vm.ListValue(itemsChanges))
 	itemsFiles := make([]vm.Value, len(v.Files))
 	for indexFiles := range v.Files {
-		itemsFiles[indexFiles] = ObjectEditedFile(v.Files[indexFiles])
+		itemsFiles[indexFiles] = ObjectEditedFile(v.Files[indexFiles], enums)
 	}
 	out.MapSet("files", vm.ListValue(itemsFiles))
 	itemsSpans := make([]vm.Value, len(v.Spans))
@@ -3534,6 +3542,26 @@ func ObjectPlan(v types.Plan, enums ffi.EnumCases) vm.Value {
 		itemsMakesDirs[indexMakesDirs] = vm.StringValue(v.MakesDirs[indexMakesDirs])
 	}
 	out.MapSet("makesDirs", vm.ListValue(itemsMakesDirs))
+	itemsMoves := make([]vm.Value, len(v.Moves))
+	for indexMoves := range v.Moves {
+		itemsMoves[indexMoves] = ObjectMove(v.Moves[indexMoves])
+	}
+	out.MapSet("moves", vm.ListValue(itemsMoves))
+	itemsRemoves := make([]vm.Value, len(v.Removes))
+	for indexRemoves := range v.Removes {
+		itemsRemoves[indexRemoves] = vm.StringValue(v.Removes[indexRemoves])
+	}
+	out.MapSet("removes", vm.ListValue(itemsRemoves))
+	itemsPruned := make([]vm.Value, len(v.Pruned))
+	for indexPruned := range v.Pruned {
+		itemsPruned[indexPruned] = vm.StringValue(v.Pruned[indexPruned])
+	}
+	out.MapSet("pruned", vm.ListValue(itemsPruned))
+	itemsKept := make([]vm.Value, len(v.Kept))
+	for indexKept := range v.Kept {
+		itemsKept[indexKept] = ObjectRefusal(v.Kept[indexKept])
+	}
+	out.MapSet("kept", vm.ListValue(itemsKept))
 	itemsAlready := make([]vm.Value, len(v.Already))
 	for indexAlready := range v.Already {
 		itemsAlready[indexAlready] = ObjectSpliceChange(v.Already[indexAlready], enums)
@@ -3548,11 +3576,11 @@ func ObjectPlan(v types.Plan, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
-func ObjectApplied(v types.Applied) vm.Value {
+func ObjectApplied(v types.Applied, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	itemsWritten := make([]vm.Value, len(v.Written))
 	for indexWritten := range v.Written {
-		itemsWritten[indexWritten] = ObjectEditedFile(v.Written[indexWritten])
+		itemsWritten[indexWritten] = ObjectEditedFile(v.Written[indexWritten], enums)
 	}
 	out.MapSet("written", vm.ListValue(itemsWritten))
 	out.MapSet("already", vm.IntValue(int64(v.Already)))
@@ -3560,14 +3588,14 @@ func ObjectApplied(v types.Applied) vm.Value {
 	return out
 }
 
-func ObjectResultOfApplied(v types.Result[types.Applied]) vm.Value {
+func ObjectResultOfApplied(v types.Result[types.Applied], enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	if v.Error != nil {
 		out.MapSet("value", vm.Null)
 		out.MapSet("error", ObjectDiagnostic(*v.Error))
 		return out
 	}
-	out.MapSet("value", ObjectApplied(v.Value))
+	out.MapSet("value", ObjectApplied(v.Value, enums))
 	optError := vm.Null
 	if v.Error != nil {
 		optError = ObjectDiagnostic((*v.Error))

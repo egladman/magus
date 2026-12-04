@@ -55,7 +55,7 @@ var inboundTypes = []inboundType{
 	{Name: "Document", Zero: imagetypes.Document{}, Encode: func(v any) vm.Value { return ObjectImageDocument(v.(imagetypes.Document), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageDocument(v) }},
 	{Name: "EditPosition", Zero: types.EditPosition{}, Encode: func(v any) vm.Value { return ObjectEditPosition(v.(types.EditPosition)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEditPosition(v) }},
 	{Name: "EditSpan", Zero: types.EditSpan{}, Encode: func(v any) vm.Value { return ObjectEditSpan(v.(types.EditSpan)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEditSpan(v) }},
-	{Name: "EditedFile", Zero: types.EditedFile{}, Encode: func(v any) vm.Value { return ObjectEditedFile(v.(types.EditedFile)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEditedFile(v) }},
+	{Name: "EditedFile", Zero: types.EditedFile{}, Encode: func(v any) vm.Value { return ObjectEditedFile(v.(types.EditedFile), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEditedFile(v) }},
 	{Name: "Encoding", Zero: spells.Encoding{}, Encode: func(v any) vm.Value { return ObjectEncoding(v.(spells.Encoding)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEncoding(v) }},
 	{Name: "Escape", Zero: spells.Escape{}, Encode: func(v any) vm.Value { return ObjectEscape(v.(spells.Escape)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEscape(v) }},
 	{Name: "ExecOptions", Zero: types.ExecOptions{}, Encode: func(v any) vm.Value { return ObjectExecOptions(v.(types.ExecOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeExecOptions(v) }},
@@ -102,6 +102,7 @@ var inboundTypes = []inboundType{
 	{Name: "ManagedEntries", Zero: types.ManagedEntries{}, Encode: func(v any) vm.Value { return ObjectManagedEntries(v.(types.ManagedEntries)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeManagedEntries(v) }},
 	{Name: "Manifest", Zero: spells.Manifest{}, Encode: func(v any) vm.Value { return ObjectManifest(v.(spells.Manifest), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeManifest(v) }},
 	{Name: "McpServer", Zero: types.McpServer{}, Encode: func(v any) vm.Value { return ObjectMcpServer(v.(types.McpServer), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeMcpServer(v) }},
+	{Name: "Move", Zero: types.Move{}, Encode: func(v any) vm.Value { return ObjectMove(v.(types.Move)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeMove(v) }},
 	{Name: "NeighborhoodOptions", Zero: types.KnowledgeNeighborhoodOptions{}, Encode: func(v any) vm.Value {
 		return ObjectKnowledgeNeighborhoodOptions(v.(types.KnowledgeNeighborhoodOptions), ffi.EnumBacking)
 	}, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeNeighborhoodOptions(v) }},
