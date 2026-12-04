@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/internal/service"
 	"github.com/egladman/magus/internal/service/gen/servicetest"
 	"github.com/egladman/magus/internal/spell"
+	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
@@ -814,6 +815,61 @@ func TestResolveRunnerRefs(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"-c", "**/*.sh"}, args)
 	})
+}
+
+type slotsRefSuite struct {
+	suite.Suite
+}
+
+func TestSlotsRefSuite(t *testing.T) {
+	suite.Run(t, new(slotsRefSuite))
+}
+
+func (s *slotsRefSuite) writeOp(arg string) spells.Op {
+	return spells.Op{Command: spells.Command{
+		Bin:  "sh",
+		Args: []string{"-c", `printf '%s' "$1" > out.txt`, "sh", arg},
+	}}
+}
+
+func (s *slotsRefSuite) TestRefExpandsToTheSeatsWidth() {
+	dir := s.T().TempDir()
+	ctx := budget.WithSlotsHeld(std.WithCurrentWorkingDirectory(testContext(), dir), 3)
+
+	_, err := runCommand(ctx, s.writeOp("$MAGUS_SLOTS"), commandOpts{})
+	s.Require().NoError(err)
+
+	got, err := os.ReadFile(filepath.Join(dir, "out.txt"))
+	s.Require().NoError(err)
+	s.Equal("3", string(got))
+}
+
+func (s *slotsRefSuite) TestRefRefusesOutsideASeat() {
+	dir := s.T().TempDir()
+	ctx := std.WithCurrentWorkingDirectory(testContext(), dir)
+
+	_, err := runCommand(ctx, s.writeOp("$MAGUS_SLOTS"), commandOpts{op: "fmt"})
+	s.Require().Error(err)
+	s.Contains(err.Error(), `"fmt"`)
+	s.Contains(err.Error(), "$MAGUS_SLOTS")
+	s.Contains(err.Error(), "seat")
+	s.NoFileExists(filepath.Join(dir, "out.txt"), "the op must not run with the ref unresolved")
+}
+
+func (s *slotsRefSuite) TestChildEnvLacksTheParentsGrant() {
+	s.T().Setenv("MAGUS_SLOTS", "7")
+	dir := s.T().TempDir()
+	ctx := budget.WithSlotsHeld(std.WithCurrentWorkingDirectory(testContext(), dir), 3)
+
+	op := spells.Op{Command: spells.Command{
+		Bin:  "sh",
+		Args: []string{"-c", `printf '%s' "${MAGUS_SLOTS-unset}" > env.txt`},
+	}}
+	_, err := runCommand(ctx, op, commandOpts{})
+	s.Require().NoError(err)
+	env, err := os.ReadFile(filepath.Join(dir, "env.txt"))
+	s.Require().NoError(err)
+	s.Equal("unset", string(env), "a nested magus must never read its parent's grant")
 }
 
 // TestRunCommandResolvesMagusRef is the integration proof that runCommand

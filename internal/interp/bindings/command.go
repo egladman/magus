@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/service"
 	"github.com/egladman/magus/internal/spell"
+	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/spells"
@@ -270,6 +272,11 @@ func runnerRefs(ctx context.Context, opts commandOpts) map[string]string {
 			refs[k] = v
 		}
 	}
+	// Only a held seat grants slots. A step outside one gets no ref at all, so naming
+	// $MAGUS_SLOTS there is refused by unknownRunnerRef instead of expanding to 0.
+	if n := budget.SlotsHeld(ctx); n > 0 {
+		refs[spawn.SlotsEnvVar] = strconv.Itoa(n)
+	}
 	for k, v := range opts.refs {
 		refs[k] = v
 	}
@@ -330,6 +337,9 @@ func unknownRunnerRef(opName, ref string) error {
 	where := ""
 	if opName != "" {
 		where = fmt.Sprintf("op %q: ", opName)
+	}
+	if ref == "$"+spawn.SlotsEnvVar {
+		return fmt.Errorf("%s%q is set only while the step holds a seat, and this one holds none", where, ref)
 	}
 	return fmt.Errorf("%s%q is not a value the runner provides", where, ref)
 }
