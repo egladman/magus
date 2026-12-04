@@ -374,6 +374,22 @@ func bash(command string) map[string]any {
 	return map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": command}}
 }
 
+// assertUnreadDiff opens a pull request from a clone that lacks the named base, so
+// pull-request-text denies it with the fetch. push-unverified measures from the clone's own
+// head and finds nothing unread.
+func assertUnreadDiff(t *testing.T, shellAt func(*testing.T, string, string) (func(string) verdict.Judgment, string), linkJudge func(string), describe string) {
+	t.Helper()
+	repo := testkit.NewRepository(t, map[string]string{"README.md": "# key\n"})
+	repo.Git("switch", "-q", "-c", "trim-key")
+	linkJudge(repo.Root())
+	unread, _ := shellAt(t, "trim-key", repo.Root())
+	t.Setenv("MAGUS_VCS_BASE_REF", "HEAD") // after shellAt, whose isolation clears it
+	v := unread(describe + " --draft --base main")
+	assert.Equal(t, verdictWithRule(verdict.Deny, workspaceShellPrefix+"pull-request-text"), unworded(v), v.Reason)
+	assert.Contains(t, v.Reason, "the diff of this pull request cannot be read")
+	assert.Contains(t, v.Reason, "run `git fetch origin main`, then retry")
+}
+
 // The Buzz tests in hack/policy/*.buzz pin each rule against argvs they build by hand.
 // This pins the other half: the policy the root magusfile actually registers, reached
 // through the Go guard from the shell line or tool call a host sends, so a parse the Go
@@ -512,8 +528,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 				Builtins: builtins,
 			}
 			if tc.checkout != nil {
-				// push-unverified measures the push from the fixture's own head, so it finds
-				// nothing unread and the rule the case names decides.
+				// push-unverified then measures from the fixture's head and finds nothing unread.
 				t.Setenv("MAGUS_VCS_BASE_REF", "HEAD")
 				deps.Inspect = testDependencies().Inspect
 				deps.CheckoutState = func(context.Context, string) *types.CheckoutState { return tc.checkout }
@@ -538,11 +553,8 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 		if workspace != "" {
 			ctx = WithLocation(ctx, cacheDir, workspace, workspace)
 		}
-		// Inspect lets push-unverified read a pull request's head, so a rule judged after it
-		// speaks instead of the read's refusal for want of a workspace.
 		deps := Dependencies{
-			CommandRule: m.CommandRule(),
-			Inspect:     testDependencies().Inspect,
+			CommandRule: m.CommandRule(), Inspect: testDependencies().Inspect,
 			CheckoutState: func(context.Context, string) *types.CheckoutState {
 				return &types.CheckoutState{Branch: branch, Base: "origin/main"}
 			},
@@ -687,20 +699,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 		v := run(describe)
 		assert.Contains(t, []verdict.Decision{verdict.Defer, verdict.Advise}, v.Decision, fmt.Sprintf("judged, not failed open: %s%s", v.Reason, v.Context))
 
-		// A clone without the named base has no diff to read, so the description is denied
-		// with the fetch. push-unverified measures from the branch's own head and finds nothing.
-		t.Run("unread diff", func(t *testing.T) {
-			bare := testkit.NewRepository(t, map[string]string{"README.md": "# key\n"})
-			bare.Git("switch", "-q", "-c", "trim-key")
-			linkJudge(bare.Root())
-			unread, _ := shellAt(t, "trim-key", bare.Root())
-			// After shellAt, whose isolation clears the variable.
-			t.Setenv("MAGUS_VCS_BASE_REF", "HEAD")
-			v := unread(describe + " --draft --base main")
-			assert.Equal(t, verdictWithRule(verdict.Deny, workspaceShellPrefix+"pull-request-text"), unworded(v), v.Reason)
-			assert.Contains(t, v.Reason, "the diff of this pull request cannot be read")
-			assert.Contains(t, v.Reason, "run `git fetch origin main`, then retry")
-		})
+		t.Run("unread diff", func(t *testing.T) { assertUnreadDiff(t, shellAt, linkJudge, describe) })
 
 		// A cited ref is looked up in the store of the checkout being judged.
 		store := cache.NewOutputStore(cacheDir)

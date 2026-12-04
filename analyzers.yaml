@@ -1063,7 +1063,7 @@ proofread:
     internal/guard/grant_test.go: {code-comment-sentence: 1}
     internal/guard/graph.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
     internal/guard/guard.go: {code-comment-budget: 78, code-comment-sentence: 130, comment-caps: 52, comment-history: 5, doc-path: 3}
-    internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 40, comment-caps: 1, comment-history: 2, doc-path: 3}
+    internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 39, comment-caps: 1, comment-history: 2, doc-path: 3}
     internal/guard/harness_guard.go: {code-comment-sentence: 1}
     internal/guard/heartbeat.go: {code-comment-budget: 5, code-comment-sentence: 8}
     internal/guard/heartbeat_test.go: {provenance: 1}
