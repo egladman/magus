@@ -134,6 +134,7 @@ func stopRequest(ctx context.Context, deps Dependencies, env stopEnvelope, who h
 	if deps.CheckoutState != nil && at.workspace != "" {
 		req.Checkout = deps.CheckoutState(ctx, cmp.Or(at.dir, at.workspace))
 	}
+	req.ShellBlocks, req.ShellBlocksPending = pinnedShellBlocks(ctx)
 	return req
 }
 

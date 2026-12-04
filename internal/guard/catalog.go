@@ -114,6 +114,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocUnknownEnv, audience: audiencePerson},
 	{doc: ruleDocUnreadCommand, audience: audiencePerson},
 	{doc: ruleDocSpawnCommand, audience: audienceAgent},
+	{doc: ruleDocReplyBlocks, audience: audienceAgent},
 	{doc: ruleDocFocusRead, audience: audienceAgent},
 	{doc: ruleDocHookWiringWrite, audience: audienceAgent},
 	{doc: ruleDocLeaseCheckout, audience: audienceAgent},
@@ -718,6 +719,16 @@ var ruleDocSpawnCommand = types.RuleDoc{
 	Why: "A worker runs the commands in its spawn prompt as written, so a denied one is refused in every worker the prompt reaches, or teaches each of them a way around the refusal. " +
 		"Only what the prompt presents as a command is graded, a fenced shell block or an inline code span, with the same rules a shell line gets. A line naming a command to forbid it (never, do not, denied, instead of) is passed over, and a `<placeholder>` reads as a word rather than a redirect. " +
 		"A command the person runs reaches no hook, so a reply's fenced shell blocks are judged at stop as if the agent ran them, and the first denied one refuses the stop once. Its inline spans are not: a reply names commands in prose.",
+}
+
+var ruleDocReplyBlocks = types.RuleDoc{
+	Name:    string(denyRuleReplyBlocks),
+	Catches: "a stopping reply that hands the person shell work as a sequence of steps",
+	Why: "A person handed one command, then the next, then a nudge for the one after, does the agent's sequencing by hand. " +
+		"A stop is refused once when its reply holds more than one runnable shell block, or when it hands a block and the session's previous stop handed one too with no message from the person between them. " +
+		"One block passes whatever it holds, `a && b` included, and a block a line forbidding it introduces is not counted. " +
+		"The refusal counts the steps and names one command to hand instead: the workspace's served script for them, or `magus buzz <script>` with every step in one script. " +
+		"A magus\\guard.stop rule reads the blocks and their verdicts as ShellBlocks and ShellBlocksPending, and may only strengthen this.",
 }
 
 var ruleDocFocusRead = types.RuleDoc{

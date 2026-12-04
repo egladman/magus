@@ -2,6 +2,8 @@ package types
 
 import (
 	"fmt"
+
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
 // AgentRole is where the calling agent stands, computed from the job store and the
@@ -261,6 +263,24 @@ type StopRequest struct {
 	Dir string
 	// Workspace is the root of the workspace holding Dir, empty when none does.
 	Workspace string
+	// ShellBlocks are the runnable shell blocks the stopping reply hands the person, in
+	// order, each with the built-in verdict for it. A block a line forbidding it introduces
+	// is left out. Empty when the reply hands none.
+	ShellBlocks []ShellBlock
+	// ShellBlocksPending is true when this session's previous stop also handed the person a
+	// shell block and the person has sent no message since. Always false for a subagent,
+	// whose replies never reach the person.
+	ShellBlocksPending bool
+}
+
+// ShellBlock is one fenced shell block a stopping reply hands the person.
+type ShellBlock struct {
+	// Text is the block's commands, as the person would paste them.
+	Text string
+	// Decision is the built-in verdict for Text judged as the person's own call.
+	Decision verdict.Decision
+	// Rule is the built-in rule that decided, empty when none did.
+	Rule string
 }
 
 // CommandInvocation is one program a shell line runs.

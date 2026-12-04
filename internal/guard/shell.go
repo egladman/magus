@@ -166,6 +166,9 @@ const (
 	denySpawnUnbriefed   denyRuleName = "spawn-before-skill"
 	denyBuzzUnbriefed    denyRuleName = "buzz-before-skill"
 	denyRuleBriefCommand denyRuleName = "spawn-command"
+	// A stopping reply that hands the person shell work in steps; see
+	// internal/guard/handed.go.
+	denyRuleReplyBlocks denyRuleName = "reply-blocks"
 	// Any graded call, shell line or write; see internal/guard/architecture.go.
 	denyArchitectureUnbriefed denyRuleName = "architecture-before-skill"
 	// A graded call that picks magus `ci` or the host's CI/CD while the person's
