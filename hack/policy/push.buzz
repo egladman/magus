@@ -22,12 +22,6 @@ export fun readUnverified(dir: str, revision: str) > result\Result::<UnverifiedR
     }
 }
 
-// decidePublish is decidePush for the hook. A draft pull request is judged as a ready one is;
-// draft stays because hack/policy/guard.buzz passes it.
-export fun decidePublish(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>, draft: bool) > GuardVerdict {
-    return decidePush(push, read: read);
-}
-
 // decidePush refuses push when its commit changed a declared file no passing run read as
 // the commit holds it. It refuses as unjudged when what it publishes, or which runs read
 // it, is unknown. A line that publishes nothing is allowed without a read. A file no target
@@ -403,7 +397,7 @@ test "a pull request call is worded as opening one" {
 test "a non-draft pull request whose head no passing run read is refused" {
     final pr = CommandPush{ tool = "gh", dir = "/w", revision = "0123456789abcdef0123", opensPullRequest = true };
     final report = UnverifiedReport{ revision = pr.revision, unverified = [UnverifiedFile{ path = "a.go", declared = true }] };
-    final v = decidePublish(pr, read: stub(report, asked: mut [<str>]), draft: false);
+    final v = decidePush(pr, read: stub(report, asked: mut [<str>]));
     std\assert(v.decision == magus\GuardDecision.deny, message: v.decision.value);
     std\assert(verdict\checked(v, label: "a ready pull request").decision == v.decision, message: "a deny keeps the verdict shape");
     std\assert(v.reason.indexOf("; refused:") != null, message: v.reason);
@@ -415,16 +409,14 @@ test "a plain push whose head no run read is refused, as a pull request is" {
     final plain = decidePush(pushed, read: stub(report, asked: mut [<str>]));
     std\assert(plain.decision == magus\GuardDecision.deny, message: plain.decision.value);
     std\assert(plain.reason.indexOf("; refused:") != null, message: plain.reason);
-    final hook = decidePublish(pushed, read: stub(report, asked: mut [<str>]), draft: false);
-    std\assert(hook.decision == magus\GuardDecision.deny, message: hook.decision.value);
-    final draft = decidePublish(pr, read: stub(report, asked: mut [<str>]), draft: true);
-    std\assert(draft.decision == magus\GuardDecision.deny, message: draft.decision.value);
+    final opened = decidePush(pr, read: stub(report, asked: mut [<str>]));
+    std\assert(opened.decision == plain.decision, message: opened.decision.value);
 }
 
 test "a non-draft pull request whose head a run read is allowed, and an unjudged read is refused" {
     final pr = CommandPush{ tool = "gh", dir = "/w", revision = "0123456789abcdef0123", opensPullRequest = true };
-    final read = decidePublish(pr, read: stub(UnverifiedReport{ revision = pr.revision }, asked: mut [<str>]), draft: false);
+    final read = decidePush(pr, read: stub(UnverifiedReport{ revision = pr.revision }, asked: mut [<str>]));
     std\assert(read.decision == magus\GuardDecision.defer, message: read.decision.value);
-    final unjudged = decidePublish(pr, read: stub(UnverifiedReport{ unknown = "no store" }, asked: mut [<str>]), draft: false);
+    final unjudged = decidePush(pr, read: stub(UnverifiedReport{ unknown = "no store" }, asked: mut [<str>]));
     std\assert(unjudged.decision == magus\GuardDecision.deny, message: unjudged.decision.value);
 }
