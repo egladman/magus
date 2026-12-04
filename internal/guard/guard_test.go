@@ -420,7 +420,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 		{rule: "unplaced-call", name: "a push after a cd to a variable", input: bash(`cd "$X" && git push origin HEAD:pin-key`),
 			decision: verdict.Deny, reason: "spell the directory as a literal path"},
 		{rule: "push-unverified", name: "a push of the commit the same line rebases to", input: bash(`git rebase origin/main && git push origin HEAD:pin-key`),
-			checkout: &types.CheckoutState{Branch: "pin-key", Base: "origin/main", RemoteBranches: []string{"origin/main"}}, decision: verdict.Advise,
+			checkout: &types.CheckoutState{Branch: "pin-key", Base: "origin/main", RemoteBranches: []string{"origin/main"}}, decision: verdict.Deny,
 			reason: "magus cannot tell, before the line runs, which commit this push publishes"},
 		{rule: "branch-name", name: "the main session pushes an uppercase, underscored name", input: bash("git push origin HEAD:Pin_Key"),
 			checkout: &types.CheckoutState{Branch: "pin-key", Base: "origin/main", RemoteBranches: []string{"origin/main"}}, decision: verdict.Deny, reason: "`Pin_Key` is not a branch name to publish"},
@@ -512,6 +512,10 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 				Builtins: builtins,
 			}
 			if tc.checkout != nil {
+				// push-unverified measures the push from the fixture's own head, so it finds
+				// nothing unread and the rule the case names decides.
+				t.Setenv("MAGUS_VCS_BASE_REF", "HEAD")
+				deps.Inspect = testDependencies().Inspect
 				deps.CheckoutState = func(context.Context, string) *types.CheckoutState { return tc.checkout }
 			}
 			v := Judge(ctx, deps, Request{Host: "claude-code", Input: hookJSON(t, input), Lease: tc.lease})
@@ -534,8 +538,11 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 		if workspace != "" {
 			ctx = WithLocation(ctx, cacheDir, workspace, workspace)
 		}
+		// Inspect lets push-unverified read a pull request's head, so a rule judged after it
+		// speaks instead of the read's refusal for want of a workspace.
 		deps := Dependencies{
 			CommandRule: m.CommandRule(),
+			Inspect:     testDependencies().Inspect,
 			CheckoutState: func(context.Context, string) *types.CheckoutState {
 				return &types.CheckoutState{Branch: branch, Base: "origin/main"}
 			},
@@ -680,15 +687,20 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 		v := run(describe)
 		assert.Contains(t, []verdict.Decision{verdict.Defer, verdict.Advise}, v.Decision, fmt.Sprintf("judged, not failed open: %s%s", v.Reason, v.Context))
 
-		// A workspace that is no repository has no diff to read: the description is denied
-		// with the fetch that would make it readable, never judged on facts nobody read.
-		bare := t.TempDir()
-		linkJudge(bare)
-		unread, _ := shellAt(t, "trim-key", bare)
-		v = unread(describe)
-		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceShellPrefix+"pull-request-text"), unworded(v), v.Reason)
-		assert.Contains(t, v.Reason, "the diff of this pull request cannot be read")
-		assert.Contains(t, v.Reason, "run `git fetch origin main`, then retry")
+		// A clone without the named base has no diff to read, so the description is denied
+		// with the fetch. push-unverified measures from the branch's own head and finds nothing.
+		t.Run("unread diff", func(t *testing.T) {
+			bare := testkit.NewRepository(t, map[string]string{"README.md": "# key\n"})
+			bare.Git("switch", "-q", "-c", "trim-key")
+			linkJudge(bare.Root())
+			unread, _ := shellAt(t, "trim-key", bare.Root())
+			// After shellAt, whose isolation clears the variable.
+			t.Setenv("MAGUS_VCS_BASE_REF", "HEAD")
+			v := unread(describe + " --draft --base main")
+			assert.Equal(t, verdictWithRule(verdict.Deny, workspaceShellPrefix+"pull-request-text"), unworded(v), v.Reason)
+			assert.Contains(t, v.Reason, "the diff of this pull request cannot be read")
+			assert.Contains(t, v.Reason, "run `git fetch origin main`, then retry")
+		})
 
 		// A cited ref is looked up in the store of the checkout being judged.
 		store := cache.NewOutputStore(cacheDir)
