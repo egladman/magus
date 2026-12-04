@@ -1,26 +1,14 @@
-// push-unverified: a push or `gh pr create` whose commit changed a file, since its merge
-// base, that a target declares and no passing run in the pushing checkout read as that
-// commit holds it; and one magus could not judge. It advises while `advising` holds, and
-// refuses once that is false.
+// push-unverified refuses a push or `gh pr create` whose commit changed a declared file no
+// passing run read as the commit holds it. It refuses one magus could not judge too.
 //
-// A changed file no target declares as an input or output has no run that could read it. It
-// does not block: the reply names it, and declaring it as a target's input is how it gets
-// checked.
-//
-// A line whose directory only running it reveals reaches this rule with `req.push` carrying
-// Unknown, and unplaced-call refuses it first (guard.buzz judge). This rule still reads
-// Unknown as unjudged, so it does not rely on that order for correctness.
+// A changed file no target declares does not block; the reply names it. An Unknown push
+// reads as unjudged, whichever rule refuses it first.
 namespace agentpolicy\push;
 
 import "std";
 import "magus";
 import "result";
 import "./hack/policy/verdict" as verdict;
-
-// advising makes the rule answer with advice wherever it would refuse. It is false. The read
-// weighs a run over uncommitted edits by the content its cache key recorded, so a push and a
-// pull request get one verdict.
-final advising = false;
 
 // named is how many unread files a reply lists by path.
 final named = 5;
@@ -34,37 +22,31 @@ export fun readUnverified(dir: str, revision: str) > result\Result::<UnverifiedR
     }
 }
 
-// decidePush refuses push (advises, while advising holds) when its commit changed a file a
-// target declares and no passing run read as the commit holds it, and as unjudged when what
-// it publishes, or which runs read it, is unknown. A line that publishes nothing is allowed
-// without a read.
-// Files no target declares are named in an advisory and never block. The hook and
-// hack/dev/land-commits.buzz both call it, with the same read.
-export fun decidePush(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>) > GuardVerdict {
-    return decide(push, read: read, ready: false);
-}
-
-// decidePublish is decidePush for the hook. It refuses a non-draft pull request whose head
-// no passing run read, even while advising holds.
+// decidePublish is decidePush for the hook. A draft pull request is judged as a ready one is;
+// draft stays because hack/policy/guard.buzz passes it.
 export fun decidePublish(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>, draft: bool) > GuardVerdict {
-    return decide(push, read: read, ready: push != null and push!.opensPullRequest and !draft);
+    return decidePush(push, read: read);
 }
 
-fun decide(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>, ready: bool) > GuardVerdict {
+// decidePush refuses push when its commit changed a declared file no passing run read as
+// the commit holds it. It refuses as unjudged when what it publishes, or which runs read
+// it, is unknown. A line that publishes nothing is allowed without a read. A file no target
+// declares is named in an advisory.
+export fun decidePush(push: CommandPush?, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>) > GuardVerdict {
     if (push == null) {
         return magus\guard.defer();
     }
     final p = push!;
     if (p.revision == "") {
-        return refused(lineUnjudged(p.unknown), ready: false);
+        return refused(lineUnjudged(p.unknown));
     }
     final got = read(p.dir, revision: p.revision);
     if (got.error -> e) {
-        return refused(readUnjudged(e.message), ready: false);
+        return refused(readUnjudged(e.message));
     }
     final report = got.value!;
     if (report.unknown != "") {
-        return refused(readUnjudged(report.unknown), ready: false);
+        return refused(readUnjudged(report.unknown));
     }
     final checkable = mut [<UnverifiedFile>];
     final unclaimed = mut [<UnverifiedFile>];
@@ -81,23 +63,10 @@ fun decide(push: CommandPush?, read: fun (dir: str, revision: str) > result\Resu
     if (checkable.len() == 0) {
         return magus\guard.advise(unclaimedNote(unclaimed, report: report, dir: p.dir), opts: {"rule": "push-unverified"});
     }
-    return refused(unverifiedDenial(p, report: report, checkable: checkable, unclaimed: unclaimed, ready: ready), ready: ready);
+    return refused(unverifiedDenial(p, report: report, checkable: checkable, unclaimed: unclaimed));
 }
 
-// later says what the answer does now: it advises while advising holds, unless ready.
-fun later(ready: bool) > str {
-    if (advising and !ready) {
-        return "this advises for now and will refuse later";
-    }
-    return "refused";
-}
-
-// refused is the rule's answer where it would refuse: advice while advising holds, unless
-// ready, which opens a non-draft pull request.
-fun refused(text: str, ready: bool) > GuardVerdict {
-    if (advising and !ready) {
-        return magus\guard.advise(text, opts: {"rule": "push-unverified"});
-    }
+fun refused(text: str) > GuardVerdict {
     return magus\guard.deny(text, opts: {"rule": "push-unverified"});
 }
 
@@ -125,7 +94,7 @@ fun published(p: CommandPush) > str {
 // lineUnjudged refuses a push whose commit magus cannot name before the line runs; why is
 // what about the line hides it.
 fun lineUnjudged(why: str) > str {
-    return "magus cannot tell, before the line runs, which commit this push publishes; {later(false)}:\n"
+    return "magus cannot tell, before the line runs, which commit this push publishes; refused:\n"
         + "{why}\n"
         + "Run the push as one call of its own, naming one revision in literal words.";
 }
@@ -133,7 +102,7 @@ fun lineUnjudged(why: str) > str {
 // readUnjudged refuses a push whose files the read could not weigh; why is the step that did
 // not finish.
 fun readUnjudged(why: str) > str {
-    return "magus could not finish checking this push's changed files against the recorded runs; {later(false)}:\n"
+    return "magus could not finish checking this push's changed files against the recorded runs; refused:\n"
         + "{why}\n"
         + "Nothing on the line is wrong. Run it again; if the same reason comes back twice, report it and stop.";
 }
@@ -232,9 +201,9 @@ export fun remedy(unread: [str]) > [str] {
     return lines;
 }
 
-fun unverifiedDenial(p: CommandPush, report: UnverifiedReport, checkable: [UnverifiedFile], unclaimed: [UnverifiedFile], ready: bool) > str {
+fun unverifiedDenial(p: CommandPush, report: UnverifiedReport, checkable: [UnverifiedFile], unclaimed: [UnverifiedFile]) > str {
     final n = checkable.len();
-    final lines = mut ["{published(p)} changes {files(n)} that no passing run has read as committed; {later(ready)}: run the command on each line before you push"];
+    final lines = mut ["{published(p)} changes {files(n)} that no passing run has read as committed; refused: run the command on each line before you push"];
     final unread = mut [<str>];
     foreach (f in report.unverified) {
         unread.append(f.path);
