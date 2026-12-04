@@ -107,21 +107,19 @@ func RefLines(refs []RunRef) string {
 		}
 		byTarget[r.Target] = append(byTarget[r.Target], r)
 		statusWidth = max(statusWidth, len(r.Status))
-		runWidth = max(runWidth, len(runName(r)))
+		runWidth = max(runWidth, len(fmt.Sprintf("%s %s", r.Target, r.Project)))
 	}
 	groups := make([]string, 0, len(order))
 	for _, target := range order {
 		var b strings.Builder
 		for _, r := range byTarget[target] {
 			pad := strings.Repeat(" ", statusWidth-len(r.Status))
-			fmt.Fprintf(&b, "[%s]%s %-*s  %s\n", r.Status, pad, runWidth, runName(r), r.Ref)
+			fmt.Fprintf(&b, "[%s]%s %-*s  %s\n", r.Status, pad, runWidth, fmt.Sprintf("%s %s", r.Target, r.Project), r.Ref)
 		}
 		groups = append(groups, strings.TrimSuffix(b.String(), "\n"))
 	}
 	return strings.Join(groups, "\n\n")
 }
-
-func runName(r RunRef) string { return r.Target + " " + r.Project }
 
 // RunArtifact is one file the run produced, with the classification `magus describe
 // file` would give it. Role rides along because "where did the build put it" and "is

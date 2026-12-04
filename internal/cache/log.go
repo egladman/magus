@@ -1319,7 +1319,7 @@ func runName(project, target string) string {
 	if target == "" {
 		return project
 	}
-	return target + " " + project
+	return fmt.Sprintf("%s %s", target, project)
 }
 
 // printFailedRefs names each failed target and its ref under the summary line,
