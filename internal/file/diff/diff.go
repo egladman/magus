@@ -1,5 +1,3 @@
-// Package diff provides mtime+size snapshot diffing for attributing concurrent file writes.
-// Not cryptographic; use cache.Hash for exact-content guarantees.
 package diff
 
 import (
@@ -18,6 +16,9 @@ import (
 )
 
 // Snap is a snapshot of files keyed by absolute path; values pack mtime_ns and size into one int64.
+//
+// Mtime and size snapshots support write attribution. Use cache.Hash when exact content
+// matters.
 type Snap map[string]int64
 
 // pack encodes mtime+size into one int64. Collisions are benign (worst case: missed diff).

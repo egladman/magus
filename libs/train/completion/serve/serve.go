@@ -1,7 +1,3 @@
-// Package serve forks llama-server as a tool and talks to its /infill endpoint. magus
-// never serves a model itself: the binary is the one llama.cpp builds, pinned by commit
-// the way stage S0 pinned llama-bench, and this package starts it, waits for it to load
-// and stops it.
 package serve
 
 import (

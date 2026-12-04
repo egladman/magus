@@ -1,18 +1,3 @@
-// Package notes is the console-facing NotesService handler: a READ-ONLY view over the
-// workspace's human-authored notes, both the shared store in the checkout and the private
-// one on this machine.
-//
-// It is the deliberate opposite of the memory handler beside it. Memory is agent-written, so
-// a browser edit/delete route is its safety valve against records nobody curates. A note is
-// human-written, and that guarantee IS its value: a note is the one node class the knowledge
-// graph does not derive from the workspace, so nothing here corroborates it later and its
-// only provenance is the person who wrote it. A browser write would put an unattributable
-// author on that store and undoing it would not restore the guarantee, so this handler has no
-// write path at all: the CLI's `magus notes edit` opens an editor, and that stays the way in.
-//
-// A note's body is UNTRUSTED in the ordinary sense that it is prose from a file: clients must
-// render it as text, never as trusted HTML. The distinction from memory is about provenance,
-// not about escaping.
 package notes
 
 import (
@@ -44,6 +29,9 @@ type workspace interface {
 }
 
 // Service implements notesv1alpha1connect.NotesServiceHandler over the on-disk note stores.
+//
+// Notes are authored in the CLI editor so their authorship remains attributable. Clients must
+// render the note body as untrusted text.
 type Service struct {
 	ws  workspace
 	cfg config.Config

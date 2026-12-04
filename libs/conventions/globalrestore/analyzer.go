@@ -1,12 +1,3 @@
-// Package globalrestore keeps a test from leaving process-global state changed.
-//
-// A package-level variable that commands read as a default is shared by every
-// test in the binary. A test that assigns it and never puts it back leaks the
-// new value into whichever test a narrowed run puts next, so the failure
-// appears only under `-run`. A test function, a subtest closure or a helper
-// taking a *testing.T that assigns a configured variable, or a field or element
-// of one, must register a restore: a t.Cleanup or a deferred call that assigns
-// the variable, directly or through a package function that does.
 package globalrestore
 
 import (

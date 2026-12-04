@@ -10,7 +10,7 @@ proofread:
     magusfile.buzz: {doc-path: 3}
     pairing.go: {code-comment-budget: 3, code-comment-sentence: 5}
     pairing_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
-    plugin/plugin.go: {code-comment-budget: 2, code-comment-sentence: 3}
+    plugin/plugin.go: {code-comment-budget: 1, code-comment-sentence: 2}
     plugin/plugin_test.go: {code-comment-budget: 3, code-comment-sentence: 4}
-    testpairing.go: {code-comment-budget: 4, code-comment-sentence: 13}
+    testpairing.go: {code-comment-budget: 3, code-comment-sentence: 10}
     testpairing_test.go: {code-comment-sentence: 2}

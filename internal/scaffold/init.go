@@ -1,6 +1,3 @@
-// Package scaffold writes what `magus init` and `magus init spell` leave behind: the
-// starter magusfile, the config, the VCS merge driver and hooks, and a new spell's
-// source. The command parses flags and picks which of these to run.
 package scaffold
 
 import (

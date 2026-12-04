@@ -1,9 +1,3 @@
-// Package bench turns an agent benchmark results tree into a report in three
-// stages: Extract (runs to metrics), Analyze (metrics to statistics) and
-// Report (statistics to markdown). Each stage only reads artifacts, so a
-// scored run is analyzed as often as wanted without re-running an agent. The
-// record types here are the file formats: metrics.jsonl carries one ScoredRun
-// or controlRun per line, analysis.json one Analysis.
 package bench
 
 // The two setups the paired comparison names. A record's arm stays a plain

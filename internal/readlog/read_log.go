@@ -1,12 +1,3 @@
-// Package readlog records what a workspace load read from outside its own sources: the
-// environment variables it looked up and the files it opened. A load's declarations are a
-// function of those reads as much as of the magusfiles, so a stamp that stands for "the
-// evaluated workspace is unchanged" folds them in, and a read answered from a stored
-// knowledge graph never has to evaluate the workspace to know it still holds.
-//
-// The log rides on the context during the load; every host read that can shape a top
-// level (environ.Lookup, fs.readFile, the Buzz source reader) records into it when one is
-// there and costs nothing when none is.
 package readlog
 
 import (
@@ -17,6 +8,10 @@ import (
 
 // Log is what one load read. Safe for concurrent use: a load evaluates projects in
 // parallel.
+//
+// Workspace declarations also depend on external reads. Their log contributes to the workspace
+// stamp, so a stored knowledge graph can establish freshness without re-evaluating the
+// workspace.
 type Log struct {
 	mu     sync.Mutex
 	files  map[string]struct{}

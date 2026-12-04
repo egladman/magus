@@ -1,28 +1,3 @@
-// Package identity derives the identity of a long-running service from its resolved
-// process command, for three purposes:
-//
-//   - Fingerprint: the exact-match "sharing key". Two services with the same
-//     fingerprint are the same instance and may be deduped/auto-shared. It is
-//     deliberately conservative (default-include, explicitly-exclude): anything
-//     that could make two instances behave differently is in the hash, because
-//     auto-merge is the dangerous direction (merging two services that differ in a
-//     load-bearing way, e.g. POSTGRES_DB, would point one project at another's
-//     database).
-//
-//   - ClusterKey: the coarse "near-match key" (image repository + primary
-//     container port). Services sharing a cluster key but not a fingerprint are
-//     the sprawl foot-gun: subtly-different copies of the same service that will
-//     run as separate processes. They cannot be safely auto-merged, so they are
-//     surfaced to a human via [NearDuplicates].
-//
-//   - InstanceKey: [Fingerprint] namespaced to one workspace, which is the key a
-//     RUNNING instance may actually be shared under. The broker hosts services for
-//     every workspace on the machine, so config identity alone would let two
-//     checkouts share one container.
-//
-// Identity is inferred today with a docker-argv heuristic ([Parse]), since the
-// canonical case is a container service. A spell-provided identity descriptor on
-// spells.Service will supersede the heuristic where present.
 package identity
 
 import (
@@ -57,6 +32,9 @@ type Identity struct {
 // therefore carries a tool-aware identity. When false, dedup falls back to the
 // raw argv and the service does not participate in near-duplicate clustering.
 func (i Identity) IsContainer() bool { return i.Image != "" }
+
+// The broker spans workspaces. Namespacing a config fingerprint prevents two unrelated
+// checkouts from sharing a running instance.
 
 // InstanceKey returns the key a RUNNING service may be shared under, namespacing
 // [Fingerprint] to one workspace.

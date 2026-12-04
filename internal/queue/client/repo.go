@@ -1,6 +1,3 @@
-// Package client wires the merge queue to magus: [OpenVCS] resolves magus's version
-// control backend, which implements every VCS capability the queue's steps take, and
-// [Workspace] is the build tool's facts, through magus's Go SDK.
 package client
 
 import (

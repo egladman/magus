@@ -97,21 +97,21 @@ proofread:
   baseline:
     ast/ast.go: {banner: 2, code-comment-budget: 5, code-comment-sentence: 19, comment-caps: 11}
     ast/walk.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    benchmarks/comparison/comparison.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 1}
+    benchmarks/comparison/comparison.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
     benchmarks/comparison/comparison_test.go: {code-comment-budget: 2, code-comment-sentence: 5}
-    benchmarks/comparison/engines_cgo.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    benchmarks/comparison/engines_cgo.go: {code-comment-sentence: 1}
     benchmarks/comparison/engines_pure.go: {code-comment-budget: 1}
-    benchmarks/comparison/luajit_cgo.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    benchmarks/comparison/umka_cgo.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 8, comment-first-person: 1}
+    benchmarks/comparison/luajit_cgo.go: {code-comment-budget: 1, code-comment-sentence: 1}
+    benchmarks/comparison/umka_cgo.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 8, comment-first-person: 1}
     benchmarks/upstream/programs/fiber.buzz: {code-comment-budget: 1, provenance: 1}
     benchmarks/upstream/programs/mandelbrot.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     benchmarks/upstream/programs/match.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    benchmarks/upstream/upstream.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 3, doc-path: 1}
+    benchmarks/upstream/upstream.go: {code-comment-sentence: 1}
     benchmarks/upstream/upstream_test.go: {code-comment-sentence: 1}
     buzzgen/callback.go: {code-comment-sentence: 1}
     buzzgen/callback_test.go: {code-comment-sentence: 1, comment-caps: 2}
     buzzgen/config.go: {code-comment-sentence: 1}
-    buzzgen/mirror.go: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 10, comment-history: 1}
+    buzzgen/mirror.go: {code-comment-budget: 8, code-comment-sentence: 12, comment-caps: 9}
     buzzgen/mirror_test.go: {code-comment-sentence: 3, comment-caps: 1}
     buzzgen/reach.go: {code-comment-budget: 1, code-comment-sentence: 2}
     bytecode_cache.go: {code-comment-budget: 6, code-comment-sentence: 6}
@@ -122,7 +122,7 @@ proofread:
     checker_members_test.go: {code-comment-sentence: 1, provenance: 1}
     checker_test.go: {banner: 5, code-comment-budget: 38, code-comment-sentence: 41, comment-caps: 16, comment-history: 6, provenance: 3}
     checker_typenames.go: {code-comment-budget: 3, code-comment-sentence: 4}
-    cmd/buzz/main.go: {code-comment-budget: 5, code-comment-sentence: 3}
+    cmd/buzz/main.go: {code-comment-budget: 4, code-comment-sentence: 3}
     compiler.go: {code-comment-budget: 18, code-comment-sentence: 24, comment-caps: 7}
     compiler_test.go: {code-comment-budget: 27, code-comment-sentence: 26, comment-caps: 11, comment-history: 1, provenance: 8}
     conformance.go: {code-comment-sentence: 1}
@@ -171,7 +171,7 @@ proofread:
     std/os_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     std/serialize.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 2, comment-first-person: 1}
     std/serialize_test.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
-    std/std.go: {code-comment-budget: 3, code-comment-sentence: 3, comment-caps: 3}
+    std/std.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 3}
     std/std_test.go: {code-comment-budget: 5, code-comment-sentence: 3, comment-caps: 4}
     std/testing.buzz: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 5, comment-history: 2}
     token/token.go: {code-comment-budget: 9, code-comment-sentence: 10, comment-caps: 7, comment-history: 1}
@@ -192,7 +192,7 @@ proofread:
     vm/ffi_mem_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     vm/ffi_pin.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/ffi_pin_tinygo.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    vm/ffi_purego.go: {banner: 1, code-comment-budget: 18, code-comment-sentence: 20, comment-caps: 5, comment-first-person: 4, comment-history: 1}
+    vm/ffi_purego.go: {banner: 1, code-comment-budget: 17, code-comment-sentence: 16, comment-caps: 5, comment-first-person: 3, comment-history: 1}
     vm/ffi_zig.go: {code-comment-budget: 6, code-comment-sentence: 6, comment-caps: 1, comment-first-person: 1, comment-history: 1}
     vm/fiber.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 7, comment-history: 1}
     vm/gc_collect.go: {code-comment-budget: 12, code-comment-sentence: 13, comment-caps: 4, comment-history: 2}
@@ -228,6 +228,5 @@ proofread:
     vm/value_unsafe.go: {code-comment-budget: 4, code-comment-sentence: 13, comment-caps: 1, comment-first-person: 3}
     vm/vm.go: {banner: 2, code-comment-budget: 56, code-comment-sentence: 60, comment-caps: 19, comment-first-person: 3, comment-history: 6}
     vm/vm_test.go: {code-comment-sentence: 1, comment-caps: 2}
-    wasm/main.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 2}
     zdef_decl.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 1, comment-history: 1}
     zdef_decl_test.go: {code-comment-budget: 1, code-comment-sentence: 2}

@@ -1,17 +1,3 @@
-// Package unverified reads which files a commit changed that no passing run recorded in a
-// checkout read as the commit holds them.
-//
-// A run counts for a file when it passed, read the file (or wrote it), and the file held,
-// when it ran, what the commit holds, whatever else in the tree was uncommitted. It read
-// the file when its target's declared inputs claim it, held to the paths its command names
-// when it names any; a target that declares no inputs read only the paths its command
-// names. A clean run's revision says what the file held; for a run over uncommitted edits
-// the tree must hold the commit's copy, unwritten since the run started. A cache hit
-// records a new attempt over the current tree with Cached set, and counts as a run of the
-// target's declared inputs. Evidence is per
-// checkout, the store under <root>/.magus/outputs: a second worktree sees no runs until the
-// targets run there, which are cache hits. A clean attempt can be evicted by five later
-// attempts of the same key.
 package unverified
 
 import (
@@ -128,6 +114,10 @@ func (noProjects) All() []*types.Project     { return nil }
 func (noProjects) Get(string) *types.Project { return nil }
 
 // Open resolves c's version control and its top level, then reads revision there.
+//
+// A passing attempt covers a path only if its scoped inputs include the path and its bytes
+// match the commit. A cache hit records a new attempt in the current checkout. Attempt history
+// is checkout-local and later attempts can evict older evidence.
 func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedReport {
 	unknown := func(why string) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: revision, Unknown: why}

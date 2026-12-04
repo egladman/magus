@@ -1,36 +1,3 @@
-// Package pricing is the checked-in model list-price table and the loader that
-// reads it. rates.json records which vendor's published page the numbers came
-// from and the date they were read; the hostagnostic linter is why the
-// name lives in the data rather than in this prose.
-//
-// The table is the cost basis on purpose. A host's self-reported dollar figure
-// is a client-side estimate computed from whatever price table that binary
-// carries, and such a table typically falls back to a default model's rates for
-// an id it has never heard of, which prices a run at a constant multiple of the
-// truth with nothing in the output saying so. This loader errors on a model it
-// does not know instead, so an unpriced run stops rather than being quietly
-// mispriced.
-//
-// There is no first-party JSON pricing API. The published machine-readable
-// source is the docs Markdown named in rates.json's _source; GET /v1/models
-// returns ids, context windows and capabilities but no prices. The only
-// programmatic source of ACTUAL billed USD is the Admin API cost report
-// (GET /v1/organizations/cost_report), which needs an Admin API key, is daily
-// granularity only, groups by workspace or description, and returns decimal
-// strings in cents. It cannot attribute spend to a single benchmark run unless
-// that run gets a workspace of its own.
-//
-// Refreshing the table is an explicit edit or an explicitly invoked target that
-// rewrites rates.json. Nothing here reaches the network: a published number
-// must never move because a fetch succeeded or failed at report time.
-//
-// The table carries no batch, fast-mode or inference-geo pricing. Those are
-// billing modes the published page also lists, but benchmarks/agent's runner
-// always issues an ordinary interactive request (runner/agent.sh execs the agent
-// CLI in print mode with no batch, fast-mode or inference_geo lever), so no run this package
-// ever prices could have used one. Options and Effective existed here with no
-// caller but their own tests; wire them back in, with the rates restored from
-// the vendor's page, if the runner ever gains a way to select a mode.
 package pricing
 
 import (
@@ -48,6 +15,10 @@ import (
 // tokensPerPriceUnit is the denominator every rate is quoted against.
 const tokensPerPriceUnit = 1_000_000.0
 
+// rates.json records the source and date of published list prices. Keeping local
+// rates makes reports independent of the host client's estimates. The runner
+// issues interactive requests, so the table omits other billing modes.
+//
 //go:embed rates.json
 var embedded []byte
 

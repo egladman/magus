@@ -1,7 +1,3 @@
-// Command train runs the stage S0 probes of the local-models plan over the inputs
-// libs/train/inputs.yaml pins, and appends one row per run to libs/train/runs.jsonl.
-// It never serves a model: mlx_lm.lora, llama-bench and llama-server do the model work,
-// and this command measures them.
 package main
 
 import (
@@ -28,6 +24,8 @@ import (
 	"github.com/egladman/magus/libs/xdg"
 )
 
+// The S0 probes measure the model tools over inputs pinned in inputs.yaml.
+// Each run appends a row to runs.jsonl.
 func main() {
 	command.Main(root())
 }

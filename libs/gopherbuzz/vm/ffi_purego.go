@@ -1,27 +1,3 @@
-// The build constraint matches github.com/ebitengine/purego's own support
-// matrix for Dlopen/Dlsym/RegisterFunc (its syscall_sysv.go and func.go tags):
-// the OS/arch combinations where purego can open a shared library and build an
-// ABI-correct call stub. On anything else this file is excluded and zdef()
-// reports that FFI is unsupported (see ffi.go). Keep this tag in sync with
-// purego on upgrades; a mismatch surfaces immediately as a build failure on the
-// affected target, never as a runtime fault.
-//
-// Note the !android clause: in Go's build system GOOS=android also satisfies the
-// `linux` constraint, but purego's pure-Go dlopen path excludes android (its
-// android backend needs cgo), so we exclude it here too — matching purego's own
-// `&& !android` on func.go.
-//
-// The !noffi clause is an opt-out for builds that must not depend on a dynamic
-// loader. purego reaches dlopen/dlsym through //go:cgo_import_dynamic, which is
-// how it avoids cgo — but that directive still gives the binary a PT_INTERP and
-// DT_NEEDED entries for libc, libdl, and libpthread, even under CGO_ENABLED=0. A
-// scratch or distroless/static image has none of those, so the binary cannot exec
-// at all there, reporting only "no such file or directory". Building with
-// `-tags noffi` drops this provider and zdef() reports FFI unsupported, which is
-// the same graceful degradation an unsupported OS/arch already gets. It costs
-// nothing real in such an image: with no shared libraries present there is
-// nothing for dlopen to open.
-//
 //go:build (darwin || freebsd || netbsd || (linux && (386 || amd64 || arm || arm64 || loong64 || ppc64le || riscv64 || (cgo && s390x)))) && !android && !noffi
 
 package vm
@@ -44,8 +20,8 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// defaultFFIProvider is the purego backend, installed on supported platforms. An
-// embedder can still override it via RegisterFFIProvider.
+// Match purego's loader and call-stub targets when updating the build constraint.
+// Go's linux tag also matches Android, whose purego loader needs cgo.
 func defaultFFIProvider() FFIProvider { return puregoFFI{} }
 
 // makeCallback builds a C function pointer (purego.NewCallback) whose body

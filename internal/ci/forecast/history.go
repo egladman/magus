@@ -1,61 +1,3 @@
-// CACHE-SAFETY NOTICE
-//
-// History is stored as JSON Lines and cached in GitHub Actions (or any other CI
-// cache backend). The schema is intentionally locked to integer timing data and
-// workspace-relative project paths. The following fields and their types are the
-// COMPLETE allowed set:
-//
-//	line:         one of workspace(workspace), stats(stats), run(Run), job(JobOutcome),
-//	              and removed(bool)
-//	workspace:    version(int), updated_at(time), constants(Constants), setup([]int64),
-//	              alpha([]int64), workspace_fallback_ms(int64)
-//	stats:        project(string: a workspace-relative path), target(string), and Stats
-//	Constants:    setup_p50_ms(int64), alpha_ms(int64)
-//	Stats:        p75_ms(int64), samples(int), last_updated(time), recent([]int64),
-//	              buckets(map[string]BucketStats), hit_count(int), miss_count(int),
-//	              hit_rate(float64), pass_count(int), fail_count(int),
-//	              volatile_count(int), recent_outcomes([]Outcome)
-//	Outcome:      result(OutcomeResult, a string: "pass"|"fail"|"volatile"), affected(bool),
-//	              duration_ms(int64), at(time), attempts(int), max_rss_bytes(int64),
-//	              cpu_ms(int64), slots(int), charms([]string: charm names),
-//	              args_hash(string: 32 bits of a hash)
-//	Run:          commit(string: a commit id), ref(string), target(string),
-//	              status(string: "passed"|"failed"), at(time)
-//
-//	JobOutcome:   job(string: a job id the workspace chose), model_tier(string: a case
-//	              of the workspace's tier enum), kind, skills, source(enums), model(string:
-//	              a model alias), reason(string: the sentence that chose the tier),
-//	              site(string: the file:line of the declaration that chose it),
-//	              write_files, checks_run, rework_rounds, widenings(int), state(enum),
-//	              usage_tokens(int64), usage_cost_usd(float64), both absent when no host
-//	              reported them, duration_ms, ended(int64), attempt(int), retry(enum),
-//	              parent(string: a job id), parent_attempt, unattributed(int),
-//	              projects([]string: workspace-relative project paths), work(JobWork)
-//	JobWork:      calls, writes, setup_calls, denials(int), setup_context, setup_ms,
-//	              setup_tokens, context_tokens, peak_tokens(int64): counts and context
-//	              sizes the guard observed, never the calls themselves
-//
-// DO NOT add: source code, file contents, env vars, secrets, tokens, PR numbers,
-// author identity, error messages, or stdout/stderr captures. Any new field must
-// be added to the allowlist in TestHistorySchemaLock (history_test.go) with an
-// explanation of why it is safe to store in a shared cache.
-//
-// COMMIT IDS AND REF NAMES are permitted, in Runs and nowhere else. A considered
-// exception, not an erosion:
-//
-//   - There is no content-free substitute: "the commit this branch last passed at"
-//     is a commit reference by definition.
-//   - Neither is content. A commit id NAMES a revision without revealing anything in
-//     it, unlike the file contents, secrets and captured output still refused.
-//   - The blast radius is one repository: a CI cache is repository-scoped, and this
-//     is NOT written to magus's shared content-addressed remote cache.
-//
-// A boundary, not a precedent. A field naming WHAT changed rather than WHICH revision
-// is the thing this notice exists to stop.
-//
-// ci.record_runs turns the run log off for a workspace that will not accept even
-// this; see internal/config.CI.RecordRuns.
-
 package forecast
 
 import (
@@ -121,6 +63,15 @@ const (
 // for the scheduling-cost parameters prevents mixing up the positional int64
 // arguments. JSON marshaling uses the underlying int64.
 type Millis int64
+
+// TestHistorySchemaLock defines the allowlist for this repository-scoped CI cache.
+// Explain why each new field is safe before adding it to the test.
+
+// Keep source, file contents, environment, secrets, tokens, PR numbers and author
+// identities out of the cache. Errors and captured output are also forbidden.
+
+// Commit IDs and refs are permitted only in run records. Workspaces may disable
+// them with ci.record_runs. The shared content-addressed cache never sees this data.
 
 // History is the rolling store of per-project/per-target durations and scheduling constants.
 type History struct {

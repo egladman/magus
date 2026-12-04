@@ -1,6 +1,3 @@
-// Package proc implements the magus "process adoption" mechanism: child
-// magus processes detect [SocketEnv] and forward work over HTTP on a
-// Unix-domain socket, sharing the parent's cache, logger, and concurrency budget.
 package proc
 
 import (

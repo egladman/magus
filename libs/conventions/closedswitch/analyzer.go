@@ -1,14 +1,3 @@
-// Package closedswitch reports a switch over a closed set that does not name
-// every member, or that keeps a default arm. A closed set is a named type with
-// two or more declared constants; naming each member makes a new member fail at
-// every switch that forgot it, where a default arm would take a quiet path.
-//
-// The rule binds every author, and the tree does not meet it everywhere yet, so
-// the exhaustive-switch key of the analyzers.yaml at the root of the module that
-// holds the file records what is allowed. Its baseline holds, per function, how
-// many violating switches it carries today; the count may only fall. Its exits
-// list switches a person accepted one by one, each with a reason. There is no
-// //nolint exit.
 package closedswitch
 
 import (
@@ -132,7 +121,7 @@ func load(dir string, check bool) loaded {
 	}
 	settings, err := decode(path)
 	if err != nil {
-		l.err = fmt.Errorf("closedswitch: %s: %w", l.display, err)
+		l.err = fmt.Errorf("read %s: %w", l.display, err)
 		return l
 	}
 	for i := range settings.Baseline {
@@ -142,7 +131,7 @@ func load(dir string, check bool) loaded {
 	}
 	for _, e := range settings.Exits {
 		if strings.TrimSpace(e.Reason) == "" {
-			l.err = fmt.Errorf("closedswitch: %s: exit %s in %s has no reason: a person writes why the switch stays", l.display, e.Symbol, e.Path)
+			l.err = fmt.Errorf("check %s: exit %s in %s has no reason: a person writes why the switch stays", l.display, e.Symbol, e.Path)
 			return l
 		}
 	}
@@ -156,7 +145,7 @@ func load(dir string, check bool) loaded {
 		}
 		for _, row := range rows {
 			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(row))); err != nil {
-				l.err = fmt.Errorf("closedswitch: %s: %s is not a file under %s: it moved, so delete or fix the row", l.display, row, dir)
+				l.err = fmt.Errorf("check %s: %s is not a file under %s: it moved, so delete or fix the row", l.display, row, dir)
 				return l
 			}
 		}

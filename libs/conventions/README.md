@@ -209,3 +209,15 @@ string loops).
 
 `diagmsg` takes its message rules from proofread, the writing judge, which lives in
 its own module: see [`libs/proofread/README.md`](../proofread/README.md).
+
+## Detection boundaries
+
+- `asciistrings` names the typographic glyphs it reports so deliberate drawing glyphs, such as spinner frames and borders, can stay in source.
+- `diagmsg` resolves constant strings and concatenations. A format verb or runtime operand counts as one rune. Configured prefixes label messages deliberately, and the optional slog check applies only the message-tag rule.
+- `errmsg` checks plain errors even when a coded diagnostic wraps one. It also checks returned text in `Error` methods and steers slog callers toward `attr.Error` so the display can name the origin once. Staticcheck ST1005 covers capitalization and trailing punctuation.
+- `fieldwise` judges each function literal separately and stops tracking a value when an assignment or possible mutation changes it. Its partial mode opts into checks that do not cover every field.
+- `hostagnostic` scans comments and build-excluded source. `hostvocab` checks literals because even an unnamed host dependency, such as branching on its tool spelling, can require a release when the host changes.
+- `nameoutput` follows package functions transitively from the configured emitters so commands can use their own helper without an allowlist entry.
+- `providerio` scopes checks to configured directories. The allowlist records the reason for each file that legitimately reaches an external or local service.
+- `ruletext` uses the configured prefix because the rule suite and recorded-command replay cannot import package main.
+- `testisolation` follows the compiler's import graph by passing package facts. `testloops` requires a liveness check such as `kill -0 "$TEST_PID"` because a killed test process may leave its child's shell loop running without executing cleanup.

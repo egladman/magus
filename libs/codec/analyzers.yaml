@@ -7,7 +7,7 @@ proofread:
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.
   baseline:
-    json/codec.go: {code-comment-budget: 8, code-comment-sentence: 22, comment-caps: 3}
+    json/codec.go: {code-comment-budget: 6, code-comment-sentence: 20, comment-caps: 2}
     json/codec_test.go: {code-comment-sentence: 10, comment-caps: 3}
     json/json_v1.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1}
     json/json_v2.go: {code-comment-budget: 1, code-comment-sentence: 3}

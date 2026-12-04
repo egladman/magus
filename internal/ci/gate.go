@@ -1,26 +1,3 @@
-// Gate redundancy: whether a ci gate run would re-verify what a recorded green
-// gate already verified, so the CLI can defer it rather than run a duplicate.
-//
-// The decision has two inputs, each computed by the caller: whether an
-// identical-or-equivalent gate already passed for this branch (Redundant), and
-// whether the caller asked to skip the check (Forced). A redundant gate is
-// REFUSED with exit 75, the same fast-refusal shape a contended workspace lock
-// or machine budget uses: magus never proceeds by queuing, only by refusing or
-// running. A gate that is not redundant always runs, silently. The machine pool
-// is probed for the refusal message and decides nothing; see DecideGate.
-//
-// "Equivalent" means the change since the green gate's commit tiers trivial
-// (internal/risk): prose nothing in the gate reads, and generated output whose
-// generator the change left untouched. A merge commit in the range is never equivalent,
-// however clean: a merge is the moment two verified histories combine into a
-// tree neither gate ever saw, so it always re-gates.
-//
-// A deferral is never a success: the command either fully runs, or refuses
-// with exit 75. There is no silent-skip-exit-0 state, and every refusal and
-// advisory prints the full decision (the green gate matched, every changed
-// path with its class and the declaration that classified it, and the pool
-// state), so a reader can reconstruct and dispute it from the message alone.
-
 package ci
 
 import (
@@ -61,6 +38,9 @@ const (
 )
 
 // gateFacts are what DecideGate combines. Zero value decides GateRun.
+//
+// An equivalent gate covers only a trivial delta as classified by internal/risk. A merge always
+// re-gates because it combines histories into a tree neither previous gate verified.
 type gateFacts struct {
 	// Redundant: a green gate is on record for this branch with an identical
 	// input fingerprint, or with a delta that tiers trivial.

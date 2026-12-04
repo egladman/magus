@@ -1,13 +1,3 @@
-// Package impact computes the forensic blast radius of a changeset: the changed
-// files, the projects that directly contain them (seeds), and the transitive set of
-// projects and targets a change ripples out to via the dependency-graph reverse
-// closure. It is read-only: it names what a change touches, it never executes a
-// target.
-//
-// The engine is deliberately framed against the narrow types.WorkspaceRepository
-// interface (the same handle `magus affected --explain` uses) so a future console or
-// HTTP caller can reuse it without depending on the concrete engine. The CLI handler
-// (`magus affected --impact`) formats the returned types.ImpactResult; this package does no I/O.
 package impact
 
 import (
@@ -341,6 +331,9 @@ func PublicThrough(g CallGraph, id string) []diff.PublicPath {
 // Compute derives the impact report from a VCS diff against base (empty base uses
 // the workspace default). It reuses the workspace's own affected-set computation, so
 // the closure it reports is exactly the set `magus affected <target>` would run.
+//
+// The CLI renders this data for magus affected --impact. Computing it only
+// reads workspace metadata and walks the reverse dependency closure.
 func Compute(ctx context.Context, ws types.WorkspaceRepository, base string) (*types.ImpactResult, error) {
 	r, err := ws.Affected(ctx, base)
 	if err != nil {

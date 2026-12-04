@@ -1,29 +1,3 @@
-// Package godecl reads declarations out of Go source, for the generators whose
-// source of truth is a Go file.
-//
-// It is the reading half of the generator pipeline; [github.com/egladman/magus/internal/generate/emit]
-// is the writing half. Only the GENERIC readers live here: a struct's tags, a doc
-// line, a file's flag bindings. Domain walkers that know
-// what the declaration MEANS (config's flag/env/yaml derivation, for one) stay beside
-// the schema they interpret, because their output type is domain-specific and moving
-// them here would drag that vocabulary along.
-//
-// The reason it exists as a package at all: three copies of this parsing had already
-// diverged. config.go walked struct tags, completions.go read a slice literal, and a
-// test grew a third flag-binding scanner that read only ONE function, so it reported
-// three false positives for every real finding, because magus binds flags across
-// several functions and files. One tested reader is the fix.
-//
-// What does NOT belong here: a reader that looks generic but encodes one domain's
-// meaning. config's type reader was extracted into this package and reverted, because
-// it deliberately keeps the star on *bool, the package on time.Duration and the
-// brackets on []string: config's flag-kind switch turns on exactly those, and a
-// "clean" reader returning the bare identifier silently changed 148 lines of generated
-// output. If a reader's callers would disagree about its result, it is a domain
-// classifier wearing a generic name; leave it with its domain.
-//
-// Build-time only. Nothing in the magus binary imports it; go/ast has no place in a
-// task runner at runtime.
 package godecl
 
 import (
@@ -36,6 +10,10 @@ import (
 
 // Parse reads path into an AST. Callers that need several readers over one file
 // should Parse once and pass the result, rather than re-reading per reader.
+//
+// Readers here are build-time utilities. Keep domain classifiers with their schema. For
+// example, config's flag-kind switch distinguishes *bool, time.Duration and []string from their
+// bare identifiers.
 func Parse(path string) (*ast.File, error) {
 	return parser.ParseFile(token.NewFileSet(), path, nil, parser.ParseComments)
 }

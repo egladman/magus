@@ -1,6 +1,3 @@
-// Package ci computes provider-agnostic fan-out plans for CI systems from a
-// magus workspace. CI system wrappers translate the output into their own
-// matrix/pipeline format.
 package ci
 
 import (

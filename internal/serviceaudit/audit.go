@@ -1,8 +1,3 @@
-// Package serviceaudit bridges magus's resolved projects to the pure
-// near-duplicate detector in internal/identity. It enumerates the service
-// targets across a set of projects, renders each one's argv (without executing),
-// and reports clusters of near-duplicate services. Both the run path (scoped to a
-// run's reachable projects) and `magus doctor` (whole workspace) use it.
 package serviceaudit
 
 import (

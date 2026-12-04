@@ -1,5 +1,3 @@
-// Package volatility provides Wilson-score volatility prediction and auto-retry for magus test runs.
-// Failures on unaffected projects are always retried regardless of history.
 package volatility
 
 import (

@@ -1,16 +1,3 @@
-// Package service supervises long-running shared services and their lifecycle.
-//
-// The Registry is the host for Decision 2 (one instance shared across dependents)
-// and Decision 3 (keep-warm teardown): it deduplicates services by a caller-chosen
-// key (the service fingerprint, so two targets with the same config share one
-// instance), reference-counts dependents, and keeps an instance warm for an idle
-// window after its last dependent releases before reaping it. Starting and stopping
-// the actual OS process is delegated to a [Runner], so the lifecycle policy is
-// testable without spawning anything.
-//
-// This is the in-process core. Hosting a service ACROSS separate `magus run`
-// invocations puts a Registry inside the broker and drives it over RPC; that
-// integration, and the cross-restart orphan reaper, layer on top of this policy.
 package service
 
 import (
@@ -44,6 +31,10 @@ type Handle any
 
 // Registry deduplicates, ref-counts, and idle-reaps shared services. The zero
 // value is not usable; construct one with [New].
+//
+// A caller-chosen fingerprint shares one instance across dependents. The registry
+// reference-counts leases and keeps an idle instance warm for reuse. The broker layers
+// cross-invocation sharing and orphan cleanup on top of this lifecycle.
 type Registry struct {
 	runner      Runner
 	defaultIdle time.Duration

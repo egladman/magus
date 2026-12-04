@@ -20,6 +20,9 @@ import (
 	"github.com/egladman/magus/types"
 )
 
+// Host bindings check in-process Buzz. The launcher confines child processes and
+// their descendants at the kernel boundary. A nil policy disables the checks.
+
 // Policy is the runtime sandbox policy attached to a context and consulted by spell bindings.
 // Immutable after construction; safe for concurrent reads. A nil Policy disables all checks,
 // so a caller whose sandbox mode is not off must attach a built one or refuse to run.

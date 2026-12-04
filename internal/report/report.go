@@ -1,8 +1,3 @@
-// Package report writes per-task JSONL events for post-processing.
-// Each line has stable "api_version" and "type" fields; move APIVersion to a new version
-// when a field change breaks parsers.
-// Use [RunOptions] to wire into cache.RunAll and [GraphObserver] for graph events.
-// Writes are async (drop+count under load); use [WithBlockOnFull] for lossless capture.
 package report
 
 import (
@@ -21,6 +16,9 @@ import (
 
 // APIVersion is the version stamped on every line as "api_version"; move it to a new
 // version on field renames or removals.
+//
+// Every JSON Lines record carries api_version and type. Bump this version when a schema change
+// breaks existing parsers.
 const APIVersion types.APIVersion = "magus.report/v1alpha1"
 
 // Type values stamped on every event line; stable across versions.

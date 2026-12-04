@@ -1,4 +1,3 @@
-// Package parsecache holds the one Buzz parse cache a magus process lexes through.
 package parsecache
 
 import buzz "github.com/egladman/magus/libs/gopherbuzz"

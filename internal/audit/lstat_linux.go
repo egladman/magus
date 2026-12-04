@@ -1,11 +1,3 @@
-// On 32-bit Linux (arm, 386, mips, mipsle) the raw syscall does not port: the trap number is
-// SYS_FSTATAT64 rather than SYS_NEWFSTATAT, and Stat_t's Mtim fields are int32, so
-// the nanosecond multiply below overflows. That is two per-arch variants to carry
-// for the targets where the saved allocation is worth least, so 32-bit Linux takes
-// the portable os.Lstat path in lstat_other.go instead. The tag is the exact
-// complement of lstat_other.go's, so a future 64-bit linux port lands here and a
-// future 32-bit one lands there, rather than matching neither file and failing to
-// build on an undefined lstatFile.
 //go:build !386 && !arm && !mips && !mipsle
 
 package audit
@@ -23,6 +15,10 @@ var atFDCWD = func() uintptr {
 	v := int64(unix.AT_FDCWD)
 	return uintptr(v)
 }()
+
+// 32-bit Linux needs SYS_FSTATAT64 and a wider nanosecond calculation. overflow
+// the nanosecond conversion below. The complementary build constraint selects the portable
+// os.Lstat path there.
 
 // lstatFile fills mtime (nanoseconds since epoch), size and inode for pathBuf via
 // SYS_NEWFSTATAT; does not follow symlinks. Requires cap(pathBuf) > len(pathBuf) (invariant

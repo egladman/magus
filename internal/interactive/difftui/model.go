@@ -1,14 +1,3 @@
-// Package difftui is the terminal client of the shared diff session: the same changeset
-// the console's Diff app renders and an agent joins over MCP, read with a keyboard.
-//
-// The CLI already shared the review COMPUTATION; what it did not share was the
-// COORDINATION: where the human is looking, which hunks they have read, what an agent
-// wants them to look at. That is the whole difference between three tools rendering one
-// changeset and three clients of one review.
-//
-// The model in this file owns navigation, the generated fold, the viewed set and the
-// viewport window, and it touches no terminal at all: rows in, rows out. render.go turns
-// it into a frame and run.go feeds it keys, so the state machine is testable without a pty.
 package difftui
 
 import (
@@ -136,6 +125,9 @@ type Row struct {
 }
 
 // Model is the navigation, fold and progress state machine.
+//
+// The model shares review coordination with the browser and MCP clients. It handles rows and
+// navigation independently of terminal rendering and input, so it can be tested without a pty.
 type Model struct {
 	files    []File
 	link     func(string) string

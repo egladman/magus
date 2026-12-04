@@ -1,13 +1,3 @@
-// Package hostagnostic reports a line of non-test Go source that names an
-// agent host anywhere but inside a filesystem path.
-//
-// Naming the directory a host discovers files in is the one host-specific step
-// a host-agnostic tool owns. Setup instructions, help text and a per-host branch
-// belong in documentation the reader owns, or the next change to that host
-// becomes a release of the tool.
-//
-// The scan is by line, comments included, over every file of the package
-// whatever its build constraints. Which hosts count is configuration.
 package hostagnostic
 
 import (

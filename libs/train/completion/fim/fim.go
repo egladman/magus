@@ -1,10 +1,3 @@
-// Package fim builds fill-in-the-middle training and evaluation samples from source
-// files, deterministically. A file's randomness is a PCG seeded from the sha256 of its
-// path, its blob sha and the version string, so the same file at the same blob always
-// yields the same samples and a rerun on another machine changes nothing.
-//
-// The span mix, the order mix and the windows are stage S1's (plan 2.4). The context
-// provider's fields stay empty here; stage S2 builds the provider.
 package fim
 
 import (
@@ -110,6 +103,9 @@ type Limit struct{ From, To int }
 
 // Build returns n samples of f, deterministic in (f.Path, f.Blob, n, lim). Prefix and
 // suffix still read the whole file, so a limit reserves middles, not context.
+//
+// The PCG seed hashes the file path, blob SHA, and Version, so reruns on
+// different machines agree. The context provider fields stay empty for S2.
 func Build(f File, n int, lim Limit) []Sample {
 	if lim.To == 0 {
 		lim.To = len(f.Text)
