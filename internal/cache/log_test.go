@@ -1534,8 +1534,8 @@ func TestPrettyHandlerFooterNamesFailedRefs(t *testing.T) {
 
 		out := buf.String()
 		tail := out[strings.Index(out, footer):]
-		assert.Contains(t, tail, "api test  outfail00000001\n")
-		assert.Contains(t, tail, "web test  outfail00000002\n")
+		assert.Contains(t, tail, "test api  outfail00000001\n")
+		assert.Contains(t, tail, "test web  outfail00000002\n")
 		assert.Contains(t, tail, "outputs: magus query output <ref>")
 	})
 
