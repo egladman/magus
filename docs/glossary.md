@@ -123,7 +123,7 @@ The concurrency pool: the shared set of slots that caps how many targets run in 
 
 ### Slot
 
-One unit of the pool's capacity. A target acquires the slots it needs to run (most take one) and releases them when it finishes; the pool tracks capacity (total slots), running (acquired), and queued (blocked). [Slot in full](glossary/slot.md).
+One unit of the pool's capacity. A target is granted slots between its claim's floor and ceiling when it runs and releases them when it finishes; the pool tracks capacity (total slots), running (acquired), and queued (blocked). [Slot in full](glossary/slot.md).
 
 ### Concurrency
 

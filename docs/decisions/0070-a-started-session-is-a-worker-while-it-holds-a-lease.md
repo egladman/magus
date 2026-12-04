@@ -46,15 +46,15 @@ lease":
 - The holder's state (filed, waiting with its run and deadline, stopped with nothing
   filed, working) is derived from the row and the holder's transcript, never stored.
 
-| item | State |
-|---|---|
-| `stop-unfiled` and `holder_stopped` by lease | done |
-| addressee by the binding on the harness session id | done |
-| messages never refused; `continue-cold-worker` removed | done |
-| the holder's state, derived (`HolderState`) | done |
-| the holder's state printed by `describe job` and `job wait` | done |
-| deleting the `startSessionTool` exemption | not built (waits for a separate ruling) |
-| recording a mapping from an app's session id to the harness's | not built |
+| item                                                          | State                                   |
+| ------------------------------------------------------------- | --------------------------------------- |
+| `stop-unfiled` and `holder_stopped` by lease                  | done                                    |
+| addressee by the binding on the harness session id            | done                                    |
+| messages never refused; `continue-cold-worker` removed        | done                                    |
+| the holder's state, derived (`HolderState`)                   | done                                    |
+| the holder's state printed by `describe job` and `job wait`   | done                                    |
+| deleting the `startSessionTool` exemption                     | not built (waits for a separate ruling) |
+| recording a mapping from an app's session id to the harness's | not built                               |
 
 ### Principles checked
 
