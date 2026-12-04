@@ -375,7 +375,7 @@ func (s *OwnCheckoutContractSuite) TestAnEndedRowsCheckoutJudgesNothing() {
 // The checkout carries its authority's contract, so a copy of the root's binary loads it.
 func (s *OwnCheckoutContractSuite) TestAMismatchedPinnedBinaryIsServedThePlacement() {
 	servesPlacement(s.T(), s.session)
-	carryContract(s.T(), s.checkout, "config session.key\n")
+	s.git(s.checkout, "reset", "-q", "--hard", s.authority)
 	msg := s.deny(s.session, "touch notes.txt")
 	s.Contains(msg, s.checkout)
 	s.Contains(msg, fmt.Sprintf("`%s/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --from %s`", s.session, s.session))
