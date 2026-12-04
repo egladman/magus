@@ -16,7 +16,6 @@ import (
 
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
-	"github.com/egladman/magus/libs/codec/json/patch"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
@@ -163,7 +162,7 @@ func (s *SpliceModuleSuite) TestTheDescribingConstructorsCarryTheirArguments() {
 	executable, _ := SpliceCreate(s.inRoot(), "run.sh", "#!/bin/sh\n", types.CreateOptions{Mode: types.FileExecutable})
 	move, _ := SpliceMove(s.inRoot(), "a.go", "b.go")
 	patch, _ := SplicePatch(s.inRoot(), "--- a/a.go\n")
-	ops := []types.ValueOp{{Op: patch.OpReplace, At: []string{"version"}, Value: "2"}}
+	ops := []types.ValueOp{{Op: types.PatchOpReplace, At: []string{"version"}, Value: "2"}}
 	jsonPatch, _ := SpliceJSONPatch(s.inRoot(), "package.json", ops)
 
 	s.Equal([]types.SpliceChange{

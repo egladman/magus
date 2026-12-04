@@ -1,6 +1,6 @@
 package types
 
-import "github.com/egladman/magus/libs/codec/json/patch"
+import "github.com/egladman/magus/types/enum"
 
 // KnowledgeRenameDefinition is the human-readable description of the rename view.
 const KnowledgeRenameDefinition = "refs --rename replaces a symbol's name at every site its verified occurrences " +
@@ -105,14 +105,34 @@ const (
 	FileExecutable FileMode = "executable"
 )
 
+// PatchOpKind is an RFC 6902 operation name on a document. The Buzz mirror keeps
+// the name it had before the codec's own kind existed; the host converts.
+type PatchOpKind string
+
+const (
+	PatchOpNone    PatchOpKind = ""
+	PatchOpAdd     PatchOpKind = "add"
+	PatchOpRemove  PatchOpKind = "remove"
+	PatchOpReplace PatchOpKind = "replace"
+	PatchOpMove    PatchOpKind = "move"
+	PatchOpCopy    PatchOpKind = "copy"
+	PatchOpTest    PatchOpKind = "test"
+)
+
+var patchOpKinds = enum.Set[PatchOpKind]{PatchOpAdd, PatchOpRemove, PatchOpReplace, PatchOpMove, PatchOpCopy, PatchOpTest}
+
+func (v PatchOpKind) Values() []string { return patchOpKinds.Strings() }
+func (v PatchOpKind) Valid() bool      { return patchOpKinds.Valid(v) }
+func (v PatchOpKind) String() string   { return enum.String(v) }
+
 // ValueOp is one RFC 6902 operation on a JSON or YAML document. At
 // and FromAt are JSON Pointers as their tokens, unescaped; a last
 // token "-" appends to a list.
 type ValueOp struct {
-	Op     patch.OpKind `json:"op"                yaml:"op"`
-	At     []string           `json:"at"                yaml:"at"`
-	FromAt []string           `json:"from_at,omitempty" yaml:"from_at,omitempty"`
-	Value  any                `json:"value,omitempty"   yaml:"value,omitempty"`
+	Op     PatchOpKind `json:"op"                yaml:"op"`
+	At     []string    `json:"at"                yaml:"at"`
+	FromAt []string    `json:"from_at,omitempty" yaml:"from_at,omitempty"`
+	Value  any         `json:"value,omitempty"   yaml:"value,omitempty"`
 }
 
 // SpliceChange is one change a plan makes; Kind says which fields it
@@ -187,13 +207,13 @@ type Move struct {
 // anything is written. A plan whose every change is already
 // applied has NothingToDo set and is applicable.
 type Plan struct {
-	Digest      string         `json:"digest"               yaml:"digest"`
-	Changes     []SpliceChange `json:"changes"              yaml:"changes"`
-	Files       []EditedFile   `json:"files"                yaml:"files"`
-	Spans       []EditSpan     `json:"spans"                yaml:"spans"`
-	MakesDirs   []string       `json:"makes_dirs,omitempty" yaml:"makes_dirs,omitempty"`
-	Moves       []Move         `json:"moves,omitempty"      yaml:"moves,omitempty"`
-	Removes     []string       `json:"removes,omitempty"    yaml:"removes,omitempty"`
+	Digest    string         `json:"digest"               yaml:"digest"`
+	Changes   []SpliceChange `json:"changes"              yaml:"changes"`
+	Files     []EditedFile   `json:"files"                yaml:"files"`
+	Spans     []EditSpan     `json:"spans"                yaml:"spans"`
+	MakesDirs []string       `json:"makes_dirs,omitempty" yaml:"makes_dirs,omitempty"`
+	Moves     []Move         `json:"moves,omitempty"      yaml:"moves,omitempty"`
+	Removes   []string       `json:"removes,omitempty"    yaml:"removes,omitempty"`
 	// Pruned are the directories the plan empties; apply removes them.
 	Pruned []string `json:"pruned,omitempty" yaml:"pruned,omitempty"`
 	// Kept are the files a recursive removal leaves, each with why.

@@ -99,11 +99,13 @@ type decodeEmitter struct {
 	funcs   bytes.Buffer
 	inbound map[reflect.Type]string
 	enums   map[string]boundaryEnum
-	pkgs    map[string]bool
+	// enumTypes keys the same enums by Go type: two types may share one Buzz name.
+	enumTypes map[string]boundaryEnum
+	pkgs      map[string]bool
 }
 
 func newDecodeEmitter(entries []boundaryType) *decodeEmitter {
-	e := &decodeEmitter{inbound: map[reflect.Type]string{}, enums: map[string]boundaryEnum{}, pkgs: map[string]bool{}}
+	e := &decodeEmitter{inbound: map[reflect.Type]string{}, enums: map[string]boundaryEnum{}, enumTypes: map[string]boundaryEnum{}, pkgs: map[string]bool{}}
 	for _, entry := range entries {
 		e.inbound[entry.Type] = entry.Name
 	}
@@ -192,7 +194,7 @@ func (e *decodeEmitter) assign(w *bytes.Buffer, src, path, dst, name string, t r
 		return fmt.Errorf("time.Duration has no decoder: the mirror declares it str and the encoder writes int")
 	}
 	if en, ok := buzzEnum(t); ok {
-		e.enums[en.Name] = en
+		e.noteEnum(t, en)
 		s := "s" + name
 		fmt.Fprintf(w, "%s%s, err := decodeEnum(%s, %s, %q, enum%sValues)\n", indent, s, src, path, en.Name, en.Name)
 		ret(fmt.Sprintf("%s(%s)", e.qualify(t), s))
@@ -422,7 +424,7 @@ func (e *decodeEmitter) listFile(entries []boundaryType, bindingsPkg string) ([]
 	for _, entry := range entries {
 		pkgs[typePackage(entry.Type).alias] = true
 	}
-	for _, en := range e.enums {
+	for _, en := range e.enumTypes {
 		pkgs[typePackage(en.Type).alias] = true
 	}
 	b.WriteString(importLines(pkgs))
@@ -444,13 +446,13 @@ func (e *decodeEmitter) listFile(entries []boundaryType, bindingsPkg string) ([]
 	fmt.Fprintln(&b, "}")
 	fmt.Fprintln(&b)
 	fmt.Fprintln(&b, "var enumCases = map[reflect.Type][]string{")
-	names := make([]string, 0, len(e.enums))
-	for name := range e.enums {
+	names := make([]string, 0, len(e.enumTypes))
+	for name := range e.enumTypes {
 		names = append(names, name)
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		en := e.enums[name]
+		en := e.enumTypes[name]
 		fmt.Fprintf(&b, "\treflect.TypeFor[%s](): {", e.qualify(en.Type))
 		for _, c := range en.Cases {
 			fmt.Fprintf(&b, "%q, ", c.Value)
