@@ -148,7 +148,6 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocSpawnUnvalidated, audience: audienceAgent},
 	{doc: ruleDocSpawnUnisolatedRow, audience: audienceAgent},
 	{doc: ruleDocSpawnWarmWorker, audience: audienceAgent},
-	{doc: ruleDocContinueColdWorker, audience: audienceAgent},
 	{doc: ruleDocReleaseRequested, audience: audienceAgent, advisory: true, enrolled: true},
 	{doc: ruleDocCaptureFilter, audience: audiencePerson, advisory: true, enrolled: true},
 	{doc: ruleDocCheckpointState, audience: audiencePerson, advisory: true},
@@ -204,9 +203,10 @@ var ruleDocRegistry = []ruleDocEntry{
 
 var ruleDocStopUnfiled = types.RuleDoc{
 	Name:    string(denyRuleStopUnfiled),
-	Catches: "a leased subagent stopping before it filed its job's result",
+	Catches: "a lease holder stopping before it filed its job's result",
 	Why: "A parent reads what its child did through `magus job wait`, which waits on the row's filed JobResult; a child that stops without one leaves nothing to wait on, and a rule nobody is required to follow is one nobody follows (ADR 0043). " +
-		"At a subagent's stop, when the caller holds a lease whose live row has no result, the stop is refused once, naming `magus job exit <job> --stdin` and `magus job exit --schema`. A read-only row files one too, with an empty changed_paths, so a scout is held to the same rule. " +
+		"At any stop by a caller holding a lease whose live row has no result, the stop is refused once, naming `magus job exit <job> --stdin` and `magus job exit --schema`. The lease decides, not how the caller was started: a session another session started is a worker while it holds a row. A read-only row files one too, with an empty changed_paths, so a scout is held to the same rule. " +
+		"A stop that waits on its own `magus job exec --timeout` run passes with advice naming the run and its deadline, since its completion notice resumes the holder. " +
 		"The second stop passes with a note, since the host marks it as one a stop rule already held: nothing re-prompts the child, and `magus job wait` shows the row never passed. " +
 		"Where the host's stop hook can block, the refusal blocks the stop, so the child files the record itself. A host that reports no child stop never reaches it. Set to advise, the stop stands and the note says what was not filed.",
 }
@@ -239,7 +239,8 @@ var ruleDocBackgroundUnbounded = types.RuleDoc{
 	Why: "A backgrounded command outlives the agent that started it, and the host stops it only when asked. " +
 		"It fires when the wiring reports that the host runs the call in the background and some command in the line is not bounded: `timeout N` or `gtimeout N` in front of it (stock macOS ships neither; Homebrew's coreutils installs `gtimeout`), a magus target run (bounded by its target's timeout), or a builtin that returns at once. A pipeline is bounded by its first command; a while or until loop never is. " +
 		"The refusal names a ceiling, `timeout 30m` unless ceiling_minutes sets another, the span after which background-silent starts speaking of a quiet task. " +
-		"timeout signals its own process group, so a child that starts its own session escapes it; `--kill-after` ends a command that ignores TERM. A watcher's command is bounded by its own expiry and is not judged here.",
+		"timeout signals its own process group, so a child that starts its own session escapes it; `--kill-after` ends a command that ignores TERM. A watcher's command is bounded by its own expiry and is not judged here. " +
+		"A foreground call the host moves to the background at its tool timeout was judged as foreground, and the host reports the move only in the call's result. On a root session's next call magus reads that result from the transcript, as background-silent does, and advises once per task when nothing bounds the moved command, naming its id and the bound form. It never refuses that call: the moved run may be work that will finish.",
 }
 
 var ruleDocBacktickSubstitution = types.RuleDoc{
@@ -1120,14 +1121,6 @@ var ruleDocSpawnWarmWorker = types.RuleDoc{
 		"A spawn whose job names an ended job in `follows`, or shares its write paths, is refused while that job's worker is warm, naming the agent to continue and the TTL left. " +
 		"It passes once the TTL has passed, when the warm worker's context is near its model's long-context price step, or when the job record names a new worker in agent.worker. " +
 		"It sees only the workers this session spawned, and measures warmth from the worker's last call, or from its job's last write when magus never saw one.",
-}
-
-var ruleDocContinueColdWorker = types.RuleDoc{
-	Name:    string(denyRuleSpawnColdContinuation),
-	Catches: "dispatching another model turn to a worker whose prompt-cache warmth or cost cannot be established",
-	Why: "A continuation past the prompt-cache TTL, near a model's long-context price step, or with unknown age or cost can start new model work at a higher price. " +
-		"The root must approve it through a host prompt when one is available; a leased worker cannot approve its own spend, and a host that cannot render approval refuses it. " +
-		"A recent worker with known model and context cost stays prompt-free.",
 }
 
 var ruleDocReleaseRequested = types.RuleDoc{

@@ -135,6 +135,7 @@ postcondition notes: rejected
 footprint: no line changed since the checkpoint
 unresolved risks its holder reported
   the notes need the final benchmark numbers
+holder: working
 -- ls-board.out --
 JOB                    HOLDER     STATE    MODEL    PATHS  PROOF     CHECK
 release-1.3/changelog  changelog  pass     bounded  1      alone     -

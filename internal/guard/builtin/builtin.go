@@ -353,7 +353,6 @@ var defaults = map[string]decision{
 	"spawn-unvalidated":     Deny,
 	"spawn-unisolated-row":  Deny,
 	"spawn-warm-worker":     Deny,
-	"continue-cold-worker":  Deny,
 	"stale-binary":          Deny,
 	"token-state":           Deny,
 	"vcs-off-switch":        Deny,
@@ -462,6 +461,9 @@ type removal struct {
 // compat(until: no workspace's guard.builtins still names a removed rule): the entry
 // exists only to name the removal in the load error.
 var removed = map[string]removal{
+	"continue-cold-worker": {
+		why: "magus never refuses, holds or delays a message between sessions or workers (docs/design/refusals.md)",
+	},
 	"stdin-closed": {
 		why: "the guard no longer rewrites a shell command to close its stdin, since the hosts that need it already do",
 	},

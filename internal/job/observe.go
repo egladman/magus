@@ -311,7 +311,7 @@ func (s *Store) Report(ctx context.Context, now int64, staleAfter time.Duration)
 	if err != nil {
 		return job.List{}, err
 	}
-	tries, err := s.Attempts(ctx)
+	tries, err := s.HeldAttempts(ctx, rows, now)
 	if err != nil {
 		return job.List{}, err
 	}

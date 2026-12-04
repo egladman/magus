@@ -9,11 +9,10 @@ exec magus init -local -vcs git
 mkdir src
 cp $WORK/code.go src/code.go
 
-! exec magus job fork wave/many --dry-run --write-paths 'src,**/*.go' --check 'nosuch .'
-stdout '^3 problems:$'
+! exec magus job fork wave/many --dry-run --write-paths 'src' --check 'nosuch .'
+stdout '^2 problems:$'
 stdout '\[MGS3018\] paths.write\[0\]'
 stdout '\[MGS3040\] check\.target'
-stdout '\[MGS3043\] paths.write\[1\]'
 stdout '^     hint: '
 stdout '^would store:$'
 stdout '"id": "wave/many"'
@@ -22,10 +21,20 @@ stdout 'dry run: nothing written'
 exec magus ls jobs -o name
 ! stdout .
 
-! exec magus job fork wave/many --write-paths 'src,**/*.go' --check 'nosuch .'
+! exec magus job fork wave/many --write-paths 'src' --check 'nosuch .'
 ! stdout .
-stderr '^\[error\] 3 problems:$'
+stderr '^\[error\] 2 problems:$'
 stderr '\[MGS3040\] check\.target'
+exec magus ls jobs -o name
+! stdout .
+
+# A leading ** is refused from the declared string before anything expands it, so no
+# other check runs and the list holds that problem alone.
+! exec magus job fork wave/star --dry-run --write-paths 'src,**/*.go' --check 'nosuch .'
+stdout '^1 problem:$'
+stdout '\[MGS3043\] paths.write\[1\]'
+! stdout 'MGS3018'
+! stdout 'MGS3040'
 exec magus ls jobs -o name
 ! stdout .
 
@@ -37,7 +46,7 @@ stdout '"paths": \{'
 exec magus ls jobs -o name
 ! stdout .
 
-! exec magus job fork wave/many --dry-run -o json --write-paths 'src,**/*.go' --check 'nosuch .'
+! exec magus job fork wave/many --dry-run -o json --write-paths 'src' --check 'nosuch .'
 stdout '"problems"'
 stdout '"code": "MGS3040"'
 exec magus ls jobs -o name

@@ -1150,12 +1150,10 @@ proofread:
     internal/guard/shell.go: {code-comment-budget: 83, code-comment-sentence: 123, comment-caps: 97, comment-history: 4, doc-path: 1, provenance: 3}
     internal/guard/shell_test.go: {code-comment-budget: 54, code-comment-sentence: 80, comment-caps: 95, comment-history: 9, doc-path: 3, provenance: 7}
     internal/guard/skill.go: {code-comment-budget: 12, code-comment-sentence: 23, comment-caps: 9, comment-history: 1, provenance: 1}
-    internal/guard/spawn.go: {code-comment-budget: 6, code-comment-sentence: 14, comment-caps: 5, doc-path: 1}
+    internal/guard/spawn.go: {code-comment-budget: 20, code-comment-sentence: 40, comment-caps: 5, comment-history: 1, doc-path: 1}
     internal/guard/spawn_ceiling.go: {code-comment-budget: 1, code-comment-sentence: 4}
     internal/guard/spawn_ceiling_test.go: {code-comment-sentence: 2}
-    internal/guard/spawn_rule.go: {code-comment-budget: 14, code-comment-sentence: 26, comment-history: 1}
-    internal/guard/spawn_rule_test.go: {code-comment-budget: 7, code-comment-sentence: 27, comment-caps: 1, comment-history: 1, provenance: 2}
-    internal/guard/spawn_test.go: {code-comment-budget: 1, code-comment-sentence: 9, comment-caps: 2, comment-history: 1, doc-path: 1}
+    internal/guard/spawn_test.go: {code-comment-budget: 8, code-comment-sentence: 36, comment-caps: 3, comment-history: 2, doc-path: 1, provenance: 2}
     internal/guard/split_run.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 11}
     internal/guard/split_run_test.go: {code-comment-sentence: 2, comment-caps: 5}
     internal/guard/stale_binary.go: {code-comment-budget: 8, code-comment-sentence: 5, doc-path: 1}

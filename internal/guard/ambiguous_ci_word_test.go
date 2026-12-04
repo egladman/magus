@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
@@ -119,4 +120,43 @@ func TestAmbiguousCIWordStaysClearWhenMessageClarifies(t *testing.T) {
 
 	assert.NotEqual(t, verdict.Deny, s.bash("", "./magus affected ci").Decision,
 		"a message that already names the magus target never arms the rule")
+}
+
+type CIWordTypedOnlySuite struct {
+	suite.Suite
+}
+
+func TestCIWordTypedOnly(t *testing.T) {
+	suite.Run(t, new(CIWordTypedOnlySuite))
+}
+
+func (s *CIWordTypedOnlySuite) TestANameHoldingCIIsNotTheWord() {
+	s.False(asksAmbiguousCIWord("ci-1a-cache = local_53d93076 (needs the user)"))
+	s.False(asksAmbiguousCIWord("on feat/ci-1a-cache-477871"))
+	s.False(asksAmbiguousCIWord("read .github/ci.yml"))
+	s.False(asksAmbiguousCIWord("the job my-ci finished"))
+}
+
+func (s *CIWordTypedOnlySuite) TestTheBareWordStillArms() {
+	s.True(asksAmbiguousCIWord("is ci green."))
+	s.True(asksAmbiguousCIWord("`ci` failed"))
+	s.True(asksAmbiguousCIWord("ci, then push"))
+}
+
+func (s *CIWordTypedOnlySuite) TestAHostReminderNeverArms() {
+	session := newArchSession(s.T(), strict(testDependencies()), true)
+	session.message("<system-reminder>\nLinked sessions now: ci-1a-cache = local_53d9 (needs the user). Is ci red?\n</system-reminder>\n\n" +
+		"<side-sessions-event>fix ci now</side-sessions-event>")
+	s.NotEqual(verdict.Deny, session.bash("", "gh pr checks").Decision, "text the host wrapped is not the person's")
+}
+
+func (s *CIWordTypedOnlySuite) TestTypedTextBesideAReminderStillArms() {
+	session := newArchSession(s.T(), strict(testDependencies()), true)
+	session.message("<system-reminder>\nnothing here\n</system-reminder>\nget ci passing")
+	s.Equal(string(denyRuleAmbiguousCIWord), session.bash("", "gh pr checks").Rule)
+}
+
+func (s *CIWordTypedOnlySuite) TestPersonTypedDropsAnUnclosedEnvelope() {
+	s.Equal("ask ", personTyped("ask <task-notification>ci failed"))
+	s.Equal("keep <b>this</b>", personTyped("keep <b>this</b>"))
 }

@@ -2729,6 +2729,21 @@ func (h *heldAdvice) ends(deps Dependencies, v ShellVerdict) (ShellVerdict, bool
 	return v, v.Deny != "" || v.Context != "" && !v.demoted
 }
 
+// busyWaitVerdict is busy-wait's refusal of command, naming the bounded wait for a
+// hosted CI run when command reads one.
+func busyWaitVerdict(ctx context.Context, deps Dependencies, command string, d Dialect) ShellVerdict {
+	wait := ShellVerdict{Deny: denyBusyWait, Why: denyBusyWaitWhy, Rule: denyRule{Name: denyRuleBusyWait}}
+	if foreignWaitFires(command, d) {
+		wait.Deny, wait.Why = denyBusyWaitForeign, denyBusyWaitForeignWhy
+	} else {
+		wait = wait.withRemedy(waitRemedy(ctx, deps, denyRuleBusyWait, command, d))
+	}
+	if hosted := hostedRunWait(command, d, configuredBackgroundLimits(deps).ceiling); hosted != "" {
+		wait.Deny += " " + hosted
+	}
+	return wait
+}
+
 func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, command string, d Dialect) ShellVerdict {
 	// The program rules judge PARSED commands; the rest read the line as written,
 	// because they are about its SHAPE (a pipe, a redirect, a magus call in a
@@ -2774,13 +2789,7 @@ func evaluateLine(ctx context.Context, deps Dependencies, held *heldAdvice, comm
 		}
 	}
 	if busyWaitFires(command, d) {
-		wait := ShellVerdict{Deny: denyBusyWait, Why: denyBusyWaitWhy, Rule: denyRule{Name: denyRuleBusyWait}}
-		if foreignWaitFires(command, d) {
-			wait.Deny, wait.Why = denyBusyWaitForeign, denyBusyWaitForeignWhy
-		} else {
-			wait = wait.withRemedy(waitRemedy(ctx, deps, denyRuleBusyWait, command, d))
-		}
-		if v, ok := held.ends(deps, wait); ok {
+		if v, ok := held.ends(deps, busyWaitVerdict(ctx, deps, command, d)); ok {
 			return v
 		}
 	}

@@ -99,6 +99,34 @@ func broadClaimProblems(ctx context.Context, root string, row job.Job, ws Worksp
 	return problems
 }
 
+// leadingStarProblems reports each write path of row with a leading `**`, other than
+// those in held, as WritePathTooBroad. It reads the declared strings alone. So a fork
+// refuses such a path before any check expands it over the whole tree.
+func leadingStarProblems(ctx context.Context, root string, row job.Job, held []string, read SymbolReader) types.JobProblems {
+	if row.ReadOnly || row.Integrating() {
+		return nil
+	}
+	var problems types.JobProblems
+	var fix func(string) string
+	for i, wp := range row.Paths.Write {
+		file, decl := job.SplitClaim(wp)
+		if decl != "" || slices.Contains(held, wp) || !strings.HasPrefix(path.Clean(file), "**") {
+			continue
+		}
+		if fix == nil {
+			fix = broadClaimFix(ctx, root, row, read)
+		}
+		problems = append(problems, types.JobProblem{
+			Code:    types.WritePathTooBroad,
+			Field:   fmt.Sprintf("paths.write[%d]", i),
+			Subject: wp,
+			Message: fmt.Sprintf("write path %q has a leading `**`, which reaches every directory of the workspace, so nothing expanded it", wp),
+			Hint:    fix(wp),
+		})
+	}
+	return problems
+}
+
 // broadClaimFix measures the narrowest cover once and returns the fix text for
 // one broad write path. The fix names the cover as a ready paths.write array,
 // then the deviation that keeps the path.

@@ -200,3 +200,64 @@ func TestNarrowestCoverNamesTheDefiningFileItsTestsAndTheCriteriaFiles(t *testin
 
 	assert.Equal(t, []string{"pkg/a.go", "pkg/*_test.go", "web/x.go", "pkg/b.go#Bar"}, got)
 }
+
+type leadingStarSuite struct {
+	suite.Suite
+	store *Store
+}
+
+func TestLeadingStar(t *testing.T) { suite.Run(t, new(leadingStarSuite)) }
+
+func (s *leadingStarSuite) SetupTest() {
+	s.store, _ = validateWorkspace(s.T())
+}
+
+func (s *leadingStarSuite) fork(write []string, deviations ...job.Deviation) types.JobValidation {
+	v, err := validateDryFork(s.T().Context(), s.store, "w", func(u *job.Job) {
+		u.Paths.Write, u.Check, u.Deviations = write, forkCheck(), deviations
+	})
+	s.Require().NoError(err)
+	return v
+}
+
+func (s *leadingStarSuite) TestAForkIsRefusedOnTheDeclaredStringAlone() {
+	v := s.fork([]string{"cli", "**/*.go"})
+
+	s.Require().Len(v.Problems, 1, "nothing past the string check ran: the directory write path goes unjudged")
+	got := v.Problems[0]
+	s.NotEmpty(got.Hint)
+	got.Hint = ""
+	s.Equal(types.JobProblem{
+		Code:    types.WritePathTooBroad,
+		Field:   "paths.write[1]",
+		Subject: "**/*.go",
+		Message: "write path \"**/*.go\" has a leading `**`, which reaches every directory of the workspace, so nothing expanded it",
+	}, got)
+	s.Empty(v.Unchecked)
+}
+
+func (s *leadingStarSuite) TestTheWorkspaceRootSpelledAsAGlobIsRefusedUnexpanded() {
+	v := s.fork([]string{"**"})
+
+	s.Equal([]types.DiagnosticCode{types.WritePathTooBroad}, codes(v.Problems))
+}
+
+func (s *leadingStarSuite) TestADeviationKeepingThePathLetsTheFullValidationRun() {
+	v := s.fork([]string{"cli", "**/*.go"}, job.Deviation{Code: job.Code(types.WritePathTooBroad), Subject: "**/*.go", Reason: "a sweep"})
+
+	s.Contains(codes(v.Problems), types.WritePathIsDirectory)
+}
+
+func (s *leadingStarSuite) TestAnUpdateIsJudgedOnlyOnThePathsItAdds() {
+	got := leadingStarProblems(s.T().Context(), s.store.root, job.Job{Paths: job.Paths{Write: []string{"**/*.md", "**/*.go"}}}, []string{"**/*.md"}, nil)
+
+	s.Require().Len(got, 1)
+	s.NotEmpty(got[0].Hint)
+	got[0].Hint = ""
+	s.Equal(types.JobProblem{
+		Code:    types.WritePathTooBroad,
+		Field:   "paths.write[1]",
+		Subject: "**/*.go",
+		Message: "write path \"**/*.go\" has a leading `**`, which reaches every directory of the workspace, so nothing expanded it",
+	}, got[0])
+}

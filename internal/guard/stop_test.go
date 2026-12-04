@@ -119,7 +119,16 @@ func (s *StopUnfiledSuite) TestADeliveredHandbackLetsTheChildStop() {
 	s.NotEqual(verdict.Deny, v.Decision)
 }
 
-func (s *StopUnfiledSuite) TestARootStopIsNotJudged() {
+// A session that took a row is a worker by its lease, subagent or not.
+func (s *StopUnfiledSuite) TestALeasedSessionStopIsRefused() {
 	v := s.stop(s.row(), "Stop", nil)
+	s.Equal(ruledAs(verdict.Deny, string(denyRuleStopUnfiled)), judgedAs(v))
+}
+
+func (s *StopUnfiledSuite) TestAnUnleasedRootStopIsNotJudged() {
+	ctx, root := fleetFixture(s.T(), s.row())
+	env := map[string]any{"session_id": "8f2c6a1e", "transcript_path": "/nonexistent/root.jsonl", "cwd": root,
+		"hook_event_name": "Stop", "stop_hook_active": false}
+	v := s.judge(ctx, hookJSON(s.T(), env), "")
 	s.NotEqual(string(denyRuleStopUnfiled), v.Rule)
 }

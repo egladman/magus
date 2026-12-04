@@ -910,6 +910,9 @@ type sweeper struct {
 	// landed is the exited rows whose work is on the base, probed once before the lock
 	// because the probe reads the VCS; see [Store.landings].
 	landed map[string]landing
+	// unheld is the rows [Store.Unheld] names. Only Prune reads it: a person's own
+	// terminal binds nothing, so the sweep never ends a row on it.
+	unheld map[string]bool
 }
 
 // landing is a probe's verdict on one exited row, valid while the row's Updated is the
@@ -1202,6 +1205,7 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 	// is refused rather than ended on this view.
 	var taken []job.Job
 	if !opts.DryRun {
+		w.unheld = s.unheldSet(f.Jobs)
 		preview, err := w.prunable(f.Jobs, window, opts.All, named)
 		if err != nil {
 			return nil, err
@@ -1218,6 +1222,7 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 	var ended endings
 	err = s.Rewrite(ctx, func(cur *job.Rows) error {
 		ended = endings{}
+		w.unheld = s.unheldSet(cur.Jobs)
 		var err error
 		if out, err = w.prunable(cur.Jobs, window, opts.All, named); err != nil {
 			return err
@@ -1324,7 +1329,7 @@ func (w *sweeper) worked(rows []job.Job, window time.Duration, all bool) map[str
 	kept := map[string]bool{}
 	for _, row := range rows {
 		paused := row.State.Live() && row.PausedAt(w.now)
-		if !paused && (!Editing(row) || row.Registered == 0) {
+		if !paused && (!Editing(row) || row.Registered == 0 || w.unheld[row.ID]) {
 			continue
 		}
 		if !paused && (row.Overdue(w.now) || (all && window > 0 && w.now-row.Updated >= int64(window/time.Second))) {
@@ -1346,6 +1351,8 @@ func (w *sweeper) pruneReason(row job.Job, flagged job.List, window time.Duratio
 		return fmt.Sprintf("exited %s ago and nobody collected its result with `magus job wait`", idle)
 	case slices.Contains(flagged.Overdue, row.ID):
 		return fmt.Sprintf("%s%s ago", overdueReasonPrefix, time.Duration(w.now-row.Deadline)*time.Second)
+	case w.unheld[row.ID]:
+		return unheldReason
 	case !slices.Contains(flagged.Stale, row.ID):
 		return ""
 	case row.Registered == 0:
@@ -1354,6 +1361,18 @@ func (w *sweeper) pruneReason(row job.Job, flagged job.List, window time.Duratio
 	default:
 		return fmt.Sprintf("taken, then untouched for %s (jobs.stale_after is %s)", idle, window)
 	}
+}
+
+// unheldReason is the end_reason of a row Prune ends because [Store.Unheld] names it.
+const unheldReason = "taken, and no binding record names it, so no session holds it"
+
+// unheldSet is [Store.Unheld] as a set.
+func (s *Store) unheldSet(rows []job.Job) map[string]bool {
+	set := map[string]bool{}
+	for _, id := range s.Unheld(rows) {
+		set[id] = true
+	}
+	return set
 }
 
 // overdueReasonPrefix opens the end_reason of a row ended for passing its deadline.

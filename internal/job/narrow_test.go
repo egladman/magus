@@ -57,7 +57,7 @@ func TestRefuseWholeFileConfigClaims(t *testing.T) {
 		{"a project's magusfile whole", []string{"libs/lib/magusfile.buzz"}, "\"libs/lib/magusfile.buzz\" holds a project's configuration whole"},
 		{"a key claim", []string{"magusfile.buzz#project.targets.test"}, ""},
 		{"a key not written yet", []string{"magusfile.buzz#project.targets.lint"}, ""},
-		{"a pattern", []string{"**/*.buzz"}, ""},
+		{"a pattern", []string{"libs/**/*.buzz"}, ""},
 		{"magus.yaml whole", []string{"magus.yaml"}, "instead, such as `magus.yaml#jobs.stale_after`"},
 		{"a magus.yaml key claim", []string{"magus.yaml#jobs.stale_after"}, ""},
 		{"a Buzz file no project loads", []string{"notes.buzz"}, ""},

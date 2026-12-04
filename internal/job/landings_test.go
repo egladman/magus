@@ -1006,3 +1006,54 @@ func TestARowWhoseCheckoutIsTheBaseTipIsNotLanded(t *testing.T) {
 	assert.False(t, got.Landed, got.EndReason)
 	assert.Equal(t, job.StateRunning, got.State)
 }
+
+// unmergedBudgetSuite pins the unmerged read inside the time its caller has left. The
+// workspace Stop rule calls it with what remains of the hook's seven seconds.
+type unmergedBudgetSuite struct {
+	suite.Suite
+	repo *testkit.Repo
+	main string
+}
+
+func TestUnmergedBudget(t *testing.T) { suite.Run(t, new(unmergedBudgetSuite)) }
+
+func (s *unmergedBudgetSuite) SetupTest() {
+	_, _, s.repo = worktreeStore(s.T())
+	s.main = s.repo.Git("symbolic-ref", "--short", "HEAD")
+	s.repo.Git("switch", "-q", "-c", "w", s.main)
+	s.repo.Commit("w", map[string]string{"w.txt": "w\n"})
+	s.repo.Git("switch", "-q", s.main)
+}
+
+func (s *unmergedBudgetSuite) TestAReadWithNoDeadlineSpendsItsWholeBudget() {
+	s.Equal(unmergedBudget, readBudget(s.T().Context()))
+}
+
+func (s *unmergedBudgetSuite) TestAReadSpendsHalfWhatItsCallerHasLeft() {
+	ctx, cancel := context.WithTimeout(s.T().Context(), 2*time.Second)
+	defer cancel()
+
+	got := readBudget(ctx)
+
+	s.LessOrEqual(got, time.Second)
+	s.Greater(got, 900*time.Millisecond)
+}
+
+func (s *unmergedBudgetSuite) TestASlowReadReturnsWellInsideARulesBudget() {
+	const ruleBudget = 1200 * time.Millisecond
+	ctx, cancel := context.WithTimeout(s.T().Context(), ruleBudget)
+	defer cancel()
+	driver, why := resolveDriver(ctx, s.repo.Root())
+	s.Require().NotNil(driver, why)
+	meta, err := driver.Metadata(ctx, s.repo.Root())
+	s.Require().NoError(err)
+	r := &unmergedRead{driver: slowMissing{driver, time.Minute}, root: s.repo.Root(), branch: s.main, tip: meta.ID, now: time.Now().Unix()}
+	row := job.Job{ID: "w", State: job.StateExited}
+	start := time.Now()
+
+	r.run(ctx, []job.Job{row}, []job.Job{row})
+
+	s.Less(time.Since(start), ruleBudget*3/4, "the read leaves the rule time to answer")
+	s.Require().NoError(ctx.Err(), "the caller's deadline has not passed")
+	s.NotEmpty(r.unknown(), "the row it cut is named, not taken as merged")
+}

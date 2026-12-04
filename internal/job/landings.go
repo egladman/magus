@@ -413,9 +413,20 @@ func unanswered(rows []job.Job, row job.Job, items []string, why string) []job.U
 	return out
 }
 
-// unmergedBudget is what one read spends on the version control. The stop hook
-// has seven seconds, and a row past this waits for the next read.
+// unmergedBudget is the most one read spends on the version control, and a row past
+// it waits for the next read. See [readBudget].
 const unmergedBudget = 3 * time.Second
+
+// readBudget is [unmergedBudget], or half the time left before ctx's deadline when
+// that is less. A stop rule gets what its hook has left, and a read spending all of
+// it leaves the rule no time to answer.
+func readBudget(ctx context.Context) time.Duration {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return unmergedBudget
+	}
+	return max(0, min(unmergedBudget, time.Until(deadline)/2))
+}
 
 // unmergedRowBudget stops one wide row spending a whole read, every read.
 // A row a read already cut may spend what is left, or it never answers.
@@ -482,7 +493,7 @@ type unmergedRead struct {
 // control about what moved: unseen heads first, then the oldest answers. rows
 // says which stored answers still have a row.
 func (r *unmergedRead) run(ctx context.Context, rows, work []job.Job) {
-	ctx, cancel := context.WithTimeout(ctx, unmergedBudget)
+	ctx, cancel := context.WithTimeout(ctx, readBudget(ctx))
 	defer cancel()
 	path := unmergedFactsPath(r.root)
 	stored := readUnmergedFacts(path)

@@ -244,6 +244,54 @@ func (s *Store) Binding(c Caller) Binding {
 	return readBinding(s.record(c))
 }
 
+// Unheld is the ids of running rows a holder took that no live binding record names.
+// The guard binds a caller before its `job exec` registers, and a caller holds one row
+// at a time. So such a row has no holder left. Records that cannot be listed answer nil.
+func (s *Store) Unheld(rows []job.Job) []string {
+	if s.err != nil || s.path == "" {
+		return nil
+	}
+	held, ok := s.boundJobs()
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, row := range rows {
+		if row.State == job.StateRunning && row.Registered != 0 && !row.ServerRun() && !held[row.ID] {
+			out = append(out, row.ID)
+		}
+	}
+	return out
+}
+
+// boundJobs is every job a live identified or checkout record names, false when the
+// identified records cannot be listed. A store with no record directory never had a
+// guard bind anyone, so its rows prove nothing either way.
+func (s *Store) boundJobs() (map[string]bool, bool) {
+	held := map[string]bool{}
+	dir := filepath.Join(filepath.Dir(s.path), agentRecordDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, false
+	}
+	paths := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			paths = append(paths, filepath.Join(dir, e.Name()))
+		}
+	}
+	if s.stateBase != "" {
+		markers, _ := filepath.Glob(filepath.Join(s.stateBase, "magus", markerKind, "*", LeaseMarkerName))
+		paths = append(paths, markers...)
+	}
+	for _, p := range paths {
+		if id := readRecord(p); id != "" {
+			held[id] = true
+		}
+	}
+	return held, true
+}
+
 // sweepRecords turns into a tombstone each identified caller's record whose row is gone
 // from rows, or whose job was taken in a checkout w proves gone, and removes each
 // tombstone older than jobs.stale_after. A record naming a row never taken stays. Best

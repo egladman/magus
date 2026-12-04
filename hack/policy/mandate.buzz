@@ -66,6 +66,9 @@ export object JobFacts {
     unresolvedRisks: [str] = [],
     // holderStopped is when the holder ended its turn, 0 when it did not.
     holderStopped: int = 0,
+    // unheld says the store read the live try as ended with no End: no binding names
+    // the row, so no session holds it.
+    unheld: bool = false,
 }
 
 // Assessed is a job's proven risk tier and the evidence behind it.
@@ -163,9 +166,11 @@ export fun jobFacts(list: JobList) > [JobFacts] {
     foreach (j in list.jobs) {
         var risks = [<str>];
         var live = 0;
+        var unheld = false;
         foreach (a in list.attempts) {
             if (a.job == j.id and a.n > live and a.status.state == magus\JobState.none) {
                 live = a.n;
+                unheld = a.status.ended != 0 and a.status.end == magus\AttemptEnd.none;
                 risks = [<str>];
                 if (a.status.result != null) {
                     risks = a.status.result!.unresolvedRisks;
@@ -173,7 +178,8 @@ export fun jobFacts(list: JobList) > [JobFacts] {
             }
         }
         found.append(JobFacts{ id = j.id, state = j.state, parent = j.parent, paused = j.paused != 0, dependsOn = j.dependsOn,
-            created = j.created, checkpoint = j.checkpoint, checkoutRoot = j.checkoutRoot, unresolvedRisks = risks, holderStopped = j.holderStopped });
+            created = j.created, checkpoint = j.checkpoint, checkoutRoot = j.checkoutRoot, unresolvedRisks = risks, holderStopped = j.holderStopped,
+            unheld = unheld });
     }
     return found;
 }
@@ -873,7 +879,7 @@ export fun forkable(q: Queue, m: Mandate?, now: int) > [str] {
 }
 
 // nextAction is the one most pressing step, or none when nothing is open.
-fun nextAction(ready: [str], stopped: [str], report: JobUnmergedReport, running: [Try]) > str {
+fun nextAction(ready: [str], stopped: [str], unheld: [str], report: JobUnmergedReport, running: [Try]) > str {
     if (report.jobs.len() > 0) {
         return report.jobs[0].remedy;
     }
@@ -882,6 +888,9 @@ fun nextAction(ready: [str], stopped: [str], report: JobUnmergedReport, running:
     }
     if (stopped.len() > 0) {
         return "exit {stopped[0]} with ./magus job exit {stopped[0]}, or continue that worker";
+    }
+    if (unheld.len() > 0) {
+        return "end the rows nobody holds with ./magus job prune";
     }
     if (ready.len() > 0) {
         return "spawn a worker on {ready[0]} (terms: ./magus describe job {ready[0]}; to leave the rows idle: ./magus job pause {ready.join(" ")})";
@@ -896,7 +905,7 @@ fun nextAction(ready: [str], stopped: [str], report: JobUnmergedReport, running:
 }
 
 // openStatus is the status text for every row, fact and try decideStop reports.
-fun openStatus(ready: [str], stopped: [str], report: JobUnmergedReport, running: [Try], now: int) > str {
+fun openStatus(ready: [str], stopped: [str], unheld: [str], report: JobUnmergedReport, running: [Try], now: int) > str {
     final jobs = mut [<str>];
     foreach (id in ready) {
         jobs.append("{id}: ready to work");
@@ -904,17 +913,34 @@ fun openStatus(ready: [str], stopped: [str], report: JobUnmergedReport, running:
     foreach (id in stopped) {
         jobs.append("{id}: stopped with no result");
     }
+    foreach (id in unheld) {
+        jobs.append("{id}: running, and no session holds it");
+    }
     foreach (line in unmergedLines(report)) {
         jobs.append(line);
     }
-    return statusText(jobs, jobCount: openJobCount(ready, stopped: stopped, report: report), tasks: runningItems(running, now: now),
-        taskCount: running.len(), other: unknownLines(report), next: nextAction(ready, stopped: stopped, report: report, running: running));
+    return statusText(jobs, jobCount: openJobCount(ready, stopped: stopped + unheld, report: report), tasks: runningItems(running, now: now),
+        taskCount: running.len(), other: unknownLines(report), next: nextAction(ready, stopped: stopped, unheld: unheld, report: report, running: running));
 }
 
 // mandateEnded is true once the mandate in force has run past its end.
 fun mandateEnded(m: Mandate?, now: int) > bool {
     if (m -> mandate) {
         return mandate.action == "issue" and now >= mandate.ends;
+    }
+    return false;
+}
+
+// workerWakes reports a try still running, or a running row whose holder neither stopped
+// nor left it unheld. Either wakes the root, so decideStop reads nothing more.
+export fun workerWakes(facts: StopFacts, q: Queue) > bool {
+    if (facts.running.len() > 0) {
+        return true;
+    }
+    foreach (r in q.jobs) {
+        if (r.state == magus\JobState.running and r.holderStopped == 0 and (r.paused or !r.unheld)) {
+            return true;
+        }
     }
     return false;
 }
@@ -941,11 +967,14 @@ export fun decideStop(facts: StopFacts, q: Queue, m: Mandate?, now: int, count: 
         if (stop > 1 and count("idle-stop-running:{set}@{stop - 1}") > 1) {
             return magus\guard.defer();
         }
-        return magus\guard.advise(openStatus([], stopped: [], report: JobUnmergedReport{}, running: facts.running, now: now), opts: {"rule": "idle-stop"});
+        return magus\guard.advise(openStatus([], stopped: [], unheld: [], report: JobUnmergedReport{}, running: facts.running, now: now), opts: {"rule": "idle-stop"});
     }
     final stopped = mut [<str>];
+    final unheld = mut [<str>];
     foreach (r in q.jobs) {
-        if (r.state == magus\JobState.running) {
+        if (r.state == magus\JobState.running and !r.paused and r.unheld) {
+            unheld.append(r.id);
+        } else if (r.state == magus\JobState.running) {
             if (r.holderStopped == 0) {
                 return magus\guard.defer();
             }
@@ -960,9 +989,9 @@ export fun decideStop(facts: StopFacts, q: Queue, m: Mandate?, now: int, count: 
     final ready = forkable(q, m: m, now: now);
     final unmerged = unmergedLines(q.unmerged);
     final attention = unmerged.len() > 0 or q.unmerged.unknown != "";
-    final reason = openStatus(ready, stopped: stopped, report: q.unmerged, running: [], now: now);
+    final reason = openStatus(ready, stopped: stopped, unheld: unheld, report: q.unmerged, running: [], now: now);
     if (ready.len() == 0 and !attention) {
-        if (stopped.len() == 0 or facts.stopHookActive) {
+        if (stopped.len() + unheld.len() == 0 or facts.stopHookActive) {
             return magus\guard.defer();
         }
         return magus\guard.deny(reason, opts: {"rule": "idle-stop"});
@@ -979,7 +1008,7 @@ export fun decideStop(facts: StopFacts, q: Queue, m: Mandate?, now: int, count: 
     }
     if (count("mandate-idle-stop:" + names.join(",")) >= loopLimit) {
         file(names);
-        final held = openStatus(ready, stopped: stopped, report: q.unmerged, running: [], now: now);
+        final held = openStatus(ready, stopped: stopped, unheld: unheld, report: q.unmerged, running: [], now: now);
         final lines = held.split("\n").cloneMutable();
         lines[lines.len() - 1] = "next: the person takes these rows: {names.join(", ")}; the mandate raised them {loopLimit} times";
         return magus\guard.advise(lines.join("\n"), opts: {"rule": "idle-stop"});
@@ -1193,6 +1222,35 @@ test "a stopped holder's row does not let the root idle with work queued" {
     std\assert(refused.reason.indexOf("go-indexer: stopped with no result") != null, message: "names the stopped row");
 }
 
+test "a running row no session holds counts as no worker, refuses the idle root once and names prune" {
+    final none = fun (key: str) > int => 1;
+    final skip = fun (rows: [str]) > void {};
+    final root = StopFacts{ role = "root", stopHookActive = false };
+    final q = Queue{ jobs = [JobFacts{ id = "probe/json-codecs", state = magus\JobState.running, unheld = true }] };
+    std\assert(!workerWakes(root, q: q), message: "an unheld row wakes nobody");
+    final refused = decideStop(root, q: q, m: null, now: 2000, count: none, file: skip);
+    std\assert(refused.decision == magus\GuardDecision.deny, message: refused.reason);
+    std\assert(refused.reason.indexOf("probe/json-codecs: running, and no session holds it") != null, message: refused.reason);
+    std\assert(refused.reason.indexOf("next: end the rows nobody holds with ./magus job prune") != null, message: refused.reason);
+    std\assert(decideStop(StopFacts{ role = "root", stopHookActive = true }, q: q, m: null, now: 2000, count: none, file: skip).decision == magus\GuardDecision.defer, message: "the second stop stands");
+    final beside = Queue{ jobs = [q.jobs[0], JobFacts{ id = "naming-lint", state = magus\JobState.running }] };
+    std\assert(workerWakes(root, q: beside), message: "a held running row still wakes the root");
+    std\assert(decideStop(root, q: beside, m: null, now: 2000, count: none, file: skip).decision == magus\GuardDecision.defer, message: "and its stop stands");
+}
+
+test "the live try the store read as ended with no end marks its row unheld" {
+    final list = JobList{
+        jobs = [Job{ id = "a", state = magus\JobState.running }, Job{ id = "b", state = magus\JobState.running }],
+        attempts = [
+            Attempt{ job = "a", n = 1, status = AttemptStatus{ started = 10, ended = 20 } },
+            Attempt{ job = "b", n = 1, status = AttemptStatus{ started = 10, ended = 20, end = magus\AttemptEnd.handback } },
+        ],
+    };
+    final facts = jobFacts(list);
+    std\assert(facts[0].unheld and !facts[1].unheld, message: "only the end nobody observed");
+    std\assert(runningTries(list).len() == 0, message: "neither counts as a running try");
+}
+
 test "a try started and not seen to end lets the root stop and says so, whatever its row reads" {
     final none = fun (key: str) > int => 1;
     final skip = fun (rows: [str]) > void {};
@@ -1262,7 +1320,7 @@ test "the line names the newest few, labels stale tries with their command and o
         Try{ job = "old-d", n = 1, started = 2000, orphaned = true },
         Try{ job = "new-e", n = 1, started = now - 10800000 },
     ];
-    final text = openStatus([], stopped: [], report: JobUnmergedReport{}, running: tries, now: now);
+    final text = openStatus([], stopped: [], unheld: [], report: JobUnmergedReport{}, running: tries, now: now);
     final want = "status: 5 tasks running\n- background\n  - new-b: running 45s\n  - new-c: running 12m\n  - new-e: running 3h\n  - +2 older\nnext: clear stale tries with ./magus job prune --all";
     std\assert(text == want, message: text);
     final stale = runningItems([Try{ job = "old-a", n = 1, started = 1000, stale = true }], now: now);
@@ -1349,13 +1407,13 @@ test "a row with only unresolved risks lets the root stop, with no mandate and u
 
 test "the status text is one counts line, a dash list by kind and one next line" {
     final report = JobUnmergedReport{ jobs = [JobUnmerged{ job = "push-checks", head = "abc123", why = "1 commit is not on main", remedy = "push push-checks" }] };
-    final jobs = openStatus([], stopped: ["stop-text"], report: report, running: [], now: 0);
+    final jobs = openStatus([], stopped: ["stop-text"], unheld: [], report: report, running: [], now: 0);
     std\assert(jobs == "status: 2 jobs open\n- jobs\n  - stop-text: stopped with no result\n  - push-checks at abc123: 1 commit is not on main. Remedy: push push-checks.\nnext: push push-checks", message: jobs);
-    final mix = openStatus(["go-indexer"], stopped: [], report: JobUnmergedReport{}, running: [Try{ job = "go-test", n = 1, started = 880000 }], now: 1000000);
+    final mix = openStatus(["go-indexer"], stopped: [], unheld: [], report: JobUnmergedReport{}, running: [Try{ job = "go-test", n = 1, started = 880000 }], now: 1000000);
     std\assert(mix.split("\n")[0] == "status: 1 job open, 1 task running", message: mix);
     std\assert(mix.indexOf("\n- background\n  - go-test: running 2m\n") != null, message: mix);
     std\assert(mix.split("\n").len() == 6 and mix.split("\n")[5].startsWith("next: spawn a worker on go-indexer"), message: mix);
-    final idle = openStatus([], stopped: [], report: JobUnmergedReport{}, running: [], now: 0);
+    final idle = openStatus([], stopped: [], unheld: [], report: JobUnmergedReport{}, running: [], now: 0);
     std\assert(idle == "status: nothing open\nnext: none", message: idle);
     std\assert(mix.indexOf("stop says") == null and mix.split("\n")[0].indexOf("`") == null, message: mix);
 }

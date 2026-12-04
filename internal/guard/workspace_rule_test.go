@@ -507,8 +507,7 @@ func TestLoadFailureDeniesASpawn(t *testing.T) {
 	assert.Equal(t, staleFailures, readSpawnBlob(t, cacheDir, spawns[0]).RuleFailures)
 
 	cont := Judge(ctx, unloadedDeps(), Request{Input: claudeContinueEnvelope, Host: "claude-code"})
-	assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRuleSpawnColdContinuation)}, judgedAs(cont),
-		"unknown continuation age and cost cannot dispatch without approval: %s", cont.Reason)
+	assert.NotContains(t, []verdict.Decision{verdict.Deny, verdict.Ask}, cont.Decision, "a message is never refused: %s", cont.Reason)
 	assert.Contains(t, cont.Context, "judged nothing", "the underlying workspace rule failure stays visible")
 }
 

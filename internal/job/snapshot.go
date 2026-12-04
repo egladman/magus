@@ -2,6 +2,8 @@ package job
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -31,14 +33,45 @@ func (s Snapshot) Clone() Snapshot {
 }
 
 // ReadSnapshot reads store's rows, swept as [Store.List] sweeps them, and
-// its tries.
+// its tries as [Store.HeldAttempts] reads them.
 func ReadSnapshot(ctx context.Context, store *Store) Snapshot {
 	rows, err := store.List(ctx)
 	if err != nil {
 		return Snapshot{Err: err}
 	}
-	tries, err := store.Attempts(ctx)
+	tries, err := store.HeldAttempts(ctx, rows, time.Now().Unix())
 	return Snapshot{Rows: rows, Attempts: tries, Err: err}
+}
+
+// HeldAttempts is [Store.Attempts] with each running try of a row [Store.Unheld] names
+// in rows read as ended at now. Such a read carries no End, only an end reason saying so: it
+// is read, never written, as a deadline's end is.
+func (s *Store) HeldAttempts(ctx context.Context, rows []job.Job, now int64) ([]job.Attempt, error) {
+	tries, err := s.Attempts(ctx)
+	if err != nil {
+		return tries, err
+	}
+	return unheldAttempts(tries, s.Unheld(rows), now), nil
+}
+
+// unheldEndReason is the end_reason [Store.HeldAttempts] reads onto the try of a row
+// nobody holds.
+const unheldEndReason = "no binding names its job, so no session holds it"
+
+// unheldAttempts is attempts with each running try of a job in unheld read at now.
+func unheldAttempts(attempts []job.Attempt, unheld []string, now int64) []job.Attempt {
+	if len(unheld) == 0 {
+		return attempts
+	}
+	out := make([]job.Attempt, len(attempts))
+	for i, a := range attempts {
+		out[i] = a
+		if a.Running() && slices.Contains(unheld, a.Job) {
+			out[i].Status.Ended = max(now, a.Status.Started)
+			out[i].Status.EndReason = unheldEndReason
+		}
+	}
+	return out
 }
 
 type snapshotKey struct{}
