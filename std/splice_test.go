@@ -176,24 +176,12 @@ func (s *SpliceModuleSuite) TestTheDescribingConstructorsCarryTheirArguments() {
 	}, []types.SpliceChange{across, recursive, executable, move, patch, jsonPatch})
 }
 
-func (s *SpliceModuleSuite) TestAKindNotBuiltYetIsThePlansRefusal() {
-	move, _ := SpliceMove(s.inRoot(), "a.go", "b.go")
-
-	p := s.plan(s.inRoot(), move)
+func (s *SpliceModuleSuite) TestAChangeWithNoKindIsThePlansRefusal() {
+	p := s.plan(s.inRoot(), types.SpliceChange{Path: "a.go", Old: "x = 1", New: "x = 2"})
 
 	s.Equal([]types.Refusal{{Path: "a.go",
-		Reason: `move is not built yet; create the file at its new path with splice\create, then remove this one with splice\remove`}}, p.Refused)
+		Reason: `"" is not a change kind; build the change with a splice constructor`}}, p.Refused)
 	s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
-}
-
-func (s *SpliceModuleSuite) TestDiffOfNamedPathsIsNotBuiltYet() {
-	p := s.plan(s.inRoot(), types.SpliceChange{Kind: types.ChangeCreate, Path: "b.go", New: "package b\n"})
-
-	got, err := SpliceDiff(s.inRoot(), p, types.DiffOptions{Paths: []string{"b.go"}})
-
-	s.Require().NoError(err)
-	s.Require().NotNil(got.Error)
-	s.Equal(refusedDiagnostic("b.go: DiffOptions.paths is not built yet; leave paths unset to diff every file"), *got.Error)
 }
 
 func (s *SpliceModuleSuite) TestDiffContextDefaultsToThreeLines() {

@@ -20,13 +20,13 @@ func TestEditExpand(t *testing.T) {
 }
 
 func (s *ExpandSuite) expand(files map[string]string, changes ...types.SpliceChange) Expansion {
-	return Expand(s.T().Context(), writeFiles(s.T(), files), changes, nil)
+	return Expand(s.T().Context(), writeFiles(s.T(), files), changes, Tree{})
 }
 
 // expandCommitted expands with committed as the revision's files;
 // a path it lacks reads as absent at that revision.
 func (s *ExpandSuite) expandCommitted(files, committed map[string]string, changes ...types.SpliceChange) Expansion {
-	return Expand(s.T().Context(), writeFiles(s.T(), files), changes, committedFiles(committed))
+	return Expand(s.T().Context(), writeFiles(s.T(), files), changes, Tree{Committed: committedFiles(committed)})
 }
 
 func committedFiles(files map[string]string) CommittedFile {
@@ -81,34 +81,6 @@ func (s *ExpandSuite) TestAChangeWithNoKindIsRefused() {
 	x := s.expand(map[string]string{"a.go": "x\n"}, types.SpliceChange{Path: "a.go", Old: "x", New: "y"})
 
 	s.Equal([]types.Refusal{{Path: "a.go", Reason: `"" is not a change kind; build the change with a splice constructor`}}, x.Refused)
-}
-
-func (s *ExpandSuite) TestKindsNotBuiltYetRefuseNamingWhatToPlanInstead() {
-	files := map[string]string{"a.go": "x\n", "conf.json": "{}\n"}
-	across := replace("", "x", "y")
-	across.Paths = []string{"a.go", "b.go"}
-	recursive := remove("dir")
-	recursive.Recursive = true
-	executable := create("run.sh", "#!/bin/sh\n")
-	executable.Mode = types.FileExecutable
-
-	x := s.expand(files,
-		across,
-		types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"},
-		types.SpliceChange{Kind: types.ChangePatch, Diff: "--- a/a.go\n+++ b/a.go\n"},
-		types.SpliceChange{Kind: types.ChangeJSONPatch, Path: "conf.json"},
-		recursive,
-		executable,
-	)
-
-	s.Equal(Expansion{Refused: []types.Refusal{
-		{Path: "a.go", Reason: `replaceAcross is not built yet; plan one splice\replace per path`},
-		{Path: "a.go", Reason: `move is not built yet; create the file at its new path with splice\create, then remove this one with splice\remove`},
-		{Reason: `patch is not built yet; plan each edit with splice\replace, splice\create or splice\remove`},
-		{Path: "conf.json", Reason: `jsonPatch is not built yet; replace the text with splice\replace`},
-		{Path: "dir", Reason: `recursive remove is not built yet; plan one splice\remove per file`},
-		{Path: "run.sh", Reason: "create mode is not built yet; leave mode unset to create a regular file"},
-	}}, x)
 }
 
 func (s *ExpandSuite) TestAnUnrenderedTemplateIsRefused() {
@@ -305,10 +277,10 @@ func (s *ExpandSuite) TestCancellationDuringCommittedReadDropsPartialBatch() {
 	defer cancel()
 	root := writeFiles(s.T(), map[string]string{"a.go": "present"})
 	x := Expand(ctx, root, []types.SpliceChange{create("first", "first"), replace("a.go", "gone", ""), create("last", "last")},
-		func(string) (string, error) {
+		Tree{Committed: func(string) (string, error) {
 			cancel()
 			return "gone", nil
-		})
+		}})
 	s.Require().Len(x.Refused, 1)
 	s.Contains(x.Refused[0].Reason, context.Canceled.Error())
 	s.Empty(x.Creates)
@@ -431,7 +403,7 @@ func (s *ExpandSuite) TestRerunOfAnAppliedPlanHasNothingToDo() {
 		create("b/new.go", "package b\n"),
 	}
 
-	committed := committedFiles(map[string]string{"a.go": "var x = 1\nf(); f()\nconst k = 3\n"})
+	committed := Tree{Committed: committedFiles(map[string]string{"a.go": "var x = 1\nf(); f()\nconst k = 3\n"})}
 	first := Expand(s.T().Context(), root, changes, committed)
 	s.Require().Empty(first.Refused)
 	s.Require().Empty(first.Already)
