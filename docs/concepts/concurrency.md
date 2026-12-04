@@ -83,7 +83,8 @@ for every step that runs holding **two or more** slots.
 - A step holding one slot gets no pool, and that covers every target that declares
   nothing. A pool of zero tokens would make `cargo build` run one `rustc` at a time
   where it uses every core today. Declaring `slots` (or a `memory_mb` that converts
-  to more than one slot) is what opts a target in.
+  to more than one slot) is what opts a target in. [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md), not yet built,
+  gives a step with no history a floor of two slots, so it gets a pool too.
 
 The pipe form (`--jobserver-auth=3,4`) is the only one every GNU make reads: 3.81
 (macOS's `/usr/bin/make`) knows only `--jobserver-fds`, and 4.2 and 4.3 exit with an
@@ -315,7 +316,11 @@ Key properties:
   declares nothing claims, once it has three successful measured runs, their highest peak memory, with no margin, and the 75th percentile of their CPU time
   over wall time as slots, rounded up; before that, no memory and one slot. A target that
   declares `slots` claims that width as its floor and its ceiling; any other target asks
-  from one slot up to its measured width, and the broker grants what is free. A composer's
+  from one slot up to its measured width, and the broker grants what is free.
+  [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md) replaces the floor of one, not yet built: a slot
+  policy in the repository's Buzz claims a floor of two slots or a quarter of the cores,
+  whichever is larger, and a ceiling of the budget, and only a serial tool claims one;
+  the fair share never grants below that floor. A composer's
   claim covers its own body: each inline `ctx.needs` member claims a seat of its own, sized
   from its own runs, while the composer's claim is lent. A run that kept 90% of its slots busy
   is saturated: its claim capped it, so it sits out the percentile and the next claim
@@ -330,7 +335,10 @@ Key properties:
   waiters plus one, and never less than one, so a burst starts narrow instead of queuing
   behind holders that took every slot. A narrow grant runs longer, and its outcome records
   the grant. So a Go target's measured width never exceeds its grant, and saturation above
-  is how it widens.
+  is how it widens. [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md) moves this out of core, not yet built:
+  the go spell passes `GOMAXPROCS` and `-p`, every other spell op passes the grant as its
+  tool's own flag, or an environment variable where it has none, core keeps only the
+  jobserver, and the grant never enters a cache key.
 - **It waits for its seat, bounded.** `budget_wait` defaults to 30 minutes, or the run's
   own deadline when that is sooner, so a step kept out by another magus invocation waits in
   the broker's queue. `--budget-wait 0`, `MAGUS_BUDGET_WAIT` or `budget_wait` in
@@ -415,6 +423,7 @@ three compose: ordering inside a run, exclusion per project, capacity per machin
 
 - [Dependencies](dependencies.md): `magus\needs` and `depends_on`, how a single run is ordered.
 - [Targets](targets.md): per-target `slots` and `exclusive` policy.
+- [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md): how a spell sizes its slots and passes them to its tool.
 - [The broker and the daemon](../guides/integrations/server.md): the process that owns the machine budget, and the one a person starts.
 - [Cache](cache.md): what a run writes, and why concurrent writers are serialized.
 - [MGS3009](../reference/codes/sandbox/MGS3009.md): the machine budget, its bounded wait, and the ways it refuses.

@@ -1,15 +1,17 @@
 ---
 title: Slot
 order: 12
-description: "One unit of the pool's capacity. A target acquires the slots it needs to run (most take one) and releases them when it finishes; the pool tracks capacity (total slots), running (acquired), and queued (blocked)."
+description: "One unit of the pool's capacity. A target is granted slots between its claim's floor and ceiling when it runs and releases them when it finishes; the pool tracks capacity (total slots), running (acquired), and queued (blocked)."
 tags: [glossary, execution-and-caching]
 ---
 
 # Slot
 
-One unit of the pool's capacity. A target acquires the slots it needs to run
-(most take one) and releases them when it finishes; the pool tracks capacity
-(total slots), running (acquired), and queued (blocked).
+One unit of the pool's capacity. A target is granted slots between its claim's
+floor and ceiling when it runs and releases them when it finishes; the pool
+tracks capacity (total slots), running (acquired), and queued (blocked). A
+declared `slots` is both ends. How a spell sizes its claim and tells its tool the
+grant is [ADR 0071](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md).
 
 ## Example
 
@@ -37,4 +39,5 @@ The knowledge graph holds no docs section or code type by this name outside the 
 ## See also
 
 - [Pool](pool.md)
+- [Concurrency](../concepts/concurrency.md)
 - [The broker and the daemon](../guides/integrations/server.md)

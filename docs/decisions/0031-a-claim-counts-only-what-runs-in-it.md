@@ -169,17 +169,17 @@ An inline member takes a machine claim of its own, sized from its own history, w
 
 Eli decided every item on 2026-11-07. Jobs A to F built every item marked done. The curve row is not built: no fold is left for it to compose.
 
-| item                                                                               | State     |
-| ---------------------------------------------------------------------------------- | --------- |
-| A composer claims its own body; each inline `ctx.needs` member claims its own seat | done      |
-| A call's members compose curve by curve where curves exist                         | not built |
-| A claim is the highest measured peak, with no margin                               | done      |
-| A step's slots are elastic, and a grant leaves room for waiters                    | done      |
-| A run that does not fit waits by default, and says so                              | done      |
-| Refusals and waits are recorded in a JSON Lines store                              | done      |
-| A refusal and a wait print the claim's breakdown                                   | done      |
-| `job fork` prints no budget advice for a seatless row                              | done      |
-| No new role                                                                        | done      |
+| item                                                                               | State                                                         |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| A composer claims its own body; each inline `ctx.needs` member claims its own seat | done                                                          |
+| A call's members compose curve by curve where curves exist                         | not built                                                     |
+| A claim is the highest measured peak, with no margin                               | done                                                          |
+| A step's slots are elastic, and a grant leaves room for waiters                    | done (floor of 1 and Go-only delivery superseded by ADR 0071) |
+| A run that does not fit waits by default, and says so                              | done                                                          |
+| Refusals and waits are recorded in a JSON Lines store                              | done                                                          |
+| A refusal and a wait print the claim's breakdown                                   | done                                                          |
+| `job fork` prints no budget advice for a seatless row                              | done                                                          |
+| No new role                                                                        | done                                                          |
 
 ### A composer claims its own body; each inline ctx.needs member claims its own seat
 
@@ -391,3 +391,17 @@ claims of the runs that did take seats.
   blunt ADR 0012's packing.
 - Which `concurrency_profile` is the default? docs/concepts/concurrency.md says `balanced` in
   one section and `aggressive` in another; this host runs `aggressive`.
+
+## Amendments
+
+### 2026-12-03: a spell decides its slots and passes them as flags
+
+ADR 0071 replaces two parts of "A step's slots are elastic". A claim's floor is no longer
+1: with no history the built-in default claims a floor of 2 or a quarter of the cores,
+whichever is larger, and a ceiling of the budget, and only a truly serial tool claims
+exactly 1. The grant no longer reaches a tool through core's Go-only `GOMAXPROCS` and
+`-p`: each spell op passes it as the tool's own flag, and `goEnviron` moves into the go
+spell. The fair share with waiters, the budget clamp, a declared `slots` pin, the
+jobserver and recording the grant in the outcome stand. Nothing of ADR 0071 is built yet,
+so the row above stays done for what was built. See
+[ADR 0071](0071-a-spell-decides-its-slots-and-passes-them-as-flags.md).
