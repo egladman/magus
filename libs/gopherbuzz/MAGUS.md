@@ -4,13 +4,15 @@
 
 Up: [workspace index](../../MAGUS.md)
 
+Depends on: [libs/proofread](../proofread/MAGUS.md)
+
 Query: `magus query project=libs/gopherbuzz`
 
 | Target               | What it does                                                                              |
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | `generate`           | Regenerates MAGUS.md.                                                                     |
 | `format`             |                                                                                           |
-| `golangci-lint`      | The tree-wide conventions over this module, through .magus/custom-gcl.                    |
+| `golangci-lint`      | The tree-wide conventions over this module, through the custom golangci-lint.             |
 | `fuzz`               | Fuzzes the lexer for 30s; `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides it. |
 | `buzz-build`         | Compiles the standalone buzz CLI, stamped with this module's version, not magus's.        |
 | `ci`                 | The anchor `magus affected ci` keys off.                                                  |

@@ -124,6 +124,7 @@ func AuthorizeRow(actor Actor, id string, kind WriteKind, prev, next Job, exists
 		return refuse(actor, id, "no claim rule grades a claim on this store, so none is accepted")
 	case AsAdvance:
 		return refuse(actor, id, "an advance is the store's Authorizer's to grade, and AuthorizeRow grades none")
+	case AsDeclaration, AsExec, AsNarrowing, AsObservation, AsVerdict:
 	}
 	if !actor.Bound() {
 		return nil

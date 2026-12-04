@@ -98,6 +98,7 @@ func (wr Writer) Write(w io.Writer, o Options, v any) error {
 			return Fields(w, v)
 		}
 		return wr.writeTemplate(w, v, o.Template)
+	case Name, Text:
 	}
 	return fmt.Errorf("output: Write does not render %q, the command renders it", o.Format)
 }

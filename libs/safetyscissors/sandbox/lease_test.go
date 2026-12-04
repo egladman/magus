@@ -22,7 +22,7 @@ type LeaseBoundarySuite struct {
 func TestLeaseBoundarySuite(t *testing.T) { suite.Run(t, new(LeaseBoundarySuite)) }
 
 // SetupTest lays out a checkout with pkg/a/gen, pkg/a/keep and pkg/b, granted rwx
-// whole beside a read of a directory outside it and a write of /dev/null.
+// whole, beside a read outside it and a write of /dev/null.
 func (s *LeaseBoundarySuite) SetupTest() {
 	t := s.T()
 	s.root = filesystem.ResolveRulePath(t.TempDir())

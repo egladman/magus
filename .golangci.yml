@@ -112,7 +112,7 @@ linters:
     # any directive or exclusion that would. testpairing reports a test file outside
     # its package and a _unix file name. The reasoning is in libs/testpairing/README.md.
     #
-    # These only exist in .magus/custom-gcl. The stock golangci-lint on PATH
+    # These only exist in gen/custom-gcl/custom-gcl. The stock golangci-lint on PATH
     # cannot read this config while the lines below are present - it exits with
     # `plugin("testpairing") not found`. That is the price of golangci-lint having
     # no runtime plugin loading, and it is why `magus run lint` builds the binary.
@@ -994,7 +994,7 @@ linters:
       # and the std API table compiled into the linter, so it calls all 25 symbols
       # go1.27-only.
       #
-      # It appeared when lint moved to .magus/custom-gcl and nowhere else. The released
+      # It appeared when lint moved to custom-gcl and nowhere else. The released
       # binary aqua pins was built with go1.26.2 and its table says nothing here;
       # `golangci-lint custom` compiles with whichever go leads PATH (1.26.5) and
       # carries a newer one. Same linter version, same config, opposite verdict -

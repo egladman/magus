@@ -408,6 +408,58 @@ func (s *SpliceModuleSuite) TestApplyRefusesAStalePlan() {
 	s.Equal("package a\n\nvar x = 1\n// someone else's line\n", s.read("a.go"))
 }
 
+// spending counts the edit judge's grades that are not previews, the
+// ones that spend a lease entry, and refuses each with refuse when set.
+func (s *SpliceModuleSuite) spending(spent *int, refuse string) context.Context {
+	ctx := WithEditJudge(context.Background(), EditJudge{
+		Covers: func(_ context.Context, path string) bool { return strings.HasPrefix(path, s.root) },
+		Grade: func(ctx context.Context, _ string, _, _ []byte) error {
+			if IsEditPreview(ctx) {
+				return nil
+			}
+			*spent++
+			if refuse != "" {
+				return errors.New(refuse)
+			}
+			return nil
+		},
+	})
+	return WithCurrentWorkingDirectory(ctx, s.root)
+}
+
+func (s *SpliceModuleSuite) TestAStaleApplySpendsNothingAndAFreshOneSpendsOnce() {
+	var spent int
+	ctx := s.spending(&spent, "")
+	change := types.SpliceChange{Path: "a.go", Old: "x = 1", New: "x = 2", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace}
+	stale := s.plan(ctx, change)
+	s.write("a.go", "package a\n\nvar x = 1\n// someone else's line\n")
+
+	r := s.apply(ctx, stale)
+
+	s.Require().False(r.IsOk())
+	s.Equal(string(types.EditPlanRefused), r.Error.Code)
+	s.Zero(spent, "a refused apply spends no entry")
+
+	s.Require().True(s.apply(ctx, s.plan(ctx, change)).IsOk())
+	s.Equal(1, spent, "a write spends its entry once")
+}
+
+func (s *SpliceModuleSuite) TestAnEntryTheWriteCannotSpendRefusesTheApply() {
+	var spent int
+	ctx := s.spending(&spent, "refused by the guard: the entry was spent first")
+	p := s.plan(ctx, types.SpliceChange{Path: "a.go", Old: "x = 1", New: "x = 2", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace})
+	s.Require().Empty(p.Refused, "a preview spends nothing, so nothing refuses it")
+
+	r := s.apply(ctx, p)
+
+	s.Equal(refusedDiagnostic("a.go: refused by the guard: the entry was spent first"), *r.Error)
+	s.Equal(1, spent)
+	s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
+	entries, err := os.ReadDir(s.root)
+	s.Require().NoError(err)
+	s.Len(entries, 1, "the staged file is removed")
+}
+
 func (s *SpliceModuleSuite) TestAWriteFailureCarriesNoCode() {
 	s.write("ro/a.go", "one\n")
 	p := s.plan(s.inRoot(), types.SpliceChange{Path: "ro/a.go", Old: "one", New: "two", Count: types.ReplaceOnce, Syntax: types.MatchLiteral, Kind: types.ChangeReplace})

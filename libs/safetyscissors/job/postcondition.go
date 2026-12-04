@@ -125,9 +125,10 @@ func (g Postcondition) Subject() []string {
 		return nil
 	case PostconditionKindPaths:
 		return g.Paths
-	default:
+	case PostconditionKindSymbol:
 		return g.Symbols
 	}
+	return nil
 }
 
 // postconditionAccepts is the kind-to-condition matrix. Anything outside it is refused

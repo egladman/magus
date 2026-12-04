@@ -1,0 +1,93 @@
+# Preview leaves the one-write entry open for apply, which spends it.
+[!exec:git] skip 'the leases use the git driver'
+env HOME=$WORK/home
+env XDG_STATE_HOME=$WORK/home/state
+env GIT_AUTHOR_NAME=Ana
+env GIT_AUTHOR_EMAIL=ana@example.com
+env GIT_COMMITTER_NAME=Ana
+env GIT_COMMITTER_EMAIL=ana@example.com
+cd site
+exec git init -q -b main
+exec git add -A
+exec git commit -q -m 'tracked inputs'
+exec git worktree add -q ../owner
+exec git worktree add -q ../writer
+cd ../owner
+exec magus job fork owner --instructions 'own the entered path' --write-paths run.txt --check 'lint .'
+exec magus job exec owner
+cd ../writer
+exec magus job fork writer --instructions 'use one entry' --write-paths other.txt --check 'lint .'
+exec magus job exec writer
+exec magus buzz -e 'import "magus"; fun main(args: [str]) > void !> any { magus\workspace().putJob("owner", opts: {"enter": "run.txt"}); }'
+
+env BAGGAGE=magus.lease=writer
+exec magus buzz $WORK/edit.buzz run.txt
+cmp run.txt $WORK/after.txt
+env BAGGAGE=
+exec magus buzz -e 'import "magus"; fun main(args: [str]) > void !> any { magus\workspace().putJob("owner", opts: {"enter": "run.txt"}); }'
+env BAGGAGE=magus.lease=writer
+exec magus buzz $WORK/spend.buzz run.txt
+cmp run.txt $WORK/after.txt
+
+-- edit.buzz --
+import "splice";
+
+fun main(args: [str]) > void !> any {
+    final changes = [splice\replace(args[0], old: "first", new: "second")];
+    final plan = splice\plan(changes);
+    if (plan.refused.len() > 0) {
+        throw "first preview refused: {plan.refused[0].reason}";
+    }
+    final again = splice\plan(changes);
+    if (again.refused.len() > 0) {
+        throw "second preview refused: {again.refused[0].reason}";
+    }
+    final result = splice\apply(plan);
+    if (result.error -> failure) {
+        throw "apply refused: {failure.message}";
+    }
+    final later = splice\plan([splice\replace(args[0], old: "second", new: "third")]);
+    if (later.refused.len() != 1 or later.refused[0].reason.indexOf("[lease-write]") == null) {
+        throw "the spent entry should refuse an independent edit";
+    }
+}
+-- spend.buzz --
+import "fs";
+import "splice";
+
+fun main(args: [str]) > void !> any {
+    final path = args[0];
+    final plan = splice\plan([splice\replace(path, old: "second", new: "third")]);
+    if (plan.refused.len() > 0) {
+        throw "preview refused: {plan.refused[0].reason}";
+    }
+
+    // Spend the entry with an ordinary write that leaves the plan's input unchanged.
+    fs\writeFile(path, content: fs\readFile(path));
+    final result = splice\apply(plan);
+    if (result.error -> failure) {
+        if (failure.message.indexOf("[lease-write]") != null) {
+            return;
+        }
+        throw "unexpected apply refusal: {failure.message}";
+    }
+    throw "apply accepted an entry spent since planning";
+}
+-- site/.gitignore --
+.magus/
+-- site/magus.yaml --
+concurrency: 2
+-- site/magusfile.buzz --
+import "magus";
+
+magus\project({"name": "site"});
+
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["**/*.txt"]);
+}
+-- site/run.txt --
+first
+-- site/other.txt --
+spare
+-- after.txt --
+second

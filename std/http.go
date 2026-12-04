@@ -189,7 +189,7 @@ func HTTPDownload(ctx context.Context, url, dest string, headers map[string]stri
 		return 0, nil
 	}
 	dest = resolvePath(ctx, dest)
-	if err := checkWrite(ctx, dest); err != nil {
+	if err := checkGradedWrite(ctx, dest); err != nil {
 		return 0, err
 	}
 

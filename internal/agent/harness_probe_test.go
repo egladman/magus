@@ -57,20 +57,14 @@ func untimedProbes() context.Context {
 	return ContextWithProbeTimeout(context.Background(), time.Hour)
 }
 
-// TestProbeFixturesMatchTheSharedGuardArchive keeps the probe's embedded synthetic
-// events byte-identical to the ones cmd/magus/testdata/script/guard_templates.txtar
-// already uses to pin the SAME guard behavior (a whole-tree `git stash` denies, an
-// AGENTS.md write advises) end to end against the real shipped templates. The probe
-// cannot read that archive at runtime (it is test-only source and does not ship
-// in the binary), so this is what "reuse the fixtures" means here: one file
-// section copied, and a test that fails the moment it drifts from the copy.
+// The verifier ships its own copy because the test archive is absent from the binary.
 func TestProbeFixturesMatchTheSharedGuardArchive(t *testing.T) {
 	archive, err := txtar.ParseFile(filepath.Join("..", "..", "cmd", "magus", "testdata", "script", "guard_templates.txtar"))
 	require.NoError(t, err, "read the shared guard-template fixture archive")
 
 	want := map[string]string{
 		"deny-command.json":      probeDenyCommandEvent,
-		"advise-path.json":       probeAdvisePathEvent,
+		"deny-authoring.json":    probeAuthoringEvent,
 		"cursor-shell-deny.json": probeCursorShellDenyEvent,
 	}
 	found := map[string]bool{}

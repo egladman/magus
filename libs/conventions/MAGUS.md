@@ -4,15 +4,17 @@
 
 Up: [workspace index](../../MAGUS.md)
 
+Depends on: [libs/proofread](../proofread/MAGUS.md)
+
 Query: `magus query project=libs/conventions`
 
-| Target           | What it does                                                            |
-| ---------------- | ----------------------------------------------------------------------- |
-| `generate`       | Regenerates MAGUS.md and fails on drift.                                |
-| `format`         |                                                                         |
-| `golangci-lint`  | The tree-wide conventions over this module, through .magus/custom-gcl.  |
-| `ci`             | The anchor `magus affected ci` keys off.                                |
-| `index-generate` | Renders MAGUS.md, this project's target catalog.                        |
-| `lint`           | go-vet only: the custom golangci-lint binary is built from this module. |
-| `build`          | Compiles every analyzer package; the module root holds none.            |
-| `test`           | Runs the suite; the root merges coverage.out into its coverage badge.   |
+| Target           | What it does                                                                  |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `generate`       | Regenerates MAGUS.md and fails on drift.                                      |
+| `format`         |                                                                               |
+| `golangci-lint`  | The tree-wide conventions over this module, through the custom golangci-lint. |
+| `ci`             | The anchor `magus affected ci` keys off.                                      |
+| `index-generate` | Renders MAGUS.md, this project's target catalog.                              |
+| `lint`           | go-vet only: the custom golangci-lint binary is built from this module.       |
+| `build`          | Compiles every analyzer package; the module root holds none.                  |
+| `test`           | Runs the suite; the root merges coverage.out into its coverage badge.         |

@@ -278,6 +278,12 @@ func exitLine(command string, d Dialect, lease string) bool {
 // lineWithin reports a line that changes nothing beyond the magus invocations magusAllowed
 // passes.
 func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool) bool {
+	return lineWithinInvocations(command, d, func(c hint.Invocation, dynamic bool) bool {
+		return readOnlyInvocation(c, dynamic, magusAllowed)
+	})
+}
+
+func lineWithinInvocations(command string, d Dialect, allowed func(hint.Invocation, bool) bool) bool {
 	f, err := parseFile(command, d)
 	if err != nil {
 		return false
@@ -300,7 +306,7 @@ func lineWithin(command string, d Dialect, magusAllowed func(args []string) bool
 			}
 			words := literalWords(n.Args)
 			for _, inv := range peelWrappers(words, d) {
-				if !readOnlyInvocation(inv, dynamicArgs(n), magusAllowed) {
+				if !allowed(inv, dynamicArgs(n)) {
 					ok = false
 				}
 			}
@@ -801,6 +807,9 @@ func staleBinaryDenial(ctx context.Context, call judgedCall, cause unloadKind, f
 			problem, fix.say = behind, refresh
 		}
 	}
+	if ready := readyCheckoutLine(root); own && ready != "" && (call.lease == "" || call.builds) && missingGenerated(failures) {
+		fix.say = fmt.Sprintf("a generated declaration the magusfile needs is missing, so no magus run can regenerate it; regenerate it with `%s`, alone on its line", ready)
+	}
 	var why strings.Builder
 	why.WriteString(call.what + " changes state, and the guard policy that would judge it is not running:")
 	for _, f := range failures {
@@ -822,6 +831,17 @@ func staleBinaryDenial(ctx context.Context, call judgedCall, cause unloadKind, f
 		why.WriteString("\n" + call.policyNote)
 	}
 	return denial{Say: fmt.Sprintf("%s; %s.", problem, fix.say), Why: why.String()}
+}
+
+// missingGenerated reports a load failure naming an undefined type (BZZ1002)
+// in a gen/ declaration file.
+func missingGenerated(failures []string) bool {
+	for _, f := range failures {
+		if strings.Contains(f, "BZZ1002") && strings.Contains(f, "undefined type") {
+			return true
+		}
+	}
+	return false
 }
 
 // mainRefreshFix is the problem and fix when judge is the main checkout's ./magus, built

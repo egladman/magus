@@ -58,6 +58,68 @@ func TestSpliceToolAppliesExistingBlockDocument(t *testing.T) {
 	assert.True(t, result.Data.(spliceResponse).Applied.IsOk())
 }
 
+func TestSplicePublicProtocolCreatesAndGradesNewContent(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), []byte("sandbox:\n  mode: off\n"), 0o644))
+	const manifest = `import "magus";
+export fun generate(ctx: magus\Context, args: [str]) > void {
+    ctx.writesFiles(["GEN.md"]);
+}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte(manifest), 0o644))
+	m, openErr := magus.Open(t.Context(), root, magus.WithSpawnRule(tier.Ceiling))
+	require.NoError(t, openErr)
+	t.Cleanup(func() { _ = m.Close() })
+	tool := &spliceTool{workspace: m}
+	handler := authorize(declaredParams(descriptor(t, hint.ToolSplice), adapt(tool)))
+	ctx := recorder.ContextWithCredential(bgCtx(), auth.CredentialStdio())
+	path := filepath.Join(m.Root(), "new.txt")
+	doc := "## new.txt\n```create\nhello\n```\n"
+	for _, protected := range []struct{ path, reason string }{{"GEN.md", "declared output"}, {".envrc", "fs write denied"}} {
+		protectedDoc := fmt.Sprintf("## %s\n```create\nhello\n```\n", protected.path)
+		for _, apply := range []bool{false, true} {
+			reply, err := handler(ctx, callRequest(tool.Name(), map[string]any{"document": protectedDoc, "apply": apply}))
+			require.NoError(t, err)
+			data, err := json.Marshal(reply.StructuredContent)
+			require.NoError(t, err)
+			var response spliceReply
+			require.NoError(t, json.Unmarshal(data, &response))
+			require.Len(t, response.Plan.Refused, 1)
+			require.Contains(t, response.Plan.Refused[0].Reason, protected.reason)
+			require.NoFileExists(t, filepath.Join(root, protected.path))
+		}
+	}
+	judge := std.WithEditJudge(ctx, std.EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, _ string, before, after []byte) error {
+			require.Empty(t, before)
+			require.Equal(t, "hello\n", string(after))
+			return fmt.Errorf("refused new content")
+		},
+	})
+	for _, apply := range []bool{false, true} {
+		reply, err := handler(judge, callRequest(tool.Name(), map[string]any{"document": doc, "apply": apply}))
+		require.NoError(t, err)
+		data, err := json.Marshal(reply.StructuredContent)
+		require.NoError(t, err)
+		var response spliceReply
+		require.NoError(t, json.Unmarshal(data, &response))
+		require.Len(t, response.Plan.Refused, 1)
+		require.Contains(t, response.Plan.Refused[0].Reason, "refused new content")
+		require.NoFileExists(t, path)
+	}
+	for _, apply := range []bool{false, true} {
+		reply, err := handler(ctx, callRequest(tool.Name(), map[string]any{"document": doc, "apply": apply}))
+		require.NoError(t, err)
+		require.False(t, reply.IsError, reply.Content)
+		if apply {
+			require.Equal(t, "hello\n", readSpliceFile(t, path))
+		} else {
+			require.NoFileExists(t, path)
+		}
+	}
+}
+
 func TestSplicePublicProtocolPlansAndApplies(t *testing.T) {
 	m := fixtureMagus(t)
 	path := filepath.Join(m.Root(), "file.txt")

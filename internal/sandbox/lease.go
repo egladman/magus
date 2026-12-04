@@ -87,5 +87,5 @@ func narrow(policy *Policy, b scissors.Boundary) *Policy {
 	narrowed.lease = &b
 	// The unnarrowed policy's memo holds unnarrowed policies.
 	narrowed.scoped = &scopedPolicies{policies: map[string]*Policy{}}
-	return narrowed.withConfinement()
+	return &narrowed
 }

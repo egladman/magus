@@ -525,6 +525,9 @@ func itemOpener(text string) (opener, bool) {
 		case wordclass.Noun, wordclass.ProperNoun, wordclass.Pronoun, wordclass.Determiner, wordclass.Numeral,
 			wordclass.Adjective:
 			return opener{word: word, class: classNoun, past: past}, true
+		case wordclass.Adverb, wordclass.CoordinatingConjunction, wordclass.Particle, wordclass.Punctuation,
+			wordclass.SubordinatingConjunction, wordclass.Symbol:
+			return opener{}, false
 		}
 
 		return opener{}, false

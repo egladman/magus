@@ -24,7 +24,7 @@ exec magus describe harness claude-code -o 'template={{range .wired}}{{if eq .ke
 cp stdout $WORK/pre.sh
 grep ' -s \.magus/harness/hooks/magus-command\.buzz -- --agent-name claude-code$' $WORK/pre.sh
 stdin touch.json
-exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
+exec sh -c 'sh "$0"; s=$?; echo; echo "exit $s"' $WORK/pre.sh
 stdout '^exit [02]$'
 ! stderr 'could not judge'
 

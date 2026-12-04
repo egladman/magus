@@ -1,6 +1,11 @@
 package std
 
-import "context"
+import (
+	"context"
+	"path/filepath"
+
+	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
+)
 
 // CheckRead refuses a read of path, resolved against ctx's working directory, that the
 // sandbox policy on ctx denies, with the MGS2001 every fs method raises. It is nil when
@@ -12,7 +17,19 @@ func CheckRead(ctx context.Context, path string) error {
 
 // CheckWrite is CheckRead for a write, raising MGS2002.
 func CheckWrite(ctx context.Context, path string) error {
-	return checkWrite(ctx, resolvePath(ctx, path))
+	return checkGradedWrite(ctx, resolvePath(ctx, path))
+}
+
+// checkGradedWrite is checkWrite for a writer whose bytes never pass through checkEdit:
+// a chmod, a delete, a directory or a streamed file. The edit judge grades each path as
+// a change to its directory entry, the grade a rename gets.
+func checkGradedWrite(ctx context.Context, paths ...string) error {
+	for _, path := range paths {
+		if err := checkWrite(ctx, path); err != nil {
+			return err
+		}
+	}
+	return checkNamespaceEdit(ctx, paths...)
 }
 
 // EditJudge grades an fs write that rewrites an existing file.
@@ -25,6 +42,24 @@ type EditJudge struct {
 }
 
 type editJudgeKey struct{}
+type namespaceEditKey struct{}
+
+// gradedPath is path as the edit judge is handed it, every symlink resolved. A rename,
+// link or removal changes the entry itself, so its last element stays as written.
+func gradedPath(ctx context.Context, path string) string {
+	if ctx.Value(namespaceEditKey{}) == nil {
+		return filesystem.ResolveRulePath(path)
+	}
+	return filepath.Join(filesystem.ResolveRulePath(filepath.Dir(path)), filepath.Base(path))
+}
+
+type editPreviewKey struct{}
+
+// IsEditPreview reports whether the edit judge was called to preview a splice.
+// A preview can check permissions without spending them.
+func IsEditPreview(ctx context.Context) bool {
+	return ctx.Value(editPreviewKey{}) != nil
+}
 
 // WithEditJudge returns ctx carrying j for the fs writers.
 // A ctx with a sandbox policy and no judge refuses every content write:

@@ -4,13 +4,15 @@
 
 Up: [workspace index](../../MAGUS.md)
 
+Depends on: [libs/proofread](../proofread/MAGUS.md)
+
 Query: `magus query project=libs/codec`
 
 | Target           | What it does                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `generate`       | Regenerates MAGUS.md.                                                                                                    |
 | `format`         |                                                                                                                          |
-| `golangci-lint`  | The tree-wide conventions over this module, through .magus/custom-gcl.                                                   |
+| `golangci-lint`  | The tree-wide conventions over this module, through the custom golangci-lint.                                            |
 | `ci`             | The anchor `magus affected ci` keys off.                                                                                 |
 | `index-generate` | Renders MAGUS.md, this project's target catalog.                                                                         |
 | `lint`           |                                                                                                                          |

@@ -251,18 +251,21 @@ func bindFlag(fs *flag.FlagSet, f, spelled Flag) error {
 		if f.AliasOf == "" {
 			NegatedBoolVar(fs, p, f.Name)
 		}
+		return nil
 	case String, Custom:
 		p, err := target[string](f, spelled)
 		if err != nil {
 			return err
 		}
 		fs.StringVar(p, f.Name, *p, f.Doc)
+		return nil
 	case Int:
 		p, err := target[int](f, spelled)
 		if err != nil {
 			return err
 		}
 		fs.IntVar(p, f.Name, *p, f.Doc)
+		return nil
 	case Duration:
 		p, err := target[time.Duration](f, spelled)
 		if err != nil {
@@ -275,16 +278,17 @@ func bindFlag(fs *flag.FlagSet, f, spelled Flag) error {
 			unit = spelled.Unit
 		}
 		DurationVar(fs, p, f.Name, *p, unit, usage)
+		return nil
 	case StringList:
 		p, err := target[[]string](f, spelled)
 		if err != nil {
 			return err
 		}
 		StringListVar(fs, p, f.Name, f.Doc)
-	default:
-		return fmt.Errorf("flag --%s has unknown kind %s", f.Name, string(f.Kind))
+		return nil
+	case Float, OptionalBool, StringMap, Text:
 	}
-	return nil
+	return fmt.Errorf("flag --%s has unknown kind %s", f.Name, string(f.Kind))
 }
 
 // target is the variable f stores into. With no Target it is a fresh one

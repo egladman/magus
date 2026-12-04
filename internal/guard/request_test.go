@@ -1,0 +1,173 @@
+package guard
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/suite"
+
+	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/types"
+)
+
+type BuzzMeasureSuite struct {
+	suite.Suite
+	root string
+	at   location
+}
+
+func TestBuzzMeasureSuite(t *testing.T) { suite.Run(t, new(BuzzMeasureSuite)) }
+
+func (s *BuzzMeasureSuite) SetupTest() {
+	ctx, root, _ := writeFixture(s.T())
+	// The placers resolve symlinks, as the temp dir on macOS is one.
+	resolved, err := filepath.EvalSymlinks(root)
+	s.Require().NoError(err)
+	s.root = resolved
+	s.at = hookLocation(ctx, Dependencies{})
+}
+
+func (s *BuzzMeasureSuite) measure(command string) buzzMeasures {
+	return measureBuzz(command, DialectBash, s.at, s.root)
+}
+
+// refused asserts reason carries code, each fragment naming what was refused, and the
+// remedies in order.
+func (s *BuzzMeasureSuite) refused(reason string, code types.DiagnosticCode, fragments []string, remedies ...string) {
+	s.Contains(reason, fmt.Sprintf("[%s]", code))
+	for _, f := range fragments {
+		s.Contains(reason, f)
+	}
+	rest := reason
+	for i, r := range remedies {
+		at := strings.Index(rest, r)
+		s.Require().GreaterOrEqual(at, 0, "remedy %d %q, in order, in %q", i+1, r, reason)
+		rest = rest[at+len(r):]
+	}
+}
+
+func (s *BuzzMeasureSuite) TestEachSpawningCallIsSpelled() {
+	m := s.measure(`magus buzz -e 'magus\cmd("run", args: ["format", "."]); vcs\cmd(["status"]); os\execute(["ls", "docs"]);'`)
+	s.Equal([]types.CommandSpawn{
+		{Call: `magus\cmd`, Line: "magus run format ."},
+		{Call: `vcs\cmd`, Line: "git status"},
+		{Call: `os\execute`, Line: "ls docs"},
+	}, m.spawns)
+	s.Empty(buzzAuthoringCommand(m, s.at))
+}
+
+func (s *BuzzMeasureSuite) TestASpawnWritingTheWorkspaceIsRefused() {
+	m := s.measure(`magus buzz -e 'proc\exec("touch", args: ["note.txt"]);'`)
+	note := filepath.Join(s.root, "note.txt")
+	s.Require().Len(m.spawns, 1)
+	s.Equal([]string{note}, m.spawns[0].Writes)
+	s.refused(buzzAuthoringCommand(m, s.at), types.AuthoringWriteUnspliced,
+		[]string{`proc\exec`, "touch note.txt", note}, remedySplice, remedyTarget, remedyTemp)
+}
+
+func (s *BuzzMeasureSuite) TestAComputedArgvIsRefused() {
+	m := s.measure(`magus buzz -e 'final c = "touch"; proc\exec(c, args: ["note.txt"]);'`)
+	s.Require().Len(m.spawns, 1)
+	s.True(m.spawns[0].Computed)
+	s.refused(buzzAuthoringCommand(m, s.at), types.AuthoringArgvComputed,
+		[]string{`proc\exec`, "computed"}, remedyLiteralArgv, remedySplice, remedyTarget, remedyTemp)
+}
+
+func (s *BuzzMeasureSuite) TestAWorkspaceFsWriteIsRefused() {
+	outside := filepath.Join(s.T().TempDir(), "scratch.txt")
+	note := filepath.Join(s.root, "note.txt")
+	m := s.measure(fmt.Sprintf(`magus buzz -e 'fs\writeFile("note.txt", "x"); fs\copyFile("a", dst: "%s");'`, outside))
+	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: note}, {Call: `fs\copyFile`, Path: outside}}, m.writes)
+	s.refused(buzzAuthoringCommand(m, s.at), types.AuthoringWriteUnspliced,
+		[]string{`fs\writeFile`, note}, remedySplice, remedyTarget, remedyTemp)
+}
+
+func (s *BuzzMeasureSuite) TestAWriteOutsideTheWorkspacePasses() {
+	outside := filepath.Join(s.T().TempDir(), "scratch.txt")
+	m := s.measure(fmt.Sprintf(`magus buzz -e 'fs\writeFile("%s", "x");'`, outside))
+	s.Empty(buzzAuthoringCommand(m, s.at))
+}
+
+func (s *BuzzMeasureSuite) TestAComputedDestinationIsRefused() {
+	m := s.measure(`magus buzz -e 'fs\writeFile("{dir}/note.txt", "x");'`)
+	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Computed: true}}, m.writes)
+	s.refused(buzzAuthoringCommand(m, s.at), types.AuthoringPathComputed,
+		[]string{`fs\writeFile`, "computed"}, remedyLiteral, remedySplice, remedyTarget, remedyTemp)
+}
+
+func (s *BuzzMeasureSuite) TestAnUnclassifiedSpawnIsRefused() {
+	m := s.measure(`magus buzz -e 'proc\exec("./unclassified-worker");'`)
+	s.Require().Len(m.spawns, 1)
+	s.True(m.spawns[0].Unclassified)
+	s.refused(buzzAuthoringCommand(m, s.at), types.AuthoringSpawnUnclassified,
+		[]string{`proc\exec`, "./unclassified-worker"}, remedySplice, remedyTarget, remedyTemp)
+}
+
+func (s *BuzzMeasureSuite) TestAShellVariableDestinationNamesTheLiteral() {
+	tmp := s.T().TempDir()
+	s.T().Setenv("TMPDIR", tmp)
+	reason := directAuthoringCommand(`magus describe graph -o json --tee "$TMPDIR/graph.json"`, DialectBash, s.at, s.root)
+	s.refused(reason, types.AuthoringPathUnexpanded,
+		[]string{"$TMPDIR/graph.json", "$TMPDIR"}, "write the full path as a literal, such as "+filepath.Join(tmp, "graph.json"), remedySplice, remedyTarget)
+}
+
+func (s *BuzzMeasureSuite) TestATypedWorkspaceWriteNamesThePath() {
+	reason := directAuthoringCommand("printf hello > note.txt", DialectBash, s.at, s.root)
+	s.refused(reason, types.AuthoringWriteUnspliced,
+		[]string{filepath.Join(s.root, "note.txt")}, remedySplice, remedyTarget)
+}
+
+func (s *BuzzMeasureSuite) TestAPrintfOperandIsNoDestination() {
+	outside := filepath.Join(s.T().TempDir(), "out.txt")
+	s.Empty(directAuthoringCommand(`printf '%s\n' note.txt > `+outside, DialectBash, s.at, s.root))
+}
+
+func (s *BuzzMeasureSuite) TestACopyToALiteralPathOutsidePasses() {
+	outside := filepath.Join(s.T().TempDir(), "copy.go")
+	s.Empty(directAuthoringCommand("cp internal/guard/request.go "+outside, DialectBash, s.at, s.root))
+	s.refused(directAuthoringCommand(fmt.Sprintf("cp %s note.txt", outside), DialectBash, s.at, s.root), types.AuthoringWriteUnspliced,
+		[]string{filepath.Join(s.root, "note.txt")}, remedySplice, remedyTarget)
+}
+
+func (s *BuzzMeasureSuite) TestSettingAVariablePasses() {
+	s.Empty(directAuthoringCommand("export BAGGAGE=magus.lease=x && ./magus run test .", DialectBash, s.at, s.root))
+}
+
+func (s *BuzzMeasureSuite) TestTheRemediesStayOnTheFirstLine() {
+	reason := directAuthoringCommand("printf hello > note.txt", DialectBash, s.at, s.root)
+	s.NotContains(reason, "\n")
+}
+
+func (s *BuzzMeasureSuite) TestARenameWritesBothPaths() {
+	writes := buzzFsWrites(`fs\rename("a.txt", dst: "b.txt");`, s.root)
+	s.Equal([]types.CommandWrite{
+		{Call: `fs\rename`, Path: filepath.Join(s.root, "a.txt")},
+		{Call: `fs\rename`, Path: filepath.Join(s.root, "b.txt")},
+	}, writes)
+}
+
+func (s *BuzzMeasureSuite) TestAScratchScriptIsRead() {
+	file := filepath.Join(s.T().TempDir(), "edit.buzz")
+	s.Require().NoError(os.WriteFile(file, []byte(`fs\writeFile("note.txt", "x");`), 0o644))
+	m := s.measure("magus buzz " + file)
+	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "note.txt")}}, m.writes)
+}
+
+func (s *BuzzMeasureSuite) TestAWorkspaceScriptIsNotRead() {
+	file := filepath.Join(s.root, "edit.buzz")
+	s.Require().NoError(os.WriteFile(file, []byte(`fs\writeFile("note.txt", "x");`), 0o644))
+	m := s.measure("magus buzz edit.buzz")
+	s.Empty(m.writes)
+}
+
+func (s *BuzzMeasureSuite) TestTheRequestCarriesTheMeasures() {
+	in := commandRuleInput{command: `magus buzz -e 'fs\writeFile("note.txt", "x"); proc\exec("ls", args: ["docs"]);'`, dialect: DialectBash}
+	req := commandRequest(s.T().Context(), in, hookAttribution{}, s.at, hint.Gate{})
+	want := req
+	want.Writes = []types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "note.txt")}}
+	want.Spawns = []types.CommandSpawn{{Call: `proc\exec`, Line: "ls docs"}}
+	s.Equal(want, req)
+}

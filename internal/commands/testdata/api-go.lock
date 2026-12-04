@@ -542,6 +542,7 @@ github.com/egladman/magus/std.ImagePush func(ctx context.Context, layout string,
 github.com/egladman/magus/std.ImageReferrers func(ctx context.Context, path string, name string) ([]github.com/egladman/magus/types/image.Document, error)
 github.com/egladman/magus/std.ImageWriteProvenance func(ctx context.Context, layout string, p github.com/egladman/magus/types/image.Provenance, path string) (github.com/egladman/magus/types/image.Document, error)
 github.com/egladman/magus/std.ImageWriteSBOM func(ctx context.Context, layout string, path string) (github.com/egladman/magus/types/image.Document, error)
+github.com/egladman/magus/std.IsEditPreview func(ctx context.Context) bool
 github.com/egladman/magus/std.LanguagesFromContext func(ctx context.Context) ([]github.com/egladman/magus/spells.Language, bool)
 github.com/egladman/magus/std.Log var Module
 github.com/egladman/magus/std.LogAt func(ctx context.Context, level string, message string, attrs map[string]any) error
@@ -1088,6 +1089,11 @@ github.com/egladman/magus/types.AttrMarkerFamily const untyped string = "family"
 github.com/egladman/magus/types.AttrMarkerVerb const untyped string = "verb"
 github.com/egladman/magus/types.AttrTransport const untyped string = "transport"
 github.com/egladman/magus/types.AuthFailuresThrottled const DiagnosticCode = "MGS9030"
+github.com/egladman/magus/types.AuthoringArgvComputed const DiagnosticCode = "MGS3065"
+github.com/egladman/magus/types.AuthoringPathComputed const DiagnosticCode = "MGS3066"
+github.com/egladman/magus/types.AuthoringPathUnexpanded const DiagnosticCode = "MGS3069"
+github.com/egladman/magus/types.AuthoringSpawnUnclassified const DiagnosticCode = "MGS3067"
+github.com/egladman/magus/types.AuthoringWriteUnspliced const DiagnosticCode = "MGS3068"
 github.com/egladman/magus/types.BaseBranch type struct
 github.com/egladman/magus/types.BaseBranch.Checks field []ForgeCheck
 github.com/egladman/magus/types.BaseBranch.Commits field []BaseCommit
@@ -1458,11 +1464,24 @@ github.com/egladman/magus/types.CommandRequest.Parent field string
 github.com/egladman/magus/types.CommandRequest.Push field *CommandPush
 github.com/egladman/magus/types.CommandRequest.Role field AgentRole
 github.com/egladman/magus/types.CommandRequest.Session field string
+github.com/egladman/magus/types.CommandRequest.Spawns field []CommandSpawn
 github.com/egladman/magus/types.CommandRequest.Thread field AgentThread
 github.com/egladman/magus/types.CommandRequest.ThreadFrom field ThreadSource
 github.com/egladman/magus/types.CommandRequest.Unplaced field bool
 github.com/egladman/magus/types.CommandRequest.Window field *ContextWindow
 github.com/egladman/magus/types.CommandRequest.Workspace field string
+github.com/egladman/magus/types.CommandRequest.Writes field []CommandWrite
+github.com/egladman/magus/types.CommandSpawn type struct
+github.com/egladman/magus/types.CommandSpawn.Call field string
+github.com/egladman/magus/types.CommandSpawn.Computed field bool
+github.com/egladman/magus/types.CommandSpawn.Line field string
+github.com/egladman/magus/types.CommandSpawn.Unclassified field bool
+github.com/egladman/magus/types.CommandSpawn.Unplaced field []string
+github.com/egladman/magus/types.CommandSpawn.Writes field []string
+github.com/egladman/magus/types.CommandWrite type struct
+github.com/egladman/magus/types.CommandWrite.Call field string
+github.com/egladman/magus/types.CommandWrite.Computed field bool
+github.com/egladman/magus/types.CommandWrite.Path field string
 github.com/egladman/magus/types.Commit type struct
 github.com/egladman/magus/types.Commit.Author field Person
 github.com/egladman/magus/types.Commit.Body field string

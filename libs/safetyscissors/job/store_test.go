@@ -397,7 +397,24 @@ func (s *StoreSuite) TestAnEntryIsRecordedOnceAndConsumed() {
 	_, err = st.Enter(s.T().Context(), "a", "internal/x/y.go")
 	s.ErrorContains(err, "already has an entry")
 
-	s.Require().NoError(st.ConsumeEntry(s.T().Context(), "a", "internal/x/y.go"))
+	ctx := s.T().Context()
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range cap(results) {
+		go func() {
+			<-start
+			results <- st.ConsumeEntry(ctx, "a", "internal/x/y.go")
+		}()
+	}
+	close(start)
+	var failed []error
+	for range cap(results) {
+		if err := <-results; err != nil {
+			failed = append(failed, err)
+		}
+	}
+	s.Require().Len(failed, 1, "only one caller can consume the entry")
+	s.ErrorContains(failed[0], "has no open entry")
 	rows, err := st.List(s.T().Context())
 	s.Require().NoError(err)
 	_, open := OpenEntry(rows[0], "internal/x/y.go")

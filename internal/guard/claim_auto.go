@@ -45,7 +45,7 @@ func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, chec
 	switch {
 	case d.Stop == "":
 		store := job.NewStore(at.jobs()).As(jobtypes.Actor{Lease: me.ID})
-		if _, err := store.Claim(ctx, me.ID, []jobtypes.ClaimRequest{d.Request}, facts, cfg.Jobs, false); err != nil {
+		if _, err := store.Claim(ctx, me.ID, []jobtypes.ClaimRequest{d.Request}, facts, cfg.Jobs, isDryRun(ctx)); err != nil {
 			return writeGrade{}, "the job store refused the claim: " + err.Error()
 		}
 		return writeGrade{Decision: verdict.Advise,

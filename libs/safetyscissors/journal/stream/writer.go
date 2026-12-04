@@ -59,9 +59,9 @@ func targetStatus(journalStatus journal.Status) (status string, cacheHit bool) {
 		return "ok", true
 	case journal.StatusPermitted:
 		return string(journal.StatusPermitted), false
-	default:
-		return "failed", false
+	case journal.StatusFail:
 	}
+	return "failed", false
 }
 
 // Writer serializes stream events as JSONL onto an [io.Writer], dropping what the

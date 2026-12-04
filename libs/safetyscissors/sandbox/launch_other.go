@@ -1,4 +1,4 @@
-//go:build !linux && !darwin && !windows
+//go:build !linux && !darwin
 
 package sandbox
 
@@ -8,23 +8,24 @@ import (
 	"os/exec"
 )
 
-// LauncherFiles is how many ExtraFiles a confining Cmd from Command carries ahead of
-// any a caller appends: none, since this platform has no kernel sandbox to confine one with.
-const LauncherFiles = 0
+// KeepsArgv0 is false: Command confines nothing here.
+const KeepsArgv0 = false
 
-// requiredLevel is never reached: defaultProbe always fails here.
+// requiredLevel is never reached: defaultProbe always fails.
 const requiredLevel = 1
 
-// defaultProbe is an *UnsupportedError: this platform has no kernel sandbox.
+// remedy is what a person on this platform does to get a sandbox.
+const remedy = "run on Linux or macOS, the platforms with a kernel sandbox to confine with"
+
 func defaultProbe() (int, error) { return 0, &UnsupportedError{} }
 
-// confine refuses: Confines reports false here, so Command reaches it only through a
-// WithKernelProbe that claims a sandbox the host does not have.
+// confine is reached only through a WithKernelProbe that claims a sandbox the host
+// lacks.
 func confine(context.Context, *Policy, string, string, []string) (*exec.Cmd, error) {
 	return nil, &UnsupportedError{}
 }
 
-// launch is unreachable here: Command never starts a launcher on this platform.
+// launch is unreachable: Command starts no launcher here.
 func launch([]string) error {
 	return errors.New("sandbox: launcher: this platform has no kernel sandbox")
 }

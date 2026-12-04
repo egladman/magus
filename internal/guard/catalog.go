@@ -123,6 +123,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocLeaseRebind, audience: audienceAgent},
 	{doc: ruleDocLeaseRowUnknown, audience: audienceAgent},
 	{doc: ruleDocEditUngraded, audience: audienceAgent},
+	{doc: ruleDocAgentAuthoring, audience: audienceAgent},
 	{doc: ruleDocLeaseUndeclared, audience: audienceAgent},
 	{doc: ruleDocLeaseAuthority, audience: audienceAgent},
 	{doc: ruleDocLeaseVcs, audience: audienceAgent},
@@ -767,6 +768,14 @@ var ruleDocGrantIsAPersons = types.RuleDoc{
 		"Every call the hook judges is an agent's, so a grant reaching it is not a person's, and it is refused whoever runs it, the root included. The job store also refuses a grant from a process carrying a lease, and no MCP tool exposes one. " +
 		"Only hooks-off is grantable to a job; any other rule is refused, naming the grantable ones. The advice a granted rule gives names who typed the grant, when, and until when. " +
 		"`magus job grant --commit <commit> push-unverified --reason \"...\"` is the one commit-scoped form: a person's waiver of the push gate for that commit alone, ended by `--revoke`. The store refuses it from a process carrying a lease, as it does a grant.",
+}
+
+var ruleDocAgentAuthoring = types.RuleDoc{
+	Name:    string(denyRuleAgentAuthoring),
+	Catches: "an agent writing a workspace file outside splice",
+	Why: "Splice grades the planned contents and the lease before publishing the file. " +
+		"Commits for another branch, such as a fix for an open pull request, need no checkout at all: `git replay --ref-action=print`, `git merge-tree --write-tree`, `git commit-tree` and `git format-patch --stdout` write only objects and print what they made, so they pass, and `git push origin <sha>:refs/heads/<branch>` publishes the result. " +
+		"A refused git line names that route, since switch, worktree, cherry-pick and a clone all move or write a checkout.",
 }
 
 var ruleDocEditUngraded = types.RuleDoc{

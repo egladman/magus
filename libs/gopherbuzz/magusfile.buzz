@@ -1,6 +1,8 @@
 import "magus";
+import "../../magusfiles/quality/prose-lint" as prose;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
+import "project/../proofread" as proofreadlib;
 
 import "magus/spell/go";
 // Imported for dprint only. Listing it in spells would claim **/*.md, which the root lints.
@@ -16,6 +18,7 @@ import "env";
 
 magus\project({
     "spells": [go],
+    "depends_on": ["../proofread"],
     // No go spell glob matches *.txt. The allowlist is what conformance_test.go treats as
     // the authority, so editing it must rerun test. The .buzz files seed FuzzTokenize.
     "sources": ["testdata/*.txt", "testdata/**/*.buzz", "examples/**/*.buzz"],
@@ -62,11 +65,33 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
     markdown["dprint"](ctx);
 }
-export fun lint(ctx: magus\Context, args: [str]) > void { go["go-vet"](ctx); }
-// The tree-wide conventions over this module, through .magus/custom-gcl. The root
-// install-linter builds it; this target does not, so a missing binary fails naming it.
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\proofread_build);
+    ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "testdata/*.txt",
+                    "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "go.mod", "go.sum", "go.work", "go.work.sum"]);
+    final checked = prose\lint("libs/gopherbuzz", root: "../..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    if (args.len() == 0) {
+        ctx.readsFiles(["go.mod", "go.sum", "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
+        golangci\lintLib("libs/gopherbuzz", false);
+        go["go-vet"](ctx);
+        go["go-vet"](ctx.withEnv({"GOOS": "wasip1", "GOARCH": "wasm"}), {"args": ["./wasm"]});
+        return;
+    }
+    final packages = golangci\vetPackages("libs/gopherbuzz", args: args);
+    if (packages.error -> e) { throw e.message; }
+    if (packages.value!.indexOf("./wasm") != null) {
+        go["go-vet"](ctx.withEnv({"GOOS": "wasip1", "GOARCH": "wasm"}), {"args": ["./wasm"]});
+    }
+    final native = packages.value!.filter(fun (i: int, p: str) > bool => p != "./wasm");
+    if (native.len() > 0) { go["go-vet"](ctx, {"args": native}); }
+}
+// The tree-wide conventions over this module, through the custom golangci-lint.
+// `magus run install .` builds that binary; until then this refuses.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    golangci\readLibFiles(ctx);
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/gopherbuzz", ctx.hasCharm("rw"));
 }
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx); }

@@ -2,6 +2,20 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+exhaustive-switch:
+  # Functions that may still hold a switch over a closed set that misses a member or keeps a default
+  # arm. A count may only shrink; a function holding fewer switches than its row fails.
+  baseline:
+    - {path: bind.go, symbol: openAngle}
+    - {path: document.go, symbol: declName, count: 2}
+    - {path: document.go, symbol: fieldTypes, count: 2}
+    - {path: positions.go, symbol: skipType}
+    - {path: positions.go, symbol: typeStart}
+    - {path: positions.go, symbol: skipAngles}
+    - {path: positions.go, symbol: closer}
+    - {path: positions.go, symbol: skipExpr}
+    - {path: positions.go, symbol: bodyEnd, count: 2}
+
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which hack/lint/code-comments-follow-proofread-rules.buzz holds it to. A

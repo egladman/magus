@@ -551,6 +551,20 @@ decided.
 
 ## Amendments
 
+### 2026-12-01: magus confines children on macOS
+
+The 2026-11-17 step 11 entry says magus's own modes do not confine a child on macOS, and
+2026-11-16 decision 4 defers that to a later yes. Both no longer hold. magus confines each
+child on macOS through the module's `sandbox-exec` launch, under `best-effort` and
+`required` alike (`internal/sandbox/confiner.go`, `Kernel`). `required` runs there
+rather than refusing. Where `sandbox-exec` cannot apply a profile, as inside another
+sandbox, `best-effort` falls back to the binding checks with MGS2005 and `required`
+refuses with MGS2012.
+
+magus reaches the kernel through a `Confiner` whose `Supported` answers full, partial or
+none. `best-effort` keeps partial confinement, as on Linux below landlock ABI 3, and
+warns naming what is missing; `required` needs full confinement. Eli ruled both.
+
 ### 2026-11-18: a goal is a postcondition
 
 Eli ruled that "goal" names the purpose of a job in plain English, so the graded

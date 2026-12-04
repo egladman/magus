@@ -1,5 +1,6 @@
 // The gate creates a private checkout: ignored installations from the calling
 // workspace never reach it. Install there before running the requested command.
+// A run also links gen/custom-gcl first, since lints refuse without it.
 import "flags";
 import "fs";
 import "magus";
@@ -66,6 +67,9 @@ fun main(args: [str]) > void !> any {
     final inv = command.value!;
     final stdin = if (inv.plan != "") fs\readFile(inv.plan) else "";
     _ = magus\cmd("buzz", args: ["hack/dev/bootstrap-harnesses.buzz"]);
+    if (inv.words[0] == "run") {
+        _ = magus\cmd("run", args: ["install", "--no-default-charms", "."]);
+    }
     final checked = magus\cmd(inv.words[0], args: inv.words.sub(1), opts: magus\CommandOptions{allowFailure = true, stdin = stdin});
     if (checked.code != 0) { os\exit(checked.code); }
 }

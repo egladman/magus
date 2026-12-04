@@ -345,7 +345,7 @@ func CryptoSignFile(ctx context.Context, alg, path, keyHex string) (string, erro
 	if types.Stubbed(ctx, "crypto.signFile") {
 		return "", nil
 	}
-	if err := checkWrite(ctx, full+".sig"); err != nil {
+	if err := checkGradedWrite(ctx, full+".sig"); err != nil {
 		return "", err
 	}
 	data, err := os.ReadFile(full)

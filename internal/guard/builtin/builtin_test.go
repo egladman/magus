@@ -14,10 +14,11 @@ import (
 
 func TestDefaults(t *testing.T) {
 	got := Defaults()
-	assert.Len(t, got, 139)
+	assert.Len(t, got, 140)
 	assert.NotContains(t, got, "stdin-closed")
 	assert.NotContains(t, got, "spawn-principal-for-economy")
 	want := map[string]decision{
+		"agent-authoring":      Deny,
 		"conflict-commit":      Deny,
 		"unknown-magus-argv":   Deny,
 		"cache-clear":          Deny,

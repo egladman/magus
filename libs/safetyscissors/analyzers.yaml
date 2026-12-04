@@ -62,22 +62,8 @@ proofread:
     magusfile.buzz: {doc-path: 4}
     safety_scissors.go: {code-comment-budget: 2, code-comment-sentence: 1}
     sandbox/errors.go: {code-comment-sentence: 1}
-    sandbox/filesystem/expand.go: {code-comment-budget: 1}
-    sandbox/filesystem/filesystem.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
-    sandbox/filesystem/filesystem_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
-    sandbox/landlock_linux.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 5}
-    sandbox/landlock_linux_test.go: {code-comment-sentence: 3, comment-caps: 4}
-    sandbox/launch.go: {code-comment-budget: 2, code-comment-sentence: 5}
-    sandbox/launch_darwin.go: {code-comment-sentence: 1, comment-caps: 1}
-    sandbox/launch_linux.go: {code-comment-budget: 3, code-comment-sentence: 1}
-    sandbox/launch_linux_test.go: {code-comment-sentence: 3, comment-caps: 1}
-    sandbox/launch_other.go: {code-comment-sentence: 1}
-    sandbox/launch_windows.go: {code-comment-sentence: 1}
-    sandbox/lease.go: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 3}
-    sandbox/lease_test.go: {code-comment-sentence: 1}
-    sandbox/policy.go: {code-comment-sentence: 3}
-    sandbox/seatbelt.go: {code-comment-budget: 2, code-comment-sentence: 6, comment-caps: 2}
-    sandbox/seatbelt_test.go: {code-comment-sentence: 1}
+    sandbox/landlock_linux.go: {comment-caps: 1}
+    sandbox/lease.go: {code-comment-sentence: 1}
     session/config.go: {comment-history: 2}
     session/fold.go: {code-comment-budget: 3, code-comment-sentence: 6}
     session/fold_test.go: {code-comment-sentence: 3, comment-history: 1}

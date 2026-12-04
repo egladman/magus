@@ -65,6 +65,16 @@ export fun owner(p: str, projects: [str]) > str {
     return best;
 }
 
+// A directory selection includes deleted paths listed in its owner's policy.
+export fun inScope(p: str, project: str, projects: [str], full: bool, files: {str: bool}, dirs: [str]) > bool {
+    if (owner(p, projects: projects) != project) { return false; }
+    if (full or files[p] != null) { return true; }
+    foreach (dir in dirs) {
+        if (p.startsWith(dir)) { return true; }
+    }
+    return false;
+}
+
 // policyFile is the analyzers.yaml at project's root.
 export fun policyFile(project: str) > str {
     return if (project == ".") POLICY else project + "/" + POLICY;
@@ -206,65 +216,75 @@ fun relative(p: str, file: str) > str {
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
-    final listed = support\projects();
-    if (listed.error != null) {
-        throw listed.error!.message;
-    }
-    final projects = mut [<str>];
-    foreach (p in listed.value!.projects) {
-        projects.append(p.path);
-    }
-    final baselines = mut {<str: Baseline>};
-    final byProject = mut {<str: mut [str]>};
-    final present = mut {<str: bool>};
-    final acc = mut [<Finding>];
-    var base = ".";
-    foreach (f in files) {
-        if (f.base != "") {
-            base = f.base;
+    final checked = checkSelected(files, includes: fun (p: str) > bool => true);
+    if (checked.error -> e) { throw e.message; }
+    return checked.value!;
+}
+
+export fun checkSelected(files: [Path], includes: fun (p: str) > bool) > result\Result::<[Finding]> {
+    try {
+        final listed = support\projects();
+        if (listed.error != null) {
+            return result\fail::<[Finding]>(listed.error!.message);
         }
-        final project = owner(f.value, projects: projects);
-        if (f.value == policyFile(project)) {
-            final read = support\read(f);
-            if (read.error != null) {
-                throw read.error!.message;
+        final projects = mut [<str>];
+        foreach (p in listed.value!.projects) {
+            projects.append(p.path);
+        }
+        final baselines = mut {<str: Baseline>};
+        final byProject = mut {<str: mut [str]>};
+        final present = mut {<str: bool>};
+        final acc = mut [<Finding>];
+        var base = ".";
+        foreach (f in files) {
+            if (f.base != "") {
+                base = f.base;
             }
-            final doc: {str: any} = yaml\parse(read.value!) ?? {<str: any>};
-            baselines[project] = baseline(doc[SECTION] ?? {<str: any>}, text: read.value!, project: project);
-        } else if (judged(f.value)) {
-            present[f.value] = true;
-            if (project == "libs/safetyscissors" and f.value.endsWith(".go") and f.value.indexOf("/gen/") == null) {
+            final project = owner(f.value, projects: projects);
+            if (f.value == policyFile(project)) {
                 final read = support\read(f);
-                if (read.error -> e) { throw e.message; }
-                if (commentpolicy\preambleProblem(f.value, before: "", after: read.value!) -> p) {
-                    acc.append(Finding{ path = f.value, line = p.line, message = p.message,
-                        hint = "Delete the comments above the package clause." });
+                if (read.error != null) {
+                    return result\fail::<[Finding]>(read.error!.message);
                 }
+                final doc: {str: any} = yaml\parse(read.value!) ?? {<str: any>};
+                baselines[project] = baseline(doc[SECTION] ?? {<str: any>}, text: read.value!, project: project);
+            } else if (judged(f.value)) {
+                present[f.value] = true;
+                if (project == "libs/safetyscissors" and f.value.endsWith(".go") and f.value.indexOf("/gen/") == null) {
+                    final read = support\read(f);
+                    if (read.error -> e) { return result\fail::<[Finding]>(e.message); }
+                    if (commentpolicy\preambleProblem(f.value, before: "", after: read.value!) -> p) {
+                        acc.append(Finding{ path = f.value, line = p.line, message = p.message,
+                            hint = "Delete the comments above the package clause." });
+                    }
+                }
+                if (byProject[project] == null) {
+                    byProject[project] = mut [<str>];
+                }
+                byProject[project]!.append(f.value);
             }
-            if (byProject[project] == null) {
-                byProject[project] = mut [<str>];
+        }
+        final names = mut {<str: bool>};
+        foreach (project in byProject.keys() + baselines.keys()) {
+            names[project] = true;
+        }
+        foreach (project in support\sorted(names.keys())) {
+            final b = baselines[project] ?? Baseline{ counts = {<str: {str: int}>}, file = policyFile(project) };
+            final judgedRun = judge(byProject[project] ?? [<str>], base: base, budgets: b.budgets);
+            if (judgedRun.error != null) {
+                acc.append(Finding{ path = b.file, message = "proofread did not judge {project}: {judgedRun.error!.message}",
+                    hint = "Run `{proofread\build}`, then retry." });
+                continue;
             }
-            byProject[project]!.append(f.value);
+            final onDisk = fun (p: str) > bool => !includes(p) or fs\exists("{base}/{p}") catch false;
+            foreach (f in compare(judgedRun.value!, b: b, present: present, exists: onDisk).findings) {
+                acc.append(f);
+            }
         }
+        return result\ok::<[Finding]>(acc);
+    } catch (err: any) {
+        return result\caught::<[Finding]>(err, doing: "check code-comments-follow-proofread-rules");
     }
-    final names = mut {<str: bool>};
-    foreach (project in byProject.keys() + baselines.keys()) {
-        names[project] = true;
-    }
-    foreach (project in support\sorted(names.keys())) {
-        final b = baselines[project] ?? Baseline{ counts = {<str: {str: int}>}, file = policyFile(project) };
-        final judgedRun = judge(byProject[project] ?? [<str>], base: base, budgets: b.budgets);
-        if (judgedRun.error != null) {
-            acc.append(Finding{ path = b.file, message = "proofread did not judge {project}: {judgedRun.error!.message}",
-                hint = "Run `{proofread\build}`, then retry." });
-            continue;
-        }
-        final onDisk = fun (p: str) > bool => fs\exists("{base}/{p}") catch false;
-        foreach (f in compare(judgedRun.value!, b: b, present: present, exists: onDisk).findings) {
-            acc.append(f);
-        }
-    }
-    return acc;
 }
 
 // judge runs proofread code-comment over files from base and returns its
@@ -376,6 +396,23 @@ test "a nested project's baseline reads its paths from its own root" {
     assert\equal(b.counts["libs/proofread/x.go"]?["banner"] ?? 0, want: 1, message: "prefixed");
     assert\equal(b.budgets, want: `{"sentence":20}`, message: "settings pass on as budgets");
     assert\equal(b.file, want: "libs/proofread/analyzers.yaml", message: "its own file");
+}
+
+test "only a full run reconciles an unselected deleted file" {
+    final files = support\fixture({"analyzers.yaml": "proofread:\n  baseline:\n    deleted.go: \{banner: 1}\n"}).value!;
+    final selected = checkSelected(files, includes: fun (p: str) > bool => p == "sibling.ts");
+    assert\equal(selected.value!.len(), want: 0, message: "leave a sibling's row alone");
+    final full = checkSelected(files, includes: fun (p: str) > bool => true);
+    assert\equal(full.value!.len(), want: 1, message: "report the deleted file's row");
+}
+
+test "a selected directory reconciles its deleted rows up to the next owner" {
+    final files = support\fixture({"analyzers.yaml": "proofread:\n  baseline:\n    area/deleted.go: \{banner: 1}\n    area/child/deleted.go: \{banner: 1}\n    elsewhere.go: \{banner: 1}\n"}).value!;
+    final includes = fun (p: str) > bool => inScope(p, project: ".", projects: [".", "area/child"],
+        full: false, files: {<str: bool>}, dirs: ["area/"]);
+    final got = checkSelected(files, includes: includes).value!;
+    assert\equal(got.len(), want: 1, message: "only the selected owner's row");
+    assert\equal(got[0].message.indexOf("area/deleted.go") != null, want: true, message: got[0].message);
 }
 
 test "only hand-written source is judged" {

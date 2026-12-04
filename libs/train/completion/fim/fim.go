@@ -171,6 +171,7 @@ func one(f File, rng *rand.Rand, cands []Range, lim Limit) Sample {
 	case KindEmpty:
 		p, found := cursor(f.Text, rng, lim)
 		r, ok = Range{p, p}, found
+	case KindLM:
 	}
 	if !ok {
 		// The file has no candidate of this share: say so and take an empty middle at the

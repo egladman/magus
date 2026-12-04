@@ -112,7 +112,7 @@ no-throw:
       magusfiles/build/index.buzz: 1
       magusfiles/release/releases.buzz: 10
       magusfiles/quality/ruledocs.buzz: 2
-      magusfiles/quality/run-golangci.buzz: 2
+      magusfiles/quality/run-golangci.buzz: 1
       hack/policy/guard.buzz: 2
       hack/policy/stale.buzz: 1
       spells/golang/golangci.buzz: 2
@@ -543,8 +543,8 @@ proofread:
     internal/agent/harness_install.go: {code-comment-budget: 3, code-comment-sentence: 3}
     internal/agent/harness_install_test.go: {code-comment-sentence: 1}
     internal/agent/harness_mcp_test.go: {code-comment-sentence: 1}
-    internal/agent/harness_probe.go: {code-comment-budget: 17, code-comment-sentence: 20, comment-caps: 6, comment-first-person: 1, doc-path: 2}
-    internal/agent/harness_probe_test.go: {code-comment-budget: 3, code-comment-sentence: 13, comment-caps: 5, comment-history: 1, doc-path: 1, provenance: 1}
+    internal/agent/harness_probe.go: {code-comment-budget: 16, code-comment-sentence: 19, comment-caps: 6, comment-first-person: 1, doc-path: 1}
+    internal/agent/harness_probe_test.go: {code-comment-budget: 2, code-comment-sentence: 11, comment-caps: 4, comment-history: 1, provenance: 1}
     internal/agent/harness_prompt.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/agent/harness_test.go: {code-comment-budget: 22, code-comment-sentence: 30, comment-caps: 9, comment-first-person: 1, comment-history: 7, doc-path: 1}
     internal/agent/install.go: {code-comment-budget: 7, code-comment-sentence: 11, comment-caps: 4, comment-history: 2, doc-path: 6}
@@ -1065,7 +1065,7 @@ proofread:
     internal/guard/grant.go: {code-comment-sentence: 1}
     internal/guard/grant_test.go: {code-comment-sentence: 1}
     internal/guard/graph.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
-    internal/guard/guard.go: {code-comment-budget: 79, code-comment-sentence: 133, comment-caps: 52, comment-history: 5, doc-path: 3}
+    internal/guard/guard.go: {code-comment-budget: 79, code-comment-sentence: 132, comment-caps: 52, comment-history: 5, doc-path: 3}
     internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 40, comment-caps: 1, comment-history: 2, doc-path: 3}
     internal/guard/harness_guard.go: {code-comment-sentence: 1}
     internal/guard/heartbeat.go: {code-comment-budget: 5, code-comment-sentence: 8}
@@ -1626,11 +1626,11 @@ proofread:
     internal/proc/sockdir/sockdir_unix.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-first-person: 1}
     internal/proc/sockdir/sockdir_unix_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-first-person: 1}
     internal/proc/sockdir/token.go: {code-comment-sentence: 1}
-    internal/proc/spawn/exec.go: {code-comment-budget: 19, code-comment-sentence: 30, comment-caps: 17, comment-history: 2}
+    internal/proc/spawn/exec.go: {code-comment-budget: 17, code-comment-sentence: 27, comment-caps: 17, comment-history: 2}
     internal/proc/spawn/exec_test.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 2, comment-history: 1}
     internal/proc/spawn/jobserver.go: {code-comment-budget: 6, code-comment-sentence: 13, comment-caps: 8, comment-history: 1}
     internal/proc/spawn/jobserver_other.go: {comment-caps: 1}
-    internal/proc/spawn/jobserver_test.go: {code-comment-sentence: 2, comment-caps: 1}
+    internal/proc/spawn/jobserver_test.go: {code-comment-sentence: 1}
     internal/proc/spawn/jobserver_unix_test.go: {code-comment-sentence: 1, comment-caps: 1}
     internal/proc/spawn/pty_darwin.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/proc/spawn/pty_exec.go: {code-comment-budget: 4, code-comment-sentence: 9, comment-caps: 4, comment-first-person: 3, comment-history: 1}
@@ -1805,13 +1805,12 @@ proofread:
     internal/sandbox/env/env.go: {code-comment-budget: 2, code-comment-sentence: 2}
     internal/sandbox/hint.go: {code-comment-budget: 4, code-comment-sentence: 6, comment-history: 1, doc-path: 1}
     internal/sandbox/hint_test.go: {code-comment-sentence: 1, doc-path: 1}
-    internal/sandbox/launch.go: {code-comment-budget: 2, code-comment-sentence: 5}
-    internal/sandbox/launch_test.go: {code-comment-sentence: 1}
+    internal/sandbox/launch.go: {code-comment-sentence: 1}
     internal/sandbox/lease.go: {code-comment-budget: 1, code-comment-sentence: 8, comment-caps: 4}
     internal/sandbox/lease_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
     internal/sandbox/metrics.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 1, comment-history: 1, doc-path: 1}
     internal/sandbox/metrics_test.go: {code-comment-sentence: 2, comment-history: 1, doc-path: 1}
-    internal/sandbox/policy.go: {code-comment-budget: 8, code-comment-sentence: 14}
+    internal/sandbox/policy.go: {code-comment-budget: 7, code-comment-sentence: 12}
     internal/sandbox/policy_test.go: {code-comment-budget: 2, code-comment-sentence: 8}
     internal/sandbox/workspace.go: {code-comment-budget: 4, code-comment-sentence: 7}
     internal/sandbox/workspace_test.go: {code-comment-sentence: 3}
@@ -2125,7 +2124,7 @@ proofread:
     lock_test.go: {banner: 1, code-comment-budget: 8, code-comment-sentence: 24, comment-caps: 14, comment-first-person: 4, comment-history: 2}
     magus.go: {code-comment-budget: 76, code-comment-sentence: 105, comment-caps: 39, comment-first-person: 1, comment-history: 1}
     magus_test.go: {code-comment-budget: 21, code-comment-sentence: 25, comment-caps: 17, comment-first-person: 1, comment-history: 1}
-    magusfile.buzz: {code-comment-budget: 25, code-comment-sentence: 26, comment-caps: 14, comment-history: 1, doc-path: 12}
+    magusfile.buzz: {code-comment-budget: 24, code-comment-sentence: 24, comment-caps: 14, comment-history: 1, doc-path: 12}
     magusfiles/build/image.buzz: {comment-caps: 3, doc-path: 1}
     magusfiles/build/index.buzz: {doc-path: 1}
     magusfiles/quality/advisories.buzz: {code-comment-budget: 12, code-comment-sentence: 17, comment-caps: 16, comment-first-person: 1, comment-history: 3, doc-path: 1}
@@ -2135,7 +2134,7 @@ proofread:
     magusfiles/quality/coverage.buzz: {banner: 4, code-comment-budget: 11, code-comment-sentence: 28, comment-caps: 18, provenance: 1}
     magusfiles/quality/drift.buzz: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 4, comment-history: 2}
     magusfiles/quality/ruledocs.buzz: {code-comment-budget: 2, code-comment-sentence: 9, doc-path: 2}
-    magusfiles/quality/run-golangci.buzz: {code-comment-sentence: 1, comment-first-person: 1}
+    magusfiles/quality/run-golangci.buzz: {comment-first-person: 1}
     magusfiles/release/changelog.buzz: {code-comment-sentence: 3, comment-caps: 1, doc-path: 1}
     magusfiles/release/commits.buzz: {code-comment-budget: 1, code-comment-sentence: 4}
     magusfiles/release/releases.buzz: {code-comment-budget: 18, code-comment-sentence: 32, comment-caps: 20, doc-path: 1}
