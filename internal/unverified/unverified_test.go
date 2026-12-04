@@ -2,6 +2,8 @@ package unverified
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -58,8 +60,8 @@ func (s *ReadSuite) SetupTest() {
 	s.ws = ws
 }
 
-// record persists one run of target at revision, shaped by edit.
-func (s *ReadSuite) record(target, revision string, edit func(*cache.OutputDescriptor)) {
+// record persists one run of target at revision, shaped by edit, and returns its cache key.
+func (s *ReadSuite) record(target, revision string, edit func(*cache.OutputDescriptor)) string {
 	s.runs++
 	d := cache.OutputDescriptor{Project: ".", Target: target, Revision: revision, TimestampMs: time.Now().UnixMilli() + int64(s.runs)}
 	if edit != nil {
@@ -68,6 +70,24 @@ func (s *ReadSuite) record(target, revision string, edit func(*cache.OutputDescr
 	key := fmt.Sprintf("%064x", s.runs)
 	_, err := cache.NewOutputStore(s.cacheDir).Persist(testkit.WithEnvResolver(s.T().Context()), key, []byte("ok\n"), d)
 	s.Require().NoError(err)
+	return key
+}
+
+// keyed stores, as key's src lines, the content each path held when its run keyed on it.
+func (s *ReadSuite) keyed(key string, bodies map[string]string) {
+	var lines []string
+	for rel, body := range bodies {
+		sum := sha256.Sum256([]byte(body))
+		lines = append(lines, fmt.Sprintf("src:%s:%s:0", rel, hex.EncodeToString(sum[:])))
+	}
+	s.Require().NoError(cache.NewOutputStore(s.cacheDir).PersistKeyInputs(testkit.WithEnvResolver(s.T().Context()), key, lines))
+}
+
+// touch dates rel after every run recorded, as a checkout or rebase that rewrites the same
+// bytes does.
+func (s *ReadSuite) touch(rel string) {
+	later := time.Now().Add(time.Hour)
+	s.Require().NoError(os.Chtimes(filepath.Join(s.repo.Root(), filepath.FromSlash(rel)), later, later))
 }
 
 // write puts body at rel in the working tree, uncommitted.
@@ -80,8 +100,9 @@ func (s *ReadSuite) input(base, revision string) readInput {
 	s.Require().NoError(err)
 	return readInput{
 		Driver: res.VCS, Root: s.repo.Root(), Workspace: s.repo.Root(), Base: base, Revision: revision,
-		Projects: func(context.Context) (Projects, error) { return s.ws, nil },
-		Runs:     func() ([]cache.OutputDescriptor, error) { return cache.NewOutputStore(s.cacheDir).ListDescriptors() },
+		Projects:  func(context.Context) (Projects, error) { return s.ws, nil },
+		Runs:      func() ([]cache.OutputDescriptor, error) { return cache.NewOutputStore(s.cacheDir).ListDescriptors() },
+		KeyInputs: cache.NewOutputStore(s.cacheDir).KeyInputsByKey,
 	}
 }
 
@@ -180,6 +201,29 @@ func (s *ReadSuite) TestARunOverUncommittedEditsDoesNotReadAFileWrittenSinceItSt
 
 	got := s.read(head)
 	s.Equal([]string{"a.go"}, paths(got.Unverified), "the commit wrote a.go after the run started")
+}
+
+func (s *ReadSuite) TestARunOverUncommittedEditsCountsByTheContentItsKeyRecorded() {
+	body := "package a\n\nvar A = 1\n"
+	head := s.repo.Commit("change", map[string]string{"a.go": body})
+	key := s.record("test", head, func(d *cache.OutputDescriptor) { d.Dirty = true })
+	s.keyed(key, map[string]string{"a.go": body})
+	s.touch("a.go")
+
+	got := s.read(head)
+	s.Empty(got.Unknown)
+	s.Empty(got.Unverified, "the run keyed on the bytes the commit holds, whatever the tree's dates say")
+}
+
+func (s *ReadSuite) TestARunWhoseKeyRecordedOtherContentDoesNotReadTheFile() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	key := s.record("test", head, func(d *cache.OutputDescriptor) { d.Dirty = true })
+	s.keyed(key, map[string]string{"a.go": "package a\n\nvar A = 2\n"})
+
+	got := s.read(head)
+	s.Equal([]string{"a.go"}, paths(got.Unverified), "the tree holds the commit now, but the run read other bytes")
+	s.Require().Len(got.Runs, 1)
+	s.Empty(got.Runs[0].Reads)
 }
 
 func (s *ReadSuite) TestAFailedRunReadsNothingAndIsListedFailed() {
@@ -539,7 +583,7 @@ func BenchmarkEvidenceWeighsALargePush(b *testing.B) {
 	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
 	ctx := b.Context()
 	for b.Loop() {
-		ev := newEvidence(driver, dir, dir, ws, runs, "c1")
+		ev := newEvidence(driver, dir, dir, ws, runs, "c1", func(string) ([]string, error) { return nil, os.ErrNotExist })
 		if err := ev.readRevisions(ctx, files); err != nil {
 			b.Fatal(err)
 		}
