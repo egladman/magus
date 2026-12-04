@@ -142,8 +142,8 @@ func processSignalDenial(ctx context.Context, cmds []hint.Invocation) ShellVerdi
 	pgids = append(pgids, pids...)
 	var leases []string
 	for _, g := range recorded {
-		if g.Lease != "" && slices.Contains(pgids, g.PGID) && !slices.Contains(leases, g.Lease) {
-			leases = append(leases, g.Lease)
+		if g.Job != "" && slices.Contains(pgids, g.PGID) && !slices.Contains(leases, g.Job) {
+			leases = append(leases, g.Job)
 		}
 	}
 	if len(leases) == 0 {

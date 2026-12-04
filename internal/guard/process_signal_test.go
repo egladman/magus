@@ -95,7 +95,7 @@ func (s *ProcessSignalSuite) evaluate(command string) ShellVerdict {
 }
 
 func (s *ProcessSignalSuite) TestARecordedGroupsRemedyIsJobStop() {
-	standInGroups(s.T(), []broker.Group{{PGID: 4242, Lease: "plan/a", Alive: true}, {PGID: 5151, Lease: "plan/b"}}, nil)
+	standInGroups(s.T(), []broker.Group{{PGID: 4242, Job: "plan/a", Alive: true}, {PGID: 5151, Job: "plan/b"}}, nil)
 	for _, command := range []string{`kill 4242`, `kill -TERM 4242`, `kill -9 -- -4242`, `kill -s KILL -4242`, `/bin/kill 7 4242`} {
 		v := s.evaluate(command)
 		s.Equal(denyRuleProcessSignal, v.Rule.Name, command)
@@ -106,7 +106,7 @@ func (s *ProcessSignalSuite) TestARecordedGroupsRemedyIsJobStop() {
 }
 
 func (s *ProcessSignalSuite) TestEveryJobASignalReachesIsNamed() {
-	standInGroups(s.T(), []broker.Group{{PGID: 4242, Lease: "plan/b"}, {PGID: 5151, Lease: "plan/a"}}, nil)
+	standInGroups(s.T(), []broker.Group{{PGID: 4242, Job: "plan/b"}, {PGID: 5151, Job: "plan/a"}}, nil)
 	v := s.evaluate(`kill 4242 5151`)
 	s.Require().Len(v.Next, 2)
 	s.Equal(hint.JobStop.With("plan/a"), v.Next[0].Run)
@@ -114,7 +114,7 @@ func (s *ProcessSignalSuite) TestEveryJobASignalReachesIsNamed() {
 }
 
 func (s *ProcessSignalSuite) TestAProcessInNoRecordedGroupKeepsTheHostRemedy() {
-	standInGroups(s.T(), []broker.Group{{PGID: 4242, Lease: "plan/a"}, {PGID: 6000}}, nil)
+	standInGroups(s.T(), []broker.Group{{PGID: 4242, Job: "plan/a"}, {PGID: 6000}}, nil)
 	for _, command := range []string{`kill 9999`, `kill 6000`, `kill -4242`, `pkill -f magus`} {
 		v := s.evaluate(command)
 		s.Equal(denyRuleProcessSignal, v.Rule.Name, command)
