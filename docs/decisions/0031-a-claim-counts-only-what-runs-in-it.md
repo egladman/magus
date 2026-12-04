@@ -405,3 +405,7 @@ spell. The fair share with waiters, the budget clamp, a declared `slots` pin, th
 jobserver and recording the grant in the outcome stand. Nothing of ADR 0071 is built yet,
 so the row above stays done for what was built. See
 [ADR 0071](0071-a-spell-decides-its-slots-and-passes-them-as-flags.md).
+
+On 2026-12-04 the person settled how ADR 0071 is built: an unmeasured claim's ceiling
+equals its floor until measured runs widen it, a target folds the claims of the ops it
+reaches, and a step's seat becomes one slot `Lease`. See its 2026-12-04 amendment.
