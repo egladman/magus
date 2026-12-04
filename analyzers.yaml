@@ -500,7 +500,7 @@ proofread:
     hack/policy/pr_workflow.buzz: {code-comment-sentence: 1}
     hack/policy/proofread.buzz: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 1, doc-path: 8, provenance: 6}
     hack/policy/pull_requests.buzz: {code-comment-budget: 19, code-comment-sentence: 36, comment-caps: 1, doc-path: 1, provenance: 2}
-    hack/policy/push.buzz: {code-comment-budget: 3, code-comment-sentence: 6}
+    hack/policy/push.buzz: {code-comment-sentence: 3}
     hack/policy/repeated_calls.buzz: {comment-caps: 3, doc-path: 1, provenance: 1}
     hack/policy/sealed.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/policy/spawn.buzz: {code-comment-sentence: 1}
