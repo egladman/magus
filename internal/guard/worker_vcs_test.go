@@ -75,6 +75,15 @@ func (s *commitGradeRoutesSuite) TestAnIntegrationRowPicksWhatItsWritePathsCover
 	s.Empty(denyLeaseScopedVCS(ctx, Dependencies{callDir: s.dir}, row.ID, "git cherry-pick "+picked))
 }
 
+func (s *commitGradeRoutesSuite) TestAnIntegrationRowIsRefusedASquashAtTheMerge() {
+	row := s.worker
+	row.Integrates = []string{"done-a"}
+	ctx, _ := fleetFixture(s.T(), row)
+	got := denyLeaseScopedVCS(ctx, Dependencies{callDir: s.dir}, row.ID, "git merge --squash done-a")
+	s.Contains(got, "It squashes done-a")
+	s.Contains(got, "git merge --no-ff --no-edit done-a")
+}
+
 func (s *commitGradeRoutesSuite) TestAPipedPathspecBesideACommitNamesTheTwoCalls() {
 	got := s.deny("printf 'docs/gen.json\\n' | git add --pathspec-from-file=- && git commit -m done")
 	s.Contains(got, "cannot be read before the line runs")
@@ -303,7 +312,7 @@ func TestWorkerVCSOp(t *testing.T) {
 			"git status --short", "git -C ../x log --oneline", "git diff --stat", "git add a.go",
 			"git branch", "git branch -vv", "git branch feature", "git switch -c feature",
 			"git switch --detach main", "git checkout -b feature", "git checkout -- go.mod",
-			"git restore --staged a.go", "git fetch origin", "git fetch https://h/r main",
+			"git restore --staged a.go", "git fetch origin", "git fetch origin done-a", "git fetch https://h/r main",
 			"git config --get user.name", "git config get user.name", "git tag", "git tag -l v*",
 			"git remote -v", "git reflog -n 5", "git symbolic-ref --short HEAD",
 			"git worktree list", "git apply --check p.diff", "git stash list", "git",

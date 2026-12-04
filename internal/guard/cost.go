@@ -1282,31 +1282,45 @@ func notesPath(p string, at location) bool {
 	return !ok || pathCommon != common
 }
 
-// integrating reports a checkout, the one holding p, that is midway through a merge or a
-// cherry-pick: an edit there may be the resolution of a conflict.
+// integrating reports a checkout, the one holding p, that is midway through a merge,
+// a cherry-pick or a rebase. An edit there may resolve a conflict.
 func integrating(p string, at location) bool {
 	root, _, ok := gitCheckout(filepath.Dir(canonicalPath(resolvePath(cmp.Or(at.dir, at.workspace), p))))
 	if !ok {
 		return false
 	}
-	gitDir := filepath.Join(root, ".git")
-	if info, err := os.Stat(gitDir); err == nil && !info.IsDir() {
-		data, err := os.ReadFile(gitDir)
-		if err != nil {
-			return false
-		}
-		dir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
-		if !ok {
-			return false
-		}
-		gitDir = resolvePath(root, strings.TrimSpace(dir))
+	gitDir, ok := checkoutGitDir(root)
+	if !ok {
+		return false
 	}
-	for _, head := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD"} {
-		if _, err := os.Stat(filepath.Join(gitDir, head)); err == nil {
+	for _, state := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply"} {
+		if _, err := os.Stat(filepath.Join(gitDir, state)); err == nil {
 			return true
 		}
 	}
 	return false
+}
+
+// checkoutGitDir is the git directory of the checkout rooted at root: its .git directory, or
+// the one a linked worktree's .git file names.
+func checkoutGitDir(root string) (string, bool) {
+	gitDir := filepath.Join(root, ".git")
+	info, err := os.Stat(gitDir)
+	if err != nil {
+		return "", false
+	}
+	if info.IsDir() {
+		return gitDir, true
+	}
+	data, err := os.ReadFile(gitDir)
+	if err != nil {
+		return "", false
+	}
+	dir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if !ok {
+		return "", false
+	}
+	return resolvePath(root, strings.TrimSpace(dir)), true
 }
 
 // contextWindow is the main thread's window: the host's, else the model table's, else 0.

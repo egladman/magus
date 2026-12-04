@@ -3096,9 +3096,12 @@ func workerVCSRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.J
 	if operand, merge := workerMerge(inv); why == "" && merge && operand != "" && !mergesBase(operand, base, row) {
 		why = mergeRefusal(operand, base, row)
 	}
+	if merged, merge := workerMerge(inv); why == "" && merge && row.Integrating() && squashes(inv) {
+		why = squashRefusal(merged)
+	}
 	operand, rebase := integratorRebase(inv)
 	if why == "" && rebase && !integrator {
-		why = rebaseOwnBranchRefusal(ctx, opts, row, inv.Name, site)
+		why = ownBranchRefusal(ctx, opts, row, inv.Name, site)
 	}
 	if why == "" && rebase && operand != "" && !mergesBase(operand, base, row) {
 		why = rebaseRefusal(operand, base, row)
@@ -3504,6 +3507,21 @@ func refMoveRefusal(ctx context.Context, opts types.VCSOptions, root string, inv
 		"It moves a branch, HEAD or the index in %s, outside %s, the checkout the job's fork made; run `%s` instead.", where, root, remedy)}
 }
 
+// squashes reports a merge that carries --squash.
+func squashes(inv hint.Invocation) bool {
+	_, rest := vcsSubcommand(inv)
+	return slices.Contains(rest, "--squash")
+}
+
+// squashRefusal is why an integrating row may not squash operand. A squash leaves no merge
+// commit, so the history cannot show the branch was integrated.
+func squashRefusal(operand string) string {
+	if operand == "" {
+		operand = "<branch>"
+	}
+	return fmt.Sprintf("It squashes %s, which leaves no merge commit. Merge it with `git merge --no-ff --no-edit %s`.", operand, operand)
+}
+
 // mergeRefusal is why a worker may not merge operand, naming every revision mergesBase
 // accepts so the refusal serves the merge that would pass.
 func mergeRefusal(operand, base string, row jobtypes.Job) string {
@@ -3836,17 +3854,9 @@ func removedCheckout(row jobtypes.Job) string {
 // paused or it runs detached. A paused rebase leaves HEAD detached; git records the branch
 // in head-name.
 func pausedRebaseBranch(root string) string {
-	gitDir := filepath.Join(root, ".git")
-	if info, err := os.Stat(gitDir); err == nil && !info.IsDir() {
-		data, err := os.ReadFile(gitDir)
-		if err != nil {
-			return ""
-		}
-		dir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
-		if !ok {
-			return ""
-		}
-		gitDir = resolvePath(root, strings.TrimSpace(dir))
+	gitDir, ok := checkoutGitDir(root)
+	if !ok {
+		return ""
 	}
 	for _, state := range []string{"rebase-merge", "rebase-apply"} {
 		data, err := os.ReadFile(filepath.Join(gitDir, state, "head-name"))
@@ -3858,22 +3868,6 @@ func pausedRebaseBranch(root string) string {
 		}
 	}
 	return ""
-}
-
-// rebaseOwnBranchRefusal is ownBranchRefusal, judging a paused rebase as the branch it
-// returns to. It lives here because ownBranchRefusal's file is outside this job's paths.
-func rebaseOwnBranchRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job, backend string, site vcsSite) string {
-	if backend == "git" {
-		if root, ok := siteCheckout(ctx, opts, backend, site); ok {
-			if branch := pausedRebaseBranch(root); branch != "" {
-				if branch != row.ID {
-					return fmt.Sprintf("It rebases %s, and a worker rebases only its own job's branch, %s.", branch, row.ID)
-				}
-				return ""
-			}
-		}
-	}
-	return ownBranchRefusal(ctx, opts, row, backend, site)
 }
 
 // isBaseBranch reports whether ref names the branch base tracks: base itself, or its last
