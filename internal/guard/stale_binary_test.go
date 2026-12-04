@@ -96,7 +96,7 @@ const workerPlacementRun = `"<main checkout>/magus" buzz hack/dev/bootstrap-work
 func servesPlacement(t *testing.T, root string) {
 	t.Helper()
 	servesScript(t, root, "hack/dev/bootstrap-worktree.buzz", "place ./magus and a lease in a job's worktree",
-		placementSituation+" -- --job {lease} --from {checkout}")
+		placementSituation+" -- --job {lease} --from {checkout}", intoSituation+" -- --job {lease} --into {checkout}")
 }
 
 // staleOwnSay(root) is the verdict a stale-binary deny opens with in the
@@ -1345,7 +1345,7 @@ func (s *MainRefreshSuite) TestAWorktreeIsToldToRebuildItsOwnBinary() {
 func (s *MainRefreshSuite) TestAJobCheckoutNamesItsPlacementAndPin() {
 	row := jobtypes.Job{ID: "w1", State: jobtypes.StateRunning, Worktree: &jobtypes.Worktree{Root: s.tree}}
 	d := s.denyIn(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
-	s.Contains(d.Say, "job w1's checkout takes a ./magus")
+	s.Contains(d.Say, "for job w1's checkout, no script places a matching one here")
 	s.Contains(d.Say, fmt.Sprintf("pins it with `%s`", job.PinCommand("w1")))
 	s.NotContains(d.Say, "pull --ff-only")
 	s.NotContains(d.Say, config.SourceCommand(s.tree, "", "", true))

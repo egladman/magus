@@ -896,17 +896,25 @@ func liveCheckoutRow(ctx context.Context, root string) (jobtypes.Job, bool) {
 }
 
 // jobCheckoutFix is the fix for row's checkout at root. A rebuild in place
-// carries no pin, so the forking session places ./magus and the root pins it.
+// carries no pin, so the forking session places ./magus and the row is pinned.
 func jobCheckoutFix(ctx context.Context, root string, row jobtypes.Job) binaryFix {
-	fix := binaryFix{why: onePerBase, placeFor: row.ID, root: root}
-	if placement, ok := placementLine(ctx, root, row); ok {
-		fix.say = fmt.Sprintf("job %s's checkout takes a ./magus the session that forked it places with `%s`, alone on its line", row.ID, placement)
-	} else {
-		fix.say = fmt.Sprintf("job %s's checkout takes a ./magus its forking session places, and no script places one here", row.ID)
-		fix.why += "\n" + noPlacementScript
+	say, why := placementFix(ctx, root, row, contractMoved(ctx, root, row))
+	return binaryFix{say: fmt.Sprintf("for job %s's checkout, %s", row.ID, say), why: why, placeFor: row.ID, root: root}
+}
+
+// contractMoved reports a checkout at root whose working tree carries another
+// contract than row's authority. A contract that does not read is false, so the
+// copy and pin stay the fix.
+func contractMoved(ctx context.Context, root string, row jobtypes.Job) bool {
+	if row.Authority == "" {
+		return false
 	}
-	fix.say += fmt.Sprintf("; the root or an unleased caller then pins it with `%s`", job.PinCommand(row.ID))
-	return fix
+	authority, err := authorityContract(ctx, root, row.Authority)
+	if err != nil {
+		return false
+	}
+	tree, err := contract.Tree(root)
+	return err == nil && tree != authority.Tree
 }
 
 // sameFile reports a and b one file on disk.
@@ -1002,6 +1010,10 @@ func readyCheckoutLine(root string) string {
 
 // placementSituation is served by the script that places ./magus.
 const placementSituation = hint.SituationRule + string(denyRuleStaleBinary)
+
+// intoSituation is served by the script that builds ./magus in a job's checkout
+// and pins it. Its checkout fact is the job's checkout, not the forking one.
+const intoSituation = placementSituation + "/into"
 
 // mainCheckout stands in for a path a worker's checkout does not know.
 const mainCheckout = "<main checkout>"
