@@ -367,10 +367,9 @@ func readsOutputRef(line string) bool {
 	return true
 }
 
-// gradeMainWrite judges a write by a session's unleased main thread inside a checkout of
-// the workspace's repository by orchestrator-groundwork. A write while the checkout is
-// midway through a merge or a cherry-pick may resolve a conflict, which is integration, so
-// it is advised and never refused there. A notes path is never judged.
+// gradeMainWrite judges an unleased main thread's write inside the repository checkout by
+// orchestrator-groundwork. A write midway through a merge, a cherry-pick or a rebase is
+// advised, never refused: it may resolve a conflict. A notes path is never judged.
 func gradeMainWrite(ctx context.Context, deps Dependencies, judged verdict.Judgment, path string, lease string, who hookAttribution, at location) verdict.Judgment {
 	if judged.Decision == verdict.Deny || lease != "" || at.cacheDir == "" || notesPath(path, at) {
 		return judged
