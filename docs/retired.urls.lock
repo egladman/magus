@@ -487,3 +487,5 @@ tags/knowledge-workspaces/
 # emit folded into splice, so its module page and tag page are gone.
 reference/buzz/emit/
 tags/emit/
+# #1085 retired the continue-cold-worker rule and deleted its page.
+reference/rules/continue-cold-worker/
