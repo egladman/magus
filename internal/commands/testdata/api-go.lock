@@ -4032,6 +4032,10 @@ github.com/egladman/magus/types.ShardPlan.Unreached field []Unit
 github.com/egladman/magus/types.ShareBoundToAnotherDevice const DiagnosticCode = "MGS9009"
 github.com/egladman/magus/types.ShareRequestMalformed const DiagnosticCode = "MGS9020"
 github.com/egladman/magus/types.ShareUnavailable const DiagnosticCode = "MGS9014"
+github.com/egladman/magus/types.ShellBlock type struct
+github.com/egladman/magus/types.ShellBlock.Decision field github.com/egladman/magus/libs/safetyscissors/verdict.Decision
+github.com/egladman/magus/types.ShellBlock.Rule field string
+github.com/egladman/magus/types.ShellBlock.Text field string
 github.com/egladman/magus/types.ShellCommand type struct
 github.com/egladman/magus/types.ShellCommand.Args field []string
 github.com/egladman/magus/types.ShellCommand.Bin field string
@@ -4210,6 +4214,8 @@ github.com/egladman/magus/types.StopRequest.Orchestration field Orchestration
 github.com/egladman/magus/types.StopRequest.Parent field string
 github.com/egladman/magus/types.StopRequest.Role field AgentRole
 github.com/egladman/magus/types.StopRequest.Session field string
+github.com/egladman/magus/types.StopRequest.ShellBlocks field []ShellBlock
+github.com/egladman/magus/types.StopRequest.ShellBlocksPending field bool
 github.com/egladman/magus/types.StopRequest.StopHookActive field bool
 github.com/egladman/magus/types.StopRequest.Thread field AgentThread
 github.com/egladman/magus/types.StopRequest.ThreadFrom field ThreadSource

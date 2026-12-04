@@ -2275,6 +2275,12 @@ export object WriteRequest {
     newText: str = "",
 }
 
+export object ShellBlock {
+    text: str = "",
+    decision: GuardDecision = GuardDecision.none,
+    rule: str = "",
+}
+
 export object StopRequest {
     host: str = "",
     session: str = "",
@@ -2293,6 +2299,8 @@ export object StopRequest {
     checkout: CheckoutState? = null,
     dir: str = "",
     workspace: str = "",
+    shellBlocks: [ShellBlock] = [],
+    shellBlocksPending: bool = false,
 }
 
 export object BriefDecision {

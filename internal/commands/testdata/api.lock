@@ -449,6 +449,7 @@ guard-rule read-paging
 guard-rule read-symbol
 guard-rule regen-source
 guard-rule release-requested
+guard-rule reply-blocks
 guard-rule revert-classify
 guard-rule root-context-budget
 guard-rule root-heavy-command
