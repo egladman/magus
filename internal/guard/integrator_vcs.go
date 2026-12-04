@@ -67,8 +67,8 @@ func isRebase(inv hint.Invocation) bool {
 }
 
 // ownBranchRefusal is why a worker may not rebase the branch site has checked out, "" when
-// that is its job's own branch. A job id is its branch name, and any other branch is
-// another job's history.
+// that is its job's own branch. A paused rebase leaves HEAD detached, so it is judged as
+// the branch it returns to.
 func ownBranchRefusal(ctx context.Context, opts types.VCSOptions, row job.Job, backend string, site vcsSite) string {
 	root, ok := siteCheckout(ctx, opts, backend, site)
 	if !ok {
@@ -82,6 +82,9 @@ func ownBranchRefusal(ctx context.Context, opts types.VCSOptions, row job.Job, b
 	ref, err := res.VCS.Ref(ctx, root)
 	if err != nil {
 		return fmt.Sprintf("Cannot read the branch in %s: %v.", root, err)
+	}
+	if ref == "" && backend == "git" {
+		ref = pausedRebaseBranch(root)
 	}
 	if branch := strings.TrimPrefix(ref, "refs/heads/"); branch != row.ID {
 		return fmt.Sprintf("It rebases %s, and a worker rebases only its own job's branch, %s.", cmp.Or(branch, "a detached HEAD"), row.ID)
