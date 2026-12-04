@@ -469,3 +469,46 @@ func (s *SpliceModuleSuite) TestNoMethodRaises() {
 func (s *SpliceModuleSuite) TestSpliceIsANativeModule() {
 	s.True(slices.ContainsFunc(nativeModules, func(m Module) bool { return m.Name == "splice" }))
 }
+
+type SpliceDiffSuite struct {
+	suite.Suite
+	root string
+}
+
+func TestSpliceDiff(t *testing.T) { suite.Run(t, new(SpliceDiffSuite)) }
+
+func (s *SpliceDiffSuite) SetupTest() {
+	s.root = filesystem.ResolveRulePath(s.T().TempDir())
+}
+
+func (s *SpliceDiffSuite) inRoot() context.Context {
+	return WithCurrentWorkingDirectory(context.Background(), s.root)
+}
+
+func (s *SpliceDiffSuite) TestNamedPathsAreNotBuiltYet() {
+	p, err := SplicePlan(s.inRoot(), []types.SpliceChange{{Kind: types.ChangeCreate, Path: "b.go", New: "package b\n"}})
+	s.Require().NoError(err)
+	s.Require().Empty(p.Refused)
+
+	got, err := SpliceDiff(s.inRoot(), p, types.DiffOptions{Paths: []string{"b.go"}})
+
+	s.Require().NoError(err)
+	s.Require().NotNil(got.Error)
+	s.Equal(refusedDiagnostic("b.go: DiffOptions.paths is not built yet; leave paths unset to diff every file"), *got.Error)
+}
+
+type SpliceRemoveSuite struct{ suite.Suite }
+
+func TestSpliceRemove(t *testing.T) { suite.Run(t, new(SpliceRemoveSuite)) }
+
+func (s *SpliceRemoveSuite) TestRemovableRefusesEveryFileYet() {
+	s.Equal(`a.go: removal safety is not built yet; plan one splice\remove per file`,
+		removable(context.Background(), s.T().TempDir(), "a.go"))
+}
+
+func (s *SpliceRemoveSuite) TestTrackedFilesAreNotListedYet() {
+	files, err := trackedFiles(context.Background(), s.T().TempDir())("old")
+
+	s.Empty(files)
+	s.EqualError(err, `old: listing tracked files is not built yet, so plan one splice\remove per file`)
+}
