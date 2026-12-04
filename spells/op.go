@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
+
+	"github.com/egladman/magus/libs/codec/json/patch"
 )
 
 // PatchOp is one RFC 6902 operation over a target's argv array. Path/From are
@@ -17,7 +19,7 @@ import (
 // add/replace/test; From is the source pointer for move/copy. magus-utils types
 // mirrors it to the Buzz `object PatchOp`.
 type PatchOp struct {
-	Op    PatchOpKind `json:"op"`
+	Op    patch.OpKind `json:"op"`
 	Path  string      `json:"path"`
 	Value string      `json:"value,omitempty"`
 	// From is the move/copy source JSON Pointer. The Buzz field is named fromPtr

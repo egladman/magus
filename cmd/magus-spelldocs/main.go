@@ -35,6 +35,7 @@ import (
 	"github.com/egladman/magus/internal/render/md"
 	"github.com/egladman/magus/internal/spell"
 	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/patch"
 	"github.com/egladman/magus/spells"
 )
 
@@ -570,7 +571,7 @@ func describeCharm(c spells.Charm, args []string) string {
 			parts = append(parts, "moves an argument")
 		case "copy":
 			parts = append(parts, "copies an argument")
-		case spells.OpNone, spells.OpTest:
+		case patch.OpNone, patch.OpTest:
 		}
 	}
 	if len(parts) == 0 {

@@ -1,6 +1,6 @@
 package types
 
-import "github.com/egladman/magus/spells"
+import "github.com/egladman/magus/libs/codec/json/patch"
 
 // KnowledgeRenameDefinition is the human-readable description of the rename view.
 const KnowledgeRenameDefinition = "refs --rename replaces a symbol's name at every site its verified occurrences " +
@@ -109,7 +109,7 @@ const (
 // and FromAt are JSON Pointers as their tokens, unescaped; a last
 // token "-" appends to a list.
 type ValueOp struct {
-	Op     spells.PatchOpKind `json:"op"                yaml:"op"`
+	Op     patch.OpKind `json:"op"                yaml:"op"`
 	At     []string           `json:"at"                yaml:"at"`
 	FromAt []string           `json:"from_at,omitempty" yaml:"from_at,omitempty"`
 	Value  any                `json:"value,omitempty"   yaml:"value,omitempty"`
