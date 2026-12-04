@@ -252,19 +252,9 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
         baseBranch: baseBranch, line: req.command, files: bodyFiles(texts, dir: req.dir),
         diff: pullRequests\pullRequestDiff(req.workspace), judge: pullRequests\judgeRunner(req.workspace), once: once,
         publishing: Publishing{ pusher = pusher, current = currentBranch(req), remote = requestRemote(req), topic = topic,
-            verified = fun () > GuardVerdict { return pushes\decidePublish(req.push, read: pushes\readUnverified, draft: opensDraft(programs)); } },
+            verified = fun () > GuardVerdict { return pushes\decidePush(req.push, read: pushes\readUnverified); } },
         reads: host\readsFrom(req.workspace, dir: req.dir), workflow: pullRequests\ciWorkflowAt(req.workspace));
     return lastWord(req, programs: programs, decided: decided, forked: forked, once: once);
-}
-
-// opensDraft reports whether a gh call among programs asks for a draft pull request.
-fun opensDraft(programs: [helpers\Program]) > bool {
-    foreach (p in programs) {
-        if (p.name == "gh" and (helpers\hasFlag(p.args, long: "--draft") or p.args.indexOf("-d") != null)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 // lastWord is judge's answer once nothing denied: another rule's verdict, then

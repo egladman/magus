@@ -3,6 +3,8 @@ package unverified
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -35,6 +37,9 @@ type readInput struct {
 	// called once, in the order the report's unknown names them.
 	Projects func(context.Context) (Projects, error)
 	Runs     func() ([]cache.OutputDescriptor, error)
+	// KeyInputs are the lines the store keeps for one cache key. Their src lines hold the
+	// content each source had when a run keyed on it.
+	KeyInputs func(key string) ([]string, error)
 }
 
 // weigh reads the files Revision changed since its merge base with Base against the runs
@@ -69,7 +74,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	slices.SortStableFunc(runs, func(a, b cache.OutputDescriptor) int {
 		return cmp.Or(cmp.Compare(b.TimestampMs, a.TimestampMs), cmp.Compare(b.PersistedNs, a.PersistedNs))
 	})
-	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), ws, runs, in.Revision)
+	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), ws, runs, in.Revision, in.KeyInputs)
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
 	if err := ev.readRevisions(ctx, changed); err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
@@ -116,8 +121,8 @@ func (noProjects) Get(string) *types.Project { return nil }
 // Open resolves c's version control and its top level, then reads revision there.
 //
 // A passing attempt covers a path only if its scoped inputs include the path and its bytes
-// match the commit. A cache hit records a new attempt in the current checkout. Attempt history
-// is checkout-local and later attempts can evict older evidence.
+// match the commit. A run over uncommitted edits is matched by the content its cache key
+// recorded. A cache hit records a new attempt. Attempt history is checkout-local.
 func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedReport {
 	unknown := func(why string) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: revision, Unknown: why}
@@ -144,6 +149,12 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 			}
 			stored, err := cache.NewOutputStore(c.CacheDir).ListDescriptors()
 			return append(stored, c.Recorded...), err
+		},
+		KeyInputs: func(key string) ([]string, error) {
+			if c.CacheDir == "" {
+				return nil, fs.ErrNotExist
+			}
+			return cache.NewOutputStore(c.CacheDir).KeyInputsByKey(key)
 		},
 	})
 }
@@ -204,6 +215,10 @@ type evidence struct {
 	// read, absent for a file commit lacks.
 	differing map[string]map[string]bool
 	committed map[string]committedFile
+	// keyInputs reads a cache key's stored lines. sources is, per key read, the content
+	// hash its src lines hold for each workspace path.
+	keyInputs func(key string) ([]string, error)
+	sources   map[string]map[string]string
 	// footprints is each run's, by its index in runs, and declared each magusfile
 	// target's. Both name glob sets by index in sets.
 	footprints []runFootprint
@@ -211,16 +226,22 @@ type evidence struct {
 	sets       GlobSets
 }
 
-// committedFile is one file as commit holds it.
+// committedFile is one file as commit holds it. sum is its content hash, spelled as a cache
+// key's src line spells one.
 type committedFile struct {
-	body    string
-	present bool
+	body, sum string
+	present   bool
 }
 
-func newEvidence(driver types.VCSDriver, root, workspace string, ws Projects, runs []cache.OutputDescriptor, commit string) *evidence {
+func newCommittedFile(body string) committedFile {
+	sum := sha256.Sum256([]byte(body))
+	return committedFile{body: body, sum: hex.EncodeToString(sum[:]), present: true}
+}
+
+func newEvidence(driver types.VCSDriver, root, workspace string, ws Projects, runs []cache.OutputDescriptor, commit string, keyInputs func(string) ([]string, error)) *evidence {
 	ev := &evidence{
 		driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit,
-		committed: map[string]committedFile{},
+		committed: map[string]committedFile{}, keyInputs: keyInputs, sources: map[string]map[string]string{},
 	}
 	ev.index()
 	return ev
@@ -342,7 +363,59 @@ func (ev *evidence) counts(i int, claims []bool, rel, file string) bool {
 		differing, held := ev.differing[d.Revision]
 		return held && !differing[file]
 	}
+	// A run that wrote file may have rewritten what its key recorded.
+	if read && !wrote {
+		if same, recorded := ev.recordedAsCommitted(d, rel, file); recorded {
+			return same
+		}
+	}
 	return ev.unchangedSince(d, file, wrote && !read)
+}
+
+// recordedAsCommitted reports whether run d's cache key recorded the content of rel, and
+// whether that content is commit's copy of file. When it recorded none, the tree's dates
+// are asked instead.
+func (ev *evidence) recordedAsCommitted(d cache.OutputDescriptor, rel, file string) (same, recorded bool) {
+	want, asked := ev.committed[file]
+	if !asked || d.Key == "" {
+		return false, false
+	}
+	sources, read := ev.sources[d.Key]
+	if !read {
+		sources = map[string]string{}
+		// An unreadable file reads as a key with no lines, as a pruned store leaves it.
+		lines, _ := ev.keyInputs(d.Key)
+		for _, line := range lines {
+			if path, sum, ok := keyedSource(line); ok {
+				sources[path] = sum
+			}
+		}
+		ev.sources[d.Key] = sources
+	}
+	sum, held := sources[rel]
+	if !held {
+		return false, false
+	}
+	return want.present && sum == want.sum, true
+}
+
+// keyedSource is the path and content hash of a cache key's "src:<path>:<hash>:<x>" line,
+// read from the right since a path may hold a colon. internal/cache keeps its parser
+// unexported, and the root package's copy returns only the path.
+func keyedSource(line string) (path, sum string, ok bool) {
+	rest, ok := strings.CutPrefix(line, "src:")
+	if !ok {
+		return "", "", false
+	}
+	i := strings.LastIndexByte(rest, ':')
+	if i < 0 {
+		return "", "", false
+	}
+	j := strings.LastIndexByte(rest[:i], ':')
+	if j <= 0 {
+		return "", "", false
+	}
+	return rest[:j], rest[j+1 : i], true
 }
 
 // unchangedSince reports whether the tree holds file as commit does and has not written it
@@ -624,7 +697,11 @@ func (ev *evidence) readCommitFiles(ctx context.Context, files []string) error {
 				return ctx.Err()
 			}
 			// ReadFileAt errs on a path the revision lacks.
-			ev.committed[file] = committedFile{body: body, present: err == nil}
+			if err != nil {
+				ev.committed[file] = committedFile{}
+				continue
+			}
+			ev.committed[file] = newCommittedFile(body)
 		}
 		return nil
 	}
@@ -644,7 +721,7 @@ func (ev *evidence) readCommitFiles(ctx context.Context, files []string) error {
 		case err != nil:
 			return errors.Join(fmt.Errorf("read %s at %s: %w", file, ev.commit, err), batch.Close())
 		default:
-			ev.committed[file] = committedFile{body: body, present: true}
+			ev.committed[file] = newCommittedFile(body)
 		}
 	}
 	return batch.Close()
