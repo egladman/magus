@@ -17,6 +17,7 @@ import (
 	"fmt"
 
 	queuetypes "github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/libs/codec/json/patch"
 	vm "github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -4879,7 +4880,7 @@ func decodePatchOp(v vm.Value, path string) (spells.PatchOp, error) {
 			if err != nil {
 				return out, err
 			}
-			out.Op = spells.PatchOpKind(sOp)
+			out.Op = patch.OpKind(sOp)
 		case "path":
 			sPath, err := decodeString(item, path+".path")
 			if err != nil {
@@ -9027,7 +9028,7 @@ func decodeValueOp(v vm.Value, path string) (types.ValueOp, error) {
 			if err != nil {
 				return out, err
 			}
-			out.Op = spells.PatchOpKind(sOp)
+			out.Op = types.PatchOpKind(sOp)
 		case "at":
 			strsAt, err := decodeStringList(item, path+".at")
 			if err != nil {
