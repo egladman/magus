@@ -242,6 +242,7 @@ postcondition notes: rejected
 footprint: no line changed since the checkpoint
 unresolved risks its holder reported
   the notes need the final benchmark numbers
+holder: working
 ```
 
 Exit 1, every unmet rule named, and the risk repeated where the person deciding
