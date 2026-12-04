@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"fmt"
 	"os"
 	"os/exec"
@@ -3097,7 +3098,7 @@ func workerVCSRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.J
 	}
 	operand, rebase := integratorRebase(inv)
 	if why == "" && rebase && !integrator {
-		why = ownBranchRefusal(ctx, opts, row, inv.Name, site)
+		why = rebaseOwnBranchRefusal(ctx, opts, row, inv.Name, site)
 	}
 	if why == "" && rebase && operand != "" && !mergesBase(operand, base, row) {
 		why = rebaseRefusal(operand, base, row)
@@ -3791,7 +3792,7 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return "Which checkout it commits in cannot be read.", "", prep
 	}
 	if !samePath(root, row.CheckoutRoot) {
-		return fmt.Sprintf("It commits in %s, and the lease was taken in %s.", root, row.CheckoutRoot), "", prep
+		return fmt.Sprintf("It commits in %s, and the lease was taken in %s%s.", root, row.CheckoutRoot, removedCheckout(row)), "", prep
 	}
 	opts.Name = backend
 	res, err := vcs.Resolve(ctx, root, "", opts)
@@ -3802,6 +3803,9 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return root + " is the repository's primary checkout, the one the orchestrator integrates in.", "", prep
 	}
 	ref, err := res.VCS.Ref(ctx, root)
+	if err == nil && ref == "" && backend == "git" {
+		ref = pausedRebaseBranch(root)
+	}
 	switch {
 	case err != nil:
 		return fmt.Sprintf("Cannot read the branch in %s: %v.", root, err), "", prep
@@ -3817,6 +3821,59 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return fmt.Sprintf("%s is on %s, the base branch.", root, ref), "", prep
 	}
 	return "", res.Base, prep
+}
+
+// removedCheckout is the words that end a refusal naming the lease's checkout once that
+// directory is gone, "" while it exists.
+func removedCheckout(row jobtypes.Job) string {
+	if _, err := os.Stat(row.CheckoutRoot); !errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return fmt.Sprintf(", which was removed; run `%s` in the checkout to take it in to rebind the lease", hint.JobExec.With(row.ID))
+}
+
+// pausedRebaseBranch is the branch a git rebase paused in root returns to, "" when none is
+// paused or it runs detached. A paused rebase leaves HEAD detached; git records the branch
+// in head-name.
+func pausedRebaseBranch(root string) string {
+	gitDir := filepath.Join(root, ".git")
+	if info, err := os.Stat(gitDir); err == nil && !info.IsDir() {
+		data, err := os.ReadFile(gitDir)
+		if err != nil {
+			return ""
+		}
+		dir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+		if !ok {
+			return ""
+		}
+		gitDir = resolvePath(root, strings.TrimSpace(dir))
+	}
+	for _, state := range []string{"rebase-merge", "rebase-apply"} {
+		data, err := os.ReadFile(filepath.Join(gitDir, state, "head-name"))
+		if err != nil {
+			continue
+		}
+		if branch, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "refs/heads/"); ok {
+			return branch
+		}
+	}
+	return ""
+}
+
+// rebaseOwnBranchRefusal is ownBranchRefusal, judging a paused rebase as the branch it
+// returns to. It lives here because ownBranchRefusal's file is outside this job's paths.
+func rebaseOwnBranchRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job, backend string, site vcsSite) string {
+	if backend == "git" {
+		if root, ok := siteCheckout(ctx, opts, backend, site); ok {
+			if branch := pausedRebaseBranch(root); branch != "" {
+				if branch != row.ID {
+					return fmt.Sprintf("It rebases %s, and a worker rebases only its own job's branch, %s.", branch, row.ID)
+				}
+				return ""
+			}
+		}
+	}
+	return ownBranchRefusal(ctx, opts, row, backend, site)
 }
 
 // isBaseBranch reports whether ref names the branch base tracks: base itself, or its last
