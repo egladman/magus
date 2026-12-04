@@ -14,6 +14,7 @@ import "flags";
 import "fs";
 import "magus";
 import "result";
+import "splice";
 import "std";
 import "vcs";
 
@@ -187,6 +188,19 @@ object Tally {
     refused: mut [str],
 }
 
+// One plan per file, so a refusal skips only that file.
+fun writeRename(path: str, before: str, after: str) > str? {
+    final planned = splice\plan([splice\replace(path, old: before, new: after)]);
+    if (planned.refused.len() > 0) {
+        return planned.refused[0].reason;
+    }
+    final applied = splice\apply(planned);
+    if (applied.error != null) {
+        return applied.error!.message;
+    }
+    return null;
+}
+
 fun renameAll(root: str, paths: [str], apply: bool) > result\Result::<Tally> {
     try {
         final t = mut Tally{ refused = mut [<str>] };
@@ -205,10 +219,9 @@ fun renameAll(root: str, paths: [str], apply: bool) > result\Result::<Tally> {
             if (apply) {
                 // The comment guard refuses a write whose longer word breaks a
                 // comment's limits; the file is named for a hand rewording.
-                try {
-                    fs\writeFile(abs, content: after);
-                } catch (err: any) {
-                    t.refused.append("{f.path}: {firstFinding("{err}")}");
+                final refusal = writeRename(abs, before, after);
+                if (refusal != null) {
+                    t.refused.append("{f.path}: {firstFinding(refusal!)}");
                 }
             } else {
                 std\print("  {f.path}");
