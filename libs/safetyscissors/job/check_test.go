@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 )
 
 // CheckSuite runs under both JSON builds (the test and test-jsonv2 targets): a Check
@@ -46,7 +46,7 @@ func (s *CheckSuite) TestDecodeIsStrict() {
 	s.Require().NoError(rawCheck(`{"target":"t"}`).Decode(&sc))
 	s.Equal(specCheck{Target: "t"}, sc)
 
-	s.ErrorIs(rawCheck(`{"target":"t","shell":"rm"}`).Decode(&sc), codec.ErrUnknownField)
+	s.ErrorIs(rawCheck(`{"target":"t","shell":"rm"}`).Decode(&sc), codecjson.ErrUnknownField)
 	s.ErrorIs(Check{}.Decode(&sc), ErrNoCheck)
 }
 
@@ -55,7 +55,7 @@ func (s *CheckSuite) TestTheZeroCheckIsNullAndOmitted() {
 	s.Require().NoError(err)
 	s.Equal("null", string(b))
 
-	out, err := codec.Marshal(holdsCheck{ID: "a"})
+	out, err := codecjson.Marshal(holdsCheck{ID: "a"})
 	s.Require().NoError(err)
 	s.Equal(`{"id":"a"}`, string(out))
 }
@@ -67,16 +67,16 @@ func (s *CheckSuite) TestNullAndEmptyReadAsTheZeroCheck() {
 		s.True(c.IsZero(), "%q", in)
 	}
 	var h holdsCheck
-	s.Require().NoError(codec.Unmarshal([]byte(`{"id":"a","check":null}`), &h))
+	s.Require().NoError(codecjson.Unmarshal([]byte(`{"id":"a","check":null}`), &h))
 	s.True(h.Check.IsZero())
 }
 
 func (s *CheckSuite) TestADecodeKeepsTheCodecsCanonicalForm() {
 	var h holdsCheck
-	s.Require().NoError(codec.Unmarshal([]byte(`{"id":"a","check":{ "z" : "< ", "a": [1, 2] }}`), &h))
+	s.Require().NoError(codecjson.Unmarshal([]byte(`{"id":"a","check":{ "z" : "< ", "a": [1, 2] }}`), &h))
 
 	s.Equal("{\"z\":\"< \",\"a\":[1,2]}", h.Check.String(), "member order kept, whitespace dropped, escapes the codec's")
-	out, err := codec.Marshal(h)
+	out, err := codecjson.Marshal(h)
 	s.Require().NoError(err)
 	s.Equal("{\"id\":\"a\",\"check\":{\"z\":\"< \",\"a\":[1,2]}}", string(out))
 }
@@ -84,9 +84,9 @@ func (s *CheckSuite) TestADecodeKeepsTheCodecsCanonicalForm() {
 func (s *CheckSuite) TestARoundTripIsByteForByte() {
 	in := `{"id":"a","check":{"target":"test","project":".","args":["-run","X"]}}`
 	var h holdsCheck
-	s.Require().NoError(codec.Unmarshal([]byte(in), &h))
+	s.Require().NoError(codecjson.Unmarshal([]byte(in), &h))
 
-	out, err := codec.Marshal(h)
+	out, err := codecjson.Marshal(h)
 
 	s.Require().NoError(err)
 	s.Equal(in, string(out))

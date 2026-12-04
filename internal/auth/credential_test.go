@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -56,12 +56,12 @@ func (s *CredentialSuite) TestOperatorIsTheTopAndNothingTheBottom() {
 
 func (s *CredentialSuite) TestAGrantRoundTripsThroughJSON() {
 	s.law(func(a Access) bool {
-		b, err := codec.Marshal(a)
+		b, err := json.Marshal(a)
 		if err != nil {
 			return false
 		}
 		var back Access
-		return codec.Unmarshal(b, &back) == nil && back == a
+		return json.Unmarshal(b, &back) == nil && back == a
 	})
 }
 
@@ -121,13 +121,13 @@ func (s *CredentialSuite) TestGrantPresets() {
 // A stored grant reads as names, not numbers, and a record naming an unknown level fails to
 // decode rather than reading as none.
 func (s *CredentialSuite) TestGrantJSONUsesLevelNames() {
-	b, err := codec.Marshal(AccessConnector())
+	b, err := json.Marshal(AccessConnector())
 	s.Require().NoError(err)
 	s.JSONEq(`{"mcp":"write"}`, string(b))
 	var g Access
-	s.Require().NoError(codec.Unmarshal([]byte(`{"console":"read"}`), &g))
+	s.Require().NoError(json.Unmarshal([]byte(`{"console":"read"}`), &g))
 	s.Equal(AccessViewer(), g)
-	s.Error(codec.Unmarshal([]byte(`{"console":"admin"}`), &g))
+	s.Error(json.Unmarshal([]byte(`{"console":"admin"}`), &g))
 }
 
 func (s *CredentialSuite) TestALevelPastWriteRendersAsItsNumber() {

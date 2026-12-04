@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/libs/testkit"
@@ -40,7 +40,7 @@ func leaseWorkspace(t *testing.T, row jobtypes.Job) (root, cacheDir string) {
 		// magus left is planted as the line it wrote.
 		path, err := store.Path()
 		require.NoError(t, err)
-		line, err := codec.Marshal(row)
+		line, err := json.Marshal(row)
 		require.NoError(t, err)
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(t, os.WriteFile(path, append(line, '\n'), 0o644))

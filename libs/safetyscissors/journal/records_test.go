@@ -12,7 +12,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
 type RecordsSuite struct {
@@ -25,7 +26,7 @@ func TestRecords(t *testing.T) { suite.Run(t, new(RecordsSuite)) }
 func (s *RecordsSuite) SetupTest() { s.dir = s.T().TempDir() }
 
 func (s *RecordsSuite) line(r Record) string {
-	b, err := codec.Marshal(r)
+	b, err := codecjson.Marshal(r)
 	s.Require().NoError(err)
 	return string(b)
 }
@@ -59,10 +60,10 @@ func (s *RecordsSuite) TestABadLineIsALineErrorAndTheReadGoesOn() {
 	records, errs := s.collect(Records(s.T().Context(), s.dir, "inv1"))
 	s.Len(records, 2)
 	s.Require().Len(errs, 1)
-	var lineErr *codec.LineError
+	var lineErr *lines.EntryError
 	s.Require().ErrorAs(errs[0], &lineErr)
 	s.Equal(2, lineErr.Line)
-	s.ErrorIs(errs[0], codec.ErrLineUndecodable)
+	s.ErrorIs(errs[0], lines.ErrUndecodable)
 }
 
 func (s *RecordsSuite) TestALineNoNewlineClosesIsLeftOut() {

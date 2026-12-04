@@ -25,7 +25,7 @@ import (
 	"github.com/egladman/magus/internal/notes"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -823,7 +823,7 @@ func holderLastCall(ctx context.Context, deps Dependencies, at location, owner j
 	}
 	var last time.Time
 	for e, err := range recorder.ReadCalls(ctx, cacheDir, holderTrailWindow) {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, lines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {

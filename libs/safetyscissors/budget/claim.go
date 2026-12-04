@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // Claim is one step's request on the machine-wide budget. It crosses a process boundary
@@ -68,7 +68,7 @@ func (c Claim) wire() claimWire {
 
 // MarshalJSON encodes the claim through its wire shape.
 func (c Claim) MarshalJSON() ([]byte, error) {
-	return codec.Marshal(c.wire())
+	return json.Marshal(c.wire())
 }
 
 // MarshalYAML renders the claim through its wire shape, as JSON carries it.
@@ -79,7 +79,7 @@ func (c Claim) MarshalYAML() (any, error) {
 // UnmarshalJSON decodes a claim from its wire shape.
 func (c *Claim) UnmarshalJSON(b []byte) error {
 	var w claimWire
-	if err := codec.Unmarshal(b, &w); err != nil {
+	if err := json.Unmarshal(b, &w); err != nil {
 		return fmt.Errorf("budget: decode machine claim: %w", err)
 	}
 	*c = Claim(w.claimFields)
@@ -193,7 +193,7 @@ func (a Admission) wire() admissionWire {
 
 // MarshalJSON encodes the admission through its wire shape.
 func (a Admission) MarshalJSON() ([]byte, error) {
-	return codec.Marshal(a.wire())
+	return json.Marshal(a.wire())
 }
 
 // MarshalYAML renders the admission through its wire shape, as its store line holds it.
@@ -204,7 +204,7 @@ func (a Admission) MarshalYAML() (any, error) {
 // UnmarshalJSON decodes an admission from its wire shape.
 func (a *Admission) UnmarshalJSON(b []byte) error {
 	var w admissionWire
-	if err := codec.Unmarshal(b, &w); err != nil {
+	if err := json.Unmarshal(b, &w); err != nil {
 		return fmt.Errorf("budget: decode machine admission: %w", err)
 	}
 	*a = Admission(w.admissionFields)

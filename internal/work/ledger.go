@@ -14,7 +14,8 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
@@ -60,7 +61,7 @@ func open(repo string) (*ledger, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("work ledger: %w", err)
 	}
-	items, err := file.NewJSONL(codec.JSONLConfig[workItem]{
+	items, err := file.NewJSONL(lines.Config[workItem]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(dir, "work.jsonl"),
 		Perm: 0o644,
@@ -70,7 +71,7 @@ func open(repo string) (*ledger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("work ledger: %w", err)
 	}
-	facts, err := file.NewJSONL(codec.JSONLConfig[fact]{
+	facts, err := file.NewJSONL(lines.Config[fact]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(dir, "facts.jsonl"),
 		Perm: 0o644,
@@ -588,13 +589,13 @@ func (w workItem) MarshalJSON() ([]byte, error) {
 	if err := w.valid(); err != nil {
 		return nil, err
 	}
-	return codec.Marshal(workItemWire(w))
+	return json.Marshal(workItemWire(w))
 }
 
 // UnmarshalJSON refuses an unknown kind or state rather than guess one.
 func (w *workItem) UnmarshalJSON(b []byte) error {
 	var wire workItemWire
-	if err := codec.Unmarshal(b, &wire); err != nil {
+	if err := json.Unmarshal(b, &wire); err != nil {
 		return fmt.Errorf("decode work item: %w", err)
 	}
 	item := workItem(wire)

@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
@@ -682,7 +682,7 @@ func TestListRunLogsReadsHeadAndTailOnly(t *testing.T) {
 		p := filepath.Join(runs, name+".jsonl")
 		f, err := os.Create(p)
 		require.NoError(t, err)
-		enc := codec.NewEncoder(f)
+		enc := codecjson.NewEncoder(f)
 		for _, r := range records {
 			require.NoError(t, enc.Encode(r))
 		}

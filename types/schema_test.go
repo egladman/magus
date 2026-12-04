@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -53,7 +53,7 @@ func loadGoldens(t *testing.T, l FormatLedger) map[APIVersion]schemaGolden {
 		raw, err := os.ReadFile(p)
 		require.NoError(t, err)
 		var g schemaGolden
-		require.NoError(t, codec.UnmarshalStrict(raw, &g), p)
+		require.NoError(t, json.UnmarshalStrict(raw, &g), p)
 		out[v] = g
 	}
 	return out
@@ -74,7 +74,7 @@ func ledgerViolations(l FormatLedger, goldens map[APIVersion]schemaGolden) []str
 	}
 	versions := slices.SortedFunc(maps.Keys(goldens), APIVersion.Compare)
 	if len(versions) == 0 || versions[len(versions)-1] != l.Version {
-		body, _ := codec.MarshalIndent(schemaGolden{Fields: current, Reserved: l.Reserved}, "", "  ")
+		body, _ := json.MarshalIndent(schemaGolden{Fields: current, Reserved: l.Reserved}, "", "  ")
 		add("no frozen field set for %s; commit testdata/schema/%s.%s.json as\n%s", l.Version, l.Name, l.Version.Version(), body)
 		return out
 	}
@@ -296,14 +296,14 @@ func TestSchemaUnknownRoundTrips(t *testing.T) {
 
 	in := `{"api_version":"safetyscissors.job-result/v1alpha99","requires":["x"],"job":"a","future_field":{"x":1}}`
 	var result job.Result
-	require.NoError(t, codec.Unmarshal([]byte(in), &result))
+	require.NoError(t, json.Unmarshal([]byte(in), &result))
 	assert.Equal(t, []string{"future_field"}, result.Unknown())
 
 	// The bag is the module's own, so the whole result is compared as the bytes it writes:
 	// the declared members as a result without the bag writes them, then the kept one.
-	declared, err := codec.Marshal(job.Result{Schema: job.Schema{Version: "safetyscissors.job-result/v1alpha99", Requires: []string{"x"}}, Job: "a"})
+	declared, err := json.Marshal(job.Result{Schema: job.Schema{Version: "safetyscissors.job-result/v1alpha99", Requires: []string{"x"}}, Job: "a"})
 	require.NoError(t, err)
-	out, err := codec.Marshal(result)
+	out, err := json.Marshal(result)
 	require.NoError(t, err)
 	assert.Equal(t, string(declared[:len(declared)-1])+`,"future_field":{"x":1}}`, string(out))
 }

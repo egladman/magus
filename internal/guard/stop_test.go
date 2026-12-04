@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/libs/codec"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/stretchr/testify/require"
@@ -36,7 +36,7 @@ func storeTries(t *testing.T, at location, tries ...jobtypes.Attempt) {
 		require.NoError(t, err)
 		lines = append(lines, line)
 	}
-	require.NoError(t, codec.AppendLines(filepath.Join(filepath.Dir(path), "attempts.jsonl"), lines, 0o600))
+	require.NoError(t, codeclines.Append(filepath.Join(filepath.Dir(path), "attempts.jsonl"), lines, 0o600))
 }
 
 type StopUnfiledSuite struct {

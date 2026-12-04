@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/auth"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 )
 
@@ -28,7 +28,7 @@ func AppendMint(ctx context.Context, base, name string, rec MintRecord) {
 	if base == "" {
 		return
 	}
-	blob, err := codec.Marshal(rec)
+	blob, err := json.Marshal(rec)
 	if err != nil {
 		return
 	}

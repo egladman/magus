@@ -19,7 +19,7 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/unverified"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -308,7 +308,7 @@ func readCommandBlob(t *testing.T, cacheDir string, e journal.Call) commandBlob 
 	body, err := loggedPayload(cacheDir, e.Response.Ref)
 	require.NoError(t, err)
 	var got commandBlob
-	require.NoError(t, codec.Unmarshal(body, &got))
+	require.NoError(t, codecjson.Unmarshal(body, &got))
 	return got
 }
 

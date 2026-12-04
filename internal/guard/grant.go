@@ -17,7 +17,7 @@ import (
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -131,7 +131,7 @@ func gateWaivers(store *job.Store) (file.JSONL[gateWaiver], error) {
 	if err != nil {
 		return file.JSONL[gateWaiver]{}, err
 	}
-	return file.NewJSONL(codec.JSONLConfig[gateWaiver]{
+	return file.NewJSONL(lines.Config[gateWaiver]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(filepath.Dir(jobs), gateWaiversFileName),
 		Perm: 0o644,

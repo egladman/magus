@@ -8,7 +8,8 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // foldCachePath is the file under a store that keeps one kind's records between reads.
@@ -137,8 +138,8 @@ func FoldKind(ctx context.Context, dir, kind string) (Fold, error) {
 	}
 	sortRecords(fold.Records)
 	if changed || len(next.Files) != len(prev.Files) {
-		if b, err := codec.Marshal(next); err == nil {
-			_ = codec.RewriteLines(cachePath, [][]byte{b}, 0o600)
+		if b, err := json.Marshal(next); err == nil {
+			_ = lines.Rewrite(cachePath, [][]byte{b}, 0o600)
 		}
 	}
 	return fold, nil
@@ -152,7 +153,7 @@ func readFoldCache(path, kind string) foldCache {
 		return foldCache{}
 	}
 	var c foldCache
-	if codec.Unmarshal(b, &c) != nil || c.APIVersion != foldCacheAPIVersion || c.Schema != APIVersion || c.Kind != kind {
+	if json.Unmarshal(b, &c) != nil || c.APIVersion != foldCacheAPIVersion || c.Schema != APIVersion || c.Kind != kind {
 		return foldCache{}
 	}
 	return c

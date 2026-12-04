@@ -3,7 +3,7 @@ package check
 import (
 	"testing"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
@@ -14,11 +14,11 @@ func TestTier(t *testing.T) { suite.Run(t, new(TierSuite)) }
 
 func TestCheckEncodesItsHint(t *testing.T) {
 	want := Check{Name: "tool", Status: Fail, Hint: []string{"toolchain", "doctor"}}
-	data, err := codec.Marshal(want)
+	data, err := json.Marshal(want)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"name":"tool","status":"fail","hint":["toolchain","doctor"]}`, string(data))
 	var got Check
-	require.NoError(t, codec.Unmarshal(data, &got))
+	require.NoError(t, json.Unmarshal(data, &got))
 	require.Equal(t, want, got)
 }
 

@@ -23,7 +23,7 @@ import (
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -412,7 +412,7 @@ func readSpawnBlob(t *testing.T, cacheDir string, e journal.Call) spawnBlob {
 	body, err := loggedPayload(cacheDir, e.Request.Ref)
 	require.NoError(t, err)
 	var got spawnBlob
-	require.NoError(t, codec.Unmarshal(body, &got))
+	require.NoError(t, json.Unmarshal(body, &got))
 	return got
 }
 
@@ -662,7 +662,7 @@ func fixtureGit(t *testing.T, dir string, args ...string) string {
 // hookJSON renders an envelope the way a host writes it to the hook's stdin.
 func hookJSON(t *testing.T, env map[string]any) string {
 	t.Helper()
-	body, err := codec.Marshal(env)
+	body, err := json.Marshal(env)
 	require.NoError(t, err)
 	return string(body)
 }

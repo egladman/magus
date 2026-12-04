@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
@@ -202,7 +202,7 @@ func Attention(fold session.Fold) []AttentionRequest {
 		switch rec.Kind {
 		case KindAttentionOpen:
 			var open AttentionOpen
-			if codec.Unmarshal(rec.Payload, &open) != nil || open.Request == "" {
+			if json.Unmarshal(rec.Payload, &open) != nil || open.Request == "" {
 				continue
 			}
 			req := byID[open.Request]
@@ -229,7 +229,7 @@ func Attention(fold session.Fold) []AttentionRequest {
 			}
 		case KindAttentionDispose:
 			var dispose AttentionDispose
-			if codec.Unmarshal(rec.Payload, &dispose) != nil || dispose.Request == "" {
+			if json.Unmarshal(rec.Payload, &dispose) != nil || dispose.Request == "" {
 				continue
 			}
 			req := byID[dispose.Request]

@@ -8,7 +8,8 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // versionMember is the header member that records a store's version: the api_version the
@@ -28,8 +29,8 @@ const numberedMember = "migration"
 // the store current.
 //
 // compat(until: the next release): every writer of the header stamps it.
-func (s Store) Count() (member string, raw codec.RawMessage) {
-	return numberedMember, codec.RawMessage(strconv.Itoa(len(s.Migrations)))
+func (s Store) Count() (member string, raw json.RawMessage) {
+	return numberedMember, json.RawMessage(strconv.Itoa(len(s.Migrations)))
 }
 
 // Numbered reports whether header counts its migrations where its api_version does not
@@ -65,7 +66,7 @@ func (s Store) counted(header Entry) (int, bool, error) {
 }
 
 // Entry is one stored line as its JSON members, before the entry type decodes it.
-type Entry map[string]codec.RawMessage
+type Entry map[string]json.RawMessage
 
 // Migration converts every entry of a store to the next api_version, the way a Kubernetes
 // conversion takes an object from one version of its group to the next.
@@ -167,7 +168,7 @@ func (s Store) versionAt(header Entry) (int, error) {
 		return 0, nil
 	}
 	var found apiversion.APIVersion
-	if err := codec.Unmarshal(raw, &found); err != nil {
+	if err := json.Unmarshal(raw, &found); err != nil {
 		return 0, fmt.Errorf("%s: %s: header member %q: %w", s.Name, s.Path, versionMember, err)
 	}
 	inGroup := false
@@ -193,9 +194,9 @@ func (s Store) versionAt(header Entry) (int, error) {
 // numbered is how many migrations the numbered header member raw counts.
 //
 // compat: see [Store.Count].
-func (s Store) numbered(raw codec.RawMessage) (int, error) {
+func (s Store) numbered(raw json.RawMessage) (int, error) {
 	var n int
-	if err := codec.Unmarshal(raw, &n); err != nil {
+	if err := json.Unmarshal(raw, &n); err != nil {
 		return 0, fmt.Errorf("%s: %s: header member %q: %w", s.Name, s.Path, numberedMember, err)
 	}
 	if n < 0 {
@@ -268,7 +269,7 @@ func (r result) String() string {
 // to an [*unknownVersionError].
 func (s Store) Apply() (result, error) {
 	res := result{Store: s.Name, Path: s.Path, To: s.Version()}
-	read, err := codec.ReadLines(s.Path)
+	read, err := codeclines.Read(s.Path)
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", s.Name, err)
 	}
@@ -308,7 +309,7 @@ func (s Store) Apply() (result, error) {
 	}
 	member, count := s.Count()
 	header[member] = count
-	if header[versionMember], err = codec.Marshal(res.To); err != nil {
+	if header[versionMember], err = json.Marshal(res.To); err != nil {
 		return res, fmt.Errorf("%s: %s: %w", s.Name, s.Path, err)
 	}
 	if err := s.rewrite(append([]Entry{header}, entries...)); err != nil {
@@ -321,12 +322,12 @@ func (s Store) Apply() (result, error) {
 // split decodes lines into the store's header, empty when it has none, and its entries in
 // file order. More than one header line is refused: a reader that takes entries for headers
 // sees several, and the rewrite would keep only the last.
-func (s Store) split(lines []codec.Line) (header Entry, entries []Entry, err error) {
+func (s Store) split(lines []codeclines.Entry) (header Entry, entries []Entry, err error) {
 	header = Entry{}
 	var at []string
 	for _, line := range lines {
 		var e Entry
-		if err := codec.Unmarshal(line.Text, &e); err != nil {
+		if err := json.Unmarshal(line.Text, &e); err != nil {
 			return nil, nil, fmt.Errorf("%s: %s:%d: %w", s.Name, s.Path, line.N, err)
 		}
 		if s.Header(e) {
@@ -379,13 +380,13 @@ func (s Store) upHeader(i int, header Entry) (Entry, error) {
 func (s Store) rewrite(entries []Entry) error {
 	lines := make([][]byte, 0, len(entries))
 	for _, e := range entries {
-		b, err := codec.Marshal(e)
+		b, err := json.Marshal(e)
 		if err != nil {
 			return fmt.Errorf("%s: %s: %w", s.Name, s.Path, err)
 		}
 		lines = append(lines, b)
 	}
-	if err := codec.RewriteLines(s.Path, lines, 0o644); err != nil {
+	if err := codeclines.Rewrite(s.Path, lines, 0o644); err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
 	}
 	return nil

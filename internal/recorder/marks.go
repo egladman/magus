@@ -11,7 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types/feedback"
 	"github.com/egladman/magus/vcs"
@@ -78,11 +79,11 @@ func appendMark(dir string, m feedback.Mark, now time.Time) (feedback.Mark, erro
 		m.Examples = m.Examples[:maxMarkExamples]
 	}
 	m.At = now.UnixMilli()
-	line, err := codec.Marshal(m)
+	line, err := json.Marshal(m)
 	if err != nil {
 		return m, err
 	}
-	if err := codec.AppendLines(filepath.Join(dir, marksFile), [][]byte{line}, 0o644, codec.WithoutSync()); err != nil {
+	if err := lines.Append(filepath.Join(dir, marksFile), [][]byte{line}, 0o644, lines.WithoutSync()); err != nil {
 		return m, fmt.Errorf("recorder: %w", err)
 	}
 	return m, nil
@@ -112,7 +113,7 @@ func readMarks(ctx context.Context, dir string) ([]feedback.Mark, error) {
 			continue
 		}
 		var m feedback.Mark
-		if err := codec.Unmarshal(sc.Bytes(), &m); err != nil {
+		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
 			return nil, fmt.Errorf("recorder: %s:%d: %w", path, n, err)
 		}
 		out = append(out, m)

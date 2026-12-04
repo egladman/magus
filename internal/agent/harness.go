@@ -16,7 +16,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 )
@@ -1094,7 +1094,7 @@ func containsExactEntry(entries []any, wanted map[string]any) (bool, error) {
 // exactEntryIndex is the index of the first entry in entries equal to wanted and not in
 // skip, or -1.
 func exactEntryIndex(entries []any, wanted map[string]any, skip map[int]int) (int, error) {
-	want, err := codec.Marshal(wanted)
+	want, err := codecjson.Marshal(wanted)
 	if err != nil {
 		return -1, fmt.Errorf("agent: marshal managed entry: %w", err)
 	}
@@ -1103,7 +1103,7 @@ func exactEntryIndex(entries []any, wanted map[string]any, skip map[int]int) (in
 		if _, skipped := skip[j]; !ok || skipped {
 			continue
 		}
-		got, err := codec.Marshal(entry)
+		got, err := codecjson.Marshal(entry)
 		if err != nil {
 			return -1, fmt.Errorf("agent: marshal existing harness entry: %w", err)
 		}
@@ -1284,7 +1284,7 @@ func firstSymlinkComponent(dir, rel string) (string, error) {
 // decodeHarnessJSON keeps large numeric values exact and rejects duplicate keys
 // before a merge could collapse an ambiguous user document on re-encode.
 func decodeHarnessJSON(body []byte, dst any) error {
-	return codec.UnmarshalLossless(body, dst)
+	return codecjson.UnmarshalLossless(body, dst)
 }
 
 // KnownHarnesses is useful to generic UIs and tests without leaking a fixed

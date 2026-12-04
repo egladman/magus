@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/store/migrate"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -20,8 +21,8 @@ func (s *Store) envelopeAttempts(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return codec.WithLock(ctx, path+".lock", codec.LockWait, func() error {
-		read, err := codec.ReadLines(path)
+	return codeclines.Locked(ctx, path, func() error {
+		read, err := codeclines.Read(path)
 		if err != nil || len(read.Lines) == 0 {
 			return err
 		}
@@ -29,13 +30,13 @@ func (s *Store) envelopeAttempts(ctx context.Context) error {
 		for _, line := range read.Lines {
 			var old struct {
 				APIVersion types.APIVersion  `json:"api_version"`
-				Spec       codec.RawMessage  `json:"spec"`
+				Spec       json.RawMessage   `json:"spec"`
 				Job        string            `json:"job"`
 				N          int               `json:"n"`
 				Status     job.AttemptStatus `json:"status"`
 				Dropped    bool              `json:"dropped"`
 			}
-			if err := codec.Unmarshal(line.Text, &old); err != nil {
+			if err := json.Unmarshal(line.Text, &old); err != nil {
 				return types.WrapDiagnostic(types.StoreLineUndecodable, err, "%s:%d: %v", path, line.N, err)
 			}
 			// An attempt record carries a spec; the flat line before it, its job at the top.
@@ -49,7 +50,7 @@ func (s *Store) envelopeAttempts(ctx context.Context) error {
 			}
 			lines = append(lines, text)
 		}
-		return codec.RewriteLines(path, lines, 0o600)
+		return codeclines.Rewrite(path, lines, 0o600)
 	})
 }
 
@@ -68,27 +69,27 @@ func (s *Store) rewriteAttempts(ctx context.Context, up func(migrate.Entry) (mig
 	if err != nil {
 		return err
 	}
-	return codec.WithLock(ctx, path+".lock", codec.LockWait, func() error {
-		read, err := codec.ReadLines(path)
+	return codeclines.Locked(ctx, path, func() error {
+		read, err := codeclines.Read(path)
 		if err != nil || len(read.Lines) == 0 {
 			return err
 		}
 		lines := make([][]byte, 0, len(read.Lines))
 		for _, line := range read.Lines {
 			var e migrate.Entry
-			if err := codec.Unmarshal(line.Text, &e); err != nil {
+			if err := json.Unmarshal(line.Text, &e); err != nil {
 				return types.WrapDiagnostic(types.StoreLineUndecodable, err, "%s:%d: %v", path, line.N, err)
 			}
 			if e, err = up(e); err != nil {
 				return fmt.Errorf("%s:%d: %w", path, line.N, err)
 			}
-			text, err := codec.Marshal(e)
+			text, err := json.Marshal(e)
 			if err != nil {
 				return err
 			}
 			lines = append(lines, text)
 		}
-		return codec.RewriteLines(path, lines, 0o600)
+		return codeclines.Rewrite(path, lines, 0o600)
 	})
 }
 
@@ -203,7 +204,7 @@ func (t storedTries) attempts() []job.Attempt {
 // without reading the file, whose older lines the later rewrites bring
 // forward in their turn.
 func (s *Store) moveTries(ctx context.Context) error {
-	read, err := codec.ReadLines(s.path)
+	read, err := codeclines.Read(s.path)
 	if err != nil {
 		return err
 	}
@@ -211,7 +212,7 @@ func (s *Store) moveTries(ctx context.Context) error {
 	var order []string
 	for _, line := range read.Lines {
 		var t storedTries
-		if err := codec.Unmarshal(line.Text, &t); err != nil {
+		if err := json.Unmarshal(line.Text, &t); err != nil {
 			return types.WrapDiagnostic(types.StoreLineUndecodable, err, "%s:%d: %v", s.path, line.N, err)
 		}
 		if t.ID == "" {
@@ -239,8 +240,8 @@ func (s *Store) moveTries(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return codec.WithLock(ctx, path+".lock", codec.LockWait, func() error {
-		return codec.AppendLines(path, lines, 0o600)
+	return codeclines.Locked(ctx, path, func() error {
+		return codeclines.Append(path, lines, 0o600)
 	})
 }
 

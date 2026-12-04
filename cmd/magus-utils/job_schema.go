@@ -35,7 +35,7 @@ import (
 	"github.com/egladman/magus/internal/generate/emit"
 	"github.com/egladman/magus/internal/generate/godecl"
 	"github.com/egladman/magus/libs/clikit/command"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -843,7 +843,7 @@ func writeNode(b *strings.Builder, n node, indent string) error {
 }
 
 func writeScalar(b *strings.Builder, v any) error {
-	raw, err := codec.Marshal(v)
+	raw, err := codecjson.Marshal(v)
 	if err != nil {
 		return err
 	}

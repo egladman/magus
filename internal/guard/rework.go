@@ -8,7 +8,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
@@ -160,7 +160,7 @@ func continuationKey(facts hint.Gate, row jobtypes.Job, env hookRequest, input s
 	var envelope struct {
 		Args map[string]any `json:"tool_input"`
 	}
-	if codec.UnmarshalLossless([]byte(input), &envelope) != nil || envelope.Args == nil {
+	if json.UnmarshalLossless([]byte(input), &envelope) != nil || envelope.Args == nil {
 		return ""
 	}
 	id := resolveAgentID(facts, env.Target)
@@ -169,7 +169,7 @@ func continuationKey(facts hint.Gate, row jobtypes.Job, env hookRequest, input s
 		return ""
 	}
 	parts := []any{facts.Session(), row.ID, row.Generation, id, rec.Model, env.Tool, envelope.Args}
-	data, err := codec.Marshal(parts)
+	data, err := json.Marshal(parts)
 	if err != nil {
 		return ""
 	}

@@ -28,7 +28,7 @@ import (
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/spells"
@@ -41,14 +41,14 @@ import (
 // payload that is not a JSON object goes out as text alone, since the spec
 // requires structured content to be an object.
 func jsonResult(v any) (*mcplib.CallToolResult, error) {
-	b, err := codec.Marshal(v)
+	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("mcp: marshal result: %w", err)
 	}
 	if t := bytes.TrimSpace(b); len(t) == 0 || t[0] != '{' {
 		return mcplib.NewToolResultText(string(b)), nil
 	}
-	return mcplib.NewToolResultStructured(codec.RawMessage(b), string(b)), nil
+	return mcplib.NewToolResultStructured(json.RawMessage(b), string(b)), nil
 }
 
 // paramString reads a string parameter from a InvokeRequest.Params map.
@@ -485,7 +485,7 @@ func argsJSON(args map[string]any) []byte {
 	if len(args) == 0 {
 		return nil
 	}
-	raw, err := codec.Marshal(args)
+	raw, err := json.Marshal(args)
 	if err != nil {
 		return nil
 	}
@@ -517,7 +517,7 @@ func structuredBytes(result *mcplib.CallToolResult) int64 {
 	if result == nil || result.StructuredContent == nil {
 		return 0
 	}
-	b, err := codec.Marshal(result.StructuredContent)
+	b, err := json.Marshal(result.StructuredContent)
 	if err != nil {
 		return 0
 	}

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // Kind names what a [Record] reports. The set grows without a schema change: a kind a
@@ -329,14 +329,14 @@ func (r Record) MarshalJSON() ([]byte, error) {
 	l := r.line
 	l.Ts = unixMilli(r.Time)
 	l.Inv = r.Invocation
-	return codec.Marshal(l)
+	return json.Marshal(l)
 }
 
 // UnmarshalJSON reads one journal line. An unknown kind is not an error, and
 // an unknown key is ignored.
 func (r *Record) UnmarshalJSON(data []byte) error {
 	var l line
-	if err := codec.Unmarshal(data, &l); err != nil {
+	if err := json.Unmarshal(data, &l); err != nil {
 		return err
 	}
 	*r = Record{Time: fromUnixMilli(l.Ts), Invocation: l.Inv}

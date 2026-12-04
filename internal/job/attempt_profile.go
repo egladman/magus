@@ -7,7 +7,8 @@ import (
 	"slices"
 
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types"
 )
@@ -36,7 +37,7 @@ func attemptWork(ctx context.Context, base, lease string, since int64) (*types.J
 	}
 	var events []journal.Call
 	for c, err := range recorder.ReadCalls(ctx, base, workReadWindow) {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, lines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {
@@ -104,7 +105,7 @@ func callFacts(base string, e journal.Call) (types.AgentFacts, bool) {
 		return types.AgentFacts{}, false
 	}
 	var facts types.AgentFacts
-	if codec.Unmarshal(raw, &facts) != nil || facts.ContextTokens <= 0 {
+	if json.Unmarshal(raw, &facts) != nil || facts.ContextTokens <= 0 {
 		return types.AgentFacts{}, false
 	}
 	return facts, true

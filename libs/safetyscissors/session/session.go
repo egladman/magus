@@ -18,6 +18,8 @@ import (
 
 	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/internal/apigroup"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -33,13 +35,13 @@ const APIVersion apiversion.APIVersion = apigroup.Session
 // integer from an older writer included, but for preFoldVersion.
 func olderVersion(line []byte) bool {
 	var stamp struct {
-		V codec.RawMessage `json:"v"`
+		V json.RawMessage `json:"v"`
 	}
-	if codec.Unmarshal(line, &stamp) != nil || stamp.V == nil || string(stamp.V) == preFoldVersion {
+	if json.Unmarshal(line, &stamp) != nil || stamp.V == nil || string(stamp.V) == preFoldVersion {
 		return false
 	}
 	var v apiversion.APIVersion
-	return codec.Unmarshal(stamp.V, &v) != nil || v.Compare(APIVersion) < 0
+	return json.Unmarshal(stamp.V, &v) != nil || v.Compare(APIVersion) < 0
 }
 
 // preFoldVersion is the integer an older magus stamped APIVersion's records with.
@@ -83,7 +85,7 @@ type Record struct {
 	Seq        uint64                `json:"seq"` // monotonic within an invocation, from 1
 	Kind       string                `json:"kind"`
 	Ts         int64                 `json:"ts"` // unix milliseconds
-	Payload    codec.RawMessage      `json:"payload,omitzero"`
+	Payload    json.RawMessage       `json:"payload,omitzero"`
 }
 
 // InvocationStart is the payload of the first fact an invocation writes: who is running,
@@ -157,7 +159,7 @@ func (r *TargetResult) UnmarshalJSON(b []byte) error {
 		result
 		LegacyDurationMs int64 `json:"dur_ms"`
 	}
-	err := codec.Unmarshal(b, &decoded)
+	err := json.Unmarshal(b, &decoded)
 	decoded.DurationMs = cmp.Or(decoded.DurationMs, decoded.LegacyDurationMs)
 	*r = TargetResult(decoded.result)
 	return err
@@ -280,13 +282,13 @@ func (w *Writer) Append(ctx context.Context, kind string, payload any) error {
 func (w *Writer) write(kind string, payload any) error {
 	rec := Record{V: APIVersion, Invocation: w.invocation, Seq: w.seq + 1, Kind: kind, Ts: w.now().UnixMilli()}
 	if payload != nil {
-		raw, err := codec.Marshal(payload)
+		raw, err := json.Marshal(payload)
 		if err != nil {
 			return &StoreError{Op: "encode " + kind + " payload", Path: w.path, Err: err}
 		}
 		rec.Payload = raw
 	}
-	line, err := codec.Marshal(rec)
+	line, err := json.Marshal(rec)
 	if err != nil {
 		return &StoreError{Op: "encode " + kind + " record", Path: w.path, Err: err}
 	}
@@ -298,7 +300,7 @@ func (w *Writer) write(kind string, payload any) error {
 		// A writer died mid-line: end that line, so this record is not glued onto it.
 		lines = [][]byte{nil, line}
 	}
-	if err := codec.AppendLines(w.path, lines, 0o600, codec.WithoutSync()); err != nil {
+	if err := codeclines.Append(w.path, lines, 0o600, codeclines.WithoutSync()); err != nil {
 		return &StoreError{Op: "append " + kind + " record", Path: w.path, Err: err}
 	}
 	w.seq++
@@ -439,7 +441,7 @@ func retiredStamp(line []byte) apiversion.APIVersion {
 	var stamp struct {
 		V apiversion.APIVersion `json:"v"`
 	}
-	if codec.Unmarshal(line, &stamp) != nil || stamp.V.Group() != retiredGroup {
+	if json.Unmarshal(line, &stamp) != nil || stamp.V.Group() != retiredGroup {
 		return ""
 	}
 	return stamp.V
@@ -526,7 +528,7 @@ func refuseRetiredDecision(path string, records []Record) error {
 		}
 		var ev AgentEvent
 		var unknown *verdict.UnknownDecisionError
-		if err := codec.Unmarshal(rec.Payload, &ev); errors.As(err, &unknown) && slices.Contains(retiredDecisions(), unknown.Decision) {
+		if err := json.Unmarshal(rec.Payload, &ev); errors.As(err, &unknown) && slices.Contains(retiredDecisions(), unknown.Decision) {
 			return &RetiredDecisionError{Path: path, Decision: unknown.Decision}
 		}
 	}
@@ -616,7 +618,7 @@ func decodeFile(path string) fileRead {
 				out.retired = cmp.Or(out.retired, retiredStamp(trimmed))
 			case olderVersion(trimmed):
 				out.legacy++
-			case codec.Unmarshal(trimmed, &rec) != nil || rec.Kind == "":
+			case json.Unmarshal(trimmed, &rec) != nil || rec.Kind == "":
 				out.skipped++
 			case rec.Invocation == "":
 				out.skipped++
@@ -706,19 +708,19 @@ func Summarize(fold Fold) []Summary {
 		switch rec.Kind {
 		case KindInvocationStart:
 			var start InvocationStart
-			if codec.Unmarshal(rec.Payload, &start) == nil {
+			if json.Unmarshal(rec.Payload, &start) == nil {
 				s.Origin, s.Workspace, s.Command, s.Lease, s.LeaseFrom = start.Origin, start.Workspace, start.Command, start.Lease, start.LeaseFrom
 				s.TraceID, s.SpanID, s.ParentSpanID, s.Spawner = start.TraceID, start.SpanID, start.ParentSpanID, start.Spawner
 			}
 		case KindTargetResult:
 			var result TargetResult
-			if codec.Unmarshal(rec.Payload, &result) == nil {
+			if json.Unmarshal(rec.Payload, &result) == nil {
 				s.Targets = append(s.Targets, result)
 			}
 		case KindAgentEvent:
 			s.Events++
 			var ev AgentEvent
-			if codec.Unmarshal(rec.Payload, &ev) == nil && ev.Agent != (Agent{}) && ev.AtMs >= s.pairAtMs {
+			if json.Unmarshal(rec.Payload, &ev) == nil && ev.Agent != (Agent{}) && ev.AtMs >= s.pairAtMs {
 				s.Model, s.pairAtMs = ev.Agent, ev.AtMs
 			}
 		}
@@ -951,7 +953,7 @@ func EachAgentEvent(fold Fold) iter.Seq2[string, AgentEvent] {
 				continue
 			}
 			var ev AgentEvent
-			if codec.Unmarshal(rec.Payload, &ev) != nil {
+			if json.Unmarshal(rec.Payload, &ev) != nil {
 				continue
 			}
 			// A load files each host session under its own id, so the invocation IS the session.

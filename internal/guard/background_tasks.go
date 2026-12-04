@@ -27,7 +27,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/text/plural"
@@ -81,7 +81,7 @@ func decodeStop(raw string) (stopEnvelope, bool) {
 		return stopEnvelope{}, false
 	}
 	var env stopEnvelope
-	if codec.Unmarshal([]byte(raw), &env) != nil || env.StopHookActive == nil || env.ToolName != "" {
+	if json.Unmarshal([]byte(raw), &env) != nil || env.StopHookActive == nil || env.ToolName != "" {
 		return stopEnvelope{}, false
 	}
 	return env, true
@@ -305,7 +305,7 @@ func sessionEnded(raw string) bool {
 	var env struct {
 		HookEventName string `json:"hook_event_name"`
 	}
-	return codec.Unmarshal([]byte(raw), &env) == nil && env.HookEventName == "SessionEnd"
+	return json.Unmarshal([]byte(raw), &env) == nil && env.HookEventName == "SessionEnd"
 }
 
 // subagentStopped reports a subagent's stop. Cursor's stop names no
@@ -543,18 +543,18 @@ type transcriptRecord struct {
 		Prompt string `json:"prompt"`
 	} `json:"attachment"`
 	Message struct {
-		Content codec.RawMessage `json:"content"`
+		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 }
 
 type transcriptBlock struct {
-	Type      string           `json:"type"`
-	ID        string           `json:"id"`
-	Input     map[string]any   `json:"input"`
-	ToolUseID string           `json:"tool_use_id"`
-	Content   codec.RawMessage `json:"content"`
-	IsError   bool             `json:"is_error"`
-	Text      string           `json:"text"`
+	Type      string          `json:"type"`
+	ID        string          `json:"id"`
+	Input     map[string]any  `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+	IsError   bool            `json:"is_error"`
+	Text      string          `json:"text"`
 }
 
 // liveBackgroundTasks reads a JSONL transcript for the shell commands its agent ran in the
@@ -826,7 +826,7 @@ func (r *taskReader) fold(line []byte) {
 
 func (r *taskReader) read(line []byte) {
 	var rec transcriptRecord
-	if codec.Unmarshal(line, &rec) != nil {
+	if json.Unmarshal(line, &rec) != nil {
 		return
 	}
 	at, _ := time.Parse(time.RFC3339Nano, rec.Timestamp)
@@ -839,14 +839,14 @@ func (r *taskReader) read(line []byte) {
 		r.notices(s, at)
 	}
 	var text string
-	if codec.Unmarshal(rec.Message.Content, &text) == nil {
+	if json.Unmarshal(rec.Message.Content, &text) == nil {
 		if rec.Type != "assistant" {
 			r.notices(text, at)
 		}
 		return
 	}
 	var blocks []transcriptBlock
-	if codec.Unmarshal(rec.Message.Content, &blocks) != nil {
+	if json.Unmarshal(rec.Message.Content, &blocks) != nil {
 		return
 	}
 	for _, b := range blocks {
@@ -934,13 +934,13 @@ func (r *taskReader) callResult(b transcriptBlock) {
 }
 
 // blockText is a result's text, whether the host wrote it as a string or as text blocks.
-func blockText(raw codec.RawMessage) string {
+func blockText(raw json.RawMessage) string {
 	var s string
-	if codec.Unmarshal(raw, &s) == nil {
+	if json.Unmarshal(raw, &s) == nil {
 		return s
 	}
 	var parts []transcriptBlock
-	if codec.Unmarshal(raw, &parts) != nil {
+	if json.Unmarshal(raw, &parts) != nil {
 		return ""
 	}
 	var b strings.Builder

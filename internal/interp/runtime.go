@@ -29,7 +29,7 @@ import (
 	"github.com/egladman/magus/internal/readlog"
 	"github.com/egladman/magus/internal/sandbox"
 	remotespell "github.com/egladman/magus/internal/spell/remote"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -1292,12 +1292,12 @@ func loadMagusfileFacts(store buzz.BytecodeStore, code string) magusfileFacts {
 	key := "facts-" + hex.EncodeToString(sum[:])
 	if blob, err := store.Load(key); err == nil {
 		var f magusfileFacts
-		if codec.Unmarshal(blob, &f) == nil {
+		if json.Unmarshal(blob, &f) == nil {
 			return f
 		}
 	}
 	f := computeMagusfileFacts(code)
-	if blob, err := codec.Marshal(f); err == nil {
+	if blob, err := json.Marshal(f); err == nil {
 		_ = store.Store(key, blob)
 	}
 	return f

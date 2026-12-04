@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
 )
@@ -63,7 +63,7 @@ func ReadHarnessLinksRequest(r io.Reader) (map[string]string, error) {
 		return nil, fmt.Errorf("request exceeds %d bytes", harnessLinksRequestLimit)
 	}
 	var request harnessLinksRequest
-	if err := codec.UnmarshalStrict(data, &request); err != nil {
+	if err := json.UnmarshalStrict(data, &request); err != nil {
 		return nil, fmt.Errorf("decode request: %w", err)
 	}
 	if request.Links == nil {
@@ -220,7 +220,7 @@ func WriteHarnessPlan(w io.Writer, plan types.HarnessInstallation) error {
 					printf("    write the whole file\n")
 					continue
 				}
-				value, encErr := codec.Marshal(change.Value)
+				value, encErr := json.Marshal(change.Value)
 				if encErr != nil && err == nil {
 					err = encErr
 				}

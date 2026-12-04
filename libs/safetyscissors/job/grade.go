@@ -13,7 +13,8 @@ import (
 	"time"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job/internal/gen"
 )
 
@@ -250,7 +251,7 @@ type run struct {
 // line.
 func (s *Store) record(ctx context.Context, r run) (RunRef, error) {
 	rec := recordCheckRun(r)
-	body, err := codec.Marshal(rec)
+	body, err := json.Marshal(rec)
 	if err != nil {
 		return "", err
 	}
@@ -286,12 +287,12 @@ func (s *Store) runs() (map[RunRef]run, error) {
 	return out, nil
 }
 
-func (s *Store) gradesLog() (codec.JSONL[gradesEntry], error) {
+func (s *Store) gradesLog() (lines.Store[gradesEntry], error) {
 	path, err := s.Path()
 	if err != nil {
-		return codec.JSONL[gradesEntry]{}, err
+		return lines.Store[gradesEntry]{}, err
 	}
-	return codec.NewJSONL(codec.JSONLConfig[gradesEntry]{
+	return lines.NewStore(lines.Config[gradesEntry]{
 		Path:   filepath.Join(filepath.Dir(path), gradesFileName),
 		Perm:   0o600,
 		Key:    gradesEntry.key,
@@ -345,11 +346,11 @@ func (e gradesEntry) MarshalJSON() ([]byte, error) {
 	case e.run != nil:
 		r := *e.run
 		r.TypeMeta = runType()
-		return codec.Marshal(r)
+		return json.Marshal(r)
 	case e.grade != nil:
 		g := *e.grade
 		g.TypeMeta = gradeType()
-		return codec.Marshal(g)
+		return json.Marshal(g)
 	}
 	return nil, errors.New("job: a grades.jsonl entry holds neither a run nor a grade")
 }
@@ -361,10 +362,10 @@ func (e gradesEntry) MarshalJSON() ([]byte, error) {
 func (e *gradesEntry) UnmarshalJSON(data []byte) error {
 	var probe struct {
 		apiversion.TypeMeta
-		Goal  codec.RawMessage `json:"goal"`
-		Goals codec.RawMessage `json:"goals"`
+		Goal  json.RawMessage `json:"goal"`
+		Goals json.RawMessage `json:"goals"`
 	}
-	if err := codec.Unmarshal(data, &probe); err != nil {
+	if err := json.Unmarshal(data, &probe); err != nil {
 		return err
 	}
 	if probe.Goal != nil || probe.Goals != nil {

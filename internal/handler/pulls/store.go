@@ -13,7 +13,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	pullsv1 "github.com/egladman/magus/proto/gen/go/magus/pulls/v1alpha1"
 )
 
@@ -65,7 +65,7 @@ type Store struct {
 // OpenStore returns the store at path. The file is created by the first
 // Set, and its absence is what makes the filter the default.
 func OpenStore(path string) (Store, error) {
-	lines, err := file.NewJSONL(codec.JSONLConfig[authorEntry]{
+	lines, err := file.NewJSONL(codeclines.Config[authorEntry]{
 		Path: path,
 		Perm: 0o644,
 		Key:  func(e authorEntry) string { return e.Login },

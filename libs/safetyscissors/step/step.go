@@ -3,7 +3,7 @@ package step
 import (
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/internal/apigroup"
 )
 
@@ -41,7 +41,7 @@ type Spec struct {
 	// SpawnDescriptionField is where a spawn spec's description sits.
 	SpawnDescriptionField string `json:"spawn_description_field,omitempty"`
 	// InputSchema is a JSON Schema, carried as the JSON it is rather than base64.
-	InputSchema codec.RawMessage `json:"input_schema,omitzero"`
+	InputSchema json.RawMessage `json:"input_schema,omitzero"`
 }
 
 // Request is what a step rule reads: the step, its spec's capabilities, and the paths

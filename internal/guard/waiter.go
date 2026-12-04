@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -291,7 +291,7 @@ func recentRefusal(runsDir string, argvs [][]string, now time.Time) (refusedRun,
 // its code. A line that does not decode is passed over.
 func readRefusal(runsDir, id string) (time.Time, types.DiagnosticCode, bool) {
 	for r, err := range journal.Records(context.Background(), runsDir, id) {
-		if errors.Is(err, codec.ErrLineUndecodable) {
+		if errors.Is(err, lines.ErrUndecodable) {
 			continue
 		}
 		if err != nil {

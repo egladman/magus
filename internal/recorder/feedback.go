@@ -16,7 +16,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/types/feedback"
 )
@@ -122,7 +122,7 @@ func ReadFeedback(ctx context.Context, bases []string, w FeedbackWindow) (feedba
 			sp := feedback.Spawn{At: e.Time.UnixMilli(), Agent: e.Agent, Child: e.Name, Lease: e.Lease}
 			if raw, err := e.Request.Read(callsDir(s.base)); err == nil {
 				var req AgentSpawnRequest
-				if codec.Unmarshal(raw, &req) == nil {
+				if json.Unmarshal(raw, &req) == nil {
 					sp.Model = req.DeclaredModel
 				}
 			}

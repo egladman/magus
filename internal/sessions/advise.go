@@ -16,7 +16,8 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/vcs"
 )
@@ -65,13 +66,13 @@ func (e directiveEntry) MarshalJSON() ([]byte, error) {
 	if err := e.valid(); err != nil {
 		return nil, err
 	}
-	return codec.Marshal(directiveEntryJSON(e))
+	return json.Marshal(directiveEntryJSON(e))
 }
 
 // UnmarshalJSON applies MarshalJSON's checks to a line read back.
 func (e *directiveEntry) UnmarshalJSON(b []byte) error {
 	var raw directiveEntryJSON
-	if err := codec.Unmarshal(b, &raw); err != nil {
+	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
 	}
 	if err := directiveEntry(raw).valid(); err != nil {
@@ -127,7 +128,7 @@ const directiveFile = "advisories.jsonl"
 
 // newDirectiveStore is the store in dir. It touches nothing until used.
 func newDirectiveStore(dir string) (DirectiveStore, error) {
-	lines, err := file.NewJSONL(codec.JSONLConfig[directiveEntry]{
+	lines, err := file.NewJSONL(codeclines.Config[directiveEntry]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(dir, directiveFile),
 		Perm: 0o644,

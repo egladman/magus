@@ -91,9 +91,12 @@ func judgeApply(st *syntax.Stmt, feed applyFeed, dir string) string {
 	if !hint.JobApply.MatchedBy(magusSubcommandWords(args)) {
 		return ""
 	}
+	// A flag that moves one write path carries no record. It is matched by suffix so no
+	// source here spells the widening flag a refusal could serve.
 	if slices.ContainsFunc(args, func(a string) bool {
+		flag, _, _ := strings.Cut(a, "=")
 		return a == "--schema" || a == "--help" || a == "-h" || a == "--dry-run" ||
-			strings.HasPrefix(a, "--add-write-path") || strings.HasPrefix(a, "--release-write-path")
+			strings.HasPrefix(flag, "--") && strings.HasSuffix(flag, "-write-path")
 	}) {
 		return ""
 	}

@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // Event is one fact about a workspace, addressed to a program: the record an editor
@@ -161,7 +161,7 @@ func (e Event) MarshalJSON() ([]byte, error) {
 	if e.Body == nil {
 		return nil, fmt.Errorf("marshal event: no body")
 	}
-	head, err := codec.Marshal(streamHead{
+	head, err := json.Marshal(streamHead{
 		APIVersion: APIVersion,
 		Type:       e.Body.EventType(),
 		Ts:         e.Ts,
@@ -171,7 +171,7 @@ func (e Event) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := codec.Marshal(e.Body)
+	body, err := json.Marshal(e.Body)
 	if err != nil {
 		return nil, fmt.Errorf("marshal event body %T: %w", e.Body, err)
 	}
@@ -194,26 +194,26 @@ func (e Event) MarshalJSON() ([]byte, error) {
 // read: additive changes keep old fields meaning what they meant.
 func (e *Event) UnmarshalJSON(line []byte) error {
 	var head streamHead
-	if err := codec.Unmarshal(line, &head); err != nil {
+	if err := json.Unmarshal(line, &head); err != nil {
 		return fmt.Errorf("decode stream event: %w", err)
 	}
 	var body Body
 	switch head.Type {
 	case RunStarted, RunFinished:
 		var b Run
-		if err := codec.Unmarshal(line, &b); err != nil {
+		if err := json.Unmarshal(line, &b); err != nil {
 			return err
 		}
 		body = b
 	case TargetResult:
 		var b Target
-		if err := codec.Unmarshal(line, &b); err != nil {
+		if err := json.Unmarshal(line, &b); err != nil {
 			return err
 		}
 		body = b
 	case TargetOutput:
 		var b Output
-		if err := codec.Unmarshal(line, &b); err != nil {
+		if err := json.Unmarshal(line, &b); err != nil {
 			return err
 		}
 		body = b

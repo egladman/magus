@@ -10,7 +10,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // ReadingTTL is how long a [ReadingMark] counts. Twelve hours is a long working day: a mark
@@ -69,7 +69,7 @@ func (s *Store) readingPath() string {
 // without a review (what clearing appends) is no mark.
 func (s *Store) readingLog() (file.JSONL[ReadingMark], error) {
 	path := s.readingPath()
-	return file.NewJSONL(codec.JSONLConfig[ReadingMark]{Log: slog.With(attr.Component("magus")), Path: path, Perm: 0o644, Old: oldFile(path, "reading.json"),
+	return file.NewJSONL(lines.Config[ReadingMark]{Log: slog.With(attr.Component("magus")), Path: path, Perm: 0o644, Old: oldFile(path, "reading.json"),
 		Key: func(ReadingMark) string { return "" }, Live: ReadingMark.Active})
 }
 

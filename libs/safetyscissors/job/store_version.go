@@ -7,14 +7,15 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // Migrate converts the store file at path from the store version found (its header's
 // api_version, "" for a file without a header) to the version given to
 // [WithMigrations], and refuses a file at a newer one. lines are the file as read. It
 // runs under the store's lock, and the store reads the file again after.
-type Migrate func(ctx context.Context, path string, found apiversion.APIVersion, lines []codec.Line) error
+type Migrate func(ctx context.Context, path string, found apiversion.APIVersion, lines []codeclines.Entry) error
 
 // A headerless ledger predates migrations.
 func (s *Store) current(ledger jobLedger) bool {
@@ -86,7 +87,7 @@ func retiredNames() map[string]string {
 // refuseRetired is a [*RetiredNameError] for the first spec member in specUnknown or
 // feature in requires that [retiredNames] lists, nil when none. record is the row's id,
 // "" for the header.
-func refuseRetired(record string, specUnknown map[string]codec.RawMessage, requires []apiversion.Feature) error {
+func refuseRetired(record string, specUnknown map[string]json.RawMessage, requires []apiversion.Feature) error {
 	renamed := retiredNames()
 	for member := range specUnknown {
 		if now, ok := renamed["spec."+member]; ok {
@@ -120,7 +121,7 @@ func (e *NewerRecordsError) Error() string {
 }
 
 // RecordVersionError is a line stamped with an api_version this build does not read. A
-// known version of another kind is a [*codec.LineError].
+// known version of another kind is a [*codeclines.EntryError].
 type RecordVersionError struct {
 	Path string
 	Line int
@@ -153,7 +154,7 @@ func (s *Store) refuseRecord(want, got apiversion.TypeMeta, line int) error {
 	if got.APIVersion != want.APIVersion {
 		return s.wrap(&RecordVersionError{Path: s.path, Line: line, Want: want.APIVersion, Got: got.APIVersion})
 	}
-	return s.wrap(&codec.LineError{Path: s.path, Line: line, Err: &apiversion.RefusedError{Want: want, Got: got}})
+	return s.wrap(&codeclines.EntryError{Path: s.path, Line: line, Err: &apiversion.RefusedError{Want: want, Got: got}})
 }
 
 // quoteAll is names each quoted, joined by commas.
@@ -186,25 +187,25 @@ const AcceptWitnessedMigration = "check goals accept witnessed runs"
 //
 // It is a one-time rewrite under the caller's migration, never a default a reader
 // applies: a postcondition read without accept is a fault.
-func AcceptWitnessed(line map[string]codec.RawMessage) (map[string]codec.RawMessage, error) {
+func AcceptWitnessed(line map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	raw, ok := line["spec"]
 	if !ok {
 		return line, nil
 	}
-	var spec map[string]codec.RawMessage
-	if err := codec.Unmarshal(raw, &spec); err != nil {
+	var spec map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &spec); err != nil {
 		return nil, fmt.Errorf("reading spec: %w", err)
 	}
 	goalsRaw, ok := spec["goals"]
 	if !ok {
 		return line, nil
 	}
-	var goals []map[string]codec.RawMessage
-	if err := codec.Unmarshal(goalsRaw, &goals); err != nil {
+	var goals []map[string]json.RawMessage
+	if err := json.Unmarshal(goalsRaw, &goals); err != nil {
 		return nil, fmt.Errorf("reading spec.goals: %w", err)
 	}
 	// The CamelCase values the store wrote at this migration, before it stored Go values.
-	witnessed, err := codec.Marshal([]string{"Witnessed"})
+	witnessed, err := json.Marshal([]string{"Witnessed"})
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +214,7 @@ func AcceptWitnessed(line map[string]codec.RawMessage) (map[string]codec.RawMess
 	for i, g := range goals {
 		var kind string
 		if k, ok := g["kind"]; ok {
-			if err := codec.Unmarshal(k, &kind); err != nil {
+			if err := json.Unmarshal(k, &kind); err != nil {
 				return nil, fmt.Errorf("reading spec.goals[%d].kind: %w", i, err)
 			}
 		}
@@ -227,8 +228,8 @@ func AcceptWitnessed(line map[string]codec.RawMessage) (map[string]codec.RawMess
 	if !changed {
 		return line, nil
 	}
-	if spec["goals"], err = codec.Marshal(goals); err == nil {
-		line["spec"], err = codec.Marshal(spec)
+	if spec["goals"], err = json.Marshal(goals); err == nil {
+		line["spec"], err = json.Marshal(spec)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("writing spec.goals: %w", err)

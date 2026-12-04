@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,7 +34,7 @@ func rewriteManifest(t *testing.T, c *Cache, project, hash string, m Manifest, m
 	t.Helper()
 	m.Outputs = slices.Clone(m.Outputs) // mutate the copy, never the caller's records
 	mutate(&m)
-	data, err := codec.Marshal(m)
+	data, err := json.Marshal(m)
 	require.NoError(t, err)
 	require.NoError(t, writeAtomic(c.manifestPath(project, hash), data))
 }
@@ -201,7 +201,7 @@ func TestManifestEmptyPlatformMatchesAnyPlatform(t *testing.T) {
 	require.NoError(t, err, "readManifest")
 	require.Equal(t, "linux/amd64", m.Platform, "sanity: snapshot stamped the writer's platform")
 	m.Platform = ""
-	data, err := codec.MarshalIndent(m, "", "  ")
+	data, err := json.MarshalIndent(m, "", "  ")
 	require.NoError(t, err)
 	require.NoError(t, writeAtomic(mp, data))
 
@@ -292,7 +292,7 @@ func BenchmarkManifestRead(b *testing.B) {
 	c := &Cache{dir: dir, store: dir}
 	m := syntheticManifest(20)
 
-	data, err := codec.MarshalIndent(m, "", "  ")
+	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -321,7 +321,7 @@ func BenchmarkManifestWrite(b *testing.B) {
 
 	b.ResetTimer()
 	for range b.N {
-		data, err := codec.MarshalIndent(m, "", "  ")
+		data, err := json.MarshalIndent(m, "", "  ")
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -342,7 +342,7 @@ func TestManifestOldSpellingIsRefused(t *testing.T) {
 }
 
 func TestManifestWritesSnakeCaseKeys(t *testing.T) {
-	raw, err := codec.Marshal(Manifest{ProjectPath: "p", Hash: "h", DurationMs: 3, LogRecords: []logSpan{{}}})
+	raw, err := json.Marshal(Manifest{ProjectPath: "p", Hash: "h", DurationMs: 3, LogRecords: []logSpan{{}}})
 	require.NoError(t, err)
 	for _, key := range []string{`"project_path"`, `"created_at"`, `"duration_ms"`, `"log_records"`} {
 		assert.Contains(t, string(raw), key)

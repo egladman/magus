@@ -25,7 +25,7 @@ import (
 	"github.com/egladman/magus/internal/interp/bindings"
 	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -210,7 +210,7 @@ func glueLoadSchema(t *testing.T, rel string) *jsonschema.Resolved {
 	raw, err := os.ReadFile(filepath.Join(gluePath(t, "internal", "render", "testdata", "hosts"), rel))
 	require.NoError(t, err, "read the vendored schema %s", rel)
 	var schema jsonschema.Schema
-	require.NoError(t, codec.Unmarshal(raw, &schema), "%s must parse as a JSON Schema", rel)
+	require.NoError(t, json.Unmarshal(raw, &schema), "%s must parse as a JSON Schema", rel)
 	// nil loader on purpose: a schema that grew a remote $ref would fail here rather
 	// than turn every run of this test into an HTTP request.
 	resolved, err := schema.Resolve(nil)
@@ -221,7 +221,7 @@ func glueLoadSchema(t *testing.T, rel string) *jsonschema.Resolved {
 func glueDecode(t *testing.T, label, body string) any {
 	t.Helper()
 	var doc any
-	require.NoError(t, codec.Unmarshal([]byte(body), &doc), "%s must be valid JSON: %s", label, body)
+	require.NoError(t, json.Unmarshal([]byte(body), &doc), "%s must be valid JSON: %s", label, body)
 	return doc
 }
 
@@ -452,7 +452,7 @@ func glueSchemaPropertyNames(t *testing.T, rel string) map[string]any {
 	var schema struct {
 		Properties map[string]any `json:"properties"`
 	}
-	require.NoError(t, codec.Unmarshal(raw, &schema))
+	require.NoError(t, json.Unmarshal(raw, &schema))
 	require.NotEmpty(t, schema.Properties, "%s must name the fields it grades", rel)
 	return schema.Properties
 }
@@ -465,7 +465,7 @@ func TestCursorGrepReachesGuardWithItsOptions(t *testing.T) {
 				"glob": "*.go", "type": "go", "output_mode": "content",
 				"-A": 20, "-B": 2, "-C": 3, "-i": true, "multiline": true,
 			}
-			raw, err := codec.Marshal(map[string]any{
+			raw, err := json.Marshal(map[string]any{
 				"hook_event_name": event, "conversation_id": "grep-session",
 				"tool_name": "Grep", "tool_input": input, "cwd": ".",
 			})
@@ -483,21 +483,21 @@ func TestCursorGrepReachesGuardWithItsOptions(t *testing.T) {
 			judged, err := os.ReadFile(record)
 			require.NoError(t, err)
 			var payload struct {
-				ToolName  string           `json:"tool_name"`
-				Input     codec.RawMessage `json:"tool_input"`
-				SessionID string           `json:"session_id"`
-				Cwd       string           `json:"cwd"`
+				ToolName  string          `json:"tool_name"`
+				Input     json.RawMessage `json:"tool_input"`
+				SessionID string          `json:"session_id"`
+				Cwd       string          `json:"cwd"`
 			}
-			require.NoError(t, codec.Unmarshal(judged, &payload), "the native search must reach the shared guard as a tool call")
-			want, err := codec.Marshal(input)
+			require.NoError(t, json.Unmarshal(judged, &payload), "the native search must reach the shared guard as a tool call")
+			want, err := json.Marshal(input)
 			require.NoError(t, err)
 			gotInput := payload.Input
 			payload.Input = nil
 			assert.Equal(t, struct {
-				ToolName  string           `json:"tool_name"`
-				Input     codec.RawMessage `json:"tool_input"`
-				SessionID string           `json:"session_id"`
-				Cwd       string           `json:"cwd"`
+				ToolName  string          `json:"tool_name"`
+				Input     json.RawMessage `json:"tool_input"`
+				SessionID string          `json:"session_id"`
+				Cwd       string          `json:"cwd"`
 			}{ToolName: "Grep", SessionID: "grep-session", Cwd: "."}, payload)
 			assert.JSONEq(t, string(want), string(gotInput), "context and scope must survive the Cursor adapter")
 			if event == "preToolUse" {
@@ -526,7 +526,7 @@ const cursorReadingListStub = "#!/bin/sh\nprintf no > \"$RENDERS_ASK_RECORD\"\n"
 
 // hint is the additional_context the hook returns for a search of terms.
 func (s *cursorReadingListSuite) hint(terms string, env map[string]string) string {
-	event, err := codec.Marshal(map[string]any{
+	event, err := json.Marshal(map[string]any{
 		"hook_event_name": "postToolUse", "conversation_id": "c",
 		"tool_name": "WebSearch", "tool_input": map[string]any{"search_term": terms},
 	})
@@ -538,7 +538,7 @@ func (s *cursorReadingListSuite) hint(terms string, env map[string]string) strin
 	var reply struct {
 		Context string `json:"additional_context"`
 	}
-	s.Require().NoError(codec.Unmarshal([]byte(out), &reply), out)
+	s.Require().NoError(json.Unmarshal([]byte(out), &reply), out)
 	return reply.Context
 }
 
@@ -592,7 +592,7 @@ func TestCursorGlueRepliesValidateAgainstTheEventThatReadsThem(t *testing.T) {
 		named := glueSchemaPropertyNames(t, ev.schema)
 		for i, verdict := range glueVerdicts {
 			t.Run(fmt.Sprintf("%s/%d-%s", name, i, verdict["decision"]), func(t *testing.T) {
-				verdictJSON, err := codec.Marshal(verdict)
+				verdictJSON, err := json.Marshal(verdict)
 				require.NoError(t, err)
 				out, _ := runGlue(t, "cursor-hook.buzz", glueArrangement{
 					label: name, host: "cursor", event: ev.event, stub: glueVerdictEcho,
@@ -717,7 +717,7 @@ func (s *hookAudienceSuite) TestACodexStopBlockKeepsTheWholeReason() {
 }
 
 func (s *hookAudienceSuite) TestCursorDenyShowsThePersonOneLine() {
-	verdict, err := codec.Marshal(verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Reason: audienceReason})
+	verdict, err := json.Marshal(verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Reason: audienceReason})
 	s.Require().NoError(err)
 	s.T().Setenv("GLUE_VERDICT", string(verdict))
 	body, _ := runGlue(s.T(), "cursor-hook.buzz", glueArrangement{label: "cursor", host: "cursor", stub: glueVerdictEcho,
@@ -811,7 +811,7 @@ func (s *unjudgedHookSuite) TestCursorRefusesAndShowsThePersonTheFix() {
 const glueBrokenMultiLineMagus = "#!/bin/sh\nprintf no > \"$RENDERS_ASK_RECORD\"\necho 'magus.yaml has keys this magus does not know:' >&2\necho '  - guard.newest  (line 4)' >&2\nexit 3\n"
 
 func (s *unjudgedHookSuite) bootstrapEvent(command string) string {
-	encoded, err := codec.Marshal(command)
+	encoded, err := json.Marshal(command)
 	s.Require().NoError(err)
 	return fmt.Sprintf(`{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_input":{"command":%s}}`, encoded)
 }
@@ -836,7 +836,7 @@ func (s *unjudgedHookSuite) suppliedRepair() string {
 
 // repairEvent is a shell call from root.
 func (s *unjudgedHookSuite) repairEvent(root, command string) string {
-	encoded, err := codec.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash",
+	encoded, err := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash",
 		"cwd": root, "tool_input": map[string]any{"command": command}})
 	s.Require().NoError(err)
 	return string(encoded)
@@ -868,7 +868,7 @@ func (s *unjudgedHookSuite) TestASourceBuildIsRefusedWhereTheWorkspaceInstallsAR
 
 func (s *unjudgedHookSuite) TestCursorAsksBeforeTheRepairLine() {
 	root := s.suppliedRepair()
-	encoded, err := codec.Marshal(map[string]any{"hook_event_name": "beforeShellExecution", "conversation_id": "c", "generation_id": "g",
+	encoded, err := json.Marshal(map[string]any{"hook_event_name": "beforeShellExecution", "conversation_id": "c", "generation_id": "g",
 		"command": "magus self update", "cwd": root})
 	s.Require().NoError(err)
 	reply := s.reply("cursor-hook.buzz", "cursor", string(encoded))

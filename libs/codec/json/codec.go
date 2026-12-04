@@ -1,4 +1,4 @@
-// Package codec is one JSON policy for every program that shares the bytes it writes:
+// Package json is one JSON policy for every program that shares the bytes it writes:
 // deterministic output, nil slices and maps as null, <, > and & written as typed, time
 // durations as strings through [Duration], and a refusal where a document is ambiguous
 // (a repeated object key, invalid UTF-8, trailing data).
@@ -17,7 +17,7 @@
 //
 // The JSON Lines store in jsonl.go writes through this API. Nothing in the package reads
 // the environment, writes to stdout or stderr, or keeps process-wide state.
-package codec
+package json
 
 import (
 	"bytes"
@@ -132,7 +132,7 @@ func (e *TypeError) Unwrap() error { return e.Err }
 // produce. Err matches [ErrInvalidUTF8] or [ErrDuplicateKey].
 type EncodeError struct{ Err error }
 
-func (e *EncodeError) Error() string { return "codec: cannot encode: " + e.Err.Error() }
+func (e *EncodeError) Error() string { return "cannot encode: " + e.Err.Error() }
 func (e *EncodeError) Unwrap() error { return e.Err }
 
 // UnsupportedError is a type the encoding/json build cannot read or write the way the
@@ -150,7 +150,7 @@ func (e *UnsupportedError) Error() string {
 	if e.Field != "" {
 		at += "." + e.Field
 	}
-	return fmt.Sprintf("codec: this build (encoding/json) cannot %s %s: %s holds %s, which encoding/json/v2 reads and writes differently,"+
+	return fmt.Sprintf("this build (encoding/json) cannot %s %s: %s holds %s, which encoding/json/v2 reads and writes differently,"+
 		" so give the type its own MarshalJSON and UnmarshalJSON, or build with GOEXPERIMENT=jsonv2", e.Op, e.Type, at, e.Reason)
 }
 
@@ -165,7 +165,7 @@ func Marshal(v any) ([]byte, error) { return marshal(v) }
 // one indent per level of nesting. prefix and indent hold only spaces and tabs.
 func MarshalIndent(v any, prefix, indent string) ([]byte, error) {
 	if strings.Trim(prefix, " \t") != "" || strings.Trim(indent, " \t") != "" {
-		return nil, fmt.Errorf("codec: an indent and its prefix hold only spaces and tabs, not %q and %q", indent, prefix)
+		return nil, fmt.Errorf("an indent and its prefix hold only spaces and tabs, not %q and %q", indent, prefix)
 	}
 	compact, err := marshal(v)
 	if err != nil {
@@ -260,7 +260,7 @@ func MarshalWithUnknown(v any, unknown map[string]RawMessage) ([]byte, error) {
 func UnmarshalWithUnknown(data []byte, v any) (map[string]RawMessage, error) {
 	t, _ := pointee(v)
 	if t == nil || t.Kind() != reflect.Struct {
-		return nil, fmt.Errorf("codec: unknown members are kept by a struct, and %T does not point to one", v)
+		return nil, fmt.Errorf("unknown members are kept by a struct, and %T does not point to one", v)
 	}
 	var members map[string]RawMessage
 	if err := Unmarshal(data, &members); err != nil {
@@ -462,7 +462,7 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	s := scanner{data: b}
 	s.skipSpace()
 	if s.pos < len(s.data) && s.data[s.pos] != '"' {
-		return fmt.Errorf("codec: a duration is a string such as \"1h30m0s\", not %s", b)
+		return fmt.Errorf("a duration is a string such as \"1h30m0s\", not %s", b)
 	}
 	text, err := s.stringLiteral()
 	if err != nil {
@@ -470,7 +470,7 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	}
 	parsed, err := time.ParseDuration(text)
 	if err != nil {
-		return fmt.Errorf("codec: %w", err)
+		return fmt.Errorf("decode a duration: %w", err)
 	}
 	*d = Duration(parsed)
 	return nil

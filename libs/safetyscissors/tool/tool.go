@@ -3,11 +3,11 @@ package tool
 import (
 	"context"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // Schema is JSON Schema metadata for a tool's input.
-type Schema = codec.RawMessage
+type Schema = json.RawMessage
 
 // Effect describes a kind of operation a tool can perform. The host defines
 // which effects its authorizer recognizes.

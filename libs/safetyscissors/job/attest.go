@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // Statement is what an attester signs about one run of a check postcondition's check: a
@@ -75,7 +75,7 @@ func (s *Store) Attest(ctx context.Context, payload, sig []byte) (RunRef, error)
 		return "", s.wrap(&SignatureError{Err: err})
 	}
 	var st Statement
-	if err := codec.UnmarshalStrict(payload, &st); err != nil {
+	if err := json.UnmarshalStrict(payload, &st); err != nil {
 		return "", s.wrap(&StatementError{Err: err})
 	}
 	if _, _, err := s.checkPostcondition(ctx, st.Job, st.Postcondition); err != nil {

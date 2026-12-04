@@ -10,7 +10,8 @@ import (
 	"os"
 
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
 )
 
@@ -27,7 +28,7 @@ type Log[T any] struct {
 	// Select chooses the entries a compaction keeps, in file order, from all of them; nil
 	// keeps the newest Keep. It sees only complete lines.
 	Select func(all []T, keep int) []T
-	// SkipSync appends without a sync, as [codec.WithoutSync] does. A compaction always syncs.
+	// SkipSync appends without a sync, as [codeclines.WithoutSync] does. A compaction always syncs.
 	SkipSync bool
 }
 
@@ -59,7 +60,7 @@ func (l Log[T]) Append(ctx context.Context, entries ...T) error {
 			}
 			if partial {
 				l.warnDropped(ctx)
-				return writeEntries(codec.RewriteLines, l.Path, l.Perm, append(all, entries...))
+				return writeEntries(codeclines.Rewrite, l.Path, l.Perm, append(all, entries...))
 			}
 		}
 		return writeEntries(l.appendLines, l.Path, l.Perm, entries)
@@ -67,7 +68,7 @@ func (l Log[T]) Append(ctx context.Context, entries ...T) error {
 }
 
 // Compact rewrites the log to the entries Select keeps once it holds more than Keep plus
-// [codec.CompactSlack] of them, or ends in a line no writer finished, and returns the entries
+// [codeclines.CompactSlack] of them, or ends in a line no writer finished, and returns the entries
 // the file holds afterwards. A log within its bound is read and left as it is, so a caller
 // may compact on any schedule. ctx bounds only the wait for the lock.
 func (l Log[T]) Compact(ctx context.Context) ([]T, error) {
@@ -80,7 +81,7 @@ func (l Log[T]) Compact(ctx context.Context) ([]T, error) {
 		if err != nil {
 			return err
 		}
-		if !partial && len(all) <= l.Keep+codec.CompactSlack {
+		if !partial && len(all) <= l.Keep+codeclines.CompactSlack {
 			kept = all
 			return nil
 		}
@@ -88,7 +89,7 @@ func (l Log[T]) Compact(ctx context.Context) ([]T, error) {
 		if partial {
 			l.warnDropped(ctx)
 		}
-		return writeEntries(codec.RewriteLines, l.Path, l.Perm, kept)
+		return writeEntries(codeclines.Rewrite, l.Path, l.Perm, kept)
 	})
 	return kept, err
 }
@@ -105,9 +106,9 @@ func (l Log[T]) selectKept(all []T) []T {
 
 func (l Log[T]) appendLines(path string, lines [][]byte, perm os.FileMode) error {
 	if l.SkipSync {
-		return codec.AppendLines(path, lines, perm, codec.WithoutSync())
+		return codeclines.Append(path, lines, perm, codeclines.WithoutSync())
 	}
-	return codec.AppendLines(path, lines, perm)
+	return codeclines.Append(path, lines, perm)
 }
 
 func (l Log[T]) warnDropped(ctx context.Context) {
@@ -140,15 +141,15 @@ func endsTorn(path string) (bool, error) {
 // readEntries decodes each complete line at path as a T and reports whether the file ends in
 // a line no writer finished.
 func readEntries[T any](path string) ([]T, bool, error) {
-	read, err := codec.ReadLines(path)
+	read, err := codeclines.Read(path)
 	if err != nil {
 		return nil, false, err
 	}
 	all := make([]T, 0, len(read.Lines))
 	for _, line := range read.Lines {
 		var v T
-		if err := codec.Unmarshal(line.Text, &v); err != nil {
-			return nil, false, StoreDiagnostic(&codec.LineError{Path: path, Line: line.N, Err: err})
+		if err := json.Unmarshal(line.Text, &v); err != nil {
+			return nil, false, StoreDiagnostic(&codeclines.EntryError{Path: path, Line: line.N, Err: err})
 		}
 		all = append(all, v)
 	}
@@ -158,7 +159,7 @@ func readEntries[T any](path string) ([]T, bool, error) {
 func writeEntries[T any](to func(string, [][]byte, os.FileMode) error, path string, perm os.FileMode, entries []T) error {
 	lines := make([][]byte, 0, len(entries))
 	for _, v := range entries {
-		b, err := codec.Marshal(v)
+		b, err := json.Marshal(v)
 		if err != nil {
 			return err
 		}
@@ -175,8 +176,8 @@ func writeEntries[T any](to func(string, [][]byte, os.FileMode) error, path stri
 // error that already carries a code, and any other error, comes back as it is.
 func StoreDiagnostic(err error) error {
 	var coded *types.DiagnosticError
-	var legacy *codec.LegacyStoreError
-	var line *codec.LineError
+	var legacy *codeclines.LegacyStoreError
+	var line *codeclines.EntryError
 	switch {
 	case errors.As(err, &coded):
 		return err
@@ -188,24 +189,24 @@ func StoreDiagnostic(err error) error {
 	return err
 }
 
-// JSONL is a keyed [codec.JSONL] store whose Load and Update errors carry their magus code,
-// as [StoreDiagnostic] gives it. Every magus store on codec.JSONL is one of these, so no
+// JSONL is a keyed [codeclines.Store] store whose Load and Update errors carry their magus code,
+// as [StoreDiagnostic] gives it. Every magus store on codeclines.Store is one of these, so no
 // caller maps the codes itself.
-type JSONL[T any] struct{ codec.JSONL[T] }
+type JSONL[T any] struct{ codeclines.Store[T] }
 
-// NewJSONL is [codec.NewJSONL], its store's errors given codes the same way.
-func NewJSONL[T any](cfg codec.JSONLConfig[T], opts ...codec.JSONLOption[T]) (JSONL[T], error) {
-	l, err := codec.NewJSONL(cfg, opts...)
-	return JSONL[T]{JSONL: l}, err
+// NewJSONL is [codeclines.NewStore], its store's errors given codes the same way.
+func NewJSONL[T any](cfg codeclines.Config[T], opts ...codeclines.Option[T]) (JSONL[T], error) {
+	l, err := codeclines.NewStore(cfg, opts...)
+	return JSONL[T]{Store: l}, err
 }
 
-// Load is [codec.JSONL.Load], its error given a code by [StoreDiagnostic].
+// Load is [codeclines.Store.Load], its error given a code by [StoreDiagnostic].
 func (l JSONL[T]) Load() ([]T, error) {
-	entries, err := l.JSONL.Load()
+	entries, err := l.Store.Load()
 	return entries, StoreDiagnostic(err)
 }
 
-// Update is [codec.JSONL.Update], its error given a code by [StoreDiagnostic].
+// Update is [codeclines.Store.Update], its error given a code by [StoreDiagnostic].
 func (l JSONL[T]) Update(ctx context.Context, fn func(entries []T) []T) error {
-	return StoreDiagnostic(l.JSONL.Update(ctx, fn))
+	return StoreDiagnostic(l.Store.Update(ctx, fn))
 }

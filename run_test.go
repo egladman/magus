@@ -37,7 +37,7 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/apiversion"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -258,12 +258,12 @@ func TestRun_MachineRefusalReachesTheReport(t *testing.T) {
 		var head struct {
 			Type string `json:"type"`
 		}
-		require.NoError(t, codec.Unmarshal(line, &head))
+		require.NoError(t, codecjson.Unmarshal(line, &head))
 		switch head.Type {
 		case report.TypeTargetResult:
-			require.NoError(t, codec.Unmarshal(line, &result))
+			require.NoError(t, codecjson.Unmarshal(line, &result))
 		case report.TypeDiagnosticEmitted:
-			require.NoError(t, codec.Unmarshal(line, &diag))
+			require.NoError(t, codecjson.Unmarshal(line, &diag))
 		}
 	}
 	assert.Equal(t, "failed", result.Status, "stream:\n%s", stream.String())
@@ -1519,7 +1519,7 @@ func TestRun_WritesEachDegradedCauseItMetOnce(t *testing.T) {
 	var codes []types.DiagnosticCode
 	for line := range strings.Lines(string(raw)) {
 		var rec types.DegradedRecord
-		require.NoError(t, codec.Unmarshal([]byte(line), &rec))
+		require.NoError(t, codecjson.Unmarshal([]byte(line), &rec))
 		recs = append(recs, rec)
 		if rec.Code != types.CapacityNotArbitrated && rec.Code != "" {
 			continue
@@ -1697,7 +1697,7 @@ func recordOutputOverlapEvents(t *testing.T, steps []cache.Step) []recordedOutpu
 	require.NoError(t, sink.Close())
 
 	var out []recordedOutputOverlap
-	dec := codec.NewDecoder(&buf)
+	dec := codecjson.NewDecoder(&buf)
 	for {
 		var ev recordedOutputOverlap
 		err := dec.Decode(&ev)
@@ -1782,7 +1782,7 @@ func TestCheckMissingDependencies_ReportsScopeLabelAsTarget(t *testing.T) {
 	require.NoError(t, sink.Close())
 
 	var evs []recordedMissingDependency
-	dec := codec.NewDecoder(&buf)
+	dec := codecjson.NewDecoder(&buf)
 	for {
 		var ev recordedMissingDependency
 		err := dec.Decode(&ev)
@@ -2341,10 +2341,10 @@ func TestRun_NonRetryableFailureRecordsNotRetried(t *testing.T) {
 		var head struct {
 			Type string `json:"type"`
 		}
-		require.NoError(t, codec.Unmarshal(line, &head))
+		require.NoError(t, codecjson.Unmarshal(line, &head))
 		if head.Type == report.TypeVolatility {
 			var v report.VolatilityCall
-			require.NoError(t, codec.Unmarshal(line, &v))
+			require.NoError(t, codecjson.Unmarshal(line, &v))
 			got = append(got, v)
 		}
 	}
@@ -4001,7 +4001,7 @@ func runSummaries(t *testing.T, stream string) []map[string]any {
 	var out []map[string]any
 	for line := range strings.Lines(stream) {
 		var rec map[string]any
-		require.NoError(t, codec.Unmarshal([]byte(line), &rec), "line %q", line)
+		require.NoError(t, codecjson.Unmarshal([]byte(line), &rec), "line %q", line)
 		if rec["type"] == "run.summary" {
 			out = append(out, rec)
 		}

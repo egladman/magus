@@ -23,7 +23,8 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
@@ -323,7 +324,7 @@ func askVersion(ctx context.Context, bin string) (builtVersion, bool) {
 	if err != nil {
 		return v, false
 	}
-	return v, codec.Unmarshal(out, &v) == nil
+	return v, json.Unmarshal(out, &v) == nil
 }
 
 // builtAt reports whether the magus at bin says it was built at base, clean.
@@ -1009,7 +1010,7 @@ func (s *Store) CachedBinaryDigest(bin string) (string, error) {
 
 // digestCache is the JSON Lines store at path, keyed by binary path.
 func digestCache(path string) (file.JSONL[binaryDigest], error) {
-	return file.NewJSONL(codec.JSONLConfig[binaryDigest]{Log: slog.With(attr.Component("magus")), Path: path, Perm: 0o644, Key: func(d binaryDigest) string { return d.Path }})
+	return file.NewJSONL(lines.Config[binaryDigest]{Log: slog.With(attr.Component("magus")), Path: path, Perm: 0o644, Key: func(d binaryDigest) string { return d.Path }})
 }
 
 // Unpinned is why the root's hook may not hand a call to a binary on a row's

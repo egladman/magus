@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
@@ -18,7 +18,7 @@ func encode(v vm.Value) (result string, unencodable string) {
 	if why != "" {
 		return "", why
 	}
-	b, err := codec.Marshal(tree)
+	b, err := json.Marshal(tree)
 	if err != nil {
 		return "", fmt.Sprintf("%s: %v", v.Kind(), err)
 	}
@@ -111,7 +111,7 @@ func instanceFields(m vm.Value, where string, path []vm.Value) ([]any, string) {
 // none or the fields differ from the declared ones.
 func decodeWith(result string, defOf func(typeName string) (vm.Value, bool)) (vm.Value, error) {
 	var tree any
-	if err := codec.UnmarshalLossless([]byte(result), &tree); err != nil {
+	if err := json.UnmarshalLossless([]byte(result), &tree); err != nil {
 		return vm.Null, fmt.Errorf("replay: decode result: %w", err)
 	}
 	return fromTree(tree, defOf)

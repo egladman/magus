@@ -12,7 +12,7 @@ export fun typesDiagram() > result\Result::<diagram\Diagram> {
         final diff = magus\graph().dir("types/diff");
         final feedback = magus\graph().dir("types/feedback");
         final image = magus\graph().dir("types/image");
-        final json = magus\graph().dir("libs/codec");
+        final json = magus\graph().dir("libs/codec/json");
         final diagnostics = magus\graph().dir("libs/diagnostics");
         return result\ok::<diagram\Diagram>(diagram\of("types",
                 title: "The shared records sit at the bottom, and the groups lean on them",

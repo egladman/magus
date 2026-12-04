@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -135,7 +135,7 @@ func (s *migrateSuite) TestANumberedHeaderPastEveryMigrationIsRefused() {
 func (s *migrateSuite) TestAHeaderRewriteRunsBeforeTheVersionIsSet() {
 	m := renameMember(1, "plan", "book")
 	m.Header = func(e Entry) (Entry, error) {
-		e["book"], e["api_version"] = e["plan"], codec.RawMessage(`"magus.thing/v9"`)
+		e["book"], e["api_version"] = e["plan"], codecjson.RawMessage(`"magus.thing/v9"`)
 		delete(e, "plan")
 		return e, nil
 	}
@@ -168,7 +168,7 @@ func (s *migrateSuite) TestTheStampRunsAfterTheMigrationsAndBeforeTheVersion() {
 	st.Stamp = func(e Entry) (Entry, error) {
 		_, renamed := e["book"]
 		s.True(renamed, "the migrations' header rewrite ran first")
-		e["writer"], e["api_version"] = codec.RawMessage(`"new"`), codec.RawMessage(`"magus.thing/v9"`)
+		e["writer"], e["api_version"] = codecjson.RawMessage(`"new"`), codecjson.RawMessage(`"magus.thing/v9"`)
 		return e, nil
 	}
 
@@ -277,7 +277,7 @@ func (s *migrateSuite) TestAFailingMigrationLeavesTheOldFileIntact() {
 	body := "{\"id\":\"a\",\"attempt\":1}\n{\"id\":\"b\",\"attempt\":\"x\"}\n"
 	st := s.store(body, renameMember(1, "attempt", "run"), Migration{Name: "number the run", To: thing(2), Up: func(e Entry) (Entry, error) {
 		var n int
-		if err := codec.Unmarshal(e["run"], &n); err != nil {
+		if err := codecjson.Unmarshal(e["run"], &n); err != nil {
 			return nil, errors.New("run is not a number")
 		}
 		return e, nil

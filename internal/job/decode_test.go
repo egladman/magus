@@ -9,7 +9,7 @@ import (
 	"testing/iotest"
 
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -339,9 +339,9 @@ func TestDeclarationSchemaMatchesTheStruct(t *testing.T) {
 	t.Parallel()
 
 	var schema struct {
-		Properties map[string]codec.RawMessage `json:"properties"`
+		Properties map[string]codecjson.RawMessage `json:"properties"`
 	}
-	require.NoError(t, codec.Unmarshal([]byte(DeclarationSchema), &schema))
+	require.NoError(t, codecjson.Unmarshal([]byte(DeclarationSchema), &schema))
 
 	assert.ElementsMatch(t, jsonFields(job.Declaration{}), keys(schema.Properties))
 }
@@ -365,7 +365,7 @@ func TestPostconditionExpectIsOptionalInSchemaAndDecoder(t *testing.T) {
 			} `json:"postconditions"`
 		} `json:"properties"`
 	}
-	require.NoError(t, codec.Unmarshal([]byte(DeclarationSchema), &schema))
+	require.NoError(t, codecjson.Unmarshal([]byte(DeclarationSchema), &schema))
 	postcondition := schema.Properties.Postconditions.Items
 	assert.NotContains(t, postcondition.Required, "expect")
 	assert.Contains(t, postcondition.Properties.Expect.Description, "passed for check")

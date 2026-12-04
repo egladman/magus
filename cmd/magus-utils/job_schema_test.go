@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	internaljob "github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -355,7 +355,7 @@ func renderMarkerFixture(t *testing.T, src string) (map[string]any, error) {
 		return nil, err
 	}
 	var doc map[string]any
-	require.NoError(t, codec.Unmarshal(body, &doc))
+	require.NoError(t, codecjson.Unmarshal(body, &doc))
 	return doc, nil
 }
 
@@ -480,7 +480,7 @@ type Check struct {
 		Properties  map[string]map[string]any `json:"properties"`
 	}
 	var doc schemaDoc
-	s.Require().NoError(codec.Unmarshal(body, &doc))
+	s.Require().NoError(codecjson.Unmarshal(body, &doc))
 	s.Equal(schemaDoc{Description: "Record is the view's.", Required: []string{"id", "name"}, Properties: doc.Properties}, doc)
 	s.Equal("object", doc.Properties["check"]["type"])
 	_, props, found := strings.Cut(string(body), `"properties"`)

@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/proc/endpoint"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
@@ -43,7 +43,7 @@ func writeJournal(t *testing.T, root string, records []map[string]any) {
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	var b strings.Builder
 	for _, rec := range records {
-		line, err := codec.Marshal(rec)
+		line, err := codecjson.Marshal(rec)
 		require.NoError(t, err)
 		b.Write(line)
 		b.WriteByte('\n')
@@ -350,7 +350,7 @@ func TestCheckGuardWiring(t *testing.T) {
 func writeModHarness(t *testing.T, w *testkit.Workspace, enable bool, installed string) {
 	t.Helper()
 	var descriptor agent.HarnessDescriptor
-	require.NoError(t, codec.Unmarshal([]byte(`{
+	require.NoError(t, codecjson.Unmarshal([]byte(`{
   "api_version": "magus.harness/v1alpha1",
   "id": "mod-host",
   "display": {"name": "Mod Host"},

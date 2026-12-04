@@ -15,7 +15,7 @@ import (
 
 	"github.com/egladman/magus/internal/auth"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
 )
@@ -65,7 +65,7 @@ func TestExchangeTradesACodeOnceForItsToken(t *testing.T) {
 		Token     string `json:"token"`
 		ExpiresAt string `json:"expires_at"`
 	}
-	require.NoError(t, codec.Unmarshal(rr.Body.Bytes(), &got))
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
 	cred, ok := auth.Verify(got.Token)
 	require.True(t, ok)
 	assert.Equal(t, auth.AccessConsole(), cred.Grant)
@@ -101,7 +101,7 @@ func TestExchangeTradesACodeOnceForItsToken(t *testing.T) {
 		assert.NotContains(t, events[0].Preview, s)
 	}
 	var rec recorder.MintRecord
-	require.NoError(t, codec.Unmarshal(blob, &rec))
+	require.NoError(t, json.Unmarshal(blob, &rec))
 	assert.Equal(t, recorder.MintRecord{
 		Minted:  auth.Credential{Kind: auth.KindStored, ID: cred.ID, Name: cred.Name, Grant: cred.Grant},
 		Expires: rec.Expires, // stamped at mint time

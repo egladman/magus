@@ -16,7 +16,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -660,7 +660,7 @@ func readPlan(rows []job.Job) planRead {
 		if r.State.Terminal() {
 			continue
 		}
-		rest, _ := codec.Marshal([]any{r.Parent, r.Integrates, r.Paths.Deny, WorkingCheckout(r.CheckoutRoot, r)})
+		rest, _ := json.Marshal([]any{r.Parent, r.Integrates, r.Paths.Deny, WorkingCheckout(r.CheckoutRoot, r)})
 		read[r.ID] = planEntry{rest: string(rest), write: r.Paths.Write}
 	}
 	return read
@@ -906,7 +906,7 @@ func unrunGateProblems(gates []UnrunGate, owner gateOwner) types.JobProblems {
 			continue
 		}
 		subject := fmt.Sprintf("%s %s", g.Target, g.Project)
-		postcondition, _ := codec.Marshal(g.Postcondition)
+		postcondition, _ := json.Marshal(g.Postcondition)
 		p := types.JobProblem{
 			Code: types.GateNotRun, Field: "postconditions", Subject: subject,
 			Message: fmt.Sprintf("ci runs `%s` over the write paths (it reads %s), and neither the check nor a postcondition runs it", subject, g.Source),

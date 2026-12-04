@@ -14,7 +14,7 @@ import (
 
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/oci"
 	"github.com/egladman/magus/libs/secrets"
 )
@@ -279,7 +279,7 @@ func PullMergedGraph(ctx context.Context, client *oci.Client, src oci.Reference,
 	}
 	out := g.Output()
 	out.SourceBaseURL = sourceBase
-	body, err := codec.Marshal(out)
+	body, err := codecjson.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("encode graph: %w", err)
 	}

@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 type agentSuite struct {
@@ -38,7 +38,7 @@ func (s *agentSuite) TestAResumedWorkerCarriesNoReason() {
 }
 
 func (s *agentSuite) TestTheWorkerTypeIsAlwaysWritten() {
-	body, err := codec.Marshal(Agent{Worker: Worker{Type: WorkerTypeResumed}})
+	body, err := json.Marshal(Agent{Worker: Worker{Type: WorkerTypeResumed}})
 	s.Require().NoError(err)
 	s.JSONEq(`{"worker": {"type": "resumed"}}`, string(body), "a zero model and no instructions are left out")
 }

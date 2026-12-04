@@ -1,4 +1,4 @@
-package codec
+package lines
 
 import (
 	"bytes"
@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/egladman/magus/libs/codec/json"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,13 +22,13 @@ type mark struct {
 	Gone  bool   `json:"gone,omitzero"`
 }
 
-func marks(t *testing.T, path string, opts ...JSONLOption[mark]) JSONL[mark] {
+func marks(t *testing.T, path string, opts ...Option[mark]) Store[mark] {
 	return marksPerm(t, path, 0o644, opts...)
 }
 
-func marksPerm(t *testing.T, path string, perm os.FileMode, opts ...JSONLOption[mark]) JSONL[mark] {
+func marksPerm(t *testing.T, path string, perm os.FileMode, opts ...Option[mark]) Store[mark] {
 	t.Helper()
-	l, err := NewJSONL(JSONLConfig[mark]{Path: path, Perm: perm, Key: markKey, Live: func(m mark) bool { return !m.Gone },
+	l, err := NewStore(Config[mark]{Path: path, Perm: perm, Key: markKey, Live: func(m mark) bool { return !m.Gone },
 		Old: oldMarks(path)}, opts...)
 	require.NoError(t, err)
 	return l
@@ -38,35 +40,35 @@ func oldMarks(path string) string { return filepath.Join(filepath.Dir(path), "ma
 
 func set(add ...mark) func([]mark) []mark { return func([]mark) []mark { return add } }
 
-type LinesSuite struct{ suite.Suite }
+type FileSuite struct{ suite.Suite }
 
-func TestLines(t *testing.T) { suite.Run(t, new(LinesSuite)) }
+func TestLines(t *testing.T) { suite.Run(t, new(FileSuite)) }
 
-func (s *LinesSuite) TestReadLinesKeepsLineNumbersAndFlagsAnUnfinishedLine() {
+func (s *FileSuite) TestReadLinesKeepsLineNumbersAndFlagsAnUnfinishedLine() {
 	path := filepath.Join(s.T().TempDir(), "x.jsonl")
-	got, err := ReadLines(path)
+	got, err := Read(path)
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), Lines{}, got, "an absent file has no lines")
+	assert.Equal(s.T(), File{}, got, "an absent file has no lines")
 
 	require.NoError(s.T(), os.WriteFile(path, []byte("{\"a\":1}\n\n{\"b\":2}\n{\"c\""), 0o644))
-	got, err = ReadLines(path)
+	got, err = Read(path)
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), Lines{
-		Lines:       []Line{{N: 1, Text: []byte(`{"a":1}`)}, {N: 3, Text: []byte(`{"b":2}`)}},
+	assert.Equal(s.T(), File{
+		Lines:       []Entry{{N: 1, Text: []byte(`{"a":1}`)}, {N: 3, Text: []byte(`{"b":2}`)}},
 		Partial:     true,
 		PartialLine: 4,
 	}, got)
 }
 
-func (s *LinesSuite) TestAppendAndRewriteLines() {
+func (s *FileSuite) TestAppendAndRewriteLines() {
 	path := filepath.Join(s.T().TempDir(), "dir", "x.jsonl")
-	require.NoError(s.T(), AppendLines(path, [][]byte{[]byte("one"), []byte("two")}, 0o644))
-	require.NoError(s.T(), AppendLines(path, [][]byte{[]byte("three")}, 0o644, WithoutSync()))
+	require.NoError(s.T(), Append(path, [][]byte{[]byte("one"), []byte("two")}, 0o644))
+	require.NoError(s.T(), Append(path, [][]byte{[]byte("three")}, 0o644, WithoutSync()))
 	raw, err := os.ReadFile(path)
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), "one\ntwo\nthree\n", string(raw))
 
-	require.NoError(s.T(), RewriteLines(path, [][]byte{[]byte("only")}, 0o600))
+	require.NoError(s.T(), Rewrite(path, [][]byte{[]byte("only")}, 0o600))
 	raw, err = os.ReadFile(path)
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), "only\n", string(raw))
@@ -107,7 +109,7 @@ func (s *StoreSuite) TestCompactsWhenDue() {
 	for i := range 2 + CompactSlack {
 		require.NoError(s.T(), l.Update(s.T().Context(), set(mark{Key: "a", Value: i})))
 	}
-	read, err := ReadLines(l.Path())
+	read, err := Read(l.Path())
 	require.NoError(s.T(), err)
 	assert.Len(s.T(), read.Lines, 2+CompactSlack, "not due yet")
 
@@ -154,10 +156,10 @@ func (s *StoreSuite) TestRefusesToDropALineUnsaid() {
 	torn := `{"key":"a","value":1}` + "\n" + `{"key":"b"`
 	require.NoError(s.T(), os.WriteFile(l.Path(), []byte(torn), 0o644))
 	err := l.Update(s.T().Context(), set(mark{Key: "c", Value: 1}))
-	require.ErrorIs(s.T(), err, ErrUnfinishedLine)
-	var unfinished *UnfinishedLineError
+	require.ErrorIs(s.T(), err, ErrUnfinished)
+	var unfinished *UnfinishedError
 	require.ErrorAs(s.T(), err, &unfinished)
-	assert.Equal(s.T(), UnfinishedLineError{Path: l.Path(), Line: 2}, *unfinished)
+	assert.Equal(s.T(), UnfinishedError{Path: l.Path(), Line: 2}, *unfinished)
 	require.ErrorContains(s.T(), err, l.Path()+":2: ")
 	raw, err := os.ReadFile(l.Path())
 	require.NoError(s.T(), err)
@@ -190,11 +192,11 @@ func (s *StoreSuite) TestNamesTheLineThatDoesNotDecode() {
 	require.NoError(s.T(), os.WriteFile(l.Path(), []byte(`{"key":"a"}`+"\n\n"+`{"key":`+"\n"), 0o644))
 	_, err := l.Load()
 	require.ErrorContains(s.T(), err, l.Path()+":3: ")
-	require.ErrorIs(s.T(), err, ErrLineUndecodable)
-	var line *LineError
+	require.ErrorIs(s.T(), err, ErrUndecodable)
+	var line *EntryError
 	require.ErrorAs(s.T(), err, &line)
 	assert.Equal(s.T(), 3, line.Line)
-	var syntax *SyntaxError
+	var syntax *json.SyntaxError
 	assert.ErrorAs(s.T(), err, &syntax, "the line's own fault stays reachable")
 }
 
@@ -221,25 +223,25 @@ type ConfigSuite struct{ suite.Suite }
 
 func TestConfig(t *testing.T) { suite.Run(t, new(ConfigSuite)) }
 
-func (s *ConfigSuite) valid() JSONLConfig[mark] {
-	return JSONLConfig[mark]{Path: filepath.Join(s.T().TempDir(), "marks.jsonl"), Perm: 0o644, Key: markKey}
+func (s *ConfigSuite) valid() Config[mark] {
+	return Config[mark]{Path: filepath.Join(s.T().TempDir(), "marks.jsonl"), Perm: 0o644, Key: markKey}
 }
 
 func (s *ConfigSuite) TestRefusesAnEmptyPath() {
 	cfg := s.valid()
 	cfg.Path = ""
-	_, err := NewJSONL(cfg)
-	var got *JSONLConfigError
+	_, err := NewStore(cfg)
+	var got *ConfigError
 	require.ErrorAs(s.T(), err, &got)
-	assert.Equal(s.T(), JSONLConfigError{Field: "Path", Problem: "empty"}, *got)
-	assert.EqualError(s.T(), err, "codec: JSONL Path: empty")
+	assert.Equal(s.T(), ConfigError{Field: "Path", Problem: "empty"}, *got)
+	assert.EqualError(s.T(), err, "JSONL store Path: empty")
 }
 
 func (s *ConfigSuite) TestRefusesAZeroPerm() {
 	cfg := s.valid()
 	cfg.Perm = 0
-	_, err := NewJSONL(cfg)
-	var got *JSONLConfigError
+	_, err := NewStore(cfg)
+	var got *ConfigError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), "Perm", got.Field)
 }
@@ -247,8 +249,8 @@ func (s *ConfigSuite) TestRefusesAZeroPerm() {
 func (s *ConfigSuite) TestRefusesPermBitsOutsideThePermissionMask() {
 	cfg := s.valid()
 	cfg.Perm = os.ModeDir | 0o644
-	_, err := NewJSONL(cfg)
-	var got *JSONLConfigError
+	_, err := NewStore(cfg)
+	var got *ConfigError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), "Perm", got.Field)
 }
@@ -256,55 +258,55 @@ func (s *ConfigSuite) TestRefusesPermBitsOutsideThePermissionMask() {
 func (s *ConfigSuite) TestRefusesANilKey() {
 	cfg := s.valid()
 	cfg.Key = nil
-	_, err := NewJSONL(cfg)
-	var got *JSONLConfigError
+	_, err := NewStore(cfg)
+	var got *ConfigError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), "Key", got.Field)
 }
 
 func (s *ConfigSuite) TestRefusesANilLive() {
-	_, err := NewJSONL(s.valid(), WithLive[mark](nil))
+	_, err := NewStore(s.valid(), WithLive[mark](nil))
 	var got *OptionError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), OptionError{Option: "WithLive", Problem: "nil function"}, *got)
-	assert.EqualError(s.T(), err, "codec: option WithLive: nil function")
+	assert.EqualError(s.T(), err, "store option WithLive: nil function")
 }
 
 func (s *ConfigSuite) TestRefusesAnEmptyOld() {
-	_, err := NewJSONL(s.valid(), WithOld[mark](""))
+	_, err := NewStore(s.valid(), WithOld[mark](""))
 	var got *OptionError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), "WithOld", got.Option)
 }
 
 func (s *ConfigSuite) TestRefusesANilLogger() {
-	_, err := NewJSONL(s.valid(), WithLog[mark](nil))
+	_, err := NewStore(s.valid(), WithLog[mark](nil))
 	var got *OptionError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), "WithLog", got.Option)
 }
 
 func (s *ConfigSuite) TestRefusesANilOnDrop() {
-	_, err := NewJSONL(s.valid(), WithOnDrop[mark](nil))
+	_, err := NewStore(s.valid(), WithOnDrop[mark](nil))
 	var got *OptionError
 	require.ErrorAs(s.T(), err, &got)
 	assert.Equal(s.T(), "WithOnDrop", got.Option)
 }
 
 func (s *ConfigSuite) TestReportsEveryProblemAtOnce() {
-	_, err := NewJSONL(JSONLConfig[mark]{}, WithLog[mark](nil))
+	_, err := NewStore(Config[mark]{}, WithLog[mark](nil))
 	var opt *OptionError
-	var cfg *JSONLConfigError
+	var cfg *ConfigError
 	require.ErrorAs(s.T(), err, &opt)
 	require.ErrorAs(s.T(), err, &cfg)
 	for _, field := range []string{"Path", "Perm", "Key"} {
-		assert.ErrorContains(s.T(), err, "codec: JSONL "+field+": ")
+		assert.ErrorContains(s.T(), err, "JSONL store "+field+": ")
 	}
 }
 
 func (s *ConfigSuite) TestOptionsSetTheirParts() {
 	old := filepath.Join(s.T().TempDir(), "old.json")
-	l, err := NewJSONL(s.valid(), WithOld[mark](old), WithLive[mark](func(m mark) bool { return !m.Gone }))
+	l, err := NewStore(s.valid(), WithOld[mark](old), WithLive[mark](func(m mark) bool { return !m.Gone }))
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), os.WriteFile(old, []byte(`[]`), 0o644))
 	_, err = l.Load()
@@ -314,10 +316,10 @@ func (s *ConfigSuite) TestOptionsSetTheirParts() {
 // A store nobody built has no key to fold by and no file to write, so it fails rather than
 // panicking on the nil Key.
 func (s *ConfigSuite) TestTheZeroStoreIsRefused() {
-	var l JSONL[mark]
+	var l Store[mark]
 	_, err := l.Load()
-	var got *JSONLConfigError
+	var got *ConfigError
 	require.ErrorAs(s.T(), err, &got)
-	assert.Equal(s.T(), JSONLConfigError{Field: "JSONL", Problem: "not built by NewJSONL"}, *got)
+	assert.Equal(s.T(), ConfigError{Field: "JSONL", Problem: "not built by NewJSONL"}, *got)
 	require.ErrorAs(s.T(), l.Update(s.T().Context(), set(mark{Key: "a"})), &got)
 }

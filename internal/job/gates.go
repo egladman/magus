@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -482,7 +482,7 @@ func unrunLines(gates []UnrunGate) []string {
 	if len(postconditions) == 0 {
 		return lines
 	}
-	if data, err := codec.Marshal(postconditions); err == nil {
+	if data, err := codecjson.Marshal(postconditions); err == nil {
 		lines = append(lines, "postconditions to add: "+string(data))
 	}
 	return lines

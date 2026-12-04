@@ -14,7 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -244,12 +245,12 @@ func (c Call) LogValue() slog.Value {
 }
 
 // MarshalJSON writes c as its activity line, keys and order as written today.
-func (c Call) MarshalJSON() ([]byte, error) { return codec.Marshal(c.line()) }
+func (c Call) MarshalJSON() ([]byte, error) { return json.Marshal(c.line()) }
 
 // UnmarshalJSON reads one activity line. An unknown key is ignored.
 func (c *Call) UnmarshalJSON(data []byte) error {
 	var l callLine
-	if err := codec.Unmarshal(data, &l); err != nil {
+	if err := json.Unmarshal(data, &l); err != nil {
 		return err
 	}
 	*c = l.call()
@@ -273,14 +274,14 @@ func Calls(ctx context.Context, dir string, limit int) iter.Seq2[Call, error] {
 		path := filepath.Join(dir, callsFile)
 		for i := len(lines) - 1; i >= 0; i-- {
 			if lines[i].over {
-				if !yield(Call{}, &codec.LineError{Path: path, Line: lines[i].n, Err: errLineTooLong}) {
+				if !yield(Call{}, &codeclines.EntryError{Path: path, Line: lines[i].n, Err: errLineTooLong}) {
 					return
 				}
 				continue
 			}
 			var c Call
-			if err := codec.Unmarshal(lines[i].text, &c); err != nil {
-				if !yield(Call{}, &codec.LineError{Path: path, Line: lines[i].n, Err: err}) {
+			if err := json.Unmarshal(lines[i].text, &c); err != nil {
+				if !yield(Call{}, &codeclines.EntryError{Path: path, Line: lines[i].n, Err: err}) {
 					return
 				}
 				continue

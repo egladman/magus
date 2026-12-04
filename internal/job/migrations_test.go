@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/store/migrate"
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
@@ -74,14 +74,14 @@ func TestModelTierSourceJobSuite(t *testing.T) { suite.Run(t, new(modelTierSourc
 
 func (s *modelTierSourceJobSuite) entry(text string) migrate.Entry {
 	var e migrate.Entry
-	s.Require().NoError(codec.Unmarshal([]byte(text), &e))
+	s.Require().NoError(json.Unmarshal([]byte(text), &e))
 	return e
 }
 
 func (s *modelTierSourceJobSuite) source(e migrate.Entry) string {
 	// The entry is at the migration this one reads, before keys went snake_case.
-	var status map[string]codec.RawMessage
-	s.Require().NoError(codec.Unmarshal(e["status"], &status))
+	var status map[string]json.RawMessage
+	s.Require().NoError(json.Unmarshal(e["status"], &status))
 	raw, ok := status["modelTier"]
 	if !ok {
 		return ""
@@ -89,7 +89,7 @@ func (s *modelTierSourceJobSuite) source(e migrate.Entry) string {
 	var tier struct {
 		Source string `json:"source"`
 	}
-	s.Require().NoError(codec.Unmarshal(raw, &tier))
+	s.Require().NoError(json.Unmarshal(raw, &tier))
 	return tier.Source
 }
 
@@ -128,13 +128,13 @@ type pathsNestedSuite struct {
 func TestPathsNestedSuite(t *testing.T) { suite.Run(t, new(pathsNestedSuite)) }
 
 // spec is the spec pathsNested makes of a stored entry's spec.
-func (s *pathsNestedSuite) spec(spec string) map[string]codec.RawMessage {
+func (s *pathsNestedSuite) spec(spec string) map[string]json.RawMessage {
 	var e migrate.Entry
-	s.Require().NoError(codec.Unmarshal(fmt.Appendf(nil, `{"metadata":{"name":"a"},"spec":%s}`, spec), &e))
+	s.Require().NoError(json.Unmarshal(fmt.Appendf(nil, `{"metadata":{"name":"a"},"spec":%s}`, spec), &e))
 	got, err := pathsNested(e)
 	s.Require().NoError(err)
-	var out map[string]codec.RawMessage
-	s.Require().NoError(codec.Unmarshal(got["spec"], &out))
+	var out map[string]json.RawMessage
+	s.Require().NoError(json.Unmarshal(got["spec"], &out))
 	return out
 }
 
@@ -176,7 +176,7 @@ func (s *pathsNestedSuite) TestARecordWithNoPathsIsKept() {
 
 func (s *pathsNestedSuite) TestTheHeaderLineIsKept() {
 	var e migrate.Entry
-	s.Require().NoError(codec.Unmarshal([]byte(`{"apiVersion":"batch.magus/v1alpha1","kind":"JobList"}`), &e))
+	s.Require().NoError(json.Unmarshal([]byte(`{"apiVersion":"batch.magus/v1alpha1","kind":"JobList"}`), &e))
 
 	got, err := pathsNested(e)
 
@@ -320,7 +320,7 @@ func (s *regroupSuite) TestARowTakesTheJobGroupAndItsAnnotations() {
 	got, err := regroup(e)
 
 	s.Require().NoError(err)
-	text, err := codec.Marshal(got)
+	text, err := json.Marshal(got)
 	s.Require().NoError(err)
 	s.JSONEq(fmt.Sprintf(`{"apiVersion":%q,"kind":"Job","metadata":{"name":"a","annotations":{%q:"claim-declarations","other/key":"v"}},"spec":{}}`,
 		job.APIVersion, job.APIVersion.Group()+"/requires"), string(text))
@@ -335,7 +335,7 @@ func (s *regroupSuite) regrouped(text []byte) ([]byte, error) {
 	if e, err = regroup(e); err != nil {
 		return nil, err
 	}
-	return codec.Marshal(e)
+	return json.Marshal(e)
 }
 
 func (s *regroupSuite) TestAMigratedLineIsKeptByteForByte() {
@@ -756,9 +756,9 @@ func (s *snakeRecordSuite) snakeRowWant() string {
 	line, err := job.MarshalRecord(row, nil)
 	s.Require().NoError(err)
 	var e map[string]any
-	s.Require().NoError(codec.Unmarshal(line, &e))
+	s.Require().NoError(json.Unmarshal(line, &e))
 	e["metadata"].(map[string]any)["annotations"] = map[string]any{"x.example/dependsOn": "keepMe"}
-	want, err := codec.Marshal(e)
+	want, err := json.Marshal(e)
 	s.Require().NoError(err)
 	return string(want)
 }
@@ -770,7 +770,7 @@ func (s *snakeRecordSuite) snaked(text string) (string, error) {
 	if e, err = snakeRecord(e); err != nil {
 		return "", err
 	}
-	out, err := codec.Marshal(e)
+	out, err := json.Marshal(e)
 	s.Require().NoError(err)
 	return string(out), nil
 }
@@ -865,7 +865,7 @@ func (s *respellFeaturesSuite) respelled(text string) string {
 	s.Require().NoError(err)
 	e, err = respellFeatures(e)
 	s.Require().NoError(err)
-	out, err := codec.Marshal(e)
+	out, err := json.Marshal(e)
 	s.Require().NoError(err)
 	return string(out)
 }
@@ -879,7 +879,7 @@ func (s *respellFeaturesSuite) TestARowsSignatureGoalsBecomesSignaturePostcondit
 	var stored struct {
 		Metadata apiversion.Metadata `json:"metadata"`
 	}
-	s.Require().NoError(codec.Unmarshal([]byte(got), &stored))
+	s.Require().NoError(json.Unmarshal([]byte(got), &stored))
 	var row job.Job
 	for _, f := range stored.Metadata.Requires("safetyscissors.job") {
 		row.Requires = append(row.Requires, string(f))

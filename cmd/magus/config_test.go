@@ -16,7 +16,7 @@ import (
 	"github.com/egladman/magus/internal/service/console"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -46,7 +46,7 @@ func (s *configViewSuite) TestJSONCarriesTheReadingList() {
 			Sources []map[string]string `json:"sources"`
 		} `json:"user"`
 	}
-	s.Require().NoError(codec.Unmarshal([]byte(out), &view), out)
+	s.Require().NoError(codecjson.Unmarshal([]byte(out), &view), out)
 	s.Equal([]map[string]string{{"url": "https://go.dev/ref/mod", "topic": "go modules",
 		"verdict": "follow", "why": "the reference", "contradicts": "https://blog.example/go"}}, view.User.Sources)
 }

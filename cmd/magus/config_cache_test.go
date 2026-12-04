@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/cache/remotetest"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
@@ -55,7 +55,7 @@ func (s *ConfigCacheImportRecordSuite) importRecord() cache.SpellImportRecord {
 	})
 	s.Require().NoError(err)
 	var rec cache.SpellImportRecord
-	s.Require().NoError(codec.Unmarshal([]byte(stdout), &rec), stdout)
+	s.Require().NoError(json.Unmarshal([]byte(stdout), &rec), stdout)
 	return rec
 }
 
@@ -87,7 +87,7 @@ func (s *ConfigCacheImportRecordSuite) TestAFailedImportStillPrintsItsRows() {
 	})
 	s.Require().ErrorContains(err, "no remote backend configured")
 	var rec cache.SpellImportRecord
-	s.Require().NoError(codec.Unmarshal([]byte(stdout), &rec), stdout)
+	s.Require().NoError(json.Unmarshal([]byte(stdout), &rec), stdout)
 	s.False(rec.Restored)
 	s.Len(rec.Spells, 1)
 }

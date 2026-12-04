@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // A target that never replays is the most expensive kind of misconfiguration, because
@@ -216,7 +216,7 @@ func scanJournal(path string, only map[string]bool, fn func(journalRecord)) erro
 			CacheKey   string `json:"cache_key"`
 			DurationMs int64  `json:"duration_ms"`
 		}
-		if err := codec.Unmarshal(sc.Bytes(), &rec); err != nil || rec.Target == "" {
+		if err := json.Unmarshal(sc.Bytes(), &rec); err != nil || rec.Target == "" {
 			continue
 		}
 		if rec.Kind != "result" && rec.Kind != "exec" {

@@ -16,7 +16,8 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
 )
 
@@ -139,7 +140,7 @@ type settingLine struct {
 }
 
 func settingsLog(cacheDir string) (file.JSONL[settingLine], error) {
-	return file.NewJSONL(codec.JSONLConfig[settingLine]{
+	return file.NewJSONL(lines.Config[settingLine]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(cacheDir, settingsFile),
 		Perm: 0o644,
@@ -194,8 +195,8 @@ func rememberSettings(cacheDir string, settings map[string]builtin.Setting) {
 // sameEncoding reports whether a and b encode alike, which is the sameness a setting read back
 // from the file can have: an empty list of markers reads back as none.
 func sameEncoding(a, b builtin.Setting) bool {
-	x, errA := codec.Marshal(a)
-	y, errB := codec.Marshal(b)
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
 	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 

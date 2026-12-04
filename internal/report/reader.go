@@ -10,7 +10,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 )
 
@@ -23,7 +23,7 @@ type Line struct {
 }
 
 // Decode unmarshals the record's fields into v.
-func (l Line) Decode(v any) error { return codec.Unmarshal(l.Raw, v) }
+func (l Line) Decode(v any) error { return json.Unmarshal(l.Raw, v) }
 
 // recordPrefix opens every line a magus writes as a record (see envelope.appendJSONL).
 // Requiring it keeps a JSON line some other program printed from reading as a record.
@@ -40,7 +40,7 @@ func ParseLine(b []byte) (Line, error) {
 		APIVersion types.APIVersion `json:"api_version"`
 		Type       string           `json:"type"`
 	}
-	if err := codec.Unmarshal(b, &head); err != nil {
+	if err := json.Unmarshal(b, &head); err != nil {
 		return Line{}, fmt.Errorf("report: not a record: %w", err)
 	}
 	if head.Type == "" {

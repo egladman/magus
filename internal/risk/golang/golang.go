@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/risk"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 )
 
 // TestOp is the go spell op whose package arguments a scoped gate narrows.
@@ -310,7 +310,7 @@ func GoList(ctx context.Context, dir string) ([]byte, error) {
 }
 
 func decodeGoList(out []byte) ([]goPackage, error) {
-	dec := codec.NewDecoder(bytes.NewReader(out))
+	dec := codecjson.NewDecoder(bytes.NewReader(out))
 	var pkgs []goPackage
 	for {
 		var p goPackage

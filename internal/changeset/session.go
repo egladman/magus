@@ -43,7 +43,8 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // ErrNoStateDir is what a Store with no state directory answers when asked to read or record a
@@ -554,17 +555,17 @@ type (
 )
 
 func (s *Store) viewedLog() (file.JSONL[viewedLine], error) {
-	return file.NewJSONL(codec.JSONLConfig[viewedLine]{Log: slog.With(attr.Component("magus")), Path: s.viewedPath, Perm: 0o644, Old: oldFile(s.viewedPath, "viewed.json"),
+	return file.NewJSONL(codeclines.Config[viewedLine]{Log: slog.With(attr.Component("magus")), Path: s.viewedPath, Perm: 0o644, Old: oldFile(s.viewedPath, "viewed.json"),
 		Key: func(l viewedLine) string { return l.Digest }, Live: func(l viewedLine) bool { return l.Viewed }})
 }
 
 func (s *Store) seenLog() (file.JSONL[seenLine], error) {
-	return file.NewJSONL(codec.JSONLConfig[seenLine]{Log: slog.With(attr.Component("magus")), Path: s.seenPath, Perm: 0o644, Old: oldFile(s.seenPath, "seen-threads.json"),
+	return file.NewJSONL(codeclines.Config[seenLine]{Log: slog.With(attr.Component("magus")), Path: s.seenPath, Perm: 0o644, Old: oldFile(s.seenPath, "seen-threads.json"),
 		Key: func(l seenLine) string { return l.ID }})
 }
 
 func (s *Store) draftsLog() (file.JSONL[draftLine], error) {
-	return file.NewJSONL(codec.JSONLConfig[draftLine]{Log: slog.With(attr.Component("magus")), Path: s.draftsPath, Perm: 0o644, Old: oldFile(s.draftsPath, "drafts.json"),
+	return file.NewJSONL(codeclines.Config[draftLine]{Log: slog.With(attr.Component("magus")), Path: s.draftsPath, Perm: 0o644, Old: oldFile(s.draftsPath, "drafts.json"),
 		Key: func(l draftLine) string { return l.ID }, Live: func(l draftLine) bool { return !l.Removed && l.Comment != nil }})
 }
 
@@ -620,8 +621,8 @@ func (s *Store) saveDrafts(drafts []diff.Comment) {
 
 // sameJSON reports whether a and b encode alike.
 func sameJSON(a, b any) bool {
-	x, errA := codec.Marshal(a)
-	y, errB := codec.Marshal(b)
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
 	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 

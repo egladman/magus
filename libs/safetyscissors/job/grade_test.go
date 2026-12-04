@@ -10,7 +10,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // gradingSuite is the store every grading suite declares job j1 in: its tree reads
@@ -181,7 +182,7 @@ func (s *GradeSuite) TestRunsAndGradesAreLinesOfGradesJSONL() {
 	ref := s.report(testCheck())
 	s.grade(ref)
 
-	read, err := codec.ReadLines(filepath.Join(s.dir, gradesFileName))
+	read, err := lines.Read(filepath.Join(s.dir, gradesFileName))
 	s.Require().NoError(err)
 	s.Require().Len(read.Lines, 2)
 	var kinds []string
@@ -189,7 +190,7 @@ func (s *GradeSuite) TestRunsAndGradesAreLinesOfGradesJSONL() {
 		var probe struct {
 			Kind string `json:"kind"`
 		}
-		s.Require().NoError(codec.Unmarshal(line.Text, &probe))
+		s.Require().NoError(json.Unmarshal(line.Text, &probe))
 		kinds = append(kinds, probe.Kind)
 	}
 	s.Equal([]string{"Run", "Grade"}, kinds)
@@ -204,7 +205,7 @@ func (s *GradeSuite) TestALineOfAnotherKindIsRefused() {
 
 	_, err := s.store.Grade(s.T().Context(), "j1", nil)
 
-	s.ErrorIs(err, codec.ErrLineUndecodable)
+	s.ErrorIs(err, lines.ErrUndecodable)
 }
 
 // An older build's camelCase run line carries no api_version, so it is refused rather
@@ -216,7 +217,7 @@ func (s *GradeSuite) TestAnOlderBuildsRunLineIsRefused() {
 
 	_, err := s.store.Grade(s.T().Context(), "j1", map[string]RunRef{"tests": "run-1"})
 
-	s.ErrorIs(err, codec.ErrLineUndecodable)
+	s.ErrorIs(err, lines.ErrUndecodable)
 }
 
 // grades.jsonl has no migration, so a line written before goal became postcondition is
@@ -229,13 +230,13 @@ func (s *GradeSuite) TestARunLineSpellingGoalIsRefused() {
 
 	_, err := s.store.Grade(s.T().Context(), "j1", map[string]RunRef{"tests": "run-1"})
 
-	s.ErrorIs(err, codec.ErrLineUndecodable)
+	s.ErrorIs(err, lines.ErrUndecodable)
 	s.ErrorContains(err, "spells goal")
 }
 
 func (s *GradeSuite) TestAGradeLineSpellingGoalsIsRefused() {
 	var e gradesEntry
-	err := codec.Unmarshal([]byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"Grade","job":"j1","graded":1,"verified":false,"goals":[]}`), &e)
+	err := json.Unmarshal([]byte(`{"api_version":"safetyscissors.job/v1alpha1","kind":"Grade","job":"j1","graded":1,"verified":false,"goals":[]}`), &e)
 
 	s.ErrorContains(err, "spells goal")
 }
@@ -249,7 +250,7 @@ func (s *GradeSuite) TestAMemberANewerWriterStoredInAGradeOrARunIsRefused() {
 			`"check":{"target":"test","project":"."},"tree":"t","exit":0,"started":1,"ended":2,"later":1}`,
 	} {
 		var e gradesEntry
-		err := codec.Unmarshal([]byte(line), &e)
+		err := json.Unmarshal([]byte(line), &e)
 
 		refused, ok := errors.AsType[*UnknownMemberError](err)
 		s.Require().True(ok, "%s: %v", line, err)
@@ -263,9 +264,9 @@ func (s *GradeSuite) TestARunsAndAGradesLinesArePinned() {
 	rec.Ref = "run-1"
 	grade := recordGrade(Grade{Job: "j1", Postconditions: []PostconditionGrade{{Postcondition: "tests", Ref: "run-1", Basis: BasisAttested, Passed: true}}}, time.UnixMilli(7))
 
-	runLine, err := codec.Marshal(gradesEntry{run: &rec})
+	runLine, err := json.Marshal(gradesEntry{run: &rec})
 	s.Require().NoError(err)
-	gradeLine, err := codec.Marshal(gradesEntry{grade: grade})
+	gradeLine, err := json.Marshal(gradesEntry{grade: grade})
 	s.Require().NoError(err)
 
 	s.Equal(`{"api_version":"safetyscissors.job/v1alpha1","kind":"Run","ref":"run-1","job":"j1","postcondition":"tests","basis":"witnessed",`+

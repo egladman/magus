@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 type EventSuite struct{ suite.Suite }
@@ -15,7 +15,7 @@ func TestEvent(t *testing.T) { suite.Run(t, new(EventSuite)) }
 // decode reads one wire line through Event's own decoder.
 func decode(line []byte) (Event, error) {
 	var e Event
-	err := codec.Unmarshal(line, &e)
+	err := json.Unmarshal(line, &e)
 	return e, err
 }
 
@@ -36,7 +36,7 @@ func (s *EventSuite) TestMarshalsFlat() {
 			Error:      "exit 1",
 		},
 	}
-	got, err := codec.Marshal(e)
+	got, err := json.Marshal(e)
 	s.Require().NoError(err)
 	s.JSONEq(`{
 		"api_version":"safetyscissors.journal-stream/v1alpha1","type":"target.result","ts":1756312800000,
@@ -59,7 +59,7 @@ func (s *EventSuite) TestEveryTypeRoundTrips() {
 		body, ok := bodies[typ]
 		s.Require().True(ok, "taxonomy type %q has no round-trip case; add one", typ)
 		want := Event{Ts: 1756312800000, Workspace: "/repo", Inv: "inv1", Body: body}
-		line, err := codec.Marshal(want)
+		line, err := json.Marshal(want)
 		s.Require().NoError(err)
 		got, err := decode(line)
 		s.Require().NoError(err)
@@ -71,12 +71,12 @@ func (s *EventSuite) TestEveryTypeRoundTrips() {
 // TestANilBodyDoesNotMarshal: a typeless line cannot be parsed by any
 // subscriber, so producing one fails at the producer.
 func (s *EventSuite) TestANilBodyDoesNotMarshal() {
-	_, err := codec.Marshal(Event{Ts: 1})
+	_, err := json.Marshal(Event{Ts: 1})
 	s.ErrorContains(err, "no body")
 }
 
 func (s *EventSuite) TestABodyThatIsNotAnObjectDoesNotMarshal() {
-	_, err := codec.Marshal(Event{Ts: 1, Body: scalarBody{}})
+	_, err := json.Marshal(Event{Ts: 1, Body: scalarBody{}})
 	s.ErrorContains(err, "want a JSON object")
 }
 
@@ -138,18 +138,18 @@ func (s *EventSuite) TestParseEventTypeRejectsTypos() {
 // "duration_ms":0 says a replay took no time. Under jsonv2 `omitempty` keeps a zero
 // number, so these fields carry `omitzero`.
 func (s *EventSuite) TestOmitsInapplicableNumbers() {
-	cached, err := codec.Marshal(Event{Ts: 1, Body: Target{
+	cached, err := json.Marshal(Event{Ts: 1, Body: Target{
 		Project: "api", Target: "build", Status: "ok", CacheHit: true, Ref: "out_1",
 	}})
 	s.Require().NoError(err)
 	s.NotContains(string(cached), "duration_ms", "a replay has no duration to report")
 
-	started, err := codec.Marshal(Event{Ts: 1, Body: Run{Phase: "started"}})
+	started, err := json.Marshal(Event{Ts: 1, Body: Run{Phase: "started"}})
 	s.Require().NoError(err)
 	s.NotContains(string(started), "duration_ms", "a run that just started has no duration")
 
 	// Present when it genuinely applies, so the omission above is not just "never emitted".
-	ran, err := codec.Marshal(Event{Ts: 1, Body: Target{Status: "ok", DurationMs: 1200}})
+	ran, err := json.Marshal(Event{Ts: 1, Body: Target{Status: "ok", DurationMs: 1200}})
 	s.Require().NoError(err)
 	s.Contains(string(ran), `"duration_ms":1200`)
 }

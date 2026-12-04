@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/types"
 )
@@ -348,7 +348,7 @@ func (c *Cache) exportArtifact(ctx context.Context, projectPath, hash string, w 
 	// minting a fresh local ref for identical inputs.
 	if c.outputs != nil {
 		if desc, err := c.outputs.newestDescriptor(hash); err == nil {
-			if data, mErr := codec.Marshal(desc); mErr == nil {
+			if data, mErr := json.Marshal(desc); mErr == nil {
 				rel := path.Join("outputs", hash, desc.Attempt+descExt)
 				data, err := secrets.Redact(ctx, data)
 				if err != nil {

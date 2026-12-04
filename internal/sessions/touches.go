@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -410,7 +410,7 @@ func readActivity(ctx context.Context, base, session string, limit int) (Activit
 			sp := activitySpawn{Child: e.Name, Lease: e.Lease, At: e.Time}
 			if raw, err := recorder.ReadCallPayload(base, e.Request); err == nil {
 				var req recorder.AgentSpawnRequest
-				if codec.Unmarshal(raw, &req) == nil {
+				if json.Unmarshal(raw, &req) == nil {
 					sp.DeclaredModel = req.DeclaredModel
 				}
 			}

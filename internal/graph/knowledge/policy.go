@@ -8,7 +8,7 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/readlog"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/types"
 )
 
@@ -25,7 +25,7 @@ type PolicyRecord struct {
 
 // policyRecords is the store of PolicyRecord: one entry, the last open's.
 func policyRecords(cacheDir string) (file.JSONL[PolicyRecord], error) {
-	return file.NewJSONL(codec.JSONLConfig[PolicyRecord]{
+	return file.NewJSONL(lines.Config[PolicyRecord]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(StoreDir(cacheDir), "target-policies.jsonl"),
 		Perm: 0o644,

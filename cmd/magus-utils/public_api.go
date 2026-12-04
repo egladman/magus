@@ -20,7 +20,7 @@ import (
 
 	"github.com/egladman/magus/internal/generate/emit"
 	"github.com/egladman/magus/libs/clikit/command"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 )
 
 // publicGoPackages is the one list of packages whose exported Go API is locked.
@@ -90,7 +90,7 @@ func loadGoPackages(dir string) ([]*gotypes.Package, error) {
 
 	exports := map[string]string{}
 	listed := map[string]listedPackage{}
-	dec := codec.NewDecoder(bytes.NewReader(stdout))
+	dec := codecjson.NewDecoder(bytes.NewReader(stdout))
 	for {
 		var p listedPackage
 		if err := dec.Decode(&p); err != nil {

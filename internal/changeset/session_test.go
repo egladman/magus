@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/auth"
-	"github.com/egladman/magus/libs/codec"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types/diff"
 	"github.com/stretchr/testify/assert"
@@ -163,7 +163,7 @@ func TestViewedAndSeenAreAppendedAsJSONLines(t *testing.T) {
 	assert.Equal(t, want, restored)
 }
 
-// Compaction is the one rewrite: once the file is codec.CompactDue, it is rewritten to its last
+// Compaction is the one rewrite: once the file is codeclines.CompactDue, it is rewritten to its last
 // line per key, by rename, and an ended key leaves it.
 func TestAnAppendOnlyFileCompactsPastItsBound(t *testing.T) {
 	dir := t.TempDir()
@@ -177,7 +177,7 @@ func TestAnAppendOnlyFileCompactsPastItsBound(t *testing.T) {
 
 	b, err := os.ReadFile(filepath.Join(dir, "review", "viewed.jsonl"))
 	require.NoError(t, err)
-	assert.False(t, codec.CompactDue(strings.Count(string(b), "\n"), 1), "the toggles were folded away")
+	assert.False(t, codeclines.CompactDue(strings.Count(string(b), "\n"), 1), "the toggles were folded away")
 	assert.Equal(t, []string{"d2"}, NewStore(dir).Attach("/w", "working", diff.Diff{}, "").Viewed)
 }
 
@@ -197,7 +197,7 @@ func TestOldJSONStateIsNamedNotRead(t *testing.T) {
 			require.NoError(t, mkdirAllWrite(old, `["x"]`))
 
 			err := load(NewStore(dir))
-			require.ErrorIs(t, err, codec.ErrLegacyStore)
+			require.ErrorIs(t, err, codeclines.ErrLegacyStore)
 			require.ErrorContains(t, err, "preserve it")
 			got := NewStore(dir).Attach("/w", "working", diff.Diff{}, "")
 			assert.Empty(t, got.Viewed)

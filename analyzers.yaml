@@ -350,7 +350,7 @@ proofread:
     cmd/magus/query.go: {code-comment-budget: 23, code-comment-sentence: 26, comment-caps: 13, comment-first-person: 1, comment-history: 3, doc-path: 1, provenance: 1}
     cmd/magus/query_test.go: {code-comment-budget: 5, code-comment-sentence: 27, comment-caps: 3, comment-history: 2}
     cmd/magus/queue.go: {code-comment-budget: 4, code-comment-sentence: 4}
-    cmd/magus/queue_test.go: {code-comment-budget: 4, code-comment-sentence: 11}
+    cmd/magus/queue_test.go: {code-comment-budget: 3, code-comment-sentence: 9}
     cmd/magus/quiet.go: {code-comment-budget: 1, code-comment-sentence: 1}
     cmd/magus/refs.go: {code-comment-budget: 10, code-comment-sentence: 17, comment-caps: 9}
     cmd/magus/refs_test.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 3}

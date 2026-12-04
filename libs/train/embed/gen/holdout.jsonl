@@ -105,6 +105,7 @@
 {"group":"file:changes/unreleased/compact-worker-records.md","path":"changes/unreleased/compact-worker-records.md"}
 {"group":"file:changes/unreleased/conformance-alias.md","path":"changes/unreleased/conformance-alias.md"}
 {"group":"file:changes/unreleased/conformance-sibling-sprawl.md","path":"changes/unreleased/conformance-sibling-sprawl.md"}
+{"group":"file:changes/unreleased/conformance-split-own-lines.md","path":"changes/unreleased/conformance-split-own-lines.md"}
 {"group":"file:changes/unreleased/console-failures-always-shown.md","path":"changes/unreleased/console-failures-always-shown.md"}
 {"group":"file:changes/unreleased/console-figure-edges.md","path":"changes/unreleased/console-figure-edges.md"}
 {"group":"file:changes/unreleased/console-serves-only-the-embedded-app.md","path":"changes/unreleased/console-serves-only-the-embedded-app.md"}
@@ -116,6 +117,7 @@
 {"group":"file:changes/unreleased/data-format-spells.md","path":"changes/unreleased/data-format-spells.md"}
 {"group":"file:changes/unreleased/debt-accessors-clis.md","path":"changes/unreleased/debt-accessors-clis.md"}
 {"group":"file:changes/unreleased/declared-timeout-bounds-target-own-time.md","path":"changes/unreleased/declared-timeout-bounds-target-own-time.md"}
+{"group":"file:changes/unreleased/degraded-run-section.md","path":"changes/unreleased/degraded-run-section.md"}
 {"group":"file:changes/unreleased/delete-ci-shard-max-shards-advice.md","path":"changes/unreleased/delete-ci-shard-max-shards-advice.md"}
 {"group":"file:changes/unreleased/delete-run-gate.md","path":"changes/unreleased/delete-run-gate.md"}
 {"group":"file:changes/unreleased/descendant-write-race.md","path":"changes/unreleased/descendant-write-race.md"}
@@ -138,12 +140,14 @@
 {"group":"file:changes/unreleased/figure-svg-conformance.md","path":"changes/unreleased/figure-svg-conformance.md"}
 {"group":"file:changes/unreleased/figure-svg-drops-anchor-line.md","path":"changes/unreleased/figure-svg-drops-anchor-line.md"}
 {"group":"file:changes/unreleased/file-split-relation-and-rule.md","path":"changes/unreleased/file-split-relation-and-rule.md"}
+{"group":"file:changes/unreleased/fix-guard-access-followups.md","path":"changes/unreleased/fix-guard-access-followups.md"}
 {"group":"file:changes/unreleased/fix-safetyscissors-review-security.md","path":"changes/unreleased/fix-safetyscissors-review-security.md"}
 {"group":"file:changes/unreleased/flags-repeated-and-command.md","path":"changes/unreleased/flags-repeated-and-command.md"}
 {"group":"file:changes/unreleased/fold-path-completion-man-self.md","path":"changes/unreleased/fold-path-completion-man-self.md"}
 {"group":"file:changes/unreleased/fold-path-completion-man.md","path":"changes/unreleased/fold-path-completion-man.md"}
 {"group":"file:changes/unreleased/fork-binds-the-right-checkout.md","path":"changes/unreleased/fork-binds-the-right-checkout.md"}
 {"group":"file:changes/unreleased/fork-claim-notes.md","path":"changes/unreleased/fork-claim-notes.md"}
+{"group":"file:changes/unreleased/fork-limit-placement.md","path":"changes/unreleased/fork-limit-placement.md"}
 {"group":"file:changes/unreleased/fork-rules-at-every-door.md","path":"changes/unreleased/fork-rules-at-every-door.md"}
 {"group":"file:changes/unreleased/format-tidy-args.md","path":"changes/unreleased/format-tidy-args.md"}
 {"group":"file:changes/unreleased/four-model-tiers-named-for-the-work.md","path":"changes/unreleased/four-model-tiers-named-for-the-work.md"}
@@ -190,6 +194,7 @@
 {"group":"file:changes/unreleased/hook-glue-binary-from-event-cwd.md","path":"changes/unreleased/hook-glue-binary-from-event-cwd.md"}
 {"group":"file:changes/unreleased/hook-output-by-audience-a-guard-deny-shows.md","path":"changes/unreleased/hook-output-by-audience-a-guard-deny-shows.md"}
 {"group":"file:changes/unreleased/hooks-judge-with-the-checkout-binary.md","path":"changes/unreleased/hooks-judge-with-the-checkout-binary.md"}
+{"group":"file:changes/unreleased/ignore-unknown-keys.md","path":"changes/unreleased/ignore-unknown-keys.md"}
 {"group":"file:changes/unreleased/image-tree-directory-pattern.md","path":"changes/unreleased/image-tree-directory-pattern.md"}
 {"group":"file:changes/unreleased/integration-defers-the-settle.md","path":"changes/unreleased/integration-defers-the-settle.md"}
 {"group":"file:changes/unreleased/job-apply-add-write-path.md","path":"changes/unreleased/job-apply-add-write-path.md"}
@@ -215,6 +220,7 @@
 {"group":"file:changes/unreleased/job-store-schema-not-commit.md","path":"changes/unreleased/job-store-schema-not-commit.md"}
 {"group":"file:changes/unreleased/job-verbs-stay-scoped-ended.md","path":"changes/unreleased/job-verbs-stay-scoped-ended.md"}
 {"group":"file:changes/unreleased/job-wait-accepts-a-same-second-run.md","path":"changes/unreleased/job-wait-accepts-a-same-second-run.md"}
+{"group":"file:changes/unreleased/jobs-max-claims-caps-every-job.md","path":"changes/unreleased/jobs-max-claims-caps-every-job.md"}
 {"group":"file:changes/unreleased/jobs-retain.md","path":"changes/unreleased/jobs-retain.md"}
 {"group":"file:changes/unreleased/json-keys-are-snake-case.md","path":"changes/unreleased/json-keys-are-snake-case.md"}
 {"group":"file:changes/unreleased/lapsed-judgment-passes-an-outside-append.md","path":"changes/unreleased/lapsed-judgment-passes-an-outside-append.md"}
@@ -349,6 +355,7 @@
 {"group":"file:changes/unreleased/spell-import-memo.md","path":"changes/unreleased/spell-import-memo.md"}
 {"group":"file:changes/unreleased/spell-publish.md","path":"changes/unreleased/spell-publish.md"}
 {"group":"file:changes/unreleased/spells-can-be-imported-from-registry.md","path":"changes/unreleased/spells-can-be-imported-from-registry.md"}
+{"group":"file:changes/unreleased/splice-removes-files.md","path":"changes/unreleased/splice-removes-files.md"}
 {"group":"file:changes/unreleased/stale-binary-advisory-go-c-deny.md","path":"changes/unreleased/stale-binary-advisory-go-c-deny.md"}
 {"group":"file:changes/unreleased/stale-binary-lets-recovery-through.md","path":"changes/unreleased/stale-binary-lets-recovery-through.md"}
 {"group":"file:changes/unreleased/status-drops-waiter-kind.md","path":"changes/unreleased/status-drops-waiter-kind.md"}
@@ -387,6 +394,8 @@
 {"group":"file:changes/unreleased/write-path-config-key-claims.md","path":"changes/unreleased/write-path-config-key-claims.md"}
 {"group":"file:changes/unreleased/write-that-opens-unrelated-unit-work.md","path":"changes/unreleased/write-that-opens-unrelated-unit-work.md"}
 {"group":"file:changes/unreleased/writing-rules.md","path":"changes/unreleased/writing-rules.md"}
+{"group":"dir:cmd/magus-template","path":"cmd/magus-template/main.go"}
+{"group":"dir:cmd/magus-template","path":"cmd/magus-template/main_test.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/admit.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/affected.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/affected_test.go"}
@@ -444,6 +453,7 @@
 {"group":"dir:cmd/magus","path":"cmd/magus/job_grant_test.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/job_graph.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/job_graph_test.go"}
+{"group":"dir:cmd/magus","path":"cmd/magus/job_integration_test.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/job_notes.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/job_stop.go"}
 {"group":"dir:cmd/magus","path":"cmd/magus/job_stop_test.go"}
@@ -850,6 +860,15 @@
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1068.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1069.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1070.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1071.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1072.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1073.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1074.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1075.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1076.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1077.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1078.md"}
+{"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/MGS1079.md"}
 {"group":"dir:docs/reference/codes/magusfile","path":"docs/reference/codes/magusfile/README.md"}
 {"group":"file:docs/reference/rules/busy-wait.md","path":"docs/reference/rules/busy-wait.md"}
 {"group":"file:docs/reference/rules/buzz-before-skill.md","path":"docs/reference/rules/buzz-before-skill.md"}
@@ -1020,6 +1039,7 @@
 {"group":"dir:hack/lint","path":"hack/lint/markdown-carries-no-mermaid.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/markdown-proofread.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/measured-claims-cite-their-run.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/new-names-follow-the-workspace-convention.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/no-hand-bound-flags.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/no-throw.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/package-install-targets-never-replay.buzz"}
@@ -1062,6 +1082,10 @@
 {"group":"dir:internal/edit","path":"internal/edit/edit_test.go"}
 {"group":"dir:internal/edit","path":"internal/edit/grade.go"}
 {"group":"dir:internal/edit","path":"internal/edit/grade_test.go"}
+{"group":"dir:internal/edit","path":"internal/edit/kind_json_patch.go"}
+{"group":"dir:internal/edit","path":"internal/edit/kind_move.go"}
+{"group":"dir:internal/edit","path":"internal/edit/kind_patch.go"}
+{"group":"dir:internal/edit","path":"internal/edit/kind_replace_across.go"}
 {"group":"dir:internal/edit","path":"internal/edit/rename.go"}
 {"group":"dir:internal/edit","path":"internal/edit/rename_test.go"}
 {"group":"dir:internal/embedtable","path":"internal/embedtable/embedtable.go"}
@@ -1121,6 +1145,7 @@
 {"group":"dir:internal/guard","path":"internal/guard/claim.go"}
 {"group":"dir:internal/guard","path":"internal/guard/claim_auto.go"}
 {"group":"dir:internal/guard","path":"internal/guard/claim_auto_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/claim_integration_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/claim_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/clear_cache.go"}
 {"group":"dir:internal/guard","path":"internal/guard/clear_cache_test.go"}
@@ -1152,6 +1177,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/dir_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/drift.go"}
 {"group":"dir:internal/guard","path":"internal/guard/drift_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/effect.go"}
+{"group":"dir:internal/guard","path":"internal/guard/effect_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/env.go"}
 {"group":"dir:internal/guard","path":"internal/guard/env_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/exit_echo.go"}
@@ -1196,6 +1223,7 @@
 {"group":"dir:internal/guard","path":"internal/guard/human_only.go"}
 {"group":"dir:internal/guard","path":"internal/guard/human_only_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/integrator_vcs.go"}
+{"group":"dir:internal/guard","path":"internal/guard/integrator_vcs_integration_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/integrator_vcs_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/interpreter.go"}
 {"group":"dir:internal/guard","path":"internal/guard/interpreter_test.go"}
@@ -1209,6 +1237,7 @@
 {"group":"dir:internal/guard","path":"internal/guard/lease_claim_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lease_denial.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lease_denial_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/lease_integration_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lease_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/load_contract.go"}
 {"group":"dir:internal/guard","path":"internal/guard/load_contract_test.go"}
@@ -1284,6 +1313,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/session_load_next_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/session_rejudge.go"}
 {"group":"dir:internal/guard","path":"internal/guard/session_rejudge_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/set_aside.go"}
+{"group":"dir:internal/guard","path":"internal/guard/set_aside_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/shell.go"}
 {"group":"dir:internal/guard","path":"internal/guard/shell_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/skill.go"}
@@ -1333,6 +1364,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/unknown_argv_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/unverified.go"}
 {"group":"dir:internal/guard","path":"internal/guard/unverified_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/user_policy.go"}
+{"group":"dir:internal/guard","path":"internal/guard/user_policy_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/vcs.go"}
 {"group":"dir:internal/guard","path":"internal/guard/vcs_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/wait_set.go"}
@@ -1342,6 +1375,7 @@
 {"group":"dir:internal/guard","path":"internal/guard/wiring.go"}
 {"group":"dir:internal/guard","path":"internal/guard/wiring_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/worker_vcs.go"}
+{"group":"dir:internal/guard","path":"internal/guard/worker_vcs_integration_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/worker_vcs_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/workspace_rule.go"}
 {"group":"dir:internal/guard","path":"internal/guard/workspace_rule_test.go"}
@@ -1893,8 +1927,6 @@
 {"group":"dir:libs/proofread/train/wordclass","path":"libs/proofread/train/wordclass/train.go"}
 {"group":"dir:libs/proofread/train/wordclass","path":"libs/proofread/train/wordclass/train_test.go"}
 {"group":"dir:libs/safetyscissors","path":"libs/safetyscissors/README.md"}
-{"group":"dir:libs/safetyscissors","path":"libs/safetyscissors/doc.go"}
-{"group":"dir:libs/safetyscissors","path":"libs/safetyscissors/doc_test.go"}
 {"group":"dir:libs/safetyscissors","path":"libs/safetyscissors/errors.go"}
 {"group":"dir:libs/safetyscissors/job/gen/jobtest","path":"libs/safetyscissors/job/gen/jobtest/check_spec.go"}
 {"group":"dir:libs/safetyscissors/job/gen/jobtest","path":"libs/safetyscissors/job/gen/jobtest/reader.go"}

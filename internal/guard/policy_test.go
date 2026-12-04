@@ -15,7 +15,8 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/sessions"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/step"
@@ -75,7 +76,7 @@ func TestPolicyMarkerPreservesLegacyState(t *testing.T) {
 	log, err := policyMarkerLog(path)
 	require.NoError(t, err)
 	_, err = log.Load()
-	require.ErrorIs(t, err, codec.ErrLegacyStore)
+	require.ErrorIs(t, err, lines.ErrLegacyStore)
 	_, ok := readPolicyMarker(path)
 	assert.False(t, ok)
 	writePolicyMarker(path, policyMarker{Digest: "new"})
@@ -179,7 +180,7 @@ func TestRecordPolicyEventCarriesRefsNotBodies(t *testing.T) {
 	body, err := loggedPayload(base, tightened.Request.Ref)
 	require.NoError(t, err)
 	var got policyEvent
-	require.NoError(t, codec.Unmarshal(body, &got))
+	require.NoError(t, json.Unmarshal(body, &got))
 	assert.Equal(t, policyEvent{APIVersion: policyAPIVersion, Action: PolicyTightened, Digest: "d2", Previous: "d1", Sources: []PolicySource{src}}, got)
 }
 
@@ -432,7 +433,7 @@ func (s *PolicySnapshotSuite) TestADeferredWriteThatFailsIsRecordedAsDegraded() 
 	var recs []types.DegradedRecord
 	for line := range strings.Lines(string(raw)) {
 		var rec types.DegradedRecord
-		s.Require().NoError(codec.Unmarshal([]byte(line), &rec))
+		s.Require().NoError(json.Unmarshal([]byte(line), &rec))
 		recs = append(recs, rec)
 	}
 	s.Require().NotEmpty(recs)

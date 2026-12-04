@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json/lines"
 )
 
 // checkNewCheckout refuses a dir CreateCheckout cannot make: relative, already there, or
@@ -44,7 +44,7 @@ type checkoutRecord struct {
 }
 
 func madeCheckouts(meta string) (file.JSONL[checkoutRecord], error) {
-	return file.NewJSONL(codec.JSONLConfig[checkoutRecord]{
+	return file.NewJSONL(lines.Config[checkoutRecord]{
 		Log:  slog.With(attr.Component("magus")),
 		Path: filepath.Join(meta, madeCheckoutsFile),
 		Perm: 0o644,

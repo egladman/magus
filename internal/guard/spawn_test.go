@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -406,7 +406,7 @@ func (s *scheduledPromptSuite) SetupTest() {
 }
 
 func (s *scheduledPromptSuite) spawnChild(id string) {
-	body, err := codec.Marshal(spawnedAgent{ID: id})
+	body, err := codecjson.Marshal(spawnedAgent{ID: id})
 	s.Require().NoError(err)
 	writeAgentMarker(s.facts, spawnedAgentKind(id), body)
 }

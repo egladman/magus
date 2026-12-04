@@ -22,7 +22,7 @@ import (
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -56,7 +56,7 @@ type spawnFields struct {
 func spawnedAgentID(response any) string {
 	if s, ok := response.(string); ok {
 		var decoded any
-		if codec.Unmarshal([]byte(s), &decoded) != nil {
+		if json.Unmarshal([]byte(s), &decoded) != nil {
 			return ""
 		}
 		response = decoded
@@ -278,7 +278,7 @@ type backgroundSpawn struct {
 }
 
 func recordBackgroundSpawn(facts hint.Gate, b backgroundSpawn) {
-	body, err := codec.Marshal(b)
+	body, err := json.Marshal(b)
 	if err != nil {
 		return
 	}
@@ -772,7 +772,7 @@ const agentBaseRefusals = "guard/agent-base"
 // agentBaseRefusedKind names one refused registration: row as it stood, every field of it,
 // from the checkout at workspace.
 func agentBaseRefusedKind(row jobtypes.Job, workspace string) hint.MarkerKind {
-	body, _ := codec.Marshal(row)
+	body, _ := json.Marshal(row)
 	sum := sha256.Sum256(append(body, "\x00"+workspace...))
 	return hint.MarkerKind("agent-base-refused-" + hex.EncodeToString(sum[:8]))
 }
@@ -862,7 +862,7 @@ type transcriptUsage struct {
 			CacheRead  int64 `json:"cache_read_input_tokens"`
 			CacheWrite int64 `json:"cache_creation_input_tokens"`
 		} `json:"usage"`
-		Content codec.RawMessage `json:"content"`
+		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 	// IsSidechain marks a subagent's line written into its parent's transcript.
 	IsSidechain *bool  `json:"isSidechain"`
@@ -877,10 +877,10 @@ type transcriptUsage struct {
 			} `json:"last_token_usage"`
 			Window int64 `json:"model_context_window"`
 		} `json:"info"`
-		Name      string           `json:"name"`
-		Arguments string           `json:"arguments"`
-		CallID    string           `json:"call_id"`
-		Output    codec.RawMessage `json:"output"`
+		Name      string          `json:"name"`
+		Arguments string          `json:"arguments"`
+		CallID    string          `json:"call_id"`
+		Output    json.RawMessage `json:"output"`
 	} `json:"payload"`
 }
 
@@ -938,7 +938,7 @@ func lastContextUsageIn(f *os.File) (types.ContextWindow, bool) {
 			continue
 		}
 		var rec transcriptUsage
-		if codec.Unmarshal(line, &rec) != nil {
+		if json.Unmarshal(line, &rec) != nil {
 			continue
 		}
 		if tokens, window, ok := rec.contextSize(); ok {
@@ -963,7 +963,7 @@ func readMarker[T any](facts hint.Gate, kind hint.MarkerKind) (T, bool) {
 		return rec, false
 	}
 	body, err := os.ReadFile(hint.MarkerPath(facts.CacheDir(), facts.Session(), kind))
-	if err != nil || codec.Unmarshal(body, &rec) != nil {
+	if err != nil || json.Unmarshal(body, &rec) != nil {
 		var zero T
 		return zero, false
 	}
@@ -971,7 +971,7 @@ func readMarker[T any](facts hint.Gate, kind hint.MarkerKind) (T, bool) {
 }
 
 func writeSpawnedAgent(facts hint.Gate, agentID string, rec spawnedAgent) {
-	body, err := codec.Marshal(rec)
+	body, err := json.Marshal(rec)
 	if err != nil {
 		return
 	}

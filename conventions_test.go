@@ -28,7 +28,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -198,7 +198,7 @@ func TestDogfoodedHookInvokesTheTemplate(t *testing.T) {
 	require.NoError(t, err, "read %s - it is tracked, so a missing one means this checkout has no guard wired", dogfoodedHookConfig)
 
 	var cfg hookSettings
-	require.NoError(t, codec.Unmarshal(raw, &cfg), "parse %s", dogfoodedHookConfig)
+	require.NoError(t, codecjson.Unmarshal(raw, &cfg), "parse %s", dogfoodedHookConfig)
 	require.NotEmpty(t, cfg.Hooks["PreToolUse"], "%s declares no PreToolUse hooks", dogfoodedHookConfig)
 
 	// Every event, not only the pre-tool ones. A checkpoint or a rehydration hook
@@ -1005,7 +1005,7 @@ func tempOnly() { _, _ = osx.CreateTemp(".", "x") }
 }
 
 // appendAllowed maps "<path>:<func>" to why that function opens a file for append itself
-// instead of calling codec.AppendLines: none of them is a JSON Lines store. It only shrinks:
+// instead of calling lines.Append: none of them is a JSON Lines store. It only shrinks:
 // TestStoresAreJSONLines fails on an entry whose site is gone.
 var appendAllowed = map[string]string{
 	"internal/proc/detach_other.go:RedirectStdio":           "a log: the process's stderr, held open as an fd",
@@ -1023,7 +1023,7 @@ var appendAllowed = map[string]string{
 
 // TestStoresAreJSONLines holds every append to a file to libs/codec.
 //
-// Tier 1, mechanical: the fix is a call to codec.AppendLines (with codec.WithoutSync() to skip the sync), which
+// Tier 1, mechanical: the fix is a call to codeclines.Append (with codeclines.WithoutSync() to skip the sync), which
 // every hand-rolled append so far could make with its behavior unchanged. A store is JSON
 // Lines (docs/design/principles/everything-is-a-file.md), and an append is how one grows, so the
 // one copy of the append decides the line framing, the single write per batch that keeps a
@@ -1042,7 +1042,7 @@ func TestStoresAreJSONLines(t *testing.T) {
 
 	assert.Empty(t, violations,
 		"these functions open a file with O_APPEND themselves. Append through libs/codec:\n"+
-			"codec.AppendLines, with codec.WithoutSync() where a sync per append costs more than\n"+
+			"codeclines.Append, with codeclines.WithoutSync() where a sync per append costs more than\n"+
 			"a lost tail. A site that is not a store (a log, a user API) goes in appendAllowed\n"+
 			"with its reason.\n\nviolations:\n%s", strings.Join(violations, "\n"))
 	assert.Empty(t, stale,

@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/sys/mem"
-	"github.com/egladman/magus/libs/codec"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/xdg"
@@ -1126,12 +1126,12 @@ const degradedFile = "degraded.jsonl"
 
 // degradedStore is the degraded record under cacheDir. It holds one line per cause, the
 // last per code winning. A line with no code is the last run that recorded.
-func degradedStore(cacheDir string) (codec.JSONL[types.DegradedRecord], error) {
-	return codec.NewJSONL(codec.JSONLConfig[types.DegradedRecord]{
+func degradedStore(cacheDir string) (codeclines.Store[types.DegradedRecord], error) {
+	return codeclines.NewStore(codeclines.Config[types.DegradedRecord]{
 		Path: filepath.Join(cacheDir, degradedFile),
 		Perm: 0o644,
 		Key:  func(r types.DegradedRecord) string { return string(r.Code) },
-	}, codec.WithLog[types.DegradedRecord](slog.Default()))
+	}, codeclines.WithLog[types.DegradedRecord](slog.Default()))
 }
 
 // RecordDegraded appends run's own line, then one line per cause in met, to the degraded

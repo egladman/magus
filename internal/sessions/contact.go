@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -76,7 +76,7 @@ func readPathContact(ctx context.Context, dir, path string) PathContact {
 			continue
 		}
 		var ev session.AgentEvent
-		if codec.Unmarshal(rec.Payload, &ev) != nil {
+		if json.Unmarshal(rec.Payload, &ev) != nil {
 			continue
 		}
 		// compat: see knowledge.go's loadKnowledgeAgentContacts. Loads store the

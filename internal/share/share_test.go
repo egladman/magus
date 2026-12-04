@@ -23,7 +23,7 @@ import (
 	"github.com/egladman/magus/internal/auth"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/rpcerr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/libs/testkit"
@@ -696,7 +696,7 @@ func TestSessionGuardBindsFirstDeviceRejectsOthers(t *testing.T) {
 			} `json:"details"`
 		} `json:"error"`
 	}
-	if err := codec.Unmarshal([]byte(body), &refused); err != nil {
+	if err := json.Unmarshal([]byte(body), &refused); err != nil {
 		t.Fatalf("403 body %q is not JSON: %v", body, err)
 	}
 	if got := refused.Error; got.Status != "PERMISSION_DENIED" ||

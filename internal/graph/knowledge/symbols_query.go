@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/types"
 )
 
@@ -97,7 +97,7 @@ func (s *Store) writeSymbolNames(shards []Shard, key string) error {
 		}
 		return nil
 	}
-	b, err := codec.Marshal(buildSymbolNames(shards, key))
+	b, err := json.Marshal(buildSymbolNames(shards, key))
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func (s *Store) readSymbolNames(man *manifest) *symbolNames {
 	path := s.namesPath()
 	n, info, hit, err := decodeFile(path, func(b []byte) (*symbolNames, error) {
 		var n symbolNames
-		err := codec.Unmarshal(b, &n)
+		err := json.Unmarshal(b, &n)
 		return &n, err
 	})
 	if err != nil {

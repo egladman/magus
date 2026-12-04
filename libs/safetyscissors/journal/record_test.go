@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // writtenLines are lines the magus writer produced before the journal moved
@@ -27,7 +27,7 @@ func TestRecord(t *testing.T) { suite.Run(t, new(RecordSuite)) }
 
 func (s *RecordSuite) decode(line string) Record {
 	var r Record
-	s.Require().NoError(codec.Unmarshal([]byte(line), &r))
+	s.Require().NoError(json.Unmarshal([]byte(line), &r))
 	return r
 }
 
@@ -35,7 +35,7 @@ func (s *RecordSuite) TestEveryWrittenKindRoundTripsByteForByte() {
 	for kind, line := range writtenLines {
 		r := s.decode(line)
 		s.Equal(kind, r.Kind())
-		got, err := codec.Marshal(r)
+		got, err := json.Marshal(r)
 		s.Require().NoError(err, "kind %s", kind)
 		s.Equal(line, string(got), "kind %s", kind)
 	}
@@ -61,7 +61,7 @@ func (s *RecordSuite) TestNewRecordWritesWhatTheWriterWrote() {
 		MaxRSSBytes:    70418432,
 		CPU:            745 * time.Millisecond,
 	})
-	got, err := codec.Marshal(r)
+	got, err := json.Marshal(r)
 	s.Require().NoError(err)
 	s.Equal(writtenLines[KindRun], string(got))
 
@@ -69,7 +69,7 @@ func (s *RecordSuite) TestNewRecordWritesWhatTheWriterWrote() {
 		Command: Command{Arguments: []string{"run", "go-build", "."}, Cwd: "/repo", Trigger: TriggerRun},
 		Version: "v0.4.3",
 	})
-	got, err = codec.Marshal(started)
+	got, err = json.Marshal(started)
 	s.Require().NoError(err)
 	s.Equal(writtenLines[KindStarted], string(got))
 }
@@ -105,14 +105,14 @@ func (s *RecordSuite) TestAnUnknownKindIsKeptVerbatim() {
 	_, run := r.Run()
 	_, output := r.Output()
 	s.False(started || run || output, "no accessor reports a kind this build does not know")
-	got, err := codec.Marshal(r)
+	got, err := json.Marshal(r)
 	s.Require().NoError(err)
 	s.Equal(line, string(got))
 	s.Contains(r.LogValue().String(), "raw=")
 }
 
 func (s *RecordSuite) TestTheZeroRecordDoesNotMarshal() {
-	_, err := codec.Marshal(Record{})
+	_, err := json.Marshal(Record{})
 	s.Error(err)
 }
 

@@ -6,7 +6,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -316,7 +316,7 @@ func (d *Declaration) UnmarshalJSON(data []byte) error {
 
 // yamlOfJSON is v's JSON as a YAML node, so its keys and their order are the JSON's.
 func yamlOfJSON(v any) (any, error) {
-	b, err := codec.Marshal(v)
+	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}

@@ -9,7 +9,7 @@ import (
 
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
@@ -253,18 +253,18 @@ func TestEventJSONKeepsTheWireForm(t *testing.T) {
 	const line = `{"ts":1700000000000,"inv":"inv1","project":"api","target":"build:rw","kind":"result","status":"cached","ref":"outdeadbe","text":"done","duration_ms":42}`
 
 	var got Event
-	require.NoError(t, codec.Unmarshal([]byte(line), &got))
+	require.NoError(t, json.Unmarshal([]byte(line), &got))
 	assert.Equal(t, Event{
 		Timestamp: 1700000000000, Invocation: "inv1", Project: "api", Target: "build:rw",
 		Kind: string(journal.KindRun), Status: string(journal.StatusCached), Ref: "outdeadbe",
 		Duration: 42 * time.Millisecond, Text: "done",
 	}, got)
 
-	out, err := codec.Marshal(got)
+	out, err := json.Marshal(got)
 	require.NoError(t, err)
 	assert.Equal(t, line, string(out))
 
-	out, err = codec.Marshal(Event{Kind: string(journal.KindOutput)})
+	out, err = json.Marshal(Event{Kind: string(journal.KindOutput)})
 	require.NoError(t, err)
 	assert.Equal(t, `{"ts":0,"kind":"output","duration_ms":0}`, string(out), "json/v2 omitempty keeps a zero duration_ms, as the journal writes it")
 }

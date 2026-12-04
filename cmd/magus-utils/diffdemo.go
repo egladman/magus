@@ -8,7 +8,7 @@ import (
 
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/libs/clikit/command"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 // diffdemo renders a unified patch into the wire shape the console's Diff app consumes,
@@ -49,7 +49,7 @@ func diffDemoCommand() command.Command {
 				return fmt.Errorf("diffdemo: %s parsed to no files", patchPath)
 			}
 
-			body, err := codec.MarshalIndent(files, "", "  ")
+			body, err := json.MarshalIndent(files, "", "  ")
 			if err != nil {
 				return fmt.Errorf("diffdemo: %w", err)
 			}

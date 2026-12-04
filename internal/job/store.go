@@ -42,7 +42,8 @@ import (
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/store/migrate"
 	"github.com/egladman/magus/libs/apiversion"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
@@ -387,7 +388,7 @@ func diagnose(err error) error {
 // line is whole and kept for the build that wrote it, so it is not MGS3050.
 func refuseUnknownFields(err error, unknown *job.UnknownMemberError) error {
 	where := "a job store line"
-	if line, ok := errors.AsType[*codec.LineError](err); ok {
+	if line, ok := errors.AsType[*codeclines.EntryError](err); ok {
 		where = fmt.Sprintf("%s:%d", line.Path, line.Line)
 	}
 	reader, _ := os.Executable()
@@ -558,8 +559,8 @@ func (s *Store) pruneFootprints(rows []job.Job) {
 // enveloped as damaged, and a migration from a binary the base does not contain as off
 // the base; each refusal names the store's last writer. lines are the file's row lines,
 // and the header, which says how far the file has migrated, is read from the file itself.
-func (s *Store) migrate(ctx context.Context, storePath string, _ apiversion.APIVersion, lines []codec.Line) error {
-	read, err := codec.ReadLines(storePath)
+func (s *Store) migrate(ctx context.Context, storePath string, _ apiversion.APIVersion, lines []codeclines.Entry) error {
+	read, err := codeclines.Read(storePath)
 	if err != nil {
 		return fmt.Errorf("job: %w", err)
 	}
@@ -671,7 +672,7 @@ func runningWriter(ctx context.Context) storeWriter {
 
 // stampHeader is the header entry e naming w as its writer.
 func stampHeader(e migrate.Entry, w storeWriter) (migrate.Entry, error) {
-	raw, err := codec.Marshal(w)
+	raw, err := json.Marshal(w)
 	if err != nil {
 		return nil, fmt.Errorf("job: stamping the writer: %w", err)
 	}
@@ -680,7 +681,7 @@ func stampHeader(e migrate.Entry, w storeWriter) (migrate.Entry, error) {
 }
 
 // storeHeader is the header among lines, and whether there is one.
-func storeHeader(lines []codec.Line) (migrate.Entry, bool) {
+func storeHeader(lines []codeclines.Entry) (migrate.Entry, bool) {
 	for _, line := range lines {
 		if e, err := decodeEntry(line.Text); err == nil && headerEntry(e) {
 			return e, true
@@ -693,7 +694,7 @@ func storeHeader(lines []codec.Line) (migrate.Entry, bool) {
 // does not decode.
 func headerWriter(header migrate.Entry) storeWriter {
 	var w storeWriter
-	if raw, ok := header[writerMember]; ok && codec.Unmarshal(raw, &w) == nil {
+	if raw, ok := header[writerMember]; ok && json.Unmarshal(raw, &w) == nil {
 		return w
 	}
 	return storeWriter{}
@@ -706,7 +707,7 @@ func (s *Store) beforeWrite(ctx context.Context, f *job.Rows, now time.Time) err
 	if err := s.fence(); err != nil {
 		return err
 	}
-	raw, err := codec.Marshal(runningWriter(ctx))
+	raw, err := json.Marshal(runningWriter(ctx))
 	if err != nil {
 		return fmt.Errorf("job: stamping the writer: %w", err)
 	}
@@ -776,7 +777,7 @@ func envelopedAt() apiversion.APIVersion {
 
 // refuseHeaderless refuses a file at path with no header whose row lines hold an
 // enveloped row; see [headerlessStoreError].
-func refuseHeaderless(path string, lines []codec.Line) error {
+func refuseHeaderless(path string, lines []codeclines.Entry) error {
 	for _, line := range lines {
 		e, err := decodeEntry(line.Text)
 		if err != nil {

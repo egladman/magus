@@ -25,7 +25,7 @@ import (
 
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
-	"github.com/egladman/magus/libs/codec"
+	"github.com/egladman/magus/libs/codec/json"
 )
 
 const (
@@ -62,11 +62,11 @@ type testList []string
 
 func (t *testList) UnmarshalJSON(b []byte) error {
 	var s string
-	if err := codec.Unmarshal(b, &s); err == nil {
+	if err := json.Unmarshal(b, &s); err == nil {
 		b = []byte(s)
 	}
 	var names []string
-	if err := codec.Unmarshal(b, &names); err != nil {
+	if err := json.Unmarshal(b, &names); err != nil {
 		return err
 	}
 	*t = names
@@ -125,7 +125,7 @@ func grading(rowPath string, stdin io.Reader, stdout io.Writer) (resolved bool, 
 		return false, err
 	}
 	var row instance
-	if err := codec.Unmarshal(rowBytes, &row); err != nil {
+	if err := json.Unmarshal(rowBytes, &row); err != nil {
 		return false, fmt.Errorf("%s: %w", rowPath, err)
 	}
 	if _, ok := parsers[row.LogParser]; !ok {
@@ -136,7 +136,7 @@ func grading(rowPath string, stdin io.Reader, stdout io.Writer) (resolved bool, 
 		return false, fmt.Errorf("reading stdin: %w", err)
 	}
 	v := grade(row, string(log))
-	out, err := codec.MarshalIndent(v, "", "  ")
+	out, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return false, err
 	}

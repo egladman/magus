@@ -3,7 +3,7 @@ package spell
 import (
 	"testing"
 
-	"github.com/egladman/magus/libs/codec"
+	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/spells"
 	jsonpatch "github.com/evanphx/json-patch/v5"
 	"github.com/stretchr/testify/assert"
@@ -150,11 +150,11 @@ func TestApplyPatchConformance(t *testing.T) {
 // applyWithEvanphx runs ops over argv via the reference RFC 6902 library by
 // marshalling argv to a JSON array document and the ops to a JSON Patch.
 func applyWithEvanphx(argv []string, ops []spells.PatchOp) ([]string, error) {
-	doc, err := codec.Marshal(argv)
+	doc, err := codecjson.Marshal(argv)
 	if err != nil {
 		return nil, err
 	}
-	patchJSON, err := codec.Marshal(ops)
+	patchJSON, err := codecjson.Marshal(ops)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func applyWithEvanphx(argv []string, ops []spells.PatchOp) ([]string, error) {
 		return nil, err
 	}
 	var res []string
-	if err := codec.Unmarshal(out, &res); err != nil {
+	if err := codecjson.Unmarshal(out, &res); err != nil {
 		return nil, err
 	}
 	return res, nil
