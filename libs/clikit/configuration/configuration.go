@@ -87,6 +87,7 @@ func (s Setting) Parse(value string) (any, error) {
 			return nil, fmt.Errorf("invalid map %q (YAML object, e.g. \"{X: Y}\"): %w", value, err)
 		}
 		return m, nil
+	case command.Custom:
 	}
 	return nil, fmt.Errorf("%s: unsupported kind %q", s.YamlPath, s.Kind)
 }

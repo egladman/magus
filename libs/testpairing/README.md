@@ -161,11 +161,11 @@ and `golangci-lint custom` reads that file from its working directory:
 cd libs/testpairing && golangci-lint custom
 ```
 
-`destination: ../../.magus` writes `.magus/custom-gcl`, which reads
-`.golangci.yml` exactly as the stock binary does. `magus run lint` does both steps.
+`destination: ../../gen/custom-gcl` writes `gen/custom-gcl/custom-gcl`, which reads
+`.golangci.yml` exactly as the stock binary does. `magus run install .` links it.
 
 Once `testpairing` appears in `.golangci.yml` the stock binary can no longer read
-it, so every lint entry point has to move to `.magus/custom-gcl`.
+it, so every lint entry point has to move to `gen/custom-gcl/custom-gcl`.
 
 One binary carries every in-repo plugin, so a second linter is another entry in
 `plugins:` rather than a second config file.

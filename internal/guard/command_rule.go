@@ -183,7 +183,10 @@ func commandRequest(ctx context.Context, in commandRuleInput, who hookAttributio
 	spawned := spawnedAs(facts, who.Agent)
 	role, lease := actingRole(ctx, at, in.lease, spawned)
 	thread, from, window := callerCost(at, who, in.lease, facts)
+	buzz := measureBuzz(in.command, in.dialect, at, at.dir)
 	return types.CommandRequest{
+		Spawns:        buzz.spawns,
+		Writes:        buzz.writes,
 		Thread:        thread,
 		ThreadFrom:    from,
 		Orchestration: callerOrchestration(at, who, thread, from, in.lease),

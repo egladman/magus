@@ -4,8 +4,10 @@
 # the response line, whatever the sandbox mode.
 #
 # The workspace sits under ws/ because testscript's TMPDIR is $WORK/.tmp, and the
-# sandbox refuses a private temp dir inside the workspace.
+# sandbox refuses a private temp dir inside the workspace. HOME is writable because
+# a confined run makes each home dir a spell grants, and refuses when it cannot.
 
+env HOME=$WORK/home
 cd ws
 env MAGUS_MCP_CLIENT=1
 stdin ../describe.json

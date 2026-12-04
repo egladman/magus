@@ -2,10 +2,12 @@ package magus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -76,7 +78,8 @@ func (m *Magus) ApplySandbox(ctx context.Context) (context.Context, error) {
 	// Every other listed workspace is readable, never its own sandbox allows.
 	cfg := m.cfg.Sandbox
 	cfg.Allow = append(slices.Clone(cfg.Allow), sandbox.WorkspaceAllows(m.ws.Workspaces)...)
-	p, err := sandbox.FromConfig(m.ws.Root, loc.CacheDir, storeDir, cfg, spells.Sandboxes(loaded), m.serviceSpells(loaded)...)
+	kernel := sandbox.Kernel{}
+	p, err := sandbox.FromConfig(m.ws.Root, loc.CacheDir, storeDir, cfg, spells.Sandboxes(loaded), m.serviceSpells(loaded), sandbox.WithConfiner(kernel))
 	if err != nil {
 		return ctx, err
 	}
@@ -92,6 +95,8 @@ func (m *Magus) ApplySandbox(ctx context.Context) (context.Context, error) {
 	}
 	if !confines {
 		warnKernelUnavailable(ctx)
+	} else if _, why := kernel.Supported(ctx); why != nil {
+		warnKernelPartial(ctx, why)
 	}
 	// The binding checks sit below observability in the import graph, so the live
 	// provider reaches them as a recorder on the same ctx that carries the policy.
@@ -166,36 +171,63 @@ func (m *Magus) serviceSpells(loaded []*spells.Spell) []string {
 // warnedKernelUnavailable keeps MGS2005 to one line per process.
 var warnedKernelUnavailable sync.Once
 
-// warnKernelUnavailable logs MGS2005 for a best-effort sandbox on a host without
-// landlock. A nested magus says nothing: the invocation that started it already did,
+// warnKernelUnavailable logs MGS2005 for a best-effort sandbox on a host without its
+// kernel layer. A nested magus says nothing: the invocation that started it already did,
 // and a line per nested run would teach a reader to skip it.
 func warnKernelUnavailable(ctx context.Context) {
 	if spawn.CurrentLevel() > 0 {
 		return
 	}
 	warnedKernelUnavailable.Do(func() {
-		reason := "landlock reports ABI 0"
-		if _, err := scissors.ABI(); err != nil {
+		layer := kernelLayer(runtime.GOOS)
+		level, err := scissors.Probe()
+		reason := fmt.Sprintf("%s reports level %d", layer, level)
+		if err != nil {
 			reason = err.Error()
 		}
 		slog.WarnContext(ctx, types.FormatDiagnostic(types.SandboxUnsupported,
-			"kernel landlock unavailable; children run under magus's binding checks and env allowlist only"),
+			layer+" unavailable; children run under magus's binding checks and env allowlist only"),
 			slog.String("reason", reason), attr.Unchecked())
 	})
 }
 
-// recordRules reports the allow-rules p was built from under the workspace scope.
-func recordRules(ctx context.Context, prov observability.SandboxRecorder, p *sandbox.Policy) {
-	access := map[filesystem.Access]int64{}
-	for _, r := range p.FS.Rules {
-		for _, a := range []filesystem.Access{filesystem.Read, filesystem.Write, filesystem.Exec} {
-			if r.Grants(a) {
-				access[a]++
-			}
-		}
+// warnedKernelPartial keeps the partial-confinement warning to one line per process.
+var warnedKernelPartial sync.Once
+
+// warnKernelPartial says once that a best-effort sandbox confines children without
+// upholding every rule, naming what the kernel lacks. A nested magus says nothing, as
+// for MGS2005.
+func warnKernelPartial(ctx context.Context, why error) {
+	var partial *sandbox.PartialError
+	if spawn.CurrentLevel() > 0 || !errors.As(why, &partial) {
+		return
 	}
+	warnedKernelPartial.Do(func() {
+		slog.WarnContext(ctx, kernelLayer(runtime.GOOS)+" confines children partially",
+			slog.String("missing", partial.Missing), attr.Unchecked())
+	})
+}
+
+// kernelLayer names the kernel sandbox that confines children on goos.
+func kernelLayer(goos string) string {
+	switch goos {
+	case "linux":
+		return "kernel sandbox (landlock)"
+	case "darwin":
+		return "kernel sandbox (Seatbelt)"
+	}
+	return "kernel sandbox"
+}
+
+// recordRules reports the grants p hands its Confiner under the workspace scope.
+func recordRules(ctx context.Context, prov observability.SandboxRecorder, p *sandbox.Policy) {
+	rules := p.Rules()
 	prov.RecordSandboxRules(ctx, observability.SandboxRules{
-		Access:   access,
+		Access: map[filesystem.Access]int64{
+			filesystem.Read:  int64(len(rules.Read)),
+			filesystem.Write: int64(len(rules.Write)),
+			filesystem.Exec:  int64(len(rules.Exec)),
+		},
 		EnvExact: int64(len(p.Env.Names)),
 		EnvGlob:  int64(len(p.Env.Prefixes)),
 		Scope:    "workspace",
@@ -209,7 +241,7 @@ func recordRules(ctx context.Context, prov observability.SandboxRecorder, p *san
 func (m *Magus) editJudge() std.EditJudge {
 	root := canonical(m.Root())
 	rel := func(ctx context.Context, path string) (string, bool) {
-		real := canonical(path)
+		real := filepath.Clean(path)
 		if real == "" || !within(root, real) {
 			return "", false
 		}
@@ -240,7 +272,10 @@ func (m *Magus) editJudge() std.EditJudge {
 				return fmt.Errorf("fs write %s: refused: the guard rules that grade it did not load: %w", r, depsErr)
 			}
 			inRun := types.ActiveDispatchFromContext(ctx) != nil
-			rule, reason := guard.GradeEdit(ctx, deps, m, r, before, after, guard.EditGrade{InRun: inRun})
+			rule, reason := guard.GradeEdit(ctx, deps, m, r, before, after, guard.EditGrade{
+				DryRun: std.IsEditPreview(ctx),
+				InRun:  inRun,
+			})
 			switch {
 			case reason == "":
 				return nil

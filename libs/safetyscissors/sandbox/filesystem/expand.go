@@ -8,9 +8,8 @@ import (
 	"strings"
 )
 
-// ModeRule maps a sandbox.allow mode to the grants it spells: r for read, w for
-// write, x for exec. The empty mode is ro. Anything else is an error, so a typo such
-// as RW cannot quietly grant less, or more, than was meant.
+// ModeRule maps a sandbox.allow mode (ro, rw, rx or rwx; empty is ro) to its grants.
+// Anything else is an error, so a typo such as RW cannot grant more or less than meant.
 func ModeRule(mode string) (Rule, error) {
 	switch mode {
 	case "", "ro":
@@ -25,17 +24,15 @@ func ModeRule(mode string) (Rule, error) {
 	return Rule{}, fmt.Errorf("filesystem: unknown mode %q (want ro, rw, rx or rwx)", mode)
 }
 
-// ErrUnsetVariable is wrapped by ExpandUserRule when rawPath names a variable that
-// is unset or empty.
+// ErrUnsetVariable is wrapped by ExpandUserRule for an unset or empty variable.
 var ErrUnsetVariable = errors.New("variable is unset or empty")
 
 // ExpandUserRule resolves a magus.yaml sandbox.allow entry to a Rule granting what
-// mode spells (see ModeRule). rawPath may start with ~ for home and may reference
-// $VAR or ${VAR}, looked up with lookupEnv.
+// mode spells (see ModeRule). rawPath may start with ~ and reference $VAR or ${VAR},
+// looked up with lookupEnv.
 //
-// A variable that is unset or empty is an error rather than an empty string:
-// "$UNSET/" would otherwise grant "/". A relative result is an error too, since it
-// would be resolved against whatever directory magus happens to run in.
+// An unset or empty variable is an error, or "$UNSET/" would grant "/". So is a
+// relative result, which would resolve against wherever magus happens to run.
 func ExpandUserRule(rawPath, mode, home string, lookupEnv func(string) (string, bool)) (Rule, error) {
 	rule, err := ModeRule(mode)
 	if err != nil {

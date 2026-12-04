@@ -111,7 +111,6 @@ func stabilityRank(s Stability) int {
 		return 2
 	case StabilityStable:
 		return 3
-	default:
-		return 0
 	}
+	return 0
 }

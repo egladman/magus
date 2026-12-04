@@ -215,7 +215,7 @@ func (s *session) handle(ctx context.Context, ev termkit.Event) (bool, error) {
 		if err := s.setFilter(ctx, s.filter+string(ev.Rune)); err != nil {
 			return true, err
 		}
-	default:
+	case termkit.KeyLeft, termkit.KeyPageDown, termkit.KeyPageUp, termkit.KeyRight, termkit.KeyUnknown:
 		return false, nil
 	}
 	s.draw()

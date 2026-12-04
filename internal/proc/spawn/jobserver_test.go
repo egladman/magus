@@ -3,8 +3,9 @@ package spawn
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/sandbox"
-	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/types"
 )
 
@@ -88,26 +88,53 @@ func TestJobserverEnvironReadsTheEffectiveMakeflags(t *testing.T) {
 func TestChildEnvCarriesTheJobserverUnderTheTargetsOverrides(t *testing.T) {
 	ctx := WithJobserver(context.Background(), &Jobserver{})
 
-	env, _ := childEnv(ctx, nil, nil)
+	env, _ := childEnv(ctx, nil, nil, firstExtraFD)
 	assert.Equal(t, "-j --jobserver-fds=3,4 --jobserver-auth=3,4", lookupEnv(env, "CARGO_MAKEFLAGS"))
 	assert.Contains(t, lookupEnv(env, "MAKEFLAGS"), "--jobserver-auth=3,4")
 
-	env, _ = childEnv(ctx, nil, []string{"MAKEFLAGS=-j1"})
+	env, _ = childEnv(ctx, nil, []string{"MAKEFLAGS=-j1"}, firstExtraFD)
 	assert.Equal(t, "-j1", lookupEnv(env, "MAKEFLAGS"), "a target's own MAKEFLAGS wins")
 }
 
-// A child the sandbox launcher starts gets the pipe after the ruleset's slot, which the
-// launcher closes, and its MAKEFLAGS has to say so or make reads a closed descriptor.
-func TestChildEnvNamesTheJobserverWhereTheLauncherPutsIt(t *testing.T) {
-	p := sandbox.BuildPolicy(sandbox.PolicyOptions{Mode: types.SandboxModeBestEffort, Workspace: t.TempDir()})
+func TestChildEnvNamesTheJobserverWhereItLands(t *testing.T) {
 	ctx := WithJobserver(context.Background(), &Jobserver{})
-	env, _ := childEnv(ctx, p, nil)
+	env, _ := childEnv(ctx, nil, nil, 5)
+	assert.Equal(t, "-j --jobserver-fds=5,6 --jobserver-auth=5,6", lookupEnv(env, "CARGO_MAKEFLAGS"))
+}
 
-	fd := 3
-	if confined, _ := p.KernelConfines(); confined {
-		fd += scissors.LauncherFiles
+// heldFile is a Confiner that holds one file for the launch, as the kernel's does.
+type heldFile struct{ released *bool }
+
+func (heldFile) Supported(context.Context) (bool, error) { return true, nil }
+
+func (h heldFile) Confine(cmd *exec.Cmd, _ sandbox.Rules) (func(), error) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		return nil, err
 	}
-	assert.Equal(t, fmt.Sprintf("-j --jobserver-fds=%d,%d --jobserver-auth=%d,%d", fd, fd+1, fd, fd+1), lookupEnv(env, "CARGO_MAKEFLAGS"))
+	cmd.ExtraFiles = append(cmd.ExtraFiles, f)
+	return func() { *h.released = true; _ = f.Close() }, nil
+}
+
+// A confined child gets the pipe after every file its confinement holds, and its make
+// flags say so, or make reads the wrong descriptor.
+func TestExecPutsTheJobserverAfterTheConfinementsFiles(t *testing.T) {
+	if !jobserverSupported(t) {
+		return
+	}
+	js, err := OpenJobserver(2)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = js.Close() })
+	var released bool
+	ws := t.TempDir()
+	p := sandbox.BuildPolicy(sandbox.PolicyOptions{Mode: types.SandboxModeRequired, Workspace: ws, Environ: os.Environ(), GOOS: runtime.GOOS},
+		sandbox.WithConfiner(heldFile{released: &released}))
+	ctx := WithJobserver(sandbox.WithPolicy(withTestResolver(t.Context()), p), js)
+
+	res, err := Exec(ctx, "sh", []string{"-c", `echo "$CARGO_MAKEFLAGS"`}, ExecOptions{Dir: ws, Capture: true, Quiet: true})
+	require.NoError(t, err)
+	assert.Equal(t, "-j --jobserver-fds=4,5 --jobserver-auth=4,5\n", res.Stdout)
+	assert.True(t, released, "Exec releases what the confinement held")
 }
 
 // A step seated with N slots runs the Go toolchain N wide, whether or not the platform
@@ -121,18 +148,18 @@ func TestASeatRunsGoAsWideAsItsSlots(t *testing.T) {
 	require.NoError(t, err)
 	defer closeFour()
 
-	env, _ := childEnv(four, nil, nil)
+	env, _ := childEnv(four, nil, nil, firstExtraFD)
 	assert.Equal(t, []string{"4", "-mod=mod -p=4"}, []string{lookupEnv(env, "GOMAXPROCS"), lookupEnv(env, "GOFLAGS")})
-	env, _ = childEnv(four, nil, []string{"GOMAXPROCS=2", "GOFLAGS=-race"})
+	env, _ = childEnv(four, nil, []string{"GOMAXPROCS=2", "GOFLAGS=-race"}, firstExtraFD)
 	assert.Equal(t, []string{"2", "-race"}, []string{lookupEnv(env, "GOMAXPROCS"), lookupEnv(env, "GOFLAGS")}, "a target's own env wins")
 
 	one, closeOne, err := SeatJobserver(four, 1)
 	require.NoError(t, err)
 	defer closeOne()
-	env, _ = childEnv(one, nil, nil)
+	env, _ = childEnv(one, nil, nil, firstExtraFD)
 	assert.Equal(t, []string{"1", "-mod=mod -p=1"}, []string{lookupEnv(env, "GOMAXPROCS"), lookupEnv(env, "GOFLAGS")})
 
-	env, _ = childEnv(context.Background(), nil, nil)
+	env, _ = childEnv(context.Background(), nil, nil, firstExtraFD)
 	assert.Equal(t, []string{"", "-mod=mod -p=16"}, []string{lookupEnv(env, "GOMAXPROCS"), lookupEnv(env, "GOFLAGS")},
 		"outside a step go keeps its defaults")
 }

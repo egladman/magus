@@ -61,6 +61,10 @@ console/gen/
 # gen/<pkg>test/ doubles (tracked Go, their own linguist-generated entry) are untouched.
 /gen/*.json
 
+# The custom golangci-lint and the digest of the sources it was linked from: the root
+# `install` target's declared outputs, a per-platform binary rebuilt from tracked sources.
+/gen/custom-gcl/
+
 # Coverage intermediates: Go profiles from `magus run test`, Buzz LCOV fragments and the
 # merged figure from `magus run buzz-test`. The badges are rendered by coverage-render in
 # CD and published with the site, never committed.

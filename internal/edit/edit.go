@@ -55,6 +55,7 @@ type Option func(*options)
 
 type options struct {
 	grade  func(path string, before, after []byte) (rule, reason string)
+	spend  func(path string, before, after []byte) (rule, reason string)
 	rename func(root *os.Root, oldpath, newpath string) error
 }
 
@@ -64,6 +65,15 @@ type options struct {
 // resolved. Before is nil for a created file, and after for a removed one.
 func WithGrade(grade func(path string, before, after []byte) (rule, reason string)) Option {
 	return func(o *options) { o.grade = grade }
+}
+
+// WithSpend grades every file again in [Plan.Apply], once each is
+// staged and before the first is published. A grader that records a
+// use, such as a lease entry, records it here, so a plan refused or
+// stale before Apply records nothing. The first file it refuses stops
+// Apply with [ErrRefused]; files graded before it stay spent.
+func WithSpend(spend func(path string, before, after []byte) (rule, reason string)) Option {
+	return func(o *options) { o.spend = spend }
 }
 
 // Plan is a set of sites resolved against the files they name, holding each file's bytes
@@ -513,6 +523,14 @@ func (p *Plan) Apply() error {
 			return errors.Join(fmt.Errorf("stage %s, nothing written: %w", f.path, err), discard())
 		}
 		staged[i] = s
+	}
+	if p.opts.spend != nil {
+		for _, f := range p.files {
+			if rule, reason := p.opts.spend(f.path, f.before, f.after); reason != "" {
+				p.refuse(types.Refusal{Path: f.path, Rule: rule, Reason: reason})
+				return errors.Join(ErrRefused, discard())
+			}
+		}
 	}
 	for i, f := range p.files {
 		err := checkUnchanged(root, f)

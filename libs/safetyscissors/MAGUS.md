@@ -12,7 +12,7 @@ Query: `magus query project=libs/safetyscissors`
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `generate`            | Regenerates MAGUS.md and draws the mark.                                                                                 |
 | `format`              |                                                                                                                          |
-| `golangci-lint`       | The tree-wide conventions over this module, through .magus/custom-gcl.                                                   |
+| `golangci-lint`       | The tree-wide conventions over this module, through the custom golangci-lint.                                            |
 | `ci`                  | The anchor `magus affected ci` keys off.                                                                                 |
 | `mocks-generate`      | Generates the test doubles downstream hosts import.                                                                      |
 | `job-schema-generate` | Derives the JSON member tables from the job store's wire types.                                                          |

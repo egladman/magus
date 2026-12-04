@@ -197,7 +197,8 @@ const (
 	denyRuleLeaseRowUnknown denyRuleName = "lease-row-unknown"
 	// A whole-file rewrite a magus verb makes that no lease would grade;
 	// see judgeEdit.
-	denyRuleEditUngraded denyRuleName = "edit-ungraded"
+	denyRuleEditUngraded   denyRuleName = "edit-ungraded"
+	denyRuleAgentAuthoring denyRuleName = "agent-authoring"
 	// `magus job grant` reaching the hook; see internal/guard/grant.go.
 	denyRuleGrantIsAPersons denyRuleName = "grant-is-a-persons"
 	// The refusing arm of hook-wiring; see internal/guard/wiring.go.
@@ -649,6 +650,39 @@ var graphReadVerbs = map[string]bool{"refs": true, "query": true, "explain": tru
 // short form), the one graph verb that writes.
 func renamesSymbol(args []string) bool {
 	return namesRename(args) && !magusFlag(args, "dry-run", "u")
+}
+
+// authoringInvocation admits reads and the operations that grade their effects separately.
+func authoringInvocation(call hint.Invocation, dynamic bool) bool {
+	if readOnlyInvocation(call, dynamic, magusReadOnly) {
+		return true
+	}
+	if dynamic {
+		return false
+	}
+	if isPush(call) {
+		return true
+	}
+	switch call.Name {
+	case "git":
+		g := parseGit(call.Args)
+		return !g.opaque && (slices.Contains([]string{"add", "commit"}, g.sub) || objectOnlyGit(g))
+	case "magus":
+		words := magusSubcommandWords(call.Args)
+		if len(words) == 0 {
+			return false
+		}
+		// `refs --rename` grades each file it rewrites through judgeEdit.
+		switch words[0] {
+		case "run", "affected", "buzz", "refs":
+			return true
+		case "job":
+			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))
+		case "session":
+			return len(words) > 1 && words[1] == "checkpoint"
+		}
+	}
+	return false
 }
 
 func namesRename(args []string) bool {

@@ -75,6 +75,8 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "CommandRequest", Zero: types.CommandRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectCommandRequest(v.(types.CommandRequest), enums)
 	}},
+	{Name: "CommandSpawn", Zero: types.CommandSpawn{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCommandSpawn(v.(types.CommandSpawn)) }},
+	{Name: "CommandWrite", Zero: types.CommandWrite{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCommandWrite(v.(types.CommandWrite)) }},
 	{Name: "CommentBlock", Zero: spells.CommentBlock{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCommentBlock(v.(spells.CommentBlock)) }},
 	{Name: "CommentSyntax", Zero: spells.CommentSyntax{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCommentSyntax(v.(spells.CommentSyntax)) }},
 	{Name: "Commit", Zero: types.CommitRecord{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCommitRecord(v.(types.CommitRecord)) }},

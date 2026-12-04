@@ -251,7 +251,7 @@ func inlineBuzzPrograms(command string, d Dialect) []string {
 	return out
 }
 
-// buzzProgramSpawnVerdict judges each command program's proc calls start as the line it
+// buzzProgramSpawnVerdict judges each command program's spawning calls start as the line it
 // would be typed as, every rule included, and returns the first deny. A demoted deny is
 // left in held.
 func buzzProgramSpawnVerdict(ctx context.Context, deps Dependencies, held *heldAdvice, program string) (ShellVerdict, bool) {
@@ -260,42 +260,24 @@ func buzzProgramSpawnVerdict(ctx context.Context, deps Dependencies, held *heldA
 		if v.Deny == "" {
 			continue
 		}
-		return judged(v, line, "\nJudged as the command the Buzz program starts through proc: a command a script spawns gets the verdict it would get typed."), true
+		return judged(v, line, "\nJudged as the command the Buzz program starts: a command a script spawns gets the verdict it would get typed."), true
 	}
 	return ShellVerdict{}, false
 }
 
-// procCallRe finds a proc\exec or proc\shell call in a Buzz program.
-var procCallRe = regexp.MustCompile(`\bproc\\(exec|shell)\s*\(`)
+// spawnCallRe finds a call that starts a process in a Buzz program.
+var spawnCallRe = regexp.MustCompile(`\b(proc\\exec|proc\\shell|magus\\cmd|vcs\\cmd|os\\execute)\s*\(`)
 
 // buzzLabelRe is a labeled Buzz argument's label.
 var buzzLabelRe = regexp.MustCompile(`^([A-Za-z_]\w*)\s*:\s*`)
 
-// buzzSpawns are the shell lines a Buzz program's proc calls start, spelled from literals:
-// proc\shell's line, and proc\exec's command and argument list quoted into one. A call
-// whose command or argument list is computed at run time proves nothing and is skipped.
+// buzzSpawns are the shell lines a Buzz program's spawning calls start, spelled from
+// literals. A call whose command or argument list is computed at run time proves nothing
+// and is skipped; computesSpawn reports it.
 func buzzSpawns(program string) []string {
 	var out []string
-	for _, m := range procCallRe.FindAllStringSubmatchIndex(program, -1) {
-		args, ok := callArguments(program, m[1]-1)
-		if !ok {
-			continue
-		}
-		parts := splitArguments(args)
-		if len(parts) == 0 {
-			continue
-		}
-		if program[m[2]:m[3]] != "exec" {
-			if line, ok := buzzString(parts[0]); ok {
-				out = append(out, line)
-			}
-			continue
-		}
-		argv, ok := procExecArgv(parts)
-		if !ok {
-			continue
-		}
-		if line, ok := quoteArgv(argv); ok {
+	for _, m := range spawnCallRe.FindAllStringSubmatchIndex(program, -1) {
+		if line, ok := spawnCallLine(program, m); ok {
 			out = append(out, line)
 		}
 	}
@@ -303,26 +285,64 @@ func buzzSpawns(program string) []string {
 }
 
 func computesSpawn(program string) bool {
-	for _, m := range procCallRe.FindAllStringSubmatchIndex(program, -1) {
-		args, ok := callArguments(program, m[1]-1)
-		if !ok {
-			return true
-		}
-		parts := splitArguments(args)
-		if len(parts) == 0 {
-			return true
-		}
-		if program[m[2]:m[3]] != "exec" {
-			if _, ok := buzzString(parts[0]); !ok {
-				return true
-			}
-			continue
-		}
-		if _, ok := procExecArgv(parts); !ok {
+	for _, m := range spawnCallRe.FindAllStringSubmatchIndex(program, -1) {
+		if _, ok := spawnCallLine(program, m); !ok {
 			return true
 		}
 	}
 	return false
+}
+
+// spawnCallLine is the line the spawnCallRe match m starts: proc\shell's line, or the
+// argv of proc\exec, magus\cmd, vcs\cmd or os\execute quoted into one. vcs\cmd picks its
+// backend at run time and is read as git, the backend whose verbs the rules know.
+func spawnCallLine(program string, m []int) (string, bool) {
+	args, ok := callArguments(program, m[1]-1)
+	if !ok {
+		return "", false
+	}
+	parts := splitArguments(args)
+	if len(parts) == 0 {
+		return "", false
+	}
+	var argv []string
+	switch program[m[2]:m[3]] {
+	case `proc\shell`:
+		return buzzString(parts[0])
+	case `proc\exec`:
+		cmd, ok := buzzString(parts[0])
+		if !ok {
+			return "", false
+		}
+		words, ok := listArgument(parts[1:])
+		if !ok {
+			return "", false
+		}
+		argv = append([]string{cmd}, words...)
+	case `magus\cmd`:
+		sub, ok := buzzString(parts[0])
+		if !ok {
+			return "", false
+		}
+		words, ok := listArgument(parts[1:])
+		if !ok {
+			return "", false
+		}
+		argv = append([]string{"magus", sub}, words...)
+	case `vcs\cmd`:
+		words, ok := listArgument(parts)
+		if !ok {
+			return "", false
+		}
+		argv = append([]string{"git"}, words...)
+	default:
+		words, ok := buzzStringList(parts[0])
+		if !ok || len(words) == 0 {
+			return "", false
+		}
+		argv = words
+	}
+	return quoteArgv(argv)
 }
 
 func computedSpawnVerdict(deps Dependencies, program string) (ShellVerdict, bool) {
@@ -330,34 +350,25 @@ func computedSpawnVerdict(deps Dependencies, program string) (ShellVerdict, bool
 		return ShellVerdict{}, false
 	}
 	return ShellVerdict{
-		Deny: "magus workspace: this Buzz program starts a proc command from a computed argv the guard cannot judge; spell each proc\\exec and proc\\shell from literals.",
+		Deny: "magus workspace: this Buzz program starts a command from a computed argv; spell each proc\\exec, proc\\shell, magus\\cmd, vcs\\cmd and os\\execute from literals.",
 		Why:  "A leased worker's guard reads the commands a scratch or inline Buzz program starts. A command computed at run time, such as one per file of a loop, reaches no rule. Repository scripts are reviewed in the diff and stay unjudged.",
 		Rule: denyRule{Name: denyRuleInterpreterScript},
 	}, true
 }
 
-// procExecArgv is the argv a proc\exec call's arguments spell: its command, then the list
-// passed second or labeled args.
-func procExecArgv(parts []string) ([]string, bool) {
-	cmd, ok := buzzString(parts[0])
-	if !ok {
-		return nil, false
-	}
-	argv := []string{cmd}
-	for i, p := range parts[1:] {
+// listArgument is the argument list among a call's remaining arguments: the first
+// positional one, or the one labeled args. A call that passes none spells no arguments.
+func listArgument(parts []string) ([]string, bool) {
+	for i, p := range parts {
 		label := ""
 		if m := buzzLabelRe.FindStringSubmatch(p); m != nil {
 			label, p = m[1], p[len(m[0]):]
 		}
 		if label == "args" || label == "" && i == 0 {
-			words, ok := buzzStringList(p)
-			if !ok {
-				return nil, false
-			}
-			argv = append(argv, words...)
+			return buzzStringList(p)
 		}
 	}
-	return argv, true
+	return nil, true
 }
 
 // buzzStringList is a list literal of string literals, whole.

@@ -69,6 +69,7 @@ func (d Decision) rank() int {
 		return 1
 	case Ask:
 		return 2
+	case Deny:
 	}
 	return 3
 }

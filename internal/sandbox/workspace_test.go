@@ -19,7 +19,7 @@ import (
 // fromConfig is FromConfig for a test that expects it to succeed.
 func fromConfig(t *testing.T, root, cacheDir string, cfg config.SandboxConfig) *Policy {
 	t.Helper()
-	p, err := FromConfig(root, cacheDir, "", cfg, nil)
+	p, err := FromConfig(root, cacheDir, "", cfg, nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
 	return p
@@ -46,7 +46,7 @@ func TestFromConfigGrantsTheSharedStore(t *testing.T) {
 	root, cacheDir := t.TempDir(), t.TempDir()
 	store := filesystem.ResolveRulePath(t.TempDir())
 
-	p, err := FromConfig(root, cacheDir, store, config.SandboxConfig{}, nil)
+	p, err := FromConfig(root, cacheDir, store, config.SandboxConfig{}, nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
 	require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(store, "cas", "ab", "ab12")))
@@ -77,7 +77,7 @@ func TestFromConfigResolvesTheSpellShape(t *testing.T) {
 	p, err := FromConfig(root, "", "", config.SandboxConfig{}, map[string]spells.Sandbox{"tool": {
 		Allow: []spells.SandboxAllow{{Env: "MAGUS_TEST_TOOL_CACHE", Base: "userCache", Path: "tool", Mode: spells.SandboxAccessRW}},
 		Env:   spells.SandboxEnv{Passthrough: []string{"MAGUS_TEST_TOOL_CACHE"}},
-	}})
+	}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
 	require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(cache, "x")))
@@ -111,7 +111,7 @@ func TestFromConfigRefusesABadAllowOrPassthrough(t *testing.T) {
 		"escaping path": {Allow: []spells.SandboxAllow{{Base: "home", Path: "../x", Mode: "rw"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := FromConfig(root, "", "", cfg, nil)
+			_, err := FromConfig(root, "", "", cfg, nil, nil)
 			assert.ErrorIs(t, err, types.AllowlistUnresolved)
 		})
 	}
@@ -123,7 +123,7 @@ func TestFromConfigRefusesAMissingHome(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", "")
 
-	_, err := FromConfig(root, "", "", config.SandboxConfig{}, nil)
+	_, err := FromConfig(root, "", "", config.SandboxConfig{}, nil, nil)
 	assert.ErrorContains(t, err, "home directory")
 
 	_, err = FromConfigBoxed(root, config.SandboxConfig{}, nil, Box{Environ: []string{"HOME=/box"}, TempDir: t.TempDir()})
@@ -226,7 +226,7 @@ func TestFromConfigNeverPutsTheTempDirInsideTheWorkspace(t *testing.T) {
 	t.Setenv("TMPDIR", filepath.Join(root, ".magus", "tmp"))
 	require.NoError(t, os.MkdirAll(os.Getenv("TMPDIR"), 0o700))
 
-	_, err := FromConfig(root, filepath.Join(root, ".magus"), "", config.SandboxConfig{}, nil)
+	_, err := FromConfig(root, filepath.Join(root, ".magus"), "", config.SandboxConfig{}, nil, nil)
 	assert.ErrorContains(t, err, "inside the workspace")
 }
 
@@ -299,7 +299,7 @@ func (s *NestedMagusHandedNoStateSuite) SetupTest() {
 	s.T().Setenv("XDG_STATE_HOME", stateBase)
 	s.T().Setenv("XDG_RUNTIME_DIR", runtimeBase)
 	s.state, s.sockets = filepath.Join(stateBase, "magus"), filepath.Join(runtimeBase, "magus")
-	p, err := FromConfig(s.T().TempDir(), s.T().TempDir(), "", config.SandboxConfig{}, nil)
+	p, err := FromConfig(s.T().TempDir(), s.T().TempDir(), "", config.SandboxConfig{}, nil, nil)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
 	s.nested = p.WithNestedTargets(map[string]spells.Sandbox{

@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -34,78 +35,123 @@ func MaybeLaunch() {
 	os.Exit(launchFailedExit)
 }
 
-// Command returns a Cmd that runs name confined by the kernel to p's filesystem rules,
-// through scissors.Command. A nil p means the sandbox is off and returns a plain
-// exec.CommandContext.
-//
-// magus confines with landlock alone: on a host without it, macOS included, Command
-// is the error ABI gave (a *scissors.UnsupportedError), and the caller runs the child
-// under the binding checks or refuses it (KernelConfines). A required p below
-// RequiredABI is the module's *scissors.UnconfinedError; KernelConfines refuses it
-// first, as MGS2012.
-func Command(ctx context.Context, p *Policy, name string, args ...string) (*exec.Cmd, error) {
-	if p == nil {
-		return exec.CommandContext(ctx, name, args...), nil
-	}
-	if _, err := p.kernelABI(); err != nil {
-		return nil, err
-	}
-	confined, err := p.confinement()
-	if err != nil {
-		return nil, err
-	}
-	return scissors.Command(ctx, confined, name, args...)
-}
+// Option adjusts what [BuildPolicy] builds.
+type Option func(*PolicyOptions)
 
-// kernelABI is the running kernel's landlock ABI, or the probe a test gave p.
-func (p *Policy) kernelABI() (int, error) {
-	if p.probe != nil {
-		return p.probe()
-	}
-	return scissors.ABI()
-}
-
-// confinement is p's rules as the module policy Command starts children under: the
-// one built with p, or for a policy assembled by hand, one built now.
-func (p *Policy) confinement() (*scissors.Policy, error) {
-	if p.confined != nil || p.confinedErr != nil {
-		return p.confined, p.confinedErr
-	}
-	return newConfinement(p)
-}
-
-// withConfinement builds p's module policy from its rules once, where p is built,
-// so a link planted at a rule path after that is never followed by a later Command.
-func (p *Policy) withConfinement() *Policy {
-	p.confined, p.confinedErr = newConfinement(p)
-	return p
-}
-
-// newConfinement converts p's rules into module binds under p's mode and lease.
-func newConfinement(p *Policy) (*scissors.Policy, error) {
-	binds := make([]scissors.Bind, 0, len(p.FS.Rules))
-	for _, r := range p.FS.Rules {
-		mode, err := bindMode(r)
-		if err != nil {
-			return nil, err
+// WithConfiner has every policy built from these options confine its children through
+// c in place of [Kernel]. A provider stacks on Kernel rather than standing in for it. A
+// nil c confines nothing: every child is refused, or warned of under best-effort.
+func WithConfiner(c Confiner) Option {
+	return func(o *PolicyOptions) {
+		if c == nil {
+			c = unavailable{why: "WithConfiner was given a nil Confiner"}
 		}
-		binds = append(binds, scissors.Bind{Path: r.Path, Mode: mode, Create: r.Create})
+		o.confiner = c
 	}
-	opts := []scissors.Option{scissors.WithLauncherName(launcherName)}
-	if p.Lease != "" {
-		opts = append(opts, scissors.WithLease(p.Lease, p.LeaseFrom))
+}
+
+// unavailable is a Confiner that never confines.
+type unavailable struct{ why string }
+
+func (u unavailable) Supported(context.Context) (bool, error) {
+	return false, fmt.Errorf("sandbox: %s", u.why)
+}
+
+func (u unavailable) Confine(*exec.Cmd, Rules) (func(), error) {
+	return nil, fmt.Errorf("sandbox: %s", u.why)
+}
+
+// confinement is how far a Confiner confines a child.
+type confinement int
+
+const (
+	confinesNone confinement = iota
+	confinesPartly
+	confinesFully
+)
+
+// supported asks c how far it confines, holding it to the Supported contract: an
+// answer outside it confines nothing, and the error says so.
+func supported(ctx context.Context, c Confiner) (confinement, error) {
+	ok, err := c.Supported(ctx)
+	var partial *PartialError
+	switch {
+	case ok && err == nil:
+		return confinesFully, nil
+	case ok && errors.As(err, &partial):
+		return confinesPartly, err
+	case ok:
+		return confinesNone, fmt.Errorf("sandbox: the confiner is supported with an error that is not a *PartialError: %w", err)
+	case err == nil:
+		return confinesNone, errors.New("sandbox: the confiner is unsupported and gave no reason")
 	}
-	switch p.Mode.Resolved() {
-	case types.SandboxModeRequired:
-	case types.SandboxModeBestEffort, types.SandboxModeOff:
-		// Off reaches here only on a policy assembled by hand: a workspace whose mode is
-		// off attaches none.
-		opts = append(opts, scissors.WithMode(scissors.BestEffort), scissors.WithUnconfined(warnUnconfined))
+	return confinesNone, err
+}
+
+// Rules is what p grants a child, for its Confiner. A nil p grants nothing.
+func (p *Policy) Rules() Rules {
+	if p == nil {
+		return Rules{}
 	}
-	if p.probe != nil {
-		opts = append(opts, scissors.WithKernelProbe(p.probe))
+	r := Rules{TempDir: p.TempDir}
+	for _, fr := range p.FS.Rules {
+		if fr.Read {
+			r.Read = append(r.Read, fr.Path)
+		}
+		if fr.Write {
+			r.Write = append(r.Write, fr.Path)
+		}
+		if fr.Exec {
+			r.Exec = append(r.Exec, fr.Path)
+		}
+		if fr.Write && fr.Create {
+			r.Create = append(r.Create, fr.Path)
+		}
 	}
-	return scissors.New(scissors.Config{Binds: binds}, opts...)
+	if p.opts != nil {
+		for _, dir := range []string{p.opts.CacheDir, p.opts.StoreDir} {
+			if dir != "" {
+				r.Caches = append(r.Caches, filesystem.ResolveRulePath(dir))
+			}
+		}
+	}
+	return r
+}
+
+// Confine rewrites cmd to run under p's Confiner. Call release once cmd starts or never
+// will; it is never nil. A nil p leaves cmd alone.
+//
+// Short of full confinement, a required p is an MGS2012 error. A best-effort p confines
+// partially and logs what is missing, or logs why and runs cmd unconfined.
+func (p *Policy) Confine(ctx context.Context, cmd *exec.Cmd) (release func(), err error) {
+	release = func() {}
+	if p == nil {
+		return release, nil
+	}
+	// A policy assembled by hand names no Confiner, and its children run under Kernel.
+	var c Confiner = Kernel{}
+	if p.confiner != nil {
+		c = p.confiner
+	}
+	level, why := supported(ctx, c)
+	switch {
+	case level == confinesFully:
+	case p.Mode.Resolved() == types.SandboxModeRequired:
+		return release, p.errorRequired(why)
+	case level == confinesNone:
+		warnUnconfined(ctx, why)
+		return release, nil
+	default:
+		slog.With(attr.Component("magus")).WarnContext(ctx, "a best-effort sandbox started a child partially confined", "reason", why.Error())
+	}
+	held, err := c.Confine(cmd, p.Rules())
+	if err != nil {
+		return release, err
+	}
+	if held != nil {
+		release = held
+	}
+	return release, nil
 }
 
 // warnUnconfined says that a best-effort child runs without the kernel layer, and why.
@@ -113,51 +159,39 @@ func warnUnconfined(ctx context.Context, err error) {
 	slog.With(attr.Component("magus")).WarnContext(ctx, "a best-effort sandbox started a child unconfined", "reason", err.Error())
 }
 
-// bindMode spells r's flags as a bind mode. Every rule magus builds reads; one that
-// grants write or exec without read has no mode to spell it.
-func bindMode(r filesystem.Rule) (string, error) {
-	switch {
-	case !r.Read && (r.Write || r.Exec):
-		return "", fmt.Errorf("sandbox: the rule on %s grants write or exec without read, which no bind mode spells", r.Path)
-	case r.Write && r.Exec:
-		return "rwx", nil
-	case r.Write:
-		return "rw", nil
-	case r.Exec:
-		return "rx", nil
-	}
-	return "ro", nil
-}
-
-// KernelConfines reports whether p's children run under the kernel layer, which they
-// do wherever the host has landlock. It is false with a nil error for a nil p and for
-// a best-effort p on a host without landlock, whose children then run under the
-// binding checks and the env allowlist alone. A required p on a host below
-// RequiredABI is an MGS2012 error.
+// KernelConfines reports whether p's children run under its Confiner, [Kernel] unless
+// built [WithConfiner]. A nil p is false. A best-effort p is true where the Confiner
+// confines at all, partially included; elsewhere its children have the binding checks
+// and env allowlist alone. A required p short of full confinement is an MGS2012 error.
 func (p *Policy) KernelConfines() (bool, error) {
 	if p == nil {
 		return false, nil
 	}
-	abi, err := p.kernelABI()
-	if p.Mode.Resolved() != types.SandboxModeRequired {
-		return err == nil && abi >= 1, nil
+	// No ctx reaches here; Kernel's probe carries its own deadline.
+	var c Confiner = Kernel{}
+	if p.confiner != nil {
+		c = p.confiner
 	}
+	level, why := supported(context.Background(), c)
 	switch {
-	case err != nil:
-		return false, ErrorRequired(p.Workspace, "the kernel cannot confine its children: "+err.Error())
-	case abi < scissors.RequiredABI:
-		return false, ErrorRequired(p.Workspace, fmt.Sprintf("the kernel's landlock ABI is %d, below the %d it needs", abi, scissors.RequiredABI))
+	case level == confinesFully:
+		return true, nil
+	case p.Mode.Resolved() == types.SandboxModeRequired:
+		return false, p.errorRequired(why)
 	}
-	return true, nil
+	return level == confinesPartly, nil
+}
+
+func (p *Policy) errorRequired(why error) error {
+	return ErrorRequired(p.Workspace, "its children cannot be confined: "+why.Error())
 }
 
 // ErrorRequired returns the MGS2012 refusal of a required sandbox for the workspace at
-// root, why saying what stands in the way. root may be empty.
+// root, why saying what stands in the way and what to do. root may be empty.
 func ErrorRequired(root, why string) error {
 	subject := "sandbox mode is required"
 	if root != "" {
 		subject += " for " + root
 	}
-	return types.DiagnosticErrorf(types.SandboxRequired,
-		"%s, and %s; run it on Linux 6.2 or newer with landlock enabled (/sys/kernel/security/landlock)", subject, why)
+	return types.DiagnosticErrorf(types.SandboxRequired, "%s, and %s", subject, why)
 }

@@ -542,17 +542,28 @@ func ciShardBoxes(t *testing.T) ([][]string, []workflowStep) {
 }
 
 // ciShardGate is the argv ci.yaml's shards gate with, expressions dropped, and the step
-// running it: the box that runs `magus run`.
+// running it: the box that runs `magus run ci`.
 func ciShardGate(t *testing.T) ([]string, workflowStep) {
 	t.Helper()
 	argvs, steps := ciShardBoxes(t)
 	for i, argv := range argvs {
-		if sep := slices.Index(argv, "--"); sep > 0 && slices.Equal(argv[sep+1:min(sep+3, len(argv))], []string{"magus", "run"}) {
+		if gatesCI(argv) {
 			return argv, steps[i]
 		}
 	}
-	require.FailNow(t, "ci.yaml's shards gate with no `queue gate -- magus run`")
+	require.FailNow(t, "ci.yaml's shards gate with no `queue gate -- magus run ci`")
 	return nil, workflowStep{}
+}
+
+// gatesCI reports whether argv is a box running `magus run ci`. A shard runs other
+// targets in boxes before it, such as the root install.
+func gatesCI(argv []string) bool {
+	sep := slices.Index(argv, "--")
+	if sep < 0 || len(argv) < sep+4 || !slices.Equal(argv[sep+1:sep+3], []string{"magus", "run"}) {
+		return false
+	}
+	target, err := magustypes.ParseTarget(argv[sep+3])
+	return err == nil && target.Name == magustypes.TargetCI
 }
 
 // A green shard must mean a green queue gate, so the shards gate through the verb and
@@ -637,7 +648,7 @@ func TestCIShardsCarryTheSpellsCachesTheGateBuildsWith(t *testing.T) {
 		case "magus config cache export --remote":
 			at["save"] = i
 		}
-		if _, seen := at["gate"]; !seen && slices.Equal(argv[sep+1:sep+3], []string{"magus", "run"}) {
+		if _, seen := at["gate"]; !seen && gatesCI(argv) {
 			at["gate"] = i
 		}
 	}

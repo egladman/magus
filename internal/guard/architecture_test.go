@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/agent"
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
 )
@@ -76,6 +77,11 @@ func newArchSession(t *testing.T, deps Dependencies, observes bool) archSession 
 	t.Helper()
 	testkit.Isolate(t)
 	root := inWorkspace(t)
+	// This fixture isolates skill and message rules on the same edit.
+	if deps.Builtins == nil {
+		deps.Builtins = map[string]builtin.Setting{}
+	}
+	deps.Builtins[string(denyRuleAgentAuthoring)] = builtin.Setting{Decision: builtin.Off}
 	return archSession{
 		t:        t,
 		at:       location{cacheDir: t.TempDir(), workspace: root, dir: root},
