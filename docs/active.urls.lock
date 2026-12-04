@@ -220,6 +220,9 @@ decisions/0063-a-recorded-buzz-run-resumes-by-replaying-its-calls/
 decisions/0064-a-workspace-declares-how-its-magus-is-rebuilt/
 decisions/0065-a-test-kind-is-a-charm/
 decisions/0066-a-nested-magus-receives-handles/
+decisions/0067-agent-authoring-is-judged-at-the-hook/
+decisions/0068-a-hold-protects-only-what-a-job-owns/
+decisions/0070-a-started-session-is-a-worker-while-it-holds-a-lease/
 dependencies/
 design/
 design/judgment/
@@ -885,6 +888,11 @@ reference/codes/sandbox/MGS3061/
 reference/codes/sandbox/MGS3062/
 reference/codes/sandbox/MGS3063/
 reference/codes/sandbox/MGS3064/
+reference/codes/sandbox/MGS3065/
+reference/codes/sandbox/MGS3066/
+reference/codes/sandbox/MGS3067/
+reference/codes/sandbox/MGS3068/
+reference/codes/sandbox/MGS3069/
 reference/codes/services/
 reference/codes/services/MGS5001/
 reference/codes/services/MGS5002/
@@ -1073,6 +1081,8 @@ reference/proofread/why-opener/
 reference/proofread/wordy/
 reference/remote-spells/
 reference/rules/
+reference/rules/agent-authoring/
+reference/rules/agent-set-aside/
 reference/rules/agent-sign-off/
 reference/rules/ambiguous-ci-word/
 reference/rules/architecture-before-skill/
@@ -1301,6 +1311,7 @@ tags/adr/
 tags/advise/
 tags/affected-plan/
 tags/affected/
+tags/agent-authoring/
 tags/agent-install/
 tags/agent/
 tags/agents-md/
@@ -1670,6 +1681,7 @@ tags/rust/
 tags/rw/
 tags/sandbox/
 tags/sbom/
+tags/scale/
 tags/scanners/
 tags/scheduler/
 tags/scheduling/
