@@ -1,5 +1,3 @@
-// Package status maps the live status report onto the magus.status.v1alpha1 wire message and
-// base64-encodes it for the dashboard's SSE stream.
 package status
 
 import (

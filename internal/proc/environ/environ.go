@@ -1,6 +1,3 @@
-// Package environ is one run's view of the environment: the process environment with the
-// run's own env\set and env\unset layered on top. A leaf, like sockdir, so the env host
-// module can reach it from the wasm build where internal/proc/spawn does not compile.
 package environ
 
 import (
@@ -14,6 +11,8 @@ import (
 
 	"github.com/egladman/magus/internal/readlog"
 )
+
+// This leaf stays available to the env module in WASM, where proc/spawn cannot compile.
 
 // Overlay is one run's own changes to the environment: what env\set, env\unset and
 // env\load_dotenv wrote. The process environment is shared by every run the server holds,

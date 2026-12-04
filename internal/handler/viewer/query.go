@@ -1,11 +1,3 @@
-// This file is the viewer's event filter: the DSL a filter bar types, the typed EventQuery it
-// parses into, and the matcher ListEvents and StreamEventsRequest.filter are defined in terms of.
-//
-// It lives HERE rather than in internal/service/console, where it started, because ListEvents has
-// to apply it and console already imports this package for EncodeJournalFragment; importing back
-// would be a cycle. The viewer's own grammar over the viewer's own fields belongs with the viewer
-// wire anyway.
-
 package viewer
 
 import (
@@ -15,6 +7,9 @@ import (
 	queryv1 "github.com/egladman/magus/proto/gen/go/magus/query/v1alpha1"
 	viewerv1 "github.com/egladman/magus/proto/gen/go/magus/viewer/v1alpha1"
 )
+
+// ListEvents and StreamEventsRequest use the same filter grammar. Keeping it with the viewer
+// avoids an import cycle with the console service.
 
 // ParseEventQuery parses a viewer filter DSL string into a typed EventQuery: whitespace
 // separated "field:value" clauses plus free text, e.g. `project:web target:build kind:output

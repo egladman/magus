@@ -1,4 +1,3 @@
-// Package token defines the lexical token types and scanner for Buzz source.
 package token
 
 import (

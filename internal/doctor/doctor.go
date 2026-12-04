@@ -1,4 +1,3 @@
-// Package doctor validates a magus workspace and reports health checks.
 package doctor
 
 import (

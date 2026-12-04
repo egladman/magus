@@ -1,36 +1,3 @@
-// Package review records which changed files have been marked as read.
-//
-// A changeset that compiles and a changeset somebody understood are different things, and
-// nothing else in magus tells them apart. The rest of the tool measures what the code does;
-// this measures whether anyone looked, the property that decays when work is produced
-// faster than it is read.
-//
-// A receipt is DELIBERATELY not inferred. magus could watch an editor and call an open file
-// read, and a measure satisfied by scrolling is worse than none because it launders
-// skimming into review. So a receipt exists only where somebody typed the command that
-// writes one.
-//
-// It records NO identity, and the store says nothing about who read anything. The store is
-// per-workspace and lives in the cache dir, so it describes one checkout on one machine and
-// travels nowhere. A name here would be self-attested by whatever wrote the file (the
-// forgeable kind the notes store already refused) and would read as accountability while
-// providing none. What a receipt asserts is exactly this: at this content, somebody said
-// read.
-//
-// # The count is never shown to a second person
-//
-// A standing refusal, in the same family as doctor's refusal to let any flag promote advice
-// to failure. There is no team view, no aggregate, no pull-request comment, and no field on
-// a receipt that would let one be attributed.
-//
-// The reasoning is not privacy, it is measurement. A read count a second person can see is a
-// performance metric, and a performance metric is met by whatever satisfies it most cheaply,
-// which here is stamping files unread. The measure would then destroy the thing it measures
-// while continuing to report healthy numbers, and everyone downstream would be worse off for
-// having believed it. Keeping the count private to the reader is what leaves it a bookmark:
-// useful because losing your place costs YOU, and worth nothing to anybody who did not read.
-//
-// TestReceiptCarriesNoIdentity pins the structural half of this.
 package review
 
 import (
@@ -77,6 +44,10 @@ func receiptLog(cacheDir string) (file.JSONL[Receipt], error) {
 
 // Receipt marks a file as read at one specific content. It names no reader; see the package
 // doc for why.
+//
+// A receipt is explicit, bound to content and local to one checkout. It carries no reader
+// identity and its count stays private. A team-visible count would reward stamping files as
+// read without inspecting them. TestReceiptCarriesNoIdentity pins the record shape.
 type Receipt struct {
 	Path string `json:"path"`
 	// Digest fingerprints the content that was read, so the receipt VOIDS when the file

@@ -1,4 +1,3 @@
-// Package dependency constructs the project dependency DAG, translating path strings to node IDs.
 package dependency
 
 import (

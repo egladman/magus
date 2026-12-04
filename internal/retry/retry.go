@@ -1,8 +1,3 @@
-// Package retry provides exponential-backoff retry helpers: Do runs an
-// arbitrary operation with capped, context-aware backoff, and NewHTTPClient
-// wraps an http.Client so idempotent requests retry on transport errors and
-// 5xx responses (honoring Retry-After). Non-idempotent requests retry only on
-// transport errors, and request bodies are rewound between attempts.
 package retry
 
 import (

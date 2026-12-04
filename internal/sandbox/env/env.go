@@ -1,5 +1,3 @@
-// Package env holds the environment half of a sandbox policy: the allowlist
-// of variable names a child process may inherit and the scrubbing logic.
 package env
 
 import (

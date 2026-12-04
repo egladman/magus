@@ -1,20 +1,3 @@
-// Package deps reads a project's declared third-party dependencies out of its
-// manifest, at the versions that manifest resolves to.
-//
-// It PARSES rather than shelling out, and that is a deliberate split rather than a
-// shortcut. The knowledge graph rebuilds implicitly and its extracted shards are
-// remote-shareable on the strength of being deterministic, so an inventory step that
-// needed a toolchain on PATH, a populated module cache, or the network would make a
-// graph build fail for reasons that have nothing to do with the workspace. Asking the
-// ecosystem's own tool (`go list -m all`, `pnpm list --json`) is the more correct
-// answer to a different question (where a package sits ON DISK), and that question is
-// only ever asked about a package that is already there.
-//
-// Every reader shares one contract: direct dependencies only, never the network, and
-// best-effort, so an unreadable or unparsable file contributes nothing and fails
-// nothing. go.mod pins exact versions, so it is read alone. Every other manifest holds
-// ranges, so its reader takes the lockfile spells.Manifest.LockCandidates resolved and
-// reports the version the LOCK pins for the names the MANIFEST declares.
 package deps
 
 import (
@@ -49,6 +32,11 @@ const (
 )
 
 // Reader is how one kind of manifest becomes packages.
+//
+// Graph rebuilds and shareable graph shards depend on deterministic inventory without a
+// toolchain, module cache or network. Readers report direct dependencies only and skip
+// unreadable or malformed input. For range-based manifests, report the lockfile version for
+// each dependency the manifest declares.
 type Reader struct {
 	// Manager is the package-manager name on every package Read returns.
 	Manager string

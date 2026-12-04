@@ -1,16 +1,3 @@
-// Package risk is magus's one classifier of change risk. Each changed path gets a class
-// (generated output, prose, a comment-only edit, or code), and Assess lifts the classes,
-// with what language provers can prove, into a tier: how much of the gate the change
-// needs. The ci gate's redundancy check, CI verdict inheritance, job completion and
-// `magus affected ci`'s gate sizing read the tier; a merge settles a conflicted path by
-// its class, or, for two jobs that claimed disjoint declarations of it, by those claims
-// (MergeByClaims).
-//
-// The classes rest on the workspace's declarations. A path a declared output glob or
-// magus itself owns is generated; a path an effective gate_low_risk glob claims is prose
-// (magus ships markdown defaults, see ProseScopes); a file whose delta touches only
-// comments, by the comment syntax its language's spell declares, is comment-only. Every
-// other path, and every path the classifier cannot read, is code.
 package risk
 
 import (

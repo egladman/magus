@@ -1,10 +1,3 @@
-// Package viewer holds the magus.viewer.v1alpha1 wire contract: the code that maps captured
-// DOMAIN events onto the versioned protobuf tool-page contract and encodes them for a
-// browser (a URL-fragment blob for a finished run, or a live SSE stream), plus the
-// viewer's filter DSL. It consumes domain types straight from the repositories (e.g. the
-// cache output store's []journal.Event) and maps them explicitly to the wire proto: no
-// intermediate DTOs, no single-use converters. This file is the viewer encoders; query.go
-// is the filter grammar.
 package viewer
 
 import (

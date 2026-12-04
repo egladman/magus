@@ -1,7 +1,3 @@
-// Package csv is the "encoding/csv" host module. See std/encoding/register.go
-// for why this and its eight siblings each get their own leaf package instead
-// of living in std's flat root, and how this directory's Module reaches the
-// rest of magus without std importing back down to collect it.
 package csv
 
 import (

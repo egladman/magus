@@ -1,10 +1,5 @@
-// Package quantile estimates a quantile from a classic (explicit-bucket) histogram
-// by linear interpolation within the matched bucket.
-//
-// The algorithm is the histogram_quantile / bucketQuantile routine from Prometheus,
-// reduced to the single interpolation core magus needs to turn an OTel histogram's
-// cumulative buckets into a latency percentile. Provenance and license:
-//
+package metrics
+
 //	Copyright The Prometheus Authors
 //	Licensed under the Apache License, Version 2.0 (the "License");
 //	you may not use this file except in compliance with the License.
@@ -19,8 +14,7 @@
 //	limitations under the License.
 //
 // Source: https://github.com/prometheus/prometheus/blob/main/promql/quantile.go
-
-package metrics
+// Modified from the source: only the bucketQuantile interpolation core is kept.
 
 import (
 	"math"

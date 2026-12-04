@@ -1,8 +1,3 @@
-// Package builtin holds the decision each compiled guard rule takes when the workspace
-// declares nothing for it, and resolves what a workspace does declare against that set.
-//
-// It imports only leaves (stdlib and types) so the guard, the Buzz binding and the CLI can
-// all read one table without importing the guard engine.
 package builtin
 
 import (

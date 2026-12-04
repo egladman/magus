@@ -1,7 +1,3 @@
-// Package petname maps a seed to a short, memorable two-word name so a
-// person recognizes the same job across the task list, the worktree and
-// `ls jobs` by name, where an id like wave3/move is for scripts and
-// depends_on.
 package petname
 
 import (

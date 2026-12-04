@@ -1,21 +1,5 @@
 //go:build !noselfupdate
 
-// Package selfupdate downloads, verifies, and installs magus release binaries.
-//
-// Discovery reads ONLY the site's index.json (gen/public/release/index.json),
-// whose Ed25519 signature (index.json.sig) is verified against the pinned
-// release key before any data is trusted. The GitHub API is not used. This
-// eliminates the unauthenticated 60 req/hr rate limit that blocked CI.
-//
-// The discovery URL is overridable via Options.DiscoveryURL or the
-// MAGUS_UPDATE_URL environment variable (env-only; there is no magus.yaml
-// key). An organization that self-hosts the site gets a private update
-// channel for free: point that URL at the hosted copy of index.json and
-// index.json.sig.
-//
-// Artifact download URLs come from the manifest inside the index; they may
-// point at GitHub release assets. That is artifact hosting, not discovery, and
-// is unaffected by this change.
 package selfupdate
 
 import (
@@ -64,6 +48,10 @@ const (
 
 // Options configures an update operation. Keys is required; verification fails
 // closed when it is empty.
+//
+// Discovery reads the signed site index and verifies it against the release key before trusting
+// it. Options.DiscoveryURL or MAGUS_UPDATE_URL selects a self-hosted index and signature.
+// Artifact hosting is independent and may use GitHub release assets.
 type Options struct {
 	// Keys is the ring a signature may come from, normally ReleaseKeys(). After the
 	// signed index has been read it is narrowed by Keyring.Without(idx.Revoked), so a

@@ -1,17 +1,3 @@
-// Package screen is a terminal emulator: it consumes an escape stream and
-// reconstructs the grid a reader would be looking at.
-//
-// It exists so a test can assert on the PICTURE rather than the bytes. The
-// difference is not cosmetic: a substring check proves a sequence was emitted
-// and says nothing about where the text landed, and every bug this codebase has
-// actually had in terminal rendering was of the second kind: a cursor left in
-// the wrong place, a repaint that ate the transcript, a downward move the
-// receiving end ignored.
-//
-// It lives in its own package rather than beside the code it checks because two
-// other packages need it: internal/cache, whose pinned band has to line up with
-// the coordinates a mouse click resolves against, and eventually a recorder
-// that replays a session for documentation.
 package screen
 
 import (
@@ -25,12 +11,10 @@ import (
 // changes it, so it is a constant rather than a configurable stop table.
 const tabWidth = 8
 
-// Terminal is a terminal: a grid of cells, a cursor, and a scroll region.
-//
-// It models exactly the sequences magus emits and drops any other, so a
-// sequence added to production code must be added here in the same change.
-// A newline on the scroll region's last row scrolls only [top, bottom]; the
-// Region design rests on that rule.
+// Terminal reconstructs the grid from the escape sequences magus emits.
+// Tests check where text and the cursor landed, and align mouse clicks with
+// the rendered pinned band. A newline on the scroll region's last row
+// scrolls only that region.
 type Terminal struct {
 	width, height int
 	cells         [][]cell

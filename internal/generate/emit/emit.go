@@ -1,17 +1,3 @@
-// Package emit writes magus's generated artifacts: the last stage of every generator,
-// after its source of truth has been read and its output rendered.
-//
-// "emit" is the compiler-pipeline term for this step (parse, analyze, emit), and it is
-// deliberately narrower than a name like codegen: this package generates nothing, it
-// WRITES what a generator produced, idempotently, and formatted when the artifact is
-// Go. The reading half lives beside each source of truth.
-//
-// Build-time only. Nothing in the magus binary imports it and nothing should, so
-// internal/ keeps it unimportable from outside the module, the right shape for code
-// whose whole job is producing checked-in files.
-//
-// Note the directory vocabulary this fits into: a gen/ directory holds generated
-// OUTPUT (there are ten of them in this repo), so generator code never lives in one.
 package emit
 
 import (
@@ -34,6 +20,9 @@ import (
 // FileMode is the permission every generated file is written with. Generated output
 // is source-adjacent and checked in, so it is readable and never executable.
 const FileMode os.FileMode = 0o644
+
+// This is the idempotent writer for build-time generators. The source-of-truth reader stays
+// with its schema, and gen/ directories hold the generated output.
 
 // File writes data to path only when the bytes differ.
 //
@@ -185,7 +174,6 @@ type libPkg struct {
 	buzzName, buzzPath string
 	// genName is the generated leaf package's directory and name.
 	genName string
-	doc     string
 	types   map[string]*libType
 	funcs   []*libFunc
 	values  []*libValue
@@ -329,9 +317,6 @@ func (lib *libModule) parseDir(dir, rel string) (*libPkg, error) {
 				name = im.Name.Name
 			}
 			lf.imports[name] = ip
-		}
-		if f.Doc != nil && p.doc == "" {
-			p.doc = f.Doc.Text()
 		}
 		for _, decl := range f.Decls {
 			p.collect(decl, lf)

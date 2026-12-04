@@ -1,5 +1,3 @@
-// Package remotetest serves the remote cache protocols magus's backend spells speak,
-// so a test can drive a real spell handler end to end without the real service.
 package remotetest
 
 import (

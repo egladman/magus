@@ -1,15 +1,3 @@
-// Package remote resolves a spell published as an OCI artifact, imported by its
-// repository path the way a Go import path is its repository:
-//
-//	import "ghcr.io/<owner>/<repo>/spells/<name>";
-//
-// magus.yaml declares the tag each path tracks, magus.lock pins the manifest digest
-// that tag resolved to, and only Relock, which the update charm drives, ever asks a
-// registry what a tag means. Every other load reads the locked digest through
-// LoadImports, the one resolver every spell consumer reaches: a magusfile import, the
-// handle magus\harness.provider receives, and a remote cache backend selector. The
-// artifact is one uncompressed tar layer of the spell directory's tracked files,
-// written by Pack, so publishing the same commit twice yields the same digest.
 package remote
 
 import (
@@ -87,6 +75,9 @@ const maxSpell = 16 << 20
 const fetchTimeout = 2 * time.Minute
 
 // Ref is a remote spell pinned to one manifest.
+//
+// magus.yaml tracks the tag and magus.lock pins its resolved manifest digest. Only Relock asks
+// the registry to resolve a tag. Consumers load the locked digest through LoadImports.
 type Ref struct {
 	Import string        // the import path, e.g. ghcr.io/team/spells/lint
 	OCI    oci.Reference // Digest is always set

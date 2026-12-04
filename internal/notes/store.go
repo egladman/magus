@@ -1,22 +1,3 @@
-// Package notes is the workspace's human-authored knowledge store: discrete entries
-// (one markdown file per note, YAML frontmatter carrying the structured fields) that
-// attach to graph entities without being derived from any of them.
-//
-//   - WHO WRITES. A note is written by a person in their editor. Nothing here is an
-//     agent-facing write path, and there is deliberately no Put: `magus notes edit`
-//     opens $EDITOR and gets out of the way.
-//   - WHERE IT LIVES. In the CHECKOUT, at a path the workspace declares: a team's
-//     shared understanding belongs there. Being in the checkout is also what buys
-//     per-author attribution for free, since the @vcs shard already mints author nodes
-//     for files it can see, and nothing outside the checkout can ever have that.
-//   - WHAT IT MAY SAY. A note cannot be checked against anything: its only provenance
-//     is a person. So anchors are required for FINDABILITY, but prose is the payload
-//     rather than a caption.
-//
-// Everything in the graph other than a note is DERIVED from workspace content: docs
-// from markdown, rationale from comments, symbols from an index, authors from git.
-// Delete the graph and rebuild and you get all of it back. A note is the one node class
-// that is injected rather than extracted, and no rebuild recovers it.
 package notes
 
 import (
@@ -82,6 +63,9 @@ type Anchor struct {
 	// correct-looking frozen content long after the thing it described was deleted.
 	Commit string `json:"commit,omitempty" yaml:"commit,omitempty"`
 }
+
+// The CLI editor protects human authorship. Shared notes live in the checkout for
+// version-control attribution. Anchors make the prose discoverable.
 
 // Note is one human-authored entry. Name is the identity and the on-disk basename.
 //

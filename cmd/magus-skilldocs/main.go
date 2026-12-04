@@ -1,18 +1,3 @@
-// Command magus-skilldocs generates the agent-skill reference: one page per
-// embedded skill showing both curated forms, plus an index.
-//
-//	go run ./cmd/magus-skilldocs -out ./docs/reference/skills
-//
-// The pages are generated from the same embedded bodies `magus agent install`
-// writes, so a skill edit cannot leave the documentation describing a version
-// nobody installs. That is the whole reason this is a generator and not a
-// hand-written page: the alternative is a copy that silently rots, which is the
-// failure this repo builds generators to avoid.
-//
-// The rendered skill text is fenced verbatim so a reader can copy it, but the page
-// says plainly that `magus agent install` is the supported way to get it: a copied
-// skill carries no provenance stamp, so `magus doctor` cannot tell whether it
-// is current.
 package main
 
 import (
@@ -132,6 +117,8 @@ func prune(outDir string, shipped []agent.AgentSkill) error {
 // The two bodies share one position on the page, behind a tab strip, so the reader
 // flips between them rather than scrolling from one to the other; see writeVariants.
 func renderSkill(cat *agent.Catalog, full, short agent.AgentSkill) string {
+	// The reference uses the same embedded text as installation. The installer
+	// supplies the provenance stamp that magus doctor needs to check drift.
 	var b strings.Builder
 	// The two byte counts are stated as FACTS; the SSG turns them into a percentage
 	// and a <progress> bar (engine/meta.buzz:insertSizeRatio). Presentation is the

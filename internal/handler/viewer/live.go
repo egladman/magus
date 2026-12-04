@@ -1,11 +1,3 @@
-// This file is the live SSE side of the viewer wire contract: an ephemeral loopback server
-// that streams one invocation's journal to a local browser tool-page over Server-Sent
-// Events, gated by a per-run bearer token, for `run --open`. It is built on the shared
-// [httpx.Server]: it binds 127.0.0.1 only, guards each route with [httpx.RequireLoopbackPeer],
-// and CORS-locks it to the single site origin serving the page. The static sibling (a JSON
-// blob for `graph export --open --serve`) is httpx.BlobServer. It lives in the same package as the
-// viewer wire encoders, so it calls EncodeEvent directly.
-
 package viewer
 
 import (
@@ -34,6 +26,9 @@ type LiveServer struct {
 	ts *httpx.TokenServer
 	bc *recorder.Broadcaster
 }
+
+// The listener binds only to 127.0.0.1, checks the loopback peer and limits CORS to the
+// tool-page origin. A per-run bearer token gates the live stream.
 
 // StartLive starts a loopback SSE server on an ephemeral 127.0.0.1 port for bc in the
 // background and mints a random bearer token. origin is the page allowed to read the stream.

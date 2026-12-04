@@ -1,20 +1,3 @@
-// Subcommand `types` emits the Buzz `object` mirror of a Go value type in
-// github.com/egladman/magus/types, so the Go struct stays the single source of
-// truth and the two shapes can never drift. The emitted file is shipped as part
-// of the declarations for whichever host import path returns the type: os for
-// ExecResult, vcs for Tag, magus for TargetGraph, and so on (see internal/spell
-// and internal/interp/bindings/modules.go), so importing that path already
-// brings the type into a magusfile's or spell's scope for annotations and
-// literals, with no separate import required.
-//
-// The rendering itself lives in libs/gopherbuzz/buzzgen: what an object declaration
-// looks like, which identifiers are reserved, how a Go shape maps to a Buzz type. None
-// of that is magus's to know, and this file used to reach into gopherbuzz for every one
-// of those facts, the usual sign a boundary sits in the wrong place. What stays here is
-// what IS magus's: which types cross (boundaryTypes), which named-string types are
-// registered enums (boundaryEnums), and what each is called on the far side
-// (buzzName), handed over as the Namer and EnumType.
-
 package main
 
 import (
@@ -129,6 +112,11 @@ func mirrorOptions() buzzgen.Options { return mirrorOptionsIn("") }
 
 // mirrorOptionsIn is mirrorOptions for a declaration in the module at path,
 // which names a nested namespace's type bare only inside that namespace.
+//
+// magus owns which Go types and enums cross the host boundary and their
+// public names. buzzgen owns the Buzz declaration syntax and type mapping.
+// Each mirror ships with the host import that exposes the type, so a caller
+// can annotate or construct it using that same import.
 func mirrorOptionsIn(module string) buzzgen.Options {
 	opts := buzzgen.DefaultOptions()
 	opts.Namer = func(t reflect.Type) string { return buzzNameIn(module, t) }

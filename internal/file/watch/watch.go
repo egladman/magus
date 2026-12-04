@@ -1,5 +1,3 @@
-// Package watch provides a cross-platform filesystem watcher with recursive
-// directory tracking, debouncing, and ignore filtering.
 package watch
 
 import (

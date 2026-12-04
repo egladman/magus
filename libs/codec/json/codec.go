@@ -1,22 +1,3 @@
-// Package json is one JSON policy for every program that shares the bytes it writes:
-// deterministic output, nil slices and maps as null, <, > and & written as typed, time
-// durations as strings through [Duration], and a refusal where a document is ambiguous
-// (a repeated object key, invalid UTF-8, trailing data).
-//
-// The package builds two ways and writes the same bytes both ways. Built with
-// GOEXPERIMENT=jsonv2 it runs on encoding/json/v2; built without it, on encoding/json.
-// encoding/json reads and writes some types differently from v2 and has no switch for
-// it: a case-only key match, a named `,inline` field, an `,unknown` field, omitempty on
-// a bool, a number, a struct, an interface or a type with its own MarshalJSON, and a bare
-// time.Duration. That build refuses such a type with an [*UnsupportedError] instead of
-// writing other bytes; a type gets past it with its own MarshalJSON and UnmarshalJSON.
-// Errors the codec raises itself ([*SyntaxError], [*MemberError], [*StrictError],
-// [*EncodeError], [*TypeError]) read the same in both builds. A value its Go target cannot
-// hold is a [*TypeError] in both, wrapping the library's own error. An error a type's own
-// method returns is passed through as the underlying library words it.
-//
-// The JSON Lines store in jsonl.go writes through this API. Nothing in the package reads
-// the environment, writes to stdout or stderr, or keeps process-wide state.
 package json
 
 import (
@@ -135,9 +116,12 @@ type EncodeError struct{ Err error }
 func (e *EncodeError) Error() string { return "cannot encode: " + e.Err.Error() }
 func (e *EncodeError) Unwrap() error { return e.Err }
 
-// UnsupportedError is a type the encoding/json build cannot read or write the way the
-// encoding/json/v2 build does. Op is "encode" or "decode", Type the value's type, Field
-// the path of Go field names to the cause, and Reason what that field holds.
+// UnsupportedError reports a value encoding/json handles differently from v2.
+// Field identifies the Go field causing the failure.
+//
+// The v1 build refuses case-only key matches, named inline fields, unknown
+// fields, bare time.Duration, and omitempty where the encoders differ. Supply
+// MarshalJSON and UnmarshalJSON to define the wire format.
 type UnsupportedError struct {
 	Op     string
 	Type   string
@@ -178,8 +162,10 @@ func MarshalIndent(v any, prefix, indent string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// Unmarshal decodes the one JSON value in data into v. An object member v does not
-// declare is skipped. A malformed document fails with a [*SyntaxError].
+// Unmarshal decodes one JSON value into v and skips unknown members.
+// Both builds return [*SyntaxError] for malformed data and [*TypeError] for
+// values that do not fit the Go target. Errors from a type's UnmarshalJSON
+// method retain the decoder's wording.
 func Unmarshal(data []byte, v any) error { return unmarshal(data, v) }
 
 // UnmarshalStrict is Unmarshal for a TYPED INPUT: a member the target does not declare,
@@ -790,10 +776,9 @@ func (s *scanner) null(t reflect.Type, v reflect.Value) {
 	}
 }
 
-// target is where a value goes once pointers are followed. A type that decodes itself,
-// and an interface, take any value, so the walk reads the value with no target. A strict
-// walk still reads a type that keeps its undeclared members (see [keepsUnknown]): its
-// UnmarshalJSON would keep the very member strict exists to refuse.
+// target follows pointers. Interfaces and self-decoding types accept any value.
+// Strict mode still inspects types that keep undeclared members, since their
+// UnmarshalJSON would retain members strict mode rejects.
 func (s *scanner) target(t reflect.Type, v reflect.Value) (reflect.Type, reflect.Value) {
 	for t != nil {
 		if decodesItself(t) && (!s.strict || !keepsUnknown(t)) {

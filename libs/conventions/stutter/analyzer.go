@@ -1,11 +1,3 @@
-// Package stutter reports an exported package-level name that repeats its
-// package's name: url.URLParse reads as url.url... at every call site.
-//
-// Stricter than revive's stutter check, which needs a word boundary after the
-// package name: here any exported name opening with the package name, case
-// folded, is reported, so run.Runner is too. The package name is the one its
-// package clause declares, which is what a call site spells; a main package
-// has no call sites and is not checked.
 package stutter
 
 import (

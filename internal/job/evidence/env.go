@@ -1,10 +1,3 @@
-// Package evidence reads what the workspace and its knowledge graph say about a job
-// row: the graph a command loads once, the boundary a lease derives, the gates a
-// verification grades and the diagrams of a plan.
-//
-// It sits beside internal/job rather than in it, because cache, guard, bindings and
-// workspace all import job, and the knowledge and deps tests import it too. What the
-// command line owns arrives in an [Env] or a [CallersEnv].
 package evidence
 
 import (
@@ -20,6 +13,9 @@ import (
 
 // Env is what the caller supplies: the loaded config, and the loaders that live with the
 // command line. A field a read never reaches may stay nil.
+//
+// Graph evidence stays outside internal/job because cache, guard, bindings and workspace
+// already depend on job.
 type Env struct {
 	Config  config.Config
 	Version string

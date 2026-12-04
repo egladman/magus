@@ -1,13 +1,3 @@
-// Package buzz adapts the standalone Buzz interpreter (magus/gopherbuzz) to
-// magus's engine.Engine/engine.Session interfaces and registers it under the
-// "buzz" key. The interpreter core has no dependency on magus; this package is
-// the only seam between the two, translating engine.Value ↔ buzz.Value.
-//
-// magus's own buzz execution path (interp.runtime) drives the concrete
-// *buzz.Session directly for Exec/Targets/CallVal, which the engine.Session
-// interface doesn't expose; this adapter exists for generic engine.Session
-// consumers (e.g. the cross-engine benchmark and any tooling that enumerates
-// the engine registry).
 package buzz
 
 import (
@@ -30,6 +20,9 @@ func (engineImpl) NewSession(ctx context.Context) (engine.Session, error) { //no
 }
 
 // session wraps a *core.Session and satisfies engine.Session.
+//
+// Magus's own execution path uses the concrete Buzz session for Exec, Targets and CallVal. This
+// adapter serves consumers of the generic engine.Session interface.
 type session struct {
 	core *core.Session
 }

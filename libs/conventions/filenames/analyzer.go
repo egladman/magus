@@ -1,16 +1,3 @@
-// Package filenames reports a Go file name segment that mashes two words
-// together: pushgate.go rather than push_gate.go or gate.go.
-//
-// The vocabulary is built from the tree rather than a dictionary: a segment is
-// suspect when it splits into two segments the tree already uses as file names.
-// skillgate, pushgate and hostschemas each shipped after the last had been
-// corrected by hand. The rule misses a compound of words that appear nowhere
-// else, and never reports a segment it cannot split into two known ones.
-//
-// No rule separates "runtime" from "pushgate": both are two known words with
-// the separator dropped, and only a person knows the first is one word. The
-// allow setting is where that is said. A file named after its own package never
-// counts: Go package names are concatenated lowercase by convention.
 package filenames
 
 import (

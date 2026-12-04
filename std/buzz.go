@@ -267,3 +267,78 @@ func statementName(n ast.Node) string {
 	}
 	return ""
 }
+
+// BuzzSignature renders the call as a Buzz author writes it, including the backslash between module and method.
+func BuzzSignature(mod Module, m Method) string {
+	name := CamelCase(m.Name)
+	if m.BuzzName != "" {
+		name = m.BuzzName
+	}
+	return fmt.Sprintf("%s\\%s(%s)%s", mod.Name, name, strings.Join(argNames(m), ", "), returnSuffix(m))
+}
+
+// A variadic argument already permits zero values, so its signature omits the optional brackets.
+func argNames(m Method) []string {
+	args := make([]string, 0, len(m.Args))
+	for _, a := range m.Args {
+		name := a.Name
+		switch {
+		case a.Variadic:
+			name += "..."
+		case a.Optional:
+			name = fmt.Sprintf("[%s]", name)
+		}
+		args = append(args, name)
+	}
+	return args
+}
+
+// returnSuffix omits the implicit error from the displayed return types.
+func returnSuffix(m Method) string {
+	if len(m.Returns) == 0 {
+		return ""
+	}
+	rets := make([]string, len(m.Returns))
+	for i, r := range m.Returns {
+		switch {
+		case r.Name != "":
+			rets[i] = r.Name
+		case r.Object != "":
+			// The object name lets Buzz check field access. The descriptor includes brackets for lists.
+			rets[i] = r.Object
+		default:
+			tag := r.Type
+			if m.Signature() != nil {
+				tag = m.RetTag(i)
+			}
+			rets[i] = tag.GoType()
+		}
+		if r.Nullable {
+			rets[i] += "?"
+		}
+	}
+	return " -> " + strings.Join(rets, ", ")
+}
+
+// CamelCase converts a descriptor name to the spelling shared by generated bindings and BuzzSignature.
+func CamelCase(s string) string {
+	parts := strings.Split(s, "_")
+	if len(parts) == 1 {
+		return s
+	}
+	out := parts[0]
+	for _, p := range parts[1:] {
+		if p != "" {
+			out += strings.ToUpper(p[:1]) + p[1:]
+		}
+	}
+	return out
+}
+
+// BuzzMethodName returns the callable Buzz identifier, including an explicit name override.
+func BuzzMethodName(m Method) string {
+	if m.BuzzName != "" {
+		return m.BuzzName
+	}
+	return CamelCase(m.Name)
+}

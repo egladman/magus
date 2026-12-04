@@ -1,9 +1,3 @@
-// Package scipbuzz writes a SCIP index for the Buzz files of a project.
-//
-// It reads Buzz statically: files are parsed with gopherbuzz and never checked or
-// run, so indexing cannot execute an imported module. Names are bound by the
-// indexer's own scope walk, and identifier positions are recovered from the token
-// stream, since the gopherbuzz AST keeps neither.
 package scipbuzz
 
 import (
@@ -36,13 +30,9 @@ type Options struct {
 }
 
 // Index reads every .buzz file under the project root and returns its SCIP index.
-// Discovery skips dot-directories, testdata, node_modules and vendor, and any
-// subdirectory holding its own magusfile.buzz. A file that does not parse is left
-// out and reported through Options.Warn; only an unreadable project fails the call.
-//
-// The result is canonical and names no absolute path: indexing one tree twice, or
-// from two checkouts, gives equal bytes. Metadata.ProjectRoot is left empty for
-// that reason; documents are relative to the indexed directory.
+// It parses without type-checking or executing imported modules. Files that
+// cannot be parsed are skipped and reported through Options.Warn. The result
+// uses relative paths so two checkouts of the same tree produce equal bytes.
 func Index(ctx context.Context, opts Options) (*scip.Index, error) {
 	p, err := NewProject(opts)
 	if err != nil {

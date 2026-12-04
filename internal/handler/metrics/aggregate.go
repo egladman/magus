@@ -1,9 +1,3 @@
-// Package metrics is the server's derived-dashboard presentation layer for magus's OTel
-// metrics. It rolls raw in-process metricdata (histogram buckets and counters, read via
-// otlp.Collector) into the magus.metrics.v1alpha1 wire types the /dashboard consumes,
-// maintains a rolling sample ring for backfill, and implements the Connect MetricsService.
-// It is the only place the generated metrics proto meets the OTel SDK; observability itself
-// stays proto-free.
 package metrics
 
 import (
@@ -68,6 +62,8 @@ const (
 // and the remote-cache instruments become a Remote. Missing instruments yield zero-valued
 // (never nil) sub-messages, so the wire shape is stable from the first tick. at stamps
 // capture_time.
+//
+// This mapping keeps the generated metrics wire types out of the OTel provider.
 func Aggregate(rm metricdata.ResourceMetrics, at time.Time) *metricsv1.Snapshot {
 	snap := &metricsv1.Snapshot{
 		CaptureTime: timestamppb.New(at),

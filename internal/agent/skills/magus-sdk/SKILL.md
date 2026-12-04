@@ -220,16 +220,16 @@ Asked "does the SDK actually give me X", verify; never infer from naming:
    capability stops where the trace crosses into an `internal/` package nothing
    exported re-wraps{{if .Full}}. `go-api-generate` fails on an exported signature that
    names an `internal/` type, so the locked packages cannot leak one{{end}}.
-3. **Is a boundary deliberate or accidental?** Read the package doc comment first
-   (`doc.go` or the top of the main file) before proposing a merge.
-   - Deliberate: `spells/doc.go` documents that `spells` and `internal/spell` were
-     collapsed from three packages to two on purpose{{if .Full}}. `spells` is exported: the Buzz sources
+3. **Is a boundary deliberate or accidental?** Read the package's `README.md` first,
+   if it has one, before proposing a merge. A Go package keeps no package comment.
+   - Deliberate: `spells` and `internal/spell` were collapsed from three packages
+     to two on purpose{{if .Full}}. `spells` is exported: the Buzz sources
      plus `Op`/`Driver`/`Descriptor`; `internal/spell` is the unexported bytecode
      decoder. It calls the
      dependency direction load-bearing (`spells` imports nothing from `types`;
      `types` imports `spells`) so the two cannot cycle. Merging `internal/spell`
      into `spells` would put bytecode framing behind the public API{{end}}.
-   - Accidental: a package with no doc comment, one importer, and nothing it exports
+   - Accidental: a package with no README, one importer, and nothing it exports
      that must stay exported after a merge{{if .Full}}. That shape (see the
      {{skill "architecture-review"}} skill's table) is the accidental kind{{end}}.
 

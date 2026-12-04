@@ -1,5 +1,3 @@
-// Package race detects filesystem race conditions across concurrently executing projects.
-// Opt-in and diagnostic-only. Runtime is built once per run, injected via WithRuntime.
 package race
 
 import (

@@ -1,5 +1,3 @@
-// Package interactive provides project scoring and session-state persistence
-// for the magus x shorthand command.
 package interactive
 
 import (

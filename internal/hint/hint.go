@@ -1,25 +1,3 @@
-// Package hint is the hints home: everything magus renders to point a reader
-// at a better next command. It holds shell-to-graph suggestion translation
-// (this file), the canonical MCP tool names and follow-up lines (mcp_tool.go),
-// the canonical CLI command paths shown in user-facing output (cli_command.go),
-// and the did-you-mean edit distance every "unknown X" site measures with
-// (nearest.go). It stays a near-leaf (stdlib plus types), so an emitter
-// anywhere in the tree can render a hint without acquiring a dependency set
-// to get command strings.
-//
-// The translator turns parsed shell commands into magus knowledge-graph
-// suggestions: given the search an agent just typed, the magus command most
-// likely to answer the same question.
-//
-// The translator is SYNTACTIC, not SEMANTIC. Its job is to shape the best
-// magus suggestion from a command's own arguments; it never claims the
-// suggestion will hit, never asks the graph whether a symbol exists, and
-// every suggestion is hedged and advisory-only. False positives are prevented
-// by ABSTENTION: when a command has no honest graph equivalent (a transform,
-// a single-file read, an unrecognized tool), Suggest returns nil.
-//
-// Tokenization stays with the caller: hint receives already-parsed commands
-// and never touches shell syntax.
 package hint
 
 import (
@@ -173,6 +151,9 @@ const (
 
 // Suggest returns the magus commands most likely to answer cmd, most-confident
 // first, or nil when the command has no honest graph equivalent.
+//
+// Suggestions are advisory and depend only on the parsed command. The translator never queries
+// the graph and abstains when the command lacks an honest graph equivalent.
 func (t *Translator) Suggest(cmd Invocation) []Suggestion {
 	if spec, ok := searchTools[cmd.Name]; ok {
 		return t.suggestSearch(parseSearch(spec, cmd.Args))

@@ -1,24 +1,3 @@
-// Package describe extracts a magusfile's target dependency graph statically,
-// without evaluating any target body. Every `export fun` is a node, its leading
-// doc comment is the node's description, and the target functions its body
-// passes to `ctx.needs(...)` (plus the patterns it passes to
-// `ctx.needs(ctx.glob(...))`) are its edges. Because it reads
-// the source rather than running it, it is deterministic and sees *both* arms of
-// a runtime branch (e.g. the `container` charm toggle on `build`) — a runtime
-// trace would only ever see the arm taken.
-//
-// It is a static-analysis helper for tooling, not part of the execution core:
-// `magus describe graph` renders it and reports cycles (via Cycle), including the
-// `-o markdown` MAGUS.md doc. Run-time cycle enforcement is a separate concern
-// owned by the dispatch pool. Node and dependency names are normalized with the
-// same kebab-case normalizer the run path registers targets under, so a node and
-// an edge that name the same target always reconcile.
-//
-// Extraction is built on the Buzz parser (gopherbuzz/ast): the source is parsed
-// to an AST once and walked, rather than scanned with regexes. The parser already
-// knows comments, string literals, and brace nesting, so a dependency token in a
-// help string or trailing comment can't fake an edge. A source that fails to parse
-// yields an empty graph (best-effort, never errors).
 package describe
 
 import (
@@ -34,6 +13,10 @@ import (
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
+
+// The Buzz AST walk sees both sides of runtime branches and ignores apparent edges inside
+// comments and strings. Extraction is for tooling. The dispatch pool enforces cycles at
+// runtime.
 
 // Extract parses a Buzz magusfile's source into its target nodes (best-effort, never
 // errors — a source that fails to parse yields an empty graph). Named Extract, not

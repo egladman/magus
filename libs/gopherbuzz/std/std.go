@@ -1,24 +1,3 @@
-// Package std provides Buzz's standard library modules as native modules
-// for the magus/buzz interpreter.
-//
-// Call [Register] once after creating a session to make all modules available
-// for import:
-//
-//	import "std"       // assert, print, parseInt, toInt, char, random, panic, …
-//	import "math"      // sin, cos, sqrt, pi, abs, …
-//	import "fs"        // currentDirectory, makeDirectory, delete, move, list, exists
-//	import "os"        // sleep, time, env, tmpDir, tmpFilename, exit, execute, Socket, TcpServer
-//	import "crypto"    // HashAlgorithm enum + hash()
-//	import "gc"        // allocated, collect
-//	import "debug"     // dump, ast
-//	import "io"        // File, FileMode, stdin, stdout, stderr, runFile
-//	import "serialize" // Boxed, serialize, jsonEncode, jsonDecode
-//	import "buffer"    // Buffer
-//
-// ffi is C-ABI native (see ffi.go): zdef() binds C functions, and the ffi module
-// offers cstr, sizeOf/alignOf, sizeOfStruct/alignOfStruct, structLayout, and a
-// pinned alloc/free/read/write memory API for out-parameters and by-reference
-// structs. Type arguments are C type-name strings, not Zig types.
 package std
 
 import (

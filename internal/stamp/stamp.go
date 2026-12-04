@@ -1,12 +1,3 @@
-// Package stamp records which magus build wrote a piece of shared state, and refuses to
-// let an older build replace what a newer one wrote.
-//
-// Shared state is anything magus writes that another checkout or another magus version
-// reads: the managed sections in .gitattributes and the hooks dir, the merge driver
-// registration, and the user config. An older binary rewriting any of them drops what the
-// newer one added, and nothing said so: an old branch's ./magus once rewrote the shared
-// registration and dumped a key main had removed into the user config, and the next,
-// correct binary refused to start.
 package stamp
 
 import (
@@ -22,6 +13,10 @@ import (
 )
 
 // Writer is the magus build that wrote something. A field the build did not stamp is "".
+//
+// Hooks, managed VCS attributes, merge-driver registration and user config are shared across
+// checkouts. The writer stamp prevents an older build from dropping newer fields when it
+// rewrites them.
 type Writer struct {
 	Version string
 	Commit  string

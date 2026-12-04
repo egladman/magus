@@ -1,6 +1,3 @@
-// `unix` and not `!windows`: the constraint is POSIX process groups, and js/wasm,
-// wasip1 and plan9 lack them too, so negating one platform compiled this everywhere
-// except the one platform that was named.
 //go:build unix
 
 package sessions
@@ -9,6 +6,8 @@ import (
 	"os/exec"
 	"syscall"
 )
+
+// POSIX process groups require unix. js/wasm, wasip1 and plan9 also lack them.
 
 // killGroup makes cmd killable as a whole process TREE rather than as one process.
 //

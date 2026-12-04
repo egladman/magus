@@ -1,20 +1,3 @@
-// Package errmsg holds the text of plain Go errors to the standard
-// library's convention: an error is a sentence fragment, and as it wraps, each
-// caller chains its context in front with ": ". A message written as prose
-// breaks that chain.
-//
-// It judges the message argument of errors.New and the format of fmt.Errorf,
-// wherever they are called, including inside a call that builds a coded
-// diagnostic: that inner error is still a plain error. It judges what an
-// error type's own Error() method returns the same way. A coded diagnostic's
-// own constructor is never judged here. String constants and concatenations
-// resolve to their text; an operand only known at run time is opaque.
-//
-// It also judges a log/slog call: an error built into its message, or its
-// text passed as an attribute keyed "error" or "err", is reported, because
-// the error belongs in attr.Error where the display can name its origin once.
-//
-// Capitalization and trailing punctuation are staticcheck's ST1005.
 package errmsg
 
 import (

@@ -1,10 +1,5 @@
 //go:build linux && (amd64 || arm64)
 
-// clone_linux.go is the FICLONE / copy_file_range path. Restricted to
-// 64-bit Linux because the file-size → int conversion below relies on
-// int being 64 bits. 32-bit Linux builds compile clone_linux_other.go,
-// which delegates to the userspace io.Copy fallback.
-
 package reflink
 
 import (
@@ -48,6 +43,9 @@ func probe(dir string) bool {
 	out.Close()
 	return cloneErr == nil
 }
+
+// The copy_file_range path converts file sizes to int and requires a 64-bit int. Other Linux
+// builds use the fallback in clone_linux_other.go.
 
 // clone copies src to dst using the most efficient mechanism available
 // on the current filesystem:

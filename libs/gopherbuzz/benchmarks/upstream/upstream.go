@@ -1,28 +1,3 @@
-// Package upstream benchmarks gopherbuzz against the reference Buzz implementation
-// on identical source.
-//
-// This is deliberately NOT the protocol used by benchmarks/comparison. That suite
-// compares embedded VMs in one Go process, where a warm VM can be reused across
-// iterations. Upstream Buzz is a Zig binary that this repo can only run as a
-// subprocess, so the only measurement available for BOTH engines is whole-process
-// wall clock: fork, load, compile, run, exit. That is what this package measures,
-// for gopherbuzz too, which is what keeps it apples-to-apples.
-//
-// The consequence is that every number here carries process startup and
-// compilation. The programs in programs/ are sized so the work dominates it; the
-// Startup row below reports the floor so a reader can subtract it. Allocations are
-// not reported: Go's -benchmem sees only this process's heap, and neither engine
-// runs in it.
-//
-// Each program is written to run UNMODIFIED on both engines and to check its own
-// answer, exiting non-zero on a wrong one, so a fast-but-wrong run fails the
-// benchmark rather than posting a good time. Dialect notes that cost real time to
-// discover are recorded in README.md.
-//
-// Run:
-//
-//	magus run buzz-build libs/gopherbuzz   # produces the ./buzz this harness needs
-//	go test ./benchmarks/upstream/ -bench . -benchtime 10x
 package upstream
 
 import (

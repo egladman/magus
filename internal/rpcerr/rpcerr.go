@@ -1,7 +1,3 @@
-// Package rpcerr builds the errors the server answers with. Each is one google.rpc.Status
-// (AIP-193): a canonical code, a message, and typed details led by an ErrorInfo whose reason
-// is the MGS code. The same Status renders as a Connect error on a Connect service and as
-// AIP-193's HTTP/1.1+JSON everywhere else, so a client reads the reason identically from both.
 package rpcerr
 
 import (
@@ -38,6 +34,9 @@ const (
 
 // Error is one server error before it is rendered. Reason is required: AIP-193 puts an
 // ErrorInfo on every error, and the MGS code is its reason.
+//
+// The Connect and JSON representations share the AIP-193 code, message and details.
+// ErrorInfo.Reason carries the same MGS code in both transports.
 type Error struct {
 	Code    connect.Code
 	Reason  types.DiagnosticCode

@@ -1,7 +1,3 @@
-// Package dedup finds the files of one language that repeat each other: exact copies
-// by the sha256 of their normalized bytes, near copies by MinHash over token shingles.
-// A pair it returns becomes a link in the split's group deal, so both files land on one
-// side. Everything here is deterministic: no clock, no map-order dependence in a result.
 package dedup
 
 import (

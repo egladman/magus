@@ -1,24 +1,3 @@
-// Package annotate emits CI job-log structure: the fold markers and the
-// warning/error notices a CI provider recognizes.
-//
-// The shape mirrors [types.CacheBackend]: magus core names no provider.
-// It holds an [Annotator], asks whether it is Active, and calls generic
-// verbs. Provider syntax lives behind an implementation, so supporting a
-// new one is a new implementation and no change to any call site.
-//
-// The vocabulary is the UNION of what real providers need, not the
-// intersection, which is nearly empty:
-//
-//   - Groups carry an ID separate from their title, because GitLab
-//     sections and TeamCity blocks are keyed by a machine name.
-//   - Groups state whether they want to be collapsed; providers honor
-//     what they can.
-//   - EndGroup may legitimately do nothing: Buildkite has no end marker.
-//   - Annotations carry a source location and a diagnostic code, so
-//     magus's own MGSxxxx codes survive.
-//
-// A provider that cannot express something ignores it. Unsupported is the
-// normal case, not an error: CodeBuild and CircleCI have no markers at all.
 package annotate
 
 import (

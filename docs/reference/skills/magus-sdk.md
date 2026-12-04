@@ -3,8 +3,8 @@ title: magus-sdk
 generated_from: internal/agent/skills/magus-sdk/SKILL.md
 description: "Help a Go developer consume magus as a library (import \"github.com/egladman/magus\") instead of shelling out to the CLI, and audit whether the SDK actually serves them."
 tags: [agents, skills, magus-sdk]
-skill_full_bytes: 14075
-skill_short_bytes: 10170
+skill_full_bytes: 14057
+skill_short_bytes: 10152
 ---
 
 # magus-sdk
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `a651dd34fd8c` |
+| `skill-content` | `1488f60cd72c` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -234,11 +234,11 @@ Asked "does the SDK actually give me X", verify; never infer from naming:
    entry point (`Open`/`Inspect`/a method on `*Magus`) down through its imports. The
    capability stops where the trace crosses into an `internal/` package nothing
    exported re-wraps.
-3. **Is a boundary deliberate or accidental?** Read the package doc comment first
-   (`doc.go` or the top of the main file) before proposing a merge.
-   - Deliberate: `spells/doc.go` documents that `spells` and `internal/spell` were
-     collapsed from three packages to two on purpose.
-   - Accidental: a package with no doc comment, one importer, and nothing it exports
+3. **Is a boundary deliberate or accidental?** Read the package's `README.md` first,
+   if it has one, before proposing a merge. A Go package keeps no package comment.
+   - Deliberate: `spells` and `internal/spell` were collapsed from three packages
+     to two on purpose.
+   - Accidental: a package with no README, one importer, and nothing it exports
      that must stay exported after a merge.
 
 Do not paper over a genuine gap with a workaround the reader did not ask for. If a
@@ -484,16 +484,16 @@ Asked "does the SDK actually give me X", verify; never infer from naming:
    capability stops where the trace crosses into an `internal/` package nothing
    exported re-wraps. `go-api-generate` fails on an exported signature that
    names an `internal/` type, so the locked packages cannot leak one.
-3. **Is a boundary deliberate or accidental?** Read the package doc comment first
-   (`doc.go` or the top of the main file) before proposing a merge.
-   - Deliberate: `spells/doc.go` documents that `spells` and `internal/spell` were
-     collapsed from three packages to two on purpose. `spells` is exported: the Buzz sources
+3. **Is a boundary deliberate or accidental?** Read the package's `README.md` first,
+   if it has one, before proposing a merge. A Go package keeps no package comment.
+   - Deliberate: `spells` and `internal/spell` were collapsed from three packages
+     to two on purpose. `spells` is exported: the Buzz sources
      plus `Op`/`Driver`/`Descriptor`; `internal/spell` is the unexported bytecode
      decoder. It calls the
      dependency direction load-bearing (`spells` imports nothing from `types`;
      `types` imports `spells`) so the two cannot cycle. Merging `internal/spell`
      into `spells` would put bytecode framing behind the public API.
-   - Accidental: a package with no doc comment, one importer, and nothing it exports
+   - Accidental: a package with no README, one importer, and nothing it exports
      that must stay exported after a merge. That shape (see the
      magus-architecture-review skill's table) is the accidental kind.
 

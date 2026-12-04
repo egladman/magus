@@ -1,19 +1,3 @@
-// Package md is a small typed Markdown builder for magus's generated docs
-// (MAGUS.md, the insight report). It replaces hand-concatenated markdown with
-// block-level primitives (headings, paragraphs, tables, code fences, lists)
-// so table pipes, fence closing, and block spacing are written once here
-// instead of at every call site. Every block method leaves exactly one blank
-// line after itself, so blocks compose without callers tracking spacing.
-//
-// Tables come out in dprint's normal form, every column padded to its widest
-// cell. That is not cosmetic: magus commits its generated Markdown, and a
-// generated file the formatter would rewrite has to be excluded from it, after
-// which nothing formats it at all.
-//
-// It is a builder, not a renderer: output goes wherever the caller writes it
-// (emit, never render). Cell and label text is taken verbatim: inputs are
-// sanitized at graph ingest, and generated docs deliberately embed inline
-// markdown (backticks, bold) in cells.
 package md
 
 import (
@@ -26,6 +10,9 @@ import (
 )
 
 // Align is a table column alignment, rendered as the GFM delimiter cell.
+//
+// Table cells are padded to dprint's normal form so committed generated tables survive
+// formatting. Cells can carry inline Markdown verbatim.
 type Align int
 
 const (
