@@ -1,6 +1,7 @@
 package spell
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egladman/magus/spells"
@@ -18,7 +19,7 @@ func TestSlotPolicySuite(t *testing.T) {
 
 func (s *SlotPolicySuite) TestSpellModuleDeclaresTheSlotTypes() {
 	for _, name := range []string{"SlotHistory", "SlotMeasures", "SlotClaim"} {
-		s.Contains(slotTypesSource, "export object "+name+" {", "magus/spell declares %s", name)
+		s.Contains(slotTypesSource, fmt.Sprintf("export object %s {", name), "magus/spell declares %s", name)
 	}
 	s.Contains(SpellModuleSource, slotTypesSource)
 }
