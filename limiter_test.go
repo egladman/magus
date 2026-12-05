@@ -138,8 +138,8 @@ func TestDeclaredClaimIsTheTargetsOwn(t *testing.T) {
 func declaredClaim(t *testing.T, p *types.Project, target string) (int, string) {
 	t.Helper()
 	var step cache.Step
-	_, err := (&Magus{}).sizeClaim(t.Context(), &step, p, target, nil)
-	require.NoError(t, err)
+	(&Magus{}).sizeClaim(t.Context(), &step, p, target, nil)
+	require.NoError(t, step.ClaimErr)
 	return step.MemoryMB, step.MemoryDeclaredBy
 }
 
@@ -270,8 +270,8 @@ func TestSizeClaimSizesOnlyTheTargetsOwnFigure(t *testing.T) {
 	m.hostMemOnce.Do(func() { m.hostMemBytes = 1 << 40 })
 	size := newClaimSizer(&x, shape, m.chainReadsCharm)
 	var step cache.Step
-	sizing, err := m.sizeClaim(t.Context(), &step, p, "test", size)
-	require.NoError(t, err)
+	sizing := m.sizeClaim(t.Context(), &step, p, "test", size)
+	require.NoError(t, step.ClaimErr)
 	want := budget.Sizing{Samples: 3, Slots: budget.SlotSizing{Source: budget.SlotsUnmeasured},
 		Fallback: "test: no memory curve for this shape (0 of 3 runs); claimed the 3.9 GiB peak"}
 	assert.Equal(t, cache.Step{MemoryMB: 4000, MemoryDeclaredBy: "test", MemorySizing: want, Slots: builtinSlots(8), SlotsFloor: builtinSlots(8)}, step,
@@ -279,8 +279,8 @@ func TestSizeClaimSizesOnlyTheTargetsOwnFigure(t *testing.T) {
 	assert.Equal(t, want, sizing)
 
 	step = cache.Step{}
-	_, err = m.sizeClaim(t.Context(), &step, p, "ci", size)
-	require.NoError(t, err)
+	m.sizeClaim(t.Context(), &step, p, "ci", size)
+	require.NoError(t, step.ClaimErr)
 	assert.Zero(t, step.MemoryMB, "ci declares nothing and has no runs; lint and test claim for themselves")
 	assert.Empty(t, step.MemoryDeclaredBy)
 
@@ -308,8 +308,8 @@ func TestSizeClaimMeasuresAnUndeclaredTarget(t *testing.T) {
 	m.hostMemOnce.Do(func() { m.hostMemBytes = 1 << 40 })
 	claim := func(policy types.Target, runs int) cache.Step {
 		var step cache.Step
-		_, err := m.sizeClaim(t.Context(), &step, chainProject(".", map[string]types.Target{"scip": policy}, nil), "scip", newClaimSizer(history(runs), shape, m.chainReadsCharm))
-		require.NoError(t, err)
+		m.sizeClaim(t.Context(), &step, chainProject(".", map[string]types.Target{"scip": policy}, nil), "scip", newClaimSizer(history(runs), shape, m.chainReadsCharm))
+		require.NoError(t, step.ClaimErr)
 		return step
 	}
 
@@ -336,8 +336,8 @@ func TestSizeClaimNamesSlotsTakenForMemory(t *testing.T) {
 	m.hostMemOnce.Do(func() { m.hostMemBytes = 12 << 30 }) // a 9216 MiB budget, 1152 MiB a slot
 	p := chainProject(".", map[string]types.Target{"test": {MemoryMB: 3072, Slots: 2}}, nil)
 	var step cache.Step
-	sizing, err := m.sizeClaim(t.Context(), &step, p, "test", nil)
-	require.NoError(t, err)
+	sizing := m.sizeClaim(t.Context(), &step, p, "test", nil)
+	require.NoError(t, step.ClaimErr)
 	assert.Equal(t, 3, step.Slots)
 	assert.Equal(t, budget.SlotSizing{Source: budget.SlotsForMemory}, sizing.Slots)
 
@@ -346,8 +346,8 @@ func TestSizeClaimNamesSlotsTakenForMemory(t *testing.T) {
 	require.NoError(t, err)
 	m.cache = c
 	step = cache.Step{}
-	sizing, err = m.sizeClaim(t.Context(), &step, p, "test", nil)
-	require.NoError(t, err)
+	sizing = m.sizeClaim(t.Context(), &step, p, "test", nil)
+	require.NoError(t, step.ClaimErr)
 	assert.Equal(t, cache.Step{Slots: 2, SlotsFloor: 2, MemoryMB: 3072, MemoryDeclaredBy: "test",
 		MemorySizing: budget.Sizing{Slots: budget.SlotSizing{Source: budget.SlotsDeclared}}}, step,
 		"a declared width is its floor too")
@@ -368,8 +368,8 @@ func TestSizeClaimGrowsASaturatedClaim(t *testing.T) {
 		}}
 		x := h.MeasuredRuns()
 		var step cache.Step
-		_, err := m.sizeClaim(t.Context(), &step, chainProject(".", map[string]types.Target{"test": {}}, nil), "test", newClaimSizer(&x, shape, m.chainReadsCharm))
-		require.NoError(t, err)
+		m.sizeClaim(t.Context(), &step, chainProject(".", map[string]types.Target{"test": {}}, nil), "test", newClaimSizer(&x, shape, m.chainReadsCharm))
+		require.NoError(t, step.ClaimErr)
 		return step.Slots
 	}
 	assert.Equal(t, max(builtinSlots(8), 2), slots(1), "one slot kept busy claims two, never below the built-in floor")

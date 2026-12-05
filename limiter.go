@@ -81,8 +81,8 @@ func (m *Magus) hostUsableBytes() int64 {
 
 // sizeClaim sets step's memory and slot claim and how each was sized, and returns that
 // sizing. size is nil to claim the declarations as written, or newClaimSizer's answer.
-// A failing slot policy's error leaves the slot claim unset.
-func (m *Magus) sizeClaim(ctx context.Context, step *cache.Step, p *types.Project, target string, size *claimSizer) (budget.Sizing, error) {
+// A failing policy sets the step's ClaimErr, leaving slots unset.
+func (m *Magus) sizeClaim(ctx context.Context, step *cache.Step, p *types.Project, target string, size *claimSizer) budget.Sizing {
 	mb := p.TargetPolicies[target].MemoryMB
 	var sizing budget.Sizing
 	var profile budget.Profile
@@ -93,7 +93,8 @@ func (m *Magus) sizeClaim(ctx context.Context, step *cache.Step, p *types.Projec
 	slots, err := m.claimSlots(ctx, p, target, size, capacity)
 	step.SlotOps, step.SlotFoldUnread = slots.ops, slots.unread
 	if err != nil {
-		return sizing, err
+		step.ClaimErr = err
+		return sizing
 	}
 	budgetMB := mem.BudgetMB(m.hostUsableBytes(), m.cfg.ConcurrencyProfile)
 	step.Slots = slotsForPolicy(slots.claim.Ceiling, mb, capacity, budgetMB, m.cache.MachineArbitrated())
@@ -106,7 +107,7 @@ func (m *Magus) sizeClaim(ctx context.Context, step *cache.Step, p *types.Projec
 	if mb > 0 {
 		step.MemoryDeclaredBy = target
 	}
-	return sizing, nil
+	return sizing
 }
 
 // slotClaim is a target's resolved slot claim and what it folded.

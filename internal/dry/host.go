@@ -403,10 +403,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		res.MapSet("models", vm.ListValue(nil))
 		return res, nil
 	}))
-	// The preview has no workspace for a policy to size, so the call declares nothing.
-	m.MapSet("slotPolicy", function("magus.slotPolicy", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return vm.Null, nil
-	}))
+	m.MapSet("slotPolicy", function("magus.slotPolicy", retNull))
 	m.MapSet("magus__Workspace__grouping", function("magus.grouping", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		res := vm.NewMap()
 		res.MapSet("definition", vm.StringValue(""))
@@ -451,9 +448,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		res.MapSet("idle", vm.StringValue(""))
 		return res, nil
 	}))
-	service.MapSet("release", function("magus.service.release", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return vm.Null, nil
-	}))
+	service.MapSet("release", function("magus.service.release", retNull))
 	m.MapSet("service", service)
 
 	// The knowledge-graph reads, output and vcs.checkpoint read real state the

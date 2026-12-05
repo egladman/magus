@@ -53,9 +53,9 @@ func (m *Magus) MachineClaims(ctx context.Context, targets []types.Target, charm
 		} else {
 			step = m.buildStep(p, target)
 			if size != nil {
-				if _, err := m.sizeClaim(ctx, &step, p, target, size); err != nil {
+				if m.sizeClaim(ctx, &step, p, target, size); step.ClaimErr != nil {
 					slog.WarnContext(ctx, "slot claim unresolved; the run fails this step at admission",
-						slog.String("project", p.Path), slog.String("target", target), attr.Error(err))
+						slog.String("project", p.Path), slog.String("target", target), attr.Error(step.ClaimErr))
 				}
 			}
 		}
