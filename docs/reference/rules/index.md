@@ -92,6 +92,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [raw-tool](raw-tool.md)                                   | a toolchain command a spell already wraps, run outside the cache                                     |
 | [read-navigation](read-navigation.md)                     | a whole read of a Go, Buzz or Markdown file past the workspace's line limit                          |
 | [read-paging](read-paging.md)                             | a mapped file read window by window, past two windows of it                                          |
+| [reply-blocks](reply-blocks.md)                           | a stopping reply that hands the person shell work as a sequence of steps                             |
 | [search-translation](search-translation.md)               | a text search whose pattern a graph query provably answers with the same entities                    |
 | [sed-in-place](sed-in-place.md)                           | an in-place sed in any spelling (`-i`, `-i.bak`, `-ni`, `--in-pl`), named files or not               |
 | [shared-stash](shared-stash.md)                           | a bare stash push or pop, on a stack every worktree shares                                           |
@@ -150,19 +151,19 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [shared-checkout](shared-checkout.md)                   | a spawn into a checkout a live job already holds and writes                                     |
 | [skill-source](skill-source.md)                         | a write to an installed skill copy rather than to its source                                    |
 | [source-read](source-read.md)                           | an unbounded source read the symbol index has already answered                                  |
-| [root-result-cap](root-result-cap.md)                   | one tool result too large for a main thread's context, said on its next call                    |
-| [workspace-command-failed](workspace-command-failed.md) | a command the workspace's rule could not judge, so only the built-in rules graded it            |
-| [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
-| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
-| [stage-classify](stage-classify.md)                     | staging without classifying, when generated and source differ                                   |
+| [spawn-above-parent-tier](spawn-above-parent-tier.md)   | a subagent spawned on a model whose tier ranks above its spawner's                              |
+| [spawn-unplaced](spawn-unplaced.md)                     | a subagent's first call that no waiting spawn names, which then runs under no lease             |
 | [split-run](split-run.md)                               | the same target run again on a different project set, as a separate call                        |
+| [stage-classify](stage-classify.md)                     | staging without classifying, when generated and source differ                                   |
+| [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
+| [unleased-write](unleased-write.md)                     | a write magus cannot attribute while a fleet is running                                         |
+| [workspace-command-failed](workspace-command-failed.md) | a command the workspace's rule could not judge, so only the built-in rules graded it            |
+| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
+| [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
 | [root-context-budget](root-context-budget.md)           | a session's main thread whose context has grown past its level's size                           |
 | [root-heavy-command](root-heavy-command.md)             | a main thread running delegable commands one after another without spawning                     |
-| [unleased-write](unleased-write.md)                     | a write magus cannot attribute while a fleet is running                                         |
 | [root-repeat](root-repeat.md)                           | a main thread running the same delegable command again with no write since                      |
-| [spawn-unplaced](spawn-unplaced.md)                     | a subagent's first call that no waiting spawn names, which then runs under no lease             |
-| [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
-| [spawn-above-parent-tier](spawn-above-parent-tier.md)   | a subagent spawned on a model whose tier ranks above its spawner's                              |
+| [root-result-cap](root-result-cap.md)                   | one tool result too large for a main thread's context, said on its next call                    |
 | [spawn-above-model-tier](spawn-above-model-tier.md)     | a subagent spawned on a model whose tier ranks above the tier its job was forked at             |
 | [spawn-names-model](spawn-names-model.md)               | a spawn omitting its model, or (at deny) using a model outside its row's tier                   |
 | [stall](stall.md)                                       | a leased worker refused by something only the root can clear                                    |
