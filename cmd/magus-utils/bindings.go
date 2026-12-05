@@ -715,6 +715,9 @@ func wrappedPayload(impl reflect.Type) string {
 	if name := objectName(impl.Out(0)); name != "" {
 		return name
 	}
+	if impl.Out(0) == reflect.TypeFor[*string]() {
+		return "str?"
+	}
 	return std.GoTypeTag(impl.Out(0)).BuzzName()
 }
 
@@ -728,7 +731,7 @@ func emitWrappedResult(w *bytes.Buffer, impl reflect.Type, call string, objects 
 		return nil
 	}
 	out := impl.Out(0)
-	ret := std.Ret{Type: std.GoTypeTag(out), Object: objectName(out)}
+	ret := std.Ret{Type: std.GoTypeTag(out), Object: objectName(out), Nullable: out == reflect.TypeFor[*string]()}
 	value, err := returnConv(ret, out, "ret0", objects, pkgs)
 	if err != nil {
 		return err

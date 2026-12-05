@@ -110,6 +110,24 @@ func TestWrappedResultOfAnImplWithNoValueHoldsTrue(t *testing.T) {
 	assert.Contains(t, w.String(), "return ffi.ResultValue(vm.BoolValue(true)), nil")
 }
 
+func TestWrappedResultOfAnOptionalStringHoldsStrOrNull(t *testing.T) {
+	impl := reflect.TypeOf(func(context.Context) (*string, error) { return nil, nil })
+	assert.Equal(t, "str?", wrappedPayload(impl))
+
+	var w bytes.Buffer
+	require.NoError(t, emitWrappedResult(&w, impl, "std.Ref(ctx)", newBuzzValueEmitter(), &argPackages{}))
+	assert.Contains(t, w.String(), "return ffi.ResultValue(ffi.OptStringVal(ret0)), nil")
+}
+
+func TestWrappedResultOfAScalarNeedsNoObjectEncoder(t *testing.T) {
+	meth := std.Method{
+		Name:    "root",
+		Returns: []std.Ret{{Object: `result\Result::<str>`}},
+		Impl:    func(context.Context) (string, error) { return "", nil },
+	}
+	require.NoError(t, emitReturnObjects(newBuzzValueEmitter(), std.Module{Name: "demo"}, meth))
+}
+
 func TestWrappedResultLeavesAnImplThatBuildsItsOwnResult(t *testing.T) {
 	_, ok := wrappedResult(std.Method{
 		Returns: []std.Ret{{Object: `result\Result::<str>`}},

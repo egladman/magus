@@ -111,6 +111,10 @@ func boundaryObjectsCommand() command.Command {
 // proved the two agree.
 func emitReturnObjects(e *buzzValueEmitter, m std.Module, meth std.Method) error {
 	implOut := reflect.TypeOf(meth.Impl)
+	// A wrapped Result holding a scalar, or true, has no object to encode.
+	if _, ok := wrappedResult(meth); ok && (implOut.NumOut() == 1 || objectName(implOut.Out(0)) == "") {
+		return nil
+	}
 	for i, ret := range meth.Returns {
 		if ret.Object == "" {
 			continue
