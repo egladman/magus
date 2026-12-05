@@ -18,7 +18,7 @@ type SlotPolicy func(ctx context.Context, m SlotMeasures) (SlotClaim, error)
 type SlotMeasures struct {
 	Cores         int         `json:"cores"`
 	BudgetSlots   int         `json:"budget_slots"`
-	DeclaredSlots int         `json:"declared_slots,omitempty"`
+	DeclaredSlots int         `json:"declared_slots,omitzero"`
 	Target        string      `json:"target"`
 	Op            string      `json:"op,omitempty"`
 	Ops           []string    `json:"ops,omitempty"`
@@ -30,10 +30,10 @@ type SlotMeasures struct {
 // wall time, in cores. Saturated reports that the last run used every slot of
 // LastGrant, its grant.
 type SlotHistory struct {
-	Runs          int     `json:"runs,omitempty"`
-	P75CPUPerWall float64 `json:"p75_cpu_per_wall,omitempty"`
-	Saturated     bool    `json:"saturated,omitempty"`
-	LastGrant     int     `json:"last_grant,omitempty"`
+	Runs          int     `json:"runs,omitzero"`
+	P75CPUPerWall float64 `json:"p75_cpu_per_wall,omitzero"`
+	Saturated     bool    `json:"saturated,omitzero"`
+	LastGrant     int     `json:"last_grant,omitzero"`
 }
 
 // SlotClaim is a slot policy's answer: the fewest slots a step may start with and the
