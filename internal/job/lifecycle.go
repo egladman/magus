@@ -91,7 +91,7 @@ func endedReason(prev job.Job, filed, byHolder bool) string {
 func Exit(ctx context.Context, store *Store, id string, result *job.Result, resolve AttemptResolver) (job.Job, error) {
 	// Update declares a row it does not find, so an exit naming a mistyped or never-forked
 	// id would mint a job only to end it. Nobody declared it, so there is nothing to end.
-	rows, err := store.Unswept(ctx)
+	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Job{}, err
 	}
@@ -295,7 +295,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		return job.Status{}, errors.New("job: waiter evidence starts from the result filed with the job, and a supplied result is not that")
 	}
 	ctx = withFootprintCache(ctx, store.footprintCache())
-	jobs, err := store.List(ctx)
+	jobs, err := store.List(ctx, job.Swept(), job.IncludingEnded())
 	if err != nil {
 		return job.Status{}, err
 	}
@@ -851,7 +851,7 @@ func (s *Store) acrossCheckouts(rows []job.Job, id string, resolve AttemptResolv
 // observe reads store's footprint cache and fills it, unless store is a dry run's.
 func GradeGates(ctx context.Context, store *Store, id string, observe Observer) (job.Status, error) {
 	ctx = withFootprintCache(ctx, store.footprintCache())
-	jobs, err := store.List(ctx)
+	jobs, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Status{}, err
 	}
@@ -1081,7 +1081,7 @@ func (s *Store) sweep(ctx context.Context, f job.Rows) (job.Rows, error) {
 		clock = time.Now
 	}
 	w := &sweeper{now: clock().Unix(), window: sync.OnceValues(s.resolveStaleAfter), gone: map[string]bool{}}
-	w.landed = s.landings(f.Jobs, w.now)
+	w.landed = s.landings(ctx, f.Jobs, w.now)
 	if s.dryRun {
 		dead, err := w.dead(f.Jobs)
 		if err != nil {
@@ -1199,7 +1199,7 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		}
 	}
 	// Probed outside the file lock, as the sweep does: the probe runs the VCS.
-	w.landed = s.landings(f.Jobs, w.now)
+	w.landed = s.landings(ctx, f.Jobs, w.now)
 	// So is the work a row ending with its tree holds, read in its checkout. The write
 	// below holds the verdict against a fresh read, so a row that joined a tree since
 	// is refused rather than ended on this view.

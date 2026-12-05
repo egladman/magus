@@ -148,7 +148,7 @@ func (t *spliceTool) liveLease(ctx context.Context, lease string) (jobtypes.Job,
 	if t.jobs == nil {
 		return jobtypes.Job{}, fmt.Errorf("splice: lease %q cannot be checked because the job store is unavailable", lease)
 	}
-	rows, err := t.jobs.List(ctx)
+	rows, err := t.jobs.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return jobtypes.Job{}, fmt.Errorf("splice: read lease %q: %w", lease, err)
 	}

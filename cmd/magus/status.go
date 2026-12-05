@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/daemon"
@@ -148,7 +149,7 @@ func loadSilentLeases(ctx context.Context, now time.Time) ([]guard.SilentLease, 
 		return nil, err
 	}
 	loc.DryRun = true
-	rows, err := job.NewStore(loc).List(ctx)
+	rows, err := job.NewStore(loc).List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return nil, err
 	}

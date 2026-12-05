@@ -2563,7 +2563,7 @@ func rereadJobStoreRows(ctx context.Context, at location) context.Context {
 		store = at.store(isDryRun(ctx))
 		reader = store
 	}
-	rows, err := awaitDeadline(wait, func() ([]jobtypes.Job, error) { return reader.List(wait) })
+	rows, err := awaitDeadline(wait, func() ([]jobtypes.Job, error) { return reader.List(wait, jobtypes.IncludingEnded()) })
 	if err != nil && wait.Err() != nil {
 		log.record(timedPhase(phaseJobRows, time.Since(start), budget, true))
 	} else {
@@ -2631,9 +2631,9 @@ func leaseRows(ctx context.Context, at location) ([]jobtypes.Job, error) {
 		return pinned.Rows, pinned.Err
 	}
 	if at.rows != nil {
-		return at.rows.List(ctx)
+		return at.rows.List(ctx, jobtypes.IncludingEnded())
 	}
-	return job.NewStore(at.jobs()).List(ctx)
+	return job.NewStore(at.jobs()).List(ctx, jobtypes.IncludingEnded())
 }
 
 // hardenCovering is harden, which keeps its rows' order, over rows narrowed to the soft

@@ -83,7 +83,7 @@ func (s *StoreSuite) TestARewriteLeavingTwoRowsUnderOneIDIsRefused() {
 	refused, ok := errors.AsType[*DuplicateRowError](err)
 	s.Require().True(ok, err)
 	s.Equal("a", refused.ID)
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Len(rows, 1)
 }
@@ -103,7 +103,7 @@ func (s *StoreSuite) TestACancelledReadStopsWaitingOnAnAppendInFlight() {
 	ctx, cancel := context.WithCancel(s.T().Context())
 	cancel()
 
-	_, err := s.open().List(ctx)
+	_, err := s.open().List(ctx, IncludingEnded(), Swept())
 
 	s.ErrorIs(err, context.Canceled)
 }
@@ -133,14 +133,14 @@ func (s *StoreSuite) TestAnUnopenedStoreFailsEveryOperation() {
 	cause := errors.New("no state dir")
 	st := Unopened(cause)
 
-	_, err := st.List(s.T().Context())
+	_, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.ErrorIs(err, cause)
 	_, err = st.Update(s.T().Context(), "a", func(*Job) {})
 	s.ErrorIs(err, cause, "an unplaceable store never reads as an empty ledger")
 }
 
 func (s *StoreSuite) TestAnAbsentFileIsAnEmptyLedger() {
-	rows, err := s.open().List(s.T().Context())
+	rows, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
 
 	s.Require().NoError(err)
 	s.Empty(rows)
@@ -183,7 +183,7 @@ func (s *StoreSuite) TestALineOfAnotherGroupIsRefused() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, jobsFileName),
 		[]byte(`{"api_version":"batch.magus/v1alpha1","kind":"JobList"}`+"\n"), 0o600))
 
-	_, err := s.open().List(s.T().Context())
+	_, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
 
 	var version *RecordVersionError
 	s.Require().ErrorAs(err, &version)
@@ -197,7 +197,7 @@ func (s *StoreSuite) TestAnOlderBuildsCamelCaseFileIsRefused() {
 		[]byte(`{"apiVersion":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"+
 			`{"apiVersion":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"a"},"spec":{"readOnly":true},"status":{"created":1,"updated":1}}`+"\n"), 0o600))
 
-	_, err := s.open().List(s.T().Context())
+	_, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
 
 	var refused *RecordVersionError
 	s.Require().ErrorAs(err, &refused)
@@ -209,7 +209,7 @@ func (s *StoreSuite) TestAFileAtANewerStoreVersionIsRefused() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, jobsFileName),
 		[]byte(`{"api_version":"safetyscissors.job/v1alpha3","kind":"JobList"}`+"\n"), 0o600))
 
-	_, err := s.open().List(s.T().Context())
+	_, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
 
 	var newer *NewerWriterError
 	s.Require().ErrorAs(err, &newer)
@@ -267,7 +267,7 @@ func (s *StoreSuite) TestAMigrationReReadsTheFileUnderTheLock() {
 			done <- err
 			return
 		}
-		_, err = st.List(s.T().Context())
+		_, err = st.List(s.T().Context(), IncludingEnded(), Swept())
 		done <- err
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -280,7 +280,7 @@ func (s *StoreSuite) TestAMigrationReReadsTheFileUnderTheLock() {
 func (s *StoreSuite) TestTheDocumentAnOlderWriterKeptIsRefused() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, documentFileName), []byte(`{}`), 0o600))
 
-	_, err := s.open().List(s.T().Context())
+	_, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
 
 	var legacy *LegacyDocumentError
 	s.Require().ErrorAs(err, &legacy)
@@ -296,7 +296,7 @@ func (s *StoreSuite) TestARowRequiringAnUnknownFeatureIsReadButNotWritten() {
 		return nil
 	}))
 
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1)
 	_, err = st.Update(s.T().Context(), "a", func(r *Job) { r.Parent = "p" })
@@ -310,7 +310,7 @@ func (s *StoreSuite) TestErrorWrapSeesTheStoresOwnRefusals() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, documentFileName), []byte(`{}`), 0o600))
 	coded := errors.New("coded")
 
-	_, err := s.open(WithErrorWrap(func(err error) error { return errors.Join(coded, err) })).List(s.T().Context())
+	_, err := s.open(WithErrorWrap(func(err error) error { return errors.Join(coded, err) })).List(s.T().Context(), IncludingEnded(), Swept())
 
 	s.ErrorIs(err, coded)
 }
@@ -333,7 +333,7 @@ func (s *StoreSuite) TestRetentionRunsInsideEveryRewrite() {
 	_, err := st.Update(s.T().Context(), "a", func(*Job) {})
 	s.Require().NoError(err)
 
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 
 	s.Require().NoError(err)
 	s.Equal(1, seen)
@@ -415,7 +415,7 @@ func (s *StoreSuite) TestAnEntryIsRecordedOnceAndConsumed() {
 	}
 	s.Require().Len(failed, 1, "only one caller can consume the entry")
 	s.ErrorContains(failed[0], "has no open entry")
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	_, open := OpenEntry(rows[0], "internal/x/y.go")
 	s.False(open, "a consumed entry is no longer open")
@@ -440,7 +440,7 @@ func (s *StoreSuite) TestUnattributedWritesKeepTheNewest() {
 		s.Require().NoError(st.RecordUnattributedWrite(s.T().Context(), "a", p))
 	}
 
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	kept := rows[0].Unattributed
 	s.Require().Len(kept, maxUnattributedWrites)
@@ -491,7 +491,7 @@ func (s *StoreSuite) TestARowWhoseTriesCannotEndIsKept() {
 	})
 
 	s.Require().ErrorIs(err, codeclines.ErrUndecodable)
-	rows, err := st.List(ctx)
+	rows, err := st.List(ctx, IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Len(rows, 1)
 }

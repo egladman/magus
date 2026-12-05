@@ -141,9 +141,8 @@ func WithRetention(retain func(ctx context.Context, rows *Rows, now time.Time) e
 	return func(c *Config) { set(c, "WithRetention", retain, retain == nil, &c.retain) }
 }
 
-// WithSweep runs sweep over the rows [Store.List] reads, for a caller that ends rows it
-// can prove dead. The sweep may write through the store. Without it List returns the
-// rows as stored.
+// WithSweep sets the sweep [Store.List] runs under [Swept], for a caller that ends rows it
+// can prove dead. The sweep may write through the store. Without it Swept does nothing.
 func WithSweep(sweep func(ctx context.Context, rows Rows) (Rows, error)) Option {
 	return func(c *Config) { set(c, "WithSweep", sweep, sweep == nil, &c.sweep) }
 }

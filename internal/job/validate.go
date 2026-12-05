@@ -618,7 +618,7 @@ func PlanFork(ctx context.Context, store *Store, id string, merge func(*job.Job)
 	if dry {
 		store = store.dry()
 	}
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, job.Swept(), job.IncludingEnded())
 	if err != nil {
 		return ForkPlan{}, err
 	}
@@ -634,7 +634,7 @@ func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job
 	if err := plan.Validation.Error(); err != nil {
 		return job.Job{}, err
 	}
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, job.Swept(), job.IncludingEnded())
 	if err != nil {
 		return job.Job{}, err
 	}

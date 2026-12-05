@@ -253,7 +253,7 @@ func TestCheckJobTreeEndsOrphansAndFlagsStaleJobs(t *testing.T) {
 	now := time.Now().Unix()
 	got := checkJobTree(t.Context(), place(t, "", root), config.Jobs{}, now)
 	assert.Equal(t, check.OK, got.Status, "the read ended the orphan, so nothing is left to report: %s", got.Message)
-	rows, err := store.List(t.Context())
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	orphan := rows[slices.IndexFunc(rows, func(r jobtypes.Job) bool { return r.ID == "root/orphan" })]
 	assert.Equal(t, jobtypes.StateNoReturn, orphan.State)

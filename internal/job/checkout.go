@@ -900,7 +900,7 @@ func ownTree(rows []job.Job, root string, row job.Job) bool {
 // ([placements]), in store order, placed with no change list. An error means
 // some row went unread: a gap read as zero would hide the backlog.
 func (s *Store) UnintegratedBranches(ctx context.Context) ([]Unintegrated, error) {
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil, err
 	}

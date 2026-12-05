@@ -11,6 +11,7 @@ import (
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/codec/json"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
 
@@ -426,7 +427,7 @@ func ServedIn(ctx context.Context, loc job.Location) NextServer {
 		role, writePaths := hint.RoleUnbound, []string(nil)
 		if id, _ := job.ActingLease(loc, recorder.LeaseFromEnv()); id != "" {
 			role = hint.RoleWorker
-			if rows, err := job.NewStore(loc).List(ctx); err == nil {
+			if rows, err := job.NewStore(loc).List(ctx, jobtypes.IncludingEnded()); err == nil {
 				role, writePaths = hint.LeaseRole(rows, id)
 			}
 		}

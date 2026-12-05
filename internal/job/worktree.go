@@ -61,7 +61,7 @@ func MirroredBinary(exe, root string) string {
 // discards it with [Store.DiscardWorktree] when the fork is refused.
 func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary string) (wt job.Worktree, made bool, err error) {
 	dir = filepath.Clean(dir)
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Worktree{}, false, err
 	}
@@ -254,7 +254,7 @@ func StartCheckpoint(ctx context.Context, declared string, wt job.Worktree) stri
 // RowLive reports whether job id has a row that has not ended, which a fork
 // updates rather than declares.
 func (s *Store) RowLive(ctx context.Context, id string) (bool, error) {
-	rows, err := s.dry().List(ctx)
+	rows, err := s.dry().List(ctx, job.Swept())
 	if err != nil {
 		return false, err
 	}
@@ -268,7 +268,7 @@ func (s *Store) RowLive(ctx context.Context, id string) (bool, error) {
 // says what it holds, since a binary can outlive its row's base. dir's own
 // ./magus may be anyone's build, so it is skipped.
 func (s *Store) PlaceBuiltBinary(ctx context.Context, base, dir string, exes ...string) (string, error) {
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return "", err
 	}
@@ -501,7 +501,7 @@ func (p CheckoutPreparation) String() string {
 // OwnedCheckout is the root of the standing checkout a row records that dir lies in, "" when
 // no row records one there.
 func (s *Store) OwnedCheckout(ctx context.Context, dir string) (string, error) {
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return "", err
 	}
@@ -517,7 +517,7 @@ func (s *Store) OwnedCheckout(ctx context.Context, dir string) (string, error) {
 // made or adopted (bound true, so a child inherits it), else the one it was taken in (bound
 // false). It is "" when parent is unknown, works here, or has not been taken.
 func (s *Store) ParentCheckout(ctx context.Context, here, parent string) (dir string, bound bool, err error) {
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return "", false, err
 	}
@@ -1031,7 +1031,7 @@ type Unpinned struct {
 // hashes to that row's BinaryDigest. A recorded binary whose bytes moved
 // names no holders: its pin is the stronger record, so it stays refused.
 func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return Unpinned{}, err
 	}
@@ -1076,7 +1076,7 @@ func PinCommand(id string) string {
 // caller gets a [*job.RefusedError]: a worker that pinned its own build would pick
 // its judge.
 func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil, err
 	}

@@ -119,7 +119,7 @@ func (s *StoreSuite) TestAStoreHoldingARetiredNameIsRefused() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.dir, jobsFileName), []byte(
 		`{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList","metadata":{"annotations":{"safetyscissors.job/requires":"signature-goals"}}}`+"\n"), 0o600))
 
-	_, err := s.open().List(s.T().Context())
+	_, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
 
 	var retired *RetiredNameError
 	s.Require().ErrorAs(err, &retired)
@@ -131,7 +131,7 @@ func (s *StoreSuite) TestAStoredRowSpellingGoalsIsRefused() {
 		`{"api_version":"safetyscissors.job/v1alpha1","kind":"JobList"}`+"\n"+
 			`{"api_version":"safetyscissors.job/v1alpha1","kind":"Job","metadata":{"name":"a"},"spec":{"goals":[]},"status":{"created":1,"updated":1}}`+"\n"), 0o600))
 
-	_, err := s.open().List(s.T().Context())
+	_, err := s.open().List(s.T().Context(), IncludingEnded(), Swept())
 
 	var retired *RetiredNameError
 	s.Require().ErrorAs(err, &retired)

@@ -491,7 +491,7 @@ func TestStoreAssignsTheTierWhenARowIsCreated(t *testing.T) {
 	assert.Equal(t, 1, matrix.calls)
 	assert.Equal(t, "a", matrix.seen.ID)
 
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, stored.ModelTier, rows[0].ModelTier, "the tier is stored, not recomputed on read")
@@ -578,7 +578,7 @@ func TestStoreRefusesAForkPastAMaxLiveBound(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "MaxLive")
 
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "a refused fork writes nothing")
 
@@ -597,7 +597,7 @@ func TestStoreFailsAForkWhoseMatrixFails(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "magus\\modelTier")
 
-	rows, listErr := s.List(t.Context())
+	rows, listErr := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, listErr)
 	assert.Empty(t, rows)
 }
@@ -614,7 +614,7 @@ func TestApplyDryRunAssignsNothingAndRunsNoMatrix(t *testing.T) {
 	require.Len(t, plan, 1)
 	assert.Nil(t, plan[0].Next.ModelTier)
 	assert.Zero(t, matrix.calls)
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Empty(t, rows)
 
@@ -709,7 +709,7 @@ func TestStoreRefusesAChildAboveItsParentsTierUnderDeny(t *testing.T) {
 	require.Error(t, err, "the declared default is held to the parent's tier too")
 	assert.ErrorContains(t, err, "c would run at model tier bounded (rank 1)")
 
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "a refused fork writes nothing")
 }
@@ -849,7 +849,7 @@ func (s *forkAboveParentSuite) SetupTest() {
 // notes forks the child and returns the notes the fork owes its reader.
 func (s *forkAboveParentSuite) notes() []string {
 	stored := seed(s.T(), s.store, s.child)
-	rows, err := s.store.List(s.T().Context())
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	return ForkNotes(s.T().Context(), s.store, rows, stored)
 }
@@ -889,7 +889,7 @@ func (s *forkAboveParentSuite) TestForkNotesSayASettingThatFailsToRead() {
 	s.store.spawnCeiling = func(context.Context) (builtin.Setting, error) {
 		return builtin.Setting{}, errors.New("magus.yaml does not load")
 	}
-	rows, err := s.store.List(s.T().Context())
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 
 	s.Contains(ForkNotes(s.T().Context(), s.store, rows, stored),

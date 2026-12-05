@@ -266,7 +266,7 @@ func ApplyClaim(ctx context.Context, root string, records []job.Declaration, ope
 	if err != nil {
 		return job.Job{}, 0, err
 	}
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Job{}, 0, err
 	}

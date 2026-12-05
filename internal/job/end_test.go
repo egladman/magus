@@ -37,7 +37,7 @@ func dispose(t *testing.T, root, id string) {
 
 func storedRows(t *testing.T, s *Store) map[string]job.Job {
 	t.Helper()
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	out := map[string]job.Job{}
 	for _, r := range rows {
@@ -466,7 +466,7 @@ func (s *exitCommittedSuite) TestUncommittedEditIsRefusedNamingThePath() {
 
 	s.ErrorContains(err, "hold uncommitted work")
 	s.ErrorContains(err, "internal/ledger/a.go")
-	rows, listErr := NewStore(s.loc).List(s.T().Context())
+	rows, listErr := NewStore(s.loc).List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(listErr)
 	s.Equal(job.StateRunning, rows[0].State)
 }

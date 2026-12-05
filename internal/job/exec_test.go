@@ -152,7 +152,7 @@ func (s *ExecRefusalSuite) TestExecAdoptsAHostWorktreeForTheFirstWriter() {
 	s.Equal(host, took.CheckoutRoot)
 	s.Contains(TakeAdvice(s.T().Context(), took, types.VCSOptions{}), "job w1 adopted the checkout "+host)
 
-	stored, err := s.store.List(s.T().Context())
+	stored, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	i := slices.IndexFunc(stored, func(r job.Job) bool { return r.ID == row.ID })
 	s.Require().GreaterOrEqual(i, 0)
@@ -189,7 +189,7 @@ func (s *ExecRefusalSuite) TestPlacingExecRefusesAHostWorktreeHoldingWorkAndLeav
 	_, err := s.placingIn(host, row.ID)
 	s.Require().ErrorContains(err, "uncommitted work (a.txt)")
 	s.Equal(head, CheckoutHead(s.T().Context(), host))
-	stored, err := s.store.List(s.T().Context())
+	stored, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	i := slices.IndexFunc(stored, func(r job.Job) bool { return r.ID == row.ID })
 	s.Require().GreaterOrEqual(i, 0)
@@ -250,7 +250,7 @@ func (s *ExecRefusalSuite) TestASecondWriterInAnAdoptedCheckoutPasses() {
 
 	third := row
 	third.ID = "w2"
-	adopted, err := s.store.List(s.T().Context())
+	adopted, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	asked, took = s.answers(third, host, adopted...)
 	s.ErrorIs(asked, ErrHeldElsewhere, "the adopted checkout is w1's alone")
@@ -428,7 +428,7 @@ func TestStoreExec(t *testing.T) {
 
 			// Stored, not just returned: the orchestrator reading the plan later sees the
 			// same verdict the worker was handed.
-			listed, err := s.List(t.Context())
+			listed, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 			require.NoError(t, err)
 			require.Len(t, listed, 1)
 			assert.Equal(t, wantRow, listed[0])
@@ -496,7 +496,7 @@ func TestStoreExecRefusesAnUnknownLease(t *testing.T) {
 	assert.Contains(t, err.Error(), hint.LsJobs.String(), "the message names where the declared ids are")
 	assert.Contains(t, err.Error(), "typo")
 
-	got, err := s.List(t.Context())
+	got, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	require.Len(t, got, 1, "a refused registration writes no row")
 	assert.Equal(t, "declared", got[0].ID)
@@ -517,7 +517,7 @@ func TestStoreExecRefusesACheckoutWithNoRevision(t *testing.T) {
 	assert.Contains(t, err.Error(), root, "the message names the checkout it read")
 	assert.Contains(t, err.Error(), hint.VCSCheckpoint.With("-o name"), "the message names how to see what version control answers")
 
-	got, err := s.List(t.Context())
+	got, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Equal(t, job.StateDeclared, got[0].State)
 	assert.Empty(t, got[0].ReportedBase)
@@ -605,7 +605,7 @@ func TestStoreExecRefusesAnEndedJob(t *testing.T) {
 
 		_, err := s.Exec(t.Context(), "u1")
 		require.Error(t, err, state)
-		got, err := s.List(t.Context())
+		got, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 		require.NoError(t, err)
 		assert.Empty(t, got[0].ReportedBase, state)
 	}
@@ -670,7 +670,7 @@ func TestStoreExecRefusesAJobAnotherCheckoutHolds(t *testing.T) {
 		assert.Contains(t, err.Error(), want)
 	}
 
-	got, err := ana.List(t.Context())
+	got, err := ana.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Equal(t, head, taken.ReportedBase)
 	assert.Equal(t, taken, got[0], "the refusal leaves the holder's row, checkout included, as it was")

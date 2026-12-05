@@ -275,7 +275,7 @@ func (s *CheckSpecSuite) TestAWriteStoresTheBytesValidateReturns() {
 	s.Require().NoError(err)
 	s.Equal(`{"target":"test","project":"."}`, row.Check.String())
 	s.Equal(`{"target":"lint","project":"p"}`, row.Postconditions[0].Check.String())
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Equal(`{"target":"test","project":"."}`, rows[0].Check.String())
 }
@@ -291,7 +291,7 @@ func (s *CheckSpecSuite) TestACheckTheSpecRefusesIsNotWritten() {
 	s.Require().True(ok, err)
 	s.Equal("a", refused.Job)
 	s.Equal("postconditions[lint].check", refused.Field)
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Empty(rows)
 }

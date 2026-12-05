@@ -628,7 +628,7 @@ func fleetLedger(t *testing.T, ctx context.Context) *job.Store {
 
 func unattributedWrites(t *testing.T, store *job.Store, id string) []jobtypes.UnattributedWrite {
 	t.Helper()
-	rows, err := store.List(t.Context())
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	for _, r := range rows {
 		if r.ID == id {
@@ -1068,20 +1068,19 @@ func TestGradeLeasedWriteHoldsAnExitedHolderToItsPaths(t *testing.T) {
 	}
 }
 
-// A taken lease past its deadline is ended by the read that grades its write, which then
-// has no boundary left to deny on; one nobody took stays live, and its writes are denied.
+// The read that grades a write does not sweep. A lease past its deadline keeps its
+// boundary until a swept read ends it.
 func TestGradeLeasedWriteUnderAnOverdueLease(t *testing.T) {
 	leases := fixture.FleetLeases()
 	leases[1].Deadline = time.Now().Add(-time.Minute).Unix()
 	ctx, root := fleetFixture(t, leases...)
 
-	assert.Empty(t, gradeLeasedWrite(ctx, Dependencies{}, "lease-b", filepath.Join(root, "cmd/magus/main.go")).Decision)
+	assert.Equal(t, verdict.Deny, gradeLeasedWrite(ctx, Dependencies{}, "lease-b", filepath.Join(root, "cmd/magus/main.go")).Decision)
 	rows, err := leaseRows(ctx, hookLocation(ctx, Dependencies{}))
 	require.NoError(t, err)
 	i := slices.IndexFunc(rows, func(r jobtypes.Job) bool { return r.ID == "lease-b" })
 	require.GreaterOrEqual(t, i, 0)
-	assert.Equal(t, jobtypes.StateNoReturn, rows[i].State)
-	assert.Contains(t, rows[i].EndReason, "deadline passed")
+	assert.False(t, rows[i].State.Terminal())
 
 	leases[1].Registered = 0
 	ctx, root = fleetFixture(t, leases...)
@@ -1199,7 +1198,7 @@ func TestEnterAdmitsAnOrchestratorIntoALiveJobsWritePath(t *testing.T) {
 	holderCalled(t, ctx, "orch/worker", 2*time.Minute)
 	assert.Empty(t, gradeLeasedWrite(ctx, Dependencies{}, "orch", target).Decision, "one write through")
 
-	rows, err := store.List(t.Context())
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	entries := job.Entries(rows, "orch/worker")
 	require.Len(t, entries, 1)
@@ -1251,7 +1250,7 @@ func TestEnterRefuses(t *testing.T) {
 	_, err = store.Enter(ctx, "orch/worker", "internal/ledger/c.go")
 	require.ErrorContains(t, err, "resume its holder", "a job takes two")
 
-	rows, err := store.List(t.Context())
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	assert.Len(t, job.Entries(rows, "orch/worker"), jobtypes.MaxJobEntries)
 }

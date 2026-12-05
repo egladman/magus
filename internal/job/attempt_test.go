@@ -248,7 +248,7 @@ const triesMovedFrom = `{"api_version":"safetyscissors.job/v1alpha2"}
 func (s *attemptStoreSuite) TestMigrationThreeMovesARowsTriesToAttempts() {
 	path := plantRaw(s.T(), s.store, triesMovedFrom)
 
-	rows, err := s.store.List(s.T().Context())
+	rows, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1)
 
@@ -292,7 +292,7 @@ func (s *attemptStoreSuite) TestMovingTriesBesideACamelCaseAttemptsFileReadsBoth
 		`"status":{"result":{"changedPaths":["b.go"],"validation":{"command":"magus run test .","outputRef":"out1"}}}}`
 	s.Require().NoError(os.WriteFile(attempts, []byte(camel+"\n"), 0o600))
 
-	_, err = s.store.List(s.T().Context())
+	_, err = s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 
 	tries := triesIn(s.T(), s.store)
@@ -306,7 +306,7 @@ func (s *attemptStoreSuite) TestARowWithNoTriesMovesNothing() {
 	plantRaw(s.T(), s.store, `{"api_version":"safetyscissors.job/v1alpha2"}
 {"id":"a","state":"running","created":1,"updated":1}`)
 
-	_, err := s.store.List(s.T().Context())
+	_, err := s.store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 
 	s.Empty(triesIn(s.T(), s.store))

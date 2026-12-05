@@ -264,7 +264,7 @@ func declared(set *tier.Set, row job.Job) (tier.Tier, error) {
 }
 
 func (s *SafetyScissors) row(ctx context.Context, id string) (job.Job, error) {
-	rows, err := s.jobs.List(ctx)
+	rows, err := s.jobs.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Job{}, err
 	}

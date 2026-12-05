@@ -46,7 +46,7 @@ func configName(rel string) bool {
 
 // stored is the ledger's row for id.
 func (s *Store) stored(ctx context.Context, id string) (job.Job, error) {
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Job{}, err
 	}

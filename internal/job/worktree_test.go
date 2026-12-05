@@ -769,7 +769,7 @@ func TestDeleteEndsTheCheckoutTheRowOwns(t *testing.T) {
 	assert.NoDirExists(t, clean.Worktree.Root, "a clean checkout goes with its row")
 	assert.NotZero(t, dropped.Worktree.Removed)
 
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "dirty", rows[0].ID)

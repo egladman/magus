@@ -72,7 +72,7 @@ func landingCandidate(row job.Job) bool {
 // same probes again, and two readers at once split the rows rather than both probing
 // every one. A probe history that cannot be read or written only costs the interval,
 // never a verdict.
-func (s *Store) landings(rows []job.Job, now int64) map[string]landing {
+func (s *Store) landings(ctx context.Context, rows []job.Job, now int64) map[string]landing {
 	probe := s.landed
 	if probe == nil {
 		probe = s.landedOnBase
@@ -117,16 +117,25 @@ func (s *Store) landings(rows []job.Job, now int64) map[string]landing {
 		return fmt.Sprintf("%d landing probes, each running VCS subprocesses (budget %d a round)", len(due), landingBudget)
 	})()
 	for _, row := range due {
-		reason := probe(context.Background(), row)
-		if reason == "" {
-			reason = s.landedInIntegration(context.Background(), row, rows)
+		if ctx.Err() != nil {
+			break
 		}
+		pctx, cancel := context.WithTimeout(ctx, landingProbeTimeout)
+		reason := probe(pctx, row)
+		if reason == "" {
+			reason = s.landedInIntegration(pctx, row, rows)
+		}
+		cancel()
 		if reason != "" {
 			out[row.ID] = landing{updated: row.Updated, reason: reason}
 		}
 	}
 	return out
 }
+
+// landingProbeTimeout bounds one row's probes, so a slow VCS call cannot hold a hook past
+// its deadline.
+const landingProbeTimeout = 2 * time.Second
 
 // landingBudget is how many exited rows one sweep probes. Every List sweeps, the guard
 // lists on every hook call, and a probe runs several VCS subprocesses, so a pass over
@@ -874,7 +883,7 @@ func (s *Store) Settle(ctx context.Context, records []job.Declaration, dryRun bo
 	if lease := s.Actor().Lease; lease != "" {
 		return nil, fmt.Errorf("%s holds a lease, and only its orchestrator settles a row", lease)
 	}
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil, err
 	}

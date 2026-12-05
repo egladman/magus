@@ -27,7 +27,7 @@ func (s *StoreGrantsSuite) SetupTest() {
 
 // lowers reports whether job a's last grant of rule lowers it now.
 func (s *StoreGrantsSuite) lowers(rule string) bool {
-	rows, err := s.store.List(s.T().Context())
+	rows, err := s.store.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	return s.lowersAt(rows[0], rule, s.store.Now().Unix())
 }
@@ -49,7 +49,7 @@ func (s *StoreGrantsSuite) lowersAt(row Job, rule string, now int64) bool {
 }
 
 func (s *StoreGrantsSuite) running() Job {
-	rows, err := s.store.List(s.T().Context())
+	rows, err := s.store.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	return rows[0]
 }

@@ -157,7 +157,7 @@ func (s *Service) rows(ctx context.Context) []job.Job {
 	if s.store == nil {
 		return nil
 	}
-	rows, err := s.store.List(ctx)
+	rows, err := s.store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil
 	}

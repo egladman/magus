@@ -47,7 +47,7 @@ func (s *IntegrationStandingCheckoutSuite) SetupTest() {
 }
 
 func (s *IntegrationStandingCheckoutSuite) row() jobtypes.Job {
-	rows, err := s.store.List(s.T().Context())
+	rows, err := s.store.List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	s.Require().NoError(err)
 	i := slices.IndexFunc(rows, func(row jobtypes.Job) bool { return row.ID == "merge" })
 	s.Require().GreaterOrEqual(i, 0)
