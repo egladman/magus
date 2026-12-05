@@ -8,6 +8,7 @@
 // picks one pair, not both.
 
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg, not a counted index.
 import "magus/charm";
 import "encoding/json";
@@ -386,20 +387,7 @@ export fun mgs_getCoverage() > Coverage {
     return Coverage{format = CoverageFormat.lcov, profile = "coverage.lcov"};
 }
 
-// vitest, node --test and esbuild scale with the grant. tsc, the linters and the
-// formatters are serial.
-fun slotPolicy(m: SlotMeasures) > SlotClaim {
-    if (m.op == "vitest" or m.op == "node-test" or m.op == "esbuild") {
-        var width = m.cores / 4;
-        if (width < 2) {
-            width = 2;
-        }
-        return SlotClaim{floor = width, ceiling = width};
-    }
-    return SlotClaim{floor = 1, ceiling = 1};
-}
-
-export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slotPolicy; }
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"biome-check": biomeCheck, "biome-format": biomeFormat,

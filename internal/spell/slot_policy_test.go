@@ -2,6 +2,9 @@ package spell
 
 import (
 	"fmt"
+	"io/fs"
+	"path"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus/spells"
@@ -114,6 +117,32 @@ export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return seri
 	spec, err := resolve(s.T(), src)
 	s.Require().NoError(err)
 	s.Equal(&spells.SlotPolicySource{Func: "serial", Source: src}, spec.SlotPolicy)
+}
+
+// A built-in's policy is loaded only once a step claims slots. This test loads each the
+// same way, so a policy module importing a host module fails here first.
+func (s *SlotPolicySuite) TestEveryBuiltinPolicyLoads() {
+	for name, spec := range Builtins() {
+		src := spec.SlotPolicy
+		if len(spec.Ops) == 0 {
+			continue
+		}
+		if !s.NotNilf(src, "spell %s declares ops and no slot policy", name) {
+			continue
+		}
+		module := src.Source
+		if module == "" {
+			dir, ok := ShippedDir(name)
+			s.Require().True(ok, name)
+			data, err := fs.ReadFile(spells.Shipped(), path.Join(dir, strings.TrimPrefix(src.Module, "./")+".buzz"))
+			s.Require().NoError(err, name)
+			module = string(data)
+		}
+		policy, err := LoadSlotPolicy(s.T().Context(), "spell "+name, module, src.Func)
+		s.Require().NoErrorf(err, "spell %s", name)
+		_, err = policy(s.T().Context(), types.SlotMeasures{Cores: 16, Op: "probe"})
+		s.NoErrorf(err, "spell %s answers", name)
+	}
 }
 
 func (s *SlotPolicySuite) TestResolveRefusesAPolicyThatIsNotAFun() {

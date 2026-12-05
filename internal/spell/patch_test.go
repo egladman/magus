@@ -256,15 +256,15 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		}},
 		Tools: map[string]spells.Tool{"buf": {Probe: spells.Command{Bin: "buf", Args: []string{"--version"}}}},
 		Ops: map[string]spells.Op{
-			"buf-build":    {Command: spells.Command{Bin: "buf", Args: []string{"build"}}},
-			"buf-generate": {Command: spells.Command{Bin: "buf", Args: []string{"generate"}}},
-			"buf-lint": {Command: spells.Command{Bin: "buf", Args: []string{"lint"}, Charms: map[string]spells.Charm{
+			"buf-build":    {Command: spells.Command{Bin: "buf", Args: []string{"build"}, SlotsEnv: []string{"GOMAXPROCS"}}},
+			"buf-generate": {Command: spells.Command{Bin: "buf", Args: []string{"generate"}, SlotsEnv: []string{"GOMAXPROCS"}}},
+			"buf-lint": {Command: spells.Command{Bin: "buf", Args: []string{"lint"}, SlotsEnv: []string{"GOMAXPROCS"}, Charms: map[string]spells.Charm{
 				"gha": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "--error-format=github-actions"}}},
 			}}},
-			"buf-format": {Command: spells.Command{Bin: "buf", Args: []string{"format", "--exit-code"}, Edits: []string{"**/*.proto"}, Charms: map[string]spells.Charm{
+			"buf-format": {Command: spells.Command{Bin: "buf", Args: []string{"format", "--exit-code"}, Edits: []string{"**/*.proto"}, SlotsEnv: []string{"GOMAXPROCS"}, Charms: map[string]spells.Charm{
 				"rw": {Ops: []spells.PatchOp{{Op: "replace", Path: "/1", Value: "-w"}}},
 			}}},
-			"buf-breaking": {Command: spells.Command{Bin: "buf", Args: []string{"breaking"}, Capture: true}},
+			"buf-breaking": {Command: spells.Command{Bin: "buf", Args: []string{"breaking"}, Capture: true, SlotsEnv: []string{"GOMAXPROCS"}}},
 		},
 	},
 	"buzz": {
@@ -336,7 +336,7 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		},
 		Ops: map[string]spells.Op{
 			"docker-build": {Command: spells.Command{Bin: "docker", Args: []string{"build"}}},
-			"trivy-image": {Command: spells.Command{Bin: "trivy", Args: []string{"image", "--skip-db-update"}, External: spells.ExternalReads, Charms: map[string]spells.Charm{
+			"trivy-image": {Command: spells.Command{Bin: "trivy", Args: []string{"image", "--skip-db-update"}, External: spells.ExternalReads, SlotsEnv: []string{"GOMAXPROCS"}, Charms: map[string]spells.Charm{
 				"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/1"}}},
 			}}},
 			"docker-run":         {Command: spells.Command{Bin: "docker", Args: []string{"run", "--rm"}}},
@@ -385,7 +385,7 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		Manifests:  goldenGoManifests,
 		Ops: map[string]spells.Op{
 			"go-mod-download": installOp("go", goldenGoInstallManifests, goldenGoInstall),
-			"go-build":        {Command: spells.Command{Bin: "go", Args: []string{"build", "-trimpath"}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv}},
+			"go-build":        {Command: spells.Command{Bin: "go", Args: []string{"build", "-trimpath", "-p=$MAGUS_SLOTS"}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, SlotsEnv: []string{"GOMAXPROCS"}}},
 			"go-clean":        {Command: spells.Command{Bin: "go", Args: []string{"clean"}, TrailingArgs: []string{"./..."}}},
 			"go-generate":     {Command: spells.Command{Bin: "go", Args: []string{"generate", "./..."}}},
 			"go-mod-edit": {Command: spells.Command{Bin: "go", Args: []string{"mod", "edit", "-print"}, Capture: true, Edits: []string{"go.mod"}, Charms: map[string]spells.Charm{
@@ -400,12 +400,12 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			// Runs from PATH, not `go tool`: the module tool block never carried it, so
 			// `go tool golangci-lint` reported "no such tool" and the op could not run.
 			// Dropping the two-element prefix moves rw's insertion point from /3 to /1.
-			"golangci-lint": {Command: spells.Command{Bin: "golangci-lint", Args: []string{"run", "./..."}, EnvKeys: []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED", "GOROOT", "GOTOOLCHAIN"}, Edits: []string{"**/*.go"}, Charms: map[string]spells.Charm{
+			"golangci-lint": {Command: spells.Command{Bin: "golangci-lint", Args: []string{"run", "--concurrency=$MAGUS_SLOTS", "./..."}, EnvKeys: []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED", "GOROOT", "GOTOOLCHAIN"}, Edits: []string{"**/*.go"}, Charms: map[string]spells.Charm{
 				"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 				"rw":    {Ops: []spells.PatchOp{{Op: "add", Path: "/1", Value: "--fix"}}},
 			}}},
-			"go-fuzz": {Command: spells.Command{Bin: "go", Args: []string{"test", "-trimpath", "-run", "^$"}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, External: spells.ExternalReads}},
-			"go-test": {Command: spells.Command{TestSelection: "go", TestScope: []string{"./{dir}"}, Bin: "go", Args: []string{"test", "-trimpath"}, DefaultArgs: []string{"./..."}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, Joins: map[string]string{"-tags": ","}, Charms: map[string]spells.Charm{
+			"go-fuzz": {Command: spells.Command{Bin: "go", Args: []string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-run", "^$"}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, SlotsEnv: []string{"GOMAXPROCS"}, External: spells.ExternalReads}},
+			"go-test": {Command: spells.Command{TestSelection: "go", TestScope: []string{"./{dir}"}, Bin: "go", Args: []string{"test", "-trimpath", "-p=$MAGUS_SLOTS"}, DefaultArgs: []string{"./..."}, Hints: goldenGoModHints, EnvKeys: goldenGoPlatformEnv, SlotsEnv: []string{"GOMAXPROCS"}, Joins: map[string]string{"-tags": ","}, Charms: map[string]spells.Charm{
 				"debug":       {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 				"integration": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-tags"}, {Op: "add", Path: "/-", Value: "integration"}}},
 				"e2e":         {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-tags"}, {Op: "add", Path: "/-", Value: "e2e"}}},
@@ -421,7 +421,7 @@ var goldenBuiltins = map[string]spells.Descriptor{
 				PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*", "!**/*"}, Charms: map[string]spells.Charm{
 					"update": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}}},
 				}}},
-			"go-vet": {Command: spells.Command{Bin: "go", Args: []string{"vet", "-trimpath"}, TrailingArgs: []string{"./..."}, EnvKeys: goldenGoPlatformEnv,
+			"go-vet": {Command: spells.Command{Bin: "go", Args: []string{"vet", "-trimpath", "-p=$MAGUS_SLOTS"}, TrailingArgs: []string{"./..."}, EnvKeys: goldenGoPlatformEnv, SlotsEnv: []string{"GOMAXPROCS"},
 				PathScope:      []string{"./{dir}"},
 				PathScopeFiles: []string{"**/*.go", "!**/testdata/**", "!**/vendor/**", "!**/_*/**", "!**/.*/**", "!**/_*", "!**/.*"}}},
 			"govulncheck": {Command: spells.Command{Bin: "govulncheck", DefaultArgs: []string{"./..."}, Capture: true, External: spells.ExternalReads}},
@@ -469,14 +469,14 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		Syntax:             &spells.Syntax{Comments: &spells.CommentSyntax{BlockComments: []spells.CommentBlock{{Open: "<!--", Close: "-->"}}}},
 		Needs:              []string{"**/*.md", "**/*.MD", "**/*.markdown", ".markdownlint.json", ".markdownlint.yaml", "dprint.json"},
 		Ops: map[string]spells.Op{
-			"dprint": {Command: spells.Command{Bin: "dprint", Args: []string{"check", "--config-discovery=ignore-descendants"}, Edits: []string{"**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"},
+			"dprint": {Command: spells.Command{Bin: "dprint", Args: []string{"check", "--config-discovery=ignore-descendants"}, SlotsEnv: []string{"DPRINT_MAX_THREADS"}, Edits: []string{"**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"},
 				PathScope: []string{"{file}"}, PathScopeFiles: []string{"**/*", "!**/*"}, Charms: map[string]spells.Charm{
 					"rw": {Ops: []spells.PatchOp{{Op: "replace", Path: "/0", Value: "fmt"}}},
 				}}},
 			"markdownlint": {Command: spells.Command{Bin: "markdownlint", Args: []string{"**/*.md", "**/*.mdx"}}},
 			// "fix", not "rw": this op takes no paths, so under the workspace default
 			// charm every caller rewrote its whole tree. See the spell source.
-			"typos": {Command: spells.Command{Bin: "typos", Args: []string{"--format", "brief"}, Edits: []string{"**/*"}, Charms: map[string]spells.Charm{
+			"typos": {Command: spells.Command{Bin: "typos", Args: []string{"--format", "brief", "--threads", "$MAGUS_SLOTS"}, Edits: []string{"**/*"}, Charms: map[string]spells.Charm{
 				"fix": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-w"}}},
 			}}},
 		},
@@ -548,12 +548,12 @@ var goldenBuiltins = map[string]spells.Descriptor{
 					"integration": {Ops: []spells.PatchOp{{Op: "remove", Path: "/3"}, {Op: "remove", Path: "/2"}}},
 					"e2e":         {Ops: []spells.PatchOp{{Op: "remove", Path: "/5"}, {Op: "remove", Path: "/4"}}},
 				}}},
-			"ruff-check": {Command: spells.Command{Bin: "uv", Args: []string{"run", "ruff", "check", "."}, Edits: []string{"**/*.py", "**/*.pyi"}, Charms: map[string]spells.Charm{
+			"ruff-check": {Command: spells.Command{Bin: "uv", Args: []string{"run", "ruff", "check", "."}, Edits: []string{"**/*.py", "**/*.pyi"}, SlotsEnv: []string{"RAYON_NUM_THREADS"}, Charms: map[string]spells.Charm{
 				"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 				"rw":    {Ops: []spells.PatchOp{{Op: "add", Path: "/3", Value: "--fix"}}},
 				"gha":   {Ops: []spells.PatchOp{{Op: "add", Path: "/3", Value: "--output-format=github"}}},
 			}}},
-			"ruff-format": {Command: spells.Command{Bin: "uv", Args: []string{"run", "ruff", "format", "--check", "."}, Edits: []string{"**/*.py", "**/*.pyi"}, Charms: map[string]spells.Charm{
+			"ruff-format": {Command: spells.Command{Bin: "uv", Args: []string{"run", "ruff", "format", "--check", "."}, Edits: []string{"**/*.py", "**/*.pyi"}, SlotsEnv: []string{"RAYON_NUM_THREADS"}, Charms: map[string]spells.Charm{
 				"rw": {Ops: []spells.PatchOp{{Op: "remove", Path: "/3"}}},
 			}}},
 			"scip": {Kind: spells.OpKindSymbolIndex, Command: quiet(goldenScipPython)},
@@ -602,13 +602,13 @@ var goldenBuiltins = map[string]spells.Descriptor{
 		Manifests:  goldenRustManifests,
 		Ops: map[string]spells.Op{
 			"cargo-fetch":  installOp("rust", goldenRustManifests, goldenCargoFetch),
-			"cargo-build":  {Command: spells.Command{Bin: "cargo", Args: []string{"build", "--release"}}},
+			"cargo-build":  {Command: spells.Command{Bin: "cargo", Args: []string{"build", "--release", "--jobs", "$MAGUS_SLOTS"}}},
 			"cargo-clean":  {Command: spells.Command{Bin: "cargo", Args: []string{"clean"}}},
-			"cargo-clippy": {Command: spells.Command{Bin: "cargo", Args: []string{"clippy", "--", "-D", "warnings"}, Hints: goldenRustupHints}},
+			"cargo-clippy": {Command: spells.Command{Bin: "cargo", Args: []string{"clippy", "--jobs", "$MAGUS_SLOTS", "--", "-D", "warnings"}, Hints: goldenRustupHints}},
 			"cargo-fmt": {Command: spells.Command{Bin: "cargo", Args: []string{"fmt", "--", "--check"}, Edits: []string{"**/*.rs"}, Charms: map[string]spells.Charm{
 				"rw": {Ops: []spells.PatchOp{{Op: "remove", Path: "/2"}, {Op: "remove", Path: "/1"}}},
 			}}},
-			"cargo-test": {Command: spells.Command{Bin: "cargo", Args: []string{"test"}}},
+			"cargo-test": {Command: spells.Command{Bin: "cargo", Args: []string{"test", "--jobs", "$MAGUS_SLOTS", "--", "--test-threads", "$MAGUS_SLOTS"}}},
 			"scip":       {Kind: spells.OpKindSymbolIndex, Command: quiet(goldenRustAnalyzer)},
 		},
 	},
@@ -682,12 +682,12 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			"tsc":       {Command: spells.Command{Bin: "pnpm", Args: []string{"exec", "tsc"}, Hints: goldenPackageManagerHints}},
 			"tsc-build": {Command: spells.Command{Bin: "pnpm", Args: []string{"exec", "tsc", "--build"}}},
 			"tsc-clean": {Command: spells.Command{Bin: "pnpm", Args: []string{"exec", "tsc", "--build", "--clean"}}},
-			"vitest": {Command: spells.Command{Bin: "pnpm", Args: []string{"exec", "vitest", "run"}, Charms: map[string]spells.Charm{
+			"vitest": {Command: spells.Command{Bin: "pnpm", Args: []string{"exec", "vitest", "run", "--maxWorkers=$MAGUS_SLOTS"}, Charms: map[string]spells.Charm{
 				"gha": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "--reporter=github-actions"}}},
 			}}},
-			"esbuild": {Command: spells.Command{Bin: "pnpm", Args: []string{"exec", "esbuild"}, Hints: goldenPackageManagerHints}},
+			"esbuild": {Command: spells.Command{Bin: "pnpm", Args: []string{"exec", "esbuild"}, Hints: goldenPackageManagerHints, SlotsEnv: []string{"GOMAXPROCS"}}},
 			"node-test": {Command: spells.Command{Bin: "node",
-				Args: []string{"--enable-source-maps", "--experimental-test-coverage",
+				Args: []string{"--test-concurrency=$MAGUS_SLOTS", "--enable-source-maps", "--experimental-test-coverage",
 					"--test-reporter=spec", "--test-reporter-destination=stdout",
 					"--test-reporter=lcov", "--test"},
 				DefaultArgs: []string{"--test-reporter-destination=coverage.lcov"},
@@ -826,6 +826,9 @@ func TestBuiltinsMatchGolden(t *testing.T) {
 		// Scopes is out of BuiltinsHash as well; spells/golang/spell_test.buzz
 		// pins the go spell's.
 		g.Scopes = nil
+		// SlotPolicy is out of BuiltinsHash; TestEveryBuiltinPolicyLoads and each
+		// spell_test.buzz pin the policies.
+		g.SlotPolicy = nil
 		// Encodings each spell's spell_test.buzz pins; a Syntax holding only them compares as none.
 		if g.Syntax != nil {
 			syn := *g.Syntax
@@ -981,26 +984,26 @@ func (s *testKindSuite) argv(spell, op string, charms []string, callerArgs ...st
 }
 
 func (s *testKindSuite) TestGoWithNeitherKindIsUnchanged() {
-	s.Equal([]string{"test", "-trimpath", "./..."}, s.argv("go", "go-test", nil))
-	s.Equal([]string{"test", "-trimpath", "-v", "./..."}, s.argv("go", "go-test", []string{"debug"}))
+	s.Equal([]string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "./..."}, s.argv("go", "go-test", nil))
+	s.Equal([]string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-v", "./..."}, s.argv("go", "go-test", []string{"debug"}))
 }
 
 func (s *testKindSuite) TestGoOneKind() {
-	s.Equal([]string{"test", "-trimpath", "-tags", "integration", "./..."}, s.argv("go", "go-test", []string{"integration"}))
-	s.Equal([]string{"test", "-trimpath", "-tags", "e2e", "./..."}, s.argv("go", "go-test", []string{"e2e"}))
+	s.Equal([]string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-tags", "integration", "./..."}, s.argv("go", "go-test", []string{"integration"}))
+	s.Equal([]string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-tags", "e2e", "./..."}, s.argv("go", "go-test", []string{"e2e"}))
 }
 
 func (s *testKindSuite) TestGoBothKindsGiveOneTagsList() {
-	want := []string{"test", "-trimpath", "-tags", "e2e,integration", "./..."}
+	want := []string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-tags", "e2e,integration", "./..."}
 	s.Equal(want, s.argv("go", "go-test", []string{"integration", "e2e"}))
 	s.Equal(want, s.argv("go", "go-test", []string{"e2e", "integration"}), "activation order does not matter")
 }
 
 func (s *testKindSuite) TestGoKeepsTheCallersTags() {
 	got := s.argv("go", "go-test", []string{"integration"}, "-race", "-tags", "liblzma,libzstd", "./internal/compress/")
-	s.Equal([]string{"test", "-trimpath", "-tags", "integration,liblzma,libzstd", "-race", "./internal/compress/"}, got)
+	s.Equal([]string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-tags", "integration,liblzma,libzstd", "-race", "./internal/compress/"}, got)
 	got = s.argv("go", "go-test", nil, "-tags=liblzma", "./x/")
-	s.Equal([]string{"test", "-trimpath", "-tags=liblzma", "./x/"}, got, "a caller's tags alone pass as given")
+	s.Equal([]string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-tags=liblzma", "./x/"}, got, "a caller's tags alone pass as given")
 }
 
 func (s *testKindSuite) TestPytestDeselectsBothKindsByDefault() {

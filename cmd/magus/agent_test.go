@@ -604,7 +604,7 @@ func TestHarnessInstallLetsAnIntegrationRowThrough(t *testing.T) {
 	ctx := context.Background()
 
 	bindCheckout(t, cacheDir, "fleet/integrate")
-	assert.NoError(t, refuseWorkerHarnessInstall(ctx, root, "fleet/integrate"), "an integration row")
+	require.NoError(t, refuseWorkerHarnessInstall(ctx, root, "fleet/integrate"), "an integration row")
 
 	bindCheckout(t, cacheDir, "fleet/worker")
 	err := refuseWorkerHarnessInstall(ctx, root, "fleet/worker")

@@ -227,7 +227,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void {
 
 node-test runs node:test with source maps and coverage, spec to stdout and lcov to the file the caller names: node pairs reporters with destinations in order, so a caller passing args leads with --test-reporter-destination=<file>, then the test files.
 
-**Command:** `node --enable-source-maps --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test --test-reporter-destination=coverage.lcov`
+**Command:** `node '--test-concurrency=$MAGUS_SLOTS' --enable-source-maps --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test --test-reporter-destination=coverage.lcov`
 
 ## npm-ci
 
@@ -398,7 +398,7 @@ export fun clean(ctx: magus\Context, args: [str]) > void {
 
 ## vitest
 
-**Command:** `pnpm exec vitest run`
+**Command:** `pnpm exec vitest run '--maxWorkers=$MAGUS_SLOTS'`
 
 ### gha
 

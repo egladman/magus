@@ -88,6 +88,9 @@ var ensureSpellsRegistered = sync.OnceFunc(func() {
 		if spec.Scopes != nil {
 			opts = append(opts, spells.WithScopes(spec.Scopes))
 		}
+		if spec.SlotPolicy != nil {
+			opts = append(opts, spells.WithSlotPolicy(spec.SlotPolicy))
+		}
 		project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(spec.Name, opts...))
 	}
 })

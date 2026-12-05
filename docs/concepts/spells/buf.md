@@ -53,6 +53,8 @@ export fun lint(ctx: magus\Context, args: [str]) > void {
 
 ## buf-build
 
+buf is a Go binary with no width flag, so the grant goes in its environment.
+
 **Command:** `buf build`
 
 ### Example

@@ -657,7 +657,6 @@ github.com/egladman/magus/std.MagusSessionMark func(ctx context.Context, _ githu
 github.com/egladman/magus/std.MagusSessionMarks func(ctx context.Context, _ github.com/egladman/magus/types.Session) ([]github.com/egladman/magus/types/feedback.Mark, error)
 github.com/egladman/magus/std.MagusSessionOpen func(ctx context.Context, opts github.com/egladman/magus/types/feedback.ReadOptions) (github.com/egladman/magus/types.Session, error)
 github.com/egladman/magus/std.MagusSessionTrail func(ctx context.Context, s github.com/egladman/magus/types.Session) (github.com/egladman/magus/types/feedback.Report, error)
-github.com/egladman/magus/std.MagusSlotPolicy func(_ context.Context) error
 github.com/egladman/magus/std.MagusStats func(ctx context.Context, kind string) (github.com/egladman/magus/types.KnowledgeStats, error)
 github.com/egladman/magus/std.MagusSymbolIndexDigest func(ctx context.Context, languages []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
 github.com/egladman/magus/std.MagusSymbols func(ctx context.Context, languages []string) (github.com/egladman/magus/types.Symbols, error)
@@ -3676,6 +3675,7 @@ github.com/egladman/magus/types.Project.Path field string
 github.com/egladman/magus/types.Project.ReadyProbe method(ptr) func(tool string, registered []*github.com/egladman/magus/spells.Spell) (*github.com/egladman/magus/spells.Spell, bool)
 github.com/egladman/magus/types.Project.ResolvedSpells field []*github.com/egladman/magus/spells.Spell
 github.com/egladman/magus/types.Project.ReviewRequired field []string
+github.com/egladman/magus/types.Project.SlotPolicy field SlotPolicy "json:\"-\" yaml:\"-\""
 github.com/egladman/magus/types.Project.Sources field []Glob
 github.com/egladman/magus/types.Project.Spell field string
 github.com/egladman/magus/types.Project.Spells field []string
@@ -3691,6 +3691,7 @@ github.com/egladman/magus/types.Project.TargetSpellOps field map[string][]Target
 github.com/egladman/magus/types.Project.TargetUpdates field map[string][]UpdateRef
 github.com/egladman/magus/types.Project.ToolBounds field map[string]github.com/egladman/magus/spells.VersionBounds
 github.com/egladman/magus/types.Project.WatchIgnores field []IgnorePattern
+github.com/egladman/magus/types.Project.WorkspaceSlotPolicy field SlotPolicy "json:\"-\" yaml:\"-\""
 github.com/egladman/magus/types.ProjectDefinition const untyped string = "A project is a directory the workspace recognized as a unit of work, bound to one or more spells. Projects are discovered by the presence of a magusfile (magusfile.buzz, or a magusfiles/ subdirectory), or reported by a workspace provider the magusfile wired, and are the basic unit of caching, scheduling, and dependency tracking."
 github.com/egladman/magus/types.ProjectDisplayName func(path string, name string, dir string) string
 github.com/egladman/magus/types.ProjectEntry type struct
@@ -4096,18 +4097,19 @@ github.com/egladman/magus/types.SlotClaim.String method func() string
 github.com/egladman/magus/types.SlotClaim.Validate method func() error
 github.com/egladman/magus/types.SlotClaimInvalid const DiagnosticCode = "MGS1081"
 github.com/egladman/magus/types.SlotHistory type struct
-github.com/egladman/magus/types.SlotHistory.LastGrant field int "json:\"last_grant,omitempty\""
-github.com/egladman/magus/types.SlotHistory.P75CPUPerWall field float64 "json:\"p75_cpu_per_wall,omitempty\""
-github.com/egladman/magus/types.SlotHistory.Runs field int "json:\"runs,omitempty\""
-github.com/egladman/magus/types.SlotHistory.Saturated field bool "json:\"saturated,omitempty\""
+github.com/egladman/magus/types.SlotHistory.LastGrant field int "json:\"last_grant,omitzero\""
+github.com/egladman/magus/types.SlotHistory.P75CPUPerWall field float64 "json:\"p75_cpu_per_wall,omitzero\""
+github.com/egladman/magus/types.SlotHistory.Runs field int "json:\"runs,omitzero\""
+github.com/egladman/magus/types.SlotHistory.Saturated field bool "json:\"saturated,omitzero\""
 github.com/egladman/magus/types.SlotMeasures type struct
 github.com/egladman/magus/types.SlotMeasures.BudgetSlots field int "json:\"budget_slots\""
 github.com/egladman/magus/types.SlotMeasures.Cores field int "json:\"cores\""
-github.com/egladman/magus/types.SlotMeasures.DeclaredSlots field int "json:\"declared_slots,omitempty\""
+github.com/egladman/magus/types.SlotMeasures.DeclaredSlots field int "json:\"declared_slots,omitzero\""
 github.com/egladman/magus/types.SlotMeasures.History field SlotHistory "json:\"history\""
 github.com/egladman/magus/types.SlotMeasures.Op field string "json:\"op,omitempty\""
 github.com/egladman/magus/types.SlotMeasures.Ops field []string "json:\"ops,omitempty\""
 github.com/egladman/magus/types.SlotMeasures.Target field string "json:\"target\""
+github.com/egladman/magus/types.SlotPolicy type func(ctx context.Context, m SlotMeasures) (SlotClaim, error)
 github.com/egladman/magus/types.SlotPolicyImportsHostModule const DiagnosticCode = "MGS1082"
 github.com/egladman/magus/types.SocketPeerNotOwner const DiagnosticCode = "MGS9022"
 github.com/egladman/magus/types.SourceGlobInAnotherProject const DiagnosticCode = "MGS1060"

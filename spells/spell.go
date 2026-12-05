@@ -42,13 +42,13 @@ type Spell struct {
 	ignoreDirs          []string
 	outputs             []string
 	targets             []string
-	language            string          // canonical source language the spell adapts; "" when it adapts none
-	languageExtensions  []string        // file extensions that ARE the language, from the Language record
-	syntax              *Syntax         // declared comment and stub syntax; nil when the spell declares neither
-	symbolIndexer       *SymbolIndexer  // declared symbol-indexing capability; nil when the spell declares none
-	coverage            *Coverage       // declared coverage profile; nil when the spell declares none
-	sandbox             *Sandbox        // declared host grants for its tools; nil when the spell declares none
-	scopes              *Command        // what a relinked build reads; nil when the spell declares none
+	language            string         // canonical source language the spell adapts; "" when it adapts none
+	languageExtensions  []string       // file extensions that ARE the language, from the Language record
+	syntax              *Syntax        // declared comment and stub syntax; nil when the spell declares neither
+	symbolIndexer       *SymbolIndexer // declared symbol-indexing capability; nil when the spell declares none
+	coverage            *Coverage      // declared coverage profile; nil when the spell declares none
+	sandbox             *Sandbox       // declared host grants for its tools; nil when the spell declares none
+	scopes              *Command       // what a relinked build reads; nil when the spell declares none
 	slotPolicy          *SlotPolicySource
 	serviceTargets      map[string]bool // target names backed by a service op (long-running; uncacheable)
 	opaque              bool

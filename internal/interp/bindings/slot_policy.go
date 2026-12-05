@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/egladman/magus/internal/interp"
@@ -30,14 +31,14 @@ func registerSlotPolicy(ctx context.Context, obs buzz.DirectObserver, magus vm.V
 			return vm.Null, fmt.Errorf("%s: expected one fun(m: SlotMeasures) > SlotClaim", slotPolicyMember)
 		}
 		if path, ok := interp.ProjectPathFromContext(ctx); ok && path != "" && path != "." {
-			return vm.Null, fmt.Errorf("%s: called from the magusfile of %s; declare it in the root magusfile, where the workspace's policy is decided", slotPolicyMember, path)
+			return vm.Null, fmt.Errorf("%s: called from the magusfile of %s: declare it in the root magusfile, where the workspace's policy is decided", slotPolicyMember, path)
 		}
 		reg := workspace.WorkspaceRegistryFromContext(ctx)
 		if reg == nil {
 			return vm.Null, magusfileOnlyError(slotPolicyMember)
 		}
 		if registered {
-			return vm.Null, fmt.Errorf("%s: already declared in this magusfile, and a workspace has one; fold the second into the first", slotPolicyMember)
+			return vm.Null, fmt.Errorf("%s: already declared in this magusfile, and a workspace has one, so fold the second into the first", slotPolicyMember)
 		}
 		registered = true
 		policy, err := magusfileSlotPolicy(ctx, args[0])
@@ -92,7 +93,7 @@ func magusfileSlotPolicy(ctx context.Context, fn vm.Value) (types.SlotPolicy, er
 		}
 		if own {
 			return nil, types.DiagnosticErrorf(types.SlotPolicyImportsHostModule,
-				"slot policy %s is defined in %s, which imports host modules; move it to its own module, which imports only magus", name, relToSource(src.Dir, file))
+				"slot policy %s is defined in magusfile %s: move it to a module that imports only magus", name, relToSource(src.Dir, file))
 		}
 		path := filepath.Join(filepath.Dir(file), filepath.FromSlash(module)+".buzz")
 		body, err := os.ReadFile(path)
@@ -125,7 +126,7 @@ type loadedSlotPolicy struct {
 // loadSlotPolicyOnce is spell.LoadSlotPolicy, once per module, source and name. The
 // session outlives the load that asked, so it takes no cancellation from ctx.
 func loadSlotPolicyOnce(ctx context.Context, label, module, fn string) (types.SlotPolicy, error) {
-	key := label + "\x00" + fn + "\x00" + module
+	key := strings.Join([]string{label, fn, module}, "\x00")
 	if v, ok := slotPolicies.Load(key); ok {
 		if l, isLoaded := v.(loadedSlotPolicy); isLoaded {
 			return l.policy, l.err

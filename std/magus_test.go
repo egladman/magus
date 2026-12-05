@@ -1230,4 +1230,3 @@ func (s *MagusCommandAllSuite) TestACommandKeepsItsCallersLease() {
 	ctx := leased(s.T(), s.T().Context(), "fleet/captured")
 	s.Equal([]string{"BAGGAGE=magus.lease=fleet/captured"}, batchCommandEnv(ctx))
 }
-

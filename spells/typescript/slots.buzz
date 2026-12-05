@@ -1,0 +1,14 @@
+import "magus/spell";
+
+// vitest, node --test and esbuild scale with the grant. tsc, the linters and the
+// formatters are serial.
+export fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "vitest" or m.op == "node-test" or m.op == "esbuild") {
+        var width = m.cores / 4;
+        if (width < 2) {
+            width = 2;
+        }
+        return SlotClaim{floor = width, ceiling = width};
+    }
+    return SlotClaim{floor = 1, ceiling = 1};
+}

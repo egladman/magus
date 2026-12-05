@@ -58,7 +58,7 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 	var names []string
 	funcs := map[string]*ast.FunDecl{} // every fun decl (exported targets + plain helpers), for helper-following
 	spellHandles := map[string]bool{}
-	spellNames := map[string]string{} // handle -> spell name, which an aliased import does not share
+	spellNames := map[string]string{}     // handle -> spell name, which an aliased import does not share
 	projectAliases := map[string]string{} // alias -> project path (as written after "project/")
 	namespaced := namespacedReads(prog)
 	for _, stmt := range prog.Stmts {

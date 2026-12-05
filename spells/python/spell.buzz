@@ -1,4 +1,5 @@
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg, not a counted index.
 import "magus/charm";
 import "encoding/toml";
@@ -174,20 +175,7 @@ export fun mgs_getCoverage() > Coverage {
     return Coverage{format = CoverageFormat.lcov, profile = "coverage.lcov"};
 }
 
-// pytest is serial without xdist, so it claims 1. A repository running xdist overrides
-// this with its own policy. ruff scales; uv build and clean are serial.
-fun slotPolicy(m: SlotMeasures) > SlotClaim {
-    if (m.op == "ruff-check" or m.op == "ruff-format") {
-        var width = m.cores / 4;
-        if (width < 2) {
-            width = 2;
-        }
-        return SlotClaim{floor = width, ceiling = width};
-    }
-    return SlotClaim{floor = 1, ceiling = 1};
-}
-
-export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slotPolicy; }
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"uv-build": uvBuild, "uv-clean": uvClean, "pytest": pytest, "ruff-check": ruffCheck, "ruff-format": ruffFormat};

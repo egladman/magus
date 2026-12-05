@@ -1,0 +1,14 @@
+import "magus/spell";
+
+// A docker op hands its work to the daemon, outside the step's process tree, so its width
+// is unmeasured and it claims exactly 1. trivy is a Go binary and scales.
+export fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "trivy-image") {
+        var width = m.cores / 4;
+        if (width < 2) {
+            width = 2;
+        }
+        return SlotClaim{floor = width, ceiling = width};
+    }
+    return SlotClaim{floor = 1, ceiling = 1};
+}

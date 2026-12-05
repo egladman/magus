@@ -1,0 +1,13 @@
+import "magus/spell";
+
+// The go build, test, vet and fuzz ops and golangci-lint scale with the grant; every other op is serial.
+export fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "go-build" or m.op == "go-test" or m.op == "go-vet" or m.op == "go-fuzz" or m.op == "golangci-lint") {
+        var width = m.cores / 4;
+        if (width < 2) {
+            width = 2;
+        }
+        return SlotClaim{floor = width, ceiling = width};
+    }
+    return SlotClaim{floor = 1, ceiling = 1};
+}

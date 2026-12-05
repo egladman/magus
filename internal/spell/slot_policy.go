@@ -30,7 +30,7 @@ func magusObjects(names ...string) string {
 	decls, _ := ModuleDecls("magus")
 	var out []string
 	for _, name := range names {
-		start := strings.Index(decls, "export object "+name+" {\n")
+		start := strings.Index(decls, fmt.Sprintf("export object %s {\n", name))
 		if start < 0 {
 			continue
 		}
@@ -49,7 +49,7 @@ func magusObjects(names ...string) string {
 // beside src can be read to load the policy alone.
 func PolicyModule(src, fn string) (module string, own bool, err error) {
 	if fn == "" {
-		return "", false, errors.New("slot policy is an anonymous fun; return a named top-level fun, which loads apart from its caller")
+		return "", false, errors.New("slot policy is an anonymous fun: return a named top-level fun, which loads apart from its caller")
 	}
 	prog, err := parsecache.Shared().ParseEmbedded(src)
 	if err != nil {
@@ -72,9 +72,9 @@ func PolicyModule(src, fn string) (module string, own bool, err error) {
 	case len(found) == 0:
 		return "", false, fmt.Errorf("slot policy %s: neither defined here nor reached through a named import", fn)
 	case len(found) > 1:
-		return "", false, fmt.Errorf("slot policy %s: reached through %d imports (%s); name it through one", fn, len(found), strings.Join(found, ", "))
+		return "", false, fmt.Errorf("slot policy %s: reached through %d imports (%s), so name it through one", fn, len(found), strings.Join(found, ", "))
 	case !strings.HasPrefix(found[0], "./") && !strings.HasPrefix(found[0], "../"):
-		return "", false, fmt.Errorf("slot policy %s: defined in %q, which is not a local module; define it in a module beside this one", fn, found[0])
+		return "", false, fmt.Errorf("slot policy %s: defined in %q, which is not a local module beside this one", fn, found[0])
 	}
 	return found[0], false, nil
 }
@@ -105,24 +105,20 @@ func importsName(src string, imp *ast.ImportStmt, fn string) bool {
 	if bound == "" {
 		bound = path.Base(imp.Path)
 	}
-	return bound != "_" && strings.Contains(src, bound+`\`+fn)
+	return bound != "_" && strings.Contains(src, fmt.Sprintf(`%s\%s`, bound, fn))
 }
 
-// LoadSlotPolicy runs module, the source of a policy's defining module, in a session with
-// no host modules and returns its top-level fun fn. label names the module in errors.
-// The session offers magus and magus/spell for their types and result; any other import
-// is refused, a host module's as MGS1082.
-//
-// The session lives as long as the returned policy, which serializes its calls and
-// validates each answer (MGS1081).
+// LoadSlotPolicy runs module in a session offering only magus, magus/spell and result,
+// and returns its top-level fun fn. A host import is MGS1082. label names the module in
+// errors. The returned policy keeps the session, serializes its calls and validates
+// each answer (MGS1081).
 func LoadSlotPolicy(ctx context.Context, label, module, fn string) (types.SlotPolicy, error) {
 	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()))
 	sess.SetModuleDecls(SpellModulePath, SpellModuleSource)
 	sess.SetModuleDecls(result.ModulePath, result.Source)
 	sess.SetNativeModule("magus", vm.NewMap())
 	if err := DeclareMagusTypes(sess, func(string) bool { return false }); err != nil {
-		_ = sess.Close()
-		return nil, err
+		return nil, errors.Join(err, sess.Close())
 	}
 	var unresolved string
 	sess.SetModuleResolver(func(importPath string) (vm.Value, bool) {
@@ -132,13 +128,11 @@ func LoadSlotPolicy(ctx context.Context, label, module, fn string) (types.SlotPo
 		return vm.Null, false
 	})
 	if err := sess.Exec(ctx, module); err != nil {
-		_ = sess.Close()
-		return nil, policyLoadError(label, fn, unresolved, err)
+		return nil, errors.Join(policyLoadError(label, fn, unresolved, err), sess.Close())
 	}
 	policy := sess.GetGlobal(fn)
 	if !policy.IsFun() {
-		_ = sess.Close()
-		return nil, fmt.Errorf("slot policy %s: %s defines no top-level fun %s", fn, label, fn)
+		return nil, errors.Join(fmt.Errorf("slot policy %s: %s defines no top-level fun %s", fn, label, fn), sess.Close())
 	}
 	var mu sync.Mutex
 	return func(ctx context.Context, m types.SlotMeasures) (types.SlotClaim, error) {
@@ -166,10 +160,10 @@ func policyLoadError(label, fn, unresolved string, err error) error {
 	case unresolved == "" || !errors.Is(err, buzz.UnresolvedImport):
 		return fmt.Errorf("slot policy %s in %s: %w", fn, label, err)
 	case strings.HasPrefix(unresolved, "."):
-		return fmt.Errorf("slot policy %s in %s: imports %q; a policy's module imports only magus, magus/spell and result: %w", fn, label, unresolved, err)
+		return fmt.Errorf("slot policy %s in %s: imports %q, but a policy's module imports only magus, magus/spell and result: %w", fn, label, unresolved, err)
 	}
 	return types.WrapDiagnostic(types.SlotPolicyImportsHostModule, err,
-		"slot policy %s in %s: imports %q, a host module; a policy's module runs with none, so its claim is a function of its measures alone", fn, label, unresolved)
+		"slot policy %s in %s: imports host module %q: import only magus, magus/spell and result", fn, label, unresolved)
 }
 
 // slotMeasuresValue is m as the record a policy reads. It mirrors bindgen's generated

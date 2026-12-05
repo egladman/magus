@@ -1,4 +1,5 @@
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg, not a counted index.
 import "magus/charm";
 import "encoding/toml";
@@ -143,19 +144,7 @@ export fun mgs_getCoverage() > Coverage {
     return Coverage{format = CoverageFormat.lcov, profile = "lcov.info"};
 }
 
-// cargo clean and cargo fmt are serial; the other ops scale with the grant.
-fun slotPolicy(m: SlotMeasures) > SlotClaim {
-    if (m.op == "cargo-clean" or m.op == "cargo-fmt") {
-        return SlotClaim{floor = 1, ceiling = 1};
-    }
-    var width = m.cores / 4;
-    if (width < 2) {
-        width = 2;
-    }
-    return SlotClaim{floor = width, ceiling = width};
-}
-
-export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slotPolicy; }
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"cargo-build": cargoBuild, "cargo-clean": cargoClean, "cargo-clippy": cargoClippy, "cargo-fmt": cargoFmt, "cargo-test": cargoTest};

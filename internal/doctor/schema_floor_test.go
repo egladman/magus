@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -83,6 +84,7 @@ func TestEveryGatedKeyIsDetectable(t *testing.T) {
 		GateInheritOff:      true,
 		MergeLowRisk:        []string{"testdata/golden/**"},
 		Layers:              map[string]string{"internal/handler": "handler"},
+		SlotPolicy:          func(context.Context, types.SlotMeasures) (types.SlotClaim, error) { return types.SlotClaim{}, nil },
 		TargetPolicies:      map[string]types.Target{"ci": {Timeout: "45m", RetryOnVolatile: true, Advisory: true, Sandbox: &spells.Sandbox{}, HumanOnly: true, Relinks: "./magus", Product: "bin/magus", Integrates: "links ./magus", NeedsReady: []string{"docker"}}},
 	}}
 	detected := labels(usedSchemaKeys(all))
