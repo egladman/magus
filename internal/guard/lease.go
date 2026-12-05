@@ -3103,11 +3103,11 @@ func workerVCSRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.J
 	if why == "" && rebase && !integrator {
 		why = ownBranchRefusal(ctx, opts, row, inv.Name, site)
 	}
-	if upstream := rebaseUpstream(inv); why == "" && rebase && !integrator && upstream != "" {
-		why = pushedRebaseRefusal(ctx, opts, inv.Name, site, upstream)
-	}
 	if why == "" && rebase && operand != "" && !mergesBase(operand, base, row) {
 		why = rebaseRefusal(operand, base, row)
+	}
+	if upstream := rebaseUpstream(inv); why == "" && rebase && !integrator && upstream != "" {
+		why = pushedRebaseRefusal(ctx, opts, inv.Name, site, upstream)
 	}
 	// An integrator lands other rows' commits, and a rebase replays the job's own, so neither
 	// is graded by its write paths.

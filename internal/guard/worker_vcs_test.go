@@ -1016,7 +1016,7 @@ func (s *WorkerRebaseSuite) TestAPathlessRowGradesARebaseButNotAMove() {
 }
 
 func (s *WorkerRebaseSuite) TestIsRefusedARebaseOfPushedCommits() {
-	pushed := s.repo.commitFiles(s.wt, map[string]string{"cmd/magus/x.go": "package main\n"})
+	pushed := s.repo.commitFiles(s.wt, map[string]string{"x.txt": "package main\n"})
 	s.repo.git(s.wt, "push", "-q", "origin", "lease-job")
 	reason := s.judge("git rebase origin/main")
 	s.Contains(reason, pushed)
@@ -1025,7 +1025,7 @@ func (s *WorkerRebaseSuite) TestIsRefusedARebaseOfPushedCommits() {
 }
 
 func (s *WorkerRebaseSuite) TestRebasesCommitsNoRemoteHolds() {
-	s.repo.commitFiles(s.wt, map[string]string{"cmd/magus/x.go": "package main\n"})
+	s.repo.commitFiles(s.wt, map[string]string{"x.txt": "package main\n"})
 	s.Empty(s.judge("git rebase origin/main"))
 }
 // Rebasing onto the base its pull request targets is how a branch takes main without a merge.

@@ -878,9 +878,13 @@ func pushedRebaseRefusal(ctx context.Context, opts types.VCSOptions, backend str
 	if !ok {
 		return "Which checkout it rebases in cannot be read, so whether a remote holds the commits it rewrites cannot be shown."
 	}
-	rewritten := upstream + "..HEAD"
-	all, errAll := gitNames(ctx, root, "rev-list", rewritten)
-	local, errLocal := gitNames(ctx, root, "rev-list", rewritten, "--not", "--remotes")
+	// A ref git cannot resolve fails the rebase itself, before it rewrites anything.
+	if _, err := gitNames(ctx, root, "rev-parse", "--verify", "--quiet", upstream+"^{commit}"); err != nil {
+		return ""
+	}
+	span := upstream + "..HEAD"
+	all, errAll := gitNames(ctx, root, "rev-list", span)
+	local, errLocal := gitNames(ctx, root, "rev-list", span, "--not", "--remotes")
 	if err := cmp.Or(errAll, errLocal); err != nil {
 		return fmt.Sprintf("The commits %s rewrites cannot be read in %s, so whether a remote holds them cannot be shown: %v.", upstream, root, err)
 	}
