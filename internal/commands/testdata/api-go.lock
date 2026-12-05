@@ -922,7 +922,7 @@ github.com/egladman/magus/std.VCSCommits func(ctx context.Context, base string, 
 github.com/egladman/magus/std.VCSDescribe func(ctx context.Context) (string, error)
 github.com/egladman/magus/std.VCSDiffStat func(ctx context.Context, base string, dir string) ([]github.com/egladman/magus/types.FileStat, error)
 github.com/egladman/magus/std.VCSDirtyDiff func(ctx context.Context, paths []string) (string, error)
-github.com/egladman/magus/std.VCSFetch func(ctx context.Context, url string, ref string, dir string) (github.com/egladman/magus/types.Commit, error)
+github.com/egladman/magus/std.VCSFetch func(ctx context.Context, url string, ref string, dir string) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.Commit], error)
 github.com/egladman/magus/std.VCSHistory func(ctx context.Context, limit int, paths []string, firstParent bool) ([]github.com/egladman/magus/types.Commit, error)
 github.com/egladman/magus/std.VCSIgnoredFiles func(ctx context.Context, paths []string, dir string) ([]string, error)
 github.com/egladman/magus/std.VCSIsDirty func(ctx context.Context, paths []string) (bool, error)

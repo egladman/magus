@@ -623,15 +623,28 @@ func (s *VCSFetchSuite) update() context.Context {
 
 func (s *VCSFetchSuite) out() string { return filepath.Join(s.T().TempDir(), "out") }
 
+// fetch calls VCSFetch, which never raises: a failure is the Result's error.
+func (s *VCSFetchSuite) fetch(ctx context.Context, url, ref, dir string) types.Result[types.Commit] {
+	res, err := VCSFetch(ctx, url, ref, dir)
+	s.Require().NoError(err)
+	return res
+}
+
+func (s *VCSFetchSuite) requireFailure(res types.Result[types.Commit], want string) {
+	s.Require().NotNil(res.Error, "the call succeeded")
+	s.Contains(res.Error.Message, want)
+	s.Empty(res.Value.ID)
+}
+
 func (s *VCSFetchSuite) TestFetchesACommitIDIntoDirUnderTheTargetsDirectory() {
 	s.stubFetch()
 	cwd := s.T().TempDir()
 	ctx := WithCurrentWorkingDirectory(context.Background(), cwd)
 
-	commit, err := VCSFetch(ctx, "https://example.invalid/llama.cpp.git", s.commit, "third_party/llama.cpp")
+	res := s.fetch(ctx, "https://example.invalid/llama.cpp.git", s.commit, "third_party/llama.cpp")
 
-	s.Require().NoError(err)
-	s.Equal(s.commit, commit.ID)
+	s.Require().Nil(res.Error)
+	s.Equal(s.commit, res.Value.ID)
 	s.Equal([]fetchCall{{
 		url: "https://example.invalid/llama.cpp.git",
 		ref: s.commit,
@@ -642,47 +655,47 @@ func (s *VCSFetchSuite) TestFetchesACommitIDIntoDirUnderTheTargetsDirectory() {
 func (s *VCSFetchSuite) TestRefusesABranchWithoutTheUpdateCharm() {
 	s.stubFetch()
 
-	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", "refs/heads/master", s.out())
+	res := s.fetch(context.Background(), "https://example.invalid/repo.git", "refs/heads/master", s.out())
 
-	s.Require().ErrorContains(err, "vcs.fetch: refs/heads/master names a ref, which can move")
-	s.Require().ErrorContains(err, "update charm")
+	s.requireFailure(res, "vcs.fetch: refs/heads/master names a ref, which can move")
+	s.requireFailure(res, "update charm")
 	s.Empty(s.calls, "the fetch ran without the charm")
 }
 
 func (s *VCSFetchSuite) TestRefusesATagWithoutTheUpdateCharm() {
 	s.stubFetch()
 
-	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", "refs/tags/b12977", s.out())
+	res := s.fetch(context.Background(), "https://example.invalid/repo.git", "refs/tags/b12977", s.out())
 
-	s.Require().ErrorContains(err, "update charm")
+	s.requireFailure(res, "update charm")
 	s.Empty(s.calls)
 }
 
 func (s *VCSFetchSuite) TestRefusesHEADWithoutTheUpdateCharm() {
 	s.stubFetch()
 
-	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", "HEAD", s.out())
+	res := s.fetch(context.Background(), "https://example.invalid/repo.git", "HEAD", s.out())
 
-	s.Require().ErrorContains(err, "update charm")
+	s.requireFailure(res, "update charm")
 	s.Empty(s.calls)
 }
 
 func (s *VCSFetchSuite) TestFetchesATagUnderTheUpdateCharm() {
 	s.stubFetch()
 
-	commit, err := VCSFetch(s.update(), "https://example.invalid/repo.git", "refs/tags/b12977", s.out())
+	res := s.fetch(s.update(), "https://example.invalid/repo.git", "refs/tags/b12977", s.out())
 
-	s.Require().NoError(err)
-	s.Equal(strings.Repeat("b", 40), commit.ID, "the commit the tag named, for the caller to pin")
+	s.Require().Nil(res.Error)
+	s.Equal(strings.Repeat("b", 40), res.Value.ID, "the commit the tag named, for the caller to pin")
 	s.Len(s.calls, 1)
 }
 
 func (s *VCSFetchSuite) TestFetchesHEADUnderTheUpdateCharm() {
 	s.stubFetch()
 
-	_, err := VCSFetch(s.update(), "https://example.invalid/repo.git", "HEAD", s.out())
+	res := s.fetch(s.update(), "https://example.invalid/repo.git", "HEAD", s.out())
 
-	s.Require().NoError(err)
+	s.Require().Nil(res.Error)
 	s.Len(s.calls, 1)
 }
 
@@ -693,9 +706,9 @@ func (s *VCSFetchSuite) TestFetchesIntoADirTheSandboxLetsItWrite() {
 		FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: filesystem.ResolveRulePath(filepath.Dir(dir)), Write: true}}},
 	}
 
-	_, err := VCSFetch(sandbox.WithPolicy(context.Background(), policy), "https://example.invalid/repo.git", s.commit, dir)
+	res := s.fetch(sandbox.WithPolicy(context.Background(), policy), "https://example.invalid/repo.git", s.commit, dir)
 
-	s.Require().NoError(err)
+	s.Require().Nil(res.Error)
 	s.Len(s.calls, 1)
 }
 
@@ -705,9 +718,9 @@ func (s *VCSFetchSuite) TestRefusesADirTheSandboxDoesNotLetItWrite() {
 		FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: s.T().TempDir(), Write: true}}},
 	}
 
-	_, err := VCSFetch(sandbox.WithPolicy(context.Background(), policy), "https://example.invalid/repo.git", s.commit, s.out())
+	res := s.fetch(sandbox.WithPolicy(context.Background(), policy), "https://example.invalid/repo.git", s.commit, s.out())
 
-	s.Require().ErrorContains(err, "vcs.fetch")
+	s.requireFailure(res, "vcs.fetch")
 	s.Empty(s.calls, "the fetch ran past a sandbox refusal")
 }
 
@@ -715,24 +728,24 @@ func (s *VCSFetchSuite) TestRefusesAURLThatIsNotHTTPS() {
 	remote := testkit.NewRepository(s.T(), map[string]string{"README.md": "one\n"})
 	dir := s.out()
 
-	_, err := VCSFetch(context.Background(), "file://"+remote.Root(), remote.Head(), dir)
+	res := s.fetch(context.Background(), "file://"+remote.Root(), remote.Head(), dir)
 
-	s.Require().ErrorContains(err, "vcs.fetch")
-	s.Require().ErrorContains(err, "only https is fetched")
+	s.requireFailure(res, "vcs.fetch")
+	s.requireFailure(res, "only https is fetched")
 	s.NoDirExists(dir)
 }
 
 func (s *VCSFetchSuite) TestRefusesAShortNameUnderTheUpdateCharm() {
-	_, err := VCSFetch(s.update(), "https://example.invalid/repo.git", "master", s.out())
+	res := s.fetch(s.update(), "https://example.invalid/repo.git", "master", s.out())
 
-	s.Require().ErrorContains(err, "refs/heads/master or refs/tags/master")
+	s.requireFailure(res, "refs/heads/master or refs/tags/master")
 }
 
 func (s *VCSFetchSuite) TestRefusesADirThatHoldsAFile() {
 	dir := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, "kept.txt"), []byte("mine\n"), 0o644))
 
-	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", s.commit, dir)
+	res := s.fetch(context.Background(), "https://example.invalid/repo.git", s.commit, dir)
 
-	s.Require().ErrorContains(err, "it is not empty")
+	s.requireFailure(res, "it is not empty")
 }

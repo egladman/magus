@@ -190,14 +190,13 @@ var Vcs = Module{
 		},
 		{
 			Name: "fetch",
-			Doc:  "Fetch one commit of another repository into dir (relative to the target's cwd), which must be absent or empty, leave that commit's tracked files there, and return the commit as vcs\\commit does, with files left empty. url is the repository's https URL. ref is a full lowercase hex commit id, `HEAD` for the remote's default branch, or a full ref name (`refs/heads/main`, `refs/tags/v1.2.0`), a tag peeling to its commit; a short name such as `main` is refused, since a branch and a tag can share one. A full commit id is content-addressed and caches like any input; any other ref names what the remote serves today and is refused outside the update charm, where a target reads .id from the result and rewrites its pin. Only anonymous https is spoken: no credential helper or prompt, hook, tag or submodule is followed, so a private repository fails. The files are the ones `git archive` writes: symbolic links, a submodule's contents and export-ignore paths are left out, and dir is not a repository. The whole history is fetched to a scratch repository that is removed afterwards; the repository holding the cwd is never read or written. Raises on a refusal or a failed fetch, leaving dir without anything it wrote.",
+			Doc:  "Fetch one commit of another repository into dir (relative to the target's cwd), which must be absent or empty, and leave that commit's tracked files there. The Result's value is the commit as vcs\\commit returns it, with files left empty; its error is any refusal or failed fetch, which leaves dir without anything the call wrote. url is the repository's https URL. ref is a full lowercase hex commit id, `HEAD` for the remote's default branch, or a full ref name (`refs/heads/main`, `refs/tags/v1.2.0`), a tag peeling to its commit; a short name such as `main` is refused, since a branch and a tag can share one. A full commit id is content-addressed and caches like any input; any other ref names what the remote serves today and is refused outside the update charm, where a target reads value.id and rewrites its pin. Only anonymous https is spoken: no credential helper or prompt, hook, tag or submodule is followed, so a private repository fails. The files are the ones `git archive` writes: symbolic links, a submodule's contents and export-ignore paths are left out, and dir is not a repository. The whole history is fetched to a scratch repository that is removed afterwards; the repository holding the cwd is never read or written.",
 			Args: []Arg{
 				{Name: "url"},
 				{Name: "ref"},
 				{Name: "dir"},
 			},
-			Returns: []Ret{{Object: "Commit"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<Commit>`}},
 			Impl:    VCSFetch,
 		},
 	},
@@ -207,25 +206,31 @@ var Vcs = Module{
 // source.Fetch refuses.
 var fetchSource = source.Fetch
 
-// VCSFetch leaves the tracked files of ref, from the repository at url, in dir and
-// returns the commit fetched. Any ref but a full commit id can move, which the cache
-// key cannot see, so it is accepted only under the update charm.
-func VCSFetch(ctx context.Context, url, ref, dir string) (types.Commit, error) {
+// VCSFetch is vcs\fetch. The error it returns is always nil: a failure is the
+// Result's.
+func VCSFetch(ctx context.Context, url, ref, dir string) (types.Result[types.Commit], error) {
 	if types.Stubbed(ctx, "vcs.fetch") {
-		return types.Commit{}, nil
+		return types.Ok(types.Commit{}), nil
 	}
+	commit, err := fetchInto(ctx, url, ref, dir)
+	if err != nil {
+		return types.Fail[types.Commit](types.Diagnostic{Message: fmt.Sprintf("vcs.fetch: %v", err)}), nil
+	}
+	return types.Ok(commit), nil
+}
+
+// fetchInto leaves the tracked files of ref, from the repository at url, in dir. Any ref
+// but a full commit id can move, which the cache key cannot see, so it is accepted
+// only under the update charm.
+func fetchInto(ctx context.Context, url, ref, dir string) (types.Commit, error) {
 	if !source.IsCommitID(ref) && !types.HasCharm(ctx, types.CharmUpdate) {
-		return types.Commit{}, fmt.Errorf("vcs.fetch: %s names a ref, which can move: pin its full commit id, or run the target under the update charm (magus run <target>:update) to resolve it", ref)
+		return types.Commit{}, fmt.Errorf("%s names a ref, which can move: pin its full commit id, or run the target under the update charm (magus run <target>:update) to resolve it", ref)
 	}
 	dir = resolvePath(ctx, dir)
 	if err := checkGradedWrite(ctx, dir); err != nil {
-		return types.Commit{}, fmt.Errorf("vcs.fetch: %w", err)
+		return types.Commit{}, err
 	}
-	commit, err := fetchSource(ctx, url, ref, dir)
-	if err != nil {
-		return types.Commit{}, fmt.Errorf("vcs.fetch: %w", err)
-	}
-	return commit, nil
+	return fetchSource(ctx, url, ref, dir)
 }
 
 // vcsState caches the resolved VCS for the current cwd. Re-resolves when cwd

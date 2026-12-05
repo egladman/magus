@@ -179,7 +179,7 @@ func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectCommit(ret0), nil
+		return ObjectResultOfCommit(ret0), nil
 	}))
 	return m
 }
