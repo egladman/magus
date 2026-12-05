@@ -230,7 +230,7 @@ func emitBuzz(m std.Module, pkg string) ([]byte, error) {
 	// undeclared return, not to write one. The bodies are emitted once for the whole
 	// package by `magus-utils boundaryobjects`.
 	objects := newBuzzValueEmitter()
-	pkgs := &argPackages{module: m.Name, impl: implPkg, implPath: implPath}
+	pkgs := &argPackages{module: typeScope(m), impl: implPkg, implPath: implPath}
 	var members bytes.Buffer
 	for _, f := range m.Fields {
 		emitBuzzField(&members, f, implPkg)

@@ -22,7 +22,7 @@ var answerModules = map[string]bool{
 	"markdown": true, "math": true, "merge": true, "net": true, "os": true, "path": true,
 	"platform": true, "proc": true, "semver": true, "sort": true, "splice": true, "strings": true,
 	"template": true, "term": true, "time": true, "toml": true, "url": true, "uuid": true,
-	"vcs": true, "xml": true, "yaml": true,
+	"vcs": true, "vcsresult": true, "xml": true, "yaml": true,
 	"std": true, "gc": true, "debug": true, "serialize": true, "serializecore": true, "errors": true,
 	"assert": true, "assertcore": true, "suite": true, "testing": true, "test": true,
 	"magus": true, "spell": true, "ctx": true, "mergequeue": true,

@@ -439,7 +439,7 @@ func hasMethods(rt reflect.Type) bool {
 // mirrorObject finds the std.Object mod declares on rt's mirror.
 func mirrorObject(mod std.Module, rt reflect.Type) (std.Object, bool) {
 	for _, o := range mod.Objects {
-		if entry, ok := boundaryTypeIn(mod.Name, o.Name); ok && entry.Type == rt {
+		if entry, ok := boundaryTypeIn(typeScope(mod), o.Name); ok && entry.Type == rt {
 			return o, true
 		}
 	}

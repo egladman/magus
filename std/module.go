@@ -409,7 +409,10 @@ type Module struct {
 	//
 	// Two modules may not share a Name even under different paths: Register panics,
 	// correctly, since a magusfile cannot import both unaliased anyway.
-	Path    string
+	Path string
+	// TwinOf names the module this one is the result twin of. Its signatures spell
+	// that module's scoped types. compat: see resultTwin.
+	TwinOf  string
 	Doc     string
 	Fields  []Field
 	Methods []Method

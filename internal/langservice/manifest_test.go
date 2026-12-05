@@ -39,6 +39,7 @@ func TestExcludedModules(t *testing.T) {
 	got := names(ExcludedModules(available))
 	assert.ElementsMatch(t, []string{
 		"os", "fs", "vcs", "archive", "http", // process / filesystem / network
+		"vcsresult", // vcs's result twin
 		"net", "proc", "term", // same three categories, added later
 		"image",       // writes layouts to disk and pushes to a registry
 		"buzz",        // reads a Buzz file from disk
