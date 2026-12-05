@@ -358,10 +358,10 @@ var Magus = Module{
 				"m carries the host's cores, the budget's slots, the declared slots, the target, the ops " +
 				"its claim folds and its history; the answer is a floor and a ceiling of slots, each at " +
 				"least 1, the floor at most the ceiling (MGS1081). The policy runs with no host modules, " +
-				"so its claim is a function of m alone (MGS1082). Declared at the top level of the root " +
-				"magusfile, once. Not built yet: every call raises, naming ADR 0071.",
+				"so its claim is a function of m alone (MGS1082): define it in a module of its own that " +
+				"imports only magus, and pass it here. Declared at the top level of the root magusfile, once.",
 			Args: []Arg{{Name: "policy"}},
-			// Bound in internal/interp/bindings to MagusSlotPolicy. Not Raises, as
+			// Bound in internal/interp/bindings by registerSlotPolicy. Not Raises, as
 			// magus\project is not: a top-level call has nothing to catch with.
 			Extern: (func(ctx context.Context, policy func(ctx context.Context, m types.SlotMeasures) (types.SlotClaim, error)) error)(nil),
 		},
@@ -1467,12 +1467,6 @@ func MagusModelTiers(ctx context.Context) (types.ModelTiers, error) {
 		return types.ModelTiers{}, err
 	}
 	return a.ModelTierLens(ctx)
-}
-
-// MagusSlotPolicy backs magus\slotPolicy. Slot policies are not built, so it refuses
-// every call rather than accept a policy no step would read.
-func MagusSlotPolicy(_ context.Context) error {
-	return errors.New(`magus\slotPolicy: slot policies are not built yet (ADR 0071, docs/decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md), so remove the call`)
 }
 
 // MagusGrouping returns the grouping metric from the loaded workspace.

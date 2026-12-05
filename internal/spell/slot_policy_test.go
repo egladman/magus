@@ -1,0 +1,124 @@
+package spell
+
+import (
+	"testing"
+
+	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/types"
+	"github.com/stretchr/testify/suite"
+)
+
+type SlotPolicySuite struct {
+	suite.Suite
+}
+
+func TestSlotPolicySuite(t *testing.T) {
+	suite.Run(t, new(SlotPolicySuite))
+}
+
+func (s *SlotPolicySuite) TestSpellModuleDeclaresTheSlotTypes() {
+	for _, name := range []string{"SlotHistory", "SlotMeasures", "SlotClaim"} {
+		s.Contains(slotTypesSource, "export object "+name+" {", "magus/spell declares %s", name)
+	}
+	s.Contains(SpellModuleSource, slotTypesSource)
+}
+
+func (s *SlotPolicySuite) TestAMagusfilePolicyAnswersFromItsMeasures() {
+	const module = `import "magus";
+export fun policy(m: magus\SlotMeasures) > magus\SlotClaim {
+    return magus\SlotClaim{ floor = m.cores, ceiling = m.cores * 2 };
+}`
+	policy, err := LoadSlotPolicy(s.T().Context(), "slots.buzz", module, "policy")
+	s.Require().NoError(err)
+	claim, err := policy(s.T().Context(), types.SlotMeasures{Cores: 3, Target: "build"})
+	s.Require().NoError(err)
+	s.Equal(types.SlotClaim{Floor: 3, Ceiling: 6}, claim)
+}
+
+func (s *SlotPolicySuite) TestASpellPolicyReadsItsOpAndHistory() {
+	const module = `import "magus/spell";
+export fun policy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "test" and m.history.runs > 0) {
+        return SlotClaim{ floor = 4, ceiling = 8 };
+    }
+    return SlotClaim{ floor = 1, ceiling = 1 };
+}`
+	policy, err := LoadSlotPolicy(s.T().Context(), "spell go", module, "policy")
+	s.Require().NoError(err)
+	claim, err := policy(s.T().Context(), types.SlotMeasures{Op: "test", History: types.SlotHistory{Runs: 3}})
+	s.Require().NoError(err)
+	s.Equal(types.SlotClaim{Floor: 4, Ceiling: 8}, claim)
+	claim, err = policy(s.T().Context(), types.SlotMeasures{Op: "lint"})
+	s.Require().NoError(err)
+	s.Equal(types.SlotClaim{Floor: 1, Ceiling: 1}, claim, "a serial op claims one slot on purpose")
+}
+
+func (s *SlotPolicySuite) TestAModuleThatImportsAHostModuleIsRefused() {
+	const module = `import "magus";
+import "fs";
+export fun policy(m: magus\SlotMeasures) > magus\SlotClaim {
+    return magus\SlotClaim{ floor = 1, ceiling = 1 };
+}`
+	_, err := LoadSlotPolicy(s.T().Context(), "slots.buzz", module, "policy")
+	s.Require().ErrorIs(err, types.SlotPolicyImportsHostModule, "the whole module runs without host modules, even where the policy reads none")
+	s.Contains(err.Error(), `"fs"`)
+}
+
+func (s *SlotPolicySuite) TestAnInvalidClaimFailsTheCall() {
+	const module = `import "magus";
+export fun policy(m: magus\SlotMeasures) > magus\SlotClaim {
+    return magus\SlotClaim{ floor = 3, ceiling = 2 };
+}`
+	policy, err := LoadSlotPolicy(s.T().Context(), "slots.buzz", module, "policy")
+	s.Require().NoError(err)
+	_, err = policy(s.T().Context(), types.SlotMeasures{})
+	s.Require().ErrorIs(err, types.SlotClaimInvalid)
+}
+
+func (s *SlotPolicySuite) TestAMissingFunIsNamed() {
+	_, err := LoadSlotPolicy(s.T().Context(), "slots.buzz", `import "magus";`, "policy")
+	s.Require().Error(err)
+	s.Contains(err.Error(), "defines no top-level fun policy")
+}
+
+func (s *SlotPolicySuite) TestPolicyModuleFindsTheDefiningModule() {
+	module, own, err := PolicyModule(`export fun policy(m: SlotMeasures) > SlotClaim { return SlotClaim{ floor = 1, ceiling = 1 }; }`, "policy")
+	s.Require().NoError(err)
+	s.True(own)
+	s.Empty(module)
+
+	module, own, err = PolicyModule(`import "./slots" as slots;
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\policy; }`, "policy")
+	s.Require().NoError(err)
+	s.False(own)
+	s.Equal("./slots", module)
+}
+
+func (s *SlotPolicySuite) TestPolicyModuleRefusesWhatItCannotRead() {
+	_, _, err := PolicyModule(`import "spells/golang/spell" as go;
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return go\policy; }`, "policy")
+	s.Require().Error(err)
+	s.Contains(err.Error(), "not a local module")
+
+	_, _, err = PolicyModule(`export fun x() > void {}`, "")
+	s.Require().Error(err)
+	s.Contains(err.Error(), "anonymous fun")
+}
+
+func (s *SlotPolicySuite) TestResolveLocatesTheSpellsPolicy() {
+	const src = `import "magus/spell";
+export fun mgs_getName() > str { return "serial"; }
+fun serial(m: SlotMeasures) > SlotClaim { return SlotClaim{ floor = 1, ceiling = 1 }; }
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return serial; }`
+	spec, err := resolve(s.T(), src)
+	s.Require().NoError(err)
+	s.Equal(&spells.SlotPolicySource{Func: "serial", Source: src}, spec.SlotPolicy)
+}
+
+func (s *SlotPolicySuite) TestResolveRefusesAPolicyThatIsNotAFun() {
+	const src = `import "magus/spell";
+export fun mgs_getName() > str { return "wrong"; }
+export fun mgs_getSlotPolicy() > SlotClaim { return SlotClaim{ floor = 1, ceiling = 1 }; }`
+	_, err := resolve(s.T(), src)
+	s.Require().ErrorIs(err, types.SpellContractViolated)
+}
