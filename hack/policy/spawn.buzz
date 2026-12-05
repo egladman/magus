@@ -432,7 +432,7 @@ test "a brief for a job that owns its checkout may not teach the build either" {
 
 // A starting guess, not a measurement: change it here when it stops fitting.
 // magus only reports this count. Refusing on it is this repository's call.
-export final finishedBranchLimit = 10;
+export final finishedBranchLimit = 24;
 
 // ForkCounts is what the rules read of magus\workspace().forkFacts().
 // It is copied out like Spawn. finishedBranches are the rows whose finished
@@ -617,7 +617,7 @@ test "rows on one open change count as one place" {
 }
 
 test "a top-level fork at the limit is refused, printing both counts, the last test and the file" {
-    final v = verdict\checked(decideFork(mandate\Fork{ id = "next" }, counts: waiting(10), limit: finishedBranchLimit), label: "at the limit");
+    final v = verdict\checked(decideFork(mandate\Fork{ id = "next" }, counts: waiting(10), limit: 10), label: "at the limit");
     std\assert(v.decision == magus\GuardDecision.deny, message: "at the branch limit");
     foreach (want in ["10 place(s)", "done-9 (job done-9", "3 commit(s)", "out1a2b3c at abc123", "hack/policy/spawn.buzz", "integrate-branches"]) {
         std\assert(v.reason.indexOf(want) != null, message: "{want} in {v.reason}");
@@ -625,12 +625,12 @@ test "a top-level fork at the limit is refused, printing both counts, the last t
 }
 
 test "raising the limit lets the same fork through" {
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: waiting(10), limit: finishedBranchLimit + 1);
+    final v = decideFork(mandate\Fork{ id = "next" }, counts: waiting(10), limit: 10 + 1);
     std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
 }
 
 test "commits alone never refuse" {
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: waiting(0, commits: 100000), limit: finishedBranchLimit);
+    final v = decideFork(mandate\Fork{ id = "next" }, counts: waiting(0, commits: 100000), limit: 10);
     std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
 }
 
@@ -653,10 +653,10 @@ test "unread branches do not count, but enough unmerged ones still refuse and na
         branchesUnknown = "3 finished branch(es) unread: stale (job stale): bad object",
         integrateRecord = some.integrateRecord,
     };
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: finishedBranchLimit);
+    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 10);
     std\assert(v.decision == magus\GuardDecision.deny and v.reason.indexOf("bad object") != null, message: v.reason);
     final fewer = ForkCounts{ finishedBranches = waiting(9).finishedBranches, branchesUnknown = counts.branchesUnknown };
-    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: fewer, limit: finishedBranchLimit).decision == magus\GuardDecision.defer, message: "nine known");
+    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: fewer, limit: 10).decision == magus\GuardDecision.defer, message: "nine known");
 }
 
 test "a stale change list past the limit refuses with only the command that reads it again" {
@@ -667,11 +667,11 @@ test "a stale change list past the limit refuses with only the command that read
         changesRefresh = "./magus queue ls --provider github --base main",
         integrateRecord = some.integrateRecord,
     };
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: finishedBranchLimit);
+    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 10);
     std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
     std\assert(v.reason == "the change list is 1h5m0s old, past 1h0m0s, so rows on open changes cannot be placed: ./magus queue ls --provider github --base main", message: v.reason);
     final below = ForkCounts{ finishedBranches = waiting(9).finishedBranches, changesUnread = counts.changesUnread, changesRefresh = counts.changesRefresh };
-    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: below, limit: finishedBranchLimit).decision == magus\GuardDecision.defer, message: "an over-count below the limit passes");
+    std\assert(decideFork(mandate\Fork{ id = "next" }, counts: below, limit: 10).decision == magus\GuardDecision.defer, message: "an over-count below the limit passes");
 }
 
 test "unread rows print as a count and one command, never each row" {
@@ -680,7 +680,7 @@ test "unread rows print as a count and one command, never each row" {
         rows.append("job old-{i}: no head is recorded; restore the commit");
     }
     final counts = ForkCounts{ finishedBranches = waiting(10).finishedBranches, unreadRows = rows };
-    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: finishedBranchLimit);
+    final v = decideFork(mandate\Fork{ id = "next" }, counts: counts, limit: 10);
     std\assert(v.decision == magus\GuardDecision.deny, message: v.reason);
     std\assert(v.reason.indexOf("72 finished row(s) unread") != null and v.reason.indexOf("--dry-run") != null, message: v.reason);
     std\assert(v.reason.indexOf("old-0") == null, message: v.reason);
