@@ -884,17 +884,28 @@ func (r refresh) integrationResult(ctx context.Context, rows []jobtypes.Job, mov
 	})
 }
 
-// gradedRevision is the clean revision every recorded run of a passed integration row
-// read. Runs that disagree, failed or ran dirty name none; an unrecorded postcondition is
-// skipped.
+// gradedRevision is the revision every run of a passed integration row read cleanly. A
+// failed, dirty, disagreeing or missing run names none, as does a check postcondition with
+// no run. Attempt runs the one matching the row's Check.
 func gradedRevision(row jobtypes.Job) (string, bool) {
 	if row.State != jobtypes.StatePass || !row.Integrating() || row.Attempt == nil || !row.Attempt.Found {
 		return "", false
 	}
 	runs := []jobtypes.CapturedRun{*row.Attempt}
+	recorded := make(map[string]bool, len(row.PostconditionAttempts))
 	for _, p := range row.PostconditionAttempts {
-		if p.Attempt.Found {
-			runs = append(runs, p.Attempt)
+		if !p.Attempt.Found {
+			return "", false
+		}
+		runs = append(runs, p.Attempt)
+		recorded[p.PostconditionID] = true
+	}
+	for _, p := range row.EffectivePostconditions() {
+		if p.Resolve().Kind != jobtypes.PostconditionKindCheck || recorded[p.ID] {
+			continue
+		}
+		if row.Check.IsZero() || p.Check.String() != row.Check.String() {
+			return "", false
 		}
 	}
 	revision := row.Attempt.Revision

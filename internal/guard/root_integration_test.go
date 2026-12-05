@@ -36,17 +36,33 @@ func (s *IntegrationResultSuite) SetupTest() {
 	fixtureGit(t, s.at.workspace, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 	fixtureGit(t, s.at.workspace, "checkout", "-q", "--detach", s.base)
 	s.err = nil
-	s.rows = []jobtypes.Job{passedIntegration("integrate", s.result)}
+	s.rows = []jobtypes.Job{passedIntegration(s.T(), "integrate", s.result)}
 }
 
-// passedIntegration is an integrating row that passed on clean runs at revision.
-func passedIntegration(id, revision string) jobtypes.Job {
+// passedIntegration is an integrating row that passed on clean runs at revision. Attempt
+// runs its check, and the declared lint postcondition has a run of its own.
+func passedIntegration(t *testing.T, id, revision string) jobtypes.Job {
 	run := jobtypes.CapturedRun{Found: true, Ref: "r-" + id, Revision: revision}
 	lint := run
 	return jobtypes.Job{
 		ID: id, State: jobtypes.StatePass, Integrates: []string{"feat/a"}, Attempt: &run,
+		Check: fixtureCheck(t, "test"),
+		Postconditions: []jobtypes.Postcondition{{
+			ID: "lint", Kind: jobtypes.PostconditionKindCheck, Expect: jobtypes.ExpectPassed,
+			Check: fixtureCheck(t, "lint"), Accept: []jobtypes.Basis{jobtypes.BasisWitnessed},
+		}},
 		PostconditionAttempts: []jobtypes.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}},
 	}
+}
+
+// fixtureCheck is a check running target on the root project.
+func fixtureCheck(t *testing.T, target string) jobtypes.Check {
+	t.Helper()
+	c, err := jobtypes.NewCheck(map[string]string{"target": target, "project": "."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 func (s *IntegrationResultSuite) refreshes(line string) bool {
@@ -89,29 +105,43 @@ func (s *IntegrationResultSuite) TestAnUnreadableStoreIsRefused() {
 }
 
 func (s *IntegrationResultSuite) TestAFailedRowGradesNoResult() {
-	row := passedIntegration("integrate", s.result)
+	row := passedIntegration(s.T(), "integrate", s.result)
 	row.State = jobtypes.StateFail
 	s.rows = []jobtypes.Job{row}
 	s.False(s.refreshes("git merge --ff-only " + s.result))
 }
 
 func (s *IntegrationResultSuite) TestARowThatMergesNothingGradesNoResult() {
-	row := passedIntegration("work", s.result)
+	row := passedIntegration(s.T(), "work", s.result)
 	row.Integrates = nil
 	s.rows = []jobtypes.Job{row}
 	s.False(s.refreshes("git merge --ff-only " + s.result))
 }
 
 func (s *IntegrationResultSuite) TestADirtyRunGradesNoResult() {
-	row := passedIntegration("integrate", s.result)
+	row := passedIntegration(s.T(), "integrate", s.result)
 	row.Attempt.Dirty = true
 	s.rows = []jobtypes.Job{row}
 	s.False(s.refreshes("git merge --ff-only " + s.result))
 }
 
 func (s *IntegrationResultSuite) TestRunsAtTwoRevisionsGradeNoResult() {
-	row := passedIntegration("integrate", s.result)
+	row := passedIntegration(s.T(), "integrate", s.result)
 	row.PostconditionAttempts[0].Attempt.Revision = s.base
 	s.rows = []jobtypes.Job{row}
 	s.False(s.refreshes("git merge --ff-only " + s.result))
+}
+
+func (s *IntegrationResultSuite) TestAPostconditionRunThatCannotBeFoundGradesNoResult() {
+	row := passedIntegration(s.T(), "integrate", s.result)
+	row.PostconditionAttempts[0].Attempt = jobtypes.CapturedRun{Ref: "r-gone"}
+	s.rows = []jobtypes.Job{row}
+	s.False(s.refreshes("git merge --ff-only " + s.result))
+}
+
+func (s *IntegrationResultSuite) TestADeclaredCheckWithNoRunGradesNoResult() {
+	row := passedIntegration(s.T(), "integrate", s.result)
+	row.PostconditionAttempts = nil
+	s.rows = []jobtypes.Job{row}
+	s.False(s.refreshes("git merge --ff-only "+s.result), "lint declares a check and has no run")
 }
