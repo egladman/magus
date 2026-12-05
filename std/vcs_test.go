@@ -14,10 +14,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs/source"
 )
 
 // The vcs accessors had no direct unit coverage at all: they were exercised only through
@@ -579,4 +583,156 @@ func TestVcsIgnoredFilesRaisesForAMissingDir(t *testing.T) {
 	got, err := VCSIgnoredFiles(ctx, []string{"a"}, filepath.Join(t.TempDir(), "gone"))
 	require.ErrorContains(t, err, "vcs.ignoredFiles: dir")
 	assert.Nil(t, got)
+}
+
+// fetchCall is one call the stubbed fetch received.
+type fetchCall struct {
+	url, ref, dir string
+}
+
+type VCSFetchSuite struct {
+	suite.Suite
+	commit string
+	calls  []fetchCall
+}
+
+func TestVCSFetchSuite(t *testing.T) { suite.Run(t, new(VCSFetchSuite)) }
+
+func (s *VCSFetchSuite) SetupTest() {
+	s.commit = strings.Repeat("a", 40)
+	s.calls = nil
+}
+
+// stubFetch records each call in place of a fetch, since the real one speaks only https.
+// It answers with the ref as the commit id, or a fixed id for a ref that is not one.
+func (s *VCSFetchSuite) stubFetch() {
+	fetch := fetchSource
+	s.T().Cleanup(func() { fetchSource = fetch })
+	fetchSource = func(_ context.Context, url, ref, dir string) (types.Commit, error) {
+		s.calls = append(s.calls, fetchCall{url: url, ref: ref, dir: dir})
+		if source.IsCommitID(ref) {
+			return types.Commit{ID: ref}, nil
+		}
+		return types.Commit{ID: strings.Repeat("b", 40)}, nil
+	}
+}
+
+func (s *VCSFetchSuite) update() context.Context {
+	return types.WithCharms(context.Background(), []string{types.CharmUpdate})
+}
+
+func (s *VCSFetchSuite) out() string { return filepath.Join(s.T().TempDir(), "out") }
+
+func (s *VCSFetchSuite) TestFetchesACommitIDIntoDirUnderTheTargetsDirectory() {
+	s.stubFetch()
+	cwd := s.T().TempDir()
+	ctx := WithCurrentWorkingDirectory(context.Background(), cwd)
+
+	commit, err := VCSFetch(ctx, "https://example.invalid/llama.cpp.git", s.commit, "third_party/llama.cpp")
+
+	s.Require().NoError(err)
+	s.Equal(s.commit, commit.ID)
+	s.Equal([]fetchCall{{
+		url: "https://example.invalid/llama.cpp.git",
+		ref: s.commit,
+		dir: filepath.Join(cwd, "third_party", "llama.cpp"),
+	}}, s.calls)
+}
+
+func (s *VCSFetchSuite) TestRefusesABranchWithoutTheUpdateCharm() {
+	s.stubFetch()
+
+	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", "refs/heads/master", s.out())
+
+	s.Require().ErrorContains(err, "vcs.fetch: refs/heads/master names a ref, which can move")
+	s.Require().ErrorContains(err, "update charm")
+	s.Empty(s.calls, "the fetch ran without the charm")
+}
+
+func (s *VCSFetchSuite) TestRefusesATagWithoutTheUpdateCharm() {
+	s.stubFetch()
+
+	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", "refs/tags/b12977", s.out())
+
+	s.Require().ErrorContains(err, "update charm")
+	s.Empty(s.calls)
+}
+
+func (s *VCSFetchSuite) TestRefusesHEADWithoutTheUpdateCharm() {
+	s.stubFetch()
+
+	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", "HEAD", s.out())
+
+	s.Require().ErrorContains(err, "update charm")
+	s.Empty(s.calls)
+}
+
+func (s *VCSFetchSuite) TestFetchesATagUnderTheUpdateCharm() {
+	s.stubFetch()
+
+	commit, err := VCSFetch(s.update(), "https://example.invalid/repo.git", "refs/tags/b12977", s.out())
+
+	s.Require().NoError(err)
+	s.Equal(strings.Repeat("b", 40), commit.ID, "the commit the tag named, for the caller to pin")
+	s.Len(s.calls, 1)
+}
+
+func (s *VCSFetchSuite) TestFetchesHEADUnderTheUpdateCharm() {
+	s.stubFetch()
+
+	_, err := VCSFetch(s.update(), "https://example.invalid/repo.git", "HEAD", s.out())
+
+	s.Require().NoError(err)
+	s.Len(s.calls, 1)
+}
+
+func (s *VCSFetchSuite) TestFetchesIntoADirTheSandboxLetsItWrite() {
+	s.stubFetch()
+	dir := s.out()
+	policy := &sandbox.Policy{
+		FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: filesystem.ResolveRulePath(filepath.Dir(dir)), Write: true}}},
+	}
+
+	_, err := VCSFetch(sandbox.WithPolicy(context.Background(), policy), "https://example.invalid/repo.git", s.commit, dir)
+
+	s.Require().NoError(err)
+	s.Len(s.calls, 1)
+}
+
+func (s *VCSFetchSuite) TestRefusesADirTheSandboxDoesNotLetItWrite() {
+	s.stubFetch()
+	policy := &sandbox.Policy{
+		FS: filesystem.Ruleset{Rules: []filesystem.Rule{{Path: s.T().TempDir(), Write: true}}},
+	}
+
+	_, err := VCSFetch(sandbox.WithPolicy(context.Background(), policy), "https://example.invalid/repo.git", s.commit, s.out())
+
+	s.Require().ErrorContains(err, "vcs.fetch")
+	s.Empty(s.calls, "the fetch ran past a sandbox refusal")
+}
+
+func (s *VCSFetchSuite) TestRefusesAURLThatIsNotHTTPS() {
+	remote := testkit.NewRepository(s.T(), map[string]string{"README.md": "one\n"})
+	dir := s.out()
+
+	_, err := VCSFetch(context.Background(), "file://"+remote.Root(), remote.Head(), dir)
+
+	s.Require().ErrorContains(err, "vcs.fetch")
+	s.Require().ErrorContains(err, "only https is fetched")
+	s.NoDirExists(dir)
+}
+
+func (s *VCSFetchSuite) TestRefusesAShortNameUnderTheUpdateCharm() {
+	_, err := VCSFetch(s.update(), "https://example.invalid/repo.git", "master", s.out())
+
+	s.Require().ErrorContains(err, "refs/heads/master or refs/tags/master")
+}
+
+func (s *VCSFetchSuite) TestRefusesADirThatHoldsAFile() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "kept.txt"), []byte("mine\n"), 0o644))
+
+	_, err := VCSFetch(context.Background(), "https://example.invalid/repo.git", s.commit, dir)
+
+	s.Require().ErrorContains(err, "it is not empty")
 }

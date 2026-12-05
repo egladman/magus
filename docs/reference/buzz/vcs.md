@@ -2,13 +2,13 @@
 title: vcs module
 generated_from: reference/buzz/
 aliases: [modules/vcs]
-description: Version-control queries for the current working tree.
+description: Version-control queries for the current working tree, and a fetch of one pinned commit of another repository.
 tags: [vcs, module, stdlib, magusfile]
 ---
 
 # vcs
 
-Version-control queries for the current working tree.
+Version-control queries for the current working tree, and a fetch of one pinned commit of another repository.
 
 > **Naming convention:** import the module under its bare name (`import "vcs"`), reach members with a backslash, and call methods in `camelCase`: `vcs\someMethod`.
 
@@ -213,4 +213,18 @@ Human-readable version string from the nearest tag (git's `describe --tags --alw
 **Signature:** `vcs\describe() -> string` - [source](https://github.com/egladman/magus/blob/main/std/vcs.go)
 
 **Returns:** string
+
+### fetch
+
+Fetch one commit of another repository into dir (relative to the target's cwd), which must be absent or empty, leave that commit's tracked files there, and return the commit as vcs\commit does, with files left empty. url is the repository's https URL. ref is a full lowercase hex commit id, `HEAD` for the remote's default branch, or a full ref name (`refs/heads/main`, `refs/tags/v1.2.0`), a tag peeling to its commit; a short name such as `main` is refused, since a branch and a tag can share one. A full commit id is content-addressed and caches like any input; any other ref names what the remote serves today and is refused outside the update charm, where a target reads .id from the result and rewrites its pin. Only anonymous https is spoken: no credential helper or prompt, hook, tag or submodule is followed, so a private repository fails. The files are the ones `git archive` writes: symbolic links, a submodule's contents and export-ignore paths are left out, and dir is not a repository. The whole history is fetched to a scratch repository that is removed afterwards; the repository holding the cwd is never read or written. Raises on a refusal or a failed fetch, leaving dir without anything it wrote.
+
+**Signature:** `vcs\fetch(url, ref, dir) -> Commit` - [source](https://github.com/egladman/magus/blob/main/std/vcs.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `url`     | `string` |          |             |
+| `ref`     | `string` |          |             |
+| `dir`     | `string` |          |             |
+
+**Returns:** map[string]any
 

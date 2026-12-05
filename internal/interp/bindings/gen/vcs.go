@@ -17,7 +17,7 @@ import (
 )
 
 // RegisterVcs builds the "vcs" module map and returns it.
-// Version-control queries for the current working tree.
+// Version-control queries for the current working tree, and a fetch of one pinned commit of another repository.
 func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = ctx
 	_ = sess
@@ -170,6 +170,16 @@ func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 			return vm.Null, ffi.Error(err)
 		}
 		return ffi.StringVal(ret0), nil
+	}))
+	m.MapSet("fetch", vm.DirectValue("vcs.fetch", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		url := ffi.String(bzArgs, 0)
+		ref := ffi.String(bzArgs, 1)
+		dir := ffi.String(bzArgs, 2)
+		ret0, err := std.VCSFetch(ctx, url, ref, dir)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectCommit(ret0), nil
 	}))
 	return m
 }

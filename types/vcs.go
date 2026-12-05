@@ -1300,8 +1300,9 @@ func (e *CheckoutTamperedError) Error() string {
 // the user's view of the remote is exactly what it was. remote is the name of a remote the
 // repository has configured, never a URL or a path; any other name is an error.
 type RevisionFetcher interface {
-	// FetchRef fetches ref, a full ref name ("refs/heads/main", "refs/pull/482/head"), and
-	// returns the commit id it named at the time of the fetch.
+	// FetchRef fetches ref and returns the commit id it named at the time of the fetch.
+	// ref is a full ref name ("refs/heads/main", "refs/pull/482/head"), or "HEAD" for
+	// the remote's default branch.
 	FetchRef(ctx context.Context, root, remote, ref string) (string, error)
 	// FetchCommit makes the commit id present locally, fetching nothing when it already
 	// is. The remote must allow fetching by id, as GitHub and GitLab do.

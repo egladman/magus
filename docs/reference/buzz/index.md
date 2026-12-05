@@ -62,10 +62,10 @@ These are the runtime utility modules. Import each under its bare name (`import 
 
 ## Versioning and version control
 
-| Module                | Description                                             |
-| --------------------- | ------------------------------------------------------- |
-| [`semver`](semver.md) | Semantic version parsing and comparison (SemVer 2.0.0). |
-| [`vcs`](vcs.md)       | Version-control queries for the current working tree.   |
+| Module                | Description                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [`semver`](semver.md) | Semantic version parsing and comparison (SemVer 2.0.0).                                                       |
+| [`vcs`](vcs.md)       | Version-control queries for the current working tree, and a fetch of one pinned commit of another repository. |
 
 ## Magus internals
 

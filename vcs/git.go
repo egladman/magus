@@ -4404,8 +4404,10 @@ func gitPromisorRemote(ctx context.Context, root string) (string, error) {
 
 // FetchRef implements types.RevisionFetcher.
 func (v gitVCS) FetchRef(ctx context.Context, root, remote, ref string) (string, error) {
-	if err := checkRefName(ref); err != nil {
-		return "", err
+	if ref != "HEAD" {
+		if err := checkRefName(ref); err != nil {
+			return "", err
+		}
 	}
 	if err := checkConfiguredRemote(ctx, root, remote); err != nil {
 		return "", err
