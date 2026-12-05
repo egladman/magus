@@ -16,7 +16,6 @@ import (
 
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/spell"
-	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -91,7 +90,7 @@ func (s *DigestSuite) TestAChangedDeclarationDiffers() {
 	d := skew.Diagnostic()
 	s.Require().NotNil(d)
 	s.Equal(types.WorkspaceNeedsNewerMagus, d.Code)
-	s.Contains(d.Error(), ward.RelinkAndStampAt(s.root))
+	s.Contains(d.Error(), "declares no checkout.bootstrap script, so this falls back to installing a release: `magus self update`")
 }
 
 func (s *DigestSuite) TestAnAddedDeclarationDiffers() {

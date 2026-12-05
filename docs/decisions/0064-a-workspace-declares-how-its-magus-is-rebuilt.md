@@ -1,7 +1,7 @@
 ---
 title: "ADR 0064: a workspace declares how its magus is rebuilt"
 order: 64
-description: The guard stops deciding that a workspace is a checkout of magus by reading go.mod. A workspace that builds its own magus declares the lines that do it as checkout.rebuild in magus.yaml, read from the committed tree, and the guard prints and exempts exactly those lines. A workspace that declares nothing is told to install a release, as today.
+description: The guard stops deciding that a workspace is a checkout of magus by reading go.mod. Reopened 2026-12-04, every stale-binary, skew and placement remedy is one line that runs the workspace's declared checkout.bootstrap script on the checkout, by the binary that judged the call. There is no checkout.rebuild. A workspace that declares no script is told to install a release, and the remedy says it fell back.
 tags: [adr, decision, guard, config, bootstrap, layering]
 status: proposed
 date: 2026-11-28
@@ -11,7 +11,7 @@ supersedes: "ADR 0045, section 7: the relink and bootstrap build ./cmd/magus, so
 # ADR 0064: a workspace declares how its magus is rebuilt
 
 Evidence marks: **read** is source read at `bd632b0e0`, **ran** is a `magus refs
---occurrences` run on 2026-11-28. Nothing here is built.
+--occurrences` run on 2026-11-28. Only the 2026-12-04 reopening is built.
 
 ## Context
 
@@ -51,6 +51,31 @@ that carries none is no error and never differs". The skew rules need no module 
 
 **The precedent is #1014** (`175f2e123`): each VCS driver reports its own commands.
 
+### Reopened 2026-12-04: one line, one script
+
+New evidence: a recovery on 2026-12-04 took a dozen hand-run lines, because every remedy
+was a sequence ("relink, then stamp, each alone on its line") and an agent relays a
+sequence one fence at a time. The person ruled that a remedy is one line.
+
+- There is no `checkout.rebuild` key and no `ward.RebuildLine`. Sections 1, 2 and 4 below
+  are withdrawn.
+- The stale-checkout remedy runs the declared `checkout.bootstrap` script against that
+  checkout, by the binary that judged the call: `<judge> buzz <script> -- -C <checkout>`.
+  It is composed from `job.CheckoutBootstrap`, the line that already runs the script.
+- A worker asks the main session to run that line. A placement remedy runs it too, and
+  the script accepts the placed binary through `magus\guard.accept`. No remedy names
+  `job pin` or `job advance`.
+- An empty `checkout.bootstrap` gets the release line, `magus self update`, and the
+  remedy says that no script is declared and that it fell back.
+- `relinkCommand`'s stamp and `ward.RelinkAndStampAt` are deleted, and so is the
+  relink-and-generate exemption ("alone on its line"). The fresh-machine bootstrap,
+  `ward.BootstrapCommand`, keeps its exemption: it is the one line that needs no magus.
+- Enforcement: `remedy_replay_test.go` feeds each remedy's line back through the guard
+  as the role that runs it and requires it to pass, and a catalog test fails a rule text
+  holding two command spans joined by "then" or "each alone on its line".
+  `ConsumerWorkspaceSuite` keeps failing on `cmd/magus`, `go-build`, `hack/` or
+  `GOEXPERIMENT` in a consumer's denial.
+
 ## Decision
 
 A workspace that builds its own magus declares the lines that do it. The guard reads the
@@ -58,7 +83,7 @@ declaration from the committed tree, prints it and exempts exactly it. A workspa
 declares nothing is told to install a release with `config.ReleaseCommand`. No code asks
 whether the workspace is magus.
 
-### 1. `checkout.rebuild` in magus.yaml
+### 1. `checkout.rebuild` in magus.yaml (withdrawn 2026-12-04)
 
 ```yaml
 checkout:
@@ -96,7 +121,7 @@ Three things in these lines are deliberate:
   not at HEAD becomes the default so `--verify-ready` goes, and always building becomes
   `--force`.
 
-### 2. `Rebuild` is a field on `config.Checkout`, read by `config.LoadCheckout`
+### 2. `Rebuild` is a field on `config.Checkout`, read by `config.LoadCheckout` (withdrawn 2026-12-04)
 
 `config.Checkout` already holds `Bootstrap` and gains `Rebuild`. No new type and no
 interface. `config.LoadCheckout(root string) (Checkout, error)`, the twin of
@@ -120,7 +145,7 @@ by editing `magus.yaml` when the guard can judge least.
 A root no version control claims has no committed tree. It declares nothing and gets the
 release line.
 
-### 4. magus adds no argument to a declared line or hook
+### 4. magus adds no argument to a declared line or hook (withdrawn 2026-12-04)
 
 `ReadyCheckoutCommand` and `buildRemedy` stop appending `--here` and `--verify-ready`.
 A remedy prints the declared lines as written. This repository's ready step is the last
@@ -186,7 +211,10 @@ same commit. If a comparison gate reports a finding, a person adds the deviation
 
 | item                                                                                                           | enforcement                                                                                                                | State   |
 | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `config.Checkout.Rebuild`; `config.LoadCheckout` replaces `CheckoutHookAt`                                     | config tests beside `LoadAgents`'s: lenient past unknown keys, an error on bad YAML, an escaping path or a malformed entry | planned |
+| every stale, skew and placement remedy runs the declared `checkout.bootstrap` script, one line                 | `remedy_replay_test.go`; the catalog test on command spans                                                                 | done    |
+| no `checkout.bootstrap` declared: the remedy says it fell back and names `magus self update`                   | `remedy_replay_test.go`; `build_remedy_test.go`                                                                            | done    |
+| `ward.RelinkAndStampAt` and the relink exemption are deleted; the fresh-machine bootstrap keeps its exemption  | `magus refs` finds no `RelinkAndStampAt`; `TestRankOwnBuild*`                                                              | done    |
+| `config.Checkout.Rebuild`; `config.LoadCheckout` replaces `CheckoutHookAt`                                     | config tests beside `LoadAgents`'s: lenient past unknown keys, an error on bad YAML, an escaping path or a malformed entry | not built (withdrawn 2026-12-04) |
 | the guard reads `checkout:` at HEAD, a leased call at its row's authority                                      | a guard case: an uncommitted `rebuild` edit exempts nothing                                                                | planned |
 | magus's own `magus.yaml` declares link, stamp and ready lines, each aimed with `-C {checkout}`                 | a test beside the stamp script that it runs no target                                                                      | planned |
 | a declared fallback list is printed after the standard lines and exempt like them; only it passes `--no-cache` | a guard case: the remedy names both, the standard first                                                                    | planned |

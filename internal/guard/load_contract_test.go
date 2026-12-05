@@ -18,7 +18,6 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	jobstore "github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -50,26 +49,30 @@ func (s *ContractSkewSuite) deny(line string) string {
 	return denyContractSkew(s.T().Context(), s.deps, at, line, DialectBash)
 }
 
-func (s *ContractSkewSuite) TestADifferingContractRefusesAChangeAndNamesTheRelink() {
+func (s *ContractSkewSuite) TestADifferingContractWithNoScriptSaysItFellBack() {
 	s.carryContract()
-	s.Contains(s.deny("touch notes.txt"), ward.RelinkAndStampAt(s.root))
+	msg := s.deny("touch notes.txt")
+	s.Contains(msg, "declares no checkout.bootstrap script, so this falls back to installing a release with `magus self update`")
+	s.NotContains(msg, "relink")
 }
 
-func (s *ContractSkewSuite) TestADifferingContractAtMagusSourceNamesTheOneLineRebuild() {
+func (s *ContractSkewSuite) TestADifferingContractNamesTheCheckoutBootstrapScript() {
 	s.carryContract()
-	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
+	declareCheckoutHook(s.T(), s.root)
 	msg := s.deny("touch notes.txt")
 	s.Contains(msg, rebuildOwnFix(s.root))
-	s.NotContains(msg, ward.RelinkAndStampAt(s.root))
+	s.Contains(msg, fmt.Sprintf("buzz %s -- -C %s", testCheckoutHook, s.root))
+	s.NotContains(msg, "relink")
 }
 
-func (s *ContractSkewSuite) TestADifferingContractAtMagusSourceAsksAWorkerForAPlacement() {
+func (s *ContractSkewSuite) TestADifferingContractAsksAWorkerToHaveTheScriptRun() {
 	s.carryContract()
-	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n", ownModule), 0o644))
+	declareCheckoutHook(s.T(), s.root)
 	s.deps.lease = "worker"
 	msg := s.deny("touch notes.txt")
-	s.Contains(msg, "ask the main session to place a ./magus that loads this workspace and pin it with `./magus job pin worker`")
+	s.Contains(msg, "ask the main session to ready this checkout with its checkout.bootstrap script")
 	s.Contains(msg, onePerBase)
+	s.NotContains(msg, "job pin")
 	s.NotContains(msg, config.SourceCommand(s.root, "", "", true))
 }
 
@@ -86,9 +89,10 @@ func (s *ContractSkewSuite) TestADifferingContractLetsAReadThrough() {
 	s.Empty(s.deny("git status"))
 }
 
-func (s *ContractSkewSuite) TestADifferingContractLetsTheRelinkThrough() {
+func (s *ContractSkewSuite) TestADifferingContractLetsTheCheckoutBootstrapThrough() {
 	s.carryContract()
-	s.Empty(s.deny(ward.RelinkAt(s.root)))
+	declareCheckoutHook(s.T(), s.root)
+	s.Empty(s.deny(jobstore.CheckoutBootstrap(testCheckoutHook, s.root)))
 }
 
 func (s *ContractSkewSuite) TestATreeCarryingNoContractNeverDiffers() {
@@ -168,7 +172,8 @@ func (s *AuthorityContractSuite) TestAnUnleasedCallReadsTheWorkingTree() {
 }
 
 func (s *AuthorityContractSuite) TestARowWithNoAuthorityReadsTheWorkingTree() {
-	s.Contains(s.deny("worker", ""), "ask the main session to place a ./magus")
+	declareCheckoutHook(s.T(), s.root)
+	s.Contains(s.deny("worker", ""), "ask the main session to ready this checkout with its checkout.bootstrap script")
 }
 
 func (s *AuthorityContractSuite) TestAnAuthorityCarryingAnotherContractIsRefused() {
@@ -372,34 +377,34 @@ func (s *OwnCheckoutContractSuite) TestAnEndedRowsCheckoutJudgesNothing() {
 	s.False(ok)
 }
 
-// The checkout carries its authority's contract, so a copy of the root's binary loads it.
-func (s *OwnCheckoutContractSuite) TestAMismatchedPinnedBinaryIsServedThePlacement() {
-	servesPlacement(s.T(), s.session)
+// The checkout carries its authority's contract, so its checkout.bootstrap
+// script places a matching ./magus there.
+func (s *OwnCheckoutContractSuite) TestAMismatchedPinnedBinaryIsServedTheCheckoutBootstrap() {
 	s.git(s.checkout, "reset", "-q", "--hard", s.authority)
+	declareCheckoutHook(s.T(), s.checkout)
 	msg := s.deny(s.session, "touch notes.txt")
-	s.Contains(msg, s.checkout)
-	s.Contains(msg, fmt.Sprintf("`%s/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --from %s`", s.session, s.session))
-	s.Contains(msg, "job pin worker")
+	s.Contains(msg, "places a matching ./magus")
+	s.Contains(msg, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, s.checkout))
+	s.NotContains(msg, "job pin")
 	s.NotContains(msg, "relink")
 	s.NotContains(msg, mainCheckout)
 	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
 }
 
-// The checkout's contract moved off its authority's, so no copy loads it: the placement
-// builds there and pins the row itself.
-func (s *OwnCheckoutContractSuite) TestAMovedContractIsServedTheBuildInto() {
-	servesPlacement(s.T(), s.session)
+// The checkout's contract moved off its authority's, so its script builds there.
+func (s *OwnCheckoutContractSuite) TestAMovedContractIsServedTheCheckoutBootstrap() {
 	carryContract(s.T(), s.checkout, "config third.key\n")
+	declareCheckoutHook(s.T(), s.checkout)
 	msg := s.deny(s.session, "touch notes.txt")
-	s.Contains(msg, fmt.Sprintf("`%s/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --into %s`", s.session, s.checkout))
-	s.NotContains(msg, "--from")
+	s.Contains(msg, "builds a ./magus matching its moved contract")
+	s.Contains(msg, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, s.checkout))
 	s.NotContains(msg, "job pin")
 	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
 }
 
-func (s *OwnCheckoutContractSuite) TestAMismatchWithNoPlacementScriptSaysHowToDeclareOne() {
+func (s *OwnCheckoutContractSuite) TestAMismatchWithNoScriptSaysItFellBack() {
 	carryContract(s.T(), s.checkout, "config third.key\n")
-	s.Contains(s.deny(s.session, "touch notes.txt"), noPlacementScript)
+	s.Contains(s.deny(s.session, "touch notes.txt"), "declares no checkout.bootstrap script, so this falls back to a release")
 }
 
 func TestLoadContractNamesTheTriggerPaths(t *testing.T) {

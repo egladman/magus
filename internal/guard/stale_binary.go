@@ -537,14 +537,9 @@ func scoutRecord(args []string) bool {
 	return false
 }
 
-// recoveryLine reports the line that gets a binary able to load this tree: the rebuild, the
-// relink, or the bootstrap it falls back to, and for anyone the line that finishes or backs
-// out of an interrupted cherry-pick, merge or rebase, or adds a worktree, since a tree left
-// mid-pick links no binary at all. Each stands alone on its line. builds is whether the
-// caller builds this checkout's binary: the root, or the checkout's integrator.
-// Only it runs the rebuild target, the relink, the regenerate or the bootstrap,
-// since any other leased build leaves a binary no row pins. The placement
-// passes for any caller.
+// recoveryLine reports a line that readies a binary for this tree, or backs out
+// of an interrupted pick, merge or rebase. builds says the caller builds this
+// checkout's binary; only it rebuilds, bootstraps or installs a release.
 func recoveryLine(ctx context.Context, command string, d Dialect, lease string, builds bool, at location) bool {
 	command = withoutLeaseExport(command, d)
 	call, ok := soleCall(command, d)
@@ -569,12 +564,9 @@ func recoveryLine(ctx context.Context, command string, d Dialect, lease string, 
 	case workerOnly:
 		return false
 	case words[0] == "go":
-		g, ok := readGoCall(hint.Invocation{Name: "go", Args: words[1:]})
-		if !ok || !soleGoCommand(command, d) {
-			return false
-		}
-		own := g.buildRoot(cmp.Or(at.dir, at.workspace)) == filepath.Clean(at.workspace)
-		return (g.bootstrapsMagus() && bootstrapLine(command, d)) || (own && g.recoversMagus())
+		return freshBootstrap(command, d)
+	case prog == "magus" && len(call.Assigns) == 0 && len(words) >= 3 && words[1] == "self" && words[2] == "update":
+		return true
 	case prog == "magus" && len(call.Assigns) == 0:
 		if r, ok := parseTargetRun(hint.Invocation{Name: "magus", Args: words[1:]}); ok {
 			return runRelinks(at.declared().ix, r)
@@ -790,9 +782,6 @@ func commandCall(ctx context.Context, in commandRuleInput, at location) judgedCa
 func staleBinaryDenial(ctx context.Context, call judgedCall, cause unloadKind, failures []string, own bool, root string) denial {
 	hasBinary := hasMagusBinary(root)
 	fix := binaryRemedy(ctx, own, root, call.lease, call.builds)
-	if cause == unloadNoBinary && own && !hasBinary && (call.lease == "" || call.builds) {
-		fix = binaryFix{say: bootstrapSay(ownBootstrapLine(root), readyCheckoutLine(root))}
-	}
 	problem := "the magus judging this cannot load this workspace's guard policy"
 	switch {
 	case own && !hasBinary:
@@ -809,8 +798,8 @@ func staleBinaryDenial(ctx context.Context, call judgedCall, cause unloadKind, f
 			fix = jobCheckoutFix(ctx, root, row)
 		}
 	}
-	if ready := readyCheckoutLine(root); own && ready != "" && (call.lease == "" || call.builds) && missingGenerated(failures) {
-		fix.say = fmt.Sprintf("a generated declaration the magusfile needs is missing, so no magus run can regenerate it; regenerate it with `%s`, alone on its line", ready)
+	if own && (call.lease == "" || call.builds) && missingGenerated(failures) {
+		fix.say = "a generated declaration the magusfile needs is missing, so no magus run can regenerate it; " + binaryRemedy(ctx, own, root, "", true).say
 	}
 	var why strings.Builder
 	why.WriteString(call.what + " changes state, and the guard policy that would judge it is not running:")
@@ -846,9 +835,9 @@ func missingGenerated(failures []string) bool {
 	return false
 }
 
-// mainRefreshFix is the problem and fix in the main checkout at root when judge is its
-// ./magus, built at a commit behind origin/HEAD. A main checkout holding changes is a
-// person's to refresh. Another checkout carries its own ./magus.
+// mainRefreshFix is the problem and fix when judge is the main checkout's ./magus and
+// both lag origin/HEAD. The fix moves the checkout; the next denial names the rebuild.
+// A main checkout holding changes is a person's to refresh.
 func mainRefreshFix(root string, judge judgeIdentity) (problem, say string, ok bool) {
 	ctx := context.Background()
 	main := repositoryMainCheckout(root)
@@ -863,16 +852,20 @@ func mainRefreshFix(root string, judge judgeIdentity) (problem, say string, ok b
 		exec.CommandContext(ctx, "git", "-C", main, "merge-base", "--is-ancestor", judge.commit, tip).Run() != nil {
 		return "", "", false
 	}
+	onBase := onBaseBranch(ctx, main)
+	if onBase && exec.CommandContext(ctx, "git", "-C", main, "merge-base", "--is-ancestor", tip, "HEAD").Run() == nil {
+		return "", "", false
+	}
 	problem = fmt.Sprintf("%s, built at %.12s, is older than %s at %.12s and cannot load this tree", bin, judge.commit, base, tip)
-	lines := fmt.Sprintf("`git -C %s pull --ff-only`, then `%s --root %s run go-build .`", main, bin, main)
-	if !onBaseBranch(ctx, main) {
-		lines = fmt.Sprintf("`git -C %s switch %s`, %s", main, base, lines)
+	line := fmt.Sprintf("git -C %s pull --ff-only", main)
+	if !onBase {
+		line = fmt.Sprintf("git -C %s switch %s", main, base)
 	}
 	dirty, err := exec.CommandContext(ctx, "git", "-C", main, "status", "--porcelain", "--untracked-files=no").Output()
 	if err != nil || len(dirty) > 0 {
-		return problem, fmt.Sprintf("%s holds changes, so a person refreshes it: commit or set them aside, then run %s", main, lines), true
+		return problem, fmt.Sprintf("%s holds changes, so a person refreshes it: commit or set them aside, and run `%s`", main, line), true
 	}
-	return problem, fmt.Sprintf("refresh the main checkout with %s, each alone on its line", lines), true
+	return problem, fmt.Sprintf("bring the main checkout to %s with `%s`", base, line), true
 }
 
 // liveCheckoutRow is the live row whose fork-made checkout stands at root. With
@@ -895,11 +888,11 @@ func liveCheckoutRow(ctx context.Context, root string) (jobtypes.Job, bool) {
 	return jobtypes.Job{}, false
 }
 
-// jobCheckoutFix is the fix for row's checkout at root. A rebuild in place
-// carries no pin, so the forking session places ./magus and the row is pinned.
+// jobCheckoutFix is the fix for row's checkout at root: the forking session
+// runs the checkout.bootstrap script there.
 func jobCheckoutFix(ctx context.Context, root string, row jobtypes.Job) binaryFix {
-	say, why := placementFix(ctx, root, row, contractMoved(ctx, root, row))
-	return binaryFix{say: fmt.Sprintf("for job %s's checkout, %s", row.ID, say), why: why, placeFor: row.ID, root: root}
+	say := placementFix(ctx, root, row, contractMoved(ctx, root, row))
+	return binaryFix{say: fmt.Sprintf("for job %s's checkout, %s", row.ID, say), why: onePerBase, root: root}
 }
 
 // contractMoved reports a checkout at root whose working tree carries another
@@ -943,54 +936,42 @@ func (f binaryFix) next(ctx context.Context, rule denyRuleName) []types.NextStep
 	return []types.NextStep{n}
 }
 
-// binaryRemedy is the fix for a binary that cannot load the tree at root, by who is asking.
-// Only own, a checkout of magus itself, gets a line that builds ./cmd/magus;
-// any other workspace is told to install a release.
-func binaryRemedy(ctx context.Context, own bool, root, lease string, builds bool) binaryFix {
+// binaryRemedy is the fix for a binary that cannot load the tree at root. The judging
+// binary runs root's checkout.bootstrap script. A worker asks the main session to.
+// With none declared, the fix says it fell back.
+func binaryRemedy(_ context.Context, _ bool, root, lease string, builds bool) binaryFix {
 	if builds {
 		lease = ""
 	}
-	hasBinary := hasMagusBinary(root)
-	bootstrap := config.SourceCommand(root, "", "", true)
-	switch {
-	case lease != "" && own:
-		fix := binaryFix{
-			say:      fmt.Sprintf("ask the main session to place a ./magus that loads this workspace and pin it with `%s`", job.PinCommand(lease)),
-			why:      onePerBase,
-			placeFor: lease,
-			root:     root,
+	hook := config.CheckoutHookAt(root)
+	if hook == "" {
+		release := config.ReleaseCommand(config.RequiredVersionAt(root))
+		if lease != "" {
+			return binaryFix{
+				say: fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to a release, which the main session installs with `%s`", release),
+				why: "The magus on this machine is not a worker's to replace.",
+			}
 		}
-		if _, ok := placementArgv(ctx, root, lease); !ok {
-			fix.why += "\n" + noPlacementScript
-		}
-		return fix
-	case own && hasBinary:
 		return binaryFix{
-			say: fmt.Sprintf("rebuild and stamp ./magus with `%s`, alone on its line", bootstrap),
-			why: rebuildWhy,
+			say: fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release with `%s`", release),
+			why: "If the error names a magusfile line instead, fix that line; `magus doctor` names the failure.",
 		}
-	case lease != "":
+	}
+	line := job.CheckoutBootstrap(hook, root)
+	if exe, err := os.Executable(); err == nil {
+		line = shellWord(exe) + strings.TrimPrefix(line, "./magus")
+	}
+	if lease != "" {
 		return binaryFix{
-			say: "ask the main session to install a magus that loads this workspace",
-			why: "The magus on this machine is not a worker's to replace.",
-		}
-	case own:
-		return binaryFix{
-			say: bootstrapSay(bootstrap, readyCheckoutLine(root)),
-			why: "The bootstrap builds ./magus and nothing else. The checkout hook then installs every project's dependencies and every declared harness's tool rows, " +
-				"and builds whatever else the hook declares, such as the graph and the symbol digest.",
+			say: fmt.Sprintf("ask the main session to ready this checkout with its checkout.bootstrap script, `%s`", line),
+			why: onePerBase,
 		}
 	}
 	return binaryFix{
-		say: fmt.Sprintf("install a magus that loads this workspace with `%s`", config.ReleaseCommand(config.RequiredVersionAt(root))),
-		why: "If the error names a magusfile line instead, fix that line; `magus doctor` names the failure.",
+		say: fmt.Sprintf("ready it with its checkout.bootstrap script, `%s`", line),
+		why: "The script builds a ./magus from the tree's own sources when the one there cannot load it, so the binary it places carries the tree's contract. " +
+			"If the load error names a magusfile line instead, fix that line.",
 	}
-}
-
-// bootstrapSay is the fix for a checkout with no ./magus. The build alone
-// leaves the harness tool rows uninstalled, so the checkout hook follows it.
-func bootstrapSay(bootstrap, ready string) string {
-	return fmt.Sprintf("bootstrap ./magus with `%s`, then ready the checkout with `%s`, each alone on its line", bootstrap, ready)
 }
 
 // ownBootstrapLine is the line that builds a ./magus at the HEAD of root, a
@@ -1002,18 +983,9 @@ func ownBootstrapLine(root string) string {
 	return config.SourceCommand(root, "", "", true)
 }
 
-// readyCheckoutLine is the line that runs root's checkout hook after
-// [ownBootstrapLine], "" when root declares none.
-func readyCheckoutLine(root string) string {
-	return config.ReadyCheckoutCommand(config.CheckoutHookAt(root))
-}
-
 // placementSituation is served by the script that places ./magus.
 const placementSituation = hint.SituationRule + string(denyRuleStaleBinary)
 
-// intoSituation is served by the script that builds ./magus in a job's checkout
-// and pins it. Its checkout fact is the job's checkout, not the forking one.
-const intoSituation = placementSituation + "/into"
 
 // mainCheckout stands in for a path a worker's checkout does not know.
 const mainCheckout = "<main checkout>"
@@ -1028,19 +1000,6 @@ const onePerBase = "There is one binary per base commit: the checkout's integrat
 	"and the workspace's placement script copies it into a worker checkout whenever no Go build input differs. " +
 	"A build per worker is two Go compiles each, and a fan-out runs a dozen at once."
 
-// relinkWhy is why the relink is the one remedy for whoever builds ./magus.
-const relinkWhy = "The relink loads no magusfile, so it runs while nothing loads the tree, and the binary it links embeds the tree's contract. " +
-	"It links no go-build stamp, and the stale-binary rule reads an unstamped ./magus as stale, so the relinked binary then links itself again with the stamp hack/policy/stale.buzz computes. " +
-	"That runs no target, so no generated output is rewritten; a stamp it cannot take fails the line and links nothing. " +
-	"If the load error names a magusfile line instead, fix that line. " +
-	"If it names generated code the tree's sources moved past, regenerate it with `go generate ./<package>`, alone on its line, then relink."
-
-// rebuildWhy is why a stale ./magus in a checkout of magus is rebuilt in one
-// line. A relink leaves an unstamped binary whose contract matches. The root's
-// rule then refuses the go-build that stamps it.
-const rebuildWhy = "The bootstrap compiles the tree's own sources, so the binary it runs carries the tree's contract and loads the magusfile, and its go-build relinks ./magus and stamps it in the same line. " +
-	"If the load error names a magusfile line instead, fix that line. " +
-	"If it names generated code the tree's sources moved past, regenerate it with `go generate ./<package>`, alone on its line, then rebuild."
 
 // workerBuildVerdict is the verdict for a worker building magus. Its command is
 // placementNext, served apart from it.
@@ -1124,8 +1083,7 @@ func replacesStaleMagus(command string, at location) bool {
 		return false
 	}
 	if words[0] == "go" {
-		g, ok := readGoCall(hint.Invocation{Name: "go", Args: words[1:]})
-		return ok && g.bootstrapsMagus() && bootstrapLine(command, DialectBash)
+		return freshBootstrap(command, DialectBash)
 	}
 	if path.Base(words[0]) != "magus" || len(call.Assigns) > 0 {
 		return false

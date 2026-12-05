@@ -76,9 +76,8 @@ func TestRankOwnBuild(t *testing.T) {
 
 	tests := []struct {
 		name, cwd, command string
-		// advise is true for the exemption, relinks for the relink and regenerate;
-		// otherwise deny is whether the line is refused.
-		advise, relinks, deny bool
+		// advise is true for the exemption; otherwise deny is whether the line is refused.
+		advise, deny bool
 		// says is a fragment the verdict text must carry.
 		says string
 	}{
@@ -88,9 +87,9 @@ func TestRankOwnBuild(t *testing.T) {
 		{name: "subcommand -C inside the workspace", cwd: filepath.Dir(fresh), command: fmt.Sprintf("GOEXPERIMENT=jsonv2 go run -C %s -trimpath ./cmd/magus run go-build --no-cache .", filepath.Base(fresh)), advise: true, says: fresh},
 
 		{name: "binary exists", cwd: built, command: ward.BootstrapCommand, deny: true, says: "already has a magus binary"},
-		{name: "a bare link with a binary", cwd: built, command: "go build -o magus ./cmd/magus", relinks: true},
-		{name: "a bare link with no binary", cwd: fresh, command: "go build -o magus ./cmd/magus", relinks: true},
-		{name: "a trimmed link", cwd: fresh, command: "go build -trimpath -o magus ./cmd/magus", relinks: true},
+		{name: "a bare link with a binary", cwd: built, command: "go build -o magus ./cmd/magus", deny: true},
+		{name: "a bare link with no binary", cwd: fresh, command: "go build -o magus ./cmd/magus", deny: true},
+		{name: "a trimmed link", cwd: fresh, command: "go build -trimpath -o magus ./cmd/magus", deny: true},
 		{name: "without the prefix", cwd: fresh, command: "go run -trimpath ./cmd/magus run go-build --no-cache .", deny: true, says: "go -C " + fresh},
 		{name: "another experiment", cwd: fresh, command: "GOEXPERIMENT=none go run -trimpath ./cmd/magus run go-build --no-cache .", deny: true, says: "go -C " + fresh},
 		{name: "a second prefix", cwd: fresh, command: "CGO_ENABLED=0 " + ward.BootstrapCommand, deny: true, says: "go -C " + fresh},
@@ -99,7 +98,7 @@ func TestRankOwnBuild(t *testing.T) {
 		{name: "without -trimpath", cwd: fresh, command: "GOEXPERIMENT=jsonv2 go run ./cmd/magus run go-build --no-cache .", deny: true, says: "go -C " + fresh},
 		{name: "another target", cwd: fresh, command: "GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run test --no-cache .", deny: true},
 		{name: "another package", cwd: fresh, command: "GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus-docs run go-build --no-cache .", deny: true},
-		{name: "go generate", cwd: fresh, command: "go generate ./...", relinks: true},
+		{name: "go generate", cwd: fresh, command: "go generate ./...", deny: true},
 		{name: "chained", cwd: fresh, command: ward.BootstrapCommand + " && go vet ./...", deny: true, says: "alone on its line"},
 		{name: "foreign module", cwd: foreign, command: ward.BootstrapCommand, deny: true},
 
@@ -120,9 +119,7 @@ func TestRankOwnBuild(t *testing.T) {
 				assert.Contains(t, v.Context, "bootstrap allowed")
 				assert.Contains(t, fmt.Sprintf(`%s
 %s`, v.Context, v.Why), tt.says)
-			case tt.relinks:
-				assert.Empty(t, v.Deny)
-				assert.Contains(t, v.Context, "the relink and the regenerate run")
+
 			case tt.deny:
 				assert.Equal(t, denyRuleRawTool, v.Rule.Name)
 				assert.Contains(t, v.Deny+hint.Render(v.Next, func(types.NextStep) string { return "" }), tt.says,
@@ -181,37 +178,16 @@ func TestJudgeAllowsTheBootstrapBuildAtTheEnvelopeCwd(t *testing.T) {
 	assert.Contains(t, v.Context, "use ./magus from then on")
 }
 
-// The forms recoversMagus admits, each alone on its line.
-var recoveryForms = []string{
-	"go build -o magus ./cmd/magus",
-	"go build -trimpath -o magus ./cmd/magus",
-	"go build -o magus cmd/magus",
-	"GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus",
-	"go generate ./cmd/magus-utils",
-	"go generate ./internal/spell/...",
-	"go generate ./std/... ./internal/langservice",
-	"GOEXPERIMENT=jsonv2 go generate ./internal/handler/mcp",
-}
-
-// The fixed recovery runs for any caller in its own checkout, with or
-// without a binary, and loads nothing to decide it.
-func TestRankOwnBuildAllowsTheFixedRecovery(t *testing.T) {
-	for _, withBinary := range []bool{true, false} {
-		root := checkoutFixture(t, ownModule, withBinary)
-		for _, command := range recoveryForms {
-			loads := 0
-			v := judgeOwnBuildWith(t.Context(), loadingAs(nil, &loads), root, command)
-			assert.Empty(t, v.Deny, command)
-			assert.Equal(t, denyRuleRawTool, v.Rule.Name, command)
-			assert.Contains(t, v.Context, "the relink and the regenerate run", command)
-			assert.Zero(t, loads, command)
-		}
-	}
-}
-
-func TestRankOwnBuildDeniesEverythingButTheFixedRecovery(t *testing.T) {
+// Over a ./magus no go call is exempt: a relink or a regenerate is the
+// checkout.bootstrap script's to run.
+func TestRankOwnBuildDeniesEveryGoCallOverABinary(t *testing.T) {
 	root := checkoutFixture(t, ownModule, true)
 	for _, command := range []string{
+		"go build -o magus ./cmd/magus",
+		"go build -trimpath -o magus ./cmd/magus",
+		"GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus",
+		"go generate ./cmd/magus-utils",
+		"go generate ./std/... ./internal/langservice",
 		"go test ./...",
 		"go vet ./...",
 		"go build ./cmd/magus",
@@ -244,8 +220,8 @@ func TestRankOwnBuildDeniesEverythingButTheFixedRecovery(t *testing.T) {
 	}
 }
 
-// RelinkSuite pins who relinks ./magus with go: the root and the integrator,
-// never a worker, whose relink would leave a binary no row pins.
+// RelinkSuite pins that nobody relinks ./magus with go: the checkout.bootstrap
+// script rebuilds it.
 type RelinkSuite struct {
 	suite.Suite
 	layers ctxLayers
@@ -270,10 +246,9 @@ func (s *RelinkSuite) judge(lease, command string) verdict.Judgment {
 	return Judge(s.layers.of(s.T()), deps, Request{Input: envelope})
 }
 
-func (s *RelinkSuite) TestTheRootRelinks() {
+func (s *RelinkSuite) TestTheRootDoesNotRelink() {
 	v := s.judge("", ward.RelinkAt(""))
-	s.Equal(verdictWithRule("advise", string(denyRuleRawTool)), unworded(v))
-	s.Contains(v.Context, "for the root and the integrator")
+	s.Equal(verdictWithRule("deny", string(denyRuleRawTool)), unworded(v))
 }
 
 func (s *RelinkSuite) worker() Dependencies {
@@ -287,11 +262,11 @@ func (s *RelinkSuite) TestAWorkerDoesNotRelink() {
 }
 
 func (s *RelinkSuite) TestAWorkerDoesNotRegenerate() {
-	s.Equal(workerBuildVerdict, judgeOwnBuildWith(s.T().Context(), s.worker(), s.built, "go generate ./internal/spell").Deny)
+	s.NotEmpty(judgeOwnBuildWith(s.T().Context(), s.worker(), s.built, "go generate ./internal/spell").Deny)
 }
 
-// A binary that exists keeps "not a bootstrap" whatever its load says:
-// the relink replaces it, and the deny names that line.
+// A binary that exists keeps "not a bootstrap" whatever its load says.
+// The deny names the remedy for a ./magus that cannot load the tree.
 func TestRankOwnBuildDeniesTheBootstrapOverABinary(t *testing.T) {
 	built := checkoutFixture(t, ownModule, true)
 	for name, loadErr := range map[string]error{
@@ -302,7 +277,7 @@ func TestRankOwnBuildDeniesTheBootstrapOverABinary(t *testing.T) {
 		loads := 0
 		v := judgeOwnBuildWith(t.Context(), loadingAs(loadErr, &loads), built, ward.BootstrapCommand)
 		assert.Contains(t, v.Deny, "already has a magus binary", name)
-		assert.Contains(t, v.Deny, ward.RelinkAt(built), name)
+		assert.Contains(t, v.Deny, rebuildOwnFix(built), name)
 	}
 }
 

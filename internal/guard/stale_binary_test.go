@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/egladman/magus/internal/config"
+
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard/steps"
 	"github.com/egladman/magus/internal/hint"
@@ -96,7 +96,7 @@ const workerPlacementRun = `"<main checkout>/magus" buzz hack/dev/bootstrap-work
 func servesPlacement(t *testing.T, root string) {
 	t.Helper()
 	servesScript(t, root, "hack/dev/bootstrap-worktree.buzz", "place ./magus and a lease in a job's worktree",
-		placementSituation+" -- --job {lease} --from {checkout}", intoSituation+" -- --job {lease} --into {checkout}")
+		placementSituation+" -- --job {lease} --from {checkout}", placementSituation+"/into -- --job {lease} --into {checkout}")
 }
 
 // staleOwnSay(root) is the verdict a stale-binary deny opens with in the
@@ -106,15 +106,20 @@ func staleOwnSay(root string) string {
 		"%s.", rebuildOwnFix(root))
 }
 
-// rebuildOwnFix is the one line a stale ./magus in the checkout of magus at
-// root is rebuilt and stamped with.
+// rebuildOwnFix is the fix the root is handed for a ./magus at root that cannot
+// load the tree. It names root's checkout.bootstrap script, or the release.
 func rebuildOwnFix(root string) string {
-	return fmt.Sprintf("rebuild and stamp ./magus with `GOEXPERIMENT=jsonv2 go -C %s run -trimpath ./cmd/magus run go-build --no-cache .`, alone on its line", shellQuoted(root))
+	return binaryRemedy(context.Background(), true, root, "", true).say
+}
+
+// ownRemedyWhy is the reason rebuildOwnFix's fix carries.
+func ownRemedyWhy(root string) string {
+	return binaryRemedy(context.Background(), true, root, "", true).why
 }
 
 // noBinaryOwnSay is the verdict a checkout of magus at root with no ./magus opens with.
 func noBinaryOwnSay(root string) string {
-	return fmt.Sprintf("this checkout has no ./magus to load its guard policy; bootstrap ./magus with `GOEXPERIMENT=jsonv2 go -C %s run -trimpath ./cmd/magus run go-build --no-cache .`, then ready the checkout with `%s`, each alone on its line.", shellQuoted(root), readyCheckoutLine(root))
+	return fmt.Sprintf("this checkout has no ./magus to load its guard policy; %s.", rebuildOwnFix(root))
 }
 
 // shellQuoted is path as one POSIX shell word, the way a remedy line names a checkout.
@@ -219,7 +224,7 @@ func TestStaleBinaryDeniesEveryWriteSeam(t *testing.T) {
 
 	for _, line := range []string{"git push origin HEAD:topic", "./magus agent harness install", "./magus config set --global key=log.format,value=json", "touch notes.txt"} {
 		stored := shortDeny(t, cacheDir, judgeUnloaded(ctx, deps, line), denyRuleStaleBinary, staleOwnSay(root))
-		assert.Contains(t, stored, "\n"+rebuildWhy+"\n", line)
+		assert.Contains(t, stored, fmt.Sprintf("\n%s\n", ownRemedyWhy(root)), line)
 		assert.NotContains(t, stored, "magus.old", line)
 	}
 
@@ -273,6 +278,7 @@ func (s *StaleBinaryRemedySuite) SetupTest() {
 	s.root = ownCheckout(s.T(), s.layers.of(s.T()), true)
 	declareGuardRule(s.T(), s.root)
 	servesPlacement(s.T(), s.root)
+	declareCheckoutHook(s.T(), s.root)
 	commitAuthority(s.T(), s.layers.of(s.T()), s.root)
 	s.deps = unloadedDependencies(types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "%s", errMissingMember))
 }
@@ -285,10 +291,10 @@ func (s *StaleBinaryRemedySuite) TestTheRootIsToldToRelink() {
 	shortDeny(s.T(), s.cacheDir, judgeUnloaded(s.layers.of(s.T()), s.deps, "touch notes.txt"), denyRuleStaleBinary, staleOwnSay(s.root))
 }
 
-func (s *StaleBinaryRemedySuite) TestAWorkerIsToldToAskForAPlacement() {
+func (s *StaleBinaryRemedySuite) TestAWorkerIsToldToAskForTheScript() {
 	v := s.worker("s1", "touch internal/ledger/notes.txt")
 	s.Equal(verdict.Deny, v.Decision)
-	s.Contains(v.Reason, "ask the main session to place a ./magus that loads this workspace")
+	s.Contains(v.Reason, "ask the main session to ready this checkout with its checkout.bootstrap script")
 	s.NotContains(v.Reason, ward.RelinkAt(s.root))
 }
 
@@ -424,9 +430,9 @@ func TestBootstrapNamesTheMissingPlacementScriptToAWorker(t *testing.T) {
 	assert.Empty(t, worker.NextSteps)
 }
 
-// Over a ./magus of another contract the bootstrap is refused for anyone,
-// naming the relink, which then passes for the main session alone.
-func TestRelinkReplacesTheBootstrapOverAStaleBinary(t *testing.T) {
+// Over a ./magus of another contract the bootstrap is refused for anyone, naming
+// the remedy. A go relink is refused too.
+func TestTheBootstrapOverAStaleBinaryNamesTheRemedy(t *testing.T) {
 	ctx, root := fleetFixture(t, fixture.FleetLeases()[0])
 	ctx = WithLocation(ctx, hookLocation(ctx, Dependencies{}).cacheDir, root, root)
 	ownCheckout(t, ctx, true)
@@ -436,15 +442,13 @@ func TestRelinkReplacesTheBootstrapOverAStaleBinary(t *testing.T) {
 
 	orchestrator := Judge(ctx, deps, Request{Input: bootstrap, Host: "claude-code", Session: "s1"})
 	assert.Equal(t, verdict.Deny, orchestrator.Decision, orchestrator.Reason)
-	assert.Contains(t, orchestrator.Reason, ward.RelinkAt(root))
+	assert.Contains(t, orchestrator.Reason, rebuildOwnFix(root))
 
 	worker := Judge(ctx, deps, Request{Input: bootstrap, Host: "claude-code", Session: "s1", Lease: "lease-a"})
 	assert.Equal(t, verdict.Deny, worker.Decision, worker.Reason)
 
-	unleased := Judge(ctx, deps, Request{Input: ward.RelinkAt(""), Host: "claude-code", Session: "r"})
-	assert.NotEqual(t, verdict.Deny, unleased.Decision, unleased.Reason)
-	leased := Judge(ctx, deps, Request{Input: ward.RelinkAt(""), Host: "claude-code", Session: "rlease-a", Lease: "lease-a"})
-	assert.Equal(t, verdict.Deny, leased.Decision, "a worker's relink leaves a binary no row pins")
+	relink := Judge(ctx, deps, Request{Input: ward.RelinkAt(""), Host: "claude-code", Session: "r"})
+	assert.Equal(t, verdict.Deny, relink.Decision, relink.Reason)
 }
 
 // Each hook row records the magus that judged the call and the directory the host said it
@@ -742,32 +746,25 @@ func (s *WorkerRouteSuite) SetupTest() {
 	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magus"), []byte("#!/bin/sh\n"), 0o755))
 }
 
-func (s *WorkerRouteSuite) TestAWorkerWithABinaryAsksForAPlacement() {
+func (s *WorkerRouteSuite) TestAWorkerAsksTheMainSessionToRunTheScript() {
+	declareCheckoutHook(s.T(), s.root)
 	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
+	s.Contains(fix.say, "ask the main session to ready this checkout with its checkout.bootstrap script")
 	s.NotContains(fix.say, ward.RelinkAt(s.root))
-	s.Equal("lease-a", fix.placeFor)
-}
-
-func (s *WorkerRouteSuite) TestAWorkerWithNoPlacementScriptIsToldHowToDeclareOne() {
-	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
-	s.Contains(fix.why, noPlacementScript)
+	s.NotContains(fix.say+fix.why, "job pin")
 	s.Empty(fix.next(s.T().Context(), denyRuleStaleBinary))
 }
 
-func (s *WorkerRouteSuite) TestAWorkerIsServedThePlacementTheIndexDeclares() {
-	servesPlacement(s.T(), s.root)
+func (s *WorkerRouteSuite) TestAWorkerWithNoScriptIsToldItFellBack() {
 	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
-	s.NotContains(fix.why, noPlacementScript)
-	next := fix.next(s.T().Context(), denyRuleStaleBinary)
-	s.Require().Len(next, 1)
-	s.Equal([]string{"<main checkout>/magus", "buzz", "hack/dev/bootstrap-worktree.buzz", "--", "--job", "lease-a", "--from", "<main checkout>"}, next[0].Argv)
+	s.Contains(fix.say, "declares no checkout.bootstrap script, so this falls back to a release, which the main session installs")
 }
 
-func (s *WorkerRouteSuite) TestTheIntegratorWithABinaryIsToldToRebuildIt() {
-	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), []byte(fmt.Sprintf("module %s\n", ownModule)), 0o644))
+func (s *WorkerRouteSuite) TestTheIntegratorWithABinaryRunsTheScript() {
+	declareCheckoutHook(s.T(), s.root)
 	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", true)
-	s.Contains(fix.say, config.SourceCommand(s.root, "", "", true))
-	s.Empty(fix.placeFor)
+	s.Contains(fix.say, "ready it with its checkout.bootstrap script")
+	s.Contains(fix.say, fmt.Sprintf("buzz %s -- -C %s", testCheckoutHook, s.root))
 }
 
 // ConsumerWorkspaceSuite pins that a workspace which is not a checkout of
@@ -785,13 +782,18 @@ func TestConsumerWorkspaceSuite(t *testing.T) {
 func (s *ConsumerWorkspaceSuite) SetupTest() {
 	s.root = s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "go.mod"), []byte("module example.com/consumer\n"), 0o644))
-	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magus.yaml"), []byte("checkout:\n  bootstrap: hack/dev/bootstrap-checkout.buzz\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magus.yaml"), []byte("checkout:\n  bootstrap: tools/ready.buzz\n"), 0o644))
 	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magus"), []byte("binary"), 0o755))
 	s.failures = []string{`import "./policy": [BZZ1002] buzz: line 3:1: undefined type "Widget"`}
 }
 
+// noSourceLine fails text naming magus's own source. The judging binary's
+// path is left out: go test builds it under a go-build directory.
 func (s *ConsumerWorkspaceSuite) noSourceLine(text string) {
-	for _, own := range []string{"cmd/magus", "go-build", "GOEXPERIMENT", "bootstrap-checkout", "hack/policy", "go build", "go run"} {
+	exe, err := os.Executable()
+	s.Require().NoError(err)
+	text = strings.ReplaceAll(text, shellWord(exe), "magus")
+	for _, own := range []string{"cmd/magus", "go-build", "GOEXPERIMENT", "hack/", "go build", "go run"} {
 		s.NotContains(text, own)
 	}
 }
@@ -814,10 +816,11 @@ func (s *ConsumerWorkspaceSuite) TestTheDenialNeverBuildsMagusFromSource() {
 	}
 }
 
-func (s *WorkerRouteSuite) TestAWorkerWithNoBinaryAsksForAPlacement() {
+func (s *WorkerRouteSuite) TestAWorkerWithNoBinaryAsksTheMainSession() {
 	s.Require().NoError(os.Remove(filepath.Join(s.root, "magus")))
+	declareCheckoutHook(s.T(), s.root)
 	fix := binaryRemedy(s.T().Context(), true, s.root, "lease-a", false)
-	s.Equal("lease-a", fix.placeFor)
+	s.Contains(fix.say, "ask the main session to ready this checkout")
 }
 
 func (s *WorkerRouteSuite) TestTheNamedLinePassesWithTheLeaseExportInFront() {
@@ -893,22 +896,18 @@ func TestStaleBinaryDeniesStateChangingMCPTools(t *testing.T) {
 	}
 }
 
-// A leased worker is told to ask for a placement, never to rebuild.
+// A leased worker is told to ask the main session for the script, never to rebuild.
 func TestStaleBinaryMCPDenyFollowsTheCaller(t *testing.T) {
 	ctx, _ := fleetFixture(t, fixture.FleetLeases()[0])
 	root := ownCheckout(t, ctx, true)
 	declareGuardRule(t, root)
-	servesPlacement(t, root)
+	declareCheckoutHook(t, root)
 	commitAuthority(t, ctx, root)
 	deps := unloadedDependencies(types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "%s", errMissingMember))
 
 	worker := Judge(ctx, deps, Request{Input: mcpEnvelope(t, "client", map[string]any{"script": "x"}), Host: "claude-code", Session: "s1", Lease: "lease-a"})
-	want := verdictWithRule(verdict.Deny, string(denyRuleStaleBinary))
-	next, ok := placementNext(t.Context(), root, denyRuleStaleBinary, "lease-a")
-	require.True(t, ok)
-	want.NextSteps = []verdict.NextStep{verdict.NextStep(next)}
-	assert.Equal(t, want, unworded(worker))
-	assert.Contains(t, worker.Reason, "ask the main session to place a ./magus")
+	assert.Equal(t, verdictWithRule(verdict.Deny, string(denyRuleStaleBinary)), unworded(worker))
+	assert.Contains(t, worker.Reason, "ask the main session to ready this checkout")
 	assert.NotContains(t, worker.Reason, ward.RelinkAt(root))
 
 	reads := Judge(ctx, deps, Request{Input: mcpEnvelope(t, "status", map[string]any{}), Host: "claude-code", Session: "s1", Lease: "lease-a"})
@@ -968,7 +967,7 @@ func TestRecoveryLine(t *testing.T) {
 		{"git merge --ff-only origin/main", "lease-a", false, false},
 		{"git merge --ff-only f1980cc5c && git push", "lease-a", false, false},
 		{"./magus run go-build . -s", "lease-a", true, true},
-		{"GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus", "lease-a", true, true},
+		{"GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus", "lease-a", true, false},
 		{workerPlacementRun, "lease-a", true, true},
 		{"./magus run test .", "lease-a", true, false},
 	} {
@@ -989,8 +988,8 @@ func TestRecoveryLine(t *testing.T) {
 		{"mv magus other", "", false},
 		{"GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .", "", true},
 		{"go run -trimpath ./cmd/magus run go-build --no-cache .", "", false},
-		{"GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus", "", true},
-		{"go build -o magus ./cmd/magus", "", true},
+		{"GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus", "", false},
+		{"go build -o magus ./cmd/magus", "", false},
 		{"go test ./...", "", false},
 		{"./magus run go-build .", "lease-a", false},
 		{"mv magus magus.old", "lease-a", false},
@@ -1021,24 +1020,17 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 			if hasBinary {
 				require.NoError(t, os.WriteFile(filepath.Join(root, "magus"), nil, 0o755))
 			}
+			declareCheckoutHook(t, root)
 			at := magusRepoAt
 			at.workspace, at.dir = root, root
 			fix := binaryRemedy(t.Context(), true, root, tc.lease, tc.builds)
-			var named []string
-			switch {
-			case hasBinary && tc.builds:
-				named = []string{ward.RelinkAt(root), ward.RelinkAt("")}
-			case tc.builds:
-				named = []string{ward.BootstrapCommand, config.SourceCommand(root, "", "", true)}
-			default:
-				servesPlacement(t, root)
-				argv, ok := placementArgv(t.Context(), root, tc.lease)
-				require.True(t, ok)
-				named = []string{strings.ReplaceAll(strings.Join(argv, " "), "<main checkout>", "/repo")}
+			line := replayLine(t, fix.say)
+			// A worker's line is the main session's to run.
+			lease := tc.lease
+			if !tc.builds {
+				lease = ""
 			}
-			for _, line := range named {
-				assert.True(t, recoveryLine(t.Context(), line, DialectBash, tc.lease, tc.builds, at), "%s (binary %v) names %q: %s", tc.name, hasBinary, line, fix.say)
-			}
+			assert.True(t, recoveryLine(t.Context(), line, DialectBash, lease, true, at), "%s (binary %v) names %q: %s", tc.name, hasBinary, line, fix.say)
 		}
 	}
 }
@@ -1259,11 +1251,11 @@ func (s *NoBinaryRemedySuite) SetupTest() {
 	declareCheckoutHook(s.T(), s.root)
 }
 
-func (s *NoBinaryRemedySuite) TestItNamesTheBootstrapThenTheCheckoutHook() {
-	ready := "./magus buzz " + testCheckoutHook
-	bootstrap := config.SourceCommand(s.root, "", "", true)
+func (s *NoBinaryRemedySuite) TestItNamesTheCheckoutBootstrapScriptAlone() {
 	fix := binaryRemedy(s.T().Context(), true, s.root, "", true)
-	s.Equal(fmt.Sprintf("bootstrap ./magus with `%s`, then ready the checkout with `%s`, each alone on its line", bootstrap, ready), fix.say)
+	s.Contains(fix.say, "ready it with its checkout.bootstrap script")
+	s.False(sequenced(fix.say), fix.say)
+	ready := replayLine(s.T(), fix.say)
 	at := location{workspace: s.root, policies: magusRepoAt.policies}
 	s.True(recoveryLine(s.T().Context(), ready, DialectBash, "", true, at), ready)
 }
@@ -1330,7 +1322,8 @@ func (s *MainRefreshSuite) denyIn(ctx context.Context, root string) denial {
 func (s *MainRefreshSuite) TestTheMainCheckoutIsToldToRefresh() {
 	d := s.deny()
 	s.Contains(d.Say, fmt.Sprintf("%s/magus, built at %.12s, is older than main at %.12s", s.main, s.judge.commit, s.tip))
-	s.Contains(d.Say, fmt.Sprintf("`git -C %[1]s pull --ff-only`, then `%[1]s/magus --root %[1]s run go-build .`, each alone on its line", s.main))
+	s.Contains(d.Say, fmt.Sprintf("bring the main checkout to main with `git -C %s pull --ff-only`", s.main))
+	s.NotContains(d.Say, "then")
 	s.NotContains(d.Say, "\n")
 }
 
@@ -1339,16 +1332,15 @@ func (s *MainRefreshSuite) TestAWorktreeIsToldToRebuildItsOwnBinary() {
 	d := s.denyIn(s.T().Context(), s.tree)
 	s.NotContains(d.Say, "is older than")
 	s.NotContains(d.Say, "pull --ff-only")
-	s.Contains(d.Say, config.SourceCommand(s.tree, "", "", true))
+	s.Contains(d.Say, rebuildOwnFix(s.tree))
 }
 
-func (s *MainRefreshSuite) TestAJobCheckoutNamesItsPlacementAndPin() {
+func (s *MainRefreshSuite) TestAJobCheckoutNamesTheForkingSessionsRemedy() {
 	row := jobtypes.Job{ID: "w1", State: jobtypes.StateRunning, Worktree: &jobtypes.Worktree{Root: s.tree}}
 	d := s.denyIn(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
-	s.Contains(d.Say, "for job w1's checkout, no script places a matching one here")
-	s.Contains(d.Say, fmt.Sprintf("pins it with `%s`", job.PinCommand("w1")))
+	s.Contains(d.Say, "for job w1's checkout, this workspace declares no checkout.bootstrap script")
+	s.NotContains(d.Say, "job pin")
 	s.NotContains(d.Say, "pull --ff-only")
-	s.NotContains(d.Say, config.SourceCommand(s.tree, "", "", true))
 }
 
 func (s *MainRefreshSuite) TestAnEndedRowsCheckoutIsToldToRebuild() {
@@ -1369,7 +1361,8 @@ func (s *MainRefreshSuite) TestAMissingGeneratedTypeNamesTheCheckoutHook() {
 	failures := []string{`import "./hack/policy/guard": [BZZ1002] buzz: line 177:1: undefined type "NewDirs"`}
 
 	d := staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true}, unloadStale, failures, true, root)
-	s.Contains(d.Say, "regenerate it with `./magus buzz hack/dev/bootstrap-checkout.buzz`")
+	s.Contains(d.Say, "no magus run can regenerate it; ready it with its checkout.bootstrap script")
+	s.Contains(d.Say, "buzz hack/dev/bootstrap-checkout.buzz -- -C "+root)
 
 	d = staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true}, unloadStale, []string{"import \"./x\": [BZZ1001] other"}, true, root)
 	s.NotContains(d.Say, "a generated declaration the magusfile needs is missing")
@@ -1377,7 +1370,9 @@ func (s *MainRefreshSuite) TestAMissingGeneratedTypeNamesTheCheckoutHook() {
 
 func (s *MainRefreshSuite) TestADetachedMainCheckoutSwitchesBackFirst() {
 	fixtureGit(s.T(), s.main, "checkout", "-q", "--detach")
-	s.Contains(s.deny().Say, fmt.Sprintf("`git -C %[1]s switch main`, `git -C %[1]s pull --ff-only`", s.main))
+	say := s.deny().Say
+	s.Contains(say, fmt.Sprintf("`git -C %s switch main`", s.main))
+	s.NotContains(say, "pull --ff-only")
 }
 
 func (s *MainRefreshSuite) TestAMainCheckoutHoldingChangesIsAPersonsToRefresh() {

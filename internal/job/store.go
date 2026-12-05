@@ -832,13 +832,20 @@ func storeAt(st migrate.Store, header migrate.Entry, found int) string {
 	return string(st.Migrations[found-1].To)
 }
 
-// buildRemedy names how to build magus in root: the checkout.bootstrap hook the workspace
-// declares, or a plain instruction when it declares none.
+// buildRemedy names how to rebuild magus in root: this binary runs the checkout.bootstrap
+// script the workspace declares on root. A workspace that declares none installs a
+// release, and the remedy says it fell back.
 func buildRemedy(root string) string {
-	if hook := config.CheckoutHookAt(root); hook != "" {
-		return fmt.Sprintf("build magus with the workspace's checkout.bootstrap hook, `./magus buzz %s`", hook)
+	hook := config.CheckoutHookAt(root)
+	if hook == "" {
+		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: `%s`",
+			config.ReleaseCommand(config.RequiredVersionAt(root)))
 	}
-	return "build magus from a clean checkout of this workspace, which declares no checkout.bootstrap hook"
+	line := CheckoutBootstrap(hook, root)
+	if exe, err := os.Executable(); err == nil {
+		line = exe + strings.TrimPrefix(line, "./"+binaryName)
+	}
+	return fmt.Sprintf("rebuild magus with the workspace's checkout.bootstrap script: `%s`", line)
 }
 
 // refuseOffBase refuses rewriting the file at path, at found as [storeAt] names it, when

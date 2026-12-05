@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
-	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -61,53 +61,32 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 	if endsRow(line, d, deps.lease) {
 		return "", true
 	}
-	fix, why := placementFix(ctx, at.workspace, row, own.Tree != authority.Tree)
+	fix := placementFix(ctx, at.workspace, row, own.Tree != authority.Tree)
 	return denial{
 		Say: fmt.Sprintf("magus workspace: %s (%s) embeds contract %.12s, and job %s's checkout %s carries %.12s and %s carries %.12s; %s.",
 			deps.Binary, cmp.Or(deps.BinaryVersion, "an unknown version"), own.Binary, row.ID, own.Root, own.Tree,
 			authority.TreeName(), authority.Tree, fix),
-		Why: withPolicyNote(why, runPolicyNote(line, at)),
+		Why: withPolicyNote(onePerBase, runPolicyNote(line, at)),
 	}.full(), true
 }
 
-// placementFix is the fix naming row's placement, and why it is the fix. A
-// checkout whose contract moved off its authority's loads no copy of the
-// root's binary, so its placement builds there and pins the row itself.
-func placementFix(ctx context.Context, root string, row jobtypes.Job, moved bool) (fix, why string) {
-	why = onePerBase
-	placement, ok := placementLine(ctx, root, row, moved)
-	switch {
-	case ok && moved:
-		return fmt.Sprintf("the session that forked it builds, places and pins a matching one with `%s`, alone on its line", placement), why
-	case ok:
-		fix = fmt.Sprintf("the session that forked it places a matching one with `%s`, alone on its line", placement)
-	default:
-		fix = "no script places a matching one here"
-		why += "\n" + noPlacementScript
+// placementFix is the fix whose reason is onePerBase: the session that forked row
+// runs the checkout.bootstrap script on row's checkout. moved says its contract
+// moved off its authority's, so the script builds there.
+func placementFix(_ context.Context, root string, row jobtypes.Job, moved bool) string {
+	target := cmp.Or(rowCheckout(row), root)
+	hook := config.CheckoutHookAt(target)
+	if hook == "" {
+		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to a release, which the session that forked it installs with `%s`",
+			config.ReleaseCommand(config.RequiredVersionAt(target)))
 	}
-	return fix + fmt.Sprintf("; the root or an unleased caller then pins it with `%s`", job.PinCommand(row.ID)), why
-}
-
-// placementLine is the placement the workspace at root declares for row, run
-// from the checkout row was forked in, else the placeholder [placementArgv]
-// serves. into asks for the one that builds in row's checkout.
-func placementLine(ctx context.Context, root string, row jobtypes.Job, into bool) (string, bool) {
-	from := cmp.Or(row.ForkedIn, mainCheckout)
-	situation, facts := placementSituation, map[string]string{"lease": row.ID, "checkout": from}
-	if into {
-		target := rowCheckout(row)
-		if target == "" {
-			return "", false
-		}
-		situation, facts["checkout"] = intoSituation, target
+	line := job.CheckoutBootstrap(hook, target)
+	if exe, err := os.Executable(); err == nil {
+		line = shellWord(exe) + strings.TrimPrefix(line, "./magus")
 	}
-	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(ctx, root), situation, facts)
-	if !ok {
-		return "", false
+	does := "places a matching ./magus"
+	if moved {
+		does = "builds a ./magus matching its moved contract"
 	}
-	words := []string{shellWord(filepath.Join(from, "magus"))}
-	for _, a := range argv[1:] {
-		words = append(words, shellWord(a))
-	}
-	return strings.Join(words, " "), true
+	return fmt.Sprintf("the session that forked it %s with the checkout.bootstrap script, `%s`", does, line)
 }

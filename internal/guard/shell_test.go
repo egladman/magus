@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/commands"
-	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
@@ -3037,6 +3036,7 @@ func (s *RemedyReplaySuite) TestTheVCSAdvisoriesNameLinesTheirReaderRuns() {
 func (s *RemedyReplaySuite) TestTheRebuildLineClearsTheRefusal() {
 	repo := testkit.NewRepository(s.T(), map[string]string{"go.mod": fmt.Sprintf("module %s\n", ownModule), "magus.yaml": "{}\n"})
 	main, tree := repo.Root(), repo.AddWorktree("session").Root()
+	declareCheckoutHook(s.T(), tree)
 	self := types.StampedBuild("v0.5.0", "1111111", "2026-12-01T00:00:00Z")
 	treeContract := changeContract(s.T(), tree)
 	stale := placeStub(s.T(), tree, olderStamp(false, "another"), "", 0)
@@ -3044,8 +3044,7 @@ func (s *RemedyReplaySuite) TestTheRebuildLineClearsTheRefusal() {
 
 	judge := judgeIdentity{path: filepath.Join(main, "magus"), commit: self.Commit}
 	d := staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true, judge: judge}, unloadStale, nil, true, tree)
-	rebuild := config.SourceCommand(tree, "", "", true)
-	s.Contains(d.Say, rebuild)
+	rebuild := replayLine(s.T(), d.Say)
 	at := location{workspace: tree, policies: magusRepoAt.policies}
 	s.True(recoveryLine(s.T().Context(), rebuild, DialectBash, "", true, at), rebuild)
 

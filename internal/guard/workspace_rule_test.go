@@ -68,7 +68,7 @@ func recordLoadedPolicy(t *testing.T, cacheDir string) {
 // staleElsewhereSay is the verdict a stale-binary deny opens with outside a checkout of
 // magus, where the binary judging is a PATH install.
 const staleElsewhereSay = "the magus judging this cannot load this workspace's guard policy; " +
-	"install a magus that loads this workspace with `magus self update`."
+	"this workspace declares no checkout.bootstrap script, so this falls back to installing a release with `magus self update`."
 
 // With a recorded rule set and neither side loading, the calls the policy exists to judge
 // are denied with the fix, decided by the guard itself.
@@ -218,7 +218,7 @@ func TestLoadFailureDenyNamesTheRebuildInMagusOwnCheckout(t *testing.T) {
 		"So does putting back a file the load error names as an import it cannot find: `git mv` onto it, `git restore` or `git checkout --` of it, or a write to it. "+
 		"`git restore` and `git checkout --` also put back any other file the load error names.\n"+
 		"%[4]s\n"+
-		"see: %[3]sstale-binary/", staleOwnSay(root), errStaleLoad.Error(), ruleDocsBase, rebuildWhy), stored)
+		"see: %[3]sstale-binary/", staleOwnSay(root), errStaleLoad.Error(), ruleDocsBase, ownRemedyWhy(root)), stored)
 	d := staleBinaryDenial(t.Context(), judgedCall{seam: seamCommand, what: "`git push`"}, unloadStale, failureLines(staleFailures), true, root)
 	assert.Equal(t, fmt.Sprintf("%s\nsee: %sstale-binary/", d.full(), ruleDocsBase), stored)
 }
@@ -234,25 +234,21 @@ func TestLoadFailureDenyNamesTheBootstrapWhereThereIsNoBinary(t *testing.T) {
 	assert.NotContains(t, stored, "mv magus magus.old")
 }
 
-// A leased worker is told to ask for a placement, never to relink or rebuild:
-// no row would pin a binary it built.
-func TestLoadFailureDenyNamesThePlacementForALeasedWorker(t *testing.T) {
+// A leased worker is told to ask the main session to run the checkout.bootstrap
+// script, never to relink or rebuild.
+func TestLoadFailureDenyNamesTheScriptForALeasedWorker(t *testing.T) {
 	ctx, _ := fleetFixture(t, fixture.FleetLeases()[0])
 	cacheDir := hookLocation(ctx, Dependencies{}).cacheDir
 	recordLoadedPolicy(t, cacheDir)
 	root := ownCheckout(t, ctx, true)
-	servesPlacement(t, root)
+	declareCheckoutHook(t, root)
 	commitAuthority(t, ctx, root)
 
 	v := Judge(ctx, unloadedDeps(), Request{Input: "git push", Host: "claude-code", Session: "s1", Lease: "lease-a"})
-	want := verdictWithRule(verdict.Deny, string(denyRuleStaleBinary))
-	next, ok := placementNext(t.Context(), root, denyRuleStaleBinary, "lease-a")
-	require.True(t, ok)
-	want.NextSteps = []verdict.NextStep{verdict.NextStep(next)}
-	assert.Equal(t, want, unworded(v))
-	assert.Contains(t, v.Reason, "ask the main session to place a ./magus that loads this workspace")
+	assert.Equal(t, verdictWithRule(verdict.Deny, string(denyRuleStaleBinary)), unworded(v))
+	assert.Contains(t, v.Reason, "ask the main session to ready this checkout with its checkout.bootstrap script")
 	assert.NotContains(t, v.Reason, ward.RelinkAt(root))
-	assert.NotContains(t, v.Reason, "go-build")
+	assert.NotContains(t, v.Reason, "job pin")
 }
 
 // An error in the magusfile that no newer binary would fix, in a checkout that has its
@@ -392,8 +388,8 @@ func TestRuleFailureNoteNamesTheJudgingBinary(t *testing.T) {
 	})
 }
 
-// A worker is told to ask for a placement, and the root to relink. A caller
-// that does not know its binary path leaves the note out.
+// A worker is told what the main session runs, and the root what it runs. A
+// caller that does not know its binary path leaves the note out.
 func TestJudgingBinaryNoteForAWorkerNamesThePlacement(t *testing.T) {
 	ctx, _ := spawnFixture(t)
 	root := ownCheckout(t, ctx, true)
@@ -401,7 +397,7 @@ func TestJudgingBinaryNoteForAWorkerNamesThePlacement(t *testing.T) {
 	stale := types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus, "out of date")
 	judge := Dependencies{Binary: filepath.Join(root, "magus")}
 
-	assert.Equal(t, fmt.Sprintf("Judged by %s, this checkout's ./magus. It was built from another contract than the tree carries. Fix: ask the main session to place a ./magus that loads this workspace and pin it with `./magus job pin lease-a`.", filepath.Join(root, "magus")),
+	assert.Equal(t, fmt.Sprintf("Judged by %s, this checkout's ./magus. It was built from another contract than the tree carries. Fix: this workspace declares no checkout.bootstrap script, so this falls back to a release, which the main session installs with `magus self update`.", filepath.Join(root, "magus")),
 		judgingBinaryNote(ctx, judge, at, stale, "lease-a"))
 	assert.Equal(t, fmt.Sprintf("Judged by %s, this checkout's ./magus. It was built from another contract than the tree carries. Fix: %s.", filepath.Join(root, "magus"), rebuildOwnFix(root)),
 		judgingBinaryNote(ctx, judge, at, stale, ""))
