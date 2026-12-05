@@ -92,7 +92,7 @@ func TestInterruptWithNothingRunningStopsAtOnce(t *testing.T) {
 			cancelled, out, got := runConfirmRecording(t, true, time.Minute, inFlight, syscall.SIGINT)
 			assert.True(t, cancelled, "one Ctrl+C stops a command with nothing in flight")
 			assert.Empty(t, out, "no warning when nothing would be lost")
-			assert.Equal(t, syscall.SIGINT, got, "the stop still reports 130")
+			assert.Equal(t, syscall.SIGINT, got, "the stop still records the signal")
 		})
 	}
 }

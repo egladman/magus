@@ -12,12 +12,14 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/egladman/magus"
 	flaggen "github.com/egladman/magus/cmd/magus/gen"
@@ -60,24 +62,24 @@ func main() {
 	if commands.SchedulesSteps(os.Args[1:], globalValueFlags()) {
 		spawn.RestoreGoWidth()
 	}
-	os.Exit(runCLI())
+	exitProcess(runCLI())
 }
 
-// runCLI is the CLI entry point as a function returning an exit code, so both main
-// (os.Exit(runCLI())) and the testscript harness (testscript.Main) can drive the
-// real command in process. It must never call os.Exit itself.
-func runCLI() int {
+// runCLI is the CLI entry point, so main and the testscript harness can drive the real
+// command in process. It never calls os.Exit. The signal that stopped the run, if any,
+// comes back for exitProcess to re-raise.
+func runCLI() (int, syscall.Signal) {
 	// First: every worker and command below reads code origins off this registry.
 	if err := commands.RegisterDiagnosticCatalogs(); err != nil {
 		fmt.Fprintf(os.Stderr, "magus: %v\n", err)
-		return 1
+		return 1, 0
 	}
 	// A worker's stderr is the pipe its parent reads, not a terminal a display draws on.
 	if os.Getenv(transform.WorkerEnv) == "1" {
-		return transform.Serve(context.Background(), os.Stdin, os.Stdout, os.Stderr)
+		return transform.Serve(context.Background(), os.Stdin, os.Stdout, os.Stderr), 0
 	}
 	if os.Getenv(mcpclient.WorkerEnv) == "1" {
-		return runClientWorker(context.Background(), os.Stdin, os.Stdout, os.Stderr)
+		return runClientWorker(context.Background(), os.Stdin, os.Stdout, os.Stderr), 0
 	}
 	// Ahead of everything, including log setup: a binary below the workspace's
 	// required_version floor cannot get far enough into startup to discover that on
@@ -99,12 +101,12 @@ func runCLI() int {
 	if err := config.MisconfiguredEnv(os.Environ()); err != nil {
 		switch sub, subArgs := peekSub(args); sub {
 		case commands.Shell.Name:
-			return mapExitCode(shellCommand(guard.WithEnvRefusal(context.Background(), err), subArgs))
+			return mapExitCode(shellCommand(guard.WithEnvRefusal(context.Background(), err), subArgs)), 0
 		case "buzz":
 		default:
 			// No display yet: the logger is built after this check.
 			fmt.Fprintf(os.Stderr, "magus: %v\n", err)
-			return 1
+			return 1, 0
 		}
 	}
 
@@ -136,7 +138,7 @@ func runCLI() int {
 	if err != nil {
 		stopSignals()
 		fmt.Fprintf(os.Stderr, "magus: %v\n", err)
-		return 1
+		return 1, 0
 	}
 	// Redaction refuses a context with no resolver, so every path starts with one. It
 	// holds nothing until a workspace's own resolver replaces it or a read registers a
@@ -145,7 +147,7 @@ func runCLI() int {
 	if err != nil {
 		stopSignals()
 		fmt.Fprintf(os.Stderr, "magus: %v\n", err)
-		return 1
+		return 1, 0
 	}
 	rootCtx = secrets.WithResolver(rootCtx, resolver)
 	// The verbs that are another entry point (the hook, the server) restamp this.
@@ -187,10 +189,10 @@ func runCLI() int {
 
 	if exitCode >= 0 {
 		cleanup()
-		code := withInterrupt(exitCode, nil, interrupted)
+		code, sig := withInterrupt(exitCode, nil, interrupted)
 		pipe.StageFromContext(rootCtx).Linger()
 		pipe.RecordProcessExit(commands.ExtractRootFlag(args), globalCfg, code, interrupted)
-		return code
+		return code, sig
 	}
 
 	var dispatchErr error
@@ -240,10 +242,10 @@ func runCLI() int {
 		}
 	}
 	cleanup()
-	code = withInterrupt(code, dispatchErr, interrupted)
+	code, sig := withInterrupt(code, dispatchErr, interrupted)
 	pipe.StageFromContext(rootCtx).Linger()
 	pipe.RecordProcessExit(commands.ExtractRootFlag(args), globalCfg, code, interrupted)
-	return code
+	return code, sig
 }
 
 // withInterrupt reports a signal-stopped run as the conventional 128+N.
@@ -258,14 +260,28 @@ func runCLI() int {
 // mapExitCode as a generic failure and reported 1, which says the WORK failed about a
 // run the user stopped. Still gated on interrupted(), so a deadline or a
 // caller-cancelled context (neither of which is a signal) keeps its own code.
-func withInterrupt(code int, err error, interrupted func() (syscall.Signal, bool)) int {
+func withInterrupt(code int, err error, interrupted func() (syscall.Signal, bool)) (int, syscall.Signal) {
 	if code != 0 && !errors.Is(err, context.Canceled) {
-		return code
+		return code, 0
 	}
 	if sig, ok := interrupted(); ok {
-		return 128 + int(sig)
+		return 128 + int(sig), sig
 	}
-	return code
+	return code, 0
+}
+
+// exitProcess ends the process once every cleanup has run. A signal-stopped run dies of
+// that signal, so a shell running `a; b` drops b. Windows cannot signal itself and keeps
+// the 128+N exit.
+func exitProcess(code int, sig syscall.Signal) {
+	if sig != 0 {
+		signal.Reset(sig)
+		if self, err := os.FindProcess(os.Getpid()); err == nil && self.Signal(sig) == nil {
+			// The kill is fatal. This only waits out a signal the parent set to ignore.
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	os.Exit(code)
 }
 
 // startupResult carries everything main needs to dispatch a subcommand.

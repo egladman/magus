@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -185,6 +186,53 @@ func awaitBrokerDraining(t *testing.T) {
 		st, err := broker.QueryStatus(t.Context(), broker.DefaultAddr())
 		return err == nil && st.Draining
 	}, lifecycleBound, 10*time.Millisecond, "the broker never started draining")
+}
+
+// TestExitProcessHelper is the child of the tests below, never a test of its own. The
+// signal number is its first argument: the test environment is scrubbed.
+func TestExitProcessHelper(t *testing.T) {
+	v := flag.Arg(0)
+	if v == "" {
+		t.Skip("runs only as a child")
+	}
+	n, err := strconv.Atoi(v)
+	require.NoError(t, err)
+	exitProcess(128+n, syscall.Signal(n))
+}
+
+// TestExitProcessReraises: a shell running `a; b` drops b only if a died by the signal.
+func TestExitProcessReraises(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestExitProcessHelper$", strconv.Itoa(int(sig)))
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, cmd.Run(), &exitErr)
+		status, ok := exitErr.Sys().(syscall.WaitStatus)
+		require.True(t, ok)
+		assert.True(t, status.Signaled(), "%v: died by exit %d, not by the signal", sig, status.ExitStatus())
+		assert.Equal(t, sig, status.Signal())
+	}
+}
+
+// TestWithInterruptNamesTheSignal pins the 128+N code and the signal it stands for.
+func TestWithInterruptNamesTheSignal(t *testing.T) {
+	stopped := func() (syscall.Signal, bool) { return syscall.SIGINT, true }
+	idle := func() (syscall.Signal, bool) { return 0, false }
+
+	code, sig := withInterrupt(0, nil, stopped)
+	assert.Equal(t, 130, code)
+	assert.Equal(t, syscall.SIGINT, sig)
+
+	code, sig = withInterrupt(1, context.Canceled, stopped)
+	assert.Equal(t, 130, code)
+	assert.Equal(t, syscall.SIGINT, sig)
+
+	code, sig = withInterrupt(3, errors.New("boom"), stopped)
+	assert.Equal(t, 3, code, "a failure of its own keeps its code")
+	assert.Zero(t, sig)
+
+	code, sig = withInterrupt(0, nil, idle)
+	assert.Zero(t, code)
+	assert.Zero(t, sig)
 }
 
 // TestBrokerHangupReopensItsLog is what a log rotator relies on: move the file aside,
