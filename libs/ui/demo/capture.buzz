@@ -1,0 +1,194 @@
+// capture.buzz - the photo page a phone opens for one item. It lists the
+// required shots; each is taken with the camera, previewed and uploaded.
+// The page names the upload address as data-upload-url.
+import "ui";
+
+enum Tag { picked, previewed, unpreviewable, progressed, uploaded, failed, retried }
+
+enum Stage { missing, uploading, done, failed }
+
+object Msg {
+    tag: Tag,
+    // shot indexes Model.shots.
+    shot: int = 0,
+}
+
+object Shot {
+    // key is the form field the photo uploads as.
+    key: str,
+    name: str,
+    hint: str,
+    stage: Stage = Stage.missing,
+    file: ui\File? = null,
+    preview: str = "",
+    loaded: int = 0,
+    total: int = 0,
+    problem: str = "",
+}
+
+object Model {
+    uploadUrl: str,
+    shots: [Shot],
+}
+
+fun init(flags: {str: str}) > Model {
+    return mut Model{
+        uploadUrl = flags["upload-url"] ?? "",
+        shots = [
+            mut Shot{ key = "front", name = "Front", hint = "The whole garment, laid flat." },
+            mut Shot{ key = "back", name = "Back", hint = "The whole garment, turned over." },
+            mut Shot{ key = "tag", name = "Tag", hint = "The brand and size tag, close up." },
+            mut Shot{ key = "fabric-label", name = "Fabric label", hint = "The care and fabric label, readable." },
+            mut Shot{ key = "flaws", name = "Flaws", hint = "Any stain, hole or wear. A clean spot if there are none." },
+        ],
+    };
+}
+
+fun send(model: Model, index: int, file: ui\File) > ui\Effect::<Msg> {
+    return ui\upload::<Msg>(
+        file,
+        url: model.uploadUrl,
+        field: model.shots[index].key,
+        progress: Msg{ tag = .progressed, shot = index },
+        done: Msg{ tag = .uploaded, shot = index },
+        failed: Msg{ tag = .failed, shot = index },
+    );
+}
+
+fun onPicked(model: Model, index: int, event: ui\Event) > [ui\Effect::<Msg>] {
+    if (event.files.len() == 0) {
+        return [];
+    }
+    final file = event.files[0];
+    final shot = model.shots[index];
+    shot.file = file;
+    shot.stage = Stage.uploading;
+    shot.preview = "";
+    shot.loaded = 0;
+    shot.total = file.size;
+    shot.problem = "";
+    return [
+        ui\preview::<Msg>(file, ready: Msg{ tag = .previewed, shot = index }, failed: Msg{ tag = .unpreviewable, shot = index }),
+        send(model, index: index, file: file),
+    ];
+}
+
+fun onRetried(model: Model, index: int) > [ui\Effect::<Msg>] {
+    final shot = model.shots[index];
+    if (shot.file -> file) {
+        shot.stage = Stage.uploading;
+        shot.loaded = 0;
+        shot.problem = "";
+        return [send(model, index: index, file: file)];
+    }
+    return [];
+}
+
+fun onPreviewed(shot: Shot, address: str) > [ui\Effect::<Msg>] {
+    shot.preview = address;
+    return [];
+}
+
+fun onProgressed(shot: Shot, event: ui\Event) > [ui\Effect::<Msg>] {
+    shot.loaded = event.loaded;
+    shot.total = event.total;
+    return [];
+}
+
+fun onUploaded(shot: Shot) > [ui\Effect::<Msg>] {
+    shot.stage = Stage.done;
+    return [];
+}
+
+fun onFailed(shot: Shot, event: ui\Event) > [ui\Effect::<Msg>] {
+    shot.stage = Stage.failed;
+    shot.problem = "no reason was given";
+    if (event.error -> err) {
+        shot.problem = err.message;
+    }
+    return [];
+}
+
+fun update(model: Model, msg: Msg, event: ui\Event) > [ui\Effect::<Msg>] {
+    final shot = model.shots[msg.shot];
+    return match (msg.tag) {
+        .picked -> onPicked(model, index: msg.shot, event: event),
+        .previewed -> onPreviewed(shot, address: event.value),
+        .unpreviewable -> onPreviewed(shot, address: ""),
+        .progressed -> onProgressed(shot, event: event),
+        .uploaded -> onUploaded(shot),
+        .failed -> onFailed(shot, event: event),
+        .retried -> onRetried(model, index: msg.shot),
+    };
+}
+
+fun words(content: str) > ui\Node::<Msg> {
+    return ui\text::<Msg>(content);
+}
+
+fun para(content: str) > ui\Node::<Msg> {
+    return ui\element::<Msg>("p", attrs: [], children: [words(content)]);
+}
+
+fun previewOf(shot: Shot) > ui\Node::<Msg> {
+    if (shot.preview == "") {
+        return para(shot.hint);
+    }
+    return ui\image::<Msg>(shot.preview, alt: "Your {shot.name} photo");
+}
+
+fun stateOf(index: int, shot: Shot) > ui\Node::<Msg> {
+    return match (shot.stage) {
+        .missing -> ui\status::<Msg>([words("Not taken yet.")]),
+        .uploading -> ui\status::<Msg>([words("Uploading "), ui\progress::<Msg>(shot.loaded, max: shot.total)]),
+        .done -> ui\status::<Msg>([words("Uploaded.")]),
+        .failed -> ui\element::<Msg>("p", attrs: [ui\attr("role", value: "alert")], children: [
+            words("Upload failed: {shot.problem}. "),
+            ui\button::<Msg>([], click: Msg{ tag = .retried, shot = index }, children: [words("Try again")]),
+        ]),
+    };
+}
+
+fun shotView(index: int, shot: Shot) > ui\Node::<Msg> {
+    final verb = if (shot.stage == Stage.missing) "Take" else "Retake";
+    return ui\element::<Msg>("article", attrs: [], children: [
+        ui\element::<Msg>("h2", attrs: [], children: [words(shot.name)]),
+        previewOf(shot),
+        ui\fileInput::<Msg>(
+            "{verb} the {shot.name} photo",
+            attrs: [],
+            accept: "image/*",
+            capture: ui\Capture.environment,
+            picked: Msg{ tag = .picked, shot = index },
+        ),
+        stateOf(index, shot: shot),
+    ]);
+}
+
+fun view(model: Model) > ui\Node::<Msg> {
+    if (model.uploadUrl == "") {
+        return ui\element::<Msg>("p", attrs: [ui\attr("role", value: "alert")], children: [
+            words("This page was given no upload address, so photos have nowhere to go."),
+        ]);
+    }
+    var done = 0;
+    final cards = mut [<ui\Node::<Msg> >];
+    foreach (index, shot in model.shots) {
+        if (shot.stage == Stage.done) {
+            done = done + 1;
+        }
+        cards.append(shotView(index, shot: shot));
+    }
+    return ui\div::<Msg>([], children: [
+        ui\element::<Msg>("h1", attrs: [], children: [words("Item photos")]),
+        ui\status::<Msg>([words("{done} of {model.shots.len()} uploaded.")]),
+        ui\list::<Msg>([], items: cards),
+    ]);
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = ui\mount::<Model, Msg>("app", program: ui\Program::<Model, Msg>{ init = init, update = update, view = view });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

@@ -1,0 +1,41 @@
+// The Go here is the root module's: its build compiles it and its test runs
+// the suites. This project builds the page runtime, which needs js/wasm.
+import "magus";
+import "fs";
+import "os";
+import "proc";
+
+magus\project({
+    "sources": ["*.buzz", "*.go", "demo/*", "testdata/*"],
+});
+
+// build compiles cmd/buzz-ui to gen/buzz-ui.wasm with stock Go and lays the
+// demo page beside it, so any static file server can serve gen/.
+// wasm_exec.js is copied from the same toolchain, which the loader requires.
+export fun build(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["*.go", "*.buzz", "demo/*", "../../cmd/buzz-ui/*.go", "../gopherbuzz/**/*.go",
+                    "../gopherbuzz/**/*.buzz", "../result/*", "../../assets/pico.min.css", "../../go.mod", "../../go.sum"]);
+    ctx.writesFiles(["gen/buzz-ui.wasm", "gen/wasm_exec.js", "gen/pico.min.css", "gen/index.html", "gen/capture.buzz"]);
+    fs\mkdirAll("gen");
+    os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
+        _ = proc\exec("go",
+            ["build", "-trimpath", "-ldflags=-s -w", "-o", "libs/ui/gen/buzz-ui.wasm", "./cmd/buzz-ui"],
+            "../..");
+    });
+    final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
+    fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", "gen/wasm_exec.js");
+    fs\copyFile("../../assets/pico.min.css", "gen/pico.min.css");
+    fs\copyFile("demo/index.html", "gen/index.html");
+    fs\copyFile("demo/capture.buzz", "gen/capture.buzz");
+}
+
+// size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.
+// A phone downloads whichever of those the server sends.
+export fun size(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(build);
+    ctx.readsFiles(["gen/buzz-ui.wasm"]);
+    final raw = proc\exec("sh", ["-c", "wc -c < gen/buzz-ui.wasm"], ".").stdout.trim();
+    final gzip = proc\exec("sh", ["-c", "gzip -9 -c gen/buzz-ui.wasm | wc -c"], ".").stdout.trim();
+    final brotli = proc\exec("sh", ["-c", "brotli -q 11 -c gen/buzz-ui.wasm | wc -c"], ".").stdout.trim();
+    magus\log.info("buzz-ui.wasm raw={raw} gzip={gzip} brotli={brotli}");
+}

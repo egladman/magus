@@ -38,7 +38,7 @@ final EDIT_HOOK = "docs/guides/integrations/agents/magus-buzz-check.buzz";
 final EMBEDDED = ["magusfiles/", "spells/", "hack/", "docs/", "std/examples/", "cmd/", "console/", "internal/queue/"];
 
 // HOST_BOUND are the import prefixes the host binds at load.
-final HOST_BOUND = ["magus/spell/", "project/", "mergequeue", "opencode\""];
+final HOST_BOUND = ["magus/spell/", "project/", "mergequeue", "opencode\"", "ui\""];
 
 final FIX = "Fix what the checker names; a warning fails here as an error does. Run "
     + "`magus buzz --check [--embedded] <file>` to see it.";

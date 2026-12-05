@@ -86,6 +86,8 @@ coverage.cmd.out
 /coverage-badge
 /langservice-manifest
 /buzz-playground
+# The Buzz UI interpreter and its demo page, built by `magus run build libs/ui`.
+/libs/ui/gen/
 # The standalone Buzz runner, built by `magus run buzz-build libs/gopherbuzz`.
 # Same rule as /magus above: a build output, never committed.
 /libs/gopherbuzz/buzz
