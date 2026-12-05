@@ -273,7 +273,25 @@ test "go-test maps each test kind to a build tag the runner joins" {
     final values = fun (charm: str) > str => test.charms[charm]!.ops.map(fun (i: int, op: PatchOp) > str => op.value).join(" ");
     std\assert(values("integration") == "-tags integration", message: "integration");
     std\assert(values("e2e") == "-tags e2e", message: "e2e");
-    std\assert(test.args.join(" ") == "test -trimpath", message: "no tag without a kind");
+    std\assert(test.args.join(" ") == "test -trimpath -p=$MAGUS_SLOTS", message: "no tag without a kind");
+}
+
+test "go passes the grant as its own flags" {
+    final ops = go\mgs_listTargets();
+    foreach (name in ["go-build", "go-test", "go-vet", "go-fuzz"]) {
+        final command = ops[name]!(Target{});
+        std\assert(command.args.indexOf("-p=$MAGUS_SLOTS") != null, message: "{name} flag");
+        std\assert(command.slotsEnv.join(" ") == "GOMAXPROCS", message: "{name} env");
+    }
+    std\assert(ops["golangci-lint"]!(Target{}).args.indexOf("--concurrency=$MAGUS_SLOTS") != null, message: "lint");
+}
+
+test "gofmt claims one slot, the scaling ops four on sixteen cores" {
+    final policy = go\mgs_getSlotPolicy();
+    std\assert(policy(SlotMeasures{cores = 16, op = "go-fmt"}).ceiling == 1, message: "fmt");
+    std\assert(policy(SlotMeasures{cores = 16, op = "go-test"}).floor == 4, message: "test");
+    std\assert(policy(SlotMeasures{cores = 16, op = "golangci-lint"}).ceiling == 4, message: "lint");
+    std\assert(policy(SlotMeasures{cores = 2, op = "go-build"}).floor == 2, message: "never below two");
 }
 
 test "go-test scopes to one package directory" {
