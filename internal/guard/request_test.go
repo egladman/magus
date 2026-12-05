@@ -132,6 +132,16 @@ func (s *BuzzMeasureSuite) TestACopyToALiteralPathOutsidePasses() {
 		[]string{filepath.Join(s.root, "note.txt")}, remedySplice, remedyTarget)
 }
 
+func (s *BuzzMeasureSuite) TestAMoveWithNoLeaseIsStillUnspliced() {
+	reason := directAuthoringCommand("git mv note.txt other.txt", DialectBash, s.at, s.root)
+	s.refused(reason, types.AuthoringWriteUnspliced,
+		[]string{filepath.Join(s.root, "note.txt")}, remedySplice, remedyTarget)
+}
+
+func (s *BuzzMeasureSuite) TestARebaseWithNoLeaseIsStillUnclassified() {
+	reason := directAuthoringCommand("git rebase --onto main HEAD~1", DialectBash, s.at, s.root)
+	s.Contains(reason, fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
+}
 func (s *BuzzMeasureSuite) TestSettingAVariablePasses() {
 	s.Empty(directAuthoringCommand("export BAGGAGE=magus.lease=x && ./magus run test .", DialectBash, s.at, s.root))
 }

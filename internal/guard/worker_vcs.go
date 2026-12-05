@@ -828,3 +828,66 @@ func positionals(args []string) []string {
 	}
 	return out
 }
+
+// leaseGradesVCS reports a lone git mv or accepted git rebase that lease-write and
+// lease-vcs grade for a live worker. Agent-authoring sees no lease, so it stands down.
+// It holds only for a plain call in the worker's own checkout.
+func leaseGradesVCS(ctx context.Context, deps Dependencies, actingLease, command string, d Dialect) bool {
+	if actingLease == "" {
+		return false
+	}
+	call, ok := soleCall(command, d)
+	if !ok || len(call.Assigns) > 0 {
+		return false
+	}
+	words := literalWords(call.Args)
+	if len(words) < 2 || slices.Contains(words, "") || path.Base(words[0]) != "git" {
+		return false
+	}
+	inv := hint.Invocation{Name: "git", Args: words[1:]}
+	if g := parseGit(inv.Args); len(g.dirs) > 0 || g.opaque || g.configured || g.alias != "" {
+		return false
+	}
+	moves := movesNamedPaths(inv) && workerVCSOp(inv) == ""
+	if !moves && !isRebase(inv) {
+		return false
+	}
+	cwd, ok := deps.workingDir()
+	if !ok {
+		return false
+	}
+	row, ok := actingLiveLease(ctx, deps, actingLease)
+	if !ok || workerRole(row, deps.caller) == "" {
+		return false
+	}
+	// A row declaring no write paths grades none, so a move on it stays refused.
+	if moves && len(row.Paths.Write) == 0 {
+		return false
+	}
+	root := row.CheckoutRoot
+	if root == "" && row.Worktree != nil {
+		root = row.Worktree.Root
+	}
+	return root != "" && within(cwd, root)
+}
+
+// pushedRebaseRefusal is why a worker may not rebase from upstream, "" when it may.
+// A remote holding a commit the rebase rewrites would fork history others fetched.
+func pushedRebaseRefusal(ctx context.Context, opts types.VCSOptions, backend string, site vcsSite, upstream string) string {
+	root, ok := siteCheckout(ctx, opts, backend, site)
+	if !ok {
+		return "Which checkout it rebases in cannot be read, so whether a remote holds the commits it rewrites cannot be shown."
+	}
+	rewritten := upstream + "..HEAD"
+	all, errAll := gitNames(ctx, root, "rev-list", rewritten)
+	local, errLocal := gitNames(ctx, root, "rev-list", rewritten, "--not", "--remotes")
+	if err := cmp.Or(errAll, errLocal); err != nil {
+		return fmt.Sprintf("The commits %s rewrites cannot be read in %s, so whether a remote holds them cannot be shown: %v.", upstream, root, err)
+	}
+	for _, c := range all {
+		if !slices.Contains(local, c) {
+			return fmt.Sprintf("It rewrites %s, which a remote holds, and a worker rebases only commits no remote holds.", c)
+		}
+	}
+	return ""
+}

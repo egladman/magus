@@ -3099,9 +3099,12 @@ func workerVCSRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.J
 	if merged, merge := workerMerge(inv); why == "" && merge && row.Integrating() && squashes(inv) {
 		why = squashRefusal(merged)
 	}
-	operand, rebase := integratorRebase(inv)
+	operand, rebase := rebaseCall(inv)
 	if why == "" && rebase && !integrator {
 		why = ownBranchRefusal(ctx, opts, row, inv.Name, site)
+	}
+	if upstream := rebaseUpstream(inv); why == "" && rebase && !integrator && upstream != "" {
+		why = pushedRebaseRefusal(ctx, opts, inv.Name, site, upstream)
 	}
 	if why == "" && rebase && operand != "" && !mergesBase(operand, base, row) {
 		why = rebaseRefusal(operand, base, row)

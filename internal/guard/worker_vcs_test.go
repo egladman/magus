@@ -628,6 +628,34 @@ func (s *WorkerMoveSuite) TestAnAliasNamedMvStaysAnAlias() {
 	s.Contains(s.from(s.own, "git -c alias.mv=push mv origin"), "`git -c alias.mv`")
 }
 
+func (s *WorkerMoveSuite) graded(dir, line string) bool {
+	return leaseGradesVCS(s.testContext(), Dependencies{callDir: dir}, s.worker.ID, line, DialectBash)
+}
+
+func (s *WorkerMoveSuite) TestALoneMoveIsLeaseGraded() {
+	s.True(s.graded(s.own, "git mv a.txt b.txt"))
+}
+
+func (s *WorkerMoveSuite) TestAChainedMoveIsNotLeaseGraded() {
+	s.False(s.graded(s.own, "git mv a.txt b.txt; git mv c.txt d.txt"))
+}
+
+func (s *WorkerMoveSuite) TestAMoveFromAnotherCheckoutIsNotLeaseGraded() {
+	s.False(s.graded(s.repo.main, "git mv a.txt b.txt"))
+	s.False(s.graded(s.own, fmt.Sprintf("git -C %s mv a.txt b.txt", s.own)))
+}
+
+func (s *WorkerMoveSuite) TestARedirectedOrAssignedMoveIsNotLeaseGraded() {
+	s.False(s.graded(s.own, "git mv a.txt b.txt > out.txt"))
+	s.False(s.graded(s.own, "X=1 git mv a.txt b.txt"))
+}
+
+func (s *WorkerMoveSuite) TestAMoveOnAPathlessRowIsNotLeaseGraded() {
+	s.worker.Paths.Write = nil
+	s.ledger()
+	s.False(s.graded(s.own, "git mv a.txt b.txt"))
+}
+
 type WorkerReattachSuite struct{ judgedWorker }
 
 func TestWorkerReattachSuite(t *testing.T) { suite.Run(t, new(WorkerReattachSuite)) }
@@ -961,6 +989,45 @@ func (s *WorkerRebaseSuite) TestRebasesItsBranchOntoARefItsRowNames() {
 	}
 }
 
+func (s *WorkerRebaseSuite) graded(acting, line string) bool {
+	return leaseGradesVCS(contextWithLedger(s.T(), s.at), Dependencies{callDir: s.wt}, acting, line, DialectBash)
+}
+
+func (s *WorkerRebaseSuite) TestARebaseOntoTheBaseIsLeaseGraded() {
+	s.True(s.graded(s.worker.ID, "git rebase --onto origin/main HEAD~1"))
+}
+
+func (s *WorkerRebaseSuite) TestAnInteractiveOrExecRebaseIsNotLeaseGraded() {
+	s.False(s.graded(s.worker.ID, "git rebase -i origin/main"))
+	s.False(s.graded(s.worker.ID, "git rebase --exec true origin/main"))
+	s.False(s.graded(s.worker.ID, "git rebase --update-refs origin/main"))
+}
+
+func (s *WorkerRebaseSuite) TestADeadLeaseIsNotLeaseGraded() {
+	s.False(s.graded("", "git rebase origin/main"))
+	s.False(s.graded("no-such-job", "git rebase origin/main"))
+}
+
+func (s *WorkerRebaseSuite) TestAPathlessRowGradesARebaseButNotAMove() {
+	s.worker.Paths.Write = nil
+	s.ledger()
+	s.True(s.graded(s.worker.ID, "git rebase origin/main"))
+	s.False(s.graded(s.worker.ID, "git mv a.txt b.txt"))
+}
+
+func (s *WorkerRebaseSuite) TestIsRefusedARebaseOfPushedCommits() {
+	pushed := s.repo.commitFiles(s.wt, map[string]string{"cmd/magus/x.go": "package main\n"})
+	s.repo.git(s.wt, "push", "-q", "origin", "lease-job")
+	reason := s.judge("git rebase origin/main")
+	s.Contains(reason, pushed)
+	s.Contains(reason, "only commits no remote holds")
+	s.Empty(s.judge("git rebase --continue"), "the rebase it finishes was graded when it began")
+}
+
+func (s *WorkerRebaseSuite) TestRebasesCommitsNoRemoteHolds() {
+	s.repo.commitFiles(s.wt, map[string]string{"cmd/magus/x.go": "package main\n"})
+	s.Empty(s.judge("git rebase origin/main"))
+}
 // Rebasing onto the base its pull request targets is how a branch takes main without a merge.
 func (s *WorkerRebaseSuite) TestRebasesItsBranchOntoTheBase() {
 	s.Empty(s.judge("git rebase origin/main"))
