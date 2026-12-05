@@ -292,7 +292,7 @@ func (s *HolderStoppedSuite) TestTheDeadlineEndsAStampedRow() {
 		return nil
 	}))
 
-	rows, err := s.at(s.row("w").Deadline + 60).List(s.T().Context(), job.IncludingEnded(), job.Swept())
+	rows, err := s.at(s.row("w").Deadline+60).List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1)
 	s.Equal(job.StateNoReturn, rows[0].State, rows[0].EndReason)
