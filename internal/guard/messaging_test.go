@@ -32,9 +32,21 @@ func (s *MessageNeverRefusedSuite) send(to, kind, text, lease string) verdict.Ju
 	return Judge(s.f.testContext(s.T()), Dependencies{}, Request{Input: input, Host: "claude-code", Lease: lease, RendersAsk: true})
 }
 
+func (s *MessageNeverRefusedSuite) crossSession(toolInput string, lease string) verdict.Judgment {
+	input := fmt.Sprintf(`{"session_id":"8f2c6a1e","cwd":"/Users/dev/repo","hook_event_name":"PreToolUse","tool_name":"CrossSessionMessage",`+
+		`"tool_input":%s,"tool_use_id":"toolu_12"}`, toolInput)
+	return Judge(s.f.testContext(s.T()), Dependencies{}, Request{Input: input, Host: "claude-code", Lease: lease, RendersAsk: true})
+}
+
 func (s *MessageNeverRefusedSuite) passes(v verdict.Judgment) {
 	s.T().Helper()
 	s.NotContains([]verdict.Decision{verdict.Deny, verdict.Ask}, v.Decision, v.Reason)
+}
+
+// A cross-session message is judged by the envelope fields envelopeContinuation reads.
+func (s *MessageNeverRefusedSuite) TestACrossSessionMessageToANamedSession() {
+	s.passes(s.crossSession(`{"to":"local_813e3352","message":"CI is green on the head."}`, ""))
+	s.passes(s.crossSession(`{"to":"local_813e3352","message":"Filed; job wait has it."}`, "guard-facts"))
 }
 
 func (s *MessageNeverRefusedSuite) TestARootToAnotherSession() {

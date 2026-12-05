@@ -276,7 +276,7 @@ func PrintWorkByOwner(w io.Writer, r broker.WorkReport, now time.Time) {
 	if len(r.Seats) > 0 {
 		fmt.Fprintln(tw, "\nvalidation seats")
 		for _, seat := range r.Seats {
-			fmt.Fprintf(tw, "  %s\tjob %s\tpid %d %s\tseated %s\t%s\n", seat.Tree, cmp.Or(seat.Lease, "-"), seat.PID,
+			fmt.Fprintf(tw, "  %s\tjob %s\tpid %d %s\tseated %s\t%s\n", seat.Tree, cmp.Or(seat.Job, "-"), seat.PID,
 				aliveText(seat.PIDAlive, "running", "exited"),
 				cmp.Or(sessions.FormatDur(now.Sub(seat.Since).Round(time.Second)), "0s"), seatGroupsText(seat.Groups))
 			if seat.Dead() {
@@ -297,7 +297,7 @@ func PrintWorkByOwner(w io.Writer, r broker.WorkReport, now time.Time) {
 // DeadSeatText says that a seat is held by a dead group and what frees it.
 func DeadSeatText(seat broker.Seat) string {
 	return fmt.Sprintf("job %s's seat in tree %s is held by a dead group: its run (pid %d) and every group it recorded have ended, "+
-		"while the connection holding the seat is still open; `%s` frees it", seat.Lease, seat.Tree, seat.PID, hint.JobStop.With(seat.Lease))
+		"while the connection holding the seat is still open; `%s` frees it", seat.Job, seat.Tree, seat.PID, hint.JobStop.With(seat.Job))
 }
 
 // seatGroupsText is each recorded group of a seat, and whether it still runs.

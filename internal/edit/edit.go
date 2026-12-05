@@ -32,6 +32,7 @@ const (
 	noSuchFile     = "no such file"
 	notLocal       = "not a path inside the workspace"
 	createdMode    = fs.FileMode(0o644)
+	executableMode = fs.FileMode(0o755)
 	createdDirMode = fs.FileMode(0o755)
 )
 
@@ -43,11 +44,15 @@ type Site struct {
 }
 
 // Request is every write one plan makes: sites in files that
-// exist, files that do not exist yet, and files to remove.
+// exist, files that do not exist yet, files to remove and files to
+// move. Kept are the files a recursive removal leaves, which the
+// plan reports and never writes.
 type Request struct {
 	Sites   []Site
 	Creates []Creation
 	Removes []string
+	Moves   []types.Move
+	Kept    []types.Refusal
 }
 
 // Option configures [Resolve].
@@ -82,6 +87,7 @@ type Plan struct {
 	opts    options
 	root    string
 	files   []*fileEdit
+	kept    []types.Refusal
 	refused []types.Refusal
 }
 
@@ -93,7 +99,9 @@ type fileEdit struct {
 	digestAfter   string
 	spans         []types.EditSpan
 	created       bool
-	removed       bool
+	// createdAs is a created file's mode as its change set it.
+	createdAs types.FileMode
+	removed   bool
 	// makesDirs are the missing parents of a created file.
 	makesDirs []string
 }
@@ -123,7 +131,7 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 		}
 		byPath[rel] = append(byPath[rel], s)
 	}
-	creates := map[string]string{}
+	creates := map[string]Creation{}
 	for _, c := range req.Creates {
 		rel, ok := localPath(c.Path)
 		_, edited := byPath[rel]
@@ -136,9 +144,16 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 		case twice:
 			p.refuse(types.Refusal{Path: rel, Reason: "created twice; keep one creation"})
 		default:
-			creates[rel] = c.Content
+			creates[rel] = c
 		}
 	}
+	for _, m := range req.Moves {
+		// TODO: not built. A move resolves as a removal of From and a
+		// creation of To holding its bytes and mode.
+		p.refuse(types.Refusal{Path: m.From, Reason: "a move is not resolved yet; " +
+			"create the file at its new path with splice\\create, then remove this one with splice\\remove"})
+	}
+	p.kept = slices.Clone(req.Kept)
 	removes := map[string]bool{}
 	for _, r := range req.Removes {
 		rel, ok := localPath(r)
@@ -265,7 +280,7 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 
 // createFile plans a new file and the parents it needs, or
 // refuses and returns nil.
-func (p *Plan) createFile(rel, content string) *fileEdit {
+func (p *Plan) createFile(rel string, c Creation) *fileEdit {
 	refuseFile := func(reason string) {
 		p.refuse(types.Refusal{Path: rel, Reason: reason})
 	}
@@ -304,10 +319,14 @@ func (p *Plan) createFile(rel, content string) *fileEdit {
 		refuseFile(err.Error())
 		return nil
 	}
-	after := []byte(content)
+	mode := createdMode
+	if c.Mode == types.FileExecutable {
+		mode = executableMode
+	}
+	after := []byte(c.Content)
 	return p.graded(&fileEdit{
-		path: rel, mode: createdMode, after: after, digestAfter: digest(after),
-		created: true, makesDirs: missing,
+		path: rel, mode: mode, after: after, digestAfter: digest(after),
+		created: true, createdAs: c.Mode, makesDirs: missing,
 	})
 }
 
@@ -430,7 +449,7 @@ func (p *Plan) Files() []types.EditedFile {
 	}
 	out := make([]types.EditedFile, 0, len(p.files))
 	for _, f := range p.files {
-		out = append(out, types.EditedFile{Path: f.path, DigestBefore: f.digestBefore, DigestAfter: f.digestAfter})
+		out = append(out, types.EditedFile{Path: f.path, DigestBefore: f.digestBefore, DigestAfter: f.digestAfter, Mode: f.createdAs})
 	}
 	return out
 }
@@ -474,6 +493,31 @@ func (p *Plan) MakesDirs() []string {
 	}
 	slices.Sort(dirs)
 	return slices.Compact(dirs)
+}
+
+// Moves are the files the plan renames, sorted by source path.
+// Empty for a refused plan.
+//
+// TODO: not built. Resolve refuses every move, so a plan holds none.
+func (p *Plan) Moves() []types.Move { return nil }
+
+// Kept are the files a recursive removal leaves in place, each with
+// why, as the request carried them. Empty for a refused plan.
+func (p *Plan) Kept() []types.Refusal {
+	if len(p.refused) > 0 {
+		return nil
+	}
+	return slices.Clone(p.kept)
+}
+
+// Pruned are the workspace-relative directories the plan empties,
+// innermost first, which [Plan.Apply] removes. Empty for a refused
+// plan.
+func (p *Plan) Pruned() []string {
+	if len(p.refused) > 0 {
+		return nil
+	}
+	return p.prunes()
 }
 
 // Apply stages every file before publishing them individually. On failure
@@ -557,6 +601,11 @@ func (p *Plan) Apply() error {
 		}
 	}
 	made = nil
+	for _, dir := range p.prunes() {
+		if err := root.Remove(dir); err != nil {
+			return errors.Join(fmt.Errorf("edit: every file written, prune %s: %w", dir, err), discard())
+		}
+	}
 	return discard()
 }
 

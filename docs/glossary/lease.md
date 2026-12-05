@@ -31,10 +31,10 @@ In the docs:
 
 - [A lease narrows it further](../concepts/sandbox.md#a-lease-narrows-it-further)
 - [lease-checkout](../decisions/0015-a-call-runs-where-its-line-says.md#lease-checkout)
+- [ADR 0070: a started session is a worker while it holds a lease](../decisions/0070-a-started-session-is-a-worker-while-it-holds-a-lease.md#adr-0070-a-started-session-is-a-worker-while-it-holds-a-lease)
 - [Correlating a spawn to a lease](../guides/integrations/agents/any-host.md#correlating-a-spawn-to-a-lease)
 - [Lease capture](../guides/integrations/agents/claude-code.md#lease-capture)
 - [leaseEnabled](../reference/buzz/termkit.md#leaseenabled)
-- [lease-authority](../reference/rules/lease-authority.md#lease-authority)
 
 In the code (`magus refs <name>` lists every site):
 

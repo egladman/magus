@@ -206,6 +206,12 @@ type Step struct {
 	// an entry only when every update file ended it with the bytes the key saw.
 	Updates []types.Glob // ctx.writesFiles(..., editsExistingSource: true) globs, and a bare op's edits
 	Ops     []string     // "spell::op" of each op a bare-op step runs; MGS4007 names its edits
+	// SlotOps are the "spell::op" ops whose slot policies this step's claim folds, the
+	// ops its body statically reaches. SlotFoldUnread reports a call the walk could not
+	// name, so the claim falls to the workspace policy. Both are unhashed: a claim sizes
+	// a run, never what it produces.
+	SlotOps        []string
+	SlotFoldUnread bool
 	// OwnedOutputs spans EVERY target in EVERY project, not the running one, because
 	// ctx.needs puts a chained target's writes inside this step's window and a workspace
 	// target does the same across projects.

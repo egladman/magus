@@ -152,6 +152,7 @@
 {"group":"file:changes/unreleased/format-tidy-args.md","path":"changes/unreleased/format-tidy-args.md"}
 {"group":"file:changes/unreleased/four-model-tiers-named-for-the-work.md","path":"changes/unreleased/four-model-tiers-named-for-the-work.md"}
 {"group":"file:changes/unreleased/gaps-round-2.md","path":"changes/unreleased/gaps-round-2.md"}
+{"group":"file:changes/unreleased/gaps-stop.md","path":"changes/unreleased/gaps-stop.md"}
 {"group":"file:changes/unreleased/gate-could-not-run-here.md","path":"changes/unreleased/gate-could-not-run-here.md"}
 {"group":"file:changes/unreleased/gate-fits-machine.md","path":"changes/unreleased/gate-fits-machine.md"}
 {"group":"file:changes/unreleased/gitattributes-carve-outs.md","path":"changes/unreleased/gitattributes-carve-outs.md"}
@@ -355,6 +356,7 @@
 {"group":"file:changes/unreleased/spell-import-memo.md","path":"changes/unreleased/spell-import-memo.md"}
 {"group":"file:changes/unreleased/spell-publish.md","path":"changes/unreleased/spell-publish.md"}
 {"group":"file:changes/unreleased/spells-can-be-imported-from-registry.md","path":"changes/unreleased/spells-can-be-imported-from-registry.md"}
+{"group":"file:changes/unreleased/splice-plan-lease-entry.md","path":"changes/unreleased/splice-plan-lease-entry.md"}
 {"group":"file:changes/unreleased/splice-removes-files.md","path":"changes/unreleased/splice-removes-files.md"}
 {"group":"file:changes/unreleased/stale-binary-advisory-go-c-deny.md","path":"changes/unreleased/stale-binary-advisory-go-c-deny.md"}
 {"group":"file:changes/unreleased/stale-binary-lets-recovery-through.md","path":"changes/unreleased/stale-binary-lets-recovery-through.md"}
@@ -875,7 +877,6 @@
 {"group":"file:docs/reference/rules/checkpoint-state.md","path":"docs/reference/rules/checkpoint-state.md"}
 {"group":"file:docs/reference/rules/compat-marker.md","path":"docs/reference/rules/compat-marker.md"}
 {"group":"file:docs/reference/rules/conflict-rewrite.md","path":"docs/reference/rules/conflict-rewrite.md"}
-{"group":"file:docs/reference/rules/continue-cold-worker.md","path":"docs/reference/rules/continue-cold-worker.md"}
 {"group":"file:docs/reference/rules/deviation-author.md","path":"docs/reference/rules/deviation-author.md"}
 {"group":"file:docs/reference/rules/echo-on-success.md","path":"docs/reference/rules/echo-on-success.md"}
 {"group":"file:docs/reference/rules/exit-status-echo.md","path":"docs/reference/rules/exit-status-echo.md"}
@@ -1204,6 +1205,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/heartbeat_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/heredoc.go"}
 {"group":"dir:internal/guard","path":"internal/guard/heredoc_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/holder.go"}
+{"group":"dir:internal/guard","path":"internal/guard/holder_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/hook_checkout.go"}
 {"group":"dir:internal/guard","path":"internal/guard/hook_checkout_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/hook_deps.go"}
@@ -1238,6 +1241,7 @@
 {"group":"dir:internal/guard","path":"internal/guard/lease_denial.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lease_denial_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lease_integration_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/lease_rebase_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lease_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/load_contract.go"}
 {"group":"dir:internal/guard","path":"internal/guard/load_contract_test.go"}
@@ -1249,6 +1253,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/magus_timeout_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/mcp.go"}
 {"group":"dir:internal/guard","path":"internal/guard/mcp_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/messaging.go"}
+{"group":"dir:internal/guard","path":"internal/guard/messaging_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/model_tier_context.go"}
 {"group":"dir:internal/guard","path":"internal/guard/model_tier_context_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/monitor.go"}
@@ -1275,6 +1281,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/process_lookup.go"}
 {"group":"dir:internal/guard","path":"internal/guard/process_signal.go"}
 {"group":"dir:internal/guard","path":"internal/guard/process_signal_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/publish.go"}
+{"group":"dir:internal/guard","path":"internal/guard/publish_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/push.go"}
 {"group":"dir:internal/guard","path":"internal/guard/push_coverage.go"}
 {"group":"dir:internal/guard","path":"internal/guard/push_coverage_test.go"}
@@ -1283,6 +1291,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/read_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/release_advice.go"}
 {"group":"dir:internal/guard","path":"internal/guard/release_advice_test.go"}
+{"group":"dir:internal/guard","path":"internal/guard/request.go"}
+{"group":"dir:internal/guard","path":"internal/guard/request_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/reset.go"}
 {"group":"dir:internal/guard","path":"internal/guard/reset_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/resume_warm.go"}
@@ -1322,8 +1332,6 @@
 {"group":"dir:internal/guard","path":"internal/guard/spawn.go"}
 {"group":"dir:internal/guard","path":"internal/guard/spawn_ceiling.go"}
 {"group":"dir:internal/guard","path":"internal/guard/spawn_ceiling_test.go"}
-{"group":"dir:internal/guard","path":"internal/guard/spawn_rule.go"}
-{"group":"dir:internal/guard","path":"internal/guard/spawn_rule_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/spawn_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/spawn_validated.go"}
 {"group":"dir:internal/guard","path":"internal/guard/spawn_validated_test.go"}
@@ -1571,6 +1579,8 @@
 {"group":"dir:internal/review","path":"internal/review/unread_test.go"}
 {"group":"dir:internal/sandbox","path":"internal/sandbox/adopt.go"}
 {"group":"dir:internal/sandbox","path":"internal/sandbox/adopt_test.go"}
+{"group":"dir:internal/sandbox","path":"internal/sandbox/confiner.go"}
+{"group":"dir:internal/sandbox","path":"internal/sandbox/confiner_test.go"}
 {"group":"dir:internal/sandbox","path":"internal/sandbox/defaults.go"}
 {"group":"dir:internal/sandbox","path":"internal/sandbox/defaults_test.go"}
 {"group":"dir:internal/sandbox","path":"internal/sandbox/hint.go"}

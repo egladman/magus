@@ -802,6 +802,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		}
 		at := hookLocation(ctx, deps)
 		recordMessageTopics(hint.NewGate(at.cacheDir, who.factsKey()), input)
+		clearHandedReply(hint.NewGate(at.cacheDir, who.factsKey()))
 		return adviseMessage(ctx, at, who, req.RendersContext)
 	}
 	if req.ToolMs > 0 {
@@ -895,14 +896,9 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 					v = unfiled
 				}
 			}
-			v = gradeWorkspaceStop(withJobStoreRows(ctx, at), deps, v, input, who, at, lease)
-			if v.Decision != verdict.Deny {
-				if handed, refused := judgeHandedCommands(ctx, deps, req, at.dir, input); refused {
-					v = handed
-				}
-			}
+			v, handed := gradeHandedStop(withJobStoreRows(ctx, at), deps, req, v, who, at, lease)
 			if !req.DryRun && !req.Observe {
-				v = adviseStop(ctx, at, who, input, v)
+				recordHandedReply(hint.NewGate(at.cacheDir, who.factsKey()), who.Agent, handed)
 				if _, err := endStoppedSession(ctx, job.NewStore(at.jobs()), who.caller(), input, req.HostResumesOnBackgroundFrom, v); err != nil {
 					v.Context = fmt.Sprintf("%smagus workspace: the job store did not end the job this session held: %s", strings.TrimPrefix(v.Context+"\n", "\n"), err)
 				}

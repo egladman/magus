@@ -282,6 +282,7 @@ var defaults = map[string]decision{
 	"raw-tool":                  Deny,
 	readNavigation:              Deny,
 	"read-paging":               Deny,
+	"reply-blocks":              Deny,
 	"search-translation":        Deny,
 	"sed-in-place":              Deny,
 	"sibling-checkout":          Deny,

@@ -8,27 +8,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
-)
 
-// PatchOpKind is one JSON Patch (RFC 6902) operation name. A charm is an ordered
-// patch applied over the target's base argv, treated as a JSON array of strings.
-//
-// It is a defined type rather than a bare string so the Buzz mirror can declare it as
-// an enum: charm.buzz used to write `op = "add"` by hand at every constructor, where a
-// typo produced a patch that failed validation at load with a message naming the value
-// rather than the line. `PatchOpKind.add` is checked when the spell compiles.
-type PatchOpKind string
-
-const (
-	// OpNone is the zero value. It is not a valid operation (ValidatePatch rejects
-	// it) and exists so the mirror's enum has a default case to name.
-	OpNone    PatchOpKind = ""
-	OpAdd     PatchOpKind = "add"
-	OpRemove  PatchOpKind = "remove"
-	OpReplace PatchOpKind = "replace"
-	OpMove    PatchOpKind = "move"
-	OpCopy    PatchOpKind = "copy"
-	OpTest    PatchOpKind = "test"
+	"github.com/egladman/magus/libs/codec/json/patch"
 )
 
 // External is an op's declared relation to the world outside this tree: it names
@@ -72,7 +53,7 @@ const (
 // a charm rewrites individual args, never swaps the whole argv (let alone cmd).
 func ValidatePatch(ops []PatchOp) error {
 	for i, op := range ops {
-		if !op.Op.known() {
+		if !op.Op.Valid() {
 			return fmt.Errorf("magus/spell: op %d: unknown JSON Patch op %q", i, op.Op)
 		}
 		if op.Path == "" {
@@ -81,7 +62,7 @@ func ValidatePatch(ops []PatchOp) error {
 		if op.Path[0] != '/' {
 			return fmt.Errorf("magus/spell: op %d (%s): path %q must begin with %q", i, op.Op, op.Path, "/")
 		}
-		if op.Op == OpMove || op.Op == OpCopy {
+		if op.Op == patch.OpMove || op.Op == patch.OpCopy {
 			if op.From == "" || op.From[0] != '/' {
 				return fmt.Errorf("magus/spell: op %d (%s): requires a 'from' pointer beginning with %q", i, op.Op, "/")
 			}
@@ -430,13 +411,4 @@ func (d Descriptor) ServiceOpNames() []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-func (k PatchOpKind) known() bool {
-	switch k {
-	case OpAdd, OpRemove, OpReplace, OpMove, OpCopy, OpTest:
-		return true
-	case OpNone:
-	}
-	return false
 }

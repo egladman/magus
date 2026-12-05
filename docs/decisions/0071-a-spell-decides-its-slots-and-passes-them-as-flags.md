@@ -1,7 +1,7 @@
 ---
 title: "ADR 0071: a spell decides its slots and passes them as flags"
 order: 71
-description: On 2026-12-03 the person decided how magus sizes and delivers concurrency for every spell, and on 2026-12-04 settled how it is built. No spell sets a width today; core seats GOMAXPROCS and GOFLAGS -p on every process and a make jobserver at two or more slots, so vitest, cargo test, golangci-lint, dprint and others take every core while the broker counts one. A step now claims a floor and a ceiling of slots from a slot policy, a pure Buzz function the repository owns, declared workspace-wide in the root magusfile and per op in a project magusfile. With no history a step claims max(2, cores/4) as both floor and ceiling, and measured runs widen the ceiling. A target claims once, folding the policies of the ops its body reaches by the larger floor and ceiling. Each spell op passes the grant as the tool's own flag, or as $MAGUS_SLOTS or a named variable where no flag exists. The step's seat becomes one Lease in libs/safetyscissors/budget that splits among concurrent calls, and every lease gets a jobserver. Core's goEnviron and RestoreGoWidth are deleted. The grant never enters a cache key. Every run ends with a slots report. Nothing is built yet, and it ships in one pull request.
+description: On 2026-12-03 the person decided how magus sizes and delivers concurrency for every spell, and on 2026-12-04 settled how it is built. No spell sets a width today; core seats GOMAXPROCS and GOFLAGS -p on every process and a make jobserver at two or more slots, so vitest, cargo test, golangci-lint, dprint and others take every core while the broker counts one. A step now claims a floor and a ceiling of slots from a slot policy, a pure Buzz function the repository owns, declared by each spell's required mgs_getSlotPolicy hook, overridden per op by a project magusfile's slotPolicy option, and workspace-wide in the root magusfile. With no history a step claims max(2, cores/4) as both floor and ceiling, and measured runs widen the ceiling. A target claims once, folding the policies of the ops its body reaches by the larger floor and ceiling. Each spell op passes the grant as the tool's own flag, or as $MAGUS_SLOTS or a named variable where no flag exists. The step's seat becomes one Lease in libs/safetyscissors/budget that splits among concurrent calls, and every lease gets a jobserver. Core's goEnviron and RestoreGoWidth are deleted, and the broker's job-id fields and their JSON key are renamed. The grant never enters a cache key. Every run ends with a slots report. Nothing is built yet, and it ships in one pull request.
 tags: [adr, decision, concurrency, slots, spells, broker, jobserver, report, lease]
 status: accepted (not built)
 date: 2026-12-03
@@ -129,6 +129,9 @@ request.
 | Every spell takes part; core measures and enforces, and holds no language                                 | planned |
 | The slot policy is declared Buzz, resolved most specific first                                            | planned |
 | The workspace policy is declared once in the root magusfile; an op's policy in its project's magusfile    | planned |
+| A spell's default policy is its required `mgs_getSlotPolicy` hook; a spell without one is refused         | planned |
+| A project magusfile overrides op policies with one `slotPolicy` option in `magus\project`                 | planned |
+| The broker's job-id fields and their JSON key `lease` are renamed, a recorded wire-format break           | planned |
 | A policy runs in a pure Buzz session with no host modules                                                 | planned |
 | A target claims once, folding its reachable ops' policies by the larger floor and the larger ceiling      | planned |
 | An op the fold cannot read is flagged, its target falls to the workspace policy, and the report says so   | planned |
@@ -191,8 +194,8 @@ because the claim is taken before the body runs. For each op a target reaches, t
 layer that answers wins:
 
 1. a magusfile `slots` pin, exact, which answers for the whole target;
-2. an op's own policy;
-3. the spell's default policy;
+2. the project magusfile's `slotPolicy` option, which branches on `m.op`;
+3. the spell's default policy, its `mgs_getSlotPolicy` hook;
 4. a workspace-wide default policy;
 5. the built-in default above.
 
@@ -200,12 +203,26 @@ A consumer, or their agents, replaces or wraps any layer from their own Buzz: a 
 may call the layer below it and adjust the answer. Inside a body, `proc\withSlots` stays
 the scoped override.
 
+Every layer is one function shape, `fun(m: SlotMeasures) > SlotClaim`. Since every spell
+must declare a policy, layer 3 answers every op a fold holds; layers 4 and 5 answer a
+target that reaches no op or whose fold could not be read, and any policy that calls down
+to them.
+
 ### Where a policy is declared
 
 The workspace-wide policy is declared in the root magusfile with `magus\slotPolicy`,
 once, and only there, the pattern `magus\modelTiers` already follows (magusfile.buzz:120).
-A second call, or a call outside the root magusfile, fails at load. A per-op policy is
-declared in the project magusfile that uses the op.
+A second call, or a call outside the root magusfile, fails at load.
+
+A spell's default policy is the spell-contract hook `mgs_getSlotPolicy`, beside the other
+`mgs_get*` hooks. It returns the policy function, `fun() > fun(SlotMeasures) > SlotClaim`,
+and it is required: the spell contract refuses a spell without it, with a diagnostic, so a
+serial tool's author decides 1 on purpose rather than inheriting a default. Every shipped
+spell gains one in the pull request that builds this.
+
+A project magusfile overrides op policies with one `slotPolicy` option in
+`magus\project`, a function of the same shape. It branches on `m.op` and may call the
+spell's policy for the rest:
 
 ```buzz
 import "spells/golang/spell" as go;
@@ -214,8 +231,12 @@ fun goSlots(m: SlotMeasures) > SlotClaim {
     if (m.op == "go-test") {
         return SlotClaim{floor = 4, ceiling = m.cores};
     }
-    return go\slotPolicy(m);
+    return go\mgs_getSlotPolicy()(m);
 }
+
+magus\project({
+    "slotPolicy": goSlots,
+});
 ```
 
 ### A policy is a function of its measures alone
@@ -303,7 +324,10 @@ and never stored. A reader tells them apart by the package, `budget.Lease` again
 job store, and prose says slot lease or job lease wherever both are near. Fields that mean
 the job id where they sit beside a slot lease (`broker.Seat.Lease`, `broker.Group.Lease`,
 `leaseWeight`; broker/owner.go:117, 127 and internal/cache/machine_gate.go:698-718) are
-renamed so their names say job.
+renamed so their names say job, and their JSON key `lease` is renamed with them. That key
+is the wire format between a broker and its clients, so the rename is a recorded break: a
+broker and a client from different builds disagree on it. The person accepted the break
+on 2026-12-04 rather than keep the old key.
 
 A lease is acquired with its release, `Done func(error)`, the shape the person picked
 after `database/sql`'s release and `context.WithCancel`'s cancel. Calling `Done` hands
@@ -345,8 +369,12 @@ It deletes:
 - `RunChildSync` (internal/proc/client.go:133);
 - the release and acquire bodies in `ProcWithSlots` (std/os.go:639) and
   `archiveHoldThreads` (std/archive.go:411);
-- `poolSlots.Yield` (magus.go:2213) and `limiterSlots.Yield`;
+- `limiterSlots.Yield`;
 - the separate yield inside `LendMachineClaim` (internal/cache/machine_gate.go:313).
+
+`poolSlots.Yield` (magus.go:2213) stays, as a one-line adapter over `Lend`, because
+`gopherbuzz.Semaphore` requires `Yield` (libs/gopherbuzz/pool.go:26, called at
+pool.go:396).
 
 It fixes the drift under `proc\withSlots(n)`: today the recorded count stays at the old
 width, so a yield inside the callback releases the old count and can free a peer's slots
@@ -420,6 +448,9 @@ warn  docs lint         granted 6 of 10   used 1.1   0m48s   claimed more than i
 - [Delete before you add](../design/principles/delete-before-you-add.md): relied on. One
   lease replaces four seat values and their hand pairings, and `RestoreGoWidth` goes with
   `goEnviron` rather than staying to undo it.
+- [A deliberate break never merges red](../design/principles/a-deliberate-break-never-merges-red.md):
+  relied on. The seat API, the spell contract's required hook and the broker's `lease`
+  JSON key break on purpose, and each break is recorded.
 - [A record of refusals](../design/refusals.md): relied on. Live load stays out of the
   policy's inputs, and the pure session enforces it.
 
@@ -511,6 +542,27 @@ warn  docs lint         granted 6 of 10   used 1.1   0m48s   claimed more than i
 - Reopen if the glossary's usage list cannot keep slot leases apart from job leases once
   the job fields are renamed.
 
+### A spell with no policy falls to the built-in default
+
+- Why it lost: a serial tool's spell that forgot a policy would claim two slots or more
+  and hold what it never uses; a required hook makes its author decide 1 on purpose.
+- Evidence: the audit's serial rows: gofmt, tsc, cosign, shellcheck, markdownlint.
+- Reopen if most shipped spells' hooks only return the built-in default.
+
+### Op policies as a map keyed by op
+
+- Why it lost: it is a second shape beside the policy function. One `slotPolicy` function
+  that branches on `m.op` is the same shape at every layer and can call the spell's policy.
+- Evidence: the 2026-12-04 ruling; the layer order above.
+- Reopen if project policies are mostly flat tables that never call the layer below.
+
+### Keep the broker's `lease` JSON key
+
+- Why it lost: the person accepted the wire-format break on 2026-12-04 rather than keep a
+  key that says lease where it means the job, beside a slot lease.
+- Evidence: broker/owner.go:117, 127.
+- Reopen if a released broker must serve clients from an older release.
+
 ### Release with a plain func()
 
 - Why it lost: the person picked `Done func(error)` on 2026-12-04. The reviewer's reason
@@ -570,10 +622,13 @@ warn  docs lint         granted 6 of 10   used 1.1   0m48s   claimed more than i
   cmd/magus/main.go:61; the go spell's ops gain the flags. ADR 0066's Go width row
   changes when they go.
 - libs/safetyscissors/budget's seat API breaks: `WithSlotsHeld`, `WithSlotHeld` and
-  `WithoutSlotHeld` give way to `Lease`, and the broker's job-id fields are renamed. magus
-  is pre-1.0, so the break is deliberate and recorded in the build's change entry.
-- Each spell in the audit gains a policy and a delivery when built: rust, typescript,
-  python, experimental/nx, markdown, and the serial tools' exact 1.
+  `WithoutSlotHeld` give way to `Lease`. The broker's job-id fields and their `lease` JSON
+  key are renamed, so a broker and a client from different builds disagree on the key.
+  magus is pre-1.0, so both breaks are deliberate and recorded in the build's change entry.
+- Every shipped spell gains `mgs_getSlotPolicy` in this pull request, and the audit's
+  spells gain a delivery: rust, typescript, python, experimental/nx, markdown, and the
+  serial tools' exact 1. A spell outside this repository without the hook is refused until
+  it declares one.
 - The root magusfile gains `magus\slotPolicy`; the extractor resolves import handles to
   spell names, which also corrects the cache key for an aliased import.
 - The slot glossary no longer says most targets take one slot, the lease glossary gains
@@ -627,3 +682,15 @@ The person made ten rulings on 2026-12-04 from rows `slots-0071-scout`,
 9. `RestoreGoWidth` is deleted with `goEnviron`. The 2026-12-03 text said it "is
    rechecked when they move".
 10. Everything ships in one pull request.
+
+### 2026-12-04: the spell hook, the project option, the broker's key and `poolSlots.Yield`
+
+The person made four more rulings on 2026-12-04, written into Decision above.
+
+1. A spell's default policy is the required spell-contract hook `mgs_getSlotPolicy`; it
+   replaces the sketch's `go\slotPolicy`.
+2. A project magusfile overrides op policies with one `slotPolicy` function in
+   `magus\project`; a map keyed by op is now an Alternative.
+3. The broker's job-id fields and their JSON key `lease` are renamed, a recorded break of
+   the wire format between processes.
+4. `poolSlots.Yield` stays as an adapter over `Lend`, and leaves the deletion list.

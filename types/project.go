@@ -279,6 +279,9 @@ type Project struct {
 	// every target in the project, so an unrelated build would miss the cache every six
 	// hours.
 	TargetSpellOps map[string][]TargetSpellUse
+	// DynamicSpellTargets are the targets whose spell ops TargetSpellOps may not list in
+	// full; see TargetGraphNode.DynamicSpell. Normalized names.
+	DynamicSpellTargets []string
 	// DispatchOnlyTargets are the magusfile targets whose body does nothing but call the
 	// ops in TargetSpellOps; see TargetGraphNode.DispatchOnly. Normalized names.
 	DispatchOnlyTargets []string

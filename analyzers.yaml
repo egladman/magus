@@ -500,7 +500,7 @@ proofread:
     hack/policy/pr_workflow.buzz: {code-comment-sentence: 1}
     hack/policy/proofread.buzz: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 1, doc-path: 8, provenance: 6}
     hack/policy/pull_requests.buzz: {code-comment-budget: 19, code-comment-sentence: 36, comment-caps: 1, doc-path: 1, provenance: 2}
-    hack/policy/push.buzz: {code-comment-budget: 3, code-comment-sentence: 6}
+    hack/policy/push.buzz: {code-comment-sentence: 3}
     hack/policy/repeated_calls.buzz: {comment-caps: 3, doc-path: 1, provenance: 1}
     hack/policy/sealed.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/policy/spawn.buzz: {code-comment-sentence: 1}
@@ -1035,7 +1035,7 @@ proofread:
     internal/guard/conflict.go: {code-comment-budget: 4, code-comment-sentence: 6}
     internal/guard/conflict_test.go: {code-comment-sentence: 3}
     internal/guard/copy_write.go: {code-comment-budget: 2, code-comment-sentence: 2}
-    internal/guard/cost.go: {code-comment-budget: 16, code-comment-sentence: 26}
+    internal/guard/cost.go: {code-comment-budget: 16, code-comment-sentence: 25}
     internal/guard/cost_test.go: {code-comment-budget: 1, code-comment-sentence: 9}
     internal/guard/credential.go: {code-comment-budget: 6, code-comment-sentence: 16, doc-path: 1}
     internal/guard/credential_test.go: {code-comment-sentence: 4}
@@ -1063,7 +1063,7 @@ proofread:
     internal/guard/grant_test.go: {code-comment-sentence: 1}
     internal/guard/graph.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
     internal/guard/guard.go: {code-comment-budget: 78, code-comment-sentence: 130, comment-caps: 52, comment-history: 5, doc-path: 3}
-    internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 40, comment-caps: 1, comment-history: 2, doc-path: 3}
+    internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 39, comment-caps: 1, comment-history: 2, doc-path: 3}
     internal/guard/harness_guard.go: {code-comment-sentence: 1}
     internal/guard/heartbeat.go: {code-comment-budget: 5, code-comment-sentence: 8}
     internal/guard/heartbeat_test.go: {provenance: 1}
@@ -1127,7 +1127,7 @@ proofread:
     internal/guard/rework.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/guard/rewrite.go: {code-comment-budget: 11, code-comment-sentence: 14, comment-caps: 5, comment-history: 1}
     internal/guard/rewrite_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
-    internal/guard/root.go: {code-comment-budget: 11, code-comment-sentence: 13, comment-history: 1}
+    internal/guard/root.go: {code-comment-budget: 10, code-comment-sentence: 12, comment-history: 1}
     internal/guard/root_test.go: {code-comment-sentence: 11}
     internal/guard/row_unknown.go: {code-comment-budget: 1, code-comment-sentence: 1, doc-path: 1}
     internal/guard/rule_describe.go: {code-comment-sentence: 1, comment-history: 1}

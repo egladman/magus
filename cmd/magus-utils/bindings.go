@@ -875,6 +875,8 @@ type boundaryPackage struct {
 	path   string
 	alias  string
 	prefix string
+	// prefixEnums keeps an enum's Buzz mirror named as it was before its type moved here.
+	prefixEnums bool
 }
 
 // boundaryPackages is every package a boundary type may come from, keyed by import path
@@ -883,6 +885,7 @@ type boundaryPackage struct {
 var boundaryPackages = []boundaryPackage{
 	{path: "github.com/egladman/magus/spells", alias: "spells"},
 	{path: "github.com/egladman/magus/types", alias: "types"},
+	{path: "github.com/egladman/magus/libs/codec/json/patch", alias: "patch", prefix: "Patch", prefixEnums: true},
 	{path: "github.com/egladman/magus/types/check", alias: "check", prefix: "Check"},
 	{path: "github.com/egladman/magus/types/impact", alias: "impacttypes", prefix: "Impact"},
 	{path: "github.com/egladman/magus/types/vcs", alias: "vcstypes", prefix: "VCS"},

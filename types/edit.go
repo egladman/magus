@@ -1,6 +1,6 @@
 package types
 
-import "github.com/egladman/magus/spells"
+import "github.com/egladman/magus/types/enum"
 
 // KnowledgeRenameDefinition is the human-readable description of the rename view.
 const KnowledgeRenameDefinition = "refs --rename replaces a symbol's name at every site its verified occurrences " +
@@ -28,10 +28,13 @@ type KnowledgeRenameOutput struct {
 
 // EditedFile is one file an edit rewrites, with its digest before and after.
 // DigestBefore is empty for a created file, DigestAfter for a removed one.
+// Mode is a created file's mode as its change set it, and empty for any
+// other file.
 type EditedFile struct {
-	Path         string `json:"path"          yaml:"path"`
-	DigestBefore string `json:"digest_before" yaml:"digest_before"`
-	DigestAfter  string `json:"digest_after"  yaml:"digest_after"`
+	Path         string   `json:"path"           yaml:"path"`
+	DigestBefore string   `json:"digest_before"  yaml:"digest_before"`
+	DigestAfter  string   `json:"digest_after"   yaml:"digest_after"`
+	Mode         FileMode `json:"mode,omitempty" yaml:"mode,omitempty"`
 }
 
 // EditSpan is one replaced range in the file as it was read.
@@ -102,14 +105,34 @@ const (
 	FileExecutable FileMode = "executable"
 )
 
+// PatchOpKind is an RFC 6902 operation name on a document. The Buzz mirror keeps
+// the name it had before the codec's own kind existed; the host converts.
+type PatchOpKind string
+
+const (
+	PatchOpNone    PatchOpKind = ""
+	PatchOpAdd     PatchOpKind = "add"
+	PatchOpRemove  PatchOpKind = "remove"
+	PatchOpReplace PatchOpKind = "replace"
+	PatchOpMove    PatchOpKind = "move"
+	PatchOpCopy    PatchOpKind = "copy"
+	PatchOpTest    PatchOpKind = "test"
+)
+
+var patchOpKinds = enum.Set[PatchOpKind]{PatchOpAdd, PatchOpRemove, PatchOpReplace, PatchOpMove, PatchOpCopy, PatchOpTest}
+
+func (v PatchOpKind) Values() []string { return patchOpKinds.Strings() }
+func (v PatchOpKind) Valid() bool      { return patchOpKinds.Valid(v) }
+func (v PatchOpKind) String() string   { return enum.String(v) }
+
 // ValueOp is one RFC 6902 operation on a JSON or YAML document. At
 // and FromAt are JSON Pointers as their tokens, unescaped; a last
 // token "-" appends to a list.
 type ValueOp struct {
-	Op     spells.PatchOpKind `json:"op"                yaml:"op"`
-	At     []string           `json:"at"                yaml:"at"`
-	FromAt []string           `json:"from_at,omitempty" yaml:"from_at,omitempty"`
-	Value  any                `json:"value,omitempty"   yaml:"value,omitempty"`
+	Op     PatchOpKind `json:"op"                yaml:"op"`
+	At     []string    `json:"at"                yaml:"at"`
+	FromAt []string    `json:"from_at,omitempty" yaml:"from_at,omitempty"`
+	Value  any         `json:"value,omitempty"   yaml:"value,omitempty"`
 }
 
 // SpliceChange is one change a plan makes; Kind says which fields it
@@ -174,15 +197,27 @@ type EditDocument struct {
 	Refused []Refusal      `json:"refused,omitempty" yaml:"refused,omitempty"`
 }
 
+// Move is one file a plan renames, workspace-relative.
+type Move struct {
+	From string `json:"from" yaml:"from"`
+	To   string `json:"to"   yaml:"to"`
+}
+
 // Plan is a set of changes resolved against the tree, before
 // anything is written. A plan whose every change is already
 // applied has NothingToDo set and is applicable.
 type Plan struct {
-	Digest      string         `json:"digest"               yaml:"digest"`
-	Changes     []SpliceChange `json:"changes"              yaml:"changes"`
-	Files       []EditedFile   `json:"files"                yaml:"files"`
-	Spans       []EditSpan     `json:"spans"                yaml:"spans"`
-	MakesDirs   []string       `json:"makes_dirs,omitempty" yaml:"makes_dirs,omitempty"`
+	Digest    string         `json:"digest"               yaml:"digest"`
+	Changes   []SpliceChange `json:"changes"              yaml:"changes"`
+	Files     []EditedFile   `json:"files"                yaml:"files"`
+	Spans     []EditSpan     `json:"spans"                yaml:"spans"`
+	MakesDirs []string       `json:"makes_dirs,omitempty" yaml:"makes_dirs,omitempty"`
+	Moves     []Move         `json:"moves,omitempty"      yaml:"moves,omitempty"`
+	Removes   []string       `json:"removes,omitempty"    yaml:"removes,omitempty"`
+	// Pruned are the directories the plan empties; apply removes them.
+	Pruned []string `json:"pruned,omitempty" yaml:"pruned,omitempty"`
+	// Kept are the files a recursive removal leaves, each with why.
+	Kept        []Refusal      `json:"kept,omitempty"       yaml:"kept,omitempty"`
 	Already     []SpliceChange `json:"already,omitempty"    yaml:"already,omitempty"`
 	Refused     []Refusal      `json:"refused,omitempty"    yaml:"refused,omitempty"`
 	NothingToDo bool           `json:"nothing_to_do"        yaml:"nothing_to_do"`

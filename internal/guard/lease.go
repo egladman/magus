@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -3095,6 +3096,9 @@ func workerVCSRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.J
 	if operand, merge := workerMerge(inv); why == "" && merge && operand != "" && !mergesBase(operand, base, row) {
 		why = mergeRefusal(operand, base, row)
 	}
+	if merged, merge := workerMerge(inv); why == "" && merge && row.Integrating() && squashes(inv) {
+		why = squashRefusal(merged)
+	}
 	operand, rebase := integratorRebase(inv)
 	if why == "" && rebase && !integrator {
 		why = ownBranchRefusal(ctx, opts, row, inv.Name, site)
@@ -3503,6 +3507,21 @@ func refMoveRefusal(ctx context.Context, opts types.VCSOptions, root string, inv
 		"It moves a branch, HEAD or the index in %s, outside %s, the checkout the job's fork made; run `%s` instead.", where, root, remedy)}
 }
 
+// squashes reports a merge that carries --squash.
+func squashes(inv hint.Invocation) bool {
+	_, rest := vcsSubcommand(inv)
+	return slices.Contains(rest, "--squash")
+}
+
+// squashRefusal is why an integrating row may not squash operand. A squash leaves no merge
+// commit, so the history cannot show the branch was integrated.
+func squashRefusal(operand string) string {
+	if operand == "" {
+		operand = "<branch>"
+	}
+	return fmt.Sprintf("It squashes %s, which leaves no merge commit. Merge it with `git merge --no-ff --no-edit %s`.", operand, operand)
+}
+
 // mergeRefusal is why a worker may not merge operand, naming every revision mergesBase
 // accepts so the refusal serves the merge that would pass.
 func mergeRefusal(operand, base string, row jobtypes.Job) string {
@@ -3791,7 +3810,7 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return "Which checkout it commits in cannot be read.", "", prep
 	}
 	if !samePath(root, row.CheckoutRoot) {
-		return fmt.Sprintf("It commits in %s, and the lease was taken in %s.", root, row.CheckoutRoot), "", prep
+		return fmt.Sprintf("It commits in %s, and the lease was taken in %s%s.", root, row.CheckoutRoot, removedCheckout(row)), "", prep
 	}
 	opts.Name = backend
 	res, err := vcs.Resolve(ctx, root, "", opts)
@@ -3802,6 +3821,9 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return root + " is the repository's primary checkout, the one the orchestrator integrates in.", "", prep
 	}
 	ref, err := res.VCS.Ref(ctx, root)
+	if err == nil && ref == "" && backend == "git" {
+		ref = pausedRebaseBranch(root)
+	}
 	switch {
 	case err != nil:
 		return fmt.Sprintf("Cannot read the branch in %s: %v.", root, err), "", prep
@@ -3817,6 +3839,35 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return fmt.Sprintf("%s is on %s, the base branch.", root, ref), "", prep
 	}
 	return "", res.Base, prep
+}
+
+// removedCheckout is the words that end a refusal naming the lease's checkout once that
+// directory is gone, "" while it exists.
+func removedCheckout(row jobtypes.Job) string {
+	if _, err := os.Stat(row.CheckoutRoot); !errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return fmt.Sprintf(", which was removed; run `%s` in the checkout to take it in to rebind the lease", hint.JobExec.With(row.ID))
+}
+
+// pausedRebaseBranch is the branch a git rebase paused in root returns to, "" when none is
+// paused or it runs detached. A paused rebase leaves HEAD detached; git records the branch
+// in head-name.
+func pausedRebaseBranch(root string) string {
+	gitDir, ok := checkoutGitDir(root)
+	if !ok {
+		return ""
+	}
+	for _, state := range []string{"rebase-merge", "rebase-apply"} {
+		data, err := os.ReadFile(filepath.Join(gitDir, state, "head-name"))
+		if err != nil {
+			continue
+		}
+		if branch, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "refs/heads/"); ok {
+			return branch
+		}
+	}
+	return ""
 }
 
 // isBaseBranch reports whether ref names the branch base tracks: base itself, or its last

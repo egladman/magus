@@ -657,6 +657,7 @@ github.com/egladman/magus/std.MagusSessionMark func(ctx context.Context, _ githu
 github.com/egladman/magus/std.MagusSessionMarks func(ctx context.Context, _ github.com/egladman/magus/types.Session) ([]github.com/egladman/magus/types/feedback.Mark, error)
 github.com/egladman/magus/std.MagusSessionOpen func(ctx context.Context, opts github.com/egladman/magus/types/feedback.ReadOptions) (github.com/egladman/magus/types.Session, error)
 github.com/egladman/magus/std.MagusSessionTrail func(ctx context.Context, s github.com/egladman/magus/types.Session) (github.com/egladman/magus/types/feedback.Report, error)
+github.com/egladman/magus/std.MagusSlotPolicy func(_ context.Context) error
 github.com/egladman/magus/std.MagusStats func(ctx context.Context, kind string) (github.com/egladman/magus/types.KnowledgeStats, error)
 github.com/egladman/magus/std.MagusSymbolIndexDigest func(ctx context.Context, languages []string) (github.com/egladman/magus/types.SymbolIndexDigest, error)
 github.com/egladman/magus/std.MagusSymbols func(ctx context.Context, languages []string) (github.com/egladman/magus/types.Symbols, error)
@@ -1945,9 +1946,10 @@ github.com/egladman/magus/types.EditSpan.End field EditPosition "json:\"end\" ya
 github.com/egladman/magus/types.EditSpan.Path field string "json:\"path\"  yaml:\"path\""
 github.com/egladman/magus/types.EditSpan.Start field EditPosition "json:\"start\" yaml:\"start\""
 github.com/egladman/magus/types.EditedFile type struct
-github.com/egladman/magus/types.EditedFile.DigestAfter field string "json:\"digest_after\"  yaml:\"digest_after\""
-github.com/egladman/magus/types.EditedFile.DigestBefore field string "json:\"digest_before\" yaml:\"digest_before\""
-github.com/egladman/magus/types.EditedFile.Path field string "json:\"path\"          yaml:\"path\""
+github.com/egladman/magus/types.EditedFile.DigestAfter field string "json:\"digest_after\"   yaml:\"digest_after\""
+github.com/egladman/magus/types.EditedFile.DigestBefore field string "json:\"digest_before\"  yaml:\"digest_before\""
+github.com/egladman/magus/types.EditedFile.Mode field FileMode "json:\"mode,omitempty\" yaml:\"mode,omitempty\""
+github.com/egladman/magus/types.EditedFile.Path field string "json:\"path\"           yaml:\"path\""
 github.com/egladman/magus/types.EmitBadBraces const DiagnosticCode = "MGS1065"
 github.com/egladman/magus/types.EmitBadBytes const DiagnosticCode = "MGS1067"
 github.com/egladman/magus/types.EmitBadHeader const DiagnosticCode = "MGS1064"
@@ -3351,6 +3353,9 @@ github.com/egladman/magus/types.ModuleReport type struct
 github.com/egladman/magus/types.ModuleReport.Count field int "json:\"count\"      yaml:\"count\""
 github.com/egladman/magus/types.ModuleReport.Definition field string "json:\"definition\" yaml:\"definition\""
 github.com/egladman/magus/types.ModuleReport.Modules field []ModuleEntry "json:\"modules\"    yaml:\"modules\""
+github.com/egladman/magus/types.Move type struct
+github.com/egladman/magus/types.Move.From field string "json:\"from\" yaml:\"from\""
+github.com/egladman/magus/types.Move.To field string "json:\"to\"   yaml:\"to\""
 github.com/egladman/magus/types.MustParseGlobs func(declared ...string) []Glob
 github.com/egladman/magus/types.NameWords func(s string) []string
 github.com/egladman/magus/types.NearCycle type struct
@@ -3515,6 +3520,17 @@ github.com/egladman/magus/types.ParseJobTimeout func(s string) (time.Duration, e
 github.com/egladman/magus/types.ParseTarget func(s string) (Target, error)
 github.com/egladman/magus/types.ParseTimeout func(s string) (time.Duration, error)
 github.com/egladman/magus/types.ParseVersion func(s string) (v SemverVersion, ok bool)
+github.com/egladman/magus/types.PatchOpAdd const PatchOpKind = "add"
+github.com/egladman/magus/types.PatchOpCopy const PatchOpKind = "copy"
+github.com/egladman/magus/types.PatchOpKind type string
+github.com/egladman/magus/types.PatchOpKind.String method func() string
+github.com/egladman/magus/types.PatchOpKind.Valid method func() bool
+github.com/egladman/magus/types.PatchOpKind.Values method func() []string
+github.com/egladman/magus/types.PatchOpMove const PatchOpKind = "move"
+github.com/egladman/magus/types.PatchOpNone const PatchOpKind = ""
+github.com/egladman/magus/types.PatchOpRemove const PatchOpKind = "remove"
+github.com/egladman/magus/types.PatchOpReplace const PatchOpKind = "replace"
+github.com/egladman/magus/types.PatchOpTest const PatchOpKind = "test"
 github.com/egladman/magus/types.Path type struct
 github.com/egladman/magus/types.Path.Base field string "json:\"base,omitempty\""
 github.com/egladman/magus/types.Path.BuzzObject method func() BuzzObject
@@ -3563,9 +3579,13 @@ github.com/egladman/magus/types.Plan.Already field []SpliceChange "json:\"alread
 github.com/egladman/magus/types.Plan.Changes field []SpliceChange "json:\"changes\"              yaml:\"changes\""
 github.com/egladman/magus/types.Plan.Digest field string "json:\"digest\"               yaml:\"digest\""
 github.com/egladman/magus/types.Plan.Files field []EditedFile "json:\"files\"                yaml:\"files\""
+github.com/egladman/magus/types.Plan.Kept field []Refusal "json:\"kept,omitempty\"       yaml:\"kept,omitempty\""
 github.com/egladman/magus/types.Plan.MakesDirs field []string "json:\"makes_dirs,omitempty\" yaml:\"makes_dirs,omitempty\""
+github.com/egladman/magus/types.Plan.Moves field []Move "json:\"moves,omitempty\"      yaml:\"moves,omitempty\""
 github.com/egladman/magus/types.Plan.NothingToDo field bool "json:\"nothing_to_do\"        yaml:\"nothing_to_do\""
+github.com/egladman/magus/types.Plan.Pruned field []string "json:\"pruned,omitempty\" yaml:\"pruned,omitempty\""
 github.com/egladman/magus/types.Plan.Refused field []Refusal "json:\"refused,omitempty\"    yaml:\"refused,omitempty\""
+github.com/egladman/magus/types.Plan.Removes field []string "json:\"removes,omitempty\"    yaml:\"removes,omitempty\""
 github.com/egladman/magus/types.Plan.Spans field []EditSpan "json:\"spans\"                yaml:\"spans\""
 github.com/egladman/magus/types.PlatformStyle type string
 github.com/egladman/magus/types.PlatformStyle.String method func() string
@@ -3638,6 +3658,7 @@ github.com/egladman/magus/types.Project.DeclaredGlobs method(ptr) func() []Glob
 github.com/egladman/magus/types.Project.DependsOn field []string
 github.com/egladman/magus/types.Project.Dir field string
 github.com/egladman/magus/types.Project.DispatchOnlyTargets field []string
+github.com/egladman/magus/types.Project.DynamicSpellTargets field []string
 github.com/egladman/magus/types.Project.ForwardingTargets field []string
 github.com/egladman/magus/types.Project.GateInheritOff field bool
 github.com/egladman/magus/types.Project.GateLowRisk field []string
@@ -4032,6 +4053,10 @@ github.com/egladman/magus/types.ShardPlan.Unreached field []Unit
 github.com/egladman/magus/types.ShareBoundToAnotherDevice const DiagnosticCode = "MGS9009"
 github.com/egladman/magus/types.ShareRequestMalformed const DiagnosticCode = "MGS9020"
 github.com/egladman/magus/types.ShareUnavailable const DiagnosticCode = "MGS9014"
+github.com/egladman/magus/types.ShellBlock type struct
+github.com/egladman/magus/types.ShellBlock.Decision field github.com/egladman/magus/libs/safetyscissors/verdict.Decision
+github.com/egladman/magus/types.ShellBlock.Rule field string
+github.com/egladman/magus/types.ShellBlock.Text field string
 github.com/egladman/magus/types.ShellCommand type struct
 github.com/egladman/magus/types.ShellCommand.Args field []string
 github.com/egladman/magus/types.ShellCommand.Bin field string
@@ -4064,6 +4089,26 @@ github.com/egladman/magus/types.SkillFormShort const SkillForm = "short"
 github.com/egladman/magus/types.SkillsOptions type struct
 github.com/egladman/magus/types.SkillsOptions.Form field SkillForm
 github.com/egladman/magus/types.SkillsOptions.Name field string
+github.com/egladman/magus/types.SlotClaim type struct
+github.com/egladman/magus/types.SlotClaim.Ceiling field int "json:\"ceiling\""
+github.com/egladman/magus/types.SlotClaim.Floor field int "json:\"floor\""
+github.com/egladman/magus/types.SlotClaim.String method func() string
+github.com/egladman/magus/types.SlotClaim.Validate method func() error
+github.com/egladman/magus/types.SlotClaimInvalid const DiagnosticCode = "MGS1081"
+github.com/egladman/magus/types.SlotHistory type struct
+github.com/egladman/magus/types.SlotHistory.LastGrant field int "json:\"last_grant,omitempty\""
+github.com/egladman/magus/types.SlotHistory.P75CPUPerWall field float64 "json:\"p75_cpu_per_wall,omitempty\""
+github.com/egladman/magus/types.SlotHistory.Runs field int "json:\"runs,omitempty\""
+github.com/egladman/magus/types.SlotHistory.Saturated field bool "json:\"saturated,omitempty\""
+github.com/egladman/magus/types.SlotMeasures type struct
+github.com/egladman/magus/types.SlotMeasures.BudgetSlots field int "json:\"budget_slots\""
+github.com/egladman/magus/types.SlotMeasures.Cores field int "json:\"cores\""
+github.com/egladman/magus/types.SlotMeasures.DeclaredSlots field int "json:\"declared_slots,omitempty\""
+github.com/egladman/magus/types.SlotMeasures.History field SlotHistory "json:\"history\""
+github.com/egladman/magus/types.SlotMeasures.Op field string "json:\"op,omitempty\""
+github.com/egladman/magus/types.SlotMeasures.Ops field []string "json:\"ops,omitempty\""
+github.com/egladman/magus/types.SlotMeasures.Target field string "json:\"target\""
+github.com/egladman/magus/types.SlotPolicyImportsHostModule const DiagnosticCode = "MGS1082"
 github.com/egladman/magus/types.SocketPeerNotOwner const DiagnosticCode = "MGS9022"
 github.com/egladman/magus/types.SourceGlobInAnotherProject const DiagnosticCode = "MGS1060"
 github.com/egladman/magus/types.SourceIsAlsoOutput const DiagnosticCode = "MGS1034"
@@ -4210,6 +4255,8 @@ github.com/egladman/magus/types.StopRequest.Orchestration field Orchestration
 github.com/egladman/magus/types.StopRequest.Parent field string
 github.com/egladman/magus/types.StopRequest.Role field AgentRole
 github.com/egladman/magus/types.StopRequest.Session field string
+github.com/egladman/magus/types.StopRequest.ShellBlocks field []ShellBlock
+github.com/egladman/magus/types.StopRequest.ShellBlocksPending field bool
 github.com/egladman/magus/types.StopRequest.StopHookActive field bool
 github.com/egladman/magus/types.StopRequest.Thread field AgentThread
 github.com/egladman/magus/types.StopRequest.ThreadFrom field ThreadSource
@@ -4352,6 +4399,7 @@ github.com/egladman/magus/types.TargetGraphNode.DispatchOnly field bool "json:\"
 github.com/egladman/magus/types.TargetGraphNode.Doc field string "json:\"doc,omitempty\"          yaml:\"doc,omitempty\""
 github.com/egladman/magus/types.TargetGraphNode.DynamicExec field bool "json:\"-\" yaml:\"-\" buzz:\"-\""
 github.com/egladman/magus/types.TargetGraphNode.DynamicIO field bool "json:\"-\" yaml:\"-\" buzz:\"-\""
+github.com/egladman/magus/types.TargetGraphNode.DynamicSpell field bool "json:\"-\" yaml:\"-\" buzz:\"-\""
 github.com/egladman/magus/types.TargetGraphNode.EnvAllow field []string "json:\"env_allow,omitempty\" yaml:\"env_allow,omitempty\""
 github.com/egladman/magus/types.TargetGraphNode.ExecOverrides field []string "json:\"exec_overrides,omitempty\" yaml:\"exec_overrides,omitempty\""
 github.com/egladman/magus/types.TargetGraphNode.FootprintErr field error "json:\"-\" yaml:\"-\" buzz:\"-\""
@@ -4734,7 +4782,7 @@ github.com/egladman/magus/types.ValidateTargetName func(name string) error
 github.com/egladman/magus/types.ValueOp type struct
 github.com/egladman/magus/types.ValueOp.At field []string "json:\"at\"                yaml:\"at\""
 github.com/egladman/magus/types.ValueOp.FromAt field []string "json:\"from_at,omitempty\" yaml:\"from_at,omitempty\""
-github.com/egladman/magus/types.ValueOp.Op field github.com/egladman/magus/spells.PatchOpKind "json:\"op\"                yaml:\"op\""
+github.com/egladman/magus/types.ValueOp.Op field PatchOpKind "json:\"op\"                yaml:\"op\""
 github.com/egladman/magus/types.ValueOp.Value field any "json:\"value,omitempty\"   yaml:\"value,omitempty\""
 github.com/egladman/magus/types.VerdictAbsent const KnowledgeVerdict = "absent"
 github.com/egladman/magus/types.VerdictApprove const ReviewVerdict = "approve"

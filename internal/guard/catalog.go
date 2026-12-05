@@ -114,6 +114,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocUnknownEnv, audience: audiencePerson},
 	{doc: ruleDocUnreadCommand, audience: audiencePerson},
 	{doc: ruleDocSpawnCommand, audience: audienceAgent},
+	{doc: ruleDocReplyBlocks, audience: audienceAgent},
 	{doc: ruleDocFocusRead, audience: audienceAgent},
 	{doc: ruleDocHookWiringWrite, audience: audienceAgent},
 	{doc: ruleDocLeaseCheckout, audience: audienceAgent},
@@ -718,6 +719,16 @@ var ruleDocSpawnCommand = types.RuleDoc{
 	Why: "A worker runs the commands in its spawn prompt as written, so a denied one is refused in every worker the prompt reaches, or teaches each of them a way around the refusal. " +
 		"Only what the prompt presents as a command is graded, a fenced shell block or an inline code span, with the same rules a shell line gets. A line naming a command to forbid it (never, do not, denied, instead of) is passed over, and a `<placeholder>` reads as a word rather than a redirect. " +
 		"A command the person runs reaches no hook, so a reply's fenced shell blocks are judged at stop as if the agent ran them, and the first denied one refuses the stop once. Its inline spans are not: a reply names commands in prose.",
+}
+
+var ruleDocReplyBlocks = types.RuleDoc{
+	Name:    string(denyRuleReplyBlocks),
+	Catches: "a stopping reply that hands the person shell work as a sequence of steps",
+	Why: "A person handed one command, then the next, then a nudge for the one after, does the agent's sequencing by hand. " +
+		"A stop is refused once when its reply holds more than one runnable shell block, or when it hands a block and the session's previous stop handed one too with no message from the person between them. " +
+		"One block passes whatever it holds, `a && b` included, and a block a line forbidding it introduces is not counted. " +
+		"The refusal counts the steps and names one command to hand instead: the workspace's served script for them, or `magus buzz <script>` with every step in one script. " +
+		"A magus\\guard.stop rule reads the blocks and their verdicts as ShellBlocks and ShellBlocksPending, and may only strengthen this.",
 }
 
 var ruleDocFocusRead = types.RuleDoc{
@@ -1343,7 +1354,7 @@ var ruleDocOrchestratorGroundwork = types.RuleDoc{
 		"Proven, its groundwork is refused; inferred, it is advised once per kind of work. A session with no live row, a leased worker, a subagent and a person are never judged, and the off level leaves the rule on. When no spawn could pass (spawn-names-model at deny, and a harness the model-tier declaration maps no model for), the refusal names `magus job exec <row>` instead of a spawn. " +
 		"Groundwork is a recursive search, a read of a file or of `magus vcs ls-files` inside a checkout of the repository (Markdown included, except AGENTS.md, MAGUS.md, SKILL.md and a host's own instruction file such as ./CLAUDE.md), a full diff, a target run with or without `-s`, a `magus buzz` script that reaches beyond the job store (magus\\job(id) and the job methods of magus\\workspace()), a fetch, a write inside a checkout, and integration, one class: merge, rebase, pull, am, reset, stash, restore, checkout, `switch -c`, cherry-pick, `git add`, a commit, the build of ./magus and the generate targets. Integration belongs to the checkout's integrator, the subagent spawned `<parent>/integrate <job>` for a row taken in that checkout; the one exception is `./magus run go-build .` or the bootstrap alone on its line while ./magus is older than its sources or absent, which the root runs itself. " +
 		"Orchestration work passes: the job verbs, graph reads (`magus query`, `explain`, `refs`, `path`, `describe`, `affected --plan`), branch work (a plain `git switch`, `branch` and `worktree`), the final gate, the check of a live row the session forked, `git push`, `gh pr`, `magus query output <ref>` alone on its line, with only --identity, --problems or a global flag other than --tee, since checking a worker's acceptance evidence by its ref is the orchestrator's own job, and refusing it leaves the root relaying refs to workers instead of reading the evidence it must check, short status, a read of files a filed job result names in its changed_paths, unresolved_risks or follow_ups, which is the evidence the result cites, and reads, searches and writes of paths outside every checkout, such as a plan or a memory, with a `~/` path placed under the home directory. " +
-		"A write while its checkout is midway through a merge or a cherry-pick is advised and never refused, since resolving a conflict is integration. Set to advise, proof is advised too.",
+		"A write while its checkout is midway through a merge, a cherry-pick or a rebase is advised and never refused, since resolving a conflict is integration. Set to advise, proof is advised too.",
 }
 
 var ruleDocRootContextBudget = types.RuleDoc{

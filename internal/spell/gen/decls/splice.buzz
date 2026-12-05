@@ -87,6 +87,7 @@ export object EditedFile {
     path: str = "",
     digestBefore: str = "",
     digestAfter: str = "",
+    mode: FileMode = FileMode.none,
 }
 
 export object EditPosition {
@@ -98,6 +99,11 @@ export object EditSpan {
     path: str = "",
     start: EditPosition = EditPosition{},
     end: EditPosition = EditPosition{},
+}
+
+export object Move {
+    @"from": str = "",
+    to: str = "",
 }
 
 export object Refusal {
@@ -114,6 +120,10 @@ export object Plan {
     files: [EditedFile] = [],
     spans: [EditSpan] = [],
     makesDirs: [str] = [],
+    moves: [Move] = [],
+    removes: [str] = [],
+    pruned: [str] = [],
+    kept: [Refusal] = [],
     already: [Change] = [],
     refused: [Refusal] = [],
     nothingToDo: bool = false,

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egladman/magus/libs/codec/json/patch"
 	"github.com/egladman/magus/spells"
 )
 
@@ -268,26 +269,26 @@ func overrider(argv []string, charms map[string]spells.Charm, name string, activ
 // applyOp applies a single op to argv (already a private copy ApplyPatch owns).
 func applyOp(argv []string, op spells.PatchOp) ([]string, error) {
 	switch op.Op {
-	case spells.OpAdd:
+	case patch.OpAdd:
 		i, err := argvIndex(op.Path, len(argv), true)
 		if err != nil {
 			return nil, err
 		}
 		return slices.Insert(argv, i, op.Value), nil
-	case spells.OpRemove:
+	case patch.OpRemove:
 		i, err := argvIndex(op.Path, len(argv), false)
 		if err != nil {
 			return nil, err
 		}
 		return slices.Delete(argv, i, i+1), nil
-	case spells.OpReplace:
+	case patch.OpReplace:
 		i, err := argvIndex(op.Path, len(argv), false)
 		if err != nil {
 			return nil, err
 		}
 		argv[i] = op.Value
 		return argv, nil
-	case spells.OpTest:
+	case patch.OpTest:
 		i, err := argvIndex(op.Path, len(argv), false)
 		if err != nil {
 			return nil, err
@@ -296,7 +297,7 @@ func applyOp(argv []string, op spells.PatchOp) ([]string, error) {
 			return nil, fmt.Errorf("test failed: %q != %q", argv[i], op.Value)
 		}
 		return argv, nil
-	case spells.OpMove:
+	case patch.OpMove:
 		from, err := argvIndex(op.From, len(argv), false)
 		if err != nil {
 			return nil, err
@@ -308,7 +309,7 @@ func applyOp(argv []string, op spells.PatchOp) ([]string, error) {
 			return nil, err
 		}
 		return slices.Insert(argv, i, v), nil
-	case spells.OpCopy:
+	case patch.OpCopy:
 		from, err := argvIndex(op.From, len(argv), false)
 		if err != nil {
 			return nil, err
@@ -319,7 +320,7 @@ func applyOp(argv []string, op spells.PatchOp) ([]string, error) {
 			return nil, err
 		}
 		return slices.Insert(argv, i, v), nil
-	case spells.OpNone:
+	case patch.OpNone:
 	}
 	return nil, fmt.Errorf("unknown JSON Patch op %q", op.Op)
 }

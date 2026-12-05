@@ -29,6 +29,7 @@ export object Command {
     quiet: bool = false,
     secrets: {str: str} = {},
     envKeys: [str] = [],
+    slotsEnv: [str] = [],
     edits: [str] = [],
     hints: [Hint] = [],
     joins: {str: str} = {},

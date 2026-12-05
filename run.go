@@ -2412,17 +2412,9 @@ func targetDrivenEnvKeys(p *types.Project, target string) []string {
 	return keys
 }
 
-// observationsForTarget narrows a project's probed observations to the ones target
-// actually depends on: an observation counts only when the target's body invokes an op
-// whose command drives that binary. Statically extracted (TargetSpellOps), so it
-// under-reports the way every other static footprint does, in two ways: an op reached
-// through a helper the walk cannot follow is invisible, and TargetSpellUse.Spell is the
-// IMPORT HANDLE, which equals the spell name only for an unaliased import. Both leave a
-// target keyed as it was before, never keyed on the wrong thing.
-//
-// A spell op named target itself counts too, as in targetDrivenBins: a bare op has no
-// body for the walk to read, and the scip op keys on its indexer's version this way, and
-// on the version of each tool the indexer declares it uses.
+// observationsForTarget narrows probed observations to the ones whose binary an op in
+// target's body drives. An op the walk cannot read leaves the target keyed as before;
+// DynamicSpellTargets lists it. A spell op named target counts too, as in targetDrivenBins.
 func observationsForTarget(p *types.Project, target string, probed map[string]string) []string {
 	if len(probed) == 0 {
 		return nil

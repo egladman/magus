@@ -12,6 +12,7 @@ import "flags";
 import "fs";
 import "magus";
 import "result";
+import "splice";
 import "std";
 import "vcs";
 
@@ -201,6 +202,19 @@ object Tally {
     refused: mut [str],
 }
 
+// One plan per file, so a refusal skips only that file.
+fun writeRename(path: str, before: str, after: str) > str? {
+    final planned = splice\plan([splice\replace(path, old: before, new: after)]);
+    if (planned.refused.len() > 0) {
+        return planned.refused[0].reason;
+    }
+    final applied = splice\apply(planned);
+    if (applied.error != null) {
+        return applied.error!.message;
+    }
+    return null;
+}
+
 fun renameAll(root: str, paths: [str], apply: bool) > result\Result::<Tally> {
     try {
         final t = mut Tally{ refused = mut [<str>] };
@@ -219,10 +233,9 @@ fun renameAll(root: str, paths: [str], apply: bool) > result\Result::<Tally> {
             if (apply) {
                 // A longer name can push a comment past the house width, and the
                 // guard refuses that write; the file is named for a hand rewrap.
-                try {
-                    fs\writeFile(abs, content: after);
-                } catch (err: any) {
-                    t.refused.append("{f.path}: {firstFinding("{err}")}");
+                final refusal = writeRename(abs, before, after);
+                if (refusal != null) {
+                    t.refused.append("{f.path}: {firstFinding(refusal!)}");
                 }
             } else {
                 std\print("  {f.path}");
@@ -263,9 +276,18 @@ export fun main(args: [str]) > void !> any {
     final generated = t.generated;
     final refused = t.refused;
     final lockPath = "{root}/{RETIRED_LOCK}";
-    final block = retiredBlock(fs\readFile(lockPath));
+    final lockBefore = fs\readFile(lockPath);
+    final block = retiredBlock(lockBefore);
     if (apply and block.len() > 0) {
-        fs\appendFile(lockPath, content: block.join("\n") + "\n");
+        final lockAfter = lockBefore + block.join("\n") + "\n";
+        final lockPlan = splice\plan([splice\replace(lockPath, old: lockBefore, new: lockAfter)]);
+        if (lockPlan.refused.len() > 0) {
+            throw "rename-gate-to-verification: {lockPlan.refused[0].reason}";
+        }
+        final lockApplied = splice\apply(lockPlan);
+        if (lockApplied.error != null) {
+            throw lockApplied.error!.message;
+        }
     }
     final verb = if (apply) "renamed" else "dry run, would rename";
     std\print("{verb}: {changed} files; {generated} generated left to their generators; {block.len()} retired URL lines");

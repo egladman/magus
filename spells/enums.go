@@ -6,12 +6,6 @@ import "github.com/egladman/magus/types/enum"
 // cmd/magus-utils's boundaryEnums names the same values for the Buzz mirror, and
 // TestBoundaryEnumsMatchTheirSets holds the two to one list.
 
-var patchOpKinds = enum.Set[PatchOpKind]{"add", "remove", "replace", "move", "copy", "test"}
-
-func (v PatchOpKind) Values() []string { return patchOpKinds.Strings() }
-func (v PatchOpKind) Valid() bool      { return patchOpKinds.Valid(v) }
-func (v PatchOpKind) String() string   { return enum.String(v) }
-
 var versionComponents = enum.Set[VersionComponent]{"major", "minor", "patch"}
 
 func (v VersionComponent) Values() []string { return versionComponents.Strings() }
