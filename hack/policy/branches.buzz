@@ -926,7 +926,7 @@ export fun decideNames(programs: [helpers\Program], current: str?, remote: Remot
     final denials = mut [<str>];
     final advice = mut [<str>];
     foreach (p in pushes) {
-        if (p.name == "" or p.name == baseName or release.match(p.name) != null) {
+        if (p.name == baseName or release.match(p.name) != null) {
             continue;
         }
         var read = topic(p.source, name: p.name);
