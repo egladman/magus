@@ -274,7 +274,7 @@ magus\project({
         // 8m1s, advice-test 3m44s in run 44535631777) and a red main never stores entries, so
         // the first run after a red stretch needs the headroom.
         "test": {
-            "timeout": "40m",
+            "timeout": "60m",
             "memory_mb": 10240,
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
