@@ -1404,7 +1404,7 @@ github.com/egladman/magus/types.CheckoutReporter.RegisteredCheckouts imethod fun
 github.com/egladman/magus/types.CheckoutReporter.UnpublishedRevisions imethod func(ctx context.Context, dir string, rev string, bases ...string) ([]string, error)
 github.com/egladman/magus/types.CheckoutState type struct
 github.com/egladman/magus/types.CheckoutState.Base field string
-github.com/egladman/magus/types.CheckoutState.Branch field string
+github.com/egladman/magus/types.CheckoutState.Branch field *string
 github.com/egladman/magus/types.CheckoutState.RemoteBranches field []string
 github.com/egladman/magus/types.CheckoutStateReporter type interface
 github.com/egladman/magus/types.CheckoutStateReporter.CheckoutState imethod func(ctx context.Context, dir string) (CheckoutState, error)

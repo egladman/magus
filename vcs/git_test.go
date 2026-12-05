@@ -2221,7 +2221,7 @@ func TestGitCheckoutState(t *testing.T) {
 
 	got, err := gitVCS{}.CheckoutState(t.Context(), dir)
 	require.NoError(t, err)
-	assert.Equal(t, types.CheckoutState{Branch: "work", RemoteBranches: []string{"origin/main"}}, got)
+	assert.Equal(t, types.CheckoutState{Branch: new("work"), RemoteBranches: []string{"origin/main"}}, got)
 
 	gitRun(t, dir, "checkout", "-q", "--detach")
 	got, err = gitVCS{}.CheckoutState(t.Context(), dir)
@@ -2240,7 +2240,7 @@ func TestGitCheckoutStateNamesAPushedBranchNoFetchMirrored(t *testing.T) {
 	got, err := gitVCS{}.CheckoutState(t.Context(), dir)
 
 	require.NoError(t, err)
-	assert.Equal(t, types.CheckoutState{Branch: "work", RemoteBranches: []string{"origin/work"}}, got)
+	assert.Equal(t, types.CheckoutState{Branch: new("work"), RemoteBranches: []string{"origin/work"}}, got)
 }
 
 func listRefs(t *testing.T, dir string) string {

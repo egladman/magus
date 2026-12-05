@@ -230,10 +230,12 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
     }
     var checkout: cadence\Checkout? = null;
     var baseBranch = "";
-    if (req.checkout != null) {
-        checkout = cadence\Checkout{ detached = req.checkout!.branch == "", remoteBranches = req.checkout!.remoteBranches };
-        if (conventional\onBase(req.checkout!.branch, base: req.checkout!.base)) {
-            baseBranch = req.checkout!.branch;
+    if (req.checkout -> state) {
+        checkout = cadence\Checkout{ detached = state.branch == null, remoteBranches = state.remoteBranches };
+        if (state.branch -> name) {
+            if (conventional\onBase(name, base: state.base)) {
+                baseBranch = name;
+            }
         }
     }
     final once = fun (key: str) > bool {
@@ -384,11 +386,10 @@ export object Publishing {
 }
 
 // currentBranch is the branch or bookmark the guard read for a push, else the one the
-// caller's checkout is on, null when neither names one. The host record spells a
-// detached checkout as an empty branch, which stops here.
+// caller's checkout is on, null when neither names one.
 fun currentBranch(req: CommandRequest) > str? {
     if (req.checkout -> checkout) {
-        return if (checkout.branch == "") null else checkout.branch;
+        return checkout.branch;
     }
     return vcs\ref(dir: req.dir) catch null;
 }

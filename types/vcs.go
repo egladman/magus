@@ -678,8 +678,8 @@ type DefaultRefReporter interface {
 // CheckoutState is which branch a checkout is on and which branches its repository
 // records its remotes as having.
 type CheckoutState struct {
-	// Branch is the branch the checkout is on, "" when it is on none (git's detached HEAD).
-	Branch string
+	// Branch is the branch the checkout is on, nil when it is on none (git's detached HEAD).
+	Branch *string
 	// RemoteBranches are the remotes' branches as of the last fetch, each named
 	// `<remote>/<branch>`, and each upstream a local branch's push recorded. A branch a
 	// remote has that was never fetched or pushed from here is absent.

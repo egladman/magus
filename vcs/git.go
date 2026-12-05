@@ -1256,7 +1256,7 @@ func (gitVCS) CheckoutState(ctx context.Context, dir string) (types.CheckoutStat
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		state.Branch = branch
+		state.Branch = &branch
 	case !errors.As(err, &exit) || exit.ExitCode() != 1:
 		return types.CheckoutState{}, fmt.Errorf("git symbolic-ref: %w", err)
 	}

@@ -2204,7 +2204,7 @@ export object CommandInvocation {
 }
 
 export object CheckoutState {
-    branch: str = "",
+    branch: str? = null,
     remoteBranches: [str] = [],
     base: str = "",
 }
