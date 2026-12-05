@@ -912,7 +912,7 @@ const ctxMarker = "__magus_context"
 // MEMBERS, not decls: `uses` runs a body rather than declaring anything, and it is
 // refused here for the same reason the declarations are. An Exec carries execution
 // overrides, so a region scoped to one would hold a resource for a run it does not own.
-var execRefusedMembers = []string{"needs", "glob", "readsFiles", "writesFiles", "envInputs", "observes", "hasCharm", "narrowed", "uses", "permitted"}
+var execRefusedMembers = []string{"needs", "glob", "readsFiles", "writesFiles", "envInputs", "observes", "hasCharm", "narrowed", "slots", "uses", "permitted"}
 
 // removedFootprintMembers maps each removed ctx member to the call that replaces it. They
 // stay bound so a call raises that name rather than "null is not callable".
