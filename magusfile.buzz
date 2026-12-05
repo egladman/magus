@@ -3461,6 +3461,9 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
         safetyscissors\format, secrets\format, codec\format);
+    // go-build's harness install writes the hook files harness-drift reads (MGS4008). The
+    // order lives here, not in harness-drift, so a worker's bare lint never builds.
+    ctx.needs(build);
     if (!advisories\inheritedFatal(args)) {
         ctx.needs(lint, build, test, security);
         return;
