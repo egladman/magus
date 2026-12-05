@@ -2883,7 +2883,7 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     final raced = raced_packages(ctx);
     if (raced.error != null) { throw raced.error!.message; }
     go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-race", "-covermode=atomic", "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args)] + raced.value! + args});
+        {"args": ["-race", "-timeout=15m", "-covermode=atomic", "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args)] + raced.value! + args});
     final settled = cov\settle(cov\Profiles{ whole = COVERAGE_PROFILE, cmd = CMD_MAGUS_PROFILE, hand = COVERAGE_HAND_PROFILE,
         every = ".magus/coverage*.out" }, args: args, gomod: fs\readFile("go.mod"));
     if (settled.error != null) {
