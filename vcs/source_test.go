@@ -1,4 +1,4 @@
-package source
+package vcs
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/libs/testkit"
 )
 
-type FetchSuite struct {
+type FetchSourceSuite struct {
 	suite.Suite
 	remote *testkit.Repo
 	// pinned is the remote's first commit, which no branch tip names.
@@ -23,9 +23,9 @@ type FetchSuite struct {
 	temp string
 }
 
-func TestFetchSuite(t *testing.T) { suite.Run(t, new(FetchSuite)) }
+func TestFetchSourceSuite(t *testing.T) { suite.Run(t, new(FetchSourceSuite)) }
 
-func (s *FetchSuite) SetupTest() {
+func (s *FetchSourceSuite) SetupTest() {
 	s.remote = testkit.NewRepository(s.T(), map[string]string{
 		"README.md":  "one\n",
 		"src/main.c": "int main(void) { return 0; }\n",
@@ -38,28 +38,28 @@ func (s *FetchSuite) SetupTest() {
 	s.T().Setenv("TMPDIR", s.temp)
 }
 
-func (s *FetchSuite) local() []string { return []string{"file"} }
+func (s *FetchSourceSuite) local() []string { return []string{"file"} }
 
-func (s *FetchSuite) url() string { return "file://" + s.remote.Root() }
+func (s *FetchSourceSuite) url() string { return "file://" + s.remote.Root() }
 
-func (s *FetchSuite) out() string { return filepath.Join(s.T().TempDir(), "out") }
+func (s *FetchSourceSuite) out() string { return filepath.Join(s.T().TempDir(), "out") }
 
-func (s *FetchSuite) requireNoScratchRepository() {
+func (s *FetchSourceSuite) requireNoScratchRepository() {
 	entries, err := os.ReadDir(s.temp)
 	s.Require().NoError(err)
 	s.Empty(entries, "a scratch repository outlived the call")
 }
 
-func (s *FetchSuite) requireReadme(dir, want string) {
+func (s *FetchSourceSuite) requireReadme(dir, want string) {
 	readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
 	s.Require().NoError(err)
 	s.Equal(want, string(readme))
 }
 
-func (s *FetchSuite) TestLeavesAFullCommitIDsFiles() {
+func (s *FetchSourceSuite) TestLeavesAFullCommitIDsFiles() {
 	dir := s.out()
 
-	commit, err := fetch(context.Background(), s.url(), s.pinned, dir, s.local())
+	commit, err := fetchSource(context.Background(), s.url(), s.pinned, dir, s.local())
 
 	s.Require().NoError(err)
 	s.Equal(s.pinned, commit.ID)
@@ -71,10 +71,10 @@ func (s *FetchSuite) TestLeavesAFullCommitIDsFiles() {
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestFetchesTheCommitABranchNames() {
+func (s *FetchSourceSuite) TestFetchesTheCommitABranchNames() {
 	dir := s.out()
 
-	commit, err := fetch(context.Background(), s.url(), "refs/heads/main", dir, s.local())
+	commit, err := fetchSource(context.Background(), s.url(), "refs/heads/main", dir, s.local())
 
 	s.Require().NoError(err)
 	s.Equal(s.tip, commit.ID)
@@ -82,169 +82,169 @@ func (s *FetchSuite) TestFetchesTheCommitABranchNames() {
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestFetchesTheCommitALightweightTagNames() {
+func (s *FetchSourceSuite) TestFetchesTheCommitALightweightTagNames() {
 	dir := s.out()
 
-	commit, err := fetch(context.Background(), s.url(), "refs/tags/light", dir, s.local())
+	commit, err := fetchSource(context.Background(), s.url(), "refs/tags/light", dir, s.local())
 
 	s.Require().NoError(err)
 	s.Equal(s.pinned, commit.ID)
 	s.requireReadme(dir, "one\n")
 }
 
-func (s *FetchSuite) TestPeelsAnAnnotatedTagToItsCommit() {
+func (s *FetchSourceSuite) TestPeelsAnAnnotatedTagToItsCommit() {
 	dir := s.out()
 
-	commit, err := fetch(context.Background(), s.url(), "refs/tags/annotated", dir, s.local())
+	commit, err := fetchSource(context.Background(), s.url(), "refs/tags/annotated", dir, s.local())
 
 	s.Require().NoError(err)
 	s.Equal(s.pinned, commit.ID, "the commit, not the tag object")
 	s.requireReadme(dir, "one\n")
 }
 
-func (s *FetchSuite) TestFetchesTheRemotesHEAD() {
+func (s *FetchSourceSuite) TestFetchesTheRemotesHEAD() {
 	dir := s.out()
 
-	commit, err := fetch(context.Background(), s.url(), "HEAD", dir, s.local())
+	commit, err := fetchSource(context.Background(), s.url(), "HEAD", dir, s.local())
 
 	s.Require().NoError(err)
 	s.Equal(s.tip, commit.ID)
 	s.requireReadme(dir, "two\n")
 }
 
-func (s *FetchSuite) TestFillsAnEmptyDirectoryThatExists() {
+func (s *FetchSourceSuite) TestFillsAnEmptyDirectoryThatExists() {
 	dir := s.T().TempDir()
 
-	_, err := fetch(context.Background(), s.url(), s.pinned, dir, s.local())
+	_, err := fetchSource(context.Background(), s.url(), s.pinned, dir, s.local())
 
 	s.Require().NoError(err)
 	s.FileExists(filepath.Join(dir, "README.md"))
 }
 
-func (s *FetchSuite) TestRefusesACommitTheRemoteLacks() {
+func (s *FetchSourceSuite) TestRefusesACommitTheRemoteLacks() {
 	dir := s.out()
 	missing := strings.Repeat("1", 40)
 
-	_, err := fetch(context.Background(), s.url(), missing, dir, s.local())
+	_, err := fetchSource(context.Background(), s.url(), missing, dir, s.local())
 
 	s.Require().ErrorContains(err, "fetching "+missing)
 	s.NoDirExists(dir)
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesARefTheRemoteLacks() {
+func (s *FetchSourceSuite) TestRefusesARefTheRemoteLacks() {
 	dir := s.out()
 
-	_, err := fetch(context.Background(), s.url(), "refs/heads/gone", dir, s.local())
+	_, err := fetchSource(context.Background(), s.url(), "refs/heads/gone", dir, s.local())
 
 	s.Require().ErrorContains(err, "fetching refs/heads/gone")
 	s.NoDirExists(dir)
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesAShortBranchName() {
-	_, err := fetch(context.Background(), s.url(), "main", s.out(), s.local())
+func (s *FetchSourceSuite) TestRefusesAShortBranchName() {
+	_, err := fetchSource(context.Background(), s.url(), "main", s.out(), s.local())
 
 	s.Require().ErrorContains(err, "refs/heads/main or refs/tags/main")
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesAShortenedCommitID() {
-	_, err := fetch(context.Background(), s.url(), s.pinned[:12], s.out(), s.local())
+func (s *FetchSourceSuite) TestRefusesAShortenedCommitID() {
+	_, err := fetchSource(context.Background(), s.url(), s.pinned[:12], s.out(), s.local())
 
 	s.Require().ErrorContains(err, "name a full lowercase commit id")
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesAnUppercaseCommitID() {
-	_, err := fetch(context.Background(), s.url(), strings.ToUpper(s.pinned), s.out(), s.local())
+func (s *FetchSourceSuite) TestRefusesAnUppercaseCommitID() {
+	_, err := fetchSource(context.Background(), s.url(), strings.ToUpper(s.pinned), s.out(), s.local())
 
 	s.Require().ErrorContains(err, "name a full lowercase commit id")
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesARefThatReadsAsARefspec() {
-	_, err := fetch(context.Background(), s.url(), "refs/heads/main:refs/heads/main", s.out(), s.local())
+func (s *FetchSourceSuite) TestRefusesARefThatReadsAsARefspec() {
+	_, err := fetchSource(context.Background(), s.url(), "refs/heads/main:refs/heads/main", s.out(), s.local())
 
 	s.Require().Error(err)
 	s.requireNoScratchRepository()
 }
 
 // An empty PATH means git cannot start, so the refusal came before any process.
-func (s *FetchSuite) TestRefusesAFileURLBeforeAnyProcessRuns() {
+func (s *FetchSourceSuite) TestRefusesAFileURLBeforeAnyProcessRuns() {
 	s.T().Setenv("PATH", "")
 	dir := s.out()
 
-	_, err := Fetch(context.Background(), s.url(), s.pinned, dir)
+	_, err := FetchSource(context.Background(), s.url(), s.pinned, dir)
 
 	s.Require().ErrorContains(err, "only https is fetched")
 	s.NoDirExists(dir)
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesAnSSHURL() {
+func (s *FetchSourceSuite) TestRefusesAnSSHURL() {
 	s.T().Setenv("PATH", "")
 
-	_, err := Fetch(context.Background(), "ssh://git@example.invalid/repo.git", s.pinned, s.out())
+	_, err := FetchSource(context.Background(), "ssh://git@example.invalid/repo.git", s.pinned, s.out())
 
 	s.Require().ErrorContains(err, "only https is fetched")
 }
 
-func (s *FetchSuite) TestRefusesAPlainHTTPURL() {
+func (s *FetchSourceSuite) TestRefusesAPlainHTTPURL() {
 	s.T().Setenv("PATH", "")
 
-	_, err := Fetch(context.Background(), "http://example.invalid/repo.git", s.pinned, s.out())
+	_, err := FetchSource(context.Background(), "http://example.invalid/repo.git", s.pinned, s.out())
 
 	s.Require().ErrorContains(err, "only https is fetched")
 }
 
-func (s *FetchSuite) TestRefusesAnExtRemoteHelperURL() {
+func (s *FetchSourceSuite) TestRefusesAnExtRemoteHelperURL() {
 	s.T().Setenv("PATH", "")
 
-	_, err := Fetch(context.Background(), "ext::sh -c true", s.pinned, s.out())
+	_, err := FetchSource(context.Background(), "ext::sh -c true", s.pinned, s.out())
 
 	s.Require().Error(err)
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesAURLCarryingCredentials() {
+func (s *FetchSourceSuite) TestRefusesAURLCarryingCredentials() {
 	s.T().Setenv("PATH", "")
 
-	_, err := Fetch(context.Background(), "https://user:secret@example.invalid/repo.git", s.pinned, s.out())
+	_, err := FetchSource(context.Background(), "https://user:secret@example.invalid/repo.git", s.pinned, s.out())
 
 	s.Require().ErrorContains(err, "carries no credentials")
 }
 
-func (s *FetchSuite) TestRefusesAURLThatWouldEndItsConfigValue() {
+func (s *FetchSourceSuite) TestRefusesAURLThatWouldEndItsConfigValue() {
 	s.T().Setenv("PATH", "")
 
-	_, err := Fetch(context.Background(), "https://example.invalid/repo.git\"\n[core]\n\tsshCommand = true", s.pinned, s.out())
+	_, err := FetchSource(context.Background(), "https://example.invalid/repo.git\"\n[core]\n\tsshCommand = true", s.pinned, s.out())
 
 	s.Require().ErrorContains(err, "are not allowed")
 }
 
 // The box's own config rewrites the https URL to a local path. Only the scratch
 // repository's transport rule stands between that and a fetch over file.
-func (s *FetchSuite) TestRefusesAFileTransportTheBoxRewrites() {
+func (s *FetchSourceSuite) TestRefusesAFileTransportTheBoxRewrites() {
 	global := filepath.Join(s.T().TempDir(), "gitconfig")
 	rewrite := strings.ReplaceAll("[url \"REMOTE\"]\n\tinsteadOf = https://example.invalid/repo.git\n", "REMOTE", s.url())
 	s.Require().NoError(os.WriteFile(global, []byte(rewrite), 0o644))
 	s.T().Setenv("GIT_CONFIG_GLOBAL", global)
 	dir := s.out()
 
-	_, err := Fetch(context.Background(), "https://example.invalid/repo.git", s.pinned, dir)
+	_, err := FetchSource(context.Background(), "https://example.invalid/repo.git", s.pinned, dir)
 
 	s.Require().ErrorContains(err, "transport 'file' not allowed")
 	s.NoDirExists(dir)
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesADestinationThatHoldsAFile() {
+func (s *FetchSourceSuite) TestRefusesADestinationThatHoldsAFile() {
 	dir := s.T().TempDir()
 	kept := filepath.Join(dir, "kept.txt")
 	s.Require().NoError(os.WriteFile(kept, []byte("mine\n"), 0o644))
 
-	_, err := fetch(context.Background(), s.url(), s.pinned, dir, s.local())
+	_, err := fetchSource(context.Background(), s.url(), s.pinned, dir, s.local())
 
 	s.Require().ErrorContains(err, "it is not empty")
 	body, readErr := os.ReadFile(kept)
@@ -254,20 +254,20 @@ func (s *FetchSuite) TestRefusesADestinationThatHoldsAFile() {
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestRefusesAnEmptyDestination() {
-	_, err := fetch(context.Background(), s.url(), s.pinned, "", s.local())
+func (s *FetchSourceSuite) TestRefusesAnEmptyDestination() {
+	_, err := fetchSource(context.Background(), s.url(), s.pinned, "", s.local())
 
 	s.Require().ErrorContains(err, "a destination directory is required")
 }
 
 // The caller stands in a repository of its own, as a magusfile target does.
-func (s *FetchSuite) TestChangesNoRefOrConfigOutsideTheScratchRepository() {
+func (s *FetchSourceSuite) TestChangesNoRefOrConfigOutsideTheScratchRepository() {
 	caller := testkit.NewRepository(s.T(), map[string]string{"magusfile.buzz": "\n"})
 	s.T().Chdir(caller.Root())
 	callerBefore := testkit.ShareRepository(s.T(), caller.Root())
 	remoteBefore := testkit.ShareRepository(s.T(), s.remote.Root())
 
-	_, err := fetch(context.Background(), s.url(), "refs/heads/main", s.out(), s.local())
+	_, err := fetchSource(context.Background(), s.url(), "refs/heads/main", s.out(), s.local())
 
 	s.Require().NoError(err)
 	callerBefore.AssertUnchanged(s.T())
@@ -275,7 +275,7 @@ func (s *FetchSuite) TestChangesNoRefOrConfigOutsideTheScratchRepository() {
 	s.requireNoScratchRepository()
 }
 
-func (s *FetchSuite) TestScratchConfigAllowsOnlyHTTPSByDefault() {
+func (s *FetchSourceSuite) TestScratchConfigAllowsOnlyHTTPSByDefault() {
 	config := scratchConfig("https://example.invalid/repo.git", false, []string{"https"})
 
 	s.Contains(config, "[protocol]\n\tallow = never\n[protocol \"https\"]\n\tallow = always\n")
@@ -284,7 +284,7 @@ func (s *FetchSuite) TestScratchConfigAllowsOnlyHTTPSByDefault() {
 	s.Contains(config, "tagOpt = --no-tags")
 }
 
-func (s *FetchSuite) TestOnlyAFullLowercaseHexIDIsACommitID() {
+func (s *FetchSourceSuite) TestOnlyAFullLowercaseHexIDIsACommitID() {
 	s.True(IsCommitID(s.pinned))
 	s.True(IsCommitID(strings.Repeat("a", 64)))
 	s.False(IsCommitID(strings.ToUpper(s.pinned)))

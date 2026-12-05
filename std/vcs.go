@@ -12,7 +12,6 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
-	"github.com/egladman/magus/vcs/source"
 )
 
 // Vcs is the "vcs" host module: version-control queries for the current working tree,
@@ -203,8 +202,8 @@ var Vcs = Module{
 }
 
 // fetchSource is a variable so a test can fetch from a local repository, which
-// source.Fetch refuses.
-var fetchSource = source.Fetch
+// vcs.FetchSource refuses.
+var fetchSource = vcs.FetchSource
 
 // VCSFetch is vcs\fetch. Its binding turns the error into the Result's.
 func VCSFetch(ctx context.Context, url, ref, dir string) (types.Commit, error) {
@@ -222,7 +221,7 @@ func VCSFetch(ctx context.Context, url, ref, dir string) (types.Commit, error) {
 // but a full commit id can move, which the cache key cannot see, so it is accepted
 // only under the update charm.
 func fetchInto(ctx context.Context, url, ref, dir string) (types.Commit, error) {
-	if !source.IsCommitID(ref) && !types.HasCharm(ctx, types.CharmUpdate) {
+	if !vcs.IsCommitID(ref) && !types.HasCharm(ctx, types.CharmUpdate) {
 		return types.Commit{}, fmt.Errorf("%s names a ref, which can move: pin its full commit id, or run the target under the update charm (magus run <target>:update) to resolve it", ref)
 	}
 	dir = resolvePath(ctx, dir)

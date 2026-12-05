@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
-	"github.com/egladman/magus/vcs/source"
+	"github.com/egladman/magus/vcs"
 )
 
 // The vcs accessors had no direct unit coverage at all: they were exercised only through
@@ -610,7 +610,7 @@ func (s *VCSFetchSuite) stubFetch() {
 	s.T().Cleanup(func() { fetchSource = fetch })
 	fetchSource = func(_ context.Context, url, ref, dir string) (types.Commit, error) {
 		s.calls = append(s.calls, fetchCall{url: url, ref: ref, dir: dir})
-		if source.IsCommitID(ref) {
+		if vcs.IsCommitID(ref) {
 			return types.Commit{ID: ref}, nil
 		}
 		return types.Commit{ID: strings.Repeat("b", 40)}, nil

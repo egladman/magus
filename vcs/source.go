@@ -1,4 +1,4 @@
-package source
+package vcs
 
 import (
 	"context"
@@ -12,14 +12,13 @@ import (
 	"unicode"
 
 	"github.com/egladman/magus/types"
-	"github.com/egladman/magus/vcs"
 )
 
-// remote is the one remote the scratch repository configures.
-const remote = "origin"
+// sourceRemote is the one remote the scratch repository configures.
+const sourceRemote = "origin"
 
-// head names the remote's default branch.
-const head = "HEAD"
+// sourceHead names the remote's default branch.
+const sourceHead = "HEAD"
 
 // IsCommitID reports whether ref is a full lowercase hex commit id. Such a ref is the
 // hash of what it names, so a fetch of it is content-addressed: it yields the same
@@ -36,44 +35,44 @@ func IsCommitID(ref string) bool {
 	return true
 }
 
-// Fetch leaves the tracked files of ref in dir, which must be absent or empty, and
+// FetchSource leaves the tracked files of ref in dir, which must be absent or empty, and
 // returns the commit. ref is a full commit id, "HEAD" or a full ref name; a tag is
 // peeled.
 //
 // `git archive` writes the files, so no symbolic link or submodule's contents. Only
-// anonymous https is spoken. A failed Fetch leaves dir empty.
-func Fetch(ctx context.Context, rawURL, ref, dir string) (types.Commit, error) {
-	return fetch(ctx, rawURL, ref, dir, []string{"https"})
+// anonymous https is spoken. A failed FetchSource leaves dir empty.
+func FetchSource(ctx context.Context, rawURL, ref, dir string) (types.Commit, error) {
+	return fetchSource(ctx, rawURL, ref, dir, []string{"https"})
 }
 
-// repository is what Fetch needs of a driver.
-type repository interface {
+// sourceRepository is what FetchSource needs of a driver.
+type sourceRepository interface {
 	types.RevisionFetcher
 	types.RevisionExporter
 	FindCommit(ctx context.Context, dir, rev string) (types.Commit, error)
 }
 
-// fetch is Fetch over the transports given, so a test can name a local repository by a
+// fetchSource is FetchSource over the transports given, so a test can name a local repository by a
 // file URL.
-func fetch(ctx context.Context, rawURL, ref, dir string, transports []string) (commit types.Commit, err error) {
-	if err := checkURL(rawURL, transports); err != nil {
+func fetchSource(ctx context.Context, rawURL, ref, dir string, transports []string) (commit types.Commit, err error) {
+	if err := checkSourceURL(rawURL, transports); err != nil {
 		return types.Commit{}, err
 	}
-	if err := checkRef(ref); err != nil {
+	if err := checkSourceRef(ref); err != nil {
 		return types.Commit{}, err
 	}
-	existed, err := checkDestination(dir)
+	existed, err := checkSourceDestination(dir)
 	if err != nil {
 		return types.Commit{}, err
 	}
 
 	scratch, err := os.MkdirTemp("", "magus-source-")
 	if err != nil {
-		return types.Commit{}, fmt.Errorf("source: %w", err)
+		return types.Commit{}, fmt.Errorf("creating the scratch repository: %w", err)
 	}
 	defer func() {
 		if rmErr := os.RemoveAll(scratch); rmErr != nil {
-			err = errors.Join(err, fmt.Errorf("source: removing the scratch repository: %w", rmErr))
+			err = errors.Join(err, fmt.Errorf("removing the scratch repository: %w", rmErr))
 		}
 	}()
 	if err := writeScratchRepository(scratch, scratchConfig(rawURL, len(ref) == 64 && IsCommitID(ref), transports)); err != nil {
@@ -81,46 +80,46 @@ func fetch(ctx context.Context, rawURL, ref, dir string, transports []string) (c
 	}
 
 	enabled := true
-	res, err := vcs.Resolve(ctx, scratch, "", types.VCSOptions{Name: "git", Enabled: &enabled})
+	res, err := Resolve(ctx, scratch, "", types.VCSOptions{Name: "git", Enabled: &enabled})
 	if err != nil {
-		return types.Commit{}, fmt.Errorf("source: %w", err)
+		return types.Commit{}, fmt.Errorf("resolving the scratch repository: %w", err)
 	}
-	var repo repository = res.VCS
+	var repo sourceRepository = res.VCS
 	if repo == nil {
-		return types.Commit{}, errors.New("source: no git driver resolved for the scratch repository")
+		return types.Commit{}, errors.New("no git driver resolved for the scratch repository")
 	}
 
-	id, err := fetchRef(ctx, repo, scratch, ref)
+	id, err := fetchSourceRef(ctx, repo, scratch, ref)
 	if err != nil {
 		return types.Commit{}, fmt.Errorf("fetching %s from %s: %w", ref, rawURL, err)
 	}
 	commit, err = repo.FindCommit(ctx, scratch, id)
 	if err != nil {
-		return types.Commit{}, fmt.Errorf("source: reading commit %s: %w", id, err)
+		return types.Commit{}, fmt.Errorf("reading commit %s: %w", id, err)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return types.Commit{}, fmt.Errorf("source: %w", err)
+		return types.Commit{}, fmt.Errorf("creating the destination: %w", err)
 	}
 	if err := repo.ExportRevision(ctx, scratch, id, dir); err != nil {
-		return types.Commit{}, errors.Join(fmt.Errorf("source: exporting %s: %w", id, err), emptyDestination(dir, existed))
+		return types.Commit{}, errors.Join(fmt.Errorf("exporting %s: %w", id, err), emptySourceDestination(dir, existed))
 	}
 	return commit, nil
 }
 
-// fetchRef brings ref into the repository at dir and returns the commit id it names.
-func fetchRef(ctx context.Context, repo repository, dir, ref string) (string, error) {
+// fetchSourceRef brings ref into the repository at dir and returns the commit id it names.
+func fetchSourceRef(ctx context.Context, repo sourceRepository, dir, ref string) (string, error) {
 	if IsCommitID(ref) {
-		return ref, repo.FetchCommit(ctx, dir, remote, ref)
+		return ref, repo.FetchCommit(ctx, dir, sourceRemote, ref)
 	}
-	return repo.FetchRef(ctx, dir, remote, ref)
+	return repo.FetchRef(ctx, dir, sourceRemote, ref)
 }
 
-// checkURL accepts a URL whose scheme is one of transports. It refuses a credential,
+// checkSourceURL accepts a URL whose scheme is one of transports. It refuses a credential,
 // and any character that would end the quoted config value the URL is written to.
-func checkURL(raw string, transports []string) error {
-	bad := func(why string) error { return fmt.Errorf("source: refusing URL %q: %s", raw, why) }
+func checkSourceURL(raw string, transports []string) error {
+	bad := func(why string) error { return fmt.Errorf("refusing URL %q: %s", raw, why) }
 	if raw == "" {
-		return errors.New("source: a URL is required")
+		return errors.New("a URL is required")
 	}
 	if strings.ContainsFunc(raw, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '"' || r == '\\'
@@ -143,40 +142,40 @@ func checkURL(raw string, transports []string) error {
 	return nil
 }
 
-// checkRef refuses a short name such as "main" before the scratch repository exists.
+// checkSourceRef refuses a short name such as "main" before the scratch repository exists.
 // A branch and a tag can share one, and guessing between them would be silent. The
 // driver checks a full ref name's characters.
-func checkRef(ref string) error {
-	if IsCommitID(ref) || ref == head || strings.HasPrefix(ref, "refs/") {
+func checkSourceRef(ref string) error {
+	if IsCommitID(ref) || ref == sourceHead || strings.HasPrefix(ref, "refs/") {
 		return nil
 	}
 	if ref == "" {
-		return errors.New("source: a ref is required")
+		return errors.New("a ref is required")
 	}
-	return fmt.Errorf("source: refusing ref %q: name a full lowercase commit id, HEAD, or a full ref name such as refs/heads/%s or refs/tags/%s", ref, ref, ref)
+	return fmt.Errorf("refusing ref %q: name a full lowercase commit id, HEAD, or a full ref name such as refs/heads/%s or refs/tags/%s", ref, ref, ref)
 }
 
-// checkDestination reports whether dir already exists, and refuses one that is not an
+// checkSourceDestination reports whether dir already exists, and refuses one that is not an
 // empty directory.
-func checkDestination(dir string) (existed bool, err error) {
+func checkSourceDestination(dir string) (existed bool, err error) {
 	if dir == "" {
-		return false, errors.New("source: a destination directory is required")
+		return false, errors.New("a destination directory is required")
 	}
 	entries, err := os.ReadDir(dir)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return false, nil
 	case err != nil:
-		return false, fmt.Errorf("source: %w", err)
+		return false, fmt.Errorf("reading the destination: %w", err)
 	case len(entries) > 0:
-		return false, fmt.Errorf("source: refusing destination %s: it is not empty", dir)
+		return false, fmt.Errorf("refusing destination %s: it is not empty", dir)
 	}
 	return true, nil
 }
 
-// emptyDestination undoes a failed export: it removes dir when Fetch made it, and only
+// emptySourceDestination undoes a failed export: it removes dir when FetchSource made it, and only
 // its entries when the caller did.
-func emptyDestination(dir string, existed bool) error {
+func emptySourceDestination(dir string, existed bool) error {
 	if !existed {
 		return os.RemoveAll(dir)
 	}
@@ -197,14 +196,14 @@ func writeScratchRepository(dir, config string) error {
 	gitDir := filepath.Join(dir, ".git")
 	for _, d := range []string{"objects", "refs"} {
 		if err := os.MkdirAll(filepath.Join(gitDir, d), 0o755); err != nil {
-			return fmt.Errorf("source: %w", err)
+			return fmt.Errorf("writing the scratch repository: %w", err)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
-		return fmt.Errorf("source: %w", err)
+		return fmt.Errorf("writing the scratch repository: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(gitDir, "config"), []byte(config), 0o644); err != nil {
-		return fmt.Errorf("source: %w", err)
+		return fmt.Errorf("writing the scratch repository: %w", err)
 	}
 	return nil
 }
@@ -232,7 +231,7 @@ func scratchConfig(rawURL string, sha256 bool, transports []string) string {
 	for _, t := range transports {
 		fmt.Fprintf(&b, "[protocol %q]\n\tallow = always\n", t)
 	}
-	fmt.Fprintf(&b, "[remote %q]\n\turl = \"%s\"\n\ttagOpt = --no-tags\n", remote, rawURL)
+	fmt.Fprintf(&b, "[remote %q]\n\turl = \"%s\"\n\ttagOpt = --no-tags\n", sourceRemote, rawURL)
 	b.WriteString("[credential]\n\thelper =\n")
 	b.WriteString("[transfer]\n\tfsckObjects = true\n")
 	b.WriteString("[fetch]\n\trecurseSubmodules = false\n")
