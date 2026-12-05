@@ -778,7 +778,7 @@ func checkObjectDecls(mods []std.Module) error {
 			if payload, ok := wrappedResult(meth); ok {
 				if want := wrappedPayload(reflect.TypeOf(meth.Impl)); payload != want {
 					problems = append(problems, fmt.Sprintf("%s\\%s: declares Object %q but its Impl's value wraps as %q",
-						mod.Name, meth.Name, got, `result\Result::<`+want+`>`))
+						mod.Name, meth.Name, got, fmt.Sprintf("result\\Result::<%s>", want)))
 				}
 				continue
 			}
