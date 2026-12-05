@@ -377,19 +377,20 @@ fun requestPusher(req: CommandRequest) > branches\Pusher {
 // cadence rules have passed.
 export object Publishing {
     pusher: branches\Pusher,
-    current: str,
+    current: str?,
     remote: branches\Remote,
     topic: fun (source: str, name: str) > branches\Topic,
     verified: fun () > GuardVerdict,
 }
 
 // currentBranch is the branch or bookmark the guard read for a push, else the one the
-// caller's checkout is on, "" when neither names one.
-fun currentBranch(req: CommandRequest) > str {
-    if (req.checkout != null) {
-        return req.checkout!.branch;
+// caller's checkout is on, null when neither names one. The host record spells a
+// detached checkout as an empty branch, which stops here.
+fun currentBranch(req: CommandRequest) > str? {
+    if (req.checkout -> checkout) {
+        return if (checkout.branch == "") null else checkout.branch;
     }
-    return (vcs\ref(dir: req.dir) catch null) ?? "";
+    return vcs\ref(dir: req.dir) catch null;
 }
 
 fun requestRemote(req: CommandRequest) > branches\Remote {
