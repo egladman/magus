@@ -130,7 +130,7 @@ func (m *Magus) claimSlots(ctx context.Context, p *types.Project, target string,
 	ops := targetSlotOps(p, target)
 	out := slotClaim{sizing: sizing, unread: slices.Contains(p.DynamicSpellTargets, target)}
 	for _, op := range ops {
-		out.ops = append(out.ops, op.spellName+"::"+op.name)
+		out.ops = append(out.ops, fmt.Sprintf("%s::%s", op.spellName, op.name))
 		measures.Ops = append(measures.Ops, op.name)
 	}
 	var workspace types.SlotPolicy
@@ -146,9 +146,12 @@ func (m *Magus) claimSlots(ctx context.Context, p *types.Project, target string,
 	}
 	var folded types.SlotClaim
 	for _, op := range ops {
-		spellPolicy, err := spellSlotPolicy(ctx, op.spell)
-		if err != nil {
-			return out, err
+		var spellPolicy types.SlotPolicy
+		if op.spell != nil && op.spell.SlotPolicy() != nil {
+			var err error
+			if spellPolicy, err = spellSlotPolicy(ctx, op.spell); err != nil {
+				return out, err
+			}
 		}
 		opMeasures := measures
 		opMeasures.Op = op.name
@@ -181,16 +184,12 @@ func clampClaim(c types.SlotClaim, capacity int) types.SlotClaim {
 	return c
 }
 
-// builtinSlotFloor is the built-in default's floor: two slots, or a quarter of the
-// cores when that is more. A step never starts at one slot unless a policy says so.
-func builtinSlotFloor() int {
-	return max(2, runtime.NumCPU()/4)
-}
-
 // slotMeasures is what core hands target's policies, the built-in claim, and how that
 // claim was sized. The built-in ceiling is its floor until measured runs widen it.
 func slotMeasures(p *types.Project, target string, size *claimSizer, capacity int) (types.SlotMeasures, types.SlotClaim, budget.SlotSizing) {
-	floor := builtinSlotFloor()
+	// Two slots, or a quarter of the cores when that is more: a step never starts at one
+	// slot unless a policy says so.
+	floor := max(2, runtime.NumCPU()/4)
 	builtin := types.SlotClaim{Floor: floor, Ceiling: floor}
 	measures := types.SlotMeasures{Cores: runtime.NumCPU(), BudgetSlots: capacity, Target: target}
 	sizing := budget.SlotSizing{Source: budget.SlotsUnmeasured}
@@ -250,13 +249,10 @@ type loadedSpellPolicy struct {
 	err    error
 }
 
-// spellSlotPolicy loads sp's slot policy once per process, reading a module beside the
-// spell from its assets. It is nil when sp is nil or declares none. The session
-// outlives ctx, so it drops ctx's cancellation.
+// spellSlotPolicy loads sp's slot policy, which sp declares, once per process, reading a
+// module beside the spell from its assets. The session outlives ctx, so it drops ctx's
+// cancellation.
 func spellSlotPolicy(ctx context.Context, sp *spells.Spell) (types.SlotPolicy, error) {
-	if sp == nil || sp.SlotPolicy() == nil {
-		return nil, nil
-	}
 	if v, ok := spellPolicies.Load(sp); ok {
 		if l, isLoaded := v.(loadedSpellPolicy); isLoaded {
 			return l.policy, l.err

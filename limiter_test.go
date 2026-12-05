@@ -2,6 +2,7 @@ package magus
 
 import (
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -144,7 +145,7 @@ func declaredClaim(t *testing.T, p *types.Project, target string) (int, string) 
 
 // builtinSlots is the built-in default's claim under a budget of capacity slots.
 func builtinSlots(capacity int) int {
-	return min(builtinSlotFloor(), capacity)
+	return min(max(2, runtime.NumCPU()/4), capacity)
 }
 
 const mib = int64(1) << 20
