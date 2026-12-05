@@ -149,6 +149,9 @@ type Session struct {
 	// (or alias) without touching the filesystem; see loadFileImports. The host
 	// registers these via SetNativeModule.
 	nativeModules map[string]vmpackage.Value
+	// privateNatives holds, per source module, the natives its own non-exported
+	// `extern fun` declarations bind to. See SetPrivateNatives.
+	privateNatives map[string]map[string]vmpackage.Value
 	// rejectedImports lets an embedding host give a specific error for an
 	// import it does not offer, before the ordinary module/file lookup.
 	rejectedImports map[string]error
@@ -293,6 +296,46 @@ func (s *Session) SetNativeModule(importPath string, v vmpackage.Value) {
 	}
 	s.nativeModules[importPath] = v
 	s.owner.Claim(v)
+}
+
+// SetPrivateNatives registers the natives a source module declares as
+// non-exported `extern fun`s. They bind at the module's first import and stay
+// hidden from the importer's checker. An extern the table lacks fails that
+// import. Private externs share one global scope: name them after their
+// module (UiMount).
+func (s *Session) SetPrivateNatives(importPath string, natives map[string]vmpackage.Value) {
+	if s.privateNatives == nil {
+		s.privateNatives = map[string]map[string]vmpackage.Value{}
+	}
+	s.privateNatives[importPath] = natives
+	for _, v := range natives {
+		s.owner.Claim(v)
+	}
+}
+
+// bindPrivateNatives binds each private extern src declares to importPath's
+// registered native. A module with no registered table binds nothing.
+func (s *Session) bindPrivateNatives(importPath, src string) error {
+	natives, ok := s.privateNatives[importPath]
+	if !ok {
+		return nil
+	}
+	prog, err := s.parse(src)
+	if err != nil {
+		return nil // the import's own parse reports it
+	}
+	for _, stmt := range prog.Stmts {
+		d, ok := stmt.(*ast.FunDecl)
+		if !ok || !d.IsExtern || d.IsExported {
+			continue
+		}
+		member, has := natives[d.Name]
+		if !has {
+			return bzz.Errorf(UnresolvedImport, "buzz: module %s: extern %q has no native member", importPath, d.Name)
+		}
+		s.bindPrivateExtern(d.Name, member)
+	}
+	return nil
 }
 
 // RejectImport gives importPath a host-specific error instead of resolving it.
@@ -2046,6 +2089,9 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 			}
 			return ImportBound, nil
 		}
+		if err := s.bindPrivateNatives(resolvePath, src); err != nil {
+			return ImportDecls, err
+		}
 		s.loadedPaths[key] = true
 		if len(imp.Only) > 0 || aliased {
 			cached, err := s.loadIsolated(ctx, src, "")
@@ -3141,6 +3187,7 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	sub.loadedPaths = s.loadedPaths
 	sub.importCache = s.importCache
 	sub.nativeModules = s.nativeModules
+	sub.privateNatives = s.privateNatives
 	sub.moduleDecls = s.moduleDecls
 	sub.moduleResolver = s.moduleResolver
 	sub.importFile = s.importFile
