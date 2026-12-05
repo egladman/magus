@@ -3910,6 +3910,11 @@ func ObjectCommand(v spells.Command, enums ffi.EnumCases) vm.Value {
 		itemsEnvKeys[indexEnvKeys] = vm.StringValue(v.EnvKeys[indexEnvKeys])
 	}
 	out.MapSet("envKeys", vm.ListValue(itemsEnvKeys))
+	itemsSlotsEnv := make([]vm.Value, len(v.SlotsEnv))
+	for indexSlotsEnv := range v.SlotsEnv {
+		itemsSlotsEnv[indexSlotsEnv] = vm.StringValue(v.SlotsEnv[indexSlotsEnv])
+	}
+	out.MapSet("slotsEnv", vm.ListValue(itemsSlotsEnv))
 	itemsEdits := make([]vm.Value, len(v.Edits))
 	for indexEdits := range v.Edits {
 		itemsEdits[indexEdits] = vm.StringValue(v.Edits[indexEdits])
@@ -5357,6 +5362,31 @@ func ObjectShippedAgent(v types.ShippedAgent) vm.Value {
 	out.MapSet("instructions", vm.StringValue(v.Instructions))
 	out.MapSet("model", vm.StringValue(v.Model))
 	out.MapSet("readOnly", vm.BoolValue(v.ReadOnly))
+	return out
+}
+
+func ObjectSlotHistory(v types.SlotHistory) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("runs", vm.IntValue(int64(v.Runs)))
+	out.MapSet("p75CPUPerWall", vm.FloatValue(float64(v.P75CPUPerWall)))
+	out.MapSet("saturated", vm.BoolValue(v.Saturated))
+	out.MapSet("lastGrant", vm.IntValue(int64(v.LastGrant)))
+	return out
+}
+
+func ObjectSlotMeasures(v types.SlotMeasures) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("cores", vm.IntValue(int64(v.Cores)))
+	out.MapSet("budgetSlots", vm.IntValue(int64(v.BudgetSlots)))
+	out.MapSet("declaredSlots", vm.IntValue(int64(v.DeclaredSlots)))
+	out.MapSet("target", vm.StringValue(v.Target))
+	out.MapSet("op", vm.StringValue(v.Op))
+	itemsOps := make([]vm.Value, len(v.Ops))
+	for indexOps := range v.Ops {
+		itemsOps[indexOps] = vm.StringValue(v.Ops[indexOps])
+	}
+	out.MapSet("ops", vm.ListValue(itemsOps))
+	out.MapSet("history", ObjectSlotHistory(v.History))
 	return out
 }
 
@@ -6949,6 +6979,13 @@ func ObjectSkillsOptions(v types.SkillsOptions, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("name", vm.StringValue(v.Name))
 	out.MapSet("form", enums.Case("SkillForm", string(v.Form)))
+	return out
+}
+
+func ObjectSlotClaim(v types.SlotClaim) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("floor", vm.IntValue(int64(v.Floor)))
+	out.MapSet("ceiling", vm.IntValue(int64(v.Ceiling)))
 	return out
 }
 

@@ -872,6 +872,55 @@ func (s *slotsRefSuite) TestChildEnvLacksTheParentsGrant() {
 	s.Equal("unset", string(env), "a nested magus must never read its parent's grant")
 }
 
+type slotsEnvSuite struct {
+	suite.Suite
+}
+
+func TestSlotsEnvSuite(t *testing.T) {
+	suite.Run(t, new(slotsEnvSuite))
+}
+
+func (s *slotsEnvSuite) envOp() spells.Op {
+	return spells.Op{Command: spells.Command{
+		Bin:      "sh",
+		Args:     []string{"-c", `printf '%s %s' "${WIDTH-unset}" "${THREADS-unset}" > env.txt`},
+		SlotsEnv: []string{"WIDTH", "THREADS"},
+	}}
+}
+
+func (s *slotsEnvSuite) TestEachNameCarriesTheSeatsWidth() {
+	dir := s.T().TempDir()
+	ctx := budget.WithSlotsHeld(std.WithCurrentWorkingDirectory(testContext(), dir), 4)
+
+	_, err := runCommand(ctx, s.envOp(), commandOpts{})
+	s.Require().NoError(err)
+
+	got, err := os.ReadFile(filepath.Join(dir, "env.txt"))
+	s.Require().NoError(err)
+	s.Equal("4 4", string(got))
+}
+
+func (s *slotsEnvSuite) TestRefusesOutsideASeat() {
+	dir := s.T().TempDir()
+	ctx := std.WithCurrentWorkingDirectory(testContext(), dir)
+
+	_, err := runCommand(ctx, s.envOp(), commandOpts{op: "fmt"})
+	s.Require().Error(err)
+	s.Contains(err.Error(), `"fmt"`)
+	s.Contains(err.Error(), "seat")
+	s.NoFileExists(filepath.Join(dir, "env.txt"), "the op must not run with no width to give")
+}
+
+func (s *slotsEnvSuite) TestRefusesANameTheOpAlreadySets() {
+	dir := s.T().TempDir()
+	ctx := budget.WithSlotsHeld(std.WithCurrentWorkingDirectory(testContext(), dir), 2)
+
+	_, err := runCommand(ctx, s.envOp(), commandOpts{op: "fmt", env: map[string]string{"WIDTH": "9"}})
+	s.Require().Error(err)
+	s.Contains(err.Error(), "WIDTH")
+	s.NoFileExists(filepath.Join(dir, "env.txt"))
+}
+
 // TestRunCommandResolvesMagusRef is the integration proof that runCommand
 // itself feeds spawn.SelfVars into resolveRunnerRefs: an op referencing
 // $MAGUS_LEVEL in Args (the same shape magus-buzz uses for $MAGUS) receives the

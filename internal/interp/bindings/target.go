@@ -1061,6 +1061,16 @@ func buildTargetContext(sess *buzz.Session, obs buzz.DirectObserver, targets map
 	c.MapSet("narrowed", directVal(obs, "ctx.narrowed", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
 		return vm.BoolValue(project.Narrowed(ctx)), nil
 	}))
+	// ctx.slots(): the slots the step's seat grants, read-only, and the value
+	// $MAGUS_SLOTS expands to. Outside a seat it raises rather than answer a width
+	// nobody granted.
+	c.MapSet("slots", directVal(obs, "ctx.slots", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
+		n := budget.SlotsHeld(ctx)
+		if n < 1 {
+			return vm.Null, fmt.Errorf("ctx.slots: the step holds no seat, so it was granted no slots")
+		}
+		return vm.IntValue(int64(n)), nil
+	}))
 	// A count, not a flag: the run result and summary report how many.
 	c.MapSet("permitted", directVal(obs, "ctx.permitted", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		if len(args) == 0 || !args[0].IsInt() || args[0].AsInt() < 1 {

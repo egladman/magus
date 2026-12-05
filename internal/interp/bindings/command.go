@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -157,6 +158,13 @@ func runCommand(ctx context.Context, tgt spells.Op, opts commandOpts) (spawn.Exe
 		}
 		opts.env = env
 	}
+	if len(tgt.SlotsEnv) > 0 {
+		env, err := slotsEnv(ctx, opName(opts.op, tgt.Bin), tgt.SlotsEnv, opts.env)
+		if err != nil {
+			return spawn.ExecResult{}, err
+		}
+		opts.env = env
+	}
 	// A service op reached as a dependency is supervised in the background (started,
 	// readiness-gated, deduped by fingerprint) instead of forked to completion, which
 	// would block the run forever. A directly-run service (no supervisor active) falls
@@ -281,6 +289,24 @@ func runnerRefs(ctx context.Context, opts commandOpts) map[string]string {
 		refs[k] = v
 	}
 	return refs
+}
+
+// slotsEnv returns base plus each of names set to the seat's slots, as a fresh map. It
+// refuses outside a seat, as $MAGUS_SLOTS does, and refuses a name base already sets.
+func slotsEnv(ctx context.Context, op string, names []string, base map[string]string) (map[string]string, error) {
+	n := budget.SlotsHeld(ctx)
+	if n < 1 {
+		return nil, fmt.Errorf("op %q: slotsEnv %q is set only while the step holds a seat, and this one holds none", op, names)
+	}
+	env := make(map[string]string, len(base)+len(names))
+	maps.Copy(env, base)
+	for _, name := range names {
+		if _, exists := env[name]; exists {
+			return nil, fmt.Errorf("op %q: slotsEnv %q collides with env already set for this op", op, name)
+		}
+		env[name] = strconv.Itoa(n)
+	}
+	return env, nil
 }
 
 // resolveRunnerRefs replaces each runner ref in bin/args with its value.

@@ -1051,6 +1051,39 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
 	}
 }
 
+// TestTargetContextSlots: ctx.slots() reads the seat's width, the value $MAGUS_SLOTS
+// expands to, and raises outside a seat rather than answer a width nobody granted.
+func TestTargetContextSlots(t *testing.T) {
+	const mf = `import "magus";
+import "fs";
+
+export fun test(ctx: magus\Context, args: [str]) > void !> any {
+    fs\writeFile("slots.txt", "{ctx.slots()}");
+}
+`
+	t.Run("a seated step", func(t *testing.T) {
+		w := testkit.NewWorkspace(t)
+		dir := w.Root()
+		t.Chdir(dir)
+		w.Magusfile(mf)
+		_, err := interp.RunDir(budget.WithSlotsHeld(testContext(), 3), dir, "test", nil)
+		require.NoError(t, err)
+		got, err := os.ReadFile(filepath.Join(dir, "slots.txt"))
+		require.NoError(t, err)
+		assert.Equal(t, "3", string(got))
+	})
+	t.Run("no seat", func(t *testing.T) {
+		w := testkit.NewWorkspace(t)
+		dir := w.Root()
+		t.Chdir(dir)
+		w.Magusfile(mf)
+		_, err := interp.RunDir(testContext(), dir, "test", nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "ctx.slots")
+		assert.NoFileExists(t, filepath.Join(dir, "slots.txt"))
+	})
+}
+
 // TestNeedsNonTargetFunctionFails verifies a needs on a function that is not an
 // exported target (a non-exported helper, or a typo that resolves to some other
 // in-scope function) fails fast rather than silently no-op'ing. (A name that
