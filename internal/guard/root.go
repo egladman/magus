@@ -673,14 +673,16 @@ func refreshesCheckout(ctx context.Context, line string, at location, generated 
 }
 
 // refresh is one line refreshesCheckout lets through. ref is where the line must leave
-// root, "" for a fetch, a pull, a restore or a switch.
+// root, "" for a fetch, a pull, a restore or a switch. fastForward marks a move an
+// integrationResult may take.
 type refresh struct {
-	root     string
-	ref      string
-	restore  []string
-	switchTo string
-	main     bool
-	detach   bool
+	root        string
+	ref         string
+	restore     []string
+	switchTo    string
+	main        bool
+	detach      bool
+	fastForward bool
 }
 
 // allGenerated asks generated about paths, false when nothing classifies.
@@ -760,7 +762,7 @@ func gitRefresh(args []string, at location) (refresh, bool) {
 		return r, main
 	default:
 		ref, ok := movesToRef(sub, rest)
-		r.ref, r.detach = ref, sub == "checkout"
+		r.ref, r.detach, r.fastForward = ref, sub == "checkout", ok
 		return r, ok
 	}
 }
@@ -829,16 +831,21 @@ func magusFlagValue(args []string, name string) (string, bool) {
 	return "", false
 }
 
-// lands reports r carrying no one's work: its ref is the tip, nothing is staged and no
-// live row edits root. A main checkout moves only on the base branch, and switches only
-// onto it; a restore readies either.
+// lands reports r carrying no one's work: its ref is the tip or an integrationResult,
+// nothing is staged, no live row edits root. A main checkout moves only on the base
+// branch and switches only onto it.
 func (r refresh) lands(ctx context.Context, at location) bool {
 	tip, ok := gitCommit(ctx, r.root, "refs/remotes/origin/HEAD")
 	if !ok {
 		return false
 	}
+	rows, err := leaseRows(ctx, at)
+	if err != nil {
+		return false
+	}
 	if r.ref != "" {
-		if moved, found := gitCommit(ctx, r.root, r.ref); !found || moved != tip {
+		moved, found := gitCommit(ctx, r.root, r.ref)
+		if !found || (moved != tip && !r.integrationResult(ctx, rows, moved)) {
 			return false
 		}
 	}
@@ -854,8 +861,49 @@ func (r refresh) lands(ctx context.Context, at location) bool {
 	if exec.CommandContext(ctx, "git", "-C", r.root, "diff", "--cached", "--quiet").Run() != nil {
 		return false
 	}
-	rows, err := leaseRows(ctx, at)
-	return err == nil && !heldAt(rows, r.root)
+	return !heldAt(rows, r.root)
+}
+
+// integrationResult reports moved, a full commit, as a fast-forward of root's HEAD to the
+// revision a passed integration row was graded at. Only the session's own checkout takes
+// one; the main checkout's base branch follows origin/HEAD.
+func (r refresh) integrationResult(ctx context.Context, rows []jobtypes.Job, moved string) bool {
+	if !r.fastForward || r.main {
+		return false
+	}
+	if exec.CommandContext(ctx, "git", "-C", r.root, "merge-base", "--is-ancestor", "HEAD", moved).Run() != nil {
+		return false
+	}
+	return slices.ContainsFunc(rows, func(row jobtypes.Job) bool {
+		graded, ok := gradedRevision(row)
+		if !ok {
+			return false
+		}
+		full, ok := gitCommit(ctx, r.root, graded)
+		return ok && full == moved
+	})
+}
+
+// gradedRevision is the clean revision every recorded run of a passed integration row
+// read. Runs that disagree, failed or ran dirty name none; an unrecorded postcondition is
+// skipped.
+func gradedRevision(row jobtypes.Job) (string, bool) {
+	if row.State != jobtypes.StatePass || !row.Integrating() || row.Attempt == nil || !row.Attempt.Found {
+		return "", false
+	}
+	runs := []jobtypes.CapturedRun{*row.Attempt}
+	for _, p := range row.PostconditionAttempts {
+		if p.Attempt.Found {
+			runs = append(runs, p.Attempt)
+		}
+	}
+	revision := row.Attempt.Revision
+	for _, run := range runs {
+		if run.Failed || run.Dirty || run.Revision != revision {
+			return "", false
+		}
+	}
+	return revision, revision != ""
 }
 
 // onBaseBranch reports root checked out on the branch origin/HEAD names.
