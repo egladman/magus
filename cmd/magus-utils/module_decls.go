@@ -717,6 +717,11 @@ func methodObjects(m std.Method) []string {
 		out = append(out, strings.Trim(a.Object, "[]"))
 	}
 	for i, r := range m.Returns {
+		// A wrapped Result is built by the binding: only its payload needs a mirror.
+		if _, ok := wrappedResult(m); ok {
+			out = append(out, strings.Trim(objectName(m.Signature().Out(0)), "[]"))
+			continue
+		}
 		if sig := m.Signature(); sig != nil && i < sig.NumOut() {
 			if arg, ok := emit.ResultArgument(sig.Out(i)); ok {
 				if arg.Kind() == reflect.Struct {

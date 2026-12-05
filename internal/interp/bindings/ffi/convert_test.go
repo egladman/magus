@@ -2,6 +2,8 @@ package ffi
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"github.com/egladman/magus/types/daemon"
 	"testing"
 
@@ -19,6 +21,35 @@ func TestOptStrValCrossesNilAsNull(t *testing.T) {
 	got := OptStringVal(&empty)
 	require.True(t, got.IsString(), "an empty string is a value, not an absence")
 	assert.Equal(t, "", got.AsString())
+}
+
+func TestResultValueHoldsTheValueAndNoError(t *testing.T) {
+	got := ValueToAny(ResultValue(vm.StringValue("abc")))
+	assert.Equal(t, map[string]any{"value": "abc", "error": nil}, got)
+}
+
+func TestResultErrorCarriesABareErrorsMessage(t *testing.T) {
+	got := ValueToAny(ResultError(errors.New("no such ref")))
+	assert.Equal(t, map[string]any{
+		"value": nil,
+		"error": map[string]any{"code": "", "message": "no such ref", "url": "", "hint": ""},
+	}, got)
+}
+
+// codedError is a host error that names its own fields, as a diagnostic does.
+type codedError struct{}
+
+func (codedError) Error() string { return "refused" }
+func (codedError) BuzzError() map[string]string {
+	return map[string]string{"code": "MGS0001", "hint": "try again"}
+}
+
+func TestResultErrorKeepsAStructuredErrorsFields(t *testing.T) {
+	got := ValueToAny(ResultError(fmt.Errorf("fetching: %w", codedError{})))
+	assert.Equal(t, map[string]any{
+		"value": nil,
+		"error": map[string]any{"code": "MGS0001", "message": "fetching: refused", "url": "", "hint": "try again"},
+	}, got)
 }
 
 func TestEnumArgumentValidatesTypeAndOrdinal(t *testing.T) {

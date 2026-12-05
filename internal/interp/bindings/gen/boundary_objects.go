@@ -3718,22 +3718,6 @@ func ObjectVCSTag(v types.VCSTag) vm.Value {
 	return out
 }
 
-func ObjectResultOfCommit(v types.Result[types.Commit]) vm.Value {
-	out := vm.NewMap()
-	if v.Error != nil {
-		out.MapSet("value", vm.Null)
-		out.MapSet("error", ObjectDiagnostic(*v.Error))
-		return out
-	}
-	out.MapSet("value", ObjectCommit(v.Value))
-	optError := vm.Null
-	if v.Error != nil {
-		optError = ObjectDiagnostic((*v.Error))
-	}
-	out.MapSet("error", optError)
-	return out
-}
-
 func ObjectYAMLPositions(v types.YAMLPositions) vm.Value {
 	out := vm.NewMap()
 	mappedLines := vm.NewMap()

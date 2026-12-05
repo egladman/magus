@@ -403,6 +403,15 @@ func emitBuzzMethod(w *bytes.Buffer, m std.Module, meth std.Method, objects *buz
 	}
 	callStr := strings.Join(callArgs, ", ")
 
+	if _, ok := wrappedResult(meth); ok {
+		call := fmt.Sprintf("%s.%s(%s)", implPkg, std.MethodFuncName(meth), callStr)
+		if err := emitWrappedResult(w, impl, call, objects, pkgs); err != nil {
+			return fmt.Errorf("%s: %w", member, err)
+		}
+		fmt.Fprintln(w, "\t}))")
+		return nil
+	}
+
 	switch len(meth.Returns) {
 	case 0:
 		fmt.Fprintf(w, "\t\tif err := %s.%s(%s); err != nil {\n", implPkg, std.MethodFuncName(meth), callStr)
@@ -676,6 +685,62 @@ func buzzObjectName(t reflect.Type) string {
 	return buzzName(t)
 }
 
+// wrappedResult reports the payload of a method that declares `result\Result::<T>`
+// over an Impl returning T and an error, not a types.Result. Its binding builds the
+// Result, so the Impl's error reaches Buzz as a value and the method never raises.
+func wrappedResult(meth std.Method) (string, bool) {
+	if len(meth.Returns) != 1 || meth.Impl == nil {
+		return "", false
+	}
+	payload, ok := strings.CutPrefix(meth.Returns[0].Object, `result\Result::<`)
+	if !ok {
+		return "", false
+	}
+	payload, ok = strings.CutSuffix(payload, ">")
+	if !ok {
+		return "", false
+	}
+	if _, built := emit.ResultArgument(reflect.TypeOf(meth.Impl).Out(0)); built {
+		return "", false
+	}
+	return payload, true
+}
+
+// wrappedPayload names the Buzz type a wrapped Impl's value crosses as. An Impl
+// returning only an error has no value, so its Result holds true.
+func wrappedPayload(impl reflect.Type) string {
+	if impl.NumOut() == 1 {
+		return std.TypeBool.BuzzName()
+	}
+	if name := objectName(impl.Out(0)); name != "" {
+		return name
+	}
+	return std.GoTypeTag(impl.Out(0)).BuzzName()
+}
+
+// emitWrappedResult emits the body of a wrappedResult method: call is the Impl call.
+func emitWrappedResult(w *bytes.Buffer, impl reflect.Type, call string, objects *buzzValueEmitter, pkgs *argPackages) error {
+	if impl.NumOut() == 1 {
+		fmt.Fprintf(w, "\t\tif err := %s; err != nil {\n", call)
+		fmt.Fprintln(w, "\t\t\treturn ffi.ResultError(err), nil")
+		fmt.Fprintln(w, "\t\t}")
+		fmt.Fprintln(w, "\t\treturn ffi.ResultValue(vm.BoolValue(true)), nil")
+		return nil
+	}
+	out := impl.Out(0)
+	ret := std.Ret{Type: std.GoTypeTag(out), Object: objectName(out)}
+	value, err := returnConv(ret, out, "ret0", objects, pkgs)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "\t\tret0, err := %s\n", call)
+	fmt.Fprintln(w, "\t\tif err != nil {")
+	fmt.Fprintln(w, "\t\t\treturn ffi.ResultError(err), nil")
+	fmt.Fprintln(w, "\t\t}")
+	fmt.Fprintf(w, "\t\treturn ffi.ResultValue(%s), nil\n", value)
+	return nil
+}
+
 // checkObjectDecls verifies every method's declared Ret.Object against the Impl's
 // actual return type, and returns one error naming every disagreement.
 //
@@ -696,8 +761,15 @@ func checkObjectDecls(mods []std.Module) error {
 			if len(meth.Returns) != 1 || meth.Impl == nil {
 				continue
 			}
-			want := objectName(reflect.TypeOf(meth.Impl).Out(0))
 			got := meth.Returns[0].Object
+			if payload, ok := wrappedResult(meth); ok {
+				if want := wrappedPayload(reflect.TypeOf(meth.Impl)); payload != want {
+					problems = append(problems, fmt.Sprintf("%s\\%s: declares Object %q but its Impl's value wraps as %q",
+						mod.Name, meth.Name, got, `result\Result::<`+want+`>`))
+				}
+				continue
+			}
+			want := objectName(reflect.TypeOf(meth.Impl).Out(0))
 			if want == got {
 				continue
 			}

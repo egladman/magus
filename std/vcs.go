@@ -206,17 +206,16 @@ var Vcs = Module{
 // source.Fetch refuses.
 var fetchSource = source.Fetch
 
-// VCSFetch is vcs\fetch. The error it returns is always nil: a failure is the
-// Result's.
-func VCSFetch(ctx context.Context, url, ref, dir string) (types.Result[types.Commit], error) {
+// VCSFetch is vcs\fetch. Its binding turns the error into the Result's.
+func VCSFetch(ctx context.Context, url, ref, dir string) (types.Commit, error) {
 	if types.Stubbed(ctx, "vcs.fetch") {
-		return types.Ok(types.Commit{}), nil
+		return types.Commit{}, nil
 	}
 	commit, err := fetchInto(ctx, url, ref, dir)
 	if err != nil {
-		return types.Fail[types.Commit](types.Diagnostic{Message: fmt.Sprintf("vcs.fetch: %v", err)}), nil
+		return types.Commit{}, fmt.Errorf("vcs.fetch: %w", err)
 	}
-	return types.Ok(commit), nil
+	return commit, nil
 }
 
 // fetchInto leaves the tracked files of ref, from the repository at url, in dir. Any ref

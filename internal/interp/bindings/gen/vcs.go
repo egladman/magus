@@ -177,9 +177,9 @@ func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 		dir := ffi.String(bzArgs, 2)
 		ret0, err := std.VCSFetch(ctx, url, ref, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ObjectResultOfCommit(ret0), nil
+		return ffi.ResultValue(ObjectCommit(ret0)), nil
 	}))
 	return m
 }
