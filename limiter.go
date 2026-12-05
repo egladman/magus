@@ -4,12 +4,18 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/ci/forecast"
+	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/sys/mem"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
+	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 )
 
@@ -73,47 +79,209 @@ func (m *Magus) hostUsableBytes() int64 {
 	return m.hostMemBytes
 }
 
-// sizeClaim sets on step what it claims from both halves of admission: its memory, the
-// target that figure came from, its slots, and how each was sized. It returns that
-// sizing.
-//
-// Memory is the target's own declaration narrowed by its runs, else its
-// measured peak; ctx.needs members claim for themselves. Slots are declared,
-// else measured, else one (see slotsForPolicy). No curve holds the peak.
-//
-// size is nil to claim the declarations as written, or newClaimSizer's answer to claim
-// what this shape of run has measured.
-func (m *Magus) sizeClaim(step *cache.Step, p *types.Project, target string, size *claimSizer) budget.Sizing {
+// sizeClaim sets step's memory and slot claim and how each was sized, and returns that
+// sizing. size is nil to claim the declarations as written, or newClaimSizer's answer.
+// A failing slot policy's error leaves the slot claim unset.
+func (m *Magus) sizeClaim(ctx context.Context, step *cache.Step, p *types.Project, target string, size *claimSizer) (budget.Sizing, error) {
 	mb := p.TargetPolicies[target].MemoryMB
 	var sizing budget.Sizing
 	var profile budget.Profile
 	if size != nil {
 		mb, sizing, profile = size.memory(p, target, mb)
 	}
-	slots, slotSizing := p.TargetPolicies[target].Slots, budget.SlotSizing{Source: budget.SlotsDeclared}
-	if slots == 0 {
-		slotSizing = budget.SlotSizing{Source: budget.SlotsUnmeasured}
-		if size != nil {
-			slots, slotSizing = size.slots(p, target, m.limiter().Capacity())
-		}
+	capacity := m.limiter().Capacity()
+	slots, err := m.claimSlots(ctx, p, target, size, capacity)
+	step.SlotOps, step.SlotFoldUnread = slots.ops, slots.unread
+	if err != nil {
+		return sizing, err
 	}
 	budgetMB := mem.BudgetMB(m.hostUsableBytes(), m.cfg.ConcurrencyProfile)
-	step.Slots = slotsForPolicy(slots, mb, m.limiter().Capacity(), budgetMB, m.cache.MachineArbitrated())
-	if step.Slots > max(slots, 1) {
-		slotSizing = budget.SlotSizing{Source: budget.SlotsForMemory}
+	step.Slots = slotsForPolicy(slots.claim.Ceiling, mb, capacity, budgetMB, m.cache.MachineArbitrated())
+	sizing.Slots = slots.sizing
+	if step.Slots > slots.claim.Ceiling {
+		sizing.Slots = budget.SlotSizing{Source: budget.SlotsForMemory}
 	}
-	// A declared width is what the target needs; any other runs with
-	// what the machine grants it.
-	step.SlotsFloor = min(1, step.Slots)
-	if slotSizing.Source == budget.SlotsDeclared {
-		step.SlotsFloor = step.Slots
-	}
-	sizing.Slots = slotSizing
+	step.SlotsFloor = min(slots.claim.Floor, step.Slots)
 	step.MemoryMB, step.MemorySizing, step.MemoryProfile, step.MemoryDeclaredBy = max(mb, 0), sizing, profile, ""
 	if mb > 0 {
 		step.MemoryDeclaredBy = target
 	}
-	return sizing
+	return sizing, nil
+}
+
+// slotClaim is a target's resolved slot claim and what it folded.
+type slotClaim struct {
+	claim  types.SlotClaim
+	sizing budget.SlotSizing
+	// ops are the "spell::op" ops whose policies the claim folds.
+	ops []string
+	// unread reports a call the static read could not name.
+	unread bool
+}
+
+// claimSlots resolves target's slot claim. A `slots` pin is exact. Each reached op asks
+// its project's, spell's and workspace's policies, then the built-in default. Answers
+// fold by the larger floor and ceiling. An unread fold asks the workspace's.
+func (m *Magus) claimSlots(ctx context.Context, p *types.Project, target string, size *claimSizer, capacity int) (slotClaim, error) {
+	if pin := p.TargetPolicies[target].Slots; pin > 0 {
+		return slotClaim{claim: types.SlotClaim{Floor: pin, Ceiling: pin}, sizing: budget.SlotSizing{Source: budget.SlotsDeclared}}, nil
+	}
+	measures, builtin, sizing := slotMeasures(p, target, size, capacity)
+	ops := targetSlotOps(p, target)
+	out := slotClaim{sizing: sizing, unread: slices.Contains(p.DynamicSpellTargets, target)}
+	for _, op := range ops {
+		out.ops = append(out.ops, op.spellName+"::"+op.name)
+		measures.Ops = append(measures.Ops, op.name)
+	}
+	var workspace types.SlotPolicy
+	if m.ws != nil {
+		if root := m.ws.Get("."); root != nil {
+			workspace = root.WorkspaceSlotPolicy
+		}
+	}
+	if len(ops) == 0 || out.unread {
+		claim, err := answerSlots(ctx, measures, builtin, workspace)
+		out.claim = clampClaim(claim, capacity)
+		return out, err
+	}
+	var folded types.SlotClaim
+	for _, op := range ops {
+		spellPolicy, err := spellSlotPolicy(ctx, op.spell)
+		if err != nil {
+			return out, err
+		}
+		opMeasures := measures
+		opMeasures.Op = op.name
+		claim, err := answerSlots(ctx, opMeasures, builtin, p.SlotPolicy, spellPolicy, workspace)
+		if err != nil {
+			return out, err
+		}
+		folded = types.SlotClaim{Floor: max(folded.Floor, claim.Floor), Ceiling: max(folded.Ceiling, claim.Ceiling)}
+	}
+	out.claim = clampClaim(folded, capacity)
+	return out, nil
+}
+
+// answerSlots is the first of layers that answers, else builtin. A nil layer does not
+// answer.
+func answerSlots(ctx context.Context, m types.SlotMeasures, builtin types.SlotClaim, layers ...types.SlotPolicy) (types.SlotClaim, error) {
+	for _, policy := range layers {
+		if policy != nil {
+			return policy(ctx, m)
+		}
+	}
+	return builtin, nil
+}
+
+// clampClaim clamps both ends of c to capacity, unless the budget is unlimited.
+func clampClaim(c types.SlotClaim, capacity int) types.SlotClaim {
+	if capacity > 0 {
+		c.Floor, c.Ceiling = min(c.Floor, capacity), min(c.Ceiling, capacity)
+	}
+	return c
+}
+
+// builtinSlotFloor is the built-in default's floor: two slots, or a quarter of the
+// cores when that is more. A step never starts at one slot unless a policy says so.
+func builtinSlotFloor() int {
+	return max(2, runtime.NumCPU()/4)
+}
+
+// slotMeasures is what core hands target's policies, the built-in claim, and how that
+// claim was sized. The built-in ceiling is its floor until measured runs widen it.
+func slotMeasures(p *types.Project, target string, size *claimSizer, capacity int) (types.SlotMeasures, types.SlotClaim, budget.SlotSizing) {
+	floor := builtinSlotFloor()
+	builtin := types.SlotClaim{Floor: floor, Ceiling: floor}
+	measures := types.SlotMeasures{Cores: runtime.NumCPU(), BudgetSlots: capacity, Target: target}
+	sizing := budget.SlotSizing{Source: budget.SlotsUnmeasured}
+	if size == nil {
+		return measures, builtin, sizing
+	}
+	width, sizing := size.slots(p, target, capacity)
+	if width > 0 {
+		builtin.Ceiling = max(floor, width)
+		measures.History = types.SlotHistory{Runs: sizing.Samples, P75CPUPerWall: float64(width)}
+	}
+	return measures, builtin, sizing
+}
+
+// slotOp is one op a target's body reaches. spell is nil when no spell bound to the
+// project carries it, so its claim asks past the spell layer.
+type slotOp struct {
+	spell     *spells.Spell
+	spellName string
+	name      string
+}
+
+// targetSlotOps is the ops target's body statically reaches (Project.TargetSpellOps).
+// A target that is itself a spell op, with no body to walk, reaches that op.
+func targetSlotOps(p *types.Project, target string) []slotOp {
+	resolved := func(name string) *spells.Spell {
+		i := slices.IndexFunc(p.ResolvedSpells, func(s *spells.Spell) bool { return s.Name() == name })
+		if i < 0 {
+			return nil
+		}
+		return p.ResolvedSpells[i]
+	}
+	var ops []slotOp
+	for _, use := range p.TargetSpellOps[target] {
+		sp := resolved(use.Spell)
+		for _, name := range use.Ops {
+			ops = append(ops, slotOp{spell: sp, spellName: use.Spell, name: name})
+		}
+	}
+	if len(ops) > 0 {
+		return ops
+	}
+	for _, s := range p.ResolvedSpells {
+		if _, ok := s.Op(target); ok {
+			ops = append(ops, slotOp{spell: s, spellName: s.Name(), name: target})
+		}
+	}
+	return ops
+}
+
+// spellPolicies holds each spell's loaded slot policy, keyed by *spells.Spell. A
+// policy's session is costly, and every step built asks for it.
+var spellPolicies sync.Map
+
+type loadedSpellPolicy struct {
+	policy types.SlotPolicy
+	err    error
+}
+
+// spellSlotPolicy loads sp's slot policy once per process, reading a module beside the
+// spell from its assets. It is nil when sp is nil or declares none. The session
+// outlives ctx, so it drops ctx's cancellation.
+func spellSlotPolicy(ctx context.Context, sp *spells.Spell) (types.SlotPolicy, error) {
+	if sp == nil || sp.SlotPolicy() == nil {
+		return nil, nil
+	}
+	if v, ok := spellPolicies.Load(sp); ok {
+		if l, isLoaded := v.(loadedSpellPolicy); isLoaded {
+			return l.policy, l.err
+		}
+	}
+	src := sp.SlotPolicy()
+	label, module := "spell "+sp.Name(), src.Source
+	var err error
+	if module == "" {
+		file := strings.TrimPrefix(src.Module, "./") + ".buzz"
+		label = fmt.Sprintf("spell %s: %s", sp.Name(), file)
+		var data []byte
+		if data, err = sp.ReadAsset(file); err == nil {
+			module = string(data)
+		}
+	}
+	var policy types.SlotPolicy
+	if err == nil {
+		policy, err = spell.LoadSlotPolicy(context.WithoutCancel(ctx), label, module, src.Func)
+	}
+	if err != nil {
+		err = fmt.Errorf("%s: slot policy: %w", label, err)
+	}
+	spellPolicies.Store(sp, loadedSpellPolicy{policy: policy, err: err})
+	return policy, err
 }
 
 // minMeasuredRuns is how many successful measured runs a claim needs before it is
@@ -213,10 +381,9 @@ func sizeMemoryClaim(target string, declaredMB int, sameShape, anyShape, fullPea
 	return mb, sizing, profile
 }
 
-// sizeSlotClaim is the measured width (forecast.MeasuredRuns.Width), capped at capacity
-// when the budget is limited, or 0, which takes one slot, when too few runs measured
-// it. A run whose claim capped its width doubles the claim, so a Go-heavy target that
-// runs only as wide as its slots (spawn.SeatJobserver) still measures its way wider.
+// sizeSlotClaim is the measured width (forecast.MeasuredRuns.Width), capped at capacity,
+// or 0 when too few runs measured it. A run its claim capped doubles the claim,
+// so a target held to its slots (spawn.SeatJobserver) measures its way wider.
 func sizeSlotClaim(sameShape, anyShape forecast.Measurement, capacity int) (int, budget.SlotSizing) {
 	width, measured, ok := trustedMeasurement(sameShape, anyShape)
 	if !ok {

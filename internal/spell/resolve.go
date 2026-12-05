@@ -51,6 +51,9 @@ type Resolved struct {
 	// TargetDocs maps an op name, as authored, to the doc comment of its handler.
 	// Empty for a spell loaded from bytecode, which does not carry doc comments.
 	TargetDocs map[string]string
+	// SlotPolicy locates the fun mgs_getSlotPolicy returned; nil when the spell exports
+	// no mgs_getSlotPolicy. A fun outlives no session, so Contract.SlotPolicy stays nil.
+	SlotPolicy *spells.SlotPolicySource
 }
 
 // Resolve calls each mgs_ function src's module exports once and decodes the answer
@@ -102,6 +105,14 @@ func resolveSpell(ctx context.Context, sess *buzz.Session, src string) (Resolved
 		decoded, err := fn.Decode(answer)
 		if err != nil {
 			return Resolved{}, fmt.Errorf("magus/spell: %w", err)
+		}
+		if fn.Fun {
+			// SlotPolicy is the contract's one fun field.
+			policy, _ := decoded.(vm.Value)
+			if r.SlotPolicy, err = slotPolicySource(src, policy); err != nil {
+				return Resolved{}, fmt.Errorf("magus/spell: %s: %w", fn.Name, err)
+			}
+			continue
 		}
 		reflect.ValueOf(&r.Contract).Elem().FieldByName(fn.Field).Set(reflect.ValueOf(decoded))
 	}

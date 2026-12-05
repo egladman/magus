@@ -867,6 +867,9 @@ func localSpellBaseOptions(m spells.Descriptor) []spells.Option {
 	if m.Scopes != nil {
 		opts = append(opts, spells.WithScopes(m.Scopes))
 	}
+	if m.SlotPolicy != nil {
+		opts = append(opts, spells.WithSlotPolicy(m.SlotPolicy))
+	}
 	opts = append(opts, spells.WithOps(m.Ops), spells.WithTools(m.Tools), spells.WithVersionProber(versionProber), spells.WithReadyChecker(toolReady))
 	return opts
 }

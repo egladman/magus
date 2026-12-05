@@ -27,6 +27,9 @@ type ContractFunc struct {
 	// Handler marks a {str: fun(Target) T} map: the caller invokes each handler once with a
 	// null Target and passes Decode the map of what they returned.
 	Handler bool
+	// Fun marks a function that returns a Buzz fun of the signature Returns spells. Decode
+	// hands back the fun itself, for the caller to locate.
+	Fun bool
 	// Decode reads the function's result strictly into the Go type of the Contract field,
 	// naming the field path of any mismatch.
 	Decode func(v vm.Value) (any, error)
@@ -35,22 +38,23 @@ type ContractFunc struct {
 // ContractFuncs is every load-time function of the spell contract, in the order
 // internal/spell.Contract declares them.
 var ContractFuncs = []ContractFunc{
-	{Name: "mgs_getName", Field: "Name", Returns: "str", Required: true, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractName(v) }},
-	{Name: "mgs_listRequiredGlobs", Field: "RequiredGlobs", Returns: "[Path]", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractRequiredGlobs(v) }},
-	{Name: "mgs_listProvidedGlobs", Field: "ProvidedGlobs", Returns: "[Path]", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractProvidedGlobs(v) }},
-	{Name: "mgs_listIgnoreDirs", Field: "IgnoreDirs", Returns: "[Path]", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractIgnoreDirs(v) }},
-	{Name: "mgs_listManifests", Field: "Manifests", Returns: "[Manifest]", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractManifests(v) }},
-	{Name: "mgs_listScriptRunners", Field: "ScriptRunners", Returns: "[Command]", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractScriptRunners(v) }},
-	{Name: "mgs_getTools", Field: "Tools", Returns: "{str: Tool}", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractTools(v) }},
-	{Name: "mgs_getLanguage", Field: "Language", Returns: "Language", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractLanguage(v) }},
-	{Name: "mgs_getSymbolIndexer", Field: "SymbolIndexer", Returns: "SymbolIndexer", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractSymbolIndexer(v) }},
-	{Name: "mgs_getCoverage", Field: "Coverage", Returns: "Coverage", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractCoverage(v) }},
-	{Name: "mgs_getSandbox", Field: "Sandbox", Returns: "Sandbox", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractSandbox(v) }},
-	{Name: "mgs_getScopes", Field: "Scopes", Returns: "Command", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractScopes(v) }},
-	{Name: "mgs_isOpaque", Field: "Opaque", Returns: "bool", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractOpaque(v) }},
-	{Name: "mgs_getModeArgs", Field: "ModeArgs", Returns: "{str: [str]}", Required: false, Handler: false, Decode: func(v vm.Value) (any, error) { return decodeContractModeArgs(v) }},
-	{Name: "mgs_listTargets", Field: "Targets", Returns: "{str: fun(Target) Command}", Required: false, Handler: true, Decode: func(v vm.Value) (any, error) { return decodeContractTargets(v) }},
-	{Name: "mgs_listServices", Field: "Services", Returns: "{str: fun(Target) Service}", Required: false, Handler: true, Decode: func(v vm.Value) (any, error) { return decodeContractServices(v) }},
+	{Name: "mgs_getName", Field: "Name", Returns: "str", Required: true, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractName(v) }},
+	{Name: "mgs_listRequiredGlobs", Field: "RequiredGlobs", Returns: "[Path]", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractRequiredGlobs(v) }},
+	{Name: "mgs_listProvidedGlobs", Field: "ProvidedGlobs", Returns: "[Path]", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractProvidedGlobs(v) }},
+	{Name: "mgs_listIgnoreDirs", Field: "IgnoreDirs", Returns: "[Path]", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractIgnoreDirs(v) }},
+	{Name: "mgs_listManifests", Field: "Manifests", Returns: "[Manifest]", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractManifests(v) }},
+	{Name: "mgs_listScriptRunners", Field: "ScriptRunners", Returns: "[Command]", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractScriptRunners(v) }},
+	{Name: "mgs_getTools", Field: "Tools", Returns: "{str: Tool}", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractTools(v) }},
+	{Name: "mgs_getLanguage", Field: "Language", Returns: "Language", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractLanguage(v) }},
+	{Name: "mgs_getSymbolIndexer", Field: "SymbolIndexer", Returns: "SymbolIndexer", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractSymbolIndexer(v) }},
+	{Name: "mgs_getCoverage", Field: "Coverage", Returns: "Coverage", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractCoverage(v) }},
+	{Name: "mgs_getSandbox", Field: "Sandbox", Returns: "Sandbox", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractSandbox(v) }},
+	{Name: "mgs_getScopes", Field: "Scopes", Returns: "Command", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractScopes(v) }},
+	{Name: "mgs_isOpaque", Field: "Opaque", Returns: "bool", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractOpaque(v) }},
+	{Name: "mgs_getModeArgs", Field: "ModeArgs", Returns: "{str: [str]}", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractModeArgs(v) }},
+	{Name: "mgs_listTargets", Field: "Targets", Returns: "{str: fun(Target) Command}", Required: false, Handler: true, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractTargets(v) }},
+	{Name: "mgs_listServices", Field: "Services", Returns: "{str: fun(Target) Service}", Required: false, Handler: true, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractServices(v) }},
+	{Name: "mgs_getSlotPolicy", Field: "SlotPolicy", Returns: "fun (m: SlotMeasures) > SlotClaim", Required: false, Handler: false, Fun: true, Decode: func(v vm.Value) (any, error) { return decodeContractSlotPolicy(v) }},
 }
 
 // HarnessFuncs is every function of the harness contract, in the order
@@ -350,6 +354,13 @@ func decodeContractServices(v vm.Value) (map[string]spells.Service, error) {
 		out = mappedServices
 	}
 	return out, nil
+}
+
+func decodeContractSlotPolicy(v vm.Value) (vm.Value, error) {
+	if !v.IsFun() {
+		return vm.Null, fmt.Errorf("%s: want a fun, got %s", "mgs_getSlotPolicy", v.Kind())
+	}
+	return v, nil
 }
 
 func decodeHarnessFuncHarness(v vm.Value) (types.Harness, error) {

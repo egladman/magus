@@ -403,6 +403,10 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		res.MapSet("models", vm.ListValue(nil))
 		return res, nil
 	}))
+	// The preview has no workspace for a policy to size, so the call declares nothing.
+	m.MapSet("slotPolicy", function("magus.slotPolicy", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
+		return vm.Null, nil
+	}))
 	m.MapSet("magus__Workspace__grouping", function("magus.grouping", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		res := vm.NewMap()
 		res.MapSet("definition", vm.StringValue(""))
@@ -868,6 +872,10 @@ func (r *Tracer) traceProject(ctx context.Context, path string, opts vm.Value) e
 					return err
 				}
 			}
+		}
+		// Shape only: the preview loads no policy module.
+		if v, ok := opts.MapGet("slotPolicy"); ok && !v.IsFun() {
+			return fmt.Errorf(`magus.project: "slotPolicy" takes a fun(m: SlotMeasures) > SlotClaim, got a %s`, v.Kind())
 		}
 		if v, ok := opts.MapGet("spells"); ok && v.IsList() {
 			for _, item := range v.ListItems() {

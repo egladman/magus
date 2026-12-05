@@ -212,6 +212,9 @@ type Step struct {
 	// a run, never what it produces.
 	SlotOps        []string
 	SlotFoldUnread bool
+	// ClaimErr is a slot policy that failed or answered an invalid claim (MGS1081)
+	// while the step was built. admit fails the step with it. Never hashed.
+	ClaimErr error
 	// OwnedOutputs spans EVERY target in EVERY project, not the running one, because
 	// ctx.needs puts a chained target's writes inside this step's window and a workspace
 	// target does the same across projects.
@@ -1458,6 +1461,9 @@ func withWhy(err error, attrs ...slog.Attr) []any {
 // Factored out of RunAll so work running OUTSIDE the batch is accounted the same way
 // rather than through a second, quietly divergent path; see [Cache.RunAside].
 func (c *Cache) admit(ctx context.Context, s Step, lim *budget.Limiter) (context.Context, int, func(), error) {
+	if s.ClaimErr != nil {
+		return ctx, 0, nil, s.ClaimErr
+	}
 	slots := grantedSlots(ctx, s, stepSlots(s, lim))
 	ctx, releaseSeat, err := lim.Seat(ctx, slots, fmt.Sprintf("%s %s", displayProject(s.ProjectPath), s.Target))
 	if err != nil {

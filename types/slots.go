@@ -1,6 +1,13 @@
 package types
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
+
+// SlotPolicy is a slot policy as core calls it. A nil SlotPolicy does not answer, so
+// resolution asks the next layer.
+type SlotPolicy func(ctx context.Context, m SlotMeasures) (SlotClaim, error)
 
 // SlotMeasures is what core hands a slot policy, `fun(m: SlotMeasures) > SlotClaim`.
 // Live load is never a measure.

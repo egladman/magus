@@ -107,6 +107,7 @@ func (r Resolved) declared() (spells.Descriptor, error) {
 		Sandbox:            c.Sandbox,
 		Scopes:             c.Scopes,
 		Opaque:             c.Opaque,
+		SlotPolicy:         r.SlotPolicy,
 	}, nil
 }
 

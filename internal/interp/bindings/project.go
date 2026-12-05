@@ -278,6 +278,13 @@ func parseBuzzProjectOptions(ctx context.Context, v vm.Value) ([]workspace.Proje
 		}
 		opts = append(opts, withLayers(layers))
 	}
+	if pv, ok := v.MapGet("slotPolicy"); ok {
+		opt, err := withSlotPolicy(ctx, pv)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, opt)
+	}
 	// Only false declares anything: true is the default, and accepting it keeps a
 	// workspace that spells the default out from failing to load.
 	if iv, ok := v.MapGet("gate_inherit"); ok {

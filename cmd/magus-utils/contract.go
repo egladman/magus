@@ -31,7 +31,10 @@ type contractFunc struct {
 	Params   string
 	Required bool
 	Handler  bool
-	Doc      string
+	// Fun marks a function whose answer is a Buzz fun of the field's func signature,
+	// rendered into Returns. The decoder hands the fun back unread.
+	Fun bool
+	Doc string
 	// Decoded is the Go type the generated decoder returns: the field's type, with a
 	// handler field holding what each handler returned.
 	Decoded reflect.Type
@@ -136,18 +139,33 @@ func readContract(path, structName string) ([]contractFunc, error) {
 				fn.Required = true
 			case "handler":
 				handler = true
+			case "fun":
+				fn.Fun = true
 			default:
 				return nil, fmt.Errorf("%s: Contract.%s: unknown mgs tag option %q", pos, fieldName, opt)
 			}
 		}
 		typeExpr := field.Type
-		if ft, ok := typeExpr.(*ast.FuncType); ok {
+		ft, isFunc := typeExpr.(*ast.FuncType)
+		if fn.Fun && !isFunc {
+			return nil, fmt.Errorf("%s: %s.%s: a fun field has the func type of the fun it returns", pos, structName, fieldName)
+		}
+		if isFunc {
 			if handler {
 				return nil, fmt.Errorf("%s: %s.%s: a func field cannot be a handler", pos, structName, fieldName)
 			}
-			if typeExpr, fn.Params, err = contractFuncSignature(ft, imports); err != nil {
+			var params string
+			if typeExpr, params, err = contractFuncSignature(ft, imports); err != nil {
 				return nil, fmt.Errorf("%s: %s.%s: %w", pos, structName, fieldName, err)
 			}
+			if fn.Fun {
+				if fn.Returns, err = contractFunReturn(typeExpr, params, imports); err != nil {
+					return nil, fmt.Errorf("%s: %s.%s: %w", pos, structName, fieldName, err)
+				}
+				out = append(out, fn)
+				continue
+			}
+			fn.Params = params
 		}
 		rt, err := contractFieldType(typeExpr, imports)
 		if err != nil {
@@ -274,6 +292,20 @@ func contractFieldType(expr ast.Expr, imports map[string]string) (reflect.Type, 
 	return nil, fmt.Errorf("unsupported type expression %T", expr)
 }
 
+// contractFunReturn names the Buzz fun type a fun field's function returns, from the
+// field's parameters and the expression of its one result.
+func contractFunReturn(result ast.Expr, params string, imports map[string]string) (string, error) {
+	rt, err := contractFieldType(result, imports)
+	if err != nil {
+		return "", err
+	}
+	name, _, err := buzzgen.FieldType(rt, mirrorOptions())
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("fun (%s) > %s", params, name), nil
+}
+
 // contractReturn names the Buzz return type of the function a field answers for. A
 // pointer is a function a spell may omit, so it returns the element type; a handler map
 // holds functions from Target to the element type.
@@ -321,6 +353,10 @@ func renderContractDecoders(e *decodeEmitter, funcs, harness []contractFunc) ([]
 		funcs  []contractFunc
 	}{{"decodeContract", funcs}, {"decodeHarnessFunc", harness}} {
 		for _, fn := range table.funcs {
+			if fn.Fun {
+				writeFunDecoder(&decoders, table.prefix, fn)
+				continue
+			}
 			fmt.Fprintf(&decoders, "func %s%s(v vm.Value) (%s, error) {\n", table.prefix, fn.Field, e.goType(fn.Decoded))
 			fmt.Fprintf(&decoders, "\tvar out %s\n", e.goType(fn.Decoded))
 			if err := e.assign(&decoders, "v", strconv.Quote(fn.Name), "out", fn.Field, fn.Decoded, "\t"); err != nil {
@@ -335,6 +371,18 @@ func renderContractDecoders(e *decodeEmitter, funcs, harness []contractFunc) ([]
 		return nil, fmt.Errorf("a Contract field reaches an enum directly, which the contract decoders do not render")
 	}
 	return decoders.Bytes(), nil
+}
+
+// writeFunDecoder writes the decoder of a fun field. It refuses a value that is not a
+// fun. It returns the fun itself for the caller to locate, since a fun outlives no session.
+func writeFunDecoder(b *bytes.Buffer, prefix string, fn contractFunc) {
+	fmt.Fprintf(b, "func %s%s(v vm.Value) (vm.Value, error) {\n", prefix, fn.Field)
+	fmt.Fprintln(b, "\tif !v.IsFun() {")
+	fmt.Fprintf(b, "\t\treturn vm.Null, fmt.Errorf(\"%%s: want a fun, got %%s\", %q, v.Kind())\n", fn.Name)
+	fmt.Fprintln(b, "\t}")
+	fmt.Fprintln(b, "\treturn v, nil")
+	fmt.Fprintln(b, "}")
+	fmt.Fprintln(b)
 }
 
 func writeContractHeader(b *bytes.Buffer, pkgs map[string]bool) {
@@ -371,6 +419,9 @@ func writeContractHeader(b *bytes.Buffer, pkgs map[string]bool) {
 	fmt.Fprintln(b, "\t// Handler marks a {str: fun(Target) T} map: the caller invokes each handler once with a")
 	fmt.Fprintln(b, "\t// null Target and passes Decode the map of what they returned.")
 	fmt.Fprintln(b, "\tHandler bool")
+	fmt.Fprintln(b, "\t// Fun marks a function that returns a Buzz fun of the signature Returns spells. Decode")
+	fmt.Fprintln(b, "\t// hands back the fun itself, for the caller to locate.")
+	fmt.Fprintln(b, "\tFun bool")
 	fmt.Fprintln(b, "\t// Decode reads the function's result strictly into the Go type of the Contract field,")
 	fmt.Fprintln(b, "\t// naming the field path of any mismatch.")
 	fmt.Fprintln(b, "\tDecode func(v vm.Value) (any, error)")
@@ -383,8 +434,8 @@ func writeContractFuncTables(b *bytes.Buffer, funcs, harness []contractFunc) {
 	fmt.Fprintln(b, "// internal/spell.Contract declares them.")
 	fmt.Fprintln(b, "var ContractFuncs = []ContractFunc{")
 	for _, fn := range funcs {
-		fmt.Fprintf(b, "\t{Name: %q, Field: %q, Returns: %q, Required: %t, Handler: %t, Decode: func(v vm.Value) (any, error) { return decodeContract%s(v) }},\n",
-			fn.Name, fn.Field, fn.Returns, fn.Required, fn.Handler, fn.Field)
+		fmt.Fprintf(b, "\t{Name: %q, Field: %q, Returns: %q, Required: %t, Handler: %t, Fun: %t, Decode: func(v vm.Value) (any, error) { return decodeContract%s(v) }},\n",
+			fn.Name, fn.Field, fn.Returns, fn.Required, fn.Handler, fn.Fun, fn.Field)
 	}
 	fmt.Fprintln(b, "}")
 	fmt.Fprintln(b)

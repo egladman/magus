@@ -108,6 +108,9 @@ magus\review.provider(ghReview);
 
 import "magus/modeltiers" as modeltiers;
 import "./hack/policy/model-tiers" as tierhost;
+import "./magusfiles/build/slots" as slots;
+
+magus\slotPolicy(slots\policy);
 
 // The return value is the harness id a hosts key has to be. claude-code-mod wires
 // settings, not a model, so it stays out of the map.
