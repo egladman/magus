@@ -697,7 +697,7 @@ func (g *machineGate) ask(ctx context.Context, c budget.Claim, parked func(budge
 
 // leaseWeight is the weight of the job a run on ctx acts under, resolved as the run's lease
 // is (see job.RunLease), or 0 when it acts under none or the job store cannot be read.
-func leaseWeight(ctx context.Context, cacheDir string) float64 {
+func jobWeight(ctx context.Context, cacheDir string) float64 {
 	stateBase, err := xdg.StateDir()
 	if err != nil {
 		return 0
