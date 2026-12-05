@@ -146,25 +146,11 @@ func runCommand(ctx context.Context, tgt spells.Op, opts commandOpts) (spawn.Exe
 	if bin != refs["MAGUS"] && filepath.Base(bin) != "magus" {
 		ctx = sandbox.ScopeToSpell(ctx, opts.spell)
 	}
-	// Secrets resolve HERE, in the one function every command spawn funnels through,
-	// so `magus run publish` (dispatchOp) and a magusfile body's `npm.publish(ctx)`
-	// (runBuzzCommand) inject the same env. Resolving in dispatchOp alone made the
-	// same op spawn with its secret on one path and silently without it on the
-	// other. Service ops never reach this: decode rejects secrets on them.
-	if len(tgt.Secrets) > 0 {
-		env, err := resolveSecretEnv(ctx, opts.op, tgt.Secrets, opts.env)
-		if err != nil {
-			return spawn.ExecResult{}, err
-		}
-		opts.env = env
+	env, err := opEnv(ctx, tgt, opts)
+	if err != nil {
+		return spawn.ExecResult{}, err
 	}
-	if len(tgt.SlotsEnv) > 0 {
-		env, err := slotsEnv(ctx, opName(opts.op, tgt.Bin), tgt.SlotsEnv, opts.env)
-		if err != nil {
-			return spawn.ExecResult{}, err
-		}
-		opts.env = env
-	}
+	opts.env = env
 	// A service op reached as a dependency is supervised in the background (started,
 	// readiness-gated, deduped by fingerprint) instead of forked to completion, which
 	// would block the run forever. A directly-run service (no supervisor active) falls
@@ -289,6 +275,25 @@ func runnerRefs(ctx context.Context, opts commandOpts) map[string]string {
 		refs[k] = v
 	}
 	return refs
+}
+
+// opEnv returns opts.env plus the op's resolved secrets and slotsEnv names. Every
+// command spawn funnels through runCommand, so `magus run publish` and a magusfile
+// body's `npm.publish(ctx)` inject the same env. Service ops never reach this:
+// decode rejects secrets on them.
+func opEnv(ctx context.Context, tgt spells.Op, opts commandOpts) (map[string]string, error) {
+	env := opts.env
+	if len(tgt.Secrets) > 0 {
+		resolved, err := resolveSecretEnv(ctx, opts.op, tgt.Secrets, env)
+		if err != nil {
+			return nil, err
+		}
+		env = resolved
+	}
+	if len(tgt.SlotsEnv) > 0 {
+		return slotsEnv(ctx, opName(opts.op, tgt.Bin), tgt.SlotsEnv, env)
+	}
+	return env, nil
 }
 
 // slotsEnv returns base plus each of names set to the seat's slots, as a fresh map. It

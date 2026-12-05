@@ -270,6 +270,8 @@ export object Context {
     extern fun uses(resource: any, body: fun () > void) > void;
     extern fun hasCharm(name: str) > bool;
     extern fun narrowed() > bool;
+    // The slots the step's seat grants. Raises outside a seat.
+    extern fun slots() > int;
     // A deviation ledger let this target pass with count findings. The run
     // result reads permitted rather than pass, and it is never cached.
     extern fun permitted(count: int) > void;

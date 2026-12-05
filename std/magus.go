@@ -1472,7 +1472,7 @@ func MagusModelTiers(ctx context.Context) (types.ModelTiers, error) {
 // MagusSlotPolicy backs magus\slotPolicy. Slot policies are not built, so it refuses
 // every call rather than accept a policy no step would read.
 func MagusSlotPolicy(_ context.Context) error {
-	return errors.New(`magus\slotPolicy: slot policies are not built yet (ADR 0071, docs/decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md); remove the call`)
+	return errors.New(`magus\slotPolicy: slot policies are not built yet (ADR 0071, docs/decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md), so remove the call`)
 }
 
 // MagusGrouping returns the grouping metric from the loaded workspace.
