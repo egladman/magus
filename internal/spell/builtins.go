@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -264,7 +265,7 @@ func shippedLocalModules(dir string) (map[string]string, error) {
 		if e.IsDir() || !isBuzz || name == "spell" || strings.HasSuffix(name, "_test") {
 			continue
 		}
-		data, err := fs.ReadFile(spells.Shipped(), dir+"/"+e.Name())
+		data, err := fs.ReadFile(spells.Shipped(), path.Join(dir, e.Name()))
 		if err != nil {
 			return nil, err
 		}

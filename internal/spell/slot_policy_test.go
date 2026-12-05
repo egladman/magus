@@ -3,6 +3,7 @@ package spell
 import (
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"strings"
 	"testing"
@@ -143,6 +144,17 @@ func (s *SlotPolicySuite) TestEveryBuiltinPolicyLoads() {
 		_, err = policy(s.T().Context(), types.SlotMeasures{Cores: 16, Op: "probe"})
 		s.NoErrorf(err, "spell %s answers", name)
 	}
+}
+
+// experimental/nx is not embedded, so Builtins never reaches its policy.
+func (s *SlotPolicySuite) TestTheExperimentalNxPolicyLoads() {
+	data, err := os.ReadFile("../../spells/experimental/nx/slots.buzz")
+	s.Require().NoError(err)
+	policy, err := LoadSlotPolicy(s.T().Context(), "spell nx", string(data), "slotPolicy")
+	s.Require().NoError(err)
+	claim, err := policy(s.T().Context(), types.SlotMeasures{Cores: 16, Op: "build"})
+	s.Require().NoError(err)
+	s.Equal(4, claim.Floor)
 }
 
 func (s *SlotPolicySuite) TestResolveRefusesAPolicyThatIsNotAFun() {
