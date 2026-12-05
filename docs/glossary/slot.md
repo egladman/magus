@@ -35,6 +35,10 @@ summary: 3 cached, 1 ran, 0 failed (160ms on 771 files using 12 slots)
 In the docs:
 
 - [The built-in default never starts a step at one slot](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md#the-built-in-default-never-starts-a-step-at-one-slot)
+- [slotPolicy](../reference/buzz/magus.md#slotpolicy)
+- [MGS1081: a slot claim has no width it can mean](../reference/codes/magusfile/MGS1081.md#mgs1081-a-slot-claim-has-no-width-it-can-mean)
+- [MGS1082: a slot policy imports a host module](../reference/codes/magusfile/MGS1082.md#mgs1082-a-slot-policy-imports-a-host-module)
+- [mgs_getSlotPolicy](../reference/spell-contract.md#mgs-getslotpolicy)
 
 <!-- END GLOSSARY USAGE -->
 

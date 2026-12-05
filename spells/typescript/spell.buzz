@@ -8,6 +8,7 @@
 // picks one pair, not both.
 
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg, not a counted index.
 import "magus/charm";
 import "encoding/json";
@@ -343,7 +344,7 @@ fun tscBuild(target: Target) > Command { return Command{bin = "pnpm", args = ["e
 // declared outputs and the incremental .tsbuildinfo cache.
 fun tscClean(target: Target) > Command { return Command{bin = "pnpm", args = ["exec", "tsc", "--build", "--clean"]}; }
 fun vitest(target: Target) > Command {
-    return Command{bin = "pnpm", args = ["exec", "vitest", "run"], charms = {
+    return Command{bin = "pnpm", args = ["exec", "vitest", "run", "--maxWorkers=$MAGUS_SLOTS"], charms = {
         "gha": append(["--reporter=github-actions"]),
     }};
 }
@@ -351,14 +352,14 @@ fun vitest(target: Target) > Command {
 // declares the files it writes. Through pnpm exec so a project's own esbuild wins over
 // the one on PATH.
 fun esbuild(target: Target) > Command {
-    return Command{bin = "pnpm", args = ["exec", "esbuild"], hints = PACKAGE_MANAGER_HINTS};
+    return Command{bin = "pnpm", args = ["exec", "esbuild"], hints = PACKAGE_MANAGER_HINTS, slotsEnv = ["GOMAXPROCS"]};
 }
 // node-test runs node:test with source maps and coverage, spec to stdout and lcov to the
 // file the caller names: node pairs reporters with destinations in order, so a caller
 // passing args leads with --test-reporter-destination=<file>, then the test files.
 fun nodeTest(target: Target) > Command {
     return Command{bin = "node",
-                   args = ["--enable-source-maps", "--experimental-test-coverage",
+                   args = ["--test-concurrency=$MAGUS_SLOTS", "--enable-source-maps", "--experimental-test-coverage",
                            "--test-reporter=spec", "--test-reporter-destination=stdout",
                            "--test-reporter=lcov", "--test"],
                    defaultArgs = ["--test-reporter-destination=coverage.lcov"],
@@ -385,6 +386,8 @@ fun devServer(target: Target) > Service {
 export fun mgs_getCoverage() > Coverage {
     return Coverage{format = CoverageFormat.lcov, profile = "coverage.lcov"};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"biome-check": biomeCheck, "biome-format": biomeFormat,

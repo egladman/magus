@@ -58,6 +58,7 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 	var names []string
 	funcs := map[string]*ast.FunDecl{} // every fun decl (exported targets + plain helpers), for helper-following
 	spellHandles := map[string]bool{}
+	spellNames := map[string]string{}     // handle -> spell name, which an aliased import does not share
 	projectAliases := map[string]string{} // alias -> project path (as written after "project/")
 	namespaced := namespacedReads(prog)
 	for _, stmt := range prog.Stmts {
@@ -70,6 +71,7 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 		case *ast.ImportStmt:
 			if h, ok := spellHandle(s, namespaced); ok {
 				spellHandles[h] = true
+				spellNames[h] = lastPathSegment(s.Path)
 			}
 			if alias, path, ok := projectImport(s); ok {
 				projectAliases[alias] = path
@@ -91,6 +93,8 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 			node.Declared = fn.Name // the raw spelling, when the normalizer rewrote it
 		}
 		var spellHits []spellHit
+		// A handle mentioned anywhere but as a call or bracket object is unreadable.
+		readHandles := map[ast.Pos]bool{}
 		// A target attributes the ops/charms/edges of the same-file helper functions
 		// it calls, not only those in its own body. walk follows a bare call into a
 		// local helper (cycle-guarded by visited), so a target that factors its spell
@@ -292,33 +296,10 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 								node.EnvAllow = appendUniq(node.EnvAllow, g)
 							}
 						case "observes":
-							// (key, value) pairs, canonicalized the way withEnv canonicalizes
-							// its map so buildStep can fold them straight into the key. An odd
-							// literal count means a key whose value the static read could not
-							// pair (an observation in the source that contributes nothing to
-							// the key, which is the under-declaration this whole check exists
-							// to reject), so trip the same guard a computed argument trips, and
-							// record NOTHING: pairing what is left over invents observations
-							// from a list magus has just said it cannot read.
-							if len(globs)%2 != 0 {
+							pairs, ok := observationPairs(globs)
+							if !ok {
 								flagDynamic(&node, kind)
-								break
 							}
-							pairs := make([]string, 0, len(globs)/2)
-							for i := 0; i+1 < len(globs); i += 2 {
-								// A key carrying "=" makes the canonical form ambiguous
-								// ("a=b=c" is both a=b -> c and a -> b=c), so it is rejected
-								// where it is declared rather than hashed as whichever half
-								// a reader of the key happens to split on.
-								if strings.Contains(globs[i], "=") {
-									flagDynamic(&node, kind)
-									pairs = nil
-									break
-								}
-								pairs = append(pairs, fmt.Sprintf("%s=%s", globs[i], globs[i+1]))
-							}
-							// Committed only once the whole call is readable; an earlier
-							// ctx.observes in the same target keeps what it recorded.
 							for _, p := range pairs {
 								node.Observations = appendUniq(node.Observations, p)
 							}
@@ -330,7 +311,8 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 					// Dotted spell op: handle.op(...), where handle is an imported spell.
 					if me, ok := e.Callee.(*ast.MemberExpr); ok {
 						if id, ok := me.Object.(*ast.IdentExpr); ok && spellHandles[id.Name] {
-							spellHits = append(spellHits, spellHit{ast.NodePos(me), id.Name, me.Name})
+							readHandles[ast.NodePos(id)] = true
+							spellHits = append(spellHits, spellHit{ast.NodePos(me), spellNames[id.Name], me.Name})
 						}
 					}
 					// Bare call into a same-file helper: follow it once so its ops,
@@ -345,8 +327,16 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 					// Bracket spell op: handle["op"], where handle is an imported spell.
 					if id, ok := e.Object.(*ast.IdentExpr); ok && spellHandles[id.Name] {
 						if lit, ok := e.Index.(*ast.StringLit); ok {
-							spellHits = append(spellHits, spellHit{ast.NodePos(e), id.Name, lit.Val})
+							readHandles[ast.NodePos(id)] = true
+							spellHits = append(spellHits, spellHit{ast.NodePos(e), spellNames[id.Name], lit.Val})
+						} else {
+							flagDynamic(&node, spellOpKind)
 						}
+					}
+				case *ast.IdentExpr:
+					// Passed on or stored, the handle reaches ops this walk never sees.
+					if spellHandles[e.Name] && !readHandles[ast.NodePos(e)] {
+						flagDynamic(&node, spellOpKind)
 					}
 				case *ast.MemberExpr:
 					// Cross-project edge: <alias>.<target>, where <alias> came from an
@@ -374,6 +364,21 @@ func extractNodes(source string) ([]types.TargetGraphNode, map[ast.Pos]bool, *as
 		nodes = append(nodes, node)
 	}
 	return nodes, attributedIO, prog
+}
+
+// observationPairs reads ctx.observes literals as "key=value" pairs. ok is false for an odd
+// count or a key holding "=", which makes the form ambiguous. It then returns no pairs.
+func observationPairs(globs []string) (pairs []string, ok bool) {
+	if len(globs)%2 != 0 {
+		return nil, false
+	}
+	for i := 0; i+1 < len(globs); i += 2 {
+		if strings.Contains(globs[i], "=") {
+			return nil, false
+		}
+		pairs = append(pairs, fmt.Sprintf("%s=%s", globs[i], globs[i+1]))
+	}
+	return pairs, true
 }
 
 // IORef is one ctx.readsFiles/writesFiles member access UnreachedIO found that the static
@@ -624,6 +629,9 @@ func ContextDeclNames() []string {
 // runs rather than WHAT the target reads and writes.
 var ctxExecNames = map[string]bool{"withEnv": true, "withCwd": true}
 
+// spellOpKind flags a spell op call the static read cannot name. It rejects nothing: the target's slot claim falls to the workspace default.
+const spellOpKind = "spellOp"
+
 // flagDynamic records that a declaration named `kind` carried something the static read
 // could not attribute, split by which half of the ctx members it belongs to. The two halves
 // earn different treatment, and no condition over runtime policy can tell them apart:
@@ -643,6 +651,10 @@ var ctxExecNames = map[string]bool{"withEnv": true, "withCwd": true}
 // arguments and the process env) cannot be written as a literal at all, so rejecting it
 // makes the target inexpressible rather than making it honest.
 func flagDynamic(node *types.TargetGraphNode, kind string) {
+	if kind == spellOpKind {
+		node.DynamicSpell = true
+		return
+	}
 	if ctxExecNames[kind] {
 		node.DynamicExec = true
 		return

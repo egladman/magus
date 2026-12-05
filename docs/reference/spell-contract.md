@@ -138,3 +138,11 @@ export fun mgs_listServices() > {str: fun(Target) Service}
 ```
 
 The spell's long-running ops, keyed by op name, each read the way a target handler is.
+
+## mgs_getSlotPolicy
+
+```buzz
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim
+```
+
+The spell's slot policy: a named top-level fun that answers a step's floor and ceiling of slots from its measures alone. Return a fun, never call it. Its module runs with no host modules, so the whole module imports none (MGS1082).

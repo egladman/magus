@@ -403,6 +403,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		res.MapSet("models", vm.ListValue(nil))
 		return res, nil
 	}))
+	m.MapSet("slotPolicy", function("magus.slotPolicy", retNull))
 	m.MapSet("magus__Workspace__grouping", function("magus.grouping", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
 		res := vm.NewMap()
 		res.MapSet("definition", vm.StringValue(""))
@@ -447,9 +448,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		res.MapSet("idle", vm.StringValue(""))
 		return res, nil
 	}))
-	service.MapSet("release", function("magus.service.release", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
-		return vm.Null, nil
-	}))
+	service.MapSet("release", function("magus.service.release", retNull))
 	m.MapSet("service", service)
 
 	// The knowledge-graph reads, output and vcs.checkpoint read real state the
@@ -764,6 +763,8 @@ func buildContext(tr *Tracer) vm.Value {
 	c.MapSet("hasCharm", function("ctx.hasCharm", traceHasCharm(tr)))
 	// A dry run narrows nothing, so it traces the whole-suite arm.
 	c.MapSet("narrowed", function("ctx.narrowed", func(context.Context, []vm.Value) (vm.Value, error) { return vm.BoolValue(false), nil }))
+	// A dry run seats nothing, so a body sized by ctx.slots() traces at one slot.
+	c.MapSet("slots", function("ctx.slots", func(context.Context, []vm.Value) (vm.Value, error) { return vm.IntValue(1), nil }))
 	c.MapSet("readsFiles", function("ctx.readsFiles", retNull))
 	c.MapSet("writesFiles", function("ctx.writesFiles", retNull))
 	c.MapSet("observes", function("ctx.observes", retNull))
@@ -866,6 +867,10 @@ func (r *Tracer) traceProject(ctx context.Context, path string, opts vm.Value) e
 					return err
 				}
 			}
+		}
+		// Shape only: the preview loads no policy module.
+		if v, ok := opts.MapGet("slotPolicy"); ok && !v.IsFun() {
+			return fmt.Errorf(`magus.project: "slotPolicy" takes a fun(m: SlotMeasures) > SlotClaim, got a %s`, v.Kind())
 		}
 		if v, ok := opts.MapGet("spells"); ok && v.IsList() {
 			for _, item := range v.ListItems() {

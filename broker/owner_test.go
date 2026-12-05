@@ -521,8 +521,8 @@ func (s *JobStopSuite) TestWorkNamesEachSeatsHolderAndItsGroups() {
 	s.False(seat.Groups[0].Held.IsZero())
 	seat.Since, seat.Groups[0].Held = time.Time{}, time.Time{}
 	s.Equal(Seat{
-		Tree: "plan", Lease: "plan/a", PID: os.Getpid(), PIDAlive: true,
-		Groups: []Group{{PGID: pgid, Lease: "plan/a", Command: "sleep 30", Alive: true}},
+		Tree: "plan", Job: "plan/a", PID: os.Getpid(), PIDAlive: true,
+		Groups: []Group{{PGID: pgid, Job: "plan/a", Command: "sleep 30", Alive: true}},
 	}, seat)
 	s.False(seat.Dead())
 	s.Require().Len(r.Groups, 1)
@@ -541,7 +541,7 @@ func (s *JobStopSuite) TestStopsTheJobsGroupAndFreesItsSeatAndClaim() {
 	s.Require().NoError(err)
 	s.Require().Len(stop.Stopped, 1)
 	stop.Stopped[0].Held, stop.Stopped[0].Alive = time.Time{}, false
-	s.Equal(JobStop{Lease: "plan/a", Stopped: []Group{{PGID: pgid, Lease: "plan/a", Command: "sleep 30"}}, Seats: 1}, stop)
+	s.Equal(JobStop{Lease: "plan/a", Stopped: []Group{{PGID: pgid, Job: "plan/a", Command: "sleep 30"}}, Seats: 1}, stop)
 	s.True(exitsWithin(done, 5*time.Second), "the recorded group ends")
 	s.False(exitsWithin(otherDone, 200*time.Millisecond), "another job's group is never signaled")
 	s.True(groupAlive(otherPGID))
@@ -567,7 +567,7 @@ func (s *JobStopSuite) TestFreesTheSeatOfAGroupAlreadyGone() {
 	s.Require().NoError(err)
 	s.Require().Len(stop.Gone, 1)
 	stop.Gone[0].Held = time.Time{}
-	s.Equal(JobStop{Lease: "plan/a", Gone: []Group{{PGID: pgid, Lease: "plan/a", Command: "sleep 30"}}, Seats: 1}, stop)
+	s.Equal(JobStop{Lease: "plan/a", Gone: []Group{{PGID: pgid, Job: "plan/a", Command: "sleep 30"}}, Seats: 1}, stop)
 	r, err := QueryWork(s.T().Context(), s.addr)
 	s.Require().NoError(err)
 	s.Empty(r.Seats)

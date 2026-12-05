@@ -206,6 +206,15 @@ type Step struct {
 	// an entry only when every update file ended it with the bytes the key saw.
 	Updates []types.Glob // ctx.writesFiles(..., editsExistingSource: true) globs, and a bare op's edits
 	Ops     []string     // "spell::op" of each op a bare-op step runs; MGS4007 names its edits
+	// SlotOps are the "spell::op" ops whose slot policies this step's claim folds, the
+	// ops its body statically reaches. SlotFoldUnread reports a call the walk could not
+	// name, so the claim falls to the workspace policy. Both are unhashed: a claim sizes
+	// a run, never what it produces.
+	SlotOps        []string
+	SlotFoldUnread bool
+	// ClaimErr is a slot policy that failed or answered an invalid claim (MGS1081)
+	// while the step was built. admit fails the step with it. Never hashed.
+	ClaimErr error
 	// OwnedOutputs spans EVERY target in EVERY project, not the running one, because
 	// ctx.needs puts a chained target's writes inside this step's window and a workspace
 	// target does the same across projects.
@@ -1366,7 +1375,7 @@ func (c *Cache) claimMachine(ctx context.Context, s Step, slots int) (context.Co
 		Under: s.Under,
 	}}
 	if c.machine != nil {
-		h.claim.Weight = leaseWeight(ctx, c.dir)
+		h.claim.Weight = jobWeight(ctx, c.dir)
 	}
 	seat, err := c.machine.claim(ctx, h.claim)
 	if err != nil {
@@ -1452,6 +1461,9 @@ func withWhy(err error, attrs ...slog.Attr) []any {
 // Factored out of RunAll so work running OUTSIDE the batch is accounted the same way
 // rather than through a second, quietly divergent path; see [Cache.RunAside].
 func (c *Cache) admit(ctx context.Context, s Step, lim *budget.Limiter) (context.Context, int, func(), error) {
+	if s.ClaimErr != nil {
+		return ctx, 0, nil, s.ClaimErr
+	}
 	slots := grantedSlots(ctx, s, stepSlots(s, lim))
 	ctx, releaseSeat, err := lim.Seat(ctx, slots, fmt.Sprintf("%s %s", displayProject(s.ProjectPath), s.Target))
 	if err != nil {

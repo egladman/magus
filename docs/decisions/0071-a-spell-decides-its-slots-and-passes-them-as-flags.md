@@ -221,21 +221,28 @@ serial tool's author decides 1 on purpose rather than inheriting a default. Ever
 spell gains one in the pull request that builds this.
 
 A project magusfile overrides op policies with one `slotPolicy` option in
-`magus\project`, a function of the same shape. It branches on `m.op` and may call the
-spell's policy for the rest:
+`magus\project`, a function of the same shape that branches on `m.op`. Like the workspace
+policy, it lives in a module of its own beside the magusfile, which imports only `magus`:
 
 ```buzz
-import "spells/golang/spell" as go;
+// slots.buzz
+import "magus";
 
-fun goSlots(m: SlotMeasures) > SlotClaim {
+export fun goSlots(m: magus\SlotMeasures) > magus\SlotClaim {
     if (m.op == "go-test") {
-        return SlotClaim{floor = 4, ceiling = m.cores};
+        return magus\SlotClaim{floor = 4, ceiling = m.cores};
     }
-    return go\mgs_getSlotPolicy()(m);
+    return magus\SlotClaim{floor = 2, ceiling = m.cores};
 }
+```
+
+```buzz
+// magusfile.buzz
+import "magus";
+import "./slots" as slots;
 
 magus\project({
-    "slotPolicy": goSlots,
+    "slotPolicy": slots\goSlots,
 });
 ```
 
@@ -243,8 +250,15 @@ magus\project({
 
 A policy runs in a pure Buzz session with no host modules, so its answer is a function of
 `SlotMeasures` and nothing else. It cannot read live load, the file system or the clock,
-which keeps the pressure brake refusal true by construction rather than by review. A
-policy that imports a host module fails at load with a diagnostic.
+which keeps the pressure brake refusal true by construction rather than by review.
+
+The check covers the whole module the policy is defined in, not only the code the policy
+reaches. A module that imports a host module fails at load with MGS1082, even when the
+policy itself reads none. So a policy lives in a module of its own that imports only
+`magus`, or `magus/spell` for a spell's, and a policy the magusfile defines is refused,
+since a magusfile imports host modules. This workspace's own policy is
+magusfiles/build/slots.buzz. A policy calls down to another layer only when that layer's
+module is pure too.
 
 ### A target claims once, from the ops it reaches
 
@@ -694,3 +708,11 @@ The person made four more rulings on 2026-12-04, written into Decision above.
 3. The broker's job-id fields and their JSON key `lease` are renamed, a recorded break of
    the wire format between processes.
 4. `poolSlots.Yield` stays as an adapter over `Lend`, and leaves the deletion list.
+
+### 2026-12-04: MGS1082 checks the whole module
+
+The person ruled on 2026-12-04, from row `slots-0071-policy`, that MGS1082 checks the
+whole module a policy is defined in rather than only what the policy reaches. A
+policy therefore lives in a host-free module of its own, and a magusfile-defined policy is
+refused. Written into "A policy is a function of its measures alone" and the project
+option's example, which no longer calls down to the go spell's policy.

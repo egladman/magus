@@ -42,13 +42,14 @@ type Spell struct {
 	ignoreDirs          []string
 	outputs             []string
 	targets             []string
-	language            string          // canonical source language the spell adapts; "" when it adapts none
-	languageExtensions  []string        // file extensions that ARE the language, from the Language record
-	syntax              *Syntax         // declared comment and stub syntax; nil when the spell declares neither
-	symbolIndexer       *SymbolIndexer  // declared symbol-indexing capability; nil when the spell declares none
-	coverage            *Coverage       // declared coverage profile; nil when the spell declares none
-	sandbox             *Sandbox        // declared host grants for its tools; nil when the spell declares none
-	scopes              *Command        // what a relinked build reads; nil when the spell declares none
+	language            string         // canonical source language the spell adapts; "" when it adapts none
+	languageExtensions  []string       // file extensions that ARE the language, from the Language record
+	syntax              *Syntax        // declared comment and stub syntax; nil when the spell declares neither
+	symbolIndexer       *SymbolIndexer // declared symbol-indexing capability; nil when the spell declares none
+	coverage            *Coverage      // declared coverage profile; nil when the spell declares none
+	sandbox             *Sandbox       // declared host grants for its tools; nil when the spell declares none
+	scopes              *Command       // what a relinked build reads; nil when the spell declares none
+	slotPolicy          *SlotPolicySource
 	serviceTargets      map[string]bool // target names backed by a service op (long-running; uncacheable)
 	opaque              bool
 	internal            bool
@@ -152,6 +153,10 @@ func (s *Spell) Sandbox() *Sandbox { return s.sandbox }
 // Scopes returns the command that prints the globs a build of a package reads,
 // the package appended to its args, or nil when the spell declares none.
 func (s *Spell) Scopes() *Command { return s.scopes }
+
+// SlotPolicy locates the slot policy the spell's mgs_getSlotPolicy returns; nil when the
+// spell declares none, so slot resolution asks the next layer.
+func (s *Spell) SlotPolicy() *SlotPolicySource { return s.slotPolicy }
 
 // IsServiceTarget reports whether target name is backed by a service op (a
 // long-running process). The runner forces such targets uncacheable.
@@ -413,6 +418,11 @@ func WithSandbox(sb *Sandbox) Option {
 // WithScopes sets the command that prints what a relinked build reads.
 func WithScopes(c *Command) Option {
 	return func(s *Spell) { s.scopes = c }
+}
+
+// WithSlotPolicy sets where the spell's slot policy is defined.
+func WithSlotPolicy(p *SlotPolicySource) Option {
+	return func(s *Spell) { s.slotPolicy = p }
 }
 
 // WithSyntax sets the comment and stub syntax the spell declares for its

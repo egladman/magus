@@ -36,3 +36,8 @@ test "coverage is an lcov tracefile under coverage/buzz" {
 test "no op shares its name with a magusfile target" {
     std\assert(!buzz\mgs_listTargets().hasKey("buzz-test"), message: "buzz-test is a target in . and docs");
 }
+
+test "buzz test claims a share of the cores" {
+    final claim = buzz\mgs_getSlotPolicy()(SlotMeasures{cores = 16, op = "magus-buzz-test"});
+    std\assert(claim.floor == 4 and claim.ceiling == 4, message: "a quarter of sixteen");
+}

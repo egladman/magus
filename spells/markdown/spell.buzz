@@ -1,4 +1,5 @@
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg, not a counted index.
 import "magus/charm";
 
@@ -31,7 +32,7 @@ fun dprint(target: Target) > Command {
     // Edits name the Markdown this spell claims. A dprint.json that formats other
     // files needs a magusfile target that declares them.
     final noFile = ["**/*", "!**/*"];
-    return Command{bin = "dprint", args = args, edits = ["**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"],
+    return Command{bin = "dprint", args = args, slotsEnv = ["DPRINT_MAX_THREADS"], edits = ["**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"],
         pathScope = ["\{file\}"], pathScopeFiles = noFile, charms = {
         "rw": set(args, anchor: "check", val: "fmt"),
     }};
@@ -46,11 +47,13 @@ fun typos(target: Target) > Command {
     // under rw every caller silently rewrote its whole tree - including `lint`, while CI
     // stripped the default and ran read-only.
     // Under fix it may correct any file it walks, so its edits are the whole tree.
-    final args = ["--format", "brief"];
+    final args = ["--format", "brief", "--threads", "$MAGUS_SLOTS"];
     return Command{bin = "typos", args = args, edits = ["**/*"], charms = {
         "fix": append(["-w"]),
     }};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"markdownlint": markdownlint, "dprint": dprint, "typos": typos};

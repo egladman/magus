@@ -419,4 +419,4 @@ var SpellModuleSource = strings.Join([]string{pathSource, targetModuleSource, pa
 	listPullsRequestSource, rateLimitSource, forgeCheckSource, baseCommitSource, baseBranchSource, forgePullSource, pullListSource,
 	harnessConfigSource, harnessAssetSource, harnessSource, harnessSkillsSource, hookCommandSource, hookBindingSource, managedEntriesSource, mcpServerSource,
 	priceSource, priceStepSource, harnessModelSource, harnessToolSource, harnessToolsSource,
-	agentFileSource, promptSource, settingSource, limitsSource, shippedAgentSource}, "\n")
+	agentFileSource, promptSource, settingSource, limitsSource, shippedAgentSource, slotTypesSource}, "\n")

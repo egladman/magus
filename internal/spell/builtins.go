@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -146,8 +147,12 @@ func loadShipped() shippedSpells {
 		if err != nil {
 			panic(fmt.Sprintf("magus/spell: read shipped spell %s: %s", dir, err.Error()))
 		}
+		local, err := shippedLocalModules(dir)
+		if err != nil {
+			panic(fmt.Sprintf("magus/spell: read shipped spell %s: %s", dir, err.Error()))
+		}
 		start := time.Now()
-		spec, err := compileBuiltin(ctx, string(src))
+		spec, err := compileBuiltin(ctx, string(src), local)
 		if hostErr := new(hostImportError); errors.As(err, hostErr) {
 			out.sourceOnly[dir] = fmt.Sprintf("imports %q, a host module a built-in cannot", hostErr.module)
 			continue
@@ -205,10 +210,10 @@ func declareParseModules(sess *buzz.Session) {
 	}
 }
 
-// compileBuiltin runs src in a session offering the spell type modules and
-// builtinParseModules, with no file imports, and resolves it. An import of anything else
-// is a hostImportError.
-func compileBuiltin(ctx context.Context, src string) (spells.Descriptor, error) {
+// compileBuiltin runs src in a session offering the spell type modules,
+// builtinParseModules and local, and resolves it. Any other import is a hostImportError.
+// The session reads no file, so local holds each module beside src by import path.
+func compileBuiltin(ctx context.Context, src string, local map[string]string) (spells.Descriptor, error) {
 	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithoutFileImports(), buzz.WithParseCache(parsecache.Shared()))
 	defer func() { _ = sess.Close() }()
 	sess.SetModuleDecls(SpellModulePath, SpellModuleSource)
@@ -216,6 +221,9 @@ func compileBuiltin(ctx context.Context, src string) (spells.Descriptor, error) 
 	sess.SetModuleDecls(HarnessModulePath, HarnessModuleSource)
 	sess.SetModuleDecls(LintModulePath, LintModuleSource)
 	sess.SetModuleDecls(result.ModulePath, result.Source)
+	for importPath, module := range local {
+		sess.SetModuleDecls(importPath, module)
+	}
 	declareParseModules(sess)
 	var unresolved string
 	sess.SetModuleResolver(func(importPath string) (vm.Value, bool) {
@@ -234,7 +242,36 @@ func compileBuiltin(ctx context.Context, src string) (spells.Descriptor, error) 
 	if err != nil {
 		return spells.Descriptor{}, err
 	}
+	// A built-in carries no asset filesystem to read its policy's module from at claim
+	// time, so the descriptor carries that module's source.
+	if p := r.SlotPolicy; p != nil && p.Module != "" {
+		if module, ok := local[p.Module]; ok {
+			r.SlotPolicy = &spells.SlotPolicySource{Func: p.Func, Source: module}
+		}
+	}
 	return r.Descriptor()
+}
+
+// shippedLocalModules is the source of each module beside dir's spell.buzz in
+// spells.Shipped(), keyed by the local import path that reaches it.
+func shippedLocalModules(dir string) (map[string]string, error) {
+	entries, err := fs.ReadDir(spells.Shipped(), dir)
+	if err != nil {
+		return nil, err
+	}
+	local := map[string]string{}
+	for _, e := range entries {
+		name, isBuzz := strings.CutSuffix(e.Name(), ".buzz")
+		if e.IsDir() || !isBuzz || name == "spell" || strings.HasSuffix(name, "_test") {
+			continue
+		}
+		data, err := fs.ReadFile(spells.Shipped(), path.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		local["./"+name] = string(data)
+	}
+	return local, nil
 }
 
 // MagusContextSource mirrors the two maps a target receives: magus\Context, and the
@@ -270,6 +307,8 @@ export object Context {
     extern fun uses(resource: any, body: fun () > void) > void;
     extern fun hasCharm(name: str) > bool;
     extern fun narrowed() > bool;
+    // The slots the step's seat grants. Raises outside a seat.
+    extern fun slots() > int;
     // A deviation ledger let this target pass with count findings. The run
     // result reads permitted rather than pass, and it is never cached.
     extern fun permitted(count: int) > void;

@@ -552,7 +552,7 @@ func (s *StatusSeatsSuite) print(r broker.WorkReport) string {
 
 func (s *StatusSeatsSuite) TestNamesEachSeatsHolder() {
 	text := s.print(broker.WorkReport{Seats: []broker.Seat{{
-		Tree: "plan", Lease: "plan/a", PID: 10, PIDAlive: true, Since: s.now.Add(-4 * time.Minute),
+		Tree: "plan", Job: "plan/a", PID: 10, PIDAlive: true, Since: s.now.Add(-4 * time.Minute),
 		Groups: []broker.Group{{PGID: 20, Command: "go test ./...", Alive: true}, {PGID: 21, Command: "sleep 30"}},
 	}}})
 	s.Contains(text, "validation seats")
@@ -562,7 +562,7 @@ func (s *StatusSeatsSuite) TestNamesEachSeatsHolder() {
 
 func (s *StatusSeatsSuite) TestSaysJobStopFreesASeatADeadGroupHolds() {
 	text := s.print(broker.WorkReport{Seats: []broker.Seat{{
-		Tree: "plan", Lease: "plan/b", PID: 11, Since: s.now.Add(-25 * time.Minute),
+		Tree: "plan", Job: "plan/b", PID: 11, Since: s.now.Add(-25 * time.Minute),
 		Groups: []broker.Group{{PGID: 30, Command: "go test ./..."}},
 	}}})
 	s.Regexp(`job plan/b\s+pid 11 exited\s+seated 25m0s\s+pgid 30 gone`, text)
@@ -571,7 +571,7 @@ func (s *StatusSeatsSuite) TestSaysJobStopFreesASeatADeadGroupHolds() {
 }
 
 func (s *StatusSeatsSuite) TestASeatWithNoRecordedGroupSaysSo() {
-	text := s.print(broker.WorkReport{Seats: []broker.Seat{{Tree: "plan", Lease: "plan/c", PID: 12, Since: s.now}}})
+	text := s.print(broker.WorkReport{Seats: []broker.Seat{{Tree: "plan", Job: "plan/c", PID: 12, Since: s.now}}})
 	s.Contains(text, "no recorded group")
 	s.NotContains(text, "dead group", "job stop answers only for a recorded group")
 }

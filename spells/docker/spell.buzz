@@ -1,4 +1,5 @@
 import "magus/spell";
+import "./slots" as slots;
 import "magus/charm";
 
 export fun mgs_getName() > str { return "docker"; }
@@ -84,10 +85,12 @@ fun dockerLoad(target: Target) > Command { return Command{bin = "docker", args =
 // requests to identify dependencies (a Java-analysis concern), not database downloads.
 fun trivyImage(target: Target) > Command {
     final args = ["image", "--skip-db-update"];
-    return Command{bin = "trivy", args = args, external = External.reads, charms = {
+    return Command{bin = "trivy", args = args, external = External.reads, slotsEnv = ["GOMAXPROCS"], charms = {
         "update": drop(args, anchor: "--skip-db-update"),
     }};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"docker-build": dockerBuild, "docker-buildx": dockerBuildx, "docker-build-check": dockerBuildCheck, "docker-run": dockerRun, "docker-load": dockerLoad, "hadolint": hadolint, "trivy-image": trivyImage};

@@ -172,6 +172,7 @@ var inboundTypes = []inboundType{
 	{Name: "Session", Zero: types.Session{}, Encode: func(v any) vm.Value { return ObjectSession(v.(types.Session), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeSession(v) }},
 	{Name: "Setting", Zero: types.Setting{}, Encode: func(v any) vm.Value { return ObjectSetting(v.(types.Setting)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeSetting(v) }},
 	{Name: "SkillsOptions", Zero: types.SkillsOptions{}, Encode: func(v any) vm.Value { return ObjectSkillsOptions(v.(types.SkillsOptions), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeSkillsOptions(v) }},
+	{Name: "SlotClaim", Zero: types.SlotClaim{}, Encode: func(v any) vm.Value { return ObjectSlotClaim(v.(types.SlotClaim)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeSlotClaim(v) }},
 	{Name: "Span", Zero: termkit.Span{}, Encode: func(v any) vm.Value { return ObjectTermkitSpan(v.(termkit.Span)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeTermkitSpan(v) }},
 	{Name: "Spec", Zero: imagetypes.Spec{}, Encode: func(v any) vm.Value { return ObjectImageSpec(v.(imagetypes.Spec), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageSpec(v) }},
 	{Name: "Strings", Zero: types.Strings{}, Encode: func(v any) vm.Value { return ObjectStrings(v.(types.Strings)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeStrings(v) }},

@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/file/record"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/pipe"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/report"
@@ -52,7 +53,10 @@ func (m *Magus) MachineClaims(ctx context.Context, targets []types.Target, charm
 		} else {
 			step = m.buildStep(p, target)
 			if size != nil {
-				m.sizeClaim(&step, p, target, size)
+				if m.sizeClaim(ctx, &step, p, target, size); step.ClaimErr != nil {
+					slog.WarnContext(ctx, "slot claim unresolved; the run fails this step at admission",
+						slog.String("project", p.Path), slog.String("target", target), attr.Error(step.ClaimErr))
+				}
 			}
 		}
 		slots := max(step.Slots, 1)

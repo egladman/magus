@@ -1,0 +1,4 @@
+import "magus/spell";
+
+// shellcheck checks files one at a time, so it claims exactly 1.
+export fun serialClaim(m: SlotMeasures) > SlotClaim { return SlotClaim{floor = 1, ceiling = 1}; }

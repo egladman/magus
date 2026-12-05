@@ -1,0 +1,10 @@
+import "magus/spell";
+
+// magus buzz -t runs one test file per slot held, so the op follows the grant as it is.
+export fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    var width = m.cores / 4;
+    if (width < 2) {
+        width = 2;
+    }
+    return SlotClaim{floor = width, ceiling = width};
+}

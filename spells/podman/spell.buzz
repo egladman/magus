@@ -13,6 +13,7 @@
 // A workspace that runs both (a laptop on podman, CI on docker) imports both and picks in
 // the magusfile; magus does not detect a container runtime for you.
 import "magus/spell";
+import "./slots" as slots;
 
 export fun mgs_getName() > str { return "podman"; }
 
@@ -76,6 +77,8 @@ fun podmanMachine(target: Target) > Service {
         idle      = "30m",
     };
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\serialClaim; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"podman-build": podmanBuild, "podman-push": podmanPush, "podman-manifest": podmanManifest, "podman-run": podmanRun};

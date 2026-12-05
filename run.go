@@ -1366,7 +1366,7 @@ func (m *Magus) buildStep(p *types.Project, target string) cache.Step {
 	//
 	// The declarations as written. A run re-sizes them from its measured runs once it
 	// knows its own shape (executeStages).
-	m.sizeClaim(&step, p, target, nil)
+	m.sizeClaim(context.Background(), &step, p, target, nil)
 	// A step that only runs installs dispatches each spell's install, and each keys
 	// itself (installStep). Keyed here on the project baseline, a hit would skip the stamp
 	// check that notices a deleted tree.
@@ -1575,7 +1575,8 @@ func (r *composedRunner) withBodyInterceptor(ctx context.Context, p *types.Proje
 func (m *Magus) inlineStep(p *types.Project, name string, size *claimSizer) cache.Step {
 	step := m.buildStep(p, name)
 	if size != nil {
-		m.sizeClaim(&step, p, name, size)
+		// A policy is pure compute over its measures, so it needs no caller's cancellation.
+		m.sizeClaim(context.Background(), &step, p, name, size)
 	}
 	if step.MemoryMB <= 0 && step.MemorySizing.Fallback == "" {
 		step.MemorySizing.Fallback = name + ": unmeasured inline member; claims no memory"
@@ -2412,17 +2413,9 @@ func targetDrivenEnvKeys(p *types.Project, target string) []string {
 	return keys
 }
 
-// observationsForTarget narrows a project's probed observations to the ones target
-// actually depends on: an observation counts only when the target's body invokes an op
-// whose command drives that binary. Statically extracted (TargetSpellOps), so it
-// under-reports the way every other static footprint does, in two ways: an op reached
-// through a helper the walk cannot follow is invisible, and TargetSpellUse.Spell is the
-// IMPORT HANDLE, which equals the spell name only for an unaliased import. Both leave a
-// target keyed as it was before, never keyed on the wrong thing.
-//
-// A spell op named target itself counts too, as in targetDrivenBins: a bare op has no
-// body for the walk to read, and the scip op keys on its indexer's version this way, and
-// on the version of each tool the indexer declares it uses.
+// observationsForTarget narrows probed observations to the ones whose binary an op in
+// target's body drives. An op the walk cannot read leaves the target keyed as before;
+// DynamicSpellTargets lists it. A spell op named target counts too, as in targetDrivenBins.
 func observationsForTarget(p *types.Project, target string, probed map[string]string) []string {
 	if len(probed) == 0 {
 		return nil
@@ -2744,7 +2737,7 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	keyedStep := func(p *types.Project, target string) (cache.Step, error) {
 		step := m.buildStep(p, target)
 		if sizeClaims != nil {
-			if sizing := m.sizeClaim(&step, p, target, sizeClaims); sizing.Measured() || sizing.Slots.Measured() {
+			if sizing := m.sizeClaim(ctx, &step, p, target, sizeClaims); step.ClaimErr == nil && (sizing.Measured() || sizing.Slots.Measured()) {
 				slog.With(attr.Component("magus")).DebugContext(ctx, "claim sized from measured runs",
 					slog.String("project", p.Path), slog.String("target", target),
 					slog.Int("memory_mb", step.MemoryMB), slog.String("sizing", sizing.String()),

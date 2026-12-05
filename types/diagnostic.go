@@ -504,6 +504,14 @@ const CrossNeedsUndeclared DiagnosticCode = "MGS1062"
 // EditPlanRefused reports a refused plan or stale digest from splice\apply.
 const EditPlanRefused DiagnosticCode = "MGS1063"
 
+// SlotClaimInvalid is a slot policy's claim with a floor or ceiling of zero or less, or
+// a floor above its ceiling. No clamp to the budget can make it mean one thing.
+const SlotClaimInvalid DiagnosticCode = "MGS1081"
+
+// SlotPolicyImportsHostModule is a slot policy that imports a host module. A policy runs
+// in a pure session, so its claim depends on its measures and nothing it could read.
+const SlotPolicyImportsHostModule DiagnosticCode = "MGS1082"
+
 // SourceIsAlsoOutput is one target naming a path in both ctx.readsFiles and
 // ctx.writesFiles. The cache restores an output before the target runs, so the bytes
 // keying the target are the bytes the cache wrote: an edit to that file can neither
@@ -1244,6 +1252,8 @@ var allDiagnosticCodes = []DiagnosticCode{
 	EmitBadShape,
 	EmitDuplicatePath,
 	EmitNoFinalNewline,
+	SlotClaimInvalid,
+	SlotPolicyImportsHostModule,
 	PathReadDenied,
 	PathWriteDenied,
 	EnvStripped,

@@ -63,24 +63,29 @@ hitting the shared cache.
 
 There is no installer and no built-in. magus ships nothing for Nx: what runs is a
 Buzz spell you copy into your own repo and import from a local magusfile.
-Updating it means copying the file again.
+Updating it means copying the files again.
 
 The canonical source is
 [`spells/experimental/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/experimental/nx/spell.buzz)
-in the magus repository. Every step below runs at the root of your Nx workspace.
+in the magus repository, with its slot policy beside it in `slots.buzz`, which
+the spell imports as `./slots`. Every step below runs at the root of your Nx
+workspace.
 
-**1. Copy the spell in.**
+**1. Copy the spell and its slot policy in.**
 
 ```sh
 mkdir -p spells
 curl -fsSL -o spells/nx.buzz \
   https://raw.githubusercontent.com/egladman/magus/main/spells/experimental/nx/spell.buzz
+curl -fsSL -o spells/slots.buzz \
+  https://raw.githubusercontent.com/egladman/magus/main/spells/experimental/nx/slots.buzz
 ```
 
 From a clone of the magus repository instead:
 
 ```sh
 cp <magus-checkout>/spells/experimental/nx/spell.buzz spells/nx.buzz
+cp <magus-checkout>/spells/experimental/nx/slots.buzz spells/slots.buzz
 ```
 
 **2. Write the magusfile that wires it.**

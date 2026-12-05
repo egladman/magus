@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/internal/service"
 	"github.com/egladman/magus/internal/spell"
+	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/spells"
@@ -143,18 +146,11 @@ func runCommand(ctx context.Context, tgt spells.Op, opts commandOpts) (spawn.Exe
 	if bin != refs["MAGUS"] && filepath.Base(bin) != "magus" {
 		ctx = sandbox.ScopeToSpell(ctx, opts.spell)
 	}
-	// Secrets resolve HERE, in the one function every command spawn funnels through,
-	// so `magus run publish` (dispatchOp) and a magusfile body's `npm.publish(ctx)`
-	// (runBuzzCommand) inject the same env. Resolving in dispatchOp alone made the
-	// same op spawn with its secret on one path and silently without it on the
-	// other. Service ops never reach this: decode rejects secrets on them.
-	if len(tgt.Secrets) > 0 {
-		env, err := resolveSecretEnv(ctx, opts.op, tgt.Secrets, opts.env)
-		if err != nil {
-			return spawn.ExecResult{}, err
-		}
-		opts.env = env
+	env, err := opEnv(ctx, tgt, opts)
+	if err != nil {
+		return spawn.ExecResult{}, err
 	}
+	opts.env = env
 	// A service op reached as a dependency is supervised in the background (started,
 	// readiness-gated, deduped by fingerprint) instead of forked to completion, which
 	// would block the run forever. A directly-run service (no supervisor active) falls
@@ -270,10 +266,52 @@ func runnerRefs(ctx context.Context, opts commandOpts) map[string]string {
 			refs[k] = v
 		}
 	}
+	// Only a held seat grants slots. A step outside one gets no ref at all, so naming
+	// $MAGUS_SLOTS there is refused by unknownRunnerRef instead of expanding to 0.
+	if n := budget.SlotsHeld(ctx); n > 0 {
+		refs[spawn.SlotsEnvVar] = strconv.Itoa(n)
+	}
 	for k, v := range opts.refs {
 		refs[k] = v
 	}
 	return refs
+}
+
+// opEnv returns opts.env plus the op's resolved secrets and slotsEnv names. Every
+// command spawn funnels through runCommand, so `magus run publish` and a magusfile
+// body's `npm.publish(ctx)` inject the same env. Service ops never reach this:
+// decode rejects secrets on them.
+func opEnv(ctx context.Context, tgt spells.Op, opts commandOpts) (map[string]string, error) {
+	env := opts.env
+	if len(tgt.Secrets) > 0 {
+		resolved, err := resolveSecretEnv(ctx, opts.op, tgt.Secrets, env)
+		if err != nil {
+			return nil, err
+		}
+		env = resolved
+	}
+	if len(tgt.SlotsEnv) > 0 {
+		return slotsEnv(ctx, opName(opts.op, tgt.Bin), tgt.SlotsEnv, env)
+	}
+	return env, nil
+}
+
+// slotsEnv returns base plus each of names set to the seat's slots, as a fresh map. It
+// refuses outside a seat, as $MAGUS_SLOTS does, and refuses a name base already sets.
+func slotsEnv(ctx context.Context, op string, names []string, base map[string]string) (map[string]string, error) {
+	n := budget.SlotsHeld(ctx)
+	if n < 1 {
+		return nil, fmt.Errorf("op %q: slotsEnv %q is set only while the step holds a seat, and this one holds none", op, names)
+	}
+	env := make(map[string]string, len(base)+len(names))
+	maps.Copy(env, base)
+	for _, name := range names {
+		if _, exists := env[name]; exists {
+			return nil, fmt.Errorf("op %q: slotsEnv %q collides with env already set for this op", op, name)
+		}
+		env[name] = strconv.Itoa(n)
+	}
+	return env, nil
 }
 
 // resolveRunnerRefs replaces each runner ref in bin/args with its value.
@@ -330,6 +368,9 @@ func unknownRunnerRef(opName, ref string) error {
 	where := ""
 	if opName != "" {
 		where = fmt.Sprintf("op %q: ", opName)
+	}
+	if ref == "$"+spawn.SlotsEnvVar {
+		return fmt.Errorf("%s%q is set only while the step holds a seat, and this one holds none", where, ref)
 	}
 	return fmt.Errorf("%s%q is not a value the runner provides", where, ref)
 }

@@ -192,6 +192,7 @@ Build targets, scripts and guard policies import these modules.
 | `magusfiles/build/image.buzz` | magus's own container images: the static and dynamic variants, their pinned distroless bases, and the OCI layout image-build assembles |
 | `magusfiles/build/image_test.buzz` | the image variants' platforms, tags and layout, checked by `buzz-test` without docker |
 | `magusfiles/build/index.buzz` | each project's MAGUS.md routing index, which the root index links |
+| `magusfiles/build/slots.buzz` | the workspace slot policy the root magusfile declares, in a module that imports no host module |
 | `hack/dev/modules/load-contract.buzz` | which changed paths a magus built before a merge needs to load the merged tree, and why a merged guard policy does not load |
 | `hack/dev/modules/mockassert.buzz` | the compile-time assertions that each published mock still satisfies its interface, derived from `.mockery.yaml` |
 | `hack/dev/modules/recompose.buzz` | the rewrite of a merged stack into one commit per job branch above the pushed floor, with the merged tree kept byte for byte |

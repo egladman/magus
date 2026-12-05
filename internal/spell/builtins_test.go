@@ -60,7 +60,9 @@ func TestShippedSpellsLoad(t *testing.T) {
 			continue
 		}
 		require.NoError(t, err)
-		spec, err := compileBuiltin(t.Context(), string(src))
+		local, err := shippedLocalModules(e.Name())
+		require.NoError(t, err)
+		spec, err := compileBuiltin(t.Context(), string(src), local)
 		if errors.As(err, new(hostImportError)) {
 			sourceOnly = append(sourceOnly, e.Name())
 			continue
@@ -85,18 +87,18 @@ func TestBuiltinSessionRefusesHostImports(t *testing.T) {
 		"http":        "import \"http\";\n" + name,
 		"spells/peer": "import \"spells/peer\";\n" + name,
 	} {
-		_, err := compileBuiltin(t.Context(), src)
+		_, err := compileBuiltin(t.Context(), src, nil)
 		require.ErrorIs(t, err, buzz.UnresolvedImport, module)
 		var hostErr hostImportError
 		require.ErrorAs(t, err, &hostErr)
 		assert.Equal(t, module, hostErr.module)
 	}
 
-	spec, err := compileBuiltin(t.Context(), "import \"magus/spell\";\nimport \"magus/charm\";\nimport \"magus/lint\";\n"+name)
+	spec, err := compileBuiltin(t.Context(), "import \"magus/spell\";\nimport \"magus/charm\";\nimport \"magus/lint\";\n"+name, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "x", spec.Name)
 
-	_, err = compileBuiltin(t.Context(), "export fun mgs_getName() > str { return 1; }\n")
+	_, err = compileBuiltin(t.Context(), "export fun mgs_getName() > str { return 1; }\n", nil)
 	require.Error(t, err)
 	assert.False(t, errors.As(err, new(hostImportError)), "a type error is a broken spell: %v", err)
 }
@@ -120,7 +122,7 @@ export fun mgs_getName() > str {
     }
     return version.value!;
 }
-`)
+`, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "fixture", spec.Name)
 }
@@ -564,9 +566,10 @@ func TestGoFuzzOp(t *testing.T) {
 	require.True(t, ok, "the go spell declares go-fuzz")
 
 	assert.Equal(t, spells.Command{
-		Bin:     "go",
-		Args:    []string{"test", "-trimpath", "-run", "^$"},
-		EnvKeys: []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED"},
+		Bin:      "go",
+		Args:     []string{"test", "-trimpath", "-p=$MAGUS_SLOTS", "-run", "^$"},
+		EnvKeys:  []string{"GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS", "GOEXPERIMENT", "CGO_ENABLED"},
+		SlotsEnv: []string{"GOMAXPROCS"},
 		// A randomized run is never replayable; go-fuzz asks its target for skip_cache.
 		External: spells.ExternalReads,
 		Hints:    op.Hints,

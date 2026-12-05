@@ -1,0 +1,14 @@
+import "magus/spell";
+
+// pytest is serial without xdist, so it claims 1. A repository running xdist overrides
+// this with its own policy. ruff scales; uv build and clean are serial.
+export fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "ruff-check" or m.op == "ruff-format") {
+        var width = m.cores / 4;
+        if (width < 2) {
+            width = 2;
+        }
+        return SlotClaim{floor = width, ceiling = width};
+    }
+    return SlotClaim{floor = 1, ceiling = 1};
+}

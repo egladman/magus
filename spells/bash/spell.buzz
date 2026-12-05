@@ -1,4 +1,5 @@
 import "magus/spell";
+import "./slots" as slots;
 import "path";
 
 export fun mgs_getName() > str { return "bash"; }
@@ -58,6 +59,8 @@ export fun mgs_listIgnoreDirs() > [Path] {
 fun shellcheck(target: Target) > Command {
     return Command{bin = "shellcheck", sources = ["**/*.sh", "**/*.bash"]};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\serialClaim; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"shellcheck": shellcheck};

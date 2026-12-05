@@ -425,6 +425,7 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string, j
 	// started THIS process can never outlive the invocation that set it, which matters in
 	// the server, where the process env belongs to nobody's invocation.
 	env = withoutEnvVars(env, []string{AncestorsEnvVar})
+	env = withoutEnvVars(env, []string{SlotsEnvVar})
 	env = append(env, SelfVars(ctx)...)
 	env = withSelfFirstOnPath(env, magusExe())
 	// An error here is a required policy the kernel cannot confine; Exec refuses that
@@ -589,6 +590,10 @@ func hasEnvVar(env []string, name string) bool {
 // process, oldest first. Inherited like MAGUS_LEVEL, so a magus reached through a shell
 // script (or through several) still knows which invocations it is running underneath.
 const AncestorsEnvVar = "MAGUS_INVOCATION_ANCESTORS"
+
+// SlotsEnvVar names the runner ref, and the variable stripped from every child, that
+// carries the limiter slots a step's seat holds.
+const SlotsEnvVar = "MAGUS_SLOTS"
 
 // SelfVars returns the binary path, recursion depth, and invocation ancestry for child
 // magus processes.

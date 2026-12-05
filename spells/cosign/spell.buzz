@@ -14,6 +14,7 @@
 // project's files.
 
 import "magus/spell";
+import "./slots" as slots;
 
 export fun mgs_getName() > str { return "cosign"; }
 
@@ -28,6 +29,8 @@ export fun mgs_getName() > str { return "cosign"; }
 fun sign(target: Target) > Command { return Command{bin = "cosign", args = ["sign", "--yes"], external = External.mutates}; }
 fun verify(target: Target) > Command { return Command{bin = "cosign", args = ["verify"], external = External.reads}; }
 fun attest(target: Target) > Command { return Command{bin = "cosign", args = ["attest", "--yes"], external = External.mutates}; }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\serialClaim; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {

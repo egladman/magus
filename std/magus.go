@@ -97,7 +97,7 @@ var Magus = Module{
 		},
 		{
 			Name: "cmd_all",
-			Doc:  "Run several nested magus commands at once. Each is magus\\cmd's sub, args and opts as one Subcommand record, so commands may differ in subcommand, dir and every option. They run on the slots the calling target's step holds, as many at once as it holds, so a batch runs as wide as its step was granted and never past it: declare the target's slots to widen it. With no budget on the context, as in a bare `magus buzz` script, or a caller that holds no slot, they run one at a time and a line says so. Results come back in input order. Each command's output is buffered and written to the console as one block when it ends, in the order the commands end, or every 1 MiB for one that writes more. Every started command runs to its end whatever its siblings do; then the call raises naming each command that failed, unless that command's opts.allowFailure is set, which returns its result instead: set it on every command to read every result. A cancelled run starts no further command. run and affected are refused, since this run's pool adopts them and they would wait for a slot the batch holds: call magus\\run for those. A command is not handed this run's pool socket, so a nested run it starts is its own invocation, which the workspace lock refuses for any project this run holds.",
+			Doc:  "Run several nested magus commands at once. Each is magus\\cmd's sub, args and opts as one Subcommand record, so commands may differ in subcommand, dir and every option. They run on the slots the calling target's step holds, as many at once as it holds, so a batch runs as wide as its step was granted and never past it: declare the target's slots to widen it. Each running command is to hold an equal share of that grant, so k commands read grant / k between them rather than the whole grant each; until slot leases split, each reads the whole grant. With no budget on the context, as in a bare `magus buzz` script, or a caller that holds no slot, they run one at a time and a line says so. Results come back in input order. Each command's output is buffered and written to the console as one block when it ends, in the order the commands end, or every 1 MiB for one that writes more. Every started command runs to its end whatever its siblings do; then the call raises naming each command that failed, unless that command's opts.allowFailure is set, which returns its result instead: set it on every command to read every result. A cancelled run starts no further command. run and affected are refused, since this run's pool adopts them and they would wait for a slot the batch holds: call magus\\run for those. A command is not handed this run's pool socket, so a nested run it starts is its own invocation, which the workspace lock refuses for any project this run holds.",
 			Args: []Arg{
 				{Name: "commands", Object: "[Subcommand]"},
 			},
@@ -351,10 +351,24 @@ var Magus = Module{
 			Args:   []Arg{{Name: "matrix"}},
 			Extern: (func(ctx context.Context, matrix func(ctx context.Context, req types.ModelTierRequest) (any, error)) error)(nil),
 		},
+		{
+			Name: "slot_policy",
+			Doc: "Declare the workspace-wide slot policy, fun(m: SlotMeasures) > SlotClaim: the claim " +
+				"of a step whose ops no spell or project policy answers, and of a step that reaches no op. " +
+				"m carries the host's cores, the budget's slots, the declared slots, the target, the ops " +
+				"its claim folds and its history; the answer is a floor and a ceiling of slots, each at " +
+				"least 1, the floor at most the ceiling (MGS1081). The policy runs with no host modules, " +
+				"so its claim is a function of m alone (MGS1082): define it in a module of its own that " +
+				"imports only magus, and pass it here. Declared at the top level of the root magusfile, once.",
+			Args: []Arg{{Name: "policy"}},
+			// Bound in internal/interp/bindings by registerSlotPolicy. Not Raises, as
+			// magus\project is not: a top-level call has nothing to catch with.
+			Extern: (func(ctx context.Context, policy func(ctx context.Context, m types.SlotMeasures) (types.SlotClaim, error)) error)(nil),
+		},
 	},
-	// The objects a modelTiers declaration and a modelTier function take,
+	// The objects a modelTiers declaration, a modelTier function and a slot policy take,
 	// which no signature names.
-	CallbackObjects: []string{"ModelTierRequest", `magus\agent\ModelTierBounds`, `magus\agent\JobModelTier`},
+	CallbackObjects: []string{"ModelTierRequest", `magus\agent\ModelTierBounds`, `magus\agent\JobModelTier`, "SlotMeasures", "SlotHistory", "SlotClaim"},
 	Objects:         magusObjects,
 	// Each namespace below is reached THROUGH rather than called
 	// (`magus\cache.remote(<spell>)`), so it is declared as an object with static

@@ -114,7 +114,7 @@ type WorkReport struct {
 // signals.
 type Group struct {
 	PGID    int       `json:"pgid"`
-	Lease   string    `json:"lease,omitempty"`
+	Job     string    `json:"job,omitempty"`
 	Command string    `json:"command,omitempty"`
 	Held    time.Time `json:"held"`
 	Alive   bool      `json:"alive"`
@@ -124,7 +124,7 @@ type Group struct {
 // process, when it took the seat, and the groups its connection recorded.
 type Seat struct {
 	Tree     string    `json:"tree"`
-	Lease    string    `json:"lease,omitempty"`
+	Job      string    `json:"job,omitempty"`
 	PID      int       `json:"pid"`
 	PIDAlive bool      `json:"pid_alive"`
 	Since    time.Time `json:"since"`
@@ -495,7 +495,7 @@ func (s *server) work() WorkReport {
 		r.Groups = append(r.Groups, groups...)
 		if sess.seat != "" {
 			r.Seats = append(r.Seats, Seat{
-				Tree: sess.hello.Tree, Lease: sess.hello.Lease, PID: sess.hello.PID,
+				Tree: sess.hello.Tree, Job: sess.hello.Lease, PID: sess.hello.PID,
 				PIDAlive: processAlive(sess.hello.PID), Since: sess.seated, Groups: groups,
 			})
 		}
@@ -516,7 +516,7 @@ func (s *server) work() WorkReport {
 
 // group is hw as status reads it.
 func (hw *heldWork) group() Group {
-	return Group{PGID: hw.hold.PGID, Lease: hw.hold.Lease, Command: hw.hold.Command, Held: hw.hold.Held, Alive: groupAlive(hw.hold.PGID)}
+	return Group{PGID: hw.hold.PGID, Job: hw.hold.Lease, Command: hw.hold.Command, Held: hw.hold.Held, Alive: groupAlive(hw.hold.PGID)}
 }
 
 // jobStopReason is why a group `magus job stop` signaled ended.

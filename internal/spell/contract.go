@@ -63,6 +63,10 @@ type Contract struct {
 	// The spell's long-running ops, keyed by op name, each read the way a target handler
 	// is.
 	Services map[string]spells.Service `mgs:"mgs_listServices,handler"`
+	// The spell's slot policy: a named top-level fun that answers a step's floor and
+	// ceiling of slots from its measures alone. Return a fun, never call it. Its module
+	// runs with no host modules, so the whole module imports none (MGS1082).
+	SlotPolicy func(m types.SlotMeasures) types.SlotClaim `mgs:"mgs_getSlotPolicy,fun"`
 }
 
 // harnessContract is the mgs_ functions a harness spell exports, one field per function

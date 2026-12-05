@@ -107,6 +107,7 @@ func (r Resolved) declared() (spells.Descriptor, error) {
 		Sandbox:            c.Sandbox,
 		Scopes:             c.Scopes,
 		Opaque:             c.Opaque,
+		SlotPolicy:         r.SlotPolicy,
 	}, nil
 }
 
@@ -525,6 +526,9 @@ func validateCommand(spellName, opName string, c spells.Command) error {
 			return fmt.Errorf("%scommand envKeys: %q is not an environment variable name (want letters, digits and underscores, not starting with a digit)", where, envName)
 		}
 	}
+	if err := validateSlotsEnv(where, c); err != nil {
+		return err
+	}
 	// A rule with no `contains` matches every failure, and one with no `advise` consumes
 	// the match and prints nothing, which reads as "magus had no idea".
 	for i, h := range c.Hints {
@@ -536,6 +540,25 @@ func validateCommand(spellName, opName string, c spells.Command) error {
 		if err := spells.ValidatePatch(c.Charms[cn].Ops); err != nil {
 			return fmt.Errorf("%scharm %q: %w", where, cn, err)
 		}
+	}
+	return nil
+}
+
+// validateSlotsEnv refuses a slotsEnv entry that is no variable name or is named twice.
+// It refuses one Secrets also sets, where one value would silently replace the other.
+func validateSlotsEnv(where string, c spells.Command) error {
+	seen := make(map[string]bool, len(c.SlotsEnv))
+	for _, envName := range c.SlotsEnv {
+		_, secret := c.Secrets[envName]
+		switch {
+		case !validEnvName(envName):
+			return fmt.Errorf("%scommand slotsEnv: %q is not an environment variable name (want letters, digits and underscores, not starting with a digit)", where, envName)
+		case seen[envName]:
+			return fmt.Errorf("%scommand slotsEnv: %q is named twice", where, envName)
+		case secret:
+			return fmt.Errorf("%scommand slotsEnv: %q is also a secret, and the child gets one value", where, envName)
+		}
+		seen[envName] = true
 	}
 	return nil
 }

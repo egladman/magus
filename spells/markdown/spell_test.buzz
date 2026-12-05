@@ -45,3 +45,11 @@ test "markdown declares an html comment and no encodings" {
     final blocks = syntax.comments!.blockComments;
     std\assert(blocks.len() == 1 and blocks[0].open == "<!--" and blocks[0].close == "-->", message: "html comment");
 }
+
+test "dprint and typos take the grant; markdownlint claims one slot" {
+    final policy = markdown\mgs_getSlotPolicy();
+    std\assert(policy(SlotMeasures{cores = 16, op = "dprint"}).floor == 4, message: "dprint");
+    std\assert(policy(SlotMeasures{cores = 16, op = "markdownlint"}).ceiling == 1, message: "markdownlint");
+    std\assert(dprintCommand().slotsEnv.join(" ") == "DPRINT_MAX_THREADS", message: "dprint env");
+    std\assert(markdown\mgs_listTargets()["typos"]!(Target{}).args.join(" ") == "--format brief --threads $MAGUS_SLOTS", message: "typos");
+}

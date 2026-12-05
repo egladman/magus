@@ -10,6 +10,7 @@
 // project has no magusfile, so a target name reaches it only when a bound spell
 // exposes an op of that name.
 import "magus/spell";
+import "./slots" as slots;
 import "os";
 import "proc";
 import "encoding/json";
@@ -38,15 +39,17 @@ export fun mgs_listIgnoreDirs() > [Path] {
 // `nx build` there resolves to that project.
 
 // Builds the project nx infers from the working directory.
-fun build(target: Target) > Command { return Command{bin = "npx", args = ["--no-install", "nx", "build"]}; }
+fun build(target: Target) > Command { return Command{bin = "npx", args = ["--no-install", "nx", "build", "--parallel=$MAGUS_SLOTS"]}; }
 // Tests the project nx infers from the working directory.
-fun test(target: Target) > Command  { return Command{bin = "npx", args = ["--no-install", "nx", "test"]}; }
+fun test(target: Target) > Command  { return Command{bin = "npx", args = ["--no-install", "nx", "test", "--parallel=$MAGUS_SLOTS"]}; }
 // Lints the project nx infers from the working directory.
-fun lint(target: Target) > Command  { return Command{bin = "npx", args = ["--no-install", "nx", "lint"]}; }
+fun lint(target: Target) > Command  { return Command{bin = "npx", args = ["--no-install", "nx", "lint", "--parallel=$MAGUS_SLOTS"]}; }
 // Chains lint, test and build so a provided project satisfies the ci anchor.
 fun ci(target: Target) > Command {
-    return Command{bin = "sh", args = ["-c", "npx --no-install nx lint && npx --no-install nx test && npx --no-install nx build"]};
+    return Command{bin = "sh", args = ["-c", "npx --no-install nx lint --parallel=$MAGUS_SLOTS && npx --no-install nx test --parallel=$MAGUS_SLOTS && npx --no-install nx build --parallel=$MAGUS_SLOTS"]};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"build": build, "test": test, "lint": lint, "ci": ci};

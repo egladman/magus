@@ -26,6 +26,7 @@ In the docs:
 
 - [How wide the pool is by default](../concepts/concurrency.md#how-wide-the-pool-is-by-default)
 - [Concurrency pool](../concepts/telemetry.md#concurrency-pool)
+- [2026-12-04: the spell hook, the project option, the broker's key and poolSlots.Yield](../decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags.md#2026-12-04-the-spell-hook-the-project-option-the-brokers-key-and-poolslotsyield)
 - [Live pool snapshot in a multiplexer sidebar](../guides/tips.md#live-pool-snapshot-in-a-multiplexer-sidebar)
 - [Pool](../reference/api/status/v1alpha1/status.md#pool)
 

@@ -181,6 +181,22 @@ func configureFunctionHint(arg vm.Value) string {
 	return ""
 }
 
+// lowRiskGlobs reads a low-risk glob list option. An empty list is legal; a value that is
+// not a list fails with wants, which says what key takes.
+func lowRiskGlobs(key string, v vm.Value, wants string) ([]string, error) {
+	if !v.IsList() {
+		return nil, fmt.Errorf(`magus.project: %q %s`, key, wants)
+	}
+	var globs []string
+	for _, item := range v.ListItems() {
+		if !item.IsString() || strings.TrimSpace(item.AsString()) == "" {
+			return nil, fmt.Errorf(`magus.project: %q entries must be non-empty glob strings`, key)
+		}
+		globs = append(globs, strings.TrimSpace(item.AsString()))
+	}
+	return globs, nil
+}
+
 func parseBuzzProjectOptions(ctx context.Context, v vm.Value) ([]workspace.ProjectOption, error) {
 	if !v.IsMap() {
 		return nil, nil
@@ -246,28 +262,16 @@ func parseBuzzProjectOptions(ctx context.Context, v vm.Value) ([]workspace.Proje
 	// turns the prose class of the gate redundancy check off, and any declaration
 	// replaces the built-in markdown defaults rather than adding to them.
 	if gv, ok := v.MapGet("gate_low_risk"); ok {
-		if !gv.IsList() {
-			return nil, fmt.Errorf(`magus.project: "gate_low_risk" takes a list of globs the ci-gate redundancy check classifies as prose, e.g. ["**/*.md", "notes/**"], [] disables the prose class`)
-		}
-		var globs []string
-		for _, item := range gv.ListItems() {
-			if !item.IsString() || strings.TrimSpace(item.AsString()) == "" {
-				return nil, fmt.Errorf(`magus.project: "gate_low_risk" entries must be non-empty glob strings`)
-			}
-			globs = append(globs, strings.TrimSpace(item.AsString()))
+		globs, err := lowRiskGlobs("gate_low_risk", gv, `takes a list of globs the ci-gate redundancy check classifies as prose, e.g. ["**/*.md", "notes/**"], [] disables the prose class`)
+		if err != nil {
+			return nil, err
 		}
 		opts = append(opts, workspace.WithGateLowRisk(globs...))
 	}
 	if mv, ok := v.MapGet("merge_low_risk"); ok {
-		if !mv.IsList() {
-			return nil, fmt.Errorf(`magus.project: "merge_low_risk" takes a list of code globs a merge may settle without a person, e.g. ["gen_test.go", "fixtures/**"]`)
-		}
-		var globs []string
-		for _, item := range mv.ListItems() {
-			if !item.IsString() || strings.TrimSpace(item.AsString()) == "" {
-				return nil, fmt.Errorf(`magus.project: "merge_low_risk" entries must be non-empty glob strings`)
-			}
-			globs = append(globs, strings.TrimSpace(item.AsString()))
+		globs, err := lowRiskGlobs("merge_low_risk", mv, `takes a list of code globs a merge may settle without a person, e.g. ["gen_test.go", "fixtures/**"]`)
+		if err != nil {
+			return nil, err
 		}
 		opts = append(opts, workspace.WithMergeLowRisk(globs...))
 	}
@@ -277,6 +281,13 @@ func parseBuzzProjectOptions(ctx context.Context, v vm.Value) ([]workspace.Proje
 			return nil, err
 		}
 		opts = append(opts, withLayers(layers))
+	}
+	if pv, ok := v.MapGet("slotPolicy"); ok {
+		opt, err := withSlotPolicy(ctx, pv)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, opt)
 	}
 	// Only false declares anything: true is the default, and accepting it keeps a
 	// workspace that spells the default out from failing to load.

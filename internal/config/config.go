@@ -1194,6 +1194,7 @@ var Spec = configuration.ConfigurationSpec{Settings: slices.Concat(settings.Sett
 	{EnvVar: "MAGUS_BROKER_SPAWN_TRAP", Internal: true, Doc: "Set by unit tests to a file: SpawnBroker appends a line to it and fails instead of starting a broker"},
 	{EnvVar: "MAGUS_BOOTSTRAP_EXEC_DONE", Internal: true, Doc: "Set when magus replaces itself with a workspace-local ./magus, so the replacement never hops again"},
 	{EnvVar: "MAGUS_SYMBOL_INDEX", Internal: true, Doc: "Set for a spell's symbol indexer op: the path the indexer writes its SCIP index to"},
+	{EnvVar: "MAGUS_SLOTS", Internal: true, Doc: "Set for a step that holds a seat: the number of limiter slots the seat grants, for a tool to size its own parallelism. Absent outside a seat; a nested magus never inherits its parent's grant"},
 	{EnvVar: "MAGUS_WORKSPACE_ROOT", Internal: true, Doc: "Set for a spell's symbol indexer op: the workspace root the index's paths are relative to"},
 	{EnvVar: "MAGUS_INTERNAL_ADVICE_MODE", Internal: true, Doc: "Set by `magus diff` for the advice script it runs; the two halves of one feature, not a setting, and either may be renamed without notice"},
 	{EnvVar: "MAGUS_INTERNAL_ADVICE_BASE_BRANCH", Internal: true, Doc: "Set by `magus diff` alongside MAGUS_INTERNAL_ADVICE_MODE; not a setting"},

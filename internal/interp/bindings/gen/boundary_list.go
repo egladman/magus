@@ -420,6 +420,8 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "ShellCommand", Zero: types.ShellCommand{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShellCommand(v.(types.ShellCommand)) }},
 	{Name: "ShippedAgent", Zero: types.ShippedAgent{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectShippedAgent(v.(types.ShippedAgent)) }},
 	{Name: "Skill", Zero: types.Skill{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSkill(v.(types.Skill)) }},
+	{Name: "SlotHistory", Zero: types.SlotHistory{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSlotHistory(v.(types.SlotHistory)) }},
+	{Name: "SlotMeasures", Zero: types.SlotMeasures{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSlotMeasures(v.(types.SlotMeasures)) }},
 	{Name: "Span", Zero: termkit.Span{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectTermkitSpan(v.(termkit.Span)) }},
 	{Name: "Spawn", Zero: feedback.Spawn{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectFeedbackSpawn(v.(feedback.Spawn)) }},
 	{Name: "SpawnRequest", Zero: types.SpawnRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectSpawnRequest(v.(types.SpawnRequest), enums) }},
