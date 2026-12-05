@@ -99,3 +99,8 @@ test "sources under a manifest are not strays" {
 test "no latex files claim nothing" {
     std\assert(discover([]).len() == 0, message: "no claim");
 }
+
+test "every latex op claims exactly one slot" {
+    final claim = latex\mgs_getSlotPolicy()(SlotMeasures{cores = 16, op = "tectonic"});
+    std\assert(claim.floor == 1 and claim.ceiling == 1, message: "serial");
+}

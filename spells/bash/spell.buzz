@@ -59,6 +59,11 @@ fun shellcheck(target: Target) > Command {
     return Command{bin = "shellcheck", sources = ["**/*.sh", "**/*.bash"]};
 }
 
+// shellcheck checks files one at a time, so it claims exactly 1.
+fun serialClaim(m: SlotMeasures) > SlotClaim { return SlotClaim{floor = 1, ceiling = 1}; }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return serialClaim; }
+
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"shellcheck": shellcheck};
 }
