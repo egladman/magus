@@ -79,7 +79,7 @@ test "with paths, only the findings at them and at a project holding them are ke
 }
 
 test "every finding carries its analyzer's name and, when it sets none, its fix" {
-    final got = runner\run([each("always", files: ["*.lock"])], tree: runner\Tree{ files = ["x.lock", "y.txt"] }).value!.found;
+    final got: [finding\Finding] = runner\run([each("always", files: ["*.lock"])], tree: runner\Tree{ files = ["x.lock", "y.txt"] }).value!.found;
     assert\equal(got.len(), want: 1, message: "one finding");
     assert\equal(got[0].analyzer, want: "always", message: "stamped");
     assert\equal(got[0].path, want: "x.lock", message: "the matched file");
