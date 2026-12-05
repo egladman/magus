@@ -248,3 +248,17 @@ test "coverage is node-test's lcov and vitest keeps no test scope" {
     std\assert(coverage.format == CoverageFormat.lcov and coverage.profile == "coverage.lcov", message: "report");
     std\assert(typescript\mgs_listTargets()["vitest"]!(Target{}).testScope.len() == 0, message: "whole project");
 }
+
+test "vitest and node test take the grant; esbuild takes it by environment" {
+    final ops = typescript\mgs_listTargets();
+    std\assert(ops["vitest"]!(Target{}).args.join(" ") == "exec vitest run --maxWorkers=$MAGUS_SLOTS", message: "vitest");
+    std\assert(ops["node-test"]!(Target{}).args[0] == "--test-concurrency=$MAGUS_SLOTS", message: "node test");
+    std\assert(ops["esbuild"]!(Target{}).slotsEnv.join(" ") == "GOMAXPROCS", message: "esbuild");
+}
+
+test "tsc claims one slot and vitest scales" {
+    final policy = typescript\mgs_getSlotPolicy();
+    std\assert(policy(SlotMeasures{cores = 16, op = "tsc"}).ceiling == 1, message: "tsc");
+    std\assert(policy(SlotMeasures{cores = 16, op = "tsc-build"}).ceiling == 1, message: "tsc-build");
+    std\assert(policy(SlotMeasures{cores = 16, op = "vitest"}).floor == 4, message: "vitest");
+}

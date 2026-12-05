@@ -83,6 +83,17 @@ export fun mgs_getCoverage() > Coverage {
     return Coverage{format = CoverageFormat.lcov, profile = "coverage/buzz/lcov.info"};
 }
 
+// magus buzz -t runs one test file per slot held, so the op follows the grant as it is.
+fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    var width = m.cores / 4;
+    if (width < 2) {
+        width = 2;
+    }
+    return SlotClaim{floor = width, ceiling = width};
+}
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slotPolicy; }
+
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"magus-buzz-test": magusBuzzTest};
 }

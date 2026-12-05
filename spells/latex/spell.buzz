@@ -62,6 +62,11 @@ fun latexindent(target: Target) > Command {
     }};
 }
 
+// tectonic, chktex and latexindent are serial, so every op claims exactly 1.
+fun serialClaim(m: SlotMeasures) > SlotClaim { return SlotClaim{floor = 1, ceiling = 1}; }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return serialClaim; }
+
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"tectonic": tectonic, "chktex": chktex, "latexindent": latexindent};
 }

@@ -84,10 +84,25 @@ fun dockerLoad(target: Target) > Command { return Command{bin = "docker", args =
 // requests to identify dependencies (a Java-analysis concern), not database downloads.
 fun trivyImage(target: Target) > Command {
     final args = ["image", "--skip-db-update"];
-    return Command{bin = "trivy", args = args, external = External.reads, charms = {
+    return Command{bin = "trivy", args = args, external = External.reads, slotsEnv = ["GOMAXPROCS"], charms = {
         "update": drop(args, anchor: "--skip-db-update"),
     }};
 }
+
+// A docker op hands its work to the daemon, outside the step's process tree, so its width
+// is unmeasured and it claims exactly 1. trivy is a Go binary and scales.
+fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "trivy-image") {
+        var width = m.cores / 4;
+        if (width < 2) {
+            width = 2;
+        }
+        return SlotClaim{floor = width, ceiling = width};
+    }
+    return SlotClaim{floor = 1, ceiling = 1};
+}
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"docker-build": dockerBuild, "docker-buildx": dockerBuildx, "docker-build-check": dockerBuildCheck, "docker-run": dockerRun, "docker-load": dockerLoad, "hadolint": hadolint, "trivy-image": trivyImage};

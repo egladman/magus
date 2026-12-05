@@ -31,7 +31,7 @@ fun dprint(target: Target) > Command {
     // Edits name the Markdown this spell claims. A dprint.json that formats other
     // files needs a magusfile target that declares them.
     final noFile = ["**/*", "!**/*"];
-    return Command{bin = "dprint", args = args, edits = ["**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"],
+    return Command{bin = "dprint", args = args, slotsEnv = ["DPRINT_MAX_THREADS"], edits = ["**/*.md", "**/*.MD", "**/*.markdown", "**/*.mdx"],
         pathScope = ["\{file\}"], pathScopeFiles = noFile, charms = {
         "rw": set(args, anchor: "check", val: "fmt"),
     }};
@@ -46,11 +46,26 @@ fun typos(target: Target) > Command {
     // under rw every caller silently rewrote its whole tree - including `lint`, while CI
     // stripped the default and ran read-only.
     // Under fix it may correct any file it walks, so its edits are the whole tree.
-    final args = ["--format", "brief"];
+    final args = ["--format", "brief", "--threads", "$MAGUS_SLOTS"];
     return Command{bin = "typos", args = args, edits = ["**/*"], charms = {
         "fix": append(["-w"]),
     }};
 }
+
+// dprint and typos take every core unless told, so they scale with the grant.
+// markdownlint is serial.
+fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "dprint" or m.op == "typos") {
+        var width = m.cores / 4;
+        if (width < 2) {
+            width = 2;
+        }
+        return SlotClaim{floor = width, ceiling = width};
+    }
+    return SlotClaim{floor = 1, ceiling = 1};
+}
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"markdownlint": markdownlint, "dprint": dprint, "typos": typos};
