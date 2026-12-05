@@ -88,6 +88,31 @@ func (s *StoreSuite) TestARewriteLeavingTwoRowsUnderOneIDIsRefused() {
 	s.Len(rows, 1)
 }
 
+func (s *StoreSuite) TestListSkipsEndedRowsAndTheSweepByDefault() {
+	swept := 0
+	st := s.open(WithSweep(func(_ context.Context, rows Rows) (Rows, error) { swept++; return rows, nil }))
+	ctx := s.T().Context()
+	_, err := st.Update(ctx, "live", func(j *Job) { j.State = StateRunning })
+	s.Require().NoError(err)
+	_, err = st.Update(ctx, "done", func(j *Job) { j.State = StateNoReturn })
+	s.Require().NoError(err)
+
+	rows, err := st.List(ctx)
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	s.Equal("live", rows[0].ID)
+	s.Zero(swept)
+
+	rows, err = st.List(ctx, IncludingEnded())
+	s.Require().NoError(err)
+	s.Len(rows, 2)
+	s.Zero(swept)
+
+	_, err = st.List(ctx, Swept())
+	s.Require().NoError(err)
+	s.Equal(1, swept)
+}
+
 func (s *StoreSuite) TestAWriteReadsTheStoresClock() {
 	at := time.Unix(1_700_000_000, 0)
 	st := s.open(WithClock(func() time.Time { return at }))

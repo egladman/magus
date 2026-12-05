@@ -625,7 +625,7 @@ func outputRows(ctx context.Context) ([]jobtypes.Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	return store.List(ctx)
+	return store.List(ctx, jobtypes.IncludingEnded())
 }
 
 // rowRun is one run a verified job row recorded, with the row's id.

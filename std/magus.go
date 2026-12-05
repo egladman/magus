@@ -1690,7 +1690,7 @@ func MagusForkFactsJob(ctx context.Context, workspace string) (jobtypes.ForkFact
 		if err != nil {
 			return jobtypes.ForkFacts{}, err
 		}
-		if rows, err = store.List(ctx); err != nil {
+		if rows, err = store.List(ctx, jobtypes.IncludingEnded()); err != nil {
 			return jobtypes.ForkFacts{}, err
 		}
 	}
