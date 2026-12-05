@@ -1372,7 +1372,7 @@ func (c *Cache) claimMachine(ctx context.Context, s Step, slots int) (context.Co
 		Under: s.Under,
 	}}
 	if c.machine != nil {
-		h.claim.Weight = leaseWeight(ctx, c.dir)
+		h.claim.Weight = jobWeight(ctx, c.dir)
 	}
 	seat, err := c.machine.claim(ctx, h.claim)
 	if err != nil {
