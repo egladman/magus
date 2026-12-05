@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/format"
@@ -129,12 +128,18 @@ func readContract(path, structName string) ([]contractFunc, error) {
 			return nil, fmt.Errorf("%s: Contract.%s: %w", pos, fieldName, err)
 		}
 		typeExpr := field.Type
-		if ft, isFunc := typeExpr.(*ast.FuncType); isFunc || fn.Fun {
-			var done bool
-			if typeExpr, done, err = contractFuncField(&fn, ft, handler, imports); err != nil {
+		ft, isFunc := typeExpr.(*ast.FuncType)
+		if fn.Fun && !isFunc {
+			return nil, fmt.Errorf("%s: %s.%s: a fun field has the func type of the fun it returns", pos, structName, fieldName)
+		}
+		if isFunc {
+			if handler {
+				return nil, fmt.Errorf("%s: %s.%s: a func field cannot be a handler", pos, structName, fieldName)
+			}
+			if typeExpr, err = contractFuncField(&fn, ft, imports); err != nil {
 				return nil, fmt.Errorf("%s: %s.%s: %w", pos, structName, fieldName, err)
 			}
-			if done {
+			if fn.Fun {
 				out = append(out, fn)
 				continue
 			}
@@ -297,25 +302,16 @@ func mgsTagOptions(fn *contractFunc, opts string) (handler bool, err error) {
 	return handler, nil
 }
 
-// contractFuncField reads a func-typed field, ft, into fn and returns its result type.
-// done reports a fun field, whose Returns is already its whole Buzz fun type.
-func contractFuncField(fn *contractFunc, ft *ast.FuncType, handler bool, imports map[string]string) (ast.Expr, bool, error) {
-	switch {
-	case ft == nil:
-		return nil, false, errors.New("a fun field has the func type of the fun it returns")
-	case handler:
-		return nil, false, errors.New("a func field cannot be a handler")
-	}
+// contractFuncField reads a func-typed field, ft, into fn and returns its result type. A
+// fun field's Returns is its whole Buzz fun type.
+func contractFuncField(fn *contractFunc, ft *ast.FuncType, imports map[string]string) (ast.Expr, error) {
 	result, params, err := contractFuncSignature(ft, imports)
-	if err != nil {
-		return nil, false, err
-	}
-	if fn.Fun {
+	if err == nil && fn.Fun {
 		fn.Returns, err = contractFunReturn(result, params, imports)
-		return result, true, err
+	} else {
+		fn.Params = params
 	}
-	fn.Params = params
-	return result, false, nil
+	return result, err
 }
 
 // contractFunReturn names the Buzz fun type a fun field's function returns, from the
@@ -394,14 +390,12 @@ func renderContractDecoders(e *decodeEmitter, funcs, harness []contractFunc) ([]
 
 // writeFieldDecoder writes the strict decoder of a field that is not a fun.
 func writeFieldDecoder(e *decodeEmitter, b *bytes.Buffer, prefix string, fn contractFunc) error {
-	fmt.Fprintf(b, "func %s%s(v vm.Value) (%s, error) {\n", prefix, fn.Field, e.goType(fn.Decoded))
-	fmt.Fprintf(b, "\tvar out %s\n", e.goType(fn.Decoded))
+	goType := e.goType(fn.Decoded)
+	fmt.Fprintf(b, "func %s%s(v vm.Value) (%s, error) {\n\tvar out %s\n", prefix, fn.Field, goType, goType)
 	if err := e.assign(b, "v", strconv.Quote(fn.Name), "out", fn.Field, fn.Decoded, "\t"); err != nil {
 		return fmt.Errorf("%s: %w", fn.Name, err)
 	}
-	fmt.Fprintln(b, "\treturn out, nil")
-	fmt.Fprintln(b, "}")
-	fmt.Fprintln(b)
+	fmt.Fprint(b, "\treturn out, nil\n}\n\n")
 	return nil
 }
 
@@ -465,24 +459,29 @@ type ContractFunc struct {
 
 `
 
-// contractFuncRow and harnessFuncRow format one entry of ContractFuncs and HarnessFuncs.
+// contractFuncsHead and harnessFuncsHead open the ContractFuncs and HarnessFuncs tables;
+// contractFuncRow and harnessFuncRow format one entry of each.
 const (
+	contractFuncsHead = `// ContractFuncs is every load-time function of the spell contract, in the order
+// internal/spell.Contract declares them.
+var ContractFuncs = []ContractFunc{
+`
+	harnessFuncsHead = `// HarnessFuncs is every function of the harness contract, in the order
+// internal/spell's harnessContract declares them. Required marks each function a harness must export.
+var HarnessFuncs = []ContractFunc{
+`
 	contractFuncRow = "\t{Name: %q, Field: %q, Returns: %q, Required: %t, Handler: %t, Fun: %t, Decode: func(v vm.Value) (any, error) { return decodeContract%s(v) }},\n"
 	harnessFuncRow  = "\t{Name: %q, Field: %q, Returns: %q, Params: %q, Required: %t, Decode: func(v vm.Value) (any, error) { return decodeHarnessFunc%s(v) }},\n"
 )
 
 func writeContractFuncTables(b *bytes.Buffer, funcs, harness []contractFunc) {
-	fmt.Fprintln(b, "// ContractFuncs is every load-time function of the spell contract, in the order")
-	fmt.Fprintln(b, "// internal/spell.Contract declares them.")
-	fmt.Fprintln(b, "var ContractFuncs = []ContractFunc{")
+	fmt.Fprint(b, contractFuncsHead)
 	for _, fn := range funcs {
 		fmt.Fprintf(b, contractFuncRow, fn.Name, fn.Field, fn.Returns, fn.Required, fn.Handler, fn.Fun, fn.Field)
 	}
 	fmt.Fprintln(b, "}")
 	fmt.Fprintln(b)
-	fmt.Fprintln(b, "// HarnessFuncs is every function of the harness contract, in the order")
-	fmt.Fprintln(b, "// internal/spell's harnessContract declares them. Required marks each function a harness must export.")
-	fmt.Fprintln(b, "var HarnessFuncs = []ContractFunc{")
+	fmt.Fprint(b, harnessFuncsHead)
 	for _, fn := range harness {
 		fmt.Fprintf(b, harnessFuncRow, fn.Name, fn.Field, fn.Returns, fn.Params, fn.Required, fn.Field)
 	}
