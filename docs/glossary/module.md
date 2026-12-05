@@ -40,7 +40,7 @@ In the docs:
 - [Release one module](../guides/releasing.md#release-one-module)
 - [The assert module](../guides/testing.md#the-assert-module)
 - [Magusfile Module Reference](../reference/buzz/index.md#magusfile-module-reference)
-- [Module libraries](../reference/remote-spells.md#module-libraries)
+- [MGS1082: a slot policy imports a host module](../reference/codes/magusfile/MGS1082.md#mgs1082-a-slot-policy-imports-a-host-module)
 
 In the code (`magus refs <name>` lists every site):
 
