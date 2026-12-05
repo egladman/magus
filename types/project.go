@@ -282,6 +282,13 @@ type Project struct {
 	// DynamicSpellTargets are the targets whose spell ops TargetSpellOps may not list in
 	// full; see TargetGraphNode.DynamicSpell. Normalized names.
 	DynamicSpellTargets []string
+	// SlotPolicy is the project magusfile's slotPolicy option. It answers for every op
+	// this project's targets reach, ahead of each op's spell policy. Nil when undeclared.
+	SlotPolicy SlotPolicy `json:"-" yaml:"-"`
+	// WorkspaceSlotPolicy is the root magusfile's magus\slotPolicy, set on the root
+	// project only. It answers an op no other layer answers. It also answers a target
+	// that reaches no op, or whose ops the static read could not name.
+	WorkspaceSlotPolicy SlotPolicy `json:"-" yaml:"-"`
 	// DispatchOnlyTargets are the magusfile targets whose body does nothing but call the
 	// ops in TargetSpellOps; see TargetGraphNode.DispatchOnly. Normalized names.
 	DispatchOnlyTargets []string

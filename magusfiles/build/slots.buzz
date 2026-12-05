@@ -1,0 +1,20 @@
+namespace slots;
+
+// A policy's whole module runs with no host modules, so the workspace policy has a
+// module of its own. magus is imported for its types alone.
+import "magus";
+
+// policy answers a step no project or spell policy answers, and a step that reaches no
+// op. It claims what the built-in default would. That is a floor of two slots or a
+// quarter of the cores, widened to the measured width once the step has runs.
+export fun policy(m: magus\SlotMeasures) > magus\SlotClaim {
+    var floor = m.cores / 4;
+    if (floor < 2) {
+        floor = 2;
+    }
+    var ceiling = floor;
+    while (ceiling < m.history.p75CPUPerWall) {
+        ceiling = ceiling + 1;
+    }
+    return magus\SlotClaim{ floor = floor, ceiling = ceiling };
+}

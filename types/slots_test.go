@@ -1,9 +1,9 @@
 package types
 
 import (
-	"encoding/json"
 	"testing"
 
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/stretchr/testify/suite"
 )
 

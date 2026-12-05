@@ -347,6 +347,23 @@ type Descriptor struct {
 	// Scopes prints what a relinked build reads, from mgs_getScopes; nil for a
 	// spell that declares none. Not serialized: no build reads it.
 	Scopes *Command `json:"-"`
+	// SlotPolicy locates the policy mgs_getSlotPolicy returns; nil when the spell
+	// declares none.
+	SlotPolicy *SlotPolicySource `json:"-"`
+}
+
+// SlotPolicySource locates a spell's slot policy: the named top-level fun its
+// mgs_getSlotPolicy returns, and the module that defines it. Core loads that module in a
+// session with no host modules, so the whole module must import none (MGS1082).
+type SlotPolicySource struct {
+	// Func is the policy's name in its module.
+	Func string
+	// Module is the spell-relative import path of the defining module, such as
+	// "./slots". It is "" when the spell's own source defines the policy.
+	Module string
+	// Source is the spell's own source when it defines the policy. It is "" when Module
+	// names the module, read beside the spell (Spell.ReadAsset).
+	Source string
 }
 
 // ValidateScriptRunners rejects a runner that is not a plain argv prefix: a bin is

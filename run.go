@@ -1366,7 +1366,7 @@ func (m *Magus) buildStep(p *types.Project, target string) cache.Step {
 	//
 	// The declarations as written. A run re-sizes them from its measured runs once it
 	// knows its own shape (executeStages).
-	m.sizeClaim(&step, p, target, nil)
+	m.sizeClaim(context.Background(), &step, p, target, nil)
 	// A step that only runs installs dispatches each spell's install, and each keys
 	// itself (installStep). Keyed here on the project baseline, a hit would skip the stamp
 	// check that notices a deleted tree.
@@ -1575,7 +1575,8 @@ func (r *composedRunner) withBodyInterceptor(ctx context.Context, p *types.Proje
 func (m *Magus) inlineStep(p *types.Project, name string, size *claimSizer) cache.Step {
 	step := m.buildStep(p, name)
 	if size != nil {
-		m.sizeClaim(&step, p, name, size)
+		// A policy is pure compute over its measures, so it needs no caller's cancellation.
+		m.sizeClaim(context.Background(), &step, p, name, size)
 	}
 	if step.MemoryMB <= 0 && step.MemorySizing.Fallback == "" {
 		step.MemorySizing.Fallback = name + ": unmeasured inline member; claims no memory"
@@ -2736,7 +2737,7 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	keyedStep := func(p *types.Project, target string) (cache.Step, error) {
 		step := m.buildStep(p, target)
 		if sizeClaims != nil {
-			if sizing := m.sizeClaim(&step, p, target, sizeClaims); sizing.Measured() || sizing.Slots.Measured() {
+			if sizing := m.sizeClaim(ctx, &step, p, target, sizeClaims); step.ClaimErr == nil && (sizing.Measured() || sizing.Slots.Measured()) {
 				slog.With(attr.Component("magus")).DebugContext(ctx, "claim sized from measured runs",
 					slog.String("project", p.Path), slog.String("target", target),
 					slog.Int("memory_mb", step.MemoryMB), slog.String("sizing", sizing.String()),

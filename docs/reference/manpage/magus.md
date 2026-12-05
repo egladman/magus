@@ -545,6 +545,9 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 **MAGUS_SYMBOL_INDEX**
 : Set for a spell's symbol indexer op: the path the indexer writes its SCIP index to
 
+**MAGUS_SLOTS**
+: Set for a step that holds a seat: the number of limiter slots the seat grants, for a tool to size its own parallelism. Absent outside a seat; a nested magus never inherits its parent's grant
+
 **MAGUS_WORKSPACE_ROOT**
 : Set for a spell's symbol indexer op: the workspace root the index's paths are relative to
 

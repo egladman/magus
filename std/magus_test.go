@@ -1231,17 +1231,3 @@ func (s *MagusCommandAllSuite) TestACommandKeepsItsCallersLease() {
 	s.Equal([]string{"BAGGAGE=magus.lease=fleet/captured"}, batchCommandEnv(ctx))
 }
 
-type MagusSlotsPolicySuite struct {
-	suite.Suite
-}
-
-func TestMagusSlotsPolicySuite(t *testing.T) {
-	suite.Run(t, new(MagusSlotsPolicySuite))
-}
-
-func (s *MagusSlotsPolicySuite) TestRefusesNamingTheDecision() {
-	err := MagusSlotPolicy(s.T().Context())
-	s.Require().Error(err)
-	s.Contains(err.Error(), "ADR 0071")
-	s.Contains(err.Error(), "remove the call")
-}
