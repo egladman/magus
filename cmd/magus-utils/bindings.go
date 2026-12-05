@@ -721,6 +721,16 @@ func wrappedPayload(impl reflect.Type) string {
 	return std.GoTypeTag(impl.Out(0)).BuzzName()
 }
 
+// wrappedScalar reports a wrapped Result with no object to encode: its payload is a
+// scalar, or the true an Impl with no value holds.
+func wrappedScalar(meth std.Method) bool {
+	if _, ok := wrappedResult(meth); !ok {
+		return false
+	}
+	impl := reflect.TypeOf(meth.Impl)
+	return impl.NumOut() == 1 || objectName(impl.Out(0)) == ""
+}
+
 // emitWrappedResult emits the body of a wrappedResult method: call is the Impl call.
 func emitWrappedResult(w *bytes.Buffer, impl reflect.Type, call string, objects *buzzValueEmitter, pkgs *argPackages) error {
 	if impl.NumOut() == 1 {
