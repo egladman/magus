@@ -1,31 +1,105 @@
 package vm
 
-// Owner is the set of global heap-table slots one holder keeps, released
-// together when the holder is done. A Session keeps one: every object its VMs
-// allocate, every value a host hands it (globals, native modules, chunk
-// constants) and every value a host callable returns into one of its VMs joins
-// the set, and Session.Close releases them all in one pass.
-//
-// The table exists so a Value can be a pointerless uint64, which also makes a
-// Value invisible to Go's collector: nothing but explicit release can ever
-// reclaim a slot. Ownership is the lifetime rule that makes release safe: a
-// slot belongs to the first owner that allocates or claims it, a later claim
-// leaves it alone, and a Value stays valid until its owner releases. Values
-// shared between sessions therefore live as long as the session that made
-// them, which is why a session whose values every other session reads must not
-// close.
-//
-// Strings are never owned: StringValue interns them process-wide and caches the
-// slot on the interned object, so a freed string slot would be handed out again
-// by the very next StringValue of that content. A buffered string from
-// appendString is not interned and stays unowned all the same.
-//
-// Only the default representation has a table to release from; the safe and
-// unsafe builds carry each object as a Go pointer the collector reclaims, so
-// there an Owner holds nothing. The zero value is ready to use, and a nil
-// *Owner claims nothing.
+import "context"
+
+// Owner is the set of heap-table slots one holder releases together. A slot
+// belongs to the first owner that allocates or claims it, and a Value stays
+// valid until its owner releases it. A session whose values others read must
+// not close. An interned string has no owner. Only the default representation
+// has a table. A nil *Owner claims nothing.
 type Owner struct {
 	slots []uint64 // guarded by gHeapMu
+	// collect is made on first use. Only the goroutine running the owner's
+	// session touches it.
+	collect *collectState
+}
+
+// sweepState returns the registry and roots every VM of the owner shares.
+func (o *Owner) sweepState() *collectState {
+	if o.collect == nil {
+		o.collect = newCollectState()
+	}
+	return o.collect
+}
+
+// RootEnv keeps env's globals reachable in every sweep until UnrootEnv. A
+// session roots its environment, since no call's frames hold it between calls.
+func (o *Owner) RootEnv(env *Env) {
+	if o == nil {
+		return
+	}
+	st := o.sweepState()
+	if st.envs == nil {
+		st.envs = map[*Env]struct{}{}
+	}
+	st.envs[env] = struct{}{}
+}
+
+// UnrootEnv drops env from the roots, for a session that closes before its owner.
+func (o *Owner) UnrootEnv(env *Env) {
+	if o != nil {
+		delete(o.sweepState().envs, env)
+	}
+}
+
+// HoldResult keeps a call's result reachable for whoever made the call on ctx.
+// A native keeps it until the native returns. The host keeps it until its next
+// call returns, or under WithBuiltResults until an ordinary call returns. A ctx
+// naming no running VM may come from a native, so every running VM keeps it.
+func (o *Owner) HoldResult(ctx context.Context, v Value) {
+	if o == nil {
+		return
+	}
+	if caller := o.innermost(ctx); caller != nil {
+		caller.hold(v)
+		return
+	}
+	st := o.sweepState()
+	for _, running := range st.running {
+		running.hold(v)
+	}
+	if len(st.running) == 0 {
+		if buildsResults(ctx) {
+			st.built = pushOwnable(st.built, v)
+			return
+		}
+		clear(st.built)
+		st.built = st.built[:0]
+	}
+	depth := min(len(st.running), len(st.results))
+	st.results = append(st.results[:depth], v)
+}
+
+// Pin is a host's hold on a value it keeps across calls.
+type Pin struct {
+	state *collectState
+	value Value
+}
+
+// Pin keeps v, and everything reachable from it, a root until the pin is
+// released. A host holding a value in a Go variable across calls needs one: no
+// VM's stack names the value between calls.
+func (o *Owner) Pin(v Value) *Pin {
+	if o == nil {
+		return &Pin{value: v}
+	}
+	st := o.sweepState()
+	if st.pins == nil {
+		st.pins = map[*Pin]struct{}{}
+	}
+	pin := &Pin{state: st, value: v}
+	st.pins[pin] = struct{}{}
+	return pin
+}
+
+// Value returns the pinned value.
+func (p *Pin) Value() Value { return p.value }
+
+// Release ends the hold. Releasing twice is harmless.
+func (p *Pin) Release() {
+	if p.state != nil {
+		delete(p.state.pins, p)
+	}
 }
 
 // Claim takes each of vals and everything reachable from it that no owner
@@ -50,13 +124,22 @@ func (o *Owner) Release(roots ...Value) {
 	}
 }
 
-// ownable reports whether v is a heap Value an owner can hold: every heap kind
-// but str.
-func ownable(v Value) bool { return v.tag() > tagStr }
+// PoisonsFreedSlots reports a build that never hands a freed slot out again, so
+// its table grows with every free. It is true under the race detector.
+const PoisonsFreedSlots = poisonReleased
+
+// ownable reports whether v is a heap Value a walk must visit. An interned str
+// passes here and is turned away at its slot, where the walk can tell.
+func ownable(v Value) bool { return v.tag() >= tagStr }
 
 // SetOwner makes o the owner of everything vm allocates or adopts from here on.
 // Child VMs (fibers, callbacks) inherit it from the VM on their context.
-func (vm *VM) SetOwner(o *Owner) { vm.owner = o }
+func (vm *VM) SetOwner(o *Owner) {
+	vm.owner = o
+	if o != nil {
+		vm.collect = o.sweepState()
+	}
+}
 
 // adopt takes a value a host callable returned into vm. Host code builds values
 // with the package-level constructors, which have no owner to charge, so the

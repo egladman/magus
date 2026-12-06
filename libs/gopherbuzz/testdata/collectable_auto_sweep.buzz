@@ -1,0 +1,22 @@
+// @expect: true
+// A program that never calls gc\collect() still has its collectables swept.
+// Upstream runs collect() when an object becomes garbage, not when asked. This
+// file imports no gc module, so the sweep has no help from the program.
+var collected = 0;
+
+object Tracked {
+    id: int,
+
+    fun collect() > void { collected = collected + 1; }
+}
+
+var __r: any = null;
+
+fun main(args: [str]) > void !> any {
+    var i = 0;
+    while (i < 5000) {
+        _ = Tracked{ id = i };
+        i = i + 1;
+    }
+    __r = collected > 0;
+}

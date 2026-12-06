@@ -1,9 +1,7 @@
 // @expect: true
-// A collectable allocated inside a map/filter/sort callback must be swept like any
-// other. callValue hands a Buzz callback its own VM; while that VM was DETACHED its
-// registry died with it, so these never had collect() called at all. Measured before
-// the fix: five built inside a callback and dropped collected ZERO times, where the
-// same five built outside collected five.
+// A collectable allocated inside a map, filter or sort callback is swept like
+// any other. A callback runs on its own interpreter, which shares the registry
+// of the one that called it.
 import "gc";
 
 var collected = 0;

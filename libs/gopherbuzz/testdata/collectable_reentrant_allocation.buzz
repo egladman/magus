@@ -1,7 +1,7 @@
 // @expect: true
-// callCollector runs Buzz, so a collect() body may itself build a collectable.
-// Without a guard that allocation re-enters the sweep from inside its own
-// callback; the new instance must simply be tracked for a later sweep.
+// A collect() body runs Buzz, so it may build a collectable. That allocation
+// does not re-enter the sweep from inside its own callback. The new instance
+// is tracked for a later sweep.
 var collected = 0;
 
 object Spawner {

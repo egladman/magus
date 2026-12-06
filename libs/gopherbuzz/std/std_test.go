@@ -297,10 +297,8 @@ fun probe() > str {
 }
 
 // TestParity_CollectorKeepsReachableObjects covers the reachability sweep in
-// vm/gc_collect.go, which had NO test at all, which is how both holes below
-// survived. The dangerous direction of this check is a false COLLECT: calling a
-// live object's collect() is unrecoverable, where missing a dead one merely
-// delays it.
+// vm/collectable.go. Calling collect() on a live object cannot be undone;
+// missing a dead one only delays it.
 func TestParity_CollectorKeepsReachableObjects(t *testing.T) {
 	cases := []struct{ name, body string }{
 		{
@@ -326,7 +324,7 @@ func TestParity_CollectorKeepsReachableObjects(t *testing.T) {
     gc\collect();
     return collected;`,
 		},
-		// The fiber cases live in testdata/gc_collect_*.buzz: the fixture runner
+		// The fiber cases live in testdata/collectable_*.buzz: the fixture runner
 		{
 			name: "a detached Boxed query retains its payload",
 			body: `

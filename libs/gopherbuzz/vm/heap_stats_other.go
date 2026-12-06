@@ -2,6 +2,8 @@
 
 package vm
 
+import "runtime"
+
 // The safe and unsafe value representations hold heap objects as ordinary Go
 // pointers, so there is no global table to count and none of the pinning the
 // nanbox build's accounting exists to diagnose can occur. Everything here but
@@ -55,6 +57,26 @@ func sampleHeapGrowth(*frame, *int) {}
 
 // HeapProfile reports nothing: this build has no global heap table.
 func HeapProfile() map[string]int { return nil }
+
+// heapSweeps says this build has no table: Go's collector frees its objects.
+const heapSweeps = false
+
+// heapOwned reports 0: an owner holds no slots on this build.
+func heapOwned(*Owner) int { return 0 }
+
+// intact reports true: a value here is a Go pointer, never a stale slot.
+func intact(Value) bool { return true }
+
+// slotObject returns the object a mark visits once. A value that holds no other
+// has none: nothing here is swept, so only the walk needs an identity.
+func slotObject(v Value) any { return edgeHolder(v) }
+
+// trackBuffered uncounts o when Go's collector frees it, the only free event
+// this build has.
+func trackBuffered(o *strObj) { runtime.AddCleanup(o, unbuffer, o.buf) }
+
+// heapSweep frees nothing: this build has no slots.
+func heapSweep(*Owner, map[any]bool) int { return 0 }
 
 // heapLen reports 0: this build has no global heap table to seed from.
 func heapLen() int { return 0 }

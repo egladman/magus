@@ -1,7 +1,6 @@
 // @expect: 3
-// One registry per fiber tree, held on the root VM. While each VM kept its own,
-// an instance built inside a fiber was invisible to the parent's sweep and its
-// collect() never ran at all.
+// A fiber tree has one registry, held on its root interpreter. An instance
+// built inside a fiber is visible to the parent's sweep, so its collect() runs.
 import "gc";
 
 var collected = 0;

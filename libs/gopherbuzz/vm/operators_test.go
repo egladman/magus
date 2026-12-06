@@ -133,7 +133,7 @@ func (s *arithStrSuite) TestShortPlusIntFormatsTheInt() {
 }
 
 func (s *arithStrSuite) TestLongLeftExtendsItsBuffer() {
-	long := appendString(StringValue(strings.Repeat("a", strBufThreshold)), []byte("b"))
+	long := new(VM).appendString(StringValue(strings.Repeat("a", strBufThreshold)), []byte("b"))
 	got, err := arith(s.vm, OpAdd, long, IntValue(7))
 	s.Require().NoError(err)
 	s.Equal(strings.Repeat("a", strBufThreshold)+"b7", got.AsString())

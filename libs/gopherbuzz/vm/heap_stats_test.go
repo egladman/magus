@@ -118,6 +118,37 @@ func TestOwnerClaimStopsAtAnotherOwner(t *testing.T) {
 	owner.Release()
 }
 
+// Release takes an unowned value held only by a fiber's stack, a fiber's cached
+// result, or the collection a loop is walking.
+func TestOwnerReleaseReachesThroughFibersAndIterators(t *testing.T) {
+	var owner Owner
+	onStack, returned, looped := ListValue(nil), ListValue(nil), ListValue(nil)
+	fiberVM := NewVM(t.Context())
+	fiberVM.stack = append(fiberVM.stack, onStack)
+	fiber := heapValue(tagFib, &fibObj{vm: fiberVM, returnVal: returned})
+	iter := heapValue(tagIterState, &iterStateObj{list: &listObj{Items: []Value{looped}}})
+	owner.Release(fiber, iter)
+	for name, v := range map[string]Value{"fiber stack": onStack, "fiber result": returned, "loop": looped} {
+		if !freed(v) {
+			t.Fatalf("the value held by the %s outlived the release", name)
+		}
+	}
+}
+
+// Claim leaves a function's defining scope alone: another session may own that
+// scope and still read what it holds.
+func TestOwnerClaimLeavesAFunctionsScopeAlone(t *testing.T) {
+	var adopter Owner
+	global := ListValue(nil)
+	scope := NewEnv()
+	scope.Define("global", global)
+	adopter.Claim(heapValue(tagFun, &funObj{Env: scope}))
+	adopter.Release()
+	if freed(global) {
+		t.Fatal("the adopter released a value its function's scope holds")
+	}
+}
+
 // A definition one session holds is read from another: the case that session
 // interns first stays in the definition's table after it closes.
 func TestEnumCaseLivesAsLongAsItsDefinition(t *testing.T) {
@@ -182,7 +213,7 @@ func TestReleasedSlotReadPanicsUnderRace(t *testing.T) {
 	v := encodeHeap(tagList, gHeapAlloc(&listObj{}, &a))
 	a.Release()
 	defer func() {
-		if got := recover(); got != "buzz: value used after its session closed" {
+		if got := recover(); got != "buzz: value used after its session closed or collected it" {
 			t.Fatalf("read of a released slot: got %v, want the use-after-close panic", got)
 		}
 	}()

@@ -192,7 +192,7 @@ func patMethod(vm *VM, p Value, name string) *directObj {
 			if err != nil {
 				return Null, fmt.Errorf("pat.replace: %w", err)
 			}
-			return StringValue(out), nil
+			return vm.newString(out), nil
 		})
 	case "replaceAll":
 		return newDirect("pat.replaceAll", func(_ context.Context, args []Value) (Value, error) {
@@ -204,7 +204,7 @@ func patMethod(vm *VM, p Value, name string) *directObj {
 			if err != nil {
 				return Null, fmt.Errorf("pat.replaceAll: %w", err)
 			}
-			return StringValue(out), nil
+			return vm.newString(out), nil
 		})
 	}
 	return nil

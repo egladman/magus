@@ -25,8 +25,15 @@ func WithCallInterceptor(ctx context.Context, obs CallInterceptor) context.Conte
 // interceptCall is the one path from a call site's arguments into a direct
 // callable. With no observer it costs one nil check over d.Fn.
 func (vm *VM) interceptCall(d *directObj, args []Value) (Value, error) {
+	var result Value
+	var err error
 	if vm.interceptor == nil || !d.intercept {
-		return d.Fn(vm.ctx, args)
+		result, err = d.Fn(vm.ctx, args)
+	} else {
+		result, err = vm.interceptor.InterceptCall(vm.ctx, d.Name, args, d.Fn)
 	}
-	return vm.interceptor.InterceptCall(vm.ctx, d.Name, args, d.Fn)
+	if len(vm.scratch)+len(vm.spans) != 0 {
+		vm.dropScratch()
+	}
+	return result, err
 }

@@ -1,12 +1,7 @@
 // @expect: true
-// The other direction, and the one that is unrecoverable if it breaks: a sweep armed
-// INSIDE a callback must not collect what the caller still holds. The callback below
-// allocates past the sweep threshold in a single invocation, so a sweep certainly
-// runs while it is the executing VM; the caller's three instances must survive it.
-//
-// Safe because CollectUnreachable walks the chain from the requesting VM up to the
-// root, so the caller's frame is marked. Ids separate the two populations: a bare
-// count cannot tell a live object from a throwaway.
+// A sweep that starts inside a callback does not collect what the caller holds.
+// The callback allocates past the sweep threshold, so a sweep runs inside it.
+// Ids separate the live objects from the throwaways.
 var throwaways = 0;
 var liveCollected = 0;
 

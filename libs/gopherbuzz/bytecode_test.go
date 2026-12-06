@@ -374,9 +374,10 @@ func TestEval_TargetNew(t *testing.T) {
 			return vmpackage.Null, nil
 		}
 		name := args[0].AsString()
-		fn := args[1]
+		// Only this closure names the function once the call returns.
+		fn := sess.Pin(args[1])
 		targets[strings.ToLower(name)] = func(ctx context.Context, callArgs []vmpackage.Value) (vmpackage.Value, error) {
-			return sess.CallValue(ctx, fn, callArgs)
+			return sess.CallValue(ctx, fn.Value(), callArgs)
 		}
 		return vmpackage.Null, nil
 	}))
