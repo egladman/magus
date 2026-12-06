@@ -1,21 +1,8 @@
-// title: Errors: raise, catch, and branch on a code
-// desc: A host call that cannot answer raises rather than returning a blank; catch binds a map with message, and a code and url when the failure carries one, so a target branches on identity instead of matching prose.
+// title: Errors: results, catch, and codes
+// desc: A vcs call that cannot answer returns a Result. A call that still raises is caught, and catch binds message, code and url.
 // doc: reference/diagnostics|Diagnostics
 //
-// Failing, and deciding what a failure means. A host call that cannot answer RAISES; it
-// never hands back a blank as if the blank were the answer. `vcs\commit()` outside a
-// checkout does not return "" - "" is a value a branch name can legitimately hold, so a
-// caller testing for it could never tell "no answer" from "the answer is empty", and the
-// check was optional besides: forget it once and an empty commit lands in a version string
-// with nothing to surface it.
-//
-// So a magusfile answers the question instead of sniffing for it, with try/catch.
-//
-// What `catch` binds is a MAP, always, with at least "message". When the failure carries a
-// diagnostic code it also carries "code" and "url" - the same code the docs, the knowledge
-// graph and `magus explain` key off - so a target can branch on identity rather than
-// substring-matching a sentence that exists for humans and is free to be reworded.
-//
+// A host call that cannot answer never hands back a blank as if it were the answer.
 // Run `run stamp`, then `run tools`, then `run gate`.
 
 import "magus";
@@ -30,9 +17,9 @@ magus\project({
     },
 });
 
-// A failure that is EXPECTED in a known situation. Building outside a checkout is real -
-// a release tarball, a container build context - so it is read and named once, here,
-// rather than every caller remembering a check the type system never asked for.
+// A failure that is expected in a known situation. Building outside a checkout is real:
+// a release tarball, a container build context. `vcs\commit` returns a Result, so the
+// error is read and named once, here, before anything reads the value.
 export fun stamp(ctx: magus\Context, args: [str]) > void {
     var commit = "unknown";
     final head = vcs\commit();
@@ -44,9 +31,9 @@ export fun stamp(ctx: magus\Context, args: [str]) > void {
     magus\log.info("build stamp: " + commit);
 }
 
-// Branching on the CODE, not the wording. MGS3003 is "tool not on PATH"; anything else is
-// a failure this target has no answer for, so it is re-thrown rather than swallowed.
-// Catching everything and continuing is how a gate stops being a gate.
+// `proc\which` still raises, and `catch` binds a map with "message", plus "code" and "url"
+// when the failure has a diagnostic code. Branch on the code, never the wording: MGS3003
+// is "tool not on PATH", and anything else is re-thrown.
 export fun tools(ctx: magus\Context, args: [str]) > void {
     foreach (tool in ["sh", "definitely-absent-zzz"]) {
         try {
