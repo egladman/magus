@@ -236,7 +236,9 @@ export fun readTranscript(host: str, file: str) > result\Result::<Transcript> {
 fun git(dir: str, args: [str]) > result\Result::<[str]> {
     final kept = mut [<str>];
     try {
-        foreach (line in vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true }).stdout.split("\n")) {
+        final cmdResult = vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true });
+        if (cmdResult.error -> failed) { throw failed.message; }
+        foreach (line in cmdResult.value!.stdout.split("\n")) {
             if (line.trim() != "") {
                 kept.append(line);
             }
@@ -304,7 +306,9 @@ export fun show(host: str, id: str) > result\Result::<Report> {
     var root = "";
     var listing = "";
     try {
-        root = vcs\root();
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        root = rootResult.value!;
         listing = magus\cmd("session", args: ["ls", "-o", "json"], opts: magus\CommandOptions{ quiet = true }).stdout;
     } catch (err: any) {
         return result\caught::<Report>(err, doing: "show-interrupted-session: list the sessions");

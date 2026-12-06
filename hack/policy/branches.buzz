@@ -138,8 +138,8 @@ final gitValueFlags = ["-o", "--push-option", "--repo", "--receive-pack", "--exe
 final gitSkipFlags = ["--delete", "-d", "--tags", "--all", "--mirror", "--help", "-h", "--dry-run", "-n"];
 
 // findPushes are the branches the line's programs publish. current is the checkout's branch
-// or bookmark, "" when it is on none.
-export fun findPushes(programs: [helpers\Program], current: str) > [Push] {
+// or bookmark, null when it is on none.
+export fun findPushes(programs: [helpers\Program], current: str?) > [Push] {
     final pushes = mut [<Push>];
     foreach (p in programs) {
         if (p.name == "gh") {
@@ -173,7 +173,7 @@ export fun findPushes(programs: [helpers\Program], current: str) > [Push] {
     return pushes;
 }
 
-fun gitPushes(args: [str], current: str) > [Push] {
+fun gitPushes(args: [str], current: str?) > [Push] {
     final pushes = mut [<Push>];
     foreach (flag in gitSkipFlags) {
         if (args.indexOf(flag) != null) {
@@ -186,7 +186,9 @@ fun gitPushes(args: [str], current: str) > [Push] {
         remote = ops[0];
     }
     if (ops.len() < 2) {
-        pushes.append(Push{ tool = "git", remote = remote, name = current });
+        if (current -> name) {
+            pushes.append(Push{ tool = "git", remote = remote, name = name });
+        }
         return pushes;
     }
     foreach (spec in ops.sub(1)) {
@@ -204,7 +206,10 @@ fun gitPushes(args: [str], current: str) > [Push] {
             source = ref;
         }
         if (ref == "HEAD" or ref == "@") {
-            ref = current;
+            if (current == null) {
+                continue;
+            }
+            ref = current!;
         }
         if (ref.startsWith("refs/heads/")) {
             ref = ref.sub(11);
@@ -219,7 +224,7 @@ fun gitPushes(args: [str], current: str) > [Push] {
     return pushes;
 }
 
-fun jjPushes(args: [str], current: str) > [Push] {
+fun jjPushes(args: [str], current: str?) > [Push] {
     final pushes = mut [<Push>];
     foreach (flag in ["--all", "--tracked", "--deleted", "--help", "-h", "--dry-run"]) {
         if (args.indexOf(flag) != null) {
@@ -243,17 +248,24 @@ fun jjPushes(args: [str], current: str) > [Push] {
         pushes.append(Push{ tool = "jj", remote = remote, name = "push-<change id>", generated = true });
     }
     if (pushes.len() == 0) {
-        pushes.append(Push{ tool = "jj", remote = remote, name = current });
+        if (current -> name) {
+            pushes.append(Push{ tool = "jj", remote = remote, name = name });
+        }
     }
     return pushes;
 }
 
-// prHead is the branch `gh pr create` opens from: its --head without an `owner:` part, else
-// current. null for any other gh call.
-fun prHead(args: [str], current: str) > str? {
+// opensPullRequest: args are a `gh pr create` that is not asking for help.
+fun opensPullRequest(args: [str]) > bool {
     final ops = helpers\stripFlags(args, valueFlags: ["-R", "--repo", "-H", "--head", "-B", "--base",
         "-t", "--title", "-b", "--body", "-F", "--body-file"]);
-    if (ops.len() < 2 or ops[0] != "pr" or ops[1] != "create" or args.indexOf("--help") != null) {
+    return ops.len() >= 2 and ops[0] == "pr" and ops[1] == "create" and args.indexOf("--help") == null;
+}
+
+// prHead is the branch `gh pr create` opens from: its --head without an `owner:` part, else
+// current. null for any other gh call, and for one on no branch that names no head.
+fun prHead(args: [str], current: str?) > str? {
+    if (!opensPullRequest(args)) {
         return null;
     }
     final head = helpers\flagValue(args, long: "--head", short: "-H");
@@ -849,7 +861,7 @@ fun shellWord(s: str) > str {
 }
 
 // rename is how to publish p under name instead, in p's own tool.
-fun rename(p: Push, name: str, current: str) > str {
+fun rename(p: Push, name: str, current: str?) > str {
     final served = shellWord(name);
     final pushed = shellWord(p.name);
     final remote = shellWord(p.remote);
@@ -862,8 +874,10 @@ fun rename(p: Push, name: str, current: str) > str {
     }
     if (p.tool == "git" or p.tool == "gh") {
         // First: `gh pr create --head` reads the local branch of that name.
-        if (current != "" and current != name) {
-            local = "  git branch -m {shellWord(current)} {served}\n";
+        if (current -> branch) {
+            if (branch != name) {
+                local = "  git branch -m {shellWord(branch)} {served}\n";
+            }
         }
         var then = "";
         if (p.tool == "gh") {
@@ -898,7 +912,7 @@ final release = $"^v[0-9]";
 // decideNames judges every branch the line publishes but the base branch and a version. A
 // mechanical failure denies; a topic miss alone advises. A name the remote already has, and
 // every `gh pr create` (which opens from a pushed branch), is judged once per session.
-export fun decideNames(programs: [helpers\Program], current: str, remote: Remote, topic: fun (source: str, name: str) > Topic, once: fun (key: str) > bool) > GuardVerdict {
+export fun decideNames(programs: [helpers\Program], current: str?, remote: Remote, topic: fun (source: str, name: str) > Topic, once: fun (key: str) > bool) > GuardVerdict {
     final pushes = findPushes(programs, current: current);
     if (pushes.len() == 0) {
         return magus\guard.defer();
@@ -912,7 +926,7 @@ export fun decideNames(programs: [helpers\Program], current: str, remote: Remote
     final denials = mut [<str>];
     final advice = mut [<str>];
     foreach (p in pushes) {
-        if (p.name == "" or p.name == baseName or release.match(p.name) != null) {
+        if (p.name == baseName or release.match(p.name) != null) {
             continue;
         }
         var read = topic(p.source, name: p.name);
@@ -984,7 +998,7 @@ export fun decideAuthority(programs: [helpers\Program], caller: Pusher) > GuardV
 // publishes: the line pushes in any tool magus drives, or opens a pull request.
 fun publishes(programs: [helpers\Program]) > bool {
     foreach (p in programs) {
-        if (p.name == "gh" and prHead(p.args, current: "") != null) {
+        if (p.name == "gh" and opensPullRequest(p.args)) {
             return true;
         }
         if (p.vcs == null or p.vcs!.args.indexOf("--help") != null) {
@@ -1134,14 +1148,14 @@ test "a bad name is denied with every rule, the served name and the commands to 
         "git branch -m feat/practical-gates-e9x4tl comparison-practical-gates"]) {
         std\assert(v.reason.indexOf(want) != null, message: "names {want}: {v.reason}");
     }
-    final jj = decideNames(helpers\vcsRequest([["jj", "git", "push", "-b", "fix/thing"]]), current: "", remote: remote([<str>]), topic: practical, once: helpers\counter());
+    final jj = decideNames(helpers\vcsRequest([["jj", "git", "push", "-b", "fix/thing"]]), current: null, remote: remote([<str>]), topic: practical, once: helpers\counter());
     verdict\assertVerdict(jj.reason, label: "a bad jj bookmark");
     std\assert(jj.reason.indexOf("jj bookmark rename fix/thing comparison-thing") != null, message: "in jj's own words: {jj.reason}");
-    final sl = decideNames(helpers\vcsRequest([["sl", "push", "--to", "fix/thing"]]), current: "", remote: remote([<str>]), topic: practical, once: helpers\counter());
+    final sl = decideNames(helpers\vcsRequest([["sl", "push", "--to", "fix/thing"]]), current: null, remote: remote([<str>]), topic: practical, once: helpers\counter());
     std\assert(sl.reason.indexOf("sl push --to comparison-thing") != null, message: "in sl's own words: {sl.reason}");
     verdict\assertVerdict(sl.reason, label: "a bad sl bookmark");
     final long = "feat/" + "a-very-long-branch-name-".repeat(8) + "e9x4tl";
-    final overlong = decideNames(helpers\vcsRequest([["git", "push", "origin", "HEAD:" + long]]), current: "", remote: remote([<str>]), topic: practical, once: helpers\counter());
+    final overlong = decideNames(helpers\vcsRequest([["git", "push", "origin", "HEAD:" + long]]), current: null, remote: remote([<str>]), topic: practical, once: helpers\counter());
     std\assert(overlong.decision == magus\GuardDecision.deny, message: "a name past the verdict line");
     verdict\assertVerdict(overlong.reason, label: "a name past the verdict line");
     std\assert(overlong.reason.indexOf(long) != null, message: "the name is still quoted");
@@ -1252,12 +1266,12 @@ test "an update to a branch the remote has, and a pull request, are judged once 
     std\assert(decideNames(push, current: "feat/practical-gates-e9x4tl", remote: known, topic: practical, once: once).decision == magus\GuardDecision.defer, message: "then the update goes through");
     final fresh = helpers\vcsRequest([["git", "push", "origin", "HEAD:feat/other-a1b2c3"]]);
     final counter = helpers\counter();
-    std\assert(decideNames(fresh, current: "", remote: known, topic: practical, once: counter).decision == magus\GuardDecision.deny, message: "a new branch");
-    std\assert(decideNames(fresh, current: "", remote: known, topic: practical, once: counter).decision == magus\GuardDecision.deny, message: "is denied every time");
+    std\assert(decideNames(fresh, current: null, remote: known, topic: practical, once: counter).decision == magus\GuardDecision.deny, message: "a new branch");
+    std\assert(decideNames(fresh, current: null, remote: known, topic: practical, once: counter).decision == magus\GuardDecision.deny, message: "is denied every time");
     final pr = helpers\request([["gh", "pr", "create", "--head", "fix/thing", "--fill"]]);
     final prOnce = helpers\counter();
-    std\assert(decideNames(pr, current: "", remote: remote([<str>]), topic: practical, once: prOnce).decision == magus\GuardDecision.deny, message: "a pull request");
-    std\assert(decideNames(pr, current: "", remote: remote([<str>]), topic: practical, once: prOnce).decision == magus\GuardDecision.defer, message: "once");
+    std\assert(decideNames(pr, current: null, remote: remote([<str>]), topic: practical, once: prOnce).decision == magus\GuardDecision.deny, message: "a pull request");
+    std\assert(decideNames(pr, current: null, remote: remote([<str>]), topic: practical, once: prOnce).decision == magus\GuardDecision.defer, message: "once");
 }
 
 test "only the main session may publish" {

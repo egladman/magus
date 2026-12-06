@@ -74,12 +74,16 @@ export object BaseFile {
 fun readAt(rev: str, path: str) > BaseFile {
     var changed = false;
     try {
-        changed = vcs\commit(rev).id != vcs\commit().id;
+        final changedResult = vcs\commit(rev);
+        if (changedResult.error -> failed) { throw failed.message; }
+        final headResult = vcs\commit();
+        if (headResult.error -> failed) { throw failed.message; }
+        changed = changedResult.value!.id != headResult.value!.id;
     } catch (e) {
         // A shallow CI clone often lacks the base.
         return BaseFile{ text = null, missing = "base ref {rev} does not resolve here; fetch it" };
     }
-    final res = vcs\cmd(showArgs(rev, path: path), opts: vcs\CommandOptions{quiet = true, allowFailure = true}) catch null;
+    final res = vcs\cmd(showArgs(rev, path: path), opts: vcs\CommandOptions{quiet = true, allowFailure = true}).value;
     if (res == null or !res!.ok) {
         return BaseFile{ text = null, missing = "{path} is unreadable at {rev}" };
     }
@@ -91,7 +95,7 @@ export fun readBase(path: str) > BaseFile {
     if (vcs\name() == "") {
         return BaseFile{ text = null, missing = "no VCS" };
     }
-    final resolved = vcs\base() catch null;
+    final resolved = vcs\base().value;
     if (resolved == null) {
         return BaseFile{ text = null, missing = "the base ref cannot be resolved here" };
     }
@@ -107,7 +111,7 @@ fun readLedgerAt(rev: str, path: str) > BaseFile {
     if (rev == "") {
         return BaseFile{ text = null, missing = "no base ref to compare {path} against" };
     }
-    final listed = vcs\cmd(listArgs(rev, path: path), opts: vcs\CommandOptions{quiet = true, allowFailure = true}) catch null;
+    final listed = vcs\cmd(listArgs(rev, path: path), opts: vcs\CommandOptions{quiet = true, allowFailure = true}).value;
     if (listed == null) {
         return BaseFile{ text = null, missing = "{path} cannot be listed at {rev}" };
     }

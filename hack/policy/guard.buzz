@@ -230,10 +230,12 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
     }
     var checkout: cadence\Checkout? = null;
     var baseBranch = "";
-    if (req.checkout != null) {
-        checkout = cadence\Checkout{ detached = req.checkout!.branch == "", remoteBranches = req.checkout!.remoteBranches };
-        if (conventional\onBase(req.checkout!.branch, base: req.checkout!.base)) {
-            baseBranch = req.checkout!.branch;
+    if (req.checkout -> state) {
+        checkout = cadence\Checkout{ detached = state.branch == null, remoteBranches = state.remoteBranches };
+        if (state.branch -> name) {
+            if (conventional\onBase(name, base: state.base)) {
+                baseBranch = name;
+            }
         }
     }
     final once = fun (key: str) > bool {
@@ -377,26 +379,26 @@ fun requestPusher(req: CommandRequest) > branches\Pusher {
 // cadence rules have passed.
 export object Publishing {
     pusher: branches\Pusher,
-    current: str,
+    current: str?,
     remote: branches\Remote,
     topic: fun (source: str, name: str) > branches\Topic,
     verified: fun () > GuardVerdict,
 }
 
 // currentBranch is the branch or bookmark the guard read for a push, else the one the
-// caller's checkout is on, "" when neither names one.
-fun currentBranch(req: CommandRequest) > str {
-    if (req.checkout != null) {
-        return req.checkout!.branch;
+// caller's checkout is on, null when neither names one.
+fun currentBranch(req: CommandRequest) > str? {
+    if (req.checkout -> checkout) {
+        return checkout.branch;
     }
-    return (vcs\ref(dir: req.dir) catch null) ?? "";
+    return vcs\ref(dir: req.dir).value;
 }
 
 fun requestRemote(req: CommandRequest) > branches\Remote {
     if (req.checkout != null) {
         return branches\Remote{ base = req.checkout!.base, branches = req.checkout!.remoteBranches };
     }
-    final base = vcs\base(dir: req.dir) catch null;
+    final base = vcs\base(dir: req.dir).value;
     if (base == null) {
         return branches\Remote{ base = "", branches = [<str>], unreadable = "the base ref of the checkout at `{req.dir}` cannot be resolved" };
     }
@@ -420,17 +422,23 @@ fun stackBase(dir: str, base: str, tip: str, name: str) > StackBase {
             remoteName = base.sub(0, len: slash!);
         }
         final held = mut {<str: bool>};
-        foreach (line in vcs\cmd(["branch", "-r", "--format=%(refname:short)", "--merged", base], opts: opts).stdout.split("\n")) {
+        final cmdResult = vcs\cmd(["branch", "-r", "--format=%(refname:short)", "--merged", base], opts: opts);
+        if (cmdResult.error -> failed) { throw failed.message; }
+        foreach (line in cmdResult.value!.stdout.split("\n")) {
             held[line.trim()] = true;
         }
         var best = "";
         var bestBehind = -1;
-        foreach (line in vcs\cmd(["branch", "-r", "--format=%(refname:short)", "--merged", tip], opts: opts).stdout.split("\n")) {
+        final tipResult = vcs\cmd(["branch", "-r", "--format=%(refname:short)", "--merged", tip], opts: opts);
+        if (tipResult.error -> failed) { throw failed.message; }
+        foreach (line in tipResult.value!.stdout.split("\n")) {
             final ref = line.trim();
             if (ref == "" or (held[ref] ?? false) or ref == base or ref == remoteName or ref == "{remoteName}/{name}" or ref.endsWith("/HEAD")) {
                 continue;
             }
-            final behind = std\parseInt(vcs\cmd(["rev-list", "--count", "{ref}..{tip}"], opts: opts).stdout.trim()) ?? -1;
+            final countResult = vcs\cmd(["rev-list", "--count", "{ref}..{tip}"], opts: opts);
+            if (countResult.error -> failed) { throw failed.message; }
+            final behind = std\parseInt(countResult.value!.stdout.trim()) ?? -1;
             if (behind >= 0 and (bestBehind < 0 or behind < bestBehind)) {
                 best = ref;
                 bestBehind = behind;
@@ -453,22 +461,30 @@ fun branchTopic(dir: str, source: str, name: str) > branches\Topic {
     var since = "";
     var stack = StackBase{ ref = "" };
     try {
-        since = vcs\base(dir: dir);
+        final sinceResult = vcs\base(dir: dir);
+        if (sinceResult.error -> failed) { throw failed.message; }
+        since = sinceResult.value!;
         stack = stackBase(dir, base: since, tip: tip, name: name);
         if (stack.ref != "") {
             since = stack.ref;
-            final diff = vcs\cmd(["diff", "--name-only", since + "..." + tip], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+            final diffResult = vcs\cmd(["diff", "--name-only", since + "..." + tip], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+            if (diffResult.error -> failed) { throw failed.message; }
+            final diff = diffResult.value!;
             foreach (line in diff.stdout.split("\n")) {
                 if (line.trim() != "") {
                     paths.append(line.trim());
                 }
             }
         } else if (source == "") {
-            foreach (p in vcs\changedFiles(dir: dir)) {
+            final changedFilesResult = vcs\changedFiles(dir: dir);
+            if (changedFilesResult.error -> failed) { throw failed.message; }
+            foreach (p in changedFilesResult.value!) {
                 paths.append(p.value);
             }
         } else {
-            final diff = vcs\cmd(["diff", "--name-only", since + "..." + source], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+            final diffResult = vcs\cmd(["diff", "--name-only", since + "..." + source], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+            if (diffResult.error -> failed) { throw failed.message; }
+            final diff = diffResult.value!;
             foreach (line in diff.stdout.split("\n")) {
                 if (line.trim() != "") {
                     paths.append(line.trim());
@@ -491,7 +507,7 @@ fun branchSubjects(dir: str, paths: [str], source: str, since: str) > [branches\
             continue;
         }
         if (source != "") {
-            final shown = vcs\cmd(["show", "{source}:{path}"], opts: vcs\CommandOptions{ dir = dir, quiet = true }) catch null;
+            final shown = vcs\cmd(["show", "{source}:{path}"], opts: vcs\CommandOptions{ dir = dir, quiet = true }).value;
             if (shown != null) {
                 found.append(branches\fragmentSubject(path, text: shown!.stdout));
             }
@@ -510,7 +526,9 @@ fun branchSubjects(dir: str, paths: [str], source: str, since: str) > [branches\
         tip = source;
     }
     try {
-        final log = vcs\cmd(["log", "--format=%s", since + ".." + tip], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+        final logResult = vcs\cmd(["log", "--format=%s", since + ".." + tip], opts: vcs\CommandOptions{ dir = dir, quiet = true });
+        if (logResult.error -> failed) { throw failed.message; }
+        final log = logResult.value!;
         foreach (line in log.stdout.split("\n")) {
             if (line.trim() != "") {
                 found.append(branches\commitSubjectTopic(line.trim()));
@@ -732,7 +750,7 @@ export stale\buildStamp as buildStamp;
 
 test "the remote's base is read from the caller's checkout, and one that cannot be read says why" {
     final here = requestRemote(CommandRequest{ dir = "." });
-    std\assert(here.unreadable == "" and here.base == (vcs\base() catch "?"), message: "the caller's own checkout: {here.unreadable}");
+    std\assert(here.unreadable == "" and here.base == (vcs\base().value ?? "?"), message: "the caller's own checkout: {here.unreadable}");
     final missing = (fs\tempDir("remote-of") catch "") + "/gone";
     final gone = requestRemote(CommandRequest{ dir = missing });
     std\assert(gone.unreadable.indexOf(missing) != null, message: gone.unreadable);
@@ -791,7 +809,7 @@ test "a stacked branch is read against the pushed branch it merges, never its ow
     std\assert(stackBase(dir, base: "origin/main", tip: "parent", name: "parent").ref == "", message: "a branch on the base stacks on nothing");
 
     final paths = mut [<str>];
-    final diff = vcs\cmd(["diff", "--name-only", "origin/parent...HEAD"], opts: vcs\CommandOptions{ dir = dir, quiet = true }) catch null;
+    final diff = vcs\cmd(["diff", "--name-only", "origin/parent...HEAD"], opts: vcs\CommandOptions{ dir = dir, quiet = true }).value;
     foreach (line in diff?.stdout.split("\n") ?? [<str>]) {
         if (line.trim() != "") { paths.append(line.trim()); }
     }

@@ -411,7 +411,7 @@ func TestSlowWorkingTreeCommandRuleIsNamedWithItsBudget(t *testing.T) {
 func TestCommandRuleSeesCheckoutStateOnlyForAPushOrACommit(t *testing.T) {
 	ctx, _ := spawnFixture(t)
 	var read []string
-	state := &types.CheckoutState{Branch: "main", Base: "origin/main"}
+	state := &types.CheckoutState{Branch: new("main"), Base: "origin/main"}
 	deps := Dependencies{CheckoutState: func(_ context.Context, dir string) *types.CheckoutState { read = append(read, dir); return state }}
 	probe := &commandRuleProbe{}
 	deps.CommandRule = probe.rule()

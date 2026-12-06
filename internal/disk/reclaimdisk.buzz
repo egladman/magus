@@ -420,7 +420,11 @@ fun git(dir: str, args: [str], deadline: double) > result\Result::<str> {
     final left = bound(deadline);
     if (left.error -> e) { return result\Result::<str>{ error = e }; }
     try {
-        return result\ok::<str>(vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true, timeoutMs = left.value! }).stdout);
+        final cmdResult = vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true, timeoutMs = left.value! });
+        if (cmdResult.error -> failed) {
+            return result\fail::<str>(failed.message);
+        }
+        return result\ok::<str>(cmdResult.value!.stdout);
     } catch (err: any) {
         return result\caught::<str>(err);
     }
@@ -430,7 +434,11 @@ fun gitOk(dir: str, args: [str], deadline: double) > result\Result::<bool> {
     final left = bound(deadline);
     if (left.error -> e) { return result\Result::<bool>{ error = e }; }
     try {
-        return result\ok::<bool>(vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true, timeoutMs = left.value! }).code == 0);
+        final cmdResult = vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true, timeoutMs = left.value! });
+        if (cmdResult.error -> failed) {
+            return result\fail::<bool>(failed.message);
+        }
+        return result\ok::<bool>(cmdResult.value!.code == 0);
     } catch (err: any) {
         return result\caught::<bool>(err);
     }
@@ -615,7 +623,9 @@ fun observe(t: Worktree, main: str, base: str, baseOk: bool, deadline: double) >
 /// and returns the plan, unranked; measure runs du on each removable worktree.
 export fun survey(base: str, now: double, keepRecent: double, measure: bool, include: [str], deadline: double) > result\Result::<Survey> {
     try {
-        final root = vcs\root();
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final root = rootResult.value!;
         final listed = git(root, args: ["worktree", "list", "--porcelain"], deadline: deadline);
         if (listed.error -> e) { return result\Result::<Survey>{ error = e }; }
         final trees = parseWorktrees(listed.value!);
@@ -710,7 +720,7 @@ fun removeWorktree(it: Item, root: str, deadline: double) > str {
     final removeLeft = bound(deadline);
     if (removeLeft.error -> e) { return "failed: {e.message}"; }
     try {
-        _ = vcs\cmd(["worktree", "remove", it.path], opts: vcs\CommandOptions{ dir = root, quiet = true, timeoutMs = removeLeft.value! });
+        if (vcs\cmd(["worktree", "remove", it.path], opts: vcs\CommandOptions{ dir = root, quiet = true, timeoutMs = removeLeft.value! }).error -> failed) { throw failed.message; }
     } catch (e) {
         return "failed: {e}";
     }
@@ -742,7 +752,7 @@ export fun apply(items: [Item], root: str, deadline: double) > [Item] {
                 result = "failed: {e.message}";
             } else {
                 try {
-                    _ = vcs\cmd(["update-ref", "-d", "refs/heads/{it.branch}", it.tip], opts: vcs\CommandOptions{ dir = root, quiet = true, timeoutMs = left.value! });
+                    if (vcs\cmd(["update-ref", "-d", "refs/heads/{it.branch}", it.tip], opts: vcs\CommandOptions{ dir = root, quiet = true, timeoutMs = left.value! }).error -> failed) { throw failed.message; }
                 } catch (e) {
                     result = "failed: {e}";
                 }
@@ -858,10 +868,14 @@ export fun trimDeclared(fence: double, deadline: double) > result\Result::<[Cach
 /// It returns the whole plan with each row's result, and errors past deadline.
 export fun chunk(deadline: double) > result\Result::<[Item]> {
     try {
-        final surveyed = survey(vcs\base(), now: os\time(), keepRecent: 7200000.0, measure: false, include: [<str>], deadline: deadline);
+        final baseResult = vcs\base();
+        if (baseResult.error -> failed) { throw failed.message; }
+        final surveyed = survey(baseResult.value!, now: os\time(), keepRecent: 7200000.0, measure: false, include: [<str>], deadline: deadline);
         if (surveyed.error -> err) { return result\Result::<[Item]>{ error = err }; }
         final s = surveyed.value!;
-        final done = apply(pickChunk(s.items, n: CHUNK_WORKTREES), root: vcs\root(), deadline: deadline);
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final done = apply(pickChunk(s.items, n: CHUNK_WORKTREES), root: rootResult.value!, deadline: deadline);
         final byName = mut {<str: Item>};
         foreach (it in done) { byName[it.name] = it; }
         return result\ok::<[Item]>(s.items.map(fun (i: int, it: Item) > Item => byName[it.name] ?? it));

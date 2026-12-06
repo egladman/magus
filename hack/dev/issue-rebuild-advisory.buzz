@@ -89,7 +89,9 @@ export object Rev {
 // lookup is the full commit id of rev. It fetches nothing.
 export fun lookup(rev: str) > result\Result::<Rev> {
     try {
-        final c = vcs\commit(rev);
+        final cResult = vcs\commit(rev);
+        if (cResult.error -> failed) { throw failed.message; }
+        final c = cResult.value!;
         return result\ok::<Rev>(Rev{ id = c.id, short = c.short });
     } catch (err: any) {
         return result\caught::<Rev>(err, doing: "issue-rebuild-advisory: {rev} does not resolve in this repository (this script never fetches)");

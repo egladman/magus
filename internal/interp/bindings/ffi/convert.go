@@ -588,6 +588,35 @@ func Error(err error) error {
 	return hostError{err}
 }
 
+// ResultValue is the Buzz `result\Result` holding value.
+func ResultValue(value vm.Value) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("value", value)
+	out.MapSet("error", vm.Null)
+	return out
+}
+
+// ResultError is the Buzz `result\Result` whose error is err. A diagnostic keeps
+// its code, url and hint; any other error gives its message alone.
+func ResultError(err error) vm.Value {
+	fields := map[string]string{}
+	var se vm.StructuredError
+	if errors.As(err, &se) {
+		fields = se.BuzzError()
+	}
+	if fields["message"] == "" {
+		fields["message"] = err.Error()
+	}
+	diagnostic := vm.NewMap()
+	for _, key := range []string{"code", "message", "url", "hint"} {
+		diagnostic.MapSet(key, vm.StringValue(fields[key]))
+	}
+	out := vm.NewMap()
+	out.MapSet("value", vm.Null)
+	out.MapSet("error", diagnostic)
+	return out
+}
+
 // hostError gives a bare error the minimum structured shape: just a message.
 type hostError struct{ err error }
 

@@ -471,14 +471,18 @@ fun delete(id: str) > result\Result::<int> {
 // run builds this tree's magus for the container unless binary names one already built.
 fun run(o: Options, hostOS: str, hostArch: str, binary: str = "") > result\Result::<int> {
     try {
-        final root = vcs\root();
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final root = rootResult.value!;
         final cwd = path\abs(".");
         if (!under(cwd, dir: root)) {
             return result\ok::<int>(refuse(REFUSED, message: "{cwd} is outside the checkout {root}, and only the checkout is mounted"));
         }
         var gitCommon = "";
         if (vcs\name() == "git") {
-            final common = vcs\cmd(["rev-parse", "--path-format=absolute", "--git-common-dir"], opts: vcs\CommandOptions{ quiet = true }).stdout;
+            final commonResult = vcs\cmd(["rev-parse", "--path-format=absolute", "--git-common-dir"], opts: vcs\CommandOptions{ quiet = true });
+            if (commonResult.error -> failed) { throw failed.message; }
+            final common = commonResult.value!.stdout;
             if (!under(common, dir: root)) { gitCommon = common; }
         }
         final mise = fs\readFile("{root}/mise.toml");
@@ -546,8 +550,12 @@ fun run(o: Options, hostOS: str, hostArch: str, binary: str = "") > result\Resul
         final unbuilt = built.value!;
         if (unbuilt != "") { return result\ok::<int>(refuse(RELAY_FAILED, message: "building magus for linux/{p.arch} failed, so nothing ran: {unbuilt}")); }
 
-        final head = vcs\commit().short;
-        final tree = if (vcs\isDirty()) "{head}-dirty" else head;
+        final headResult = vcs\commit();
+        if (headResult.error -> failed) { throw failed.message; }
+        final head = headResult.value!.short;
+        final dirtyResult = vcs\isDirty();
+        if (dirtyResult.error -> failed) { throw failed.message; }
+        final tree = if (dirtyResult.value!) "{head}-dirty" else head;
         log\info(effect(p, podman: info.q(["version", "Version"]).stringValue(), kernel: kernel, digest: digest, tree: tree, machine: machine));
         final left = leftBehind(p, hostNames: host.keys());
         if (left.len() > 0) {

@@ -84,8 +84,12 @@ export fun worktrees(dirtyOnly: bool) > result\Result::<[Row]> {
         return result\Result::<[Row]>{ error = jobs.error };
     }
     try {
-        final root = vcs\root();
-        final trees = reclaim\parseWorktrees(vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true }).stdout);
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final root = rootResult.value!;
+        final cmdResult = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+        if (cmdResult.error -> failed) { throw failed.message; }
+        final trees = reclaim\parseWorktrees(cmdResult.value!.stdout);
         final main = if (trees.len() > 0) trees[0].path else "";
         foreach (t in trees) {
             final read = reclaim\status(t.path, deadline: 0.0);
@@ -169,8 +173,12 @@ fun ledgerLines(repo: str) > result\Result::<[str]> {
 
 fun printUnaccounted() > result\Result::<bool> {
     try {
-        final root = vcs\root();
-        final trees = reclaim\parseWorktrees(vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true }).stdout);
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final root = rootResult.value!;
+        final cmdResult = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+        if (cmdResult.error -> failed) { throw failed.message; }
+        final trees = reclaim\parseWorktrees(cmdResult.value!.stdout);
         final repo = if (trees.len() > 0) trees[0].path else root;
         final lines = ledgerLines(repo);
         if (lines.error != null) {

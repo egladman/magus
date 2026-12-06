@@ -250,8 +250,10 @@ fun main() > void !> any {
         final path = f["project"] ?? "";
         if (has(asked, name: path)) { continue; }
         asked.append(path);
-        final res = vcs\cmd(["show", "origin/" + base + ":" + magusfilePath(path)],
+        final resResult = vcs\cmd(["show", "origin/" + base + ":" + magusfilePath(path)],
             opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true });
+        if (resResult.error -> failed) { throw failed.message; }
+        final res = resResult.value!;
         if (res.ok) { atBase[path] = declaredTargets(res.stdout); }
     }
 

@@ -121,7 +121,9 @@ export fun loadReleases(site: Site) > result\Result::<bool> {
         // newer than the last real one silently becomes the announced version AND the
         // expansion of __MAGUS_VERSION__ across the install docs.
         var tags: mut [vcs\Tag] = mut [<vcs\Tag>];
-        foreach (t in vcs\tags("v*")) {
+        final tagsResult = vcs\tags("v*");
+        if (tagsResult.error -> failed) { throw failed.message; }
+        foreach (t in tagsResult.value!) {
             if (isVersionTag(t.name)) { tags.append(t); }
         }
         if (tags.len() == 0) {

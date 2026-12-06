@@ -108,7 +108,9 @@ fun walkInto(root: str, rel: str, kept: bool, k: Walker) > result\Result::<[str]
             foreach (name in names) {
                 paths.append(if (rel == "") name else rel + "/" + name);
             }
-            foreach (p in vcs\ignoredFiles(paths, dir: root)) {
+            final ignoredFilesResult = vcs\ignoredFiles(paths, dir: root);
+            if (ignoredFilesResult.error -> failed) { throw failed.message; }
+            foreach (p in ignoredFilesResult.value!) {
                 ignored[p] = true;
             }
         }
@@ -158,7 +160,9 @@ fun walkListing(root: str, k: Walker) > result\Result::<[str]> {
             }
         }
         final ignored = mut {<str: bool>};
-        foreach (p in vcs\ignoredFiles(tracked, dir: root)) {
+        final ignoredFilesResult = vcs\ignoredFiles(tracked, dir: root);
+        if (ignoredFilesResult.error -> failed) { throw failed.message; }
+        foreach (p in ignoredFilesResult.value!) {
             ignored[p] = true;
         }
         final acc = mut [<str>];
@@ -184,7 +188,9 @@ fun walkListing(root: str, k: Walker) > result\Result::<[str]> {
                 kept.append(dir);
             }
         }
-        foreach (dir in vcs\ignoredFiles(kept, dir: root)) {
+        final ignoredFilesResult = vcs\ignoredFiles(kept, dir: root);
+        if (ignoredFilesResult.error -> failed) { throw failed.message; }
+        foreach (dir in ignoredFilesResult.value!) {
             final below = walkInto(root, rel: dir, kept: true, k: k);
             if (below.error != null) {
                 return below;
@@ -213,8 +219,10 @@ fun gitListing(root: str) > result\Result::<[ListedPath]> {
     try {
         // -t tags a tracked path deleted from disk R beside its cached entry.
         // -s adds the mode that marks a submodule or a symlink.
-        final stdout = vcs\cmd(["ls-files", "-z", "-t", "-s", "--cached", "--deleted", "--others", "--exclude-standard"],
-            opts: vcs\CommandOptions{ dir = root, quiet = true }).stdout;
+        final stdoutResult = vcs\cmd(["ls-files", "-z", "-t", "-s", "--cached", "--deleted", "--others", "--exclude-standard"],
+            opts: vcs\CommandOptions{ dir = root, quiet = true });
+        if (stdoutResult.error -> failed) { throw failed.message; }
+        final stdout = stdoutResult.value!.stdout;
         final gone = mut {<str: bool>};
         final seen = mut {<str: bool>};
         final listed = mut [<ListedPath>];
@@ -690,9 +698,11 @@ export fun firingsOf(report: Report, ran: [str], at: Firing) > [Firing] {
 // record appends report's firings to stateFile and returns the line count.
 fun record(report: Report, ran: [str], session: str) > result\Result::<int> {
     try {
+        final headResult = vcs\commit();
+        if (headResult.error -> failed) { return result\Result::<int>{ error = failed }; }
         final stamp = Firing{
             rule = "", source = "lint", path = "", line = 0, fingerprint = "", decision = "",
-            ts = std\toInt(time\parse("2006-01-02T15:04:05Z07:00", value: time\nowIso())), session = session, commit = vcs\commit().id,
+            ts = std\toInt(time\parse("2006-01-02T15:04:05Z07:00", value: time\nowIso())), session = session, commit = headResult.value!.id,
         };
         final lines = mut [<str>];
         foreach (firing in firingsOf(report, ran: ran, at: stamp)) {

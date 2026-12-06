@@ -194,7 +194,7 @@ export fun goSource(dep: Dependency, version: str, fetch: bool) > result\Result:
     if (cache.error -> err) {
         return result\Result::<Source>{ error = err };
     }
-    final root = vcs\root() catch ".";
+    final root = vcs\root().value ?? ".";
     final want = lockedGoSum(root, dep: dep, version: version);
     if (want == null) {
         return result\fail::<Source>("{dep.name}@{version}: no go.sum of {dep.projects.join(", ")} pins it, so there is nothing to check it against");
@@ -265,7 +265,7 @@ export fun npmPack(dep: Dependency, version: str, want: str) > result\Result::<s
 }
 
 export fun npmSource(dep: Dependency, version: str, fetch: bool) > result\Result::<Source> {
-    final root = vcs\root() catch ".";
+    final root = vcs\root().value ?? ".";
     final want = lockedIntegrity(root, dep: dep, version: version);
     if (want == null) {
         return result\fail::<Source>("{dep.name}@{version}: no pnpm-lock.yaml of {dep.projects.join(", ")} pins it, so there is nothing to check it against");

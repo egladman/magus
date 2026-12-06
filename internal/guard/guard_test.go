@@ -436,10 +436,10 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 		{rule: "unplaced-call", name: "a push after a cd to a variable", input: bash(`cd "$X" && git push origin HEAD:pin-key`),
 			decision: verdict.Deny, reason: "spell the directory as a literal path"},
 		{rule: "push-unverified", name: "a push of the commit the same line rebases to", input: bash(`git rebase origin/main && git push origin HEAD:pin-key`),
-			checkout: &types.CheckoutState{Branch: "pin-key", Base: "origin/main", RemoteBranches: []string{"origin/main"}}, decision: verdict.Deny,
+			checkout: &types.CheckoutState{Branch: new("pin-key"), Base: "origin/main", RemoteBranches: []string{"origin/main"}}, decision: verdict.Deny,
 			reason: "magus cannot tell, before the line runs, which commit this push publishes"},
 		{rule: "branch-name", name: "the main session pushes an uppercase, underscored name", input: bash("git push origin HEAD:Pin_Key"),
-			checkout: &types.CheckoutState{Branch: "pin-key", Base: "origin/main", RemoteBranches: []string{"origin/main"}}, decision: verdict.Deny, reason: "`Pin_Key` is not a branch name to publish"},
+			checkout: &types.CheckoutState{Branch: new("pin-key"), Base: "origin/main", RemoteBranches: []string{"origin/main"}}, decision: verdict.Deny, reason: "`Pin_Key` is not a branch name to publish"},
 		{rule: "spawn-without-job-row", name: "a spawn titled for no job", input: agentSpawn(map[string]any{
 			"description": "audit the store", "prompt": "Audit it.", "model": "sonnet",
 		}), decision: verdict.Deny, reason: "magus job fork <job> --model sonnet"},
@@ -556,7 +556,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 		deps := Dependencies{
 			CommandRule: m.CommandRule(), Inspect: testDependencies().Inspect,
 			CheckoutState: func(context.Context, string) *types.CheckoutState {
-				return &types.CheckoutState{Branch: branch, Base: "origin/main"}
+				return &types.CheckoutState{Branch: &branch, Base: "origin/main"}
 			},
 		}
 		return func(command string) verdict.Judgment {
@@ -2180,13 +2180,13 @@ func TestCheckoutStateAt(t *testing.T) {
 
 	got := checkoutStateAt(withSecrets(t.Context()), root)
 	require.NotNil(t, got)
-	assert.NotEmpty(t, got.Branch)
+	assert.NotNil(t, got.Branch)
 	assert.Equal(t, []string{"origin/main"}, got.RemoteBranches)
 
 	repo.Git("checkout", "-q", "--detach")
 	got = checkoutStateAt(withSecrets(t.Context()), root)
 	require.NotNil(t, got)
-	assert.Empty(t, got.Branch)
+	assert.Nil(t, got.Branch)
 
 	assert.Nil(t, checkoutStateAt(withSecrets(t.Context()), t.TempDir()), "outside any version control")
 }

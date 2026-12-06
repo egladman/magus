@@ -456,7 +456,9 @@ export fun currentVersion(prefix: str) > str !> any {
     var bestMajor = 0 - 1;
     var bestMinor = 0 - 1;
     var bestPatch = 0 - 1;
-    foreach (t in vcs\tags(pattern: prefix + "v*")) {
+    final tagsResult = vcs\tags(pattern: prefix + "v*");
+    if (tagsResult.error -> failed) { throw failed.message; }
+    foreach (t in tagsResult.value!) {
         // A bare "v*" also matches libs/foo/v1.2.3, so the prefix is checked
         // exactly - otherwise the root would adopt a nested module's tag.
         if (t.prefix != prefix) { continue; }

@@ -103,15 +103,21 @@ export fun breaking(ctx: magus\Context, args: [str]) > void !> any {
     // buf reads the baseline from git only.
     if (vcs\name() != "git") { return; }
     // One read, so buf and the ledger cannot compare against different bases.
-    final base = vcs\base();
-    final schema = vcs\cmd(["cat-file", "-e", base + ":proto/buf.yaml"],
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final base = baseResult.value!;
+    final schemaResult = vcs\cmd(["cat-file", "-e", base + ":proto/buf.yaml"],
                            opts: vcs\CommandOptions{allowFailure = true, quiet = true});
+    if (schemaResult.error -> failed) { throw failed.message; }
+    final schema = schemaResult.value!;
     if (base == "" or !schema["ok"]) {
         throw "breaking: cannot read proto/buf.yaml at `{base}`, so buf-breaking has nothing to compare; "
             + "fetch that ref, or set vcs.base_ref to one holding the schema";
     }
+    final rooted = vcs\root();
+    if (rooted.error -> failed) { throw failed.message; }
     final run = buf["buf-breaking"](ctx, {"allowFailure": true, "args": ["--against",
-        vcs\root() + "/.git#ref={base},subdir=proto", "--error-format=gitlab-code-quality"]});
+        rooted.value! + "/.git#ref={base},subdir=proto", "--error-format=gitlab-code-quality"]});
     final shown = "proto/{ledger}";
     final verdict = deviations\judge(run, findingsExit: 100, ledger: ledger, shown: shown, base: base);
     if (verdict.failure != "") {

@@ -674,7 +674,15 @@ export fun ls(exec: fun (cmd: str, args: [str]) > result\Result::<Reply>) > resu
 
 fun checkout() > result\Result::<Head> {
     try {
-        return result\ok::<Head>(Head{ sha = vcs\commit().id, clean = vcs\status().clean });
+        final commitResult = vcs\commit();
+        if (commitResult.error -> failed) {
+            return result\fail::<Head>(failed.message);
+        }
+        final statusResult = vcs\status();
+        if (statusResult.error -> failed) {
+            return result\fail::<Head>(failed.message);
+        }
+        return result\ok::<Head>(Head{ sha = commitResult.value!.id, clean = statusResult.value!.clean });
     } catch (err: any) {
         return result\caught::<Head>(err, doing: "reading the checkout");
     }

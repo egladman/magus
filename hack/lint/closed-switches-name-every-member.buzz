@@ -199,8 +199,10 @@ fun tsSites(files: [Path]) > result\Result::<[Site]> {
     final found = mut [<Site>];
     foreach (base in support\sorted(byBase.keys())) {
         var run = proc\ExecResult{};
+        final rooted = vcs\root();
+        if (rooted.error -> failed) { return result\fail::<[Site]>(failed.message); }
         try {
-            run = proc\exec("node", args: ["{vcs\root()}/{PARSER}", base],
+            run = proc\exec("node", args: ["{rooted.value!}/{PARSER}", base],
                 opts: proc\ExecOptions{ stdin = byBase[base]!.join("\n"), quiet = true, allowFailure = true });
         } catch (err: any) {
             return result\caught::<[Site]>(err, doing: "run {PARSER} over {base}");

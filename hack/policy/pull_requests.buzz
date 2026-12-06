@@ -709,11 +709,11 @@ export fun areaQuestions(unnamed: [str]) > [str] {
 // rather than guessed.
 export fun branchDiff(workspace: str) > fun (base: str) > Facts {
     return fun (base: str) > Facts {
-        final ref = vcs\base(workspace) catch "";
+        final ref = vcs\base(workspace).value ?? "";
         if (ref == "" or (base != "" and ref != base and !ref.endsWith("/" + base))) {
             return unknownFacts();
         }
-        final stats = vcs\diffStat(ref, dir: workspace) catch null;
+        final stats = vcs\diffStat(ref, dir: workspace).value;
         if (stats == null) {
             return unknownFacts();
         }
@@ -750,7 +750,7 @@ export fun diffReader(workspace: str, view: fun (number: str) > PullRef?, stat: 
         }
         var ref = "origin/" + name;
         if (name == "") {
-            ref = vcs\base(workspace) catch "";
+            ref = vcs\base(workspace).value ?? "";
         }
         if (ref == "") {
             return unknownFacts();
@@ -800,7 +800,7 @@ export fun pullRequestDiff(workspace: str) > fun (head: str, base: str, number: 
     };
     final stat = fun (head: str, ref: str) > [FileStat]? {
         if (head == "") {
-            return vcs\diffStat(ref, dir: workspace) catch null;
+            return vcs\diffStat(ref, dir: workspace).value;
         }
         final tip = headRev(workspace, head: head);
         final base = baseRev(workspace, ref: ref);
@@ -825,7 +825,7 @@ export fun pullRequestDiff(workspace: str) > fun (head: str, base: str, number: 
         if (tip == null) {
             return null;
         }
-        final run = vcs\cmd(["show", "{tip!}:{path}"], opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}) catch null;
+        final run = vcs\cmd(["show", "{tip!}:{path}"], opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}).value;
         if (run == null or run!.code != 0) {
             return null;
         }
@@ -840,7 +840,7 @@ export fun pullRequestDiff(workspace: str) > fun (head: str, base: str, number: 
 final hexRev = $"^[0-9a-f]{7,40}$";
 
 fun gitText(workspace: str, args: [str]) > str? {
-    final run = vcs\cmd(args, opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}) catch null;
+    final run = vcs\cmd(args, opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}).value;
     if (run == null or run!.code != 0) {
         return null;
     }
@@ -909,7 +909,7 @@ fun explainUnreadable(workspace: str, head: str, ref: str) > str {
         }
         return "`{ref}` and `{name}` share no history: open the pull request from a branch cut from `{ref}`";
     }
-    final run = vcs\cmd(["diff", "--numstat", base!, tip!, "--"], opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}) catch null;
+    final run = vcs\cmd(["diff", "--numstat", base!, tip!, "--"], opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}).value;
     var detail = "git could not run";
     if (run != null) {
         detail = run!.stderr.trim();
@@ -1020,8 +1020,12 @@ fun localBranchesFile(workspace: str) > result\Result::<str> {
     }
     try {
         final opts = vcs\CommandOptions{ dir = workspace, quiet = true };
-        final heads = vcs\cmd(["for-each-ref", "--format=%(refname:short)", "refs/heads"], opts: opts).stdout.split("\n");
-        final pushed = vcs\cmd(["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes"], opts: opts).stdout.split("\n");
+        final headsResult = vcs\cmd(["for-each-ref", "--format=%(refname:short)", "refs/heads"], opts: opts);
+        if (headsResult.error -> failed) { throw failed.message; }
+        final heads = headsResult.value!.stdout.split("\n");
+        final pushedResult = vcs\cmd(["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes"], opts: opts);
+        if (pushedResult.error -> failed) { throw failed.message; }
+        final pushed = pushedResult.value!.stdout.split("\n");
         final local = mut [<str>];
         foreach (head in heads) {
             // The scope word stays usable whatever a local branch is named.
@@ -3440,7 +3444,7 @@ export fun decideCommitComments(programs: [helpers\Program], read: fun (all: boo
 // gitIn runs git in dir. Its stdout comes back as the one file's after text,
 // or unreadable says why git did not run.
 fun gitIn(dir: str, args: [str]) > CommitRead {
-    final run = vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }) catch null;
+    final run = vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }).value;
     if (run == null) {
         return CommitRead{ files = [<Committed>], unreadable = "`git {args.join(" ")}` did not start" };
     }
@@ -3456,7 +3460,7 @@ fun mergeSide(dir: str, path: str, merging: bool) > str {
     if (!merging) {
         return "";
     }
-    final run = vcs\cmd(["show", "MERGE_HEAD:{path}"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }) catch null;
+    final run = vcs\cmd(["show", "MERGE_HEAD:{path}"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }).value;
     if (run == null or run!.code != 0) {
         return "";
     }
@@ -3505,7 +3509,7 @@ export fun committedReader(dir: str) > fun (all: bool) > CommitRead {
         if (!(fs\exists(dir) catch false)) {
             return CommitRead{ files = [<Committed>], unreadable = "the commit's directory {dir} does not exist" };
         }
-        final inside = vcs\cmd(["rev-parse", "--is-inside-work-tree"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }) catch null;
+        final inside = vcs\cmd(["rev-parse", "--is-inside-work-tree"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }).value;
         if (inside == null or inside!.code != 0) {
             return CommitRead{ files = [<Committed>] };
         }
@@ -3523,7 +3527,7 @@ export fun committedReader(dir: str) > fun (all: bool) > CommitRead {
             }
             root = top.files[0].after.trim();
         }
-        final head = vcs\cmd(["rev-parse", "-q", "--verify", "MERGE_HEAD"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }) catch null;
+        final head = vcs\cmd(["rev-parse", "-q", "--verify", "MERGE_HEAD"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }).value;
         final merging = head != null and head!.code == 0;
         final files = mut [<Committed>];
         foreach (row in listed.files[0].after.split("\n")) {
@@ -3612,7 +3616,7 @@ export fun seedGit(dir: str, args: [str]) > result\Result::<bool> {
     try {
         os\withEnv(env, callback: fun () > void {
             try {
-                _ = vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true });
+                if (vcs\cmd(args, opts: vcs\CommandOptions{ dir = dir, quiet = true }).error -> failed) { throw failed.message; }
             } catch (err: any) {
                 failed.append(result\caught::<bool>(err, doing: "git {args.join(" ")}").error!.message);
             }

@@ -106,7 +106,9 @@ fun trackedPaths() > result\Result::<[str]> {
         if (vcs\name() != "git") {
             return result\fail::<[str]>("sources: lists the tree with git ls-files; this checkout is {vcs\name()}");
         }
-        final listing = vcs\cmd(["-c", "core.quotepath=off", "ls-files", "--full-name", "--", ":/"], opts: vcs\CommandOptions{quiet = true}).stdout;
+        final listingResult = vcs\cmd(["-c", "core.quotepath=off", "ls-files", "--full-name", "--", ":/"], opts: vcs\CommandOptions{quiet = true});
+        if (listingResult.error -> failed) { throw failed.message; }
+        final listing = listingResult.value!.stdout;
         final keep: mut [str] = mut [];
         foreach (p in listing.split("\n")) {
             if (p == "" or inDotDir(p)) {
@@ -202,7 +204,9 @@ fun outputLinks(generated: {str: bool}, kept: {str: bool}) > result\Result::<[[s
 // pairs.
 export fun load() > result\Result::<Snapshot> {
     try {
-        final root = vcs\root();
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final root = rootResult.value!;
         final tracked = trackedPaths();
         if (tracked.error -> e) {
             return result\Result::<Snapshot>{ error = e };

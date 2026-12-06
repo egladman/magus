@@ -112,7 +112,7 @@ func boundaryObjectsCommand() command.Command {
 func emitReturnObjects(e *buzzValueEmitter, m std.Module, meth std.Method) error {
 	implOut := reflect.TypeOf(meth.Impl)
 	for i, ret := range meth.Returns {
-		if ret.Object == "" {
+		if ret.Object == "" || wrappedScalar(meth) {
 			continue
 		}
 		if _, err := e.valueFunc(implOut.Out(i), "v", &argPackages{}); err != nil {

@@ -40,9 +40,11 @@ fun conflicted(base: str, head: str) > result\Result::<[str]> {
     // and that string reaches describe.file, matches no output glob, and gets reported to the
     // author as their file.
     try {
-    final res = vcs\cmd(["-c", "core.quotePath=false", "merge-tree",
+    final resResult = vcs\cmd(["-c", "core.quotePath=false", "merge-tree",
         "--write-tree", "--name-only", "--no-messages", "origin/" + base, head],
         opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true });
+    if (resResult.error -> failed) { throw failed.message; }
+    final res = resResult.value!;
     if (res.code == 0) { return result\ok::<[str]>(mut [<str>]); }
     if (res.code != 1) { return result\fail::<[str]>("merge-conflict-advice: git merge-tree: " + res.stderr); }
 

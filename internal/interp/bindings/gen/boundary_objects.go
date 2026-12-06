@@ -3834,7 +3834,11 @@ func ObjectCharmTraceStep(v spells.CharmTraceStep) vm.Value {
 
 func ObjectCheckoutState(v types.CheckoutState) vm.Value {
 	out := vm.NewMap()
-	out.MapSet("branch", vm.StringValue(v.Branch))
+	optBranch := vm.Null
+	if v.Branch != nil {
+		optBranch = vm.StringValue((*v.Branch))
+	}
+	out.MapSet("branch", optBranch)
 	itemsRemoteBranches := make([]vm.Value, len(v.RemoteBranches))
 	for indexRemoteBranches := range v.RemoteBranches {
 		itemsRemoteBranches[indexRemoteBranches] = vm.StringValue(v.RemoteBranches[indexRemoteBranches])

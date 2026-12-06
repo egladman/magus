@@ -36,8 +36,10 @@ fun changed(base: str, head: str) > result\Result::<[str]> {
     final range = advice\diffRange(base, head: head);
     if (range.error -> err) { return result\Result::<[str]>{ error = err }; }
     try {
-        final res = vcs\cmd(["diff", "--name-only", range.value!],
+        final resResult = vcs\cmd(["diff", "--name-only", range.value!],
             opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true });
+        if (resResult.error -> failed) { throw failed.message; }
+        final res = resResult.value!;
         var paths = mut [<str>];
         foreach (line in res.stdout.split("\n")) {
             if (line != "") { paths.append(line); }

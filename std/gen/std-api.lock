@@ -250,6 +250,7 @@ vcs.commits
 vcs.describe
 vcs.diffStat
 vcs.dirtyDiff
+vcs.fetch
 vcs.history
 vcs.ignoredFiles
 vcs.isDirty

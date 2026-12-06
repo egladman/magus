@@ -149,7 +149,9 @@ fun checkRepository(root: str) > result\Result::<str> {
         if (!gomod.startsWith(MODULE + "\n")) {
             return result\fail::<str>("bootstrap-worktree: {root} is not a checkout of magus ({MODULE}); this script places magus's own binary");
         }
-        final main = checkout\mainWorktree(vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true }).stdout);
+        final cmdResult = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+        if (cmdResult.error -> failed) { throw failed.message; }
+        final main = checkout\mainWorktree(cmdResult.value!.stdout);
         if (path\clean(main) == path\clean(root)) {
             return result\fail::<str>("bootstrap-worktree: {root} is the main checkout; a worker gets its own worktree, and placing here replaces "
                 + "the ./magus every other session in this checkout runs");
@@ -297,12 +299,18 @@ export fun buildRefusal(lease: str, source: str, root: str = "", described: str 
 fun linkOf(source: str, stamp: str) > result\Result::<Link> {
     try {
         final at = vcs\CommandOptions{ dir = source, quiet = true };
-        final described = vcs\cmd(["describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"], opts: at).stdout.trim();
+        final describedResult = vcs\cmd(["describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"], opts: at);
+        if (describedResult.error -> failed) { throw failed.message; }
+        final described = describedResult.value!.stdout.trim();
+        final commitResult = vcs\cmd(["rev-parse", "HEAD"], opts: at);
+        if (commitResult.error -> failed) { throw failed.message; }
+        final commitDateResult = vcs\cmd(["show", "-s", "--format=%cI", "HEAD"], opts: at);
+        if (commitDateResult.error -> failed) { throw failed.message; }
         return result\ok::<Link>(Link{
             stamp = stamp,
             version = if (described == "") "unknown" else described,
-            commit = vcs\cmd(["rev-parse", "HEAD"], opts: at).stdout.trim(),
-            commitDate = vcs\cmd(["show", "-s", "--format=%cI", "HEAD"], opts: at).stdout.trim(),
+            commit = commitResult.value!.stdout.trim(),
+            commitDate = commitDateResult.value!.stdout.trim(),
             builtBy = env\getOr("BUILT_BY", def: "") catch "",
         });
     } catch (err: any) {
@@ -486,7 +494,9 @@ export fun bootstrap(root: str, job: str, source: str) > result\Result::<Row> {
     final own = isOwnCheckout(jobRow.value!, source: source);
     final at = if (own) source else root;
     try {
-        final head = vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{ dir = at, quiet = true }).stdout.trim();
+        final headResult = vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{ dir = at, quiet = true });
+        if (headResult.error -> failed) { throw failed.message; }
+        final head = headResult.value!.stdout.trim();
         final checked = checkHead(jobRow.value!, head: head, source: source);
         if (checked.error -> err) {
             return result\Result::<Row>{ error = err };
@@ -510,7 +520,7 @@ export fun bootstrap(root: str, job: str, source: str) > result\Result::<Row> {
             fs\chmod("{local}.bootstrap", mode: 493);
             fs\rename("{local}.bootstrap", dst: local);
             std\print("placed " + placed(v.bin, digest: v.digest));
-            final headOf = fun (dir: str) > str => vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }).stdout.trim() catch "";
+            final headOf = fun (dir: str) > str => vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{ dir = dir, quiet = true, allowFailure = true }).value?.stdout.trim() ?? "";
             std\print(checkout\seedLine([origin, main], dir: root, headOf: headOf));
         } catch (err: any) {
             return result\caught::<Row>(err, doing: "bootstrap-worktree: place ./magus in {root}");
@@ -529,7 +539,11 @@ export fun bootstrap(root: str, job: str, source: str) > result\Result::<Row> {
         main: main,
         trackedClean: fun () > result\Result::<bool> {
             try {
-                return result\ok::<bool>((vcs\cmd(["diff", "HEAD", "--quiet"], opts: vcs\CommandOptions{ dir = at, quiet = true, allowFailure = true }).code) == 0);
+                final cmdResult = vcs\cmd(["diff", "HEAD", "--quiet"], opts: vcs\CommandOptions{ dir = at, quiet = true, allowFailure = true });
+                if (cmdResult.error -> failed) {
+                    return result\fail::<bool>(failed.message);
+                }
+                return result\ok::<bool>((cmdResult.value!.code) == 0);
             } catch (err: any) {
                 return result\caught::<bool>(err, doing: "bootstrap-worktree: diff the tracked files against HEAD");
             }
@@ -673,7 +687,9 @@ export fun main(args: [str]) > void !> any {
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
         throw "bootstrap-worktree: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
     }
-    final root = vcs\root();
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final root = rootResult.value!;
     final into = parsed.values["--into"] ?? "";
     if (into != "") {
         final intoJobId = parsed.values["--job"] ?? "";

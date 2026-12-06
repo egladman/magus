@@ -50,7 +50,9 @@ export fun authoredDirt(dirty: [str], roles: {str: str}) > [str] {
 fun dirtyGuarded() > result\Result::<[str]> {
     try {
         final paths = mut [<str>];
-        foreach (file in vcs\status(GUARDED).files) {
+        final statusResult = vcs\status(GUARDED);
+        if (statusResult.error -> failed) { throw failed.message; }
+        foreach (file in statusResult.value!.files) {
             paths.append(file.value);
         }
         if (paths.len() == 0) { return result\ok::<[str]>(paths); }
@@ -230,7 +232,9 @@ export fun main(args: [str]) > void !> any {
     if (picked.error -> err) { throw err.message; }
     final installed = installHarnesses(id);
     if (installed.error -> err) { throw err.message; }
-    final plan = authoredLinks(installed.value!, root: vcs\root());
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final plan = authoredLinks(installed.value!, root: rootResult.value!);
     if (plan.error -> err) { throw err.message; }
     final request = linkRequest(plan.value!);
     if (request.error -> err) { throw err.message; }

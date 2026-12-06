@@ -1059,7 +1059,7 @@ func TestObjectAnnotationsCheckFields(t *testing.T) {
 		imports              string
 	}{
 		{"ExecResult", `proc\exec("echo", ["hi"])`, "stdout", "stduot", `import "proc";`},
-		{"Commit", `vcs\commit()`, "author", "auther", `import "vcs";`},
+		{"Commit", `vcs\commit().value!`, "author", "auther", `import "vcs";`},
 		{"FileInfo", `fs\stat(".")`, "size", "sizes", `import "fs";`},
 		{"Response", `http\get("http://x")`, "status", "staus", `import "http";`},
 		{"SemverVersion", `semver\parse("1.2.3")`, "major", "majr", `import "semver";`},
@@ -1270,10 +1270,10 @@ import "vcs";
 
 export fun check(ctx: magus\Context, args: [str]) > void !> any {
     // The target's own directory is a git repo, so every accessor answers about THAT
-    // repo. The no-VCS path, where these RAISE rather than hand back "", is covered by
-    // TestVcsCommitRaisesOutsideRepo.
-    final h = vcs\commit().short;
-    final b = vcs\ref();
+    // repo. The no-VCS path, where these return an error rather than hand back "", is
+    // covered by TestVcsCommitFailsOutsideRepo.
+    final h = vcs\commit().value!.short;
+    final b = vcs\ref().value;
     if (h == "") { throw "commit().short returned empty inside a repo"; }
     if (b == "") { throw "ref returned empty inside a git repo"; }
 
@@ -1281,9 +1281,9 @@ export fun check(ctx: magus\Context, args: [str]) > void !> any {
     // is the one untracked file - and seeing exactly it is what proves the probe read the
     // target's tree rather than the process cwd (magus's own checkout, which is a
     // different repo with entirely different dirty files).
-    final st = vcs\status();
+    final st = vcs\status().value!;
     if (st.clean) { throw "status must see the untracked magusfile"; }
-    if (!vcs\isDirty()) { throw "isDirty must agree with status.clean"; }
+    if (!vcs\isDirty().value!) { throw "isDirty must agree with status.clean"; }
     var sawMagusfile = false;
     foreach (f in st.files) {
         if (f.value == "magusfile.buzz") { sawMagusfile = true; }
@@ -1546,6 +1546,7 @@ func assertMirrorConstructs(t *testing.T, object string) {
 	t.Cleanup(func() { _ = s.Close() })
 	buzzstd.Register(s)
 	require.NoError(t, spell.SetNamespaceDecls(s))
+	require.NoError(t, registerMagusModules(ctx, s))
 	s.SetModuleDecls(testBoundaryTypesPath, testBoundaryTypesSource)
 	require.NoError(t, s.Exec(ctx, fmt.Sprintf(`import "%s"; final __r = %s{};`, testBoundaryTypesPath, object)),
 		"%s{} must construct: the mirror is missing from the bundle, ordered after a type it references, or emitted with a field name that does not parse", object)
@@ -1596,6 +1597,7 @@ func assertMirrorReadsField(t *testing.T, object, field string) {
 	t.Cleanup(func() { _ = s.Close() })
 	buzzstd.Register(s)
 	require.NoError(t, spell.SetNamespaceDecls(s))
+	require.NoError(t, registerMagusModules(ctx, s))
 	s.SetModuleDecls(testBoundaryTypesPath, testBoundaryTypesSource)
 	err := s.Exec(ctx, fmt.Sprintf(`import "%s"; final __r = %s{}.%s;`, testBoundaryTypesPath, object, field))
 	require.NoError(t, err, "%s has no field %q, but %s's BuzzObject emits that key: the mirror and the boundary map disagree", object, field, object)
@@ -1862,7 +1864,7 @@ import "fs";
 import "vcs";
 
 export fun inside(ctx: magus\Context, _a: [str]) > void !> any {
-    fs\writeFile("inside", content: vcs\cmd(["rev-parse", "--is-inside-work-tree"], opts: vcs\CommandOptions{quiet = true}).stdout);
+    fs\writeFile("inside", content: vcs\cmd(["rev-parse", "--is-inside-work-tree"], opts: vcs\CommandOptions{quiet = true}).value!.stdout);
 }
 `)
 	require.NoError(t, runTargetIn(t, dir, "inside"))

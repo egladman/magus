@@ -14,10 +14,11 @@ import (
 	"github.com/egladman/magus/vcs"
 )
 
-// Vcs is the "vcs" host module: version-control queries for the current working tree.
+// Vcs is the "vcs" host module: version-control queries for the current working tree,
+// and a fetch of one pinned commit of another repository.
 var Vcs = Module{
 	Name: "vcs",
-	Doc:  "Version-control queries for the current working tree.",
+	Doc:  "Version-control queries for the current working tree, and a fetch of one pinned commit of another repository.",
 	Methods: []Method{
 		{
 			Name:    "name",
@@ -27,73 +28,66 @@ var Vcs = Module{
 		},
 		{
 			Name: "base",
-			Doc:  "Resolved base ref for diffs. dir resolves it for the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd, so it names that repository's VCS default. Raises only when dir does not exist.",
+			Doc:  "Resolved base ref for diffs. dir resolves it for the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd, so it names that repository's VCS default. Fails only when dir does not exist.",
 			Args: []Arg{
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str>`}},
 			Impl:    VCSBase,
 		},
 		{
 			Name:    "root",
 			Doc:     "Absolute path of the repository root.",
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str>`}},
 			Impl:    VCSRoot,
 		},
 		{
 			Name: "changed_files",
-			Doc:  "The files changed against the given base (defaults to the base vcs\\base resolves for dir), each a Path carrying the repository root as its base. dir reads the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd; a dir that does not exist raises. Empty when no VCS is resolved. Named for what it returns: it answers WHICH files a branch touched, where vcs\\dirtyDiff answers WHAT changed inside the working tree.",
+			Doc:  "The files changed against the given base (defaults to the base vcs\\base resolves for dir), each a Path carrying the repository root as its base. dir reads the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd; a dir that does not exist fails. Empty when no VCS is resolved. Named for what it returns: it answers WHICH files a branch touched, where vcs\\dirtyDiff answers WHAT changed inside the working tree.",
 			Args: []Arg{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Path]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Path]>`}},
 			Impl:    VCSChangedFiles,
 		},
 		{
 			Name: "regions",
-			Doc:  "The declarations the change against base (defaults to vcs\\base) lands in: one {file, side, lines, declaration, driver} per declaration each hunk touches, ordered by path, then side, then line, for the same files vcs\\changedFiles lists, and dir reads the repository holding that directory as it does there. side is `old` for lines only the merge base's version has (a deletion) and `new` for the working tree's; lines is the first and last line on that side, 1-based and inclusive; declaration is the enclosing declaration's line as the file's diff driver matched it (`func (m *Magus) run(ctx context.Context) error {`), empty above a file's first declaration; driver is that diff driver (`golang`, `markdown`, `buzz`), empty for a file with none, whose regions then say only which lines changed. It is the footprint `magus job wait` prints. Empty when no VCS is resolved; raises when the backend cannot place regions (only git can) or the diff cannot be computed, since an empty footprint reads as a change that touched nothing.",
+			Doc:  "The declarations the change against base (defaults to vcs\\base) lands in: one {file, side, lines, declaration, driver} per declaration each hunk touches, ordered by path, then side, then line, for the same files vcs\\changedFiles lists, and dir reads the repository holding that directory as it does there. side is `old` for lines only the merge base's version has (a deletion) and `new` for the working tree's; lines is the first and last line on that side, 1-based and inclusive; declaration is the enclosing declaration's line as the file's diff driver matched it (`func (m *Magus) run(ctx context.Context) error {`), empty above a file's first declaration; driver is that diff driver (`golang`, `markdown`, `buzz`), empty for a file with none, whose regions then say only which lines changed. It is the footprint `magus job wait` prints. Empty when no VCS is resolved; fails when the backend cannot place regions (only git can) or the diff cannot be computed, since an empty footprint reads as a change that touched nothing.",
 			Args: []Arg{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[RegionChange]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[RegionChange]>`}},
 			Impl:    VCSRegions,
 		},
 		{
 			Name: "commits",
-			Doc:  "The commits the current revision holds and base (defaults to the base vcs\\base resolves for dir) does not, newest first, each the object vcs\\commit returns with files left empty, meaning not asked. Merges are included; drop those with more than one parent to keep only a branch's own commits. dir reads the repository holding that directory as vcs\\changedFiles does. Raises when no VCS is resolved or the range cannot be read, since an empty list would read as a branch with no commits.",
+			Doc:  "The commits the current revision holds and base (defaults to the base vcs\\base resolves for dir) does not, newest first, each the object vcs\\commit returns with files left empty, meaning not asked. Merges are included; drop those with more than one parent to keep only a branch's own commits. dir reads the repository holding that directory as vcs\\changedFiles does. Fails when no VCS is resolved or the range cannot be read, since an empty list would read as a branch with no commits.",
 			Args: []Arg{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Commit]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Commit]>`}},
 			Impl:    VCSCommits,
 		},
 		{
 			Name: "diff_stat",
-			Doc:  "Line counts for the change the checked-out revision carries past its merge base with base (defaults to vcs\\base): one {path, added, deleted, binary} per file, ordered by path, with repository-relative forward-slash paths; dir reads the repository holding that directory as vcs\\changedFiles does. The working copy is not read, so uncommitted edits are not counted (on jj the checked-out revision is @, which is the working copy). Renames are not detected: a rename is a delete of the old path plus an add of the new one. A binary file reports binary true with zero counts. It never fetches, so a base the repository does not hold, or one sharing no history with the revision, raises. Empty when no VCS is resolved or the revision changed nothing; raises when the backend cannot count lines (all four built-in backends can), since an empty list reads as a change that touched nothing.",
+			Doc:  "Line counts for the change the checked-out revision carries past its merge base with base (defaults to vcs\\base): one {path, added, deleted, binary} per file, ordered by path, with repository-relative forward-slash paths; dir reads the repository holding that directory as vcs\\changedFiles does. The working copy is not read, so uncommitted edits are not counted (on jj the checked-out revision is @, which is the working copy). Renames are not detected: a rename is a delete of the old path plus an add of the new one. A binary file reports binary true with zero counts. It never fetches, so a base the repository does not hold, or one sharing no history with the revision, fails. Empty when no VCS is resolved or the revision changed nothing; fails when the backend cannot count lines (all four built-in backends can), since an empty list reads as a change that touched nothing.",
 			Args: []Arg{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[FileStat]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[FileStat]>`}},
 			Impl:    VCSDiffStat,
 		},
 		{
 			Name: "ref",
-			Doc:  "The movable name pointing at the current revision, or null when none names it: a detached git HEAD, or jj's working copy, which is usually an anonymous change, so null is an ordinary answer there, not a failure. Backend-specific by nature: a git branch, a Mercurial named branch, a Jujutsu bookmark. dir reads the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd. Raises when no VCS is resolved, its metadata cannot be read, or dir does not exist - use vcs\\name() to test for a VCS first.",
+			Doc:  "The movable name pointing at the current revision, or null when none names it: a detached git HEAD, or jj's working copy, which is usually an anonymous change, so null is an ordinary answer there, not a failure. Backend-specific by nature: a git branch, a Mercurial named branch, a Jujutsu bookmark. dir reads the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd. Fails when no VCS is resolved, its metadata cannot be read, or dir does not exist - use vcs\\name() to test for a VCS first.",
 			Args: []Arg{
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Nullable: true}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str?>`}},
 			Impl:    VCSRef,
 		},
 		{
@@ -102,8 +96,7 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "paths", Optional: true},
 			},
-			Returns: []Ret{{Object: "Status"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<Status>`}},
 			Impl:    VCSStatus,
 		},
 		{
@@ -112,19 +105,17 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "paths", Optional: true},
 			},
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<bool>`}},
 			Impl:    VCSIsDirty,
 		},
 		{
 			Name: "ignored_files",
-			Doc:  "The given paths the VCS ignores, as given: the files and directories its ignore rules cover (jj: the ones it does not track, since it snapshots every file it does not ignore). Paths are relative to dir, which reads the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd. Empty when no VCS is resolved; raises when the backend cannot answer, rather than answering that nothing is ignored.",
+			Doc:  "The given paths the VCS ignores, as given: the files and directories its ignore rules cover (jj: the ones it does not track, since it snapshots every file it does not ignore). Paths are relative to dir, which reads the repository holding that directory (relative to the target's cwd) instead of the one holding the cwd. Empty when no VCS is resolved; fails when the backend cannot answer, rather than answering that nothing is ignored.",
 			Args: []Arg{
 				{Name: "paths"},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[str]>`}},
 			Impl:    VCSIgnoredFiles,
 		},
 		{
@@ -138,12 +129,11 @@ var Vcs = Module{
 		},
 		{
 			Name: "commit",
-			Doc:  "Resolve a revision (a VCS-native rev expression; omit for the current revision) to its commit object: {id, short, author {name, email}, date, subject, body, parents, files}. id is the content/revision id (git SHA, hg node, jj commit_id); date is RFC3339 in the committer's own offset, when the revision was recorded. files stays empty here, meaning not asked; vcs\\history fills it. Every field is meaningful for every VCS. Raises when no VCS is resolved or the revision cannot be looked up, so a caller never has to sniff a field to find out - use vcs\\name() to test for a VCS, and try/catch for a revision that may not exist.",
+			Doc:  "Resolve a revision (a VCS-native rev expression; omit for the current revision) to its commit object: {id, short, author {name, email}, date, subject, body, parents, files}. id is the content/revision id (git SHA, hg node, jj commit_id); date is RFC3339 in the committer's own offset, when the revision was recorded. files stays empty here, meaning not asked; vcs\\history fills it. Every field is meaningful for every VCS. Fails when no VCS is resolved or the revision cannot be looked up, so a caller never has to sniff a field to find out - use vcs\\name() to test for a VCS, and read the result's error for a revision that may not exist.",
 			Args: []Arg{
 				{Name: "rev", Optional: true},
 			},
-			Returns: []Ret{{Object: "Commit"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<Commit>`}},
 			Impl:    VCSCommit,
 		},
 		{
@@ -154,39 +144,76 @@ var Vcs = Module{
 				{Name: "paths", Optional: true},
 				{Name: "firstParent", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Commit]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Commit]>`}},
 			Impl:    VCSHistory,
 		},
 		{
 			Name: "cmd",
-			Doc:  "Escape hatch: run the active VCS binary (git/hg/sl/jj) with args, for something no method covers. Same result and raise semantics as magus\\cmd and proc\\exec - returns {stdout, stderr, code, ok} and raises on a non-zero exit unless opts.allowFailure. opts is a CommandOptions: dir runs it elsewhere (relative to the target's cwd, unlike proc\\exec's positional dir); quiet captures the output without echoing it to the console. This is VCS-AGNOSTIC only in that magus picks the binary; the args are the backend's own, so branch on vcs\\name() when they differ. Raises when no VCS is resolved, rather than running nothing and reporting success.",
+			Doc:  "Escape hatch: run the active VCS binary (git/hg/sl/jj) with args, for something no method covers. Returns {stdout, stderr, code, ok} and fails on a non-zero exit unless opts.allowFailure. opts is a CommandOptions: dir runs it elsewhere (relative to the target's cwd, unlike proc\\exec's positional dir); quiet captures the output without echoing it to the console. This is VCS-AGNOSTIC only in that magus picks the binary; the args are the backend's own, so branch on vcs\\name() when they differ. Fails when no VCS is resolved, rather than running nothing and reporting success.",
 			Args: []Arg{
 				{Name: "args"},
 				{Name: "opts", Optional: true, Object: "CommandOptions"},
 			},
-			Returns: []Ret{{Object: "ExecResult"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<ExecResult>`}},
 			Impl:    VCSCommand,
 		},
 		{
 			Name: "tags",
-			Doc:  "Repository tags, newest first. Each is an object {name, date, id}: name as written (\"v0.3.0\", no refs/tags/ prefix), date RFC3339 (empty when the VCS reported none), id the revision it resolves to. pattern is a glob over the name (\"v*\"); wildcards stop at \"/\", so \"v*\" selects releases and skips a namespaced tag like backup/x. Omit it to list every tag. Empty when no VCS is resolved or the backend has no tags (jj); a failed query raises rather than reporting \"no tags\". Note a shallow or single-branch clone legitimately fetches no tags, so an empty list still means \"none present here\", not \"none exist\".",
+			Doc:  "Repository tags, newest first. Each is an object {name, date, id}: name as written (\"v0.3.0\", no refs/tags/ prefix), date RFC3339 (empty when the VCS reported none), id the revision it resolves to. pattern is a glob over the name (\"v*\"); wildcards stop at \"/\", so \"v*\" selects releases and skips a namespaced tag like backup/x. Omit it to list every tag. Empty when no VCS is resolved or the backend has no tags (jj); a failed query fails rather than reporting \"no tags\". Note a shallow or single-branch clone legitimately fetches no tags, so an empty list still means \"none present here\", not \"none exist\".",
 			Args: []Arg{
 				{Name: "pattern", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Tag]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Tag]>`}},
 			Impl:    VCSTags,
 		},
 		{
 			Name:    "describe",
 			Doc:     "Human-readable version string from the nearest tag (git's `describe --tags --always --dirty`: tag, else short hash, with a -dirty suffix for a modified tree). \"\" when no VCS is resolved, or for a backend without a tag-describe concept (jj) - so a magusfile stamps a version without shelling out to git. Pair with vcs\\commit().short as a fallback.",
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str>`}},
 			Impl:    VCSDescribe,
 		},
+		{
+			Name: "fetch",
+			Doc:  "Fetch one commit of another repository into dir (relative to the target's cwd), which must be absent or empty, and leave that commit's tracked files there. The Result's value is the commit as vcs\\commit returns it, with files left empty; its error is any refusal or failed fetch, which leaves dir without anything the call wrote. url is the repository's https URL. ref is a full lowercase hex commit id, `HEAD` for the remote's default branch, or a full ref name (`refs/heads/main`, `refs/tags/v1.2.0`), a tag peeling to its commit; a short name such as `main` is refused, since a branch and a tag can share one. A full commit id is content-addressed and caches like any input; any other ref names what the remote serves today and is refused outside the update charm, where a target reads value.id and rewrites its pin. Only anonymous https is spoken: no credential helper or prompt, hook, tag or submodule is followed, so a private repository fails. The files are the ones `git archive` writes: symbolic links, a submodule's contents and export-ignore paths are left out, and dir is not a repository. The whole history is fetched to a scratch repository that is removed afterwards; the repository holding the cwd is never read or written.",
+			Args: []Arg{
+				{Name: "url"},
+				{Name: "ref"},
+				{Name: "dir"},
+			},
+			Returns: []Ret{{Object: `result\Result::<Commit>`}},
+			Impl:    VCSFetch,
+		},
 	},
+}
+
+// fetchSource is a variable so a test can fetch from a local repository, which
+// vcs.FetchSource refuses.
+var fetchSource = vcs.FetchSource
+
+// VCSFetch is vcs\fetch. Its binding turns the error into the Result's.
+func VCSFetch(ctx context.Context, url, ref, dir string) (types.Commit, error) {
+	if types.Stubbed(ctx, "vcs.fetch") {
+		return types.Commit{}, nil
+	}
+	commit, err := fetchInto(ctx, url, ref, dir)
+	if err != nil {
+		return types.Commit{}, fmt.Errorf("vcs.fetch: %w", err)
+	}
+	return commit, nil
+}
+
+// fetchInto leaves the tracked files of ref, from the repository at url, in dir. Any ref
+// but a full commit id can move, which the cache key cannot see, so it is accepted
+// only under the update charm.
+func fetchInto(ctx context.Context, url, ref, dir string) (types.Commit, error) {
+	if !vcs.IsCommitID(ref) && !types.HasCharm(ctx, types.CharmUpdate) {
+		return types.Commit{}, fmt.Errorf("%s names a ref, which can move: pin its full commit id, or run the target under the update charm (magus run <target>:update) to resolve it", ref)
+	}
+	dir = resolvePath(ctx, dir)
+	if err := checkGradedWrite(ctx, dir); err != nil {
+		return types.Commit{}, err
+	}
+	return fetchSource(ctx, url, ref, dir)
 }
 
 // vcsState caches the resolved VCS for the current cwd. Re-resolves when cwd

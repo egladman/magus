@@ -172,12 +172,14 @@ export fun fetchBase(base: str, refspec: bool) > result\Result::<bool> {
     if (collecting()) { return result\ok::<bool>(true); }
     try {
         if (!refspec) {
-            _ = vcs\cmd(["fetch", "--no-tags", "origin", base], opts: vcs\CommandOptions{ dir = "." });
+            if (vcs\cmd(["fetch", "--no-tags", "origin", base], opts: vcs\CommandOptions{ dir = "." }).error -> failed) { throw failed.message; }
             return result\ok::<bool>(true);
         }
-        final fetched = vcs\cmd(["fetch", "--no-tags", "origin",
+        final fetchedResult = vcs\cmd(["fetch", "--no-tags", "origin",
             "+refs/heads/" + base + ":refs/remotes/origin/" + base],
             opts: vcs\CommandOptions{ dir = ".", allowFailure = true });
+        if (fetchedResult.error -> failed) { throw failed.message; }
+        final fetched = fetchedResult.value!;
         if (!fetched.ok) { return result\fail::<bool>("advice: git fetch " + base + ": " + fetched.stderr); }
         return result\ok::<bool>(true);
     } catch (err: any) {
@@ -205,8 +207,10 @@ export fun fetchBase(base: str, refspec: bool) > result\Result::<bool> {
 export fun diffRange(base: str, head: str) > result\Result::<str> {
     if (!collecting()) { return result\ok::<str>("origin/" + base + "..." + head); }
     try {
-        final merged = vcs\cmd(["merge-base", "origin/" + base, head],
+        final mergedResult = vcs\cmd(["merge-base", "origin/" + base, head],
             opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true });
+        if (mergedResult.error -> failed) { throw failed.message; }
+        final merged = mergedResult.value!;
         // An unfetched base is ordinary locally; the git call fails later.
         if (!merged.ok) { return result\ok::<str>("origin/" + base + "..." + head); }
         return result\ok::<str>(merged.stdout.trim());
@@ -297,8 +301,10 @@ export fun addedTargets(diff: str) > [str] {
 // which predated the pull request. Only the base tree settles it.
 export fun declaredAtBase(name: str, base: str) > result\Result::<bool> {
     try {
-        final res = vcs\cmd(["grep", "-q", "export fun " + name + "(",
+        final resResult = vcs\cmd(["grep", "-q", "export fun " + name + "(",
             "origin/" + base, "--", "*.buzz"], opts: vcs\CommandOptions{ dir = ".", allowFailure = true });
+        if (resResult.error -> failed) { throw failed.message; }
+        final res = resResult.value!;
         return result\ok::<bool>(res.ok);
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "advice: look for " + name + " at " + base);

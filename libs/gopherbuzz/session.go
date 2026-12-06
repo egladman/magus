@@ -205,6 +205,10 @@ type Session struct {
 	// collectedDecls names the native modules whose declaration source this
 	// session has collected; see resolveImport.
 	collectedDecls map[string]bool
+	// nativeBound maps a name to the import path of the native module bound under
+	// it. An import of another path under that name binds again: it is not the
+	// module already there.
+	nativeBound map[string]string
 	// declImports maps a module's namespace key to its declarations' imports, by
 	// qualifier; declDeps and declLoading track collection. See collectDeclImports.
 	declImports map[string]map[string]string
@@ -1911,7 +1915,8 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 	// bound" says nothing about whether those names are; skip the guard for it, or
 	// `import "buzz:std"` followed by `import print from "buzz:std"` would bind nothing
 	// the second time.
-	if _, bound := s.env.Get(boundName); bound && len(imp.Only) == 0 && !s.namespacePrefixes[boundName] {
+	other := s.nativeBound[boundName] != "" && s.nativeBound[boundName] != resolvePath
+	if _, bound := s.env.Get(boundName); bound && len(imp.Only) == 0 && !s.namespacePrefixes[boundName] && !other {
 		// A chunk compiled here was checked against the types that file declared,
 		// so it depends on the file as much as the import that first loaded it.
 		if len(s.importFrames) > 0 && !s.fileImportsDisabled {
@@ -2009,6 +2014,10 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 		}
 		s.adoptNamespacePrefix(boundName, v)
 		s.bindAliasValue(boundName, v)
+		if s.nativeBound == nil {
+			s.nativeBound = map[string]string{}
+		}
+		s.nativeBound[boundName] = resolvePath
 		return ImportNative, nil
 	}
 
@@ -3170,6 +3179,7 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	sub.checkPrelude = s.checkPrelude.clone()
 	sub.hostTypes, sub.hostTypesSeen = s.hostTypes, s.hostTypesSeen
 	sub.collectedDecls = maps.Clone(s.collectedDecls)
+	sub.nativeBound = maps.Clone(s.nativeBound)
 	sub.declImports = maps.Clone(s.declImports)
 	sub.importNamespaces = maps.Clone(s.importNamespaces)
 	sub.closedEnums = maps.Clone(s.closedEnums)

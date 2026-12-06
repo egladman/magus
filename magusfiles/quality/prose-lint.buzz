@@ -16,8 +16,10 @@ import "hack/lint/support" as support;
 export fun check(project: str, root: str, args: [str]) > result\Result::<[Finding]> {
     try {
         final base = path\abs(root);
-        if (base != vcs\root()) {
-            return result\fail::<[Finding]>("lint root {base} differs from the checkout root {vcs\root()}");
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { return result\fail::<[Finding]>(failed.message); }
+        if (base != rootResult.value!) {
+            return result\fail::<[Finding]>("lint root {base} differs from the checkout root {rootResult.value!}");
         }
         final listed = support\projects();
         if (listed.error -> err) { return result\fail::<[Finding]>(err.message); }
@@ -46,8 +48,10 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
         final paths = mut [<str>];
         if (full or dirs.len() > 0) {
             final scope = if (project == ".") ":(top)**" else ":(top){project}/**";
-            final tracked = vcs\cmd(["ls-files", "--full-name", "-z", "--", scope],
+            final trackedResult = vcs\cmd(["ls-files", "--full-name", "-z", "--", scope],
                 opts: vcs\CommandOptions{ dir = base, quiet = true });
+            if (trackedResult.error -> failed) { throw failed.message; }
+            final tracked = trackedResult.value!;
             foreach (name in tracked.stdout.split(std\char(0))) {
                 if (name == "" or comments\owner(name, projects: projects) != project) { continue; }
                 if (full) { paths.append(name); continue; }
@@ -63,8 +67,10 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
         final generated = mut {<str: bool>};
         if (paths.len() > 0) {
             final nul = std\char(0);
-            final attrs = vcs\cmd(["check-attr", "--stdin", "-z", "linguist-generated"],
+            final attrsResult = vcs\cmd(["check-attr", "--stdin", "-z", "linguist-generated"],
                 opts: vcs\CommandOptions{ dir = base, stdin = paths.join(nul) + nul, quiet = true });
+            if (attrsResult.error -> failed) { throw failed.message; }
+            final attrs = attrsResult.value!;
             final fields = attrs.stdout.split(nul);
             for (var i = 0; i + 2 < fields.len(); i = i + 3) {
                 if (fields[i + 2] == "set" or fields[i + 2] == "true") {

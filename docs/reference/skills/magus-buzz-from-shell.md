@@ -3,8 +3,8 @@ title: magus-buzz-from-shell
 generated_from: internal/agent/skills/magus-buzz-from-shell/SKILL.md
 description: "Rewrite a shell script as idiomatic Buzz."
 tags: [agents, skills, magus-buzz-from-shell]
-skill_full_bytes: 15362
-skill_short_bytes: 13041
+skill_full_bytes: 15572
+skill_short_bytes: 13251
 ---
 
 # magus-buzz-from-shell
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `052af6acab31` |
+| `skill-content` | `791dcee5cc17` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -331,12 +331,15 @@ import "std";
 import "vcs";
 
 fun main(args: [str]) > void !> any {
-    final branch = vcs\ref() ?? "(detached)";
-    if (!vcs\status().clean) {
+    final branch = vcs\ref().value ?? "(detached)";
+    final status = vcs\status();
+    if (status.error -> failed) { throw failed.message; }
+    if (!status.value!.clean) {
         throw "the working tree has uncommitted changes";
     }
-    vcs\cmd(["checkout", "-q", "--detach", args[0]], opts: vcs\CommandOptions{ dir = "repo" });
-    std\print("left {branch}; head now {vcs\commit().short}");
+    final moved = vcs\cmd(["checkout", "-q", "--detach", args[0]], opts: vcs\CommandOptions{ dir = "repo" });
+    if (moved.error -> failed) { throw failed.message; }
+    std\print("left {branch}; head now {vcs\commit().value!.short}");
 }
 ```
 
@@ -414,14 +417,15 @@ Parsing text typed member returns: splitting `magus\cmd(...).stdout` or `vcs\cmd
 import "vcs";
 
 fun wrongDirty() > bool !> any {
-    return vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{ quiet = true }).stdout.trim() != "";
+    return vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{ quiet = true }).value!.stdout.trim() != "";
 }
 ```
 
 ```buzz
+import "result";
 import "vcs";
 
-fun dirty() > bool !> any {
+fun dirty() > result\Result::<bool> {
     return vcs\isDirty();
 }
 ```
@@ -776,12 +780,15 @@ import "std";
 import "vcs";
 
 fun main(args: [str]) > void !> any {
-    final branch = vcs\ref() ?? "(detached)";
-    if (!vcs\status().clean) {
+    final branch = vcs\ref().value ?? "(detached)";
+    final status = vcs\status();
+    if (status.error -> failed) { throw failed.message; }
+    if (!status.value!.clean) {
         throw "the working tree has uncommitted changes";
     }
-    vcs\cmd(["checkout", "-q", "--detach", args[0]], opts: vcs\CommandOptions{ dir = "repo" });
-    std\print("left {branch}; head now {vcs\commit().short}");
+    final moved = vcs\cmd(["checkout", "-q", "--detach", args[0]], opts: vcs\CommandOptions{ dir = "repo" });
+    if (moved.error -> failed) { throw failed.message; }
+    std\print("left {branch}; head now {vcs\commit().value!.short}");
 }
 ```
 
@@ -867,14 +874,15 @@ breaks when the text format changes.
 import "vcs";
 
 fun wrongDirty() > bool !> any {
-    return vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{ quiet = true }).stdout.trim() != "";
+    return vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{ quiet = true }).value!.stdout.trim() != "";
 }
 ```
 
 ```buzz
+import "result";
 import "vcs";
 
-fun dirty() > bool !> any {
+fun dirty() > result\Result::<bool> {
     return vcs\isDirty();
 }
 ```

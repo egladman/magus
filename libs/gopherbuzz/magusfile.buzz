@@ -129,7 +129,9 @@ export fun fuzz(ctx: magus\Context, args: [str]) > void !> any {
 // Before the first libs/gopherbuzz/v* tag this is "dev", never the root magus tag.
 fun module_version() > str !> any {
     final prefix = "libs/gopherbuzz/";
-    final tags: [Tag] = vcs\tags(prefix + "v*");
+    final tagsResult = vcs\tags(prefix + "v*");
+    if (tagsResult.error -> failed) { throw failed.message; }
+    final tags: [Tag] = tagsResult.value!;
     if (tags.len() == 0) { return "dev"; }
     return tags[0].name.sub(prefix.len());
 }
@@ -138,7 +140,9 @@ fun buzz_ld_flags() > str !> any {
     var short = "unknown";
     var date = "unknown";
     try {
-        final c: Commit = vcs\commit();
+        final cResult = vcs\commit();
+        if (cResult.error -> failed) { throw failed.message; }
+        final c: Commit = cResult.value!;
         short = c.short;
         date = c.date;
     } catch (e) {
@@ -179,11 +183,11 @@ export fun conformance(ctx: magus\Context, args: [str]) > void !> any {
     final cache_dir = fs\join(env\home(), ".cache", "magus", "gopherbuzz-upstream-buzz");
 
     if (fs\exists(cache_dir)) {
-        _ = vcs\cmd(["fetch", "origin"], opts: vcs\CommandOptions{dir = cache_dir});
+        if (vcs\cmd(["fetch", "origin"], opts: vcs\CommandOptions{dir = cache_dir}).error -> failed) { throw failed.message; }
     } else {
-        _ = vcs\cmd(["clone", "https://github.com/buzz-language/buzz", cache_dir]);
+        if (vcs\cmd(["clone", "https://github.com/buzz-language/buzz", cache_dir]).error -> failed) { throw failed.message; }
     }
-    _ = vcs\cmd(["checkout", pinned], opts: vcs\CommandOptions{dir = cache_dir});
+    if (vcs\cmd(["checkout", pinned], opts: vcs\CommandOptions{dir = cache_dir}).error -> failed) { throw failed.message; }
 
     magus\log.info("running upstream conformance against {cache_dir} @ {pinned}");
     os\withEnv({"GOPHERBUZZ_UPSTREAM_DIR": cache_dir}, fun() > void !> any {

@@ -337,9 +337,13 @@ fun exact_release_tag() > result\Result::<str> {
 // Unpatterned: a glob stops at "/", and the release checks need the namespaced tags.
 fun tag_names_on_head() > result\Result::<[str]> {
     try {
-        final head = vcs\commit().id;
+        final headResult = vcs\commit();
+        if (headResult.error -> failed) { throw failed.message; }
+        final head = headResult.value!.id;
         var names = mut [<str>];
-        foreach (t in vcs\tags()) {
+        final tagsResult = vcs\tags();
+        if (tagsResult.error -> failed) { throw failed.message; }
+        foreach (t in tagsResult.value!) {
             if (t.id == head) { names.append(t.name); }
         }
         return result\ok::<[str]>(names);
@@ -356,11 +360,15 @@ fun version() > str {
         if (exact.error != null) { return "unknown"; }
         final tag = exact.value!;
         if (tag != "") {
-            if (vcs\isDirty()) { return tag + "-dirty"; }
+            final dirty = vcs\isDirty();
+            if (dirty.error -> failed) { throw failed.message; }
+            if (dirty.value!) { return tag + "-dirty"; }
             return tag;
         }
-        final v = vcs\cmd(["describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"],
-            vcs\CommandOptions{quiet = true}).stdout.trim();
+        final vResult = vcs\cmd(["describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"],
+            vcs\CommandOptions{quiet = true});
+        if (vResult.error -> failed) { throw failed.message; }
+        final v = vResult.value!.stdout.trim();
         if (v == "") { return "unknown"; }
         return v;
     } catch (e) {
@@ -370,7 +378,9 @@ fun version() > str {
 
 fun commit() > str {
     try {
-        return vcs\commit().id;
+        final head = vcs\commit();
+        if (head.error -> failed) { throw failed.message; }
+        return head.value!.id;
     } catch (e) {
         return "unknown";
     }
@@ -378,7 +388,9 @@ fun commit() > str {
 
 fun build_date() > str {
     try {
-        final c: Commit = vcs\commit();
+        final cResult = vcs\commit();
+        if (cResult.error -> failed) { throw failed.message; }
+        final c: Commit = cResult.value!;
         return c.date;
     } catch (e) {
         return "unknown";
@@ -1026,9 +1038,13 @@ export fun pr_changelog(ctx: magus\Context, args: [str]) > void !> any {
     final titled = pull_request_title(ctx, args: args, target: "pr-changelog");
     if (titled.error != null) { throw titled.error!.message; }
     final title = titled.value!;
-    final base = vcs\base();
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final base = baseResult.value!;
     var changed = mut [<str>];
-    foreach (f in vcs\changedFiles(base)) { changed.append(f.value); }
+    final changedFilesResult = vcs\changedFiles(base);
+    if (changedFilesResult.error -> failed) { throw failed.message; }
+    foreach (f in changedFilesResult.value!) { changed.append(f.value); }
     var added = mut [<str>];
     foreach (path in changelog\fragments(changed)) {
         if (fs\exists(path)) { added.append(path); }
@@ -1059,8 +1075,12 @@ export fun pr_commits(ctx: magus\Context, args: [str]) > void !> any {
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0 or ["merge", "squash", "rebase"].indexOf(method) == null) {
         throw "pr-commits: unexpected arguments {args.join(" ")}; pass --method=merge|squash|rebase";
     }
-    final base = vcs\base();
-    final commits = vcs\commits(base);
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final base = baseResult.value!;
+    final commitsResult = vcs\commits(base);
+    if (commitsResult.error -> failed) { throw failed.message; }
+    final commits = commitsResult.value!;
     final attributed = mut [<str>];
     foreach (c in commits) {
         if (wording\attributes(wording\judgedText(method, subject: c.subject, body: c.body))) {
@@ -1456,7 +1476,9 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
     // Hashed before the generators run so the gate works on a dirty tree; requiring a
     // clean tree would make the pre-push check skip.
     var dirtyBefore: mut [str] = mut [<str>];
-    foreach (f in vcs\status().files) { dirtyBefore.append(f.value); }
+    final statusResult = vcs\status();
+    if (statusResult.error -> failed) { throw failed.message; }
+    foreach (f in statusResult.value!.files) { dirtyBefore.append(f.value); }
     // vcs\status collapses an untracked directory to one path; recursive hashing is only
     // for declared generated directories.
     final hashed = drift\vcsHashes(dirtyBefore);
@@ -1483,7 +1505,9 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
         ctx.needs(ctx.glob("*-generate", "!deploy-generate", "!symbol-digest-generate"));
     } catch (err: any) {
         if (!rw) {
-            foreach (f in vcs\status().files) { dirtyNow.append(f.value); }
+            final passStatus = vcs\status();
+            if (passStatus.error -> failed) { throw failed.message; }
+            foreach (f in passStatus.value!.files) { dirtyNow.append(f.value); }
             final movedNow = drift\vcsChangedSince(before, dirtyNow);
             if (movedNow.error != null) { throw movedNow.error!.message; }
             final moved = movedNow.value!;
@@ -1498,7 +1522,9 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
     }
     if (rw) { return; }
 
-    foreach (f in vcs\status().files) { dirtyNow.append(f.value); }
+    final lastStatus = vcs\status();
+    if (lastStatus.error -> failed) { throw failed.message; }
+    foreach (f in lastStatus.value!.files) { dirtyNow.append(f.value); }
     final changedNow = drift\vcsChangedSince(before, dirtyNow);
     if (changedNow.error != null) { throw changedNow.error!.message; }
     final changed = changedNow.value!;
@@ -2019,8 +2045,10 @@ export fun release_manifest(ctx: magus\Context, args: [str]) > void !> any {
     final downloaded = download_release(tag);
     if (downloaded.error != null) { throw downloaded.error!.message; }
     final manifestPath = fs\join("releases", tag + ".yaml");
-    _ = vcs\cmd(["fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"], vcs\CommandOptions{quiet = true});
-    final onMain = vcs\cmd(["show", "origin/main:" + manifestPath], vcs\CommandOptions{quiet = true, allowFailure = true});
+    if (vcs\cmd(["fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"], vcs\CommandOptions{quiet = true}).error -> failed) { throw failed.message; }
+    final onMainResult = vcs\cmd(["show", "origin/main:" + manifestPath], vcs\CommandOptions{quiet = true, allowFailure = true});
+    if (onMainResult.error -> failed) { throw failed.message; }
+    final onMain = onMainResult.value!;
     if (publish_action(ctx, unit: "main's " + manifestPath, published: onMain.ok) == releases\KEEP) {
         // cut converges on main's copy when it names these archives, and refuses one naming others.
         fs\writeFile(manifestPath, content: onMain.stdout);
@@ -2038,15 +2066,15 @@ export fun release_manifest(ctx: magus\Context, args: [str]) > void !> any {
     }
     final branch = releases\manifestBranch(tag);
     final dir = fs\tempDir("release-manifest-");
-    _ = vcs\cmd(["worktree", "add", "--detach", dir, "origin/main"], vcs\CommandOptions{quiet = true});
+    if (vcs\cmd(["worktree", "add", "--detach", dir, "origin/main"], vcs\CommandOptions{quiet = true}).error -> failed) { throw failed.message; }
     fs\writeFile(fs\join(dir, manifestPath), content: manifest);
-    _ = vcs\cmd(["add", "--", manifestPath], vcs\CommandOptions{dir = dir, quiet = true});
-    _ = vcs\cmd(["-c", "user.name=github-actions[bot]",
+    if (vcs\cmd(["add", "--", manifestPath], vcs\CommandOptions{dir = dir, quiet = true}).error -> failed) { throw failed.message; }
+    if (vcs\cmd(["-c", "user.name=github-actions[bot]",
         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-        "commit", "-m", "chore(release): stage the {tag} release manifest"], vcs\CommandOptions{dir = dir, quiet = true});
+        "commit", "-m", "chore(release): stage the {tag} release manifest"], vcs\CommandOptions{dir = dir, quiet = true}).error -> failed) { throw failed.message; }
     // Force: a rerun stages the same manifest on the same branch, which only this target writes.
-    _ = vcs\cmd(["push", "--force", "origin", "HEAD:refs/heads/" + branch], vcs\CommandOptions{dir = dir, quiet = true});
-    _ = vcs\cmd(["worktree", "remove", "--force", dir], vcs\CommandOptions{quiet = true});
+    if (vcs\cmd(["push", "--force", "origin", "HEAD:refs/heads/" + branch], vcs\CommandOptions{dir = dir, quiet = true}).error -> failed) { throw failed.message; }
+    if (vcs\cmd(["worktree", "remove", "--force", dir], vcs\CommandOptions{quiet = true}).error -> failed) { throw failed.message; }
     _ = proc\exec("gh", args: ["workflow", "run", "release-index.yaml", "--ref", branch,
         "-f", "reason=the {tag} release"], dir: ".");
     magus\log.info("release-manifest: staged {manifestPath} on {branch}; release-index.yaml signs main's index with it and opens the pull request");
@@ -2088,7 +2116,9 @@ export fun release_index(ctx: magus\Context, args: [str]) > void !> any {
     _ = magus\run(["generate:rw", "docs"]);
 
     final paths = releases\releaseIndexPaths();
-    if (!vcs\isDirty(paths)) {
+    final indexDirty = vcs\isDirty(paths);
+    if (indexDirty.error -> failed) { throw failed.message; }
+    if (!indexDirty.value!) {
         magus\log.info("release-index: the signed index already matches releases/; nothing to publish");
         return;
     }
@@ -2097,16 +2127,18 @@ export fun release_index(ctx: magus\Context, args: [str]) > void !> any {
         return;
     }
 
-    final branch = releases\releaseIndexBranch(vcs\commit().short);
+    final commitResult = vcs\commit();
+    if (commitResult.error -> failed) { throw failed.message; }
+    final branch = releases\releaseIndexBranch(commitResult.value!.short);
     final subject = releases\releaseIndexSubject(reason);
-    _ = vcs\cmd(["switch", "-c", branch]);
-    _ = vcs\cmd(["add", "--"] + paths);
+    if (vcs\cmd(["switch", "-c", branch]).error -> failed) { throw failed.message; }
+    if (vcs\cmd(["add", "--"] + paths).error -> failed) { throw failed.message; }
     // -c on this one commit leaves the developer's git config untouched.
-    _ = vcs\cmd(["-c", "user.name=github-actions[bot]",
+    if (vcs\cmd(["-c", "user.name=github-actions[bot]",
         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-        "commit", "-m", subject]);
+        "commit", "-m", subject]).error -> failed) { throw failed.message; }
     // Force: a re-run regenerates the same branch, which only this target writes.
-    _ = vcs\cmd(["push", "--force", "origin", branch]);
+    if (vcs\cmd(["push", "--force", "origin", branch]).error -> failed) { throw failed.message; }
 
     final open = proc\exec("gh", args: ["pr", "list", "--head", branch, "--state", "open",
         "--json", "number", "--jq", ".[].number"], dir: ".", opts: proc\ExecOptions{quiet = true}).stdout.trim();
@@ -2143,8 +2175,10 @@ fun noted(name: str, detail: str) > Verdict {
 fun local_branches() > result\Result::<[str]> {
     var names = mut [<str>];
     try {
-        final listing = vcs\cmd(["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"],
-            vcs\CommandOptions{quiet = true}).stdout;
+        final listingResult = vcs\cmd(["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"],
+            vcs\CommandOptions{quiet = true});
+        if (listingResult.error -> failed) { throw failed.message; }
+        final listing = listingResult.value!.stdout;
         foreach (line in listing.split("\n")) {
             final name = line.trim();
             if (name != "") { names.append(name); }
@@ -2335,9 +2369,22 @@ fun release_checks(wouldBeTags: [str], rootVersion: str, alreadyThere: [str]) > 
 // modules installed from a scratch clone first. Nested modules are tagged before the root,
 // all on the release commit. It never pushes.
 
+// tags_are_free fails naming the first module tag in releasing that already exists.
+fun tags_are_free(releasing: {str: str}) > result\Result::<bool> {
+    foreach (dir, version in releasing) {
+        final tag = releases\tagName(dir, version: version);
+        final existing = vcs\tags(pattern: tag);
+        if (existing.error -> failed) { return result\Result::<bool>{ error = failed }; }
+        if (existing.value!.len() > 0) { return result\fail::<bool>("release: tag " + tag + " already exists"); }
+    }
+    return result\ok::<bool>(true);
+}
+
 export fun release(ctx: magus\Context, args: [str]) > void !> any {
     final deliver = ctx.hasCharm("cd");
-    final dirty = vcs\isDirty();
+    final dirtyResult = vcs\isDirty();
+    if (dirtyResult.error -> failed) { throw failed.message; }
+    final dirty = dirtyResult.value!;
     final modules = releases\releasableModules(magus\describe.project().projects);
 
     var wanted = mut {};
@@ -2421,7 +2468,9 @@ export fun release(ctx: magus\Context, args: [str]) > void !> any {
     }
     final gomods = listed.value!;
     final tagNames = mut [<str>];
-    foreach (t in vcs\tags()) { tagNames.append(t.name); }
+    final tagsResult = vcs\tags();
+    if (tagsResult.error -> failed) { throw failed.message; }
+    foreach (t in tagsResult.value!) { tagNames.append(t.name); }
     final releasing = mut {<str: str>};
     foreach (m in modules) {
         final v = wanted[m["key"]];
@@ -2481,12 +2530,7 @@ export fun release(ctx: magus\Context, args: [str]) > void !> any {
     }
 
     // Before creating any tag, so a failure cannot leave half the modules tagged.
-    foreach (dir, version in releasing) {
-        final tag = releases\tagName(dir, version: version);
-        if (vcs\tags(pattern: tag).len() > 0) {
-            throw "release: tag " + tag + " already exists";
-        }
-    }
+    if (tags_are_free(releasing).error -> failed) { throw failed.message; }
 
     // Nested modules first, each after what it requires, and the root last.
     final deps = mut {<str: [str]>};
@@ -2602,14 +2646,14 @@ export fun release(ctx: magus\Context, args: [str]) > void !> any {
         }
         if (deliver and s.release != s.base) {
             // The staged commits sit on HEAD, so this fast-forwards the branch to them.
-            _ = vcs\cmd(["fetch", "--quiet", "--no-tags", s.clone, STAGED_BRANCH], vcs\CommandOptions{quiet = true});
-            _ = vcs\cmd(["merge", "--ff-only", "--quiet", "FETCH_HEAD"], vcs\CommandOptions{quiet = true});
+            if (vcs\cmd(["fetch", "--quiet", "--no-tags", s.clone, STAGED_BRANCH], vcs\CommandOptions{quiet = true}).error -> failed) { throw failed.message; }
+            if (vcs\cmd(["merge", "--ff-only", "--quiet", "FETCH_HEAD"], vcs\CommandOptions{quiet = true}).error -> failed) { throw failed.message; }
         }
         at = s.release;
     }
     foreach (tag in wouldBeTags) {
         magus\log.info("release: tag " + tag);
-        if (deliver) { _ = vcs\cmd(["tag", tag, at]); }
+        if (deliver) { if (vcs\cmd(["tag", tag, at]).error -> failed) { throw failed.message; } }
     }
     final cleaned = cleanup_scratch(scratch);
     if (cleaned.error != null) { throw cleaned.error!.message; }
@@ -2640,7 +2684,9 @@ final STAGED_BRANCH = "magus-release";
 // in_repo_gomods is every tracked go.mod outside testdata, by path, with its text.
 fun in_repo_gomods() > result\Result::<{str: str}> {
     try {
-        final listing = vcs\cmd(["ls-files", "--", "go.mod", ":(glob)**/go.mod"], vcs\CommandOptions{quiet = true}).stdout;
+        final listingResult = vcs\cmd(["ls-files", "--", "go.mod", ":(glob)**/go.mod"], vcs\CommandOptions{quiet = true});
+        if (listingResult.error -> failed) { throw failed.message; }
+        final listing = listingResult.value!.stdout;
         final gomods = mut {<str: str>};
         foreach (line in listing.split("\n")) {
             final path = line.trim();
@@ -2664,7 +2710,11 @@ fun tree_id(rev: str, dir: str) > result\Result::<str> {
     var spec = rev + ":" + dir;
     if (dir == ".") { spec = rev + "^\{tree}"; }
     try {
-        return result\ok::<str>(vcs\cmd(["rev-parse", "--verify", "--quiet", spec], vcs\CommandOptions{quiet = true, allowFailure = true}).stdout.trim());
+        final cmdResult = vcs\cmd(["rev-parse", "--verify", "--quiet", spec], vcs\CommandOptions{quiet = true, allowFailure = true});
+        if (cmdResult.error -> failed) {
+            return result\fail::<str>(failed.message);
+        }
+        return result\ok::<str>(cmdResult.value!.stdout.trim());
     } catch (err: any) {
         return result\caught::<str>(err, doing: "read the tree of {spec}");
     }
@@ -2711,19 +2761,25 @@ fun scratch_go(env: [str], args: [str], dir: str) > result\Result::<bool> {
 fun stage_release(scratch: str, order: [str], releasing: {str: str}, gomods: {str: str}, pinned: releases\Pinned) > result\Result::<ReleaseStage> {
     try {
         final clone = fs\join(scratch, "repo");
-        final head = vcs\cmd(["rev-parse", "HEAD"], vcs\CommandOptions{quiet = true}).stdout.trim();
-        _ = vcs\cmd(["clone", "--quiet", "--shared", "--no-checkout", vcs\root(), clone], vcs\CommandOptions{quiet = true});
+        final headResult = vcs\cmd(["rev-parse", "HEAD"], vcs\CommandOptions{quiet = true});
+        if (headResult.error -> failed) { throw failed.message; }
+        final head = headResult.value!.stdout.trim();
+        final rooted = vcs\root();
+        if (rooted.error -> failed) { throw failed.message; }
+        if (vcs\cmd(["clone", "--quiet", "--shared", "--no-checkout", rooted.value!, clone], vcs\CommandOptions{quiet = true}).error -> failed) { throw failed.message; }
         final inClone = vcs\CommandOptions{dir = clone, quiet = true};
-        _ = vcs\cmd(["checkout", "--quiet", "--detach", head], inClone);
+        if (vcs\cmd(["checkout", "--quiet", "--detach", head], inClone).error -> failed) { throw failed.message; }
         final commitAll = fun (args: [str]) > void !> any {
-            _ = vcs\cmd(["add", "--all"], inClone);
-            _ = vcs\cmd(["commit", "--quiet"] + args, inClone);
+            if (vcs\cmd(["add", "--all"], inClone).error -> failed) { throw failed.message; }
+            if (vcs\cmd(["commit", "--quiet"] + args, inClone).error -> failed) { throw failed.message; }
         };
 
         final tags = mut [<str>];
         foreach (dir in order) { tags.append(releases\tagName(dir, version: releasing[dir]!)); }
         final tagAll = fun () > void !> any {
-            foreach (tag in tags) { _ = vcs\cmd(["tag", "--force", tag], inClone); }
+            foreach (tag in tags) {
+                if (vcs\cmd(["tag", "--force", tag], inClone).error -> failed) { throw failed.message; }
+            }
         };
         final restored = pinned.restored;
         foreach (path, text in pinned.next) { fs\writeFile(fs\join(clone, path), content: text); }
@@ -2745,7 +2801,9 @@ fun stage_release(scratch: str, order: [str], releasing: {str: str}, gomods: {st
             commitAll(["--amend", "--no-edit"]);
             tagAll();
         }
-        final release = vcs\cmd(["rev-parse", "HEAD"], inClone).stdout.trim();
+        final releaseResult = vcs\cmd(["rev-parse", "HEAD"], inClone);
+        if (releaseResult.error -> failed) { throw failed.message; }
+        final release = releaseResult.value!.stdout.trim();
 
         // A scratch module outside the repo, so no replace and no go.work is in play.
         final consumer = fs\join(scratch, "consumer");
@@ -2781,16 +2839,18 @@ fun stage_release(scratch: str, order: [str], releasing: {str: str}, gomods: {st
                 final summed = tree_id(head, dir: sum);
                 if (summed.error -> e) { return result\Result::<ReleaseStage>{ error = e }; }
                 if (summed.value! != "") {
-                    _ = vcs\cmd(["checkout", "--quiet", head, "--", sum], inClone);
+                    if (vcs\cmd(["checkout", "--quiet", head, "--", sum], inClone).error -> failed) { throw failed.message; }
                 } else if (fs\exists(fs\join(clone, sum))) {
                     fs\remove(fs\join(clone, sum));
                 }
             }
             restoreSubject = "restore the in-repo replaces after " + releases\releaseName(tags);
             commitAll(["--message", restoreSubject]);
-            restore = vcs\cmd(["rev-parse", "HEAD"], inClone).stdout.trim();
+            final restoreResult = vcs\cmd(["rev-parse", "HEAD"], inClone);
+            if (restoreResult.error -> failed) { throw failed.message; }
+            restore = restoreResult.value!.stdout.trim();
         }
-        _ = vcs\cmd(["branch", "--force", STAGED_BRANCH], inClone);
+        if (vcs\cmd(["branch", "--force", STAGED_BRANCH], inClone).error -> failed) { throw failed.message; }
         return result\ok::<ReleaseStage>(ReleaseStage{ clone = clone, base = head, release = release, releaseSubject = subject,
             restore = restore, restoreSubject = restoreSubject, verified = verified });
     } catch (err: any) {
@@ -3125,7 +3185,9 @@ export fun install(ctx: magus\Context, args: [str]) > void !> any {
 // Measures the change's base for the conformance ceiling rule, which only reads the measure.
 // The user cache keeps one per base commit and configuration, so this replays nothing itself.
 export fun conformance_base(ctx: magus\Context, args: [str]) > void !> any {
-    final commit = magus\change(vcs\base()).mergeBase();
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final commit = magus\change(baseResult.value!).mergeBase();
     magus\log.info("conformance base measured at {commit}");
 }
 

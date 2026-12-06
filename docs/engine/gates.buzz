@@ -48,7 +48,9 @@ export fun loadMeta(site: Site) > result\Result::<bool> {
             final r22 = sitePrefix(site);
             if (r22.error -> failed) { return result\Result::<bool>{ error = failed }; }
             site.inputs.metaPrefix = r22.value!;
-            final head = vcs\commit();
+            final headResult = vcs\commit();
+            if (headResult.error -> failed) { return result\fail::<bool>(failed.message); }
+            final head = headResult.value!;
             site.inputs.metaFull = head.id;
             site.inputs.metaShort = head.short;
             final r23 = utcStamp(head.date);
@@ -69,10 +71,13 @@ export fun loadMeta(site: Site) > result\Result::<bool> {
 // terminated below it: the prefix every repo-relative path the history reports carries.
 fun sitePrefix(site: Site) > result\Result::<str> {
     try {
-        final fromRoot = filepath\rel(vcs\root(), target: filepath\abs(site.inputs.root));
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { return result\fail::<str>(failed.message); }
+        final root = rootResult.value!;
+        final fromRoot = filepath\rel(root, target: filepath\abs(site.inputs.root));
         if (fromRoot == ".") { return result\ok::<str>(""); }
         if (fromRoot == ".." or fromRoot.startsWith("../")) {
-            return result\fail::<str>("site root " + site.inputs.root + " is outside the repository at " + vcs\root() + " (a symlinked checkout path?)");
+            return result\fail::<str>("site root " + site.inputs.root + " is outside the repository at " + root + " (a symlinked checkout path?)");
         }
         return result\ok::<str>(fromRoot + "/");
     } catch (err: any) {
@@ -227,7 +232,9 @@ export fun buildCommits(site: Site) > result\Result::<mut {str: str}> {
         var sources: mut [str] = mut [<str>];
         final releases = site.inputs.metaPrefix + "releases";
         foreach (p in ["README.md", "docs", "blog", "releases"]) { sources.append(site.inputs.metaPrefix + p); }
-        foreach (c in vcs\history(0, paths: sources, firstParent: true)) {
+        final historyResult = vcs\history(0, paths: sources, firstParent: true);
+        if (historyResult.error -> failed) { return result\fail::<mut {str: str}>(failed.message); }
+        foreach (c in historyResult.value!) {
             final r18 = utcStamp(c.date);
             if (r18.error -> failed) { return result\Result::<mut {str: str}>{ error = failed }; }
             final header = c.id + "|" + c.short + "|" + r18.value!;
@@ -572,7 +579,9 @@ fun collectMarkdown(base: str, rel: str, acc: mut [str]) > result\Result::<bool>
 fun dropIgnored(base: str, rels: [str]) > result\Result::<[str]> {
     try {
         if (vcs\name() != "git" or rels.len() == 0) { return result\ok::<[str]>(rels); }
-        final probe = vcs\cmd(["check-ignore", "--"] + rels, opts: vcs\CommandOptions{dir = base, quiet = true, allowFailure = true});
+        final probeResult = vcs\cmd(["check-ignore", "--"] + rels, opts: vcs\CommandOptions{dir = base, quiet = true, allowFailure = true});
+        if (probeResult.error -> failed) { return result\fail::<[str]>(failed.message); }
+        final probe = probeResult.value!;
         // Exit 1 is "nothing ignored"; anything above it is a failed probe, not an answer.
         if (probe.code > 1) {
             return result\fail::<[str]>("git check-ignore failed in " + base + ": " + probe.stderr);

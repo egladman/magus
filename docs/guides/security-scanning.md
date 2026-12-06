@@ -42,8 +42,8 @@ From a target, the [vcs module](../reference/buzz/vcs.md) reads the rest:
 
 | call                                    | answers                                              |
 | --------------------------------------- | ---------------------------------------------------- |
-| `vcs\base()`                            | the resolved base ref                                |
-| `vcs\commit(vcs\base()).id`             | the base revision, to compare with `vcs\commit().id` |
+| `vcs\base().value`                      | the resolved base ref                                |
+| `vcs\commit(base).value!.id`            | the base revision; `vcs\commit()` reads the current  |
 | `vcs\cmd(["show", base + ":./go.mod"])` | the manifest as the base has it (git's spelling)     |
 
 ## 3. The `security` target
@@ -128,7 +128,7 @@ Both feed one `classify(installed, base)` function.
 | main after a merge, schedule         | equal        | every actionable finding       |
 | no VCS, or the base does not resolve | none         | every actionable finding       |
 
-The target compares `vcs\commit(vcs\base()).id` with `vcs\commit().id`. It reads no CI
+The target compares the id of `vcs\commit(base)` with the id of `vcs\commit()`. It reads no CI
 variable, so the same command gives the same verdict on a laptop and in a runner. An
 inherited finding on a pull request prints as `[inherited]`; the base carries it, so
 main's next run and the schedule fail on it.

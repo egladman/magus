@@ -9,7 +9,11 @@ import "assert";
 
 export fun git(dir: str, args: [str]) > result\Result::<str> {
     try {
-        return result\ok::<str>(vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = dir }).stdout.trim());
+        final cmdResult = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = dir });
+        if (cmdResult.error -> failed) {
+            return result\fail::<str>(failed.message);
+        }
+        return result\ok::<str>(cmdResult.value!.stdout.trim());
     } catch (err: any) {
         return result\caught::<str>(err, doing: "git {args.join(" ")}");
     }
@@ -17,7 +21,11 @@ export fun git(dir: str, args: [str]) > result\Result::<str> {
 
 export fun gitOK(dir: str, args: [str]) > result\Result::<bool> {
     try {
-        return result\ok::<bool>(vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = dir, allowFailure = true }).code == 0);
+        final cmdResult = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = dir, allowFailure = true });
+        if (cmdResult.error -> failed) {
+            return result\fail::<bool>(failed.message);
+        }
+        return result\ok::<bool>(cmdResult.value!.code == 0);
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "git {args.join(" ")}");
     }

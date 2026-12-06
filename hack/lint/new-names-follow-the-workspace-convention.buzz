@@ -128,7 +128,9 @@ export fun outliers(review: magus\Diff, into: mut {str: Outlier}) > void {
 // check reviews what HEAD added since the base, then the tree's edits on top. A review
 // magus could not check is a finding, never an empty pass.
 export fun check(files: [Path]) > [Finding] !> any {
-    final base = vcs\base();
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final base = baseResult.value!;
     final change = magus\change(base);
     final reviews = [change.diff(opts: magus\DiffOptions{ rev = base + "...HEAD" }), change.diff()];
     final found = mut [<Finding>];

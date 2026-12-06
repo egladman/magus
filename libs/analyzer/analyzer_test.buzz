@@ -79,7 +79,7 @@ test "with paths, only the findings at them and at a project holding them are ke
 }
 
 test "every finding carries its analyzer's name and, when it sets none, its fix" {
-    final got = runner\run([each("always", files: ["*.lock"])], tree: runner\Tree{ files = ["x.lock", "y.txt"] }).value!.found;
+    final got: [finding\Finding] = runner\run([each("always", files: ["*.lock"])], tree: runner\Tree{ files = ["x.lock", "y.txt"] }).value!.found;
     assert\equal(got.len(), want: 1, message: "one finding");
     assert\equal(got[0].analyzer, want: "always", message: "stamped");
     assert\equal(got[0].path, want: "x.lock", message: "the matched file");
@@ -172,7 +172,7 @@ test "the walk prunes what the plan leaves out" {
         fs\mkdirAll(fs\dirname(root + "/" + p));
         fs\writeFile(root + "/" + p, content: "");
     }
-    _ = vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+    if (vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root, quiet = true }).error -> failed) { throw failed.message; }
     assert\equal(runner\walk(root, w: WALK).value!, want: [".claude/settings.json", "a.lock", "docs/site/diagrams/gen/e.buzz"], message: "three survive");
 }
 
@@ -182,8 +182,8 @@ test "the walk skips what the VCS ignores and keeps a kept ignored tree" {
         fs\mkdirAll(fs\dirname(root + "/" + p));
         fs\writeFile(root + "/" + p, content: if (p == ".gitignore") "installed/\n*.log\n/.claude/\n" else "");
     }
-    _ = vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root, quiet = true });
-    _ = vcs\cmd(["add", "tracked.lock"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+    if (vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root, quiet = true }).error -> failed) { throw failed.message; }
+    if (vcs\cmd(["add", "tracked.lock"], opts: vcs\CommandOptions{ dir = root, quiet = true }).error -> failed) { throw failed.message; }
     assert\equal(runner\walk(root, w: WALK).value!, want: [".claude/skills/a/SKILL.md", ".gitignore", "kept.lock", "tracked.lock"], message: "ignored dir and file skipped");
 }
 
@@ -193,8 +193,8 @@ test "the walk leaves out a deleted tracked file and lists a directory before it
         fs\mkdirAll(fs\dirname(root + "/" + p));
         fs\writeFile(root + "/" + p, content: "");
     }
-    _ = vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root, quiet = true });
-    _ = vcs\cmd(["add", "a.b", "gone.lock"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+    if (vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root, quiet = true }).error -> failed) { throw failed.message; }
+    if (vcs\cmd(["add", "a.b", "gone.lock"], opts: vcs\CommandOptions{ dir = root, quiet = true }).error -> failed) { throw failed.message; }
     fs\remove(root + "/gone.lock");
     assert\equal(runner\walk(root, w: WALK).value!, want: ["a/c", "a-d", "a.b"], message: "sorted names, depth first");
 }
@@ -208,9 +208,9 @@ test "the listing selects what the per-directory walk selects, ignored tracked f
         fs\writeFile(root + "/" + p, content: if (p == ".gitignore") "*.log\nig/\n" else "");
     }
     foreach (dir in ["", "/nest", "/x/node_modules/r", "/.claude/worktrees/w"]) {
-        _ = vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root + dir, quiet = true });
+        if (vcs\cmd(["init", "--quiet"], opts: vcs\CommandOptions{ dir = root + dir, quiet = true }).error -> failed) { throw failed.message; }
     }
-    _ = vcs\cmd(["add", "--force", ".gitignore", "plain", "keep.log", "ig/t.txt"], opts: vcs\CommandOptions{ dir = root, quiet = true });
+    if (vcs\cmd(["add", "--force", ".gitignore", "plain", "keep.log", "ig/t.txt"], opts: vcs\CommandOptions{ dir = root, quiet = true }).error -> failed) { throw failed.message; }
     final want = [".claude/skills/a/SKILL.md", ".gitignore", "kept.lock", "nest/g", "plain"];
     assert\equal(runner\walk(root, w: WALK).value!, want: want, message: "one listing");
     assert\equal(runner\walkDirectories(root, w: WALK).value!, want: want, message: "a directory at a time");

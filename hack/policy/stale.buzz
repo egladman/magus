@@ -99,7 +99,7 @@ export fun stampEntries(root: str) > result\Result::<str> {
         }
         entries.append("{rel}={digest.value!}");
     }
-    final head = vcs\commit() catch null;
+    final head = vcs\commit().value;
     if (head != null) {
         entries.append("{commitKey}={head!.id}");
     }
@@ -405,14 +405,14 @@ export object BaseCheck {
 // the base ref. Offline: it reads the local ref and never fetches.
 export fun onBase(workspace: str) > fun (commit: str) > BaseCheck {
     return fun (commit: str) > BaseCheck {
-        final resolved = vcs\base(dir: workspace) catch null;
+        final resolved = vcs\base(dir: workspace).value;
         if (resolved == null) {
             return BaseCheck{ base = "", known = false, contained = false,
                 unreadable = "the base ref of the workspace at `{workspace}` cannot be resolved" };
         }
         final base = resolved!;
         final res = vcs\cmd(["merge-base", "--is-ancestor", commit, base],
-            opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}) catch null;
+            opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}).value;
         if (res == null or (res!.code != 0 and res!.code != 1)) {
             return BaseCheck{ base = base, known = false, contained = false };
         }
@@ -431,7 +431,7 @@ export fun stampedDiff(commit: str, base: str) > [str] {
 }
 
 fun sameStampedInputs(commit: str, base: str, workspace: str) > bool {
-    final res = vcs\cmd(stampedDiff(commit, base: base), opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}) catch null;
+    final res = vcs\cmd(stampedDiff(commit, base: base), opts: vcs\CommandOptions{quiet = true, allowFailure = true, dir = workspace}).value;
     return res != null and res!.code == 0;
 }
 
@@ -621,7 +621,7 @@ test "the Go inputs are the files under the root the scopes name, less the exclu
 }
 
 test "the Go input digest of one tree is stable" {
-    final root = vcs\root() catch "";
+    final root = vcs\root().value ?? "";
     final digest = goInputsDigest(root).value ?? "";
     std\assert(digest.len() == 16, message: "a digest: {digest}");
     std\assert((goInputsDigest(root).value ?? "") == digest, message: "stable across calls");

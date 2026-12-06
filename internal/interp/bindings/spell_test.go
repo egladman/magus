@@ -388,7 +388,7 @@ func TestVcsCommitFacadeBuzz(t *testing.T) {
 	repo.Magusfile(`import "magus";
 import "vcs";
 export fun check(ctx: magus\Context, args: [str]) > void !> any {
-    final c = vcs\commit();
+    final c = vcs\commit().value!;
     if (c.subject != "hello") { throw "subject: " + c.subject; }
     if (c.author.name != "A") { throw "author: " + c.author.name; }
     if (c.date == "") { throw "date empty"; }
@@ -399,33 +399,21 @@ export fun check(ctx: magus\Context, args: [str]) > void !> any {
 	require.NoError(t, runErr, "vcs.commit facade")
 }
 
-// TestVcsCommitRaisesOutsideRepo pins that an unavailable commit RAISES rather than
-// handing back a zero object to sniff.
-//
-// This test previously asserted the opposite: that vcs.commit() returned an object with
-// every field empty, and that callers should test `c.date == ""`. That is not how a Buzz
-// function reports failure (upstream declares the error in the signature and the caller
-// writes try/catch), and "" is a value some of those fields could legitimately hold, so
-// the check could never distinguish "no commit" from "empty answer". Worse, it made the
-// check optional: every call site had to remember it, and a magusfile that forgot
-// interpolated an empty commit into a version string with nothing to surface it.
-func TestVcsCommitRaisesOutsideRepo(t *testing.T) {
+// TestVcsCommitFailsOutsideRepo pins that an unavailable commit is the Result's error.
+// A zero object would leave a caller unable to tell "no commit" from an empty answer.
+func TestVcsCommitFailsOutsideRepo(t *testing.T) {
 	w := testkit.NewWorkspace(t) // a bare temp dir, not under version control
 	dir := w.Root()
 	t.Chdir(dir)
 	w.Magusfile(`import "magus";
 import "vcs";
 export fun check(ctx: magus\Context, args: [str]) > void {
-    var raised = false;
-    try {
-        vcs\commit();
-    } catch (e) {
-        raised = true;
-    }
-    if (!raised) { magus\fatal("vcs.commit should raise outside a repo, not return a zero object"); }
+    final head = vcs\commit();
+    if (head.error == null) { magus\fatal("vcs.commit should return an error outside a repo, not a zero object"); }
+    if (head.value != null) { magus\fatal("a failed vcs.commit carries no value"); }
 }`)
 	_, runErr := interp.RunDir(testContext(), dir, "check", nil)
-	require.NoError(t, runErr, "vcs.commit raises outside a repo")
+	require.NoError(t, runErr, "vcs.commit fails outside a repo")
 }
 
 // TestEngineDescriptorParity locks the engine-agnostic mgs_ contract: a Buzz spell

@@ -58,7 +58,9 @@ export fun wanted(path: str) > bool {
 // generated output, and writes them to dir/candidates.jsonl for the dedup to read.
 export fun candidates(rev: str, dir: str) > result\Result::<int> {
     try {
-        final listing = vcs\cmd(["-c", "core.quotepath=off", "ls-tree", "-r", "--full-tree", "--name-only", rev], opts: vcs\CommandOptions{quiet = true}).stdout;
+        final listingResult = vcs\cmd(["-c", "core.quotepath=off", "ls-tree", "-r", "--full-tree", "--name-only", rev], opts: vcs\CommandOptions{quiet = true});
+        if (listingResult.error -> failed) { throw failed.message; }
+        final listing = listingResult.value!.stdout;
         final paths: mut [str] = mut [];
         foreach (p in listing.split("\n")) {
             if (p != "" and wanted(p)) {

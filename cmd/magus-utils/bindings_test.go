@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/egladman/magus/std"
+	"github.com/egladman/magus/types"
 
 	// hostmodules is the union of std's self-registered modules (import
 	// triggers their init registration) and std/encoding's explicitly
@@ -76,6 +80,72 @@ func TestOptionStructArgDecodesTheRecord(t *testing.T) {
 	src := string(got)
 	assert.Contains(t, src, `x, err := ffi.Object("magus\\magus__Graph__query", "opts", bzArgs, 2, decode.DecodeKnowledgeQueryOptions)`)
 	assert.Contains(t, src, `if ffi.Present(bzArgs, 1) {`)
+}
+
+// vcs\fetch declares a Result over an Impl returning a commit and an error.
+// Its binding builds the Result, so the error never raises.
+func TestWrappedResultBindingReturnsTheErrorAsAValue(t *testing.T) {
+	m, ok := hostmodules.Get("vcs")
+	require.True(t, ok)
+	got, err := emitBuzz(m, "bindgen")
+	require.NoError(t, err)
+	src := string(got)
+	assert.Contains(t, src, "ret0, err := std.VCSFetch(ctx, url, ref, dir)\n\t\tif err != nil {\n\t\t\treturn ffi.ResultError(err), nil\n\t\t}")
+	assert.Contains(t, src, "return ffi.ResultValue(ObjectCommit(ret0)), nil")
+}
+
+func TestWrappedResultOfAnImplWithNoValueHoldsTrue(t *testing.T) {
+	meth := std.Method{
+		Name:    "sync",
+		Returns: []std.Ret{{Object: `result\Result::<bool>`}},
+		Impl:    func(context.Context) error { return nil },
+	}
+	payload, ok := wrappedResult(meth)
+	require.True(t, ok)
+	assert.Equal(t, "bool", payload)
+
+	var w bytes.Buffer
+	require.NoError(t, emitWrappedResult(&w, reflect.TypeOf(meth.Impl), "std.Sync(ctx)", newBuzzValueEmitter(), &argPackages{}))
+	assert.Contains(t, w.String(), "if err := std.Sync(ctx); err != nil {\n\t\t\treturn ffi.ResultError(err), nil")
+	assert.Contains(t, w.String(), "return ffi.ResultValue(vm.BoolValue(true)), nil")
+}
+
+func TestWrappedResultOfAnOptionalStringHoldsStrOrNull(t *testing.T) {
+	impl := reflect.TypeOf(func(context.Context) (*string, error) { return nil, nil })
+	assert.Equal(t, "str?", wrappedPayload(impl))
+
+	var w bytes.Buffer
+	require.NoError(t, emitWrappedResult(&w, impl, "std.Ref(ctx)", newBuzzValueEmitter(), &argPackages{}))
+	assert.Contains(t, w.String(), "return ffi.ResultValue(ffi.OptStringVal(ret0)), nil")
+}
+
+func TestWrappedResultOfAScalarNeedsNoObjectEncoder(t *testing.T) {
+	meth := std.Method{
+		Name:    "root",
+		Returns: []std.Ret{{Object: `result\Result::<str>`}},
+		Impl:    func(context.Context) (string, error) { return "", nil },
+	}
+	require.NoError(t, emitReturnObjects(newBuzzValueEmitter(), std.Module{Name: "demo"}, meth))
+}
+
+func TestWrappedResultLeavesAnImplThatBuildsItsOwnResult(t *testing.T) {
+	_, ok := wrappedResult(std.Method{
+		Returns: []std.Ret{{Object: `result\Result::<str>`}},
+		Impl:    func(context.Context) (types.Result[string], error) { return types.Ok(""), nil },
+	})
+	assert.False(t, ok)
+}
+
+func TestObjectDeclsRefuseAWrappedResultNamingAnotherPayload(t *testing.T) {
+	err := checkObjectDecls([]std.Module{{
+		Name: "demo",
+		Methods: []std.Method{{
+			Name:    "count",
+			Returns: []std.Ret{{Object: `result\Result::<str>`}},
+			Impl:    func(context.Context) (int, error) { return 0, nil },
+		}},
+	}})
+	assert.ErrorContains(t, err, `demo\count: declares Object "result\\Result::<str>" but its Impl's value wraps as "result\\Result::<int>"`)
 }
 
 func TestBuzzValueEmitterConvertsInterfaceByDynamicType(t *testing.T) {

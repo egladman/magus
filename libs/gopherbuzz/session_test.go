@@ -3364,6 +3364,36 @@ final b = shape\Box{};
 	s.Contains(err.Error(), "demo/shape")
 }
 
+type nativeRebindSuite struct{ suite.Suite }
+
+func TestNativeRebindSuite(t *testing.T) { suite.Run(t, new(nativeRebindSuite)) }
+
+func (s *nativeRebindSuite) session() *Session {
+	session := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = session.Close() })
+	raising, valued := vm.NewMap(), vm.NewMap()
+	raising.MapSet("answer", vm.IntValue(1))
+	valued.MapSet("answer", vm.IntValue(2))
+	session.SetNativeModule("demo", raising)
+	session.SetNativeModule("demo/result", valued)
+	return session
+}
+
+func (s *nativeRebindSuite) TestAnAliasHoldingAnotherModulesNameBindsItsOwnModule() {
+	session := s.session()
+	s.Require().NoError(session.Exec(context.Background(), `import "demo"; var first = demo\answer;`))
+	s.Require().NoError(session.Exec(context.Background(), `import "demo/result" as demo; var second = demo\answer;`))
+	s.Equal(int64(1), session.Globals()["first"].AsInt())
+	s.Equal(int64(2), session.Globals()["second"].AsInt())
+}
+
+func (s *nativeRebindSuite) TestImportingTheSameModuleTwiceKeepsItBound() {
+	session := s.session()
+	s.Require().NoError(session.Exec(context.Background(), `import "demo";`))
+	s.Require().NoError(session.Exec(context.Background(), `import "demo"; var again = demo\answer;`))
+	s.Equal(int64(1), session.Globals()["again"].AsInt())
+}
+
 type callingSessionSuite struct{ suite.Suite }
 
 func TestCallingSessionSuite(t *testing.T) { suite.Run(t, new(callingSessionSuite)) }

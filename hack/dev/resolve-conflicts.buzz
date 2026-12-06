@@ -337,7 +337,9 @@ export fun sidesFor(h: Hunk) > [str] {
 // conflictedFiles are the paths git lists as unmerged, for the --file prompt.
 fun conflictedFiles() > result\Result::<[str]> {
     try {
-        final listed = vcs\cmd(["diff", "--name-only", "--diff-filter=U"], opts: vcs\CommandOptions{ quiet = true }).stdout;
+        final listedResult = vcs\cmd(["diff", "--name-only", "--diff-filter=U"], opts: vcs\CommandOptions{ quiet = true });
+        if (listedResult.error -> failed) { throw failed.message; }
+        final listed = listedResult.value!.stdout;
         return result\ok::<[str]>(listed.split("\n").filter(fun (i: int, l: str) > bool => l.trim() != ""));
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "resolve-conflicts: list the unmerged files");

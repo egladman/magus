@@ -200,8 +200,8 @@ func checkoutBranches(ctx context.Context, rows []jobtypes.Job) map[string]strin
 		if err != nil || res.VCS == nil {
 			continue
 		}
-		if st, err := res.VCS.CheckoutState(ctx, dir); err == nil && st.Branch != "" {
-			out[dir] = st.Branch
+		if st, err := res.VCS.CheckoutState(ctx, dir); err == nil && st.Branch != nil {
+			out[dir] = *st.Branch
 		}
 	}
 	return out

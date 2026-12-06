@@ -118,10 +118,12 @@ export fun image_push(ctx: magus\Context, args: [str]) > void !> any {
         throw "image_push: pass a tag and a builder id, e.g. -- v1.4.0 https://github.com/acme/app/.github/workflows/release.yaml";
     }
     ctx.needs(image_index);
+    final head = vcs\commit();
+    if (head.error -> failed) { throw failed.message; }
     final sbom = image\writeSBOM(INDEX, path: "out/image/sbom.spdx.json");
     final provenance = image\writeProvenance(INDEX, provenance: image\Provenance{
         builderID = args[1],
-        sourceRevision = vcs\commit().id,
+        sourceRevision = head.value!.id,
     }, path: "out/image/provenance.intoto.json");
     _ = image\attachReferrers(INDEX, documents: [sbom, provenance], layout: "out/image/attested");
     final pushed = image\push("out/image/attested", repository: REPOSITORY, tags: [args[0]],

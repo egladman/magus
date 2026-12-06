@@ -1546,7 +1546,9 @@ fun findSquashed(pulls: [Pull]) > result\Result::<{int: rebaseonto\Squashed}> {
     try {
         final merged = parsedMerged.value!;
         foreach (p in pulls) {
-            final listed = vcs\cmd(["rev-list", "origin/{p.base}..{p.oid}"], opts: vcs\CommandOptions{ quiet = true });
+            final listedResult = vcs\cmd(["rev-list", "origin/{p.base}..{p.oid}"], opts: vcs\CommandOptions{ quiet = true });
+            if (listedResult.error -> failed) { throw failed.message; }
+            final listed = listedResult.value!;
             if (rebaseonto\squashedBase(listed.stdout.split("\n"), merged: merged) -> s) {
                 acc[p.number] = s;
             }
@@ -1578,7 +1580,9 @@ fun findConflicts(pulls: [Pull]) > result\Result::<{int: [Conflict]}> {
         foreach (r in refspecs) {
             fetch.append(r);
         }
-        final fetched = vcs\cmd(fetch, opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+        final fetchedResult = vcs\cmd(fetch, opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+        if (fetchedResult.error -> failed) { throw failed.message; }
+        final fetched = fetchedResult.value!;
         if (!fetched.ok) {
             return result\fail::<{int: [Conflict]}>("pull-requests: git {fetch.join(" ")}: exit {fetched.code}: {fetched.stderr}");
         }
@@ -1586,8 +1590,10 @@ fun findConflicts(pulls: [Pull]) > result\Result::<{int: [Conflict]}> {
         final found = mut {<int: [str]>};
         final contents = mut {<str: str>};
         foreach (p in pulls) {
-            final res = vcs\cmd(["merge-tree", "--write-tree", "--name-only", "origin/{p.base}", p.oid],
+            final resResult = vcs\cmd(["merge-tree", "--write-tree", "--name-only", "origin/{p.base}", p.oid],
                 opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+            if (resResult.error -> failed) { throw failed.message; }
+            final res = resResult.value!;
             // Exit 1 is a merge with conflicts; anything else is git failing.
             if (res.code != 0 and res.code != 1) {
                 return result\fail::<{int: [Conflict]}>("pull-requests: git merge-tree for #{p.number}: exit {res.code}: {res.stderr}");
@@ -1599,7 +1605,9 @@ fun findConflicts(pulls: [Pull]) > result\Result::<{int: [Conflict]}> {
                 if (all.indexOf(path) == null) {
                     all.append(path);
                 }
-                final blob = vcs\cmd(["cat-file", "-p", "{tree}:{path}"], opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+                final blobResult = vcs\cmd(["cat-file", "-p", "{tree}:{path}"], opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+                if (blobResult.error -> failed) { throw failed.message; }
+                final blob = blobResult.value!;
                 contents["{p.number}:{path}"] = blob.stdout;
             }
         }

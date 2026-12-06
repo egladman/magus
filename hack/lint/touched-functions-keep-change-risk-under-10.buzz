@@ -20,7 +20,9 @@ export fun reads() > [str] {
 // check refuses each touched function charged against its base, each gap
 // that the worst case cannot decide, and each line finding.
 export fun check(files: [Path]) > [Finding] !> any {
-    return judge(magus\change(vcs\base()).risk());
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    return judge(magus\change(baseResult.value!).risk());
 }
 
 // judge is check's verdict over a magus\change(base).risk answer. Change
