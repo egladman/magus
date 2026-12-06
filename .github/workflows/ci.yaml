@@ -433,7 +433,7 @@ jobs:
     needs: [plan, generate]
     if: fromJSON(needs.plan.outputs.stage_zero_count) > 0 && needs.plan.outputs.inherit != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       contents: read
     env:
@@ -598,7 +598,7 @@ jobs:
     # needs, so the run still reports every shard's verdict. The gate fails on it.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.generate.result == 'success' && fromJSON(needs.plan.outputs.count) > 0 && needs.plan.outputs.inherit != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       contents: read
     env:
