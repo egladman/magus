@@ -31,14 +31,15 @@ magus\project({
 });
 
 // A failure that is EXPECTED in a known situation. Building outside a checkout is real -
-// a release tarball, a container build context - so it is caught and named once, here,
+// a release tarball, a container build context - so it is read and named once, here,
 // rather than every caller remembering a check the type system never asked for.
 export fun stamp(ctx: magus\Context, args: [str]) > void {
     var commit = "unknown";
-    try {
-        commit = vcs\commit().short;
-    } catch (e) {
-        magus\log.info("no VCS here (" + e["message"] + "); stamping as unknown");
+    final head = vcs\commit();
+    if (head.error -> failed) {
+        magus\log.info("no VCS here (" + failed.message + "); stamping as unknown");
+    } else {
+        commit = head.value!.short;
     }
     magus\log.info("build stamp: " + commit);
 }

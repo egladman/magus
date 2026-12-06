@@ -354,12 +354,15 @@ import "std";
 import "vcs";
 
 fun main(args: [str]) > void !> any {
-    final branch = vcs\ref() ?? "(detached)";
-    if (!vcs\status().clean) {
+    final branch = vcs\ref().value ?? "(detached)";
+    final status = vcs\status();
+    if (status.error -> failed) { throw failed.message; }
+    if (!status.value!.clean) {
         throw "the working tree has uncommitted changes";
     }
-    vcs\cmd(["checkout", "-q", "--detach", args[0]], opts: vcs\CommandOptions{ dir = "repo" });
-    std\print("left {branch}; head now {vcs\commit().short}");
+    final moved = vcs\cmd(["checkout", "-q", "--detach", args[0]], opts: vcs\CommandOptions{ dir = "repo" });
+    if (moved.error -> failed) { throw failed.message; }
+    std\print("left {branch}; head now {vcs\commit().value!.short}");
 }
 ```
 
@@ -445,14 +448,15 @@ breaks when the text format changes.{{else}}Parsing text typed member returns: s
 import "vcs";
 
 fun wrongDirty() > bool !> any {
-    return vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{ quiet = true }).stdout.trim() != "";
+    return vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{ quiet = true }).value!.stdout.trim() != "";
 }
 ```
 
 ```buzz
+import "result";
 import "vcs";
 
-fun dirty() > bool !> any {
+fun dirty() > result\Result::<bool> {
     return vcs\isDirty();
 }
 ```

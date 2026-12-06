@@ -3,8 +3,8 @@ title: magus-vcs-hygiene
 generated_from: internal/agent/skills/magus-vcs-hygiene/SKILL.md
 description: "Safe version-control operations in a magus workspace (any repo with magusfile.buzz at the root)."
 tags: [agents, skills, magus-vcs-hygiene]
-skill_full_bytes: 10841
-skill_short_bytes: 6124
+skill_full_bytes: 10854
+skill_short_bytes: 6137
 ---
 
 # magus-vcs-hygiene
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `b7ad5db0fb44` |
+| `skill-content` | `58c781522ca6` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -138,7 +138,7 @@ Empty section: nobody could measure, not nothing found.
 Rare VCS fact needing portable VCS module, not porcelain -> one inline Buzz evaluation.
 
 ```sh
-magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref() ?? "(no ref)") + " " + vcs\commit().short); }'
+magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref().value ?? "(no ref)") + " " + vcs\commit().value!.short); }'
 ```
 `vcs\ref()`: git branch, Mercurial named branch, or Jujutsu bookmark.
 `null` on detached HEAD or anonymous jj change: ordinary answer, not failure.
@@ -325,7 +325,7 @@ use one inline Buzz evaluation. It is dense on purpose: an occasional capability
 query, not an everyday CLI command.
 
 ```sh
-magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref() ?? "(no ref)") + " " + vcs\commit().short); }'
+magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref().value ?? "(no ref)") + " " + vcs\commit().value!.short); }'
 ```
 
 - `vcs\diff()` is the configured-base path set.

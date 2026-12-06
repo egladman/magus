@@ -171,7 +171,7 @@ use one inline Buzz evaluation. It is dense on purpose: an occasional capability
 query, not an everyday CLI command.{{else}}Rare VCS fact needing portable VCS module, not porcelain -> one inline Buzz evaluation.{{end}}
 
 {{if .Full}}```sh
-magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref() ?? "(no ref)") + " " + vcs\commit().short); }'
+magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref().value ?? "(no ref)") + " " + vcs\commit().value!.short); }'
 ```
 
 - `vcs\diff()` is the configured-base path set.
@@ -188,7 +188,7 @@ magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any {
 
 Run `{{cmd "describe"}} module vcs` for the current method list before reaching for
 anything not named here.{{else}}```sh
-magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref() ?? "(no ref)") + " " + vcs\commit().short); }'
+magus buzz -e 'import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print((vcs\ref().value ?? "(no ref)") + " " + vcs\commit().value!.short); }'
 ```
 `vcs\ref()`: git branch, Mercurial named branch, or Jujutsu bookmark.
 `null` on detached HEAD or anonymous jj change: ordinary answer, not failure.

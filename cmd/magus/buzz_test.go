@@ -1235,7 +1235,7 @@ func TestBuzzRunner_RootSelectsTheVCS(t *testing.T) {
 	r := testkit.NewRepository(t, nil)
 	r.Git("switch", "-q", "-c", "split-target")
 	script := writeBuzz(t, t.TempDir(), "ref.buzz",
-		"import \"std\";\nimport \"vcs\";\n\nfun main(args: [str]) > void !> any {\n    std\\print(vcs\\ref());\n}\n")
+		"import \"std\";\nimport \"vcs\";\n\nfun main(args: [str]) > void !> any {\n    std\\print(vcs\\ref().value ?? \"\");\n}\n")
 
 	stdout, err := runBuzzFile(t, scriptRunnerOver(&scriptOpens{}), r.Root(), interp.ScriptOptions{}, script)
 
@@ -1246,14 +1246,14 @@ func TestBuzzRunner_RootSelectsTheVCS(t *testing.T) {
 // Strict mode refuses a raising call at the top level, and the refusal names the form
 // that runs one, which an -e snippet takes as well as a file does.
 func TestBuzzRunner_TopLevelRaiseNamesTheMainForm(t *testing.T) {
-	_, err := runBuzzInline(t, `import "vcs"; final r = vcs\root();`)
+	_, err := runBuzzInline(t, `import "fs"; final r = fs\exists(".");`)
 	require.ErrorContains(t, err, string(buzz.UnhandledRaise))
 	assert.ErrorContains(t, err, "fun main(args: [str]) > void !> any")
 
 	stdout, err := runBuzzInline(t,
-		`import "std"; import "vcs"; fun main(args: [str]) > void !> any { std\print("root {vcs\root() != ""}"); }`)
+		`import "std"; import "fs"; fun main(args: [str]) > void !> any { std\print("here {fs\exists(".")}"); }`)
 	require.NoError(t, err)
-	assert.Equal(t, "root true\n", stdout)
+	assert.Equal(t, "here true\n", stdout)
 }
 
 // -e is the one-off exception: statements and imports run with no `fun main`,
