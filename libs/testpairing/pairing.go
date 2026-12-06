@@ -29,10 +29,10 @@ there is no allow list.
 When some prefix of X names a source file - resolver_edge_cases_test.go against
 resolver.go - the message says which file's tests these are.
 
-It also holds integration tests to their tag: a test named TestIntegration* sits
-in a file behind //go:build integration, that file declares no other top-level
-test, and it pairs through an _integration segment (claim_integration_test.go
-with claim.go).`
+A test file behind a test kind's build tag, //go:build integration or
+//go:build e2e, may add that tag as a segment: claim_integration_test.go and
+claim_e2e_test.go pair with claim.go. The tag selects the tests; their names are
+free.`
 
 // Pairing reports a test file with no source file of the same stem. It has no
 // options and reports under the name testpair rather than testpairing, so the one
@@ -72,11 +72,9 @@ func runPairing(pass *analysis.Pass) (any, error) {
 			whole = parseWhole(pass, path)
 		}
 
-		tagged := whole != nil && behindIntegrationTag(whole)
+		kind := ""
 		if whole != nil {
-			for _, d := range integrationNaming(whole, tagged) {
-				pass.Report(d)
-			}
+			kind = testKind(whole)
 		}
 
 		if documentsThePackage(f) {
@@ -91,7 +89,7 @@ func runPairing(pass *analysis.Pass) (any, error) {
 			listings[dir] = sources
 		}
 
-		if message := pairing(name, sources, tagged); message != "" {
+		if message := pairing(name, sources, kind); message != "" {
 			pass.Report(analysis.Diagnostic{Pos: f.Package, Message: message})
 		}
 	}
@@ -100,9 +98,9 @@ func runPairing(pass *analysis.Pass) (any, error) {
 }
 
 // pairing returns the diagnostic for the test file name, or "" when it pairs.
-// A file behind the integration tag may add an _integration segment, so
+// A file behind a test kind's tag may add that tag as a segment, so
 // claim_integration_test.go pairs with claim.go as claim_test.go does.
-func pairing(name string, sources map[string]bool, tagged bool) string {
+func pairing(name string, sources map[string]bool, tag string) string {
 	base := strings.TrimSuffix(name, "_test.go")
 
 	// Exact pair first. Trimming ahead of this lookup hides a source file carrying
@@ -116,8 +114,8 @@ func pairing(name string, sources map[string]bool, tagged bool) string {
 	// Then the pair a build suffix hides: rawconn_linux_test.go covers the linux
 	// build of rawconn.go. That is a constraint, not a narrowing.
 	trimmed := trimBuildSuffixes(base)
-	if tagged {
-		trimmed = trimBuildSuffixes(strings.TrimSuffix(trimmed, "_"+integrationTag))
+	if tag != "" {
+		trimmed = trimBuildSuffixes(strings.TrimSuffix(trimmed, "_"+tag))
 	}
 
 	if sources[trimmed] {
@@ -232,8 +230,20 @@ func sourceNames(dir string) map[string]bool {
 	return names
 }
 
-// integrationTag keeps a file out of the default test run.
-const integrationTag = "integration"
+// testKinds are the build tags that keep a kind of test out of the default run.
+// magus selects each by charm: go-test:integration, go-test:e2e.
+var testKinds = []string{"integration", "e2e"}
+
+// testKind returns the kind whose tag every build of f requires, or "".
+func testKind(f *ast.File) string {
+	for _, tag := range testKinds {
+		if behindTag(tag, f) {
+			return tag
+		}
+	}
+
+	return ""
+}
 
 // parseWhole parses path with its comments, or returns nil when it cannot be
 // read or parsed, as goFiles skips such a file.
@@ -256,9 +266,9 @@ func parseWhole(pass *analysis.Pass, path string) *ast.File {
 	return f
 }
 
-// behindIntegrationTag reports whether f's //go:build expression can match and
-// every match requires integration.
-func behindIntegrationTag(f *ast.File) bool {
+// behindTag reports whether f's //go:build expression can match and every match
+// requires tag.
+func behindTag(tag string, f *ast.File) bool {
 	for _, group := range f.Comments {
 		if group.Pos() >= f.Package {
 			break
@@ -269,7 +279,7 @@ func behindIntegrationTag(f *ast.File) bool {
 				continue
 			}
 
-			if !strings.Contains(c.Text, integrationTag) {
+			if !strings.Contains(c.Text, tag) {
 				return false
 			}
 
@@ -284,23 +294,23 @@ func behindIntegrationTag(f *ast.File) bool {
 				tags[tag] = false
 				return false
 			})
-			if _, mentionsIntegration := tags[integrationTag]; !mentionsIntegration {
+			if _, mentioned := tags[tag]; !mentioned {
 				return false
 			}
 
-			delete(tags, integrationTag)
+			delete(tags, tag)
 			var otherTags []string
-			for tag := range tags {
-				otherTags = append(otherTags, tag)
+			for other := range tags {
+				otherTags = append(otherTags, other)
 			}
 			slices.Sort(otherTags)
 			clear(tags)
-			tags[integrationTag] = false
+			tags[tag] = false
 			if buildConstraintCanMatch(expr, tags, otherTags) {
 				return false
 			}
 
-			tags[integrationTag] = true
+			tags[tag] = true
 			return buildConstraintCanMatch(expr, tags, otherTags)
 		}
 	}
@@ -347,40 +357,6 @@ func buildConstraintBounds(expr constraint.Expr, tags map[string]bool) (canMatch
 	default:
 		panic("unexpected build constraint expression")
 	}
-}
-
-// integrationNaming reports a TestIntegration* function or method outside the
-// tag, and any other top-level test behind it. A suite's methods run under its
-// top-level function, so a tagged file leaves their names free.
-func integrationNaming(f *ast.File, tagged bool) []analysis.Diagnostic {
-	var found []analysis.Diagnostic
-
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok {
-			continue
-		}
-
-		name := fn.Name.Name
-		if !goTestName(name, "Test") || name == "TestMain" {
-			continue
-		}
-
-		switch integration := goTestName(name, "TestIntegration"); {
-		case integration && !tagged:
-			found = append(found, analysis.Diagnostic{Pos: fn.Name.Pos(), Message: fmt.Sprintf(
-				"%s is named as an integration test, so it runs only behind //go:build %s; "+
-					"move it into a file carrying the tag, X_%s_test.go beside X_test.go",
-				name, integrationTag, integrationTag)})
-		case !integration && tagged && fn.Recv == nil:
-			found = append(found, analysis.Diagnostic{Pos: fn.Name.Pos(), Message: fmt.Sprintf(
-				"%s sits behind //go:build %s, which holds only TestIntegration* tests; "+
-					"name it TestIntegration%s or move it into a file without the tag",
-				name, integrationTag, strings.TrimPrefix(name, "Test"))})
-		}
-	}
-
-	return found
 }
 
 // nearestSource trims trailing underscore-separated segments off base and returns
