@@ -88,6 +88,7 @@ func TestIndexHumanOnlyStopsAtTheFirstHumanOnlyTarget(t *testing.T) {
 			{TargetRef: ref(".", "inner"), HumanOnly: true, Reason: "runs under gated"},
 			{TargetRef: ref("evals", "grade"), HumanOnly: true, Reason: "spends tokens", ReachedBy: []TargetRef{ref(".", "cross")}},
 		},
+		Declared: []DeclaredProject{{Path: "."}, {Path: "evals"}},
 	}, IndexTargetPolicies(ws))
 }
 
@@ -95,7 +96,33 @@ func TestIndexHumanOnlyStopsAtTheFirstHumanOnlyTarget(t *testing.T) {
 // so a reader can tell a declaration of none from no record, and no chain is walked.
 func TestIndexHumanOnlyOfAWorkspaceDeclaringNone(t *testing.T) {
 	ws := humanOnlyWorkspace{projects: []*Project{{Path: ".", TargetChains: map[string][]ChainStep{"ci": {{Target: "test"}}}}}}
-	assert.Equal(t, TargetPolicyIndex{Projects: []string{"."}}, IndexTargetPolicies(ws))
+	assert.Equal(t, TargetPolicyIndex{Projects: []string{"."}, Declared: []DeclaredProject{{Path: "."}}}, IndexTargetPolicies(ws))
+}
+
+// TestIndexDeclaresEachProjectsFootprint pins what a push check reads instead of opening
+// the workspace: rooted sources, the magusfile's own order, and each target's own globs.
+func TestIndexDeclaresEachProjectsFootprint(t *testing.T) {
+	ws := humanOnlyWorkspace{projects: []*Project{{
+		Path:             "libs/a",
+		Sources:          []Glob{{Pattern: "**/*.go"}},
+		MagusfileTargets: []string{"test", "generate"},
+		TargetInputs:     map[string][]InputRef{"test": {{Glob: "**/*.go"}}},
+		TargetOutputs:    map[string][]OutputRef{"generate": {{Glob: "gen/*.go"}}},
+	}}}
+
+	p, ok := IndexTargetPolicies(ws).Project("libs/a")
+	assert.True(t, ok)
+	assert.Equal(t, DeclaredProject{
+		Path:      "libs/a",
+		Sources:   []Glob{{Pattern: "libs/a/**/*.go"}},
+		Magusfile: []string{"test", "generate"},
+		Targets: []DeclaredTarget{
+			{Name: "generate", Outputs: []Glob{{Pattern: "libs/a/gen/*.go"}}},
+			{Name: "test", Inputs: []Glob{{Pattern: "libs/a/**/*.go"}}},
+		},
+	}, p)
+	_, ok = p.Target("lint")
+	assert.False(t, ok, "lint declares nothing")
 }
 
 // productIndexSuite pins how a product declaration reaches the guard's index.

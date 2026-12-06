@@ -44,9 +44,9 @@ func narrowCoverageAt(ctx context.Context, deps Dependencies, at location, dir, 
 	if err != nil {
 		return narrowCoverage{unread: fmt.Sprintf("the files changed since %s are unread: %v", n.since, err)}
 	}
-	ws, err := deps.inspect(ctx, at.workspace)
+	ws, err := declaredTargets(ctx, deps, at.workspace)
 	if err != nil {
-		return narrowCoverage{unread: fmt.Sprintf("the workspace did not open, so no target's inputs are known: %v", err)}
+		return narrowCoverage{unread: fmt.Sprintf("the workspace's declarations are unread, so no target's inputs are known: %v", err)}
 	}
 	runs, err := cache.NewOutputStore(at.cacheDir).ListDescriptors()
 	if err != nil {
@@ -73,7 +73,7 @@ type runEvidence struct {
 	// root is the checkout's top level and workspace the workspace inside it,
 	// both with symlinks resolved.
 	root, workspace string
-	ws              types.WorkspaceRepository
+	ws              types.TargetPolicyIndex
 	runs            []cache.OutputDescriptor
 	commit          string
 	files           map[revisionFile]fileAt
@@ -90,7 +90,7 @@ type runEvidence struct {
 
 // newRunEvidence weighs runs, recorded in the checkout at root, against what
 // commit holds. workspace is the workspace inside root.
-func newRunEvidence(driver types.VCSDriver, root, workspace string, ws types.WorkspaceRepository, runs []cache.OutputDescriptor, commit string) *runEvidence {
+func newRunEvidence(driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.OutputDescriptor, commit string) *runEvidence {
 	ev := &runEvidence{
 		driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit,
 		files: map[revisionFile]fileAt{}, revisions: map[string]bool{},
@@ -124,13 +124,20 @@ type declaredTarget struct {
 // Done per changed file, they spent a 1104-file push's whole deadline.
 func (ev *runEvidence) index() {
 	targets := map[[2]string]targetFootprint{}
-	footprint := func(p *types.Project, target string) targetFootprint {
+	footprint := func(p types.DeclaredProject, target string) targetFootprint {
 		key := [2]string{p.Path, target}
 		fp, ok := targets[key]
 		if !ok {
+			t, _ := p.Target(target)
+			// A target that names no input reads its project's sources, which its cache
+			// key holds; internal/unverified counts only the target's own inputs.
+			inputs := t.Inputs
+			if len(inputs) == 0 {
+				inputs = p.Sources
+			}
 			fp = targetFootprint{
-				inputs:  ev.sets.Add(rootedInputs(p, target)),
-				outputs: ev.sets.Add(rootedOutputs(p, target)),
+				inputs:  ev.sets.Add(inputs),
+				outputs: ev.sets.Add(t.Outputs),
 			}
 			targets[key] = fp
 		}
@@ -139,8 +146,8 @@ func (ev *runEvidence) index() {
 	named := map[[2]string][]string{}
 	ev.footprints = make([]runFootprint, len(ev.runs))
 	for i, d := range ev.runs {
-		p := ev.ws.Get(d.Project)
-		if p == nil || d.Target == "" {
+		p, ok := ev.ws.Project(d.Project)
+		if !ok || d.Target == "" {
 			continue
 		}
 		key := [2]string{d.Project, strings.Join(d.ExtraArgs, "\x00")}
@@ -151,8 +158,8 @@ func (ev *runEvidence) index() {
 		}
 		ev.footprints[i] = runFootprint{targetFootprint: footprint(p, types.Normalize(bareTarget(d.Target))), known: true, named: paths}
 	}
-	for _, p := range ev.ws.All() {
-		for _, target := range p.MagusfileTargets {
+	for _, p := range ev.ws.Declared {
+		for _, target := range p.Magusfile {
 			if target != string(types.TargetCI) {
 				ev.declared = append(ev.declared, declaredTarget{project: p.Path, target: target, targetFootprint: footprint(p, target)})
 			}

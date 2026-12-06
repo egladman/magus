@@ -32,8 +32,10 @@ type TargetPolicy struct {
 // projects and an index that names none was resolved from no workspace. Targets holds each
 // target that declares human_only, relinks or integrates, sorted by TargetRef.Compare.
 type TargetPolicyIndex struct {
-	Projects []string       `json:"projects,omitempty"`
-	Targets  []TargetPolicy `json:"targets,omitempty"`
+	Projects []string          `json:"projects,omitempty"`
+	Targets  []TargetPolicy    `json:"targets,omitempty"`
+	// Declared is each project's footprint, in Projects' order.
+	Declared []DeclaredProject `json:"declared,omitempty"`
 }
 
 // Lookup is ref's declared policy, and false when ref declares none the index holds.
@@ -91,6 +93,7 @@ func IndexTargetPolicies(ws WorkspaceReader) TargetPolicyIndex {
 	humanOnly := false
 	for _, p := range projects {
 		ix.Projects = append(ix.Projects, p.Path)
+		ix.Declared = append(ix.Declared, declareProject(p))
 		for _, name := range slices.Sorted(maps.Keys(p.TargetPolicies)) {
 			pol := p.TargetPolicies[name]
 			if !pol.HumanOnly && pol.Relinks == "" && pol.Integrates == "" {

@@ -1080,6 +1080,7 @@ func humanOnlyFixture() types.TargetPolicyIndex {
 			Reason:    "launches paid sessions",
 			ReachedBy: []types.TargetRef{{Project: ".", Target: "bench-all"}},
 		}},
+		Declared: []types.DeclaredProject{{Path: "."}, {Path: "pkg/a"}},
 	}
 }
 
@@ -1133,10 +1134,19 @@ func TestHumanOnlyRecordsADeclarationOfNoneAndNothingWithoutProjects(t *testing.
 	_, ok := store.TargetPolicies("f2" + string(ClassDomain))
 	assert.False(t, ok, "an index listing no project is no evaluation's answer and records nothing")
 
-	ensureHumanOnly(t, cacheDir, stampsAll("f3"), in, types.TargetPolicyIndex{Projects: []string{"."}})
+	ensureHumanOnly(t, cacheDir, stampsAll("f3"), in, types.TargetPolicyIndex{Projects: []string{"."}, Declared: []types.DeclaredProject{{Path: "."}}})
 	got, ok := store.TargetPolicies("f3" + string(ClassDomain))
 	assert.True(t, ok, "a workspace that declares no human_only target answers yes, with nothing")
 	assert.Empty(t, got.Targets)
+}
+
+func TestARecordWithoutProjectFootprintsIsNotCurrent(t *testing.T) {
+	cacheDir, in := seedFast(t)
+	store := NewStore(cacheDir, true, 0, nil, nil)
+
+	ensureHumanOnly(t, cacheDir, stampsAll("f4"), in, types.TargetPolicyIndex{Projects: []string{"."}})
+	_, ok := store.TargetPolicies("f4" + string(ClassDomain))
+	assert.False(t, ok, "a record from before footprints would read as no target declaring anything")
 }
 
 func TestHumanOnlyRecordedByASyncAndKeptByOneWithout(t *testing.T) {

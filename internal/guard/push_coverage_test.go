@@ -109,8 +109,9 @@ func BenchmarkRunEvidenceWeighsALargePush(b *testing.B) {
 	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
 	driver.On("ReadFileAt", mock.Anything, dir, "c1", mock.Anything).Return("", os.ErrNotExist)
 	ctx := b.Context()
+	declared := types.IndexTargetPolicies(ws)
 	for b.Loop() {
-		ev := newRunEvidence(driver, dir, dir, ws, runs, "c1")
+		ev := newRunEvidence(driver, dir, dir, declared, runs, "c1")
 		if err := ev.readRevisions(ctx, files); err != nil {
 			b.Fatal(err)
 		}
