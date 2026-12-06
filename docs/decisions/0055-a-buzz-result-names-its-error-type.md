@@ -382,3 +382,32 @@ Open after this amendment:
   chosen here.
 - The count method, where the study and the recount differ.
 - The checker holes in item 5, which belong to another lease.
+
+### 2026-12-05: a host method returns a result
+
+Ruled by the person on 2026-12-05: no host method raises. A host call that cannot answer returns
+`result\Result::<T>` with the error set, and the caller reads it where the call is made.
+
+What is built:
+
+- The generated binding builds the Result. A method declares `result\Result::<T>` in its
+  `Returns`, its Go Impl keeps returning `(T, error)`, and the Impl never constructs a Result
+  (`cmd/magus-utils/bindings.go`, `TestWrappedResultBinding...`).
+- `vcs` is the first module moved, in [#1103](https://github.com/egladman/magus/pull/1103). Its 15
+  methods that could fail return a Result, and `name` and `dirtyDiff` keep their plain return
+  because they never failed.
+
+What holds for the modules that follow:
+
+- One module moves per change, with every caller in this repository moved in the same change.
+- The move is a deliberate break. No shim, no second module beside the first and no alias keeps
+  the raising form alive. A `vcs/result` module was built and removed before #1103 merged.
+- A method that cannot fail keeps its plain return type.
+- A caller that cannot continue throws only where a throw is allowed: a script's `main`, an
+  exported target or a lint's `check`. A helper returns the Result to its caller.
+
+Open after this amendment:
+
+- The order of the remaining modules. `fs`, `proc` and `magus` have the most callers.
+- `vcs` returns `Result::<T>` with one type parameter. The two-parameter shape this record settles
+  on is not built yet, so the move to it covers these methods as well.
