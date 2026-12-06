@@ -150,6 +150,7 @@ func shellCommandWithErrorWriter(ctx context.Context, in io.Reader, out, errOut 
 		Operands: fset.Args(),
 		Argv:     os.Args[1:],
 		Quiet:    global.quiet || global.silent,
+		DryRun:   globalCfg.DryRun,
 		Window: hint.WindowFromTerminal(os.Getenv, os.Getppid(),
 			termkit.IsTerminalWriter(os.Stdout, termkit.SystemProbe)),
 	}

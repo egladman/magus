@@ -42,6 +42,17 @@ func takeDelegation(ctx context.Context) (context.Context, context.CancelFunc, e
 	return WithInheritedHookDeadline(context.WithValue(ctx, delegatedByKey{}, by), deadline)
 }
 
+// takeHookStamps keeps on ctx the start stamps the glue and a delegating magus left in
+// the environment. It clears them there so nothing this process spawns reads them, and
+// returns now as this process's start.
+func takeHookStamps(ctx context.Context) (context.Context, time.Time) {
+	started := time.Now()
+	glue, shell := os.Getenv(hookStartedEnv), os.Getenv(hookShellStartedEnv)
+	_ = os.Unsetenv(hookStartedEnv)      // a constant name, so Unsetenv cannot fail
+	_ = os.Unsetenv(hookShellStartedEnv) // a constant name, so Unsetenv cannot fail
+	return context.WithValue(ctx, hookStampsKey{}, hookStamps{glue: glue, started: started, before: phasesBeforeJudgment(glue, shell, started)}), started
+}
+
 type delegatedByKey struct{}
 
 // delegatedBy is the binary that handed this call on, "" when none did.
@@ -67,9 +78,9 @@ type hookEvent struct {
 	} `json:"tool_input"`
 }
 
-// hookCallDir is the directory a host event's call lands in: the file a write names, else the
-// workspace a shell line's calls all run in, else the shell tool's workdir, else the
-// session's cwd. "" when the input is a bare command or names none.
+// hookCallDir is the directory a host event's call lands in. That is a write's file, else
+// the workspace a shell line runs in, else the shell tool's workdir, else the session's
+// cwd. It is "" when the input names none.
 func hookCallDir(input string) string {
 	if !strings.HasPrefix(strings.TrimSpace(input), "{") {
 		return ""

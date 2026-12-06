@@ -18,7 +18,6 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
-	"github.com/egladman/magus/types"
 )
 
 // lapsedRules is what the built-in rules that read only the call say of it, for a judgment
@@ -86,42 +85,6 @@ func lapsedLedgerWrite(deps Dependencies, env hookRequest, target string) ShellV
 		return ShellVerdict{}
 	}
 	return deps.grade(ShellVerdict{Deny: reason, Rule: denyRule{Name: denyRuleDeviationAuthor}})
-}
-
-// lapsedPersonOnly reports a line that runs a target and is not shown clear
-// of human_only. A lapse never degrades it: nothing finished to ask the person.
-func lapsedPersonOnly(ctx context.Context, base Dependencies, log *phaseLog, root, line string) bool {
-	cmds, ok := ParseCommands(line)
-	if !ok {
-		return false
-	}
-	var runs []targetRun
-	for _, c := range cmds {
-		if r, ok := parseTargetRun(c); ok {
-			runs = append(runs, r)
-		}
-	}
-	if len(runs) == 0 {
-		return false
-	}
-	deps := base
-	if loaded, ok := log.settled(); ok {
-		deps = loaded
-	}
-	if deps.TargetPolicies == nil {
-		return true
-	}
-	// ctx lost the judgment's deadline; the host's timeout leaves this much.
-	wait, cancel := context.WithTimeout(ctx, judgeReserve)
-	defer cancel()
-	ix, err := awaitDeadline(wait, func() (types.TargetPolicyIndex, error) {
-		ix, ok := deps.TargetPolicies(wait, root)
-		if !ok {
-			return ix, errNoDependency
-		}
-		return ix, nil
-	})
-	return err != nil || len(reachHumanOnly(indexedHumanOnly{ix}, runs)) > 0
 }
 
 // settingsFile holds the compiled-rule settings the last judgment in a cache dir applied, for

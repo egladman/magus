@@ -2544,14 +2544,7 @@ func rereadJobStoreRows(ctx context.Context, at location) context.Context {
 		return job.WithSnapshot(ctx, job.Snapshot{Err: context.DeadlineExceeded})
 	}
 	log.begin(phaseJobRows)
-	budget := jobRowsBudget
-	deadline, bounded := ctx.Deadline()
-	switch {
-	case bounded && isDryRun(ctx):
-		budget = max(time.Until(deadline)-judgeReserve, 0)
-	case bounded:
-		budget = min(budget, max(time.Until(deadline)-judgeReserve, 0))
-	}
+	budget := phaseBudget(ctx)
 	wait, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	start := time.Now()
@@ -2580,11 +2573,6 @@ func (at location) store(dryRun bool) *job.Store {
 	loc.DryRun = dryRun
 	return job.NewStore(loc)
 }
-
-// jobRowsBudget bounds a hook's wait for the job store's rows, half the hook's budget as a
-// workspace open's is: a sweep that probes landings takes seconds, and one cut off before
-// it records them is repeated by the next hook.
-const jobRowsBudget = hookBudget / 2
 
 // withOutputStore lets magus\output in a workspace rule read the output store of the
 // checkout being judged, which a description citing its runs is held to. A rule has no

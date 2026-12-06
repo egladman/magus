@@ -17,6 +17,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/job"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -24,6 +25,17 @@ import (
 
 // maxCommands is how many `magus run` lines a file names.
 const maxCommands = 3
+
+// The steps of a read, as a [job.CallClock] on ctx times them.
+const (
+	callResolve   = "unverified.resolve"
+	callRange     = "unverified.range"
+	callOpen      = "unverified.open"
+	callRuns      = "unverified.runs"
+	callIndex     = "unverified.index"
+	callRevisions = "unverified.revisions"
+	callBodies    = "unverified.bodies"
+)
 
 // readInput is one read: a checkout and the revision to weigh in it.
 type readInput struct {
@@ -51,7 +63,9 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: in.Revision, Base: in.Base, Unknown: fmt.Sprintf("%s: %v", step, err)}
 	}
 	step := fmt.Sprintf("the files `%s` changed since its merge base with `%s` are unread", short, in.Base)
+	end := job.TimeCall(ctx, callRange)
 	changed, err := in.Driver.RangeFiles(ctx, in.Root, in.Base, in.Revision, nil)
+	end()
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
@@ -62,19 +76,25 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 		return report
 	}
 	step = "the workspace did not open, so no target's inputs are known"
+	end = job.TimeCall(ctx, callOpen)
 	ws, err := in.Projects(ctx)
+	end()
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
 	step = "the output store is unread"
+	end = job.TimeCall(ctx, callRuns)
 	runs, err := in.Runs()
+	end()
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
 	slices.SortStableFunc(runs, func(a, b cache.OutputDescriptor) int {
 		return cmp.Or(cmp.Compare(b.TimestampMs, a.TimestampMs), cmp.Compare(b.PersistedNs, a.PersistedNs))
 	})
+	end = job.TimeCall(ctx, callIndex)
 	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), ws, runs, in.Revision, in.KeyInputs)
+	end()
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
 	if err := ev.readRevisions(ctx, changed); err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
@@ -127,11 +147,14 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 	unknown := func(why string) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: revision, Unknown: why}
 	}
+	end := job.TimeCall(ctx, callResolve)
 	res, err := vcs.Resolve(ctx, c.Dir, "", c.VCS)
 	if err != nil || res.VCS == nil {
+		end()
 		return unknown(fmt.Sprintf("no version control answers in `%s`: %s", c.Dir, cmp.Or(errorMessage(err), "version control is disabled")))
 	}
 	root, err := res.VCS.Root(ctx, c.Dir)
+	end()
 	if err != nil {
 		return unknown(fmt.Sprintf("the checkout root of `%s` is unread: %v", c.Dir, err))
 	}
@@ -418,9 +441,9 @@ func keyedSource(line string) (path, sum string, ok bool) {
 	return rest[:j], rest[j+1 : i], true
 }
 
-// unchangedSince reports whether the tree holds file as commit does and has not written it
-// since run d started, or, for a run that only wrote it, since d finished: then the file
-// was, when d read it, what commit holds. A deletion dates only its directory.
+// unchangedSince reports whether the tree holds file as commit does and is unwritten since
+// run d started. For a run that only wrote it, since d finished. Then d read what commit
+// holds. A deletion dates only its directory.
 func (ev *evidence) unchangedSince(d cache.OutputDescriptor, file string, wrote bool) bool {
 	want, asked := ev.committed[file]
 	if !asked {
@@ -639,7 +662,7 @@ func (ev *evidence) writes(i int, claims []bool) bool {
 }
 
 // readRevisions answers what counts compares: which files each clean run's revision holds
-// unlike commit, and commit's copy of each file a run with uncommitted edits read. A
+// unlike commit, and commit's copy of each file a dirty run read. A
 // process per file and revision spent a 1104-file push's deadline.
 func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 	compared := map[string][]string{}
@@ -669,7 +692,9 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 			edited = append(edited, file)
 		}
 	}
+	end := job.TimeCall(ctx, callRevisions)
 	differing, err := vcs.DifferingPathsByRevision(ctx, ev.driver, ev.root, ev.commit, compared)
+	end()
 	if err != nil {
 		return err
 	}
@@ -689,6 +714,7 @@ func (ev *evidence) readCommitFiles(ctx context.Context, files []string) error {
 	if len(files) == 0 {
 		return nil
 	}
+	defer job.TimeCall(ctx, callBodies)()
 	opener, ok := ev.driver.(vcs.ObjectBatchOpener)
 	if !ok {
 		for _, file := range files {

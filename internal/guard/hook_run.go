@@ -25,12 +25,9 @@ import (
 // host's hook stream.
 func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, errOut io.Writer) error {
 	sf, opts := call.Flags, call.Output
-	started := time.Now()
-	// Started here rather than in Judge, so loading the rules spends the same budget.
+	ctx, started := takeHookStamps(ctx)
 	ctx, cancelInherited, deadlineErr := takeDelegation(ctx)
 	defer cancelInherited()
-	ctx, cancel := WithHookDeadline(ctx)
-	defer cancel()
 	// A deadline the handing magus spent is answered as a deny, never as an exit: a host
 	// reads a failed guard as no verdict. --observe and --message carry no verdict to deny.
 	if deadlineErr != nil && !sf.Observe && !sf.Message && sf.Duration == 0 {
@@ -124,11 +121,14 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		CallTimeout:    sf.CallTimeout,
 		ToolMs:         sf.Duration.Milliseconds(),
 		CallDigest:     sf.CallDigest,
+		DryRun:         call.DryRun,
 		ResultDigest:   sf.ResultDigest,
 	}
 	// A misnamed host is refused, never judged as another.
 	// --observe and --message carry no verdict, so they log it.
 	limits, known, refusal := e.applyHostFacts(ctx, &req)
+	ctx, cancel := WithHookDeadline(withHookBudget(ctx, hookBudget(limits, known)))
+	defer cancel()
 	if refusal != nil {
 		if !sf.Observe && !sf.Message && sf.Duration == 0 {
 			verdict := verdict.Judgment{

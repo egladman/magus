@@ -869,7 +869,7 @@ func uncheckedDenial(v runVerdict, me jobtypes.Job, checks []types.LeaseCheck, d
 func uncheckedCause(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Sprintf("opening the workspace took longer than the guard's %s budget", hookBudget)
+		return "opening the workspace outlasted the guard's budget"
 	case errors.Is(err, errNoDependency):
 		return "the guard was handed no way to open the workspace"
 	}

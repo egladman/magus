@@ -64,6 +64,8 @@ type HookCall struct {
 	Quiet bool
 	// Window names the terminal window a person typed this in, "" for a host's hook.
 	Window string
+	// DryRun is the global --dry-run: judge to the end under dryRunBudget.
+	DryRun bool
 }
 
 // phase starts the named phase of the command's startup trace, or traces nothing.

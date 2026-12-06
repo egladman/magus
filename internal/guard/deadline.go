@@ -19,20 +19,44 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/agent"
-	jobstore "github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/libs/safetyscissors/job"
+	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/types"
 )
-
-// hookBudget bounds one hook judgment, from the moment magus starts judging to its verdict.
-// It answers well inside the ten seconds a shipped wiring waits on a hook: the rest is
-// process start and exit.
-const hookBudget = 7 * time.Second
 
 // judgeReserve is held back from every phase for wording the verdict and writing the trail
 // row once the phases are done.
 const judgeReserve = 500 * time.Millisecond
+
+// watchdogMargin is how much sooner than its host a wiring's watchdog stops a hook.
+const watchdogMargin = time.Second
+
+// hookBudget bounds one hook judgment: the host's declared timeout less the watchdog's
+// margin and judgeReserve. It bounds a rule that hangs, not a person's wait. A host that
+// declares none gets dryRunBudget.
+func hookBudget(limits types.Limits, known bool) time.Duration {
+	if !known || limits.HookTimeoutMs <= 0 {
+		return dryRunBudget
+	}
+	return max(time.Duration(limits.HookTimeoutMs)*time.Millisecond-watchdogMargin-judgeReserve, 0)
+}
+
+type hookBudgetKey struct{}
+
+// withHookBudget sets the bound WithHookDeadline gives a judgment on ctx.
+func withHookBudget(ctx context.Context, budget time.Duration) context.Context {
+	return context.WithValue(ctx, hookBudgetKey{}, budget)
+}
+
+// judgmentBudget is the bound withHookBudget set on ctx, else dryRunBudget.
+// It is the whole judgment's bound, which its phases share.
+func judgmentBudget(ctx context.Context) time.Duration {
+	if budget, ok := ctx.Value(hookBudgetKey{}).(time.Duration); ok {
+		return budget
+	}
+	return dryRunBudget
+}
 
 // The phases of a judgment, as the trail row names them. phaseAnswer is the bound
 // JudgeWithin holds the whole judgment to.
@@ -50,10 +74,10 @@ const (
 	phaseNotices      = "notices"
 )
 
-// WithHookDeadline bounds ctx to the hook's budget from now, seven seconds against the
-// host's ten. A deadline ctx already carries that falls earlier stands.
+// WithHookDeadline bounds ctx to the budget withHookBudget set on it, from now. A deadline
+// ctx already carries that falls earlier stands.
 func WithHookDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, hookBudget)
+	return context.WithTimeout(ctx, judgmentBudget(ctx))
 }
 
 // HookDeadlineEnv hands a delegating magus's hook deadline to its delegate,
@@ -98,6 +122,12 @@ func RunDelegate(ctx context.Context, path string, args, env []string, stdin io.
 	if deadline, ok := ctx.Deadline(); ok {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%d", HookDeadlineEnv, deadline.UnixMilli()))
 	}
+	if stamps, ok := ctx.Value(hookStampsKey{}).(hookStamps); ok {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%d", hookShellStartedEnv, stamps.started.UnixMilli()))
+		if stamps.glue != "" {
+			cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%s", hookStartedEnv, stamps.glue))
+		}
+	}
 	out := &countingWriter{w: stdout}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, out, stderr
 	cmd.Cancel = func() error { return cmd.Process.Kill() }
@@ -110,6 +140,53 @@ func RunDelegate(ctx context.Context, path string, args, env []string, stdin io.
 		return DelegateKilledAnswering, err
 	}
 	return DelegateKilledUnanswered, err
+}
+
+// hookStartedEnv is when the hook's glue started, in unix milliseconds. `magus shell`
+// inherits it from the glue.
+const hookStartedEnv = "__MAGUS_HOOK_STARTED"
+
+// hookShellStartedEnv is when a delegating `magus shell` started, in unix milliseconds,
+// handed to its delegate.
+const hookShellStartedEnv = "__MAGUS_HOOK_SHELL_STARTED"
+
+// The phases a hook spends before the judging process starts, first on its trail row.
+const (
+	phaseHookGlue     = "hook_glue"
+	phaseHookDelegate = "hook_delegate"
+)
+
+type hookStampsKey struct{}
+
+// hookStamps is when the glue and this process started, and the phases they show were
+// spent before this process judged.
+type hookStamps struct {
+	glue    string
+	started time.Time
+	before  []journal.Phase
+}
+
+// phasesBeforeJudgment times the glue up to the first `magus shell`. When a magus handed
+// the call on, it also times that magus up to started. A stamp that is missing,
+// unreadable or later than what follows it times nothing.
+func phasesBeforeJudgment(glue, shell string, started time.Time) []journal.Phase {
+	at := func(value string) (time.Time, bool) {
+		ms, err := strconv.ParseInt(value, 10, 64)
+		return time.UnixMilli(ms), err == nil && ms > 0
+	}
+	var out []journal.Phase
+	glueAt, hasGlue := at(glue)
+	shellAt, delegated := at(shell)
+	if !delegated {
+		shellAt = started
+	}
+	if hasGlue && !glueAt.After(shellAt) {
+		out = append(out, timedPhase(phaseHookGlue, shellAt.Sub(glueAt), 0, false))
+	}
+	if delegated && !shellAt.After(started) {
+		out = append(out, timedPhase(phaseHookDelegate, started.Sub(shellAt), 0, false))
+	}
+	return out
 }
 
 // countingWriter is w, noting whether any byte went through it.
@@ -127,8 +204,7 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 
 // WithInheritedHookDeadline bounds ctx to the deadline in value, a
 // HookDeadlineEnv reading. An empty value changes nothing. A value that is not
-// unix milliseconds, is already past, or lies beyond hookBudget from now is an
-// error: no delegating magus sets one.
+// unix milliseconds, or is already past, is an error: no delegating magus sets one.
 func WithInheritedHookDeadline(ctx context.Context, value string) (context.Context, context.CancelFunc, error) {
 	if value == "" {
 		return ctx, func() {}, nil
@@ -138,11 +214,8 @@ func WithInheritedHookDeadline(ctx context.Context, value string) (context.Conte
 		return ctx, func() {}, fmt.Errorf("%s=%q is not a deadline in unix milliseconds, so the budget of the magus that handed this call on is unknown", HookDeadlineEnv, value)
 	}
 	deadline := time.UnixMilli(ms)
-	switch left := time.Until(deadline); {
-	case left <= 0:
+	if left := time.Until(deadline); left <= 0 {
 		return ctx, func() {}, fmt.Errorf("%s=%q passed %s ago, so the magus that handed this call on had no budget left for it", HookDeadlineEnv, value, roundBudget(-left))
-	case left > hookBudget:
-		return ctx, func() {}, fmt.Errorf("%s=%q is %s away, past the hook's %s budget, so no magus handing this call on set it", HookDeadlineEnv, value, roundBudget(left), hookBudget)
 	}
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	return ctx, cancel, nil
@@ -174,6 +247,15 @@ func untilReserve(ctx context.Context) (budget time.Duration, bounded bool) {
 		return 0, false
 	}
 	return max(time.Until(deadline)-judgeReserve, 0), true
+}
+
+// phaseBudget is what a phase may spend: what remains of ctx's deadline less judgeReserve,
+// or the hook's budget when ctx has no deadline. Phases share the one deadline.
+func phaseBudget(ctx context.Context) time.Duration {
+	if budget, bounded := untilReserve(ctx); bounded {
+		return budget
+	}
+	return judgmentBudget(ctx)
 }
 
 // TimeRuleLoad runs load, which reads the workspace's guard rules, and times it against
@@ -248,10 +330,7 @@ func boundedPhase[T any](ctx context.Context, phase string, call func(context.Co
 		return zero, context.DeadlineExceeded
 	}
 	log.begin(phase)
-	budget, bounded := untilReserve(ctx)
-	if !bounded {
-		budget = hookBudget
-	}
+	budget := phaseBudget(ctx)
 	wait, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	start := time.Now()
@@ -269,22 +348,10 @@ func JudgeLapsed(ctx context.Context, deps Dependencies, req Request) (verdict.J
 	return v, v.Decision == verdict.Deny && log.lapseDenied()
 }
 
-// JudgeWithin runs judge, a hook judgment for req, and answers by the hook's deadline on
-// ctx plus judgeReserve whether or not judge has: past that it answers unjudged, recorded
-// on the trail with the judgment lapsed, and leaves judge running for the process exit to
-// reclaim. A dry run has no host waiting on it and is judged to the end.
-//
-// Judge bounds each workspace rule phase, but not everything else on its path: a rule that
-// opens the workspace, the host's hook timeout read off its harness, a lock held by another
-// process. A host that cuts a hook off runs the call with no rule applied and tells the
-// agent nothing, so a late verdict is worth less than an unjudged one on time.
-//
-// base resolves the trail's location, names the judging binary and carries the spell
-// catalog when judge has not answered; judge loads the rest itself, inside the bound.
-//
-// A call to a tool the host's tool rows call inert, carrying nothing a rule reads, passes
-// without judge running at all: every tool reaches the guard, and loading the workspace's
-// rules for a todo list costs the host a hook's worth of waiting.
+// JudgeWithin runs judge for req and answers by ctx's hook deadline plus judgeReserve.
+// Past that it refuses the call as not judged. A host that cuts a hook off runs the call
+// unjudged and silently, so a refusal on time beats a late verdict. A dry run is judged to
+// the end, and an inert tool's call passes unjudged.
 func JudgeWithin(ctx context.Context, base Dependencies, req Request, judge func(context.Context) verdict.Judgment) verdict.Judgment {
 	if inertCall(req) {
 		return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
@@ -298,7 +365,12 @@ func JudgeWithin(ctx context.Context, base Dependencies, req Request, judge func
 		ctx = BeginJudgment(ctx, base.CacheDir, req)
 	}
 	log := &phaseLog{start: time.Now()}
-	ctx = jobstore.WithCallClock(context.WithValue(ctx, phaseLogKey{}, log), log.beginCall)
+	if stamps, ok := ctx.Value(hookStampsKey{}).(hookStamps); ok {
+		for _, p := range stamps.before {
+			log.record(p)
+		}
+	}
+	ctx = job.WithCallClock(context.WithValue(ctx, phaseLogKey{}, log), log.beginCall)
 	deadline, _ := ctx.Deadline()
 	done := make(chan verdict.Judgment, 1)
 	go func() { done <- judge(ctx) }()
@@ -306,7 +378,6 @@ func JudgeWithin(ctx context.Context, base Dependencies, req Request, judge func
 	defer timer.Stop()
 	select {
 	case v := <-done:
-		begunJudgment(ctx).answeredInTime()
 		return v
 	case <-timer.C:
 		if leftRunning != nil {
@@ -314,48 +385,6 @@ func JudgeWithin(ctx context.Context, base Dependencies, req Request, judge func
 		}
 		return unjudged(context.WithoutCancel(ctx), base, req, log)
 	}
-}
-
-// lapsesBeforeDegrade is how many judgments in a row a session's calls that change state are
-// denied for lapsing. Past it they pass with a notice until one answers in time.
-// A guard always late would otherwise deny every edit and spawn.
-const lapsesBeforeDegrade = 2
-
-// lapseStage is where a session stands after some judgments in a row ran out of time.
-type lapseStage int
-
-const (
-	// lapseDenies: a call that changes state is denied.
-	lapseDenies lapseStage = iota
-	// lapseDegrades: the first call past lapsesBeforeDegrade passes with a notice naming
-	// the cause and what to check.
-	lapseDegrades
-	// lapseStillDegraded: later calls pass with a notice saying only that the guard is
-	// still not judging.
-	lapseStillDegraded
-)
-
-// stageAtLapses is the stage inARow lapses in a row put a session at, this one included. Zero,
-// a session whose lapses are not counted, denies.
-func stageAtLapses(inARow int) lapseStage {
-	switch {
-	case inARow <= lapsesBeforeDegrade:
-		return lapseDenies
-	case inARow == lapsesBeforeDegrade+1:
-		return lapseDegrades
-	}
-	return lapseStillDegraded
-}
-
-// unjudgedNote tells a session that one of its calls went through with no rule judging it.
-func unjudgedNote() string {
-	return fmt.Sprintf("This guard check did not finish within %s, so no rule judged this call; it ran because it only reads.", hookBudget)
-}
-
-// unjudgedOutsideNote tells a session that a call went through with no rule judging it
-// because it writes only outside every checkout and the workspace.
-func unjudgedOutsideNote() string {
-	return fmt.Sprintf("This guard check did not finish within %s, so no rule judged this call; it ran because it writes only outside every checkout and this workspace.", hookBudget)
 }
 
 // writesOnlyOutside reports a line that only reads but for file redirects and tee's files,
@@ -434,23 +463,12 @@ func stripOutsideWrites(command string, s *syntax.Stmt, outside func(*syntax.Wor
 	return wrote, true
 }
 
-// unjudged is the verdict for a hook call whose judgment did not answer within the bound,
-// in the stance a lapsed workspace rule phase takes: a call that changes state is denied
-// and one that only reads defers with a note. A call with nothing to judge defers as it
-// would have. It ends the call's judgment mark, since the host got its answer in time.
-//
-// The built-in rules that read only the call run first (lapsedRules), and what they refuse
-// is refused however the call is graded below.
-//
-// Past lapsesBeforeDegrade lapses in a row in the session, a call that changes state passes
-// too, with a notice naming the phase that stalled, unless it pushes; the first such notice
-// says why and what to check, the rest say only that the guard is still not judging. The
-// trail row records log's finished phases, the one underway, and the bound.
-//
-// A bound worker's command, and a subagent's write or command reaching a live
-// job's checkout, are never degraded.
+// unjudged answers a hook call whose judgment missed the bound. Nothing judged the call,
+// so it is refused as not judged, unless a built-in rule that reads only the call refused
+// it first. A call with nothing to judge defers.
 func unjudged(ctx context.Context, base Dependencies, req Request, log *phaseLog) verdict.Judgment {
 	elapsed := time.Since(log.start)
+	budget := judgmentBudget(ctx)
 	deferred := verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
 	who := hookAttribution{Host: req.Host, Form: req.Form, Session: req.Session, Agent: req.Agent, Transcript: req.Transcript, Event: req.Event, Window: req.Window}
 	input, isPath, callDir := req.Input, req.IsPath, ""
@@ -458,8 +476,6 @@ func unjudged(ctx context.Context, base Dependencies, req Request, log *phaseLog
 		callDir = req.Dir
 		ctx = hookContextAt(ctx, base, req.Dir)
 	}
-	call := judgedCall{seam: seamCommand, what: "this command", lease: req.Lease}
-	readOnly := false
 	env, isEnvelope := decodeHookEnvelope(req.Input, req.Tools)
 	if isEnvelope {
 		ctx = hookContextAt(ctx, base, env.Cwd)
@@ -470,8 +486,9 @@ func unjudged(ctx context.Context, base Dependencies, req Request, log *phaseLog
 		who.Transcript = cmp.Or(who.Transcript, env.Who.Transcript)
 		who.Event = cmp.Or(who.Event, env.Who.Event)
 		who.Agent = cmp.Or(who.Agent, env.Who.Agent)
-		input, isPath, readOnly = cmp.Or(env.Read, env.Value), isPath || env.IsPath, env.ReadOnlyTool
+		input, isPath = cmp.Or(env.Read, env.Value), isPath || env.IsPath
 	}
+	// The host got its answer in time, so the call's judgment mark ends.
 	mark := begunJudgment(ctx)
 	mark.end()
 	if req.Observe || req.Message || input == "" || (isEnvelope && (env.NothingToJudge || env.LoadedSkill != "")) {
@@ -482,106 +499,35 @@ func unjudged(ctx context.Context, base Dependencies, req Request, log *phaseLog
 	// A hook carries no flag: a worker's lease is its binding, which a lapse
 	// may have beaten Judge to reading.
 	lease, leaseFrom := resolveLease(who, req.Lease, boundJob(who, hookLocation(ctx, base)).Job)
-	call.lease = lease
 	tool := hookToolCommand
-	pushes, writesOutside := false, false
+	call := judgedCall{seam: seamCommand, what: "this command", lease: lease, command: input, dialect: effectiveDialect(base.ShellDialect)}
 	switch {
 	case isPath:
 		tool = hookToolWrite
-		call = judgedCall{seam: seamWrite, changes: true, what: "this file write", lease: lease}
-	case env.IsContinue:
-		// A message changes nothing magus judges, so a lapse never holds it.
-		call = judgedCall{seam: seamSpawn, what: "a message", lease: lease}
+		call = judgedCall{seam: seamWrite, changes: true, what: "this file write", lease: lease, path: input}
 	case env.IsSpawn:
 		call = judgedCall{seam: seamSpawn, changes: true, what: "a subagent spawn", lease: lease}
-	default:
-		d := effectiveDialect(base.ShellDialect)
-		call.changes = !readOnly && !readOnlyLine(input, d) && !recoveryLine(ctx, input, d, req.Lease, req.Lease == "", hookLocation(ctx, base))
-		cmds, _ := ParseCommandsDialect(input, d)
-		pushes = slices.ContainsFunc(cmds, isPush)
-		writesOutside = call.changes && !pushes && writesOnlyOutside(input, d, callDir, hookLocation(ctx, base).workspace, userHome())
 	}
 	judged := deferred
 	judged.Lease, judged.LeaseFrom = lease, string(leaseFrom)
-	inARow := mark.recordLapse()
 	builtins := lapsedRules(ctx, base, log, req, env, who, input, isPath, hookLocation(ctx, base).cacheDir, callDir)
 	switch {
 	case builtins.Deny != "":
 		judged.Decision, judged.Reason, judged.Rule = verdict.Deny, builtins.Deny, builtins.RuleName()
-	case writesOutside:
-		judged = applyRuleFailureNote(judged, unjudgedOutsideNote(), advisoryUnfinished)
-	case call.changes && (stageAtLapses(inARow) == lapseDenies || pushes ||
-		!isPath && lapsedPersonOnly(ctx, base, log, hookLocation(ctx, base).workspace, input) ||
-		lapsedInJobCheckout(ctx, base, who, lease, isPath, input, callDir, effectiveDialect(base.ShellDialect))):
-		// A push is never degraded: the gate it needs proven is in the run log, which only
-		// a judgment that finishes reads.
-		lapse := ruleLapse{budget: hookBudget, said: lapseWording{"the guard's judgment", "finish"}, slowest: log.slowestCall(elapsed)}
-		judged.Decision, judged.Reason, judged.Rule = verdict.Deny, lapseReason(call, lapse, false), string(advisoryUnfinished)
-	case call.changes:
-		where := stallSite(stalled, isStalled, finished)
-		judged = applyRuleFailureNote(judged, degradedNote(call, where, inARow), advisoryUnfinished)
+	case env.IsContinue:
+		// A message changes nothing magus judges, so a lapse never holds it.
 	default:
-		judged = applyRuleFailureNote(judged, unjudgedNote(), advisoryUnfinished)
+		lapse := ruleLapse{budget: budget, said: lapseWording{"the guard's judgment", "finish"}, stopped: stallSite(stalled, isStalled, finished), slowest: log.slowestCall(elapsed)}
+		judged.Decision, judged.Reason, judged.Rule = verdict.Deny, lapseReason(call, lapse, false), string(advisoryUnfinished)
 	}
 	row := &phaseLog{start: log.start, done: finished}
 	if isStalled {
 		row.done = append(row.done, stalled)
 	}
-	row.done = append(row.done, timedPhase(phaseAnswer, elapsed, hookBudget, true))
+	row.done = append(row.done, timedPhase(phaseAnswer, elapsed, budget, true))
 	ctx = context.WithValue(ctx, phaseLogKey{}, row)
 	appendHookActivity(ctx, hookLocation(ctx, base), input, who, tool, lease, "", "", "", judged, workspaceRuleRecord{}, base.judging(callDir))
 	return judged
-}
-
-// lapsedInJobCheckout reports a call a lease boundary exists to grade: a bound
-// worker's command, or a subagent reaching a live job's checkout. A subagent's
-// host cwd stays the session's, so the line's own cds and paths decide.
-func lapsedInJobCheckout(ctx context.Context, base Dependencies, who hookAttribution, lease string, isPath bool, input, callDir string, d Dialect) bool {
-	if who.Agent == "" {
-		return false
-	}
-	rows, err := leaseRows(ctx, hookLocation(ctx, base))
-	if err != nil {
-		return false
-	}
-	live := slices.DeleteFunc(slices.Clone(rows), func(row job.Job) bool { return !row.State.Live() })
-	if !isPath && slices.ContainsFunc(live, func(row job.Job) bool { return row.ID == lease }) {
-		return true
-	}
-	wheres := []string{input}
-	if !isPath {
-		wheres = lineReach(input, d, callDir)
-	}
-	return slices.ContainsFunc(live, func(row job.Job) bool {
-		root := row.CheckoutRoot
-		if row.Worktree.Standing() {
-			root = row.Worktree.Root
-		}
-		return root != "" && slices.ContainsFunc(wheres, func(where string) bool {
-			_, in := workspaceRelative(root, where)
-			return in
-		})
-	})
-}
-
-// lineReach is where a line acts: start, each directory its cds reach, and each
-// path it may write.
-func lineReach(line string, d Dialect, start string) []string {
-	out := []string{start}
-	f, err := parseFile(line, d)
-	if err != nil {
-		return out
-	}
-	home := userHome()
-	for _, dir := range stmtDirs(f, line, start, home) {
-		out = append(out, dir)
-	}
-	for _, w := range placedWriteCandidates(line, d, start, home) {
-		if p, ok := w.place(home); ok {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 // stallSite words where a lapsed judgment stopped: in the phase underway, else after the
@@ -596,18 +542,6 @@ func stallSite(stalled journal.Phase, isStalled bool, finished []journal.Phase) 
 	return "before its first phase"
 }
 
-// degradedNote tells a session that a call that changes state went through unjudged, the
-// inARow-th judgment in a row to run out of time, which stopped where. Only the first past
-// lapsesBeforeDegrade says where to look.
-// It names no cause: nothing on this path measured one.
-func degradedNote(call judgedCall, where string, inARow int) string {
-	if stageAtLapses(inARow) == lapseStillDegraded {
-		return fmt.Sprintf("The guard is still not finishing in time (%d judgments in a row), so %s ran unjudged, as the notice before said.", inARow, call.what)
-	}
-	return fmt.Sprintf("The guard has run out of its %s budget on %d judgments in a row in this session, so %s ran with no rule judging it, and so will every call "+
-		"until a judgment finishes in time. This one stalled %s. Nothing measured why: this call's trail row "+
-		"times each phase, and `magus status` shows what is running.", hookBudget, inARow, call.what, where)
-}
 
 // phaseLog collects the phases of one judgment for its trail row, the one underway, and the
 // dependencies it loaded, which a lapse grades the built-in rules by. The judgment writes
@@ -651,6 +585,7 @@ func (l *phaseLog) beginCall(name string) (end func()) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		c.took, c.ended = time.Since(c.start), true
+		l.done = append(l.done, timedPhase(c.name, c.took, 0, false))
 	}
 }
 
@@ -857,6 +792,8 @@ type ruleLapse struct {
 	said, failed lapseWording
 	// slowest is the phase's longest timed call, zero when it timed none.
 	slowest timedCall
+	// stopped says where the judgment stopped, "" when unknown.
+	stopped string
 }
 
 // timedCall is one call a judgment timed. took is how long it ran, or has
@@ -867,11 +804,6 @@ type timedCall struct {
 	open     bool
 }
 
-// holdsMost reports a call that took over half the phase. Then no retry gets
-// lucky: that call is the cost.
-func (c timedCall) holdsMost() bool {
-	return c.name != "" && c.of > 0 && 2*c.took > c.of
-}
 
 // lapseWording is a phase as one sentence names it: subject did not verb within the budget.
 type lapseWording struct {
@@ -901,26 +833,47 @@ func roundBudget(d time.Duration) time.Duration {
 	return d.Round(time.Millisecond)
 }
 
-// lapseReason is the deny for a call that changes state when a phase of its judgment ran out
-// of time. dryRun words it for a person grading the call ahead of time: not graded.
+// lapseReason refuses a call whose judgment ran out of time. It says the call was not
+// judged, which is no verdict, and names the dry run that finishes the judgment off the
+// hook. dryRun words it for that dry run.
 func lapseReason(call judgedCall, l ruleLapse, dryRun bool) string {
-	if dryRun {
-		return fmt.Sprintf("magus did not finish grading %s: %s, so it is not graded. "+
-			"A dry run is bounded at %s and a hook at %s, so a hook would deny the call as well.",
-			call.what, l.what(), dryRunBudget, hookBudget)
+	stopped := l.what()
+	if l.stopped != "" {
+		stopped += ", stopping " + l.stopped
 	}
-	retry := "A retry passes only if judging costs less this time, such as on a less loaded machine; if it lapses twice, report it rather than repeat it. "
-	if l.slowest.holdsMost() {
-		still := ""
+	if l.slowest.name != "" {
+		stopped += fmt.Sprintf("; its slowest host call, %s, took %s", l.slowest.name, roundBudget(l.slowest.took))
 		if l.slowest.open {
-			still = ", still running"
+			stopped += " and was still running"
 		}
-		retry = fmt.Sprintf("Its slowest host call, %s, took %s of the %s spent%s, so a retry will not help: report it rather than repeat it. ",
-			l.slowest.name, roundBudget(l.slowest.took), roundBudget(l.slowest.of), still)
 	}
-	return fmt.Sprintf("magus ran out of time judging %s: %s. "+
-		"A call that changes state is denied rather than let through unjudged. "+
-		"%sThe guard answers within %s, inside the host's hook timeout, "+
-		"because a hook the host cuts off is a call it runs with no rule applied.",
-		call.what, l.what(), retry, hookBudget)
+	if dryRun {
+		return fmt.Sprintf("Not judged: magus did not finish judging %s: %s. "+
+			"A dry run is bounded at %s, and a rule that outlasts it is a rule that hangs: report it.",
+			call.what, stopped, dryRunBudget)
+	}
+	return fmt.Sprintf("Not judged: magus did not finish judging %s: %s. "+
+		"Nothing ran, and this is no verdict on the call. "+
+		"Finish the same judgment off the hook, bounded at %s, then retry the call:\n  %s",
+		call.what, stopped, dryRunBudget, dryRunLine(call))
+}
+
+// dryRunLine is the command that judges call to the end, off the hook.
+func dryRunLine(call judgedCall) string {
+	switch {
+	case call.path != "":
+		return "magus shell --dry-run --path " + shellQuoted(call.path)
+	case call.command != "":
+		return "magus shell --dry-run " + shellQuoted(call.command)
+	}
+	return "magus shell --dry-run, with the same call on stdin"
+}
+
+// shellQuoted is s as one POSIX shell word. Only a NUL byte fails syntax.Quote, and that
+// word is single-quoted as is.
+func shellQuoted(s string) string {
+	if q, err := syntax.Quote(s, syntax.LangPOSIX); err == nil {
+		return q
+	}
+	return fmt.Sprintf("'%s'", strings.ReplaceAll(s, "'", `'\''`))
 }

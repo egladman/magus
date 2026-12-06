@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -126,7 +127,64 @@ func TestWithHookDeadlineKeepsAnEarlierOne(t *testing.T) {
 	defer cancelHook()
 	got, ok = ctx.Deadline()
 	require.True(t, ok)
-	assert.WithinDuration(t, time.Now().Add(hookBudget), got, time.Second)
+	assert.WithinDuration(t, time.Now().Add(dryRunBudget), got, time.Second, "no budget set leaves the dry run's")
+
+	ctx, cancelHook = WithHookDeadline(withHookBudget(t.Context(), 3*time.Second))
+	defer cancelHook()
+	got, ok = ctx.Deadline()
+	require.True(t, ok)
+	assert.WithinDuration(t, time.Now().Add(3*time.Second), got, time.Second)
+}
+
+// HookBudgetSuite pins the bound a host's declared hook timeout gives a judgment.
+type HookBudgetSuite struct{ suite.Suite }
+
+func TestHookBudgetSuite(t *testing.T) { suite.Run(t, new(HookBudgetSuite)) }
+
+func (s *HookBudgetSuite) TestADeclaredTimeoutLeavesTheWatchdogAndTheReserve() {
+	s.Equal(60*time.Second-watchdogMargin-judgeReserve, hookBudget(types.Limits{HookTimeoutMs: 60_000}, true))
+}
+
+func (s *HookBudgetSuite) TestAnUnknownHostGetsTheDryRunsBudget() {
+	s.Equal(dryRunBudget, hookBudget(types.Limits{HookTimeoutMs: 60_000}, false))
+}
+
+func (s *HookBudgetSuite) TestNoDeclaredTimeoutGetsTheDryRunsBudget() {
+	s.Equal(dryRunBudget, hookBudget(types.Limits{}, true))
+}
+
+func (s *HookBudgetSuite) TestATimeoutShorterThanTheMarginsIsNoBudget() {
+	s.Equal(time.Duration(0), hookBudget(types.Limits{HookTimeoutMs: 1000}, true))
+}
+
+// PhaseBudgetSuite pins what a phase may spend of the one deadline, against a frozen clock.
+type PhaseBudgetSuite struct{ suite.Suite }
+
+func TestPhaseBudgetSuite(t *testing.T) { suite.Run(t, new(PhaseBudgetSuite)) }
+
+// budgetWithin is phaseBudget with left on the clock, read in a bubble whose clock moves
+// only when every goroutine waits.
+func (s *PhaseBudgetSuite) budgetWithin(left time.Duration) time.Duration {
+	var got time.Duration
+	synctest.Test(s.T(), func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), left)
+		defer cancel()
+		got = phaseBudget(ctx)
+	})
+	return got
+}
+
+func (s *PhaseBudgetSuite) TestAnUnboundedJudgmentGetsTheHookBudget() {
+	s.Equal(dryRunBudget, phaseBudget(s.T().Context()))
+	s.Equal(5*time.Second, phaseBudget(withHookBudget(s.T().Context(), 5*time.Second)))
+}
+
+func (s *PhaseBudgetSuite) TestAPhaseGetsAllButTheReserve() {
+	s.Equal(time.Minute-judgeReserve, s.budgetWithin(time.Minute))
+}
+
+func (s *PhaseBudgetSuite) TestNoTimePastTheReserveIsNoBudget() {
+	s.Equal(time.Duration(0), s.budgetWithin(judgeReserve/2))
 }
 
 // InheritedHookDeadlineSuite pins the deadline a delegate inherits.
@@ -165,15 +223,8 @@ func (s *InheritedHookDeadlineSuite) TestAPastDeadlineIsAnError() {
 	s.ErrorContains(err, "had no budget left")
 }
 
-func (s *InheritedHookDeadlineSuite) TestADeadlineBeyondTheBudgetIsAnError() {
-	far := strconv.FormatInt(time.Now().Add(hookBudget+time.Minute).UnixMilli(), 10)
-	_, cancel, err := WithInheritedHookDeadline(s.T().Context(), far)
-	defer cancel()
-	s.ErrorContains(err, "past the hook's 7s budget")
-}
-
-func (s *InheritedHookDeadlineSuite) TestADeadlineWithinTheBudgetBoundsTheContext() {
-	want := time.Now().Add(hookBudget / 2)
+func (s *InheritedHookDeadlineSuite) TestAFutureDeadlineBoundsTheContext() {
+	want := time.Now().Add(time.Hour)
 	ctx, cancel, err := WithInheritedHookDeadline(s.T().Context(), strconv.FormatInt(want.UnixMilli(), 10))
 	defer cancel()
 	s.Require().NoError(err)
@@ -207,7 +258,7 @@ func (s *InheritedHookDeadlineSuite) TestTheJudgmentLapsesWithTheInheritedDeadli
 		return verdict.Judgment{Decision: verdict.Defer}
 	})
 	s.Equal(string(advisoryUnfinished), v.Rule)
-	s.Less(time.Since(start), hookBudget/2)
+	s.Less(time.Since(start), 2*time.Second)
 }
 
 // DelegateHookDeadlineSuite runs a shell script as a hook call's delegate.
@@ -386,24 +437,24 @@ func TestBoundedPhaseAnswersInTime(t *testing.T) {
 	require.Len(t, phases, 2)
 	assert.False(t, phases[0].Lapsed)
 	assert.False(t, phases[1].Lapsed, "an error answered in time is the call's own, not a lapse")
-	assert.Equal(t, hookBudget.Milliseconds(), phases[0].BudgetMs, "no deadline leaves the hook budget")
+	assert.Equal(t, dryRunBudget.Milliseconds(), phases[0].BudgetMs, "no deadline and no hook budget leaves the dry run's")
 }
 
-// A judgment stuck where no deadline reaches still answers in time: past the hook's bound a
-// call that changes state is denied, one that only reads goes through with a note, and the
-// trail records the judgment as lapsed. The host got its answer, so the mark is ended.
+// A judgment stuck where no deadline reaches still answers in time. Past the hook's bound
+// every call is refused as not judged, naming the dry run that finishes it. The trail
+// records the judgment as lapsed. The host got its answer, so the mark is ended.
 func TestJudgeWithinAnswersAStuckJudgmentByTheDeadline(t *testing.T) {
 	// A host's read tool, as the hook glue restates it.
 	read := `{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Read","tool_input":{"command":"sed -n 1,40p notes.txt"}}`
 	cases := map[string]struct {
-		req      Request
-		decision verdict.Decision
-		tool     string
+		req    Request
+		dryRun string
+		tool   string
 	}{
-		"a command that changes state": {req: Request{Input: "touch notes.txt"}, decision: verdict.Deny, tool: hookToolCommand},
-		"a file write":                 {req: Request{Input: "notes.txt", IsPath: true}, decision: verdict.Deny, tool: hookToolWrite},
-		"a command that reads":         {req: Request{Input: "ls -la"}, decision: verdict.Advise, tool: hookToolCommand},
-		"a host's read":                {req: Request{Input: read}, decision: verdict.Advise, tool: hookToolCommand},
+		"a command that changes state": {req: Request{Input: "touch notes.txt"}, dryRun: "magus shell --dry-run 'touch notes.txt'", tool: hookToolCommand},
+		"a file write":                 {req: Request{Input: "notes.txt", IsPath: true}, dryRun: "magus shell --dry-run --path notes.txt", tool: hookToolWrite},
+		"a command that reads":         {req: Request{Input: "ls -la"}, dryRun: "magus shell --dry-run 'ls -la'", tool: hookToolCommand},
+		"a host's read":                {req: Request{Input: read}, dryRun: "magus shell --dry-run", tool: hookToolCommand},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -422,12 +473,10 @@ func TestJudgeWithinAnswersAStuckJudgmentByTheDeadline(t *testing.T) {
 				return verdict.Judgment{Decision: verdict.Defer}
 			})
 			assert.Less(t, time.Since(start), 2*time.Second)
-			assert.Equal(t, verdictWithRule(c.decision, string(advisoryUnfinished)), unworded(v))
-			if c.decision == verdict.Deny {
-				assert.Contains(t, v.Reason, "the guard's judgment did not finish within 7s. A call that changes state is denied rather than let through unjudged. A retry passes only if judging costs less this time, such as on a less loaded machine; if it lapses twice, report it rather than repeat it.")
-			} else {
-				assert.Equal(t, unjudgedNote(), v.Context)
-			}
+			assert.Equal(t, verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v))
+			assert.True(t, strings.HasPrefix(v.Reason, "Not judged: magus did not finish judging "), v.Reason)
+			assert.Contains(t, v.Reason, "Nothing ran, and this is no verdict on the call.")
+			assert.Contains(t, v.Reason, c.dryRun)
 
 			rows := callsOfKind(t, cacheDir, journal.CallKindAgentCommand)
 			require.Len(t, rows, 1)
@@ -435,7 +484,7 @@ func TestJudgeWithinAnswersAStuckJudgmentByTheDeadline(t *testing.T) {
 			require.NotNil(t, rows[0].Guard)
 			require.NotEmpty(t, rows[0].Guard.Phases)
 			wantPhase := rows[0].Guard.Phases[0]
-			wantPhase.Name, wantPhase.BudgetMs = phaseAnswer, hookBudget.Milliseconds()
+			wantPhase.Name, wantPhase.BudgetMs = phaseAnswer, dryRunBudget.Milliseconds()
 			assert.Equal(t, wantPhase, rows[0].Guard.Phases[0])
 			assert.True(t, rows[0].Guard.Phases[0].Lapsed)
 
@@ -450,8 +499,7 @@ func TestJudgeWithinAnswersAStuckJudgmentByTheDeadline(t *testing.T) {
 	}
 }
 
-// A host call holding a judgment past its deadline is named in the deny. The
-// deny says a retry will not help.
+// A host call holding a judgment past its deadline is named in the refusal.
 func TestJudgeWithinNamesTheHostCallThatHeldALapse(t *testing.T) {
 	ctx, _ := spawnFixture(t)
 	waitForLapsedWork(t)
@@ -469,21 +517,85 @@ func TestJudgeWithinNamesTheHostCallThatHeldALapse(t *testing.T) {
 	})
 
 	assert.Equal(t, verdict.Deny, v.Decision)
-	assert.Contains(t, v.Reason, "Its slowest host call, job.forkFacts, took ")
-	assert.Contains(t, v.Reason, "still running, so a retry will not help")
-	assert.NotContains(t, v.Reason, "A retry passes only if")
+	assert.Contains(t, v.Reason, "its slowest host call, job.forkFacts, took ")
+	assert.Contains(t, v.Reason, " and was still running.")
 }
 
-// A lapse no one call explains keeps the advice to retry once.
-func TestLapseReasonKeepsTheRetryWhenNoCallHoldsMost(t *testing.T) {
-	call := judgedCall{what: "this command"}
-	lapse := ruleLapse{budget: time.Second, said: lapseWording{"the rule", "answer"},
+type HookStampsSuite struct {
+	suite.Suite
+	started time.Time
+}
+
+func TestHookStampsSuite(t *testing.T) { suite.Run(t, new(HookStampsSuite)) }
+
+func (s *HookStampsSuite) SetupTest() { s.started = time.UnixMilli(10_000) }
+
+func (s *HookStampsSuite) TestTheGlueRunsUntilThisProcessStarted() {
+	got := phasesBeforeJudgment("8000", "", s.started)
+	s.Equal([]journal.Phase{{Name: phaseHookGlue, ElapsedMs: 2000}}, got)
+}
+
+func (s *HookStampsSuite) TestADelegatingMagusSplitsTheGlueFromTheDelegation() {
+	got := phasesBeforeJudgment("8000", "9500", s.started)
+	s.Equal([]journal.Phase{{Name: phaseHookGlue, ElapsedMs: 1500}, {Name: phaseHookDelegate, ElapsedMs: 500}}, got)
+}
+
+func (s *HookStampsSuite) TestAMissingOrLaterStampTimesNothing() {
+	s.Empty(phasesBeforeJudgment("", "", s.started))
+	s.Empty(phasesBeforeJudgment("soon", "", s.started))
+	s.Empty(phasesBeforeJudgment("12000", "", s.started))
+}
+
+func (s *HookStampsSuite) TestJudgeWithinPutsThemFirstOnTheTrailRow() {
+	ctx := context.WithValue(s.T().Context(), hookStampsKey{}, hookStamps{before: phasesBeforeJudgment("8000", "", s.started)})
+	var first journal.Phase
+	JudgeWithin(ctx, Dependencies{}, Request{Input: "ls", Host: "claude-code"}, func(ctx context.Context) verdict.Judgment {
+		first = judgmentPhases(ctx).finished()[0]
+		return verdict.Judgment{Decision: verdict.Defer}
+	})
+	s.Equal(phaseHookGlue, first.Name)
+}
+
+func (s *HookStampsSuite) TestAnEndedHostCallIsATrailPhase() {
+	log := &phaseLog{start: time.Now()}
+	log.beginCall("unverified.open")()
+	s.Equal("unverified.open", log.finished()[0].Name)
+}
+
+// LapseReasonSuite pins the not-judged refusal: what stopped, and the dry run that
+// finishes the same judgment off the hook.
+type LapseReasonSuite struct{ suite.Suite }
+
+func TestLapseReasonSuite(t *testing.T) { suite.Run(t, new(LapseReasonSuite)) }
+
+func (s *LapseReasonSuite) lapse() ruleLapse {
+	return ruleLapse{budget: time.Second, said: lapseWording{"the rule", "answer"}, stopped: "its inspect phase",
 		slowest: timedCall{name: "job.forkFacts", took: 300 * time.Millisecond, of: time.Second}}
+}
 
-	reason := lapseReason(call, lapse, false)
+func (s *LapseReasonSuite) TestACommandNamesItsDryRun() {
+	reason := lapseReason(judgedCall{what: "this command", command: "git push origin it's"}, s.lapse(), false)
+	s.Equal("Not judged: magus did not finish judging this command: the rule did not answer within 1s, "+
+		"stopping its inspect phase; its slowest host call, job.forkFacts, took 300ms. "+
+		"Nothing ran, and this is no verdict on the call. "+
+		"Finish the same judgment off the hook, bounded at 2m0s, then retry the call:\n"+
+		`  magus shell --dry-run "git push origin it's"`, reason)
+}
 
-	assert.Contains(t, reason, "A retry passes only if judging costs less this time")
-	assert.NotContains(t, reason, "job.forkFacts")
+func (s *LapseReasonSuite) TestAWriteNamesItsPath() {
+	reason := lapseReason(judgedCall{what: "this file write", path: "/tmp/a b.go"}, s.lapse(), false)
+	s.True(strings.HasSuffix(reason, "\n  magus shell --dry-run --path '/tmp/a b.go'"), reason)
+}
+
+func (s *LapseReasonSuite) TestACallWithNoLineSaysToPipeIt() {
+	reason := lapseReason(judgedCall{what: "a subagent spawn"}, s.lapse(), false)
+	s.True(strings.HasSuffix(reason, "magus shell --dry-run, with the same call on stdin"), reason)
+}
+
+func (s *LapseReasonSuite) TestADryRunSaysToReportIt() {
+	reason := lapseReason(judgedCall{what: "this command", command: "ls"}, s.lapse(), true)
+	s.Contains(reason, "A dry run is bounded at 2m0s, and a rule that outlasts it is a rule that hangs: report it.")
+	s.NotContains(reason, "magus shell --dry-run")
 }
 
 // A workspace rule's lapse names the host call that held the judgment, as the whole
@@ -498,9 +610,8 @@ func TestDenyLapseNamesTheHostCallThatHeldARuleLapse(t *testing.T) {
 	require.True(t, denyLapse(asked, judgedCall{what: "this command", changes: true}))
 
 	assert.Equal(t, verdict.Deny, asked.answer.Decision)
-	assert.Contains(t, asked.answer.Reason, "Its slowest host call, job.forkFacts, took ")
-	assert.Contains(t, asked.answer.Reason, "still running, so a retry will not help")
-	assert.NotContains(t, asked.answer.Reason, "A retry passes only if")
+	assert.Contains(t, asked.answer.Reason, "its slowest host call, job.forkFacts, took ")
+	assert.Contains(t, asked.answer.Reason, " and was still running.")
 }
 
 // A judgment that answers in time is the verdict, and a dry run is judged to the end.
@@ -528,9 +639,8 @@ func TestLapseWordingNamesTheBudget(t *testing.T) {
 }
 
 // A rule load that ran out of time is judged as a phase that lapsed, not as a broken
-// magusfile: a write is denied naming the load and its budget, a read goes through with the
-// same named in its note.
-func TestLapsedRuleLoadDeniesAWriteAndAdvisesARead(t *testing.T) {
+// magusfile. A write and a read are both refused as not judged, naming the load.
+func TestLapsedRuleLoadRefusesAWriteAndARead(t *testing.T) {
 	deps := Dependencies{
 		LoadFailure: errors.New("magusfile: context deadline exceeded"),
 		RuleLoad:    journal.Phase{Name: phaseLoadRules, ElapsedMs: 6600, BudgetMs: 6500, Lapsed: true},
@@ -539,11 +649,12 @@ func TestLapsedRuleLoadDeniesAWriteAndAdvisesARead(t *testing.T) {
 	ctx, _ := spawnFixture(t)
 	write := Judge(ctx, deps, Request{Host: "claude-code", Session: "s1", Input: "notes.txt", IsPath: true})
 	assert.Equal(t, verdict.Deny, write.Decision)
-	assert.Contains(t, write.Reason, "magus ran out of time judging this file write: loading this workspace's guard rules did not finish within 6.5s.")
+	assert.Contains(t, write.Reason, "Not judged: magus did not finish judging this file write: loading this workspace's guard rules did not finish within 6.5s")
 
 	read := Judge(ctx, deps, Request{Host: "claude-code", Session: "s1", Input: "ls"})
-	assert.Equal(t, verdict.Advise, read.Decision)
-	assert.Contains(t, read.Context, "The working tree's magus\\guard.command rule judged nothing: the magusfile did not load within 6.5s")
+	assert.Equal(t, verdict.Deny, read.Decision)
+	assert.Contains(t, read.Reason, "Not judged: magus did not finish judging this command: ")
+	assert.Contains(t, read.Reason, "magus shell --dry-run ls")
 }
 
 // A dry run grades for a person at a terminal, a fork or a verb's own edit, so its rules
@@ -559,10 +670,10 @@ func TestDryRunJudgesWithoutTheHookBudget(t *testing.T) {
 		return verdict.Verdict{}, nil
 	}
 	Judge(ctx, Dependencies{CommandRule: rule}, Request{Input: "ls", DryRun: true})
-	Judge(ctx, Dependencies{CommandRule: rule}, Request{Input: "ls"})
+	Judge(withHookBudget(ctx, 5*time.Second), Dependencies{CommandRule: rule}, Request{Input: "ls"})
 	require.Len(t, left, 2)
 	assert.Greater(t, left[0], time.Minute, "a dry run")
-	assert.Less(t, left[1], hookBudget, "a hook")
+	assert.Less(t, left[1], 5*time.Second, "a hook")
 }
 
 // A dry run whose rule runs past its bound denies a call that changes state, saying it was
@@ -578,17 +689,13 @@ func TestDryRunLapseIsNotGraded(t *testing.T) {
 	}
 	v := Judge(ctx, Dependencies{WriteRule: loops}, Request{Input: filepath.Join(root, "notes.txt"), IsPath: true, DryRun: true})
 	assert.Equal(t, verdict.Deny, v.Decision)
-	assert.Contains(t, v.Reason, "magus did not finish grading this file write: ")
-	assert.Contains(t, v.Reason, "so it is not graded. A dry run is bounded at 2m0s")
+	assert.Contains(t, v.Reason, "Not judged: magus did not finish judging this file write: ")
+	assert.Contains(t, v.Reason, "A dry run is bounded at 2m0s")
 }
 
-// A session whose every judgment runs out of time is not locked: its first
-// lapsesBeforeDegrade calls that change state are denied, the ones after pass with a notice
-// that names the phase that stalled once and then only says the guard is still not judging,
-// and a judgment that answers in time starts the count over. The judgment here is slow
-// rather than stuck, the shape a loaded machine gives every phase.
-// Decision 127 keeps a write in a job's checkout denied; see LapseDegradeSuite.
-func TestJudgeWithinDegradesACommandAfterConsecutiveLapses(t *testing.T) {
+// A session whose every judgment runs out of time is refused alike each time. A lapse is
+// not counted, and no run of them passes a call unjudged. The judgment is slow, not stuck.
+func TestJudgeWithinRefusesEveryLapseAlike(t *testing.T) {
 	ctx, cacheDir := spawnFixture(t)
 	waitForLapsedWork(t)
 	req := Request{Input: "touch notes.txt", Host: "claude-code", Session: "s1"}
@@ -605,25 +712,11 @@ func TestJudgeWithinDegradesACommandAfterConsecutiveLapses(t *testing.T) {
 		return JudgeWithin(short, Dependencies{}, req, slowLoad)
 	}
 
-	for range lapsesBeforeDegrade {
-		assert.Equal(t, verdict.Deny, lapse().Decision)
+	for i := range 4 {
+		v := lapse()
+		assert.Equal(t, verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v), "lapse %d", i+1)
+		assert.Contains(t, v.Reason, "stopping in its load_rules phase", "lapse %d", i+1)
 	}
-	degraded := lapse()
-	assert.Equal(t, verdictWithRule(verdict.Advise, string(advisoryUnfinished)), unworded(degraded))
-	assert.Contains(t, degraded.Context, "on 3 judgments in a row in this session, so this command ran with no rule judging it")
-	assert.Contains(t, degraded.Context, "This one stalled in its load_rules phase")
-	assert.Contains(t, degraded.Context, "Nothing measured why")
-	assert.NotContains(t, degraded.Context, "loaded machine")
-	assert.NotContains(t, degraded.Context, "magus server status")
-	again := lapse()
-	wantAgain := again
-	wantAgain.Decision = verdict.Advise
-	wantAgain.Context = "The guard is still not finishing in time (4 judgments in a row), so this command ran unjudged, as the notice before said."
-	assert.Equal(t, wantAgain, again)
-
-	onTime := JudgeWithin(ctx, Dependencies{}, req, func(context.Context) verdict.Judgment { return verdict.Judgment{Decision: verdict.Defer} })
-	assert.Equal(t, verdict.Defer, onTime.Decision)
-	assert.Equal(t, verdict.Deny, lapse().Decision, "an answer in time starts the count over")
 
 	rows := callsOfKind(t, cacheDir, journal.CallKindAgentCommand)
 	require.NotEmpty(t, rows)
@@ -635,80 +728,28 @@ func TestJudgeWithinDegradesACommandAfterConsecutiveLapses(t *testing.T) {
 	assert.True(t, rows[0].Guard.Phases[0].Lapsed)
 }
 
-// An uncounted lapse denies, as do the first lapsesBeforeDegrade; the next names the cause
-// once and every later one only says the guard is still not judging.
-func TestStageFor(t *testing.T) {
-	t.Parallel()
-	for inARow, want := range map[int]lapseStage{
-		0:                       lapseDenies,
-		1:                       lapseDenies,
-		lapsesBeforeDegrade:     lapseDenies,
-		lapsesBeforeDegrade + 1: lapseDegrades,
-		lapsesBeforeDegrade + 2: lapseStillDegraded,
-		lapsesBeforeDegrade + 9: lapseStillDegraded,
-	} {
-		assert.Equal(t, want, stageAtLapses(inARow), inARow)
-	}
-}
-
-// A lapse denies only a line that can change state: a pipeline of sed, grep and awk reads,
-// and goes through with the note.
-func TestUnjudgedPassesAReadOnlyPipeline(t *testing.T) {
+// A lapse refuses a line that only reads, and a write outside every checkout, as it refuses
+// any other: nothing judged them.
+func TestUnjudgedRefusesReadsAndWritesOutsideEveryCheckout(t *testing.T) {
 	ctx, _ := spawnFixture(t)
-	waitForLapsedWork(t)
-	ctx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-	defer cancel()
-	release := make(chan struct{})
-	defer close(release)
-	req := Request{Input: `sed -n 340,360p f; sed -n 955,990p g; grep -n x g | awk -F: '{print $1}'`, Host: "claude-code", Session: "s1"}
-	v := JudgeWithin(ctx, Dependencies{}, req, func(context.Context) verdict.Judgment {
-		<-release
-		return verdict.Judgment{}
-	})
-	assert.Equal(t, verdictWithRule(verdict.Advise, string(advisoryUnfinished)), unworded(v))
-	assert.Equal(t, unjudgedNote(), v.Context)
-}
-
-// A lapse passes a heredoc appended to a file outside every checkout and the workspace, such
-// as a plan in the host's own directory, with a note saying so. The same append into the
-// workspace, or beside a verb that changes state, is still denied.
-func TestUnjudgedPassesAnAppendOutsideEveryCheckout(t *testing.T) {
-	ctx, _ := spawnFixture(t)
-	workspace := hookLocation(ctx, Dependencies{}).workspace
-	require.NotEmpty(t, workspace)
 	outside := filepath.Join(t.TempDir(), "plans", "README.md")
 	nothing := func(context.Context) {}
-	appendTo := func(target string) string {
-		return fmt.Sprintf("cat >> %s <<'EOF'\n\n## Decision\n\n- ship it\nEOF", target)
-	}
-
 	for i, line := range []string{
-		appendTo(outside),
-		fmt.Sprintf("cd %s && %s", filepath.Dir(outside), appendTo("README.md")),
-		fmt.Sprintf("tee -a %s <<'EOF' >/dev/null\nline\nEOF", outside),
+		`sed -n 340,360p f; sed -n 955,990p g; grep -n x g | awk -F: '{print $1}'`,
+		fmt.Sprintf("cat >> %s <<'EOF'\n\n## Decision\n\n- ship it\nEOF", outside),
 		fmt.Sprintf("echo done > %s", outside),
 	} {
-		v := lapseNow(ctx, t, Dependencies{}, Request{Input: line, Host: "claude-code", Session: "s1"}, nothing)
-		assert.Equal(t, verdictWithRule(verdict.Advise, string(advisoryUnfinished)), unworded(v), "line %d: %s", i, line)
-		assert.Equal(t, unjudgedOutsideNote(), v.Context, line)
-	}
-
-	for i, line := range []string{
-		appendTo(filepath.Join(workspace, "notes.md")),
-		fmt.Sprintf("%s && touch %s.bak", appendTo(outside), outside),
-		appendTo("relative.md"),
-		"cat >> $TARGET <<'EOF'\nline\nEOF",
-	} {
-		v := lapseNow(ctx, t, Dependencies{}, Request{Input: line, Host: "claude-code", Session: "deny-" + strconv.Itoa(i)}, nothing)
+		v := lapseNow(ctx, t, Dependencies{}, Request{Input: line, Host: "claude-code", Session: "s" + strconv.Itoa(i)}, nothing)
 		assert.Equal(t, verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v), "line %d: %s", i, line)
 	}
 }
 
-// A workspace open that never answers does not hold a write's judgment past its deadline:
-// every rule that opens the workspace goes silent, the first by its own bound and the rest
-// at once, and the verdict is on time.
+// A workspace open that never answers does not hold a write's judgment past its deadline.
+// The open lapses by its phase bound, every later rule that opens it goes silent at once,
+// and the verdict is on time.
 func TestJudgeWithinAnswersAWriteWhoseWorkspaceOpenStalls(t *testing.T) {
 	ctx, root, _ := writeFixture(t)
+	ctx = withHookBudget(ctx, judgeReserve+300*time.Millisecond)
 	waitForLapsedWork(t)
 	release := make(chan struct{})
 	defer close(release)
@@ -721,7 +762,7 @@ func TestJudgeWithinAnswersAWriteWhoseWorkspaceOpenStalls(t *testing.T) {
 	req := Request{Input: filepath.Join(root, "notes.txt"), IsPath: true, Host: "claude-code", Session: "s1"}
 	start := time.Now()
 	v := JudgeWithin(ctx, deps, req, func(ctx context.Context) verdict.Judgment { return Judge(ctx, deps, req) })
-	assert.Less(t, time.Since(start), hookBudget)
+	assert.Less(t, time.Since(start), 3*time.Second)
 	assert.NotEqual(t, string(advisoryUnfinished), v.Rule, "judged, not lapsed")
 	assert.Equal(t, int32(1), opens.Load(), "one stalled open per judgment")
 }
@@ -847,6 +888,9 @@ func BenchmarkPlainWriteWithAPendingPolicy(b *testing.B) {
 	}
 }
 
+// hookBudgetForTest is a host's hook budget, short enough to tell from dryRunBudget.
+const hookBudgetForTest = 7 * time.Second
+
 // JudgeBudgetSuite pins what bounds a dry run's workspace open and what a lapse's
 // trail row says.
 type JudgeBudgetSuite struct {
@@ -869,24 +913,24 @@ func (s *JudgeBudgetSuite) inspectBudgetUnder(ctx context.Context) int64 {
 func (s *JudgeBudgetSuite) TestDryRunOpenHasTheDryRunsBudget() {
 	ctx, cancel := withDryRunDeadline(s.T().Context())
 	defer cancel()
-	s.Greater(s.inspectBudgetUnder(ctx), hookBudget.Milliseconds())
+	s.Greater(s.inspectBudgetUnder(ctx), (dryRunBudget - judgeReserve - time.Second).Milliseconds())
 }
 
 func (s *JudgeBudgetSuite) TestHookOpenHasTheHooksBudget() {
-	ctx, cancel := WithHookDeadline(s.T().Context())
+	ctx, cancel := WithHookDeadline(withHookBudget(s.T().Context(), hookBudgetForTest))
 	defer cancel()
 	got := s.inspectBudgetUnder(ctx)
-	s.LessOrEqual(got, (hookBudget - judgeReserve).Milliseconds())
-	s.Greater(got, (hookBudget - judgeReserve - time.Second).Milliseconds())
+	s.LessOrEqual(got, (hookBudgetForTest - judgeReserve).Milliseconds())
+	s.Greater(got, (hookBudgetForTest - judgeReserve - time.Second).Milliseconds())
 }
 
 func (s *JudgeBudgetSuite) TestDryRunNestedInAHookHasTheHooksBudget() {
-	hook, cancelHook := WithHookDeadline(s.T().Context())
+	hook, cancelHook := WithHookDeadline(withHookBudget(s.T().Context(), hookBudgetForTest))
 	defer cancelHook()
 	ctx, cancel := withDryRunDeadline(hook)
 	defer cancel()
 	got := s.inspectBudgetUnder(ctx)
-	s.LessOrEqual(got, (hookBudget - judgeReserve).Milliseconds())
+	s.LessOrEqual(got, (hookBudgetForTest - judgeReserve).Milliseconds())
 }
 
 func (s *JudgeBudgetSuite) TestJudgeLapsedReportsARuleThatRanOut() {
@@ -926,7 +970,7 @@ func (s *JudgeBudgetSuite) TestJudgeLapsedKeepsARuleDenyPastALapsedPhase() {
 	v, lapsed := JudgeLapsed(ctx, Dependencies{TargetPolicies: stalls}, Request{Input: line, DryRun: true})
 	s.Equal(verdict.Deny, v.Decision)
 	s.NotEqual(string(advisoryUnfinished), v.Rule)
-	s.NotContains(v.Reason, "did not finish grading")
+	s.NotContains(v.Reason, "Not judged")
 	s.False(lapsed)
 }
 
@@ -934,7 +978,7 @@ func (s *JudgeBudgetSuite) TestJudgeLapsedKeepsARuleDenyPastALapsedPhase() {
 func (s *JudgeBudgetSuite) TestJudgeLapsedIgnoresARuleQuotingTheLapseWords() {
 	ctx, root, _ := writeFixture(s.T())
 	quotes := func(context.Context, types.WriteRequest, hint.Gate) (verdict.Verdict, error) {
-		return verdict.Verdict{Decision: verdict.Deny, Reason: "magus did not finish grading this"}, nil
+		return verdict.Verdict{Decision: verdict.Deny, Reason: "Not judged: magus did not finish judging this"}, nil
 	}
 	v, lapsed := JudgeLapsed(ctx, Dependencies{WriteRule: quotes}, Request{Input: filepath.Join(root, "notes.txt"), IsPath: true, DryRun: true})
 	s.Equal(verdict.Deny, v.Decision)

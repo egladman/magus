@@ -140,6 +140,7 @@ import "io";
 import "encoding/json";
 import "env";
 import "fs";
+import "os";
 import "path";
 import "proc";
 import "result";
@@ -522,6 +523,8 @@ fun permissionResponse() > str {
 }
 
 fun main(args: [str]) > void {
+    // `magus shell` inherits it and times the glue as the trail row's first phase.
+    env\set("__MAGUS_HOOK_STARTED", value: "{std\toInt(os\time())}") catch void;
     final raw = io\stdin.readAll() catch null;
     final event = json\parse(raw ?? "") catch null;
 

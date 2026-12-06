@@ -38,9 +38,8 @@ func lapseNow(ctx context.Context, t *testing.T, base Dependencies, req Request,
 }
 
 // A worker's loop while every judgment lapses: it sleeps until a background task's output
-// file is non-empty, then prints it. The lines only read, so the lapse ladder would pass
-// them unjudged; busy-wait refuses them on every lapse, past the degrade too, graded by the
-// settings the judgment loaded before it stalled.
+// file is non-empty, then prints it. Busy-wait refuses them by its own rule on every lapse,
+// graded by the settings the judgment loaded before it stalled.
 func TestLapsedJudgmentStillRefusesAPollingLoop(t *testing.T) {
 	ctx, _ := spawnFixture(t)
 	capture := filepath.Join(t.TempDir(), "tasks", "bglno2daz.output")
@@ -50,7 +49,6 @@ func TestLapsedJudgmentStillRefusesAPollingLoop(t *testing.T) {
 		fmt.Sprintf("while ! test -s %s; do echo waiting; sleep 5; done", capture),
 	}
 	settle := func(ctx context.Context) { judgmentPhases(ctx).settle(strict(Dependencies{})) }
-	// One session, so the lapses count up past the degrade.
 	for i, line := range append(loops, loops[0]) {
 		v := lapseNow(ctx, t, Dependencies{}, Request{Input: line, Host: "claude-code", Session: "s1"}, settle)
 		assert.Equal(t, verdictWithRule(verdict.Deny, string(denyRuleBusyWait)), unworded(v), "lapse %d: %s", i+1, line)
@@ -74,19 +72,19 @@ func TestLapseBeforeTheLoadGradesByTheLastAppliedSettings(t *testing.T) {
 	assert.Equal(t, string(advisoryUnfinished), lapseNow(ctx, t, Dependencies{}, req, nothing).Rule)
 }
 
-// A destructive VCS verb is refused by its own rule on a lapse, and a push is never
-// degraded into running unjudged: its gate is in the run log only a finished judgment reads.
-func TestLapseNeverDegradesADestructiveVerbOrAPush(t *testing.T) {
+// A destructive VCS verb is refused by its own rule on a lapse. A push is refused as not
+// judged: its gate is in the run log only a finished judgment reads.
+func TestLapseRefusesADestructiveVerbByItsRuleAndAPushAsNotJudged(t *testing.T) {
 	ctx, _ := spawnFixture(t)
 	nothing := func(context.Context) {}
 	reset := "git reset --hard origin/main"
 	want := Evaluate(t.Context(), Dependencies{}, reset)
 	require.NotEmpty(t, want.Deny, "the destructive verb denies by default")
-	for range lapsesBeforeDegrade + 2 {
+	for range lapsesInARow {
 		v := lapseNow(ctx, t, Dependencies{}, Request{Input: reset, Host: "claude-code", Session: "s1"}, nothing)
 		assert.Equal(t, verdictWithRule(verdict.Deny, want.RuleName()), unworded(v))
 	}
-	for i := range lapsesBeforeDegrade + 2 {
+	for i := range lapsesInARow {
 		v := lapseNow(ctx, t, Dependencies{}, Request{Input: "git push origin topic", Host: "claude-code", Session: "s2"}, nothing)
 		assert.Equal(t, verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v), "lapse %d", i+1)
 	}
@@ -149,8 +147,15 @@ func TestOldSettingsJSONIsNotRead(t *testing.T) {
 	assert.Nil(t, recalledSettings(dir))
 }
 
-// LapsePersonOnlySuite pins decision 182: what only a person may do never
-// degrades into running on a lapse.
+// lapsesInARow is how many lapses a test judges in one session. A lapse is not counted, so
+// the third answers as the first did.
+const lapsesInARow = 3
+
+// notJudged is the refusal a lapse gives a call no rule reading only the call refuses.
+var notJudged = verdictWithRule(verdict.Deny, string(advisoryUnfinished))
+
+// LapsePersonOnlySuite pins decision 182: what only a person may do is refused on a lapse,
+// by its own rule where one reads only the call.
 type LapsePersonOnlySuite struct {
 	suite.Suite
 	layers ctxLayers
@@ -164,10 +169,10 @@ func (s *LapsePersonOnlySuite) SetupTest() {
 	s.layers, _ = spawnLayers(s.T())
 }
 
-// lapses judges line past the degrade, once per stage, returning each verdict.
+// lapses judges req lapsesInARow times, returning each verdict.
 func (s *LapsePersonOnlySuite) lapses(req Request, setup func(context.Context)) []verdict.Judgment {
 	var out []verdict.Judgment
-	for range lapsesBeforeDegrade + 2 {
+	for range lapsesInARow {
 		out = append(out, lapseNow(s.testContext(), s.T(), Dependencies{}, req, setup))
 	}
 	return out
@@ -199,12 +204,13 @@ func (s *LapsePersonOnlySuite) TestAnEditAddingALedgerLineIsRefusedByItsRule() {
 	}
 }
 
-func (s *LapsePersonOnlySuite) TestAnEditDeletingALedgerLineDegrades() {
+func (s *LapsePersonOnlySuite) TestAnEditDeletingALedgerLineIsNotJudged() {
 	env := map[string]any{"session_id": "s1", "cwd": s.T().TempDir(), "hook_event_name": "PreToolUse",
 		"tool_name": "Edit", "tool_input": map[string]any{"file_path": "x.deviations.jsonl", "old_string": deviationLine + "\n", "new_string": ""}}
 	req := Request{Input: hookJSON(s.T(), env), Host: "claude-code", Session: "s1"}
-	got := s.lapses(req, func(context.Context) {})
-	s.Equal(string(advisoryUnfinished), got[len(got)-1].Rule)
+	for i, v := range s.lapses(req, func(context.Context) {}) {
+		s.Equal(notJudged, unworded(v), "lapse %d", i+1)
+	}
 }
 
 func (s *LapsePersonOnlySuite) TestAnAgentGrantIsRefusedByItsRule() {
@@ -213,49 +219,32 @@ func (s *LapsePersonOnlySuite) TestAnAgentGrantIsRefusedByItsRule() {
 	}
 }
 
-func (s *LapsePersonOnlySuite) TestAHumanOnlyRunIsNeverDegraded() {
+func (s *LapsePersonOnlySuite) TestAHumanOnlyRunIsNotJudged() {
 	for i, v := range s.lapses(s.commandRequest("magus run agent-bench-run ."), loaded) {
-		s.Equal(verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v), "lapse %d", i+1)
+		s.Equal(notJudged, unworded(v), "lapse %d", i+1)
 	}
 }
 
-func (s *LapsePersonOnlySuite) TestARunReachingAHumanOnlyTargetIsNeverDegraded() {
-	for i, v := range s.lapses(s.commandRequest("magus run bench-all ."), loaded) {
-		s.Equal(verdict.Deny, v.Decision, "lapse %d", i+1)
+func (s *LapsePersonOnlySuite) TestARunTheRecordClearsIsNotJudged() {
+	for i, v := range s.lapses(s.commandRequest("magus run test ."), loaded) {
+		s.Equal(notJudged, unworded(v), "lapse %d", i+1)
 	}
 }
 
-func (s *LapsePersonOnlySuite) TestARunWithPoliciesUnreadIsNeverDegraded() {
-	for i, v := range s.lapses(s.commandRequest("magus run test ."), func(context.Context) {}) {
-		s.Equal(verdict.Deny, v.Decision, "lapse %d", i+1)
-	}
-}
-
-func (s *LapsePersonOnlySuite) TestARunTheRecordClearsDegrades() {
-	got := s.lapses(s.commandRequest("magus run test ."), loaded)
-	s.Equal(verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(got[0]))
-	s.Equal(verdict.Advise, got[len(got)-1].Decision)
-}
-
-func (s *LapsePersonOnlySuite) TestAnOrdinaryCommandStillDegrades() {
-	got := s.lapses(s.commandRequest("touch notes.txt"), func(context.Context) {})
-	s.Equal(verdict.Advise, got[len(got)-1].Decision)
-}
-
-// LapseDegradeSuite pins decision 127: past lapsesBeforeDegrade a subagent's
-// write or command in a live job's checkout stays denied, and others degrade.
-type LapseDegradeSuite struct {
+// LapseCheckoutSuite pins that a lapse refuses alike wherever a call lands. That covers a
+// live job's checkout, one whose job ended, outside every checkout, and the root session.
+type LapseCheckoutSuite struct {
 	suite.Suite
 	layers  ctxLayers
 	session string
 	own     string
 }
 
-func TestLapseDegradeSuite(t *testing.T) {
-	suite.Run(t, new(LapseDegradeSuite))
+func TestLapseCheckoutSuite(t *testing.T) {
+	suite.Run(t, new(LapseCheckoutSuite))
 }
 
-func (s *LapseDegradeSuite) SetupTest() {
+func (s *LapseCheckoutSuite) SetupTest() {
 	s.layers, s.session = fleetLayers(s.T())
 	s.own = s.T().TempDir()
 	row := jobtypes.Job{ID: "w", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StateRunning, Registered: 1,
@@ -265,7 +254,7 @@ func (s *LapseDegradeSuite) SetupTest() {
 
 // lapsedWrite lapses an editor Write of path by agent, or by the root
 // session when agent is "".
-func (s *LapseDegradeSuite) lapsedWrite(agent, path string) verdict.Judgment {
+func (s *LapseCheckoutSuite) lapsedWrite(agent, path string) verdict.Judgment {
 	env := map[string]any{"session_id": "s1", "cwd": s.session, "hook_event_name": "PreToolUse",
 		"tool_name": "Write", "tool_input": map[string]any{"file_path": path, "content": "package std\n"}}
 	if agent != "" {
@@ -277,7 +266,7 @@ func (s *LapseDegradeSuite) lapsedWrite(agent, path string) verdict.Judgment {
 
 // lapsedCommand lapses a Bash call running line from cwd, by agent or by the
 // root session when agent is "".
-func (s *LapseDegradeSuite) lapsedCommand(agent, cwd, line string) verdict.Judgment {
+func (s *LapseCheckoutSuite) lapsedCommand(agent, cwd, line string) verdict.Judgment {
 	env := map[string]any{"session_id": "s1", "cwd": cwd, "hook_event_name": "PreToolUse",
 		"tool_name": "Bash", "tool_input": map[string]any{"command": line}}
 	if agent != "" {
@@ -287,108 +276,58 @@ func (s *LapseDegradeSuite) lapsedCommand(agent, cwd, line string) verdict.Judgm
 	return lapseNow(s.testContext(), s.T(), Dependencies{}, req, func(context.Context) {})
 }
 
-func (s *LapseDegradeSuite) TestDegradedLapseStillDeniesACommandInALeasedCheckout() {
-	for i := range lapsesBeforeDegrade + 2 {
-		v := s.lapsedCommand("a1b2c3", s.own, "make build")
-		s.Equal(verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v), "lapse %d", i+1)
+// refusedEveryTime asserts each of lapsesInARow lapses of lapse is refused as not judged.
+func (s *LapseCheckoutSuite) refusedEveryTime(lapse func() verdict.Judgment) {
+	for i := range lapsesInARow {
+		s.Equal(notJudged, unworded(lapse()), "lapse %d", i+1)
 	}
+}
+
+func (s *LapseCheckoutSuite) TestACommandInALeasedCheckout() {
+	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedCommand("a1b2c3", s.own, "make build") })
 }
 
 // A subagent's host cwd stays the session's checkout; its line moves it.
-func (s *LapseDegradeSuite) TestDegradedLapseStillDeniesALineThatCdsIntoALeasedCheckout() {
+func (s *LapseCheckoutSuite) TestALineThatCdsIntoALeasedCheckout() {
 	line := fmt.Sprintf("cd %s && make build", s.own)
-	for i := range lapsesBeforeDegrade + 2 {
-		v := s.lapsedCommand("a1b2c3", s.session, line)
-		s.Equal(verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v), "lapse %d", i+1)
-	}
+	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedCommand("a1b2c3", s.session, line) })
 }
 
-func (s *LapseDegradeSuite) TestDegradedLapseStillDeniesAnAbsoluteWriteIntoALeasedCheckout() {
-	line := fmt.Sprintf("touch %s", filepath.Join(s.own, "std", "module.go"))
-	for i := range lapsesBeforeDegrade + 2 {
-		v := s.lapsedCommand("a1b2c3", s.session, line)
-		s.Equal(verdict.Deny, v.Decision, "lapse %d", i+1)
-	}
-}
-
-func (s *LapseDegradeSuite) TestDegradedLapseStillDeniesABoundWorkerFromTheSessionCheckout() {
+func (s *LapseCheckoutSuite) TestABoundWorkerFromTheSessionCheckout() {
 	env := map[string]any{"session_id": "s1", "cwd": s.session, "hook_event_name": "PreToolUse",
 		"agent_id": "a1b2c3", "agent_type": "general-purpose",
 		"tool_name": "Bash", "tool_input": map[string]any{"command": "make build"}}
 	req := Request{Input: hookJSON(s.T(), env), Host: "claude-code", Session: "s1", Lease: "w"}
-	for i := range lapsesBeforeDegrade + 2 {
+	for i := range lapsesInARow {
 		v := lapseNow(s.testContext(), s.T(), Dependencies{}, req, func(context.Context) {})
 		s.Equal(verdict.Deny, v.Decision, "lapse %d", i+1)
 	}
 }
 
-// A checkout `job exec` took is the job's as much as one its fork made.
-func (s *LapseDegradeSuite) TestDegradedLapseStillDeniesAWriteInAnAdoptedCheckout() {
-	adopted := s.T().TempDir()
-	row := jobtypes.Job{ID: "a", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StateRunning, Registered: 1, CheckoutRoot: adopted}
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{row}}))
-	for i := range lapsesBeforeDegrade + 2 {
-		v := s.lapsedWrite("a1b2c3", filepath.Join(adopted, "std", "module.go"))
-		s.Equal(verdict.Deny, v.Decision, "lapse %d", i+1)
-	}
-}
-
-func (s *LapseDegradeSuite) TestDegradedLapseStillDeniesACommandInAnAdoptedCheckout() {
-	adopted := s.T().TempDir()
-	row := jobtypes.Job{ID: "a", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StateRunning, Registered: 1, CheckoutRoot: adopted}
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{row}}))
-	for i := range lapsesBeforeDegrade + 2 {
-		v := s.lapsedCommand("a1b2c3", adopted, "make build")
-		s.Equal(verdict.Deny, v.Decision, "lapse %d", i+1)
-	}
-}
-
-func (s *LapseDegradeSuite) TestDegradedLapsePassesACheckoutWhoseJobEnded() {
+func (s *LapseCheckoutSuite) TestACheckoutWhoseJobEnded() {
 	row := jobtypes.Job{ID: "a", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StatePass, Registered: 1, CheckoutRoot: s.own}
 	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{row}}))
-	for range lapsesBeforeDegrade {
-		s.Equal(verdict.Deny, s.lapsedCommand("a1b2c3", s.own, "make build").Decision)
-	}
-	s.Equal(verdict.Advise, s.lapsedCommand("a1b2c3", s.own, "make build").Decision)
+	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedCommand("a1b2c3", s.own, "make build") })
 }
 
-func (s *LapseDegradeSuite) TestDegradedLapsePassesACommandOutsideEveryCheckout() {
+func (s *LapseCheckoutSuite) TestACommandOutsideEveryCheckout() {
 	scratch := s.T().TempDir()
-	for range lapsesBeforeDegrade {
-		s.Equal(verdict.Deny, s.lapsedCommand("a1b2c3", scratch, "make build").Decision)
-	}
-	s.Equal(verdict.Advise, s.lapsedCommand("a1b2c3", scratch, "make build").Decision)
+	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedCommand("a1b2c3", scratch, "make build") })
 }
 
-func (s *LapseDegradeSuite) TestDegradedLapsePassesTheRootSessionsCommandInALeasedCheckout() {
-	for range lapsesBeforeDegrade {
-		s.Equal(verdict.Deny, s.lapsedCommand("", s.own, "make build").Decision)
-	}
-	s.Equal(verdict.Advise, s.lapsedCommand("", s.own, "make build").Decision)
+func (s *LapseCheckoutSuite) TestTheRootSessionsCommandInALeasedCheckout() {
+	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedCommand("", s.own, "make build") })
 }
 
-func (s *LapseDegradeSuite) TestDegradedLapseStillDeniesAWriteInALeasedCheckout() {
-	for i := range lapsesBeforeDegrade + 2 {
-		v := s.lapsedWrite("a1b2c3", filepath.Join(s.own, "std", "module.go"))
-		s.Equal(verdictWithRule(verdict.Deny, string(advisoryUnfinished)), unworded(v), "lapse %d", i+1)
-	}
+func (s *LapseCheckoutSuite) TestAWriteInALeasedCheckout() {
+	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedWrite("a1b2c3", filepath.Join(s.own, "std", "module.go")) })
 }
 
-func (s *LapseDegradeSuite) TestDegradedLapsePassesAWriteOutsideEveryCheckout() {
+func (s *LapseCheckoutSuite) TestAWriteOutsideEveryCheckout() {
 	scratch := s.T().TempDir()
-	for range lapsesBeforeDegrade {
-		s.Equal(verdict.Deny, s.lapsedWrite("a1b2c3", filepath.Join(scratch, "notes.txt")).Decision)
-	}
-	s.Equal(verdict.Advise, s.lapsedWrite("a1b2c3", filepath.Join(scratch, "notes.txt")).Decision)
-}
-
-func (s *LapseDegradeSuite) TestDegradedLapsePassesTheRootSessionsWriteInALeasedCheckout() {
-	for range lapsesBeforeDegrade {
-		s.Equal(verdict.Deny, s.lapsedWrite("", filepath.Join(s.own, "std", "module.go")).Decision)
-	}
-	s.Equal(verdict.Advise, s.lapsedWrite("", filepath.Join(s.own, "std", "module.go")).Decision)
+	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedWrite("a1b2c3", filepath.Join(scratch, "notes.txt")) })
 }
 
 func (s *LapsePersonOnlySuite) testContext() context.Context { return s.layers.of(s.T()) }
 
-func (s *LapseDegradeSuite) testContext() context.Context { return s.layers.of(s.T()) }
+func (s *LapseCheckoutSuite) testContext() context.Context { return s.layers.of(s.T()) }
