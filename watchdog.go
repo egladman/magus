@@ -13,17 +13,10 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// defaultStallTimeout is how long an invocation may hold its project locks with nothing
-// moving before the watchdog aborts it (MGS3012).
-//
-// Chosen against the longest legitimately SILENT stretch a run produces, not against its
-// longest target: every line of subprocess output beats the heartbeat, so a slow target
-// that is still talking never approaches the window. What has to fit under it is quiet
-// work, and the quietest things magus waits on are a cold module download, a link step,
-// and a container image pull, each single-digit minutes. Fifteen clears that several
-// times over and still catches the shape this exists for: the gate that wedged for 65
-// minutes on 2026-09-04 would have failed inside the first quarter of it.
-const defaultStallTimeout = 15 * time.Minute
+// defaultStallTimeout is how long an invocation may hold its locks with nothing moving
+// before the watchdog aborts it (MGS3012). A working run can be silent for over an hour:
+// one test package prints nothing until it ends.
+const defaultStallTimeout = 3 * time.Hour
 
 // abortWatch is an armed supervisor over one invocation: a poller that cancels the run
 // and names why. One run arms two of them, for the two conditions it cannot diagnose from

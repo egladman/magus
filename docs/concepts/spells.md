@@ -339,7 +339,7 @@ automatically accounted for.
 | Concurrency slot | every `proc\exec`, so parallel work respects `-j` | on |
 | Own process group | subprocesses, so Ctrl+C reaches magus and not them | on |
 | Target deadline | a whole target, subprocesses included | **off** (`target_timeout`, and per target `timeout`) |
-| Stall watchdog | a whole invocation that stops making progress | 15m ([`stall_timeout`](../reference/codes/sandbox/MGS3012.md)) |
+| Stall watchdog | a whole invocation that stops making progress | 3h ([`stall_timeout`](../reference/codes/sandbox/MGS3012.md)) |
 | Filesystem sandbox | the magus process, where the platform supports it | per [sandbox](sandbox.md) config |
 | CI provider op deadline | each provider spell op | 5s, fixed |
 

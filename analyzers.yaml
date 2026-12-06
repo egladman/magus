@@ -727,7 +727,7 @@ proofread:
     internal/config/agents.go: {code-comment-budget: 1, code-comment-sentence: 4}
     internal/config/agents_test.go: {code-comment-sentence: 2}
     internal/config/cache_dir.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    internal/config/config.go: {code-comment-budget: 37, code-comment-sentence: 60, comment-caps: 32, comment-history: 2}
+    internal/config/config.go: {code-comment-budget: 36, code-comment-sentence: 58, comment-caps: 31, comment-history: 2}
     internal/config/config_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1}
     internal/config/digest.go: {code-comment-sentence: 1}
     internal/config/envnames.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
@@ -2469,5 +2469,5 @@ proofread:
     vcs/vcs_test.go: {code-comment-budget: 47, code-comment-sentence: 70, comment-caps: 61, comment-history: 2}
     vcs/version.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 1, comment-history: 1, provenance: 1}
     vcs/version_test.go: {code-comment-sentence: 1}
-    watchdog.go: {code-comment-budget: 11, code-comment-sentence: 19, comment-caps: 5, provenance: 2}
+    watchdog.go: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 4, provenance: 1}
     watchdog_test.go: {code-comment-sentence: 8, comment-caps: 2, provenance: 1}
