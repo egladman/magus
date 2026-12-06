@@ -441,9 +441,9 @@ func keyedSource(line string) (path, sum string, ok bool) {
 	return rest[:j], rest[j+1 : i], true
 }
 
-// unchangedSince reports whether the tree holds file as commit does and has not written it
-// since run d started, or, for a run that only wrote it, since d finished: then the file
-// was, when d read it, what commit holds. A deletion dates only its directory.
+// unchangedSince reports whether the tree holds file as commit does and is unwritten since
+// run d started. For a run that only wrote it, since d finished. Then d read what commit
+// holds. A deletion dates only its directory.
 func (ev *evidence) unchangedSince(d cache.OutputDescriptor, file string, wrote bool) bool {
 	want, asked := ev.committed[file]
 	if !asked {
@@ -662,7 +662,7 @@ func (ev *evidence) writes(i int, claims []bool) bool {
 }
 
 // readRevisions answers what counts compares: which files each clean run's revision holds
-// unlike commit, and commit's copy of each file a run with uncommitted edits read. A
+// unlike commit, and commit's copy of each file a dirty run read. A
 // process per file and revision spent a 1104-file push's deadline.
 func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 	compared := map[string][]string{}
