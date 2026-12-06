@@ -205,10 +205,6 @@ func TestASpawnIsNoShellTask(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, tasks)
 }
-// stampVersion gives a transcript line the host version Claude Code writes on each line.
-func stampVersion(line, version string) string {
-	return strings.Replace(line, "{", fmt.Sprintf(`{"version":%q,`, version), 1)
-}
 
 func TestHostResumes(t *testing.T) {
 	cases := []struct {
@@ -238,7 +234,7 @@ func TestHostResumes(t *testing.T) {
 func TestReadBackgroundTranscriptKeepsTheVersionAcrossACheckpoint(t *testing.T) {
 	started := bgTime(t, "2026-10-13T11:37:41.120Z")
 	cacheDir := t.TempDir()
-	transcript := writeTranscript(t, stampVersion(bgSearchCall, "2.1.299"))
+	transcript := writeTranscript(t, strings.Replace(bgSearchCall, "{", `{"version":"2.1.299",`, 1))
 	_, err := ReadBackgroundTranscript(transcript, cacheDir, started.Add(time.Minute))
 	require.NoError(t, err)
 	appendTranscript(t, transcript, bgSearchResult)

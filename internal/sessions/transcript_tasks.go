@@ -318,7 +318,7 @@ func (r *taskReader) save(store file.Log[taskCheckpoint], saved savedCheckpoints
 	if saved.loadErr != nil {
 		slog.With(attr.Component("magus")).WarnContext(ctx, "background task checkpoint store is corrupt; reset it, so this read folded its transcript from the start",
 			slog.String("path", store.Path), attr.Error(saved.loadErr))
-		_ = os.Remove(store.Path)
+		_ = os.Remove(store.Path) // a stale store only costs a slower read
 	}
 	if len(saved.entries) == 0 {
 		sweepCheckpoints(filepath.Dir(store.Path))
@@ -326,7 +326,7 @@ func (r *taskReader) save(store file.Log[taskCheckpoint], saved savedCheckpoints
 	if store.Append(ctx, cp) != nil {
 		return
 	}
-	_, _ = store.Compact(ctx)
+	_, _ = store.Compact(ctx) // an uncompacted store still reads whole
 }
 
 // savedCheckpoints is a store as resumeTaskReader read it.
@@ -349,7 +349,7 @@ func sweepCheckpoints(dir string) {
 	cutoff := time.Now().Add(-checkpointRetention)
 	for _, e := range entries {
 		if info, err := e.Info(); err == nil && info.ModTime().Before(cutoff) {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
+			_ = os.Remove(filepath.Join(dir, e.Name())) // the next sweep retries
 		}
 	}
 }
