@@ -15,7 +15,7 @@ import "proc";
 import "result";
 import "std";
 import "term";
-import "vcs";
+import "vcs/result" as vcs;
 import "hack/dev/bootstrap-checkout" as bootstrap;
 import "hack/policy/push" as pushes;
 import "hack/lib/prompt";
@@ -120,7 +120,9 @@ fun pushVerdict(branch: str) > result\Result::<GuardVerdict> {
         return result\Result::<GuardVerdict>{ error = err };
     }
     try {
-        final push = CommandPush{ tool = "git", dir = vcs\root(), source = branch, revision = rev.value!.trim() };
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final push = CommandPush{ tool = "git", dir = rootResult.value!, source = branch, revision = rev.value!.trim() };
         return result\ok::<GuardVerdict>(pushes\decidePush(push, read: pushes\readUnverified));
     } catch (err: any) {
         return result\caught::<GuardVerdict>(err, doing: "land-commits: push-unverified on {branch}");
@@ -129,7 +131,11 @@ fun pushVerdict(branch: str) > result\Result::<GuardVerdict> {
 
 fun git(args: [str]) > result\Result::<str> {
     try {
-        return result\ok::<str>(vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true }).stdout);
+        final cmdResult = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true });
+        if (cmdResult.error -> failed) {
+            return result\fail::<str>(failed.message);
+        }
+        return result\ok::<str>(cmdResult.value!.stdout);
     } catch (err: any) {
         return result\caught::<str>(err, doing: "land-commits: git {args[0]}");
     }
@@ -207,12 +213,16 @@ fun land(l: Landing) > result\Result::<bool> {
     }
     try {
         if (!l.continuing) {
-            final picked = vcs\cmd(["cherry-pick"] + l.commits, opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+            final pickedResult = vcs\cmd(["cherry-pick"] + l.commits, opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+            if (pickedResult.error -> failed) { throw failed.message; }
+            final picked = pickedResult.value!;
             if (!picked.ok) {
                 return result\fail::<bool>("land-commits: the cherry-pick of {l.commits.join(" ")} conflicted on {l.branch}: settle it with `magus buzz hack/dev/resolve-conflicts.buzz -- --file <path>`, then `git cherry-pick --continue`");
             }
         }
-        foreach (line in bootstrap\readyCheckout(bootstrap\liveHost(), dir: vcs\root())) {
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        foreach (line in bootstrap\readyCheckout(bootstrap\liveHost(), dir: rootResult.value!)) {
             std\print("bootstrap-verification: {line}");
         }
         foreach (argv in checkArgvs(l.title, body: l.body)) {

@@ -18,7 +18,7 @@ import "std";
 import "strings";
 import "term";
 import "time";
-import "vcs";
+import "vcs/result" as vcs;
 import "serialize";
 import "magus/reclaimdisk" as reclaim;
 import "hack/lib/prompt";
@@ -108,7 +108,10 @@ export fun main(args: [str]) > void !> any {
         throw "reclaim-disk-space: --keep-within takes a duration of whole hours such as 24h, at least 1h\n{USAGE}";
     }
 
-    final surveyed = reclaim\survey(parsed.values["--base"] ?? vcs\base(), now: os\time(), keepRecent: keepMs, measure: true, include: include, deadline: 0.0);
+    final givenBase = parsed.values["--base"];
+    final based = if (givenBase == null) vcs\base() else result\ok::<str>(givenBase!);
+    if (based.error -> failed) { throw failed.message; }
+    final surveyed = reclaim\survey(based.value!, now: os\time(), keepRecent: keepMs, measure: true, include: include, deadline: 0.0);
     if (surveyed.error != null) {
         throw surveyed.error!.message;
     }

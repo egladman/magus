@@ -14,7 +14,7 @@ import "magus";
 import "result";
 import "splice";
 import "std";
-import "vcs";
+import "vcs/result" as vcs;
 
 import "assert";
 
@@ -187,7 +187,9 @@ fun sites(root: str) > result\Result::<[str]> {
     var ignored = [<str>];
     try {
         // A host's skill install is ignored and rewritten by its installer.
-        ignored = vcs\ignoredFiles(found, dir: root);
+        final ignoredResult = vcs\ignoredFiles(found, dir: root);
+        if (ignoredResult.error -> failed) { throw failed.message; }
+        ignored = ignoredResult.value!;
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "rename-gate-to-verification: drop ignored paths");
     }
@@ -257,7 +259,9 @@ export fun main(args: [str]) > void !> any {
         throw "rename-gate-to-verification: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
     }
     final apply = parsed.values["--apply"] != null;
-    final root = vcs\root();
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final root = rootResult.value!;
     final found = sites(root);
     if (found.error != null) {
         throw found.error!.message;

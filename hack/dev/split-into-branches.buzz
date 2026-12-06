@@ -40,7 +40,7 @@ import "sort";
 import "std";
 import "strings";
 import "template";
-import "vcs";
+import "vcs/result" as vcs;
 
 import "assert";
 
@@ -396,7 +396,9 @@ export fun pushCommands(stack: branchstack\BranchStack) > [str] {
 fun collect(base: str) > result\Result::<[Change]> {
     try {
         final paths = mut [<str>];
-        foreach (p in vcs\changedFiles(base)) {
+        final changedFilesResult = vcs\changedFiles(base);
+        if (changedFilesResult.error -> failed) { throw failed.message; }
+        foreach (p in changedFilesResult.value!) {
             if (paths.indexOf(p.value) == null) { paths.append(p.value); }
         }
         if (paths.len() == 0) { return result\ok::<[Change]>([<Change>]); }
@@ -437,7 +439,11 @@ export object LayerWrite {
 
 fun gitIn(root: str, args: [str]) > result\Result::<str> {
     try {
-        return result\ok::<str>(vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = root }).stdout.trim());
+        final cmdResult = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = root });
+        if (cmdResult.error -> failed) {
+            return result\fail::<str>(failed.message);
+        }
+        return result\ok::<str>(cmdResult.value!.stdout.trim());
     } catch (err: any) {
         return result\caught::<str>(err, doing: "git {args.join(" ")}");
     }
@@ -512,8 +518,10 @@ export fun writeLayers(root: str, mergeBase: str, layers: [LayerWrite], changed:
         if (named.error -> err) { return result\Result::<[str]>{ error = err }; }
         var exists = false;
         try {
-            final taken = vcs\cmd(["show-ref", "--verify", "--quiet", "refs/heads/{l.branch}"],
+            final takenResult = vcs\cmd(["show-ref", "--verify", "--quiet", "refs/heads/{l.branch}"],
                 opts: vcs\CommandOptions{ quiet = true, dir = root, allowFailure = true });
+            if (takenResult.error -> failed) { throw failed.message; }
+            final taken = takenResult.value!;
             exists = taken.code == 0;
         } catch (err: any) {
             return result\caught::<[str]>(err, doing: "git show-ref {l.branch}");
@@ -567,7 +575,9 @@ fun applyProjects(groups: [Group], base: str, prefix: str, changed: [str]) > res
     if (git.error -> err) { return result\Result::<[str]>{ error = err }; }
     var root = "";
     try {
-        root = vcs\root();
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        root = rootResult.value!;
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "split-into-branches: find the repository root");
     }
@@ -1969,7 +1979,9 @@ fun readTexts(root: str, mergeBase: str, paths: [str]) > result\Result::<{str: F
     final texts = mut {<str: FileText>};
     try {
         foreach (p in paths) {
-            final shown = vcs\cmd(["show", "{mergeBase}:{p}"], opts: vcs\CommandOptions{ quiet = true, dir = root, allowFailure = true });
+            final shownResult = vcs\cmd(["show", "{mergeBase}:{p}"], opts: vcs\CommandOptions{ quiet = true, dir = root, allowFailure = true });
+            if (shownResult.error -> failed) { throw failed.message; }
+            final shown = shownResult.value!;
             var lost = 0;
             if (shown.code == 0) {
                 // A captured stdout loses its trailing newlines; the blob's size says how many.
@@ -1997,7 +2009,9 @@ fun readTexts(root: str, mergeBase: str, paths: [str]) > result\Result::<{str: F
 fun settledRegions(root: str, base: str, texts: {str: FileText}) > result\Result::<[Region]> {
     try {
         final byPath = mut {<str: [Region]>};
-        foreach (r in vcs\regions(base, dir: root)) {
+        final regionsResult = vcs\regions(base, dir: root);
+        if (regionsResult.error -> failed) { throw failed.message; }
+        foreach (r in regionsResult.value!) {
             final acc = mut [<Region>];
             foreach (x in byPath[r.file.path] ?? [<Region>]) { acc.append(x); }
             acc.append(Region{ path = r.file.path, side = r.side.value, lo = r.lines[0], hi = r.lines[1], declaration = r.declaration, driver = r.driver });
@@ -2137,8 +2151,14 @@ export fun main(args: [str]) > void !> any {
     } else if (parsed.values["--min-files"] != null) {
         throw "split-into-branches: --min-files belongs to --by project; --by symbols packs by --budget\n{USAGE}";
     }
-    final base = parsed.values["--base"] ?? vcs\base();
-    final named = parsed.values["--prefix"] ?? vcs\ref();
+    final givenBase = parsed.values["--base"];
+    final based = if (givenBase == null) vcs\base() else result\ok::<str>(givenBase!);
+    if (based.error -> failed) { throw failed.message; }
+    final base = based.value!;
+    final givenPrefix = parsed.values["--prefix"];
+    final current = if (givenPrefix == null) vcs\ref() else result\ok::<str?>(givenPrefix);
+    if (current.error -> failed) { throw failed.message; }
+    final named = current.value;
     if (named == null) {
         throw "split-into-branches: no current branch to name the stack after; pass --prefix <branch>\n{USAGE}";
     }
@@ -2202,7 +2222,9 @@ export fun main(args: [str]) > void !> any {
     }
     final git = requireGit();
     if (git.error -> err) { throw err.message; }
-    final root = vcs\root();
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final root = rootResult.value!;
     final merged = gitIn(root, args: ["merge-base", base, "HEAD"]);
     if (merged.error -> err) { throw err.message; }
     final mergeBase = merged.value!;

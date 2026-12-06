@@ -8,7 +8,7 @@ import "proc";
 import "result";
 import "serialize";
 import "std";
-import "vcs";
+import "vcs/result" as vcs;
 import "hack/dev/modules/branch-stack" as stack;
 import "hack/dev/bootstrap-checkout" as bootstrap;
 import "hack/dev/modules/recompose" as rc;
@@ -217,7 +217,9 @@ export fun candidatesFromBranches(branches: [str], rows: [MergeJob], checkedOut:
 // and returns the line naming what it resolved to.
 fun requireBranch(root: str, branch: str) > result\Result::<str> {
     try {
-        final found = vcs\cmd(["rev-parse", "--verify", "--quiet", "{branch}^\{commit\}"], opts: vcs\CommandOptions{ quiet = true, dir = root, allowFailure = true });
+        final foundResult = vcs\cmd(["rev-parse", "--verify", "--quiet", "{branch}^\{commit\}"], opts: vcs\CommandOptions{ quiet = true, dir = root, allowFailure = true });
+        if (foundResult.error -> failed) { throw failed.message; }
+        final found = foundResult.value!;
         if (found.code != 0) {
             return result\fail::<str>("merge-job-branches: unknown branch {branch}: it resolves to no commit");
         }
@@ -308,7 +310,9 @@ fun storeRows() > result\Result::<[MergeJob]> {
 fun checkedOutIn(row: MergeJob) > result\Result::<str> {
     try {
         if (row.checkoutRoot == "" or !fs\isDir(row.checkoutRoot)) { return result\ok::<str>(""); }
-        final res = vcs\cmd(["branch", "--show-current"], opts: vcs\CommandOptions{ quiet = true, dir = row.checkoutRoot, allowFailure = true });
+        final resResult = vcs\cmd(["branch", "--show-current"], opts: vcs\CommandOptions{ quiet = true, dir = row.checkoutRoot, allowFailure = true });
+        if (resResult.error -> failed) { throw failed.message; }
+        final res = resResult.value!;
         if (res.code != 0) { return result\ok::<str>(""); }
         return result\ok::<str>(res.stdout.trim());
     } catch (err: any) {
@@ -854,7 +858,10 @@ fun planned(root: str, values: {str: str}) > result\Result::<stack\BranchStack> 
     final resolved = mut [<str>];
     var base = "";
     try {
-        base = values["--base"] ?? vcs\base();
+        final givenBase = values["--base"];
+        final based = if (givenBase == null) vcs\base() else result\ok::<str>(givenBase!);
+        if (based.error -> failed) { throw failed.message; }
+        base = based.value!;
     } catch (err: any) {
         return result\caught::<stack\BranchStack>(err, doing: "merge-job-branches: find the base");
     }
@@ -949,7 +956,9 @@ export fun main(args: [str]) > void !> any {
     final verify = parsed.values["--verify"] != null;
     final into = parsed.values["--into"] ?? "";
     if ((apply or verify) and into == "") { throw "merge-job-branches: --apply and --verify name the integration branch with --into <branch>\n{USAGE}"; }
-    final root = vcs\root();
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final root = rootResult.value!;
     final planRun = planned(root, values: parsed.values);
     if (planRun.error -> err) { throw err.message; }
     final plan = planRun.value!;

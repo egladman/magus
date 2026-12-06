@@ -13,7 +13,7 @@ import "flags";
 import "result";
 import "std";
 import "fs";
-import "vcs";
+import "vcs/result" as vcs;
 import "magus";
 
 import "assert";
@@ -387,7 +387,9 @@ fun planEdit(path: str, changed: [str]) > result\Result::<Edit?> {
 
 fun listed(args: [str]) > result\Result::<[str]> {
     try {
-        final ran = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true });
+        final ranResult = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true });
+        if (ranResult.error -> failed) { throw failed.message; }
+        final ran = ranResult.value!;
         return result\ok::<[str]>(ran.stdout.split("\n").filter(fun (i: int, p: str) > bool => p != ""));
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "update-magus-module-calls: list files with {args.join(" ")}");

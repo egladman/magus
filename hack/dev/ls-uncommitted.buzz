@@ -13,7 +13,7 @@ import "magus";
 import "result";
 import "sort";
 import "std";
-import "vcs";
+import "vcs/result" as vcs;
 
 import "assert";
 
@@ -63,7 +63,9 @@ export fun uncommitted() > result\Result::<[Entry]> {
     final entries = mut [<Entry>];
     try {
         final paths = mut [<str>];
-        foreach (p in vcs\status().files) {
+        final statusResult = vcs\status();
+        if (statusResult.error -> failed) { throw failed.message; }
+        foreach (p in statusResult.value!.files) {
             paths.append(p.value);
         }
         if (paths.len() == 0) {
@@ -125,5 +127,5 @@ test "files group by project, then by role, each with its count" {
 
 test "every uncommitted path in this checkout is classified once" {
     final entries = uncommitted().value!;
-    assert\equal(entries.len(), want: vcs\status().files.len(), message: "one entry per status path");
+    assert\equal(entries.len(), want: vcs\status().value!.files.len(), message: "one entry per status path");
 }

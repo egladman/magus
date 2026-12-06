@@ -8,7 +8,7 @@ import "serialize";
 import "sort";
 import "std";
 import "strings";
-import "vcs";
+import "vcs/result" as vcs;
 
 import "assert";
 
@@ -549,14 +549,16 @@ fun encode(verdicts: [Verdict], applied: bool) > str {
 
 fun apply(verdicts: [Verdict]) > result\Result::<bool> {
     try {
-        final root = vcs\root();
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final root = rootResult.value!;
         foreach (v in verdicts) {
             if (v.action == "drop") {
                 // jj tracks a deletion from the working copy itself and has no rm.
                 if (vcs\name() == "jj") {
                     fs\remove(v.fragment);
                 } else {
-                    _ = vcs\cmd(["rm", "--", v.fragment], opts: vcs\CommandOptions{ quiet = true, dir = root });
+                    if (vcs\cmd(["rm", "--", v.fragment], opts: vcs\CommandOptions{ quiet = true, dir = root }).error -> failed) { throw failed.message; }
                 }
             } else if (v.action == "rewrite") {
                 fs\writeFile(v.fragment, content: v.merged);
@@ -571,7 +573,9 @@ fun apply(verdicts: [Verdict]) > result\Result::<bool> {
 fun liveProbe() > result\Result::<Probe> {
     var root = "";
     try {
-        root = vcs\root();
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        root = rootResult.value!;
     } catch (err: any) {
         return result\caught::<Probe>(err, doing: "prune-changelog-fragments: find the repository root");
     }
@@ -587,7 +591,9 @@ fun liveProbe() > result\Result::<Probe> {
                 args.append("--");
                 args.append(path);
                 try {
-                    final res = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = root, allowFailure = true });
+                    final resResult = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, dir = root, allowFailure = true });
+                    if (resResult.error -> failed) { throw failed.message; }
+                    final res = resResult.value!;
                     if (res.code != 0) {
                         blames[key] = null;
                     } else {
@@ -671,7 +677,9 @@ fun readFragments() > result\Result::<[Fragment]> {
 fun readHistory() > result\Result::<[Commit]> {
     try {
         final found = mut [<Commit>];
-        foreach (c in vcs\history(limit: 0, firstParent: true)) {
+        final historyResult = vcs\history(limit: 0, firstParent: true);
+        if (historyResult.error -> failed) { throw failed.message; }
+        foreach (c in historyResult.value!) {
             found.append(Commit{ id = c.id, subject = c.subject, files = c.files });
         }
         return result\ok::<[Commit]>(found);

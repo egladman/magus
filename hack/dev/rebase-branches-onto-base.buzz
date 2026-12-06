@@ -18,7 +18,7 @@ import "serialize";
 import "std";
 import "strings";
 import "term";
-import "vcs";
+import "vcs/result" as vcs;
 import "hack/dev/bootstrap-checkout" as bootstrap;
 import "hack/dev/merge-base-into-branches" as mergebase;
 import "hack/lib/prompt";
@@ -480,7 +480,9 @@ fun liveShell() > Shell {
     return Shell{
         git = fun (dir: str, args: [str]) > result\Result::<Ran> {
             try {
-                final r = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, allowFailure = true, dir = dir });
+                final rResult = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, allowFailure = true, dir = dir });
+                if (rResult.error -> failed) { throw failed.message; }
+                final r = rResult.value!;
                 return result\ok::<Ran>(Ran{ stdout = r.stdout, stderr = r.stderr, code = r.code });
             } catch (err: any) {
                 return result\caught::<Ran>(err, doing: "rebase-branches-onto-base: git {args.join(" ")}");
@@ -532,7 +534,9 @@ export fun main(args: [str]) > void !> any {
     if (named == "") {
         var offered = [<str>];
         if (term\isInteractive()) {
-            final found = mergebase\localBranches(vcs\root());
+            final rootResult = vcs\root();
+            if (rootResult.error -> failed) { throw failed.message; }
+            final found = mergebase\localBranches(rootResult.value!);
             if (found.error -> err) {
                 throw err.message;
             }
@@ -569,7 +573,9 @@ export fun main(args: [str]) > void !> any {
         throw err.message;
     }
     final stack = gathered.value!;
-    final checkout = "{vcs\root()}-{jobId(branches)}";
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final checkout = "{rootResult.value!}-{jobId(branches)}";
     if (dryRun) {
         std\print("dry run: nothing changes; the job {jobId(branches)} would rebase in {checkout}");
         foreach (s in stack) {

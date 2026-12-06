@@ -13,7 +13,7 @@ import "os";
 import "proc";
 import "result";
 import "std";
-import "vcs";
+import "vcs/result" as vcs;
 
 import "assert";
 import "./hack/dev/modules/bootstrap-timing" as timing;
@@ -860,7 +860,9 @@ fun fastForward(h: Host, dir: str, onto: str, ontoSha: str, headSha: str) > resu
 export fun liveHost() > Host {
     return Host{
         git = fun (dir: str, args: [str]) > Ran !> any {
-            final r = vcs\cmd(args, opts: vcs\CommandOptions{dir = dir, quiet = true, allowFailure = true});
+            final rResult = vcs\cmd(args, opts: vcs\CommandOptions{dir = dir, quiet = true, allowFailure = true});
+            if (rResult.error -> failed) { throw failed.message; }
+            final r = rResult.value!;
             return Ran{ stdout = r.stdout, stderr = r.stderr, code = r.code };
         },
         magus = fun (dir: str, args: [str]) > Ran !> any {
@@ -880,12 +882,16 @@ export fun liveHost() > Host {
         },
         // The forking checkout first: the fork runs this script from it.
         seed = fun (dir: str) > str !> any {
-            final list = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true, allowFailure = true});
-            final candidates: mut [str] = mut [vcs\root()];
+            final listResult = vcs\cmd(["worktree", "list", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true, allowFailure = true});
+            if (listResult.error -> failed) { throw failed.message; }
+            final list = listResult.value!;
+            final rootResult = vcs\root();
+            if (rootResult.error -> failed) { throw failed.message; }
+            final candidates: mut [str] = mut [rootResult.value!];
             foreach (path in worktreePaths(list.stdout)) {
                 candidates.append(path);
             }
-            final headOf = fun (path: str) > str => vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{dir = path, quiet = true, allowFailure = true}).stdout.trim() catch "";
+            final headOf = fun (path: str) > str => vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{dir = path, quiet = true, allowFailure = true}).value?.stdout.trim() ?? "";
             return seedLine(candidates, dir: dir, headOf: headOf);
         },
         stampOf = fun (path: str) > str !> any {
@@ -981,11 +987,15 @@ fun build(dir: str, recovery: bool = false) > result\Result::<str> {
         if (vcs\name() != "git") {
             return result\fail::<str>("bootstrap-checkout: builds in git checkouts, and this one is {vcs\name()}");
         }
-        final refused = dirtyRefusal(dir, porcelain: vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true}).stdout, recovery: recovery);
+        final cmdResult = vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true});
+        if (cmdResult.error -> failed) { throw failed.message; }
+        final refused = dirtyRefusal(dir, porcelain: cmdResult.value!.stdout, recovery: recovery);
         if (refused != "") {
             return result\fail::<str>(refused);
         }
-        final head = vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{dir = dir, quiet = true}).stdout.trim();
+        final headResult = vcs\cmd(["rev-parse", "HEAD"], opts: vcs\CommandOptions{dir = dir, quiet = true});
+        if (headResult.error -> failed) { throw failed.message; }
+        final head = headResult.value!.stdout.trim();
         final trust = miseTrustArgv(dir, hasMise: hasMise(), hasConfig: fs\isFile(fs\join(dir, name: "mise.toml")));
         if (trust.len() > 0) {
             _ = proc\exec("mise", args: trust, dir: dir);
@@ -1001,7 +1011,9 @@ fun build(dir: str, recovery: bool = false) > result\Result::<str> {
         }
         final mismatch = checked.value!;
         if (mismatch != "") {
-            final regenerated = regeneratedRefusal(dir, porcelain: vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true}).stdout);
+            final statusResult = vcs\cmd(["status", "--porcelain"], opts: vcs\CommandOptions{dir = dir, quiet = true});
+            if (statusResult.error -> failed) { throw failed.message; }
+            final regenerated = regeneratedRefusal(dir, porcelain: statusResult.value!.stdout);
             if (regenerated != "" and mismatch.endsWith("uncommitted changes")) {
                 if (rewrote.value! != "") {
                     return result\ok::<str>("placed {bin} after its build failed and the bootstrap generators ran\n{regenerated}");
@@ -1028,7 +1040,10 @@ export fun main(args: [str]) > void !> any {
     if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0) {
         throw "bootstrap-checkout: unknown {parsed.unknown.join(" ")}{parsed.positionals.join(" ")}\n{USAGE}";
     }
-    final dir = parsed.values["-C"] ?? vcs\root();
+    final givenDir = parsed.values["-C"];
+    final rooted = if (givenDir == null) vcs\root() else result\ok::<str>(givenDir!);
+    if (rooted.error -> failed) { throw failed.message; }
+    final dir = rooted.value!;
     final restart = parsed.values["--restart"] != null;
     final force = parsed.values["--force"] != null;
     final h = liveHost();
