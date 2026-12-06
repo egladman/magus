@@ -76,6 +76,17 @@ func (s *UnjudgedHookSuite) TestACheckoutHoldingABinaryAlsoRelinks() {
 	s.Contains(repairLines(root), ward.RelinkAt(root))
 }
 
+// A key this binary predates loads no policy, yet the declared fallback still repairs.
+func (s *UnjudgedHookSuite) TestADeclaredFallbackRepairsPastAnUnknownKey() {
+	root := s.T().TempDir()
+	s.write(root, "magus.yaml", "newer_key: 1\ncheckout:\n  fallback:\n    - go -C {checkout} build ./...\n")
+	line := fmt.Sprintf("go -C %s build ./...", root)
+	s.Equal([]string{"magus self update", line}, repairLines(root))
+	answer, reason := s.answer(root, unjudgedEvent(line))
+	s.Equal(unjudgedRepair, answer)
+	s.Empty(reason)
+}
+
 func (s *UnjudgedHookSuite) TestAnOrdinaryCallIsRefusedNamingCauseAndRepair() {
 	answer, reason := s.answer(s.sourceRoot(""), unjudgedEvent("touch x"))
 	s.Equal(unjudgedRefused, answer)

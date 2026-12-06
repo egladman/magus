@@ -74,6 +74,9 @@ func measuredWriter(call hint.Invocation) bool {
 // agentAuthoringCommand is agent-authoring's refusal of a shell line: what the line itself
 // writes, then what its Buzz programs start and write.
 func agentAuthoringCommand(command string, d Dialect, at location, dir string) string {
+	if _, declared := declaredFallback(at.workspace, command, cmp.Or(dir, at.dir, at.workspace)); declared {
+		return ""
+	}
 	if reason := directAuthoringCommand(command, d, at, dir); reason != "" {
 		return reason
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus/internal/hint"
@@ -162,6 +163,46 @@ func TestRankOwnBuildServesTheBootstrap(t *testing.T) {
 		}, v.Next[0], command)
 		assert.Equal(t, Evaluate(t.Context(), strict(testDependencies()), command), judgeOwnBuild(t.Context(), built, command), command)
 	}
+}
+
+// declareFallback writes a magus.yaml at root declaring line as its checkout.fallback.
+func declareFallback(t *testing.T, root, line string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), fmt.Appendf(nil, "checkout:\n  fallback:\n    - %s\n", line), 0o644))
+}
+
+// The declared fallback passes agent-authoring while the checkout it names has no binary,
+// from any cwd. A workspace that declares none gets no exemption, magus's own included.
+func TestAgentAuthoringPassesTheDeclaredFallback(t *testing.T) {
+	const declared = "GOEXPERIMENT=jsonv2 go -C {checkout} run -trimpath ./cmd/magus run go-build --no-cache ."
+	fresh := checkoutFixture(t, ownModule, false)
+	built := checkoutFixture(t, ownModule, true)
+	undeclared := checkoutFixture(t, ownModule, false)
+	declareFallback(t, fresh, declared)
+	declareFallback(t, built, declared)
+	elsewhere := t.TempDir()
+	d := effectiveDialect("")
+	line := func(root string) string { return strings.ReplaceAll(declared, "{checkout}", root) }
+
+	served := judgeOwnBuild(t.Context(), fresh, "go build -o magus ./cmd/magus").Next[0].Run
+	assert.Equal(t, line(fresh), served, "the raw-tool rule serves the declared line")
+	assert.Empty(t, agentAuthoringCommand(served, d, location{workspace: fresh, dir: fresh}, fresh))
+	assert.Empty(t, agentAuthoringCommand(served, d, location{workspace: fresh, dir: elsewhere}, elsewhere))
+	unclassified := string(types.AuthoringSpawnUnclassified)
+	assert.Contains(t, agentAuthoringCommand(line(built), d, location{workspace: built, dir: built}, built), unclassified)
+	assert.Contains(t, agentAuthoringCommand(line(undeclared), d, location{workspace: undeclared, dir: undeclared}, undeclared), unclassified)
+}
+
+// A consumer's declared fallback passes the raw-tool rule while its checkout has no binary.
+func TestRankOwnBuildPassesAConsumersDeclaredFallback(t *testing.T) {
+	consumer := checkoutFixture(t, "example.com/tool", false)
+	const line = "go build -o tool ./cmd/tool"
+	ctx := WithLocation(t.Context(), t.TempDir(), consumer, "")
+	require.NotEmpty(t, judgeOwnBuild(ctx, consumer, line).Deny, "undeclared, the go call is a raw tool")
+	declareFallback(t, consumer, line)
+	v := judgeOwnBuild(ctx, consumer, line)
+	assert.Empty(t, v.Deny)
+	assert.Contains(t, v.Context, "bootstrap allowed")
 }
 
 // Judge reads the envelope's cwd, so a worker's fresh checkout is judged as the worker

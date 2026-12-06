@@ -201,7 +201,7 @@ func ExportRepairLines(root string) error {
 // Each source line appears bare and aimed at root, the two spellings the guard names.
 func repairLines(root string) []string {
 	if root == "" || !ownSourceRoot(root) {
-		return []string{config.ReleaseCommand(config.RequiredVersionAt(root))}
+		return append([]string{config.ReleaseCommand(config.RequiredVersionAt(root))}, fallbackLines(root)...)
 	}
 	var lines []string
 	if hasMagusBinary(root) {
@@ -210,6 +210,19 @@ func repairLines(root string) []string {
 	lines = append(lines, config.SourceCommand(root, "", "", true), ward.BootstrapCommand)
 	if hook := config.CheckoutHookAt(root); hook != "" {
 		lines = append(lines, config.ReadyCheckoutCommand(hook))
+	}
+	return append(lines, fallbackLines(root)...)
+}
+
+// fallbackLines are root's checkout.fallback lines with each {checkout} set to root. Read
+// leniently, they survive a magus.yaml key this binary predates, which loads no policy.
+func fallbackLines(root string) []string {
+	if root == "" {
+		return nil
+	}
+	var lines []string
+	for _, line := range config.CheckoutFallbackAt(root) {
+		lines = append(lines, strings.ReplaceAll(line, "{checkout}", root))
 	}
 	return lines
 }

@@ -60,6 +60,29 @@ func CheckoutHookAt(root string) string {
 	return ""
 }
 
+// CheckoutFallbackAt is the checkout.fallback lines root's magus.yaml declares, each
+// {checkout} still unexpanded, read leniently like [RequiredVersionAt]. nil for none.
+func CheckoutFallbackAt(root string) []string {
+	for _, name := range []string{Filename, DottedFilename} {
+		if data, err := os.ReadFile(filepath.Join(root, name)); err == nil {
+			return checkoutFallback(data)
+		}
+	}
+	return nil
+}
+
+func checkoutFallback(data []byte) []string {
+	var head struct {
+		Checkout struct {
+			Fallback []string `yaml:"fallback"`
+		} `yaml:"checkout"`
+	}
+	if yaml.Unmarshal(data, &head) != nil {
+		return nil
+	}
+	return head.Checkout.Fallback
+}
+
 func checkoutHook(data []byte) string {
 	var head struct {
 		Checkout struct {
