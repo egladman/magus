@@ -19,7 +19,7 @@ import "fs";
 import "magus";
 import "result";
 import "std";
-import "vcs";
+import "vcs/result" as vcs;
 
 // githooks(5). A file named for anything else is a typo git would never run.
 fun hookNames() > [str] {
@@ -125,8 +125,10 @@ fun layout() > result\Result::<Layout> {
         if (backend != "git") {
             return result\fail::<Layout>("git hooks: only git runs git hooks, and this checkout's VCS is `{backend}`");
         }
-        final revParse = vcs\cmd(["rev-parse", "--path-format=absolute", "--git-path", "hooks", "--show-prefix"],
-            opts: vcs\CommandOptions{quiet = true}).stdout;
+        final revParseResult = vcs\cmd(["rev-parse", "--path-format=absolute", "--git-path", "hooks", "--show-prefix"],
+            opts: vcs\CommandOptions{quiet = true});
+        if (revParseResult.error -> failed) { throw failed.message; }
+        final revParse = revParseResult.value!.stdout;
         final lines = revParse.split("\n");
         var prefix = "";
         if (lines.len() > 1) { prefix = lines[1]; }
@@ -327,7 +329,9 @@ export fun remove(ctx: magus\Context, dir: str) > result\Result::<bool> {
         if (steps.error -> e) {
             return result\Result::<bool>{ error = e };
         }
-        final orphans = orphanSteps(at, top: vcs\root());
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) { throw failed.message; }
+        final orphans = orphanSteps(at, top: rootResult.value!);
         if (orphans.error -> e) {
             return result\Result::<bool>{ error = e };
         }

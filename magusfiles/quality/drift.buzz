@@ -12,7 +12,7 @@ namespace drift;
 import "result";
 import "fs";
 import "crypto";
-import "vcs";
+import "vcs/result" as vcs;
 import "assert";
 import "magus";
 
@@ -147,7 +147,9 @@ export fun restore(outputs: [str], saved: str, dirtyBefore: [str]) > result\Resu
             if (fs\isFile(kept)) {
                 fs\copyFile(kept, dst: p);
             } else if (dirtyBefore.indexOf(p) == null) {
-                final head = vcs\cmd(["checkout", "HEAD", "--", p], opts: vcs\CommandOptions{quiet = true, allowFailure = true});
+                final headResult = vcs\cmd(["checkout", "HEAD", "--", p], opts: vcs\CommandOptions{quiet = true, allowFailure = true});
+                if (headResult.error -> failed) { throw failed.message; }
+                final head = headResult.value!;
                 if (!head.ok and fs\isFile(p)) { fs\remove(p); }
             }
         }

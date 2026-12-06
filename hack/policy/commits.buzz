@@ -16,7 +16,7 @@ namespace agentpolicy\commits;
 
 import "std";
 import "magus";
-import "vcs";
+import "vcs/result" as vcs;
 import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;
 import "./magusfiles/release/commits" as conventional;
@@ -227,7 +227,7 @@ fun committerNames() > [str] {
     } else if (vcs\name() == "hg" or vcs\name() == "sl") {
         args = ["config", "ui.username"];
     }
-    final result = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, allowFailure = true }) catch null;
+    final result = vcs\cmd(args, opts: vcs\CommandOptions{ quiet = true, allowFailure = true }).value;
     if (result == null or !result!.ok) {
         return names;
     }

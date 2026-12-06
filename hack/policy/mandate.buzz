@@ -16,7 +16,7 @@ import "result";
 import "encoding/json";
 import "magus";
 import "magus/check";
-import "vcs";
+import "vcs/result" as vcs;
 import "./hack/dev/modules/branch-stack" as branchstack;
 import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;
@@ -125,7 +125,9 @@ export fun assess(id: str, jobs: [JobFacts], measure: fun (row: JobFacts) > resu
 export fun counted(row: JobFacts) > result\Result::<{str: int}> {
     final lines = mut {<str: int>};
     try {
-        foreach (s in vcs\diffStat(row.checkpoint, dir: row.checkoutRoot)) {
+        final diffStatResult = vcs\diffStat(row.checkpoint, dir: row.checkoutRoot);
+        if (diffStatResult.error -> failed) { throw failed.message; }
+        foreach (s in diffStatResult.value!) {
             lines[s.path] = s.added + s.deleted;
         }
     } catch (err: any) {

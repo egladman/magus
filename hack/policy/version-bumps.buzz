@@ -6,7 +6,7 @@ namespace agentpolicy\versions;
 
 import "std";
 import "fs";
-import "vcs";
+import "vcs/result" as vcs;
 import "magus";
 import "result";
 import "./hack/policy/verdict" as verdict;
@@ -150,16 +150,16 @@ fun shown(value: str) > str {
 // baseText is rel at the merge base of HEAD with vcs\base, null when the file did not exist
 // there. vcs has no file-at-revision method, so this is git's own `merge-base` and `show`.
 fun baseText(workspace: str, rel: str) > result\Result::<str?> {
-    final ref = vcs\base(workspace) catch "";
+    final ref = vcs\base(workspace).value ?? "";
     if (ref == "") {
         return result\fail::<str?>("vcs\\base resolved no base ref");
     }
     final opts = vcs\CommandOptions{ quiet = true, allowFailure = true, dir = workspace };
-    final mergeBase = vcs\cmd(["merge-base", ref, "HEAD"], opts: opts) catch null;
+    final mergeBase = vcs\cmd(["merge-base", ref, "HEAD"], opts: opts).value;
     if (mergeBase == null or mergeBase!.code != 0) {
         return result\fail::<str?>("git merge-base {ref} HEAD failed");
     }
-    final shown = vcs\cmd(["show", "{mergeBase!.stdout.trim()}:{rel}"], opts: opts) catch null;
+    final shown = vcs\cmd(["show", "{mergeBase!.stdout.trim()}:{rel}"], opts: opts).value;
     if (shown == null or shown!.code != 0) {
         return result\ok::<str?>(null);
     }
