@@ -436,7 +436,7 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 : Bounds how long any single target may run before magus cancels it. Zero, the default, means no limit. Config file key: **target_timeout**.
 
 **MAGUS_STALL_TIMEOUT**
-: Aborts an invocation that is making no progress at all: no target has started, finished, or written a line of output for this long while every selected project's lock is still held. Zero, the default, uses the built-in 15-minute window; a negative value turns the watchdog off. Config file key: **stall_timeout**.
+: Aborts an invocation that is making no progress at all. No target has started, finished, or written a line of output for this long, and every selected project's lock is still held. Zero, the default, uses the built-in three-hour window; a negative value turns the watchdog off. Config file key: **stall_timeout**.
 
 **MAGUS_HISTORY_PATH**
 : The path to the runtime-history JSON Lines store used by volatility detection, CI forecaster, graph timing, and bisect. Defaults to $XDG_STATE_HOME/magus/history/history.jsonl. Config file key: **history_path**.
