@@ -13,7 +13,6 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/types"
 )
 
@@ -192,15 +191,11 @@ func denyContractSkew(ctx context.Context, deps Dependencies, at location, line 
 	}.full()
 }
 
-// skewRemedy is the fix for a contract skew at root and its reason. A checkout
-// of magus takes binaryRemedy's line: a worker may not build, so it asks for a
-// placement. Any other workspace keeps the relink then stamp.
+// skewRemedy is binaryRemedy's fix for a contract skew at root, and its reason.
+// The root and the integrator build; a worker asks.
 func skewRemedy(ctx context.Context, at location, lease, root string) (fix, why string) {
-	if !ownSourceRoot(root) {
-		return ward.RelinkAndStampAt(root), relinkWhy
-	}
 	role, _ := actingRole(ctx, at, lease, "")
-	f := binaryRemedy(ctx, true, root, lease, lease == "" || role == types.AgentRoleIntegrator)
+	f := binaryRemedy(ctx, false, root, lease, lease == "" || role == types.AgentRoleIntegrator)
 	return f.say, f.why
 }
 

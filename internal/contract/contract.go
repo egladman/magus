@@ -15,8 +15,9 @@ import (
 	"sync"
 
 	"github.com/egladman/magus/internal/commands"
+	"github.com/egladman/magus/internal/config"
+	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/spell"
-	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/types"
 )
 
@@ -234,15 +235,25 @@ func skew(s Skew, tree func() (string, error)) (Skew, error) {
 }
 
 // Diagnostic is the skew as MGS1021 naming the one remedy, nil when the
-// contracts agree.
+// contracts agree. This binary runs the checkout's checkout.bootstrap script.
+// A workspace that declares none installs a release, and the remedy says so.
 func (s Skew) Diagnostic() *types.DiagnosticError {
 	if !s.Differs() {
 		return nil
 	}
+	remedy := fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: `%s`",
+		config.ReleaseCommand(config.RequiredVersionAt(s.Root)))
+	if hook := config.CheckoutHookAt(s.Root); hook != "" {
+		line := job.CheckoutBootstrap(hook, s.Root)
+		if exe, err := os.Executable(); err == nil {
+			line = exe + strings.TrimPrefix(line, "./magus")
+		}
+		remedy = fmt.Sprintf("ready it with its checkout.bootstrap script: `%s`", line)
+	}
 	return types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus,
 		"this magus was built from another contract than %s carries "+
 			"(binary %.12s, tree %.12s); %s",
-		s.TreeName(), s.Binary, s.Tree, ward.RelinkAndStampAt(s.Root))
+		s.TreeName(), s.Binary, s.Tree, remedy)
 }
 
 // RefuseSkew is the job store's write fence ([job.Location.Skew]): MGS1021 when this

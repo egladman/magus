@@ -925,7 +925,7 @@ func bootstrapsOwnBinary(command string) bool {
 		return false
 	}
 	call, isGo := readGoCall(cmds[0])
-	return isGo && call.chdir == "" && call.bootstrapsMagus() && bootstrapLine(command, DialectBash)
+	return isGo && call.chdir == "" && freshBootstrap(command, DialectBash)
 }
 
 // targetRun is one `magus run` or `magus affected` a command line makes, read far enough to

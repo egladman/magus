@@ -2,7 +2,6 @@ package ward
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -121,20 +120,6 @@ func RelinkAt(root string) string {
 	return strings.Replace(relinkCommand, " go ", fmt.Sprintf(" go -C %s ", shellWord(root)), 1)
 }
 
-// stampAt is the go-build run that stamps the relinked ./magus at root. It is
-// a target run, never inline Buzz, which the guard holds to the Buzz skill.
-func stampAt(root string) string {
-	if root == "" {
-		return "./magus run go-build ."
-	}
-	return fmt.Sprintf("%s --root %s run go-build .", shellWord(filepath.Join(root, "magus")), shellWord(root))
-}
-
-// RelinkAndStampAt words the repair of the checkout at root: [RelinkAt], then
-// [stampAt], each alone on its line.
-func RelinkAndStampAt(root string) string {
-	return fmt.Sprintf("relink ./magus, then stamp it, each alone on its line: `%s`, then `%s`", RelinkAt(root), stampAt(root))
-}
 
 // shellWord quotes word for a POSIX shell, and leaves it bare when it can.
 func shellWord(word string) string {

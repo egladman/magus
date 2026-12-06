@@ -91,10 +91,9 @@ func bootstrapParts() (env string, goArgv []string, ok bool) {
 
 const bootstrapWhy = "it runs the real go-build target (generate steps and stamped link) past a magus cache that cannot key it, while Go's build cache stays on."
 
-// bootstrapsMagus reports the go command the raw-tool rule exempts, bootstrapParts', run in
-// the root it builds. The package may be spelled `cmd/magus` with or without `./` or a
-// trailing slash; any other flag, package or program argument is an ordinary `go run` and
-// stays denied. The prefix is the line's to carry; bootstrapLine checks it.
+// bootstrapsMagus reports bootstrapParts' go command, run in the root it builds. The
+// package may be spelled with or without `./` or a trailing slash. Any other argument is
+// an ordinary `go run`. freshBootstrap checks the prefix.
 func (g goCall) bootstrapsMagus() bool {
 	_, goArgv, ok := bootstrapParts()
 	if !ok {
@@ -128,42 +127,6 @@ func (g goCall) linksMagus() bool {
 	return slices.ContainsFunc(g.args[1:], func(a string) bool { return path.Clean(a) == "cmd/magus" })
 }
 
-// recoversMagus reports a command that rebuilds a checkout whose committed generated files
-// or binary lag its sources: the relink MGS1021 prints, `go build [-trimpath] -o magus
-// ./cmd/magus`, or a `go generate` of packages inside the checkout. A generator is reached
-// through the go:generate lines that drive it, never by naming a module's own tool.
-func (g goCall) recoversMagus() bool {
-	if len(g.args) == 0 {
-		return false
-	}
-	args := g.args[1:]
-	switch g.args[0] {
-	case "build":
-		args = trimpathOptional(args)
-		return len(args) == 3 && args[0] == "-o" && args[1] == "magus" && path.Clean(args[2]) == "cmd/magus"
-	case "generate":
-		if len(args) == 0 {
-			return false
-		}
-		for _, arg := range args {
-			if arg != "." && !strings.HasPrefix(arg, "./") {
-				return false
-			}
-			if !filepath.IsLocal(filepath.FromSlash(arg)) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
-func trimpathOptional(args []string) []string {
-	if len(args) > 0 && args[0] == "-trimpath" {
-		return args[1:]
-	}
-	return args
-}
 
 // soleGoCall is the line's call when it is one go command and nothing else: no pipe,
 // chain, redirect, wrapper or subshell. Its environment prefix is left to the caller.
@@ -186,26 +149,21 @@ func goExperiment(a *syntax.Assign) (string, bool) {
 	return literalWord(a.Value.Parts), true
 }
 
-// soleGoCommand reports a line that is one go command and nothing else, with no
-// environment prefix but GOEXPERIMENT, which this module's builds set.
-func soleGoCommand(command string, d Dialect) bool {
-	call, ok := soleGoCall(command, d)
-	return ok && !slices.ContainsFunc(call.Assigns, func(a *syntax.Assign) bool {
-		_, ok := goExperiment(a)
-		return !ok
-	})
-}
-
-// bootstrapLine reports a line that is one go command prefixed by bootstrapParts' env and
-// nothing else. Whether the command is the bootstrap is bootstrapsMagus's to say.
-func bootstrapLine(command string, d Dialect) bool {
+// freshBootstrap reports a line that is ward.BootstrapCommand and nothing else. It is
+// the first line on a machine with no magus, so it is the one go command exempted.
+func freshBootstrap(command string, d Dialect) bool {
 	call, ok := soleGoCall(command, d)
 	if !ok || len(call.Assigns) != 1 {
 		return false
 	}
 	v, ok := goExperiment(call.Assigns[0])
 	env, _, shaped := bootstrapParts()
-	return ok && shaped && "GOEXPERIMENT="+v == env
+	if !ok || !shaped || "GOEXPERIMENT="+v != env {
+		return false
+	}
+	words := literalWords(call.Args)
+	g, ok := readGoCall(hint.Invocation{Name: "go", Args: words[1:]})
+	return ok && g.bootstrapsMagus()
 }
 
 // ownSourceRoot reports whether dir is the root of a checkout of this guard's module.
@@ -239,10 +197,6 @@ type ownBuildOutcome struct {
 	// others is the rest of the call's line, as besideGoCall renders it.
 	others   []string
 	advisory ShellVerdict
-	// recovery is a recoversMagus call alone on its line. The root and the
-	// integrator get recoveryAdvisory, and a worker workerBuildVerdict.
-	recovery         bool
-	recoveryAdvisory ShellVerdict
 	// lease is the lease the call acts under, "" for the orchestrator, a person or the
 	// checkout's integrator. A worker never builds the binary: there is one per base, the
 	// integrator builds it and the main session places it.
@@ -255,9 +209,7 @@ type ownBuildOutcome struct {
 // apply layers this outcome onto v, the raw-tool deny it refines.
 func (o *ownBuildOutcome) apply(ctx context.Context, v ShellVerdict) ShellVerdict {
 	switch {
-	case o.recovery && o.lease == "":
-		return o.recoveryAdvisory
-	case o.lease != "" && (o.recovery || o.bootstrap || o.link || !o.hasBinary):
+	case o.lease != "" && (o.bootstrap || o.link || !o.hasBinary):
 		// Replaces every pass-through and every "get one with" below: each names a build.
 		v.Why = fmt.Sprintf(`%s
 %s`, onePerBase, denial{Say: v.Deny, Why: v.Why}.full())
@@ -277,7 +229,7 @@ func (o *ownBuildOutcome) apply(ctx context.Context, v ShellVerdict) ShellVerdic
 		return v.withRemedy(v.Deny, hint.NextForDenyRemedy(string(denyRuleRawTool), o.bootstrapArgv, bootstrapWhy))
 	case o.hasBinary && (o.bootstrap || o.link):
 		v.Why = denial{Say: v.Deny, Why: v.Why}.full()
-		v.Deny = fmt.Sprintf("magus workspace: not a bootstrap: %s already has a magus binary; relink it, alone on its line: `%s`.", o.root, ward.RelinkAt(o.root))
+		v.Deny = fmt.Sprintf("magus workspace: not a bootstrap: %s already has a magus binary; %s.", o.root, binaryRemedy(ctx, true, o.root, "", true).say)
 		v.Next, v.Lead = nil, ""
 		return v
 	case o.hasBinary:
@@ -366,7 +318,6 @@ func newOwnBuildOutcome(ctx context.Context, deps Dependencies, command string, 
 	}
 	rule := denyRule{Name: denyRuleRawTool, Arg: resolvedCommand(denied)}
 	workspaceShell := matchWorkspaceShell(deps.ShellRules, command, d)
-	recovery := call.recoversMagus() && soleGoCommand(command, d)
 	lease := deps.lease
 	if me, ok := actingLiveLease(ctx, deps, lease); ok && integrates(me, spawnedAs(deps.facts, deps.caller.Agent), root) {
 		lease = ""
@@ -376,7 +327,7 @@ func newOwnBuildOutcome(ctx context.Context, deps Dependencies, command string, 
 		root:          root,
 		bootstrapArgv: argv,
 		bootstrap:     call.bootstrapsMagus(),
-		prefixed:      bootstrapLine(command, d),
+		prefixed:      freshBootstrap(command, d),
 		link:          call.linksMagus(),
 		hasBinary:     hasMagusBinary(root),
 		multipleCmds:  multipleCmds,
@@ -384,12 +335,6 @@ func newOwnBuildOutcome(ctx context.Context, deps Dependencies, command string, 
 		advisory: strengthenWithWorkspace(ShellVerdict{
 			Context: fmt.Sprintf("magus workspace: bootstrap allowed because %s has no magus binary yet: use ./magus from then on.", where),
 			Why:     "A bootstrap is the one go command allowed here: " + bootstrapWhy,
-			Rule:    rule,
-		}, workspaceShell),
-		recovery: recovery,
-		recoveryAdvisory: strengthenWithWorkspace(ShellVerdict{
-			Context: fmt.Sprintf("magus workspace: the relink and the regenerate run in %s for the root and the integrator: neither loads a magusfile.", where),
-			Why:     "A ./magus built from another contract than the tree carries cannot load it, and the relink links one that embeds the tree's contract.",
 			Rule:    rule,
 		}, workspaceShell),
 	}
@@ -400,9 +345,6 @@ func newOwnBuildOutcome(ctx context.Context, deps Dependencies, command string, 
 // a raw toolchain command. ward.BootstrapCommand, alone on its line, in a root with no binary
 // yet, is advised through instead of denied, and every other raw go command there is
 // served it. Nil when the line holds no go command denied in a checkout of magus.
-//
-// The RECOVERY correction advises the relink and the generators (recoversMagus)
-// through, each alone on its line, for the root and the checkout's integrator.
 //
 // A -C outside the workspace passes the pure rule, since a foreign tree is not its to
 // funnel; a -C into another checkout of magus is this repository's policy to judge

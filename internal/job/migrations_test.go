@@ -546,7 +546,7 @@ func (s *baseFenceSuite) TestAnUnstampedModifiedBinaryIsRefusedAndSaysItFellBack
 	off := s.refused(s.unstamped(s.base, true), st, path, "this binary carries no magus version stamp, and Go's VCS stamp says it was built from a modified tree")
 
 	s.Contains(off.Error(), "read from Go's VCS stamp because it carries no magus version stamp")
-	s.Contains(off.Error(), "build magus from a clean checkout of this workspace, which declares no checkout.bootstrap hook")
+	s.Contains(off.Error(), "this workspace declares no checkout.bootstrap script, so this falls back to installing a release")
 }
 
 func (s *baseFenceSuite) TestABinaryWithNoStampAtAllIsRefusedNamingTheBuild() {
@@ -554,7 +554,7 @@ func (s *baseFenceSuite) TestABinaryWithNoStampAtAllIsRefusedNamingTheBuild() {
 
 	off := s.refused(s.unstamped("", false), st, path, "this binary's build identity could not be read: it carries no magus version stamp and no Go VCS stamp")
 
-	s.Contains(off.Error(), "build magus from a clean checkout of this workspace, which declares no checkout.bootstrap hook")
+	s.Contains(off.Error(), "this workspace declares no checkout.bootstrap script, so this falls back to installing a release")
 	s.NotContains(off.Error(), "modified tree")
 }
 
