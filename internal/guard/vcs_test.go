@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/stretchr/testify/assert"
@@ -257,6 +258,16 @@ func TestGitGuardFollowsDashCIntoAnotherCheckout(t *testing.T) {
 	site, ok := locatePush("git --no-pager -C .. -C wt-feature push", DialectBash, main)
 	require.True(t, ok)
 	assert.Equal(t, pushSite{dir: wt, relocated: true}, site)
+}
+
+// A discarding move names the move that keeps the work, which agent-authoring passes.
+func TestADiscardingSwitchNamesTheSwitchThatKeepsWork(t *testing.T) {
+	for _, line := range []string{"git switch --discard-changes main", "git checkout --force main"} {
+		v, denied := gitDeny(hint.Invocation{Name: "git", Args: strings.Fields(line)[1:]}, workspaceScope{})
+		require.True(t, denied, line)
+		assert.Equal(t, denyRuleWholeTree, v.Rule.Name, line)
+		assert.Contains(t, v.Deny, "`git switch <branch>` without it carries that work across", line)
+	}
 }
 
 // TestParseVCS pins hg's, sl's and jj's global options, which each reads anywhere on the

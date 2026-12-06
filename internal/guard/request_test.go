@@ -188,6 +188,14 @@ func (s *BuzzMeasureSuite) TestAPullRequestReadOrEditWritesNoWorkspaceFile() {
 	s.Contains(directAuthoringCommand("gh pr checkout 1104", DialectBash, s.at, s.root), fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
 }
 
+func (s *BuzzMeasureSuite) TestASwitchKeepingUncommittedWorkPasses() {
+	s.Empty(directAuthoringCommand("git switch -c rebase-base origin/main", DialectBash, s.at, s.root))
+	s.Empty(directAuthoringCommand("git switch main", DialectBash, s.at, s.root))
+	for _, line := range []string{"git switch -m main", "git switch -C main origin/main", "git switch --orphan fresh"} {
+		s.Contains(directAuthoringCommand(line, DialectBash, s.at, s.root), fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified), line)
+	}
+}
+
 func (s *BuzzMeasureSuite) TestSettingAVariablePasses() {
 	s.Empty(directAuthoringCommand("export BAGGAGE=magus.lease=x && ./magus run test .", DialectBash, s.at, s.root))
 }
