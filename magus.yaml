@@ -103,6 +103,10 @@ required_version: ">= 0.4.4"
 # sources, after `magus vcs checkout` installs and wires the harnesses.
 checkout:
   bootstrap: hack/dev/bootstrap-checkout.buzz
+  # The one line that needs no magus: it builds ./magus in a checkout that has none,
+  # past a magus cache that cannot key it. The guard passes it only while that holds.
+  fallback:
+    - GOEXPERIMENT=jsonv2 go -C {checkout} run -trimpath ./cmd/magus run go-build --no-cache .
 
 # The workspace's human-authored notes, and the git history the graph needs to tell when
 # prose has fallen behind what it describes.

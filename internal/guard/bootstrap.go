@@ -9,12 +9,14 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/ward"
@@ -127,7 +129,6 @@ func (g goCall) linksMagus() bool {
 	return slices.ContainsFunc(g.args[1:], func(a string) bool { return path.Clean(a) == "cmd/magus" })
 }
 
-
 // soleGoCall is the line's call when it is one go command and nothing else: no pipe,
 // chain, redirect, wrapper or subshell. Its environment prefix is left to the caller.
 func soleGoCall(command string, d Dialect) (*syntax.CallExpr, bool) {
@@ -164,6 +165,48 @@ func freshBootstrap(command string, d Dialect) bool {
 	words := literalWords(call.Args)
 	g, ok := readGoCall(hint.Invocation{Name: "go", Args: words[1:]})
 	return ok && g.bootstrapsMagus()
+}
+
+// declaredFallback is the checkout a line builds when it equals one of the checkout.fallback
+// lines workspace declares, and that checkout holds no magus yet. A workspace that declares
+// none exempts nothing; an unknown key leaves the lines readable.
+func declaredFallback(workspace, command, cwd string) (string, bool) {
+	if workspace == "" {
+		return "", false
+	}
+	got := strings.Join(strings.Fields(command), " ")
+	for _, line := range config.CheckoutFallbackAt(workspace) {
+		checkout, ok := fallbackCheckout(strings.Join(strings.Fields(line), " "), got, cwd)
+		if ok && !hasMagusBinary(checkout) {
+			return checkout, true
+		}
+	}
+	return "", false
+}
+
+// fallbackCheckout matches got against declared, every {checkout} read as one path, and
+// returns that path. A declared line with no {checkout} builds in cwd.
+func fallbackCheckout(declared, got, cwd string) (string, bool) {
+	parts := strings.Split(declared, "{checkout}")
+	if len(parts) == 1 {
+		return filepath.Clean(cwd), cwd != "" && got == declared
+	}
+	quoted := make([]string, len(parts))
+	for i, p := range parts {
+		quoted[i] = regexp.QuoteMeta(p)
+	}
+	re, err := regexp.Compile(fmt.Sprintf("^%s$", strings.Join(quoted, `(\S+)`)))
+	if err != nil {
+		return "", false
+	}
+	m := re.FindStringSubmatch(got)
+	if len(m) < 2 || slices.ContainsFunc(m[2:], func(c string) bool { return c != m[1] }) {
+		return "", false
+	}
+	if filepath.IsAbs(m[1]) {
+		return filepath.Clean(m[1]), true
+	}
+	return filepath.Join(cwd, m[1]), cwd != ""
 }
 
 // ownSourceRoot reports whether dir is the root of a checkout of this guard's module.
@@ -373,6 +416,11 @@ func ownBuildVerdict(ctx context.Context, deps Dependencies, cwd, command string
 	call, ok := readGoCall(cmds[i])
 	if !ok {
 		return nil
+	}
+	if checkout, declared := declaredFallback(hookLocation(ctx, deps).workspace, command, cwd); declared {
+		oc := newOwnBuildOutcome(ctx, deps, command, d, cmds[i], call, checkout, len(cmds) > 1, cwd)
+		oc.bootstrap, oc.prefixed = true, true
+		return oc
 	}
 	if root := call.buildRoot(cwd); ownSourceRoot(root) {
 		return newOwnBuildOutcome(ctx, deps, command, d, cmds[i], call, root, len(cmds) > 1, cwd)

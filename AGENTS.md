@@ -104,8 +104,9 @@ saying it, delete it here.
 
 - `./magus run go-build .` links the development binary, installs every declared
   harness, and verifies hook wiring. It never requires a provider's optional plugin.
-- A fresh worktree has no `./magus`, and the guard names two lines. A bare
-  `go build` only links `./magus`. Then
+- A fresh worktree has no `./magus`, and the guard names two lines. The first is
+  `checkout.fallback` in `magus.yaml`, the one build that needs no magus; a bare
+  `go build` is refused. Then
   `./magus buzz hack/dev/bootstrap-verification.buzz`
   installs every project's dependencies and every declared harness's tool rows.
   It also builds the graph, the symbol digest and the proofread binary the commit

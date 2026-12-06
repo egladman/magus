@@ -133,7 +133,10 @@ sets variables, such as `export`.
   the hook judges a call and refuses or passes it; nothing rewrites what the host sends.
 - [magus is its own first consumer](../design/principles/magus-is-its-own-first-consumer.md):
   magus's own build and CI scripts get no exemption; they pass because the runtime check
-  is gone for every workspace.
+  is gone for every workspace. The one exempt line is a workspace's declared
+  `checkout.fallback`, while the checkout it names holds no magus
+  ([ADR 0064](0064-a-workspace-declares-how-its-magus-is-rebuilt.md)). Any workspace may
+  declare one, and the rule reads no module path, so it is no privilege of magus's own.
 - [Delete before you add](../design/principles/delete-before-you-add.md): the fix
   deletes the runtime half instead of allowlisting magus's own steps.
 
@@ -145,6 +148,8 @@ Exempting `mgs_getScopes`, the stale probe and the CI scripts would have made th
 build. It lost because every consumer's scripts meet the same refusal with no allowlist,
 which is the privilege [magus is its own first consumer](../design/principles/magus-is-its-own-first-consumer.md)
 forbids. It reopens if a runtime signal ever tells an agent's process from a person's.
+The declared `checkout.fallback` exemption is not this allowlist: each workspace names
+its own line in its own `magus.yaml`.
 
 ### Confine standalone children read-only
 
