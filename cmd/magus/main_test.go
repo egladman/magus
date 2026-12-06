@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 		_ = os.Setenv(server.BrokerSpawnTrapEnv, os.DevNull)
 	}
 	testscript.Main(testkit.Isolated(m, bootstrapExecIntoHelperTargetVar), map[string]func(){
-		"magus": func() { os.Exit(runCLI()) },
+		"magus": func() { exitProcess(runCLI()) },
 	})
 }
 
