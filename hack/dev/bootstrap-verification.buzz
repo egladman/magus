@@ -7,7 +7,7 @@ namespace readycheckout;
 import "flags";
 import "std";
 import "result";
-import "vcs/result" as vcs;
+import "vcs";
 import "hack/dev/bootstrap-checkout" as bootstrap;
 
 final USAGE = "usage: magus buzz hack/dev/bootstrap-verification.buzz -- [-C <dir>] [--restart]";

@@ -179,15 +179,6 @@ func namedHostModules(module, src string) []string {
 	return out
 }
 
-// typeScope names the module whose scoped types mod's signatures spell bare: its own,
-// or for a result twin the module it copies.
-func typeScope(mod std.Module) string {
-	if mod.TwinOf != "" {
-		return mod.TwinOf
-	}
-	return mod.Name
-}
-
 // foreignHostType reports whether name is a type another top-level host module declares,
 // spelled `host\Type`. That module's own file carries the mirror.
 func foreignHostType(module, name string) bool {
@@ -284,8 +275,8 @@ func renderRecordDecls(mod std.Module) (string, error) {
 		b.WriteByte('\n')
 	}
 	for _, name := range mirrors {
-		entry, _ := boundaryTypeIn(typeScope(mod), name) // collectMirrors already resolved every name it returns
-		out, err := renderBuzzMirrorDeclIn(typeScope(mod), name, entry.Type)
+		entry, _ := boundaryTypeIn(mod.Name, name) // collectMirrors already resolved every name it returns
+		out, err := renderBuzzMirrorDeclIn(mod.Name, name, entry.Type)
 		if err != nil {
 			return "", err
 		}
@@ -654,10 +645,10 @@ func collectMirrors(mod std.Module) ([]string, error) {
 	var order []string
 	var visit func(name string) error
 	visit = func(name string) error {
-		if name == "" || seen[name] || foreignHostType(typeScope(mod), name) {
+		if name == "" || seen[name] || foreignHostType(mod.Name, name) {
 			return nil
 		}
-		entry, ok := boundaryTypeIn(typeScope(mod), name)
+		entry, ok := boundaryTypeIn(mod.Name, name)
 		if !ok {
 			return fmt.Errorf("object %q does not cross into Buzz: no host signature or boundaryRoots entry reaches it", name)
 		}
@@ -666,7 +657,7 @@ func collectMirrors(mod std.Module) ([]string, error) {
 		if !here {
 			return nil
 		}
-		for _, dep := range referencedObjects(typeScope(mod), entry.Type) {
+		for _, dep := range referencedObjects(mod.Name, entry.Type) {
 			if err := visit(dep); err != nil {
 				return fmt.Errorf("%s: %w", name, err)
 			}
@@ -747,10 +738,10 @@ func methodObjects(m std.Method) []string {
 // declaredHere is the name mod declares entry under, and whether this visit
 // declares it. Another namespace's mirror comes from its own file.
 func declaredHere(mod std.Module, entry boundaryType, name string, seen map[string]bool) (string, bool) {
-	if entry.nested() && entry.Module != typeScope(mod) {
+	if entry.nested() && entry.Module != mod.Name {
 		return "", false
 	}
-	own := entry.nameIn(typeScope(mod))
+	own := entry.nameIn(mod.Name)
 	if own != name && seen[own] {
 		return "", false
 	}
@@ -772,7 +763,7 @@ func collectEnums(mod std.Module, mirrors []string) ([]boundaryEnum, error) {
 			return fmt.Errorf("%s: enum %q does not cross into Buzz: add its type to boundaryRoots", where, name)
 		}
 		seen[name] = true
-		if e.nested() && e.Module != typeScope(mod) {
+		if e.nested() && e.Module != mod.Name {
 			return nil
 		}
 		order = append(order, e)
@@ -805,7 +796,7 @@ func collectEnums(mod std.Module, mirrors []string) ([]boundaryEnum, error) {
 		}
 	}
 	for _, name := range mirrors {
-		entry, _ := boundaryTypeIn(typeScope(mod), name)
+		entry, _ := boundaryTypeIn(mod.Name, name)
 		for _, e := range enumsUsedBy(entry.Type) {
 			if err := add(e.Name, name); err != nil {
 				return nil, err
@@ -813,7 +804,7 @@ func collectEnums(mod std.Module, mirrors []string) ([]boundaryEnum, error) {
 		}
 	}
 	for _, e := range boundaryEnumList() {
-		if e.Module == typeScope(mod) {
+		if e.Module == mod.Name {
 			if err := add(e.Name, mod.Name); err != nil {
 				return nil, err
 			}

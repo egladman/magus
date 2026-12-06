@@ -16,7 +16,7 @@ import "magus";
 import "result";
 import "splice";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 

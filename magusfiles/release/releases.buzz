@@ -16,7 +16,7 @@
 // versions a change deserves is a judgment about what breaks for a consumer, and
 // that belongs to a human. See the `release` target for the policy that uses these.
 import "result";
-import "vcs/result" as vcs;
+import "vcs";
 import "semver";
 import "crypto";
 import "encoding/json";

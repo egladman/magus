@@ -6,7 +6,7 @@ namespace changeRiskRule;
 
 import "assert";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus";
 import "magus/lint";
 

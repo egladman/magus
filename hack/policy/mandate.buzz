@@ -16,7 +16,7 @@ import "result";
 import "encoding/json";
 import "magus";
 import "magus/check";
-import "vcs/result" as vcs;
+import "vcs";
 import "./hack/dev/modules/branch-stack" as branchstack;
 import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;

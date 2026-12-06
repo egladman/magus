@@ -6,7 +6,7 @@ namespace public;
 
 import "fs";
 import "result";
-import "vcs/result" as vcs;
+import "vcs";
 import "io";
 import "serialize";
 import "template";

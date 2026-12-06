@@ -6,7 +6,7 @@ namespace agentpolicy\versions;
 
 import "std";
 import "fs";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus";
 import "result";
 import "./hack/policy/verdict" as verdict;

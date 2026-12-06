@@ -2,7 +2,7 @@ namespace proselint;
 
 import "fs";
 import "path";
-import "vcs/result" as vcs;
+import "vcs";
 import "result";
 import "std";
 import "magus";

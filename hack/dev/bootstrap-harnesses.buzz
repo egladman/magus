@@ -6,7 +6,7 @@ import "fs";
 import "magus";
 import "result";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "assert";
 
 final USAGE = "usage: magus buzz hack/dev/bootstrap-harnesses.buzz -- [--id <harness>]";

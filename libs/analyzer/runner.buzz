@@ -20,7 +20,7 @@ import "magus";
 import "result";
 import "std";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 import "analyzer" as analyzer;
 import "finding" as finding;
 import "policy" as policy;

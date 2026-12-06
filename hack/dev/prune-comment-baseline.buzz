@@ -12,7 +12,7 @@ import "assert";
 import "flags";
 import "fs";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "encoding/yaml";
 import "hack/lint/code-comments-follow-proofread-rules" as rule;
 import "hack/lint/support" as support;

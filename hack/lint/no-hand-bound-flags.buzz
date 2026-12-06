@@ -3,7 +3,7 @@ namespace handboundflags;
 
 import "assert";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus/lint";
 import "hack/lint/support" as support;
 

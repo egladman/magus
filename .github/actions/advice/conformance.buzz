@@ -38,7 +38,7 @@
 // That is one pass over every declaration, too large for a script.
 // It hands each changed symbol its `checks`.
 // This renders them, one table per check.
-import "vcs/result" as vcs;
+import "vcs";
 import "advice";
 import "magus";
 import "result";

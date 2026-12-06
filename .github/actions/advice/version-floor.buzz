@@ -7,7 +7,7 @@
 // will all see it.
 //
 // Silent unless this PR changes that line, which is almost never.
-import "vcs/result" as vcs;
+import "vcs";
 import "advice";
 import "std";
 

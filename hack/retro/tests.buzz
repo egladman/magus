@@ -13,7 +13,7 @@ import "magus";
 import "result";
 import "std";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 
 final USAGE = "usage: magus buzz hack/retro/tests.buzz -- (--symbol <name|id>... | --file <path> | --package <dir>) [--profile <coverage profile>] [--depth <n>] [--limit <n>] [--jsonl]";
 final HELP = "cost: one graph neighborhood per symbol, one explain per test found, and a read of the profile and the sources named; writes nothing\n{USAGE}\n"

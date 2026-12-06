@@ -14,7 +14,7 @@ import "path";
 import "result";
 import "std";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 
 final USAGE = "usage: magus buzz hack/retro/trace.buzz -- (--job <id> | --commit <rev> | --record <ref> | --path <file> --at <RFC3339>) [--trail <checkout>]... [--since <duration>]";
 final HELP = "cost: reads the guard trail of each --trail checkout, the job store and, for --commit, one git show; writes nothing\n{USAGE}\n"

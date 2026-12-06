@@ -13,7 +13,7 @@ import "os";
 import "proc";
 import "result";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 import "./hack/dev/modules/bootstrap-timing" as timing;

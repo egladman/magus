@@ -30,7 +30,7 @@ import "serialize";
 import "sort";
 import "std";
 import "uuid";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 

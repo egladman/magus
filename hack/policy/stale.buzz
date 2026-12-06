@@ -9,7 +9,7 @@ import "path";
 import "proc";
 import "crypto";
 import "result";
-import "vcs/result" as vcs;
+import "vcs";
 import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;
 

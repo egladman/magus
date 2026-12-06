@@ -10,7 +10,7 @@ import "proc";
 import "result";
 import "std";
 import "uuid";
-import "vcs/result" as vcs;
+import "vcs";
 import "docs/guides/integrations/agents/lib/hook" as hook;
 
 import "assert";

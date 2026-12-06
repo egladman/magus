@@ -16,7 +16,7 @@ import "magus";
 import "proc";
 import "result";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "encoding/json";
 import "encoding/yaml";
 

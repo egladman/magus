@@ -16,7 +16,7 @@ namespace kustomize;
 import "result";
 import "std";
 import "fs";
-import "vcs/result" as vcs;
+import "vcs";
 import "env";
 import "encoding/yaml";
 import "magus/diagram" as magusdiagram;

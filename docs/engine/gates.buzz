@@ -20,7 +20,7 @@ import "io";
 import "path" as filepath;
 import "std";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 import "engine/types" as _;
 import "../libs/ssg/text" as _;
 import "../libs/ssg/csp" as _;

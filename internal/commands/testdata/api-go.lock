@@ -730,7 +730,6 @@ github.com/egladman/magus/std.Module.ObjectExterns method func() []Method
 github.com/egladman/magus/std.Module.Objects field []Object
 github.com/egladman/magus/std.Module.Path field string
 github.com/egladman/magus/std.Module.Protocols field []Protocol
-github.com/egladman/magus/std.Module.TwinOf field string
 github.com/egladman/magus/std.Module.WASM field bool
 github.com/egladman/magus/std.Module.WithTags method func() Module
 github.com/egladman/magus/std.Namespace type struct

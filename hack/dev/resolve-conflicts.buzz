@@ -19,7 +19,7 @@ import "fs";
 import "result";
 import "std";
 import "term";
-import "vcs/result" as vcs;
+import "vcs";
 import "hack/lib/prompt";
 
 import "assert";

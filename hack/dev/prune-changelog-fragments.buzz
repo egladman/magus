@@ -8,7 +8,7 @@ import "serialize";
 import "sort";
 import "std";
 import "strings";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 

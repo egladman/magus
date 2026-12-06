@@ -13,7 +13,7 @@ import "os";
 import "proc";
 import "fs";
 import "flags";
-import "vcs/result" as vcs;
+import "vcs";
 import "env";
 
 magus\project({

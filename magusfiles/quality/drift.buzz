@@ -12,7 +12,7 @@ namespace drift;
 import "result";
 import "fs";
 import "crypto";
-import "vcs/result" as vcs;
+import "vcs";
 import "assert";
 import "magus";
 

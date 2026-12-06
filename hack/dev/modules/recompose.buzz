@@ -3,7 +3,7 @@ namespace recompose;
 import "magus";
 import "result";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 

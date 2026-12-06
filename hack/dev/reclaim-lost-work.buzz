@@ -14,7 +14,7 @@ import "fs";
 import "result";
 import "std";
 import "term";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus/reclaimdisk" as reclaim;
 import "hack/lib/prompt";
 

@@ -40,7 +40,7 @@ import "sort";
 import "std";
 import "strings";
 import "template";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 

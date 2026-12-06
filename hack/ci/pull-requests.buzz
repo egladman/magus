@@ -44,7 +44,7 @@ import "serialize";
 import "std";
 import "term";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 import "hack/lib/prompt";
 import "magusfiles/release/commits" as commits;
 import "hack/dev/rebase-branches-onto-base" as rebaseonto;

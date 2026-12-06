@@ -27,7 +27,7 @@ import "proc";
 import "fs";
 import "flags";
 import "http";
-import "vcs/result" as vcs;
+import "vcs";
 import "archive";
 import "crypto";
 import "serialize";

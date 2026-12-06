@@ -14,7 +14,7 @@ import "result";
 import "std";
 import "fs";
 import "proc";
-import "vcs/result" as vcs;
+import "vcs";
 import "flags";
 import "magus";
 import "./hack/policy/mandate" as mandate;

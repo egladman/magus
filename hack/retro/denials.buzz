@@ -13,7 +13,7 @@ import "magus";
 import "result";
 import "std";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 import "./trace" as trace;
 
 final USAGE = "usage: magus buzz hack/retro/denials.buzz -- [--trail <checkout>]... [--since <duration>] [--per-rule <n>] [--limit <n>] [--jsonl]";

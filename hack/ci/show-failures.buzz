@@ -9,7 +9,7 @@ import "result";
 import "serialize";
 import "std";
 import "term";
-import "vcs/result" as vcs;
+import "vcs";
 import "hack/lib/prompt";
 
 import "assert";

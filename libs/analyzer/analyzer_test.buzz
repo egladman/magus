@@ -1,6 +1,6 @@
 import "assert";
 import "fs";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus/lint";
 import "analyzer" as analyzer;
 import "adapter" as adapter;

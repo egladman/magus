@@ -9,7 +9,7 @@ import "path";
 import "proc";
 import "result";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "./hack/policy/stale" as stale;
 import "./hack/dev/bootstrap-checkout" as checkout;
 

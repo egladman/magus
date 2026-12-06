@@ -41,7 +41,7 @@ import "std";
 import "os";
 import "proc";
 import "semver";
-import "vcs/result" as vcs;
+import "vcs";
 
 // remotes maps a probed binary to the upstream repository that tags its releases, and to
 // the prefix its tags carry. Each entry is a deliberate trust decision: this is the host

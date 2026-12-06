@@ -16,7 +16,7 @@ import "result";
 import "std";
 import "strings";
 import "term";
-import "vcs/result" as vcs;
+import "vcs";
 import "hack/dev/bootstrap-checkout" as bootstrap;
 import "hack/lib/prompt";
 

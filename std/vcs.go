@@ -32,15 +32,13 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str>`}},
 			Impl:    VCSBase,
 		},
 		{
 			Name:    "root",
 			Doc:     "Absolute path of the repository root.",
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str>`}},
 			Impl:    VCSRoot,
 		},
 		{
@@ -50,8 +48,7 @@ var Vcs = Module{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Path]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Path]>`}},
 			Impl:    VCSChangedFiles,
 		},
 		{
@@ -61,8 +58,7 @@ var Vcs = Module{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[RegionChange]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[RegionChange]>`}},
 			Impl:    VCSRegions,
 		},
 		{
@@ -72,8 +68,7 @@ var Vcs = Module{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Commit]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Commit]>`}},
 			Impl:    VCSCommits,
 		},
 		{
@@ -83,8 +78,7 @@ var Vcs = Module{
 				{Name: "base", Optional: true},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Object: "[FileStat]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[FileStat]>`}},
 			Impl:    VCSDiffStat,
 		},
 		{
@@ -93,8 +87,7 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{Nullable: true}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str?>`}},
 			Impl:    VCSRef,
 		},
 		{
@@ -103,8 +96,7 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "paths", Optional: true},
 			},
-			Returns: []Ret{{Object: "Status"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<Status>`}},
 			Impl:    VCSStatus,
 		},
 		{
@@ -113,8 +105,7 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "paths", Optional: true},
 			},
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<bool>`}},
 			Impl:    VCSIsDirty,
 		},
 		{
@@ -124,8 +115,7 @@ var Vcs = Module{
 				{Name: "paths"},
 				{Name: "dir", Optional: true},
 			},
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[str]>`}},
 			Impl:    VCSIgnoredFiles,
 		},
 		{
@@ -143,8 +133,7 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "rev", Optional: true},
 			},
-			Returns: []Ret{{Object: "Commit"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<Commit>`}},
 			Impl:    VCSCommit,
 		},
 		{
@@ -155,8 +144,7 @@ var Vcs = Module{
 				{Name: "paths", Optional: true},
 				{Name: "firstParent", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Commit]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Commit]>`}},
 			Impl:    VCSHistory,
 		},
 		{
@@ -166,8 +154,7 @@ var Vcs = Module{
 				{Name: "args"},
 				{Name: "opts", Optional: true, Object: "CommandOptions"},
 			},
-			Returns: []Ret{{Object: "ExecResult"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<ExecResult>`}},
 			Impl:    VCSCommand,
 		},
 		{
@@ -176,15 +163,13 @@ var Vcs = Module{
 			Args: []Arg{
 				{Name: "pattern", Optional: true},
 			},
-			Returns: []Ret{{Object: "[Tag]"}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<[Tag]>`}},
 			Impl:    VCSTags,
 		},
 		{
 			Name:    "describe",
 			Doc:     "Human-readable version string from the nearest tag (git's `describe --tags --always --dirty`: tag, else short hash, with a -dirty suffix for a modified tree). \"\" when no VCS is resolved, or for a backend without a tag-describe concept (jj) - so a magusfile stamps a version without shelling out to git. Pair with vcs\\commit().short as a fallback.",
-			Returns: []Ret{{}},
-			Raises:  true,
+			Returns: []Ret{{Object: `result\Result::<str>`}},
 			Impl:    VCSDescribe,
 		},
 		{

@@ -8,7 +8,7 @@ import "proc";
 import "result";
 import "serialize";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "hack/dev/modules/branch-stack" as stack;
 import "hack/dev/bootstrap-checkout" as bootstrap;
 import "hack/dev/modules/recompose" as rc;

@@ -40,7 +40,7 @@
 // cohort. Only the base graph sees that, and silence is the safe direction.
 //
 // Reads the `missing-target-min-cohort` and `missing-target-min-share` inputs.
-import "vcs/result" as vcs;
+import "vcs";
 import "advice";
 import "magus";
 import "std";

@@ -6,7 +6,7 @@
 // files actually conflict - an ordinary source conflict is the author's business.
 //
 // Writes its section of the pull request's one magus comment through advice\publish.
-import "vcs/result" as vcs;
+import "vcs";
 import "advice";
 import "magus";
 import "result";

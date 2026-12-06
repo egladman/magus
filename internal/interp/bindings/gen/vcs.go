@@ -34,85 +34,85 @@ func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 		dir := ffi.String(bzArgs, 0)
 		ret0, err := std.VCSBase(ctx, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.StringVal(ret0), nil
+		return ffi.ResultValue(ffi.StringVal(ret0)), nil
 	}))
 	m.MapSet("root", vm.DirectValue("vcs.root", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		ret0, err := std.VCSRoot(ctx)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.StringVal(ret0), nil
+		return ffi.ResultValue(ffi.StringVal(ret0)), nil
 	}))
 	m.MapSet("changedFiles", vm.DirectValue("vcs.changedFiles", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		base := ffi.String(bzArgs, 0)
 		dir := ffi.String(bzArgs, 1)
 		ret0, err := std.VCSChangedFiles(ctx, base, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.ObjectSlice(ret0, ObjectPath), nil
+		return ffi.ResultValue(ffi.ObjectSlice(ret0, ObjectPath)), nil
 	}))
 	m.MapSet("regions", vm.DirectValue("vcs.regions", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		base := ffi.String(bzArgs, 0)
 		dir := ffi.String(bzArgs, 1)
 		ret0, err := std.VCSRegions(ctx, base, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.ObjectSlice(ret0, func(v job.RegionChange) vm.Value { return ObjectJobRegionChange(v, enums) }), nil
+		return ffi.ResultValue(ffi.ObjectSlice(ret0, func(v job.RegionChange) vm.Value { return ObjectJobRegionChange(v, enums) })), nil
 	}))
 	m.MapSet("commits", vm.DirectValue("vcs.commits", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		base := ffi.String(bzArgs, 0)
 		dir := ffi.String(bzArgs, 1)
 		ret0, err := std.VCSCommits(ctx, base, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.ObjectSlice(ret0, ObjectCommit), nil
+		return ffi.ResultValue(ffi.ObjectSlice(ret0, ObjectCommit)), nil
 	}))
 	m.MapSet("diffStat", vm.DirectValue("vcs.diffStat", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		base := ffi.String(bzArgs, 0)
 		dir := ffi.String(bzArgs, 1)
 		ret0, err := std.VCSDiffStat(ctx, base, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.ObjectSlice(ret0, ObjectFileStat), nil
+		return ffi.ResultValue(ffi.ObjectSlice(ret0, ObjectFileStat)), nil
 	}))
 	m.MapSet("ref", vm.DirectValue("vcs.ref", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		dir := ffi.String(bzArgs, 0)
 		ret0, err := std.VCSRef(ctx, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.OptStringVal(ret0), nil
+		return ffi.ResultValue(ffi.OptStringVal(ret0)), nil
 	}))
 	m.MapSet("status", vm.DirectValue("vcs.status", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		paths := ffi.StringSlice(bzArgs, 0)
 		ret0, err := std.VCSStatus(ctx, paths)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ObjectStatus(ret0), nil
+		return ffi.ResultValue(ObjectStatus(ret0)), nil
 	}))
 	m.MapSet("isDirty", vm.DirectValue("vcs.isDirty", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		paths := ffi.StringSlice(bzArgs, 0)
 		ret0, err := std.VCSIsDirty(ctx, paths)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.BoolVal(ret0), nil
+		return ffi.ResultValue(ffi.BoolVal(ret0)), nil
 	}))
 	m.MapSet("ignoredFiles", vm.DirectValue("vcs.ignoredFiles", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		paths := ffi.StringSlice(bzArgs, 0)
 		dir := ffi.String(bzArgs, 1)
 		ret0, err := std.VCSIgnoredFiles(ctx, paths, dir)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.StringSliceVal(ret0), nil
+		return ffi.ResultValue(ffi.StringSliceVal(ret0)), nil
 	}))
 	m.MapSet("dirtyDiff", vm.DirectValue("vcs.dirtyDiff", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		paths := ffi.StringSlice(bzArgs, 0)
@@ -126,9 +126,9 @@ func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 		rev := ffi.String(bzArgs, 0)
 		ret0, err := std.VCSCommit(ctx, rev)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ObjectCommit(ret0), nil
+		return ffi.ResultValue(ObjectCommit(ret0)), nil
 	}))
 	m.MapSet("history", vm.DirectValue("vcs.history", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		limit := ffi.Int(bzArgs, 0, 10)
@@ -136,9 +136,9 @@ func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 		firstParent := ffi.Bool(bzArgs, 2, false)
 		ret0, err := std.VCSHistory(ctx, limit, paths, firstParent)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.ObjectSlice(ret0, ObjectCommit), nil
+		return ffi.ResultValue(ffi.ObjectSlice(ret0, ObjectCommit)), nil
 	}))
 	m.MapSet("cmd", vm.DirectValue("vcs.cmd", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		args := ffi.StringSlice(bzArgs, 0)
@@ -152,24 +152,24 @@ func RegisterVcs(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		ret0, err := std.VCSCommand(ctx, args, opts)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ObjectExecResult(ret0), nil
+		return ffi.ResultValue(ObjectExecResult(ret0)), nil
 	}))
 	m.MapSet("tags", vm.DirectValue("vcs.tags", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		pattern := ffi.String(bzArgs, 0)
 		ret0, err := std.VCSTags(ctx, pattern)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.ObjectSlice(ret0, ObjectVCSTag), nil
+		return ffi.ResultValue(ffi.ObjectSlice(ret0, ObjectVCSTag)), nil
 	}))
 	m.MapSet("describe", vm.DirectValue("vcs.describe", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		ret0, err := std.VCSDescribe(ctx)
 		if err != nil {
-			return vm.Null, ffi.Error(err)
+			return ffi.ResultError(err), nil
 		}
-		return ffi.StringVal(ret0), nil
+		return ffi.ResultValue(ffi.StringVal(ret0)), nil
 	}))
 	m.MapSet("fetch", vm.DirectValue("vcs.fetch", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		url := ffi.String(bzArgs, 0)

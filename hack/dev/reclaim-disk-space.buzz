@@ -18,7 +18,7 @@ import "std";
 import "strings";
 import "term";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 import "serialize";
 import "magus/reclaimdisk" as reclaim;
 import "hack/lib/prompt";

@@ -15,7 +15,7 @@ import "math";
 import "result";
 import "std";
 import "time";
-import "vcs/result" as vcs;
+import "vcs";
 import "./denials" as denials;
 import "./trace" as trace;
 

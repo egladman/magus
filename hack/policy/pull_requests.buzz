@@ -9,7 +9,7 @@ namespace agentpolicy\pullRequests;
 import "std";
 import "strings";
 import "magus";
-import "vcs/result" as vcs;
+import "vcs";
 import "proc";
 import "os";
 import "fs";

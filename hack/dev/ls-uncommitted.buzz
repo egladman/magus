@@ -13,7 +13,7 @@ import "magus";
 import "result";
 import "sort";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 

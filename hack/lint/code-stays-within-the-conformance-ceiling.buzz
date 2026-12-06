@@ -6,7 +6,7 @@ namespace conformanceceilingrule;
 
 import "assert";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus";
 import "magus/lint";
 import "magusfiles/quality/conformance-ceiling" as ceiling;

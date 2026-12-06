@@ -7,7 +7,7 @@
 //
 // Usually it means a project's `sources` glob is too narrow, or the file belongs to a
 // directory nobody declared as a project yet.
-import "vcs/result" as vcs;
+import "vcs";
 import "advice";
 import "magus";
 import "result";

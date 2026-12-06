@@ -17,7 +17,7 @@ import "fs";
 import "magus";
 import "result";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "encoding/json";
 import "magus/reclaimdisk" as reclaim;
 

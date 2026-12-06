@@ -7,7 +7,7 @@ namespace deviations;
 
 import "std";
 import "fs";
-import "vcs/result" as vcs;
+import "vcs";
 import "encoding/json";
 import "encoding/yaml";
 import "serialize";

@@ -3,7 +3,7 @@ namespace casemoves;
 
 import "assert";
 import "result";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus/lint";
 import "hack/lint/support" as support;
 

@@ -6,7 +6,7 @@ namespace namingconformance;
 
 import "assert";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus";
 import "result";
 import "encoding/yaml";

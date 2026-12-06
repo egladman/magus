@@ -23,7 +23,7 @@ import "proc";
 import "result";
 import "serialize";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 
 import "assert";
 

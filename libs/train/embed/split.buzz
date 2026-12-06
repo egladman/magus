@@ -1,7 +1,7 @@
 import "result";
 import "std";
 import "fs";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus";
 import "crypto";
 import "encoding/json";

@@ -9,7 +9,7 @@ import "../magusfiles/quality/drift" as drift;
 import "../magusfiles/build/index" as index;
 import "../hack/ci/modules/deviations" as deviations;
 import "fs";
-import "vcs/result" as vcs;
+import "vcs";
 
 magus\project({
     // go because buf.gen.yaml runs its plugins through `go tool`.

@@ -16,7 +16,7 @@ namespace agentpolicy\commits;
 
 import "std";
 import "magus";
-import "vcs/result" as vcs;
+import "vcs";
 import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;
 import "./magusfiles/release/commits" as conventional;

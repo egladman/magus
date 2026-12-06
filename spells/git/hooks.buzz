@@ -19,7 +19,7 @@ import "fs";
 import "magus";
 import "result";
 import "std";
-import "vcs/result" as vcs;
+import "vcs";
 
 // githooks(5). A file named for anything else is a typo git would never run.
 fun hookNames() > [str] {

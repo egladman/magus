@@ -20,7 +20,7 @@ namespace closedswitches;
 
 import "assert";
 import "proc";
-import "vcs/result" as vcs;
+import "vcs";
 import "result";
 import "std";
 import "encoding/json";

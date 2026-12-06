@@ -4,7 +4,7 @@
 // forever. magus already requires a REASON for it, which makes the intent auditable -
 // this surfaces that reason at review time, when it can still be argued, instead of
 // leaving it to be discovered by whoever wonders why the cache never hits.
-import "vcs/result" as vcs;
+import "vcs";
 import "advice";
 import "std";
 

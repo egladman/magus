@@ -20,7 +20,7 @@
 // The diagram follows, a link the console draws it from.
 //
 // Reads the `fanout-share` and `console-base` inputs.
-import "vcs/result" as vcs;
+import "vcs";
 import "advice";
 import "diagram-link" as diagramlink;
 import "magus";

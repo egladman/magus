@@ -18,7 +18,7 @@ import "serialize";
 import "std";
 import "strings";
 import "term";
-import "vcs/result" as vcs;
+import "vcs";
 import "hack/dev/bootstrap-checkout" as bootstrap;
 import "hack/dev/merge-base-into-branches" as mergebase;
 import "hack/lib/prompt";

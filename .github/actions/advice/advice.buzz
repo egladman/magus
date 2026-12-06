@@ -17,7 +17,7 @@ import "serialize";
 import "std";
 import "magus";
 import "result";
-import "vcs/result" as vcs;
+import "vcs";
 // Used by the test blocks; advice_test runs this file.
 import "assert";
 

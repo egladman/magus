@@ -11,7 +11,7 @@ import "strings";
 import "fs";
 import "os";
 import "proc";
-import "vcs/result" as vcs;
+import "vcs";
 import "magus";
 import "magus/diskwatch";
 import "result";
