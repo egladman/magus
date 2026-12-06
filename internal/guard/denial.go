@@ -120,16 +120,18 @@ see: %s%s/`, ruleDocsBase, rule), doc.Catches
 	if len(remedy) > 0 {
 		command = strings.TrimSuffix(hint.Render(remedy[:1], func(types.NextStep) string { return "" }), "\n")
 	}
-	// A repeat is the same verdict, remedy, commit and binary, note aside. A second reason,
-	// a new commit, a role change or a rebuild is worded in full.
+	// A repeat is the same verdict and remedy for the same call from the same binary, note
+	// aside. Anything else is worded in full.
 	marker := hint.MarkerKind("deny-" + strings.ReplaceAll(fmt.Sprintf("%s-%s", rule, reasonDigest(fmt.Sprintf(`%s
 %s
 %s
-%s`, d.Say, command, call.commit, binaryStamp()))), ":", "-"))
+%s
+%s
+%s`, d.Say, command, call.command, call.checkout, call.commit, binaryStamp()))), ":", "-"))
 	if preview {
 		return fmt.Sprintf("%s%s%s", d.Say, note, command), "", remedy
 	}
-	first := !markers.MarkFired(marker)
+	first := rule == string(advisoryUnfinished) || clockDenied(ctx) || !markers.MarkFired(marker)
 	ref = storeVerdict(ctx, markers.CacheDir(), stored)
 	if ref == "" {
 		hint.AppendServedNext(markers.CacheDir(), remedy)
@@ -187,10 +189,18 @@ func primaryCacheDir(cacheDir string) (string, bool) {
 	return filepath.Join(primary, rel), true
 }
 
-// deniedCall is the command a deny refused and the commit it was judged at. Each call
-// gets its own ref; a new commit is never worded as a repeat.
+// clockDenied reports a judgment whose deny describes the clock, not the call. A retry
+// is judged fresh, so it is never a repeat and sets no marker.
+func clockDenied(ctx context.Context) bool {
+	log := judgmentPhases(ctx)
+	_, unweighed := log.lapsedPhase(phaseUnverified)
+	return log.lapseDenied() || unweighed
+}
+
+// deniedCall is the command a deny refused, the checkout it ran in and the commit it was
+// judged at. Each call gets its own ref and its own repeat marker.
 type deniedCall struct {
-	command, commit string
+	command, checkout, commit string
 }
 
 // line names the call in a stored verdict, "" when there is nothing to name.
