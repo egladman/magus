@@ -35,7 +35,8 @@ type EnumCases interface {
 // past the cancellation of the call that built it.
 func SessionEnums(ctx context.Context, sess *buzz.Session, module string) *sessionEnums {
 	return &sessionEnums{
-		ctx:    context.WithoutCancel(ctx),
+		// An encoder builds one call's arguments over several constructor calls.
+		ctx:    vm.WithBuiltResults(context.WithoutCancel(ctx)),
 		sess:   sess,
 		module: module,
 		cases:  map[string]map[string]vm.Value{},

@@ -1423,7 +1423,7 @@ type loadedBuzz struct {
 	Choices Choices
 }
 
-func execBuzzSource(ctx context.Context, src *Source, parseMode bool) (*loadedBuzz, error) {
+func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...buzz.Option) (*loadedBuzz, error) {
 	// Carry the magusfile source on the context for the whole load, so the module
 	// resolver registered below (which captures this ctx) can resolve top-level
 	// `import "project/<path>"` cross-project handles during execution. Run mode
@@ -1443,7 +1443,7 @@ func execBuzzSource(ctx context.Context, src *Source, parseMode bool) (*loadedBu
 	// imports to the magusfiles layout (see magusSearchPaths); WithSearchPaths
 	// replaces gopherbuzz's upstream default so a magusfile resolves siblings the same
 	// way regardless of the process cwd, and cannot escape via BUZZ_INCLUDE_PATH.
-	buzzSess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(magusSearchPaths(ctx, src.Dir)...), buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module))
+	buzzSess := buzz.NewSession(ctx, append([]buzz.Option{buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(magusSearchPaths(ctx, src.Dir)...), buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module)}, opts...)...)
 	// NewSession seeds includeDirs from BUZZ_INCLUDE_PATH; clear them so resolution
 	// stays limited to the magusfiles search paths above.
 	buzzSess.SetIncludeDirs(nil)
@@ -1690,7 +1690,8 @@ func checkDeclaredReady(ctx context.Context, dir, key string) error {
 // sources by absolute path and does not acquire chdirMu.
 func NewBuzzWorkerFunc(src *Source) buzz.WorkerFunc {
 	return func(ctx context.Context) (*buzz.WorkerSession, error) {
-		load, err := execBuzzSource(ctx, src, false)
+		// A pooled session outlives one run, so it frees its values while it runs.
+		load, err := execBuzzSource(ctx, src, false, buzz.WithCollection())
 		if err != nil {
 			return nil, err
 		}
@@ -1883,6 +1884,9 @@ func runTargetBody(
 	if err != nil {
 		return vm.Null, err
 	}
+	// Only this frame holds the fiber while it is parked between resumes.
+	pin := sess.Pin(fiber)
+	defer pin.Release()
 	// remaining is the body's UNSPENT ceiling. Each resume spends only the time the body
 	// itself runs, so parking to wait on dependencies costs it nothing.
 	remaining := ceiling

@@ -128,6 +128,9 @@ func (r Resolved) callHandlers(ctx context.Context, sess *buzz.Session, handlers
 		return handlers, nil
 	}
 	out := vm.NewMap()
+	// Each handler call may collect. Only these Go locals name the two maps.
+	defer sess.Pin(handlers).Release()
+	defer sess.Pin(out).Release()
 	for _, op := range handlers.MapKeys() {
 		handler, _ := handlers.MapGet(op)
 		if !handler.IsFun() {

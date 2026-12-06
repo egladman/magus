@@ -547,6 +547,10 @@ var auditBundled = []string{
 	// plugin.buzz imports a module only the opencode runtime session
 	// provides; that package's tests check it there.
 	filepath.Join("internal", "interp", "bindings", "opencode"),
+	// The demo scripts import a module only pine's own session provides;
+	// that package's tests run capture.buzz there. gen holds copies.
+	filepath.Join("libs", "pine", "demo"),
+	filepath.Join("libs", "pine", "gen"),
 }
 
 type bindingsSuite struct {

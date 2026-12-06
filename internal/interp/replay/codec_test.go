@@ -83,6 +83,7 @@ func (s *CodecSuite) TestAnInstanceEncodesAndDecodeNamesItsType() {
 
 func (s *CodecSuite) TestDecodeWithRebuildsAnInstance() {
 	def := s.eval(`object Point { x: int = 0, y: double = 0.0 } return Point;`)
+	defer s.sess.Pin(def).Release()
 	result, why := encode(s.eval(`object Point { x: int = 0, y: double = 0.0 } return Point{ x = 2, y = 1.5 };`))
 	s.Require().Empty(why)
 

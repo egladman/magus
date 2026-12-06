@@ -353,7 +353,9 @@ func registerStepRule(ctx context.Context, sess *buzz.Session, obs buzz.DirectOb
 			group.Set(kind, steps.Rule(buzzRule(sess, args[1], "step", func(req step.Request, _ ffi.EnumCases) vm.Value {
 				return bindgen.ObjectStepRequest(req)
 			})))
-			// The registry releases the session the rule runs on.
+			// The rule is called after this call returns, so the session keeps it
+			// for its life. The registry releases the session the rule runs on.
+			sess.Pin(args[1])
 			reg.Keep(sess.Keep())
 		}
 		return vm.Null, nil

@@ -139,7 +139,9 @@ func registerModelTierMatrix(ctx context.Context, sess *buzz.Session, obs buzz.D
 			return vm.Null, nil
 		}
 		reg.SetModelTierMatrix(buzzModelTierMatrix(sess, model.TierStateFromContext(ctx), args[0], modelTierSite(ctx)))
-		// The fork calls it after this load has closed.
+		// The fork calls it after this load has closed, so the session keeps it
+		// for its life.
+		sess.Pin(args[0])
 		reg.Keep(sess.Keep())
 		return vm.Null, nil
 	}))

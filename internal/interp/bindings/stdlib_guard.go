@@ -136,6 +136,8 @@ func (c *upstreamCaller) wrap(mod vm.Value, label, name string, guard upstreamGu
 	if !ok || !fn.IsFun() {
 		return
 	}
+	// Once replaced, only the wrapper's Go closure names the original.
+	c.sess.Pin(fn)
 	mod.MapSet(name, vm.DirectValue(label, func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 		orig := func() (vm.Value, error) { return c.call(ctx, fn, args) }
 		if sandbox.PolicyFromContext(ctx) == nil {
