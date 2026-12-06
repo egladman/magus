@@ -51,18 +51,18 @@ func integrationSpellings(branches []string) []string {
 }
 
 // integratorLands reports a call an integrator lands in its own checkout:
-// a rebase integratorRebase reads, a cherry-pick or a revert.
+// a rebase rebaseCall reads, a cherry-pick or a revert.
 func integratorLands(inv hint.Invocation) bool {
-	if _, ok := integratorRebase(inv); ok {
+	if _, ok := rebaseCall(inv); ok {
 		return true
 	}
 	sub, _ := vcsSubcommand(inv)
 	return inv.Name == "git" && (sub == "cherry-pick" || sub == "revert")
 }
 
-// isRebase reports a rebase integratorRebase reads: one that moves only the checked-out branch.
+// isRebase reports a rebase rebaseCall reads: one that moves only the checked-out branch.
 func isRebase(inv hint.Invocation) bool {
-	_, ok := integratorRebase(inv)
+	_, ok := rebaseCall(inv)
 	return ok
 }
 
@@ -92,27 +92,43 @@ func ownBranchRefusal(ctx context.Context, opts types.VCSOptions, row job.Job, b
 	return ""
 }
 
-// rebaseFlags are the options an integrator's rebase may carry. None runs
+// rebaseOptions are the options an integrator's rebase may carry. None runs
 // a command, stashes, or moves a ref but the checked-out branch.
-var rebaseFlags = []string{"-q", "--quiet", "-v", "--verbose", "--stat", "-n", "--no-stat",
+var rebaseOptions = []string{"-q", "--quiet", "-v", "--verbose", "--stat", "-n", "--no-stat",
 	"--autosquash", "--no-autosquash", "--keep-empty", "--no-keep-empty", "--reapply-cherry-picks",
 	"--no-reapply-cherry-picks", "--fork-point", "--no-fork-point", "--rebase-merges", "--no-rebase-merges",
 	"--committer-date-is-author-date", "--reset-author-date", "--signoff", "--no-verify", "--verify",
 	"--no-update-refs", "--no-autostash"}
 
-// integratorRebase reads `git rebase` as an integrator may run it. operand
+// rebaseCall reads `git rebase` as an integrator may run it. operand
 // is where the branch lands: --onto, else the one upstream. It is "" for
 // --continue, --abort or --skip. ok is false for any other rebase.
-func integratorRebase(inv hint.Invocation) (operand string, ok bool) {
+func rebaseCall(inv hint.Invocation) (operand string, ok bool) {
+	onto, positional, ok := rebaseParts(inv)
+	if !ok || len(positional) == 0 {
+		return "", ok
+	}
+	return cmp.Or(onto, positional[0]), true
+}
+
+// rebaseUpstream is the revision a rebase rewrites from: the commits after it are
+// replayed. It is "" for --continue, --abort or --skip, which finish a rebase already
+// graded, and for a rebase rebaseCall does not read.
+func rebaseUpstream(inv hint.Invocation) string {
+	_, positional, _ := rebaseParts(inv)
+	return strings.Join(positional, "")
+}
+
+// rebaseParts splits a rebase rebaseCall reads into its --onto and its one upstream,
+// which --continue, --abort and --skip leave absent.
+func rebaseParts(inv hint.Invocation) (onto string, positional []string, ok bool) {
 	sub, rest := vcsSubcommand(inv)
 	if inv.Name != "git" || sub != "rebase" {
-		return "", false
+		return "", nil, false
 	}
 	if len(rest) == 1 && slices.Contains([]string{"--continue", "--abort", "--skip"}, rest[0]) {
-		return "", true
+		return "", nil, true
 	}
-	var onto string
-	var positional []string
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
 		switch {
@@ -121,16 +137,16 @@ func integratorRebase(inv hint.Invocation) (operand string, ok bool) {
 			onto = rest[i]
 		case strings.HasPrefix(a, "--onto="):
 			onto = strings.TrimPrefix(a, "--onto=")
-		case slices.Contains(rebaseFlags, a):
+		case slices.Contains(rebaseOptions, a):
 		case strings.HasPrefix(a, "-"):
-			return "", false
+			return "", nil, false
 		default:
 			positional = append(positional, a)
 		}
 	}
 	// A second positional switches to another branch first.
 	if len(positional) != 1 {
-		return "", false
+		return "", nil, false
 	}
-	return cmp.Or(onto, positional[0]), true
+	return onto, positional, true
 }

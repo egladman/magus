@@ -1380,7 +1380,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				refuse(denyRuleHookWiringWrite, reason)
 			}
 		}
-		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool {
+		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool && (preauth != "" || !leaseGradesVCS(ctx, deps, actingLease, input, shellD)) {
 			if reason := agentAuthoringCommand(input, shellD, location, callDir); reason != "" {
 				refuse(denyRuleAgentAuthoring, reason)
 			}
