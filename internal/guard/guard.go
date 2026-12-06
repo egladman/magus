@@ -22,6 +22,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
 	"github.com/egladman/magus/internal/recorder"
+	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/sys/pid"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/codec/json"
@@ -2268,7 +2269,7 @@ func gradeScheduledPrompt(facts, stops hint.Gate, transcript string, now time.Ti
 // said stopped.
 func pendingWork(facts, stops hint.Gate, transcript string, now time.Time) bool {
 	if transcript != "" {
-		if tasks, err := liveBackgroundTasks(transcript, facts.CacheDir(), now); err == nil && len(tasks) > 0 {
+		if tasks, err := sessions.LiveBackgroundTasks(transcript, facts.CacheDir(), now); err == nil && len(tasks) > 0 {
 			return true
 		}
 	}
@@ -2805,7 +2806,7 @@ func appendHookActivity(ctx context.Context, location location, input string, wh
 	if input == "" || location.cacheDir == "" {
 		return
 	}
-	stampHeartbeat(ctx, location.workspace, heartbeat{Session: who.Session, Lease: lease, Transcript: who.Transcript, At: time.Now()})
+	sessions.StampHeartbeat(ctx, location.workspace, sessions.Heartbeat{Session: who.Session, Lease: lease, Transcript: who.Transcript, At: time.Now()})
 	cost := observeCall(ctx, location, input, who, tool, lease, judgment)
 	phases := judgmentPhases(ctx).phases()
 	var judged int64
