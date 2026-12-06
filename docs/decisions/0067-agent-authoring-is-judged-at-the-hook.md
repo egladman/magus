@@ -1,7 +1,7 @@
 ---
 title: "ADR 0067: agent authoring is judged at the hook"
 order: 67
-description: The agent-authoring rule refuses an agent writing a workspace file outside splice. Pull request 1051 first enforced it twice, at the hook and inside every standalone Buzz process, and the runtime half refused magus's own build and CI scripts. The rule is now judged only at the hook, over the line an agent types and over what that line's inline and scratch Buzz programs start and write. magus measures those spawns and writes onto the command request, and the built-in reads the measures.
+description: The agent-authoring rule refuses an agent writing a workspace file outside splice. Pull request 1051 first enforced it twice, at the hook and inside every standalone Buzz process, and the runtime half refused magus's own build and CI scripts. The rule is now judged only at the hook, over the line an agent types and over what that line's inline and scratch Buzz programs start and write. magus measures those spawns and writes onto the command request, and the built-in reads the measures. Amended 2026-12-06: each spawned command meets the typed line's whole judgment, and an uncommitted workspace script is read.
 tags: [adr, decision, guard, agents, buzz, splice]
 status: accepted
 date: 2026-12-01
@@ -63,8 +63,10 @@ At the hook, `agent-authoring` judges, in order:
 3. what the line's Buzz programs start and write (`buzzAuthoringCommand`).
 
 A Buzz program counts when the line carries it inline, as `magus buzz -e` or on stdin,
-or runs it from a file outside the workspace. A workspace's own scripts are reviewed in
-the diff, as `interpreter-script` already treats them.
+or runs it from a file no commit reviewed: one outside the workspace, or one inside it
+that is untracked or changed since its checkout's last commit (amended 2026-12-06). A
+workspace script committed as it stands was reviewed in the diff, as
+`interpreter-script` already treats it.
 
 ### 2. What magus measures
 
@@ -85,8 +87,10 @@ and a person's `user.guard_policy` read the same values the built-in reads:
 whose verbs the guard's rules know. On a jj, hg or sl workspace such a line is judged by
 git's reading.
 
-Each spawned line also still meets every other shell rule, as `buzzProgramSpawnVerdict`
-judged `proc` calls before.
+The calls are read from the program's parse, not a text match, so an aliased, flat or
+selective import and a constant argument are read as what they bind (amended
+2026-12-06). Each spawned line also meets the typed line's whole judgment; section 4
+says how.
 
 ### 3. Every refusal says how to do it properly
 
@@ -110,10 +114,34 @@ environment holds it, the full path to write instead. A `cp`, `install`, `ln`, `
 destinations, so one aimed outside the workspace passes, and so does a builtin that only
 sets variables, such as `export`.
 
+### 4. An agent's Buzz-started process shares the shell's judgment exactly
+
+Amended 2026-12-06. A command an agent's Buzz program starts is judged by the same code
+path as the same command typed into the shell. Before, a spawned line met only the line
+rules (`evaluateLine`). The session, lease, push, focus and workspace command rules
+never saw it, and a workspace rule written for a typed `git push` let a spawned one
+through.
+
+The hook now asks `Judge` about each spawned line as a typed call, in a dry run that
+records nothing, as heredoc and copy writes already are. The spawned line gets its own
+`CommandRequest`, so a workspace command rule reads it as a command of its own. The
+first refusal names the call that starts it, under the `buzz-spawn` rule, with the
+typed rule's own name in brackets. A spawned line's own programs are not read again.
+
+`buzz-spawn` advises by default while the judgment is new; a workspace may set it to
+deny. The line rules keep refusing a spawned line as they did.
+
+The judgment stays at the hook, not at the moment `proc\exec` runs: a running Buzz
+process still cannot tell an agent from a person, so section 1's reasoning holds.
+
 ### State
 
 | item                                                                | enforcement                                                          | State |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------- | ----- |
+| spawns and fs writes read from the program's parse                  | `TestBuzzSpawnsSpellsLiteralArgv`, `TestAnAliasedFsWriterIsRead`     | done  |
+| an uncommitted workspace script is read; a committed one is not     | `TestACommittedWorkspaceScriptIsNotRead`                             | done  |
+| a spawned line meets the typed judgment, advising by default        | `BuzzSpawnSuite` in `internal/guard/buzz_spawn_test.go`              | done  |
+| `buzz-spawn` refuses by default                                     | `internal/guard/builtin/builtin.go`                                  | open  |
 | the runtime child and fs-write checks are removed                   | `std/checks.go`, `internal/sandbox/policy.go`                        | done  |
 | spawns read from `magus\cmd`, `vcs\cmd` and `os\execute` too        | `internal/guard/request_test.go`                                     | done  |
 | `Spawns` and `Writes` on the request, each carrying its call        | `TestTheRequestCarriesTheMeasures`                                   | done  |
@@ -170,8 +198,10 @@ lost because an agent can set the same variable on its own line, which reopens G
 - An agent's inline or scratch Buzz program that computes a spawned argv or an fs
   destination is refused under `agent-authoring`; it spells the value as a literal or
   uses splice.
-- A Buzz script committed to the workspace and run by an agent is not read by the rule.
-  It reaches the tree only through splice or a reviewed diff.
+- A Buzz script committed to the workspace and run by an agent as it stands is not read
+  by the rule. It reached the tree through splice or a reviewed diff. One the agent
+  changed or has not committed is read like a scratch script.
+- Each spawned line costs one more judgment of the hook's budget.
 
 ## Open questions
 

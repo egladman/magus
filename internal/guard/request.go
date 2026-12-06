@@ -130,25 +130,23 @@ func measureBuzz(command string, d Dialect, at location, dir string) buzzMeasure
 	var m buzzMeasures
 	start := cmp.Or(dir, at.dir, at.workspace)
 	for _, program := range agentBuzzPrograms(command, d, start, at) {
-		for _, match := range spawnCallRe.FindAllStringSubmatchIndex(program, -1) {
-			s := types.CommandSpawn{Call: program[match[2]:match[3]]}
-			line, ok := spawnCallLine(program, match)
-			if !ok {
-				s.Computed = true
-				m.spawns = append(m.spawns, s)
-				continue
+		read := readBuzzProgram(program)
+		for _, spawn := range read.spawns {
+			s := types.CommandSpawn{Call: spawn.call, Computed: spawn.computed}
+			if !spawn.computed {
+				w := measureLineWrites(spawn.line, DialectBash, at, start)
+				s.Line, s.Writes, s.Unplaced, s.Unclassified = spawn.line, w.placed, w.unplaced, w.unreadPatch || w.unclassified
 			}
-			w := measureLineWrites(line, DialectBash, at, start)
-			s.Line, s.Writes, s.Unplaced, s.Unclassified = line, w.placed, w.unplaced, w.unreadPatch || w.unclassified
 			m.spawns = append(m.spawns, s)
 		}
-		m.writes = append(m.writes, buzzFsWrites(program, start)...)
+		m.writes = append(m.writes, placeBuzzWrites(read.writes, start)...)
 	}
 	return m
 }
 
-// agentBuzzPrograms are the line's inline Buzz programs, then the scratch scripts it runs
-// with `magus buzz`: the ones outside the workspace.
+// agentBuzzPrograms are the line's inline Buzz programs, then the scripts it runs with
+// `magus buzz` that no commit reviewed. That is one outside the workspace, or one inside
+// it that is untracked or changed since its checkout's last commit.
 func agentBuzzPrograms(command string, d Dialect, start string, at location) []string {
 	programs := inlineBuzzPrograms(command, d)
 	for _, run := range scriptRuns(command, d) {
@@ -159,7 +157,7 @@ func agentBuzzPrograms(command string, d Dialect, start string, at location) []s
 			}
 			file = filepath.Join(start, file)
 		}
-		if _, inside := workspaceRelative(at.workspace, file); inside {
+		if _, inside := workspaceRelative(at.workspace, file); inside && at.reviewed != nil && at.reviewed(file) {
 			continue
 		}
 		body, ok := readScript(file)
@@ -173,51 +171,28 @@ func agentBuzzPrograms(command string, d Dialect, start string, at location) []s
 	return programs
 }
 
-// buzzFsWriterRe finds the fs members that create, change or remove a path. The groups
-// say which arguments are destinations: the second for a copy or link, both for a rename,
-// otherwise the first.
-var buzzFsWriterRe = regexp.MustCompile(`\b(fs\\(?:(writeFileAtomic|writeFile|writeLines|appendFile|mkdirAll|removeAll|remove|chmod|trimOldest)|(copyFile|copyDir|symlink)|(rename)))\s*\(`)
-
-// buzzFsWrites are the destinations a Buzz program's fs writers name. A literal relative
-// path is placed under start; any other destination is marked computed.
+// buzzFsWrites are the destinations a Buzz program's fs writers name, placed as
+// placeBuzzWrites places them.
 func buzzFsWrites(program, start string) []types.CommandWrite {
-	var writes []types.CommandWrite
-	for _, m := range buzzFsWriterRe.FindAllStringSubmatchIndex(program, -1) {
-		call := program[m[2]:m[3]]
-		args, ok := callArguments(program, m[1]-1)
-		if !ok {
-			writes = append(writes, types.CommandWrite{Call: call, Computed: true})
-			continue
-		}
-		parts := splitArguments(args)
-		var at []int
-		switch {
-		case m[4] >= 0:
-			at = []int{0}
-		case m[6] >= 0:
-			at = []int{1}
-		default:
-			at = []int{0, 1}
-		}
-		for _, i := range at {
-			w := types.CommandWrite{Call: call}
-			if i < len(parts) {
-				dest := parts[i]
-				if label := buzzLabelRe.FindString(dest); label != "" {
-					dest = dest[len(label):]
-				}
-				if p, ok := buzzString(dest); ok && p != "" && (filepath.IsAbs(p) || start != "") {
-					if !filepath.IsAbs(p) {
-						p = filepath.Join(start, p)
-					}
-					w.Path = filepath.Clean(p)
-				}
+	return placeBuzzWrites(readBuzzProgram(program).writes, start)
+}
+
+// placeBuzzWrites places each literal destination: an absolute one as it is, a relative
+// one under start. Any other destination is marked computed.
+func placeBuzzWrites(writes []programWrite, start string) []types.CommandWrite {
+	out := make([]types.CommandWrite, 0, len(writes))
+	for _, pw := range writes {
+		w := types.CommandWrite{Call: pw.call}
+		if p := pw.dest; !pw.computed && (filepath.IsAbs(p) || start != "") {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(start, p)
 			}
-			w.Computed = w.Path == ""
-			writes = append(writes, w)
+			w.Path = filepath.Clean(p)
 		}
+		w.Computed = w.Path == ""
+		out = append(out, w)
 	}
-	return writes
+	return out
 }
 
 // buzzAuthoringCommand is agent-authoring's refusal of what the line's Buzz programs

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
 
@@ -234,11 +235,28 @@ func (s *BuzzMeasureSuite) TestAScratchScriptIsRead() {
 	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "note.txt")}}, m.writes)
 }
 
-func (s *BuzzMeasureSuite) TestAWorkspaceScriptIsNotRead() {
+func (s *BuzzMeasureSuite) TestAnUncommittedWorkspaceScriptIsRead() {
 	file := filepath.Join(s.root, "edit.buzz")
 	s.Require().NoError(os.WriteFile(file, []byte(`fs\writeFile("note.txt", "x");`), 0o644))
 	m := s.measure("magus buzz edit.buzz")
-	s.Empty(m.writes)
+	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "note.txt")}}, m.writes)
+}
+
+func (s *BuzzMeasureSuite) TestACommittedWorkspaceScriptIsNotRead() {
+	repo := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n", "edit.buzz": `fs\writeFile("note.txt", "x");`})
+	root, err := filepath.EvalSymlinks(repo.Root())
+	s.Require().NoError(err)
+	at := hookLocation(WithLocation(s.T().Context(), s.T().TempDir(), root, root), Dependencies{})
+	s.Empty(measureBuzz("magus buzz edit.buzz", DialectBash, at, root).writes, "the commit is where it was reviewed")
+
+	s.Require().NoError(os.WriteFile(filepath.Join(root, "edit.buzz"), []byte(`fs\writeFile("other.txt", "x");`), 0o644))
+	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(root, "other.txt")}},
+		measureBuzz("magus buzz edit.buzz", DialectBash, at, root).writes, "an edit since the commit is unreviewed")
+}
+
+func (s *BuzzMeasureSuite) TestAnAliasedFsWriterIsRead() {
+	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "a.txt")}},
+		buzzFsWrites(`import "fs" as files; files\writeFile("a.txt", content: "x");`, s.root))
 }
 
 func (s *BuzzMeasureSuite) TestTheRequestCarriesTheMeasures() {

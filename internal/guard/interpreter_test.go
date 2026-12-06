@@ -233,6 +233,14 @@ func TestBuzzSpawnsSpellsLiteralArgv(t *testing.T) {
 		{`proc\exec(cmd, args: args);`, nil},
 		{`proc\exec("go", args: words);`, nil},
 		{`proc\exec("echo", args: ["{name}"]);`, nil},
+		// The parse reads what an import or a constant binds, which a text match never saw.
+		{`import "proc" as p; p\exec("go", args: ["vet"]);`, []string{"go vet"}},
+		{`import "proc" as _; shell("ls docs");`, []string{"ls docs"}},
+		{`import exec from "proc"; exec("ls");`, []string{"ls"}},
+		{`final tool = "git"; final words = ["status"]; proc\exec(tool, args: words);`, []string{"git status"}},
+		{`var tool = "git"; tool = "rm"; proc\exec(tool, args: ["x"]);`, nil},
+		{`import "magus"; magus\cmd("run", args: ["test", "."]);`, []string{"magus run test ."}},
+		{`proc\exec("go", args: ["test"]`, nil},
 	} {
 		assert.Equal(t, tt.want, buzzSpawns(tt.program), tt.program)
 	}
