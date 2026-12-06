@@ -70,7 +70,7 @@ func (s *BuzzMeasureSuite) TestASpawnWritingTheWorkspaceIsRefused() {
 }
 
 func (s *BuzzMeasureSuite) TestAComputedArgvIsRefused() {
-	m := s.measure(`magus buzz -e 'final c = "touch"; proc\exec(c, args: ["note.txt"]);'`)
+	m := s.measure(`magus buzz -e 'final c = "tou" + "ch"; proc\exec(c, args: ["note.txt"]);'`)
 	s.Require().Len(m.spawns, 1)
 	s.True(m.spawns[0].Computed)
 	s.refused(buzzAuthoringCommand(m, s.at), types.AuthoringArgvComputed,

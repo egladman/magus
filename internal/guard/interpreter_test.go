@@ -21,7 +21,7 @@ type ComputedSpawnSuite struct {
 
 func TestComputedSpawnSuite(t *testing.T) { suite.Run(t, new(ComputedSpawnSuite)) }
 
-const computedSpawn = `for (f in files) { proc\exec("git", args: ["add", f]); }`
+const computedSpawn = `foreach (f in files) { proc\exec("git", args: ["add", f]); }`
 
 func (s *ComputedSpawnSuite) SetupTest() {
 	s.root, s.scratch = s.T().TempDir(), s.T().TempDir()
