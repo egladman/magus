@@ -2,9 +2,11 @@ package guard
 
 import (
 	"context"
+	"fmt"
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
@@ -12,13 +14,8 @@ import (
 	"github.com/egladman/magus/vcs"
 )
 
-// buzzSpawnMembers are the host members that start a process, by module.
-var buzzSpawnMembers = map[string][]string{
-	"proc":  {"exec", "shell"},
-	"magus": {"cmd"},
-	"vcs":   {"cmd"},
-	"os":    {"execute"},
-}
+// buzzSpawnCalls are the host calls that start a process, each as module\member.
+var buzzSpawnCalls = []string{`proc\exec`, `proc\shell`, `magus\cmd`, `vcs\cmd`, `os\execute`}
 
 // buzzFsWriters are the fs members that create, change or remove a path, each with the
 // positions of its destination arguments.
@@ -72,13 +69,13 @@ func readBuzzProgram(program string) programRead {
 			if !ok {
 				return true
 			}
-			name := module + `\` + member
+			name := fmt.Sprintf(`%s\%s`, module, member)
 			switch {
 			case module == "fs":
 				if at, ok := buzzFsWriters[member]; ok {
 					out.writes = append(out.writes, r.writes(name, call, at)...)
 				}
-			case slices.Contains(buzzSpawnMembers[module], member):
+			case slices.Contains(buzzSpawnCalls, name):
 				line, ok := r.spawnLine(name, call)
 				out.spawns = append(out.spawns, programSpawn{call: name, line: line, computed: !ok})
 			}
@@ -103,7 +100,8 @@ type buzzNames struct {
 
 func newBuzzNames(prog *ast.Program) buzzNames {
 	r := buzzNames{modules: map[string]string{"fs": "fs"}, flat: map[string]string{}, consts: map[string]ast.Node{}}
-	for module := range buzzSpawnMembers {
+	for _, call := range buzzSpawnCalls {
+		module, _, _ := strings.Cut(call, `\`)
 		r.modules[module] = module
 	}
 	declared := map[string]int{}
@@ -153,10 +151,15 @@ func (r buzzNames) bindImport(s *ast.ImportStmt) {
 
 // buzzMembers are the members of module the guard reads.
 func buzzMembers(module string) []string {
+	var members []string
 	if module != "fs" {
-		return buzzSpawnMembers[module]
+		for _, call := range buzzSpawnCalls {
+			if owner, member, _ := strings.Cut(call, `\`); owner == module {
+				members = append(members, member)
+			}
+		}
+		return members
 	}
-	members := make([]string, 0, len(buzzFsWriters))
 	for m := range buzzFsWriters {
 		members = append(members, m)
 	}
@@ -183,8 +186,8 @@ func (r buzzNames) member(callee ast.Node) (module, member string, ok bool) {
 // constDepth bounds how many constants one literal is followed through.
 const constDepth = 8
 
-// str is n's value when it is a string literal, or a constant holding one.
-func (r buzzNames) str(n ast.Node) (string, bool) {
+// literal is n's value when it is a string literal, or a constant holding one.
+func (r buzzNames) literal(n ast.Node) (string, bool) {
 	for range constDepth {
 		switch v := n.(type) {
 		case *ast.StringLit:
@@ -202,14 +205,14 @@ func (r buzzNames) str(n ast.Node) (string, bool) {
 	return "", false
 }
 
-// strs is n's values when it is a list of string literals, or a constant holding one.
-func (r buzzNames) strs(n ast.Node) ([]string, bool) {
+// literals is n's values when it is a list of string literals, or a constant holding one.
+func (r buzzNames) literals(n ast.Node) ([]string, bool) {
 	for range constDepth {
 		switch v := n.(type) {
 		case *ast.ListExpr:
 			out := make([]string, 0, len(v.Items))
 			for _, item := range v.Items {
-				s, ok := r.str(item)
+				s, ok := r.literal(item)
 				if !ok {
 					return nil, false
 				}
@@ -234,11 +237,11 @@ func (r buzzNames) strs(n ast.Node) ([]string, bool) {
 func (r buzzNames) argv(call *ast.CallExpr, index int) ([]string, bool) {
 	for i, a := range call.Args {
 		if label(call, i) == "args" {
-			return r.strs(a)
+			return r.literals(a)
 		}
 	}
 	if index < len(call.Args) && label(call, index) == "" {
-		return r.strs(call.Args[index])
+		return r.literals(call.Args[index])
 	}
 	return nil, true
 }
@@ -260,9 +263,9 @@ func (r buzzNames) spawnLine(name string, call *ast.CallExpr) (string, bool) {
 	var argv []string
 	switch name {
 	case `proc\shell`:
-		return r.str(call.Args[0])
+		return r.literal(call.Args[0])
 	case `proc\exec`, `magus\cmd`:
-		first, ok := r.str(call.Args[0])
+		first, ok := r.literal(call.Args[0])
 		if !ok {
 			return "", false
 		}
@@ -281,7 +284,7 @@ func (r buzzNames) spawnLine(name string, call *ast.CallExpr) (string, bool) {
 		}
 		argv = append([]string{"git"}, words...)
 	default:
-		words, ok := r.strs(call.Args[0])
+		words, ok := r.literals(call.Args[0])
 		if !ok || len(words) == 0 {
 			return "", false
 		}
@@ -296,7 +299,7 @@ func (r buzzNames) writes(name string, call *ast.CallExpr, at []int) []programWr
 	for _, i := range at {
 		w := programWrite{call: name}
 		if i < len(call.Args) {
-			w.dest, _ = r.str(call.Args[i])
+			w.dest, _ = r.literal(call.Args[i])
 		}
 		w.computed = w.dest == ""
 		out = append(out, w)

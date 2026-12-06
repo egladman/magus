@@ -17,17 +17,18 @@ import (
 // rules alone never asked.
 type BuzzSpawnSuite struct {
 	suite.Suite
-	ctx   context.Context
-	root  string
-	asked []string
-	deps  Dependencies
+	cacheDir string
+	root     string
+	asked    []string
+	deps     Dependencies
 }
 
 func TestBuzzSpawnSuite(t *testing.T) { suite.Run(t, new(BuzzSpawnSuite)) }
 
 func (s *BuzzSpawnSuite) SetupTest() {
-	s.ctx, _ = spawnFixture(s.T())
-	s.root = hookLocation(s.ctx, Dependencies{}).workspace
+	ctx, cacheDir := spawnFixture(s.T())
+	s.cacheDir = cacheDir
+	s.root = hookLocation(ctx, Dependencies{}).workspace
 	s.asked = nil
 	s.deps = Dependencies{CommandRule: func(_ context.Context, req types.CommandRequest, _ hint.Gate) (verdict.Verdict, error) {
 		s.asked = append(s.asked, req.Command)
@@ -39,7 +40,7 @@ func (s *BuzzSpawnSuite) SetupTest() {
 }
 
 func (s *BuzzSpawnSuite) judge(line string) verdict.Judgment {
-	return Judge(s.ctx, s.deps, Request{Input: line, Session: "buzz-spawn", Host: "claude-code", Dir: s.root})
+	return Judge(withSecrets(WithLocation(s.T().Context(), s.cacheDir, s.root, s.root)), s.deps, Request{Input: line, Session: "buzz-spawn", Host: "claude-code", Dir: s.root})
 }
 
 // spawnsForbidden starts the refused command through an aliased import, which only a

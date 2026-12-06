@@ -171,12 +171,6 @@ func agentBuzzPrograms(command string, d Dialect, start string, at location) []s
 	return programs
 }
 
-// buzzFsWrites are the destinations a Buzz program's fs writers name, placed as
-// placeBuzzWrites places them.
-func buzzFsWrites(program, start string) []types.CommandWrite {
-	return placeBuzzWrites(readBuzzProgram(program).writes, start)
-}
-
 // placeBuzzWrites places each literal destination: an absolute one as it is, a relative
 // one under start. Any other destination is marked computed.
 func placeBuzzWrites(writes []programWrite, start string) []types.CommandWrite {

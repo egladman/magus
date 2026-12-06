@@ -221,7 +221,7 @@ func (s *BuzzMeasureSuite) TestTheRemediesStayOnTheFirstLine() {
 }
 
 func (s *BuzzMeasureSuite) TestARenameWritesBothPaths() {
-	writes := buzzFsWrites(`fs\rename("a.txt", dst: "b.txt");`, s.root)
+	writes := placeBuzzWrites(readBuzzProgram(`fs\rename("a.txt", dst: "b.txt");`).writes, s.root)
 	s.Equal([]types.CommandWrite{
 		{Call: `fs\rename`, Path: filepath.Join(s.root, "a.txt")},
 		{Call: `fs\rename`, Path: filepath.Join(s.root, "b.txt")},
@@ -256,7 +256,7 @@ func (s *BuzzMeasureSuite) TestACommittedWorkspaceScriptIsNotRead() {
 
 func (s *BuzzMeasureSuite) TestAnAliasedFsWriterIsRead() {
 	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "a.txt")}},
-		buzzFsWrites(`import "fs" as files; files\writeFile("a.txt", content: "x");`, s.root))
+		placeBuzzWrites(readBuzzProgram(`import "fs" as files; files\writeFile("a.txt", content: "x");`).writes, s.root))
 }
 
 func (s *BuzzMeasureSuite) TestTheRequestCarriesTheMeasures() {
