@@ -140,7 +140,7 @@ process still cannot tell an agent from a person, so section 1's reasoning holds
 | ------------------------------------------------------------------- | -------------------------------------------------------------------- | ----- |
 | spawns and fs writes read from the program's parse                  | `TestBuzzSpawnsSpellsLiteralArgv`, `TestAnAliasedFsWriterIsRead`     | done  |
 | an uncommitted workspace script is read; a committed one is not     | `TestACommittedWorkspaceScriptIsNotRead`                             | done  |
-| a spawned line meets the typed judgment, advising by default        | `BuzzSpawnSuite` in `internal/guard/buzz_spawn_test.go`              | done  |
+| a spawned line meets the typed judgment, advising by default        | `BuzzSpawnSuite` in `internal/guard/started_call_test.go`            | done  |
 | `buzz-spawn` refuses by default                                     | `internal/guard/builtin/builtin.go`                                  | open  |
 | the runtime child and fs-write checks are removed                   | `std/checks.go`, `internal/sandbox/policy.go`                        | done  |
 | spawns read from `magus\cmd`, `vcs\cmd` and `os\execute` too        | `internal/guard/request_test.go`                                     | done  |
