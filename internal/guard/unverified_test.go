@@ -86,6 +86,21 @@ func (s *UnverifiedReaderSuite) TestTheReadIsAnsweredOncePerJudgment() {
 	s.Equal(int32(1), s.opens.Load(), "the workspace opened once")
 }
 
+func (s *UnverifiedReaderSuite) TestACurrentRecordAnswersWithoutOpeningTheWorkspace() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.deps.TargetPolicies = func(context.Context, string) (types.TargetPolicyIndex, bool) {
+		return types.TargetPolicyIndex{Projects: []string{"."}, Declared: []types.DeclaredProject{{
+			Path: ".", Magusfile: []string{"test"},
+			Targets: []types.DeclaredTarget{{Name: "test", Inputs: []types.Glob{{Pattern: "**/*.go"}}}},
+		}}}, true
+	}
+
+	got, err := guardUnverified(s.deps)(withSecrets(s.T().Context()), s.repo.Root(), head)
+	s.Require().NoError(err)
+	s.Equal([]types.UnverifiedFile{{Path: "a.go", Declared: true, Commands: []string{"magus run test ."}}}, got.Unverified)
+	s.Equal(int32(0), s.opens.Load(), "the record named test's inputs")
+}
+
 func (s *UnverifiedReaderSuite) TestTheReadLocatesTheCheckoutHoldingDir() {
 	other := s.newCheckout()
 	s.deps.VCS = types.VCSOptions{BaseRef: other.Head()}

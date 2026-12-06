@@ -1343,35 +1343,6 @@ func (g commitGraph) ancestors(id string) map[string]bool {
 	return seen
 }
 
-// rootedInputs is target's source footprint in p, rooted at the workspace. It
-// copies job.targetSources, which internal/job keeps unexported.
-func rootedInputs(p *types.Project, target string) []types.Glob {
-	if refs := p.TargetInputs[target]; len(refs) > 0 {
-		out := make([]types.Glob, len(refs))
-		for i, r := range refs {
-			out[i] = r.Rooted(p.Path)
-		}
-		return out
-	}
-	out := make([]types.Glob, len(p.Sources))
-	for i, g := range p.Sources {
-		out[i] = g.Root(p.Path)
-	}
-	return out
-}
-
-// rootedOutputs is target's own declared outputs in p, rooted at the
-// workspace. Project outputs do not count: any clean run would then cover
-// them.
-func rootedOutputs(p *types.Project, target string) []types.Glob {
-	refs := p.TargetOutputs[target]
-	out := make([]types.Glob, len(refs))
-	for i, r := range refs {
-		out[i] = r.Rooted(p.Path)
-	}
-	return out
-}
-
 // bareTarget strips the charms a stored run's target carries (`lint:rw`).
 func bareTarget(stored string) string {
 	name, _, _ := strings.Cut(stored, ":")

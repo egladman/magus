@@ -1371,6 +1371,11 @@ func (s *Store) TargetPolicies(fastDomain string) (types.TargetPolicyIndex, bool
 	if man == nil || fastDomain == "" || man.FastStamps[ClassDomain] != fastDomain || !man.TargetPoliciesKnown {
 		return types.TargetPolicyIndex{}, false
 	}
+	// A record from before projects carried their footprints names projects it declares
+	// nothing for, which a push check would read as no target declaring anything.
+	if len(man.TargetPolicies.Declared) != len(man.TargetPolicies.Projects) {
+		return types.TargetPolicyIndex{}, false
+	}
 	return man.TargetPolicies, true
 }
 

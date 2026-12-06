@@ -48,7 +48,7 @@ func MagusWorkspaceUnverified(ctx context.Context, w types.MagusWorkspace, revis
 	}
 	return unverified.Open(ctx, unverified.Checkout{
 		Dir: dir, Workspace: root, StoreDir: storeDir, VCS: ws.VCSOptions(),
-		Projects: func(context.Context) (unverified.Projects, error) { return ws, nil },
+		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(ws), nil },
 	}, revision), nil
 }
 
