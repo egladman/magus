@@ -667,6 +667,9 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		return true
 	}
 	switch call.Name {
+	case "gh":
+		// Both write only to GitHub; --body-file reads its path.
+		return slices.Contains([]string{"edit", "comment"}, ghPullRequestVerb(call))
 	case "git":
 		g := parseGit(call.Args)
 		return !g.opaque && (slices.Contains([]string{"add", "commit"}, g.sub) || objectOnlyGit(g))
