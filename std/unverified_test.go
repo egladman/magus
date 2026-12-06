@@ -17,12 +17,12 @@ import (
 // store directory.
 type unverifiedWorkspace struct {
 	types.WorkspaceRepository
-	root, cacheDir string
+	root, storeDir string
 	vcs            types.VCSOptions
 }
 
 func (w unverifiedWorkspace) Root() string                 { return w.root }
-func (w unverifiedWorkspace) CacheDir() string             { return w.cacheDir }
+func (w unverifiedWorkspace) StoreDir() (string, error)    { return w.storeDir, nil }
 func (w unverifiedWorkspace) VCSOptions() types.VCSOptions { return w.vcs }
 
 type unverifiedMemberSuite struct{ suite.Suite }
@@ -55,16 +55,16 @@ func (s *unverifiedMemberSuite) TestThePinnedReaderAnswers() {
 
 func (s *unverifiedMemberSuite) TestADirOutsideTheWorkspaceRaises() {
 	root, other := s.T().TempDir(), s.T().TempDir()
-	ctx := types.WithWorkspace(s.T().Context(), unverifiedWorkspace{root: root, cacheDir: s.T().TempDir()})
+	ctx := types.WithWorkspace(s.T().Context(), unverifiedWorkspace{root: root, storeDir: s.T().TempDir()})
 
 	_, err := MagusWorkspaceUnverified(ctx, types.MagusWorkspace{Root: root, Dir: other}, "abc")
 	s.Require().ErrorContains(err, "is outside this workspace")
 }
 
-func (s *unverifiedMemberSuite) TestAWorkspaceWithoutACacheDirectoryRaises() {
+func (s *unverifiedMemberSuite) TestAWorkspaceWithoutASharedStoreRaises() {
 	ctx := types.WithWorkspace(s.T().Context(), checkoutWorkspace{})
 	_, err := MagusWorkspaceUnverified(ctx, types.MagusWorkspace{Dir: "."}, "abc")
-	s.Require().ErrorContains(err, "no cache directory")
+	s.Require().ErrorContains(err, "no shared store")
 }
 
 // repositoryWorkspace is a workspace over a fresh repository whose base ref is its head, so a read
@@ -72,7 +72,7 @@ func (s *unverifiedMemberSuite) TestAWorkspaceWithoutACacheDirectoryRaises() {
 func (s *unverifiedMemberSuite) repositoryWorkspace() (*testkit.Repo, context.Context) {
 	testkit.Isolate(s.T())
 	repo := testkit.NewRepository(s.T(), map[string]string{".gitignore": ".magus/\n", "a.go": "package a\n"})
-	ws := unverifiedWorkspace{root: repo.Root(), cacheDir: filepath.Join(repo.Root(), ".magus"), vcs: types.VCSOptions{BaseRef: repo.Head()}}
+	ws := unverifiedWorkspace{root: repo.Root(), storeDir: filepath.Join(repo.Root(), ".magus"), vcs: types.VCSOptions{BaseRef: repo.Head()}}
 	return repo, types.WithWorkspace(s.T().Context(), ws)
 }
 

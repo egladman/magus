@@ -2,14 +2,16 @@ package unverified
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha1" //nolint:gosec // a git blob id is sha1 under the repository's object format
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,11 +32,10 @@ import (
 // and the output store beside it.
 type ReadSuite struct {
 	suite.Suite
-	repo     *testkit.Repo
-	base     string
-	cacheDir string
-	ws       types.WorkspaceRepository
-	runs     int
+	repo  *testkit.Repo
+	base  string
+	ws    types.WorkspaceRepository
+	lines []cache.Coverage
 }
 
 func TestReadSuite(t *testing.T) { suite.Run(t, new(ReadSuite)) }
@@ -43,7 +44,7 @@ func (s *ReadSuite) SetupTest() {
 	testkit.Isolate(s.T())
 	s.repo = testkit.NewRepository(s.T(), map[string]string{".gitignore": ".magus/\n", "a.go": "package a\n", "b.go": "package a\n"})
 	s.base = s.repo.Head()
-	s.cacheDir = filepath.Join(s.repo.Root(), ".magus")
+	s.lines = nil
 	project := &types.Project{
 		Path: ".", Sources: []types.Glob{{Pattern: "**/*.go"}, {Pattern: "LICENSE"}},
 		MagusfileTargets: []string{"test", "generate", "lint", "build", "vet"},
@@ -61,39 +62,33 @@ func (s *ReadSuite) SetupTest() {
 	s.ws = ws
 }
 
-// record persists one run of target at revision, shaped by edit, and returns its cache key.
-func (s *ReadSuite) record(target, revision string, edit func(*cache.OutputDescriptor)) string {
-	s.runs++
-	d := cache.OutputDescriptor{Project: ".", Target: target, Revision: revision, TimestampMs: time.Now().UnixMilli() + int64(s.runs)}
+// record adds one coverage line for a run of target at revision, shaped by edit.
+func (s *ReadSuite) record(target, revision string, edit func(*cache.Coverage)) {
+	d := cache.Coverage{
+		Ref: fmt.Sprintf("out%04d", len(s.lines)), Project: ".", Target: target, Revision: revision,
+		TimestampMs: time.Now().UnixMilli() + int64(len(s.lines)),
+	}
 	if edit != nil {
 		edit(&d)
 	}
-	key := fmt.Sprintf("%064x", s.runs)
-	_, err := cache.NewOutputStore(s.cacheDir).Persist(testkit.WithEnvResolver(s.T().Context()), key, []byte("ok\n"), d)
-	s.Require().NoError(err)
-	return key
+	s.lines = append(s.lines, d)
 }
 
-// keyed stores, as key's src lines, the content each path held when its run keyed on it.
-func (s *ReadSuite) keyed(key string, bodies map[string]string) {
-	var lines []string
-	for rel, body := range bodies {
-		sum := sha256.Sum256([]byte(body))
-		lines = append(lines, fmt.Sprintf("src:%s:%s:0", rel, hex.EncodeToString(sum[:])))
+// blobID is the id git stores body under.
+func blobID(body string) string {
+	sum := sha1.Sum(fmt.Appendf(nil, "blob %d\x00%s", len(body), body)) //nolint:gosec // see the import
+	return hex.EncodeToString(sum[:])
+}
+
+// edited shapes a run over uncommitted edits that held each path as bodies says.
+func edited(bodies map[string]string) func(*cache.Coverage) {
+	return func(d *cache.Coverage) {
+		d.Dirty = true
+		d.Edited = map[string]string{}
+		for rel, body := range bodies {
+			d.Edited[rel] = blobID(body)
+		}
 	}
-	s.Require().NoError(cache.NewOutputStore(s.cacheDir).PersistKeyInputs(testkit.WithEnvResolver(s.T().Context()), key, lines))
-}
-
-// touch dates rel after every run recorded, as a checkout or rebase that rewrites the same
-// bytes does.
-func (s *ReadSuite) touch(rel string) {
-	later := time.Now().Add(time.Hour)
-	s.Require().NoError(os.Chtimes(filepath.Join(s.repo.Root(), filepath.FromSlash(rel)), later, later))
-}
-
-// write puts body at rel in the working tree, uncommitted.
-func (s *ReadSuite) write(rel, body string) {
-	s.Require().NoError(os.WriteFile(filepath.Join(s.repo.Root(), filepath.FromSlash(rel)), []byte(body), 0o644))
 }
 
 func (s *ReadSuite) input(base, revision string) readInput {
@@ -101,9 +96,8 @@ func (s *ReadSuite) input(base, revision string) readInput {
 	s.Require().NoError(err)
 	return readInput{
 		Driver: res.VCS, Root: s.repo.Root(), Workspace: s.repo.Root(), Base: base, Revision: revision,
-		Projects:  func(context.Context) (Projects, error) { return s.ws, nil },
-		Runs:      func() ([]cache.OutputDescriptor, error) { return cache.NewOutputStore(s.cacheDir).ListDescriptors() },
-		KeyInputs: cache.NewOutputStore(s.cacheDir).KeyInputsByKey,
+		Projects: func(context.Context) (Projects, error) { return s.ws, nil },
+		Runs:     func() ([]cache.Coverage, error) { return slices.Clone(s.lines), nil },
 	}
 }
 
@@ -142,6 +136,19 @@ func (s *ReadSuite) TestAReadTimesEachStepOnTheCallClock() {
 	s.Equal([]string{callRange, callOpen, callRuns, callIndex, callRevisions}, timed)
 }
 
+func (s *ReadSuite) TestAReadOfAnEditTimesTheContentIDs() {
+	body := "package a\n\nvar A = 1\n"
+	head := s.repo.Commit("change", map[string]string{"a.go": body})
+	s.record("test", head, edited(map[string]string{"a.go": body}))
+	var timed []string
+	ctx := job.WithCallClock(s.T().Context(), func(name string) func() {
+		return func() { timed = append(timed, name) }
+	})
+
+	weigh(ctx, s.input(s.base, head))
+	s.Equal([]string{callRange, callOpen, callRuns, callIndex, callRevisions, callIDs}, timed)
+}
+
 func (s *ReadSuite) TestOnlyAPassingCleanRunAtAKnownRevisionIsRecorded() {
 	run := jobtypes.CapturedRun{Found: true, Ref: "r", Project: ".", Target: "test", Revision: "abc"}
 	got := RecordedRuns([]jobtypes.CapturedRun{
@@ -153,7 +160,7 @@ func (s *ReadSuite) TestOnlyAPassingCleanRunAtAKnownRevisionIsRecorded() {
 		{Found: true, Revision: "abc"},
 	})
 	s.Require().Len(got, 1)
-	s.Equal(cache.OutputDescriptor{Ref: "r", Project: ".", Target: "test", Revision: "abc"}, got[0])
+	s.Equal(cache.Coverage{Ref: "r", Project: ".", Target: "test", Revision: "abc"}, got[0])
 }
 
 func (s *ReadSuite) TestACleanRunAtAnOlderRevisionReadsAFileUnchangedSince() {
@@ -185,8 +192,7 @@ func (s *ReadSuite) TestACleanRunAtAnOlderRevisionLeavesAFileChangedSinceUnverif
 
 func (s *ReadSuite) TestARunOverOtherUncommittedEditsReadsAFileTheTreeHoldsAsCommitted() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.write("notes.txt", "uncommitted\n")
-	s.record("test", head, func(d *cache.OutputDescriptor) { d.Dirty = true })
+	s.record("test", head, edited(map[string]string{"notes.txt": "uncommitted\n"}))
 
 	got := s.read(head)
 	s.Empty(got.Unknown)
@@ -195,8 +201,7 @@ func (s *ReadSuite) TestARunOverOtherUncommittedEditsReadsAFileTheTreeHoldsAsCom
 
 func (s *ReadSuite) TestARunOverAnEditTheCommitDoesNotHoldDoesNotReadTheFile() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.write("a.go", "package a\n\nvar A = 2\n")
-	s.record("test", head, func(d *cache.OutputDescriptor) { d.Dirty = true })
+	s.record("test", head, edited(map[string]string{"a.go": "package a\n\nvar A = 2\n"}))
 
 	got := s.read(head)
 	s.Equal([]string{"a.go"}, paths(got.Unverified))
@@ -205,43 +210,54 @@ func (s *ReadSuite) TestARunOverAnEditTheCommitDoesNotHoldDoesNotReadTheFile() {
 	s.Empty(got.Runs[0].Reads)
 }
 
-func (s *ReadSuite) TestARunOverUncommittedEditsDoesNotReadAFileWrittenSinceItStarted() {
+func (s *ReadSuite) TestAnEditWhoseContentTheRunDidNotNameDoesNotCount() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.record("test", head, func(d *cache.OutputDescriptor) {
+	s.record("test", head, func(d *cache.Coverage) {
 		d.Dirty = true
-		d.TimestampMs = time.Now().Add(-time.Hour).UnixMilli()
+		d.Unknown = []string{"a.go"}
 	})
 
 	got := s.read(head)
-	s.Equal([]string{"a.go"}, paths(got.Unverified), "the commit wrote a.go after the run started")
+	s.Equal([]string{"a.go"}, paths(got.Unverified), "the run saw a.go as content it named no id for")
 }
 
-func (s *ReadSuite) TestARunOverUncommittedEditsCountsByTheContentItsKeyRecorded() {
+func (s *ReadSuite) TestARunOverUncommittedEditsCountsByContentID() {
 	body := "package a\n\nvar A = 1\n"
 	head := s.repo.Commit("change", map[string]string{"a.go": body})
-	key := s.record("test", head, func(d *cache.OutputDescriptor) { d.Dirty = true })
-	s.keyed(key, map[string]string{"a.go": body})
-	s.touch("a.go")
+	s.record("test", s.base, edited(map[string]string{"a.go": body}))
 
 	got := s.read(head)
 	s.Empty(got.Unknown)
-	s.Empty(got.Unverified, "the run keyed on the bytes the commit holds, whatever the tree's dates say")
+	s.Empty(got.Unverified, "the run read, uncommitted, the bytes the commit holds")
 }
 
-func (s *ReadSuite) TestARunWhoseKeyRecordedOtherContentDoesNotReadTheFile() {
-	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	key := s.record("test", head, func(d *cache.OutputDescriptor) { d.Dirty = true })
-	s.keyed(key, map[string]string{"a.go": "package a\n\nvar A = 2\n"})
+func (s *ReadSuite) TestAnEditTheTreeLackedCountsForADeletion() {
+	s.repo.Git("rm", "-q", "b.go")
+	s.repo.Git("commit", "-q", "-m", "drop b")
+	head := s.repo.Head()
+	s.record("test", s.base, func(d *cache.Coverage) {
+		d.Dirty = true
+		d.Edited = map[string]string{"b.go": ""}
+	})
 
 	got := s.read(head)
-	s.Equal([]string{"a.go"}, paths(got.Unverified), "the tree holds the commit now, but the run read other bytes")
-	s.Require().Len(got.Runs, 1)
-	s.Empty(got.Runs[0].Reads)
+	s.Empty(got.Unverified, "the run read a tree without b.go, as the commit holds it")
+}
+
+func (s *ReadSuite) TestARunWhoseEditsHaveNoIDsCountsNothing() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", head, func(d *cache.Coverage) {
+		d.Dirty = true
+		d.Unidentified = true
+	})
+
+	got := s.read(head)
+	s.Equal([]string{"a.go"}, paths(got.Unverified))
 }
 
 func (s *ReadSuite) TestAFailedRunReadsNothingAndIsListedFailed() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.record("test", head, func(d *cache.OutputDescriptor) { d.Failed = true })
+	s.record("test", head, func(d *cache.Coverage) { d.Failed = true })
 
 	got := s.read(head)
 	s.Equal([]string{"a.go"}, paths(got.Unverified))
@@ -250,12 +266,12 @@ func (s *ReadSuite) TestAFailedRunReadsNothingAndIsListedFailed() {
 	s.Empty(got.Runs[0].Reads)
 }
 
-func (s *ReadSuite) TestARunWithNoRevisionReadsAFileTheTreeHoldsAsCommitted() {
+func (s *ReadSuite) TestARunWithNoRevisionReadsNothing() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	s.record("test", "", nil)
 
 	got := s.read(head)
-	s.Empty(got.Unverified)
+	s.Equal([]string{"a.go"}, paths(got.Unverified), "no revision says what the run read")
 }
 
 func (s *ReadSuite) TestARunOfATargetThatDeclaresNoInputsReadsNothingItsCommandDoesNotName() {
@@ -271,7 +287,7 @@ func (s *ReadSuite) TestARunOfATargetThatDeclaresNoInputsReadsNothingItsCommandD
 
 func (s *ReadSuite) TestARunOfATargetThatDeclaresNoInputsReadsThePathsItsCommandNames() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n", "b.go": "package a\n\nvar B = 1\n"})
-	s.record("build", head, func(d *cache.OutputDescriptor) { d.ExtraArgs = []string{"./a.go"} })
+	s.record("build", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"./a.go"} })
 
 	got := s.read(head)
 	s.Equal([]string{"b.go"}, paths(got.Unverified))
@@ -279,7 +295,7 @@ func (s *ReadSuite) TestARunOfATargetThatDeclaresNoInputsReadsThePathsItsCommand
 
 func (s *ReadSuite) TestADotOnATargetThatDeclaresNoInputsNamesNothing() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.record("build", head, func(d *cache.OutputDescriptor) { d.ExtraArgs = []string{"."} })
+	s.record("build", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"."} })
 
 	got := s.read(head)
 	s.Equal([]string{"a.go"}, paths(got.Unverified), "`build . -- .` may have done nothing")
@@ -287,7 +303,7 @@ func (s *ReadSuite) TestADotOnATargetThatDeclaresNoInputsNamesNothing() {
 
 func (s *ReadSuite) TestAnOptionsValueIsNotANamedPath() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.record("build", head, func(d *cache.OutputDescriptor) { d.ExtraArgs = []string{"-o", "a.go"} })
+	s.record("build", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"-o", "a.go"} })
 
 	got := s.read(head)
 	s.Equal([]string{"a.go"}, paths(got.Unverified), "a.go is the value of -o")
@@ -295,7 +311,7 @@ func (s *ReadSuite) TestAnOptionsValueIsNotANamedPath() {
 
 func (s *ReadSuite) TestATrailingEllipsisNamesThePackageAndBelow() {
 	head := s.repo.Commit("change", map[string]string{"pkg/a.go": "package pkg\n", "pkg/sub/b.go": "package sub\n", "c.go": "package a\n"})
-	s.record("build", head, func(d *cache.OutputDescriptor) { d.ExtraArgs = []string{"./pkg/..."} })
+	s.record("build", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"./pkg/..."} })
 
 	got := s.read(head)
 	s.Equal([]string{"c.go"}, paths(got.Unverified))
@@ -303,7 +319,7 @@ func (s *ReadSuite) TestATrailingEllipsisNamesThePackageAndBelow() {
 
 func (s *ReadSuite) TestAGeneratorIsNotNamedForAFileItOnlyReads() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.record("generate", head, func(d *cache.OutputDescriptor) { d.Failed = true })
+	s.record("generate", head, func(d *cache.Coverage) { d.Failed = true })
 
 	got := s.read(head)
 	s.Require().Len(got.Unverified, 1)
@@ -313,7 +329,7 @@ func (s *ReadSuite) TestAGeneratorIsNotNamedForAFileItOnlyReads() {
 
 func (s *ReadSuite) TestAPathThatNamesNothingScopesTheRunToNothing() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.record("test", head, func(d *cache.OutputDescriptor) { d.ExtraArgs = []string{"./gone"} })
+	s.record("test", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"./gone"} })
 
 	got := s.read(head)
 	s.Equal([]string{"a.go"}, paths(got.Unverified))
@@ -322,7 +338,7 @@ func (s *ReadSuite) TestAPathThatNamesNothingScopesTheRunToNothing() {
 
 func (s *ReadSuite) TestAnArgSpelledInAnotherCaseNamesNoPath() {
 	head := s.repo.Commit("change", map[string]string{"pkg/a.go": "package pkg\n"})
-	s.record("test", head, func(d *cache.OutputDescriptor) { d.ExtraArgs = []string{"-run", "PKG"} })
+	s.record("test", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"-run", "PKG"} })
 
 	got := s.read(head)
 	s.Empty(got.Unverified, "PKG is a test name, not pkg/, so the run read every Go file")
@@ -330,7 +346,7 @@ func (s *ReadSuite) TestAnArgSpelledInAnotherCaseNamesNoPath() {
 
 func (s *ReadSuite) TestACachedRunCountsAndIsListedCached() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n", "b.go": "package a\n\nvar B = 1\n"})
-	s.record("test", head, func(d *cache.OutputDescriptor) {
+	s.record("test", head, func(d *cache.Coverage) {
 		d.Cached = true
 		d.ExtraArgs = []string{"a.go"}
 	})
@@ -360,7 +376,7 @@ func (s *ReadSuite) TestARunOfATargetWithoutDeclaredOutputsReadsNoOutput() {
 
 func (s *ReadSuite) TestAFileScopedRunReadsOnlyThePathsItNamed() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n", "b.go": "package a\n\nvar B = 1\n"})
-	s.record("test", head, func(d *cache.OutputDescriptor) { d.ExtraArgs = []string{"a.go"} })
+	s.record("test", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"a.go"} })
 
 	got := s.read(head)
 	s.Require().Len(got.Unverified, 1)
@@ -388,8 +404,8 @@ func (s *ReadSuite) TestAReadOverNoProjectsNamesEveryFileWithNoCommand() {
 
 func (s *ReadSuite) TestCommandsNameRunsBeforeMagusfileTargetsAndStopAtThree() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
-	s.record("lint", head, func(d *cache.OutputDescriptor) { d.Failed = true })
-	s.record("vet", head, func(d *cache.OutputDescriptor) { d.Failed = true })
+	s.record("lint", head, func(d *cache.Coverage) { d.Failed = true })
+	s.record("vet", head, func(d *cache.Coverage) { d.Failed = true })
 
 	got := s.read(head)
 	s.Require().Len(got.Unverified, 1)
@@ -434,13 +450,31 @@ func (s *ReadSuite) TestAnEndedContextIsUnknownNamingTheStep() {
 	s.Empty(got.Unverified)
 }
 
-func (s *ReadSuite) TestAnUnreadableOutputStoreIsUnknown() {
+func (s *ReadSuite) TestOpenCountsARunAnotherCheckoutOfTheRepositoryRecorded() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	store := s.T().TempDir()
+	line, err := json.Marshal(cache.Coverage{Ref: "out1", Project: ".", Target: "test", Revision: head, TimestampMs: time.Now().UnixMilli()})
+	s.Require().NoError(err)
+	s.Require().NoError(os.WriteFile(filepath.Join(store, cache.CoverageFile), append(line, '\n'), 0o644))
+	other := filepath.Join(s.T().TempDir(), "other")
+	s.repo.Git("worktree", "add", "-q", "--detach", other, head)
+
+	got := Open(s.T().Context(), Checkout{
+		Dir: other, Workspace: other, StoreDir: store, VCS: types.VCSOptions{BaseRef: s.base},
+		Projects: func(context.Context) (Projects, error) { return s.ws, nil },
+	}, head)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go"}, got.Changed)
+	s.Empty(got.Unverified, "a run of the same content in another checkout counts")
+}
+
+func (s *ReadSuite) TestAnUnreadableCoverageStoreIsUnknown() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	in := s.input(s.base, head)
-	in.Runs = func() ([]cache.OutputDescriptor, error) { return nil, errors.New("permission denied") }
+	in.Runs = func() ([]cache.Coverage, error) { return nil, errors.New("permission denied") }
 
 	got := weigh(s.T().Context(), in)
-	s.Equal("the output store is unread: permission denied", got.Unknown)
+	s.Equal("the coverage store is unread: permission denied", got.Unknown)
 	s.Empty(got.Changed)
 }
 
@@ -456,7 +490,7 @@ func (s *ReadSuite) TestAWorkspaceThatDidNotOpenIsUnknown() {
 func (s *ReadSuite) TestNoChangedFilesReadsNeitherTheWorkspaceNorTheStore() {
 	in := s.input(s.base, s.base)
 	in.Projects = func(context.Context) (Projects, error) { return nil, errors.New("opened") }
-	in.Runs = func() ([]cache.OutputDescriptor, error) { return nil, errors.New("read") }
+	in.Runs = func() ([]cache.Coverage, error) { return nil, errors.New("read") }
 
 	got := weigh(s.T().Context(), in)
 	s.Empty(got.Unknown)
@@ -520,7 +554,7 @@ func (w largeWorkspace) Get(path string) *types.Project { return w.byPath[path] 
 // largePush is sized like a branch that lapsed the guard's deadline. A
 // thousand files meet 1344 runs over twenty projects. A third of the runs
 // name a package path.
-func largePush(b *testing.B) (largeWorkspace, []cache.OutputDescriptor, []string, string) {
+func largePush(b *testing.B) (largeWorkspace, []cache.Coverage, []string, string) {
 	dir := b.TempDir()
 	targets := []string{"test", "lint", "build", "generate"}
 	ws := largeWorkspace{byPath: map[string]*types.Project{}}
@@ -552,9 +586,9 @@ func largePush(b *testing.B) (largeWorkspace, []cache.OutputDescriptor, []string
 			}
 		}
 	}
-	runs := make([]cache.OutputDescriptor, 1344)
+	runs := make([]cache.Coverage, 1344)
 	for i := range runs {
-		d := cache.OutputDescriptor{
+		d := cache.Coverage{
 			Project:  ws.projects[i%len(ws.projects)].Path,
 			Target:   targets[i%len(targets)],
 			Revision: fmt.Sprintf("r%02d", i%16),
@@ -596,7 +630,7 @@ func BenchmarkEvidenceWeighsALargePush(b *testing.B) {
 	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
 	ctx := b.Context()
 	for b.Loop() {
-		ev := newEvidence(driver, dir, dir, ws, runs, "c1", func(string) ([]string, error) { return nil, os.ErrNotExist })
+		ev := newEvidence(driver, dir, dir, ws, runs, "c1")
 		if err := ev.readRevisions(ctx, files); err != nil {
 			b.Fatal(err)
 		}

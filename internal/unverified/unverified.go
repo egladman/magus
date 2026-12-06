@@ -3,17 +3,12 @@ package unverified
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
@@ -34,7 +29,7 @@ const (
 	callRuns      = "unverified.runs"
 	callIndex     = "unverified.index"
 	callRevisions = "unverified.revisions"
-	callBodies    = "unverified.bodies"
+	callIDs       = "unverified.ids"
 )
 
 // readInput is one read: a checkout and the revision to weigh in it.
@@ -45,13 +40,10 @@ type readInput struct {
 	// Base is the ref the merge base is taken with, Revision the full id read.
 	Base, Revision string
 	// Projects opens the workspace, whose targets' declared inputs and outputs say what a
-	// run read. Runs lists the descriptors of the checkout's output store. Both are
-	// called once, in the order the report's unknown names them.
+	// run read. Runs lists the repository's coverage lines. Both are called once, in the
+	// order the report's unknown names them.
 	Projects func(context.Context) (Projects, error)
-	Runs     func() ([]cache.OutputDescriptor, error)
-	// KeyInputs are the lines the store keeps for one cache key. Their src lines hold the
-	// content each source had when a run keyed on it.
-	KeyInputs func(key string) ([]string, error)
+	Runs     func() ([]cache.Coverage, error)
 }
 
 // weigh reads the files Revision changed since its merge base with Base against the runs
@@ -82,18 +74,16 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
-	step = "the output store is unread"
+	step = "the coverage store is unread"
 	end = job.TimeCall(ctx, callRuns)
 	runs, err := in.Runs()
 	end()
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
-	slices.SortStableFunc(runs, func(a, b cache.OutputDescriptor) int {
-		return cmp.Or(cmp.Compare(b.TimestampMs, a.TimestampMs), cmp.Compare(b.PersistedNs, a.PersistedNs))
-	})
+	slices.SortStableFunc(runs, func(a, b cache.Coverage) int { return cmp.Compare(b.TimestampMs, a.TimestampMs) })
 	end = job.TimeCall(ctx, callIndex)
-	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), ws, runs, in.Revision, in.KeyInputs)
+	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), ws, runs, in.Revision)
 	end()
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
 	if err := ev.readRevisions(ctx, changed); err != nil || ctx.Err() != nil {
@@ -108,17 +98,17 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	return report
 }
 
-// Checkout is where a read happens: the checkout holding Dir, its workspace and the output
-// store recorded there.
+// Checkout is where a read happens: the checkout holding Dir, its workspace and the store
+// its repository's runs record coverage in.
 type Checkout struct {
-	// Dir is any directory of the checkout, Workspace the workspace root and CacheDir the
-	// store's directory. CacheDir is empty for a checkout no workspace holds, which has
-	// recorded no run.
-	Dir, Workspace, CacheDir string
+	// Dir is any directory of the checkout, Workspace the workspace root and StoreDir the
+	// repository's shared store. StoreDir is empty for a checkout no workspace holds,
+	// which has recorded no run.
+	Dir, Workspace, StoreDir string
 	VCS                      types.VCSOptions
 	// Recorded are runs kept outside the store, from [RecordedRuns]. They weigh as the
 	// store's runs do.
-	Recorded []cache.OutputDescriptor
+	Recorded []cache.Coverage
 	// Projects opens the workspace, as readInput.Projects.
 	Projects func(context.Context) (Projects, error)
 }
@@ -140,9 +130,9 @@ func (noProjects) Get(string) *types.Project { return nil }
 
 // Open resolves c's version control and its top level, then reads revision there.
 //
-// A passing attempt covers a path only if its scoped inputs include the path and its bytes
-// match the commit. A run over uncommitted edits is matched by the content its cache key
-// recorded. A cache hit records a new attempt. Attempt history is checkout-local.
+// A passing attempt covers a path only if its scoped inputs include the path and its
+// content id matches the commit's. Every checkout of the repository shares the store, so
+// a run counts for the same content in any of them.
 func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedReport {
 	unknown := func(why string) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: revision, Unknown: why}
@@ -166,18 +156,12 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 	return weigh(ctx, readInput{
 		Driver: res.VCS, Root: root, Workspace: c.Workspace, Base: res.Base, Revision: revision,
 		Projects: c.Projects,
-		Runs: func() ([]cache.OutputDescriptor, error) {
-			if c.CacheDir == "" {
-				return []cache.OutputDescriptor{}, nil
+		Runs: func() ([]cache.Coverage, error) {
+			if c.StoreDir == "" {
+				return slices.Clone(c.Recorded), nil
 			}
-			stored, err := cache.NewOutputStore(c.CacheDir).ListDescriptors()
+			stored, err := cache.ReadCoverage(c.StoreDir)
 			return append(stored, c.Recorded...), err
-		},
-		KeyInputs: func(key string) ([]string, error) {
-			if c.CacheDir == "" {
-				return nil, fs.ErrNotExist
-			}
-			return cache.NewOutputStore(c.CacheDir).KeyInputsByKey(key)
 		},
 	})
 }
@@ -185,14 +169,14 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 // RecordedRuns are the passing runs among captured that ran over a clean tree at a known
 // revision. A job row outlives its worker's checkout, so the revision is all that says what a
 // run read; a dirty run names none.
-func RecordedRuns(captured []jobtypes.CapturedRun) []cache.OutputDescriptor {
-	var out []cache.OutputDescriptor
+func RecordedRuns(captured []jobtypes.CapturedRun) []cache.Coverage {
+	var out []cache.Coverage
 	for _, c := range captured {
 		if !c.Found || c.Failed || c.Dirty || c.Revision == "" || c.Target == "" {
 			continue
 		}
-		out = append(out, cache.OutputDescriptor{
-			Ref: c.Ref, Project: c.Project, Target: c.Target, Spell: c.Spell, Attempt: c.AttemptID,
+		out = append(out, cache.Coverage{
+			Ref: c.Ref, Project: c.Project, Target: c.Target, Spell: c.Spell,
 			TimestampMs: c.TimestampMs, DurationMs: c.DurationMs, Revision: c.Revision, Lease: c.Lease,
 			ExtraArgs: slices.Clone(c.ExtraArgs),
 		})
@@ -231,17 +215,13 @@ type evidence struct {
 	// symlinks resolved.
 	root, workspace string
 	ws              Projects
-	runs            []cache.OutputDescriptor
+	runs            []cache.Coverage
 	commit          string
-	// differing is, per clean run's revision the repository holds, the files it holds
-	// unlike commit. committed is commit's copy of each file a run with uncommitted edits
-	// read, absent for a file commit lacks.
+	// differing is, per run revision the repository holds, the files it holds unlike
+	// commit. ids is commit's content id of each file a run's edits name, "" for a file
+	// commit lacks.
 	differing map[string]map[string]bool
-	committed map[string]committedFile
-	// keyInputs reads a cache key's stored lines. sources is, per key read, the content
-	// hash its src lines hold for each workspace path.
-	keyInputs func(key string) ([]string, error)
-	sources   map[string]map[string]string
+	ids       map[string]string
 	// footprints is each run's, by its index in runs, and declared each magusfile
 	// target's. Both name glob sets by index in sets.
 	footprints []runFootprint
@@ -249,23 +229,8 @@ type evidence struct {
 	sets       GlobSets
 }
 
-// committedFile is one file as commit holds it. sum is its content hash, spelled as a cache
-// key's src line spells one.
-type committedFile struct {
-	body, sum string
-	present   bool
-}
-
-func newCommittedFile(body string) committedFile {
-	sum := sha256.Sum256([]byte(body))
-	return committedFile{body: body, sum: hex.EncodeToString(sum[:]), present: true}
-}
-
-func newEvidence(driver types.VCSDriver, root, workspace string, ws Projects, runs []cache.OutputDescriptor, commit string, keyInputs func(string) ([]string, error)) *evidence {
-	ev := &evidence{
-		driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit,
-		committed: map[string]committedFile{}, keyInputs: keyInputs, sources: map[string]map[string]string{},
-	}
+func newEvidence(driver types.VCSDriver, root, workspace string, ws Projects, runs []cache.Coverage, commit string) *evidence {
+	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}}
 	ev.index()
 	return ev
 }
@@ -349,12 +314,6 @@ func (ev *evidence) index() {
 	}
 }
 
-// clean reports a run whose tree held no uncommitted edit at a known revision: its revision
-// alone says what each file held when it ran.
-func clean(d cache.OutputDescriptor) bool {
-	return d.Revision != "" && !d.Dirty
-}
-
 // covered reports a passing run that read file as commit holds it. A run whose target
 // outputs hold file and wrote it covers it too. file is repository-relative.
 func (ev *evidence) covered(file string) bool {
@@ -371,99 +330,28 @@ func (ev *evidence) covered(file string) bool {
 	return false
 }
 
-// counts reports whether run i passed and read or wrote file as commit holds it.
+// counts reports whether run i passed and read or wrote file as commit holds it. A path
+// the run's edits name compares by content id. Any other compares as its revision holds it.
 func (ev *evidence) counts(i int, claims []bool, rel, file string) bool {
 	d := ev.runs[i]
-	if d.Failed {
+	if d.Failed || !ev.reads(i, claims, rel) && !ev.writes(i, claims) {
 		return false
 	}
-	read, wrote := ev.reads(i, claims, rel), ev.writes(i, claims)
-	if !read && !wrote {
-		return false
-	}
-	if clean(d) {
-		// readRevisions answered every revision the repository holds.
-		differing, held := ev.differing[d.Revision]
-		return held && !differing[file]
-	}
-	// A run that wrote file may have rewritten what its key recorded.
-	if read && !wrote {
-		if same, recorded := ev.recordedAsCommitted(d, rel, file); recorded {
-			return same
+	if d.Dirty {
+		if d.Unidentified {
+			return false
+		}
+		if _, unknown := slices.BinarySearch(d.Unknown, rel); unknown {
+			return false
+		}
+		if id, edited := d.Edited[rel]; edited {
+			want, asked := ev.ids[file]
+			return asked && id == want
 		}
 	}
-	return ev.unchangedSince(d, file, wrote && !read)
-}
-
-// recordedAsCommitted reports whether run d's cache key recorded the content of rel, and
-// whether that content is commit's copy of file. When it recorded none, the tree's dates
-// are asked instead.
-func (ev *evidence) recordedAsCommitted(d cache.OutputDescriptor, rel, file string) (same, recorded bool) {
-	want, asked := ev.committed[file]
-	if !asked || d.Key == "" {
-		return false, false
-	}
-	sources, read := ev.sources[d.Key]
-	if !read {
-		sources = map[string]string{}
-		// An unreadable file reads as a key with no lines, as a pruned store leaves it.
-		lines, _ := ev.keyInputs(d.Key)
-		for _, line := range lines {
-			if path, sum, ok := keyedSource(line); ok {
-				sources[path] = sum
-			}
-		}
-		ev.sources[d.Key] = sources
-	}
-	sum, held := sources[rel]
-	if !held {
-		return false, false
-	}
-	return want.present && sum == want.sum, true
-}
-
-// keyedSource is the path and content hash of a cache key's "src:<path>:<hash>:<x>" line,
-// read from the right since a path may hold a colon. internal/cache keeps its parser
-// unexported, and the root package's copy returns only the path.
-func keyedSource(line string) (path, sum string, ok bool) {
-	rest, ok := strings.CutPrefix(line, "src:")
-	if !ok {
-		return "", "", false
-	}
-	i := strings.LastIndexByte(rest, ':')
-	if i < 0 {
-		return "", "", false
-	}
-	j := strings.LastIndexByte(rest[:i], ':')
-	if j <= 0 {
-		return "", "", false
-	}
-	return rest[:j], rest[j+1 : i], true
-}
-
-// unchangedSince reports whether the tree holds file as commit does and has not written it
-// since run d started, or, for a run that only wrote it, since d finished: then the file
-// was, when d read it, what commit holds. A deletion dates only its directory.
-func (ev *evidence) unchangedSince(d cache.OutputDescriptor, file string, wrote bool) bool {
-	want, asked := ev.committed[file]
-	if !asked {
-		return false
-	}
-	started := time.UnixMilli(d.TimestampMs - d.DurationMs)
-	if wrote {
-		started = time.UnixMilli(d.TimestampMs)
-	}
-	full := filepath.Join(ev.root, filepath.FromSlash(file))
-	info, err := os.Lstat(full)
-	if errors.Is(err, fs.ErrNotExist) {
-		dir, err := os.Lstat(filepath.Dir(full))
-		return !want.present && err == nil && !dir.ModTime().After(started)
-	}
-	if err != nil || !want.present || info.ModTime().After(started) {
-		return false
-	}
-	body, err := os.ReadFile(full)
-	return err == nil && string(body) == want.body
+	// readRevisions answered every revision the repository holds.
+	differing, held := ev.differing[d.Revision]
+	return d.Revision != "" && held && !differing[file]
 }
 
 // wouldCover names at most three runs that would cover file: targets this store ran over
@@ -603,7 +491,7 @@ func (r runFootprint) names(rel string, whole bool) bool {
 // A word shaped as a path (holding a slash or starting with a dot) scopes the run even when
 // it names nothing, so a typo or a skipped value does not widen the run to every file.
 // `-run Push` names no path and scopes nothing.
-func (ev *evidence) namedPaths(d cache.OutputDescriptor) scope {
+func (ev *evidence) namedPaths(d cache.Coverage) scope {
 	var sc scope
 	value, positional := false, false
 	for _, arg := range d.ExtraArgs {
@@ -661,9 +549,9 @@ func (ev *evidence) writes(i int, claims []bool) bool {
 	return r.known && claims[r.outputs]
 }
 
-// readRevisions answers what counts compares: which files each clean run's revision holds
-// unlike commit, and commit's copy of each file a run with uncommitted edits read. A
-// process per file and revision spent a 1104-file push's deadline.
+// readRevisions answers what counts compares: which files each run's revision holds unlike
+// commit, and commit's content id of each file a run's edits name. A process per file and
+// revision spent a 1104-file push's deadline.
 func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 	compared := map[string][]string{}
 	asked := map[[2]string]bool{}
@@ -674,13 +562,16 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 			continue
 		}
 		claims := ev.sets.Claiming(rel)
-		read := false
+		named := false
 		for i, d := range ev.runs {
 			if d.Failed || !ev.reads(i, claims, rel) && !ev.writes(i, claims) {
 				continue
 			}
-			if !clean(d) {
-				read = true
+			if _, in := d.Edited[rel]; d.Dirty && in {
+				named = true
+				continue
+			}
+			if d.Revision == "" {
 				continue
 			}
 			if key := [2]string{d.Revision, file}; !asked[key] {
@@ -688,7 +579,7 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 				compared[d.Revision] = append(compared[d.Revision], file)
 			}
 		}
-		if read {
+		if named {
 			edited = append(edited, file)
 		}
 	}
@@ -705,52 +596,25 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 			ev.differing[rev][p] = true
 		}
 	}
-	return ev.readCommitFiles(ctx, edited)
+	return ev.readContentIDs(ctx, edited)
 }
 
-// readCommitFiles reads commit's copy of each of files, through one batch where the driver
-// opens one.
-func (ev *evidence) readCommitFiles(ctx context.Context, files []string) error {
-	if len(files) == 0 {
+// readContentIDs names commit's content id of each of files. It reads no body: a driver
+// that names no ids leaves every file unasked, and no edit then counts.
+func (ev *evidence) readContentIDs(ctx context.Context, files []string) error {
+	identifier, ok := ev.driver.(vcs.ContentIdentifier)
+	if len(files) == 0 || !ok {
 		return nil
 	}
-	defer job.TimeCall(ctx, callBodies)()
-	opener, ok := ev.driver.(vcs.ObjectBatchOpener)
-	if !ok {
-		for _, file := range files {
-			body, err := ev.driver.ReadFileAt(ctx, ev.root, ev.commit, file)
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			// ReadFileAt errs on a path the revision lacks.
-			if err != nil {
-				ev.committed[file] = committedFile{}
-				continue
-			}
-			ev.committed[file] = newCommittedFile(body)
-		}
-		return nil
-	}
-	batch, err := opener.OpenObjectBatch(ctx, ev.root, ev.commit)
+	defer job.TimeCall(ctx, callIDs)()
+	ids, err := identifier.ContentIDsAt(ctx, ev.root, ev.commit, files)
 	if err != nil {
 		return err
 	}
 	for _, file := range files {
-		// A batch request is one line.
-		if strings.ContainsAny(file, "\n\r") {
-			continue
-		}
-		body, err := batch.Read(file)
-		switch {
-		case errors.Is(err, vcs.ErrObjectMissing):
-			ev.committed[file] = committedFile{}
-		case err != nil:
-			return errors.Join(fmt.Errorf("read %s at %s: %w", file, ev.commit, err), batch.Close())
-		default:
-			ev.committed[file] = newCommittedFile(body)
-		}
+		ev.ids[file] = ids[file]
 	}
-	return batch.Close()
+	return nil
 }
 
 // rootedInputs is the inputs target's body declares in p, rooted at the workspace, none

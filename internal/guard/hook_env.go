@@ -33,6 +33,8 @@ type HookEnv struct {
 	// CacheDir resolves a workspace's cache directory the way every workspace the command
 	// opens does: root's own, or for "" the workspace found from rootOverride.
 	CacheDir func(rootOverride string) func(root string) (string, error)
+	// StoreDir resolves the store every checkout of a repository shares, as CacheDir does.
+	StoreDir func(rootOverride string) func(root string) (string, error)
 	// LoadedCacheDir resolves root's cache directory from the loaded configuration.
 	LoadedCacheDir func(root string) (string, error)
 	// LazyWorkspace stands in for the workspace at root, opened through open only when asked.
@@ -74,4 +76,12 @@ func (e HookEnv) phase(ctx context.Context, name string) func() {
 		return func() {}
 	}
 	return e.Trace(ctx, name)
+}
+
+// storeDir is StoreDir's resolver for rootOverride, nil when the command wires none.
+func (e HookEnv) storeDir(rootOverride string) func(root string) (string, error) {
+	if e.StoreDir == nil {
+		return nil
+	}
+	return e.StoreDir(rootOverride)
 }

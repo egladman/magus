@@ -36,7 +36,7 @@ func guardUnverified(deps Dependencies) unverified.Reader {
 		checkout, noWorkspace, ok := unverifiedCheckout(deps, dir)
 		checkout.Recorded = jobRowRuns(ctx)
 		if !ok {
-			return types.UnverifiedReport{Revision: revision, Unknown: fmt.Sprintf("the output store of the workspace holding `%s` cannot be located", dir)}, nil
+			return types.UnverifiedReport{Revision: revision, Unknown: fmt.Sprintf("the coverage store of the repository holding `%s` cannot be located", dir)}, nil
 		}
 		key := [2]string{checkout.Workspace, revision}
 		mu.Lock()
@@ -53,7 +53,7 @@ func guardUnverified(deps Dependencies) unverified.Reader {
 
 // jobRowRuns are the runs the pinned job rows recorded. A worker ran them in a checkout that
 // may be gone; unreadable rows add none.
-func jobRowRuns(ctx context.Context) []cache.OutputDescriptor {
+func jobRowRuns(ctx context.Context) []cache.Coverage {
 	snap, ok := job.SnapshotFromContext(ctx)
 	if !ok || snap.Err != nil {
 		return nil
@@ -82,13 +82,17 @@ func unverifiedCheckout(deps Dependencies, dir string) (checkout unverified.Chec
 			Projects: func(context.Context) (unverified.Projects, error) { return unverified.NoProjects, nil },
 		}, true, true
 	}
-	where := hookLocationAt(deps, dir)
-	if where.workspace == "" || where.cacheDir == "" {
+	root, err := workspace.FindRoot(dir)
+	if err != nil || deps.StoreDir == nil {
+		return unverified.Checkout{}, false, false
+	}
+	storeDir, err := deps.StoreDir(root)
+	if err != nil || storeDir == "" {
 		return unverified.Checkout{}, false, false
 	}
 	return unverified.Checkout{
-		Dir: dir, Workspace: where.workspace, CacheDir: where.cacheDir, VCS: deps.VCS,
-		Projects: func(c context.Context) (unverified.Projects, error) { return deps.inspect(c, where.workspace) },
+		Dir: dir, Workspace: root, StoreDir: storeDir, VCS: deps.VCS,
+		Projects: func(c context.Context) (unverified.Projects, error) { return deps.inspect(c, root) },
 	}, false, true
 }
 

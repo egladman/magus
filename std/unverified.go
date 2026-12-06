@@ -5,6 +5,7 @@ package std
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -28,9 +29,13 @@ func MagusWorkspaceUnverified(ctx context.Context, w types.MagusWorkspace, revis
 	if ws == nil {
 		return types.UnverifiedReport{}, errorNoWorkspace("workspace.unverified")
 	}
-	cacheDir, err := checkoutCacheDir(ctx, "workspace.unverified")
+	shared, ok := ws.(workspaceStoreDir)
+	if !ok {
+		return types.UnverifiedReport{}, errors.New("magus\\workspace.unverified: this workspace has no shared store, which its runs record coverage in")
+	}
+	storeDir, err := shared.StoreDir()
 	if err != nil {
-		return types.UnverifiedReport{}, err
+		return types.UnverifiedReport{}, fmt.Errorf("magus\\workspace.unverified: %w", err)
 	}
 	root := ws.Root()
 	dir := cmp.Or(w.Dir, root)
@@ -42,9 +47,14 @@ func MagusWorkspaceUnverified(ctx context.Context, w types.MagusWorkspace, revis
 		return types.UnverifiedReport{}, fmt.Errorf("magus\\workspace(`%s`).unverified: `%s` is outside this workspace (`%s`), whose runs are the only ones it reads", dir, dir, root)
 	}
 	return unverified.Open(ctx, unverified.Checkout{
-		Dir: dir, Workspace: root, CacheDir: cacheDir, VCS: ws.VCSOptions(),
+		Dir: dir, Workspace: root, StoreDir: storeDir, VCS: ws.VCSOptions(),
 		Projects: func(context.Context) (unverified.Projects, error) { return ws, nil },
 	}, revision), nil
+}
+
+// workspaceStoreDir is a workspace that names the store its repository's checkouts share.
+type workspaceStoreDir interface {
+	StoreDir() (string, error)
 }
 
 // within reports whether dir is root or inside it, symlinks resolved where they exist.

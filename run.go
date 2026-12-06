@@ -2668,6 +2668,10 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	// slow unwind trips the stall watch too, and the answer that says why it stopped is
 	// the one to keep.
 	defer func() { err = superseded.verdict(stall.verdict(err)) }()
+	defer func() {
+		<-revisionDone
+		m.recordCoverage(context.WithoutCancel(ctx), revision, dirty)
+	}()
 
 	// The probe pass doubles as the toolchain gate. Enforcement follows the
 	// DECLARATION, stated per project, not the dispatch mechanism: hanging it off

@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,6 +53,7 @@ func (s *UnverifiedReaderSuite) SetupTest() {
 			return ws, nil
 		},
 		CacheDir: func(root string) (string, error) { return filepath.Join(root, ".magus"), nil },
+		StoreDir: func(root string) (string, error) { return filepath.Join(root, ".magus"), nil },
 		VCS:      types.VCSOptions{BaseRef: s.base},
 	}
 }
@@ -61,11 +63,13 @@ func (s *UnverifiedReaderSuite) newCheckout() *testkit.Repo {
 	return testkit.NewRepository(s.T(), map[string]string{".gitignore": ".magus/\n", "magus.yaml": "{}\n", "a.go": "package a\n"})
 }
 
+// passed records, in repo's coverage store, a passing run of test at revision.
 func (s *UnverifiedReaderSuite) passed(repo *testkit.Repo, key, revision string) {
-	_, err := cache.NewOutputStore(filepath.Join(repo.Root(), ".magus")).Persist(withSecrets(s.T().Context()), key, []byte("ok\n"), cache.OutputDescriptor{
-		Project: ".", Target: "test", Revision: revision, TimestampMs: time.Now().UnixMilli(),
-	})
+	line, err := json.Marshal(cache.Coverage{Key: key, Project: ".", Target: "test", Revision: revision, TimestampMs: time.Now().UnixMilli()})
 	s.Require().NoError(err)
+	dir := filepath.Join(repo.Root(), ".magus")
+	s.Require().NoError(os.MkdirAll(dir, 0o755))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, cache.CoverageFile), append(line, '\n'), 0o644))
 }
 
 func (s *UnverifiedReaderSuite) TestTheReadIsAnsweredOncePerJudgment() {

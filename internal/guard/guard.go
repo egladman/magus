@@ -55,6 +55,9 @@ type Dependencies struct {
 	// own magus.yaml, because a cache dir configured in the orchestrator's tree says
 	// nothing about where a worker's cache lives.
 	CacheDir func(root string) (string, error)
+	// StoreDir resolves the store every checkout of root's repository shares, where runs
+	// record what they read. An empty root means the caller's own workspace.
+	StoreDir func(root string) (string, error)
 	// Workspace is the root of the workspace the caller opened.
 	// With one, the process cwd names no workspace.
 	Workspace string
