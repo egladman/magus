@@ -432,10 +432,10 @@ type pushLapse struct {
 func (l pushLapse) reason(commit string) string {
 	what := cmp.Or(commit, "this revision")
 	cut := lapseWording{pushReadWording(l.cut), "finish"}.clause(l.budget)
-	return fmt.Sprintf("magus did not judge pushing %s: %s. "+
-		"A push is weighed within a share of the guard's %s, and one it cannot judge is refused, never let through. "+
-		"A retry passes only if judging costs less this time, such as on a less loaded machine; if it lapses twice, report it rather than repeat it.\n",
-		what, cut, hookBudget)
+	return fmt.Sprintf("Not judged: magus did not finish judging pushing %s: %s. "+
+		"Nothing ran, and this is no verdict on the push. "+
+		"Finish the same judgment off the hook, bounded at %s, then push again: `magus shell --dry-run '<the push line>'`.\n",
+		what, cut, dryRunBudget)
 }
 
 // pushReadWording names phase, a read pushCoverage makes, for a refusal.
@@ -461,25 +461,6 @@ func pushReadWording(phase string) string {
 		return "reading what the line runs before the push"
 	}
 	return fmt.Sprintf("the %s read", phase)
-}
-
-// pushCoverageShare is the most of the hook's budget pushCoverage spends,
-// half as jobRowsBudget is, so the workspace rules judged after it keep the
-// rest.
-const pushCoverageShare = hookBudget / 2
-
-// pushCoverageBudget is share, or what remains of ctx's deadline less
-// judgeReserve when that is less, as rereadJobStoreRows bounds its wait. A
-// dry run has no share: it gets the whole of what remains.
-func pushCoverageBudget(ctx context.Context, share time.Duration) time.Duration {
-	left, bounded := untilReserve(ctx)
-	switch {
-	case !bounded:
-		return share
-	case isDryRun(ctx):
-		return left
-	}
-	return min(share, left)
 }
 
 // pushReads records the reads of one pushCoverage as phases of log, and

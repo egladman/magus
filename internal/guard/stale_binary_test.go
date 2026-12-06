@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"mvdan.cc/sh/v3/syntax"
 
 
 	"github.com/egladman/magus/internal/fixture"
@@ -224,12 +223,6 @@ func ownRemedyWhy(root string) string {
 // noBinaryOwnSay is the verdict a checkout of magus at root with no ./magus opens with.
 func noBinaryOwnSay(root string) string {
 	return fmt.Sprintf("this checkout has no ./magus to load its guard policy; %s.", rebuildOwnFix(root))
-}
-
-// shellQuoted is path as one POSIX shell word, the way a remedy line names a checkout.
-func shellQuoted(path string) string {
-	q, _ := syntax.Quote(path, syntax.LangPOSIX) // only a NUL byte fails, and no temp dir holds one
-	return q
 }
 
 // A fresh worktree has no ./magus and no recorded policy: the magusfile showing a guard

@@ -21,23 +21,6 @@ import (
 // phaseUnverified is the trail phase of one magus\workspace(dir).unverified read.
 const phaseUnverified = "unverified"
 
-// unverifiedShare is the most of the hook's budget one read spends, half as jobRowsBudget
-// is, so the rules judged after it keep the rest.
-const unverifiedShare = hookBudget / 2
-
-// unverifiedBudget is share, or what remains of ctx's deadline less judgeReserve when that
-// is less. A dry run has no share: it gets the whole of what remains.
-func unverifiedBudget(ctx context.Context, share time.Duration) time.Duration {
-	left, bounded := untilReserve(ctx)
-	switch {
-	case !bounded:
-		return share
-	case isDryRun(ctx):
-		return left
-	}
-	return min(share, left)
-}
-
 // guardUnverified is the reader a workspace command rule's magus\workspace(dir).unverified
 // calls. A judgment asks it once per checkout and revision: the approved and the working
 // tree's rule are asked apart, and both would otherwise read. It locates the checkout
@@ -118,14 +101,13 @@ func declaresWorkspace(root string) bool {
 	})
 }
 
-// readWithin reads revision in checkout within unverifiedBudget, recorded as the judgment's
-// unverified phase. A read the workspace open cut short says so, and names the open as an
-// earlier rule's when that rule's open had already run out: the workspace is opened once per
-// judgment, so this read could not open it again, and the lapse is not this read's own.
+// readWithin reads revision in checkout within phaseBudget, as the unverified phase. A
+// workspace open that cut it short is named. It is an earlier rule's when that open had
+// already run out, since one judgment opens the workspace once.
 func readWithin(ctx context.Context, checkout unverified.Checkout, revision string) types.UnverifiedReport {
 	log := judgmentPhases(ctx)
 	earlier, lapsedBefore := log.lapsedPhase(phaseInspect)
-	budget := unverifiedBudget(ctx, unverifiedShare)
+	budget := phaseBudget(ctx)
 	wait, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	log.begin(phaseUnverified)

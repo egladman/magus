@@ -415,7 +415,7 @@ func TestLapsedPolicyWriteIsSparedOnlyWithNothingPending(t *testing.T) {
 	repo.Write("magusfile.buzz", allow+"// pending\n")
 	v = judge()
 	assert.Equal(t, verdict.Deny, v.Decision)
-	assert.Contains(t, v.Reason, "magus ran out of time judging this file write")
+	assert.Contains(t, v.Reason, "Not judged: magus did not finish judging this file write")
 }
 
 // The committed side is loaded only while a file the root load read differs from it:

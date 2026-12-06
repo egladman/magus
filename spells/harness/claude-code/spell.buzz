@@ -41,9 +41,20 @@ final GLUE_DIR = hookGlueDir();
 final FOREGROUND_DEFAULT_MS = 120000;
 final FOREGROUND_MAX_MS = 600000;
 
-// How long Claude Code waits on each hook this wiring writes before it stops waiting and
-// runs the call. Rendered onto every judging entry and returned by mgs_getLimits.
-final HOOK_TIMEOUT_S = 10;
+// How long Claude Code waits on a hook that judges a tool call or a stop. It bounds a rule
+// that hangs, since an agent waits on it. mgs_getLimits returns it, and magus sizes its
+// judgment from it.
+final JUDGE_TIMEOUT_S = 60;
+
+// A person waits on a session start or a prompt, so those hooks keep a short wait.
+final SESSION_TIMEOUT_S = 10;
+
+fun claude_timeout(event: str) > int {
+    if (event == "SessionStart" or event == "UserPromptSubmit") {
+        return SESSION_TIMEOUT_S;
+    }
+    return JUDGE_TIMEOUT_S;
+}
 
 // The first Claude Code release that resumes a stopped subagent when a background task it
 // left running completes. Returned by mgs_getLimits.
@@ -78,7 +89,7 @@ fun claude_named() > [str] {
 }
 
 fun claude_hook(event: str, matcher: str, script: str, flags: [str], points: [HookPoint]) > HookCommand {
-    return HookCommand{event = event, matcher = matcher, script = script, flags = flags, timeoutS = HOOK_TIMEOUT_S, points = points};
+    return HookCommand{event = event, matcher = matcher, script = script, flags = flags, timeoutS = claude_timeout(event), points = points};
 }
 
 // A recorder binds no hook point: it judges and briefs nothing.
@@ -180,23 +191,23 @@ fun claude_fails_closed(command: str, ceilingS: int, stops: bool) > str {
 }
 
 fun claude_guard_command() > str {
-    return claude_fails_closed(claude_checkout(namedCommand(HOOK_DIR, glue: GLUE_DIR, agentName: mgs_getName(), script: "magus-command", flags: [<str>])), ceilingS: HOOK_TIMEOUT_S - 1, stops: false);
+    return claude_fails_closed(claude_checkout(namedCommand(HOOK_DIR, glue: GLUE_DIR, agentName: mgs_getName(), script: "magus-command", flags: [<str>])), ceilingS: JUDGE_TIMEOUT_S - 1, stops: false);
 }
 
 fun claude_observe_command() > str {
-    return claude_fails_closed(claude_checkout(namedCommand(HOOK_DIR, glue: GLUE_DIR, agentName: mgs_getName(), script: "magus-observe", flags: [<str>])), ceilingS: HOOK_TIMEOUT_S - 1, stops: false);
+    return claude_fails_closed(claude_checkout(namedCommand(HOOK_DIR, glue: GLUE_DIR, agentName: mgs_getName(), script: "magus-observe", flags: [<str>])), ceilingS: JUDGE_TIMEOUT_S - 1, stops: false);
 }
 
 fun claude_rehydrate_command() > str {
-    return claude_fails_closed(claude_checkout(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-rehydrate", flags: [<str>])), ceilingS: HOOK_TIMEOUT_S - 1, stops: false);
+    return claude_fails_closed(claude_checkout(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-rehydrate", flags: [<str>])), ceilingS: SESSION_TIMEOUT_S - 1, stops: false);
 }
 
 fun claude_checkpoint_command() > str {
-    return claude_fails_closed(claude_checkout(namedCommand(HOOK_DIR, glue: GLUE_DIR, agentName: mgs_getName(), script: "magus-checkpoint", flags: [<str>])), ceilingS: HOOK_TIMEOUT_S - 1, stops: true);
+    return claude_fails_closed(claude_checkout(namedCommand(HOOK_DIR, glue: GLUE_DIR, agentName: mgs_getName(), script: "magus-checkpoint", flags: [<str>])), ceilingS: JUDGE_TIMEOUT_S - 1, stops: true);
 }
 
 fun claude_session_command() > str {
-    return claude_fails_closed(claude_checkout(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-session", flags: ["--env-file", "\"$CLAUDE_ENV_FILE\""])), ceilingS: HOOK_TIMEOUT_S - 1, stops: false);
+    return claude_fails_closed(claude_checkout(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-session", flags: ["--env-file", "\"$CLAUDE_ENV_FILE\""])), ceilingS: SESSION_TIMEOUT_S - 1, stops: false);
 }
 
 // Something must answer, so PATH magus stands in for a missing ./magus. In a
@@ -338,7 +349,7 @@ export fun mgs_getLimits() > Limits {
     return Limits{
         foregroundDefaultMs = FOREGROUND_DEFAULT_MS,
         foregroundMaxMs = FOREGROUND_MAX_MS,
-        hookTimeoutMs = HOOK_TIMEOUT_S * 1000,
+        hookTimeoutMs = JUDGE_TIMEOUT_S * 1000,
         resumesOnBackgroundFrom = RESUMES_ON_BACKGROUND_FROM,
         observesSkillLoads = true,
         payloadFields = PAYLOAD_FIELDS,
@@ -660,7 +671,14 @@ test "mgs_getLimits carries what the wiring no longer renders" {
     final limits = mgs_getLimits();
     assert\equal(limits.foregroundDefaultMs, want: 120000, message: "the Bash tool's default timeout");
     assert\equal(limits.foregroundMaxMs, want: 600000, message: "the longest timeout the Bash tool takes");
-    assert\equal(limits.hookTimeoutMs, want: 10000, message: "the hook timeout every judging entry carries, in ms");
+    assert\equal(limits.hookTimeoutMs, want: 60000, message: "the hook timeout every judging entry carries, in ms");
+    foreach (hook in claude_hooks()) {
+        if (hook.event == "SessionStart" or hook.event == "UserPromptSubmit") {
+            assert\isTrue(hook.timeoutS <= 10, message: "a person waits on {hook.event}, so its hook keeps a short wait: {hook.script}");
+        } else if (hook.script == "magus-command") {
+            assert\equal(hook.timeoutS, want: 60, message: "a judging hook waits the long bound: {hook.event}");
+        }
+    }
     assert\equal(limits.resumesOnBackgroundFrom, want: "2.1.299", message: "the first release that resumes a subagent");
     assert\isTrue(limits.observesSkillLoads, message: "the catch-all matcher meets the Skill tool");
 }

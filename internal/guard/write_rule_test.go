@@ -239,7 +239,7 @@ func TestLapsedJudgmentAdvisesAWriteToAPolicySource(t *testing.T) {
 			for name, deps := range unanswered {
 				v := judge(ctx, deps, repo.Root())
 				assert.Equal(t, verdict.Deny, v.Decision, "%s, %s", pending, name)
-				assert.Contains(t, v.Reason, "magus ran out of time judging this file write", "%s, %s", pending, name)
+				assert.Contains(t, v.Reason, "Not judged: magus did not finish judging this file write", "%s, %s", pending, name)
 			}
 		}
 	})
@@ -248,6 +248,6 @@ func TestLapsedJudgmentAdvisesAWriteToAPolicySource(t *testing.T) {
 		ctx, root, _ := writeFixture(t)
 		v := Judge(ctx, lapsedLoad, Request{Input: filepath.Join(root, "notes.txt"), IsPath: true, Host: "claude-code", Session: "s1"})
 		assert.Equal(t, verdict.Deny, v.Decision)
-		assert.Contains(t, v.Reason, "magus ran out of time judging this file write")
+		assert.Contains(t, v.Reason, "Not judged: magus did not finish judging this file write")
 	})
 }

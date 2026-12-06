@@ -280,7 +280,7 @@ func TestHookCmd_RecordsEachPhase(t *testing.T) {
 	require.Len(t, phases, 4)
 	assert.Equal(t, "load_rules", phases[0].Name)
 	assert.Positive(t, phases[0].BudgetMs)
-	assert.Less(t, phases[0].BudgetMs, (10 * time.Second).Milliseconds(), "inside the host's kill line")
+	assert.LessOrEqual(t, phases[0].BudgetMs, dryRunBudget.Milliseconds(), "a host with no declared limit gets the dry run's bound")
 	assert.False(t, phases[0].Lapsed)
 	assert.Equal(t, "builtin_rules", phases[1].Name)
 	assert.Equal(t, "notices", phases[2].Name)

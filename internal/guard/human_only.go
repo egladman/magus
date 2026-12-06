@@ -58,8 +58,8 @@ func gradeHumanOnly(ctx context.Context, deps Dependencies, actingLease, command
 	if len(pairs) == 0 {
 		// Reaching nothing is not an answer when the read ran out of time.
 		if log := judgmentPhases(ctx); note == policyUnreadNote && (log.lapsed(phaseTargetPolicies) || log.lapsed(phaseInspect)) {
-			call := judgedCall{what: fmt.Sprintf("`%s`", elideCommand(command))}
-			lapse := ruleLapse{budget: hookBudget, said: lapseWording{"reading this workspace's target policies", "finish"}}
+			call := judgedCall{what: fmt.Sprintf("`%s`", elideCommand(command)), command: command}
+			lapse := ruleLapse{budget: judgmentBudget(ctx), said: lapseWording{"reading this workspace's target policies", "finish"}}
 			log.markLapseDenied()
 			return verdict.Deny, lapseReason(call, lapse, isDryRun(ctx)), true
 		}

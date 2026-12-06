@@ -126,8 +126,9 @@ export fun mgs_listHooks() > [HookCommand] {
     return codex_hooks().map(fun (index: int, h: CodexHook) > HookCommand => h.hook);
 }
 
-// Codex declares no wait limits. turn_id rides its tool and stop events, and
-// no other host sends it (https://learn.chatgpt.com/docs/hooks, read 2026-10-29).
+// Codex declares no wait limit of its own per entry, so a judgment gets the dry run's bound,
+// well inside CEILING_S. turn_id rides Codex's tool and stop events, and no other host sends
+// it (https://learn.chatgpt.com/docs/hooks).
 // A PreToolUse reply's additionalContext reaches the agent alone, a systemMessage the person
 // alone, and a deny reason both. A Stop reply takes no hookSpecificOutput.
 export fun mgs_getLimits() > Limits {

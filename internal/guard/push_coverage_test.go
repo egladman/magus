@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
@@ -18,7 +17,6 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/suite"
 )
 
 // largeWorkspace answers the two reads runEvidence makes of a workspace.
@@ -256,44 +254,4 @@ func (s *NarrowPushSuite) TestAGateFoundByAReadThatOutlivedTheBudgetAdmits() {
 	s.Equal(phasePushRevision, ev.lapse.cut)
 	s.Equal(gatePassed, ev.cover)
 	s.Empty(decision)
-}
-
-// PushBudgetSuite pins pushCoverageBudget against a frozen clock.
-type PushBudgetSuite struct{ suite.Suite }
-
-func TestPushBudgetSuite(t *testing.T) { suite.Run(t, new(PushBudgetSuite)) }
-
-// budgetWithin is pushCoverageBudget of the share with left on the clock,
-// read in a bubble whose clock moves only when every goroutine waits.
-func (s *PushBudgetSuite) budgetWithin(left time.Duration, dryRun bool) time.Duration {
-	var got time.Duration
-	synctest.Test(s.T(), func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(t.Context(), left)
-		defer cancel()
-		if dryRun {
-			ctx = context.WithValue(ctx, dryRunKey{}, true)
-		}
-		got = pushCoverageBudget(ctx, pushCoverageShare)
-	})
-	return got
-}
-
-func (s *PushBudgetSuite) TestAnUnboundedJudgmentGetsTheShare() {
-	s.Equal(pushCoverageShare, pushCoverageBudget(s.T().Context(), pushCoverageShare))
-}
-
-func (s *PushBudgetSuite) TestAWholeHookBudgetGetsTheShare() {
-	s.Equal(pushCoverageShare, s.budgetWithin(hookBudget, false))
-}
-
-func (s *PushBudgetSuite) TestALateStartLeavesTheReserve() {
-	s.Equal(time.Second-judgeReserve, s.budgetWithin(time.Second, false))
-}
-
-func (s *PushBudgetSuite) TestNoTimePastTheReserveIsNoBudget() {
-	s.Equal(time.Duration(0), s.budgetWithin(judgeReserve/2, false))
-}
-
-func (s *PushBudgetSuite) TestADryRunGetsAllButTheReserve() {
-	s.Equal(dryRunBudget-judgeReserve, s.budgetWithin(dryRunBudget, true))
 }

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/mock"
@@ -193,44 +192,4 @@ func (s *UnverifiedReaderSuite) TestAnotherRepositoryIsReadAsNoWorkspace() {
 	s.Empty(got.Unknown)
 	s.Equal([]types.UnverifiedFile{{Path: "README.md"}}, got.Unverified, "no target declares it")
 	s.True(got.NoWorkspace, "no magus workspace holds the other repository")
-}
-
-// UnverifiedBudgetSuite pins unverifiedBudget against a frozen clock.
-type UnverifiedBudgetSuite struct{ suite.Suite }
-
-func TestUnverifiedBudgetSuite(t *testing.T) { suite.Run(t, new(UnverifiedBudgetSuite)) }
-
-// budgetWithin is unverifiedBudget of the share with left on the clock, read in a bubble
-// whose clock moves only when every goroutine waits.
-func (s *UnverifiedBudgetSuite) budgetWithin(left time.Duration, dryRun bool) time.Duration {
-	var got time.Duration
-	synctest.Test(s.T(), func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(t.Context(), left)
-		defer cancel()
-		if dryRun {
-			ctx = context.WithValue(ctx, dryRunKey{}, true)
-		}
-		got = unverifiedBudget(ctx, unverifiedShare)
-	})
-	return got
-}
-
-func (s *UnverifiedBudgetSuite) TestAnUnboundedJudgmentGetsTheShare() {
-	s.Equal(unverifiedShare, unverifiedBudget(withSecrets(s.T().Context()), unverifiedShare))
-}
-
-func (s *UnverifiedBudgetSuite) TestAWholeHookBudgetGetsTheShare() {
-	s.Equal(unverifiedShare, s.budgetWithin(hookBudget, false))
-}
-
-func (s *UnverifiedBudgetSuite) TestALateStartLeavesTheReserve() {
-	s.Equal(time.Second-judgeReserve, s.budgetWithin(time.Second, false))
-}
-
-func (s *UnverifiedBudgetSuite) TestNoTimePastTheReserveIsNoBudget() {
-	s.Equal(time.Duration(0), s.budgetWithin(judgeReserve/2, false))
-}
-
-func (s *UnverifiedBudgetSuite) TestADryRunGetsAllButTheReserve() {
-	s.Equal(dryRunBudget-judgeReserve, s.budgetWithin(dryRunBudget, true))
 }

@@ -316,11 +316,10 @@ func raisedDenial(verb string, seam functionSeam, raised []recorder.RuleFailure)
 	}
 }
 
-// denyLapse turns asked into a deny when a phase of the judgment ran out of time and the
-// call changes state, and reports whether it denied. A call that only reads stands on what
-// did answer, with the failure note naming the phase that ran out.
+// denyLapse turns asked into a not-judged refusal when a phase of the judgment ran out of
+// time, and reports whether it did. A rule's own deny stands.
 func denyLapse(asked *rulesAnswer, call judgedCall) bool {
-	if asked.lapse == nil || !call.changes || asked.answer.Decision == verdict.Deny {
+	if asked.lapse == nil || asked.answer.Decision == verdict.Deny {
 		return false
 	}
 	if asked.log != nil {

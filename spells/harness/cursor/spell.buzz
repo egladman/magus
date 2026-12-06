@@ -22,9 +22,21 @@ export fun mgs_getName() > str { return "cursor"; }
 // Cursor starts every hook command in the workspace root, so a command names no directory.
 final HOOK_DIR = "";
 
-// How long Cursor may wait on one magus buzz hook before it kills the process. Without it a
-// stuck or memory-heavy magus can pile up under parallel tool calls.
-final HOOK_TIMEOUT_S = 10;
+// How long Cursor may wait on a hook that judges a tool call before it kills the process.
+// Without it a stuck magus can pile up under parallel tool calls. mgs_getLimits returns it,
+// and magus sizes its judgment from it.
+final JUDGE_TIMEOUT_S = 60;
+
+// A hook a person waits on, a session start or a prompt, keeps a short wait. So does one
+// that only records.
+final SHORT_TIMEOUT_S = 10;
+
+fun cursor_timeout(event: str) > int {
+    if (event == "beforeSubmitPrompt" or event == "sessionStart") {
+        return SHORT_TIMEOUT_S;
+    }
+    return JUDGE_TIMEOUT_S;
+}
 
 // Where `magus agent harness install` writes this host's tool rows, beside its hooks.
 final TOOLS_DIR = ".cursor/magus/tools";
@@ -106,13 +118,13 @@ fun cursor_hooks() > [HookCommand] {
     final hooks = mut [<HookCommand>];
     foreach (event in cursor_event_names()) {
         hooks.append(HookCommand{event = event, matcher = cursor_matcher(event), script = "cursor-hook", flags = cursor_guard_flags(),
-            timeoutS = HOOK_TIMEOUT_S, points = cursor_points(event)});
+            timeoutS = cursor_timeout(event), points = cursor_points(event)});
     }
     hooks.append(cursor_buzz_check_hook());
     // postToolUse carries duration in ms. Cursor has no background
     // mode for a hook, so this one waits on the recorder.
     hooks.append(HookCommand{event = "postToolUse", matcher = POSTTOOL_MATCHER, script = "magus-duration",
-        flags = cursor_guard_flags(), timeoutS = HOOK_TIMEOUT_S, points = [<HookPoint>]});
+        flags = cursor_guard_flags(), timeoutS = SHORT_TIMEOUT_S, points = [<HookPoint>]});
     // Cursor reads a beforeSubmitPrompt hook's stdout as its JSON verdict, so the disk
     // hook's one line goes to stderr, where Cursor's hook log shows it.
     hooks.append(reclaimDiskHook(mgs_getName(), event: "beforeSubmitPrompt", say: "stderr"));
@@ -191,7 +203,7 @@ final PAYLOAD_FIELDS = ["cursor_version", "conversation_id", "generation_id", "w
 
 // A deny's agent_message reaches the agent and its user_message the person.
 export fun mgs_getLimits() > Limits {
-    return Limits{hookTimeoutMs = HOOK_TIMEOUT_S * 1000, observesSkillLoads = true, payloadFields = PAYLOAD_FIELDS, channels = ["capture", "notice"]};
+    return Limits{hookTimeoutMs = JUDGE_TIMEOUT_S * 1000, observesSkillLoads = true, payloadFields = PAYLOAD_FIELDS, channels = ["capture", "notice"]};
 }
 
 // Cursor documents no discovery tool, and a subagent inherits all of them.
@@ -323,7 +335,7 @@ test "the entries cover every Cursor event magus uses, one guard entry each" {
         assert\equal(block.path.join("."), want: "hooks.{names[i]}", message: "Cursor nests events under hooks, in order");
         final guard = block.entries[0];
         assert\equal("{guard["command"]}", want: cursor_guard_command(), message: "every event names the guard script");
-        assert\equal(guard["timeout"] as? int, want: HOOK_TIMEOUT_S, message: "every entry bounds how long magus may run");
+        assert\equal(guard["timeout"] as? int, want: cursor_timeout(names[i]), message: "every entry bounds how long magus may run");
         foreach (entry in block.entries) {
             assert\equal((entry["failClosed"] as? bool) ?? false, want: !cursor_stops(names[i]), message: "a hook that cannot judge lets only a stop through");
         }

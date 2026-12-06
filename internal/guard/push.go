@@ -419,10 +419,10 @@ const (
 )
 
 // pushCoverage is what the stores say about the revision the push on command
-// publishes, read in the checkout it runs in, within pushCoverageBudget. It
+// publishes, read in the checkout it runs in, within phaseBudget. It
 // is gateUnknown when the line relocates the push somewhere this cannot name.
 func pushCoverage(ctx context.Context, deps Dependencies, hook location, command string, d Dialect, cwd string) pushEvidence {
-	return pushCoverageWithin(ctx, pushCoverageBudget(ctx, pushCoverageShare), deps, hook, command, d, cwd)
+	return pushCoverageWithin(ctx, phaseBudget(ctx), deps, hook, command, d, cwd)
 }
 
 // pushCoverageWithin is pushCoverage within budget. A read the budget cuts

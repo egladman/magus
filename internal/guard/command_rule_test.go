@@ -362,10 +362,9 @@ func TestBrokenWorkingTreeStillRunsTheApprovedCommandRule(t *testing.T) {
 	assert.Contains(t, v.Reason, "no watching")
 }
 
-// Resolving the approved side is time an agent can spend, so running out of it denies a
-// command that changes state rather than judging it without that side, and lets one that
-// only reads through with a note naming the phase and its budget.
-func TestApprovedCommandRuleTimeoutDeniesAChangeAndAdvisesARead(t *testing.T) {
+// Running out of time resolving the approved side refuses a command as not judged, a read
+// included. Nothing judges it without that side.
+func TestApprovedCommandRuleTimeoutRefusesAChangeAndARead(t *testing.T) {
 	slow := Dependencies{ApprovedCommandRule: func(ctx context.Context) (workspace.CommandRule, error) {
 		<-ctx.Done()
 		return nil, nil
@@ -382,13 +381,13 @@ func TestApprovedCommandRuleTimeoutDeniesAChangeAndAdvisesARead(t *testing.T) {
 
 	v, failures := judge(t, "touch notes.txt")
 	assert.Equal(t, verdictWithRule("deny", workspaceCommandRule), unworded(v))
-	assert.Regexp(t, `magus ran out of time judging this command: resolving the approved magus\\guard\.command rule did not finish within \d+ms`, v.Reason)
+	assert.Regexp(t, `Not judged: magus did not finish judging this command: resolving the approved magus\\guard\.command rule did not finish within \d+ms`, v.Reason)
 	require.Len(t, failures, 1)
 	assert.Regexp(t, `^resolving the rule did not finish within \d+ms$`, failures[0].Error)
 
 	v, _ = judge(t, "ls")
-	assert.Equal(t, verdictWithRule("advise", string(advisoryCommandRuleFailed)), unworded(v))
-	assert.Regexp(t, `The approved magus\\guard\.command rule judged nothing: resolving the rule did not finish within \d+ms`, v.Context)
+	assert.Equal(t, verdictWithRule("deny", workspaceCommandRule), unworded(v))
+	assert.Contains(t, v.Reason, "magus shell --dry-run ls")
 }
 
 // A rule that runs past its share of the deadline is named with the budget it had.

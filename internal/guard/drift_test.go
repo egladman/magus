@@ -139,7 +139,7 @@ func TestDriftAndGeneratedOutputBoundAStalledOpen(t *testing.T) {
 
 	start = time.Now()
 	assert.False(t, generatedOutput(deps, "gen/out.go"))
-	assert.Less(t, time.Since(start), hookBudget+time.Second)
+	assert.Less(t, time.Since(start), time.Second, "the lapsed open is kept for the judgment")
 }
 
 // A gate with no cache base remembers nothing, and a rule that cannot remember must

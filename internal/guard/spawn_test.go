@@ -2203,7 +2203,7 @@ magus\guard.spawn(fun (req: SpawnRequest) > GuardVerdict {
 	v := Judge(ctx, Dependencies{SpawnRule: m.SpawnRule(), ApprovedSpawnRule: slow},
 		Request{Input: claudeSpawnEnvelope, Host: "claude-code"})
 	assert.Equal(t, verdictWithRule("deny", workspaceSpawnRule), unworded(v))
-	assert.Regexp(t, `magus ran out of time judging a subagent spawn: resolving the approved magus\\guard\.spawn rule did not finish within \d+ms`, v.Reason)
+	assert.Regexp(t, `Not judged: magus did not finish judging a subagent spawn: resolving the approved magus\\guard\.spawn rule did not finish within \d+ms`, v.Reason)
 
 	spawns := callsOfKind(t, cacheDir, journal.CallKindAgentSpawn)
 	require.Len(t, spawns, 1)
