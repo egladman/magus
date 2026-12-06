@@ -579,7 +579,7 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 	// the ref holding the rest. A rule the catalog does not list keeps its whole reason.
 	if judged.Decision == verdict.Deny && judged.Rule != "" {
 		var served []types.NextStep
-		judged.Reason, verdictRef, served = shapeDeny(ctx, hint.NewGate(at.cacheDir, who.readerKey()), judged.Rule, judged.Reason, why, "", breadcrumbs(judged.NextSteps), false)
+		judged.Reason, verdictRef, served = shapeDeny(ctx, hint.NewGate(at.cacheDir, who.readerKey()), judged.Rule, judged.Reason, why, "", breadcrumbs(judged.NextSteps), false, deniedCall{})
 		judged.NextSteps = remedies(served)
 	}
 	appendHookSpawn(ctx, deps, env, who, spawnVerdictRecord{

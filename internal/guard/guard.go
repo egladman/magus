@@ -1702,7 +1702,8 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			next = servableRemedy(ctx, deps, req, who, callDir, location.workspace, standing, actingLease, breadcrumbs(judgment.NextSteps))
 		}
 		var served []types.NextStep
-		judgment.Reason, verdictRef, served = shapeDeny(ctx, shapeGate, judgment.Rule, judgment.Reason, why, note, next, req.DryRun)
+		judgment.Reason, verdictRef, served = shapeDeny(ctx, shapeGate, judgment.Rule, judgment.Reason, why, note, next, req.DryRun,
+			deniedCall{command: input, commit: deps.revision(ctx, callDir, "")})
 		judgment.NextSteps = remedies(served)
 	}
 	if judgment.Decision == verdict.Defer && unplaced != "" && !req.Observe {
