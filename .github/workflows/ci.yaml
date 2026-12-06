@@ -1085,12 +1085,14 @@ jobs:
 
       # gha and no default charm, as the shards run: a charm keys every step, so any other
       # set would miss the entries they stored. Two runs, because the console imports the
-      # root and so cannot be one of coverage-measure's needs.
+      # root and so cannot be one of coverage-measure's needs. The root's suites read the
+      # installed harness configs, which a fresh checkout lacks, so the second installs them
+      # first, as the shards' gate does.
       - name: Measure the console's coverage
         run: magus run test:gha console --no-default-charms --concurrency-profile aggressive
 
       - name: Measure every other suite's coverage
-        run: magus run coverage-measure:gha . --no-default-charms --concurrency-profile aggressive
+        run: magus buzz hack/ci/run-with-harnesses.buzz -- run coverage-measure:gha . --no-default-charms --concurrency-profile aggressive
 
       # Each profile keeps its workspace path, so cd.yaml extracts the artifact into its
       # checkout. .magus is hidden, which upload-artifact skips unless told otherwise. A
