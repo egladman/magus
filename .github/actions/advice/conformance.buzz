@@ -38,7 +38,7 @@
 // That is one pass over every declaration, too large for a script.
 // It hands each changed symbol its `checks`.
 // This renders them, one table per check.
-import "vcs";
+import "vcs/result" as vcs;
 import "advice";
 import "magus";
 import "result";
@@ -346,8 +346,10 @@ fun main() > void !> any {
     if (fetched.error -> err) { throw err.message; }
     final range = advice\diffRange(base, head: head);
     if (range.error -> err) { throw err.message; }
-    final diff = vcs\cmd(["diff", "-U0", range.value!, "--", "*.buzz"],
-        opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true }).stdout;
+    final diffResult = vcs\cmd(["diff", "-U0", range.value!, "--", "*.buzz"],
+        opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true });
+    if (diffResult.error -> failed) { throw failed.message; }
+    final diff = diffResult.value!.stdout;
     var added = mut [<str>];
     foreach (n in advice\addedTargets(diff)) {
         final declared = advice\declaredAtBase(n, base: base);

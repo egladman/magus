@@ -40,7 +40,7 @@
 // cohort. Only the base graph sees that, and silence is the safe direction.
 //
 // Reads the `missing-target-min-cohort` and `missing-target-min-share` inputs.
-import "vcs";
+import "vcs/result" as vcs;
 import "advice";
 import "magus";
 import "std";
@@ -250,8 +250,10 @@ fun main() > void !> any {
         final path = f["project"] ?? "";
         if (has(asked, name: path)) { continue; }
         asked.append(path);
-        final res = vcs\cmd(["show", "origin/" + base + ":" + magusfilePath(path)],
+        final resResult = vcs\cmd(["show", "origin/" + base + ":" + magusfilePath(path)],
             opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true });
+        if (resResult.error -> failed) { throw failed.message; }
+        final res = resResult.value!;
         if (res.ok) { atBase[path] = declaredTargets(res.stdout); }
     }
 

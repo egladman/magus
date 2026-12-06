@@ -7,7 +7,7 @@
 // will all see it.
 //
 // Silent unless this PR changes that line, which is almost never.
-import "vcs";
+import "vcs/result" as vcs;
 import "advice";
 import "std";
 
@@ -67,8 +67,10 @@ fun main() > void !> any {
     if (fetched.error -> err) { throw err.message; }
     final range = advice\diffRange(base, head: head);
     if (range.error -> err) { throw err.message; }
-    final diff = vcs\cmd(["diff", range.value!, "--", "magus.yaml"],
-        opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true }).stdout;
+    final diffResult = vcs\cmd(["diff", range.value!, "--", "magus.yaml"],
+        opts: vcs\CommandOptions{ dir = ".", quiet = true, allowFailure = true });
+    if (diffResult.error -> failed) { throw failed.message; }
+    final diff = diffResult.value!.stdout;
     final floor = raised(diff);
     if (floor == "") {
         // Retract: a floor raise that was reverted must not leave the note behind.

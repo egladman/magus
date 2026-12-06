@@ -16,7 +16,7 @@ namespace kustomize;
 import "result";
 import "std";
 import "fs";
-import "vcs";
+import "vcs/result" as vcs;
 import "env";
 import "encoding/yaml";
 import "magus/diagram" as magusdiagram;
@@ -1372,7 +1372,11 @@ fun maps(value: any) > [{str: any}] {
 // An importer runs these tests from its own cwd, so paths hang off the root.
 fun testdataDir() > result\Result::<str> {
     try {
-        return result\ok::<str>(fs\join(vcs\root(), name: "libs/kustomize/testdata"));
+        final rootResult = vcs\root();
+        if (rootResult.error -> failed) {
+            return result\fail::<str>(failed.message);
+        }
+        return result\ok::<str>(fs\join(rootResult.value!, name: "libs/kustomize/testdata"));
     } catch (err: any) {
         return result\caught::<str>(err, doing: "kustomize: testdataDir");
     }
@@ -1443,7 +1447,9 @@ test "a field the reader does not know raises naming it" {
 }
 
 test "the dev overlay builds the paranoid base into magus-dev" {
-    final objects = build(fs\join(vcs\root(), name: "deploy/kustomize/overlays/dev")).value!;
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final objects = build(fs\join(rootResult.value!, name: "deploy/kustomize/overlays/dev")).value!;
     std\assert(objects.len() == 9, message: "nine objects, got {objects.len()}");
     foreach (r in objects) {
         std\assert(r.kind() == "Namespace" or r.ns() == "magus-dev", message: "{r.id()} outside magus-dev");
@@ -1478,7 +1484,9 @@ fun edgeLabels(f: magusdiagram\Diagram) > result\Result::<[str]> {
 }
 
 test "the dev overlay draws one edge per relation" {
-    final f = diagram(build(fs\join(vcs\root(), name: "deploy/kustomize/overlays/dev")).value!, id: "t", title: "dev").value!;
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final f = diagram(build(fs\join(rootResult.value!, name: "deploy/kustomize/overlays/dev")).value!, id: "t", title: "dev").value!;
     final labels = edgeLabels(f).value!;
     std\assert(labels.join("|") == "allow 443|allow 53|deny all|mounts|mounts|runs as|selects", message: "{labels}");
     std\assert(f.unscopedWhy != "", message: "the diagram says why it draws no directory");
