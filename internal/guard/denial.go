@@ -126,11 +126,12 @@ see: %s%s/`, ruleDocsBase, rule), doc.Catches
 %s
 %s
 %s
-%s`, d.Say, command, call.command, call.commit, binaryStamp()))), ":", "-"))
+%s
+%s`, d.Say, command, call.command, call.checkout, call.commit, binaryStamp()))), ":", "-"))
 	if preview {
 		return fmt.Sprintf("%s%s%s", d.Say, note, command), "", remedy
 	}
-	first := clockDenied(ctx) || !markers.MarkFired(marker)
+	first := rule == string(advisoryUnfinished) || clockDenied(ctx) || !markers.MarkFired(marker)
 	ref = storeVerdict(ctx, markers.CacheDir(), stored)
 	if ref == "" {
 		hint.AppendServedNext(markers.CacheDir(), remedy)
@@ -196,10 +197,10 @@ func clockDenied(ctx context.Context) bool {
 	return log.lapseDenied() || unweighed
 }
 
-// deniedCall is the command a deny refused and the commit it was judged at. Each call
-// gets its own ref and its own repeat marker.
+// deniedCall is the command a deny refused, the checkout it ran in and the commit it was
+// judged at. Each call gets its own ref and its own repeat marker.
 type deniedCall struct {
-	command, commit string
+	command, checkout, commit string
 }
 
 // line names the call in a stored verdict, "" when there is nothing to name.

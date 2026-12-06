@@ -404,6 +404,22 @@ func TestAClockDenyIsNeverWordedAsARepeat(t *testing.T) {
 	}
 	got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, call)
 	assert.NotContains(t, got, "denied again", "a lapse set no marker for the judged deny after it")
+	for range 2 {
+		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(advisoryUnfinished), "Not judged.", "", "", nil, false, call)
+		assert.NotContains(t, got, "denied again", "an unfinished judgment is never a repeat")
+	}
+}
+
+// The same line in another checkout is another call.
+func TestShapeDenyKeysTheVerdictOnTheCheckout(t *testing.T) {
+	gate := hint.NewGate(t.TempDir(), "checkout")
+	here := deniedCall{command: "git push origin HEAD:topic", checkout: "/a", commit: "aaa"}
+	there := deniedCall{command: here.command, checkout: "/b", commit: here.commit}
+	_, _, _ = shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, here)
+	got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, there)
+	assert.NotContains(t, got, "denied again")
+	got, _, _ = shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, here)
+	assert.Contains(t, got, "denied again")
 }
 
 func TestALapseDenyIsNeverWordedAsARepeat(t *testing.T) {
