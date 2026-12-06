@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"mvdan.cc/sh/v3/syntax"
+
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/types"
 )
@@ -20,6 +22,9 @@ type lineWrites struct {
 	unplaced     []string
 	unreadPatch  bool
 	unclassified bool
+	// unexpanded is the magus argument a shell variable supplies, when that alone
+	// leaves the line unclassified.
+	unexpanded   unexpandedArg
 }
 
 func measureLineWrites(command string, d Dialect, at location, dir string) lineWrites {
@@ -47,6 +52,9 @@ func measureLineWrites(command string, d Dialect, at location, dir string) lineW
 		return authoringInvocation(call, dynamic) || !dynamic && measuredWriter(call)
 	}
 	m.unclassified = !lineWithinInvocations(command, d, classified) && !writesOnlyOutside(command, d, start, at.workspace, home)
+	if m.unclassified {
+		m.unexpanded = unexpandedMagusArg(command, d, classified)
+	}
 	return m
 }
 
@@ -84,6 +92,8 @@ func directAuthoringCommand(command string, d Dialect, at location, dir string) 
 		return authoringDenial(types.AuthoringWriteUnspliced, fmt.Sprintf("%s writes %s, a workspace file, outside splice", what, firstInWorkspace(m.placed, at)), remedySplice, remedyTarget)
 	case len(m.unplaced) != 0:
 		return unplacedDenial(what, m.unplaced[0])
+	case m.unexpanded.word != "":
+		return unexpandedDenial(m.unexpanded)
 	case m.unclassified && runsGit(command, d):
 		return authoringDenial(types.AuthoringSpawnUnclassified, what+" runs a program whose workspace writes the guard cannot classify", remedyPublish, remedySplice, remedyTarget)
 	case m.unclassified:
@@ -245,6 +255,12 @@ func unplacedDenial(what, word string) string {
 	if m == nil {
 		return authoringDenial(types.AuthoringSpawnUnclassified, fmt.Sprintf("%s writes %s, which only running the line places", what, word), remedyLiteral, remedySplice, remedyTarget, remedyTemp)
 	}
+	return authoringDenial(types.AuthoringPathUnexpanded, fmt.Sprintf("%s writes %s, and $%s is expanded only by the shell, so the guard cannot place it", what, word, m[1]), literalRemedy(word), remedySplice, remedyTarget)
+}
+
+// literalRemedy tells the agent to write word in full, spelling the path out when the
+// guard's own environment holds every variable in it.
+func literalRemedy(word string) string {
 	literal := "write the full path as a literal"
 	set := true
 	expanded := os.Expand(word, func(name string) string {
@@ -255,7 +271,59 @@ func unplacedDenial(what, word string) string {
 	if set {
 		literal += ", such as " + filepath.Clean(expanded)
 	}
-	return authoringDenial(types.AuthoringPathUnexpanded, fmt.Sprintf("%s writes %s, and $%s is expanded only by the shell, so the guard cannot place it", what, word, m[1]), literal, remedySplice, remedyTarget)
+	return literal
+}
+
+// unexpandedArg is a word of a magus call that names a shell variable, and the magus
+// verb it is passed to.
+type unexpandedArg struct {
+	word, verb string
+}
+
+// unexpandedMagusArg finds the word that leaves a line unclassified when every other call
+// is classified and each dynamic magus call would pass with literal arguments.
+func unexpandedMagusArg(command string, d Dialect, classified func(hint.Invocation, bool) bool) unexpandedArg {
+	if !lineWithinInvocations(command, d, func(call hint.Invocation, dynamic bool) bool {
+		return classified(call, dynamic) || dynamic && call.Name == "magus" && authoringInvocation(call, false)
+	}) {
+		return unexpandedArg{}
+	}
+	f, err := parseFile(command, d)
+	if err != nil {
+		return unexpandedArg{}
+	}
+	var found unexpandedArg
+	syntax.Walk(f, func(n syntax.Node) bool {
+		call, ok := n.(*syntax.CallExpr)
+		if !ok || found.word != "" || len(call.Args) == 0 || !dynamicArgs(call) {
+			return found.word == ""
+		}
+		for _, inv := range peelWrappers(literalWords(call.Args), d) {
+			if inv.Name != "magus" || classified(inv, true) {
+				continue
+			}
+			for _, w := range call.Args[1:] {
+				text := shownWord(command[w.Pos().Offset():w.End().Offset()])
+				if !flagFreeParts(w.Parts) && shellVarRe.MatchString(text) {
+					found = unexpandedArg{word: text}
+					if words := magusSubcommandWords(inv.Args); len(words) != 0 {
+						found.verb = words[0]
+					}
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return found
+}
+
+// unexpandedDenial refuses a magus argument only the shell can expand. It names the
+// variable so an agent already using splice is not sent to splice.
+func unexpandedDenial(a unexpandedArg) string {
+	name := shellVarRe.FindStringSubmatch(a.word)[1]
+	call := strings.TrimSpace("magus " + a.verb)
+	return authoringDenial(types.AuthoringPathUnexpanded, fmt.Sprintf("this command passes %s to `%s`, and $%s is expanded only by the shell, so the guard cannot read it", a.word, call, name), literalRemedy(a.word))
 }
 
 // shownWord is an unplaced word as the agent typed it: placeableWord's unresolved marker

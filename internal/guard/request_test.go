@@ -114,6 +114,39 @@ func (s *BuzzMeasureSuite) TestAShellVariableDestinationNamesTheLiteral() {
 		[]string{"$TMPDIR/graph.json", "$TMPDIR"}, "write the full path as a literal, such as "+filepath.Join(tmp, "graph.json"), remedySplice, remedyTarget)
 }
 
+func (s *BuzzMeasureSuite) TestAnUnassignedVariableInAMagusArgumentNamesIt() {
+	reason := agentAuthoringCommand("magus buzz $UNSET_X/edit.buzz", DialectBash, s.at, s.root)
+	s.refused(reason, types.AuthoringPathUnexpanded,
+		[]string{"$UNSET_X/edit.buzz", "`magus buzz`", "$UNSET_X is expanded only by the shell"}, "write the full path as a literal")
+	s.NotContains(reason, "splice")
+}
+
+func (s *BuzzMeasureSuite) TestAVariableAssignedOnTheLineIsNotExpanded() {
+	for _, command := range []string{
+		"S=/tmp/scratch && magus buzz $S/edit.buzz",
+		"S=$(pwd) && magus buzz $S/edit.buzz",
+		"S=/tmp/scratch magus buzz $S/edit.buzz",
+	} {
+		s.refused(agentAuthoringCommand(command, DialectBash, s.at, s.root), types.AuthoringPathUnexpanded,
+			[]string{"$S/edit.buzz", "$S is expanded only by the shell"}, "write the full path as a literal")
+	}
+}
+
+func (s *BuzzMeasureSuite) TestALiteralSpliceScriptReadingItsTextFromAFilePasses() {
+	dir := s.T().TempDir()
+	script := filepath.Join(dir, "edit.buzz")
+	spec := filepath.Join(dir, "old.txt")
+	s.Require().NoError(os.WriteFile(script, []byte(`import "splice";
+import "fs";
+
+fun main(args: [str]) > void !> any {
+    splice\plan([splice\replace("note.txt", old: fs\readFile(args[0]), new: "y")]);
+}
+`), 0o644))
+	s.Require().NoError(os.WriteFile(spec, []byte("x"), 0o644))
+	s.Empty(agentAuthoringCommand(fmt.Sprintf("magus buzz %s %s", script, spec), DialectBash, s.at, s.root))
+}
+
 func (s *BuzzMeasureSuite) TestATypedWorkspaceWriteNamesThePath() {
 	reason := directAuthoringCommand("printf hello > note.txt", DialectBash, s.at, s.root)
 	s.refused(reason, types.AuthoringWriteUnspliced,
