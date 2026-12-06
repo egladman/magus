@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egladman/magus/internal/sessions"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -29,7 +30,7 @@ func stopWait(raw, cacheDir string, now time.Time) (holderWait, bool) {
 	if transcript == "" {
 		return holderWait{}, false
 	}
-	tasks, err := liveBackgroundTasks(transcript, cacheDir, now)
+	tasks, err := sessions.LiveBackgroundTasks(transcript, cacheDir, now)
 	if err != nil {
 		return holderWait{}, false
 	}
@@ -38,7 +39,7 @@ func stopWait(raw, cacheDir string, now time.Time) (holderWait, bool) {
 
 // nearestWait is the live `magus job exec --timeout` run among tasks with the nearest
 // deadline, false when none runs.
-func nearestWait(tasks []backgroundTask) (holderWait, bool) {
+func nearestWait(tasks []sessions.BackgroundTask) (holderWait, bool) {
 	var wait holderWait
 	found := false
 	for _, t := range tasks {
@@ -86,8 +87,8 @@ func HolderState(workspace string, row jobtypes.Job, now time.Time) string {
 	case row.State == jobtypes.StateExited:
 		return "filed"
 	}
-	if s, ok := newestStamp(row, workspace); ok && s.Transcript != "" {
-		if tasks, err := liveBackgroundTasks(s.Transcript, "", now); err == nil {
+	if s, ok := sessions.NewestHeartbeat(row, workspace); ok && s.Transcript != "" {
+		if tasks, err := sessions.LiveBackgroundTasks(s.Transcript, "", now); err == nil {
 			if wait, waiting := nearestWait(tasks); waiting {
 				return "waiting on " + wait.String()
 			}

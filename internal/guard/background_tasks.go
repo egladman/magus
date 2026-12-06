@@ -1,32 +1,24 @@
 package guard
 
 import (
-	"bufio"
-	"bytes"
 	"cmp"
+	"errors"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"io"
-	"log/slog"
-	"maps"
 	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egladman/magus/internal/agent"
-	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -134,28 +126,28 @@ func judgeStopTasks(deps Dependencies, said hint.Gate, env stopEnvelope, resumes
 	if transcript == "" {
 		return verdict.Judgment{}, false, false
 	}
-	read, err := readBackgroundTranscript(transcript, said.CacheDir(), now)
+	read, err := sessions.ReadBackgroundTranscript(transcript, said.CacheDir(), now)
 	if err != nil {
 		return verdict.Judgment{}, false, false
 	}
-	resumes, why := hostResumes(resumesFrom, read.hostVersion)
-	if subagent && resumes && len(read.tasks) > 0 {
+	resumes, why := sessions.HostResumes(resumesFrom, read.HostVersion)
+	if subagent && resumes && len(read.Tasks) > 0 {
 		return verdict.Judgment{
 			APIVersion: agent.GuardAPIVersion,
 			Decision:   verdict.Advise,
 			Rule:       string(denyRuleBackgroundLeft),
 			Context: fmt.Sprintf("magus workspace: this stop stands and the job stays yours: %s.\n%s you ran in the background %s still running:\n%s",
-				why, plural.Word(len(read.tasks), "A shell command", "Shell commands"), plural.Word(len(read.tasks), "is", "are"), stoppableTasks(read.tasks, now)),
+				why, plural.Word(len(read.Tasks), "A shell command", "Shell commands"), plural.Word(len(read.Tasks), "is", "are"), stoppableTasks(read.Tasks, now)),
 		}, true, true
 	}
-	tasks := slices.DeleteFunc(slices.Clone(read.tasks), func(t backgroundTask) bool { return endsOnItsOwn(t.Command) })
-	if subagent && len(tasks) == 0 && len(read.tasks) > 0 {
+	tasks := slices.DeleteFunc(slices.Clone(read.Tasks), func(t sessions.BackgroundTask) bool { return endsOnItsOwn(t.Command) })
+	if subagent && len(tasks) == 0 && len(read.Tasks) > 0 {
 		// Stopping is how a subagent waits for these: each notice starts its next turn.
 		return verdict.Judgment{}, false, true
 	}
 	if !subagent {
 		// Age is checked first, so a young task never spends its one firing.
-		tasks = slices.DeleteFunc(tasks, func(t backgroundTask) bool {
+		tasks = slices.DeleteFunc(tasks, func(t sessions.BackgroundTask) bool {
 			return now.Sub(t.Started) < rootBackgroundAge || said.MarkFired(backgroundTaskKey(advisoryBackgroundLeft, t))
 		})
 	}
@@ -187,77 +179,19 @@ func judgeStopTasks(deps Dependencies, said hint.Gate, env stopEnvelope, resumes
 	}, true, false
 }
 
-// hostResumes reports whether a host at version resumes a stopped subagent when a background
-// task it left running completes, and says why in a clause. from is the first version that
-// does, as the wiring declares it (types.Limits.ResumesOnBackgroundFrom), "" when none
-// does. The hook input names no host version, so version is the one the transcript records.
-func hostResumes(from, version string) (bool, string) {
-	if from == "" {
-		return false, "the wiring declares no host version that resumes a subagent when its background task completes"
-	}
-	floor, ok := parseVersion(from)
-	if !ok {
-		return false, fmt.Sprintf("the wiring's resume version %q is not a dotted version", from)
-	}
-	if version == "" {
-		return false, fmt.Sprintf("the transcript names no host version to compare with %s, the first that resumes a subagent when its background task completes", from)
-	}
-	got, ok := parseVersion(version)
-	if !ok {
-		return false, fmt.Sprintf("the transcript's host version %q is not a dotted version to compare with %s", version, from)
-	}
-	if compareVersions(got, floor) < 0 {
-		return false, fmt.Sprintf("host version %s is below %s, the first that resumes a subagent when its background task completes", version, from)
-	}
-	return true, fmt.Sprintf("host version %s resumes this subagent when each task completes", version)
-}
-
-// parseVersion reads a dotted version such as 2.1.299; a suffix after "-" or "+" is
-// dropped, so 2.1.299-beta compares as 2.1.299.
-func parseVersion(s string) ([]int, bool) {
-	core, _, _ := strings.Cut(s, "-")
-	core, _, _ = strings.Cut(core, "+")
-	var out []int
-	for part := range strings.SplitSeq(core, ".") {
-		n, err := strconv.Atoi(part)
-		if err != nil || n < 0 {
-			return nil, false
-		}
-		out = append(out, n)
-	}
-	return out, true
-}
-
-// compareVersions orders a and b with a missing part read as 0, so 2.1 equals 2.1.0.
-func compareVersions(a, b []int) int {
-	for i := range max(len(a), len(b)) {
-		if c := cmp.Compare(partAt(a, i), partAt(b, i)); c != 0 {
-			return c
-		}
-	}
-	return 0
-}
-
-func partAt(v []int, i int) int {
-	if i < len(v) {
-		return v[i]
-	}
-	return 0
-}
-
 // JobBackgroundCommands lists the background commands the session holding row
 // still runs, each with the call that stops it, leaving out those that end on
 // their own. "" for none, and for a transcript it cannot read.
 func JobBackgroundCommands(workspace string, row jobtypes.Job, now time.Time) string {
-	s, ok := newestStamp(row, workspace)
+	s, ok := sessions.NewestHeartbeat(row, workspace)
 	if !ok || s.Transcript == "" {
 		return ""
 	}
-	tasks, err := liveBackgroundTasks(s.Transcript, "", now)
+	tasks, err := sessions.LiveBackgroundTasks(s.Transcript, "", now)
 	if err != nil {
 		return ""
 	}
-	tasks = slices.DeleteFunc(tasks, func(t backgroundTask) bool { return endsOnItsOwn(t.Command) })
+	tasks = slices.DeleteFunc(tasks, func(t sessions.BackgroundTask) bool { return endsOnItsOwn(t.Command) })
 	return stoppableTasks(tasks, now)
 }
 
@@ -359,8 +293,8 @@ func waitingStop(raw string, now time.Time) bool {
 	if !ok || env.AgentID == "" || env.AgentTranscriptPath == "" {
 		return false
 	}
-	read, err := readBackgroundTranscript(env.AgentTranscriptPath, "", now)
-	return err == nil && len(read.tasks) > 0
+	read, err := sessions.ReadBackgroundTranscript(env.AgentTranscriptPath, "", now)
+	return err == nil && len(read.Tasks) > 0
 }
 
 // resumedStop reports a subagent stop that leaves a background task running on a host that
@@ -373,19 +307,19 @@ func resumedStop(raw, resumesFrom string, now time.Time) bool {
 	if !ok || env.AgentID == "" || env.AgentTranscriptPath == "" {
 		return false
 	}
-	read, err := readBackgroundTranscript(env.AgentTranscriptPath, "", now)
-	if err != nil || len(read.tasks) == 0 {
+	read, err := sessions.ReadBackgroundTranscript(env.AgentTranscriptPath, "", now)
+	if err != nil || len(read.Tasks) == 0 {
 		return false
 	}
-	if slices.ContainsFunc(read.tasks, func(t backgroundTask) bool { return endsOnItsOwn(t.Command) }) {
+	if slices.ContainsFunc(read.Tasks, func(t sessions.BackgroundTask) bool { return endsOnItsOwn(t.Command) }) {
 		return true
 	}
-	resumes, _ := hostResumes(resumesFrom, read.hostVersion)
+	resumes, _ := sessions.HostResumes(resumesFrom, read.HostVersion)
 	return resumes
 }
 
 // describeTasks lists tasks one per line: id, start, age and the command's first line.
-func describeTasks(tasks []backgroundTask, now time.Time) string {
+func describeTasks(tasks []sessions.BackgroundTask, now time.Time) string {
 	const commandWidth = 100
 	var b strings.Builder
 	for _, t := range tasks {
@@ -402,10 +336,10 @@ func describeTasks(tasks []backgroundTask, now time.Time) string {
 // stoppableTasks lists tasks as describeTasks does, each followed by the call that stops
 // it, so one reply clears them all. The call is the stop tool's shape the transcript
 // reader recognizes (see stoppedTask); a task with no id has none to name.
-func stoppableTasks(tasks []backgroundTask, now time.Time) string {
+func stoppableTasks(tasks []sessions.BackgroundTask, now time.Time) string {
 	lines := make([]string, 0, len(tasks))
 	for _, t := range tasks {
-		line := describeTasks([]backgroundTask{t}, now)
+		line := describeTasks([]sessions.BackgroundTask{t}, now)
 		if t.ID != "" {
 			line += fmt.Sprintf("\n    stop it: TaskStop {\"task_id\": %q}", t.ID)
 		}
@@ -416,7 +350,7 @@ func stoppableTasks(tasks []backgroundTask, now time.Time) string {
 
 // backgroundTaskKey names t's marker under kind: its id, or its start and command
 // when the transcript never named one, hashed so the file name holds no command text.
-func backgroundTaskKey(kind hint.MarkerKind, t backgroundTask) hint.MarkerKind {
+func backgroundTaskKey(kind hint.MarkerKind, t sessions.BackgroundTask) hint.MarkerKind {
 	subject := t.ID
 	if subject == "" {
 		subject = fmt.Sprintf("%s\x00%s", t.Started.UTC().Format(time.RFC3339Nano), t.Command)
@@ -433,23 +367,23 @@ func judgeBackgroundSilent(transcript string, limits backgroundLimits, said hint
 	if transcript == "" {
 		return denial{}, advice{}
 	}
-	tasks, err := liveBackgroundTasks(transcript, said.CacheDir(), now)
+	tasks, err := sessions.LiveBackgroundTasks(transcript, said.CacheDir(), now)
 	if err != nil {
 		return denial{}, advice{}
 	}
-	silentFor := func(t backgroundTask) time.Duration { return now.Sub(lastHeard(t)) }
-	tasks = slices.DeleteFunc(tasks, func(t backgroundTask) bool {
+	silentFor := func(t sessions.BackgroundTask) time.Duration { return now.Sub(lastHeard(t)) }
+	tasks = slices.DeleteFunc(tasks, func(t sessions.BackgroundTask) bool {
 		return !t.Expires.IsZero() || silentFor(t) < limits.advise
 	})
 	why := fmt.Sprintf("A background task's output file and event notices are the only sign it is working. One that writes nothing for %s is more likely waiting on a stdin nobody feeds, a lock, or a prompt than doing slow work: a `python3 -` reading an unfed stdin sat that way for eight hours. Past %s of silence each call is advised, once per task; past %s each call but a read is refused until the task is stopped. Silence is measured from the task's start, its output file's last write, and its newest event notice, whichever is latest. A watcher with an expiry is not judged: the host ends it. magus never stops a task itself. The figures are background-silent's advise_minutes and deny_minutes in the workspace's magus\\guard.builtins.", limits.advise, limits.advise, limits.deny)
-	if stuck := slices.DeleteFunc(slices.Clone(tasks), func(t backgroundTask) bool { return silentFor(t) < limits.deny }); len(stuck) > 0 {
+	if stuck := slices.DeleteFunc(slices.Clone(tasks), func(t sessions.BackgroundTask) bool { return silentFor(t) < limits.deny }); len(stuck) > 0 {
 		return denial{
 			Say: fmt.Sprintf("magus workspace: %s this session ran in the background %s written nothing for over %s; stop %s before anything else:\n%s\n%s",
 				plural.Word(len(stuck), "a shell command", "shell commands"), plural.Word(len(stuck), "has", "have"), limits.deny, plural.Word(len(stuck), "it", "each"), silentTasks(stuck, now), resumeAfterStop(limits.ceiling)),
 			Why: why,
 		}, advice{}
 	}
-	tasks = slices.DeleteFunc(tasks, func(t backgroundTask) bool {
+	tasks = slices.DeleteFunc(tasks, func(t sessions.BackgroundTask) bool {
 		return said.MarkFired(backgroundTaskKey(hint.MarkerKind(denyRuleBackgroundSilent), t))
 	})
 	if len(tasks) == 0 {
@@ -489,11 +423,11 @@ func adviseMovedUnbounded(transcript string, ceiling time.Duration, d Dialect, s
 	if transcript == "" {
 		return advice{}
 	}
-	tasks, err := liveBackgroundTasks(transcript, said.CacheDir(), now)
+	tasks, err := sessions.LiveBackgroundTasks(transcript, said.CacheDir(), now)
 	if err != nil {
 		return advice{}
 	}
-	var moved []backgroundTask
+	var moved []sessions.BackgroundTask
 	for _, t := range tasks {
 		if !t.Moved || !denyUnboundedBackground(t.Command, true, d, ceiling).refused() {
 			continue
@@ -524,10 +458,10 @@ func resumeAfterStop(ceiling time.Duration) string {
 
 // silentTasks lists tasks as stoppableTasks does, each with how long it has been silent
 // and the output file a stop leaves behind.
-func silentTasks(tasks []backgroundTask, now time.Time) string {
+func silentTasks(tasks []sessions.BackgroundTask, now time.Time) string {
 	lines := make([]string, 0, len(tasks))
 	for _, t := range tasks {
-		line := stoppableTasks([]backgroundTask{t}, now)
+		line := stoppableTasks([]sessions.BackgroundTask{t}, now)
 		head, rest, _ := strings.Cut(line, "\n")
 		line = fmt.Sprintf("%s (silent %s)", head, now.Sub(lastHeard(t)).Round(time.Second))
 		if rest != "" {
@@ -543,7 +477,7 @@ func silentTasks(tasks []backgroundTask, now time.Time) string {
 
 // lastHeard is when t last showed it was working: its start, its output file's last
 // write, or its newest event notice.
-func lastHeard(t backgroundTask) time.Time {
+func lastHeard(t sessions.BackgroundTask) time.Time {
 	last := t.Started
 	if t.Heard.After(last) {
 		last = t.Heard
@@ -554,512 +488,6 @@ func lastHeard(t backgroundTask) time.Time {
 		}
 	}
 	return last
-}
-
-// backgroundTask is one task a host runs in the background for
-// an agent: a backgrounded shell call or a watcher's command.
-type backgroundTask struct {
-	// ID is the host's task id, "" when the transcript never named one.
-	ID      string    `json:"id,omitzero"`
-	Command string    `json:"command"`
-	Started time.Time `json:"started"`
-	// Expires is when the host ends the task on its own, zero when it never does.
-	Expires time.Time `json:"expires,omitzero"`
-	// Output is the file the host writes the task's output to, "" when it named none.
-	Output string `json:"output,omitzero"`
-	// Heard is the newest event notice the task sent, zero for none.
-	Heard time.Time `json:"heard,omitzero"`
-	// Moved marks a foreground call the host moved to the background at its timeout.
-	// The guard judged it as a foreground call, so nothing bounded it then.
-	Moved bool `json:"moved,omitzero"`
-}
-
-// The host's words for a shell command it runs in the background: asked for, timed out
-// in the foreground, or a watcher started. Read from the call's result, the one record of
-// the id. Anchored, so a result that merely prints one of these (a search over
-// transcripts) starts nothing.
-var backgroundIDPattern = regexp.MustCompile(`^(?:Command running in background with ID: |` + movedWords + `|Monitor started \(task )([A-Za-z0-9_-]+)`)
-
-// movedWords open the result of a foreground call the host moved at its timeout, in
-// both wordings hosts have used.
-const movedWords = `Command (?:did not complete[^\n]*? |was )moved to the background \(ID: `
-
-var movedOpening = regexp.MustCompile(`^` + movedWords)
-
-// backgroundOutputPattern is the file the same result says the task writes to.
-var backgroundOutputPattern = regexp.MustCompile(`Output is being written to: (\S+)\.(?:\s|$)`)
-
-// A task's completion notice. Only one carrying a status reports the task ended: a
-// watcher's event notices carry none.
-var (
-	taskNoticePattern = regexp.MustCompile(`(?s)<task-notification>(.*?)</task-notification>`)
-	noticeTaskID      = regexp.MustCompile(`<task-id>([^<]+)</task-id>`)
-	noticeToolUseID   = regexp.MustCompile(`<tool-use-id>([^<]+)</tool-use-id>`)
-	noticeStatus      = regexp.MustCompile(`<status>([^<]+)</status>`)
-)
-
-// backgroundMarkers are the bytes a transcript line that starts or ends a task holds; a
-// line without one is never decoded, which keeps a root transcript of hundreds of
-// megabytes inside a hook's time.
-var backgroundMarkers = [][]byte{[]byte(`"command"`), []byte(`background`), []byte(`started (task `), []byte(`task-notification`), []byte(`"task_id"`), []byte(`"shell_id"`)}
-
-var errNotATranscript = errors.New("transcript path is not absolute")
-
-// transcriptRecord is the part of one transcript line the task reader needs.
-type transcriptRecord struct {
-	Type      string `json:"type"`
-	Timestamp string `json:"timestamp"`
-	// Version is the host's own version, which the host writes on every line.
-	Version string `json:"version"`
-	// Content is a queued notice's text, on a queue line.
-	Content    any `json:"content"`
-	Attachment struct {
-		Prompt string `json:"prompt"`
-	} `json:"attachment"`
-	Message struct {
-		Content json.RawMessage `json:"content"`
-	} `json:"message"`
-}
-
-type transcriptBlock struct {
-	Type      string          `json:"type"`
-	ID        string          `json:"id"`
-	Input     map[string]any  `json:"input"`
-	ToolUseID string          `json:"tool_use_id"`
-	Content   json.RawMessage `json:"content"`
-	IsError   bool            `json:"is_error"`
-	Text      string          `json:"text"`
-}
-
-// liveBackgroundTasks reads a JSONL transcript for the shell commands its agent ran in the
-// background that are still running at now, in start order.
-//
-// A task starts with a call carrying a command whose result names the background task it
-// became: a run_in_background call, a foreground call that timed out, or a watcher. A
-// call with no such result, or an errored one, started nothing. It ends with a completion
-// notice carrying a status, with a call whose whole input names it by task_id or shell_id
-// (the shape of a host's stop tool; one that also waits or reads, with block or timeout,
-// is not a stop), or at the expiry a watcher declared.
-//
-// With a cacheDir, the fold of every complete line is saved there as a checkpoint, and the
-// next call reads only the bytes written since: a root transcript grows to hundreds of
-// megabytes, and a hook has 7 seconds. A checkpoint that cannot be saved costs the next
-// call a full read, never a wrong answer.
-func liveBackgroundTasks(transcript, cacheDir string, now time.Time) ([]backgroundTask, error) {
-	read, err := readBackgroundTranscript(transcript, cacheDir, now)
-	return read.tasks, err
-}
-
-// transcriptTasks is what one read of a transcript found: the tasks still running, and
-// the host version its newest decoded line names, "" when none named one.
-type transcriptTasks struct {
-	tasks       []backgroundTask
-	hostVersion string
-}
-
-// readBackgroundTranscript is liveBackgroundTasks with the host version the transcript
-// records.
-func readBackgroundTranscript(transcript, cacheDir string, now time.Time) (transcriptTasks, error) {
-	if !filepath.IsAbs(transcript) {
-		return transcriptTasks{}, errNotATranscript
-	}
-	f, err := os.Open(transcript)
-	if err != nil {
-		return transcriptTasks{}, err
-	}
-	defer f.Close()
-	storePath := taskCheckpointPath(cacheDir, transcript)
-	store := file.Log[taskCheckpoint]{Path: storePath, Perm: 0o644, Keep: 1, SkipSync: true}
-	r, start, saved := resumeTaskReader(store, transcript, f)
-	if _, err := f.Seek(start, io.SeekStart); err != nil {
-		return transcriptTasks{}, err
-	}
-	reader := bufio.NewReaderSize(f, 1<<20)
-	offset := start
-	var tail []byte
-	for {
-		line, err := reader.ReadBytes('\n')
-		if errors.Is(err, io.EOF) {
-			// A line with no newline yet may be one the host is still writing, so it is
-			// judged now but left out of the checkpoint.
-			tail = line
-			break
-		}
-		if err != nil {
-			return transcriptTasks{}, err
-		}
-		offset += int64(len(line))
-		r.fold(line)
-	}
-	if storePath != "" && offset > start {
-		r.prune()
-		if head, err := transcriptHead(f, offset); err == nil {
-			r.save(store, saved, taskCheckpoint{Transcript: transcript, Offset: offset, Head: head})
-		}
-	}
-	r.fold(tail)
-	return transcriptTasks{tasks: r.result(now), hostVersion: r.version}, nil
-}
-
-// pendingCallWindow is how long a shell call stays in a checkpoint waiting for a result
-// that moves it to the background. A host moves a foreground call there at its timeout,
-// at most 10 minutes in the hosts measured, so twice that keeps every call that can still move
-// while a checkpoint of a long session stays small.
-const pendingCallWindow = 20 * time.Minute
-
-// headBytes is how much of a transcript's start a checkpoint fingerprints.
-const headBytes = 4096
-
-// taskCheckpoint is a transcript's fold up to Offset. Head fingerprints the transcript's
-// first bytes, so a file replaced or truncated under the same path is read from its start.
-type taskCheckpoint struct {
-	Transcript string                    `json:"transcript"`
-	Offset     int64                     `json:"offset"`
-	Head       string                    `json:"head"`
-	Pending    map[string]backgroundTask `json:"pending,omitzero"`
-	Live       []checkpointTask          `json:"live,omitzero"`
-	Heard      map[string]time.Time      `json:"heard,omitzero"`
-	// HostVersion is the newest host version read, so a resumed read still knows it when
-	// no line written since names one.
-	HostVersion string `json:"host_version,omitzero"`
-}
-
-// checkpointTask is one backgrounded call, keyed by the call id a notice may end it by.
-type checkpointTask struct {
-	CallID string         `json:"call_id"`
-	Task   backgroundTask `json:"task"`
-}
-
-// taskCheckpointPath is transcript's checkpoint store under cacheDir, "" with no cacheDir.
-// The path is hashed so the file name holds no part of the host's directory layout.
-func taskCheckpointPath(cacheDir, transcript string) string {
-	if cacheDir == "" {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(transcript))
-	return filepath.Join(cacheDir, "background-tasks", hex.EncodeToString(sum[:8])+".jsonl")
-}
-
-// transcriptHead fingerprints the first headBytes of f, or its first n when shorter.
-func transcriptHead(f *os.File, n int64) (string, error) {
-	buf := make([]byte, min(n, headBytes))
-	if _, err := f.ReadAt(buf, 0); err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(buf)
-	return hex.EncodeToString(sum[:]), nil
-}
-
-// resumeTaskReader is a reader holding store's newest checkpoint of transcript and the
-// offset to read on from, or an empty reader and 0 when no checkpoint matches f. It also
-// returns the store's lines as read, which save needs to append or compact.
-func resumeTaskReader(store file.Log[taskCheckpoint], transcript string, f *os.File) (*taskReader, int64, savedCheckpoints) {
-	r := &taskReader{
-		commands: map[string]backgroundTask{},
-		live:     map[string]*backgroundTask{},
-		endedIDs: map[string]bool{},
-		heard:    map[string]time.Time{},
-	}
-	if store.Path == "" {
-		return r, 0, savedCheckpoints{}
-	}
-	entries, err := store.Load()
-	if err != nil {
-		// The next save starts the store over and says so.
-		return r, 0, savedCheckpoints{loadErr: err}
-	}
-	saved := savedCheckpoints{entries: entries}
-	info, err := f.Stat()
-	if err != nil {
-		return r, 0, saved
-	}
-	for _, cp := range slices.Backward(entries) {
-		if cp.Transcript != transcript || cp.Offset > info.Size() {
-			continue
-		}
-		if head, err := transcriptHead(f, cp.Offset); err != nil || head != cp.Head {
-			return r, 0, saved
-		}
-		maps.Copy(r.commands, cp.Pending)
-		for _, t := range cp.Live {
-			r.start(t.CallID, t.Task)
-		}
-		maps.Copy(r.heard, cp.Heard)
-		r.version = cp.HostVersion
-		return r, cp.Offset, saved
-	}
-	return r, 0, saved
-}
-
-// save appends r's fold, as of cp, to store, whose lines were saved, and rewrites store
-// to that one entry once it is due compaction. A failed write is dropped: the next call
-// reads the transcript from the last checkpoint that did land, which is slower, never
-// wrong.
-func (r *taskReader) save(store file.Log[taskCheckpoint], saved savedCheckpoints, cp taskCheckpoint) {
-	cp.Pending = r.commands
-	cp.Heard = r.heard
-	cp.HostVersion = r.version
-	for _, callID := range r.order {
-		cp.Live = append(cp.Live, checkpointTask{CallID: callID, Task: *r.live[callID]})
-	}
-	ctx := context.Background()
-	if saved.loadErr != nil {
-		slog.With(attr.Component("magus")).WarnContext(ctx, "background task checkpoint store is corrupt; reset it, so this read folded its transcript from the start",
-			slog.String("path", store.Path), attr.Error(saved.loadErr))
-		_ = os.Remove(store.Path)
-	}
-	if len(saved.entries) == 0 {
-		sweepCheckpoints(filepath.Dir(store.Path))
-	}
-	if store.Append(ctx, cp) != nil {
-		return
-	}
-	_, _ = store.Compact(ctx)
-}
-
-// savedCheckpoints is a store as resumeTaskReader read it.
-type savedCheckpoints struct {
-	entries []taskCheckpoint
-	loadErr error
-}
-
-// checkpointRetention is how long a session's checkpoint store outlives its last write,
-// as long as a resumed session's advice stays held (see hint's markerRetention).
-const checkpointRetention = 7 * 24 * time.Hour
-
-// sweepCheckpoints removes the stores in dir past checkpointRetention. It runs only when a
-// session writes its first checkpoint, so an ordinary call never lists the directory.
-func sweepCheckpoints(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	cutoff := time.Now().Add(-checkpointRetention)
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && info.ModTime().Before(cutoff) {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
-		}
-	}
-}
-
-// prune drops what no later line can change from r's fold: tasks a notice or a stop
-// ended, watchers past their expiry, and calls too old to still move to the background.
-// It measures age against the newest timestamp read, never the clock, so a transcript
-// read late keeps what was live when it was written.
-func (r *taskReader) prune() {
-	order := r.order[:0]
-	for _, callID := range r.order {
-		t, ok := r.live[callID]
-		ended := ok && ((t.ID != "" && r.endedIDs[t.ID]) || (!t.Expires.IsZero() && !r.latest.Before(t.Expires)))
-		if ended {
-			delete(r.live, callID)
-		}
-		if ok && !ended {
-			order = append(order, callID)
-		}
-	}
-	r.order = order
-	// A stop or notice follows the result that names its task, so an id ended here is
-	// never needed again.
-	clear(r.endedIDs)
-	ids := map[string]bool{}
-	for _, t := range r.live {
-		ids[t.ID] = true
-	}
-	maps.DeleteFunc(r.heard, func(id string, _ time.Time) bool { return !ids[id] })
-	if !r.latest.IsZero() {
-		maps.DeleteFunc(r.commands, func(_ string, t backgroundTask) bool { return r.latest.Sub(t.Started) > pendingCallWindow })
-	}
-}
-
-// taskReader folds transcript lines into the tasks still running.
-type taskReader struct {
-	// commands is every shell call and spawn by its call id,
-	// for a result that moves it to the background.
-	commands map[string]backgroundTask
-	// live is every backgrounded call by its call id, in order.
-	live  map[string]*backgroundTask
-	order []string
-	// endedIDs holds the task ids a notice or a stop ended.
-	endedIDs map[string]bool
-	// heard is each task id's newest event notice.
-	heard map[string]time.Time
-	// latest is the newest timestamp read.
-	latest time.Time
-	// version is the host version the newest decoded line names.
-	version string
-}
-
-// fold reads line when it holds one of backgroundMarkers; most lines hold none and are
-// never decoded.
-func (r *taskReader) fold(line []byte) {
-	if len(line) > 0 && slices.ContainsFunc(backgroundMarkers, func(m []byte) bool { return bytes.Contains(line, m) }) {
-		r.read(line)
-	}
-}
-
-func (r *taskReader) read(line []byte) {
-	var rec transcriptRecord
-	if json.Unmarshal(line, &rec) != nil {
-		return
-	}
-	at, _ := time.Parse(time.RFC3339Nano, rec.Timestamp)
-	if at.After(r.latest) {
-		r.latest = at
-	}
-	r.version = cmp.Or(rec.Version, r.version)
-	r.notices(rec.Attachment.Prompt, at)
-	if s, ok := rec.Content.(string); ok {
-		r.notices(s, at)
-	}
-	var text string
-	if json.Unmarshal(rec.Message.Content, &text) == nil {
-		if rec.Type != "assistant" {
-			r.notices(text, at)
-		}
-		return
-	}
-	var blocks []transcriptBlock
-	if json.Unmarshal(rec.Message.Content, &blocks) != nil {
-		return
-	}
-	for _, b := range blocks {
-		switch b.Type {
-		case "tool_use":
-			r.call(b, at)
-		case "tool_result":
-			r.callResult(b)
-		case "text":
-			// An agent quoting a notice in its own reply ended nothing.
-			if rec.Type != "assistant" {
-				r.notices(b.Text, at)
-			}
-		}
-	}
-}
-
-func (r *taskReader) call(b transcriptBlock, at time.Time) {
-	if id, ok := stoppedTask(b.Input); ok {
-		r.endedIDs[id] = true
-		return
-	}
-	command, ok := b.Input["command"].(string)
-	if !ok || command == "" {
-		return
-	}
-	task := backgroundTask{Command: command, Started: at}
-	// A watcher names how long it runs; one marked persistent runs until stopped.
-	if ms, ok := b.Input["timeout_ms"].(float64); ok && ms > 0 && !truthy(b.Input["persistent"]) {
-		task.Expires = at.Add(time.Duration(ms) * time.Millisecond)
-	}
-	r.commands[b.ID] = task
-}
-
-// truthy reads a boolean a host may send as a JSON boolean or as a string.
-func truthy(v any) bool {
-	return v == true || v == "true"
-}
-
-// stoppedTask is the task a stop call names: an input holding task_id or shell_id and
-// nothing else.
-func stoppedTask(input map[string]any) (string, bool) {
-	var id string
-	for key, value := range input {
-		s, ok := value.(string)
-		if !ok || (key != "task_id" && key != "shell_id") {
-			return "", false
-		}
-		id = cmp.Or(id, s)
-	}
-	return id, id != ""
-}
-
-func (r *taskReader) start(callID string, task backgroundTask) {
-	if _, ok := r.live[callID]; ok {
-		return
-	}
-	r.live[callID] = &task
-	r.order = append(r.order, callID)
-}
-
-// callResult reads a call's result for the id the host gave its background task.
-// An errored result starts nothing, whatever id it quotes.
-func (r *taskReader) callResult(b transcriptBlock) {
-	if b.IsError {
-		return
-	}
-	task, known := r.commands[b.ToolUseID]
-	if t, ok := r.live[b.ToolUseID]; ok {
-		task, known = *t, true
-	}
-	if !known {
-		return
-	}
-	text := blockText(b.Content)
-	m := backgroundIDPattern.FindStringSubmatch(text)
-	if m == nil {
-		return
-	}
-	r.start(b.ToolUseID, task)
-	r.live[b.ToolUseID].ID = m[1]
-	r.live[b.ToolUseID].Moved = movedOpening.MatchString(text)
-	if out := backgroundOutputPattern.FindStringSubmatch(text); out != nil {
-		r.live[b.ToolUseID].Output = out[1]
-	}
-}
-
-// blockText is a result's text, whether the host wrote it as a string or as text blocks.
-func blockText(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var parts []transcriptBlock
-	if json.Unmarshal(raw, &parts) != nil {
-		return ""
-	}
-	var b strings.Builder
-	for _, p := range parts {
-		b.WriteString(p.Text)
-	}
-	return b.String()
-}
-
-func (r *taskReader) notices(text string, at time.Time) {
-	if !strings.Contains(text, "<task-notification>") {
-		return
-	}
-	for _, m := range taskNoticePattern.FindAllStringSubmatch(text, -1) {
-		if noticeStatus.FindStringSubmatch(m[1]) == nil {
-			// A watcher's event: the task is alive and was heard from.
-			if id := noticeTaskID.FindStringSubmatch(m[1]); id != nil {
-				if key := strings.TrimSpace(id[1]); at.After(r.heard[key]) {
-					r.heard[key] = at
-				}
-			}
-			continue
-		}
-		if id := noticeTaskID.FindStringSubmatch(m[1]); id != nil {
-			r.endedIDs[strings.TrimSpace(id[1])] = true
-		}
-		if use := noticeToolUseID.FindStringSubmatch(m[1]); use != nil {
-			delete(r.live, strings.TrimSpace(use[1]))
-		}
-	}
-}
-
-func (r *taskReader) result(now time.Time) []backgroundTask {
-	var out []backgroundTask
-	for _, callID := range r.order {
-		t, ok := r.live[callID]
-		if !ok || (t.ID != "" && r.endedIDs[t.ID]) || (!t.Expires.IsZero() && !now.Before(t.Expires)) {
-			continue
-		}
-		task := *t
-		task.Heard = r.heard[t.ID]
-		out = append(out, task)
-	}
-	return out
 }
 
 // denyUnboundedBackground refuses a shell command the host runs in the background when
