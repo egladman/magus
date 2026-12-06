@@ -911,6 +911,13 @@ var Settings = []configuration.Setting{
 		Doc:      "Read from the workspace's magus.yaml alone",
 	},
 	{
+		GoPath:   "Checkout.Fallback",
+		YamlPath: "checkout.fallback",
+		Kind:     command.StringList,
+		Usage:    "Fallback lists the lines that build magus in a checkout that has none, where Bootstrap cannot run.",
+		Doc:      "Lists the lines that build magus in a checkout that has none, where Bootstrap cannot run. {checkout} stands for that checkout. The guard passes a line equal to one only while the checkout it names holds no magus binary",
+	},
+	{
 		GoPath:   "Concurrency",
 		YamlPath: "concurrency",
 		EnvVar:   "MAGUS_CONCURRENCY",

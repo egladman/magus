@@ -256,6 +256,10 @@ type Disk struct {
 type Checkout struct {
 	// Bootstrap is read from the workspace's magus.yaml alone.
 	Bootstrap string `json:"bootstrap" yaml:"bootstrap" cli:"-"`
+	// Fallback lists the lines that build magus in a checkout that has none, where
+	// Bootstrap cannot run. {checkout} stands for that checkout. The guard passes a line
+	// equal to one only while the checkout it names holds no magus binary.
+	Fallback []string `json:"fallback" yaml:"fallback" cli:"-"`
 }
 
 // Queue configures the merge queue, `magus queue`.
