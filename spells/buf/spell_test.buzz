@@ -161,3 +161,8 @@ test "every target names an op the spell declares" {
         }
     }
 }
+
+test "buf scales and reads the grant from the environment" {
+    std\assert(buf\mgs_getSlotPolicy()(SlotMeasures{cores = 16, op = "buf-lint"}).floor == 4, message: "policy");
+    std\assert(buf\mgs_listTargets()["buf-build"]!(Target{}).slotsEnv.join(" ") == "GOMAXPROCS", message: "env");
+}

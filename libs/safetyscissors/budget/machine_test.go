@@ -103,6 +103,20 @@ func (s *MachineSuite) TestRequestSeatsAnElasticClaimAtItsFloor() {
 	assert.False(t, fixed.Granted, "a declared width is its floor as well as its ceiling")
 }
 
+func (s *MachineSuite) TestRequestClampsAFloorWiderThanTheBudget() {
+	t := s.T()
+	b, _ := testBudget(t, 0, 1)
+
+	v := b.Request(Claim{Project: ".", Target: "test", Slots: 2, SlotsFloor: 2, PID: 100}, 0)
+	require.True(t, v.Fits, "a floor wider than the budget is clamped, not refused")
+	require.True(t, v.Granted)
+	assert.Equal(t, 1, v.Slots, "it seats the whole budget")
+
+	parked := b.Request(Claim{Project: ".", Target: "lint", Slots: 2, SlotsFloor: 2, PID: 200}, 0)
+	assert.True(t, parked.Fits, "it fits once the budget frees")
+	assert.False(t, parked.Granted, "the whole budget is held")
+}
+
 func (s *MachineSuite) TestRequestNamesTheParkedClaimsAheadOfOneItDoesNotSeat() {
 	t := s.T()
 	b, _ := testBudget(t, 0, 2)

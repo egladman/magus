@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egladman/magus"
@@ -22,6 +23,7 @@ import (
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/termkit"
 	"github.com/egladman/magus/types"
 )
@@ -269,6 +271,34 @@ func agentHarnessCommand(ctx context.Context, rootOverride string, args []string
 	}
 }
 
+// refuseWorkerHarnessInstall refuses a bound job's install unless it is this checkout's live
+// integration row. The integrator gates with those skills; denyLeaseScopedHarness agrees.
+func refuseWorkerHarnessInstall(ctx context.Context, root, lease string) error {
+	store, err := openJobs(ctx, root, jobOpen{})
+	if err != nil {
+		return fmt.Errorf("magus agent harness install: read bound job %q: %w", lease, err)
+	}
+	rows, err := store.List(ctx)
+	if err != nil {
+		return fmt.Errorf("magus agent harness install: read bound job %q: %w", lease, err)
+	}
+	i := slices.IndexFunc(rows, func(r jobtypes.Job) bool { return r.ID == lease })
+	if i >= 0 && rows[i].State.Live() && rows[i].Integrating() && sameCheckoutRoot(rows[i].CheckoutRoot, root) {
+		return nil
+	}
+	return fmt.Errorf("magus agent harness install: bound job %q cannot change a harness skill tree", lease)
+}
+
+// sameCheckoutRoot reports whether a and b name one directory once symlinks resolve.
+func sameCheckoutRoot(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
+}
+
 func agentHarnessInstallCommand(ctx context.Context, rootOverride string, args []string) error {
 	fset := flag.NewFlagSet("agent harness install", flag.ContinueOnError)
 	id := fset.String("id", "", "harness descriptor ID; omit to install every magusfile-wired provider")
@@ -289,7 +319,9 @@ func agentHarnessInstallCommand(ctx context.Context, rootOverride string, args [
 		return fmt.Errorf("magus agent harness install: %w", err)
 	}
 	if lease != "" {
-		return fmt.Errorf("magus agent harness install: bound job %q cannot change a harness skill tree", lease)
+		if err := refuseWorkerHarnessInstall(ctx, root, lease); err != nil {
+			return err
+		}
 	}
 	opts, err := outputOptionsOrDefault()
 	if err != nil {

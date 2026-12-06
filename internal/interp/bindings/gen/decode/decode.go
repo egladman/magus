@@ -642,6 +642,12 @@ func decodeCommand(v vm.Value, path string) (spells.Command, error) {
 				return out, err
 			}
 			out.EnvKeys = strsEnvKeys
+		case "slotsEnv":
+			strsSlotsEnv, err := decodeStringList(item, path+".slotsEnv")
+			if err != nil {
+				return out, err
+			}
+			out.SlotsEnv = strsSlotsEnv
 		case "edits":
 			strsEdits, err := decodeStringList(item, path+".edits")
 			if err != nil {
@@ -8249,6 +8255,39 @@ func decodeSkillsOptions(v vm.Value, path string) (types.SkillsOptions, error) {
 			out.Form = types.SkillForm(sForm)
 		default:
 			return out, unknownMember(path, "SkillsOptions", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeSlotClaim decodes a Buzz SlotClaim, an object instance or a map, into a types.SlotClaim.
+func DecodeSlotClaim(v vm.Value) (types.SlotClaim, error) {
+	return decodeSlotClaim(v, "slotClaim")
+}
+
+func decodeSlotClaim(v vm.Value, path string) (types.SlotClaim, error) {
+	var out types.SlotClaim
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "SlotClaim", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "floor":
+			nFloor, err := decodeInt(item, path+".floor")
+			if err != nil {
+				return out, err
+			}
+			out.Floor = int(nFloor)
+		case "ceiling":
+			nCeiling, err := decodeInt(item, path+".ceiling")
+			if err != nil {
+				return out, err
+			}
+			out.Ceiling = int(nCeiling)
+		default:
+			return out, unknownMember(path, "SlotClaim", key)
 		}
 	}
 	return out, nil

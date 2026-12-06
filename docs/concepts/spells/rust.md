@@ -29,7 +29,9 @@ Charms (the `:charm` suffix, e.g. `magus run test:rw`) are orthogonal: they patc
 
 ## cargo-build
 
-**Command:** `cargo build --release`
+cargo takes its width as --jobs; its test binaries take theirs as --test-threads.
+
+**Command:** `cargo build --release --jobs $MAGUS_SLOTS`
 
 ### Example
 
@@ -67,7 +69,7 @@ export fun clean(ctx: magus\Context, args: [str]) > void {
 
 ## cargo-clippy
 
-**Command:** `cargo clippy -- -D warnings`
+**Command:** `cargo clippy --jobs $MAGUS_SLOTS -- -D warnings`
 
 ### Example
 
@@ -154,7 +156,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
 
 ## cargo-test
 
-**Command:** `cargo test`
+**Command:** `cargo test --jobs $MAGUS_SLOTS -- --test-threads $MAGUS_SLOTS`
 
 ### Example
 

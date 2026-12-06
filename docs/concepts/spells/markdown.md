@@ -71,7 +71,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void {
 
 ## typos
 
-**Command:** `typos --format brief`
+**Command:** `typos --format brief --threads $MAGUS_SLOTS`
 
 ### fix
 

@@ -629,13 +629,10 @@ func retryMillis(name string, ms *float64, def float64) (time.Duration, error) {
 	return time.Duration(v * float64(time.Millisecond)), nil
 }
 
-// ProcWithSlots reserves n slots from magus's concurrency limiter for the duration
-// of cb, so a callback running its own internally-parallel work (make -j, a test
-// runner) does not oversubscribe the global budget. With no limiter on ctx (e.g. a
-// standalone run) it just invokes cb. Mirrors archive.*: the build slot already
-// held is handed back while the n are reserved, so peak in-flight stays within the
-// cap rather than cap+n. Processes cb starts share a jobserver of n slots
-// (spawn.SeatJobserver), so a `make` or cargo given no -j of its own runs n wide.
+// ProcWithSlots holds n limiter slots for cb in place of the step's own, so peak use
+// stays within the budget. With no limiter on ctx it just calls cb. Processes cb
+// starts share a jobserver of n slots. The recorded count is not reseated, so a
+// yield inside cb hands back the step's count; a slot lease's Reseat closes this.
 func ProcWithSlots(ctx context.Context, n int, cb func(ctx context.Context) error) error {
 	if lim := cache.LimiterFromContext(ctx); lim != nil && n > 0 {
 		// Hand back every slot we hold (a weighted step holds more than one) so
@@ -660,8 +657,8 @@ func ProcWithSlots(ctx context.Context, n int, cb func(ctx context.Context) erro
 }
 
 // runSeated runs call(ctx, i) for each i below n, as many at once as the
-// caller's step holds slots. The step keeps them throughout, so a batch runs
-// as wide as it was granted. errs[i] is call i's error.
+// caller's step holds slots; errs[i] is call i's error. Each call reads the
+// whole grant, until a slot lease's Split gives each its share.
 func runSeated(ctx context.Context, n int, label func(i int) string, call func(ctx context.Context, i int) error) []error {
 	errs := make([]error, n)
 	stdout, stderr := spawn.OutputWriters(ctx)

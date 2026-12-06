@@ -108,6 +108,9 @@ magus\review.provider(ghReview);
 
 import "magus/modeltiers" as modeltiers;
 import "./hack/policy/model-tiers" as tierhost;
+import "./magusfiles/build/slots" as slots;
+
+magus\slotPolicy(slots\policy);
 
 // The return value is the harness id a hosts key has to be. claude-code-mod wires
 // settings, not a model, so it stays out of the map.
@@ -271,7 +274,7 @@ magus\project({
         // 8m1s, advice-test 3m44s in run 44535631777) and a red main never stores entries, so
         // the first run after a red stretch needs the headroom.
         "test": {
-            "timeout": "40m",
+            "timeout": "60m",
             "memory_mb": 10240,
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
@@ -1129,7 +1132,7 @@ export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any
     ctx.readsFiles(["cmd/magus-template/*.go", "template/*.go", "types/**/*.go", "spells/*.go",
         "libs/clikit/command/*.go", "libs/clikit/exit/*.go", "libs/clikit/go.mod", "libs/clikit/go.sum",
         "libs/apiversion/*.go", "libs/codec/*.go", "libs/codec/json/*.go", "libs/codec/json/lines/*.go",
-        "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
+        "libs/codec/json/patch/*.go", "libs/diagnostics/*.go", "libs/safetyscissors/**/*.go",
         "go.mod", "go.sum", "go.work", "go.work.sum", "libs/apiversion/go.mod", "libs/codec/go.mod",
         "libs/diagnostics/go.mod", "libs/safetyscissors/go.mod", "internal/emit/template/testdata/example.tmpl"]);
     ctx.writesFiles(["internal/emit/template/testdata/gen/example.go", "internal/emit/template/testdata/gen/example.buzz"]);
@@ -2880,7 +2883,7 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     final raced = raced_packages(ctx);
     if (raced.error != null) { throw raced.error!.message; }
     go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-race", "-covermode=atomic", "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args)] + raced.value! + args});
+        {"args": ["-race", "-timeout=15m", "-covermode=atomic", "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args)] + raced.value! + args});
     final settled = cov\settle(cov\Profiles{ whole = COVERAGE_PROFILE, cmd = CMD_MAGUS_PROFILE, hand = COVERAGE_HAND_PROFILE,
         every = ".magus/coverage*.out" }, args: args, gomod: fs\readFile("go.mod"));
     if (settled.error != null) {
@@ -3231,8 +3234,6 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // naming each file and the command that merges it. It only reads: magus never writes
 // host config. The reads are what `magus describe harness` plans from.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
-    // go_build's install writes the hooks files read below, so drift judges them after it.
-    ctx.needs(go_build);
     ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "spells/harness/**/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
@@ -3460,6 +3461,9 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
         safetyscissors\format, secrets\format, codec\format);
+    // go-build's harness install writes the hook files harness-drift reads (MGS4008). The
+    // order lives here, not in harness-drift, so a worker's bare lint never builds.
+    ctx.needs(build);
     if (!advisories\inheritedFatal(args)) {
         ctx.needs(lint, build, test, security);
         return;

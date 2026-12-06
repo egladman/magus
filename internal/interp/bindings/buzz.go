@@ -182,6 +182,7 @@ func assembleMagus(ctx context.Context, sess *buzz.Session, obs buzz.DirectObser
 	magus.MapSet("workspaceProvider", buildWorkspaceProvider(ctx, obs))
 	registerModelTiers(ctx, sess, obs, magus)
 	registerModelTierMatrix(ctx, sess, obs, magus, parseMode)
+	registerSlotPolicy(ctx, obs, magus, parseMode)
 	magus.MapSet("service", buildService(obs))
 	guard := buildGuard(ctx, sess, obs, parseMode)
 	guard.MapSet("shape", directVal(obs, "magus.guard.shape", func(_ context.Context, args []vm.Value) (vm.Value, error) {
@@ -262,6 +263,7 @@ func assembleMagus(ctx context.Context, sess *buzz.Session, obs buzz.DirectObser
 		harness.MapSet("provider", magusfileOnly(obs, `magus\harness.provider`))
 		magus.MapSet("modelTiers", magusfileOnly(obs, `magus\modelTiers`))
 		magus.MapSet("modelTier", magusfileOnly(obs, `magus\modelTier`))
+		magus.MapSet("slotPolicy", magusfileOnly(obs, slotPolicyMember))
 	}
 	if len(withheld) > 0 {
 		magus = dropMembers(magus, withheld)

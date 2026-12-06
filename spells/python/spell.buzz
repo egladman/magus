@@ -1,4 +1,5 @@
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg, not a counted index.
 import "magus/charm";
 import "encoding/toml";
@@ -156,7 +157,7 @@ fun dropPair(argv: [str], value: str) > Charm {
 }
 fun ruffCheck(target: Target) > Command {
     final args = ["run", "ruff", "check", "."];
-    return Command{bin = "uv", args = args, edits = ["**/*.py", "**/*.pyi"], charms = {
+    return Command{bin = "uv", args = args, edits = ["**/*.py", "**/*.pyi"], slotsEnv = ["RAYON_NUM_THREADS"], charms = {
         "debug": append(["-v"]),
         "rw": after(args, anchor: "check", vals: ["--fix"]),
         "gha": after(args, anchor: "check", vals: ["--output-format=github"]),
@@ -164,7 +165,7 @@ fun ruffCheck(target: Target) > Command {
 }
 fun ruffFormat(target: Target) > Command {
     final args = ["run", "ruff", "format", "--check", "."];
-    return Command{bin = "uv", args = args, edits = ["**/*.py", "**/*.pyi"], charms = {
+    return Command{bin = "uv", args = args, edits = ["**/*.py", "**/*.pyi"], slotsEnv = ["RAYON_NUM_THREADS"], charms = {
         "rw": drop(args, anchor: "--check"),
     }};
 }
@@ -173,6 +174,8 @@ fun ruffFormat(target: Target) > Command {
 export fun mgs_getCoverage() > Coverage {
     return Coverage{format = CoverageFormat.lcov, profile = "coverage.lcov"};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"uv-build": uvBuild, "uv-clean": uvClean, "pytest": pytest, "ruff-check": ruffCheck, "ruff-format": ruffFormat};

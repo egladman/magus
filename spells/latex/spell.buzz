@@ -3,6 +3,7 @@
 // chktex has no mise backend: install it from a TeX distribution.
 
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg.
 import "magus/charm";
 import "encoding/toml";
@@ -61,6 +62,8 @@ fun latexindent(target: Target) > Command {
         "rw": set(args, anchor: "-k", val: "-wd"),
     }};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\serialClaim; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"tectonic": tectonic, "chktex": chktex, "latexindent": latexindent};

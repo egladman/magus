@@ -204,3 +204,10 @@ test "pytest deselects each test kind until its charm drops that pair" {
     std\assert(drops("integration") == "/3 /2", message: "integration drops its pair");
     std\assert(drops("e2e") == "/5 /4", message: "e2e drops the later pair, so integration's indices hold");
 }
+
+test "pytest claims one slot and ruff scales" {
+    final policy = python\mgs_getSlotPolicy();
+    std\assert(policy(SlotMeasures{cores = 16, op = "pytest"}).ceiling == 1, message: "pytest");
+    std\assert(policy(SlotMeasures{cores = 16, op = "ruff-check"}).floor == 4, message: "ruff");
+    std\assert(python\mgs_listTargets()["ruff-check"]!(Target{}).slotsEnv.join(" ") == "RAYON_NUM_THREADS", message: "ruff env");
+}

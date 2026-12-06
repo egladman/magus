@@ -590,6 +590,28 @@ func TestHarnessInstallRefusesABoundJobFromEitherSource(t *testing.T) {
 	assert.Contains(t, err.Error(), `bound job "fleet/bound"`)
 }
 
+// TestHarnessInstallLetsAnIntegrationRowThrough pins that a live integration row passes the
+// install refusal, as the guard allows it. A worker row in the same checkout stays refused.
+func TestHarnessInstallLetsAnIntegrationRowThrough(t *testing.T) {
+	t.Setenv(recorder.EnvBaggage, "")
+	root, cacheDir := execFixture(t)
+	integrator := leaseRow("fleet/integrate", "")
+	integrator.Integrates = []string{"fleet/worker"}
+	integrator.CheckoutRoot = root
+	worker := leaseRow("fleet/worker", "")
+	worker.CheckoutRoot = root
+	seedJobStore(t, root, integrator, worker)
+	ctx := context.Background()
+
+	bindCheckout(t, cacheDir, "fleet/integrate")
+	require.NoError(t, refuseWorkerHarnessInstall(ctx, root, "fleet/integrate"), "an integration row")
+
+	bindCheckout(t, cacheDir, "fleet/worker")
+	err := refuseWorkerHarnessInstall(ctx, root, "fleet/worker")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `bound job "fleet/worker"`)
+}
+
 // TestDescribeHarnessMergeCommandLeavesTheFileCurrent runs the printed merge command with
 // this test binary as `magus`, so the `magus buzz` it pipes into is built from this source
 // and never a stale binary found on disk. The command is copied from the text output the

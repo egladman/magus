@@ -342,6 +342,47 @@ func TestDescriptor_CommandSecrets(t *testing.T) {
 	assert.Equal(t, map[string]string{"NPM_TOKEN": "NPM_TOKEN"}, m.Ops["publish"].Secrets)
 }
 
+type decodeSlotsEnvSuite struct {
+	suite.Suite
+}
+
+func TestDecodeSlotsEnvSuite(t *testing.T) {
+	suite.Run(t, new(decodeSlotsEnvSuite))
+}
+
+func (s *decodeSlotsEnvSuite) describeTest(c spells.Command) (spells.Descriptor, error) {
+	c.Bin = "cargo"
+	return describe(targets(map[string]spells.Command{"test": c}))
+}
+
+func (s *decodeSlotsEnvSuite) TestNamesReachTheOp() {
+	m, err := s.describeTest(spells.Command{SlotsEnv: []string{"RUST_TEST_THREADS"}})
+	s.Require().NoError(err)
+	s.Equal([]string{"RUST_TEST_THREADS"}, m.Ops["test"].SlotsEnv)
+}
+
+func (s *decodeSlotsEnvSuite) TestRefusesANameThatIsNoVariable() {
+	_, err := s.describeTest(spells.Command{SlotsEnv: []string{"1THREADS"}})
+	s.Require().Error(err)
+	s.Contains(err.Error(), "slotsEnv")
+	s.Contains(err.Error(), `"1THREADS"`)
+}
+
+func (s *decodeSlotsEnvSuite) TestRefusesANameTwice() {
+	_, err := s.describeTest(spells.Command{SlotsEnv: []string{"THREADS", "THREADS"}})
+	s.Require().Error(err)
+	s.Contains(err.Error(), "named twice")
+}
+
+func (s *decodeSlotsEnvSuite) TestRefusesASecretsName() {
+	_, err := s.describeTest(spells.Command{
+		SlotsEnv: []string{"TOKEN"},
+		Secrets:  map[string]string{"TOKEN": "TOKEN"},
+	})
+	s.Require().Error(err)
+	s.Contains(err.Error(), "also a secret")
+}
+
 // A charm carrying a replace patch op reaches the op as the canonical spells.PatchOp.
 func TestDescriptor_CharmReplaceOp(t *testing.T) {
 	m, err := describe(targets(map[string]spells.Command{

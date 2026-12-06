@@ -564,6 +564,40 @@ export fun help(ctx: magus\Context, args: [str]) > void {
 	assert.Equal(t, want, help.Spells, "string-literal mentions must not count")
 }
 
+// TestSpellOpsResolvesAliasToSpellName pins that Spell is the spell's name, not the
+// handle an aliased import binds, for both the dotted and the bracket call form.
+func TestSpellOpsResolvesAliasToSpellName(t *testing.T) {
+	g := Extract(`import "magus";
+import "magus/spell/go" as golang;
+export fun check(ctx: magus\Context, args: [str]) > void { golang["go-vet"](); golang.gofmt(); }
+`)
+	check, _ := nodeByName(g, "check")
+	want := []types.TargetSpellUse{{Spell: "go", Ops: []string{"go-vet", "gofmt"}}}
+	assert.Equal(t, want, check.Spells)
+	assert.False(t, check.DynamicSpell, "both calls are readable")
+}
+
+// TestSpellOpsFlagsUnreadableCalls pins that a spell op call the static walk cannot name
+// sets DynamicSpell, and that a readable body leaves it clear.
+func TestSpellOpsFlagsUnreadableCalls(t *testing.T) {
+	g := Extract(`import "magus";
+import "magus/spell/go";
+fun run(h: any) > void { h["go-vet"](); }
+export fun computed(ctx: magus\Context, args: [str]) > void { final op = "go-vet"; go[op](); }
+export fun passed(ctx: magus\Context, args: [str]) > void { run(go); }
+export fun stored(ctx: magus\Context, args: [str]) > void { final g = go; g["go-vet"](); }
+export fun readable(ctx: magus\Context, args: [str]) > void { go["go-vet"](); }
+`)
+	computed, _ := nodeByName(g, "computed")
+	passed, _ := nodeByName(g, "passed")
+	stored, _ := nodeByName(g, "stored")
+	readable, _ := nodeByName(g, "readable")
+	assert.True(t, computed.DynamicSpell, "a computed bracket")
+	assert.True(t, passed.DynamicSpell, "a handle passed to a helper")
+	assert.True(t, stored.DynamicSpell, "a handle stored in a variable")
+	assert.False(t, readable.DynamicSpell, "a literal bracket")
+}
+
 // TestDispatchOnly pins the static proof a target does nothing but call spell ops with
 // its own context: any other statement, argument, callee or helper call withholds it,
 // since the engine schedules a dispatch-only target as the ops themselves.

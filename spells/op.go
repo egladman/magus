@@ -161,6 +161,11 @@ type Command struct {
 	// reads it from the environment), so nothing else names it, and an author composing
 	// the op has no way to know it needs declaring at all.
 	EnvKeys []string `json:"env_keys,omitempty"`
+	// SlotsEnv names environment variables the runner sets, in this child only, to the
+	// slots the step's seat grants. It serves a tool that reads its width from its own
+	// variable and has no flag for it. A command run outside a seat is refused rather
+	// than given a width nobody granted.
+	SlotsEnv []string `json:"slots_env,omitempty"`
 	// Edits are the globs, relative to the project directory, of the existing files
 	// this command may rewrite in place: gofmt -w over **/*.go, go mod tidy over go.mod
 	// and go.sum. Declare them unconditionally, even when only a charm makes the tool

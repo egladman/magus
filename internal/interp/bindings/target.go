@@ -912,7 +912,7 @@ const ctxMarker = "__magus_context"
 // MEMBERS, not decls: `uses` runs a body rather than declaring anything, and it is
 // refused here for the same reason the declarations are. An Exec carries execution
 // overrides, so a region scoped to one would hold a resource for a run it does not own.
-var execRefusedMembers = []string{"needs", "glob", "readsFiles", "writesFiles", "envInputs", "observes", "hasCharm", "narrowed", "uses", "permitted"}
+var execRefusedMembers = []string{"needs", "glob", "readsFiles", "writesFiles", "envInputs", "observes", "hasCharm", "narrowed", "slots", "uses", "permitted"}
 
 // removedFootprintMembers maps each removed ctx member to the call that replaces it. They
 // stay bound so a call raises that name rather than "null is not callable".
@@ -1060,6 +1060,16 @@ func buildTargetContext(sess *buzz.Session, obs buzz.DirectObserver, targets map
 	// like hasCharm, since this value is shared by every target and holds no run state.
 	c.MapSet("narrowed", directVal(obs, "ctx.narrowed", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
 		return vm.BoolValue(project.Narrowed(ctx)), nil
+	}))
+	// ctx.slots(): the slots the step's seat grants, read-only, and the value
+	// $MAGUS_SLOTS expands to. Outside a seat it raises rather than answer a width
+	// nobody granted.
+	c.MapSet("slots", directVal(obs, "ctx.slots", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
+		n := budget.SlotsHeld(ctx)
+		if n < 1 {
+			return vm.Null, fmt.Errorf("ctx.slots: the step holds no seat, so it was granted no slots")
+		}
+		return vm.IntValue(int64(n)), nil
 	}))
 	// A count, not a flag: the run result and summary report how many.
 	c.MapSet("permitted", directVal(obs, "ctx.permitted", func(ctx context.Context, args []vm.Value) (vm.Value, error) {

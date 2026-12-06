@@ -31,7 +31,7 @@ Charms (the `:charm` suffix, e.g. `magus run test:rw`) are orthogonal: they patc
 
 -trimpath is a default: without it each checkout's absolute path is baked into the build ID, so checkouts of one source never share cache entries.
 
-**Command:** `go build -trimpath`
+**Command:** `go build -trimpath '-p=$MAGUS_SLOTS'`
 
 ### Example
 
@@ -112,7 +112,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
 
 go refuses -fuzz across more than one package, so a fuzz run cannot ride go-test's `./...` default. The caller supplies `-fuzz <name> -fuzztime <d> <pkg>`; `-run '^$'` keeps the package's ordinary tests out of the fuzz run. external = reads because the mutator is randomized: the same tree can pass one run and crash the next, so a replayed pass proves nothing. That makes the doctor ask any composing target for skip_cache. A crasher lands in <pkg>/testdata/fuzz/<name>/, a path only the caller knows, so the composing target declares it as an output.
 
-**Command:** `go test -trimpath -run '^$'`
+**Command:** `go test -trimpath '-p=$MAGUS_SLOTS' -run '^$'`
 
 ## go-generate
 
@@ -262,7 +262,7 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 
 `./...` is a default, not a fixed arg: a magusfile that passes args replaces it, so one package's tests need not compile every test binary in the module. A bare go.test(), or forwarding only flags, runs the whole tree. A forwarded testScope operand (`-- ./pkg`) replaces it. -trimpath matches go-build's: without it, a compiled test binary's build ID bakes in this worktree's absolute path, so the cache can never hit from another worktree at the same content.
 
-**Command:** `go test -trimpath ./...`
+**Command:** `go test -trimpath '-p=$MAGUS_SLOTS' ./...`
 
 ### cd
 
@@ -377,7 +377,7 @@ export fun test(ctx: magus\Context, args: [str]) > void {
 
 -trimpath: see go-test above; keeps vet's cache key worktree-independent too. ./... trails because go vet reads no flag after a package, so any forwarded arg drops it and the caller names the package. A forwarded file vets its package: go vet type-checks named files alone, so a multi-file package fails. A file ./... leaves out names no package.
 
-**Command:** `go vet -trimpath ./...`
+**Command:** `go vet -trimpath '-p=$MAGUS_SLOTS' ./...`
 
 ### Example
 
@@ -400,7 +400,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void {
 
 Invoked directly rather than through `go tool`: golangci-lint generates no code, so it has none of the generator/runtime lockstep that keeps protoc-gen-go pinned in go.mod. `go tool golangci-lint` also required the binary in the module's tool block, and a workspace that had not put it there got "no such tool" - the op could not run at all. On PATH it is pinned by whatever the workspace uses (mise, asdf, a system package), and the spell's observe probe records which.
 
-**Command:** `golangci-lint run ./...`
+**Command:** `golangci-lint run '--concurrency=$MAGUS_SLOTS' ./...`
 
 ### debug
 

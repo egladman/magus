@@ -14,6 +14,7 @@
 // mgs_getSymbolIndexer, under the name scip-buzz.
 
 import "magus/spell";
+import "./slots" as slots;
 
 export fun mgs_getName() > str { return "buzz"; }
 
@@ -82,6 +83,8 @@ fun magusBuzzTest(target: Target) > Command {
 export fun mgs_getCoverage() > Coverage {
     return Coverage{format = CoverageFormat.lcov, profile = "coverage/buzz/lcov.info"};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {"magus-buzz-test": magusBuzzTest};

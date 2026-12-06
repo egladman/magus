@@ -111,6 +111,11 @@ func (b *Machine) Request(c Claim, queued int) Verdict {
 	}
 	seat := c
 	seat.Slots = SlotsFloor(c)
+	// A floor wider than the budget seats the whole budget: no wait would seat more. A
+	// claim with no floor is an exact width, refused when it cannot fit.
+	if b.budgetSlots > 0 && c.SlotsFloor > 0 {
+		seat.Slots = min(seat.Slots, b.budgetSlots)
+	}
 	held := b.held(seat)
 	heldMB, heldSlots := b.sum(held)
 	v := Verdict{

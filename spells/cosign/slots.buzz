@@ -1,0 +1,4 @@
+import "magus/spell";
+
+// cosign signs and verifies one image at a time, so every op claims exactly 1.
+export fun serialClaim(m: SlotMeasures) > SlotClaim { return SlotClaim{floor = 1, ceiling = 1}; }

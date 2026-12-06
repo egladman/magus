@@ -538,6 +538,9 @@ Set when magus replaces itself with a workspace\-local ./magus, so the replaceme
 \fBMAGUS_SYMBOL_INDEX\fR
 Set for a spell's symbol indexer op: the path the indexer writes its SCIP index to
 .TP
+\fBMAGUS_SLOTS\fR
+Set for a step that holds a seat: the number of limiter slots the seat grants, for a tool to size its own parallelism. Absent outside a seat; a nested magus never inherits its parent's grant
+.TP
 \fBMAGUS_WORKSPACE_ROOT\fR
 Set for a spell's symbol indexer op: the workspace root the index's paths are relative to
 .TP

@@ -1,4 +1,5 @@
 import "magus/spell";
+import "./slots" as slots;
 import "magus/charm";
 import "path";
 
@@ -248,7 +249,7 @@ final GO_PLATFORM_ENV = ["GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS",
 final GO_TOOLCHAIN_ENV = ["GOROOT", "GOTOOLCHAIN"];
 
 // -trimpath is a default: without it each checkout's absolute path is baked into the build ID, so checkouts of one source never share cache entries.
-fun goBuild(target: Target) > Command { return Command{bin = "go", args = ["build", "-trimpath"], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV}; }
+fun goBuild(target: Target) > Command { return Command{bin = "go", args = ["build", "-trimpath", "-p=$MAGUS_SLOTS"], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV, slotsEnv = ["GOMAXPROCS"]}; }
 // go rejects -cache/-testcache/-modcache/-fuzzcache combined with ANY package
 // pattern ("cannot be used with package arguments"), in any order, so
 // "./..." can only be safe on a fully bare invocation. defaultArgs cannot
@@ -276,7 +277,7 @@ fun goFmt(target: Target) > Command {
 // could not run at all. On PATH it is pinned by whatever the workspace uses
 // (mise, asdf, a system package), and the spell's observe probe records which.
 fun golangCILint(target: Target) > Command {
-    final args = ["run", "./..."];
+    final args = ["run", "--concurrency=$MAGUS_SLOTS", "./..."];
     return Command{bin = "golangci-lint", args = args, envKeys = GO_PLATFORM_ENV + GO_TOOLCHAIN_ENV, edits = ["**/*.go"], charms = {
         "debug": append(["-v"]),
         "rw": after(args, anchor: "run", vals: ["--fix"]),
@@ -293,7 +294,7 @@ fun golangCILint(target: Target) > Command {
 fun goTest(target: Target) > Command {
     // Each test kind is a build tag. go keeps only the last -tags, so the runner joins
     // every one, a caller's included, into one comma list.
-    return Command{testSelection = "go", testScope = ["./\{dir\}"], bin = "go", args = ["test", "-trimpath"], defaultArgs = ["./..."], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV,
+    return Command{testSelection = "go", testScope = ["./\{dir\}"], bin = "go", args = ["test", "-trimpath", "-p=$MAGUS_SLOTS"], defaultArgs = ["./..."], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV, slotsEnv = ["GOMAXPROCS"],
         joins = {"-tags": ","}, charms = {
         "debug": append(["-v"]),
         "cd": append(["-covermode=atomic", "-coverprofile=coverage.out"]),
@@ -310,7 +311,7 @@ fun goTest(target: Target) > Command {
 // composing target for skip_cache. A crasher lands in <pkg>/testdata/fuzz/<name>/, a
 // path only the caller knows, so the composing target declares it as an output.
 fun goFuzz(target: Target) > Command {
-    return Command{bin = "go", args = ["test", "-trimpath", "-run", "^$"], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV, external = External.reads};
+    return Command{bin = "go", args = ["test", "-trimpath", "-p=$MAGUS_SLOTS", "-run", "^$"], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV, slotsEnv = ["GOMAXPROCS"], external = External.reads};
 }
 // Tidy resolves against the module proxy, and an import go.mod does not require yet
 // arrives at latest, so its result turns on what upstream serves today rather than on
@@ -345,7 +346,7 @@ fun goModJSON(target: Target) > Command {
 // A forwarded file vets its package: go vet type-checks named files alone,
 // so a multi-file package fails. A file ./... leaves out names no package.
 fun goVet(target: Target) > Command {
-    return Command{bin = "go", args = ["vet", "-trimpath"], trailingArgs = ["./..."], envKeys = GO_PLATFORM_ENV,
+    return Command{bin = "go", args = ["vet", "-trimpath", "-p=$MAGUS_SLOTS"], trailingArgs = ["./..."], envKeys = GO_PLATFORM_ENV, slotsEnv = ["GOMAXPROCS"],
         pathScope = ["./\{dir\}"], pathScopeFiles = GO_PACKAGE_FILES};
 }
 // GO_PACKAGE_FILES are the files `./...` puts in a package.
@@ -405,6 +406,8 @@ final scopesFormat = `{{if and (not .Standard) .Dir}}`
 export fun mgs_getScopes() > Command {
     return Command{bin = "go", args = ["list", "-e", "-deps", "-f", scopesFormat]};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {

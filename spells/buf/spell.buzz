@@ -9,6 +9,7 @@
 // the target that runs buf-generate (see mgs_listProvidedGlobs).
 
 import "magus/spell";
+import "./slots" as slots;
 // charm constructors derive argv patches from an anchor arg, not a counted index.
 import "magus/charm";
 import "encoding/yaml";
@@ -60,10 +61,11 @@ export fun mgs_listProvidedGlobs() > [Path] { return [<Path>]; }
 // is for the project to declare that manifest an input, so the pin's own change
 // invalidates the codegen.
 
-fun bufBuild(target: Target) > Command { return Command{bin = "buf", args = ["build"]}; }
-fun bufGenerate(target: Target) > Command { return Command{bin = "buf", args = ["generate"]}; }
+// buf is a Go binary with no width flag, so the grant goes in its environment.
+fun bufBuild(target: Target) > Command { return Command{bin = "buf", args = ["build"], slotsEnv = ["GOMAXPROCS"]}; }
+fun bufGenerate(target: Target) > Command { return Command{bin = "buf", args = ["generate"], slotsEnv = ["GOMAXPROCS"]}; }
 fun bufLint(target: Target) > Command {
-    return Command{bin = "buf", args = ["lint"], charms = {
+    return Command{bin = "buf", args = ["lint"], slotsEnv = ["GOMAXPROCS"], charms = {
         "gha": append(["--error-format=github-actions"]),
     }};
 }
@@ -72,7 +74,7 @@ fun bufLint(target: Target) > Command {
 // write charm applies the formatting in place.
 fun bufFormat(target: Target) > Command {
     final args = ["format", "--exit-code"];
-    return Command{bin = "buf", args = args, edits = ["**/*.proto"], charms = {
+    return Command{bin = "buf", args = args, edits = ["**/*.proto"], slotsEnv = ["GOMAXPROCS"], charms = {
         "rw": set(args, anchor: "--exit-code", val: "-w"),
     }};
 }
@@ -86,8 +88,10 @@ fun bufFormat(target: Target) > Command {
 // It captures so a gate can read buf's report: findings exit 100, a tool
 // failure exits 1.
 fun bufBreaking(target: Target) > Command {
-    return Command{bin = "buf", args = ["breaking"], capture = true};
+    return Command{bin = "buf", args = ["breaking"], capture = true, slotsEnv = ["GOMAXPROCS"]};
 }
+
+export fun mgs_getSlotPolicy() > fun (m: SlotMeasures) > SlotClaim { return slots\slotPolicy; }
 
 export fun mgs_listTargets() > {str: fun(Target) Command} {
     return {

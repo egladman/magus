@@ -1,0 +1,14 @@
+import "magus/spell";
+
+// dprint and typos take every core unless told, so they scale with the grant.
+// markdownlint is serial.
+export fun slotPolicy(m: SlotMeasures) > SlotClaim {
+    if (m.op == "dprint" or m.op == "typos") {
+        var width = m.cores / 4;
+        if (width < 2) {
+            width = 2;
+        }
+        return SlotClaim{floor = width, ceiling = width};
+    }
+    return SlotClaim{floor = 1, ceiling = 1};
+}
