@@ -278,7 +278,13 @@ export fun mergeResolved(sh: Shell, branch: str, dir: str) > result\Result::<boo
     return result\ok::<bool>(lines(diffed.value!).len() == 0);
 }
 
-// execute refuses before any merge when a tree it will touch holds uncommitted changes, then
+// trackedChanges are the porcelain rows that are not untracked files. Git itself refuses a merge
+// that would overwrite one.
+export fun trackedChanges(porcelain: str) > [str] {
+    return lines(porcelain).filter(fun (index: int, row: str) > bool => !row.startsWith("??"));
+}
+
+// execute refuses before any merge when a tree it will touch holds tracked changes, then
 // updates each branch in its own tree. A branch holding a settled merge is committed and pushed
 // instead of refused.
 export fun execute(sh: Shell, stack: [Step], here: str) > result\Result::<bool> {
@@ -302,7 +308,7 @@ export fun execute(sh: Shell, stack: [Step], here: str) > result\Result::<bool> 
             if (status.error -> err) {
                 return result\Result::<bool>{ error = err };
             }
-            if (lines(status.value!).len() > 0) {
+            if (trackedChanges(status.value!).len() > 0) {
                 var tree = here;
                 if (dir != "") {
                     tree = dir;
@@ -630,6 +636,15 @@ test "a merge still holding conflicts, or on another branch, is a dirty tree" {
     }, calls: mut [<str>]);
     final why = execute(sh, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo").error!.message;
     assert\equal(why.indexOf("holds uncommitted changes") != null, want: true, message: why);
+}
+
+test "untracked files do not make a tree dirty" {
+    assert\equal(trackedChanges("?? notes.md\n?? wip/\n"), want: [<str>], message: "untracked only");
+    assert\equal(trackedChanges("?? notes.md\n M x.go\nD  y.go\n").len(), want: 2, message: "tracked rows stay");
+    final calls = mut [<str>];
+    final sh = fake({ "git status --porcelain": Ran{ stdout = "?? notes.md\n" } }, calls: calls);
+    assert\isTrue(execute(sh, stack: [Step{ branch = "a", against = "origin/main" }], here: "/repo").error == null, message: "merges past untracked files");
+    assert\isTrue(calls.filter(fun (index: int, c: str) > bool => c.startsWith("magus")).len() > 0, message: "the merge ran");
 }
 
 test "a failed git call fails with its stderr" {
