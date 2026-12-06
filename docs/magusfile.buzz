@@ -11,7 +11,7 @@ import "lib/dictionary" as dictionary;
 import "fs";
 import "os";
 import "proc";
-import "vcs";
+import "vcs/result" as vcs;
 import "project/../libs/gopherbuzz";
 import "project/../libs/textsearch";
 // Aliased: site/diagrams binds `kustomize` to the library module, and this name would shadow it.
