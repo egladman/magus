@@ -17,6 +17,7 @@ A **target** is a named unit of work (build, test, lint, ...) declared as an `ex
 - Project: magus
 - Project: libs/diagram
 - Project: libs/embed
+- Project: libs/pine
 - Project: libs/proofread/train
 - Project: libs/ssg
 - Project: libs/train
@@ -93,7 +94,8 @@ magus graph export -o json  # the whole graph
 | libs/embed                                                                  |       8 | `magus query project=libs/embed`                      | `lint`, `golangci-lint`, `build`                 |
 | [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      13 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                             |
-| [libs/proofread](libs/proofread/MAGUS.md)                                   |      13 | `magus query project=libs/proofread`                  | `lint`, `proofread-build`, `golangci-lint`       |
+| libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                            |
+| [libs/proofread](libs/proofread/MAGUS.md)                                   |      13 | `magus query project=libs/proofread`                  | `proofread-build`, `lint`, `golangci-lint`       |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                  |
 | [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                    |
 | [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                |
@@ -206,6 +208,15 @@ magus graph export -o json  # the whole graph
 | `build`         |                                                                                                             |
 | `test`          |                                                                                                             |
 | `security`      | Fails on a vulnerable symbol this module calls.                                                             |
+
+## Project: libs/pine
+
+| Target  | What it does                                                                                                                       |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ci`    | ci runs lint, then build.                                                                                                          |
+| `size`  | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                         |
+| `build` | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the demo page beside it, so any static file server can serve gen/. |
+| `lint`  | lint runs the shared prose and comment checks over the project's files.                                                            |
 
 ## Project: libs/proofread/train
 
