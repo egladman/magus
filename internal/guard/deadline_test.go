@@ -474,6 +474,47 @@ func TestJudgeWithinNamesTheHostCallThatHeldALapse(t *testing.T) {
 	assert.NotContains(t, v.Reason, "A retry passes only if")
 }
 
+type HookStampsSuite struct {
+	suite.Suite
+	started time.Time
+}
+
+func TestHookStampsSuite(t *testing.T) { suite.Run(t, new(HookStampsSuite)) }
+
+func (s *HookStampsSuite) SetupTest() { s.started = time.UnixMilli(10_000) }
+
+func (s *HookStampsSuite) TestTheGlueRunsUntilThisProcessStarted() {
+	got := phasesBeforeJudgment("8000", "", s.started)
+	s.Equal([]journal.Phase{{Name: phaseHookGlue, ElapsedMs: 2000}}, got)
+}
+
+func (s *HookStampsSuite) TestADelegatingMagusSplitsTheGlueFromTheDelegation() {
+	got := phasesBeforeJudgment("8000", "9500", s.started)
+	s.Equal([]journal.Phase{{Name: phaseHookGlue, ElapsedMs: 1500}, {Name: phaseHookDelegate, ElapsedMs: 500}}, got)
+}
+
+func (s *HookStampsSuite) TestAMissingOrLaterStampTimesNothing() {
+	s.Empty(phasesBeforeJudgment("", "", s.started))
+	s.Empty(phasesBeforeJudgment("soon", "", s.started))
+	s.Empty(phasesBeforeJudgment("12000", "", s.started))
+}
+
+func (s *HookStampsSuite) TestJudgeWithinPutsThemFirstOnTheTrailRow() {
+	ctx := context.WithValue(s.T().Context(), hookStampsKey{}, hookStamps{before: phasesBeforeJudgment("8000", "", s.started)})
+	var first journal.Phase
+	JudgeWithin(ctx, Dependencies{}, Request{Input: "ls", Host: "claude-code"}, func(ctx context.Context) verdict.Judgment {
+		first = judgmentPhases(ctx).finished()[0]
+		return verdict.Judgment{Decision: verdict.Defer}
+	})
+	s.Equal(phaseHookGlue, first.Name)
+}
+
+func (s *HookStampsSuite) TestAnEndedHostCallIsATrailPhase() {
+	log := &phaseLog{start: time.Now()}
+	log.beginCall("unverified.open")()
+	s.Equal("unverified.open", log.finished()[0].Name)
+}
+
 // A lapse no one call explains keeps the advice to retry once.
 func TestLapseReasonKeepsTheRetryWhenNoCallHoldsMost(t *testing.T) {
 	call := judgedCall{what: "this command"}

@@ -27,6 +27,7 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 	sf, opts := call.Flags, call.Output
 	started := time.Now()
 	// Started here rather than in Judge, so loading the rules spends the same budget.
+	ctx = takeHookStamps(ctx, started)
 	ctx, cancelInherited, deadlineErr := takeDelegation(ctx)
 	defer cancelInherited()
 	ctx, cancel := WithHookDeadline(ctx)

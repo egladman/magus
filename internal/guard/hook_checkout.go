@@ -42,6 +42,16 @@ func takeDelegation(ctx context.Context) (context.Context, context.CancelFunc, e
 	return WithInheritedHookDeadline(context.WithValue(ctx, delegatedByKey{}, by), deadline)
 }
 
+// takeHookStamps keeps on ctx the start stamps the glue and a delegating magus left in
+// the environment. It clears them there, so nothing this process spawns reads them.
+// JudgeWithin records the time they show; RunDelegate hands them on.
+func takeHookStamps(ctx context.Context, started time.Time) context.Context {
+	glue, shell := os.Getenv(HookStartedEnv), os.Getenv(hookShellStartedEnv)
+	_ = os.Unsetenv(HookStartedEnv)      // a constant name, so Unsetenv cannot fail
+	_ = os.Unsetenv(hookShellStartedEnv) // a constant name, so Unsetenv cannot fail
+	return context.WithValue(ctx, hookStampsKey{}, hookStamps{glue: glue, started: started, before: phasesBeforeJudgment(glue, shell, started)})
+}
+
 type delegatedByKey struct{}
 
 // delegatedBy is the binary that handed this call on, "" when none did.

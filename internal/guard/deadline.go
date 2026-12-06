@@ -98,6 +98,12 @@ func RunDelegate(ctx context.Context, path string, args, env []string, stdin io.
 	if deadline, ok := ctx.Deadline(); ok {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%d", HookDeadlineEnv, deadline.UnixMilli()))
 	}
+	if stamps, ok := ctx.Value(hookStampsKey{}).(hookStamps); ok {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%d", hookShellStartedEnv, stamps.started.UnixMilli()))
+		if stamps.glue != "" {
+			cmd.Env = append(cmd.Env, HookStartedEnv+"="+stamps.glue)
+		}
+	}
 	out := &countingWriter{w: stdout}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, out, stderr
 	cmd.Cancel = func() error { return cmd.Process.Kill() }
@@ -110,6 +116,53 @@ func RunDelegate(ctx context.Context, path string, args, env []string, stdin io.
 		return DelegateKilledAnswering, err
 	}
 	return DelegateKilledUnanswered, err
+}
+
+// HookStartedEnv is when the hook's glue started, in unix milliseconds. `magus shell`
+// inherits it from the glue.
+const HookStartedEnv = "__MAGUS_HOOK_STARTED"
+
+// hookShellStartedEnv is when a delegating `magus shell` started, in unix milliseconds,
+// handed to its delegate.
+const hookShellStartedEnv = "__MAGUS_HOOK_SHELL_STARTED"
+
+// The phases a hook spends before the judging process starts, first on its trail row.
+const (
+	phaseHookGlue     = "hook_glue"
+	phaseHookDelegate = "hook_delegate"
+)
+
+type hookStampsKey struct{}
+
+// hookStamps is when the glue and this process started, and the phases they show were
+// spent before this process judged.
+type hookStamps struct {
+	glue    string
+	started time.Time
+	before  []journal.Phase
+}
+
+// phasesBeforeJudgment times the glue up to the first `magus shell`. When a magus handed
+// the call on, it also times that magus up to started. A stamp that is missing,
+// unreadable or later than what follows it times nothing.
+func phasesBeforeJudgment(glue, shell string, started time.Time) []journal.Phase {
+	at := func(value string) (time.Time, bool) {
+		ms, err := strconv.ParseInt(value, 10, 64)
+		return time.UnixMilli(ms), err == nil && ms > 0
+	}
+	var out []journal.Phase
+	glueAt, hasGlue := at(glue)
+	shellAt, delegated := at(shell)
+	if !delegated {
+		shellAt = started
+	}
+	if hasGlue && !glueAt.After(shellAt) {
+		out = append(out, timedPhase(phaseHookGlue, shellAt.Sub(glueAt), 0, false))
+	}
+	if delegated && !shellAt.After(started) {
+		out = append(out, timedPhase(phaseHookDelegate, started.Sub(shellAt), 0, false))
+	}
+	return out
 }
 
 // countingWriter is w, noting whether any byte went through it.
@@ -298,6 +351,11 @@ func JudgeWithin(ctx context.Context, base Dependencies, req Request, judge func
 		ctx = BeginJudgment(ctx, base.CacheDir, req)
 	}
 	log := &phaseLog{start: time.Now()}
+	if stamps, ok := ctx.Value(hookStampsKey{}).(hookStamps); ok {
+		for _, p := range stamps.before {
+			log.record(p)
+		}
+	}
 	ctx = jobstore.WithCallClock(context.WithValue(ctx, phaseLogKey{}, log), log.beginCall)
 	deadline, _ := ctx.Deadline()
 	done := make(chan verdict.Judgment, 1)
@@ -651,6 +709,7 @@ func (l *phaseLog) beginCall(name string) (end func()) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		c.took, c.ended = time.Since(c.start), true
+		l.done = append(l.done, timedPhase(c.name, c.took, 0, false))
 	}
 }
 

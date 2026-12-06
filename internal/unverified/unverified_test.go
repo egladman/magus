@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/job"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -127,6 +128,18 @@ func (s *ReadSuite) TestACleanPassingRunAtTheRevisionReadsTheFile() {
 	s.Equal([]string{"a.go"}, got.Changed)
 	s.Empty(got.Unverified)
 	s.Empty(got.Runs, "no run claims an unverified file")
+}
+
+func (s *ReadSuite) TestAReadTimesEachStepOnTheCallClock() {
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("test", head, nil)
+	var timed []string
+	ctx := job.WithCallClock(s.T().Context(), func(name string) func() {
+		return func() { timed = append(timed, name) }
+	})
+
+	weigh(ctx, s.input(s.base, head))
+	s.Equal([]string{callRange, callOpen, callRuns, callIndex, callRevisions}, timed)
 }
 
 func (s *ReadSuite) TestOnlyAPassingCleanRunAtAKnownRevisionIsRecorded() {

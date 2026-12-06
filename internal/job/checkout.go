@@ -1038,14 +1038,14 @@ type CallClock func(name string) (end func())
 
 type callClockKey struct{}
 
-// WithCallClock returns ctx carrying clock for [timeCall].
+// WithCallClock returns ctx carrying clock for [TimeCall].
 func WithCallClock(ctx context.Context, clock CallClock) context.Context {
 	return context.WithValue(ctx, callClockKey{}, clock)
 }
 
-// timeCall starts name on ctx's clock and returns its end, which the caller
+// TimeCall starts name on ctx's clock and returns its end, which the caller
 // must run. With no clock on ctx it times nothing.
-func timeCall(ctx context.Context, name string) (end func()) {
+func TimeCall(ctx context.Context, name string) (end func()) {
 	clock, ok := ctx.Value(callClockKey{}).(CallClock)
 	if !ok || clock == nil {
 		return func() {}
@@ -1066,7 +1066,7 @@ type FullTest struct {
 // whose work waits. UnreadRows names the unread rows, which count toward no
 // place. It times itself on ctx's [CallClock].
 func ForkFacts(ctx context.Context, root string, rows []job.Job, last FullTest, open OpenChanges) job.ForkFacts {
-	defer timeCall(ctx, forkFactsCall)()
+	defer TimeCall(ctx, forkFactsCall)()
 	now := time.Now()
 	facts := job.ForkFacts{LastTestRef: last.Ref, LastTestRevision: last.Revision}
 	facts.ChangesUnread, facts.ChangesRefresh = changeListUnread(open, now)
