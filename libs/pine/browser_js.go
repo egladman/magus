@@ -13,7 +13,7 @@ import (
 
 // Browser is the DOM of the page this wasm module runs in. Its listeners
 // stay registered for the life of the page.
-func Browser() DOM {
+func Browser() DOM[browserElement] {
 	doc := js.Global().Get("document")
 	b := &browser{doc: doc, measure: doc.Get("documentElement").Call("hasAttribute", "data-pine-measure").Bool()}
 	if b.measure {
@@ -93,10 +93,10 @@ type browser struct {
 
 type browserElement struct{ v js.Value }
 
-func (b *browser) Root(id string) (Element, map[string]string, error) {
+func (b *browser) Root(id string) (browserElement, map[string]string, error) {
 	el := b.doc.Call("getElementById", id)
 	if !el.Truthy() {
-		return nil, nil, fmt.Errorf("the page has no element with id %q", id)
+		return browserElement{}, nil, fmt.Errorf("the page has no element with id %q", id)
 	}
 	flags := map[string]string{}
 	attrs := el.Get("attributes")
@@ -111,16 +111,16 @@ func (b *browser) Root(id string) (Element, map[string]string, error) {
 	return browserElement{el}, flags, nil
 }
 
-func (b *browser) CreateElement(tag string) Element {
+func (b *browser) CreateElement(tag string) browserElement {
 	return browserElement{b.doc.Call("createElement", tag)}
 }
 
-func (b *browser) CreateText(content string) Element {
+func (b *browser) CreateText(content string) browserElement {
 	return browserElement{b.doc.Call("createTextNode", content)}
 }
 
-func (b *browser) Listen(root Element, event string, fn func(key string, ev Event)) {
-	el := root.(browserElement).v
+func (b *browser) Listen(root browserElement, event string, fn func(key string, ev Event)) {
+	el := root.v
 	el.Call("addEventListener", event, js.FuncOf(func(_ js.Value, args []js.Value) any {
 		target := args[0].Get("target")
 		if target.Get("closest").Type() != js.TypeFunction {
@@ -247,12 +247,12 @@ func (e browserElement) RemoveAttr(name string) {
 
 func (e browserElement) SetText(content string) { e.v.Set("nodeValue", content) }
 
-func (e browserElement) Append(child Element) {
-	e.v.Call("appendChild", child.(browserElement).v)
+func (e browserElement) Append(child browserElement) {
+	e.v.Call("appendChild", child.v)
 }
 
-func (e browserElement) ReplaceChild(index int, child Element) {
-	e.v.Call("replaceChild", child.(browserElement).v, e.v.Get("childNodes").Index(index))
+func (e browserElement) ReplaceChild(index int, child browserElement) {
+	e.v.Call("replaceChild", child.v, e.v.Get("childNodes").Index(index))
 }
 
 func (e browserElement) RemoveChild(index int) {

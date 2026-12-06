@@ -19,7 +19,7 @@ var events = []string{"click", "input", "change"}
 
 // Module is the pine module rendering into dom. It provides the result module
 // too when the session has none, since pine's types name it.
-func Module(dom DOM) buzz.Module {
+func Module[E Element[E]](dom DOM[E]) buzz.Module {
 	return buzz.Module{
 		Name:   ModulePath,
 		Labels: []string{LabelWASM},
@@ -42,15 +42,14 @@ func Module(dom DOM) buzz.Module {
 }
 
 // app is one mounted program.
-type app struct {
-	ctx      context.Context
+type app[E Element[E]] struct {
 	sess     *buzz.Session
-	dom      DOM
-	root     Element
+	dom      DOM[E]
+	root     E
 	render   vm.Value
 	step     vm.Value
-	tree     *node
-	snap     snapshotter
+	tree     *node[E]
+	snap     snapshotter[E]
 	handlers map[string]vm.Value
 	// view pins the tree the handlers came from, which only this struct holds
 	// between events.
@@ -75,7 +74,7 @@ type delivery struct {
 
 // mount backs PineMount(rootId, init, render, step). It answers "" or why the
 // page cannot hold the program; a raising init or view is returned as raised.
-func mount(ctx context.Context, s *buzz.Session, dom DOM, args []vm.Value) (vm.Value, error) {
+func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], args []vm.Value) (vm.Value, error) {
 	if len(args) != 4 || !args[0].IsString() {
 		return vm.Null, errors.New("pine: PineMount takes (rootId, init, render, step)")
 	}
@@ -83,9 +82,9 @@ func mount(ctx context.Context, s *buzz.Session, dom DOM, args []vm.Value) (vm.V
 	if err != nil {
 		return vm.StringValue(err.Error()), nil
 	}
-	a := &app{
-		// Events arrive long after the call that mounted returns.
-		ctx:    context.WithoutCancel(ctx),
+	// Events arrive long after the call that mounted returns.
+	ctx = context.WithoutCancel(ctx)
+	a := &app[E]{
 		sess:   s,
 		dom:    dom,
 		root:   root,
@@ -99,16 +98,16 @@ func mount(ctx context.Context, s *buzz.Session, dom DOM, args []vm.Value) (vm.V
 	for k, v := range flags {
 		given.MapSet(k, vm.StringValue(v))
 	}
-	if _, err := s.CallValue(a.ctx, args[1], []vm.Value{given}); err != nil {
+	if _, err := s.CallValue(ctx, args[1], []vm.Value{given}); err != nil {
 		return vm.Null, fmt.Errorf("pine: init: %w", err)
 	}
-	if err := a.draw(); err != nil {
+	if err := a.draw(ctx); err != nil {
 		return vm.Null, err
 	}
 	for _, event := range events {
 		dom.Listen(root, event, func(key string, ev Event) {
-			if msg, ok := a.handlers[event+" "+key]; ok {
-				a.deliver(delivery{msg: msg, event: ev})
+			if msg, ok := a.handlers[fmt.Sprintf("%s %s", event, key)]; ok {
+				a.deliver(ctx, delivery{msg: msg, event: ev})
 			}
 		})
 	}
@@ -117,7 +116,7 @@ func mount(ctx context.Context, s *buzz.Session, dom DOM, args []vm.Value) (vm.V
 
 // deliver runs update for d and redraws. A delivery made while another is
 // being answered waits its turn, so update never re-enters.
-func (a *app) deliver(d delivery) {
+func (a *app[E]) deliver(ctx context.Context, d delivery) {
 	if a.failed {
 		return
 	}
@@ -131,20 +130,20 @@ func (a *app) deliver(d delivery) {
 	for len(a.queue) > 0 {
 		next := a.queue[0]
 		a.queue = a.queue[1:]
-		err := a.answer(next)
+		err := a.answer(ctx, next)
 		next.hold.Release()
 		if err != nil {
 			a.fail(err)
 			return
 		}
 	}
-	if err := a.draw(); err != nil {
+	if err := a.draw(ctx); err != nil {
 		a.fail(err)
 	}
 }
 
 // fail replaces the page's content with the error and stops the program.
-func (a *app) fail(err error) {
+func (a *app[E]) fail(err error) {
 	a.failed = true
 	for _, d := range a.queue {
 		d.hold.Release()
@@ -162,7 +161,7 @@ func (a *app) fail(err error) {
 }
 
 // answer calls the program's update through step and starts its effects.
-func (a *app) answer(d delivery) error {
+func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	ids := make([]vm.Value, len(d.event.Files))
 	names := make([]vm.Value, len(d.event.Files))
 	sizes := make([]vm.Value, len(d.event.Files))
@@ -175,7 +174,7 @@ func (a *app) answer(d delivery) error {
 	}
 	start := time.Now()
 	defer func() { a.timed("update", start) }()
-	effects, err := a.sess.CallValue(a.ctx, a.step, []vm.Value{
+	effects, err := a.sess.CallValue(ctx, a.step, []vm.Value{
 		d.msg,
 		vm.StringValue(d.event.Value),
 		vm.BoolValue(d.event.Checked),
@@ -192,7 +191,7 @@ func (a *app) answer(d delivery) error {
 		return fmt.Errorf("pine: update: %w", err)
 	}
 	for _, effect := range effects.ListItems() {
-		if err := a.start(effect); err != nil {
+		if err := a.start(ctx, effect); err != nil {
 			return err
 		}
 	}
@@ -200,7 +199,7 @@ func (a *app) answer(d delivery) error {
 }
 
 // start runs one Effect value.
-func (a *app) start(effect vm.Value) error {
+func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 	f := fields(effect)
 	_, kind, ok := f["kind"].EnumCase()
 	if !ok {
@@ -214,12 +213,7 @@ func (a *app) start(effect vm.Value) error {
 	done, failed := f["done"], f["failed"]
 	switch kind {
 	case "preview":
-		url, err := a.dom.PreviewURL(id)
-		if err != nil {
-			a.deliver(delivery{msg: failed, failure: err.Error()})
-			return nil
-		}
-		a.deliver(delivery{msg: done, event: Event{Value: url}})
+		a.preview(ctx, id, done, failed)
 	case "upload":
 		progress := f["progress"]
 		req := UploadRequest{FileID: id, URL: f["url"].AsString(), Field: f["field"].AsString()}
@@ -228,13 +222,13 @@ func (a *app) start(effect vm.Value) error {
 		a.dom.Upload(req, func(state UploadState) {
 			switch {
 			case state.Err != nil:
-				a.deliver(delivery{msg: failed, state: state, failure: state.Err.Error()})
+				a.deliver(ctx, delivery{msg: failed, state: state, failure: state.Err.Error()})
 				held.Release()
 			case state.Done:
-				a.deliver(delivery{msg: done, state: state})
+				a.deliver(ctx, delivery{msg: done, state: state})
 				held.Release()
 			case !progress.IsNull():
-				a.deliver(delivery{msg: progress, state: state})
+				a.deliver(ctx, delivery{msg: progress, state: state})
 			}
 		})
 	default:
@@ -243,13 +237,24 @@ func (a *app) start(effect vm.Value) error {
 	return nil
 }
 
+// preview delivers done with the file's address, or failed with why there is
+// none. A missing preview is the program's to answer, not a fault.
+func (a *app[E]) preview(ctx context.Context, id int, done, failed vm.Value) {
+	url, err := a.dom.PreviewURL(id)
+	if err != nil {
+		a.deliver(ctx, delivery{msg: failed, failure: err.Error()})
+		return
+	}
+	a.deliver(ctx, delivery{msg: done, event: Event{Value: url}})
+}
+
 // phaseTimer is a DOM that records how long each phase of a delivery took.
 type phaseTimer interface {
 	Phase(name string, took time.Duration)
 }
 
 // timed reports the time since start as phase name and returns the new start.
-func (a *app) timed(name string, start time.Time) time.Time {
+func (a *app[E]) timed(name string, start time.Time) time.Time {
 	now := time.Now()
 	if t, ok := a.dom.(phaseTimer); ok {
 		t.Phase(name, now.Sub(start))
@@ -258,9 +263,9 @@ func (a *app) timed(name string, start time.Time) time.Time {
 }
 
 // draw calls the program's view and patches the page to match.
-func (a *app) draw() error {
+func (a *app[E]) draw(ctx context.Context) error {
 	start := time.Now()
-	v, err := a.sess.CallValue(a.ctx, a.render, nil)
+	v, err := a.sess.CallValue(ctx, a.render, nil)
 	if err != nil {
 		return fmt.Errorf("pine: view: %w", err)
 	}

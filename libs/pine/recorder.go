@@ -2,6 +2,7 @@ package pine
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -72,10 +73,10 @@ func (r *Recorder) HTML(rootID string) string {
 }
 
 // Uploads lists every upload started, oldest first.
-func (r *Recorder) Uploads() []UploadRequest { return r.uploads }
+func (r *Recorder) Uploads() []UploadRequest { return slices.Clone(r.uploads) }
 
 // Errors lists what the runtime reported, oldest first.
-func (r *Recorder) Errors() []error { return r.errs }
+func (r *Recorder) Errors() []error { return slices.Clone(r.errs) }
 
 // Dispatch fires event at the element selector names under the root. A
 // selector is a tag, or tag[n] for the n-th such element in document order
@@ -126,7 +127,7 @@ func (r *Recorder) ReportUpload(fileID int, state UploadState) error {
 	return nil
 }
 
-func (r *Recorder) Root(id string) (Element, map[string]string, error) {
+func (r *Recorder) Root(id string) (*recorded, map[string]string, error) {
 	root, ok := r.roots[id]
 	if !ok {
 		return nil, nil, fmt.Errorf("the page has no element with id %q", id)
@@ -134,20 +135,19 @@ func (r *Recorder) Root(id string) (Element, map[string]string, error) {
 	return root, r.flags[id], nil
 }
 
-func (r *Recorder) CreateElement(tag string) Element {
+func (r *Recorder) CreateElement(tag string) *recorded {
 	return &recorded{rec: r, tag: tag}
 }
 
-func (r *Recorder) CreateText(content string) Element {
+func (r *Recorder) CreateText(content string) *recorded {
 	return &recorded{rec: r, text: true, content: content}
 }
 
-func (r *Recorder) Listen(root Element, event string, fn func(key string, ev Event)) {
-	el := root.(*recorded)
-	if r.listeners[el] == nil {
-		r.listeners[el] = map[string]func(string, Event){}
+func (r *Recorder) Listen(root *recorded, event string, fn func(key string, ev Event)) {
+	if r.listeners[root] == nil {
+		r.listeners[root] = map[string]func(string, Event){}
 	}
-	r.listeners[el][event] = fn
+	r.listeners[root][event] = fn
 }
 
 func (r *Recorder) PreviewURL(fileID int) (string, error) {
@@ -231,18 +231,16 @@ func (n *recorded) SetText(content string) {
 	n.content = content
 }
 
-func (n *recorded) Append(child Element) {
-	c := child.(*recorded)
-	n.log("%s append %s", n.name(), c.name())
-	c.parent = n
-	n.children = append(n.children, c)
+func (n *recorded) Append(child *recorded) {
+	n.log("%s append %s", n.name(), child.name())
+	child.parent = n
+	n.children = append(n.children, child)
 }
 
-func (n *recorded) ReplaceChild(index int, child Element) {
-	c := child.(*recorded)
-	n.log("%s replace %d with %s", n.name(), index, c.name())
-	c.parent = n
-	n.children[index] = c
+func (n *recorded) ReplaceChild(index int, child *recorded) {
+	n.log("%s replace %d with %s", n.name(), index, child.name())
+	child.parent = n
+	n.children[index] = child
 }
 
 func (n *recorded) RemoveChild(index int) {
@@ -259,7 +257,7 @@ func (n *recorded) write(b *strings.Builder) {
 	}
 	b.WriteString("<" + n.tag)
 	for _, a := range n.attrs {
-		b.WriteString(" " + a.name + `="` + escaper.Replace(a.value) + `"`)
+		fmt.Fprintf(b, ` %s="%s"`, a.name, escaper.Replace(a.value))
 	}
 	b.WriteString(">")
 	if n.tag == "img" || n.tag == "input" {
@@ -268,5 +266,5 @@ func (n *recorded) write(b *strings.Builder) {
 	for _, c := range n.children {
 		c.write(b)
 	}
-	b.WriteString("</" + n.tag + ">")
+	fmt.Fprintf(b, "</%s>", n.tag)
 }

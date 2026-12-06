@@ -2,6 +2,7 @@ package pine
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -13,16 +14,16 @@ type pair struct{ name, value string }
 
 // node is the Go copy of one rendered Node, kept to diff the next render
 // against. el is the page element it was drawn as.
-type node struct {
+type node[E Element[E]] struct {
 	text     bool
 	tag      string
 	content  string
 	attrs    []pair
-	children []*node
-	el       Element
+	children []*node[E]
+	el       E
 }
 
-func (n *node) attr(name string) (string, bool) {
+func (n *node[E]) attr(name string) (string, bool) {
 	for _, a := range n.attrs {
 		if a.name == name {
 			return a.value, true
@@ -33,7 +34,7 @@ func (n *node) attr(name string) (string, bool) {
 
 // set gives name one value; a repeated name keeps its first position and
 // its last value.
-func (n *node) set(name, value string) {
+func (n *node[E]) set(name, value string) {
 	for i, a := range n.attrs {
 		if a.name == name {
 			n.attrs[i].value = value
@@ -66,7 +67,7 @@ func (l *layout) of(v vm.Value, names ...string) ([]int, bool) {
 // snapshotter copies a Buzz Node tree. Each handler lands in handlers under
 // "<event> <path>", path being its node's position from the root. The
 // node's element carries data-on-<event>=<path> for Listen to report.
-type snapshotter struct {
+type snapshotter[E Element[E]] struct {
 	nodeAt, attrAt, handlerAt layout
 	handlers                  map[string]vm.Value
 	path                      []byte
@@ -75,14 +76,14 @@ type snapshotter struct {
 var errNotNode = errors.New("pine: view returned a value that is not a Node")
 
 // tree copies the Node tree under v, collecting its handlers.
-func (s *snapshotter) tree(v vm.Value) (*node, map[string]vm.Value, error) {
+func (s *snapshotter[E]) tree(v vm.Value) (*node[E], map[string]vm.Value, error) {
 	s.handlers = map[string]vm.Value{}
 	s.path = append(s.path[:0], '0')
 	n, err := s.node(v)
 	return n, s.handlers, err
 }
 
-func (s *snapshotter) node(v vm.Value) (*node, error) {
+func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 	at, ok := s.nodeAt.of(v, "kind", "tag", "content", "attrs", "handlers", "children")
 	if !ok {
 		return nil, errNotNode
@@ -94,10 +95,10 @@ func (s *snapshotter) node(v vm.Value) (*node, error) {
 	}
 	if kind == "text" {
 		content, _ := v.ObjectFieldAt(at[2])
-		return &node{text: true, content: content.AsString()}, nil
+		return &node[E]{text: true, content: content.AsString()}, nil
 	}
 	tag, _ := v.ObjectFieldAt(at[1])
-	n := &node{tag: tag.AsString()}
+	n := &node[E]{tag: tag.AsString()}
 	if n.tag == "" {
 		return nil, errors.New("pine: an element Node has no tag")
 	}
@@ -125,13 +126,13 @@ func (s *snapshotter) node(v vm.Value) (*node, error) {
 		}
 		msg, _ := h.ObjectFieldAt(hat[1])
 		path := string(s.path)
-		s.handlers[event+" "+path] = msg
+		s.handlers[fmt.Sprintf("%s %s", event, path)] = msg
 		n.set("data-on-"+event, path)
 	}
 	children, _ := v.ObjectFieldAt(at[5])
 	items := children.ListItems()
 	if len(items) > 0 {
-		n.children = make([]*node, 0, len(items))
+		n.children = make([]*node[E], 0, len(items))
 	}
 	for i, c := range items {
 		mark := len(s.path)
@@ -147,7 +148,7 @@ func (s *snapshotter) node(v vm.Value) (*node, error) {
 }
 
 // build creates next's element and everything under it.
-func (a *app) build(next *node) Element {
+func (a *app[E]) build(next *node[E]) E {
 	if next.text {
 		next.el = a.dom.CreateText(next.content)
 		return next.el
@@ -165,7 +166,7 @@ func (a *app) build(next *node) Element {
 // patch makes parent's child at index match next, given old was drawn
 // there. Nodes are matched by position: an element whose tag is unchanged
 // is kept, so a focused input survives a redraw.
-func (a *app) patch(parent Element, index int, old, next *node) {
+func (a *app[E]) patch(parent E, index int, old, next *node[E]) {
 	if old == nil {
 		parent.Append(a.build(next))
 		return
