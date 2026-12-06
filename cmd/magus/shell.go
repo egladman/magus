@@ -172,6 +172,21 @@ func guardCacheDir(rootOverride string) func(root string) (string, error) {
 	}
 }
 
+// guardStoreDir resolves the store a workspace's repository shares, as guardCacheDir
+// resolves its cache directory.
+func guardStoreDir(rootOverride string) func(root string) (string, error) {
+	return func(root string) (string, error) {
+		if root != "" {
+			return magus.ResolveStoreDir(root, cliOptions()...)
+		}
+		found, err := workspace.FindRoot(rootOverride)
+		if err != nil {
+			return "", err
+		}
+		return magus.ResolveStoreDir(found, workspace.WithLoadedConfig(globalCfg))
+	}
+}
+
 // guardRoot finds the workspace whose rules the guard enforces, searching from override,
 // or from the cwd when it is "". A variable so the hook's own tests judge by the built-in
 // rules alone rather than by the policy of whichever checkout they happen to run in.
@@ -198,6 +213,7 @@ func hookEnv() guard.HookEnv {
 				append(cliOptions(), workspace.WithLoadedConfig(globalCfg), magus.WithVersion(version))...)
 		},
 		CacheDir: guardCacheDir,
+		StoreDir: guardStoreDir,
 		LoadedCacheDir: func(root string) (string, error) {
 			return magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
 		},

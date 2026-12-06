@@ -89,6 +89,7 @@ type Cache struct {
 	diskAt         time.Time    // when diskBytes was computed (zero = never)
 	mtimes         *mtimeStore  // mtime fast-path for source hashing
 	outputs        *OutputStore // per-execution captured-output store (target output refs)
+	coverage       coverageQueue
 	exportMu       sync.RWMutex // guards Export/Import against concurrent Run writes
 	evictMu        sync.Mutex   // serializes evictLRU so concurrent Runs don't over-evict each other's fresh manifests
 	failureHinted  sync.Map     // cache key -> struct{}: keys emitUnchangedFailureHint already spoke for
@@ -1277,7 +1278,12 @@ func (c *Cache) recordOutput(ctx context.Context, s Step, hash, settled string, 
 		// written when the recomputed key still equals the one being recorded, so a
 		// source edited mid-run can never store lines that misdescribe the key.
 		var lines []string
-		switch h2, lerr := c.hashStepInputs(ctx, &s, &lines); {
+		h2, lerr := c.hashStepInputs(ctx, &s, &lines)
+		if err == nil {
+			stored.Key = hash
+			c.queueCoverage(stored, lines, lerr == nil && h2 == hash)
+		}
+		switch {
 		case lerr != nil:
 			c.log.DebugContext(ctx, "cache.debug", slog.String("msg",
 				fmt.Sprintf("key inputs for %s (%s): %v", s.ProjectPath, shortHash(hash), lerr)))

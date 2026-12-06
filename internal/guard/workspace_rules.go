@@ -1227,6 +1227,8 @@ type Wiring struct {
 	// RecordTargetPolicies becomes that Dependencies member too.
 	RecordTargetPolicies func(ctx context.Context, root string, ws types.WorkspaceRepository) error
 	CacheDir             func(root string) (string, error)
+	// StoreDir becomes that Dependencies member. Nil leaves a push's runs unread.
+	StoreDir func(root string) (string, error)
 	// Trace starts the named phase of the caller's trace and returns its end. Nil traces
 	// nothing.
 	Trace func(ctx context.Context, phase string) (end func())
@@ -1267,7 +1269,8 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		TargetPolicies:       w.TargetPolicies,
 		RecordTargetPolicies: w.RecordTargetPolicies,
 		CacheDir:             w.CacheDir,
-		NotesShared:          w.Config.Knowledge.Notes.Shared,
+		StoreDir:             w.StoreDir,
+		NotesShared:         w.Config.Knowledge.Notes.Shared,
 		Spells:               project.DefaultSpellRegistry().All,
 		Revision:             revisionAt,
 		TrackedFiles:         trackedFilesAt,

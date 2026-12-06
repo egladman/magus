@@ -76,6 +76,7 @@ func (e HookEnv) loadDependenciesAt(ctx context.Context, rootOverride string, au
 		TargetPolicies:       e.targetPolicies(rootOverride, inspect),
 		RecordTargetPolicies: e.recordTargetPolicies(rootOverride),
 		CacheDir:             e.CacheDir(rootOverride),
+		StoreDir:             e.storeDir(rootOverride),
 		Trace:                e.Trace,
 	})
 	deps = checkoutJudgeDeps(ctx, deps, root, binary)

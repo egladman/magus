@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/egladman/magus/internal/cache"
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/observability/otlp"
 	"github.com/egladman/magus/internal/recorder"
@@ -392,6 +393,22 @@ func ResolveCacheDir(root string, opts ...Option) (string, error) {
 		return "", err
 	}
 	return resolveCacheDir(root, cfg), nil
+}
+
+// StoreDir is the store every checkout of the workspace's repository shares; see
+// [config.StoreDir].
+func (m *Magus) StoreDir() (string, error) {
+	return config.StoreDir(m.ws.Root, m.cfg)
+}
+
+// ResolveStoreDir is the store an Open of the workspace at root would share, read without
+// opening it, as ResolveCacheDir reads the cache directory.
+func ResolveStoreDir(root string, opts ...Option) (string, error) {
+	cfg, err := loadConfig(root, opts...)
+	if err != nil {
+		return "", err
+	}
+	return config.StoreDir(root, cfg)
 }
 
 // CacheKeyVersion is the hashing-scheme version this binary computes cache keys

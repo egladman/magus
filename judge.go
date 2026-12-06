@@ -85,6 +85,14 @@ func (m *Magus) guardCacheDir(root string) (string, error) {
 	return ResolveCacheDir(root, m.processOptions()...)
 }
 
+// guardStoreDir is the shared store of the workspace at root, for the guard.
+func (m *Magus) guardStoreDir(root string) (string, error) {
+	if m.ownRoot(root) {
+		return m.StoreDir()
+	}
+	return ResolveStoreDir(root, m.processOptions()...)
+}
+
 // guardDependencies is what the guard judges a call with no lease by.
 func (m *Magus) guardDependencies(ctx context.Context) (guard.Dependencies, error) {
 	return m.guardDependenciesAt(ctx, guard.CallAuthority{})
@@ -114,6 +122,7 @@ func (m *Magus) guardDependenciesAt(ctx context.Context, authority guard.CallAut
 			return Inspect(ctx, root, m.processOptions()...)
 		},
 		CacheDir: m.guardCacheDir,
+		StoreDir: m.guardStoreDir,
 	})
 	if notLinked := (*types.EngineNotLinkedError)(nil); errors.As(deps.LoadFailure, &notLinked) {
 		return guard.Dependencies{}, deps.LoadFailure
