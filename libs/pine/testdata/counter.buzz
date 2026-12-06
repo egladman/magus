@@ -1,0 +1,46 @@
+import "pine";
+
+enum Tag { increment, decrement }
+
+object Msg {
+    tag: Tag,
+}
+
+object Model {
+    count: int = 0,
+}
+
+fun init(flags: {str: str}) > Model {
+    return mut Model{};
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
+    match (msg.tag) {
+        .increment -> {
+            model.count = model.count + 1;
+        },
+        .decrement -> {
+            model.count = model.count - 1;
+        },
+    }
+    return [];
+}
+
+fun label(content: str) > pine\Node::<Msg> {
+    return pine\text::<Msg>(content);
+}
+
+fun view(model: Model) > pine\Node::<Msg> {
+    return pine\div::<Msg>([], children: [
+        pine\button::<Msg>([], click: Msg{ tag = .decrement }, children: [label("-")]),
+        label("{model.count}"),
+        pine\button::<Msg>([], click: Msg{ tag = .increment }, children: [label("+")]),
+    ]);
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = pine\mount::<Model, Msg>("app", program: pine\Program::<Model, Msg>{ init = init, update = update, view = view });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

@@ -1,4 +1,4 @@
-package ui
+package pine
 
 // DOM is the page as the runtime drives it. Browser backs it with the real
 // document and Recorder with an in-memory tree. Every method is called from

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" data-pine-measure>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pine benchmark</title>
+<link rel="stylesheet" href="pico.min.css">
+</head>
+<body>
+<main class="container" id="app" data-rows="1000"></main>
+<script type="text/buzz" src="bench.buzz"></script>
+<script src="wasm_exec.js"></script>
+<script>
+const go = new Go();
+WebAssembly.instantiateStreaming(fetch("pine.wasm"), go.importObject).then((r) => go.run(r.instance));
+</script>
+</body>
+</html>

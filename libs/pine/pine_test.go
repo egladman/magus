@@ -1,4 +1,4 @@
-package ui
+package pine
 
 import (
 	"context"
@@ -36,7 +36,7 @@ func (s *ProgramSuite) SetupTest() {
 // run executes a program and returns what its main raised.
 func (s *ProgramSuite) run(source string) error {
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI())
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithCollection())
 	std.Register(sess)
 	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, Module(s.rec)))
 	s.Require().NoError(sess.Exec(ctx, source))

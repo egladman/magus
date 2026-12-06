@@ -25,7 +25,7 @@
 <script src="wasm_exec.js"></script>
 <script>
 const go = new Go();
-WebAssembly.instantiateStreaming(fetch("buzz-ui.wasm"), go.importObject).then((r) => go.run(r.instance));
+WebAssembly.instantiateStreaming(fetch("pine.wasm"), go.importObject).then((r) => go.run(r.instance));
 </script>
 </body>
 </html>

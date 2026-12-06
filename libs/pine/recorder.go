@@ -1,4 +1,4 @@
-package ui
+package pine
 
 import (
 	"fmt"
@@ -85,19 +85,19 @@ func (r *Recorder) Errors() []error { return r.errs }
 func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
 	root, ok := r.roots[rootID]
 	if !ok {
-		return fmt.Errorf("ui: no root %q", rootID)
+		return fmt.Errorf("pine: no root %q", rootID)
 	}
 	tag, nth := selector, 0
 	if open := strings.IndexByte(selector, '['); open >= 0 && strings.HasSuffix(selector, "]") {
 		n, err := strconv.Atoi(selector[open+1 : len(selector)-1])
 		if err != nil {
-			return fmt.Errorf("ui: selector %q: %w", selector, err)
+			return fmt.Errorf("pine: selector %q: %w", selector, err)
 		}
 		tag, nth = selector[:open], n
 	}
 	target := root.find(tag, &nth)
 	if target == nil {
-		return fmt.Errorf("ui: no element matches %q", selector)
+		return fmt.Errorf("pine: no element matches %q", selector)
 	}
 	fn := r.listeners[root][event]
 	for at := target; at != nil && at != root; at = at.parent {
@@ -109,7 +109,7 @@ func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("ui: nothing handles %s at %q", event, selector)
+	return fmt.Errorf("pine: nothing handles %s at %q", event, selector)
 }
 
 // ReportUpload reports state for the upload of fileID, as the network
@@ -117,7 +117,7 @@ func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
 func (r *Recorder) ReportUpload(fileID int, state UploadState) error {
 	report, ok := r.pending[fileID]
 	if !ok {
-		return fmt.Errorf("ui: no upload of file %d is running", fileID)
+		return fmt.Errorf("pine: no upload of file %d is running", fileID)
 	}
 	if state.Done || state.Err != nil {
 		delete(r.pending, fileID)

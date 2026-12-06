@@ -11,7 +11,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/libs/ui"
+	"github.com/egladman/magus/libs/pine"
 )
 
 // offered are the gopherbuzz modules a page program may import. The rest
@@ -19,7 +19,7 @@ import (
 var offered = []string{"std", "math", "buffer", "errors", "serializecore", "serialize"}
 
 // main runs the page's Buzz program: the one <script type="text/buzz">,
-// inline or by src. The program's own main mounts it with the ui module.
+// inline or by src. The program's own main mounts it with the pine module.
 func main() {
 	if err := run(context.Background()); err != nil {
 		report(err)
@@ -33,14 +33,14 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI())
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithCollection())
 	var mods []buzz.Module
 	for _, m := range std.Modules {
 		if slices.Contains(offered, m.Name) {
 			mods = append(mods, m)
 		}
 	}
-	mods = append(mods, ui.Module(ui.Browser()))
+	mods = append(mods, pine.Module(pine.Browser()))
 	env := buzz.ModuleEnv{Ctx: ctx, Out: consoleWriter{}}
 	if err := sess.Provide(env, mods...); err != nil {
 		return err
@@ -63,7 +63,7 @@ func programSource() (string, error) {
 		return "", errors.New(`the page has no <script type="text/buzz">`)
 	}
 	if src := script.Call("getAttribute", "src"); src.Truthy() {
-		return ui.FetchText(src.String())
+		return pine.FetchText(src.String())
 	}
 	return script.Get("textContent").String(), nil
 }

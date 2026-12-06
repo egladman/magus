@@ -1,9 +1,10 @@
-package ui
+package pine
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -16,22 +17,22 @@ const LabelWASM = "wasm"
 // events are the DOM events a handler can name, matching the On enum.
 var events = []string{"click", "input", "change"}
 
-// Module is the ui module rendering into dom. It provides the result module
-// too when the session has none, since ui's types name it.
+// Module is the pine module rendering into dom. It provides the result module
+// too when the session has none, since pine's types name it.
 func Module(dom DOM) buzz.Module {
 	return buzz.Module{
 		Name:   ModulePath,
 		Labels: []string{LabelWASM},
 		Bind: func(s *buzz.Session, _ buzz.ModuleEnv) error {
 			if dom == nil {
-				return errors.New("ui: Module needs a DOM")
+				return errors.New("pine: Module needs a DOM")
 			}
 			if !s.HasModuleDecls(result.ModulePath) {
 				s.SetModuleDecls(result.ModulePath, result.Source)
 			}
 			s.SetModuleDecls(ModulePath, Source)
 			s.SetPrivateNatives(ModulePath, map[string]vm.Value{
-				"UiMount": vm.DirectValue("ui.UiMount", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
+				"PineMount": vm.DirectValue("pine.PineMount", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 					return mount(ctx, s, dom, args)
 				}),
 			})
@@ -49,7 +50,11 @@ type app struct {
 	render   vm.Value
 	step     vm.Value
 	tree     *node
+	snap     snapshotter
 	handlers map[string]vm.Value
+	// view pins the tree the handlers came from, which only this struct holds
+	// between events.
+	view     *vm.Pin
 	queue    []delivery
 	draining bool
 	// failed stops a program whose update or view raised: its model and the
@@ -59,17 +64,20 @@ type app struct {
 
 // delivery is one message on its way to update, with the event it carries.
 type delivery struct {
-	msg     vm.Value
+	msg vm.Value
+	// hold keeps msg while the delivery waits: an earlier answer's calls would
+	// otherwise leave nothing naming it.
+	hold    *vm.Pin
 	event   Event
 	state   UploadState
 	failure string
 }
 
-// mount backs UiMount(rootId, init, render, step). It answers "" or why the
+// mount backs PineMount(rootId, init, render, step). It answers "" or why the
 // page cannot hold the program; a raising init or view is returned as raised.
 func mount(ctx context.Context, s *buzz.Session, dom DOM, args []vm.Value) (vm.Value, error) {
 	if len(args) != 4 || !args[0].IsString() {
-		return vm.Null, errors.New("ui: UiMount takes (rootId, init, render, step)")
+		return vm.Null, errors.New("pine: PineMount takes (rootId, init, render, step)")
 	}
 	root, flags, err := dom.Root(args[0].AsString())
 	if err != nil {
@@ -84,12 +92,15 @@ func mount(ctx context.Context, s *buzz.Session, dom DOM, args []vm.Value) (vm.V
 		render: args[2],
 		step:   args[3],
 	}
+	// The page keeps both for its life, so the pins are never released.
+	s.Pin(a.render)
+	s.Pin(a.step)
 	given := vm.NewMap()
 	for k, v := range flags {
 		given.MapSet(k, vm.StringValue(v))
 	}
 	if _, err := s.CallValue(a.ctx, args[1], []vm.Value{given}); err != nil {
-		return vm.Null, fmt.Errorf("ui: init: %w", err)
+		return vm.Null, fmt.Errorf("pine: init: %w", err)
 	}
 	if err := a.draw(); err != nil {
 		return vm.Null, err
@@ -110,6 +121,7 @@ func (a *app) deliver(d delivery) {
 	if a.failed {
 		return
 	}
+	d.hold = a.sess.Pin(d.msg)
 	a.queue = append(a.queue, d)
 	if a.draining {
 		return
@@ -119,7 +131,9 @@ func (a *app) deliver(d delivery) {
 	for len(a.queue) > 0 {
 		next := a.queue[0]
 		a.queue = a.queue[1:]
-		if err := a.answer(next); err != nil {
+		err := a.answer(next)
+		next.hold.Release()
+		if err != nil {
 			a.fail(err)
 			return
 		}
@@ -132,6 +146,9 @@ func (a *app) deliver(d delivery) {
 // fail replaces the page's content with the error and stops the program.
 func (a *app) fail(err error) {
 	a.failed = true
+	for _, d := range a.queue {
+		d.hold.Release()
+	}
 	a.queue = nil
 	a.dom.Report(err)
 	if a.tree != nil {
@@ -156,6 +173,8 @@ func (a *app) answer(d delivery) error {
 		sizes[i] = vm.IntValue(int64(f.Size))
 		mimes[i] = vm.StringValue(f.MIME)
 	}
+	start := time.Now()
+	defer func() { a.timed("update", start) }()
 	effects, err := a.sess.CallValue(a.ctx, a.step, []vm.Value{
 		d.msg,
 		vm.StringValue(d.event.Value),
@@ -170,7 +189,7 @@ func (a *app) answer(d delivery) error {
 		vm.StringValue(d.failure),
 	})
 	if err != nil {
-		return fmt.Errorf("ui: update: %w", err)
+		return fmt.Errorf("pine: update: %w", err)
 	}
 	for _, effect := range effects.ListItems() {
 		if err := a.start(effect); err != nil {
@@ -185,11 +204,11 @@ func (a *app) start(effect vm.Value) error {
 	f := fields(effect)
 	_, kind, ok := f["kind"].EnumCase()
 	if !ok {
-		return errors.New("ui: update returned a value that is not an Effect")
+		return errors.New("pine: update returned a value that is not an Effect")
 	}
 	file := fields(f["file"])
 	if !file["id"].IsInt() {
-		return errors.New("ui: an Effect carries no File")
+		return errors.New("pine: an Effect carries no File")
 	}
 	id := int(file["id"].AsInt())
 	done, failed := f["done"], f["failed"]
@@ -204,36 +223,61 @@ func (a *app) start(effect vm.Value) error {
 	case "upload":
 		progress := f["progress"]
 		req := UploadRequest{FileID: id, URL: f["url"].AsString(), Field: f["field"].AsString()}
+		// The transfer reports long after this call's result is replaced.
+		held := a.sess.Pin(effect)
 		a.dom.Upload(req, func(state UploadState) {
 			switch {
 			case state.Err != nil:
 				a.deliver(delivery{msg: failed, state: state, failure: state.Err.Error()})
+				held.Release()
 			case state.Done:
 				a.deliver(delivery{msg: done, state: state})
+				held.Release()
 			case !progress.IsNull():
 				a.deliver(delivery{msg: progress, state: state})
 			}
 		})
 	default:
-		return fmt.Errorf("ui: unknown effect kind %q", kind)
+		return fmt.Errorf("pine: unknown effect kind %q", kind)
 	}
 	return nil
 }
 
+// phaseTimer is a DOM that records how long each phase of a delivery took.
+type phaseTimer interface {
+	Phase(name string, took time.Duration)
+}
+
+// timed reports the time since start as phase name and returns the new start.
+func (a *app) timed(name string, start time.Time) time.Time {
+	now := time.Now()
+	if t, ok := a.dom.(phaseTimer); ok {
+		t.Phase(name, now.Sub(start))
+	}
+	return now
+}
+
 // draw calls the program's view and patches the page to match.
 func (a *app) draw() error {
+	start := time.Now()
 	v, err := a.sess.CallValue(a.ctx, a.render, nil)
 	if err != nil {
-		return fmt.Errorf("ui: view: %w", err)
+		return fmt.Errorf("pine: view: %w", err)
 	}
-	handlers := map[string]vm.Value{}
-	next, err := snapshot(v, "0", handlers)
+	start = a.timed("view", start)
+	next, handlers, err := a.snap.tree(v)
 	if err != nil {
 		return err
 	}
+	start = a.timed("snapshot", start)
 	a.patch(a.root, 0, a.tree, next)
+	a.timed("patch", start)
 	a.tree = next
 	a.handlers = handlers
+	if a.view != nil {
+		a.view.Release()
+	}
+	a.view = a.sess.Pin(v)
 	return nil
 }
 

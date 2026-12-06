@@ -1,18 +1,54 @@
 //go:build js && wasm
 
-package ui
+package pine
 
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"syscall/js"
+	"time"
 )
 
 // Browser is the DOM of the page this wasm module runs in. Its listeners
 // stay registered for the life of the page.
 func Browser() DOM {
-	return &browser{doc: js.Global().Get("document")}
+	doc := js.Global().Get("document")
+	b := &browser{doc: doc, measure: doc.Get("documentElement").Call("hasAttribute", "data-pine-measure").Bool()}
+	if b.measure {
+		js.Global().Set("pineMemStats", js.FuncOf(memStats))
+	}
+	return b
+}
+
+// memStats answers the page's pineMemStats() with the Go heap's size in
+// bytes and what its collector has cost so far.
+func memStats(js.Value, []js.Value) any {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return map[string]any{
+		"heapAlloc":    float64(m.HeapAlloc),
+		"heapObjects":  float64(m.HeapObjects),
+		"totalAlloc":   float64(m.TotalAlloc),
+		"mallocs":      float64(m.Mallocs),
+		"collections":  float64(m.NumGC),
+		"pauseTotalMs": float64(m.PauseTotalNs) / 1e6,
+		"nextGC":       float64(m.NextGC),
+	}
+}
+
+// Phase adds a "pine:<name>" entry to the browser's performance timeline
+// when the page's html element carries data-pine-measure.
+func (b *browser) Phase(name string, took time.Duration) {
+	if !b.measure {
+		return
+	}
+	perf := js.Global().Get("performance")
+	opts := js.Global().Get("Object").New()
+	opts.Set("end", perf.Call("now"))
+	opts.Set("duration", float64(took)/float64(time.Millisecond))
+	perf.Call("measure", "pine:"+name, opts)
 }
 
 // FetchText waits for url's body. Call it only from main's goroutine: a
@@ -49,6 +85,8 @@ func FetchText(url string) (string, error) {
 
 type browser struct {
 	doc js.Value
+	// measure turns Phase on.
+	measure bool
 	// files holds each picked File object; a File's ID is its index.
 	files []js.Value
 }

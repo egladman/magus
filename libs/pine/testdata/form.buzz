@@ -1,0 +1,51 @@
+import "pine";
+
+enum Tag { named, agreed }
+
+object Msg {
+    tag: Tag,
+}
+
+object Model {
+    name: str = "",
+    agreed: bool = false,
+}
+
+fun init(flags: {str: str}) > Model {
+    return mut Model{ name = flags["name"] ?? "" };
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
+    match (msg.tag) {
+        .named -> {
+            model.name = event.value;
+        },
+        .agreed -> {
+            model.agreed = event.checked;
+        },
+    }
+    return [];
+}
+
+fun view(model: Model) > pine\Node::<Msg> {
+    final box = pine\on::<Msg>(
+        pine\element::<Msg>("input", attrs: [pine\attr("type", value: "checkbox")], children: []),
+        event: pine\On.change,
+        msg: Msg{ tag = .agreed },
+    );
+    final rows = mut [
+        pine\textInput::<Msg>("Name", attrs: [pine\attr("id", value: "name")], value: model.name, input: Msg{ tag = .named }),
+        pine\label::<Msg>([], children: [box, pine\text::<Msg>("Agree")]),
+    ];
+    if (model.agreed) {
+        rows.append(pine\image::<Msg>("/hello.png", alt: "Hello {model.name}"));
+    }
+    return pine\list::<Msg>([], items: rows);
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = pine\mount::<Model, Msg>("app", program: pine\Program::<Model, Msg>{ init = init, update = update, view = view });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

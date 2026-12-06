@@ -1,8 +1,8 @@
-// ui.buzz - browser interfaces in the Elm shape: a model, an update that
+// pine.buzz - browser interfaces in the Elm shape: a model, an update that
 // answers messages, and a view that returns a tree of nodes. Handlers carry
 // message values, never closures. Primitives render semantic HTML and take
 // no styling.
-namespace ui;
+namespace pine;
 
 import "result";
 
@@ -83,7 +83,7 @@ export object Program::<M, G> {
 }
 
 /// @private
-extern fun UiMount(rootId: str, init: any, render: any, step: any) > str;
+extern fun PineMount(rootId: str, init: any, render: any, step: any) > str;
 
 export fun attr(name: str, value: str) > Attr {
     return Attr{ name = name, value = value };
@@ -112,6 +112,9 @@ export fun on::<G>(node: Node::<G>, event: On, msg: G) > Node::<G> {
 }
 
 fun with(attrs: [Attr], extra: [Attr]) > [Attr] {
+    if (attrs.len() == 0) {
+        return extra;
+    }
     final all = attrs.cloneMutable();
     foreach (a in extra) {
         all.append(a);
@@ -204,7 +207,7 @@ export fun preview::<G>(file: File, ready: G, failed: G) > Effect::<G> {
 // answering events. It fails when the page has no such element.
 export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result::<bool> {
     final held = mut [<M>];
-    final failure = UiMount(
+    final failure = PineMount(
         rootId,
         init: fun (flags: {str: str}) > void {
             held.append(program.init(flags));
