@@ -672,7 +672,7 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		return slices.Contains([]string{"edit", "comment"}, ghPullRequestVerb(call))
 	case "git":
 		g := parseGit(call.Args)
-		return !g.opaque && (slices.Contains([]string{"add", "commit"}, g.sub) || objectOnlyGit(g))
+		return !g.opaque && (slices.Contains([]string{"add", "commit"}, g.sub) || objectOnlyGit(g) || switchKeepsWork(g.sub, g.rest))
 	case "magus":
 		words := magusSubcommandWords(call.Args)
 		if len(words) == 0 {
