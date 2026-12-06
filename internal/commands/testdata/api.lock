@@ -13,6 +13,7 @@ config cache.remote.write.enabled
 config cache.size_mb
 config cache.write.enabled
 config checkout.bootstrap
+config checkout.fallback
 config ci.machine.cores
 config ci.machine.memory_mb
 config ci.machine.name
@@ -372,6 +373,7 @@ guard-rule background-unbounded
 guard-rule backtick-substitution
 guard-rule busy-wait
 guard-rule buzz-before-skill
+guard-rule buzz-spawn
 guard-rule cache-clear
 guard-rule cache-dir-write
 guard-rule capture-filter
