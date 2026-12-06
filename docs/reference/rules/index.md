@@ -129,6 +129,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 
 | Rule                                                    | Catches                                                                                         |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [buzz-spawn](buzz-spawn.md)                             | a command an agent's Buzz program starts that would be refused typed                            |
 | [compat-marker](compat-marker.md)                       | a leased worker adding a marker that keeps code for older data or callers                       |
 | [echo-on-success](echo-on-success.md)                   | an `&& echo` that restates what the exit status already says                                    |
 | [focus](focus.md)                                       | a read or write outside the paths the running job declared                                      |
@@ -149,18 +150,18 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [revert-classify](revert-classify.md)                   | a revert that has not classified what it is reverting                                           |
 | [scope-drift](scope-drift.md)                           | a write into a project this session has no dependency edge to                                   |
 | [shared-checkout](shared-checkout.md)                   | a spawn into a checkout a live job already holds and writes                                     |
-| [skill-source](skill-source.md)                         | a write to an installed skill copy rather than to its source                                    |
-| [source-read](source-read.md)                           | an unbounded source read the symbol index has already answered                                  |
-| [spawn-above-parent-tier](spawn-above-parent-tier.md)   | a subagent spawned on a model whose tier ranks above its spawner's                              |
-| [spawn-unplaced](spawn-unplaced.md)                     | a subagent's first call that no waiting spawn names, which then runs under no lease             |
-| [split-run](split-run.md)                               | the same target run again on a different project set, as a separate call                        |
+| [root-context-budget](root-context-budget.md)           | a session's main thread whose context has grown past its level's size                           |
 | [stage-classify](stage-classify.md)                     | staging without classifying, when generated and source differ                                   |
-| [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
 | [unleased-write](unleased-write.md)                     | a write magus cannot attribute while a fleet is running                                         |
 | [workspace-command-failed](workspace-command-failed.md) | a command the workspace's rule could not judge, so only the built-in rules graded it            |
-| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
 | [workspace-write-failed](workspace-write-failed.md)     | a file write the workspace's rule could not judge, so only the built-in rules graded it         |
-| [root-context-budget](root-context-budget.md)           | a session's main thread whose context has grown past its level's size                           |
+| [workspace-spawn-failed](workspace-spawn-failed.md)     | a spawn the workspace's rule could not judge, so only the built-in rules graded it              |
+| [source-read](source-read.md)                           | an unbounded source read the symbol index has already answered                                  |
+| [spawn-unplaced](spawn-unplaced.md)                     | a subagent's first call that no waiting spawn names, which then runs under no lease             |
+| [split-run](split-run.md)                               | the same target run again on a different project set, as a separate call                        |
+| [timed-magus](timed-magus.md)                           | `time` around a silent magus run, which already reports its own durations                       |
+| [skill-source](skill-source.md)                         | a write to an installed skill copy rather than to its source                                    |
+| [spawn-above-parent-tier](spawn-above-parent-tier.md)   | a subagent spawned on a model whose tier ranks above its spawner's                              |
 | [root-heavy-command](root-heavy-command.md)             | a main thread running delegable commands one after another without spawning                     |
 | [root-repeat](root-repeat.md)                           | a main thread running the same delegable command again with no write since                      |
 | [root-result-cap](root-result-cap.md)                   | one tool result too large for a main thread's context, said on its next call                    |

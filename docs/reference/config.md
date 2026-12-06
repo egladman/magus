@@ -33,9 +33,10 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 
 ## checkout
 
-| Config key           | Environment variable | Flag          | Type   |
-| -------------------- | -------------------- | ------------- | ------ |
-| `checkout.bootstrap` | _(file only)_        | _(file only)_ | string |
+| Config key           | Environment variable | Flag          | Type                               |
+| -------------------- | -------------------- | ------------- | ---------------------------------- |
+| `checkout.bootstrap` | _(file only)_        | _(file only)_ | string                             |
+| `checkout.fallback`  | _(file only)_        | _(file only)_ | list _(comma-separated, env only)_ |
 
 ## ci
 
