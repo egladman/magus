@@ -11,7 +11,8 @@ import "magus/lint";
 import "hack/lint/support" as support;
 
 final IMPORT = std\pattern(`^\s*import\s+"([^"]+)"`);
-final MODULE_ROOTS = ["encoding", "magus"];
+// compat: see std/result_twin.go; "vcs" leaves with the twin at vcs/result.
+final MODULE_ROOTS = ["encoding", "magus", "vcs"];
 
 export fun reads() > [str] {
     return ["libs/*/*.buzz"];

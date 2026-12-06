@@ -2366,6 +2366,17 @@ fun release_checks(wouldBeTags: [str], rootVersion: str, alreadyThere: [str]) > 
 // modules installed from a scratch clone first. Nested modules are tagged before the root,
 // all on the release commit. It never pushes.
 
+// tags_are_free fails naming the first module tag in releasing that already exists.
+fun tags_are_free(releasing: {str: str}) > result\Result::<bool> {
+    foreach (dir, version in releasing) {
+        final tag = releases\tagName(dir, version: version);
+        final existing = vcs\tags(pattern: tag);
+        if (existing.error -> failed) { return result\Result::<bool>{ error = failed }; }
+        if (existing.value!.len() > 0) { return result\fail::<bool>("release: tag " + tag + " already exists"); }
+    }
+    return result\ok::<bool>(true);
+}
+
 export fun release(ctx: magus\Context, args: [str]) > void !> any {
     final deliver = ctx.hasCharm("cd");
     final dirtyResult = vcs\isDirty();
@@ -2516,14 +2527,7 @@ export fun release(ctx: magus\Context, args: [str]) > void !> any {
     }
 
     // Before creating any tag, so a failure cannot leave half the modules tagged.
-    foreach (dir, version in releasing) {
-        final tag = releases\tagName(dir, version: version);
-        final existing = vcs\tags(pattern: tag);
-        if (existing.error -> failed) { throw failed.message; }
-        if (existing.value!.len() > 0) {
-            throw "release: tag " + tag + " already exists";
-        }
-    }
+    if (tags_are_free(releasing).error -> failed) { throw failed.message; }
 
     // Nested modules first, each after what it requires, and the root last.
     final deps = mut {<str: [str]>};
@@ -2646,9 +2650,7 @@ export fun release(ctx: magus\Context, args: [str]) > void !> any {
     }
     foreach (tag in wouldBeTags) {
         magus\log.info("release: tag " + tag);
-        if (deliver) {
-            if (vcs\cmd(["tag", tag, at]).error -> failed) { throw failed.message; }
-        }
+        if (deliver) { if (vcs\cmd(["tag", tag, at]).error -> failed) { throw failed.message; } }
     }
     final cleaned = cleanup_scratch(scratch);
     if (cleaned.error != null) { throw cleaned.error!.message; }
