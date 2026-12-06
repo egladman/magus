@@ -799,6 +799,25 @@ func switchKeepsWork(sub string, rest []string) bool {
 	return !o.sets('m', "merge") && !o.sets('C', "force-create") && !o.sets(0, "orphan")
 }
 
+// fastForwardKeepsWork reports a git merge or pull that may only fast-forward, which git
+// refuses over uncommitted work it would overwrite. Any other option or a refspec could
+// merge, squash, stash or force a ref.
+func fastForwardKeepsWork(sub string, rest []string) bool {
+	if sub != "merge" && sub != "pull" {
+		return false
+	}
+	o := readGitOptions(rest, gitVerbSyntax{})
+	if !slices.Contains(o.longs, "ff-only") || strings.Trim(o.shorts, "qv") != "" {
+		return false
+	}
+	for _, name := range o.longs {
+		if !slices.Contains([]string{"ff-only", "quiet", "verbose"}, name) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(o.operands, func(a string) bool { return strings.Contains(a, ":") })
+}
+
 // discardsWorkingTree names a verb whose options overwrite
 // uncommitted work whatever paths it names.
 func discardsWorkingTree(sub string, rest []string) (string, bool) {
