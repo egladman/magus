@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -227,8 +228,7 @@ func TestShapeDenyRepeatsOnlyTheSameReason(t *testing.T) {
 	assert.True(t, strings.HasPrefix(deny("this spawn names no model."), again), "the same reason is")
 }
 
-// One verdict for two calls is stored under two refs. Another commit is never worded as a
-// repeat; another command at the same commit still is, as TestHookCmdShortensARepeatedDenial pins.
+// One verdict for two calls is stored under two refs and never worded as a repeat.
 func TestShapeDenyKeysTheVerdictOnTheCall(t *testing.T) {
 	gate := hint.NewGate(t.TempDir(), "s1")
 	rule := string(denyRuleWholeTree)
@@ -244,7 +244,7 @@ func TestShapeDenyKeysTheVerdictOnTheCall(t *testing.T) {
 	assert.False(t, strings.HasPrefix(got, again), "another commit is no repeat")
 	got, otherCommand := deny(deniedCall{command: "gh pr create", commit: "bbb"})
 	assert.NotEqual(t, otherCommit, otherCommand)
-	assert.True(t, strings.HasPrefix(got, again), "another command at the same commit is a repeat")
+	assert.False(t, strings.HasPrefix(got, again), "another command is no repeat")
 	got, same := deny(deniedCall{command: "git push", commit: "bbb"})
 	assert.Equal(t, otherCommit, same)
 	assert.True(t, strings.HasPrefix(got, again), "the same call is")
@@ -385,6 +385,25 @@ func (s *DenialRouteSuite) TestAContractPickNamesTheForkThatLandsIt() {
 	got := denyContractPick(context.Background(), Dependencies{}, location{workspace: root, dir: root}, "git cherry-pick "+decls, DialectBash)
 	s.Contains(got, "job fork <integration> --checkout <dir>")
 	s.NotContains(got, "dry run")
+}
+
+// A deny the clock caused judged nothing, so its retry is no repeat, whichever rule refused.
+func TestAClockDenyIsNeverWordedAsARepeat(t *testing.T) {
+	gate := hint.NewGate(t.TempDir(), "clock")
+	call := deniedCall{command: "git push origin HEAD:topic", commit: "aaa"}
+	lapsed := &phaseLog{}
+	lapsed.markLapseDenied()
+	unweighed := &phaseLog{}
+	unweighed.record(timedPhase(phaseUnverified, time.Second, time.Millisecond, true))
+	for _, log := range []*phaseLog{lapsed, unweighed} {
+		ctx := context.WithValue(withSecrets(t.Context()), phaseLogKey{}, log)
+		for range 2 {
+			got, _, _ := shapeDeny(ctx, gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, call)
+			assert.NotContains(t, got, "denied again")
+		}
+	}
+	got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict.", "", "", nil, false, call)
+	assert.NotContains(t, got, "denied again", "a lapse set no marker for the judged deny after it")
 }
 
 func TestALapseDenyIsNeverWordedAsARepeat(t *testing.T) {
