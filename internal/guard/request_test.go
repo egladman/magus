@@ -175,6 +175,27 @@ func (s *BuzzMeasureSuite) TestARebaseWithNoLeaseIsStillUnclassified() {
 	reason := directAuthoringCommand("git rebase --onto main HEAD~1", DialectBash, s.at, s.root)
 	s.Contains(reason, fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
 }
+
+func (s *BuzzMeasureSuite) TestAPullRequestReadOrEditWritesNoWorkspaceFile() {
+	for _, line := range []string{
+		`gh pr edit 1104 --title "add pine" --body-file body.md`,
+		`gh pr comment 1104 --body-file body.md`,
+		"gh pr view 1104",
+		"gh pr checks 1104",
+	} {
+		s.Empty(directAuthoringCommand(line, DialectBash, s.at, s.root), line)
+	}
+	s.Contains(directAuthoringCommand("gh pr checkout 1104", DialectBash, s.at, s.root), fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified))
+}
+
+func (s *BuzzMeasureSuite) TestASwitchKeepingUncommittedWorkPasses() {
+	s.Empty(directAuthoringCommand("git switch -c rebase-base origin/main", DialectBash, s.at, s.root))
+	s.Empty(directAuthoringCommand("git switch main", DialectBash, s.at, s.root))
+	for _, line := range []string{"git switch -m main", "git switch -C main origin/main", "git switch --orphan fresh"} {
+		s.Contains(directAuthoringCommand(line, DialectBash, s.at, s.root), fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified), line)
+	}
+}
+
 func (s *BuzzMeasureSuite) TestSettingAVariablePasses() {
 	s.Empty(directAuthoringCommand("export BAGGAGE=magus.lease=x && ./magus run test .", DialectBash, s.at, s.root))
 }

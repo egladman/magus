@@ -70,5 +70,5 @@ func (s *LeaseDenialTextSuite) TestTheCheckoutRefusalSaysTheCheckoutHasNoMagus()
 	got := denyLeaseCheckout(ctx, deps, row.ID, fmt.Sprintf("cd %s && ./magus run go-test .", other))
 	s.Require().True(got.refused())
 	s.Contains(got.Say, "which has no ./magus yet")
-	s.NotContains(got.Say, "&& ./magus")
+	s.NotContains(got.Say, fmt.Sprintf("cd %s &&", held))
 }

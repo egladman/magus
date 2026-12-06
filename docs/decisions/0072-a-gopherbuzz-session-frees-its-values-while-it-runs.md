@@ -35,28 +35,28 @@ Three hosts keep a session open:
 Measured on this branch on 2026-12-05 with `libs/gopherbuzz/session_test.go`, one
 session, 5,000 calls after a 200-call warm-up:
 
-| build       | call                                  | growth                               |
-| ----------- | ------------------------------------- | ------------------------------------ |
+| build       | call                                  | growth                                 |
+| ----------- | ------------------------------------- | -------------------------------------- |
 | default     | allocates 50 small objects per call   | 260,000 live objects, 28,031,008 bytes |
-| default     | returns one new string per call       | 5,000 interned strings               |
-| `buzz_safe` | allocates 50 small objects per call   | none                                 |
-| `buzz_safe` | returns one new string per call       | 5,000 interned strings               |
-| default     | builds one 2,400-byte string per call | fails the built-string bound of 500  |
-| `buzz_safe` | builds one 2,400-byte string per call | 115,000 built strings counted        |
+| default     | returns one new string per call       | 5,000 interned strings                 |
+| `buzz_safe` | allocates 50 small objects per call   | none                                   |
+| `buzz_safe` | returns one new string per call       | 5,000 interned strings                 |
+| default     | builds one 2,400-byte string per call | fails the built-string bound of 500    |
+| `buzz_safe` | builds one 2,400-byte string per call | 115,000 built strings counted          |
 
 In a browser the same build took a 1,000-row pine page from 1 GB to 2.5 GB of wasm
 memory in about 1,400 events, with stalls of up to 1,160 ms.
 
 A read of every store that can grow found 27 of them, and they reduce to six causes:
 
-| cause | what holds the memory                                                                                           | examples                                                                                                                   |
-| ----- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| R1    | A slot is freed only at `Close`.                                                                                | session objects, a cell per captured loop iteration, iterator state, host arguments, constants of dead chunks, dropped fibers |
-| R2    | A value can be born with no owner, and a string always is.                                                      | interned strings on all three builds, built strings of 1,024 bytes or more, host values never adopted                      |
-| R3    | Bookkeeping that belongs to the session lives on one call's interpreter.                                        | the collectables registry, the parent chain a host re-entry breaks, the method-call cache                                  |
-| R4    | Foreign memory is freed only when the script asks.                                                              | FFI allocations, `buffer`                                                                                                  |
-| R5    | A process-wide table has no bound.                                                                              | the disk bytecode store, FFI layouts                                                                                       |
-| R6    | A session accumulator grows with distinct source text, not with calls.                                          | compiled chunks, the import cache                                                                                          |
+| cause | what holds the memory                                                    | examples                                                                                                                      |
+| ----- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| R1    | A slot is freed only at `Close`.                                         | session objects, a cell per captured loop iteration, iterator state, host arguments, constants of dead chunks, dropped fibers |
+| R2    | A value can be born with no owner, and a string always is.               | interned strings on all three builds, built strings of 1,024 bytes or more, host values never adopted                         |
+| R3    | Bookkeeping that belongs to the session lives on one call's interpreter. | the collectables registry, the parent chain a host re-entry breaks, the method-call cache                                     |
+| R4    | Foreign memory is freed only when the script asks.                       | FFI allocations, `buffer`                                                                                                     |
+| R5    | A process-wide table has no bound.                                       | the disk bytecode store, FFI layouts                                                                                          |
+| R6    | A session accumulator grows with distinct source text, not with calls.   | compiled chunks, the import cache                                                                                             |
 
 The JIT cache, the parse cache, the token pool and the heap attribution table are
 already bounded.
@@ -72,25 +72,25 @@ other covers, and the second frees nothing.
 A session frees its own unreachable values while it runs. The stack stays pointerless
 and the instruction loop gains no barrier.
 
-| behavior                                                                                                                                                                                  | enforcement                                         | State    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | -------- |
-| A stress switch collects at every tick. It runs over the whole suite under `-race`, where a freed slot is never reused and a read of one panics.                                          | a third leg of the gopherbuzz `test` target         | proposed |
-| The same switch runs without `-race`, where a freed slot is reused at once, and the conformance suite's output is compared with `buzz_safe`.                                              | a fourth leg of the gopherbuzz `test` target        | proposed |
-| `ReadCollectStats` counts collections, slots swept, collections deferred and time spent marking.                                                                                          | `libs/gopherbuzz/vm/collector.go`                                    | in progress |
-| The `Owner` holds the list of its executing interpreters and the collectables registry.                                                                                                   | `libs/gopherbuzz/vm/owner.go`                                       | in progress |
-| One marker covers every root. `Release` uses it first, so `Close` and the collector cannot disagree about what is reachable.                                                              | `vm`                                                | in progress |
-| A session collects at the tick of whichever interpreter is running, and when a call returns, to the host or to a native. It sweeps only its own slots and marks without the table lock.   | `vm`, behind a construction option                  | in progress |
-| A collection is due when the session has allocated at least max(floor, live after the last collection) slots since that collection.                                                       | `vm`                                                | in progress |
-| The method-call cache of every surviving interpreter is cleared after a sweep.                                                                                                            | `libs/gopherbuzz/vm/vm.go`                                          | in progress |
-| A host that keeps a value across calls pins it: `Session.Pin(v)` returns a `Pin` with `Value()` and `Release()`. A call's result is valid until the session's next call.                   | `libs/gopherbuzz` session API                       | in progress |
-| Only compile-time constants stay interned process-wide. A string built at run time takes a slot its session owns.                                                                         | `libs/gopherbuzz/vm/value.go`, `libs/gopherbuzz/vm/owner.go`                        | in progress |
-| A built string of 1,024 bytes or more and a host-made value, a str included, are claimed by a session at the first boundary they cross. No host constructor takes an owner.              | `libs/gopherbuzz/vm/value.go`, `libs/gopherbuzz/vm/value_nanbox.go` | in progress |
-| Each interpreter keeps a scratch root list for the results of callbacks and re-entrant calls, so nested interpreters collect too.                                                         | `libs/gopherbuzz/vm/collector.go`, `libs/gopherbuzz/vm/operators.go`, `libs/gopherbuzz/session.go` | in progress |
-| pine opts in and returns to the default build.                                                                                                                                            | `libs/pine`                                         | proposed |
-| A daemon pool worker's session opts in. Its bindings pin what they keep, and an encoder's results stay held until the call that takes them returns.                                       | `internal/interp/runtime.go`, `internal/interp/bindings`, `libs/gopherbuzz/vm/owner.go` | in progress |
-| Collection is on for every session, with the floor set above the peak object count of one magusfile evaluation.                                                                           | `libs/gopherbuzz`                                   | proposed |
-| The long-session test covers small objects, built strings, long built strings, the unowned count, a suspended fiber, a pinned value, a collectable dropped in a later call, and a pooled session. | `libs/gopherbuzz/session_e2e_test.go`, behind the `e2e` tag | in progress |
-| pine builds with `buzz_safe` until it can opt in, and the README says so.                                                                                                                 | `libs/pine/magusfile.buzz`                          | in progress |
+| behavior                                                                                                                                                                                          | enforcement                                                                                        | State       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------- |
+| A stress switch collects at every tick. It runs over the whole suite under `-race`, where a freed slot is never reused and a read of one panics.                                                  | a third leg of the gopherbuzz `test` target                                                        | proposed    |
+| The same switch runs without `-race`, where a freed slot is reused at once, and the conformance suite's output is compared with `buzz_safe`.                                                      | a fourth leg of the gopherbuzz `test` target                                                       | proposed    |
+| `ReadCollectStats` counts collections, slots swept, collections deferred and time spent marking.                                                                                                  | `libs/gopherbuzz/vm/collector.go`                                                                  | in progress |
+| The `Owner` holds the list of its executing interpreters and the collectables registry.                                                                                                           | `libs/gopherbuzz/vm/owner.go`                                                                      | in progress |
+| One marker covers every root. `Release` uses it first, so `Close` and the collector cannot disagree about what is reachable.                                                                      | `vm`                                                                                               | in progress |
+| A session collects at the tick of whichever interpreter is running, and when a call returns, to the host or to a native. It sweeps only its own slots and marks without the table lock.           | `vm`, behind a construction option                                                                 | in progress |
+| A collection is due when the session has allocated at least max(floor, live after the last collection) slots since that collection.                                                               | `vm`                                                                                               | in progress |
+| The method-call cache of every surviving interpreter is cleared after a sweep.                                                                                                                    | `libs/gopherbuzz/vm/vm.go`                                                                         | in progress |
+| A host that keeps a value across calls pins it: `Session.Pin(v)` returns a `Pin` with `Value()` and `Release()`. A call's result is valid until the session's next call.                          | `libs/gopherbuzz` session API                                                                      | in progress |
+| Only compile-time constants stay interned process-wide. A string built at run time takes a slot its session owns.                                                                                 | `libs/gopherbuzz/vm/value.go`, `libs/gopherbuzz/vm/owner.go`                                       | in progress |
+| A built string of 1,024 bytes or more and a host-made value, a str included, are claimed by a session at the first boundary they cross. No host constructor takes an owner.                       | `libs/gopherbuzz/vm/value.go`, `libs/gopherbuzz/vm/value_nanbox.go`                                | in progress |
+| Each interpreter keeps a scratch root list for the results of callbacks and re-entrant calls, so nested interpreters collect too.                                                                 | `libs/gopherbuzz/vm/collector.go`, `libs/gopherbuzz/vm/operators.go`, `libs/gopherbuzz/session.go` | in progress |
+| pine opts in and returns to the default build.                                                                                                                                                    | `libs/pine`                                                                                        | proposed    |
+| A daemon pool worker's session opts in. Its bindings pin what they keep, and an encoder's results stay held until the call that takes them returns.                                               | `internal/interp/runtime.go`, `internal/interp/bindings`, `libs/gopherbuzz/vm/owner.go`            | in progress |
+| Collection is on for every session, with the floor set above the peak object count of one magusfile evaluation.                                                                                   | `libs/gopherbuzz`                                                                                  | proposed    |
+| The long-session test covers small objects, built strings, long built strings, the unowned count, a suspended fiber, a pinned value, a collectable dropped in a later call, and a pooled session. | `libs/gopherbuzz/session_e2e_test.go`, behind the `e2e` tag                                        | in progress |
+| pine builds with `buzz_safe` until it can opt in, and the README says so.                                                                                                                         | `libs/pine/magusfile.buzz`                                                                         | in progress |
 
 ### It does not wait for a quiet moment
 
@@ -139,13 +139,13 @@ Each step merges green by itself, smallest blast radius first.
 Step 1 is the value lifetime suite in `libs/gopherbuzz/session_test.go`. Run on 2026-12-05 on the default
 build, on `buzz_safe`, and on the default build under `-race`:
 
-| test                                                                      | result on all three                      |
-| ------------------------------------------------------------------------- | ---------------------------------------- |
-| a value the host keeps reads the same after 2,000 later calls             | passes                                   |
-| another session reads a kept session's values while it runs and after it closes | passes                             |
-| a host-driven fiber resumes after later calls                             | passes                                   |
-| a session answers while 200 others open and close                         | passes                                   |
-| collectables dropped across calls are collected                           | fails: 0 of 1,000 `collect()` calls ran  |
+| test                                                                            | result on all three                     |
+| ------------------------------------------------------------------------------- | --------------------------------------- |
+| a value the host keeps reads the same after 2,000 later calls                   | passes                                  |
+| another session reads a kept session's values while it runs and after it closes | passes                                  |
+| a host-driven fiber resumes after later calls                                   | passes                                  |
+| a session answers while 200 others open and close                               | passes                                  |
+| collectables dropped across calls are collected                                 | fails: 0 of 1,000 `collect()` calls ran |
 
 The last row is cause R3 confirmed by a run. Step 2 is built and turns it green,
 with a pinned value kept and an unpinned result collected after later calls. pine
@@ -161,12 +161,12 @@ Step 3 is built. `appendEdges` in `libs/gopherbuzz/vm/collectable.go` is the one
 of what a value holds; the sweep's mark and the owner's claim and release walk both
 read it. Before it, each walk kept its own list and each missed edges the other had:
 
-| edge                                                  | mark before | claim and release before | now                |
-| ----------------------------------------------------- | ----------- | ------------------------ | ------------------ |
-| a type's static fields, an enum's values and cases    | missed      | walked                   | both               |
-| a fiber's stack and result, a loop's collection       | walked      | missed                   | both               |
-| a function's or a type's declaring environment        | missed      | missed                   | mark only          |
-| an instance's type and that type's methods            | missed      | missed                   | mark only          |
+| edge                                               | mark before | claim and release before | now       |
+| -------------------------------------------------- | ----------- | ------------------------ | --------- |
+| a type's static fields, an enum's values and cases | missed      | walked                   | both      |
+| a fiber's stack and result, a loop's collection    | walked      | missed                   | both      |
+| a function's or a type's declaring environment     | missed      | missed                   | mark only |
+| an instance's type and that type's methods         | missed      | missed                   | mark only |
 
 The last two rows are scopes. The mark follows them. A claim does not, because a
 session may hold a function another session declared, and taking that scope would
@@ -194,14 +194,14 @@ behind `//go:build e2e` and run with `magus run go-test:e2e libs/gopherbuzz`
 segment the way it pairs `_integration`, and no longer reads a test's name. Run on
 2026-12-05:
 
-| run                                              | result                                              |
-| ------------------------------------------------ | --------------------------------------------------- |
-| default build, `buzz_safe`, default under `-race` | every test passes                                   |
-| `go-test:e2e`, default build, before step 5       | passes except the two long-session string cases     |
-| small objects, 5,000 calls                    | under the floor plus 500; it was 260,000 live objects |
-| stress switch under `-race`, the tests it had failed | pass, after each test host pinned what it keeps  |
-| stress switch under `-race`, whole root package   | not finished: over 16 minutes with no output        |
-| stress switch without `-race`                     | not run                                             |
+| run                                                  | result                                                |
+| ---------------------------------------------------- | ----------------------------------------------------- |
+| default build, `buzz_safe`, default under `-race`    | every test passes                                     |
+| `go-test:e2e`, default build, before step 5          | passes except the two long-session string cases       |
+| small objects, 5,000 calls                           | under the floor plus 500; it was 260,000 live objects |
+| stress switch under `-race`, the tests it had failed | pass, after each test host pinned what it keeps       |
+| stress switch under `-race`, whole root package      | not finished: over 16 minutes with no output          |
+| stress switch without `-race`                        | not run                                               |
 
 The switch is the `buzz_collect_eager` build tag; `libs/gopherbuzz/vm/collector_eager.go` and `collector_other.go` hold its constant. It collects at every instruction
 and every return to the host, for every session whether or not it opted in. Its
@@ -232,11 +232,11 @@ falls when the last str over a buffer goes, so it can run high while one survive
 
 Run on 2026-12-05, 5,000 calls after a 200-call warm-up, with `go-test:e2e`:
 
-| case                                  | before step 5            | default build | `buzz_safe` |
-| ------------------------------------- | ------------------------ | ------------- | ----------- |
-| returns one new str per call          | 5,000 interned strs      | under 500     | under 500   |
-| builds one 2,400-byte str per call    | 115,000 built strs       | under 500     | under 500   |
-| allocates 50 small objects per call   | passes since step 4      | passes        | passes      |
+| case                                | before step 5       | default build | `buzz_safe` |
+| ----------------------------------- | ------------------- | ------------- | ----------- |
+| returns one new str per call        | 5,000 interned strs | under 500     | under 500   |
+| builds one 2,400-byte str per call  | 115,000 built strs  | under 500     | under 500   |
+| allocates 50 small objects per call | passes since step 4 | passes        | passes      |
 
 The default suite passes on the default build, on `buzz_safe` and under `-race`.
 The tagged suites pass under `-race` too. Strs equal by content
@@ -259,12 +259,12 @@ No test held one across a collection. `TestFreeKeepsAStrTheInterpreterReaches` i
 
 Run on 2026-12-05:
 
-| check                                                                 | result  |
-| --------------------------------------------------------------------- | ------- |
-| default suite: default build, `buzz_safe`, `-race`                    | passes  |
-| `go-test:e2e`: default build, `buzz_safe`, `-race`                    | passes  |
-| a native returns two new strs per call, 5,000 calls                   | under 500 interned, live slots within the floor |
-| hosts that make strs (`libs/pine`, `libs/diagram`, `internal/interp`, `internal/dry`, `internal/queue`, `internal/spell`, `std`), default build and `-race` | passes |
+| check                                                                                                                                                       | result                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| default suite: default build, `buzz_safe`, `-race`                                                                                                          | passes                                          |
+| `go-test:e2e`: default build, `buzz_safe`, `-race`                                                                                                          | passes                                          |
+| a native returns two new strs per call, 5,000 calls                                                                                                         | under 500 interned, live slots within the floor |
+| hosts that make strs (`libs/pine`, `libs/diagram`, `internal/interp`, `internal/dry`, `internal/queue`, `internal/spell`, `std`), default build and `-race` | passes                                          |
 
 Two costs are accepted:
 
@@ -302,16 +302,16 @@ cache.
 
 Run on 2026-12-05:
 
-| check                                                                              | result |
-| ---------------------------------------------------------------------------------- | ------ |
-| default suite: default build, `buzz_safe`, `-race`                                 | passes |
-| `go-test:e2e`: default build, `buzz_safe`, `-race`                                 | passes |
-| one call of `map` over 2,000 rows, each callback making 50 objects                 | more than two collections during the call; it was none |
-| each of the eight callback builtins, 300 rows, against a session that never frees | same answer |
-| a native that makes 200 calls and keeps every result                               | every result intact |
-| the three nested cases, eager switch under `-race`, with the scratch roots off     | fail: a freed value is read |
-| the same with the scratch roots on                                                 | pass |
-| eager switch under `-race`, `libs/gopherbuzz/vm` and `libs/gopherbuzz/std`         | passes |
+| check                                                                             | result                                                 |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| default suite: default build, `buzz_safe`, `-race`                                | passes                                                 |
+| `go-test:e2e`: default build, `buzz_safe`, `-race`                                | passes                                                 |
+| one call of `map` over 2,000 rows, each callback making 50 objects                | more than two collections during the call; it was none |
+| each of the eight callback builtins, 300 rows, against a session that never frees | same answer                                            |
+| a native that makes 200 calls and keeps every result                              | every result intact                                    |
+| the three nested cases, eager switch under `-race`, with the scratch roots off    | fail: a freed value is read                            |
+| the same with the scratch roots on                                                | pass                                                   |
+| eager switch under `-race`, `libs/gopherbuzz/vm` and `libs/gopherbuzz/std`        | passes                                                 |
 
 The scratch roots cover what gopherbuzz's own natives hold. A host native that reads
 a value out of a container, calls back into the session, and uses the value after
@@ -323,11 +323,11 @@ The pool did not opt in with this step's first build. A pool worker's session is
 installed, so opting it in turns collection on for the bindings. The eager switch
 turns it on for every session, and under `-race` on 2026-12-05 it failed there:
 
-| package                     | result                                                                 |
-| --------------------------- | ---------------------------------------------------------------------- |
-| `internal/interp/bindings`  | fails: `TestBuzzAudit`, the four `TestGoFmt` cases and `TestRunCommandScopesAChildToItsProjectsSpells` read a freed value |
-| `internal/interp/replay`    | fails: `TestCodec/TestDecodeWithRebuildsAnInstance` reads a freed value |
-| `internal/interp/bindings/ffi`, `mcpclient`, `transform` | pass                                      |
+| package                                                  | result                                                                                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `internal/interp/bindings`                               | fails: `TestBuzzAudit`, the four `TestGoFmt` cases and `TestRunCommandScopesAChildToItsProjectsSpells` read a freed value |
+| `internal/interp/replay`                                 | fails: `TestCodec/TestDecodeWithRebuildsAnInstance` reads a freed value                                                   |
+| `internal/interp/bindings/ffi`, `mcpclient`, `transform` | pass                                                                                                                      |
 
 Each failure is a binding or a test host that keeps a value in Go across calls with
 no pin. The pool opts in once those pin or root what they keep and this run passes.
@@ -342,13 +342,13 @@ slot. `HoldResult` and `HoldArgs` now give such a value to every running interpr
 
 The run then got further and failed again, in `internal/interp/bindings` only:
 
-| tests                                                                 | what reads a freed value                              |
-| --------------------------------------------------------------------- | ----------------------------------------------------- |
-| five `TestGHACacheBackend` tests, `TestS3Prune`, two `TestS3CacheBackend` tests | a spell's remote cache backend, called from Go |
-| `TestSpellSecretProviderFailsFastWithoutATerminal`                    | a spell's secret provider                             |
-| `TestUpstreamOsEnvHonorsTheAllowlist`, `TestUpstreamFsIsChecked`, `TestUpstreamFileOpenIsChecked`, `TestUpstreamOsExecuteGoesThroughRunExec` | the guarded upstream std modules |
-| `TestFunctionRuleLoadSuite/TestClosedRootPoolWorkerReleasesItsSession` | a pool worker's session                               |
-| `TestNeedsCycleThroughEntryTargetErrors`                              | a pool goroutine; this one panics and ends the run    |
+| tests                                                                                                                                        | what reads a freed value                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| five `TestGHACacheBackend` tests, `TestS3Prune`, two `TestS3CacheBackend` tests                                                              | a spell's remote cache backend, called from Go     |
+| `TestSpellSecretProviderFailsFastWithoutATerminal`                                                                                           | a spell's secret provider                          |
+| `TestUpstreamOsEnvHonorsTheAllowlist`, `TestUpstreamFsIsChecked`, `TestUpstreamFileOpenIsChecked`, `TestUpstreamOsExecuteGoesThroughRunExec` | the guarded upstream std modules                   |
+| `TestFunctionRuleLoadSuite/TestClosedRootPoolWorkerReleasesItsSession`                                                                       | a pool worker's session                            |
+| `TestNeedsCycleThroughEntryTargetErrors`                                                                                                     | a pool goroutine; this one panics and ends the run |
 
 That is 23 reads of a freed value. They had three causes:
 

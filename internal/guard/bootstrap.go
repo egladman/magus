@@ -127,7 +127,6 @@ func (g goCall) linksMagus() bool {
 	return slices.ContainsFunc(g.args[1:], func(a string) bool { return path.Clean(a) == "cmd/magus" })
 }
 
-
 // soleGoCall is the line's call when it is one go command and nothing else: no pipe,
 // chain, redirect, wrapper or subshell. Its environment prefix is left to the caller.
 func soleGoCall(command string, d Dialect) (*syntax.CallExpr, bool) {

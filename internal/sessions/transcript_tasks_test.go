@@ -41,6 +41,7 @@ const (
 	quotedNotice  = `{"isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"The notice read <task-notification><task-id>bc0m5o2bg</task-id><status>completed</status></task-notification>."}]},"type":"assistant","uuid":"q1","timestamp":"2026-10-13T11:39:00.000Z"}`
 	searchPrinted = `{"isSidechain":true,"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01LEU9","type":"tool_result","content":"12 <task-notification><task-id>bc0m5o2bg</task-id><status>completed</status></task-notification>"}]},"uuid":"q2","timestamp":"2026-10-13T11:39:30.000Z"}`
 )
+
 func bgTime(t *testing.T, s string) time.Time {
 	t.Helper()
 	at, err := time.Parse(time.RFC3339Nano, s)
@@ -150,6 +151,7 @@ func TestLiveBackgroundTasksRereadsAReplacedTranscript(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "a transcript cut short is read from its start")
 }
+
 // A session's first checkpoint sweeps the stores no session has written for a week.
 func TestLiveBackgroundTasksSweepsStaleCheckpoints(t *testing.T) {
 	cacheDir := t.TempDir()
@@ -230,6 +232,7 @@ func TestHostResumes(t *testing.T) {
 		})
 	}
 }
+
 // The host version survives a read resumed from a checkpoint whose later lines name none.
 func TestReadBackgroundTranscriptKeepsTheVersionAcrossACheckpoint(t *testing.T) {
 	started := bgTime(t, "2026-10-13T11:37:41.120Z")

@@ -219,9 +219,10 @@ func TestLoadFailureDenyNamesTheRebuildInMagusOwnCheckout(t *testing.T) {
 		"So does putting back a file the load error names as an import it cannot find: `git mv` onto it, `git restore` or `git checkout --` of it, or a write to it. "+
 		"`git restore` and `git checkout --` also put back any other file the load error names.\n"+
 		"%[4]s\n"+
+		"refused: `git push`\n"+
 		"see: %[3]sstale-binary/", staleOwnSay(root), errStaleLoad.Error(), ruleDocsBase, ownRemedyWhy(root)), stored)
 	d := staleBinaryDenial(t.Context(), judgedCall{seam: seamCommand, what: "`git push`"}, unloadStale, failureLines(staleFailures), true, root)
-	assert.Equal(t, fmt.Sprintf("%s\nsee: %sstale-binary/", d.full(), ruleDocsBase), stored)
+	assert.Equal(t, fmt.Sprintf("%s\nrefused: `git push`\nsee: %sstale-binary/", d.full(), ruleDocsBase), stored)
 }
 
 // A checkout with no ./magus is bootstrapped, not rebuilt: there is nothing to move aside.
@@ -271,7 +272,7 @@ func TestLoadFailureOfATypoRefusesChangesNamingTheError(t *testing.T) {
 	stored := shortDeny(t, cacheDir, push, denyRulePolicyUnloaded,
 		fmt.Sprintf("`git push` waits for this workspace's guard policy to load; %s.", rebuildOwnFix(root)))
 	d := unloadedDenial(ctx, judgedCall{seam: seamCommand, verb: "`git push`"}, failures, true, true, hookLocation(ctx, deps).workspace)
-	assert.Equal(t, fmt.Sprintf("%s\nsee: %spolicy-unloaded/", d.full(), ruleDocsBase), stored)
+	assert.Equal(t, fmt.Sprintf("%s\nrefused: `git push`\nsee: %spolicy-unloaded/", d.full(), ruleDocsBase), stored)
 	assert.Contains(t, stored, "\nThe likeliest cause is a ./magus older than the tree.\n")
 
 	other := Judge(ctx, deps, Request{Input: "ls -la", Host: "claude-code", Session: "s1"})

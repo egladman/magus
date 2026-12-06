@@ -43,7 +43,7 @@ func takeDelegation(ctx context.Context) (context.Context, context.CancelFunc, e
 }
 
 // takeHookStamps keeps on ctx the start stamps the glue and a delegating magus left in
-// the environment, and clears them there so nothing this process spawns reads them. It
+// the environment. It clears them there so nothing this process spawns reads them, and
 // returns now as this process's start.
 func takeHookStamps(ctx context.Context) (context.Context, time.Time) {
 	started := time.Now()

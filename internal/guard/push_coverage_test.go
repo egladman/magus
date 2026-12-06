@@ -175,8 +175,8 @@ func (s *NarrowPushSuite) TestAPushWhoseRevisionReadIsCutIsRefusedNamingTheRead(
 	decision, reason := gradePushWithoutGate(ev, "")
 
 	s.Equal(verdict.Deny, decision)
-	s.Contains(reason, "magus did not judge pushing this revision: reading the pushed revision did not finish within ")
-	s.Contains(reason, "refused, never let through")
+	s.Contains(reason, "Not judged: magus did not finish judging pushing this revision: reading the pushed revision did not finish within ")
+	s.Contains(reason, "this is no verdict on the push")
 	s.NoError(deadline.Err(), "the push left judgeReserve to the rules")
 }
 
@@ -205,7 +205,7 @@ func (s *NarrowPushSuite) TestAWorkerWhosePushLapsesIsSentToItsOrchestrator() {
 	decision, reason := gradePushWithoutGate(ev, "fix-a-thing")
 
 	s.Equal(verdict.Deny, decision)
-	s.Contains(reason, "magus did not judge pushing this revision")
+	s.Contains(reason, "magus did not finish judging pushing this revision")
 	s.Contains(reason, "bound to job fix-a-thing")
 }
 
@@ -231,7 +231,7 @@ func (s *NarrowPushSuite) TestAPushWhoseWorkspaceOpenLapsesIsRefusedNamingTheOpe
 	s.Equal(phaseInspect, ev.lapse.cut)
 	s.LessOrEqual(ev.lapse.budget, 20*time.Millisecond, "the open's own budget, not the push's")
 	s.Equal(verdict.Deny, decision)
-	s.Contains(reason, fmt.Sprintf("magus did not judge pushing %s: opening the workspace to weigh the changed files ", head[:12]))
+	s.Contains(reason, fmt.Sprintf("magus did not finish judging pushing %s: opening the workspace to weigh the changed files ", head[:12]))
 }
 
 // A read that answered after ctx ended still answered: a gate it found

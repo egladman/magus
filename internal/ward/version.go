@@ -120,7 +120,6 @@ func RelinkAt(root string) string {
 	return strings.Replace(relinkCommand, " go ", fmt.Sprintf(" go -C %s ", shellWord(root)), 1)
 }
 
-
 // shellWord quotes word for a POSIX shell, and leaves it bare when it can.
 func shellWord(word string) string {
 	const safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" +

@@ -129,6 +129,7 @@ func TestDriftAndGeneratedOutputBoundAStalledOpen(t *testing.T) {
 		<-release
 		return nil, errors.New("released")
 	}}
+	deps.opens = &workspaceOpens{byRoot: map[string]workspaceOpen{}}
 
 	short, cancel := context.WithTimeout(ctx, judgeReserve+100*time.Millisecond)
 	defer cancel()

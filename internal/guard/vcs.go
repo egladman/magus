@@ -126,7 +126,11 @@ func gitDeny(c hint.Invocation, s workspaceScope) (ShellVerdict, bool) {
 	}
 	sub, rest := g.sub, g.rest
 	if op, ok := discardsWorkingTree(sub, rest); ok {
-		return denyWholeTree(op), true
+		v := denyWholeTree(op)
+		if sub == "switch" || sub == "checkout" {
+			v.Deny = fmt.Sprintf("%s destroys uncommitted work, a concurrent agent's included; `git switch <branch>` without it carries that work across, or refuses when it would overwrite any.", op)
+		}
+		return v, true
 	}
 	switch sub {
 	case "stash":
@@ -779,6 +783,20 @@ func stagesAll(rest []string, s workspaceScope) bool {
 func commitsAll(rest []string, s workspaceScope) bool {
 	o := readGitOptions(rest, gitCommitSyntax)
 	return o.sets('a', "all") || coversRoot(o.operands, s)
+}
+
+// switchKeepsWork reports a git switch that writes only committed content: git carries
+// uncommitted work across or refuses. --merge leaves conflict markers in files, and
+// -C or --orphan rewrite a branch.
+func switchKeepsWork(sub string, rest []string) bool {
+	if sub != "switch" {
+		return false
+	}
+	if _, discards := discardsWorkingTree(sub, rest); discards {
+		return false
+	}
+	o := readGitOptions(rest, gitSwitchSyntax)
+	return !o.sets('m', "merge") && !o.sets('C', "force-create") && !o.sets(0, "orphan")
 }
 
 // discardsWorkingTree names a verb whose options overwrite

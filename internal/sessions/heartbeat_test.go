@@ -78,6 +78,7 @@ func TestHeartbeatJSONRoundTrip(t *testing.T) {
 	out.At = in.At
 	assert.Equal(t, in, out)
 }
+
 // Past heartbeatMaxEntries pairs, a stamp rewrites the store by rename to the newest pairs,
 // one line each, dropping any older than heartbeatRetain.
 func TestStampHeartbeatCompactsPastItsBound(t *testing.T) {

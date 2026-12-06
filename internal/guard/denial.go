@@ -91,7 +91,7 @@ func verdictParts(reason, why string) denial {
 // carries all of it with each command's why, and the inline text its first command alone,
 // on every firing, since the command is what a reader acts on. It is returned as served,
 // and nil for a rule with no page.
-func shapeDeny(ctx context.Context, markers hint.Gate, rule, reason, why, note string, remedy []types.NextStep, preview bool) (shown, ref string, served []types.NextStep) {
+func shapeDeny(ctx context.Context, markers hint.Gate, rule, reason, why, note string, remedy []types.NextStep, preview bool, call deniedCall) (shown, ref string, served []types.NextStep) {
 	// The tier, not the compiled default: a recoverable rule a workspace sets to deny
 	// refuses with its page and remedy like any other deny.
 	doc, catalogued := Rule(rule)
@@ -112,21 +112,26 @@ see: %s%s/`, ruleDocsBase, rule), doc.Catches
 	if d.Why != "" {
 		stored += "\n" + d.Why
 	}
+	if line := call.line(); line != "" {
+		stored += "\n" + line
+	}
 	stored += strings.TrimSuffix(hint.Render(remedy, func(n types.NextStep) string { return n.Why }), "\n") + see
 	command := ""
 	if len(remedy) > 0 {
 		command = strings.TrimSuffix(hint.Render(remedy[:1], func(types.NextStep) string { return "" }), "\n")
 	}
-	// Only the same verdict and remedy from the same binary, note aside, is a repeat: a
-	// rule refusing for a second reason would have its Catches line misname it, and after
-	// a role change or a rebuild the new remedy is what the reader needs to see.
+	// A repeat is the same verdict and remedy for the same call from the same binary, note
+	// aside. Anything else is worded in full.
 	marker := hint.MarkerKind("deny-" + strings.ReplaceAll(fmt.Sprintf("%s-%s", rule, reasonDigest(fmt.Sprintf(`%s
 %s
-%s`, d.Say, command, binaryStamp()))), ":", "-"))
+%s
+%s
+%s
+%s`, d.Say, command, call.command, call.checkout, call.commit, binaryStamp()))), ":", "-"))
 	if preview {
 		return fmt.Sprintf("%s%s%s", d.Say, note, command), "", remedy
 	}
-	first := !markers.MarkFired(marker)
+	first := rule == string(advisoryUnfinished) || clockDenied(ctx) || !markers.MarkFired(marker)
 	ref = storeVerdict(ctx, markers.CacheDir(), stored)
 	if ref == "" {
 		hint.AppendServedNext(markers.CacheDir(), remedy)
@@ -182,6 +187,31 @@ func primaryCacheDir(cacheDir string) (string, bool) {
 		return "", false
 	}
 	return filepath.Join(primary, rel), true
+}
+
+// clockDenied reports a judgment whose deny describes the clock, not the call. A retry
+// is judged fresh, so it is never a repeat and sets no marker.
+func clockDenied(ctx context.Context) bool {
+	log := judgmentPhases(ctx)
+	_, unweighed := log.lapsedPhase(phaseUnverified)
+	return log.lapseDenied() || unweighed
+}
+
+// deniedCall is the command a deny refused, the checkout it ran in and the commit it was
+// judged at. Each call gets its own ref and its own repeat marker.
+type deniedCall struct {
+	command, checkout, commit string
+}
+
+// line names the call in a stored verdict, "" when there is nothing to name.
+func (c deniedCall) line() string {
+	switch {
+	case c.command == "":
+		return ""
+	case c.commit == "":
+		return fmt.Sprintf("refused: `%s`", elideCommand(c.command))
+	}
+	return fmt.Sprintf("refused: `%s` at %s", elideCommand(c.command), c.commit)
 }
 
 // namedWorkspaceRule reports whether rule is a workspace rule's own name rather than the

@@ -824,6 +824,7 @@ func TestHookCmdShortensARepeatedDenial(t *testing.T) {
 	assert.NotContains(t, first, see, "the rule's page is in the stored verdict")
 	assert.NotContains(t, first, "denied again")
 
+	assert.NotContains(t, run("echo hi && git stash", "session-1"), "denied again", "another line is another call")
 	repeat := run("echo hi && git stash", "session-1")
 	lines := strings.Split(strings.TrimSpace(repeat), "\n")
 	require.Len(t, lines, 3, "repeat: %q", repeat)

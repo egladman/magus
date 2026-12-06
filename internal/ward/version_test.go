@@ -111,7 +111,6 @@ func (s *RelinkSuite) TestQuotesARootAShellWouldSplit() {
 	s.Equal(`GOEXPERIMENT=jsonv2 go -C '/a b/it'\''s' build -trimpath -o magus ./cmd/magus`, RelinkAt("/a b/it's"))
 }
 
-
 func TestPinnedRelease(t *testing.T) {
 	t.Parallel()
 	for constraint, want := range map[string]string{
