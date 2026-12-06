@@ -3,7 +3,7 @@ namespace casemoves;
 
 import "assert";
 import "result";
-import "vcs";
+import "vcs/result" as vcs;
 import "magus/lint";
 import "hack/lint/support" as support;
 
@@ -69,11 +69,11 @@ fun mergeBase() > str {
     if (vcs\name() != "git") {
         return "";
     }
-    final base = vcs\base() catch "";
+    final base = vcs\base().value ?? "";
     if (base == "") {
         return "";
     }
-    final found = vcs\cmd(["merge-base", "HEAD", base], opts: vcs\CommandOptions{ quiet = true, allowFailure = true }) catch null;
+    final found = vcs\cmd(["merge-base", "HEAD", base], opts: vcs\CommandOptions{ quiet = true, allowFailure = true }).value;
     if (found == null or !found!.ok) {
         return "";
     }
@@ -82,7 +82,7 @@ fun mergeBase() > str {
 
 // fileAt is the file as the base commit held it, null when it did not exist there.
 fun fileAt(base: str, p: str) > str? {
-    final shown = vcs\cmd(["show", "{base}:./{p}"], opts: vcs\CommandOptions{ quiet = true, allowFailure = true }) catch null;
+    final shown = vcs\cmd(["show", "{base}:./{p}"], opts: vcs\CommandOptions{ quiet = true, allowFailure = true }).value;
     if (shown == null or !shown!.ok) {
         return null;
     }

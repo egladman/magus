@@ -24,7 +24,7 @@ namespace nothrow;
 
 import "assert";
 import "proc";
-import "vcs";
+import "vcs/result" as vcs;
 import "result";
 import "std";
 import "encoding/json";
@@ -420,7 +420,9 @@ export fun sites(files: [Path]) > result\Result::<[Site]> {
         }
         final found = mut [<Site>];
         foreach (base in support\sorted(byBase.keys())) {
-            final run = proc\exec("node", args: ["{vcs\root()}/{PARSER}", base],
+            final rootResult = vcs\root();
+            if (rootResult.error -> failed) { throw failed.message; }
+            final run = proc\exec("node", args: ["{rootResult.value!}/{PARSER}", base],
                 opts: proc\ExecOptions{ stdin = byBase[base]!.join("\n"), quiet = true, allowFailure = true });
             if (run.code != 0) {
                 throw "{PARSER} exited {run.code}: " + run.stderr.trim();

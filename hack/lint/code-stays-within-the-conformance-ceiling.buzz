@@ -6,7 +6,7 @@ namespace conformanceceilingrule;
 
 import "assert";
 import "std";
-import "vcs";
+import "vcs/result" as vcs;
 import "magus";
 import "magus/lint";
 import "magusfiles/quality/conformance-ceiling" as ceiling;
@@ -23,7 +23,9 @@ export fun reads() > [str] {
 // check fails each conformance ceiling the change crossed, each item past its anchor that
 // grew, and an index the lens could not vouch for, and prints the advice metrics' violations.
 export fun check(files: [Path]) > [Finding] !> any {
-    final change = magus\change(vcs\base());
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final change = magus\change(baseResult.value!);
     final report = change.conformance();
     final base = change.conformanceBase();
     foreach (line in advice(report, base: base)) {
