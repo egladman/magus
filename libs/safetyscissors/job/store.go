@@ -512,36 +512,53 @@ func (s *Store) endedAttemptDenials(ctx context.Context, id string) ([]Denial, b
 	return denials, known
 }
 
-// List returns every row in the order it was first recorded, as copies. With
-// [WithSweep] every read sweeps first, which may end a row it can prove dead: the one
-// write a read makes. ctx bounds the lock a migration or the sweep's write waits on.
-func (s *Store) List(ctx context.Context) ([]Job, error) {
+// ListOption widens what [Store.List] reads.
+type ListOption func(*listOptions)
+
+type listOptions struct {
+	ended bool
+	swept bool
+}
+
+// IncludingEnded keeps the rows that ended. A reader that looks a row up by id after it
+// ended needs it.
+func IncludingEnded() ListOption {
+	return func(o *listOptions) { o.ended = true }
+}
+
+// Swept runs the [WithSweep] sweep first. The sweep may end a row it can prove dead, and
+// may run VCS probes.
+func Swept() ListOption {
+	return func(o *listOptions) { o.swept = true }
+}
+
+// List returns the live rows in the order they were first recorded, as copies. Without
+// [Swept] no sweep runs, so a hot caller pays for one read. A row [Store.EndDry] ended
+// reads as ended. ctx bounds the lock a migration or the sweep write waits on.
+func (s *Store) List(ctx context.Context, opts ...ListOption) ([]Job, error) {
+	var o listOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	f, err := s.Read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if s.sweep != nil {
+	if o.swept && s.sweep != nil {
 		if f, err = s.sweep(ctx, f); err != nil {
 			return nil, err
 		}
 	}
-	return cloneRows(f.Jobs), nil
-}
-
-// Unswept is [Store.List] without the sweep, for a verb scoped to the rows it names. A
-// row [Store.EndDry] ended reads as ended.
-func (s *Store) Unswept(ctx context.Context) ([]Job, error) {
-	f, err := s.Read(ctx)
-	if err != nil {
-		return nil, err
-	}
 	rows := cloneRows(f.Jobs)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for i, row := range rows {
 		if ended, ok := s.dryEnded[row.ID]; ok {
 			rows[i] = ended.Clone()
 		}
+	}
+	s.mu.Unlock()
+	if !o.ended {
+		rows = slices.DeleteFunc(rows, func(r Job) bool { return r.State.Terminal() })
 	}
 	return rows, nil
 }
@@ -1450,7 +1467,7 @@ func (s *Store) appendGrant(ctx context.Context, id, rule string, fill func(Job,
 	if actor := s.Actor(); actor.Bound() {
 		return Grant{}, s.wrap(&GrantRefusedError{Lease: actor.Lease})
 	}
-	rows, err := s.List(ctx)
+	rows, err := s.List(ctx, IncludingEnded())
 	if err != nil {
 		return Grant{}, err
 	}

@@ -35,7 +35,7 @@ func (s Snapshot) Clone() Snapshot {
 // ReadSnapshot reads store's rows, swept as [Store.List] sweeps them, and
 // its tries as [Store.HeldAttempts] reads them.
 func ReadSnapshot(ctx context.Context, store *Store) Snapshot {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return Snapshot{Err: err}
 	}

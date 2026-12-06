@@ -224,7 +224,7 @@ func StackedHead(ctx context.Context, root string, row job.Declaration, opts typ
 // RetriedDeclaration is the stored spec of the job row names, for a fork naming its id and no
 // spec flag, with row's checkout when --checkout gave one; row as it is when no job has that id.
 func RetriedDeclaration(ctx context.Context, store *Store, row job.Declaration) (job.Declaration, error) {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return row, err
 	}
@@ -241,7 +241,7 @@ func RetriedDeclaration(ctx context.Context, store *Store, row job.Declaration) 
 // WidenedDeclaration is the job's own spec plus the paths it lacks, so a
 // widening is validated as a whole record is.
 func WidenedDeclaration(ctx context.Context, store *Store, id string, add []string) (job.Declaration, error) {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return job.Declaration{}, err
 	}

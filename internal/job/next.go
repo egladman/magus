@@ -9,6 +9,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
+	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
 
@@ -83,7 +84,7 @@ func ActingRole(ctx context.Context, loc Location, placeErr error) (hint.Role, [
 	if id == "" {
 		return hint.RoleUnbound, nil
 	}
-	rows, err := NewStore(loc).List(ctx)
+	rows, err := NewStore(loc).List(ctx, job.IncludingEnded())
 	if err != nil {
 		return hint.RoleWorker, nil
 	}

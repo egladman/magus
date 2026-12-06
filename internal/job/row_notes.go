@@ -47,7 +47,7 @@ func InflightScope(changes []InflightChange, all bool) []InflightChange {
 // a follow-up fixing what the merge left red keeps the row. nil when there is no such row or
 // every postcondition is met.
 func UnfinishedIntegration(ctx context.Context, store *Store, row job.Declaration, observe Observer) ([]string, error) {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil, err
 	}

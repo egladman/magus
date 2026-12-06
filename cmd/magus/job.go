@@ -291,7 +291,7 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 // reportForkFacts prints what a top-level fork leaves waiting. It never stops
 // the fork: policy decides that, on magus\workspace().forkFacts().
 func reportForkFacts(ctx context.Context, store *job.Store, root string) {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		slog.InfoContext(ctx, "the work waiting off the base could not be counted", attr.Error(err), attr.Notice("note"))
 		return
@@ -452,7 +452,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	leases, err := store.List(ctx)
+	leases, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return err
 	}
@@ -524,7 +524,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 // pointAtHolder prints what the holder of job id is doing, then points at the job's
 // console page. A row that is not live prints no holder line.
 func pointAtHolder(ctx context.Context, root string, store *job.Store, id string) {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		fmt.Printf("holder: unknown, since the job list did not read: %v\n", err)
 	}
@@ -942,7 +942,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		return emitNames(os.Stdout, []string{stored.ID})
 	}
 	// The notes compare the row with its peers, which the merge read and did not return.
-	plan, err := store.List(ctx)
+	plan, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return err
 	}
@@ -1359,7 +1359,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 		return err
 	}
 
-	if rows, listErr := store.List(ctx); listErr == nil {
+	if rows, listErr := store.List(ctx, jobtypes.IncludingEnded()); listErr == nil {
 		for _, row := range rows {
 			if !slices.Contains(pos, row.ID) {
 				continue
@@ -1545,7 +1545,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	store = store.InWorkspace(jobWorkspace(ctx, root))
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return err
 	}
@@ -1577,7 +1577,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 		// caller left to remove it.
 		return errors.Join(exit.Usagef("magus job wait: %s", err), endWorktrees(ctx, os.Stdout, store))
 	}
-	if rows, err := store.List(ctx); err == nil {
+	if rows, err := store.List(ctx, jobtypes.IncludingEnded()); err == nil {
 		status.Entries = job.Entries(rows, status.Job)
 	}
 
@@ -1697,7 +1697,7 @@ func jobWatch(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return err
 	}
@@ -1716,7 +1716,7 @@ func jobWatch(ctx context.Context, root string, args []string) error {
 	// The job plan is re-read per batch rather than captured: a holder releases paths as it
 	// goes, and a boundary frozen here would keep attributing a file it gave up.
 	plan := func() []jobtypes.Job {
-		live, lerr := store.List(ctx)
+		live, lerr := store.List(ctx, jobtypes.IncludingEnded())
 		if lerr != nil {
 			return nil
 		}
@@ -1807,7 +1807,7 @@ func noteDefaultedAccepts(ctx context.Context, defaulted []job.DefaultedAccept) 
 
 // refusePaused refuses work under job id while a person has it paused.
 func refusePaused(ctx context.Context, store *job.Store, id string) error {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return fmt.Errorf("magus job exec: read whether %s is paused: %w", id, err)
 	}
@@ -2112,7 +2112,7 @@ func jobApply(ctx context.Context, root string, args []string) error {
 // as the apply leaves it, so two rows of one apply note each other. A dry run's rows are
 // read as they would be written.
 func applyClaimNotes(ctx context.Context, store *job.Store, applied []job.Applied) map[string][]string {
-	rows, err := store.List(ctx)
+	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return nil
 	}

@@ -6,7 +6,7 @@ import "context"
 // caller's context ([WithLease]) names one row, and a rule reads the rest for its
 // parent, children and siblings. An implementation answers from its own store.
 type Reader interface {
-	// List returns every row, ended ones included, or why none could be read. It honors
+	// List returns the rows opts selects, live ones by default, or why none could be read. It honors
 	// ctx's cancellation where its store can.
-	List(ctx context.Context) ([]Job, error)
+	List(ctx context.Context, opts ...ListOption) ([]Job, error)
 }

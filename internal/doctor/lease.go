@@ -35,7 +35,7 @@ func (r *runner) jobPlace() job.Location {
 func checkJobTree(ctx context.Context, loc job.Location, limits config.Jobs, now int64) check.Check {
 	const name = "job-tree"
 
-	rows, err := job.NewStore(job.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx)
+	rows, err := job.NewStore(job.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
 	if err != nil {
 		return check.Check{Name: name, Status: check.Fail, Evidence: check.EvidenceUnknown,
 			Message: fmt.Sprintf("could not read the job store: %v", err)}
@@ -108,7 +108,7 @@ func checkBoundLease(ctx context.Context, loc job.Location, wired ...string) che
 		}
 	}
 
-	rows, err := job.NewStore(job.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx)
+	rows, err := job.NewStore(job.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
 	if err != nil {
 		return check.Check{
 			Name:     name,

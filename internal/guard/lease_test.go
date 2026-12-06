@@ -2724,7 +2724,7 @@ func TestATombstonedBindingIsRefusedUntilItRebinds(t *testing.T) {
 	who := hookAttribution{Host: "claude-code", Session: "8f2c6a1e", Agent: "a1b2c3"}
 	bindCaller(t, ctx, who, held.ID)
 	require.NoError(t, os.RemoveAll(gone))
-	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).List(t.Context())
+	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	b := boundJob(who, at)
 	require.Equal(t, []any{held.ID, true}, []any{b.Job, b.Gone}, "the sweep tombstoned the binding")
@@ -2788,7 +2788,7 @@ func TestAWideningApplyKeepsTheHoldersBinding(t *testing.T) {
 				Postconditions: []jobtypes.Postcondition{{ID: "done", Kind: jobtypes.PostconditionKindPaths, Expect: jobtypes.ExpectChanged, Paths: []string{"cmd/*.go"}}}}
 			_, err = job.Apply(ctx, store, []jobtypes.Declaration{widen}, config.Jobs{}, nil, nil, false)
 			require.NoError(t, err)
-			_, err = store.List(t.Context())
+			_, err = store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 			require.NoError(t, err)
 
 			at := hookLocation(ctx, Dependencies{})
@@ -2812,7 +2812,7 @@ func TestATombstonedBindingAllowsTheFixItNames(t *testing.T) {
 	who := hookAttribution{Host: "claude-code", Session: "8f2c6a1e", Agent: "a1b2c3"}
 	bindCaller(t, ctx, who, held.ID)
 	require.NoError(t, os.RemoveAll(gone))
-	_, err := job.NewStore(at.jobs()).List(t.Context())
+	_, err := job.NewStore(at.jobs()).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	b := boundJob(who, at)
 	require.Equal(t, []any{held.ID, true}, []any{b.Job, b.Gone}, "the sweep tombstoned the binding")
@@ -2853,7 +2853,7 @@ func TestABindingToARemovedRowIsATombstone(t *testing.T) {
 	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 	_, err := store.Delete(t.Context(), held.ID, true)
 	require.NoError(t, err)
-	_, err = store.List(t.Context())
+	_, err = store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 
 	b := boundJob(who, at)
@@ -4940,7 +4940,9 @@ func (s *leaseAuthoritySuite) standing(state jobtypes.State, authority string) l
 // rowReader answers a fixed set of rows, as an embedder's reader would.
 type rowReader []jobtypes.Job
 
-func (r rowReader) List(context.Context) ([]jobtypes.Job, error) { return slices.Clone(r), nil }
+func (r rowReader) List(context.Context, ...jobtypes.ListOption) ([]jobtypes.Job, error) {
+	return slices.Clone(r), nil
+}
 
 // unauthorized is the held row as an older magus forked it, with no authority.
 func (s *leaseAuthoritySuite) unauthorized() (context.Context, hookAttribution, jobtypes.Job) {

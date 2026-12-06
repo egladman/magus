@@ -142,6 +142,37 @@ func TestALandingSweepIsBoundedAndRecordsItsProbesFirst(t *testing.T) {
 	assert.Empty(t, probed, "every row was probed within the interval")
 }
 
+// Each probe runs under its own deadline, so one slow VCS call cannot hold a read open.
+func TestALandingProbeRunsUnderATimeout(t *testing.T) {
+	s, _ := sweepStore(t, 100_000, 0)
+	plant(t, s, job.Job{ID: "a", State: job.StateExited, Checkpoint: "c0", CheckoutRoot: "/w", Updated: 90_000})
+	var left time.Duration
+	s.landed = func(ctx context.Context, _ job.Job) string {
+		deadline, ok := ctx.Deadline()
+		require.True(t, ok)
+		left = time.Until(deadline)
+		return ""
+	}
+
+	states(t, s)
+
+	assert.Positive(t, left)
+	assert.LessOrEqual(t, left, landingProbeTimeout)
+}
+
+// A sweep whose context is done probes nothing.
+func TestALandingSweepStopsOnceItsContextIsDone(t *testing.T) {
+	s, _ := sweepStore(t, 100_000, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	probed := 0
+	s.landed = func(context.Context, job.Job) string { probed++; return "" }
+
+	s.landings(ctx, []job.Job{{ID: "a", State: job.StateExited, Checkpoint: "c0", CheckoutRoot: "/w", Updated: 90_000}}, 100_000)
+
+	assert.Zero(t, probed)
+}
+
 // Two jobs whose branches were squashed into ONE base commit both end, judged by content
 // alone: no ancestry joins either branch to the squash. A job whose commit is not on the
 // base, and one whose change was never committed, both stay exited.

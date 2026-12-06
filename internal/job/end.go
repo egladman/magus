@@ -256,7 +256,7 @@ func joinDescendants(descs []descendant) string {
 // disposes the attention request the refusal names (the guard denies an agent that), and
 // the same call proceeds afterwards.
 func Abandon(ctx context.Context, store *Store, ids []string) ([]job.Job, []error, []error) {
-	rows, err := store.Unswept(ctx)
+	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil, nil, []error{err}
 	}
@@ -440,7 +440,7 @@ func (s *Store) EndNamedCheckouts(ctx context.Context, written WrittenPaths, end
 }
 
 func (s *Store) endCheckouts(ctx context.Context, written WrittenPaths, ended []string, onlyNamed bool) ([]job.Job, error) {
-	rows, err := s.Unswept(ctx)
+	rows, err := s.List(ctx, job.IncludingEnded())
 	if err != nil {
 		return nil, err
 	}

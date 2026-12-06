@@ -1085,7 +1085,7 @@ func TestWaitIntegrationRecordsBesideAPassedJob(t *testing.T) {
 	assert.True(t, grade.Verified, "%+v", grade.Gates)
 	assert.Equal(t, []string{"check", "lint"}, []string{grade.Gates[0].ID, grade.Gates[1].ID})
 
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Equal(t, job.StatePass, rows[0].State)
 	require.NotNil(t, rows[0].Integration)
@@ -1107,7 +1107,7 @@ func TestWaitIntegrationRecordsAFailureWithoutMovingTheState(t *testing.T) {
 	assert.True(t, grade.Gates[0].Verified)
 	assert.Contains(t, strings.Join(grade.Gates[1].Violations, "\n"), "failed")
 
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Equal(t, job.StateExited, rows[0].State)
 	assert.False(t, rows[0].Integration.Verified)
@@ -1121,7 +1121,7 @@ func TestWaitIntegrationRefusesEvidenceForAPostconditionItDoesNotHold(t *testing
 	rep.VerificationEvidence = append(rep.VerificationEvidence, job.VerificationEvidence{GateID: "nope", OutputRef: "out3"})
 	_, err := WaitIntegration(t.Context(), s, "w", rep, runs(nil), "/merged", nil)
 	require.ErrorContains(t, err, `postcondition "nope"`)
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Nil(t, rows[0].Integration, "a refused grade records nothing")
 }
@@ -1142,7 +1142,7 @@ func TestWaitIntegrationAcceptsARunUnderAnotherLease(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, grade.Verified, "%+v", grade.Gates)
 
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	att, err := resolve(t.Context(), "out1")
 	require.NoError(t, err)

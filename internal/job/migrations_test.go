@@ -199,7 +199,7 @@ func (s *headerlessStoreSuite) TestAnEnvelopedRowIsRefusedAsDamagedAndNothingWri
 	s.Require().NoError(err)
 	path := plantRaw(s.T(), st, fmt.Sprintf("%s\n%s", line, line))
 
-	_, err = st.List(s.T().Context())
+	_, err = st.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 
 	headerless, ok := errors.AsType[*headerlessStoreError](err)
 	s.Require().True(ok, "%v", err)
@@ -214,7 +214,7 @@ func (s *headerlessStoreSuite) TestAFlatRowMigratesFromZero() {
 	st.notices = &bytes.Buffer{}
 	path := plantRaw(s.T(), st, `{"id":"a","state":"running","created":1,"updated":1}`)
 
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1)

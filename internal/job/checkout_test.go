@@ -293,7 +293,7 @@ func TestForkRefusesADirectoryWritePath(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 			assert.Contains(t, err.Error(), "a write path names files")
 			assert.Contains(t, err.Error(), "list the files the job will edit")
-			rows, lerr := s.List(t.Context())
+			rows, lerr := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 			require.NoError(t, lerr)
 			assert.Empty(t, rows, "a refused fork writes no row")
 		})
@@ -359,7 +359,7 @@ func TestSharedCheckoutRefusalNamesTheHoldersUnusedPaths(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Exec(ctx, held.ID)
 	require.NoError(t, err)
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
 	ps := sharedCheckoutProblems(s, rows, job.Job{ID: "wave/worker-two", Paths: job.Paths{Write: []string{"magusfile.buzz"}}})
@@ -391,7 +391,7 @@ func TestSharedCheckoutRefusalNamesTheHoldersUnusedPaths(t *testing.T) {
 		require.NoError(t, err)
 		_, err = s.Exec(ctx, held.ID)
 		require.NoError(t, err)
-		rows, err := s.List(t.Context())
+		rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 		require.NoError(t, err)
 		require.NotEmpty(t, sharedCheckoutProblems(s.dry(), rows, job.Job{ID: "wave/worker-two", Paths: job.Paths{Write: []string{"magusfile.buzz"}}}))
 		assert.Empty(t, releaseRequests(t, root))
@@ -606,7 +606,7 @@ func TestListTombstonesRecordsWhoseCheckoutIsGone(t *testing.T) {
 	}
 	require.NoError(t, os.RemoveAll(gone))
 
-	_, err := s.List(t.Context())
+	_, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
 	type record struct {
@@ -656,7 +656,7 @@ func TestListPrunesTombstonesAfterStaleAfter(t *testing.T) {
 			require.NoError(t, os.WriteFile(s.record(callers["expired"]), []byte("gone w/expired 4600\n"), 0o600))
 			require.NoError(t, os.WriteFile(s.record(callers["fresh"]), []byte("gone w/fresh 4601\n"), 0o600))
 
-			_, err := s.List(t.Context())
+			_, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 			require.NoError(t, err)
 
 			got := map[string]Binding{}
@@ -683,24 +683,24 @@ func TestListSweepsRecordsOncePerIntervalUnlessARowGoes(t *testing.T) {
 	nobody := Caller{Host: "claude-code", Session: "s1", Agent: "a1"}
 	removed := Caller{Host: "claude-code", Session: "s1", Agent: "a2"}
 	require.NoError(t, s.Bind(removed, "w/removed"))
-	_, err := s.List(t.Context())
+	_, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
 	require.NoError(t, s.Bind(nobody, "w/nobody"))
-	_, err = s.List(t.Context())
+	_, err = s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Equal(t, Binding{Job: "w/nobody"}, s.Binding(nobody), "inside the interval, with every row still there, no pass runs")
 
 	_, err = s.Delete(t.Context(), "w/removed", false)
 	require.NoError(t, err)
-	_, err = s.List(t.Context())
+	_, err = s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Equal(t, Binding{Job: "w/removed", Gone: true, swept: 1_000}, s.Binding(removed), "a row the last pass saw is gone")
 	assert.Equal(t, Binding{Job: "w/nobody", Gone: true, swept: 1_000}, s.Binding(nobody), "the pass reads every record")
 
 	require.NoError(t, s.Bind(nobody, "w/nobody-again"))
 	s.clock = func() time.Time { return time.Unix(1_000, 0).Add(recordSweepEvery) }
-	_, err = s.List(t.Context())
+	_, err = s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.Equal(t, Binding{Job: "w/nobody-again", Gone: true, swept: 1_000 + int64(recordSweepEvery/time.Second)}, s.Binding(nobody),
 		"the interval runs a pass")
@@ -840,7 +840,7 @@ func TestAPushedRowWhoseBranchIsDeletedStillCounts(t *testing.T) {
 	repo.Git("update-ref", "refs/remotes/origin/w", row.Head)
 	repo.Git("branch", "-q", "-D", "w")
 	plant(t, s, row)
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
 	placed, _, err := placements(t.Context(), repo.Root(), rows, fresh(), time.Now())
@@ -870,7 +870,7 @@ func TestRowsOnOneOpenChangeCountAsOnePlace(t *testing.T) {
 	repo.Git("switch", "-q", main)
 	rows = append(rows, taken(repo, job.Job{ID: "alone", State: job.StateExited}))
 	plant(t, s, rows...)
-	listed, err := s.List(t.Context())
+	listed, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
 	facts := ForkFacts(t.Context(), repo.Root(), listed, FullTest{}, fresh(qtypes.Change{ID: "988", Head: tip(repo, "stack"), Branch: "stack", Base: "main"}))
@@ -928,7 +928,7 @@ func TestARowWithNoHeadIsUnreadWithAFix(t *testing.T) {
 	repo.Commit("old", map[string]string{"old.txt": "old\n"})
 	repo.Git("switch", "-q", main)
 	plant(t, s, job.Job{ID: "old", State: job.StatePass, Registered: 1})
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
 	facts := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh())
@@ -950,7 +950,7 @@ func TestAStaleChangeListIsItsOwnFact(t *testing.T) {
 	repo.Commit("w", map[string]string{"w.txt": "w\n"})
 	repo.Git("switch", "-q", main)
 	plant(t, s, taken(repo, job.Job{ID: "w", State: job.StatePass}))
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	old := fresh(qtypes.Change{ID: "7", Head: tip(repo, "w")})
 	old.Fetch.At = time.Now().Add(-2 * changeListMaxAge).Unix()
@@ -982,7 +982,7 @@ func TestForkFactsCountOnlyTheForkersOwnTree(t *testing.T) {
 		taken(repo, job.Job{ID: "mine-b", Parent: "mine", State: job.StateExited}),
 		job.Job{ID: "peer", State: job.StateRunning, Worktree: &job.Worktree{Root: t.TempDir(), Source: peerRoot}},
 		taken(repo, job.Job{ID: "peer-a", Parent: "peer", State: job.StatePass}))
-	rows, err := s.List(t.Context())
+	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
 	facts := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh())
@@ -994,7 +994,7 @@ func TestForkFactsCountOnlyTheForkersOwnTree(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []Unintegrated{{Job: "mine-a", Branch: "mine-a", Commits: 1}, {Job: "mine-b", Branch: "mine-b", Commits: 1}}, waiting)
 
-	peerRows, err := peer.List(t.Context())
+	peerRows, err := peer.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 	assert.NotContains(t, ForkFacts(t.Context(), peerRoot, peerRows, FullTest{}, fresh()).FinishedBranches, job.FinishedBranch{Branch: "mine-a", Job: "mine-a", Commits: 1, Place: "local"},
 		"another tree's backlog is not the peer's")
@@ -1404,7 +1404,7 @@ func (s *unheldSuite) TestTheSweepNeverEndsAnUnheldRow() {
 func (s *unheldSuite) rows() []job.Job { return s.listed(s.store) }
 
 func (s *unheldSuite) listed(store *Store) []job.Job {
-	rows, err := store.List(s.T().Context())
+	rows, err := store.List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	return rows
 }

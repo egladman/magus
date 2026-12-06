@@ -61,7 +61,7 @@ func (s *MutateSuite) TestARefusingHookWritesNothing() {
 	_, err := st.Update(s.T().Context(), "a", func(*Job) {})
 
 	s.ErrorIs(err, refused)
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Empty(rows)
 }

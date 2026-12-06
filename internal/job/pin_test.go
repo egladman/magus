@@ -44,7 +44,7 @@ func (s *PinSuite) SetupTest() {
 func (s *PinSuite) store() *Store { return NewStore(s.loc) }
 
 func (s *PinSuite) row() job.Job {
-	rows, err := s.store().List(s.T().Context())
+	rows, err := s.store().List(s.T().Context(), job.IncludingEnded(), job.Swept())
 	s.Require().NoError(err)
 	for _, r := range rows {
 		if r.ID == "pinned-work" {

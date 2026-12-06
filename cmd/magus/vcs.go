@@ -338,7 +338,7 @@ func jobRows(ctx context.Context, root string) func() ([]jobtypes.Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		return store.List(ctx)
+		return store.List(ctx, jobtypes.IncludingEnded())
 	}
 }
 

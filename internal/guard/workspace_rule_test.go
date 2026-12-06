@@ -22,6 +22,7 @@ import (
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/internal/workspace"
+	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -155,7 +156,7 @@ func commitAuthority(t *testing.T, ctx context.Context, root string) {
 	require.NoError(t, err)
 	loc.Authorizer = rules
 	store := job.NewStore(loc)
-	rows, err := store.List(t.Context())
+	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	for _, row := range rows {
 		_, err := store.AdvanceAuthority(ctx, row.ID)

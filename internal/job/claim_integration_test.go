@@ -39,7 +39,7 @@ func TestIntegrationHoldNarrowsToTheDeclarationsItsMergeChanged(t *testing.T) {
 			t.Parallel()
 			s := NewStore(tempLocation(t, bRoot))
 			seed(t, s, job.Job{ID: "A", State: job.StateRunning, Integrates: []string{"b1"}, Paths: job.Paths{Write: []string{"run.go"}}, Checkpoint: tc.checkpoint, CheckoutRoot: aRepo.Root()})
-			rows, err := s.List(t.Context())
+			rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 			require.NoError(t, err)
 
 			err = unorderedFileShareProblems(t.Context(), s, rows, job.Job{ID: "B", Paths: job.Paths{Write: []string{tc.write}}}).Error()
@@ -55,7 +55,7 @@ func TestIntegrationHoldNarrowsToTheDeclarationsItsMergeChanged(t *testing.T) {
 		t.Parallel()
 		s := NewStore(tempLocation(t, bRoot))
 		seed(t, s, job.Job{ID: "A", State: job.StateRunning, Paths: job.Paths{Write: []string{"run.go"}}, Checkpoint: aRev, CheckoutRoot: aRepo.Root()})
-		rows, err := s.List(t.Context())
+		rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 		require.NoError(t, err)
 		require.NoError(t, unorderedFileShareProblems(t.Context(), s, rows, job.Job{ID: "B", Paths: job.Paths{Write: []string{"run.go#C"}}}).Error())
 		holder, err := s.stored(t.Context(), "A")

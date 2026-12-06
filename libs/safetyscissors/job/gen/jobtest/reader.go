@@ -39,8 +39,14 @@ func (_m *MockReader) EXPECT() *MockReader_Expecter {
 }
 
 // List provides a mock function for the type MockReader
-func (_mock *MockReader) List(ctx context.Context) ([]job.Job, error) {
-	ret := _mock.Called(ctx)
+func (_mock *MockReader) List(ctx context.Context, opts ...job.ListOption) ([]job.Job, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, opts)
+	} else {
+		tmpRet = _mock.Called(ctx)
+	}
+	ret := tmpRet
 
 	if len(ret) == 0 {
 		panic("no return value specified for List")
@@ -48,18 +54,18 @@ func (_mock *MockReader) List(ctx context.Context) ([]job.Job, error) {
 
 	var r0 []job.Job
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]job.Job, error)); ok {
-		return returnFunc(ctx)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ...job.ListOption) ([]job.Job, error)); ok {
+		return returnFunc(ctx, opts...)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) []job.Job); ok {
-		r0 = returnFunc(ctx)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ...job.ListOption) []job.Job); ok {
+		r0 = returnFunc(ctx, opts...)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]job.Job)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ...job.ListOption) error); ok {
+		r1 = returnFunc(ctx, opts...)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -73,18 +79,27 @@ type MockReader_List_Call struct {
 
 // List is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockReader_Expecter) List(ctx interface{}) *MockReader_List_Call {
-	return &MockReader_List_Call{Call: _e.mock.On("List", ctx)}
+//   - opts ...job.ListOption
+func (_e *MockReader_Expecter) List(ctx interface{}, opts ...interface{}) *MockReader_List_Call {
+	return &MockReader_List_Call{Call: _e.mock.On("List",
+		append([]interface{}{ctx}, opts...)...)}
 }
 
-func (_c *MockReader_List_Call) Run(run func(ctx context.Context)) *MockReader_List_Call {
+func (_c *MockReader_List_Call) Run(run func(ctx context.Context, opts ...job.ListOption)) *MockReader_List_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
+		var arg1 []job.ListOption
+		var variadicArgs []job.ListOption
+		if len(args) > 1 {
+			variadicArgs = args[1].([]job.ListOption)
+		}
+		arg1 = variadicArgs
 		run(
 			arg0,
+			arg1...,
 		)
 	})
 	return _c
@@ -95,7 +110,7 @@ func (_c *MockReader_List_Call) Return(jobs []job.Job, err error) *MockReader_Li
 	return _c
 }
 
-func (_c *MockReader_List_Call) RunAndReturn(run func(ctx context.Context) ([]job.Job, error)) *MockReader_List_Call {
+func (_c *MockReader_List_Call) RunAndReturn(run func(ctx context.Context, opts ...job.ListOption) ([]job.Job, error)) *MockReader_List_Call {
 	_c.Call.Return(run)
 	return _c
 }

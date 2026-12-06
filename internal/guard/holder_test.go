@@ -38,7 +38,7 @@ func (s *LeasedSessionStopSuite) SetupTest() {
 }
 
 func (s *LeasedSessionStopSuite) holderStopped() int64 {
-	rows, err := s.store.List(s.T().Context())
+	rows, err := s.store.List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1)
 	return rows[0].HolderStopped

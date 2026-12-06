@@ -102,7 +102,7 @@ func (s *StoreUnixSuite) TestDeleteRemovesOneRowAndRefusesATerminalOneWithoutFor
 	s.Require().NoError(err)
 	s.Equal("drop", dropped.ID)
 
-	rows, err := st.List(s.T().Context())
+	rows, err := st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Require().Len(rows, 1, "the other row is untouched, which is the difference from Clear")
 	s.Equal("keep", rows[0].ID)
@@ -117,7 +117,7 @@ func (s *StoreUnixSuite) TestDeleteRemovesOneRowAndRefusesATerminalOneWithoutFor
 
 	_, err = st.Delete(s.T().Context(), "keep", true)
 	s.Require().NoError(err, "force is the caller saying they meant it")
-	rows, err = st.List(s.T().Context())
+	rows, err = st.List(s.T().Context(), IncludingEnded(), Swept())
 	s.Require().NoError(err)
 	s.Empty(rows)
 }
