@@ -986,7 +986,6 @@ func ownBootstrapLine(root string) string {
 // placementSituation is served by the script that places ./magus.
 const placementSituation = hint.SituationRule + string(denyRuleStaleBinary)
 
-
 // mainCheckout stands in for a path a worker's checkout does not know.
 const mainCheckout = "<main checkout>"
 
@@ -999,7 +998,6 @@ const noPlacementScript = "No script serves " + placementSituation + ", so no co
 const onePerBase = "There is one binary per base commit: the checkout's integrator builds ./magus once, in the landing checkout, " +
 	"and the workspace's placement script copies it into a worker checkout whenever no Go build input differs. " +
 	"A build per worker is two Go compiles each, and a fan-out runs a dozen at once."
-
 
 // workerBuildVerdict is the verdict for a worker building magus. Its command is
 // placementNext, served apart from it.

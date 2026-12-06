@@ -40,11 +40,11 @@ The base ref is the revision `magus affected` diffs against:
 
 From a target, the [vcs module](../reference/buzz/vcs.md) reads the rest:
 
-| call                                    | answers                                              |
-| --------------------------------------- | ---------------------------------------------------- |
-| `vcs\base().value`                      | the resolved base ref                                |
-| `vcs\commit(base).value!.id`            | the base revision; `vcs\commit()` reads the current  |
-| `vcs\cmd(["show", base + ":./go.mod"])` | the manifest as the base has it (git's spelling)     |
+| call                                    | answers                                             |
+| --------------------------------------- | --------------------------------------------------- |
+| `vcs\base().value`                      | the resolved base ref                               |
+| `vcs\commit(base).value!.id`            | the base revision; `vcs\commit()` reads the current |
+| `vcs\cmd(["show", base + ":./go.mod"])` | the manifest as the base has it (git's spelling)    |
 
 ## 3. The `security` target
 

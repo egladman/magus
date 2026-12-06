@@ -1979,4 +1979,3 @@ func (s *fenceSuite) TestNoSkewSaysSoOnce() {
 	s.Require().NoError(err)
 	s.Equal(fmt.Sprintf("job: this magus fills no contract check into its job store, so nothing judged it against the contract %s carries before it wrote %s\n", s.loc.Root, path), notices.String())
 }
-
