@@ -14,7 +14,7 @@ import "path";
 import "result";
 import "std";
 import "time";
-import "vcs";
+import "vcs/result" as vcs;
 
 final USAGE = "usage: magus buzz hack/retro/trace.buzz -- (--job <id> | --commit <rev> | --record <ref> | --path <file> --at <RFC3339>) [--trail <checkout>]... [--since <duration>]";
 final HELP = "cost: reads the guard trail of each --trail checkout, the job store and, for --commit, one git show; writes nothing\n{USAGE}\n"
@@ -756,9 +756,13 @@ fun facts(j: magus\Job) > JobFacts {
 
 fun commitFacts(rev: str) > result\Result::<CommitFacts> {
     try {
-        final c = vcs\commit(rev);
+        final cResult = vcs\commit(rev);
+        if (cResult.error -> failed) { throw failed.message; }
+        final c = cResult.value!;
         final files = mut [<str>];
-        foreach (f in vcs\cmd(["show", "--name-only", "--format=", c.id], opts: vcs\CommandOptions{ quiet = true }).stdout.split("\n")) {
+        final shown = vcs\cmd(["show", "--name-only", "--format=", c.id], opts: vcs\CommandOptions{ quiet = true });
+        if (shown.error -> failed) { throw failed.message; }
+        foreach (f in shown.value!.stdout.split("\n")) {
             if (f.trim() != "") {
                 files.append(f.trim());
             }
@@ -802,9 +806,16 @@ fun parseArgs(args: [str]) > result\Result::<Args> {
         if (kind == "path" and parsed.values["--at"] == null) {
             return result\fail::<Args>("trace: --path needs --at, the RFC3339 time to trace back from\n{USAGE}");
         }
-        final trails = parsed.lists["--trail"] ?? [<str>];
+        var checkouts = parsed.lists["--trail"] ?? [<str>];
+        if (checkouts.len() == 0) {
+            final root = vcs\root();
+            if (root.error -> failed) {
+                return result\fail::<Args>(failed.message);
+            }
+            checkouts = [root.value!];
+        }
         return result\ok::<Args>(Args{ help = false, kind = kind, value = parsed.values[given[0]]!, atText = parsed.values["--at"] ?? "",
-            lookback = std\toInt(time\parseDuration(parsed.values["--since"] ?? "24h")), checkouts = if (trails.len() > 0) trails else [vcs\root()] });
+            lookback = std\toInt(time\parseDuration(parsed.values["--since"] ?? "24h")), checkouts = checkouts });
     } catch (err: any) {
         return result\caught::<Args>(err, doing: "trace: reading the options");
     }

@@ -13,7 +13,7 @@ import "magus";
 import "result";
 import "std";
 import "time";
-import "vcs";
+import "vcs/result" as vcs;
 
 final USAGE = "usage: magus buzz hack/retro/tests.buzz -- (--symbol <name|id>... | --file <path> | --package <dir>) [--profile <coverage profile>] [--depth <n>] [--limit <n>] [--jsonl]";
 final HELP = "cost: one graph neighborhood per symbol, one explain per test found, and a read of the profile and the sources named; writes nothing\n{USAGE}\n"
@@ -925,7 +925,9 @@ export fun main(args: [str]) > void !> any {
         std\print(HELP);
         return;
     }
-    final root = vcs\root();
+    final rootResult = vcs\root();
+    if (rootResult.error -> failed) { throw failed.message; }
+    final root = rootResult.value!;
     final module = (fs\readFile(fs\join(root, name: "go.mod")).split("\n")[0]).replace("module ", with: "").trim();
     final scoped = scopeIds(req);
     if (scoped.error != null) {
