@@ -39,10 +39,10 @@ type readInput struct {
 	Root, Workspace string
 	// Base is the ref the merge base is taken with, Revision the full id read.
 	Base, Revision string
-	// Projects opens the workspace, whose targets' declared inputs and outputs say what a
+	// Declared is what the workspace declares, whose targets' inputs and outputs say what a
 	// run read. Runs lists the repository's coverage lines. Both are called once, in the
 	// order the report's unknown names them.
-	Projects func(context.Context) (Projects, error)
+	Declared func(context.Context) (types.TargetPolicyIndex, error)
 	Runs     func() ([]cache.Coverage, error)
 }
 
@@ -67,9 +67,9 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	if len(changed) == 0 {
 		return report
 	}
-	step = "the workspace did not open, so no target's inputs are known"
+	step = "the workspace's declarations are unread, so no target's inputs are known"
 	end = job.TimeCall(ctx, callOpen)
-	ws, err := in.Projects(ctx)
+	declared, err := in.Declared(ctx)
 	end()
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
@@ -83,7 +83,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	}
 	slices.SortStableFunc(runs, func(a, b cache.Coverage) int { return cmp.Compare(b.TimestampMs, a.TimestampMs) })
 	end = job.TimeCall(ctx, callIndex)
-	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), ws, runs, in.Revision)
+	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision)
 	end()
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
 	if err := ev.readRevisions(ctx, changed); err != nil || ctx.Err() != nil {
@@ -109,24 +109,10 @@ type Checkout struct {
 	// Recorded are runs kept outside the store, from [RecordedRuns]. They weigh as the
 	// store's runs do.
 	Recorded []cache.Coverage
-	// Projects opens the workspace, as readInput.Projects.
-	Projects func(context.Context) (Projects, error)
+	// Declared reads what the workspace declares, as readInput.Declared. A checkout no
+	// workspace holds declares nothing, so every changed file is one no target reads.
+	Declared func(context.Context) (types.TargetPolicyIndex, error)
 }
-
-// Projects is what a read asks of a workspace: every project, and one by its path.
-type Projects interface {
-	All() []*types.Project
-	Get(path string) *types.Project
-}
-
-// NoProjects are the projects of a checkout no magus workspace holds. A read over them
-// declares no target, so every changed file is one no target reads.
-var NoProjects Projects = noProjects{}
-
-type noProjects struct{}
-
-func (noProjects) All() []*types.Project     { return nil }
-func (noProjects) Get(string) *types.Project { return nil }
 
 // Open resolves c's version control and its top level, then reads revision there.
 //
@@ -155,7 +141,7 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 	}
 	return weigh(ctx, readInput{
 		Driver: res.VCS, Root: root, Workspace: c.Workspace, Base: res.Base, Revision: revision,
-		Projects: c.Projects,
+		Declared: c.Declared,
 		Runs: func() ([]cache.Coverage, error) {
 			if c.StoreDir == "" {
 				return slices.Clone(c.Recorded), nil
@@ -214,7 +200,7 @@ type evidence struct {
 	// root is the checkout's top level and workspace the workspace inside it, both with
 	// symlinks resolved.
 	root, workspace string
-	ws              Projects
+	ws              types.TargetPolicyIndex
 	runs            []cache.Coverage
 	commit          string
 	// differing is, per run revision the repository holds, the files it holds unlike
@@ -229,7 +215,7 @@ type evidence struct {
 	sets       GlobSets
 }
 
-func newEvidence(driver types.VCSDriver, root, workspace string, ws Projects, runs []cache.Coverage, commit string) *evidence {
+func newEvidence(driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string) *evidence {
 	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}}
 	ev.index()
 	return ev
@@ -272,11 +258,14 @@ type scope struct {
 // file, it spent a 1104-file push's whole deadline.
 func (ev *evidence) index() {
 	targets := map[[2]string]targetFootprint{}
-	footprint := func(p *types.Project, target string) targetFootprint {
+	footprint := func(p types.DeclaredProject, target string) targetFootprint {
 		key := [2]string{p.Path, target}
 		fp, ok := targets[key]
 		if !ok {
-			inputs, outputs := rootedInputs(p, target), rootedOutputs(p, target)
+			// The target's own globs only. The project's sources sit in every cache key,
+			// and its outputs in every clean run, so either would let any build verify them.
+			t, _ := p.Target(target)
+			inputs, outputs := t.Inputs, t.Outputs
 			fp = targetFootprint{
 				inputs:          ev.sets.Add(inputs),
 				outputs:         ev.sets.Add(outputs),
@@ -290,8 +279,8 @@ func (ev *evidence) index() {
 	scopes := map[[2]string]scope{}
 	ev.footprints = make([]runFootprint, len(ev.runs))
 	for i, d := range ev.runs {
-		p := ev.ws.Get(d.Project)
-		if p == nil || d.Target == "" {
+		p, ok := ev.ws.Project(d.Project)
+		if !ok || d.Target == "" {
 			continue
 		}
 		key := [2]string{d.Project, strings.Join(d.ExtraArgs, "\x00")}
@@ -305,8 +294,8 @@ func (ev *evidence) index() {
 			known:           true, scoped: sc.scoped, named: sc.named,
 		}
 	}
-	for _, p := range ev.ws.All() {
-		for _, target := range p.MagusfileTargets {
+	for _, p := range ev.ws.Declared {
+		for _, target := range p.Magusfile {
 			if target != string(types.TargetCI) {
 				ev.declared = append(ev.declared, declaredTarget{project: p.Path, target: target, targetFootprint: footprint(p, target)})
 			}
@@ -615,30 +604,6 @@ func (ev *evidence) readContentIDs(ctx context.Context, files []string) error {
 		ev.ids[file] = ids[file]
 	}
 	return nil
-}
-
-// rootedInputs is the inputs target's body declares in p, rooted at the workspace, none
-// for a target that declares none. internal/guard's copy falls back to the project's
-// sources, which every target's cache key holds; read as what a run read, that fallback
-// let a clean build verify every file of the project.
-func rootedInputs(p *types.Project, target string) []types.Glob {
-	refs := p.TargetInputs[target]
-	out := make([]types.Glob, len(refs))
-	for i, r := range refs {
-		out[i] = r.Rooted(p.Path)
-	}
-	return out
-}
-
-// rootedOutputs is target's own declared outputs in p, rooted at the workspace. Project
-// outputs do not count: any clean run would then cover them.
-func rootedOutputs(p *types.Project, target string) []types.Glob {
-	refs := p.TargetOutputs[target]
-	out := make([]types.Glob, len(refs))
-	for i, r := range refs {
-		out[i] = r.Rooted(p.Path)
-	}
-	return out
 }
 
 // bareTarget strips the charms a stored run's target carries (`lint:rw`).

@@ -2,7 +2,7 @@ package unverified
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec // a git blob id is sha1 under the repository's object format
+	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -76,7 +76,7 @@ func (s *ReadSuite) record(target, revision string, edit func(*cache.Coverage)) 
 
 // blobID is the id git stores body under.
 func blobID(body string) string {
-	sum := sha1.Sum(fmt.Appendf(nil, "blob %d\x00%s", len(body), body)) //nolint:gosec // see the import
+	sum := sha1.Sum(fmt.Appendf(nil, "blob %d\x00%s", len(body), body))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -96,7 +96,7 @@ func (s *ReadSuite) input(base, revision string) readInput {
 	s.Require().NoError(err)
 	return readInput{
 		Driver: res.VCS, Root: s.repo.Root(), Workspace: s.repo.Root(), Base: base, Revision: revision,
-		Projects: func(context.Context) (Projects, error) { return s.ws, nil },
+		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(s.ws), nil },
 		Runs:     func() ([]cache.Coverage, error) { return slices.Clone(s.lines), nil },
 	}
 }
@@ -395,7 +395,7 @@ func (s *ReadSuite) TestAReadOverNoProjectsNamesEveryFileWithNoCommand() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	s.record("test", head, nil)
 	in := s.input(s.base, head)
-	in.Projects = func(context.Context) (Projects, error) { return NoProjects, nil }
+	in.Declared = func(context.Context) (types.TargetPolicyIndex, error) { return types.TargetPolicyIndex{}, nil }
 
 	got := weigh(s.T().Context(), in)
 	s.Empty(got.Unknown)
@@ -461,7 +461,7 @@ func (s *ReadSuite) TestOpenCountsARunAnotherCheckoutOfTheRepositoryRecorded() {
 
 	got := Open(s.T().Context(), Checkout{
 		Dir: other, Workspace: other, StoreDir: store, VCS: types.VCSOptions{BaseRef: s.base},
-		Projects: func(context.Context) (Projects, error) { return s.ws, nil },
+		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(s.ws), nil },
 	}, head)
 	s.Empty(got.Unknown)
 	s.Equal([]string{"a.go"}, got.Changed)
@@ -478,18 +478,20 @@ func (s *ReadSuite) TestAnUnreadableCoverageStoreIsUnknown() {
 	s.Empty(got.Changed)
 }
 
-func (s *ReadSuite) TestAWorkspaceThatDidNotOpenIsUnknown() {
+func (s *ReadSuite) TestUnreadDeclarationsAreUnknown() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	in := s.input(s.base, head)
-	in.Projects = func(context.Context) (Projects, error) { return nil, errors.New("no magusfile") }
+	in.Declared = func(context.Context) (types.TargetPolicyIndex, error) {
+		return types.TargetPolicyIndex{}, errors.New("no magusfile")
+	}
 
 	got := weigh(s.T().Context(), in)
-	s.Equal("the workspace did not open, so no target's inputs are known: no magusfile", got.Unknown)
+	s.Equal("the workspace's declarations are unread, so no target's inputs are known: no magusfile", got.Unknown)
 }
 
 func (s *ReadSuite) TestNoChangedFilesReadsNeitherTheWorkspaceNorTheStore() {
 	in := s.input(s.base, s.base)
-	in.Projects = func(context.Context) (Projects, error) { return nil, errors.New("opened") }
+	in.Declared = func(context.Context) (types.TargetPolicyIndex, error) { return types.TargetPolicyIndex{}, errors.New("opened") }
 	in.Runs = func() ([]cache.Coverage, error) { return nil, errors.New("read") }
 
 	got := weigh(s.T().Context(), in)
@@ -629,8 +631,9 @@ func BenchmarkEvidenceWeighsALargePush(b *testing.B) {
 	driver.On("FindCommit", mock.Anything, dir, "c1").Return(types.Commit{ID: "c1"}, nil)
 	driver.On("FindCommit", mock.Anything, dir, mock.Anything).Return(types.Commit{}, os.ErrNotExist)
 	ctx := b.Context()
+	declared := types.IndexTargetPolicies(ws)
 	for b.Loop() {
-		ev := newEvidence(driver, dir, dir, ws, runs, "c1")
+		ev := newEvidence(driver, dir, dir, declared, runs, "c1")
 		if err := ev.readRevisions(ctx, files); err != nil {
 			b.Fatal(err)
 		}

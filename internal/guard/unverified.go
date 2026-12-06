@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/unverified"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -79,7 +81,7 @@ func unverifiedCheckout(deps Dependencies, dir string) (checkout unverified.Chec
 	if root, err := workspace.FindRoot(dir); err != nil || !declaresWorkspace(root) {
 		return unverified.Checkout{
 			Dir: dir, Workspace: dir, VCS: deps.VCS,
-			Projects: func(context.Context) (unverified.Projects, error) { return unverified.NoProjects, nil },
+			Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.TargetPolicyIndex{}, nil },
 		}, true, true
 	}
 	root, err := workspace.FindRoot(dir)
@@ -92,8 +94,21 @@ func unverifiedCheckout(deps Dependencies, dir string) (checkout unverified.Chec
 	}
 	return unverified.Checkout{
 		Dir: dir, Workspace: root, StoreDir: storeDir, VCS: deps.VCS,
-		Projects: func(c context.Context) (unverified.Projects, error) { return deps.inspect(c, root) },
+		Declared: func(c context.Context) (types.TargetPolicyIndex, error) { return declaredTargets(c, deps, root) },
 	}, false, true
+}
+
+// declaredTargets is what the workspace at root declares: the recorded index while it is
+// current, else an open that says it ran.
+func declaredTargets(ctx context.Context, deps Dependencies, root string) (types.TargetPolicyIndex, error) {
+	ix, note, ok := declaredPolicies(ctx, deps, root, lazyWorkspace(ctx, deps, root))
+	if !ok {
+		return types.TargetPolicyIndex{}, errors.New("the workspace did not open")
+	}
+	if note != "" {
+		slog.InfoContext(ctx, note, attr.Component("magus shell"))
+	}
+	return ix, nil
 }
 
 // declaresWorkspace reports whether root holds a magus.yaml or a magusfile. It copies the

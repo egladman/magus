@@ -67,6 +67,7 @@ func benchRecord() types.TargetPolicyIndex {
 			{TargetRef: types.TargetRef{Project: "evals", Target: "grade"}, HumanOnly: true, Reason: "spends model tokens per case",
 				ReachedBy: []types.TargetRef{{Project: ".", Target: "evals-all"}}},
 		},
+		Declared: []types.DeclaredProject{{Path: "."}, {Path: "evals"}},
 	}
 }
 
