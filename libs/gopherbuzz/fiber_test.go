@@ -52,12 +52,23 @@ try {
 	assert.True(t, held(t, s), "foreach was expected to leak; if this fails, Buzz gained finalization and the host driver is unnecessary")
 }
 
+// evalPinned evaluates src and pins its result for the test. A host that keeps
+// a value across calls has to pin it once the session collects.
+func evalPinned(t *testing.T, s *Session, src string) (vm.Value, error) {
+	t.Helper()
+	v, err := s.Eval(t.Context(), src)
+	if err == nil {
+		t.Cleanup(s.Pin(v).Release)
+	}
+	return v, err
+}
+
 // The prototype: the HOST drives the fiber, so finalization is a Go defer and runs
 // whatever the region body did. This is the capability foreach cannot offer.
 func TestHostDrivenFiberFinalizesAfterAFailedRegion(t *testing.T) {
 	s := newGuardSession(t)
 
-	fiber, err := s.Eval(t.Context(), `return &guarded()`)
+	fiber, err := evalPinned(t, s, `return &guarded()`)
 	require.NoError(t, err)
 
 	regionErr := func() (err error) {
@@ -83,7 +94,7 @@ func TestHostDrivenFiberFinalizesAfterAFailedRegion(t *testing.T) {
 // that ran to completion must not turn a success into a failure.
 func TestHostDrivenFiberFinalizationIsIdempotent(t *testing.T) {
 	s := newGuardSession(t)
-	fiber, err := s.Eval(t.Context(), `return &guarded()`)
+	fiber, err := evalPinned(t, s, `return &guarded()`)
 	require.NoError(t, err)
 
 	_, err = s.ResumeFiber(t.Context(), fiber)
@@ -103,7 +114,7 @@ func TestHostDrivenFiberFinalizationIsIdempotent(t *testing.T) {
 // defer before the first resume, so the failure path runs with a fresh fiber.
 func TestHostDrivenFiberFinalizesOneThatNeverStarted(t *testing.T) {
 	s := newGuardSession(t)
-	fiber, err := s.Eval(t.Context(), `return &guarded()`)
+	fiber, err := evalPinned(t, s, `return &guarded()`)
 	require.NoError(t, err)
 
 	_, err = s.ResolveFiber(t.Context(), fiber)
@@ -119,7 +130,7 @@ func TestHostDrivenFiberFinalizesOneThatNeverStarted(t *testing.T) {
 // invocation waiting on a resource nobody will release.
 func TestHostDrivenFiberFinalizationHonorsCancellation(t *testing.T) {
 	s := newGuardSession(t)
-	fiber, err := s.Eval(t.Context(), `return &guarded()`)
+	fiber, err := evalPinned(t, s, `return &guarded()`)
 	require.NoError(t, err)
 	_, err = s.ResumeFiber(t.Context(), fiber)
 	require.NoError(t, err)
@@ -136,7 +147,7 @@ func TestHostDrivenFiberFinalizationHonorsCancellation(t *testing.T) {
 func TestHostDrivenFiberFinalizesUnderCancellationOnlyWithoutCancel(t *testing.T) {
 	t.Run("a cancelled context skips the release", func(t *testing.T) {
 		s := newGuardSession(t)
-		fiber, err := s.Eval(t.Context(), `return &guarded()`)
+		fiber, err := evalPinned(t, s, `return &guarded()`)
 		require.NoError(t, err)
 		_, err = s.ResumeFiber(t.Context(), fiber)
 		require.NoError(t, err)
@@ -149,7 +160,7 @@ func TestHostDrivenFiberFinalizesUnderCancellationOnlyWithoutCancel(t *testing.T
 
 	t.Run("WithoutCancel runs it", func(t *testing.T) {
 		s := newGuardSession(t)
-		fiber, err := s.Eval(t.Context(), `return &guarded()`)
+		fiber, err := evalPinned(t, s, `return &guarded()`)
 		require.NoError(t, err)
 		_, err = s.ResumeFiber(t.Context(), fiber)
 		require.NoError(t, err)
@@ -190,7 +201,7 @@ fun body() > void *> str !> any {
     reached = answer;
 }
 `))
-	fiber, err := s.Eval(t.Context(), `return &body()`)
+	fiber, err := evalPinned(t, s, `return &body()`)
 	require.NoError(t, err)
 
 	// First resume runs until the native parks it, and reports what it is waiting on.
@@ -237,7 +248,7 @@ fun inner() > str !> any { return host\wait(); }
 fun middle() > str !> any { return inner(); }
 fun body() > void *> str !> any { landed = middle(); }
 `))
-	fiber, err := s.Eval(t.Context(), `return &body()`)
+	fiber, err := evalPinned(t, s, `return &body()`)
 	require.NoError(t, err)
 
 	parked, err := s.ResumeFiber(t.Context(), fiber)
@@ -274,7 +285,7 @@ import "host";
 var landed = "none";
 fun body() > void *> str !> any { landed = host\wait(); }
 `))
-	fiber, err := s.Eval(t.Context(), `return &body()`)
+	fiber, err := evalPinned(t, s, `return &body()`)
 	require.NoError(t, err)
 
 	_, err = s.ResolveFiber(t.Context(), fiber)
@@ -296,7 +307,7 @@ func newWaitingSession(t *testing.T, source string) (*Session, vm.Value) {
 	}))
 	s.SetNativeModule("host", mod)
 	require.NoError(t, s.Exec(t.Context(), source))
-	fiber, err := s.Eval(t.Context(), `return &body()`)
+	fiber, err := evalPinned(t, s, `return &body()`)
 	require.NoError(t, err)
 	_, err = s.ResumeFiber(t.Context(), fiber)
 	require.NoError(t, err, "the first resume parks at host\\wait")

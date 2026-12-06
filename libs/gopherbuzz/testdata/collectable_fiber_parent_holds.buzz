@@ -1,0 +1,35 @@
+// @expect: true
+// Each instance is built inside the fiber and handed straight out, so only the
+// caller holds it. A sweep that judged reachability against the fiber's roots
+// alone would collect them all. The loop runs well past the sweep threshold, so
+// the automatic sweep fires unasked.
+import "gc";
+
+var collected = 0;
+
+object Tracked {
+    id: int,
+
+    fun collect() > void { collected = collected + 1; }
+}
+
+fun spawn(n: int) > void *> Tracked {
+    var i = 0;
+    while (i < n) {
+        _ = yield Tracked{ id = i };
+        i = i + 1;
+    }
+}
+
+fun hold() > bool {
+    // A local, never a global. The fiber reaches every global through its own
+    // environment, so a global sink would stay live without the walk under test.
+    final sink = mut [<Tracked>];
+    foreach (t in &spawn(2000)) {
+        sink.append(t);
+    }
+    gc\collect();
+    return collected == 0 and sink.len() == 2000;
+}
+
+final __r = hold();

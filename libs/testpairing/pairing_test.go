@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
@@ -102,7 +101,7 @@ func TestMessages(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		got := pairing(tc.name, sources, false)
+		got := pairing(tc.name, sources, "")
 		if tc.want == "" && got != "" {
 			t.Errorf("pairing(%q) = %q, want it to pair", tc.name, got)
 		}
@@ -117,7 +116,7 @@ func TestMessages(t *testing.T) {
 // reports every test file as unpaired rather than failing or staying silent.
 func TestUnreadableDirectory(t *testing.T) {
 	sources := sourceNames(filepath.Join(t.TempDir(), "absent"))
-	if got := pairing("widget_test.go", sources, false); !strings.HasPrefix(got, "widget_test.go has no source file") {
+	if got := pairing("widget_test.go", sources, ""); !strings.HasPrefix(got, "widget_test.go has no source file") {
 		t.Errorf("pairing over an unreadable directory = %q", got)
 	}
 }
@@ -163,51 +162,51 @@ func TestALowercaseSuffixIsNotAnExample(t *testing.T) {
 
 func TestATaggedIntegrationFilePairsWithItsSource(t *testing.T) {
 	sources := map[string]bool{"claim": true}
-	if got := pairing("claim_integration_test.go", sources, true); got != "" {
+	if got := pairing("claim_integration_test.go", sources, "integration"); got != "" {
 		t.Errorf("a tagged claim_integration_test.go should pair with claim.go, got %q", got)
 	}
 }
 
 func TestAnUntaggedIntegrationFileNarrows(t *testing.T) {
 	sources := map[string]bool{"claim": true}
-	if got := pairing("claim_integration_test.go", sources, false); !strings.HasPrefix(got, "claim_integration_test.go narrows claim.go") {
+	if got := pairing("claim_integration_test.go", sources, ""); !strings.HasPrefix(got, "claim_integration_test.go narrows claim.go") {
 		t.Errorf("an untagged claim_integration_test.go should narrow claim.go, got %q", got)
 	}
 }
 
 func TestATaggedFileOnAPlatformPairs(t *testing.T) {
 	sources := map[string]bool{"rawconn": true}
-	if got := pairing("rawconn_integration_linux_test.go", sources, true); got != "" {
+	if got := pairing("rawconn_integration_linux_test.go", sources, "integration"); got != "" {
 		t.Errorf("a tagged linux integration file should pair with rawconn.go, got %q", got)
 	}
 }
 
 func TestTheIntegrationTagAloneCounts(t *testing.T) {
-	if !behindIntegrationTag(parseTestFile(t, "//go:build integration\n\npackage widget\n")) {
+	if !behindTag("integration", parseTestFile(t, "//go:build integration\n\npackage widget\n")) {
 		t.Error("a file behind the integration tag should count")
 	}
 }
 
 func TestTheIntegrationTagBesidePlatformCounts(t *testing.T) {
-	if !behindIntegrationTag(parseTestFile(t, "//go:build linux && integration\n\npackage widget\n")) {
+	if !behindTag("integration", parseTestFile(t, "//go:build linux && integration\n\npackage widget\n")) {
 		t.Error("a linux build of the integration tag should count")
 	}
 }
 
 func TestANegatedPlatformIsNotTheIntegrationTag(t *testing.T) {
-	if behindIntegrationTag(parseTestFile(t, "//go:build !windows\n\npackage widget\n")) {
+	if behindTag("integration", parseTestFile(t, "//go:build !windows\n\npackage widget\n")) {
 		t.Error("a file every non-windows build compiles should not count")
 	}
 }
 
 func TestEitherTagIsNotTheIntegrationTag(t *testing.T) {
-	if behindIntegrationTag(parseTestFile(t, "//go:build integration || e2e\n\npackage widget\n")) {
+	if behindTag("integration", parseTestFile(t, "//go:build integration || e2e\n\npackage widget\n")) {
 		t.Error("a file the e2e tag also compiles should not count")
 	}
 }
 
 func TestAnUntaggedFileIsNotBehindTheTag(t *testing.T) {
-	if behindIntegrationTag(parseTestFile(t, "// Package widget.\npackage widget\n")) {
+	if behindTag("integration", parseTestFile(t, "// Package widget.\npackage widget\n")) {
 		t.Error("a file with no constraint should not count")
 	}
 }
@@ -226,63 +225,41 @@ func TestMixedIntegrationTagConstraints(t *testing.T) {
 	} {
 		t.Run(tc.constraint, func(t *testing.T) {
 			f := parseTestFile(t, "//go:build "+tc.constraint+"\n\npackage widget\n")
-			if got := behindIntegrationTag(f); got != tc.want {
-				t.Errorf("behindIntegrationTag = %t, want %t", got, tc.want)
+			if got := behindTag("integration", f); got != tc.want {
+				t.Errorf("behindTag = %t, want %t", got, tc.want)
 			}
 		})
 	}
 }
 
-func messages(diagnostics []analysis.Diagnostic) []string {
-	var got []string
-	for _, d := range diagnostics {
-		got = append(got, d.Message)
-	}
-
-	return got
-}
-
-func TestAnIntegrationTestOutsideTheTagIsReported(t *testing.T) {
-	f := parseTestFile(t, "package widget\n\nimport \"testing\"\n\nfunc TestIntegrationOpen(t *testing.T) {}\n")
-	got := messages(integrationNaming(f, false))
-	if len(got) != 1 || !strings.HasPrefix(got[0], "TestIntegrationOpen is named as an integration test") {
-		t.Errorf("integrationNaming = %q", got)
+func TestATaggedE2EFilePairsWithItsSource(t *testing.T) {
+	sources := map[string]bool{"session": true}
+	if got := pairing("session_e2e_test.go", sources, "e2e"); got != "" {
+		t.Errorf("a tagged session_e2e_test.go should pair with session.go, got %q", got)
 	}
 }
 
-func TestAnUnderscoredIntegrationTestOutsideTheTagIsReported(t *testing.T) {
-	f := parseTestFile(t, "package widget\n\nimport \"testing\"\n\nfunc TestIntegration_Open(t *testing.T) {}\n")
-	if got := messages(integrationNaming(f, false)); len(got) != 1 {
-		t.Errorf("integrationNaming = %q", got)
+func TestAnotherKindsSegmentNarrows(t *testing.T) {
+	sources := map[string]bool{"session": true}
+	if got := pairing("session_e2e_test.go", sources, "integration"); !strings.HasPrefix(got, "session_e2e_test.go narrows session.go") {
+		t.Errorf("an e2e segment behind the integration tag should narrow session.go, got %q", got)
 	}
 }
 
-func TestAnIntegrationSuiteMethodOutsideTheTagIsReported(t *testing.T) {
-	f := parseTestFile(t, "package widget\n\ntype s struct{}\n\nfunc (s) TestIntegrationOpen() {}\n")
-	if got := messages(integrationNaming(f, false)); len(got) != 1 {
-		t.Errorf("integrationNaming = %q", got)
+func TestAFilesKindIsTheTagItRequires(t *testing.T) {
+	if got := testKind(parseTestFile(t, "//go:build e2e\n\npackage widget\n")); got != "e2e" {
+		t.Errorf("testKind = %q, want e2e", got)
 	}
 }
 
-func TestAnotherTestBehindTheTagIsReported(t *testing.T) {
-	f := parseTestFile(t, "//go:build integration\n\npackage widget\n\nimport \"testing\"\n\nfunc TestOpen(t *testing.T) {}\n")
-	got := messages(integrationNaming(f, true))
-	if len(got) != 1 || !strings.Contains(got[0], "name it TestIntegrationOpen") {
-		t.Errorf("integrationNaming = %q", got)
+func TestAFileEitherTagCompilesHasNoKind(t *testing.T) {
+	if got := testKind(parseTestFile(t, "//go:build integration || e2e\n\npackage widget\n")); got != "" {
+		t.Errorf("testKind = %q, want none", got)
 	}
 }
 
-func TestATaggedSuiteNamesItsMethodsFreely(t *testing.T) {
-	f := parseTestFile(t, "//go:build integration\n\npackage widget\n\nimport \"testing\"\n\ntype s struct{}\n\n"+
-		"func TestIntegrationSuite(t *testing.T) {}\n\nfunc (s) TestOpen() {}\n\nfunc TestMain(m *testing.M) {}\n")
-	if got := messages(integrationNaming(f, true)); len(got) != 0 {
-		t.Errorf("integrationNaming = %q", got)
-	}
-}
-
-func TestAnIntegrationsWordIsNotTheRule(t *testing.T) {
-	f := parseTestFile(t, "package widget\n\nimport \"testing\"\n\nfunc TestIntegrationsList(t *testing.T) {}\n\nfunc TestIntegrations(t *testing.T) {}\n")
-	if got := messages(integrationNaming(f, false)); len(got) != 0 {
-		t.Errorf("a lowercase letter after TestIntegration makes another word: %q", got)
+func TestAnUntaggedFileHasNoKind(t *testing.T) {
+	if got := testKind(parseTestFile(t, "package widget\n")); got != "" {
+		t.Errorf("testKind = %q, want none", got)
 	}
 }

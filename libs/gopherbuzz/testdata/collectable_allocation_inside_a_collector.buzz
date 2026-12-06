@@ -1,0 +1,38 @@
+// @expect: true
+// A collect() body may allocate a collectable, and that instance is swept like
+// any other.
+//
+// Two sweeps are the contract. The first runs the Outer collectors, which make
+// the Inner instances, and a sweep declines to nest. The next sweep takes them.
+import "gc";
+
+var outerCollected = 0;
+var innerCollected = 0;
+
+object Inner {
+    id: int,
+
+    fun collect() > void { innerCollected = innerCollected + 1; }
+}
+
+object Outer {
+    id: int,
+
+    fun collect() > void {
+        outerCollected = outerCollected + 1;
+        _ = Inner{ id = 0 };
+    }
+}
+
+fun probe() > bool {
+    var i = 0;
+    while (i < 1000) {
+        _ = Outer{ id = i };
+        i = i + 1;
+    }
+    gc\collect();
+    gc\collect();
+    return outerCollected == 1000 and innerCollected == 1000;
+}
+
+final __r = probe();

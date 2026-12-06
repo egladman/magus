@@ -3,6 +3,8 @@ package vm
 import (
 	"context"
 	"errors"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"testing"
@@ -331,7 +333,7 @@ func TestStrBufSuite(t *testing.T) { suite.Run(t, new(strBufSuite)) }
 func (s *strBufSuite) SetupTest() { s.long = strings.Repeat("a", strBufThreshold) }
 
 // extend appends text to left through appendString.
-func extend(left Value, text string) Value { return appendString(left, []byte(text)) }
+func extend(left Value, text string) Value { return new(VM).appendString(left, []byte(text)) }
 
 func (s *strBufSuite) TestAppendToTheNewestPrefixSharesTheBuffer() {
 	first := extend(StringValue(s.long), "b")
@@ -364,7 +366,7 @@ func (s *strBufSuite) TestEarlierPrefixKeepsItsText() {
 
 func (s *strBufSuite) TestEmptyAppendReturnsTheLeftOperand() {
 	for _, left := range []Value{StringValue("ab"), extend(StringValue(s.long), "b")} {
-		got := appendString(left, nil)
+		got := new(VM).appendString(left, nil)
 		s.True(sameObj(left, got), "%q", left.AsString())
 	}
 }
@@ -440,9 +442,34 @@ func (s *strBufSuite) TestBufferStringDoesNotCopy() {
 }
 
 // heapCountersSuite pins the HeapStats counters every build reports.
-type heapCountersSuite struct{ suite.Suite }
+type heapCountersSuite struct {
+	suite.Suite
+	gcPercent int
+}
 
 func TestHeapCountersSuite(t *testing.T) { suite.Run(t, new(heapCountersSuite)) }
+
+// SetupTest stops Go's collector for the test. On a build without slots a
+// collection uncounts the dead buffered strs, which moves a counter mid-test.
+func (s *heapCountersSuite) SetupTest() {
+	s.gcPercent = debug.SetGCPercent(-1)
+	if heapSweeps {
+		return
+	}
+	runtime.GC()
+	// Cleanups run on their own goroutine after the collection returns.
+	for stable := 0; stable < 5; {
+		seen := bufferedStrings.Load()
+		time.Sleep(time.Millisecond)
+		if seen == bufferedStrings.Load() {
+			stable++
+		} else {
+			stable = 0
+		}
+	}
+}
+
+func (s *heapCountersSuite) TearDownTest() { debug.SetGCPercent(s.gcPercent) }
 
 // unique is text no other test interns.
 func (s *heapCountersSuite) unique() string {
@@ -452,8 +479,8 @@ func (s *heapCountersSuite) unique() string {
 func (s *heapCountersSuite) TestInternedStringsCountEachNewTextOnce() {
 	text := s.unique()
 	before := ReadHeapStats()
-	StringValue(text)
-	StringValue(text)
+	InternedString(text)
+	InternedString(text)
 	after := ReadHeapStats()
 	s.Equal(1, after.InternedStrings-before.InternedStrings)
 	s.Equal(len(text), after.InternedBytes-before.InternedBytes)
@@ -462,20 +489,20 @@ func (s *heapCountersSuite) TestInternedStringsCountEachNewTextOnce() {
 func (s *heapCountersSuite) TestBufferedStringIsNotInterned() {
 	long := StringValue(s.unique() + strings.Repeat("a", strBufThreshold))
 	before := ReadHeapStats()
-	appendString(long, []byte("b"))
+	new(VM).appendString(long, []byte("b"))
 	s.Equal(before.InternedStrings, ReadHeapStats().InternedStrings)
 }
 
 func (s *heapCountersSuite) TestBufferedStringsCountEachBufferedString() {
 	long := StringValue(s.unique() + strings.Repeat("a", strBufThreshold))
 	before := ReadHeapStats().BufferedStrings
-	appendString(appendString(long, []byte("b")), []byte("c"))
+	new(VM).appendString(new(VM).appendString(long, []byte("b")), []byte("c"))
 	s.Equal(2, ReadHeapStats().BufferedStrings-before)
 }
 
 func (s *heapCountersSuite) TestShortStringIsNotBuffered() {
 	before := ReadHeapStats()
-	appendString(StringValue(s.unique()), []byte("b"))
+	new(VM).appendString(StringValue(s.unique()), []byte("b"))
 	after := ReadHeapStats()
 	s.Equal(before.BufferedStrings, after.BufferedStrings)
 	s.Equal(before.BufferedBytes, after.BufferedBytes)
@@ -484,18 +511,18 @@ func (s *heapCountersSuite) TestShortStringIsNotBuffered() {
 func (s *heapCountersSuite) TestBufferedBytesCountsANewBuffersArray() {
 	long := StringValue(s.unique() + strings.Repeat("a", strBufThreshold))
 	before := ReadHeapStats().BufferedBytes
-	v := appendString(long, []byte("b"))
+	v := new(VM).appendString(long, []byte("b"))
 	s.Equal(v.asString().buf.b.Cap(), ReadHeapStats().BufferedBytes-before)
 }
 
 func (s *heapCountersSuite) TestBufferedBytesCountsEachOutgrownArray() {
-	v := appendString(StringValue(s.unique()+strings.Repeat("a", strBufThreshold)), []byte("b"))
+	v := new(VM).appendString(StringValue(s.unique()+strings.Repeat("a", strBufThreshold)), []byte("b"))
 	buf := v.asString().buf
 	before := ReadHeapStats().BufferedBytes
 	want, grows := 0, 0
 	for range 64 {
 		old := buf.b.Cap()
-		v = appendString(v, []byte(strings.Repeat("c", 512)))
+		v = new(VM).appendString(v, []byte(strings.Repeat("c", 512)))
 		if buf.b.Cap() != old {
 			want += buf.b.Cap()
 			grows++
@@ -513,4 +540,47 @@ func (s *heapCountersSuite) TestUnownedObjectsFollowsTheTable() {
 		want = 0 // no table: the Go collector reclaims every object
 	}
 	s.Equal(want, ReadHeapStats().UnownedObjects-before)
+}
+
+// A session that frees values owns the strs it builds; any other interns them.
+func TestNewStringInternsUnlessItsSessionFrees(t *testing.T) {
+	text := t.Name() + time.Now().Format(time.RFC3339Nano)
+	before := ReadHeapStats().InternedStrings
+	plain := new(VM).newString(text)
+	assert.Equal(t, before+1, ReadHeapStats().InternedStrings)
+
+	owner := NewCollectingOwner()
+	defer owner.Release()
+	owned := (&VM{owner: owner}).newString("newString test, owned")
+	assert.Equal(t, before+1, ReadHeapStats().InternedStrings, "an owned str is not interned")
+	assert.Equal(t, "newString test, owned", owned.AsString())
+	assert.True(t, valuesEqual(owned, StringValue("newString test, owned")), "strs compare by content")
+	assert.False(t, valuesEqual(owned, plain))
+}
+
+func TestNewStringKeepsAOneByteStringInterned(t *testing.T) {
+	owner := NewCollectingOwner()
+	defer owner.Release()
+	vm := &VM{owner: owner}
+
+	assert.True(t, sameObj(vm.newString("x"), StringValue("x")))
+	assert.True(t, sameObj(vm.newString(""), StringValue("")))
+}
+
+func TestReleasingAnOwnerUncountsItsBufferedStrings(t *testing.T) {
+	if !heapSweeps {
+		t.Skip("Go's collector frees a str on this build")
+	}
+	owner := new(Owner)
+	vm := &VM{owner: owner}
+	before := ReadHeapStats()
+
+	long := vm.appendString(StringValue(strings.Repeat("a", strBufThreshold)), []byte("b"))
+	vm.appendString(long, []byte("c"))
+	assert.Equal(t, before.BufferedStrings+2, ReadHeapStats().BufferedStrings)
+
+	owner.Release()
+	after := ReadHeapStats()
+	assert.Equal(t, before.BufferedStrings, after.BufferedStrings)
+	assert.Equal(t, before.BufferedBytes, after.BufferedBytes)
 }

@@ -101,20 +101,9 @@ type VM struct {
 	// interceptor sees each call into a native; nil runs them directly. It
 	// comes from the ctx the VM is built on, so fibers and callbacks inherit it.
 	interceptor CallInterceptor
-	// collectables are instances whose type declares a `collect()` method, tracked
-	// so CollectUnreachable can call it when the program can no longer reach them.
-	// One registry per fiber tree, held on the root VM (see gcParent, gcRoot), and
-	// see gc_collect.go for why reachability is computed over the VM's own roots
-	// rather than left to Go's GC.
-	collectables []*objectInst
-	// gcParent links a fiber, callback or collector VM to the VM that started
-	// it; nil on a root VM. The registry lookup and the sweep walk it.
-	gcParent *VM
-	// gcThreshold is the registry length that arms an automatic sweep, and
-	// gcSweeping declines a sweep nested inside one already running. Meaningful only
-	// on a root VM. See maybeCollect and CollectUnreachable.
-	gcThreshold int
-	gcSweeping  bool
+	// collect tracks instances whose type declares a `collect()` method, and the
+	// roots a sweep marks from. VMs under one owner share it.
+	collect     *collectState
 	stack       []Value
 	frames      []frame // value slice: no pointer per frame
 	catchStack  []catchEntry
@@ -139,6 +128,8 @@ type VM struct {
 	// member. Per-VM, so concurrent VMs sharing a *Chunk never race. See
 	// icacheEntry and OpInvoke.
 	icache []icacheEntry
+	// icacheEpoch is the owner's free count icache was last valid for.
+	icacheEpoch uint64
 	// Debugger step hook. nil in every normal run (set only while a magus.pry()
 	// session is stepping), so the per-instruction gate `if vm.stepHook != nil`
 	// is a single perfectly-predicted branch off the hot path; see the dispatch
@@ -181,6 +172,10 @@ type VM struct {
 	// heap table. Per-VM, so concurrent VMs never share iter state. See
 	// iterStateForSlot.
 	iterPool []iterSlot
+	// scratch and spans are roots for what this VM's native holds in Go locals
+	// while a nested interpreter runs. The native's return drops both.
+	scratch []Value
+	spans   [][]Value
 }
 
 // iterSlot pools one iterState for a single stack slot: the interned Value pushed
@@ -196,12 +191,12 @@ func NewVM(ctx context.Context) *VM {
 		stack:       make([]Value, 0, 64),
 		frames:      make([]frame, 0, 16),
 		heapLastLen: heapLen(),
-		gcThreshold: gcMinThreshold,
 	}
-	// A VM made inside a host callable (a callback, a fiber, a collector) runs
-	// for the same session as the VM on that context, so it charges the same owner.
+	// A VM made inside a host callable (a callback, a fiber, a collector) runs for
+	// the session of the VM on that context. It takes that owner and registry.
 	if parent := FromContext(ctx); parent != nil {
 		vm.owner = parent.owner
+		vm.collect = parent.sweepState()
 	}
 	vm.interceptor, _ = ctx.Value(callInterceptorKey{}).(CallInterceptor)
 	// The VM is reachable from the context every host callable receives, which is
@@ -221,11 +216,10 @@ func CallDirect(ctx context.Context, fn Value, args []Value) (Value, error) {
 }
 
 // newFiberVM creates a VM that runs as a fiber (OpYield suspends instead of
-// dismissing), parented to its creator so both share one collectable registry.
+// dismissing). It is made on its creator's context, so both share one registry.
 func newFiberVM(parent *VM) *VM {
 	vm := NewVM(parent.ctx)
 	vm.isFiber = true
-	vm.gcParent = parent
 	return vm
 }
 
@@ -396,7 +390,9 @@ func (vm *VM) checkCancel() error {
 }
 
 func (vm *VM) Exec() (retVal Value, rerr error) {
+	vm.markRunning()
 	defer func() {
+		vm.unmarkRunning()
 		if r := recover(); r != nil {
 			if vm.faultHook != nil {
 				vm.faultHook(FaultPanic)
@@ -453,8 +449,9 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 		// of 4096; see heapattr.go for why the sampling lives here rather than in
 		// the allocator.
 		vm.heapTick++
-		if vm.heapTick&heapSampleMask == 0 {
+		if vm.heapTick&heapSampleMask == 0 || collectEager {
 			sampleHeapGrowth(f, &vm.heapLastLen)
+			vm.freeAtTick()
 		}
 
 		// Debugger line hook. In normal runs debug is false and this entire
@@ -1612,9 +1609,9 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			vm.strScratch = buf // retain the (possibly grown) backing array
 			vm.stack = vm.stack[:len(vm.stack)-n]
 			if first.tag() == tagStr {
-				vm.push(appendString(first, buf))
+				vm.push(vm.appendString(first, buf))
 			} else {
-				vm.push(StringValue(string(buf)))
+				vm.push(vm.newString(string(buf)))
 			}
 
 		case OpBinLC:
@@ -2344,7 +2341,7 @@ func (vm *VM) growWindow(need int) {
 func (vm *VM) Call(callee Value, args []Value) error {
 	switch callee.tag() {
 	case tagDirect:
-		result, err := vm.interceptCall(vm.asDirect(callee), args)
+		result, err := vm.callOutsideExec(callee, args)
 		if err != nil {
 			return err
 		}
@@ -2417,7 +2414,7 @@ func (vm *VM) Invoke(receiver Value, name string, args []Value) (Value, error) {
 		return vm.Exec()
 	case tagDirect:
 		// A builtin or a host closure runs in place and leaves no frame for Exec.
-		result, err := vm.interceptCall(vm.asDirect(callee), args)
+		result, err := vm.callOutsideExec(callee, args)
 		if err != nil {
 			return Null, err
 		}

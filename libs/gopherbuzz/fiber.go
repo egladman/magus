@@ -37,7 +37,9 @@ import (
 // s.Resume(ctx, f) would read as resuming the session. Same shape as Session.CallValue,
 // which also takes its callable as an argument.
 func (s *Session) ResumeFiber(ctx context.Context, fiber vmpackage.Value) (vmpackage.Value, error) {
-	return s.builtinResume(ctx, []vmpackage.Value{fiber})
+	result, err := s.builtinResume(ctx, []vmpackage.Value{fiber})
+	s.owner.HoldResult(ctx, result)
+	return result, err
 }
 
 // ResolveFiber runs fiber to completion, dismissing every yield, exactly as

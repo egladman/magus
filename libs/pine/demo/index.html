@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Item photos</title>
+<link rel="stylesheet" href="pico.min.css">
+<style>
+.loading { display: flex; justify-content: center; padding: 4rem 0; }
+.loading svg { width: 2.5rem; height: 2.5rem; animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading svg { animation-duration: 6s; } }
+</style>
+</head>
+<body>
+<main class="container" id="app" data-upload-url="upload">
+  <div class="loading" role="status" aria-label="Loading">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" opacity="0.2"/>
+      <path d="M21 12a9 9 0 0 0-9-9"/>
+    </svg>
+  </div>
+</main>
+<script type="text/buzz" src="capture.buzz"></script>
+<script src="wasm_exec.js"></script>
+<script>
+const go = new Go();
+WebAssembly.instantiateStreaming(fetch("pine.wasm"), go.importObject).then((r) => go.run(r.instance));
+</script>
+</body>
+</html>

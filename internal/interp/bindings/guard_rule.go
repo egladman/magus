@@ -80,7 +80,8 @@ func registerFunctionRule(ctx context.Context, sess *buzz.Session, obs buzz.Dire
 		if reg != nil && sess != nil {
 			r.set(reg, sess, args[0])
 			// The rule runs on this session after the load that registered it has
-			// closed, so its values are the registry's to release, not the load's.
+			// closed. The session keeps it, and the registry releases the session.
+			sess.Pin(args[0])
 			reg.Keep(sess.Keep())
 		}
 		return vm.Null, nil

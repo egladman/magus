@@ -1,0 +1,87 @@
+//go:build js && wasm
+
+package main
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"syscall/js"
+
+	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/pine"
+)
+
+// offered are the gopherbuzz modules a page program may import. The rest
+// reach a filesystem, a process or the FFI, which a browser has none of.
+var offered = []string{"std", "math", "buffer", "errors", "serializecore", "serialize"}
+
+// main runs the page's Buzz program: the one <script type="text/buzz">,
+// inline or by src. The program's own main mounts it with the pine module.
+func main() {
+	if err := run(context.Background()); err != nil {
+		report(err)
+	}
+	// Returning would end the program and its event callbacks with it.
+	select {}
+}
+
+func run(ctx context.Context) error {
+	source, err := programSource()
+	if err != nil {
+		return err
+	}
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithoutFFI(), buzz.WithCollection())
+	var mods []buzz.Module
+	for _, m := range std.Modules {
+		if slices.Contains(offered, m.Name) {
+			mods = append(mods, m)
+		}
+	}
+	mods = append(mods, pine.Module(pine.Browser()))
+	env := buzz.ModuleEnv{Ctx: ctx, Out: consoleWriter{}}
+	if err := sess.Provide(env, mods...); err != nil {
+		return err
+	}
+	if err := sess.Exec(ctx, source); err != nil {
+		return err
+	}
+	entry := sess.GetGlobal("main")
+	if !entry.IsFun() {
+		return errors.New("the program declares no main")
+	}
+	_, err = sess.CallValue(ctx, entry, []vm.Value{vm.ListValue(nil)})
+	return err
+}
+
+// programSource returns the page's Buzz program.
+func programSource() (string, error) {
+	script := js.Global().Get("document").Call("querySelector", `script[type="text/buzz"]`)
+	if !script.Truthy() {
+		return "", errors.New(`the page has no <script type="text/buzz">`)
+	}
+	if src := script.Call("getAttribute", "src"); src.Truthy() {
+		return pine.FetchText(src.String())
+	}
+	return script.Get("textContent").String(), nil
+}
+
+// report shows a start-up failure on the page and in the console.
+func report(err error) {
+	js.Global().Get("console").Call("error", err.Error())
+	doc := js.Global().Get("document")
+	alert := doc.Call("createElement", "p")
+	alert.Call("setAttribute", "role", "alert")
+	alert.Set("textContent", err.Error())
+	doc.Get("body").Call("prepend", alert)
+}
+
+// consoleWriter sends std\print to the browser console.
+type consoleWriter struct{}
+
+func (consoleWriter) Write(p []byte) (int, error) {
+	js.Global().Get("console").Call("log", string(p))
+	return len(p), nil
+}

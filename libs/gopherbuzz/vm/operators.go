@@ -31,10 +31,10 @@ func arith(vm *VM, op OpCode, left, right Value) (Value, error) {
 			// staging right in the scratch first copies it twice and leaves the
 			// scratch at right's size for the VM's life.
 			if l := vm.asString(left); l.buf == nil && len(l.V) < strBufThreshold {
-				return StringValue(l.V + right.String()), nil
+				return vm.newString(l.V + right.String()), nil
 			}
 			vm.strScratch = append(vm.strScratch[:0], right.String()...)
-			return appendString(left, vm.strScratch), nil
+			return vm.appendString(left, vm.strScratch), nil
 		}
 		if left.tag() == tagList && right.tag() == tagList {
 			leftList, rightList := vm.asList(left), vm.asList(right)
@@ -309,7 +309,7 @@ func indexGet(vm *VM, obj, idx Value, optional bool) (Value, error) {
 			}
 			return Null, errorOutOfBound("str", i, len(s))
 		}
-		return StringValue(s[i : i+1]), nil
+		return vm.newString(s[i : i+1]), nil
 	case tagMap:
 		m := vm.asMap(obj)
 		if v, ok := m.getVal(idx); ok {
@@ -476,7 +476,7 @@ func getMember(vm *VM, obj Value, name string) (Value, error) {
 	case tagEnumVal:
 		switch name {
 		case "name":
-			return StringValue(vm.asEnumVal(obj).Case), nil
+			return vm.newString(vm.asEnumVal(obj).Case), nil
 		case "value":
 			return vm.asEnumVal(obj).Val, nil
 		}
@@ -646,7 +646,7 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 			for i, it := range lo.Items {
 				parts[i] = it.String()
 			}
-			return StringValue(strings.Join(parts, sep)), nil
+			return vm.newString(strings.Join(parts, sep)), nil
 		})
 	case "forEach":
 		return newDirect("list.forEach", func(ctx context.Context, args []Value) (Value, error) {
@@ -654,6 +654,7 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 				return Null, fmt.Errorf("list.forEach: requires a callback function")
 			}
 			cb := newCallback(ctx, vm, args[0])
+			vm.holdSpan(lo.Items)
 			for i, it := range lo.Items {
 				if _, err := cb.call(IntValue(int64(i)), it); err != nil {
 					return Null, err
@@ -669,6 +670,8 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 			cb := newCallback(ctx, vm, args[0])
 			items := lo.Items
 			out := make([]Value, len(items))
+			vm.holdSpan(items)
+			vm.holdSpan(out)
 			for i, it := range items {
 				v, err := cb.call(IntValue(int64(i)), it)
 				if err != nil {
@@ -684,6 +687,7 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 				return Null, fmt.Errorf("list.filter: requires a callback function")
 			}
 			cb := newCallback(ctx, vm, args[0])
+			vm.holdSpan(lo.Items)
 			var out []Value
 			for i, it := range lo.Items {
 				v, err := cb.call(IntValue(int64(i)), it)
@@ -702,6 +706,7 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 				return Null, fmt.Errorf("list.reduce: requires (callback, initial)")
 			}
 			cb := newCallback(ctx, vm, args[0])
+			vm.holdSpan(lo.Items)
 			acc := args[1]
 			for i, it := range lo.Items {
 				v, err := cb.call(IntValue(int64(i)), it, acc)
@@ -729,6 +734,7 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 			// a stale array.
 			snapshot := make([]Value, len(lo.Items))
 			copy(snapshot, lo.Items)
+			vm.holdSpan(snapshot)
 			identity := func(v Value) Value { return v }
 			if err := sortStable(snapshot, &cb, identity); err != nil {
 				return Null, err
@@ -851,6 +857,7 @@ func mapMethod(vm *VM, m Value, name string) *directObj {
 				return Null, fmt.Errorf("map.forEach: requires a callback function")
 			}
 			cb := newCallback(ctx, vm, args[0])
+			vm.holdSpan(mp.keyVals)
 			for i, k := range mp.keyVals {
 				if _, err := cb.call(k, mp.Vals[i]); err != nil {
 					return Null, err
@@ -870,6 +877,8 @@ func mapMethod(vm *VM, m Value, name string) *directObj {
 			}
 			cb := newCallback(ctx, vm, args[0])
 			out := vm.mapValue(false)
+			vm.hold(out)
+			vm.holdSpan(mp.keyVals)
 			for i, k := range mp.keyVals {
 				entry, err := cb.call(k, mp.Vals[i])
 				if err != nil {
@@ -894,6 +903,9 @@ func mapMethod(vm *VM, m Value, name string) *directObj {
 			}
 			cb := newCallback(ctx, vm, args[0])
 			out := vm.mapValue(mp.Mut)
+			vm.hold(out)
+			vm.holdSpan(mp.keyVals)
+			vm.holdSpan(mp.Vals)
 			for i, k := range mp.keyVals {
 				v, err := cb.call(k, mp.Vals[i])
 				if err != nil {
@@ -911,6 +923,7 @@ func mapMethod(vm *VM, m Value, name string) *directObj {
 				return Null, fmt.Errorf("map.reduce: requires (callback, initial)")
 			}
 			cb := newCallback(ctx, vm, args[0])
+			vm.holdSpan(mp.keyVals)
 			acc := args[1]
 			for i, k := range mp.keyVals {
 				v, err := cb.call(k, mp.Vals[i], acc)
@@ -987,6 +1000,11 @@ func mapMethod(vm *VM, m Value, name string) *directObj {
 			for i, k := range mp.keyVals {
 				pairs[i] = pair{mp.Keys[i], k, mp.Vals[i]}
 			}
+			// The comparator can remove an entry the pairs still name.
+			if vm.collects() {
+				vm.holdSpan(slices.Clone(mp.keyVals))
+				vm.holdSpan(slices.Clone(mp.Vals))
+			}
 			key := func(p pair) Value { return p.k }
 			if err := sortStable(pairs, &cb, key); err != nil {
 				return Null, err
@@ -1047,15 +1065,15 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 		})
 	case "upper":
 		return newDirect("str.upper", func(_ context.Context, _ []Value) (Value, error) {
-			return StringValue(strings.ToUpper(str)), nil
+			return vm.newString(strings.ToUpper(str)), nil
 		})
 	case "lower":
 		return newDirect("str.lower", func(_ context.Context, _ []Value) (Value, error) {
-			return StringValue(strings.ToLower(str)), nil
+			return vm.newString(strings.ToLower(str)), nil
 		})
 	case "trim":
 		return newDirect("str.trim", func(_ context.Context, _ []Value) (Value, error) {
-			return StringValue(strings.TrimSpace(str)), nil
+			return vm.newString(strings.TrimSpace(str)), nil
 		})
 	case "byte":
 		return newDirect("str.byte", func(_ context.Context, args []Value) (Value, error) {
@@ -1136,7 +1154,7 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			// wrong. .github/actions/advice/version-floor.buzz still carries the
 			// workaround it forced: .replace("\"", ...) written twice to strip two quotes,
 			// now a harmless no-op on the second call.
-			return StringValue(strings.ReplaceAll(str, args[0].AsString(), args[1].AsString())), nil
+			return vm.newString(strings.ReplaceAll(str, args[0].AsString(), args[1].AsString())), nil
 		})
 	case "split":
 		return newDirect("str.split", func(_ context.Context, args []Value) (Value, error) {
@@ -1152,7 +1170,7 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			}
 			out := make([]Value, len(parts))
 			for i, p := range parts {
-				out[i] = StringValue(p)
+				out[i] = vm.newString(p)
 			}
 			return vm.listValue(out, false), nil
 		})
@@ -1171,7 +1189,7 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			// character. Dropping that branch also removes a whole-string []rune copy
 			// per call.
 			if start >= len(str) {
-				return StringValue(""), nil
+				return vm.newString(""), nil
 			}
 			end := len(str)
 			if len(args) >= 2 && args[1].IsInt() {
@@ -1183,7 +1201,7 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 					end = start + length
 				}
 			}
-			return StringValue(str[start:end]), nil
+			return vm.newString(str[start:end]), nil
 		})
 	case "repeat":
 		return newDirect("str.repeat", func(_ context.Context, args []Value) (Value, error) {
@@ -1194,11 +1212,11 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			if n < 0 {
 				n = 0
 			}
-			return StringValue(strings.Repeat(str, n)), nil
+			return vm.newString(strings.Repeat(str, n)), nil
 		})
 	case "encodeBase64":
 		return newDirect("str.encodeBase64", func(_ context.Context, _ []Value) (Value, error) {
-			return StringValue(base64.StdEncoding.EncodeToString([]byte(str))), nil
+			return vm.newString(base64.StdEncoding.EncodeToString([]byte(str))), nil
 		})
 	case "decodeBase64":
 		return newDirect("str.decodeBase64", func(_ context.Context, _ []Value) (Value, error) {
@@ -1206,11 +1224,11 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			if err != nil {
 				return Null, fmt.Errorf("str.decodeBase64: %w", err)
 			}
-			return StringValue(string(b)), nil
+			return vm.newString(string(b)), nil
 		})
 	case "hex":
 		return newDirect("str.hex", func(_ context.Context, _ []Value) (Value, error) {
-			return StringValue(hex.EncodeToString([]byte(str))), nil
+			return vm.newString(hex.EncodeToString([]byte(str))), nil
 		})
 	case "bin":
 		return newDirect("str.bin", func(_ context.Context, _ []Value) (Value, error) {
@@ -1218,7 +1236,7 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			if err != nil {
 				return Null, fmt.Errorf("str.bin: %w", err)
 			}
-			return StringValue(string(b)), nil
+			return vm.newString(string(b)), nil
 		})
 	case "utf8Len":
 		return newDirect("str.utf8Len", func(_ context.Context, _ []Value) (Value, error) {
@@ -1234,7 +1252,7 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			out := make([]Value, 0, len(runes))
 			for _, r := range runes {
 				if unicode.IsGraphic(r) || r == '\n' || r == '\t' {
-					out = append(out, StringValue(string(r)))
+					out = append(out, vm.newString(string(r)))
 				}
 			}
 			return vm.listValue(out, false), nil
@@ -1365,10 +1383,24 @@ type callback struct {
 	caller *VM
 	callee Value
 	vm     *VM
+	// slot is where the caller's scratch roots keep the last result, or -1.
+	slot int
 }
 
 func newCallback(ctx context.Context, caller *VM, callee Value) callback {
-	return callback{ctx: ctx, caller: caller, callee: callee}
+	slot := -1
+	if caller.collects() {
+		slot = len(caller.scratch)
+		caller.scratch = append(caller.scratch, Null)
+	}
+	return callback{ctx: ctx, caller: caller, callee: callee, slot: slot}
+}
+
+// keep roots v, the builtin's newest result, in place of the one before it.
+func (c *callback) keep(v Value) {
+	if c.slot >= 0 {
+		c.caller.scratch[c.slot] = v
+	}
 }
 
 // optimization: one VM runs every callback of a builtin call.
@@ -1384,18 +1416,18 @@ func (c *callback) call(args ...Value) (Value, error) {
 			return Null, err
 		}
 		c.caller.adopt(result)
+		c.keep(result)
 		return result, nil
 	case tagFun:
 		if c.vm == nil {
 			c.vm = NewVM(c.ctx)
-			// The sweep marks from the requesting VM up through gcParent, so
-			// parenting to the root would skip an outer callback's frames.
-			c.vm.gcParent = c.caller
 		}
 		if err := c.vm.pushFrame(c.caller.asFun(c.callee), args); err != nil {
 			return Null, err
 		}
-		return c.vm.Exec()
+		result, err := c.vm.Exec()
+		c.keep(result)
+		return result, err
 	default:
 		kind := c.callee.buzzKind()
 		return Null, fmt.Errorf("buzz: value of kind %q is not callable", kind)

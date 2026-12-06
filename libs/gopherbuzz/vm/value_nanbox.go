@@ -236,6 +236,62 @@ func heapClaim(o *Owner, vals []Value) {
 	gHeapMu.Unlock()
 }
 
+// heapSweeps says this representation has a table to free slots from.
+const heapSweeps = true
+
+// heapOwned is how many slots o holds. Only o's own goroutine changes the count.
+func heapOwned(o *Owner) int { return len(o.slots) }
+
+// intact reports whether v's slot still holds an object of v's kind. A stale
+// value can name a slot since freed, poisoned or given to another kind.
+func intact(v Value) bool {
+	obj := (*gHeapPtr.Load())[uint64(v)&idxMaskHeap]
+	return obj != nil && obj.heapKind() == v.tag()
+}
+
+// slotObject returns what v's slot holds, the identity a sweep keeps a slot by.
+// An accessor will not do: some return a payload inside the slot's object.
+func slotObject(v Value) any {
+	return (*gHeapPtr.Load())[uint64(v)&idxMaskHeap]
+}
+
+// heapSweep frees every slot o holds whose object live does not name, and
+// returns how many it freed. It touches no slot of another owner.
+func heapSweep(o *Owner, live map[any]bool) int {
+	gHeapMu.Lock()
+	defer gHeapMu.Unlock()
+	s := *gHeapPtr.Load()
+	kept := o.slots[:0]
+	for _, idx := range o.slots {
+		if live[s[idx]] {
+			kept = append(kept, idx)
+			continue
+		}
+		gHeapOwner[idx] = nil
+		uncount(s[idx])
+		if poisonReleased {
+			s[idx] = released{}
+			continue
+		}
+		s[idx] = nil
+		gHeapFree = append(gHeapFree, idx)
+	}
+	freed := len(o.slots) - len(kept)
+	o.slots = kept
+	gHeapLive.Add(-int64(freed))
+	return freed
+}
+
+// uncount drops a freed slot's object from the counters that follow it.
+func uncount(obj heapVal) {
+	if s, ok := obj.(*strObj); ok && s.buf != nil {
+		unbuffer(s.buf)
+	}
+}
+
+// trackBuffered does nothing here: freeing a buffered str's slot uncounts it.
+func trackBuffered(*strObj) {}
+
 // heapRelease is Owner.Release on this representation.
 func heapRelease(o *Owner, roots []Value) {
 	gHeapMu.Lock()
@@ -247,6 +303,7 @@ func heapRelease(o *Owner, roots []Value) {
 	}
 	s := *gHeapPtr.Load()
 	for _, idx := range o.slots {
+		uncount(s[idx])
 		s[idx] = nil
 		gHeapOwner[idx] = nil
 	}
@@ -285,7 +342,7 @@ func walkLocked(o *Owner, root Value, seen map[uint64]bool) {
 		idx := uint64(v) & idxMaskHeap
 		switch owner := gHeapOwner[idx]; {
 		case owner == nil:
-			if s[idx] == nil {
+			if s[idx] == nil || interned(s[idx]) {
 				continue
 			}
 			if poisonReleased {
@@ -301,49 +358,16 @@ func walkLocked(o *Owner, root Value, seen map[uint64]bool) {
 		default:
 			continue
 		}
-		switch obj := s[idx].(type) {
-		case *directObj:
-			stack = pushOwnable(stack, obj.captures...)
-		case *listObj:
-			stack = pushOwnable(stack, obj.Items...)
-		case *mapObj:
-			stack = pushOwnable(stack, obj.Vals...)
-			stack = pushOwnable(stack, obj.keyVals...)
-		case *funObj:
-			stack = pushOwnable(stack, obj.Upvals...)
-			stack = pushOwnable(stack, obj.This)
-		case *objectInst:
-			stack = pushOwnable(stack, obj.Fields...)
-			if obj.nativePayload != nil {
-				stack = pushOwnable(stack, obj.nativePayload.value)
-			}
-		case *objectDefObj:
-			for i := range obj.StaticFields {
-				stack = pushOwnable(stack, obj.StaticFields[i].Val)
-			}
-		case *enumDefObj:
-			stack = pushOwnable(stack, obj.Values...)
-			stack = pushOwnable(stack, obj.vals...)
-		case *enumValObj:
-			stack = pushOwnable(stack, obj.Val)
-		case *cellObj:
-			stack = pushOwnable(stack, obj.v)
-		}
+		stack = appendEdges(stack, s[idx], nil)
 	}
 	claimStack = stack[:0]
 }
 
-// optimization: push only what an owner can hold; the rest is dropped anyway.
-// measured: BenchmarkClaimIntList -17% sec/op (benchstat, n=10).
-// trade-off: a tag check per value instead of one bulk append.
-// assumes: walkLocked drops whatever ownable rejects.
-func pushOwnable(stack []Value, vals ...Value) []Value {
-	for _, v := range vals {
-		if ownable(v) {
-			stack = append(stack, v)
-		}
-	}
-	return stack
+// interned reports whether obj is a str the intern table holds. Its slot is
+// cached on the object for the life of the process, so no owner may take it.
+func interned(obj heapVal) bool {
+	str, ok := obj.(*strObj)
+	return ok && atomic.LoadUint64(&str.heapIdx) != 0
 }
 
 // attach gives v to the owner of container, if one holds it and none holds v.
@@ -372,7 +396,7 @@ func gHeapGet(idx uint64) heapVal {
 	o := (*gHeapPtr.Load())[idx]
 	if poisonReleased {
 		if _, ok := o.(released); ok {
-			panic("buzz: value used after its session closed")
+			panic("buzz: value used after its session closed or collected it")
 		}
 	}
 	return o

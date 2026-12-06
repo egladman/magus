@@ -172,19 +172,22 @@ func TestUpstreamOsExecuteGoesThroughRunExec(t *testing.T) {
 	}
 	t.Setenv("MAGUS_PROC_SOCKET", "unix:///tmp/parent.sock")
 	t.Setenv("MAGUS_GUARD_SECRET", "hunter2")
-	cmd := vm.ListValue([]vm.Value{
-		vm.StringValue("sh"), vm.StringValue("-c"),
-		vm.StringValue(`printf '%s|%s' "$MAGUS_PROC_SOCKET" "$MAGUS_GUARD_SECRET" > out.txt`),
-	})
+	// One list per session: the session that takes a value frees it.
+	cmd := func() vm.Value {
+		return vm.ListValue([]vm.Value{
+			vm.StringValue("sh"), vm.StringValue("-c"),
+			vm.StringValue(`printf '%s|%s' "$MAGUS_PROC_SOCKET" "$MAGUS_GUARD_SECRET" > out.txt`),
+		})
+	}
 
 	denied := newGuardFixture(t)
-	_, err = denied.call(t, denied.confined(t), "os", "execute", cmd)
+	_, err = denied.call(t, denied.confined(t), "os", "execute", cmd())
 	require.ErrorIs(t, err, types.ExecDenied, "no exec grant, no exec")
 
 	resolved, err := filepath.EvalSymlinks(sh)
 	require.NoError(t, err)
 	f := newGuardFixture(t, filesystem.Rule{Path: filepath.Dir(resolved), Read: true, Exec: true})
-	code, err := f.call(t, f.confined(t), "os", "execute", cmd)
+	code, err := f.call(t, f.confined(t), "os", "execute", cmd())
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), code.AsInt())
 	out, err := os.ReadFile(filepath.Join(f.ws, "out.txt"))

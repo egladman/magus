@@ -1,0 +1,248 @@
+// pine.buzz - browser interfaces in the Elm shape: a model, an update that
+// answers messages, and a view that returns a tree of nodes. Handlers carry
+// message values, never closures. Primitives render semantic HTML and take
+// no styling.
+namespace pine;
+
+import "result";
+
+export enum NodeKind { element, text }
+
+// On names the DOM events a handler can answer.
+export enum On { click, input, change }
+
+// Capture picks the camera a file input opens on a phone.
+export enum Capture { none, environment, user }
+
+export enum EffectKind { upload, preview }
+
+export object Attr {
+    name: str,
+    value: str,
+}
+
+// Handler delivers msg to update when its event fires on the node.
+export object Handler::<G> {
+    on: On,
+    msg: G,
+}
+
+export object Node::<G> {
+    kind: NodeKind = NodeKind.element,
+    tag: str = "",
+    // content is a text node's text.
+    content: str = "",
+    attrs: [Attr] = [],
+    handlers: [Handler::<G>] = [],
+    children: [Node::<G>] = [],
+}
+
+// File is a file the person picked. Only the host can read its bytes: pass
+// it to upload or preview.
+export object File {
+    id: int,
+    name: str,
+    size: int,
+    mime: str,
+}
+
+// Event carries what the browser reported with a message. A field no event
+// of that kind sets keeps its default.
+export object Event {
+    // value is an input's text, or the address a preview made.
+    value: str = "",
+    checked: bool = false,
+    files: [File] = [],
+    // loaded and total count an upload's bytes.
+    loaded: int = 0,
+    total: int = 0,
+    // status is the HTTP status an upload ended with, 0 when none arrived.
+    status: int = 0,
+    error: result\Diagnostic? = null,
+}
+
+// Effect is work the host does after update returns. Build one with upload
+// or preview.
+export object Effect::<G> {
+    kind: EffectKind,
+    file: File,
+    url: str = "",
+    field: str = "",
+    progress: G? = null,
+    done: G,
+    failed: G,
+}
+
+// Program is one interface. init receives the root element's data-
+// attributes, keyed without the prefix. update changes model in place and
+// returns the effects to run.
+export object Program::<M, G> {
+    init: fun (flags: {str: str}) > M,
+    update: fun (model: M, msg: G, event: Event) > [Effect::<G>],
+    view: fun (model: M) > Node::<G>,
+}
+
+/// @private
+extern fun PineMount(rootId: str, init: any, render: any, step: any) > str;
+
+export fun attr(name: str, value: str) > Attr {
+    return Attr{ name = name, value = value };
+}
+
+export fun text::<G>(content: str) > Node::<G> {
+    return Node::<G>{ kind = NodeKind.text, content = content };
+}
+
+export fun element::<G>(tag: str, attrs: [Attr], children: [Node::<G>]) > Node::<G> {
+    return Node::<G>{ tag = tag, attrs = attrs, children = children };
+}
+
+// on returns node answering event with msg as well.
+export fun on::<G>(node: Node::<G>, event: On, msg: G) > Node::<G> {
+    final handlers = node.handlers.cloneMutable();
+    handlers.append(Handler::<G>{ on = event, msg = msg });
+    return Node::<G>{
+        kind = node.kind,
+        tag = node.tag,
+        content = node.content,
+        attrs = node.attrs,
+        handlers = handlers,
+        children = node.children,
+    };
+}
+
+fun with(attrs: [Attr], extra: [Attr]) > [Attr] {
+    if (attrs.len() == 0) {
+        return extra;
+    }
+    final all = attrs.cloneMutable();
+    foreach (a in extra) {
+        all.append(a);
+    }
+    return all;
+}
+
+export fun div::<G>(attrs: [Attr], children: [Node::<G>]) > Node::<G> {
+    return element::<G>("div",attrs: attrs, children: children);
+}
+
+// button is always type="button", so it never submits a form by accident.
+export fun button::<G>(attrs: [Attr], click: G, children: [Node::<G>]) > Node::<G> {
+    return Node::<G>{
+        tag = "button",
+        attrs = with(attrs, extra: [attr("type", value: "button")]),
+        handlers = [Handler::<G>{ on = On.click, msg = click }],
+        children = children,
+    };
+}
+
+export fun label::<G>(attrs: [Attr], children: [Node::<G>]) > Node::<G> {
+    return element::<G>("label",attrs: attrs, children: children);
+}
+
+export fun image::<G>(src: str, alt: str) > Node::<G> {
+    return Node::<G>{ tag = "img", attrs = [attr("src", value: src), attr("alt", value: alt)] };
+}
+
+// list is a ul holding one li per item.
+export fun list::<G>(attrs: [Attr], items: [Node::<G>]) > Node::<G> {
+    final rows = mut [<Node::<G> >];
+    foreach (item in items) {
+        rows.append(Node::<G>{ tag = "li", children = [item] });
+    }
+    return Node::<G>{ tag = "ul", attrs = attrs, children = rows };
+}
+
+// status announces its children to a screen reader when they change.
+export fun status::<G>(children: [Node::<G>]) > Node::<G> {
+    return element::<G>("p",attrs: [attr("role", value: "status")], children: children);
+}
+
+export fun progress::<G>(value: int, max: int) > Node::<G> {
+    return Node::<G>{ tag = "progress", attrs = [attr("value", value: "{value}"), attr("max", value: "{max}")] };
+}
+
+// textInput is a labeled text field. input arrives with event.value holding
+// the field's text.
+export fun textInput::<G>(label: str, attrs: [Attr], value: str, input: G) > Node::<G> {
+    final field = Node::<G>{
+        tag = "input",
+        attrs = with(attrs, extra: [attr("type", value: "text"), attr("value", value: value)]),
+        handlers = [Handler::<G>{ on = On.input, msg = input }],
+    };
+    return Node::<G>{ tag = "label", children = [Node::<G>{ kind = NodeKind.text, content = label }, field] };
+}
+
+// fileInput is a labeled file picker. picked arrives with event.files.
+// accept is a MIME pattern such as "image/*".
+export fun fileInput::<G>(label: str, attrs: [Attr], accept: str, capture: Capture, picked: G) > Node::<G> {
+    final own = mut [attr("type", value: "file"), attr("accept", value: accept)];
+    if (capture == Capture.environment) {
+        own.append(attr("capture", value: "environment"));
+    } else if (capture == Capture.user) {
+        own.append(attr("capture", value: "user"));
+    }
+    final field = Node::<G>{
+        tag = "input",
+        attrs = with(attrs, extra: own),
+        handlers = [Handler::<G>{ on = On.change, msg = picked }],
+    };
+    return Node::<G>{ tag = "label", children = [Node::<G>{ kind = NodeKind.text, content = label }, field] };
+}
+
+// upload posts file to url as multipart form field `field`. progress
+// arrives with event.loaded and event.total, done with event.status, and
+// failed with event.error.
+export fun upload::<G>(file: File, url: str, field: str, progress: G, done: G, failed: G) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.upload, file = file, url = url, field = field, progress = progress, done = done, failed = failed };
+}
+
+// preview makes an address an image can show file from. ready arrives with
+// event.value holding it.
+export fun preview::<G>(file: File, ready: G, failed: G) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.preview, file = file, done = ready, failed = failed };
+}
+
+// mount renders program into the element with id rootId and keeps it
+// answering events. It fails when the page has no such element.
+export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result::<bool> {
+    final held = mut [<M>];
+    final failure = PineMount(
+        rootId,
+        init: fun (flags: {str: str}) > void {
+            held.append(program.init(flags));
+        },
+        render: fun () > Node::<G> => program.view(held[0]),
+        step: fun (
+            msg: G,
+            value: str,
+            checked: bool,
+            ids: [int],
+            names: [str],
+            sizes: [int],
+            mimes: [str],
+            loaded: int,
+            total: int,
+            status: int,
+            failure: str,
+        ) > [Effect::<G>] {
+            final files = mut [<File>];
+            foreach (i, id in ids) {
+                files.append(File{ id = id, name = names[i], size = sizes[i], mime = mimes[i] });
+            }
+            var error: result\Diagnostic? = null;
+            if (failure != "") {
+                error = result\Diagnostic{ message = failure };
+            }
+            return program.update(
+                held[0],
+                msg: msg,
+                event: Event{ value = value, checked = checked, files = files, loaded = loaded, total = total, status = status, error = error },
+            );
+        },
+    );
+    if (failure != "") {
+        return result\fail::<bool>(failure);
+    }
+    return result\ok::<bool>(true);
+}

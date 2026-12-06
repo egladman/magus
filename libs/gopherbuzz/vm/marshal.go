@@ -1123,7 +1123,7 @@ func (d *dec) constVal() (Value, error) {
 		if err != nil {
 			return Null, err
 		}
-		return StringValue(s), nil
+		return InternedString(s), nil
 	case constTagEnumDef:
 		name, err := d.string()
 		if err != nil {

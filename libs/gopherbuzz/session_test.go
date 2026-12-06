@@ -3111,6 +3111,7 @@ fun make() > Petlike {
 }`))
 	pet, err := s.CallValue(ctx, s.Globals()["make"], nil)
 	require.NoError(t, err, "make()")
+	t.Cleanup(s.Pin(pet).Release)
 	return s, pet
 }
 
@@ -3995,7 +3996,7 @@ fun body() > void *> str !> any {
     try { probe\fail(); } catch (e) { caught = "{e}"; }
 }
 `))
-	fiber, err := s.Eval(t.Context(), `return &body()`)
+	fiber, err := evalPinned(t, s, `return &body()`)
 	require.NoError(t, err)
 
 	parked, err := s.ResumeFiber(t.Context(), fiber)
@@ -4153,4 +4154,57 @@ func BenchmarkCallInterceptorNone(b *testing.B) { benchNativeCalls(b) }
 // interceptor that only runs the call.
 func BenchmarkCallInterceptorPassThrough(b *testing.B) {
 	benchNativeCalls(b, WithCallInterceptor(noopInterceptor{}))
+}
+
+const gaugeDecls = `namespace gauge;
+extern fun GaugeRead(scale: int) > int;
+export fun read(scale: int) > int { return GaugeRead(scale) + 1; }
+`
+
+type privateNativesSuite struct {
+	suite.Suite
+	sess *Session
+}
+
+func TestPrivateNativesSuite(t *testing.T) {
+	suite.Run(t, new(privateNativesSuite))
+}
+
+func (s *privateNativesSuite) SetupTest() {
+	s.sess = NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = s.sess.Close() })
+	s.sess.SetModuleDecls("gauge", gaugeDecls)
+}
+
+func (s *privateNativesSuite) provide(name string) {
+	s.sess.SetPrivateNatives("gauge", map[string]vm.Value{
+		name: vm.DirectValue("gauge."+name, func(_ context.Context, args []vm.Value) (vm.Value, error) {
+			return vm.IntValue(args[0].AsInt() * 10), nil
+		}),
+	})
+}
+
+func (s *privateNativesSuite) TestAModuleBodyCallsItsPrivateExtern() {
+	s.provide("GaugeRead")
+
+	v, err := s.sess.Eval(context.Background(), `import "gauge"; return gauge\read(4);`)
+
+	s.Require().NoError(err)
+	s.Equal("41", v.String())
+}
+
+func (s *privateNativesSuite) TestTheImporterCannotNameThePrivateExtern() {
+	s.provide("GaugeRead")
+
+	_, err := s.sess.Eval(context.Background(), `import "gauge"; return gauge\GaugeRead(4);`)
+
+	s.Require().ErrorContains(err, "GaugeRead")
+}
+
+func (s *privateNativesSuite) TestAnExternWithNoNativeFailsTheImport() {
+	s.provide("SomethingElse")
+
+	_, err := s.sess.Eval(context.Background(), `import "gauge"; return gauge\read(4);`)
+
+	s.Require().ErrorContains(err, `module gauge: extern "GaugeRead" has no native member`)
 }

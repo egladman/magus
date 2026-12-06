@@ -37,6 +37,10 @@ type Session struct {
 	released atomic.Bool
 	targets  map[string]vmpackage.Callable
 	tests    []TestEntry
+	// unroot removes heldValues from the owner's roots. kept says a caller took
+	// the release, so the session's values outlive Close.
+	unroot func()
+	kept   bool
 	// exportedNames is every name any chunk exported, imports included. It answers
 	// VISIBILITY: a name a flat import made private stays visible if another module
 	// exported it.
@@ -149,6 +153,9 @@ type Session struct {
 	// (or alias) without touching the filesystem; see loadFileImports. The host
 	// registers these via SetNativeModule.
 	nativeModules map[string]vmpackage.Value
+	// privateNatives holds, per source module, the natives its own non-exported
+	// `extern fun` declarations bind to. See SetPrivateNatives.
+	privateNatives map[string]map[string]vmpackage.Value
 	// rejectedImports lets an embedding host give a specific error for an
 	// import it does not offer, before the ordinary module/file lookup.
 	rejectedImports map[string]error
@@ -293,6 +300,46 @@ func (s *Session) SetNativeModule(importPath string, v vmpackage.Value) {
 	}
 	s.nativeModules[importPath] = v
 	s.owner.Claim(v)
+}
+
+// SetPrivateNatives registers the natives a source module declares as
+// non-exported `extern fun`s. They bind at the module's first import and stay
+// hidden from the importer's checker. An extern the table lacks fails that
+// import. Private externs share one global scope: name them after their
+// module (UiMount).
+func (s *Session) SetPrivateNatives(importPath string, natives map[string]vmpackage.Value) {
+	if s.privateNatives == nil {
+		s.privateNatives = map[string]map[string]vmpackage.Value{}
+	}
+	s.privateNatives[importPath] = natives
+	for _, v := range natives {
+		s.owner.Claim(v)
+	}
+}
+
+// bindPrivateNatives binds each private extern src declares to importPath's
+// registered native. A module with no registered table binds nothing.
+func (s *Session) bindPrivateNatives(importPath, src string) error {
+	natives, ok := s.privateNatives[importPath]
+	if !ok {
+		return nil
+	}
+	prog, err := s.parse(src)
+	if err != nil {
+		return nil // the import's own parse reports it
+	}
+	for _, stmt := range prog.Stmts {
+		d, ok := stmt.(*ast.FunDecl)
+		if !ok || !d.IsExtern || d.IsExported {
+			continue
+		}
+		member, has := natives[d.Name]
+		if !has {
+			return bzz.Errorf(UnresolvedImport, "buzz: module %s: extern %q has no native member", importPath, d.Name)
+		}
+		s.bindPrivateExtern(d.Name, member)
+	}
+	return nil
 }
 
 // RejectImport gives importPath a host-specific error instead of resolving it.
@@ -545,7 +592,29 @@ func newSession(ctx context.Context, opts ...Option) *Session {
 		opt(s)
 	}
 	s.owner.Claim(env.Slots()...)
+	s.owner.RootEnv(env)
+	s.unroot = s.owner.Roots(s.heldValues)
 	return s
+}
+
+// heldValues reports the values the session keeps in Go fields, where no
+// interpreter's stack or environment names them.
+func (s *Session) heldValues(mark func(vmpackage.Value)) {
+	for _, t := range s.tests {
+		mark(t.Fn)
+	}
+	for _, c := range s.importCache {
+		mark(c.values)
+		mark(c.aliasValues)
+	}
+	for _, v := range s.nativeModules {
+		mark(v)
+	}
+	for _, natives := range s.privateNatives {
+		for _, v := range natives {
+			mark(v)
+		}
+	}
 }
 
 // testRegistrarName is the session-env name the compiler lowers a test block to a
@@ -723,6 +792,13 @@ func WithSearchPaths(paths ...string) Option {
 // matching upstream.
 func WithEmbedded() Option {
 	return func(s *Session) { s.embedded = true }
+}
+
+// WithCollection frees values nothing reaches while the session runs, not only
+// at Close. The host pins what it keeps across calls. A call's result stays
+// valid until the next call.
+func WithCollection() Option {
+	return func(s *Session) { s.owner = vmpackage.NewCollectingOwner() }
 }
 
 // WithoutFileImports prevents imports from falling back to .buzz files on disk.
@@ -1038,6 +1114,7 @@ func (s *Session) enter(vm *vmpackage.VM) func() {
 	prev := s.curVM
 	s.curVM = vm
 	vm.SetOwner(s.owner)
+	s.owner.RootEnv(s.env)
 	if s.stepHook != nil {
 		vm.SetStepHook(s.stepMask, s.stepHook)
 	}
@@ -1388,6 +1465,7 @@ func claimChunk(o *vmpackage.Owner, c *vmpackage.Chunk) {
 		return
 	}
 	o.Claim(c.Consts...)
+	o.RootConstants(c.Consts...)
 	for _, f := range c.Funs {
 		claimChunk(o, f)
 	}
@@ -2045,6 +2123,9 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 				return ImportBound, s.bindCachedFlat(boundName, imp.Path, cached, false)
 			}
 			return ImportBound, nil
+		}
+		if err := s.bindPrivateNatives(resolvePath, src); err != nil {
+			return ImportDecls, err
 		}
 		s.loadedPaths[key] = true
 		if len(imp.Only) > 0 || aliased {
@@ -3141,6 +3222,7 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	sub.loadedPaths = s.loadedPaths
 	sub.importCache = s.importCache
 	sub.nativeModules = s.nativeModules
+	sub.privateNatives = s.privateNatives
 	sub.moduleDecls = s.moduleDecls
 	sub.moduleResolver = s.moduleResolver
 	sub.importFile = s.importFile
@@ -3361,6 +3443,12 @@ var errReleasedSession = errors.New("buzz: the session was released; a function 
 // open instead. Closing twice releases nothing the second time.
 func (s *Session) Close() error {
 	s.cancel()
+	if !s.kept {
+		s.owner.UnrootEnv(s.env)
+		if s.unroot != nil {
+			s.unroot()
+		}
+	}
 	if s.releaseOnClose {
 		s.release()
 	}
@@ -3375,6 +3463,7 @@ func (s *Session) Close() error {
 // frees them.
 func (s *Session) Keep() (release func()) {
 	s.releaseOnClose = false
+	s.kept = true
 	return s.release
 }
 
@@ -3409,11 +3498,21 @@ func (s *Session) CallValue(ctx context.Context, fn vmpackage.Value, args []vmpa
 	for _, arg := range args {
 		s.owner.Claim(arg)
 	}
+	s.owner.HoldArgs(ctx, fn)
+	s.owner.HoldArgs(ctx, args...)
 	if err := vm.Call(fn, args); err != nil {
 		return vmpackage.Null, err
 	}
 	result, err := vm.Exec()
+	s.owner.HoldResult(ctx, result)
+	s.owner.FreeIfDue()
 	return result, err
+}
+
+// Pin keeps v reachable while the host holds it across calls, until the pin is
+// released. A call's result stays reachable only until the session's next call.
+func (s *Session) Pin(v vmpackage.Value) *vmpackage.Pin {
+	return s.owner.Pin(v)
 }
 
 // CallMethod runs recv.name(args): how Go calls a method of a Buzz object, such as
@@ -3430,5 +3529,10 @@ func (s *Session) CallMethod(ctx context.Context, recv vmpackage.Value, name str
 	for _, arg := range args {
 		s.owner.Claim(arg)
 	}
-	return vm.Invoke(recv, name, args)
+	s.owner.HoldArgs(ctx, recv)
+	s.owner.HoldArgs(ctx, args...)
+	result, err := vm.Invoke(recv, name, args)
+	s.owner.HoldResult(ctx, result)
+	s.owner.FreeIfDue()
+	return result, err
 }

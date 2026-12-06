@@ -6,7 +6,7 @@ registers each under its own name.
 
 | Linter        | Reports                                                                      |
 | ------------- | ---------------------------------------------------------------------------- |
-| `testpair`    | every `X_test.go` with no `X.go` beside it; an integration test off its tag  |
+| `testpair`    | every `X_test.go` with no `X.go` beside it                                   |
 | `testpairing` | a test file in an external test package; optionally `_unix` names and `main` |
 
 ## How it fits
@@ -67,22 +67,21 @@ checks it anyway, from the pass's ignored files, parsing the package clause to
 report at it. Source names come off disk, so a tagged source file still pairs. The
 package clause holds no functions, so a tagged file of examples is reported.
 
-### Integration tests
+### Test kinds
 
-An integration test sits behind `//go:build integration` and is named
-`TestIntegration*`, so a default `go test` never compiles it. testpair reports
-either half alone:
+A test kind is a build tag a default `go test` never sets: `integration` or `e2e`.
+magus asks for one by charm, `go-test:integration` or `go-test:e2e`
+([ADR 0065](../../docs/decisions/0065-a-test-kind-is-a-charm.md)). The tag selects
+the tests, so their names are free.
 
-- a function or suite method named `TestIntegration*` in a file without the tag;
-- a top-level test of any other name in a file behind the tag. A suite's methods
-  run under its top-level function, so their names are free there.
+A file that requires a kind's tag may add the tag as a segment of its stem:
+`claim_integration_test.go` and `claim_e2e_test.go` pair with `claim.go` beside
+`claim_test.go`. Without the tag the same name narrows `claim.go`.
 
-A file is behind the tag when its `//go:build` expression can match and every
-matching combination of tags requires `integration`. For example,
-`linux && integration` requires the tag. Both `integration || e2e` and
-`integration || (linux && !race)` can match without it. A file that requires
-the tag may add an `_integration` segment to its stem, so
-`claim_integration_test.go` pairs with `claim.go` beside `claim_test.go`.
+A file requires a tag when its `//go:build` expression can match and every
+matching combination of tags sets it. For example, `linux && integration` requires
+`integration`. Both `integration || e2e` and `integration || (linux && !race)` can
+match without it.
 
 ### Why its own linter name
 

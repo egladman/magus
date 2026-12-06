@@ -33,7 +33,7 @@ exhaustive-switch:
     - {path: vm/ffi_purego.go, symbol: buzzRetToReflect, type: CType, reason: "Only callback-legal result kinds are converted; null or mismatched results deliberately collapse to the zero value of the declared Go return type."}
     - {path: vm/ffi_purego.go, symbol: buzzToReflectArg, type: valueTag, reason: "Only values supported by the pure-Go FFI are converted to reflect arguments; other runtime tags return an unsupported-argument error."}
     - {path: vm/ffi_purego.go, symbol: reflectArgToBuzz, type: CType, reason: "Only callback-legal argument kinds have a Go-to-Buzz mapping; an unexpected kind returns null as the trampoline's defensive fallback."}
-    - {path: vm/gc_collect.go, symbol: markReachable, type: valueTag, reason: "Reachability follows only heap-backed values that can own references; scalar tags have no outgoing objects to mark."}
+
     - {path: vm/heap_profile.go, symbol: kindName, type: valueTag, reason: "Heap profiles name heap object categories; immediate scalar tags use the generic fallback because they are not heap allocations."}
     - {path: vm/jit_amd64.go, symbol: compileJIT, type: OpCode, reason: "The AMD64 JIT compiles only its implemented opcode subset; any other opcode rejects JIT compilation so execution falls back to the VM."}
     - {path: vm/jit_arm64.go, symbol: compileJIT, type: OpCode, reason: "The ARM64 JIT compiles only its implemented opcode subset; any other opcode rejects JIT compilation so execution falls back to the VM."}
@@ -162,7 +162,6 @@ proofread:
     std/ffi.go: {code-comment-budget: 6, code-comment-sentence: 5, comment-caps: 3, comment-history: 1}
     std/ffi_test.go: {code-comment-budget: 2, code-comment-sentence: 5}
     std/fs.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-caps: 1, comment-history: 1}
-    std/gc.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
     std/io.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
     std/io.go: {code-comment-budget: 3, code-comment-sentence: 1, comment-caps: 1}
     std/math.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 3, comment-history: 2, provenance: 1}
@@ -172,7 +171,7 @@ proofread:
     std/serialize.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 2, comment-first-person: 1}
     std/serialize_test.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
     std/std.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 3}
-    std/std_test.go: {code-comment-budget: 5, code-comment-sentence: 3, comment-caps: 4}
+    std/std_test.go: {code-comment-budget: 4, code-comment-sentence: 3, comment-caps: 2}
     std/testing.buzz: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 5, comment-history: 2}
     token/token.go: {code-comment-budget: 9, code-comment-sentence: 10, comment-caps: 7, comment-history: 1}
     token/token_test.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 8, comment-first-person: 1}
@@ -195,8 +194,6 @@ proofread:
     vm/ffi_purego.go: {banner: 1, code-comment-budget: 17, code-comment-sentence: 16, comment-caps: 5, comment-first-person: 3, comment-history: 1}
     vm/ffi_zig.go: {code-comment-budget: 6, code-comment-sentence: 6, comment-caps: 1, comment-first-person: 1, comment-history: 1}
     vm/fiber.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 7, comment-history: 1}
-    vm/gc_collect.go: {code-comment-budget: 12, code-comment-sentence: 13, comment-caps: 4, comment-history: 2}
-    vm/gc_collect_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1, comment-history: 2}
     vm/heap_stats.go: {code-comment-budget: 3, code-comment-sentence: 2, comment-caps: 1}
     vm/heap_stats_test.go: {code-comment-sentence: 4}
     vm/heap_attr.go: {code-comment-budget: 4, code-comment-sentence: 6, comment-caps: 2}
@@ -214,19 +211,19 @@ proofread:
     vm/op_code.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 3, comment-first-person: 1, comment-history: 1}
     vm/operators.go: {code-comment-budget: 26, code-comment-sentence: 25, comment-caps: 19, comment-first-person: 1, comment-history: 2}
     vm/operators_test.go: {code-comment-sentence: 2}
-    vm/owner.go: {code-comment-budget: 2, code-comment-sentence: 8}
+    vm/owner.go: {code-comment-budget: 1, code-comment-sentence: 2}
     vm/owner_race.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/pat.go: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 4}
     vm/pat_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/stdlib.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/stdlib_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1, comment-history: 2}
     vm/typeval.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 8}
-    vm/value.go: {banner: 7, code-comment-budget: 28, code-comment-sentence: 36, comment-caps: 23, comment-history: 4}
+    vm/value.go: {banner: 7, code-comment-budget: 28, code-comment-sentence: 35, comment-caps: 23, comment-history: 4}
     vm/value_nanbox.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 1, comment-first-person: 1}
     vm/value_safe.go: {code-comment-budget: 2, code-comment-sentence: 4}
     vm/value_test.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
     vm/value_unsafe.go: {code-comment-budget: 4, code-comment-sentence: 13, comment-caps: 1, comment-first-person: 3}
-    vm/vm.go: {banner: 2, code-comment-budget: 56, code-comment-sentence: 60, comment-caps: 19, comment-first-person: 3, comment-history: 6}
+    vm/vm.go: {banner: 2, code-comment-budget: 55, code-comment-sentence: 58, comment-caps: 19, comment-first-person: 3, comment-history: 5}
     vm/vm_test.go: {code-comment-sentence: 1, comment-caps: 2}
     zdef_decl.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 1, comment-history: 1}
     zdef_decl_test.go: {code-comment-budget: 1, code-comment-sentence: 2}

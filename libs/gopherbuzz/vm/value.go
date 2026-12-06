@@ -92,6 +92,10 @@ type strObj struct {
 type strBuf struct {
 	mu sync.Mutex
 	b  strings.Builder
+	// strs counts the live strs over b and held the bytes counted for it, so
+	// the counters fall when the last one is freed.
+	strs int
+	held int64
 }
 
 // udObj boxes a foreign FFI pointer (`ud`). It is heap-allocated because a full
@@ -419,13 +423,21 @@ func internString(s string) *strObj {
 	return obj
 }
 
-// StringValue returns a Buzz string Value wrapping s. Interns the *strObj so that
-// equal strings always share the same pointer, enabling O(1) equality via
-// pointer comparison in valuesEqual. internedStringValue is build-specific: the
-// NaN-box build caches one global-heap index per interned string (so repeated
-// content does not churn the heap), while the safe/unsafe builds carry the
-// pointer in the Value directly.
-func StringValue(s string) Value { return internedStringValue(internString(s)) }
+// StringValue returns a str holding s. Like every host constructor it has no
+// owner: the first session it is handed to takes it and frees it. A host that
+// keeps one str for several sessions wants InternedString.
+func StringValue(s string) Value {
+	// The strs of at most one byte are a bounded set, so they stay interned.
+	if len(s) <= 1 {
+		return InternedString(s)
+	}
+	return heapValue(tagStr, &strObj{V: s})
+}
+
+// InternedString returns the one process-wide str holding s. No session owns
+// it and nothing frees it, so it is for a constant. Equal content shares one
+// slot.
+func InternedString(s string) Value { return internedStringValue(internString(s)) }
 
 // optimization: a str this long extended at its end shares one buffer.
 // measured: BenchmarkStringConcatLoop/1e4 -99% sec/op, -99.8% B/op (n=6).
@@ -433,10 +445,21 @@ func StringValue(s string) Value { return internedStringValue(internString(s)) }
 // assumes: Builder.String shares its bytes (TestBufferStringDoesNotCopy).
 const strBufThreshold = 1024
 
+// newString returns the str s for a value vm builds while it runs. A session
+// that frees values owns it, so a collection can free it. Any other session
+// interns it: nothing would free a slot per result before Close.
+func (vm *VM) newString(s string) Value {
+	// The strs of at most one byte are a bounded set, so they stay interned.
+	if len(s) <= 1 || !vm.owner.frees() {
+		return InternedString(s)
+	}
+	return alloc(vm, tagStr, &strObj{V: s})
+}
+
 // appendString returns the str left followed by rest. A left that is all of
 // its buffer is extended in place; any other long left is copied once into
-// a new buffer. Shorter results are interned exactly as StringValue does.
-func appendString(left Value, rest []byte) Value {
+// a new buffer. A shorter result is made as newString makes one.
+func (vm *VM) appendString(left Value, rest []byte) Value {
 	if len(rest) == 0 {
 		return left
 	}
@@ -447,24 +470,45 @@ func appendString(left Value, rest []byte) Value {
 			before := l.buf.b.Cap()
 			l.buf.b.Write(rest)
 			s, after := l.buf.b.String(), l.buf.b.Cap()
-			l.buf.mu.Unlock()
 			if after != before {
+				l.buf.held += int64(after)
 				bufferedBytes.Add(int64(after))
 			}
-			bufferedStrings.Add(1)
-			return heapValue(tagStr, &strObj{V: s, buf: l.buf})
+			l.buf.strs++
+			l.buf.mu.Unlock()
+			return vm.buffered(&strObj{V: s, buf: l.buf})
 		}
 		l.buf.mu.Unlock()
 	} else if len(l.V) < strBufThreshold {
-		return StringValue(l.V + string(rest))
+		return vm.newString(l.V + string(rest))
 	}
-	buf := &strBuf{}
+	buf := &strBuf{strs: 1}
 	buf.b.Grow(len(l.V) + len(rest))
 	buf.b.WriteString(l.V)
 	buf.b.Write(rest)
+	buf.held = int64(buf.b.Cap())
+	bufferedBytes.Add(buf.held)
+	return vm.buffered(&strObj{V: buf.b.String(), buf: buf})
+}
+
+// buffered counts o and returns its Value, owned by vm's session.
+func (vm *VM) buffered(o *strObj) Value {
 	bufferedStrings.Add(1)
-	bufferedBytes.Add(int64(buf.b.Cap()))
-	return heapValue(tagStr, &strObj{V: buf.b.String(), buf: buf})
+	trackBuffered(o)
+	return alloc(vm, tagStr, o)
+}
+
+// unbuffer uncounts one freed str over buf, and buf's bytes once no str is
+// left over it.
+func unbuffer(buf *strBuf) {
+	bufferedStrings.Add(-1)
+	buf.mu.Lock()
+	buf.strs--
+	if buf.strs == 0 {
+		bufferedBytes.Add(-buf.held)
+		buf.held = 0
+	}
+	buf.mu.Unlock()
 }
 
 // UDValue boxes a foreign FFI pointer (`ud`). See udObj for why it is heap-boxed.
@@ -997,7 +1041,7 @@ func (m *mapObj) set(key string, v Value) {
 		m.Vals[i] = v
 		return
 	}
-	m.appendEntry(key, StringValue(key), v)
+	m.appendEntry(key, InternedString(key), v)
 }
 
 // setVal stores key→v keying by value, the general form of set.

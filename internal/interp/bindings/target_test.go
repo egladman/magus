@@ -72,7 +72,13 @@ func requireDirect(t *testing.T, obj vm.Value, name string) vm.Value {
 // session's, and a test calls the same DirectValue with the same handle twice.
 func callVoidDirect(t *testing.T, fn vm.Value, args ...vm.Value) error {
 	t.Helper()
-	_, err := callSession(t).CallValue(testContext(), fn, args)
+	sess := callSession(t)
+	// A test calls one DirectValue or handle twice, and only its Go local names it between calls.
+	sess.Pin(fn)
+	for _, arg := range args {
+		sess.Pin(arg)
+	}
+	_, err := sess.CallValue(testContext(), fn, args)
 	return err
 }
 

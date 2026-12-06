@@ -1,0 +1,24 @@
+// @expect: true
+// A fiber owns an interpreter, so its stack and frames are collector roots too.
+// This instance survives only as an argument bound in the suspended fiber's
+// frame; this frame holds just the handle. A sweep that missed it would call
+// collect() on a live object.
+import "gc";
+
+var collected = false;
+
+object Tracked {
+    id: int,
+
+    fun collect() > void { collected = true; }
+}
+
+fun hold(t: Tracked) > int *> int {
+    _ = yield 0;
+    return t.id;
+}
+
+final f = &hold(Tracked{ id = 1 });
+final first = resume f;
+gc\collect();
+final __r = !collected and first == 0;

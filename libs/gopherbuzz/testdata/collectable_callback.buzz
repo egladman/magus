@@ -1,8 +1,8 @@
 // @expect: true
-// `collect()` fires for an object the PROGRAM can no longer reach. Reachability is
-// computed over the VM's own roots, not Go's heap: a Go finalizer runs on another
-// goroutine at an unspecified time, so it could never satisfy "collect, then assert
-// the callback ran". A still-referenced object must NOT be collected.
+// collect() runs for an object the program cannot reach. Reachability
+// is computed over the interpreter's own roots, not Go's heap. A Go finalizer
+// runs on another goroutine at an unspecified time. A referenced object is
+// not collected.
 import "gc";
 
 var deadCollected = false;
