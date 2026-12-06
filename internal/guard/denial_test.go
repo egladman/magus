@@ -105,12 +105,12 @@ func TestShapeDenyFallsBackToTheFullReason(t *testing.T) {
 
 	noStore := hint.NewGate("", "s1")
 	for range 2 {
-		got, ref, served := shapeDeny(withSecrets(t.Context()), noStore, string(denyRuleWholeTree), "verdict.", "rationale.", note, nil, false)
+		got, ref, served := shapeDeny(withSecrets(t.Context()), noStore, string(denyRuleWholeTree), "verdict.", "rationale.", note, nil, false, deniedCall{})
 		assert.Equal(t, "verdict."+note+"\nrationale."+see, got, "without a cache dir every firing speaks in full")
 		assert.Empty(t, ref)
 		assert.Nil(t, served)
 	}
-	got, ref, _ := shapeDeny(withSecrets(t.Context()), noStore, string(denyRuleWholeTree), "verdict.", "rationale.", note, nil, true)
+	got, ref, _ := shapeDeny(withSecrets(t.Context()), noStore, string(denyRuleWholeTree), "verdict.", "rationale.", note, nil, true, deniedCall{})
 	assert.Equal(t, "verdict."+note, got, "a preview shows what the call would, less the ref it stores nothing under")
 	assert.Empty(t, ref)
 
@@ -118,14 +118,14 @@ func TestShapeDenyFallsBackToTheFullReason(t *testing.T) {
 	remedy := []types.NextStep{hint.NextForDenyRemedy("whole-tree", []string{"magus", "status"}, "reads it.")}
 	for _, rule := range []string{"a-workspace-rule", string(advisoryPushGate), workspaceCommandRule, workspaceWriteRule, workspaceSpawnRule} {
 		for range 2 {
-			got, ref, served := shapeDeny(withSecrets(t.Context()), gate, rule, "verdict.", "rationale.", note, remedy, false)
+			got, ref, served := shapeDeny(withSecrets(t.Context()), gate, rule, "verdict.", "rationale.", note, remedy, false, deniedCall{})
 			assert.Equal(t, "verdict.\nrationale.", got, "%s is not a catalogued deny, so its reason is untouched", rule)
 			assert.Empty(t, ref)
 			assert.Nil(t, served, "a rule with no page serves nothing")
 		}
 	}
 
-	got, ref, _ = shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict."+note, "", note, nil, false)
+	got, ref, _ = shapeDeny(withSecrets(t.Context()), gate, string(denyRuleWholeTree), "verdict."+note, "", note, nil, false, deniedCall{})
 	require.NotEmpty(t, ref)
 	assert.Equal(t, fmt.Sprintf(`verdict.%s
 details: %s`, note, hint.NextForDenial(ref).Run), got, "a reason already carrying the note does not repeat it")
@@ -148,7 +148,7 @@ func TestShapeDenyKeepsTheRationaleInTheStoredVerdict(t *testing.T) {
 		{"a Why field", "verdict.", "first reason.\nsecond reason."},
 		{"one string", "verdict.\nfirst reason.\nsecond reason.", ""},
 	} {
-		got, ref, served := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, tc.name), string(denyRuleWholeTree), tc.reason, tc.why, note, remedy, false)
+		got, ref, served := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, tc.name), string(denyRuleWholeTree), tc.reason, tc.why, note, remedy, false, deniedCall{})
 		require.NotEmpty(t, ref, tc.name)
 		assert.Equal(t, fmt.Sprintf(`verdict.%s
 next:
@@ -174,7 +174,7 @@ next:
 func TestShapeDenyShowsEveryLineOfAVerdictWithAWhy(t *testing.T) {
 	cacheDir := t.TempDir()
 	got, ref, _ := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, "s1"), string(denyRuleSymbolSearch),
-		"verdict.\nIts answer (1 result):\n  a.go", "the reason.", "", nil, false)
+		"verdict.\nIts answer (1 result):\n  a.go", "the reason.", "", nil, false, deniedCall{})
 	require.NotEmpty(t, ref)
 	assert.Equal(t, "verdict.\nIts answer (1 result):\n  a.go\ndetails: "+hint.NextForDenial(ref).Run, got)
 }
@@ -190,7 +190,7 @@ func TestShapeDenyServesTheRemedyOnEveryFiring(t *testing.T) {
 		[]string{"./magus", "run", "go-build", ".", "-s"}, "-s stays quiet until something fails.")}
 
 	full := "one line.\nnext:\n  ./magus run go-build . -s\n      -s stays quiet until something fails."
-	got, ref, served := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleOutputPipe), "one line.", "", "", remedy, false)
+	got, ref, served := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleOutputPipe), "one line.", "", "", remedy, false, deniedCall{})
 	require.NotEmpty(t, ref, "the first firing stores its verdict too")
 	assert.Equal(t, "one line.\nnext:\n  ./magus run go-build . -s\ndetails: "+hint.NextForDenial(ref).Run, got)
 	stored, err := loggedPayload(cacheDir, ref)
@@ -199,7 +199,7 @@ func TestShapeDenyServesTheRemedyOnEveryFiring(t *testing.T) {
 	assert.Equal(t, remedy, served)
 	assert.Equal(t, "deny-output-pipe", servedNextPreauthorizes(gate, "./magus run go-build . -s"))
 
-	got, ref, served = shapeDeny(withSecrets(t.Context()), gate, string(denyRuleOutputPipe), "one line.", "", "", remedy, false)
+	got, ref, served = shapeDeny(withSecrets(t.Context()), gate, string(denyRuleOutputPipe), "one line.", "", "", remedy, false, deniedCall{})
 	require.NotEmpty(t, ref)
 	doc, _ := Rule(string(denyRuleOutputPipe))
 	assert.Equal(t, fmt.Sprintf(`denied again [output-pipe]: %s
@@ -216,7 +216,7 @@ func TestShapeDenyRepeatsOnlyTheSameReason(t *testing.T) {
 	gate := hint.NewGate(t.TempDir(), "s1")
 	rule := string(denyRuleSpawnNamesModel)
 	deny := func(reason string) string {
-		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, rule, reason, "", "", nil, false)
+		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, rule, reason, "", "", nil, false, deniedCall{})
 		return got
 	}
 	again := fmt.Sprintf("denied again [%s]: ", rule)
@@ -227,13 +227,36 @@ func TestShapeDenyRepeatsOnlyTheSameReason(t *testing.T) {
 	assert.True(t, strings.HasPrefix(deny("this spawn names no model."), again), "the same reason is")
 }
 
+// One verdict for two calls is stored under two refs. Another commit is never worded as a
+// repeat; another command at the same commit still is, as TestHookCmdShortensARepeatedDenial pins.
+func TestShapeDenyKeysTheVerdictOnTheCall(t *testing.T) {
+	gate := hint.NewGate(t.TempDir(), "s1")
+	rule := string(denyRuleWholeTree)
+	deny := func(call deniedCall) (string, string) {
+		got, ref, _ := shapeDeny(withSecrets(t.Context()), gate, rule, "verdict.", "", "", nil, false, call)
+		return got, ref
+	}
+	again := fmt.Sprintf("denied again [%s]: ", rule)
+
+	_, first := deny(deniedCall{command: "git push", commit: "aaa"})
+	got, otherCommit := deny(deniedCall{command: "git push", commit: "bbb"})
+	assert.NotEqual(t, first, otherCommit)
+	assert.False(t, strings.HasPrefix(got, again), "another commit is no repeat")
+	got, otherCommand := deny(deniedCall{command: "gh pr create", commit: "bbb"})
+	assert.NotEqual(t, otherCommit, otherCommand)
+	assert.True(t, strings.HasPrefix(got, again), "another command at the same commit is a repeat")
+	got, same := deny(deniedCall{command: "git push", commit: "bbb"})
+	assert.Equal(t, otherCommit, same)
+	assert.True(t, strings.HasPrefix(got, again), "the same call is")
+}
+
 // The glue reads a stale-binary deny's first line into its fallback trail, so every
 // firing keeps the cause and its repair.
 func TestShapeDenyNeverShortensAStaleBinaryDeny(t *testing.T) {
 	gate := hint.NewGate(t.TempDir(), "s1")
 	const say = "./magus was built from another contract; relink it with `go build -o magus ./cmd/magus`."
 	for range 2 {
-		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleStaleBinary), say, "the rationale.", "", nil, false)
+		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(denyRuleStaleBinary), say, "the rationale.", "", nil, false, deniedCall{})
 		assert.True(t, strings.HasPrefix(got, say), got)
 	}
 }
@@ -251,7 +274,7 @@ func TestShapeDenySpeaksInFullToEachAgent(t *testing.T) {
 	rule := string(denyRuleWholeTree)
 	const say = "this destroys uncommitted work: `git stash` it first."
 	deny := func(who hookAttribution) string {
-		got, _, _ := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, who.readerKey()), rule, say, "the rationale.", "", nil, false)
+		got, _, _ := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, who.readerKey()), rule, say, "the rationale.", "", nil, false, deniedCall{})
 		return got
 	}
 	assert.True(t, strings.HasPrefix(deny(parent), say))
@@ -272,7 +295,7 @@ func TestWholeTreeStoresTheBackendsScratchCheckout(t *testing.T) {
 		v := Evaluate(withSecrets(t.Context()), strict(testDependencies()), command)
 		require.Equal(t, denyRuleWholeTree, v.Rule.Name, command)
 		cacheDir := t.TempDir()
-		shown, _, _ := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, "s1"), v.RuleName(), v.Deny, v.Why, "", nil, false)
+		shown, _, _ := shapeDeny(withSecrets(t.Context()), hint.NewGate(cacheDir, "s1"), v.RuleName(), v.Deny, v.Why, "", nil, false, deniedCall{})
 		stored := storedVerdict(t, cacheDir, shown)
 		assert.Contains(t, shown, "destroys uncommitted work", command)
 		assert.NotContains(t, shown, "throwaway", "the scratch checkout is rationale: %s", command)
@@ -368,7 +391,7 @@ func TestALapseDenyIsNeverWordedAsARepeat(t *testing.T) {
 	gate := hint.NewGate(t.TempDir(), "lapse")
 	const reason = "the guard did not finish reading this workspace's target policies."
 	for range 3 {
-		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(advisoryUnfinished), reason, "", "", nil, false)
+		got, _, _ := shapeDeny(withSecrets(t.Context()), gate, string(advisoryUnfinished), reason, "", "", nil, false, deniedCall{})
 		assert.Equal(t, reason, got)
 		assert.NotContains(t, got, "denied again")
 	}

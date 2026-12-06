@@ -91,7 +91,7 @@ func verdictParts(reason, why string) denial {
 // carries all of it with each command's why, and the inline text its first command alone,
 // on every firing, since the command is what a reader acts on. It is returned as served,
 // and nil for a rule with no page.
-func shapeDeny(ctx context.Context, markers hint.Gate, rule, reason, why, note string, remedy []types.NextStep, preview bool) (shown, ref string, served []types.NextStep) {
+func shapeDeny(ctx context.Context, markers hint.Gate, rule, reason, why, note string, remedy []types.NextStep, preview bool, call deniedCall) (shown, ref string, served []types.NextStep) {
 	// The tier, not the compiled default: a recoverable rule a workspace sets to deny
 	// refuses with its page and remedy like any other deny.
 	doc, catalogued := Rule(rule)
@@ -112,17 +112,20 @@ see: %s%s/`, ruleDocsBase, rule), doc.Catches
 	if d.Why != "" {
 		stored += "\n" + d.Why
 	}
+	if line := call.line(); line != "" {
+		stored += "\n" + line
+	}
 	stored += strings.TrimSuffix(hint.Render(remedy, func(n types.NextStep) string { return n.Why }), "\n") + see
 	command := ""
 	if len(remedy) > 0 {
 		command = strings.TrimSuffix(hint.Render(remedy[:1], func(types.NextStep) string { return "" }), "\n")
 	}
-	// Only the same verdict and remedy from the same binary, note aside, is a repeat: a
-	// rule refusing for a second reason would have its Catches line misname it, and after
-	// a role change or a rebuild the new remedy is what the reader needs to see.
+	// A repeat is the same verdict, remedy, commit and binary, note aside. A second reason,
+	// a new commit, a role change or a rebuild is worded in full.
 	marker := hint.MarkerKind("deny-" + strings.ReplaceAll(fmt.Sprintf("%s-%s", rule, reasonDigest(fmt.Sprintf(`%s
 %s
-%s`, d.Say, command, binaryStamp()))), ":", "-"))
+%s
+%s`, d.Say, command, call.commit, binaryStamp()))), ":", "-"))
 	if preview {
 		return fmt.Sprintf("%s%s%s", d.Say, note, command), "", remedy
 	}
@@ -182,6 +185,23 @@ func primaryCacheDir(cacheDir string) (string, bool) {
 		return "", false
 	}
 	return filepath.Join(primary, rel), true
+}
+
+// deniedCall is the command a deny refused and the commit it was judged at. Each call
+// gets its own ref; a new commit is never worded as a repeat.
+type deniedCall struct {
+	command, commit string
+}
+
+// line names the call in a stored verdict, "" when there is nothing to name.
+func (c deniedCall) line() string {
+	switch {
+	case c.command == "":
+		return ""
+	case c.commit == "":
+		return fmt.Sprintf("refused: `%s`", elideCommand(c.command))
+	}
+	return fmt.Sprintf("refused: `%s` at %s", elideCommand(c.command), c.commit)
 }
 
 // namedWorkspaceRule reports whether rule is a workspace rule's own name rather than the
