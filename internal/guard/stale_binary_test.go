@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/suite"
 	"mvdan.cc/sh/v3/syntax"
 
-
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard/steps"
 	"github.com/egladman/magus/internal/hint"

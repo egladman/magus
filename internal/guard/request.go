@@ -24,7 +24,7 @@ type lineWrites struct {
 	unclassified bool
 	// unexpanded is the magus argument a shell variable supplies, when that alone
 	// leaves the line unclassified.
-	unexpanded   unexpandedArg
+	unexpanded unexpandedArg
 }
 
 func measureLineWrites(command string, d Dialect, at location, dir string) lineWrites {

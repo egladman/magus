@@ -1028,6 +1028,7 @@ func (s *WorkerRebaseSuite) TestRebasesCommitsNoRemoteHolds() {
 	s.repo.commitFiles(s.wt, map[string]string{"x.txt": "package main\n"})
 	s.Empty(s.judge("git rebase origin/main"))
 }
+
 // Rebasing onto the base its pull request targets is how a branch takes main without a merge.
 func (s *WorkerRebaseSuite) TestRebasesItsBranchOntoTheBase() {
 	s.Empty(s.judge("git rebase origin/main"))
