@@ -196,6 +196,20 @@ func (s *BuzzMeasureSuite) TestASwitchKeepingUncommittedWorkPasses() {
 	}
 }
 
+func (s *BuzzMeasureSuite) TestAFastForwardOnlyMergeOrPullPasses() {
+	s.Empty(directAuthoringCommand("git merge --ff-only origin/main", DialectBash, s.at, s.root))
+	s.Empty(directAuthoringCommand("git pull --ff-only origin main", DialectBash, s.at, s.root))
+	s.Empty(directAuthoringCommand("git pull -q --ff-only", DialectBash, s.at, s.root))
+	for _, line := range []string{
+		"git merge origin/main", "git pull origin main", "git merge --ff-only --no-ff origin/main",
+		"git merge --ff-only --squash origin/main", "git merge --ff-only -s ours origin/main",
+		"git pull --ff-only --autostash origin main", "git pull --ff-only --rebase origin main",
+		"git pull --ff-only origin +main:main",
+	} {
+		s.Contains(directAuthoringCommand(line, DialectBash, s.at, s.root), fmt.Sprintf("[%s]", types.AuthoringSpawnUnclassified), line)
+	}
+}
+
 func (s *BuzzMeasureSuite) TestSettingAVariablePasses() {
 	s.Empty(directAuthoringCommand("export BAGGAGE=magus.lease=x && ./magus run test .", DialectBash, s.at, s.root))
 }
