@@ -17,6 +17,16 @@ const denyRuleBuzzSpawn denyRuleName = "buzz-spawn"
 // programs are not read again, so a program that starts magus buzz ends the walk.
 type judgingSpawnKey struct{}
 
+// judgeStartedCalls is the graded verdict on the calls command starts beyond its own
+// line: each copy it makes, then each line its Buzz programs spawn. A copy's deny wins.
+func judgeStartedCalls(ctx context.Context, deps Dependencies, req Request, who hookAttribution, at location, callDir, lease, command string, d Dialect) ShellVerdict {
+	v := deps.grade(judgeCopyWrites(ctx, deps, req, who, callDir, lease, command, d))
+	if v.Deny != "" {
+		return v
+	}
+	return stronger(v, deps.grade(judgeBuzzSpawns(ctx, deps, req, who, at, callDir, lease, command, d)))
+}
+
 // judgeBuzzSpawns judges each line the agent's Buzz programs on command start by asking
 // Judge about it as a typed call, without recording anything. The first refusal wins.
 // Ungraded: the caller grades it under buzz-spawn.

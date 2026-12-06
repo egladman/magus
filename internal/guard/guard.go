@@ -1331,10 +1331,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			v = stronger(v, deps.grade(judgeHeredocWrites(ctx, deps, req, who, callDir, actingLease, input, shellD)))
 		}
 		if v.Deny == "" {
-			v = stronger(v, deps.grade(judgeCopyWrites(ctx, deps, req, who, callDir, actingLease, input, shellD)))
-		}
-		if v.Deny == "" {
-			v = stronger(v, deps.grade(judgeBuzzSpawns(ctx, deps, req, who, location, callDir, actingLease, input, shellD)))
+			v = stronger(v, judgeStartedCalls(ctx, deps, req, who, location, callDir, actingLease, input, shellD))
 		}
 		if v.Deny == "" {
 			if reason := denyAmbiguousCIWord(facts, assumesCIWord(input)); reason != "" {
