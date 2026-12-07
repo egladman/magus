@@ -326,6 +326,7 @@ export fun plainBuildArgs(source: str, dest: str) > [str] {
 
 // Steps are the effects relinkInto performs, so a test can see which binary each one runs.
 export object Steps {
+    generate: fun () > result\Result::<bool>,
     plain: fun (dest: str) > result\Result::<bool>,
     stampWith: fun (bin: str) > result\Result::<str>,
     link: fun (stamp: str, dest: str) > result\Result::<bool>,
@@ -333,11 +334,16 @@ export object Steps {
 }
 
 // relinkInto places a stamped ./magus in into without running into's own ./magus.
+// The contract generators run first, so the binary embeds the contract the tree ends with.
 // A plain build stamps the tree, then the stamped link replaces ./magus.
 // It returns the placed path.
 export fun relinkInto(into: str, steps: Steps) > result\Result::<str> {
     final boot = "{into}/magus.boot";
     final built = "{into}/magus.build";
+    final generated = steps.generate();
+    if (generated.error -> e) {
+        return result\fail::<str>("bootstrap-worktree: generate the contract files of {into}: {e.message}");
+    }
     final plain = steps.plain(boot);
     if (plain.error -> e) {
         return result\fail::<str>("bootstrap-worktree: plain build of {into}: {e.message}");
@@ -372,6 +378,13 @@ fun intoJob(into: str, job: str) > result\Result::<bool> {
         return result\Result::<bool>{ error = err };
     }
     final steps = Steps{
+        generate = fun () > result\Result::<bool> {
+            final generated = checkout\generate(checkout\liveHost(), dir: into);
+            if (generated.error -> e) {
+                return result\fail::<bool>(e.message);
+            }
+            return result\ok::<bool>(true);
+        },
         plain = fun (dest: str) > result\Result::<bool> {
             try {
                 _ = proc\exec("env", args: plainBuildArgs(into, dest: dest));
@@ -447,6 +460,10 @@ fun buildFrom(source: str, root: str) > result\Result::<bool> {
         if (refused != "") {
             return result\fail::<bool>(refused);
         }
+    }
+    final generated = checkout\generate(checkout\liveHost(), dir: source);
+    if (generated.error -> e) {
+        return result\fail::<bool>("bootstrap-worktree: generate the contract files of {source}: {e.message}");
     }
     final stamped = magusAt(bin, root: source, args: ["buzz", "-e", buildStampProbe]);
     if (stamped.error -> e) {
@@ -1020,6 +1037,10 @@ test "ldFlags names the symbols magusfile.buzz ld_flags does, plus the build sta
 test "--into places a binary when the checkout's own ./magus cannot load the tree" {
     final ran = mut [<str>];
     final steps = Steps{
+        generate = fun () > result\Result::<bool> {
+            ran.append("generate");
+            return result\ok::<bool>(true);
+        },
         plain = fun (dest: str) > result\Result::<bool> {
             ran.append("plain {dest}");
             return result\ok::<bool>(true);
@@ -1046,16 +1067,56 @@ test "--into places a binary when the checkout's own ./magus cannot load the tre
     };
     final placedAt = placeAndPin("/j", steps: steps, pin: pin);
     assert\equal(placedAt.value!, want: "/j/magus", message: "a binary is placed");
-    assert\equal(ran.join("|"), want: "plain /j/magus.boot|stamp /j/magus.boot|link a=1,@inputs=ff /j/magus.build|place /j/magus.build /j/magus|pin /j/magus",
-        message: "the stamp comes from the plain build, never from /j/magus, and the placed binary is pinned last");
+    assert\equal(ran.join("|"), want: "generate|plain /j/magus.boot|stamp /j/magus.boot|link a=1,@inputs=ff /j/magus.build|place /j/magus.build /j/magus|pin /j/magus",
+        message: "the generators run first, the stamp comes from the plain build, never from /j/magus, and the placed binary is pinned last");
     final unpinned = placeAndPin("/j", steps: steps, pin: fun (bin: str) > result\Result::<str> => result\fail::<str>("refused"));
     assert\equal(unpinned.error!.message, want: "bootstrap-worktree: placed /j/magus, and no row pins it: refused", message: "a failed pin fails the placement");
     assert\equal(plainBuildArgs("/j", dest: "/j/magus.boot"), want: ["GOEXPERIMENT=jsonv2", "go", "-C", "/j", "build", "-trimpath", "-o", "/j/magus.boot", "./cmd/magus"], message: "plain go build argv");
 }
 
+test "--into ends with a binary whose contract equals the tree's after the generators rewrite it" {
+    final tree = mut {"contract": "old"};
+    final embedded = mut {"contract": ""};
+    final steps = Steps{
+        generate = fun () > result\Result::<bool> {
+            tree["contract"] = "regenerated";
+            return result\ok::<bool>(true);
+        },
+        plain = fun (dest: str) > result\Result::<bool> {
+            embedded["contract"] = tree["contract"] ?? "";
+            return result\ok::<bool>(true);
+        },
+        stampWith = fun (bin: str) > result\Result::<str> => result\ok::<str>("s"),
+        link = fun (stamp: str, dest: str) > result\Result::<bool> => result\ok::<bool>(true),
+        place = fun (src: str, dst: str) > result\Result::<bool> => result\ok::<bool>(true),
+    };
+    final placedAt = relinkInto("/j", steps: steps);
+    assert\equal(placedAt.value!, want: "/j/magus", message: "placed");
+    assert\equal(embedded["contract"] ?? "", want: tree["contract"] ?? "", message: "the binary embeds the contract the tree ends with");
+    assert\equal(embedded["contract"] ?? "", want: "regenerated", message: "not the contract before generating");
+}
+
+test "--into places nothing when a generator fails" {
+    final ran = mut [<str>];
+    final steps = Steps{
+        generate = fun () > result\Result::<bool> => result\fail::<bool>("exit 7"),
+        plain = fun (dest: str) > result\Result::<bool> {
+            ran.append("plain");
+            return result\ok::<bool>(true);
+        },
+        stampWith = fun (bin: str) > result\Result::<str> => result\ok::<str>("s"),
+        link = fun (stamp: str, dest: str) > result\Result::<bool> => result\ok::<bool>(true),
+        place = fun (src: str, dst: str) > result\Result::<bool> => result\ok::<bool>(true),
+    };
+    final failed = relinkInto("/j", steps: steps);
+    assert\equal(failed.error!.message, want: "bootstrap-worktree: generate the contract files of /j: exit 7", message: "names the step");
+    assert\equal(ran.len(), want: 0, message: "no build after a failed generator");
+}
+
 test "--into names the step that failed and places nothing after it" {
     final ran = mut [<str>];
     final steps = Steps{
+        generate = fun () > result\Result::<bool> => result\ok::<bool>(true),
         plain = fun (dest: str) > result\Result::<bool> => result\fail::<bool>("exit 1"),
         stampWith = fun (bin: str) > result\Result::<str> {
             ran.append("stamp");
