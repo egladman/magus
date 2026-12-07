@@ -12,6 +12,7 @@ import "proc";
 import "magus";
 import "encoding/json";
 import "encoding/yaml";
+import "result";
 
 import "assert";
 
@@ -55,13 +56,17 @@ export fun lintWith(into: str, config: str, dir: str, args: [str]) > void !> any
 // composed writes the go spell's default golangci-lint config with the workspace's
 // config at path laid over it, as JSON into into/golangci.json, and returns that path.
 // A workspace without its own config passes "" and lints with the default alone.
-export fun composed(path: str, into: str) > str !> any {
-    final base: {str: any} = yaml\parse(magus\spell.file("go", path: "golangci.yml"));
-    final over: {str: any} = if (path == "") {<str: any>} else yaml\parse(fs\readFile(path));
-    fs\mkdirAll(into);
-    final target = into + "/golangci.json";
-    fs\writeFile(target, content: json\stringify(compose(base, over: over)));
-    return target;
+export fun composed(path: str, into: str) > result\Result::<str> {
+    try {
+        final base: {str: any} = yaml\parse(magus\spell.file("go", path: "golangci.yml"));
+        final over: {str: any} = if (path == "") {<str: any>} else yaml\parse(fs\readFile(path));
+        fs\mkdirAll(into);
+        final target = into + "/golangci.json";
+        fs\writeFile(target, content: json\stringify(compose(base, over: over)));
+        return result\ok::<str>(target);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "compose the golangci-lint config");
+    }
 }
 
 // compose is over laid on base. A map merges key by key; any other value in over

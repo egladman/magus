@@ -200,8 +200,12 @@ fun runFor(dir: str, args: [str], wasm: bool) > result\Result::<bool> {
         if (cache.error -> e) {
             return result\Result::<bool>{ error = e };
         }
+        final cfg = config(root);
+        if (cfg.error -> e) {
+            return result\Result::<bool>{ error = e };
+        }
         os\withEnv(lintEnv(dir, cache: cache.value!, wasm: wasm), callback: fun () > void !> any {
-            _ = proc\exec(bin, args: ["run", "--config", config(root)] + args, dir: root + "/" + dir);
+            _ = proc\exec(bin, args: ["run", "--config", cfg.value!] + args, dir: root + "/" + dir);
         });
         return result\ok::<bool>(true);
     } catch (err: any) {
@@ -348,7 +352,7 @@ export fun issuesIn(report: str, root: str, files: [str]) > result\Result::<[str
 }
 
 // config is .golangci.yml composed over the go spell's default, written under .magus.
-fun config(root: str) > str !> any {
+fun config(root: str) > result\Result::<str> {
     return gcl\composed(root + "/.golangci.yml", into: root + "/.magus/golangci");
 }
 
@@ -381,7 +385,11 @@ fun packageIssues(dir: str, packages: [str], files: [str], wasm: bool) > result\
             return result\Result::<[str]>{ error = e };
         }
         final bin = built.value!;
-        final args = reportArgs(config(root), dir: dir, packages: packages);
+        final cfg = config(root);
+        if (cfg.error -> e) {
+            return result\Result::<[str]>{ error = e };
+        }
+        final args = reportArgs(cfg.value!, dir: dir, packages: packages);
         var run = proc\ExecResult{};
         final cache = cacheDir(root, dir: dir);
         if (cache.error -> e) {
