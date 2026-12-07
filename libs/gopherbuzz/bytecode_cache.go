@@ -151,7 +151,9 @@ func isolatedClosure(files []bytecodeFile, moduleDir string) []bytecodeFile {
 	return out
 }
 
-const bytecodeRecordVersion uint16 = 2
+// bytecodeRecordVersion also moves when a compile would give the same source
+// different Env keys, so a stored chunk never runs beside one keyed otherwise.
+const bytecodeRecordVersion uint16 = 3
 
 var bytecodeRecordMagic = [4]byte{'B', 'Z', 'G', 'R'}
 

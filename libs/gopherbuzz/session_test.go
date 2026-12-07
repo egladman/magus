@@ -4209,12 +4209,8 @@ func (s *privateNativesSuite) TestAnExternWithNoNativeFailsTheImport() {
 	s.Require().ErrorContains(err, `module gauge: extern "GaugeRead" has no native member`)
 }
 
-// sameNameSuite imports two modules that each export note and call it
-// unqualified.
-//
-// BUG: imported with no alias, both modules run in the importer's scope, so
-// each note() call reaches whichever module was imported last. An alias
-// isolates the module, which is the form these tests pin.
+// sameNameSuite imports two modules that declare the same names, exported and
+// private, and read them unqualified. Each must reach its own.
 type sameNameSuite struct {
 	suite.Suite
 }
@@ -4243,6 +4239,115 @@ func (s *sameNameSuite) decls() *Session {
 	sess.SetModuleDecls("kit", sameNameKit)
 	sess.SetModuleDecls("magpie", sameNameMagpie)
 	return sess
+}
+
+// sameNameModule declares one of each kind of top-level binding under names
+// every such module shares, and all() reads each of them unqualified.
+func sameNameModule(who string) string {
+	return strings.ReplaceAll(`
+export fun note() > str { return "WHO"; }
+export final label = "WHO-label";
+export object Tag { name: str = "WHO-tag" }
+export enum<str> Shade { tone = "WHO-tone" }
+fun helper() > str { return "WHO-helper"; }
+final secret = "WHO-secret";
+object Hidden { name: str = "WHO-hidden" }
+export fun tag() > Tag { return Tag{}; }
+export fun WHOAll() > str {
+    final t = Tag{};
+    final h = Hidden{};
+    return "{note()} {label} {t.name} {Shade.tone.value} {helper()} {secret} {h.name} {t is Tag}";
+}
+`, "WHO", who)
+}
+
+const (
+	sameNameAll  = `return "{kit\kitAll()}|{magpie\magpieAll()}|{kit\tag() is kit\Tag}{magpie\tag() is magpie\Tag}{kit\tag() is magpie\Tag}";`
+	sameNameWant = "kit kit-label kit-tag kit-tone kit-helper kit-secret kit-hidden true|" +
+		"magpie magpie-label magpie-tag magpie-tone magpie-helper magpie-secret magpie-hidden true|truetruefalse"
+)
+
+func (s *sameNameSuite) everyKindFiles() *Session {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "kit.buzz"), []byte(sameNameModule("kit")), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "magpie.buzz"), []byte(sameNameModule("magpie")), 0o644))
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetIncludeDirs([]string{dir})
+	return sess
+}
+
+func (s *sameNameSuite) everyKindDecls() *Session {
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetModuleDecls("kit", sameNameModule("kit"))
+	sess.SetModuleDecls("magpie", sameNameModule("magpie"))
+	return sess
+}
+
+func (s *sameNameSuite) TestAFileModuleCallsItsOwnExport() {
+	v, err := s.files().Eval(context.Background(), `import "kit"; import "magpie"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
+
+func (s *sameNameSuite) TestAFileModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.files().Eval(context.Background(), `import "magpie"; import "kit"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
+
+func (s *sameNameSuite) TestADeclModuleCallsItsOwnExport() {
+	v, err := s.decls().Eval(context.Background(), `import "kit"; import "magpie"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
+
+func (s *sameNameSuite) TestADeclModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.decls().Eval(context.Background(), `import "magpie"; import "kit"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
+
+func (s *sameNameSuite) TestAFileModuleReadsItsOwnDeclarationOfEveryKind() {
+	v, err := s.everyKindFiles().Eval(context.Background(), `import "kit"; import "magpie"; `+sameNameAll)
+	s.Require().NoError(err)
+	s.Equal(sameNameWant, v.String())
+}
+
+func (s *sameNameSuite) TestAFileModuleReadsItsOwnDeclarationOfEveryKindInEitherOrder() {
+	v, err := s.everyKindFiles().Eval(context.Background(), `import "magpie"; import "kit"; `+sameNameAll)
+	s.Require().NoError(err)
+	s.Equal(sameNameWant, v.String())
+}
+
+func (s *sameNameSuite) TestADeclModuleReadsItsOwnDeclarationOfEveryKind() {
+	v, err := s.everyKindDecls().Eval(context.Background(), `import "kit"; import "magpie"; `+sameNameAll)
+	s.Require().NoError(err)
+	s.Equal(sameNameWant, v.String())
+}
+
+func (s *sameNameSuite) TestAnImporterStillReadsAnExportByItsBareName() {
+	v, err := s.everyKindFiles().Eval(context.Background(), `import "kit"; final t = Tag{}; return "{note()} {label} {t.name} {Shade.tone.value}";`)
+	s.Require().NoError(err)
+	s.Equal("kit kit-label kit-tag kit-tone", v.String())
+}
+
+func (s *sameNameSuite) TestAnExportedVarStaysOneBindingForModuleAndImporter() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "tally.buzz"), []byte(`
+export var count = 0;
+export fun bump() > void { count = count + 1; }
+export fun read() > int { return count; }
+`), 0o644))
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetIncludeDirs([]string{dir})
+
+	v, err := sess.Eval(context.Background(), `import "tally"; bump(); count = count + 10; bump(); return "{count} {read()}";`)
+
+	s.Require().NoError(err)
+	s.Equal("12 12", v.String())
 }
 
 func (s *sameNameSuite) TestAnAliasedFileModuleCallsItsOwnExport() {

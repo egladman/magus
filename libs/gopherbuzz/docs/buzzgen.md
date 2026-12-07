@@ -60,9 +60,8 @@ with `Base()`.
 `RenderEnum` is the one enum renderer: the source lowering and magus's mirror
 generators both write enums through it.
 
-A generated module imports another generated module under an alias. An
-unaliased import merges the imported names into the importer, and two modules
-that export one name would then call each other's function.
+A generated module imports another generated module under an alias, so every
+call across packages names the module it reaches.
 
 ## Types
 
