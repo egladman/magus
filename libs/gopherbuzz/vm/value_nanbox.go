@@ -255,15 +255,43 @@ func slotObject(v Value) any {
 	return (*gHeapPtr.Load())[uint64(v)&idxMaskHeap]
 }
 
-// heapSweep frees every slot o holds whose object live does not name, and
-// returns how many it freed. It touches no slot of another owner.
-func heapSweep(o *Owner, live map[any]bool) int {
+// slotMarks is a mark's set of walked slots, one bit per table index.
+type slotMarks struct{ bits []uint64 }
+
+func (sm *slotMarks) reset() { clear(sm.bits) }
+
+func (sm *slotMarks) has(idx uint64) bool {
+	word := idx >> 6
+	return word < uint64(len(sm.bits)) && sm.bits[word]&(1<<(idx&63)) != 0
+}
+
+// firstSlot marks v's slot and reports whether this is the walk's first visit
+// to it. A stale value names a slot since freed or reused, and is never one.
+func (m *marker) firstSlot(v Value) bool {
+	if !intact(v) {
+		return false
+	}
+	idx := uint64(v) & idxMaskHeap
+	if m.slots.has(idx) {
+		return false
+	}
+	word := idx >> 6
+	if word >= uint64(len(m.slots.bits)) {
+		m.slots.bits = append(m.slots.bits, make([]uint64, word+1-uint64(len(m.slots.bits)))...)
+	}
+	m.slots.bits[word] |= 1 << (idx & 63)
+	return true
+}
+
+// heapSweep frees every slot o holds that m did not walk, and returns how many
+// it freed. It touches no slot of another owner.
+func heapSweep(o *Owner, m *marker) int {
 	gHeapMu.Lock()
 	defer gHeapMu.Unlock()
 	s := *gHeapPtr.Load()
 	kept := o.slots[:0]
 	for _, idx := range o.slots {
-		if live[s[idx]] {
+		if m.slots.has(idx) || (m.byPointer && m.seen[s[idx]]) {
 			kept = append(kept, idx)
 			continue
 		}

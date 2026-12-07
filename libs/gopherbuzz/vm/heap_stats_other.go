@@ -75,8 +75,19 @@ func slotObject(v Value) any { return edgeHolder(v) }
 // this build has.
 func trackBuffered(o *strObj) { runtime.AddCleanup(o, unbuffer, o.buf) }
 
+// slotMarks is empty: with no table, seen holds every object walked.
+type slotMarks struct{}
+
+func (*slotMarks) reset() {}
+
+// firstSlot records v's object in seen and reports whether it was new.
+func (m *marker) firstSlot(v Value) bool {
+	slot := slotObject(v)
+	return slot != nil && firstVisit(m.seen, slot)
+}
+
 // heapSweep frees nothing: this build has no slots.
-func heapSweep(*Owner, map[any]bool) int { return 0 }
+func heapSweep(*Owner, *marker) int { return 0 }
 
 // heapLen reports 0: this build has no global heap table to seed from.
 func heapLen() int { return 0 }

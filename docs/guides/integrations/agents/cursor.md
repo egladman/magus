@@ -1324,7 +1324,7 @@ fun main(args: [str]) > void {
         session = readSession(event),
         transcript = hook\field(event, dotPath: "transcript_path"),
         fix = fix,
-        candidates = hook\binCandidates(bin, cwd: cwd),
+        candidates = hook\binCandidates(bin),
         root = root,
     };
     // Cursor shows the person a message only with a refusal, so a judged call's

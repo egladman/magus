@@ -80,6 +80,9 @@ type Chunk struct {
 	// module's own functions read them) but are hidden from the importer's checker.
 	// In-memory only, like Doc/Exports' compile-time role; not serialized.
 	Private []string
+	// strHint packs the instruction that last made a string buffer above the
+	// length that buffer reached. Read and written atomically; see bufHint.
+	strHint uint64
 }
 
 func (c *Chunk) Emit(op OpCode, a, b int32) int {

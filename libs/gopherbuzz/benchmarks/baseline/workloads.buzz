@@ -1,0 +1,53 @@
+object Diag {
+    file: str,
+    line: int,
+    col: int,
+    severity: str,
+    message: str,
+}
+
+export fun makeDiags(n: int) > [Diag] {
+    final files = ["internal/server/items.go", "internal/server/photos.go", "cmd/app/main.go", "internal/inventory/sale.go"];
+    final sevs = ["error", "warning", "note"];
+    final msgs = ["unused variable", "declared and not used", "missing return", "cannot use value as type in assignment"];
+    final rows = mut [<Diag>];
+    var seed = 12345;
+    foreach (_i in 0..n) {
+        seed = (seed * 48271 + 11) % 2147483647;
+        rows.append(Diag{
+            file = files[seed % 4],
+            line = (seed / 4) % 5000 + 1,
+            col = (seed / 20000) % 120 + 1,
+            severity = sevs[(seed / 7) % 3],
+            message = msgs[(seed / 11) % 4],
+        });
+    }
+    return rows;
+}
+
+export fun render(diags: [Diag]) > str {
+    var page = "";
+    foreach (d in diags) {
+        page = "{page}{d.file}:{d.line}:{d.col}: {d.severity}: {d.message}\n";
+    }
+    return page;
+}
+
+export fun gutter(n: int) > int {
+    var width = 0;
+    foreach (i in 0..n) {
+        final label = "{i + 1} | ";
+        width = width + label.len();
+    }
+    return width;
+}
+
+export fun lineStarts(text: str) > [int] {
+    final starts = mut [<int>];
+    var at = 0;
+    foreach (line in text.split("\n")) {
+        starts.append(at);
+        at = at + line.len() + 1;
+    }
+    return starts;
+}

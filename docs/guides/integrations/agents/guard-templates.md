@@ -775,7 +775,7 @@ fun main(args: [str]) > void {
     if (shellCall) {
         foreach (word in callFlags(event)) { newest.append(word); }
     }
-    final judged = hook\judgeFirstLoaded(hook\binCandidates(bin, cwd: cwd),
+    final judged = hook\judgeFirstLoaded(hook\binCandidates(bin),
         ask: fun (candidate: str) > proc\ExecResult? => ask(Guard{ bin = candidate, payload = payload, response = marked, dir = cwd },
             attributed: attributed, newest: newest));
     final result = judged.result;
@@ -1149,7 +1149,7 @@ fun main(args: [str]) > void {
         attributed.append(word);
     }
     foreach (flag in rendersAsk) { attributed.append(flag); }
-    final judged = hook\judgeFirstLoaded(hook\binCandidates(bin, cwd: cwd), ask: fun (candidate: str) > proc\ExecResult? {
+    final judged = hook\judgeFirstLoaded(hook\binCandidates(bin), ask: fun (candidate: str) > proc\ExecResult? {
         final asked = Guard{ bin = candidate, payload = payload, response = marked, dir = cwd };
         final attempt = judge(asked, extra: attributed).value;
         if (rejectedFlag(attempt)) { return judge(asked, extra: [<str>]).value; }
