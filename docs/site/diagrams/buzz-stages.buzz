@@ -28,7 +28,7 @@ export fun gopherbuzzAround() > result\Result::<[magus\Dir]> {
             magus\graph().dir("libs/gopherbuzz/internal/cmd/stdgen"),
             magus\graph().dir("libs/gopherbuzz/internal/stdgen"),
             magus\graph().dir("libs/gopherbuzz/package"),
-            magus\graph().dir("libs/gopherbuzz/package/host"),
+            magus\graph().dir("libs/gopherbuzz/package/launch"),
             magus\graph().dir("libs/gopherbuzz/std/internal/boxed"),
             magus\graph().dir("libs/gopherbuzz/wasm"),
             magus\graph().dir("libs/gopherbuzz/x/langservice"),
@@ -38,4 +38,4 @@ export fun gopherbuzzAround() > result\Result::<[magus\Dir]> {
     }
 }
 
-export final AROUND_WHY = "the buzz CLI, the packager and its host, the WASI build, the Go-to-Buzz type mirror, the stdlib generator and its boxed values, the benchmarks, the language service and an example: built on the pipeline, not a stage of it";
+export final AROUND_WHY = "the buzz CLI, the packager and its launcher, the WASI build, the Go-to-Buzz type mirror, the stdlib generator and its boxed values, the benchmarks, the language service and an example: built on the pipeline, not a stage of it";

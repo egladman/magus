@@ -35,8 +35,8 @@ type Result struct {
 }
 
 // Build packages app for the platform it runs on. It checks app and writes
-// the host package under StageDir. With the go on PATH, inside the
-// application's Go module, it precompiles the sources and builds the host.
+// the launcher to app.Launcher. With the go on PATH, inside the
+// application's Go module, it precompiles the sources and builds the launcher.
 // Then it lays out the platform's files in opts.OutDir. A refusal is a
 // Refusal; a failed tool carries its output.
 func Build(ctx context.Context, app *App, opts Options) (Result, error) {
@@ -52,7 +52,7 @@ func Build(ctx context.Context, app *App, opts Options) (Result, error) {
 		return Result{}, fmt.Errorf("buzzpack: %w", err)
 	}
 	if within(c.stage, outDir) {
-		return Result{}, Refusal{Field: "out", Reason: "lies inside the host's stage, which a build replaces"}
+		return Result{}, Refusal{Field: "out", Reason: "lies inside the launcher's directory, which a build replaces"}
 	}
 	if err := app.writeStage(c); err != nil {
 		return Result{}, err
@@ -66,14 +66,14 @@ func Build(ctx context.Context, app *App, opts Options) (Result, error) {
 	if err := app.precompile(ctx, t, c); err != nil {
 		return Result{}, err
 	}
-	if err := app.buildHost(ctx, t, c, built); err != nil {
+	if err := app.buildLauncher(ctx, t, c, built); err != nil {
 		return Result{}, err
 	}
 	return app.writeOutput(ctx, t, c, built, outDir)
 }
 
 // precompile runs the staged precompile program, which writes the chunks the
-// host embeds. A source that does not type-check fails the build here.
+// launcher embeds. A source that does not type-check fails the build here.
 func (a *App) precompile(ctx context.Context, t tools, c *contents) error {
 	rel, err := filepath.Rel(c.moduleRoot, filepath.Join(c.stage, filepath.Dir(filepath.FromSlash(precompileMain))))
 	if err != nil {
@@ -87,8 +87,8 @@ func (a *App) precompile(ctx context.Context, t tools, c *contents) error {
 	return t.run(ctx, c.moduleRoot, "go", args...)
 }
 
-// buildHost compiles the staged main package to built.
-func (a *App) buildHost(ctx context.Context, t tools, c *contents, built string) error {
+// buildLauncher compiles the staged main package to built.
+func (a *App) buildLauncher(ctx context.Context, t tools, c *contents, built string) error {
 	rel, err := filepath.Rel(c.moduleRoot, c.stage)
 	if err != nil {
 		return fmt.Errorf("buzzpack: %w", err)

@@ -37,8 +37,9 @@ func buzzpackCommand(run func(context.Context, opts, io.Writer) error) command.C
 		Name:  "buzzpack",
 		Short: "buzzpack - package a Buzz application as one executable",
 		Usage: "buzzpack [options]",
-		Long: "Reads a manifest and generates a Go host under gen/buzzpack beside it. With the go on\n" +
-			"PATH it precompiles the Buzz sources and builds the host, which embeds the bytecode.\n" +
+		Long: "Reads a manifest and generates a Go launcher in the directory its launcher key names.\n" +
+			"With the go on PATH it precompiles the Buzz sources and builds the launcher, which\n" +
+			"embeds the bytecode.\n" +
 			"It writes the application for this platform: a signed .app on macOS, an executable\n" +
 			"with a desktop entry and an icon on Linux.",
 		Flags: []command.Flag{

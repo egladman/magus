@@ -6,12 +6,12 @@ import (
 	"strings"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
-	"github.com/egladman/magus/libs/gopherbuzz/package/host"
+	"github.com/egladman/magus/libs/gopherbuzz/package/launch"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
 // Modules binds the externs buzz/greet.buzz declares.
-func Modules(app host.App) []buzz.Module {
+func Modules(app launch.App) []buzz.Module {
 	return []buzz.Module{{
 		Name: "greet",
 		Bind: func(s *buzz.Session, _ buzz.ModuleEnv) error {

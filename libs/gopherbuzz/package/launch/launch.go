@@ -1,4 +1,4 @@
-package host
+package launch
 
 import (
 	"context"
@@ -108,14 +108,14 @@ func Run(ctx context.Context, p Program, args []string, stdout io.Writer) error 
 // program without any reads.
 func readEntry(p *Program) (string, error) {
 	if p.Entry == "" {
-		return "", errors.New("host: the program names no entry module")
+		return "", errors.New("launch: the program names no entry module")
 	}
 	if p.Sources == nil {
-		return "", errors.New("host: the program carries no sources")
+		return "", errors.New("launch: the program carries no sources")
 	}
 	entry, err := fs.ReadFile(p.Sources, p.Entry+SourceExt)
 	if err != nil {
-		return "", fmt.Errorf("host: entry module %q: %w", p.Entry, err)
+		return "", fmt.Errorf("launch: entry module %q: %w", p.Entry, err)
 	}
 	if p.Assets == nil {
 		p.Assets = noAssets{}
@@ -127,7 +127,7 @@ func readEntry(p *Program) (string, error) {
 // compiled from.
 const sourcesFile = "SOURCES"
 
-var errOtherSources = errors.New("host: the chunks were compiled from other sources")
+var errOtherSources = errors.New("launch: the chunks were compiled from other sources")
 
 // openBytecode returns p.Bytecode as a store once its format and its sources
 // are this program's. A chunk it then lacks is logged, and its source compiled.
@@ -140,7 +140,7 @@ func openBytecode(p Program) (*buzz.PrecompiledStore, error) {
 	}
 	want, err := fs.ReadFile(p.Bytecode, sourcesFile)
 	if err != nil {
-		return nil, fmt.Errorf("host: precompiled chunks: %w", err)
+		return nil, fmt.Errorf("launch: precompiled chunks: %w", err)
 	}
 	got, err := sourcesDigest(p.Sources)
 	if err != nil {
@@ -174,7 +174,7 @@ func sourcesDigest(sources fs.FS) (string, error) {
 		return nil
 	})
 	if err != nil {
-		return "", fmt.Errorf("host: sources: %w", err)
+		return "", fmt.Errorf("launch: sources: %w", err)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
@@ -205,7 +205,7 @@ func Precompile(ctx context.Context, p Program, dir string) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, sourcesFile), []byte(digest+"\n"), 0o644); err != nil {
-		return fmt.Errorf("host: precompiled chunks: %w", err)
+		return fmt.Errorf("launch: precompiled chunks: %w", err)
 	}
 	return nil
 }
@@ -264,7 +264,7 @@ func run(ctx context.Context, p Program, entry string, args []string, stdout io.
 	}
 	mainFn := sess.GetGlobal("main")
 	if !mainFn.IsFun() {
-		return fmt.Errorf("host: entry module %q declares no main", p.Entry)
+		return fmt.Errorf("launch: entry module %q declares no main", p.Entry)
 	}
 	items := make([]vm.Value, len(args))
 	for i, a := range args {
@@ -279,7 +279,7 @@ func run(ctx context.Context, p Program, entry string, args []string, stdout io.
 func registerSources(sess *buzz.Session, p Program) error {
 	return fs.WalkDir(p.Sources, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("host: sources: %w", err)
+			return fmt.Errorf("launch: sources: %w", err)
 		}
 		if d.IsDir() || !strings.HasSuffix(path, SourceExt) {
 			return nil
@@ -290,7 +290,7 @@ func registerSources(sess *buzz.Session, p Program) error {
 		}
 		src, err := fs.ReadFile(p.Sources, path)
 		if err != nil {
-			return fmt.Errorf("host: sources: %w", err)
+			return fmt.Errorf("launch: sources: %w", err)
 		}
 		sess.SetModuleDecls(importPath, string(src))
 		return nil

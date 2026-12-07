@@ -5,6 +5,7 @@ bundle_id: test.gopherbuzz.hello
 version: 1.2.3
 icon: icon.png
 entry: app
+launcher: gen/launcher
 sources:
   - dir: buzz
   - dir: gen/domain

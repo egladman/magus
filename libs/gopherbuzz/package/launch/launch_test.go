@@ -1,4 +1,4 @@
-package host
+package launch
 
 import (
 	"bytes"
@@ -88,9 +88,9 @@ type fixture struct {
 	log     bytes.Buffer
 }
 
-type hostSuite struct{ fixture }
+type launchSuite struct{ fixture }
 
-func TestHostSuite(t *testing.T) { suite.Run(t, new(hostSuite)) }
+func TestLaunchSuite(t *testing.T) { suite.Run(t, new(launchSuite)) }
 
 func (s *fixture) SetupTest() {
 	s.stdout.Reset()
@@ -112,19 +112,19 @@ func (s *fixture) run(args ...string) error {
 	return Run(context.Background(), s.program, args, &s.stdout)
 }
 
-func (s *hostSuite) TestMainRunsWithSourcesAndNatives() {
+func (s *launchSuite) TestMainRunsWithSourcesAndNatives() {
 	s.Require().NoError(s.run())
 
 	s.Equal("hello, world! (1.2.3)\n", s.stdout.String())
 }
 
-func (s *hostSuite) TestMainReceivesTheArguments() {
+func (s *launchSuite) TestMainReceivesTheArguments() {
 	s.Require().NoError(s.run("world", "ignored"))
 
 	s.Equal("hello, world! (1.2.3)\n", s.stdout.String())
 }
 
-func (s *hostSuite) TestANativeReadsTheAssets() {
+func (s *launchSuite) TestANativeReadsTheAssets() {
 	s.program.Assets = fstest.MapFS{"motd.txt": {Data: []byte("from an asset")}}
 	s.program.Natives = []NativeFunc{func(app App) []buzz.Module {
 		return []buzz.Module{{Name: "greet", Bind: func(sess *buzz.Session, _ buzz.ModuleEnv) error {
@@ -143,7 +143,7 @@ func (s *hostSuite) TestANativeReadsTheAssets() {
 	s.Equal("from an asset\n", s.stdout.String())
 }
 
-func (s *hostSuite) TestWithNoAssetsOpenReportsNotExist() {
+func (s *launchSuite) TestWithNoAssetsOpenReportsNotExist() {
 	var assets fs.FS
 	s.program.Natives = append(s.program.Natives, func(app App) []buzz.Module {
 		assets = app.Assets
@@ -156,34 +156,34 @@ func (s *hostSuite) TestWithNoAssetsOpenReportsNotExist() {
 	s.Require().ErrorIs(err, fs.ErrNotExist)
 }
 
-func (s *hostSuite) TestAnEmptyEntryIsRefused() {
+func (s *launchSuite) TestAnEmptyEntryIsRefused() {
 	s.program.Entry = ""
 
-	s.Require().EqualError(s.run(), "host: the program names no entry module")
+	s.Require().EqualError(s.run(), "launch: the program names no entry module")
 }
 
-func (s *hostSuite) TestNilSourcesAreRefused() {
+func (s *launchSuite) TestNilSourcesAreRefused() {
 	s.program.Sources = nil
 
-	s.Require().EqualError(s.run(), "host: the program carries no sources")
+	s.Require().EqualError(s.run(), "launch: the program carries no sources")
 }
 
-func (s *hostSuite) TestAnEntryMissingFromTheSourcesIsRefused() {
+func (s *launchSuite) TestAnEntryMissingFromTheSourcesIsRefused() {
 	s.program.Entry = "absent"
 
 	err := s.run()
 
 	s.Require().ErrorIs(err, fs.ErrNotExist)
-	s.ErrorContains(err, `host: entry module "absent"`)
+	s.ErrorContains(err, `launch: entry module "absent"`)
 }
 
-func (s *hostSuite) TestAnEntryWithNoMainIsRefused() {
+func (s *launchSuite) TestAnEntryWithNoMainIsRefused() {
 	s.program.Sources = fstest.MapFS{"app.buzz": {Data: []byte("import \"std\";\n")}}
 
-	s.Require().EqualError(s.run(), `host: entry module "app" declares no main`)
+	s.Require().EqualError(s.run(), `launch: entry module "app" declares no main`)
 }
 
-func (s *hostSuite) TestAnExternWithNoNativeFailsTheRun() {
+func (s *launchSuite) TestAnExternWithNoNativeFailsTheRun() {
 	s.program.Natives = []NativeFunc{func(App) []buzz.Module {
 		return []buzz.Module{{Name: "greet", Bind: func(sess *buzz.Session, _ buzz.ModuleEnv) error {
 			sess.SetPrivateNatives("greet", map[string]vm.Value{})
@@ -194,7 +194,7 @@ func (s *hostSuite) TestAnExternWithNoNativeFailsTheRun() {
 	s.Require().ErrorContains(s.run(), `extern "GreetShout" has no native member`)
 }
 
-func (s *hostSuite) TestAFileOnDiskIsNotImportable() {
+func (s *launchSuite) TestAFileOnDiskIsNotImportable() {
 	dir := s.T().TempDir()
 	s.T().Chdir(dir)
 	s.program.Sources = fstest.MapFS{"app.buzz": {Data: []byte("import \"ondisk\";\nfun main(args: [str]) > void {}\n")}}
@@ -203,13 +203,13 @@ func (s *hostSuite) TestAFileOnDiskIsNotImportable() {
 	s.Require().ErrorContains(s.run(), `import "ondisk"`)
 }
 
-func (s *hostSuite) TestARaisingMainFailsTheRun() {
+func (s *launchSuite) TestARaisingMainFailsTheRun() {
 	s.program.Sources = fstest.MapFS{"app.buzz": {Data: []byte("fun main(args: [str]) > void !> str {\n    throw \"no shop\";\n}\n")}}
 
 	s.Require().ErrorContains(s.run(), "no shop")
 }
 
-func (s *hostSuite) TestASecondRunLoadsTheStoredEntryChunk() {
+func (s *launchSuite) TestASecondRunLoadsTheStoredEntryChunk() {
 	store := &countingStore{blobs: map[string][]byte{}}
 	s.Require().NoError(run(context.Background(), s.program, entrySource, nil, &s.stdout, store, nil))
 	s.Require().Positive(store.stored)
@@ -339,7 +339,7 @@ export fun subject(args: [str]) > str { return "moon"; }
 	s.Require().NoError(s.run())
 
 	s.Equal("hello, moon! (1.2.3)\n", s.stdout.String())
-	s.Equal("hello: precompiled chunks unused, compiling every source: host: the chunks were compiled from other sources\n", s.log.String())
+	s.Equal("hello: precompiled chunks unused, compiling every source: launch: the chunks were compiled from other sources\n", s.log.String())
 }
 
 func (s *precompiledSuite) TestASourceAddedSinceThePrecompileLeavesTheChunksUnused() {
@@ -367,7 +367,7 @@ func (s *precompiledSuite) TestChunksWithNoSourcesDigestAreUnused() {
 
 	s.Require().NoError(s.run())
 
-	s.Contains(s.log.String(), "precompiled chunks unused, compiling every source: host: precompiled chunks: ")
+	s.Contains(s.log.String(), "precompiled chunks unused, compiling every source: launch: precompiled chunks: ")
 }
 
 type precompileRefusalSuite struct{ fixture }
@@ -403,5 +403,5 @@ func (s *precompileRefusalSuite) TestAnEmptyEntryIsRefused() {
 
 	err := Precompile(context.Background(), s.program, s.T().TempDir())
 
-	s.Require().EqualError(err, "host: the program names no entry module")
+	s.Require().EqualError(err, "launch: the program names no entry module")
 }

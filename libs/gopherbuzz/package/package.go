@@ -36,11 +36,15 @@ type App struct {
 	// Icon is a square PNG, at least 512 pixels a side.
 	Icon string `yaml:"icon"`
 	// Entry is the import path of the module whose main runs.
-	Entry   string   `yaml:"entry"`
-	Sources []Tree   `yaml:"sources"`
-	Natives []Native `yaml:"natives"`
-	Assets  []Tree   `yaml:"assets"`
-	// Tags are the Go build tags the host is built with.
+	Entry string `yaml:"entry"`
+	// Launcher is the directory buzzpack writes the launcher to: the Go main
+	// package that runs the program, and what it embeds. A build replaces it
+	// whole.
+	Launcher string   `yaml:"launcher"`
+	Sources  []Tree   `yaml:"sources"`
+	Natives  []Native `yaml:"natives"`
+	Assets   []Tree   `yaml:"assets"`
+	// Tags are the Go build tags the launcher is built with.
 	Tags   []string `yaml:"tags"`
 	Darwin Darwin   `yaml:"darwin"`
 	Linux  Linux    `yaml:"linux"`
@@ -59,7 +63,7 @@ type Tree struct {
 	Prefix string `yaml:"prefix"`
 }
 
-// Native names a Go function of type host.NativeFunc. Package is its import
+// Native names a Go function of type launch.NativeFunc. Package is its import
 // path, resolved in the Go module that holds the manifest.
 type Native struct {
 	Package string `yaml:"package"`
@@ -200,6 +204,7 @@ func (a *App) Validate(goos string) error {
 	if !importPathPattern.MatchString(a.Entry) {
 		r.add("entry", "%q is not an import path such as app or ui/app", a.Entry)
 	}
+	a.validateLauncher(&r)
 	a.validateSources(&r)
 	a.validateNatives(&r)
 	a.validateAssets(&r)
@@ -217,6 +222,17 @@ func (a *App) Validate(goos string) error {
 		r.add("target", "buzzpack packages for darwin and linux, not %s", goos)
 	}
 	return r.err()
+}
+
+func (a *App) validateLauncher(r *refusals) {
+	switch {
+	case a.Launcher == "":
+		r.add("launcher", "is empty; name the directory buzzpack writes the launcher to, such as gen/launcher")
+	case !local(a.Launcher):
+		r.add("launcher", "%q leaves the manifest's directory", a.Launcher)
+	case path.Clean(a.Launcher) == ".":
+		r.add("launcher", "is the manifest's directory, which a build would replace; name one below it")
+	}
 }
 
 func (a *App) validateSources(r *refusals) {

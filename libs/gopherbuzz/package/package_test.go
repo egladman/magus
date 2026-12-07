@@ -100,6 +100,7 @@ func (s *validateSuite) SetupTest() {
 		Version:    "1.2.3",
 		Icon:       "icon.png",
 		Entry:      "app",
+		Launcher:   "gen/launcher",
 		Sources:    []Tree{{Dir: "buzz"}, {Dir: "gen/domain", Prefix: "domain"}},
 		Natives:    []Native{{Package: "example.test/hello/natives", Func: "Modules"}},
 		Assets:     []Tree{{Dir: "assets"}},
@@ -166,6 +167,21 @@ func (s *validateSuite) TestAnEmptyIconIsRefused() {
 func (s *validateSuite) TestAnIconOutsideTheManifestDirectoryIsRefused() {
 	s.app.Icon = "../icon.png"
 	s.refused("linux", "icon", "leaves the manifest's directory")
+}
+
+func (s *validateSuite) TestAnEmptyLauncherIsRefused() {
+	s.app.Launcher = ""
+	s.refused("linux", "launcher", "name the directory buzzpack writes the launcher to")
+}
+
+func (s *validateSuite) TestALauncherOutsideTheManifestDirectoryIsRefused() {
+	s.app.Launcher = "../launcher"
+	s.refused("linux", "launcher", "leaves the manifest's directory")
+}
+
+func (s *validateSuite) TestTheManifestDirectoryAsTheLauncherIsRefused() {
+	s.app.Launcher = "./"
+	s.refused("linux", "launcher", "is the manifest's directory")
 }
 
 func (s *validateSuite) TestAnIconThatIsNotAPNGIsRefused() {

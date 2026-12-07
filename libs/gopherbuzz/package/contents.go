@@ -12,12 +12,8 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
-	"github.com/egladman/magus/libs/gopherbuzz/package/host"
+	"github.com/egladman/magus/libs/gopherbuzz/package/launch"
 )
-
-// StageDir is where Build writes the generated host, under the manifest's
-// directory and then the executable's name.
-const StageDir = "gen/buzzpack"
 
 // minIconSide is the smallest icon accepted, in pixels. The largest slot of
 // an icns is twice it.
@@ -25,7 +21,7 @@ const minIconSide = 512
 
 // contents is what an App's paths hold on disk.
 type contents struct {
-	// moduleRoot is the directory of the go.mod the host is built in.
+	// moduleRoot is the directory of the go.mod the launcher is built in.
 	moduleRoot string
 	stage      string
 	// sources maps an import path to its file.
@@ -50,7 +46,7 @@ func (a *App) check(goos string) (*contents, error) {
 		return nil, Refusal{Field: "dir", Reason: "the App has no directory to resolve its paths against"}
 	}
 	c := &contents{
-		stage:   filepath.Join(a.Dir, filepath.FromSlash(StageDir), a.Executable),
+		stage:   filepath.Join(a.Dir, filepath.FromSlash(a.Launcher)),
 		sources: map[string]string{},
 		assets:  map[string]string{},
 		icon:    filepath.Join(a.Dir, filepath.FromSlash(a.Icon)),
@@ -58,7 +54,7 @@ func (a *App) check(goos string) (*contents, error) {
 	var r refusals
 	c.moduleRoot = moduleRoot(a.Dir)
 	if c.moduleRoot == "" {
-		r.add("dir", "no go.mod at or above %s; the host is built inside the application's Go module", a.Dir)
+		r.add("dir", "no go.mod at or above %s; the launcher is built inside the application's Go module", a.Dir)
 	}
 	for i, tree := range a.Sources {
 		a.collectSources(&r, c, fmt.Sprintf("sources[%d]", i), tree)
@@ -96,9 +92,9 @@ func moduleRoot(dir string) string {
 // a symlink or other special file. It reports whether the tree was read.
 func (a *App) walkTree(r *refusals, field string, tree Tree, visit func(file, rel string)) bool {
 	root := filepath.Join(a.Dir, filepath.FromSlash(tree.Dir))
-	stageRoot := filepath.Join(a.Dir, filepath.FromSlash(StageDir))
-	if within(stageRoot, root) || within(root, stageRoot) {
-		r.add(field+".dir", "%q overlaps %s, where buzzpack writes the host; name a directory beside it", tree.Dir, StageDir)
+	stage := filepath.Join(a.Dir, filepath.FromSlash(a.Launcher))
+	if within(stage, root) || within(root, stage) {
+		r.add(field+".dir", "%q overlaps %s, where buzzpack writes the launcher; name a directory beside it", tree.Dir, a.Launcher)
 		return false
 	}
 	info, err := os.Stat(root)
@@ -140,12 +136,12 @@ func within(parent, dir string) bool {
 func (a *App) collectSources(r *refusals, c *contents, field string, tree Tree) {
 	found := 0
 	walked := a.walkTree(r, field, tree, func(file, rel string) {
-		if !strings.HasSuffix(rel, host.SourceExt) {
+		if !strings.HasSuffix(rel, launch.SourceExt) {
 			return
 		}
 		found++
 		shown := path.Join(tree.Dir, rel)
-		importPath := path.Join(tree.Prefix, strings.TrimSuffix(rel, host.SourceExt))
+		importPath := path.Join(tree.Prefix, strings.TrimSuffix(rel, launch.SourceExt))
 		if !importPathPattern.MatchString(importPath) {
 			r.add(shown, "its import path %q is not made of identifiers; rename the file", importPath)
 			return
@@ -166,7 +162,7 @@ func (a *App) collectSources(r *refusals, c *contents, field string, tree Tree) 
 		c.sources[importPath] = file
 	})
 	if walked && found == 0 {
-		r.add(field+".dir", "%q holds no %s file", tree.Dir, host.SourceExt)
+		r.add(field+".dir", "%q holds no %s file", tree.Dir, launch.SourceExt)
 	}
 }
 

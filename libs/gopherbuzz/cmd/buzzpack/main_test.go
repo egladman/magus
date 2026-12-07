@@ -23,6 +23,7 @@ bundle_id: test.gopherbuzz.tiny
 version: "1.0"
 icon: icon.png
 entry: app
+launcher: gen/launcher
 sources:
   - dir: buzz
 darwin:

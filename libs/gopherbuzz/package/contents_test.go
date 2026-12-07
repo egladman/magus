@@ -39,7 +39,7 @@ func (s *checkSuite) TestTheExampleYieldsItsModulesAndAssets() {
 	}, c.sources)
 	s.Equal(map[string]string{"motd.txt": s.path("assets/motd.txt")}, c.assets)
 	s.Equal(s.app.Dir, c.moduleRoot)
-	s.Equal(s.path("gen/buzzpack/hello"), c.stage)
+	s.Equal(s.path("gen/launcher"), c.stage)
 }
 
 func (s *checkSuite) TestValidationRefusalsComeFirst() {
@@ -70,12 +70,12 @@ func (s *checkSuite) TestASourceDirectoryWithNoBuzzFileIsRefused() {
 
 func (s *checkSuite) TestASourceDirectoryHoldingTheStageIsRefused() {
 	s.app.Sources[1].Dir = "gen"
-	s.refused("sources[1].dir", `"gen" overlaps gen/buzzpack`)
+	s.refused("sources[1].dir", `"gen" overlaps gen/launcher`)
 }
 
 func (s *checkSuite) TestAnAssetDirectoryInsideTheStageIsRefused() {
-	s.app.Assets[0].Dir = "gen/buzzpack/hello/bundle"
-	s.refused("assets[0].dir", "overlaps gen/buzzpack")
+	s.app.Assets[0].Dir = "gen/launcher/bundle"
+	s.refused("assets[0].dir", "overlaps gen/launcher")
 }
 
 func (s *checkSuite) TestTwoSourcesWithOneImportPathAreRefused() {

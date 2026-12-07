@@ -71,15 +71,15 @@ func (s *buildSuite) TestTheExecutableRunsWithItsSourcesGone() {
 	s.Equal("hello, alone! (Hello 1.2.3)\nfrom an asset\n", string(stdout))
 }
 
-func (s *buildSuite) TestTheStageHoldsTheGeneratedHost() {
-	src, err := os.ReadFile(filepath.Join(s.app.Dir, "gen", "buzzpack", "hello", "main.go"))
+func (s *buildSuite) TestTheStageHoldsTheGeneratedLauncher() {
+	src, err := os.ReadFile(filepath.Join(s.app.Dir, "gen", "launcher", "main.go"))
 
 	s.Require().NoError(err)
-	s.Equal(wantHostSource, string(src))
+	s.Equal(wantLauncherSource, string(src))
 }
 
 func (s *buildSuite) TestTheStageHoldsAChunkForEverySource() {
-	dir := filepath.Join(s.app.Dir, "gen", "buzzpack", "hello", "bundle", "bytecode")
+	dir := filepath.Join(s.app.Dir, "gen", "launcher", "bundle", "bytecode")
 
 	entries, err := os.ReadDir(dir)
 
@@ -101,7 +101,7 @@ func (s *buildSuite) TestTheExecutableCompilesNothingAtLaunch() {
 }
 
 func (s *buildSuite) TestTheLogNamesThePrecompileBeforeTheBuild() {
-	run := strings.Index(s.log.String(), "go run ./gen/buzzpack/hello/precompile ")
+	run := strings.Index(s.log.String(), "go run ./gen/launcher/precompile ")
 	build := strings.Index(s.log.String(), "go build -trimpath -o ")
 
 	s.GreaterOrEqual(run, 0)
@@ -110,7 +110,7 @@ func (s *buildSuite) TestTheLogNamesThePrecompileBeforeTheBuild() {
 
 func (s *buildSuite) TestTheLogNamesTheGoBuild() {
 	s.Contains(s.log.String(), "go build -trimpath -o ")
-	s.Contains(s.log.String(), " ./gen/buzzpack/hello\n")
+	s.Contains(s.log.String(), " ./gen/launcher\n")
 }
 
 func (s *buildSuite) TestNoIntermediateFileIsLeftInTheOutputDirectory() {
@@ -137,7 +137,7 @@ func (s *buildRefusalSuite) TestAnAppThatFailsItsCheckWritesNoStage() {
 	err := s.build(filepath.Join(s.app.Dir, "dist"))
 
 	requireRefusal(s.T(), err, "entry", `no source has the import path "start"`)
-	s.NoDirExists(filepath.Join(s.app.Dir, "gen", "buzzpack"))
+	s.NoDirExists(filepath.Join(s.app.Dir, "gen", "launcher"))
 	s.NoDirExists(filepath.Join(s.app.Dir, "dist"))
 }
 
@@ -146,9 +146,9 @@ func (s *buildRefusalSuite) TestAnEmptyOutputDirectoryIsRefused() {
 }
 
 func (s *buildRefusalSuite) TestAnOutputDirectoryInsideTheStageIsRefused() {
-	err := s.build(filepath.Join(s.app.Dir, "gen", "buzzpack", "hello", "dist"))
+	err := s.build(filepath.Join(s.app.Dir, "gen", "launcher", "dist"))
 
-	requireRefusal(s.T(), err, "out", "lies inside the host's stage")
+	requireRefusal(s.T(), err, "out", "lies inside the launcher's directory")
 }
 
 func (s *buildRefusalSuite) TestWithNoGoOnPathTheBuildIsRefused() {

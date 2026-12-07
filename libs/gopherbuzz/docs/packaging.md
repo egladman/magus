@@ -6,25 +6,25 @@ with a desktop entry and an icon.
 
 The package API is `libs/gopherbuzz/package` (Go package `pack`). The command is
 `libs/gopherbuzz/cmd/buzzpack`. The executable's runtime is
-`libs/gopherbuzz/package/host`.
+`libs/gopherbuzz/package/launch`.
 
 ## What a build does
 
 1. Reads `buzzpack.yaml` and refuses what it cannot package, every refusal at once.
-2. Writes a Go `main` package to `gen/buzzpack/<executable>/` beside the manifest.
+2. Writes the launcher, a Go `main` package, to the directory `launcher` names.
    It holds one generated `main.go` and a `bundle/` directory with a copy of every
    Buzz source and asset, which `main.go` embeds. Beside them it writes
    `precompile/main.go`, a second program that links the same natives.
 3. Runs `go run` on the precompile program inside the application's own Go module.
    It type-checks and compiles the entry module and every source it imports, and
    writes one chunk per source to `bundle/bytecode/`. A type error fails the build.
-4. Runs `go build` on the host package, which embeds the chunks with the rest.
+4. Runs `go build` on the launcher, which embeds the chunks with the rest.
 5. Lays out the platform's files in the output directory.
 
-The stage under `gen/buzzpack` is build output. Keep it out of version control.
+The launcher's directory is build output. Keep it out of version control.
 A build replaces it whole, and refuses to if `main.go` there is not one it wrote.
 
-At run time the host creates one gopherbuzz session and registers `std`. It then
+At run time the launcher creates one gopherbuzz session and registers `std`. It then
 registers each source with `SetModuleDecls` under its import path, provides the
 application's modules and runs the entry module's `main(args)`. Nothing is read
 from disk: a file import that no source or native answers fails. Each source
@@ -42,7 +42,7 @@ notes/
     app.buzz                the entry: fun main(args: [str]) > void
     kit.buzz                declares the renderer's externs
   gen/domain/               Buzz that buzzgen wrote from the Go domain
-  gen/buzzpack/notes/       the host buzzpack writes; ignored
+  gen/launcher/             the launcher buzzpack writes; ignored
   internal/kit/             Go natives behind ui/kit.buzz
   internal/appnative/       Go natives over the HTTP API
   assets/                   files the natives read at run time
@@ -60,6 +60,7 @@ bundle_id: com.example.notes
 version: 0.1.0
 icon: icon.png
 entry: app
+launcher: gen/launcher
 sources:
   - dir: ui
   - dir: gen/domain
@@ -91,10 +92,11 @@ linux:
 | `version`                       | One to three numbers joined by dots.                                               |
 | `icon`                          | A square PNG, at least 512 pixels a side.                                          |
 | `entry`                         | Import path of the module whose `main` runs.                                       |
+| `launcher`                      | The directory buzzpack writes the launcher to. A build replaces it whole.          |
 | `sources`                       | Directories of `.buzz` files. `prefix` goes in front of each import path.          |
-| `natives`                       | Go functions of type `host.NativeFunc`, by package import path and name.           |
+| `natives`                       | Go functions of type `launch.NativeFunc`, by package import path and name.         |
 | `assets`                        | Directories embedded whole. `prefix` goes in front of each embedded path.          |
-| `tags`                          | Go build tags for the host and the precompile program.                             |
+| `tags`                          | Go build tags for the launcher and the precompile program.                         |
 | `darwin.minimum_system_version` | `LSMinimumSystemVersion`. Required on macOS.                                       |
 | `darwin.sign_identity`          | The `codesign` identity. Left out, the bundle is signed ad hoc.                    |
 | `darwin.info`                   | More `Info.plist` keys, each a string or a bool. A key buzzpack writes is refused. |
@@ -107,7 +109,8 @@ key is refused.
 A source's import path is its path under its `dir`, less `.buzz`, behind the
 tree's `prefix`. `ui/kit.buzz` is `import "kit"` and `gen/domain/items.buzz` is
 `import "domain/items"`. Two files with one import path are refused. So is a
-source directory that overlaps `gen/buzzpack`: name `gen/domain`, not `gen`.
+source directory that overlaps the launcher's: beside `launcher: gen/launcher`,
+name `gen/domain`, not `gen`.
 
 ## Natives
 
@@ -116,7 +119,7 @@ A native package exports one function:
 ```go
 package kit
 
-func Modules(app host.App) []buzz.Module {
+func Modules(app launch.App) []buzz.Module {
     return []buzz.Module{{
         Name: "kit",
         Bind: func(s *buzz.Session, _ buzz.ModuleEnv) error {
@@ -142,10 +145,10 @@ export fun mount(root: str) > str {
 ```
 
 A `Bind` binds Go functions and nothing else. It never calls `SetModuleDecls` for
-the application's own sources, which the host has already registered. An extern
+the application's own sources, which the launcher has already registered. An extern
 with no native fails the import that needs it.
 
-`host.App` carries the name, bundle id, version and `Assets`, an `fs.FS` of the
+`launch.App` carries the name, bundle id, version and `Assets`, an `fs.FS` of the
 embedded assets. Buzz reaches an asset through a native that reads it.
 
 Work the Go side does before any Buzz runs, such as opening the database or
@@ -179,8 +182,8 @@ directory and the icon in an icon theme.
 
 ## A bundle target
 
-Pin buzzpack to the gopherbuzz the application links, so the generated host and
-the `host` package it imports are one version:
+Pin buzzpack to the gopherbuzz the application links, so the generated launcher
+and the `launch` package it imports are one version:
 
 ```sh
 go get -tool github.com/egladman/magus/libs/gopherbuzz/cmd/buzzpack
@@ -192,7 +195,7 @@ The `bundle` target stops copying `Info.plist`, calling `sips`, `iconutil` and
 ```buzz
 export fun bundle(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["buzzpack.yaml", "ui/**/*.buzz", "gen/domain/**/*.buzz", "assets/**", "icon.png", "**/*.go", "go.mod", "go.sum"]);
-    ctx.writesFiles(["dist/notes.app/**", "gen/buzzpack/notes/**"]);
+    ctx.writesFiles(["dist/notes.app/**", "gen/launcher/**"]);
     _ = proc\exec("go", ["tool", "buzzpack", "--manifest", "buzzpack.yaml", "--out", "dist"]);
 }
 ```
@@ -219,9 +222,9 @@ format and the source it was compiled from, and two stamps:
 | `FORMAT`  | The bytecode format of the gopherbuzz that wrote it. |
 | `SOURCES` | A digest of every source file's path and bytes.      |
 
-At launch the host compares both stamps with itself. If either differs it uses
+At launch the launcher compares both stamps with itself. If either differs it uses
 no chunk, says so on stderr and compiles every source. With matching stamps, a
-chunk that is missing or does not decode is a bug: the host names it on stderr
+chunk that is missing or does not decode is a bug: the launcher names it on stderr
 and compiles that one source. A chunk in another format is never decoded.
 
 A build fails, and names why, when a source does not type-check or a chunk holds
