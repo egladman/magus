@@ -1,6 +1,9 @@
 package vm
 
-import "context"
+import (
+	"context"
+	"sync/atomic"
+)
 
 // A collect() callback runs when the program cannot reach an object. The mark
 // walks the interpreter's own roots, because a Go finalizer runs later, on
@@ -45,11 +48,17 @@ type collectState struct {
 	frees     bool
 	liveAfter int
 	epoch     uint64
+	// bufLive is the bytes of str buffer the owner holds, and bufAfter what it
+	// held after the last free.
+	bufLive  atomic.Int64
+	bufAfter int64
 	// holders and consts are roots outside any VM: values in a host's Go fields,
 	// and the constants of compiled chunks. constObjs keeps consts free of repeats.
 	holders   map[*holder]struct{}
 	consts    []Value
 	constObjs map[any]struct{}
+	// mark is the marker every free of the owner reuses.
+	mark *marker
 }
 
 func newCollectState() *collectState {
@@ -207,9 +216,23 @@ func (vm *VM) callCollector(inst *objectInst) error {
 // marker is one sweep's mark: the instances found live, what was already
 // walked, and the values still to walk.
 type marker struct {
-	live  map[*objectInst]bool
+	// live is nil for a mark that only frees slots: nothing reads it then.
+	live map[*objectInst]bool
+	// seen holds what has no slot: scopes, interpreters and instances named by
+	// pointer. slots holds every value walked.
 	seen  map[any]bool
-	stack []Value
+	slots slotMarks
+	// byPointer says markObject put an instance in seen, so a sweep reads both.
+	byPointer bool
+	stack     []Value
+}
+
+// reset empties m for another mark and keeps what it allocated.
+func (m *marker) reset() {
+	clear(m.seen)
+	m.slots.reset()
+	m.byPointer = false
+	m.stack = m.stack[:0]
 }
 
 // mark records every instance v reaches.
@@ -234,16 +257,14 @@ func (m *marker) drain() {
 	for len(m.stack) > 0 {
 		v := m.stack[len(m.stack)-1]
 		m.stack = m.stack[:len(m.stack)-1]
-		if !intact(v) {
-			continue
-		}
-		slot := slotObject(v)
-		if slot == nil || !firstVisit(m.seen, slot) {
+		if !m.firstSlot(v) {
 			continue
 		}
 		obj := edgeHolder(v)
-		if inst, ok := obj.(*objectInst); ok {
-			m.live[inst] = true
+		if m.live != nil {
+			if inst, ok := obj.(*objectInst); ok {
+				m.live[inst] = true
+			}
 		}
 		m.stack = appendEdges(m.stack, obj, m.seen)
 	}
