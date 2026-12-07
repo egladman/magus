@@ -57,7 +57,7 @@ func planWholeFile(root, rel, content string) (types.HarnessFile, error) {
 		return types.HarnessFile{}, fmt.Errorf("agent: read %s: %w", path, readError)
 	}
 	file := types.HarnessFile{Exists: readError == nil}
-	if !bytes.Equal(existing, []byte(content)) {
+	if !file.Exists || !bytes.Equal(existing, []byte(content)) {
 		file.Content = content
 		file.Changes = []types.HarnessChange{{Op: types.HarnessWrite}}
 	}

@@ -137,7 +137,18 @@ func TestToolRowsModelsReadBackWhatFilesWrote(t *testing.T) {
 // rather than as a missing file.
 func TestToolRowsModelsWithoutTiersReadAsNone(t *testing.T) {
 	root := t.TempDir()
-	writeToolFiles(t, root, ToolFiles(types.HarnessTools{Dir: "tools"}, &ModelFacts{}))
+	files := ToolFiles(types.HarnessTools{Dir: "tools"}, &ModelFacts{})
+	for _, f := range files {
+		plan, err := planWholeFile(root, f.Path, f.Content)
+		require.NoError(t, err)
+		require.NotEmpty(t, plan.Changes, "a missing %s must be installed even when empty", f.Path)
+	}
+	writeToolFiles(t, root, files)
+	for _, f := range files {
+		plan, err := planWholeFile(root, f.Path, f.Content)
+		require.NoError(t, err)
+		assert.Empty(t, plan.Changes, "reinstalling %s must be a no-op", f.Path)
+	}
 
 	got, err := readToolRows(root, "tools").Models()
 	require.NoError(t, err)
