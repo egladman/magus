@@ -111,15 +111,12 @@ export fun mgs_getMcp() > McpServer {
     };
 }
 
-// opencode_prompts makes OpenCode ask before every git push. A plugin cannot ask (throwing
-// is all tool.execute.before can do), so the prompt is OpenCode's own permission, and the
-// guard plugin's permission.ask hook answers it: allow for a push a gate covers, ask for an
-// ungated one, deny for a leased worker. Both keys, because "git push *" does not match a
-// bare "git push". Then the same pair for each spelling of a run of a target the workspace
-// declares human_only, whose names humanOnly holds.
-fun opencode_prompts(humanOnly: [str]) > [Prompt] {
+// opencode_prompts makes OpenCode ask before every push and every run of a needsApproval
+// target. A plugin cannot ask, so the guard plugin answers OpenCode's own permission
+// prompt. Both keys, since "git push *" misses "git push".
+fun opencode_prompts(needsApproval: [str]) > [Prompt] {
     final verbs = mut ["git push", "hg push", "sl push", "jj git push"];
-    final names = humanOnly.cloneMutable();
+    final names = needsApproval.cloneMutable();
     _ = names.sort(fun (left: str, right: str) > bool => left < right);
     foreach (name in names) {
         foreach (bin in ["magus", "./magus"]) {
@@ -135,10 +132,10 @@ fun opencode_prompts(humanOnly: [str]) > [Prompt] {
     return prompts;
 }
 
-// OpenCode's permission has no place for a human_only target's reason, so only the names
+// OpenCode's permission has no place for a needs_approval target's reason, so only the names
 // are read.
-export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] {
-    return opencode_prompts(humanOnly.keys());
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] {
+    return opencode_prompts(needsApproval.keys());
 }
 
 // opencode_agent renders one shipped agent as an OpenCode subagent file. It sets no model,
@@ -192,7 +189,7 @@ test "mgs_renderAgents leaves permissions alone for a writable subagent, and ren
     assert\equal(mgs_renderAgents([<ShippedAgent>]).len(), want: 0, message: "no agents, no files");
 }
 
-test "mgs_renderPrompts asks before every spelling of a human-only target's run" {
+test "mgs_renderPrompts asks before every spelling of a needs-approval target's run" {
     final prompts = mgs_renderPrompts({"agent-bench-run": "launches paid sessions"});
     assert\equal(prompts.len(), want: 16, message: "the 8 push keys, then a bare and an argument key per spelling");
     final want = ["magus run agent-bench-run", "magus run agent-bench-run *", "magus affected agent-bench-run", "magus affected agent-bench-run *",

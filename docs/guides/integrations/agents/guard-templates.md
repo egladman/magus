@@ -348,12 +348,9 @@ fun findUp(relative: str, start: str) > str {
     return "";
 }
 
-// codexPromptRule names the Codex prefix rule a bare push or a bare magus run reaches, as
-// the rules file spells its pattern with the spacing removed, or null for anything else:
-// a compound line, `git -C dir push`, a flag before the target, an MCP call. Those reach
-// no rule, so Codex would run them unprompted and no answer here may assume it prompts. A
-// magus run reaches a rule only when the harness wrote one for its target, which it does
-// for each target the workspace declares human_only.
+// codexPromptRule names the Codex prefix rule a bare push or magus run reaches, or null.
+// Compound lines, flags before the target and MCP calls reach none, so Codex runs them
+// unprompted. Run rules exist only for needs_approval targets.
 fun codexPromptRule(line: str) > str? {
     foreach (meta in SHELL_METACHARACTERS) {
         if (line.indexOf(meta) != null) { return null; }
@@ -409,7 +406,7 @@ fun promptBlocker(event: any?, codex: bool, rule: str?) > str {
     }
     if (!codex) { return ""; }
     if (rule == null) {
-        return "no Codex approval rule matches this call, only a plain git push, hg push, sl push or jj git push command, or a plain magus run of a human-only target";
+        return "no Codex approval rule matches this call, only a plain git push, hg push, sl push or jj git push command, or a plain magus run of a needs-approval target";
     }
     return codexRuleMissing(event, rule: rule!);
 }

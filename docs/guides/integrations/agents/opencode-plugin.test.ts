@@ -533,7 +533,7 @@ test("permission.ask with no runnable magus keeps the prompt", async () => {
   assert.equal(output.status, "ask");
 });
 
-const humanOnlyPrompt = {
+const needsApprovalPrompt = {
   permission: {
     bash: {
       "magus run agent-bench-run": "ask",
@@ -544,29 +544,29 @@ const humanOnlyPrompt = {
   },
 };
 
-const humanOnlyAsk: Canned = {
+const needsApprovalAsk: Canned = {
   api_version: "safetyscissors.verdict/v1alpha1",
   decision: "ask",
-  reason: "`magus run agent-bench-run .` is run by a person: launches paid sessions",
+  reason: "`magus run agent-bench-run .` needs approval: launches paid sessions",
 };
 
-test("an ask on a human-only run reaches OpenCode's prompt when the config asks for it", async () => {
+test("an ask on a needs-approval run reaches OpenCode's prompt when the config asks for it", async () => {
   for (const command of ["magus run agent-bench-run .", "./magus run agent-bench-run"]) {
-    stubBun(() => humanOnlyAsk);
+    stubBun(() => needsApprovalAsk);
     const h = await hooks();
-    await h.config(humanOnlyPrompt);
+    await h.config(needsApprovalPrompt);
     await h["tool.execute.before"]({ tool: "bash", callID: "c1" }, { args: { command } });
   }
 });
 
-test("an ask on a run no human-only prompt matches refuses", async () => {
+test("an ask on a run no needs-approval prompt matches refuses", async () => {
   for (const command of [
     "magus run --no-cache agent-bench-run .",
     "magus affected agent-bench-run",
   ]) {
-    stubBun(() => humanOnlyAsk);
+    stubBun(() => needsApprovalAsk);
     const h = await hooks();
-    await h.config(humanOnlyPrompt);
+    await h.config(needsApprovalPrompt);
     await assert.rejects(
       h["tool.execute.before"]({ tool: "bash", callID: "c1" }, { args: { command } }),
       /own terminal/,
@@ -575,10 +575,10 @@ test("an ask on a run no human-only prompt matches refuses", async () => {
   }
 });
 
-test("permission.ask answers a human-only run's prompt, and no run magus did not configure", async () => {
-  const calls = stubBun(() => humanOnlyAsk);
+test("permission.ask answers a needs-approval run's prompt, and no run magus did not configure", async () => {
+  const calls = stubBun(() => needsApprovalAsk);
   const h = await hooks();
-  await h.config(humanOnlyPrompt);
+  await h.config(needsApprovalPrompt);
   const asked: { status: Status } = { status: "allow" };
   const command = "magus run agent-bench-run .";
   await h["permission.ask"]({ type: "bash", title: command, metadata: { command } }, asked);

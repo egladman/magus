@@ -532,7 +532,7 @@ func resolveHarnessIDs(ctx context.Context, rootOverride, id string) ([]string, 
 		return nil, ctx, err
 	}
 	ctx = agent.ContextWithWiredHarnesses(ctx, wired)
-	// A harness's native prompts name the workspace's human_only targets.
+	// A harness's native prompts name the workspace's needs_approval targets.
 	ctx = types.WithWorkspace(ctx, ws)
 	if id != "" {
 		return []string{id}, ctx, nil

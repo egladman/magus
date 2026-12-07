@@ -371,12 +371,12 @@ func Advisory(reason string) TargetOption {
 	return func(t *types.Target) { t.Advisory = true; t.AdvisoryReason = reason }
 }
 
-// HumanOnly returns a TargetOption that marks the target as one a person starts: the
-// guard asks before an unbound agent session's run reaches it and refuses a leased
-// worker's. reason states what running it costs, and is required for the same reason
+// NeedsApproval returns a TargetOption that marks the target as one an agent may not run
+// unapproved. The guard asks before an unbound agent session's run reaches it and refuses
+// a leased worker's. reason states what running it costs, and is required for the same reason
 // SkipCache's is.
-func HumanOnly(reason string) TargetOption {
-	return func(t *types.Target) { t.HumanOnly = true; t.HumanOnlyReason = reason }
+func NeedsApproval(reason string) TargetOption {
+	return func(t *types.Target) { t.NeedsApproval = true; t.NeedsApprovalReason = reason }
 }
 
 // NeedsReady returns a TargetOption naming the tools whose readiness probes run

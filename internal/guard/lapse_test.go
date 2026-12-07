@@ -219,7 +219,7 @@ func (s *LapsePersonOnlySuite) TestAnAgentGrantIsRefusedByItsRule() {
 	}
 }
 
-func (s *LapsePersonOnlySuite) TestAHumanOnlyRunIsNotJudged() {
+func (s *LapsePersonOnlySuite) TestANeedsApprovalRunIsNotJudged() {
 	for i, v := range s.lapses(s.commandRequest("magus run agent-bench-run ."), loaded) {
 		s.Equal(notJudged, unworded(v), "lapse %d", i+1)
 	}

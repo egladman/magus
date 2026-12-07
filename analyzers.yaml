@@ -512,8 +512,8 @@ proofread:
     hack/retro/rule-precision.buzz: {comment-history: 1}
     history_metrics.go: {code-comment-budget: 4, code-comment-sentence: 11, comment-caps: 1}
     history_metrics_test.go: {code-comment-sentence: 6, comment-caps: 1}
-    human_only_index.go: {code-comment-budget: 2, code-comment-sentence: 3}
-    human_only_index_test.go: {code-comment-sentence: 2}
+    policy_index.go: {code-comment-budget: 2, code-comment-sentence: 3}
+    policy_index_test.go: {code-comment-sentence: 2}
     install.go: {code-comment-budget: 8, code-comment-sentence: 10, comment-caps: 1}
     install_test.go: {code-comment-budget: 3, code-comment-sentence: 5}
     internal/agent/catalog.go: {code-comment-budget: 37, code-comment-sentence: 72, comment-caps: 32, comment-first-person: 2, comment-history: 5, doc-path: 20, provenance: 1}
@@ -1077,8 +1077,8 @@ proofread:
     internal/guard/hook_run_test.go: {code-comment-budget: 15, code-comment-sentence: 42, comment-caps: 21, comment-history: 4, doc-path: 1}
     internal/guard/hook_verdict.go: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 3}
     internal/guard/hook_verdict_test.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 2, comment-history: 1}
-    internal/guard/human_only.go: {code-comment-budget: 2, code-comment-sentence: 3}
-    internal/guard/human_only_test.go: {code-comment-budget: 5, code-comment-sentence: 6}
+    internal/guard/needs_approval.go: {code-comment-budget: 2, code-comment-sentence: 3}
+    internal/guard/needs_approval_test.go: {code-comment-budget: 5, code-comment-sentence: 6}
     internal/guard/interpreter.go: {code-comment-budget: 2, code-comment-sentence: 2}
     internal/guard/interpreter_test.go: {code-comment-sentence: 2}
     internal/guard/lapse.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-history: 1}
@@ -2376,8 +2376,8 @@ proofread:
     types/history_test.go: {doc-path: 1}
     types/host_options.go: {code-comment-budget: 1, code-comment-sentence: 2}
     types/http.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 13, provenance: 1}
-    types/human_only.go: {code-comment-budget: 2, code-comment-sentence: 5}
-    types/human_only_test.go: {code-comment-sentence: 3}
+    types/needs_approval.go: {code-comment-budget: 2, code-comment-sentence: 5}
+    types/needs_approval_test.go: {code-comment-sentence: 3}
     types/hunks.go: {code-comment-budget: 13, code-comment-sentence: 19}
     types/hunks_test.go: {code-comment-sentence: 5}
     types/image/image.go: {comment-caps: 1}

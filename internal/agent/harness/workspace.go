@@ -29,7 +29,7 @@ import (
 const jobID = "e2e-job"
 
 const (
-	// askTarget is human_only, the one thing a guard answers with an ask.
+	// askTarget is needs_approval, the one thing a guard answers with an ask.
 	askTarget  = "ask-probe"
 	askCommand = "./magus run " + askTarget + " asks"
 	// askPersonText opens the text a refusal shows the person.
@@ -261,7 +261,7 @@ func (w *workspace) probeRules(t *testing.T, host string) {
 	ask := w.command("magus", "shell", "--agent-name", host, "--renders-ask", "-o", "json", askCommand).Run()
 	var verdict hookResponse
 	if err := json.Unmarshal([]byte(ask.Stdout), &verdict); err != nil || verdict.Decision != "ask" {
-		t.Fatalf("magus shell %q: want an ask from the human_only target, got %v\n%s%s", askCommand, err, ask.Stdout, ask.Stderr)
+		t.Fatalf("magus shell %q: want an ask from the needs_approval target, got %v\n%s%s", askCommand, err, ask.Stdout, ask.Stderr)
 	}
 }
 

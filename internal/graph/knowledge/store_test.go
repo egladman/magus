@@ -1071,12 +1071,12 @@ func TestSymbolIndexDeclarationsWithoutAManifestAnswerNothing(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func humanOnlyFixture() types.TargetPolicyIndex {
+func needsApprovalFixture() types.TargetPolicyIndex {
 	return types.TargetPolicyIndex{
 		Projects: []string{".", "pkg/a"},
 		Targets: []types.TargetPolicy{{
 			TargetRef: types.TargetRef{Project: ".", Target: "bench"},
-			HumanOnly: true,
+			NeedsApproval: true,
 			Reason:    "launches paid sessions",
 			ReachedBy: []types.TargetRef{{Project: ".", Target: "bench-all"}},
 		}},
@@ -1084,9 +1084,9 @@ func humanOnlyFixture() types.TargetPolicyIndex {
 	}
 }
 
-// ensureHumanOnly runs a read whose fast stamps are fast and whose full stamps are v1, with
-// the human_only targets behind a callback that counts its calls.
-func ensureHumanOnly(t *testing.T, cacheDir string, fast Stamps, in Inputs, declared types.TargetPolicyIndex) int {
+// ensureNeedsApproval runs a read whose fast stamps are fast and whose full stamps are v1.
+// The needs_approval targets sit behind a callback that counts its calls.
+func ensureNeedsApproval(t *testing.T, cacheDir string, fast Stamps, in Inputs, declared types.TargetPolicyIndex) int {
 	t.Helper()
 	calls := 0
 	_, err := Ensure(context.Background(), cacheDir, BuildOptions{
@@ -1101,7 +1101,7 @@ func ensureHumanOnly(t *testing.T, cacheDir string, fast Stamps, in Inputs, decl
 	return calls
 }
 
-func TestHumanOnlyAnswersOnlyForTheRecordedDomainFastStamp(t *testing.T) {
+func TestNeedsApprovalAnswersOnlyForTheRecordedDomainFastStamp(t *testing.T) {
 	cacheDir, in := seedFast(t)
 	store := NewStore(cacheDir, true, 0, nil, nil)
 	domain := "f2" + string(ClassDomain)
@@ -1109,11 +1109,11 @@ func TestHumanOnlyAnswersOnlyForTheRecordedDomainFastStamp(t *testing.T) {
 	_, ok := store.TargetPolicies("f1" + string(ClassDomain))
 	assert.False(t, ok, "a store that never recorded the targets cannot vouch for them, whatever the stamp")
 
-	assert.Equal(t, 1, ensureHumanOnly(t, cacheDir, stampsAll("f2"), in, humanOnlyFixture()),
+	assert.Equal(t, 1, ensureNeedsApproval(t, cacheDir, stampsAll("f2"), in, needsApprovalFixture()),
 		"the full stamps paid for the workspace, so the targets ride along")
 	got, ok := store.TargetPolicies(domain)
 	require.True(t, ok)
-	assert.Equal(t, humanOnlyFixture(), got)
+	assert.Equal(t, needsApprovalFixture(), got)
 
 	_, ok = store.TargetPolicies("f1" + string(ClassDomain))
 	assert.False(t, ok, "the stamp the targets were recorded under has moved on")
@@ -1122,21 +1122,21 @@ func TestHumanOnlyAnswersOnlyForTheRecordedDomainFastStamp(t *testing.T) {
 	_, ok = store.TargetPolicies("")
 	assert.False(t, ok, "a stamp the caller could not compute matches nothing")
 
-	assert.Zero(t, ensureHumanOnly(t, cacheDir, stampsAll("f2"), in, humanOnlyFixture()),
+	assert.Zero(t, ensureNeedsApproval(t, cacheDir, stampsAll("f2"), in, needsApprovalFixture()),
 		"a read the fast stamps settle never evaluates the workspace to record them")
 }
 
-func TestHumanOnlyRecordsADeclarationOfNoneAndNothingWithoutProjects(t *testing.T) {
+func TestNeedsApprovalRecordsADeclarationOfNoneAndNothingWithoutProjects(t *testing.T) {
 	cacheDir, in := seedFast(t)
 	store := NewStore(cacheDir, true, 0, nil, nil)
 
-	ensureHumanOnly(t, cacheDir, stampsAll("f2"), in, types.TargetPolicyIndex{})
+	ensureNeedsApproval(t, cacheDir, stampsAll("f2"), in, types.TargetPolicyIndex{})
 	_, ok := store.TargetPolicies("f2" + string(ClassDomain))
 	assert.False(t, ok, "an index listing no project is no evaluation's answer and records nothing")
 
-	ensureHumanOnly(t, cacheDir, stampsAll("f3"), in, types.TargetPolicyIndex{Projects: []string{"."}, Declared: []types.DeclaredProject{{Path: "."}}})
+	ensureNeedsApproval(t, cacheDir, stampsAll("f3"), in, types.TargetPolicyIndex{Projects: []string{"."}, Declared: []types.DeclaredProject{{Path: "."}}})
 	got, ok := store.TargetPolicies("f3" + string(ClassDomain))
-	assert.True(t, ok, "a workspace that declares no human_only target answers yes, with nothing")
+	assert.True(t, ok, "a workspace that declares no needs_approval target answers yes, with nothing")
 	assert.Empty(t, got.Targets)
 }
 
@@ -1144,20 +1144,20 @@ func TestARecordWithoutProjectFootprintsIsNotCurrent(t *testing.T) {
 	cacheDir, in := seedFast(t)
 	store := NewStore(cacheDir, true, 0, nil, nil)
 
-	ensureHumanOnly(t, cacheDir, stampsAll("f4"), in, types.TargetPolicyIndex{Projects: []string{"."}})
+	ensureNeedsApproval(t, cacheDir, stampsAll("f4"), in, types.TargetPolicyIndex{Projects: []string{"."}})
 	_, ok := store.TargetPolicies("f4" + string(ClassDomain))
 	assert.False(t, ok, "a record from before footprints would read as no target declaring anything")
 }
 
-func TestHumanOnlyRecordedByASyncAndKeptByOneWithout(t *testing.T) {
+func TestNeedsApprovalRecordedByASyncAndKeptByOneWithout(t *testing.T) {
 	cacheDir, in := stampFixture(t)
-	in.TargetPolicies = humanOnlyFixture()
+	in.TargetPolicies = needsApprovalFixture()
 	_, err := Ensure(context.Background(), cacheDir, BuildOptions{Stamps: stampsAll("v1"), FastStamps: stampsAll("f1")}, AllClasses,
 		func([]ShardClass) (Inputs, error) { return in, nil }, nil)
 	require.NoError(t, err)
 	got, ok := NewStore(cacheDir, true, 0, nil, nil).TargetPolicies("f1" + string(ClassDomain))
 	require.True(t, ok)
-	assert.Equal(t, humanOnlyFixture(), got)
+	assert.Equal(t, needsApprovalFixture(), got)
 
 	in.TargetPolicies = types.TargetPolicyIndex{}
 	_, err = Ensure(context.Background(), cacheDir, BuildOptions{Stamps: stampsAll("v1"), FastStamps: stampsAll("f1"), Refresh: true}, AllClasses,
@@ -1165,10 +1165,10 @@ func TestHumanOnlyRecordedByASyncAndKeptByOneWithout(t *testing.T) {
 	require.NoError(t, err)
 	got, ok = NewStore(cacheDir, true, 0, nil, nil).TargetPolicies("f1" + string(ClassDomain))
 	require.True(t, ok, "a sync with no evaluated answer keeps the recorded one")
-	assert.Equal(t, humanOnlyFixture(), got)
+	assert.Equal(t, needsApprovalFixture(), got)
 }
 
-func TestHumanOnlyWithoutAManifestAnswersNothing(t *testing.T) {
+func TestNeedsApprovalWithoutAManifestAnswersNothing(t *testing.T) {
 	_, ok := NewStore(filepath.Join(t.TempDir(), ".magus"), true, 0, nil, nil).TargetPolicies("f1" + string(ClassDomain))
 	assert.False(t, ok)
 }

@@ -21,7 +21,7 @@ Event: value type a Run or query result returns to the caller
 Event.MarshalJSON: JSON encoding of the event log line
 Event.UnmarshalJSON: JSON encoding of the event log line
 FindRoot: entry point a Go program calls to load or inspect a workspace without the CLI
-HumanOnly: "functional option that configures a Run, a Target or a Project declaration"
+NeedsApproval: "functional option that configures a Run, a Target or a Project declaration"
 IgnoreGlob: "functional option that configures a Run, a Target or a Project declaration"
 IgnoreLiteral: "functional option that configures a Run, a Target or a Project declaration"
 IgnoreRegex: "functional option that configures a Run, a Target or a Project declaration"

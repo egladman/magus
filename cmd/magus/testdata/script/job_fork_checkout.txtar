@@ -84,7 +84,7 @@ import "magus/spell";
 
 export fun mgs_getName() > str { return "rows-host"; }
 
-export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] { return []; }
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }
 
 export fun mgs_getHarness() > Harness {
     return Harness{config = HarnessConfig{path = "host/hooks.json"}, guard = ""};
