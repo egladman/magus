@@ -650,6 +650,9 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 	if len(buf) == 0 {
 		return nil
 	}
+	if jitListen != nil {
+		jitListen(b.Root(), label, buf)
+	}
 	mem := mapExecutable(buf)
 	if mem == nil {
 		return nil

@@ -104,6 +104,8 @@ type VM struct {
 	// interceptor sees each call into a native; nil runs them directly. It
 	// comes from the ctx the VM is built on, so fibers and callbacks inherit it.
 	interceptor CallInterceptor
+	// tracer is told of each instruction and native entry; nil in normal runs.
+	tracer Tracer
 	// collect tracks instances whose type declares a `collect()` method, and the
 	// roots a sweep marks from. VMs under one owner share it.
 	collect     *collectState
@@ -202,6 +204,7 @@ func NewVM(ctx context.Context) *VM {
 		vm.collect = parent.sweepState()
 	}
 	vm.interceptor, _ = ctx.Value(callInterceptorKey{}).(CallInterceptor)
+	vm.tracer, _ = vm.interceptor.(Tracer)
 	// The VM is reachable from the context every host callable receives, which is
 	// what lets `gc\collect()` ask the interpreter about its own reachability. It is
 	// the only operation that needs this; everything else works from its arguments.
@@ -444,6 +447,9 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 	//   stable for the duration of a single Exec call; SetStepHook/ClearStepHook
 	//   are never called concurrently with execution.
 	debug := vm.stepHook != nil
+	tracer := vm.tracer
+	// One flag for both, so a run with neither pays the branch it always paid.
+	hooked := debug || tracer != nil
 	for {
 		ins := fetch(code, f.ip) // unchecked fetch; see fetch_unsafe.go (chunk-terminator invariant)
 		f.ip++
@@ -462,10 +468,15 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 		// session is stepping, it fires once per source-line change before
 		// the line's first instruction executes. frameToDebug reads
 		// lineAt(f.ip-1) — the instruction just fetched — matching this call site.
-		if debug && vm.stepMask&MaskLine != 0 {
-			if line := f.chunk.lineAt(f.ip - 1); line != 0 && line != vm.lastLine {
-				vm.lastLine = line
-				vm.stepHook(StepLine, frameToDebug(f))
+		if hooked {
+			if debug && vm.stepMask&MaskLine != 0 {
+				if line := f.chunk.lineAt(f.ip - 1); line != 0 && line != vm.lastLine {
+					vm.lastLine = line
+					vm.stepHook(StepLine, frameToDebug(f))
+				}
+			}
+			if tracer != nil {
+				tracer.Op(vm, f.chunk, f.ip-1, len(vm.frames))
 			}
 		}
 

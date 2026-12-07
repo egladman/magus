@@ -190,7 +190,7 @@ func (vm *VM) jitRun() (Value, bool, error) {
 	}
 	for {
 		jitRuns.Add(1)
-		jitEntry(jc.entry, &ctx)
+		vm.enterNative(f.chunk, jc, &ctx)
 		if jitTestExitHook != nil {
 			jitTestExitHook(&ctx)
 		}
