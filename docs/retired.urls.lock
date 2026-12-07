@@ -489,3 +489,4 @@ reference/buzz/emit/
 tags/emit/
 # #1085 retired the continue-cold-worker rule and deleted its page.
 reference/rules/continue-cold-worker/
+reference/rules/human-only/
