@@ -34,6 +34,8 @@ final integrateRole = "integrate";
 export object Spawn {
     kind: magus\SpawnKind,
     title: str,
+    host: str = "",
+    name: str = "",
     isolated: bool,
     model: str = "",
     // lease is the job the spawner acts under, "" for the orchestrator or a person.
@@ -75,6 +77,11 @@ export fun decideSpawn(spawn: Spawn, rows: [helpers\JobSummary]?, unreadable: st
         return row;
     }
     if (!spawn.isolated and changeRoles.indexOf(helpers\titleRole(spawn.title)) != null) {
+        if (spawn.host == "codex") {
+            return magus\guard.deny("This change needs an isolated checkout. Codex Desktop shares the parent checkout. "
+                + "Use `magus job fork --checkout <dir>` when declaring the job and run the worker in that checkout. "
+                + "Retrying the same shared spawn cannot isolate it.");
+        }
         if (once("spawn-isolation-refusal")) {
             return magus\guard.deny(isolationDenial + isolationReason);
         }
@@ -100,6 +107,14 @@ fun decideNamedJob(spawn: Spawn, rows: [helpers\JobSummary]?, unreadable: str) >
     }
     final line = lineage(spawn.title);
     if (line == null) {
+        if (spawn.host == "codex") {
+            final model = if (spawn.model == "") "<tier or model>" else spawn.model;
+            return magus\guard.deny("The task_name `{spawn.name}` does not identify a job. For an existing row, retry immediately with "
+                + "`task_name` set to `job__<parent>__<role>__<job>`. Use underscores for hyphens. "
+                + "For example, `orchestrator/review audit-guard` becomes `job__orchestrator__review__audit_guard`. "
+                + "Desktop can encrypt `message`, so its first line alone cannot identify the row. "
+                + "Only if the row is missing, fork it with `magus job fork <job> --model {model}` and the role's paths or `--read-only`.");
+        }
         return magus\guard.deny("this spawn's description names no job; it must read `<parent>/<role> <job>`\n"
             + "The description is `{spawn.title}`, and <job> is a live row in this workspace's job store. "
             + remedy(spawn, line: null));
@@ -196,8 +211,12 @@ fun remedy(spawn: Spawn, line: Lineage?) > str {
         scope = " Under your lease the row is a child of `{spawn.lease}`: its write paths are ones "
             + "your row already holds, and the job store refuses anything wider.";
     }
+    var label = "description `{parent}/{role} {id}`";
+    if (spawn.host == "codex") {
+        label = "task_name `job__{parent.split("-").join("_")}__{role}__{id.split("-").join("_")}`";
+    }
     return "Fork the row first: `{fork}` (or the client tool: `{tool}`), then spawn with the "
-        + "description `{parent}/{role} {id}`. A thinking role (plan, review, research, scout) "
+        + "{label}. A thinking role (plan, review, research, scout) "
         + "forks `--read-only`; integrate and a change role declare `--write-paths`.{scope}";
 }
 
