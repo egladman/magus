@@ -257,7 +257,7 @@ export fun mgs_listTools() > HarnessTools {
     }
     // A mailbox message never starts a turn, even when the recipient is idle.
     foreach (name in ["send_message", "collaborationsend_message", "list_agents", "collaborationlist_agents",
-                      "wait_agent", "close_agent", "update_plan", "view_image", "web_search"]) {
+                      "wait_agent", "collaborationwait_agent", "close_agent", "update_plan", "view_image", "web_search", "mcp__codex_app__update_running_summary"]) {
         rows.append(HarnessTool{name = name, capability = ToolCapability.inert});
     }
     return HarnessTools{dir = TOOLS_DIR, tools = rows};
@@ -564,4 +564,7 @@ test "Codex tools distinguish dispatch from continuation" {
     foreach (name in ["send_message", "collaborationsend_message", "list_agents", "collaborationlist_agents"]) {
         assert\equal(capability[name] ?? "(no row)", want: "inert", message: name);
     }
+    assert\equal(capability["wait_agent"] ?? "(no row)", want: "inert", message: "wait_agent is inert");
+    assert\equal(capability["collaborationwait_agent"] ?? "(no row)", want: "inert", message: "collaborationwait_agent is inert");
+    assert\equal(capability["mcp__codex_app__update_running_summary"] ?? "(no row)", want: "inert", message: "running summary update is inert");
 }
