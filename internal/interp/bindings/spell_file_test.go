@@ -30,6 +30,12 @@ func (s *SpellFileSuite) TestReadsAFileBesideTheSpell() {
 	s.Equal("linters: {}\n", string(body))
 }
 
+func (s *SpellFileSuite) TestReadsAFileABuiltInSpellShips() {
+	body, err := spellFile("go", "golangci.yml")
+	s.Require().NoError(err)
+	s.Contains(string(body), "linters:")
+}
+
 func (s *SpellFileSuite) TestRefusesAnUnloadedSpell() {
 	_, err := spellFile("no-such-spell", "lint.yml")
 	s.ErrorContains(err, `no spell "no-such-spell" is loaded`)
