@@ -1,18 +1,17 @@
 // package-install-targets-never-replay: a target that installs packages must never
-// replay. Its effect is node_modules, which no cache entry records, so a hit on a fresh
-// checkout (a restored CI store, a remote-tier entry) restores nothing and the next
-// target runs without its packages. That is how the console shard of #268 failed:
-// preflight hit, build ran, esbuild could not resolve @connectrpc/connect.
+// replay. Its effect is node_modules, which no cache entry records. A hit on a fresh
+// checkout restores nothing, and the next target runs without its packages.
 //
-// A target installs when it calls an install op of its spell, which magus\describe.graph()
-// records statically; skip_cache is read from the evaluated projects.
+// A target installs when it calls an install op of its spell.
 //
 // Tier 1, mechanical: the fix is skip_cache on the target.
 namespace installs;
 
 import "assert";
 import "magus/lint";
-import "libs/analyzer/support" as support;
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
 
 // INSTALL_OPS are the spell ops that install a project's packages.
 export final INSTALL_OPS = {"pnpm-install": true, "npm-ci": true, "go-mod-download": true, "uv-sync": true, "cargo-fetch": true};
@@ -24,6 +23,15 @@ export object InstallTarget {
     name: str,
     declaredAs: str,
     skipsCache: bool,
+}
+
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "package-install-targets-never-replay";
+
+// installs is the analyzer over globs, by default reads().
+export fun installs(globs: [str]? = null) > analyzer\Analyzer {
+    return adapter\rule(NAME, tier: analyzer\Tier.mechanical, fix: "Set skip_cache on the target.",
+        source: "libs/analyzer/package-install-targets-never-replay.buzz", reads: globs ?? reads(), check: check);
 }
 
 export fun reads() > [str] {

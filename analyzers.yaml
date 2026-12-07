@@ -135,6 +135,13 @@ core-names-nothing-of-this-repository:
     internal/ward/version.go: 6
     libs/testkit/environ.go: 1
 
+lockfiles-are-sorted:
+  settings:
+    # lockfiles their own encoder orders, each with the reason. magus.lock is
+    # absent: no remote spell is declared, so spell-lock writes none.
+    encoder-ordered:
+      proto/buf.lock: buf's own format
+
 # An engineered zone: a path in this project whose complexity a measurement
 # licenses. reason is spec, performance or security; evidence names the files
 # that license it; budgets are the anchors the zone holds in place of the
@@ -455,16 +462,11 @@ proofread:
     hack/lint/diagram-modules-type-check-strictly.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/lint/file-name-words-tell-siblings-apart.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-history: 1}
     hack/lint/generate-drift-throw-names-the-engine-drift-code.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    hack/lint/generated-go-packages-name-their-owner.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/lint/hack-scripts-parse-argv-with-flags.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     hack/lint/hack-scripts-start-with-a-verb.buzz: {code-comment-budget: 2, code-comment-sentence: 2, doc-path: 1}
     hack/lint/landing-rotator-slots-match-headline-count.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
-    hack/lint/lockfiles-are-sorted.buzz: {code-comment-sentence: 1}
-    hack/lint/magusfiles-hold-no-tests.buzz: {code-comment-sentence: 1, doc-path: 1}
     hack/lint/markdown-proofread.buzz: {code-comment-budget: 3, code-comment-sentence: 12, comment-caps: 1, comment-first-person: 3, doc-path: 6}
     hack/lint/no-throw.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    hack/lint/package-install-targets-never-replay.buzz: {code-comment-budget: 1, code-comment-sentence: 1, provenance: 1}
-    hack/lint/package-manifests-carry-no-scripts.buzz: {code-comment-sentence: 1}
     hack/lint/prompts-stay-interactive.buzz: {code-comment-budget: 2, code-comment-sentence: 3}
     hack/lint/proofread-case-moves-name-their-origin.buzz: {code-comment-sentence: 3}
     hack/lint/prose-names-targets-that-exist.buzz: {code-comment-budget: 1}

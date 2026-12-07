@@ -1,6 +1,6 @@
-// package-manifests-carry-no-scripts refuses a "scripts" key in any package.json: the
-// manifest says what a package is, and how the workspace builds, tests or lints it lives
-// in the magusfile as spell ops, where the cache and sandbox see it.
+// package-manifests-carry-no-scripts refuses a "scripts" key in any package.json. The
+// manifest says what a package is. How the workspace builds, tests or lints it lives in
+// the magusfile as spell ops, where the cache and sandbox see it.
 //
 // Tier 1, mechanical: the fix moves the script into a spell op.
 namespace manifests;
@@ -10,7 +10,18 @@ import "encoding/json";
 import "path";
 import "serialize";
 import "magus/lint";
-import "libs/analyzer/support" as support;
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
+
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "package-manifests-carry-no-scripts";
+
+// manifests is the analyzer over globs, by default reads().
+export fun manifests(globs: [str]? = null) > analyzer\Analyzer {
+    return adapter\rule(NAME, tier: analyzer\Tier.mechanical, fix: "Move each script into a spell op and delete the scripts key.",
+        source: "libs/analyzer/package-manifests-carry-no-scripts.buzz", reads: globs ?? reads(), check: check);
+}
 
 export fun reads() > [str] {
     return ["**/package.json"];

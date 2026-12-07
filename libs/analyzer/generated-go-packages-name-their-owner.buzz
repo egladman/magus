@@ -1,8 +1,7 @@
 // generated-go-packages-name-their-owner holds every Go package under a gen/ directory to
-// a clause of its own: never `gen` or `mocks`, which several packages would share and
-// every importer would alias, a mockery double named `<package>test` after the standard
-// library's httptest, and no clause two generated packages share. The walk prunes gen/,
-// so the rule asks the graph for the directories rather than reading handed-in files.
+// a clause of its own. Never `gen` or `mocks`, which every importer would alias. A mockery
+// double is named `<package>test`, after httptest. No two generated packages share a
+// clause. The walk prunes gen/, so the graph lists the directories.
 //
 // Tier 1, mechanical: the fix is a package clause.
 namespace generatedpackages;
@@ -12,7 +11,9 @@ import "fs";
 import "magus";
 import "result";
 import "magus/lint";
-import "libs/analyzer/support" as support;
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
 
 // SHARED are clauses many generated packages would take, each needing an alias.
 final SHARED = {"gen": true, "mocks": true};
@@ -22,6 +23,16 @@ export object GeneratedPackage {
     dir: str,
     clause: str,
     mockery: bool,
+}
+
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "generated-go-packages-name-their-owner";
+
+// generatedpackages is the analyzer over globs, by default reads(). The rule asks the
+// graph for its directories, so globs only scope when it runs.
+export fun generatedpackages(globs: [str]? = null) > analyzer\Analyzer {
+    return adapter\rule(NAME, tier: analyzer\Tier.mechanical, fix: "Give the package a clause of its own.",
+        source: "libs/analyzer/generated-go-packages-name-their-owner.buzz", reads: globs ?? reads(), check: check);
 }
 
 export fun reads() > [str] {
@@ -87,9 +98,8 @@ export fun packageClause(src: str) > str {
     return "";
 }
 
-// judge reports each package whose clause is shared by convention, a mockery double not
-// named <package>test, and every package past the first that takes a clause another
-// generated package already declares.
+// judge reports each package whose clause is shared by convention, and a mockery double
+// not named <package>test. A package taking a clause an earlier one declares is reported too.
 export fun judge(pkgs: [GeneratedPackage]) > [Finding] {
     final found = mut [<Finding>];
     final owner = mut {<str: str>};

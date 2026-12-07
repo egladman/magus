@@ -1,7 +1,6 @@
-// lockfiles-are-sorted holds every line-per-entry .lock file to byte order within each
-// block a comment or blank line delimits, so the file has one right order whether a
-// writer or a person produced it. Blocks keep a hand-written reason attached to the
-// entries it explains.
+// lockfiles-are-sorted holds every line-per-entry .lock file to byte order. Each block a
+// comment or blank line delimits sorts alone, so a reason stays beside its entries.
+// Setting encoder-ordered names files their own encoder orders; one not in the tree is stale.
 //
 // Tier 1, mechanical: the fix is a sort.
 namespace lockfiles;
@@ -9,26 +8,35 @@ namespace lockfiles;
 import "assert";
 import "strings";
 import "magus/lint";
-import "libs/analyzer/support" as support;
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
 
-// ENCODER_ORDERED are the .lock files whose encoder orders them, not their lines, so byte
-// order says nothing about them. An entry naming no lockfile in the tree is stale.
-//
-// magus.lock is absent on purpose: no remote spell is declared, so spell-lock writes
-// none. The day one appears this rule reports it, and the entry comes back with it.
-export final ENCODER_ORDERED = {
-    "proto/buf.lock": "buf's own format",
-};
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "lockfiles-are-sorted";
 
-export fun reads() > [str] {
-    return ["**/*.lock"];
+// lockfiles is the analyzer over reads, by default every .lock file.
+export fun lockfiles(reads: [str] = ["**/*.lock"]) > analyzer\Analyzer {
+    return adapter\configured(NAME, tier: analyzer\Tier.mechanical, fix: "Sort the entries of each block.",
+        source: "libs/analyzer/lockfiles-are-sorted.buzz", reads: reads, check: check);
 }
 
-export fun check(files: [Path]) > [Finding] !> any {
+// encoderOrdered is the encoder-ordered setting, lockfile path to reason.
+export fun encoderOrdered(settings: {str: any}) > {str: str} {
+    final reasons = mut {<str: str>};
+    final raw: {str: any} = settings["encoder-ordered"] ?? {<str: any>};
+    foreach (p, reason in raw) {
+        reasons[p] = "{reason}";
+    }
+    return reasons;
+}
+
+export fun check(files: [Path], settings: {str: any}) > [Finding] !> any {
+    final ordered = encoderOrdered(settings);
     final found = mut [<Finding>];
     final exempted = mut {<str: bool>};
     foreach (f in files) {
-        if (ENCODER_ORDERED[f.value] != null) {
+        if (ordered[f.value] != null) {
             exempted[f.value] = true;
             continue;
         }
@@ -53,25 +61,27 @@ export fun check(files: [Path]) > [Finding] !> any {
             prev = entry;
         }
     }
-    foreach (p in support\sorted(ENCODER_ORDERED.keys())) {
+    foreach (p in support\sorted(ordered.keys())) {
         if (exempted[p] == null) {
-            found.append(Finding{ path = p, message = "ENCODER_ORDERED names " + p + ", which is not in the tree",
-                hint = "Delete the entry from hack/lint/lockfiles-are-sorted.buzz." });
+            found.append(Finding{ path = p, message = "encoder-ordered names " + p + ", which is not in the tree",
+                hint = "Delete the entry from {NAME}.settings.encoder-ordered in analyzers.yaml." });
         }
     }
     return found;
 }
+
+final BUF: {str: any} = {"encoder-ordered": {"proto/buf.lock": "buf's own format"}};
 
 test "sorted blocks and encoder-ordered files pass" {
     final files = support\fixture({
         "versions.lock": "# tools\na 1\nb 2\n\n# a new block restarts the order\na 3\n",
         "proto/buf.lock": "z\na\n",
     }).value!;
-    assert\equal(check(files).len(), want: 0, message: "clean");
+    assert\equal(check(files, settings: BUF).len(), want: 0, message: "clean");
 }
 
 test "an entry out of order or duplicated is reported at its line" {
-    final got = check(support\fixture({"docs/active.urls.lock": "https://b\nhttps://a\nhttps://a\n", "proto/buf.lock": ""}).value!);
+    final got = check(support\fixture({"docs/active.urls.lock": "https://b\nhttps://a\nhttps://a\n"}).value!, settings: {<str: any>});
     assert\equal(got.len(), want: 2, message: "two findings");
     assert\equal(got[0].line, want: 2, message: "first line");
     assert\equal(got[0].message, want: "lockfile entry out of byte order (or duplicated) within its block: https://a follows https://b", message: "order");
@@ -80,5 +90,5 @@ test "an entry out of order or duplicated is reported at its line" {
 }
 
 test "an exemption naming no lockfile is stale" {
-    assert\equal(support\messages(check([<Path>])), want: ["ENCODER_ORDERED names proto/buf.lock, which is not in the tree"], message: "stale");
+    assert\equal(support\messages(check([<Path>], settings: BUF)), want: ["encoder-ordered names proto/buf.lock, which is not in the tree"], message: "stale");
 }

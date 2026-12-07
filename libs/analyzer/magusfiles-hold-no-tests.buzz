@@ -1,6 +1,6 @@
-// magusfiles-hold-no-tests refuses a `test "..." {` block in any magusfile.buzz or docs
-// tour step (docs/guides/testing.md): a magusfile is glue, and tests belong to the
-// modules, spells and policy libraries it imports.
+// magusfiles-hold-no-tests refuses a `test "..." {` block in a magusfile, or in any file
+// its globs name. A magusfile is glue; tests belong to the modules, spells and policy
+// libraries it imports.
 //
 // Tier 1, mechanical: the fix moves the test into the module it covers.
 namespace magusfiles;
@@ -9,13 +9,24 @@ import "assert";
 import "path";
 import "std";
 import "magus/lint";
-import "libs/analyzer/support" as support;
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
 
 // TEST_BLOCK matches a test block's opening line, e.g. `test "name" {`.
 final TEST_BLOCK = std\pattern(`^test\s+"[^"]*"\s*\{`);
 
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "magusfiles-hold-no-tests";
+
+// magusfiles is the analyzer over globs, by default reads().
+export fun magusfiles(globs: [str]? = null) > analyzer\Analyzer {
+    return adapter\rule(NAME, tier: analyzer\Tier.mechanical, fix: "Move the test into the module it covers.",
+        source: "libs/analyzer/magusfiles-hold-no-tests.buzz", reads: globs ?? reads(), check: check);
+}
+
 export fun reads() > [str] {
-    return ["**/magusfile.buzz", "docs/tour/*.buzz"];
+    return ["**/magusfile.buzz"];
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
@@ -48,10 +59,9 @@ test "a magusfile without a test block passes" {
     assert\equal(check(support\fixture({"magusfile.buzz": "magus\\project(\{});\n"}).value!).len(), want: 0, message: "clean");
 }
 
-test "reads() matches magusfiles and tour steps, not a library module" {
+test "reads() matches every magusfile, not a library module" {
     final globs = reads();
     assert\equal(path\matchesAny(globs, path: "magusfile.buzz"), want: true, message: "root magusfile");
     assert\equal(path\matchesAny(globs, path: "libs/gopherbuzz/magusfile.buzz"), want: true, message: "nested magusfile");
-    assert\equal(path\matchesAny(globs, path: "docs/tour/23-charm-axes.buzz"), want: true, message: "tour step");
     assert\equal(path\matchesAny(globs, path: "internal/foo/foo.buzz"), want: false, message: "library module ignored");
 }

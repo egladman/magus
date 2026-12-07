@@ -1,16 +1,23 @@
-// markdown-carries-no-mermaid refuses a mermaid fence in this repository's markdown. magus
-// draws its diagrams with magus/diagram, and nothing here renders mermaid any more, so a
-// fence would show as a block of source.
+// markdown-carries-no-mermaid refuses a mermaid fence in markdown. A workspace that draws
+// its diagrams with magus/diagram renders no mermaid, so a fence would show as a block of
+// source.
 //
 // Tier 1, mechanical: the fix is a diagram, a table or a list.
 namespace nomermaid;
 
 import "assert";
 import "magus/lint";
-import "libs/analyzer/support" as support;
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
 
-export fun reads() > [str] {
-    return ["**/*.md", "console/**/*.md", "docs/**/*.md"];
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "markdown-carries-no-mermaid";
+
+// nomermaid is the analyzer over reads, by default every markdown file.
+export fun nomermaid(reads: [str] = ["**/*.md"]) > analyzer\Analyzer {
+    return adapter\rule(NAME, tier: analyzer\Tier.mechanical, fix: "Replace the fence with a magus/diagram drawing, a table or a list.",
+        source: "libs/analyzer/markdown-carries-no-mermaid.buzz", reads: reads, check: check);
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
