@@ -14,6 +14,12 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
+// pryStreams is where magus.pry() reads its commands and prints. A test swaps
+// it to script a session.
+var pryStreams = func() interp.ReplOptions {
+	return interp.ReplOptions{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+}
+
 // buildBuzzPry returns the magus.pry() direct callable for a Buzz session. It suspends
 // execution at the call site and opens the shared Pry REPL on the running
 // session, with stack introspection and (via the VM step hook) .step/.next/
@@ -27,7 +33,7 @@ func buildBuzzPry(sess *buzz.Session, parseMode bool) vm.Callable {
 	}
 	return func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
 		esess := buzzengine.Wrap(sess)
-		opts := interp.ReplOptions{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+		opts := pryStreams()
 
 		resume, err := interp.Pry(ctx, esess, buzzPryContext(esess), opts)
 		if err != nil {
@@ -68,7 +74,7 @@ func buzzPryContext(esess engine.Session) interp.PryContext {
 func buzzInstallStepHook(ctx context.Context, esess engine.Session, resume interp.PryResume, opts interp.ReplOptions) {
 	stepper, ok := esess.(engine.Stepper)
 	if !ok {
-		fmt.Fprintln(os.Stdout, "(stepping not supported on this engine - resuming)")
+		fmt.Fprintln(opts.Stdout, "(stepping not supported on this engine - resuming)")
 		return
 	}
 	dbg, _ := esess.(engine.DebugReader)
@@ -79,14 +85,28 @@ func buzzInstallStepHook(ctx context.Context, esess engine.Session, resume inter
 		return 0
 	}
 
-	startDepth := depthNow()
+	lineNow := func() int {
+		if dbg != nil {
+			if frames := dbg.Frames(); len(frames) > 0 {
+				return frames[0].CurrentLine
+			}
+		}
+		return 0
+	}
+
+	startDepth, startLine := depthNow(), lineNow()
 	mode := resume
 	var hook func(engine.StepEvent, engine.Frame)
-	hook = func(ev engine.StepEvent, _ engine.Frame) {
+	hook = func(ev engine.StepEvent, f engine.Frame) {
 		if ev != engine.StepLine {
 			return
 		}
 		cur := depthNow()
+		// The VM fires the line being left again when a call on it returns, and
+		// when the hook is first armed. Neither is a new line.
+		if cur == startDepth && f.CurrentLine == startLine {
+			return
+		}
 		if mode == interp.ResumeNext && cur > startDepth {
 			return
 		}
@@ -104,7 +124,7 @@ func buzzInstallStepHook(ctx context.Context, esess engine.Session, resume inter
 			return // leave hook cleared: run to completion
 		}
 		mode = next
-		startDepth = depthNow()
+		startDepth, startLine = depthNow(), lineNow()
 		stepper.SetStepHook(engine.MaskLine, hook)
 	}
 	stepper.SetStepHook(engine.MaskLine, hook)
