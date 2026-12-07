@@ -568,11 +568,10 @@ type compiler struct {
 	nsPrefix string
 	privTop  map[string]bool
 
-	// ownTop holds the names an imported module keys under ownPrefix: its
+	// ownTop maps each name an imported module owns to its Env key: its
 	// exports, and its privates when it has no namespace. A bare binding holds
 	// whichever module ran last, so the module never reads its own through one.
-	ownPrefix string
-	ownTop    map[string]bool
+	ownTop map[string]string
 }
 
 func newCompiler(parent *compiler, name string, params []string) *compiler {
@@ -830,8 +829,8 @@ func (c *compiler) nameConst(s string) int32 {
 // module keys for itself (ownTop, privTop) takes that key. An import, a
 // builtin, a reassignable export and the entry's own names stay bare.
 func (c *compiler) globalName(name string) string {
-	if c.ownTop[name] {
-		return c.ownPrefix + name
+	if key, own := c.ownTop[name]; own {
+		return key
 	}
 	if c.privTop != nil && c.privTop[name] {
 		return c.nsPrefix + name
@@ -883,12 +882,12 @@ func (c *compiler) initModuleScope(prog *ast.Program, opts CompileOptions) {
 		}
 	}
 	if opts.ModuleScope != "" {
-		c.ownPrefix = "\x00#" + opts.ModuleScope + "\x00"
-		c.ownTop = map[string]bool{}
+		prefix := "\x00#" + opts.ModuleScope + "\x00"
+		c.ownTop = map[string]string{}
 		for _, s := range prog.Stmts {
 			// A namespace already keys its module's privates.
 			if name, private := topLevelPrivate(s); (private && ns == "") || ownedExport(s) {
-				c.ownTop[name] = true
+				c.ownTop[name] = prefix + name
 			}
 		}
 	}
@@ -949,10 +948,11 @@ func ownedExport(s ast.Node) bool {
 // bindBare binds a top-level export its module keeps under its own key by its
 // bare name as well, which is the name an importer and the host reach it by.
 func (c *compiler) bindBare(name string, exported bool) {
-	if !exported || !c.ownTop[name] || c.parent != nil || c.depth > 0 {
+	key, own := c.ownTop[name]
+	if !exported || !own || c.parent != nil || c.depth > 0 {
 		return
 	}
-	c.chunk.Emit(vmpackage.OpLoadName, c.nameConst(c.globalName(name)), 0)
+	c.chunk.Emit(vmpackage.OpLoadName, c.nameConst(key), 0)
 	c.chunk.Emit(vmpackage.OpDefName, c.nameConst(name), 0)
 }
 
@@ -1816,10 +1816,9 @@ func (c *compiler) compileFunChunkThis(name, doc string, params []string, stmts 
 		// Inherit the module's private-global mangling so a reference to a private
 		// top-level name inside this function resolves to the same Env key as its
 		// definition (see compiler.nsPrefix).
-		nsPrefix:  c.nsPrefix,
-		privTop:   c.privTop,
-		ownPrefix: c.ownPrefix,
-		ownTop:    c.ownTop,
+		nsPrefix: c.nsPrefix,
+		privTop:  c.privTop,
+		ownTop:   c.ownTop,
 	}
 	if c.debugLines {
 		fc.chunk.Lines = []int32{} // non-nil: record a line per instruction
