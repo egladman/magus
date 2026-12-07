@@ -1,0 +1,24 @@
+api_version: gopherbuzz.package/v1alpha1
+name: Hello
+executable: hello
+bundle_id: test.gopherbuzz.hello
+version: 1.2.3
+icon: icon.png
+entry: app
+sources:
+  - dir: buzz
+  - dir: gen/domain
+    prefix: domain
+natives:
+  - package: example.test/hello/natives
+    func: Modules
+assets:
+  - dir: assets
+darwin:
+  minimum_system_version: "13.0"
+  info:
+    LSApplicationCategoryType: public.app-category.utilities
+    NSSupportsAutomaticTermination: false
+linux:
+  categories: [Utility]
+  comment: Greets whoever it is told to

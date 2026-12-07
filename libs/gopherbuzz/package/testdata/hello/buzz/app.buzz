@@ -1,0 +1,8 @@
+import "std";
+import "greet";
+import "domain/greeting";
+
+fun main(args: [str]) > void {
+    std\print(greet\hello(greeting\subject(args)));
+    std\print(greet\motd());
+}
