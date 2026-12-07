@@ -1166,6 +1166,7 @@ reference/rules/merge-side-checkout/
 reference/rules/model-tier-context-cap/
 reference/rules/monitor-duplicate/
 reference/rules/monitor-pile/
+reference/rules/needs-approval/
 reference/rules/new-file/
 reference/rules/new-source-dir/
 reference/rules/notes-author/
