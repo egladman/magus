@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +19,7 @@ import (
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -491,7 +491,9 @@ func (s *ReadSuite) TestUnreadDeclarationsAreUnknown() {
 
 func (s *ReadSuite) TestNoChangedFilesReadsNeitherTheWorkspaceNorTheStore() {
 	in := s.input(s.base, s.base)
-	in.Declared = func(context.Context) (types.TargetPolicyIndex, error) { return types.TargetPolicyIndex{}, errors.New("opened") }
+	in.Declared = func(context.Context) (types.TargetPolicyIndex, error) {
+		return types.TargetPolicyIndex{}, errors.New("opened")
+	}
 	in.Runs = func() ([]cache.Coverage, error) { return nil, errors.New("read") }
 
 	got := weigh(s.T().Context(), in)

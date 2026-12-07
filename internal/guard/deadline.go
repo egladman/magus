@@ -542,7 +542,6 @@ func stallSite(stalled journal.Phase, isStalled bool, finished []journal.Phase) 
 	return "before its first phase"
 }
 
-
 // phaseLog collects the phases of one judgment for its trail row, the one underway, and the
 // dependencies it loaded, which a lapse grades the built-in rules by. The judgment writes
 // it while JudgeWithin may read it to word a lapse, hence the lock. Every method is a no-op,
@@ -803,7 +802,6 @@ type timedCall struct {
 	took, of time.Duration
 	open     bool
 }
-
 
 // lapseWording is a phase as one sentence names it: subject did not verb within the budget.
 type lapseWording struct {
