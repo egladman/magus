@@ -58,6 +58,16 @@ cd comparison && GOWORK=off go test -run='^$' -bench=. -benchmem .
 cd comparison && GOWORK=off go test -run='^$' -bench='LoopSum/Warm' -benchmem . # one cell
 ```
 
+## Go against its buzzgen translation
+
+`buzzgen/` times programs written in Go against the same programs lowered to Buzz by
+buzzgen and loaded from precompiled chunks, the way a packaged app loads them.
+Sub-benchmarks are named `Workload/Protocol/Side`. See [`buzzgen/README.md`](buzzgen/README.md).
+
+```sh
+go test -run='^$' -bench=Buzzgen -benchmem ./benchmarks/buzzgen/
+```
+
 ## Read
 
 Compare two runs with [`benchstat`](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat):
