@@ -279,20 +279,19 @@ func sameFile(a, b string) bool {
 	return aa == bb
 }
 
-// saveCachedChunk writes the chunk and what it was compiled against. A marshal
-// or store failure leaves the load that just ran alone: the next exec compiles
-// again.
-func (s *Session) saveCachedChunk(code string, frame bytecodeFrame, chunk *vmpackage.Chunk) {
+// saveCachedChunk writes the chunk and what it was compiled against. Under
+// line coverage or in a REPL it writes nothing and returns nil.
+func (s *Session) saveCachedChunk(code string, frame bytecodeFrame, chunk *vmpackage.Chunk) error {
 	if s.lineCover != nil || s.repl {
-		return
+		return nil
 	}
 	bo, err := chunk.Marshal()
 	if err != nil {
-		return
+		return err
 	}
 	debug, err := chunk.Marshal(vmpackage.DebugOnly())
 	if err != nil {
-		return
+		return err
 	}
 	rec := bytecodeRecord{
 		imports:     frame.imports,
@@ -302,7 +301,7 @@ func (s *Session) saveCachedChunk(code string, frame bytecodeFrame, chunk *vmpac
 		debug:       debug,
 		bo:          bo,
 	}
-	_ = s.bytecodeStore.Store(s.bytecodeKey(code), rec.encode())
+	return s.bytecodeStore.Store(s.bytecodeKey(code), rec.encode())
 }
 
 // bytecodeRecord is one stored chunk. The .bo carries what runs; the rest is

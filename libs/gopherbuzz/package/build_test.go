@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -77,6 +78,36 @@ func (s *buildSuite) TestTheStageHoldsTheGeneratedHost() {
 	s.Equal(wantHostSource, string(src))
 }
 
+func (s *buildSuite) TestTheStageHoldsAChunkForEverySource() {
+	dir := filepath.Join(s.app.Dir, "gen", "buzzpack", "hello", "bundle", "bytecode")
+
+	entries, err := os.ReadDir(dir)
+
+	s.Require().NoError(err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	s.Contains(names, "FORMAT")
+	s.Contains(names, "SOURCES")
+	s.Len(names, 5)
+}
+
+func (s *buildSuite) TestTheExecutableCompilesNothingAtLaunch() {
+	_, stderr, err := s.run()
+
+	s.Require().NoError(err)
+	s.NotContains(stderr, "precompiled chunk")
+}
+
+func (s *buildSuite) TestTheLogNamesThePrecompileBeforeTheBuild() {
+	run := strings.Index(s.log.String(), "go run ./gen/buzzpack/hello/precompile ")
+	build := strings.Index(s.log.String(), "go build -trimpath -o ")
+
+	s.GreaterOrEqual(run, 0)
+	s.Greater(build, run)
+}
+
 func (s *buildSuite) TestTheLogNamesTheGoBuild() {
 	s.Contains(s.log.String(), "go build -trimpath -o ")
 	s.Contains(s.log.String(), " ./gen/buzzpack/hello\n")
@@ -131,9 +162,19 @@ func (s *buildRefusalSuite) TestANativeTheModuleLacksFailsWithGosOutput() {
 
 	err := s.build(filepath.Join(s.app.Dir, "dist"))
 
-	s.Require().ErrorContains(err, "buzzpack: go build")
+	s.Require().ErrorContains(err, "buzzpack: go run")
 	s.ErrorContains(err, "undefined: native0.Absent")
 	s.Empty(Refusals(err))
+}
+
+func (s *buildRefusalSuite) TestASourceThatDoesNotTypeCheckFailsThePrecompile() {
+	write(s.T(), filepath.Join(s.app.Dir, "gen", "domain", "greeting.buzz"), "namespace greeting;\n\nexport fun subject(args: [str]) > str {\n    return 1;\n}\n")
+
+	err := s.build(filepath.Join(s.app.Dir, "dist"))
+
+	s.Require().ErrorContains(err, "buzzpack: go run")
+	s.ErrorContains(err, `import "domain/greeting"`)
+	s.NoDirExists(filepath.Join(s.app.Dir, "dist", "hello"))
 }
 
 func (s *buildRefusalSuite) TestANativeOfTheWrongTypeFailsTheGoBuild() {

@@ -13,9 +13,13 @@ The package API is `libs/gopherbuzz/package` (Go package `pack`). The command is
 1. Reads `buzzpack.yaml` and refuses what it cannot package, every refusal at once.
 2. Writes a Go `main` package to `gen/buzzpack/<executable>/` beside the manifest.
    It holds one generated `main.go` and a `bundle/` directory with a copy of every
-   Buzz source and asset, which `main.go` embeds.
-3. Runs `go build` on that package inside the application's own Go module.
-4. Lays out the platform's files in the output directory.
+   Buzz source and asset, which `main.go` embeds. Beside them it writes
+   `precompile/main.go`, a second program that links the same natives.
+3. Runs `go run` on the precompile program inside the application's own Go module.
+   It type-checks and compiles the entry module and every source it imports, and
+   writes one chunk per source to `bundle/bytecode/`. A type error fails the build.
+4. Runs `go build` on the host package, which embeds the chunks with the rest.
+5. Lays out the platform's files in the output directory.
 
 The stage under `gen/buzzpack` is build output. Keep it out of version control.
 A build replaces it whole, and refuses to if `main.go` there is not one it wrote.
@@ -23,7 +27,8 @@ A build replaces it whole, and refuses to if `main.go` there is not one it wrote
 At run time the host creates one gopherbuzz session and registers `std`. It then
 registers each source with `SetModuleDecls` under its import path, provides the
 application's modules and runs the entry module's `main(args)`. Nothing is read
-from disk: a file import that no source or native answers fails.
+from disk: a file import that no source or native answers fails. Each source
+runs from its embedded chunk: a launch type-checks and compiles nothing.
 
 ## The layout an application adopts
 
@@ -89,8 +94,7 @@ linux:
 | `sources`                       | Directories of `.buzz` files. `prefix` goes in front of each import path.             |
 | `natives`                       | Go functions of type `host.NativeFunc`, by package import path and name.              |
 | `assets`                        | Directories embedded whole. `prefix` goes in front of each embedded path.             |
-| `bytecode_cache`                | `true` keeps compiled chunks in the user's cache directory between launches.          |
-| `tags`                          | Go build tags for the host.                                                           |
+| `tags`                          | Go build tags for the host and the precompile program.                                |
 | `darwin.minimum_system_version` | `LSMinimumSystemVersion`. Required on macOS.                                          |
 | `darwin.sign_identity`          | The `codesign` identity. Left out, the bundle is signed ad hoc.                       |
 | `darwin.info`                   | More `Info.plist` keys, each a string or a bool. A key buzzpack writes is refused.    |
@@ -197,16 +201,40 @@ export fun bundle(ctx: magus\Context, args: [str]) > void !> any {
 `darwin.info`. `cmd/notes/main.go` goes away too, once its setup is a native.
 `go tool buzzpack --check` reports refusals without writing, for a lint target.
 
+## Precompiled bytecode
+
+The chunks live inside the executable, so its code signature covers them. The
+application keeps no compiled code anywhere else, and writes none at run time.
+
+The precompile runs no Buzz: no top-level statement executes and no extern is
+called. A module's top level still runs at launch, in import order. Where a run
+would bind a module's globals, the precompile binds placeholders, which is all
+the type checker and the compiler read of them.
+
+`bundle/bytecode/` holds one file per chunk, named by a digest of the bytecode
+format and the source it was compiled from, and two stamps:
+
+| File      | Holds                                                    |
+| --------- | -------------------------------------------------------- |
+| `FORMAT`  | The bytecode format of the gopherbuzz that wrote it.     |
+| `SOURCES` | A digest of every source file's path and bytes.          |
+
+At launch the host compares both stamps with itself. If either differs it uses
+no chunk, says so on stderr and compiles every source. With matching stamps, a
+chunk that is missing or does not decode is a bug: the host names it on stderr
+and compiles that one source. A chunk in another format is never decoded.
+
+A build fails, and names why, when a source does not type-check or a chunk holds
+a constant the bytecode format cannot write.
+
 ## Limits
 
-- No precompiled bytecode. gopherbuzz saves a chunk only after it has run the
-  chunk, and compiling a module runs the modules it imports. A build cannot
-  produce chunks without running the application. `bytecode_cache: true` uses
-  the same cache at run time instead: the first launch of a version compiles and
-  stores, and later launches load what was stored.
-- Type errors surface at launch. The natives are Go, so buzzpack cannot type-check
-  the program without the built host. A build parses every source and checks
-  that the entry declares `main`. Run the packaged executable in a test.
+- A build calls each native function once. The precompile program needs the Go
+  functions bound to check the externs against them. A native function that
+  opens a window or a database when called does so during the build. Keep that
+  work in a native the entry module calls.
+- A launch still parses each imported source for its declarations.
+- A source the entry module never imports is parsed and not type-checked.
 - No cross-building. A build targets the platform it runs on.
 - Ad hoc signing satisfies the local machine. Distribution needs a Developer ID
   in `darwin.sign_identity` and notarization, which buzzpack does not do.

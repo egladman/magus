@@ -40,9 +40,6 @@ type App struct {
 	Sources []Tree   `yaml:"sources"`
 	Natives []Native `yaml:"natives"`
 	Assets  []Tree   `yaml:"assets"`
-	// BytecodeCache has the application keep compiled chunks in the user's
-	// cache directory between launches.
-	BytecodeCache bool `yaml:"bytecode_cache"`
 	// Tags are the Go build tags the host is built with.
 	Tags   []string `yaml:"tags"`
 	Darwin Darwin   `yaml:"darwin"`

@@ -35,9 +35,10 @@ type Result struct {
 }
 
 // Build packages app for the platform it runs on. It checks app and writes
-// the host package under StageDir. It builds the host with the go on PATH,
-// inside the application's Go module, then lays out the platform's files in
-// opts.OutDir. A refusal is a Refusal; a failed tool carries its output.
+// the host package under StageDir. With the go on PATH, inside the
+// application's Go module, it precompiles the sources and builds the host.
+// Then it lays out the platform's files in opts.OutDir. A refusal is a
+// Refusal; a failed tool carries its output.
 func Build(ctx context.Context, app *App, opts Options) (Result, error) {
 	c, err := app.check(runtime.GOOS)
 	if err != nil {
@@ -62,10 +63,28 @@ func Build(ctx context.Context, app *App, opts Options) (Result, error) {
 	t := tools{env: append(os.Environ(), opts.Env...), log: opts.Log}
 	built := filepath.Join(outDir, "."+app.Executable+".buzzpack")
 	defer func() { _ = os.Remove(built) }()
+	if err := app.precompile(ctx, t, c); err != nil {
+		return Result{}, err
+	}
 	if err := app.buildHost(ctx, t, c, built); err != nil {
 		return Result{}, err
 	}
 	return app.writeOutput(ctx, t, c, built, outDir)
+}
+
+// precompile runs the staged precompile program, which writes the chunks the
+// host embeds. A source that does not type-check fails the build here.
+func (a *App) precompile(ctx context.Context, t tools, c *contents) error {
+	rel, err := filepath.Rel(c.moduleRoot, filepath.Join(c.stage, filepath.Dir(filepath.FromSlash(precompileMain))))
+	if err != nil {
+		return fmt.Errorf("buzzpack: %w", err)
+	}
+	args := []string{"run"}
+	if len(a.Tags) > 0 {
+		args = append(args, "-tags", strings.Join(a.Tags, ","))
+	}
+	args = append(args, "./"+filepath.ToSlash(rel), filepath.Join(c.stage, embedRoot))
+	return t.run(ctx, c.moduleRoot, "go", args...)
 }
 
 // buildHost compiles the staged main package to built.
