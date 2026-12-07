@@ -83,23 +83,23 @@ linux:
   comment: Keep short notes
 ```
 
-| Key                             | Meaning                                                                               |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
-| `name`                          | What a person sees: the `.app`'s name and the menu entry.                             |
-| `executable`                    | The binary's file name.                                                               |
-| `bundle_id`                     | Reverse-DNS identifier. It names the code signature and the desktop file.             |
-| `version`                       | One to three numbers joined by dots.                                                  |
-| `icon`                          | A square PNG, at least 512 pixels a side.                                             |
-| `entry`                         | Import path of the module whose `main` runs.                                          |
-| `sources`                       | Directories of `.buzz` files. `prefix` goes in front of each import path.             |
-| `natives`                       | Go functions of type `host.NativeFunc`, by package import path and name.              |
-| `assets`                        | Directories embedded whole. `prefix` goes in front of each embedded path.             |
-| `tags`                          | Go build tags for the host and the precompile program.                                |
-| `darwin.minimum_system_version` | `LSMinimumSystemVersion`. Required on macOS.                                          |
-| `darwin.sign_identity`          | The `codesign` identity. Left out, the bundle is signed ad hoc.                       |
-| `darwin.info`                   | More `Info.plist` keys, each a string or a bool. A key buzzpack writes is refused.    |
-| `linux.categories`              | The desktop entry's menu categories.                                                  |
-| `linux.comment`                 | The desktop entry's tooltip.                                                          |
+| Key                             | Meaning                                                                            |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| `name`                          | What a person sees: the `.app`'s name and the menu entry.                          |
+| `executable`                    | The binary's file name.                                                            |
+| `bundle_id`                     | Reverse-DNS identifier. It names the code signature and the desktop file.          |
+| `version`                       | One to three numbers joined by dots.                                               |
+| `icon`                          | A square PNG, at least 512 pixels a side.                                          |
+| `entry`                         | Import path of the module whose `main` runs.                                       |
+| `sources`                       | Directories of `.buzz` files. `prefix` goes in front of each import path.          |
+| `natives`                       | Go functions of type `host.NativeFunc`, by package import path and name.           |
+| `assets`                        | Directories embedded whole. `prefix` goes in front of each embedded path.          |
+| `tags`                          | Go build tags for the host and the precompile program.                             |
+| `darwin.minimum_system_version` | `LSMinimumSystemVersion`. Required on macOS.                                       |
+| `darwin.sign_identity`          | The `codesign` identity. Left out, the bundle is signed ad hoc.                    |
+| `darwin.info`                   | More `Info.plist` keys, each a string or a bool. A key buzzpack writes is refused. |
+| `linux.categories`              | The desktop entry's menu categories.                                               |
+| `linux.comment`                 | The desktop entry's tooltip.                                                       |
 
 Every path is relative to the manifest and stays under its directory. An unknown
 key is refused.
@@ -214,10 +214,10 @@ the type checker and the compiler read of them.
 `bundle/bytecode/` holds one file per chunk, named by a digest of the bytecode
 format and the source it was compiled from, and two stamps:
 
-| File      | Holds                                                    |
-| --------- | -------------------------------------------------------- |
-| `FORMAT`  | The bytecode format of the gopherbuzz that wrote it.     |
-| `SOURCES` | A digest of every source file's path and bytes.          |
+| File      | Holds                                                |
+| --------- | ---------------------------------------------------- |
+| `FORMAT`  | The bytecode format of the gopherbuzz that wrote it. |
+| `SOURCES` | A digest of every source file's path and bytes.      |
 
 At launch the host compares both stamps with itself. If either differs it uses
 no chunk, says so on stderr and compiles every source. With matching stamps, a
