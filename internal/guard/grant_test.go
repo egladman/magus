@@ -13,7 +13,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
@@ -30,7 +30,7 @@ func TestGrantedHooksOffAdvisesForThatLeaseAlone(t *testing.T) {
 	granted, other := grantRows()
 	ctx, root := fleetFixture(t, granted, other)
 	at := ctx.Value(locationKey{}).(location)
-	store := job.NewStore(job.Location{CacheDir: at.cacheDir, StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{}})
+	store := jobs.NewStore(jobs.Location{CacheDir: at.cacheDir, StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{}})
 	_, err := store.Grant(t.Context(), granted.ID, string(denyRuleHooksOff), 0)
 	require.NoError(t, err)
 
@@ -88,19 +88,19 @@ func TestAgentWaiveIsRefusedAsAGrant(t *testing.T) {
 
 // waivedPush judges `git push` at revision in a workspace whose run log records no gate,
 // after fill writes waivers to its store.
-func waivedPush(t *testing.T, revision string, fill func(context.Context, *job.Store)) verdict.Judgment {
+func waivedPush(t *testing.T, revision string, fill func(context.Context, *jobs.Store)) verdict.Judgment {
 	t.Helper()
 	ctx, root := fleetFixture(t)
 	at := ctx.Value(locationKey{}).(location)
 	require.NoError(t, os.MkdirAll(filepath.Join(at.cacheDir, cache.RunsDir), 0o755))
-	fill(t.Context(), job.NewStore(job.Location{CacheDir: at.cacheDir, StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{}}))
+	fill(t.Context(), jobs.NewStore(jobs.Location{CacheDir: at.cacheDir, StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{}}))
 	deps := Dependencies{Revision: func(context.Context, string, string) string { return revision }}
 	return Judge(ctx, deps, Request{Input: "git push origin HEAD", RendersAsk: true})
 }
 
 func TestGateWaiverLetsThatCommitAloneThrough(t *testing.T) {
 	const waived = "abc1234def567890abc1234def567890abc12345"
-	waive := func(ctx context.Context, store *job.Store) {
+	waive := func(ctx context.Context, store *jobs.Store) {
 		w, err := waiveGate(ctx, store, waived, "CI gates the release branch")
 		require.NoError(t, err)
 		assert.Equal(t, gateWaiver{Commit: waived, By: w.By, At: w.At, Reason: "CI gates the release branch"}, w)
@@ -116,7 +116,7 @@ func TestGateWaiverLetsThatCommitAloneThrough(t *testing.T) {
 	v = waivedPush(t, "fed9876", waive)
 	assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRulePushUnverified)}, judgedAs(v), "another commit is still refused")
 
-	v = waivedPush(t, "abc1234", func(ctx context.Context, store *job.Store) {
+	v = waivedPush(t, "abc1234", func(ctx context.Context, store *jobs.Store) {
 		waive(ctx, store)
 		_, err := revokeGateWaiver(ctx, store, waived)
 		require.NoError(t, err)
@@ -126,12 +126,12 @@ func TestGateWaiverLetsThatCommitAloneThrough(t *testing.T) {
 
 func TestGateWaiverIsAPersonsKeystroke(t *testing.T) {
 	_, root := fleetFixture(t)
-	leased := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{Lease: "guard/worker"}})
+	leased := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{Lease: "guard/worker"}})
 	_, err := waiveGate(t.Context(), leased, "abc1234def5678", "skip")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `acts under lease "guard/worker"`)
 
-	person := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{}})
+	person := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, Actor: &jobtypes.Actor{}})
 	_, err = waiveGate(t.Context(), person, "abc1234def5678", " ")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--reason")

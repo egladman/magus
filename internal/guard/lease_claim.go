@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -24,8 +24,8 @@ func gradeProvedClaim(ctx context.Context, deps Dependencies, checkout string, m
 	if repo, err := deps.inspect(ctx, checkout); err == nil && repo != nil {
 		projects = repo.All()
 	}
-	facts := job.ObserveClaim(ctx, checkout, me, []string{rel}, projects)
-	req, proof, ok := job.ProposeClaim(me, rel, facts, rows)
+	facts := jobs.ObserveClaim(ctx, checkout, me, []string{rel}, projects)
+	req, proof, ok := jobs.ProposeClaim(me, rel, facts, rows)
 	if !ok {
 		return writeGrade{}
 	}
@@ -33,7 +33,7 @@ func gradeProvedClaim(ctx context.Context, deps Dependencies, checkout string, m
 }
 
 func denyLeaseClaim(me jobtypes.Job, rel string, req jobtypes.ClaimRequest, proof string) writeGrade {
-	line, ok := job.ClaimCommand(me.ID, []jobtypes.ClaimRequest{req})
+	line, ok := jobs.ClaimCommand(me.ID, []jobtypes.ClaimRequest{req})
 	if !ok {
 		return writeGrade{}
 	}

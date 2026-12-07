@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -412,14 +412,14 @@ func (s *CheckoutBootstrapSuite) SetupTest() {
 	s.layers, s.root = fleetLayers(s.T())
 	s.holder = jobtypes.Job{ID: "pages-fix", State: jobtypes.StateRunning, Registered: 1, CheckoutRoot: s.checkout, Worktree: &jobtypes.Worktree{Root: s.checkout, Source: s.root}}
 	s.other = jobtypes.Job{ID: "other", State: jobtypes.StateRunning, Registered: 1}
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{s.holder, s.other}}))
+	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Rows: []jobtypes.Job{s.holder, s.other}}))
 	declareCheckoutHook(s.T(), s.root)
 }
 
 func (s *CheckoutBootstrapSuite) verdict(lease, cwd, command string) ShellVerdict {
 	deps := strict(testDependencies())
 	deps.lease = lease
-	deps.caller = job.Caller{Host: "claude", Session: "s1"}
+	deps.caller = jobs.Caller{Host: "claude", Session: "s1"}
 	if lease != "" {
 		deps.caller.Agent = "agent-a1b2c3"
 	}
@@ -434,11 +434,11 @@ func (s *CheckoutBootstrapSuite) refused(v ShellVerdict, lease string) {
 }
 
 func (s *CheckoutBootstrapSuite) TestTheRootRunsIt() {
-	s.Empty(s.verdict("", s.root, job.CheckoutBootstrap(testCheckoutHook, s.checkout)).Deny)
+	s.Empty(s.verdict("", s.root, jobs.CheckoutBootstrap(testCheckoutHook, s.checkout)).Deny)
 }
 
 func (s *CheckoutBootstrapSuite) TestTheHolderOfTheCheckoutIsRefused() {
-	s.refused(s.verdict(s.holder.ID, s.checkout, job.CheckoutBootstrap(testCheckoutHook, s.checkout)), s.holder.ID)
+	s.refused(s.verdict(s.holder.ID, s.checkout, jobs.CheckoutBootstrap(testCheckoutHook, s.checkout)), s.holder.ID)
 }
 
 func (s *CheckoutBootstrapSuite) TestTheHolderIsRefusedHere() {
@@ -446,7 +446,7 @@ func (s *CheckoutBootstrapSuite) TestTheHolderIsRefusedHere() {
 }
 
 func (s *CheckoutBootstrapSuite) TestAnotherLeaseIsRefused() {
-	s.refused(s.verdict(s.other.ID, s.root, job.CheckoutBootstrap(testCheckoutHook, s.checkout)), s.other.ID)
+	s.refused(s.verdict(s.other.ID, s.root, jobs.CheckoutBootstrap(testCheckoutHook, s.checkout)), s.other.ID)
 }
 
 func (s *CheckoutBootstrapSuite) TestAnotherLeaseIsRefusedByTheScriptsAbsolutePath() {

@@ -2,7 +2,7 @@ package main
 
 import (
 	"github.com/egladman/magus/internal/edit"
-	"github.com/egladman/magus/internal/job/evidence"
+	"github.com/egladman/magus/internal/jobs/evidence"
 	"testing"
 
 	"github.com/egladman/magus/internal/graph/knowledge"

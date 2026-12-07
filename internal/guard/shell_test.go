@@ -17,7 +17,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/command"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -2778,7 +2778,7 @@ func (s *GradeEditSuite) TestTheCheckoutBindingNamesTheLease() {
 
 func (s *GradeEditSuite) TestAnUnreadLeaseStoreRefusesLoudly() {
 	s.T().Setenv(recorder.EnvBaggage, "")
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Err: errors.New("store locked")}))
+	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Err: errors.New("store locked")}))
 	_, reason := s.grade(s.workspace("docs/readme.md", "source"), "docs/readme.md", EditGrade{})
 	s.Contains(reason, "store locked")
 }
@@ -2800,7 +2800,7 @@ func (s *PersonLeaseSuite) SetupTest() {
 
 // holdHere records id as taken in this checkout, as `job exec` does.
 func (s *PersonLeaseSuite) holdHere(id string, paths ...string) {
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: hookLocation(s.testContext(), Dependencies{}).cacheDir, Root: s.root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: hookLocation(s.testContext(), Dependencies{}).cacheDir, Root: s.root})
 	_, err := store.Update(s.T().Context(), id, func(cur *jobtypes.Job) {
 		*cur = jobtypes.Job{ID: id, Paths: jobtypes.Paths{Write: paths}, State: jobtypes.StateRunning, CheckoutRoot: s.root}
 	})

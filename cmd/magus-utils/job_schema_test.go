@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	internaljob "github.com/egladman/magus/internal/job"
+	internaljob "github.com/egladman/magus/internal/jobs"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"

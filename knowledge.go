@@ -32,7 +32,7 @@ import (
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/hostmodules"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/notes"
 	"github.com/egladman/magus/internal/proc/spawn"
@@ -83,12 +83,12 @@ func init() { //nolint:gochecknoinits // workspacegraph cannot import this packa
 				}
 			}
 			// A dry run: a read verb must not write the sweep's verdicts into the job store.
-			loc := job.Location{Root: root, DryRun: true}
-			if lease, _ := job.RunLease(ctx, loc); lease != "" {
+			loc := jobs.Location{Root: root, DryRun: true}
+			if lease, _ := jobs.RunLease(ctx, loc); lease != "" {
 				if loc.StateBase, err = xdg.StateDir(); err != nil {
 					return nil, err
 				}
-				rows, err := job.NewStore(loc).List(ctx)
+				rows, err := jobs.NewStore(loc).List(ctx)
 				if err != nil {
 					return nil, err
 				}

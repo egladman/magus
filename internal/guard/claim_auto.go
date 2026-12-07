@@ -7,7 +7,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -18,7 +18,7 @@ import (
 // the write with a line naming it; otherwise the lease-claim refusal when that line would
 // apply, or no opinion. stop names what kept magus from claiming rel. rows are every job,
 // and dead the live ones holding rel whose holder [deadHolder] judged dead.
-func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, checkout string, me jobtypes.Job, rows []jobtypes.Job, dead []job.DeadHolder, rel string) (g writeGrade, stop string) {
+func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, checkout string, me jobtypes.Job, rows []jobtypes.Job, dead []jobs.DeadHolder, rel string) (g writeGrade, stop string) {
 	// Observing the claim facts diffs the whole checkout against the checkpoint. An
 	// integration row's diff is every merged branch, which took the write judgment past
 	// its deadline on each write, and no edge from a merge's diff proves a claim.
@@ -40,11 +40,11 @@ func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, chec
 	if err != nil {
 		return writeGrade{}, "magus could not read jobs.max_claims from magus.yaml: " + err.Error()
 	}
-	facts := job.ObserveClaim(ctx, checkout, me, []string{rel}, projects).WithDeadHolders(dead)
-	d := job.DecideAutoClaim(me, rel, facts, rows, projects, deps.fileFanIn, cfg.Jobs)
+	facts := jobs.ObserveClaim(ctx, checkout, me, []string{rel}, projects).WithDeadHolders(dead)
+	d := jobs.DecideAutoClaim(me, rel, facts, rows, projects, deps.fileFanIn, cfg.Jobs)
 	switch {
 	case d.Stop == "":
-		store := job.NewStore(at.jobs()).As(jobtypes.Actor{Lease: me.ID})
+		store := jobs.NewStore(at.jobs()).As(jobtypes.Actor{Lease: me.ID})
 		if _, err := store.Claim(ctx, me.ID, []jobtypes.ClaimRequest{d.Request}, facts, cfg.Jobs, isDryRun(ctx)); err != nil {
 			return writeGrade{}, "the job store refused the claim: " + err.Error()
 		}

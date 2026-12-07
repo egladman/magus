@@ -33,7 +33,7 @@ export fun harnessPyramidDiagram() > result\Result::<diagram\Diagram> {
 
 export fun harnessStackDiagram() > result\Result::<diagram\Diagram> {
     try {
-        final store = magus\graph().dir("internal/job");
+        final store = magus\graph().dir("internal/jobs");
         final guard = magus\graph().dir("internal/guard");
         final graph = magus\graph().dir("internal/graph/workspacegraph");
         final person = diagram\person("Person", sub: "forks, reviews");

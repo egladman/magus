@@ -22,7 +22,7 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/file/watch"
 	"github.com/egladman/magus/internal/interp"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/maintenance"
 	"github.com/egladman/magus/internal/proc"
@@ -1091,7 +1091,7 @@ func (m *Magus) buildSkew(ctx context.Context) string {
 		if res.VCS == nil {
 			return nil, fmt.Errorf("no version control answered in %s", m.ws.Root)
 		}
-		return job.ChangedBuildInputs(ctx, res.VCS, m.ws.Root, m.All(), built, head)
+		return jobs.ChangedBuildInputs(ctx, res.VCS, m.ws.Root, m.All(), built, head)
 	})
 }
 

@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/broker"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
@@ -221,7 +221,7 @@ func denyRefusedRetry(ctx context.Context, deps Dependencies, _, command string)
 	}
 	return denial{
 		Say: fmt.Sprintf("magus workspace: `%s` was refused with %s %s ago, and a worker's check never waits for the budget: free a holder, or file the check as owed %q with `%s --stdin`.",
-			run, r.code, ago, job.OwedNoSeat, hint.JobExit.With(deps.lease)),
+			run, r.code, ago, jobs.OwedNoSeat, hint.JobExit.With(deps.lease)),
 		Why: denyRefusedRetryWhy,
 	}
 }

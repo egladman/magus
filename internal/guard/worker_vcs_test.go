@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/output"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
@@ -535,7 +535,7 @@ func (s *standingWorker) build() {
 
 func (s *standingWorker) ledger() {
 	s.layers, _ = fleetLayers(s.T(), s.worker)
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{s.worker}}))
+	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Rows: []jobtypes.Job{s.worker}}))
 }
 
 // judgedWorker is a standingWorker whose suite's tests only judge, so they
@@ -703,7 +703,7 @@ func (s *WorkerReattachSuite) TestForceCreateInAnotherCheckoutIsRefused() {
 func (s *WorkerReattachSuite) TestARowWithNoCheckoutOfItsOwnIsRefused() {
 	row := s.worker
 	row.Worktree = nil
-	ctx := job.WithSnapshot(s.testContext(), job.Snapshot{Rows: []jobtypes.Job{row}})
+	ctx := jobs.WithSnapshot(s.testContext(), jobs.Snapshot{Rows: []jobtypes.Job{row}})
 	s.Contains(denyLeaseScopedVCS(ctx, Dependencies{callDir: s.own}, row.ID, "git switch -C "+row.ID), "`git switch`")
 }
 
@@ -759,7 +759,7 @@ func (s *DetachedWorkerSuite) TestADetachedCheckoutWithoutADestinationNamesTheOr
 	s.repo.git(s.own, "switch", "--detach")
 	row := s.worker
 	row.Worktree = nil
-	ctx := job.WithSnapshot(s.testContext(), job.Snapshot{Rows: []jobtypes.Job{row}})
+	ctx := jobs.WithSnapshot(s.testContext(), jobs.Snapshot{Rows: []jobtypes.Job{row}})
 	deps := withSetting(string(denyRuleStall), builtin.Advise)
 	block := Judge(ctx, deps, Request{Input: "git commit -m done", Dir: s.own, Session: "s", Host: "test-host", Lease: row.ID})
 	s.Require().Equal(string(denyRuleLeaseVCS), block.Rule, block.Reason)
@@ -783,7 +783,7 @@ func TestWorkerVCSUnboundCommitSuite(t *testing.T) { suite.Run(t, new(UnboundCom
 func (s *UnboundCommitSuite) commit() string {
 	row := s.worker
 	row.CheckoutRoot = ""
-	ctx := job.WithSnapshot(s.testContext(), job.Snapshot{Rows: []jobtypes.Job{row}})
+	ctx := jobs.WithSnapshot(s.testContext(), jobs.Snapshot{Rows: []jobtypes.Job{row}})
 	return denyLeaseScopedVCS(ctx, Dependencies{callDir: s.own}, row.ID, "git commit -m done")
 }
 

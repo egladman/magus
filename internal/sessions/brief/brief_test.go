@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec/json"
@@ -695,11 +695,11 @@ func testReaders(t *testing.T, root string) Readers {
 	t.Helper()
 	base, err := xdg.StateDir()
 	require.NoError(t, err)
-	loc := job.Location{CacheDir: filepath.Join(base, "cache"), StateBase: base, Root: root}
+	loc := jobs.Location{CacheDir: filepath.Join(base, "cache"), StateBase: base, Root: root}
 	return Readers{
-		OpenJobs: func(context.Context, string) (*job.Store, error) { return job.NewStore(loc), nil },
+		OpenJobs: func(context.Context, string) (*jobs.Store, error) { return jobs.NewStore(loc), nil },
 		ActingLease: func(ctx context.Context, _ string) string {
-			lease, _ := job.RunLease(ctx, loc)
+			lease, _ := jobs.RunLease(ctx, loc)
 			return lease
 		},
 		PromptCache: func(context.Context, string, time.Time) sessions.PromptCacheClock { return sessions.PromptCacheClock{} },
@@ -731,7 +731,7 @@ func fileResult(t *testing.T, root string, start session.InvocationStart, inv st
 
 // seedFiled files result as the job's first attempt, beside store's rows. The job package
 // files a result only through an exit; internal/guard keeps the same copy.
-func seedFiled(t *testing.T, store *job.Store, id string, result *jobtypes.Result) {
+func seedFiled(t *testing.T, store *jobs.Store, id string, result *jobtypes.Result) {
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)

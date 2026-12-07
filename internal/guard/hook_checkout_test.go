@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -81,8 +81,8 @@ func (s *DelegateToCheckoutSuite) SetupTest() {
 	testkit.Isolate(s.T())
 	s.cacheDir = s.T().TempDir()
 	s.env = testHookEnv()
-	s.env.OpenJobs = func(_ context.Context, root string) (*job.Store, error) {
-		return job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: root, DryRun: true}), nil
+	s.env.OpenJobs = func(_ context.Context, root string) (*jobs.Store, error) {
+		return jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: root, DryRun: true}), nil
 	}
 	s.runAs(filepath.Join(s.session, "magus"))
 	s.argv = []string{"shell", "--transport", "hooks"}
@@ -112,9 +112,9 @@ func (s *DelegateToCheckoutSuite) write(dir string) string {
 // store the session reads.
 func (s *DelegateToCheckoutSuite) pin(own string) string {
 	t := s.T()
-	digest, err := job.BinaryDigest(own)
+	digest, err := jobs.BinaryDigest(own)
 	s.Require().NoError(err)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: s.cacheDir, Root: s.session})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: s.cacheDir, Root: s.session})
 	_, err = store.Update(t.Context(), "pinned", func(cur *jobtypes.Job) {
 		*cur = jobtypes.Job{ID: "pinned", State: jobtypes.StateDeclared, Paths: jobtypes.Paths{Write: []string{"a.go"}}}
 	})
@@ -384,7 +384,7 @@ func (s *DelegateToCheckoutSuite) TestABinaryRewrittenSinceItsPinIsJudgedHere() 
 
 func (s *DelegateToCheckoutSuite) TestAPinOnAnEndedRowHandsNothingOn() {
 	s.placePinned(s.repo.Head(), `{"decision":"deny"}`, 2)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: s.session})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.cacheDir, Root: s.session})
 	_, err := store.Update(s.T().Context(), "pinned", func(cur *jobtypes.Job) { cur.State = jobtypes.StatePass })
 	s.Require().NoError(err)
 	handled, declined, _, err := s.delegate(s.line())

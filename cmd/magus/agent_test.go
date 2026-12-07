@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/interactive"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -858,7 +858,7 @@ func TestCheckoutLeaseAnswersWhatTheCheckpointClaimedFromTheEnvironment(t *testi
 				t.Setenv(recorder.EnvBaggage, fmt.Sprintf("%s=%s", recorder.BaggageLease, tc.claim))
 			}
 
-			wantLease, wantFrom := job.ActingLease(job.Location{CacheDir: cacheDir, StateBase: fixture.StateBase(t)}, recorder.SpawnFromEnv().Lease)
+			wantLease, wantFrom := jobs.ActingLease(jobs.Location{CacheDir: cacheDir, StateBase: fixture.StateBase(t)}, recorder.SpawnFromEnv().Lease)
 			lease, from, err := guard.CheckoutLease(context.Background(), root, jobPlace)
 			require.NoError(t, err)
 			assert.Equal(t, wantLease, lease)

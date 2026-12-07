@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/command"
@@ -20,24 +20,24 @@ import (
 )
 
 // caller is who this call comes from, as the job store keys a binding.
-func (who hookAttribution) caller() job.Caller {
-	return job.Caller{Host: who.Host, Session: who.Session, Agent: who.Agent}
+func (who hookAttribution) caller() jobs.Caller {
+	return jobs.Caller{Host: who.Host, Session: who.Session, Agent: who.Agent}
 }
 
 // boundJob is the caller's own record, tombstone included: for an identified caller the
 // one keyed on its host, session and agent, else this checkout's. Zero when none
 // answers, or when the store refused the exec that wrote it.
-func boundJob(who hookAttribution, at location) job.Binding {
+func boundJob(who hookAttribution, at location) jobs.Binding {
 	if who.caller().Identified() && at.workspace == "" {
-		return job.Binding{}
+		return jobs.Binding{}
 	}
-	b := job.NewStore(at.jobs()).Binding(who.caller())
+	b := jobs.NewStore(at.jobs()).Binding(who.caller())
 	if b.Job == "" || b.Gone || who.Agent != "" {
 		return b
 	}
 	// Only a spawn hands out a row before its exec, and only to a subagent.
 	if row, ok := leaseRow(context.Background(), at, b.Job); ok && row.State == jobtypes.StateDeclared {
-		return job.Binding{}
+		return jobs.Binding{}
 	}
 	return b
 }
@@ -56,7 +56,7 @@ func resolveActingLease(who hookAttribution, at location, explicit string) (stri
 // its parent, and a parent that read the checkout's would be graded as whichever
 // identity-less caller took a job here last.
 func resolveLease(who hookAttribution, explicit, bound string) (string, jobtypes.LeaseSource) {
-	q := job.LeaseQuery{Flag: explicit, Claim: recorder.LeaseFromEnv()}
+	q := jobs.LeaseQuery{Flag: explicit, Claim: recorder.LeaseFromEnv()}
 	if who.caller().Identified() {
 		q.CallerJob = bound
 	} else {
@@ -227,7 +227,7 @@ func bindOnExec(ctx context.Context, at location, who hookAttribution, command s
 	if who.caller().Identified() && at.workspace == "" {
 		return
 	}
-	store := job.NewStore(at.jobs())
+	store := jobs.NewStore(at.jobs())
 	if here, placed := execCheckout(command, at); placed {
 		if store.ExecRefusal(ctx, rows[i], here) != nil {
 			return
@@ -285,7 +285,7 @@ func releaseOnEnd(at location, who hookAttribution, command string) {
 	if who.Session != "" && who.Agent == "" {
 		verbs = append(verbs, hint.JobExit)
 	}
-	var store *job.Store
+	var store *jobs.Store
 	for _, c := range cmds {
 		// A help, schema or dry-run read ends nothing.
 		if path.Base(c.Name) != "magus" || magusFlag(c.Args, "h", "help", "schema", "dry-run") {
@@ -301,7 +301,7 @@ func releaseOnEnd(at location, who hookAttribution, command string) {
 				continue
 			}
 			if store == nil {
-				store = job.NewStore(at.jobs())
+				store = jobs.NewStore(at.jobs())
 			}
 			store.Release(who.caller(), operands[0])
 		}
@@ -318,7 +318,7 @@ func releaseOnEnd(at location, who hookAttribution, command string) {
 // holder filed its result, so nothing of the exited job is left to grade, and keeping the
 // binding graded a resumed worker under the job it had finished. A binding to a job in
 // flight still outranks the claim: a worker cannot rewrite its own grading from a shell.
-func bindingUnlessEnded(ctx context.Context, at location, b job.Binding) job.Binding {
+func bindingUnlessEnded(ctx context.Context, at location, b jobs.Binding) jobs.Binding {
 	if b.Job == "" || b.Gone {
 		return b
 	}
@@ -334,10 +334,10 @@ func bindingUnlessEnded(ctx context.Context, at location, b job.Binding) job.Bin
 	}
 	switch held := state(b.Job); {
 	case held.Terminal():
-		return job.Binding{}
+		return jobs.Binding{}
 	case held == jobtypes.StateExited:
 		if claim := recorder.LeaseFromEnv(); claim != b.Job && state(claim).Editing() {
-			return job.Binding{}
+			return jobs.Binding{}
 		}
 	}
 	return b

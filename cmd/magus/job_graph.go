@@ -9,8 +9,8 @@ import (
 	internalci "github.com/egladman/magus/internal/ci"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/internal/job/evidence"
+	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/jobs/evidence"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -45,11 +45,11 @@ func jobEvidenceEnv() evidence.Env {
 		DomainGraph: func(ctx context.Context, m *magus.Magus) (*knowledge.Graph, error) {
 			return graphReads.LoadGraph(ctx, m, globalCfg, false, false, false)
 		},
-		Notes: func(ctx context.Context, m *magus.Magus, row jobtypes.Job) ([]job.RegeneratedOutput, []job.UnrunGate) {
-			notes := job.RowNotesWith(ctx, m.Root(), m.All(), row, hostForegroundMax(ctx, m), m.CheckGrader())
+		Notes: func(ctx context.Context, m *magus.Magus, row jobtypes.Job) ([]jobs.RegeneratedOutput, []jobs.UnrunGate) {
+			notes := jobs.RowNotesWith(ctx, m.Root(), m.All(), row, hostForegroundMax(ctx, m), m.CheckGrader())
 			return notes.RegeneratedOutside, notes.UnrunGates
 		},
-		HolderCell:         job.HolderCell,
+		HolderCell:         jobs.HolderCell,
 		GateMergeScanLimit: internalci.GateMergeScanLimit,
 	}
 }
@@ -66,7 +66,7 @@ func graphsByTree(root string, rootGraph *evidence.Graph, rebuild bool) func(tre
 	return evidence.ByTree(root, rootGraph, rebuild, jobEvidenceEnv())
 }
 
-func jobObserver(root string, graphIn func(tree string) *evidence.Graph) job.Observer {
+func jobObserver(root string, graphIn func(tree string) *evidence.Graph) jobs.Observer {
 	return evidence.Observer(root, graphIn, jobEvidenceEnv())
 }
 
@@ -100,8 +100,8 @@ func jobGraphCommand(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	list, _ = job.WithoutEnded(list)
-	plan := job.NewPlan(list.Jobs)
+	list, _ = jobs.WithoutEnded(list)
+	plan := jobs.NewPlan(list.Jobs)
 	figs := plan.Diagrams()
 	switch opts.Format {
 	case outputSVG:
@@ -109,7 +109,7 @@ func jobGraphCommand(ctx context.Context, root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		paths, err := evidence.WritePlanSVGs(ctx, plan, figs, dir, job.HolderCell)
+		paths, err := evidence.WritePlanSVGs(ctx, plan, figs, dir, jobs.HolderCell)
 		if err != nil {
 			return err
 		}
@@ -121,7 +121,7 @@ func jobGraphCommand(ctx context.Context, root string, args []string) error {
 		}
 		return emitNames(os.Stdout, ids)
 	case outputText:
-		plan.Print(os.Stdout, figs, job.HolderCell)
+		plan.Print(os.Stdout, figs, jobs.HolderCell)
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}

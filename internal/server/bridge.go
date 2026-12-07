@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	internalmcp "github.com/egladman/magus/internal/handler/mcp"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/observability/otlp"
@@ -57,7 +57,7 @@ func (h *Host) publishActivityBase(ctx context.Context) {
 		return
 	}
 	h.activityBase = loc.CacheDir
-	h.jobStore = job.NewStore(loc)
+	h.jobStore = jobs.NewStore(loc)
 }
 
 // StartBridge opens the server's own workspace, keeps its graph and symbol indexes
@@ -302,7 +302,7 @@ type HostDeps struct {
 	// Load opens the server's own bridge workspace.
 	Load func(ctx context.Context, rootOverride string, extra ...magus.Option) (*magus.Magus, error)
 	// Place locates root's job store.
-	Place func(root string) (job.Location, error)
+	Place func(root string) (jobs.Location, error)
 	// BrokerClient is the broker client the server and its workspaces dial through.
 	BrokerClient func(announce bool, opts ...broker.ClientOption) *broker.Client
 	// ServeRead answers one graph read from an open workspace.
@@ -330,7 +330,7 @@ type Host struct {
 	// jobStore is the server's ONE job store, published with activityBase.
 	// OnJobDone needs it. A second Store over one file would hold its own
 	// mutex and serialize against nothing.
-	jobStore *job.Store
+	jobStore *jobs.Store
 	httpAddr atomic.Value // string; the HTTP listener, empty while the server serves none
 	watch    struct {
 		mu    sync.Mutex
@@ -579,7 +579,7 @@ func (h *Host) recordJobActivity(ctx context.Context, args []string, dur time.Du
 		Kind:      journal.CallKindJob,
 		Origin:    jobtypes.Origin{EntryPoint: jobtypes.EntryPointServer},
 		Workspace: root,
-		Name:      job.ActionString(args),
+		Name:      jobs.ActionString(args),
 		Outcome:   journal.OutcomeOK,
 		Duration:  dur,
 	}
@@ -597,15 +597,15 @@ func (h *Host) recordJobActivity(ctx context.Context, args []string, dur time.Du
 //
 // Best-effort, like the trail append above it. The store refuses a write from a checkout
 // bound to a lease, and background maintenance must not fail because a worker holds this one.
-func completeJobRow(ctx context.Context, store *job.Store, args []string, dur time.Duration, jobErr error) {
+func completeJobRow(ctx context.Context, store *jobs.Store, args []string, dur time.Duration, jobErr error) {
 	if store == nil {
 		return
 	}
-	i := slices.IndexFunc(job.All(), func(j job.CatalogEntry) bool { return slices.Equal(j.Argv, args) })
+	i := slices.IndexFunc(jobs.All(), func(j jobs.CatalogEntry) bool { return slices.Equal(j.Argv, args) })
 	if i < 0 {
 		return // an adopted run rather than one of the server's own, so there is no row
 	}
-	catalog := job.All()[i]
+	catalog := jobs.All()[i]
 	ctx = recorder.ContextWithEntryPoint(ctx, jobtypes.EntryPointServer)
 	if _, err := store.Update(ctx, catalog.Name, func(row *jobtypes.Job) {
 		row.State = jobtypes.StatePass

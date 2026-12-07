@@ -7,7 +7,7 @@ import (
 
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -21,7 +21,7 @@ const reworkTitle = "orchestrator/integrator guard-facts"
 type reworkFixture struct {
 	at    location
 	facts hint.Gate
-	store *job.Store
+	store *jobs.Store
 }
 
 func newReworkFixture(t *testing.T) reworkFixture {
@@ -32,7 +32,7 @@ func newReworkFixture(t *testing.T) reworkFixture {
 	return reworkFixture{
 		at:    location{cacheDir: cacheDir, workspace: root, dir: root},
 		facts: hint.NewGate(cacheDir, FactsKey("claude-code", "8f2c6a1e")),
-		store: job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}),
+		store: jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}),
 	}
 }
 

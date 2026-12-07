@@ -99,7 +99,7 @@ func jobSchemaCommand() command.Command {
 		Name:  "jobschema",
 		Short: "Write the job record schemas",
 		Flags: []command.Flag{
-			{Name: "out", Kind: command.String, Default: "internal/job/gen", Doc: "directory the schema files are written into", Target: &out},
+			{Name: "out", Kind: command.String, Default: "internal/jobs/gen", Doc: "directory the schema files are written into", Target: &out},
 		},
 		Run: func(context.Context, command.Invocation) error {
 			decls, err := jobDecls(jobRecords)
@@ -143,7 +143,7 @@ func jobSchemaCommand() command.Command {
 //   - a description is the doc comment's first paragraph, so the rationale a later
 //     paragraph carries stays in the source.
 func renderJobSchema(rec jobRecord, d *goDecls) ([]byte, error) {
-	// The generator reads Go source instead of importing internal/job, which
+	// The generator reads Go source instead of importing internal/jobs, which
 	// embeds the generated schemas and cannot build without them.
 	pkg := rec.pkg()
 	st, ok := d.structs[qualified(pkg, rec.Struct)]

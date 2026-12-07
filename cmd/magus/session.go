@@ -19,7 +19,7 @@ import (
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp/replay"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/sessions/brief"
@@ -638,7 +638,7 @@ func admitSessionBrief(ctx context.Context, admit cache.MachineAdmitter, root st
 // briefReaders is how the brief reads the job store and the process's configuration.
 func briefReaders() brief.Readers {
 	return brief.Readers{
-		OpenJobs: func(ctx context.Context, root string) (*job.Store, error) { return openJobs(ctx, root, jobOpen{}) },
+		OpenJobs: func(ctx context.Context, root string) (*jobs.Store, error) { return openJobs(ctx, root, jobOpen{}) },
 		ActingLease: func(ctx context.Context, root string) string {
 			lease, _, _ := guard.CheckoutLease(ctx, root, jobPlace)
 			return lease

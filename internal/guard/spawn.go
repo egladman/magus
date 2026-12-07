@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/codec/json"
@@ -82,7 +82,7 @@ func adviseSharedCheckoutSpawn(ctx context.Context, markers hint.Gate, at locati
 				"A worktree of its own keeps the new worker clear of any lease the store would have shown.",
 		}
 	}
-	held := job.HeldIn(rows, at.workspace)
+	held := jobs.HeldIn(rows, at.workspace)
 	if len(held) == 0 {
 		return advice{}
 	}
@@ -625,7 +625,7 @@ func startNamedAttempt(ctx context.Context, at location, facts hint.Gate, env ho
 	if !ok {
 		return ""
 	}
-	try, err := job.NewStore(at.jobs()).StartAttempt(ctx, row.ID, now)
+	try, err := jobs.NewStore(at.jobs()).StartAttempt(ctx, row.ID, now)
 	if err != nil {
 		return fmt.Sprintf("magus workspace: this worker's try of job %s was not recorded, so the stop rule cannot count it: %s", row.ID, err)
 	}
@@ -688,7 +688,7 @@ const handbackTool = "SubagentHandback"
 // store cannot attribute ends nothing, and the deadline bounds the try.
 func endHandedBack(ctx context.Context, at location, who hookAttribution, now time.Time) {
 	if b := boundJob(who, at); b.Job != "" && !b.Gone {
-		_ = job.NewStore(at.jobs()).EndAttempt(ctx, b.Job, jobtypes.AttemptEndHandback, now) // best effort: the deadline bounds the try
+		_ = jobs.NewStore(at.jobs()).EndAttempt(ctx, b.Job, jobtypes.AttemptEndHandback, now) // best effort: the deadline bounds the try
 	}
 }
 
@@ -981,8 +981,8 @@ func recordSpawnedAgent(ctx context.Context, at location, facts hint.Gate, who h
 			writeSpawnedAgent(facts, env.SpawnedAgent, rec)
 			return
 		}
-		child := job.Caller{Host: who.Host, Session: who.Session, Agent: env.SpawnedAgent}
-		_ = job.NewStore(at.jobs()).Bind(child, row.ID) // without a binding the child still resolves by its spawn record
+		child := jobs.Caller{Host: who.Host, Session: who.Session, Agent: env.SpawnedAgent}
+		_ = jobs.NewStore(at.jobs()).Bind(child, row.ID) // without a binding the child still resolves by its spawn record
 	}
 	writeSpawnedAgent(facts, env.SpawnedAgent, rec)
 }
@@ -1121,11 +1121,11 @@ func registerAgentBase(ctx context.Context, deps Dependencies, at location, agen
 		if refusals.AlreadyFired(refused) {
 			return false
 		}
-		if _, err := job.NewStore(at.jobs()).Exec(ctx, agentJob); err != nil {
+		if _, err := jobs.NewStore(at.jobs()).Exec(ctx, agentJob); err != nil {
 			// Only a holder conflict lasts until the row changes. A cancelled deadline, lock
 			// contention, I/O or a checkout with no revision yet may pass on the next call, so
 			// it is never remembered.
-			if errors.Is(err, job.ErrHeldElsewhere) {
+			if errors.Is(err, jobs.ErrHeldElsewhere) {
 				refusals.MarkFired(refused)
 			}
 			return false
@@ -1160,7 +1160,7 @@ func baseSuperseded(ctx context.Context, deps Dependencies, at location, row job
 	}
 	live := deps.revision(ctx, at.workspace, "")
 	reported, _ := types.ParseCheckpointToken(row.ReportedBase)
-	return live != "" && !job.SameRevision(live, reported)
+	return live != "" && !jobs.SameRevision(live, reported)
 }
 
 // continuedRow is the live row a continue's agent was spawned for, by its spawn title; false

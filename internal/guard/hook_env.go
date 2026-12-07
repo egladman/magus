@@ -6,7 +6,7 @@ import (
 
 	flaggen "github.com/egladman/magus/cmd/magus/gen"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
@@ -44,7 +44,7 @@ type HookEnv struct {
 	// Trace starts the named phase of the command's startup trace and returns its end.
 	Trace func(ctx context.Context, phase string) func()
 	// OpenJobs opens the job store of the session checkout at root without writing.
-	OpenJobs func(ctx context.Context, root string) (*job.Store, error)
+	OpenJobs func(ctx context.Context, root string) (*jobs.Store, error)
 	// StaleIndexes lists the symbol indexes the workspace found from rootOverride holds stale.
 	StaleIndexes func(ctx context.Context, rootOverride string) []types.KnowledgeStaleIndex
 	// IndexCause diagnoses why the checkout at root has an index missing or behind.

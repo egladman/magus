@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/sessions"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -21,9 +21,9 @@ const SilentLeaseAfter = 30 * time.Minute
 
 // deadOwners is each of owners other than exclude holding rel whose holder [deadHolder]
 // judges dead at now.
-func deadOwners(at location, owners []jobtypes.Job, rel, exclude string, now time.Time) []job.DeadHolder {
-	var out []job.DeadHolder
-	store := job.NewStore(at.jobs())
+func deadOwners(at location, owners []jobtypes.Job, rel, exclude string, now time.Time) []jobs.DeadHolder {
+	var out []jobs.DeadHolder
+	store := jobs.NewStore(at.jobs())
 	for _, row := range owners {
 		if row.ID == exclude {
 			continue
@@ -44,7 +44,7 @@ func clearHolderStopped(ctx context.Context, at location, who hookAttribution) {
 	if at.cacheDir == "" {
 		return
 	}
-	if err := job.NewStore(at.jobs()).ClearHolderStopped(ctx, who.caller()); err != nil {
+	if err := jobs.NewStore(at.jobs()).ClearHolderStopped(ctx, who.caller()); err != nil {
 		slog.With(attr.Component("magus")).WarnContext(ctx, "holder's stop stamp not cleared", attr.Error(err))
 	}
 }
@@ -53,25 +53,25 @@ func clearHolderStopped(ctx context.Context, at location, who hookAttribution) {
 // stop passed [SilentLeaseAfter], or it went silent that long with no
 // background command. An untaken row, a server's and an unread
 // transcript are never dead.
-func deadHolder(store *job.Store, at location, row jobtypes.Job, now time.Time) (job.DeadHolder, bool) {
-	if !job.Editing(row) || row.Registered == 0 || row.ServerRun() {
-		return job.DeadHolder{}, false
+func deadHolder(store *jobs.Store, at location, row jobtypes.Job, now time.Time) (jobs.DeadHolder, bool) {
+	if !jobs.Editing(row) || row.Registered == 0 || row.ServerRun() {
+		return jobs.DeadHolder{}, false
 	}
 	if since, ok := store.SessionEnded(row.ID); ok {
-		return job.DeadHolder{Row: row, Since: since, Why: "its holder's session ended"}, true
+		return jobs.DeadHolder{Row: row, Since: since, Why: "its holder's session ended"}, true
 	}
 	if stopped := time.Unix(row.HolderStopped, 0); row.HolderStopped != 0 && now.Sub(stopped) > SilentLeaseAfter {
-		return job.DeadHolder{Row: row, Since: row.HolderStopped, Why: fmt.Sprintf("its holder stopped %s ago, past %s, and nobody continued it",
+		return jobs.DeadHolder{Row: row, Since: row.HolderStopped, Why: fmt.Sprintf("its holder stopped %s ago, past %s, and nobody continued it",
 			now.Sub(stopped).Round(time.Second), SilentLeaseAfter)}, true
 	}
 	s, ok := sessions.NewestHeartbeat(row, at.workspace)
 	if !ok || now.Sub(s.At) <= SilentLeaseAfter || s.Transcript == "" {
-		return job.DeadHolder{}, false
+		return jobs.DeadHolder{}, false
 	}
 	if tasks, err := sessions.LiveBackgroundTasks(s.Transcript, at.cacheDir, now); err != nil || len(tasks) > 0 {
-		return job.DeadHolder{}, false
+		return jobs.DeadHolder{}, false
 	}
-	return job.DeadHolder{Row: row, Since: s.At.Unix(), Why: fmt.Sprintf("its session %s made no judged call for %s, past %s, and runs no background command",
+	return jobs.DeadHolder{Row: row, Since: s.At.Unix(), Why: fmt.Sprintf("its session %s made no judged call for %s, past %s, and runs no background command",
 		s.Session, now.Sub(s.At).Round(time.Second), SilentLeaseAfter)}, true
 }
 
@@ -110,7 +110,7 @@ func SilentLeases(root, cacheDir string, rows []jobtypes.Job, now time.Time, aft
 	var out []SilentLease
 	for _, row := range rows {
 		s, ok := newest[row.ID]
-		if !ok || !job.Editing(row) || row.ServerRun() || now.Sub(s.At) <= after {
+		if !ok || !jobs.Editing(row) || row.ServerRun() || now.Sub(s.At) <= after {
 			continue
 		}
 		silent := SilentLease{Lease: row.ID, Session: s.Session, LastSeen: s.At, SilentSeconds: int64(now.Sub(s.At).Seconds())}

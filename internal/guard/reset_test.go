@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -19,7 +19,7 @@ import (
 func TestHardResetOnACleanUnboundTreeIsJudgedAsASwitch(t *testing.T) {
 	r := newWorktreeRepository(t)
 	judge := func(command string, rows ...jobtypes.Job) ShellVerdict {
-		ctx := job.WithSnapshot(t.Context(), job.Snapshot{Rows: rows})
+		ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{Rows: rows})
 		at := location{cacheDir: t.TempDir(), workspace: r.main, dir: r.main}
 		return judgeShellLine(ctx, Dependencies{}, at, r.main, command, DialectBash)
 	}

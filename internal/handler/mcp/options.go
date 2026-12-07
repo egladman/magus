@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/review"
 	"github.com/egladman/magus/internal/workspace"
@@ -79,7 +79,7 @@ type Options struct {
 	// The MCP tools do not read it. magus\job runs in the client worker, which opens
 	// the store from the workspace cache. Nil is correct for stdio; the server sets
 	// it before the job routes mount.
-	Jobs *job.Store
+	Jobs *jobs.Store
 
 	// Unavailable, with a nil Magus, is why the workspace is not loaded. Every tool stays
 	// listed and answers it as a tool error, so an agent reads the diagnostic rather than

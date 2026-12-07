@@ -17,7 +17,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
-	jobstore "github.com/egladman/magus/internal/job"
+	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 

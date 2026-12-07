@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -144,7 +144,7 @@ func (s *StopRuleSuite) TestTheRulesAdviceOfAHeldStopStaysAdvice() {
 // session's spawn asking for the host's background mode when background is true.
 func (s *StopRuleSuite) spawnInBackground(id, spawner string, background bool) {
 	at := hookLocation(s.testContext(), Dependencies{})
-	_, err := job.NewStore(at.jobs()).Update(s.T().Context(), id, func(row *jobtypes.Job) { *row = jobtypes.Job{ID: id, State: jobtypes.StateDeclared} })
+	_, err := jobs.NewStore(at.jobs()).Update(s.T().Context(), id, func(row *jobtypes.Job) { *row = jobtypes.Job{ID: id, State: jobtypes.StateDeclared} })
 	s.Require().NoError(err)
 	facts := hint.NewGate(at.cacheDir, FactsKey("claude-code", "8f2c6a1e"))
 	env := hookRequest{IsSpawn: true, Spawn: spawnFields{Description: "root/worker " + id, Background: background}}
@@ -166,7 +166,7 @@ func (s *StopRuleSuite) TestARootStopOverABackgroundSpawnNamesItAndPassesTheRule
 func (s *StopRuleSuite) TestAnEndedBackgroundSpawnNoLongerHoldsTheStopOpen() {
 	s.spawnInBackground("naming-lint", "", true)
 	at := hookLocation(s.testContext(), Dependencies{})
-	s.Require().NoError(job.NewStore(at.jobs()).EndAttempt(s.T().Context(), "naming-lint", jobtypes.AttemptEndHandback, time.Now()))
+	s.Require().NoError(jobs.NewStore(at.jobs()).EndAttempt(s.T().Context(), "naming-lint", jobtypes.AttemptEndHandback, time.Now()))
 	probe := &stopRuleProbe{answer: verdict.Verdict{Decision: verdict.Deny, Reason: "stopped with no result", Rule: "idle-stop"}}
 	v := s.judge(Dependencies{StopRule: probe.rule()}, s.stop("Stop", nil))
 	s.Empty(s.asked(probe).Background)

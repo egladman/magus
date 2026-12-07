@@ -23,7 +23,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/interactive/difftui"
-	"github.com/egladman/magus/internal/job/evidence"
+	"github.com/egladman/magus/internal/jobs/evidence"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/review"
 	reviewimpact "github.com/egladman/magus/internal/review/impact"

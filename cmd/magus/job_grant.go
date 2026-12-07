@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/guard"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -40,7 +40,7 @@ func jobGrant(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if commit != "" {
-		open := func(ctx context.Context, dir string) (*job.Store, error) { return openJobs(ctx, dir, jobOpen{}) }
+		open := func(ctx context.Context, dir string) (*jobs.Store, error) { return openJobs(ctx, dir, jobOpen{}) }
 		return guard.GrantForCommit(ctx, os.Stdout, resolveRootOrEmpty(root), commit, rest, guard.GrantForCommitOptions{Lasting: lasting, Revoke: revoke, Reason: reason}, open)
 	}
 	if reason != "" {

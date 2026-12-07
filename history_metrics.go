@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/ci/volatility"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/project"
 	"github.com/egladman/magus/types"
 )
@@ -167,7 +167,7 @@ func (m *Magus) ModelTierLens(ctx context.Context) (types.ModelTiers, error) {
 	if err := hist.Load(ctx, m.cfg.HistoryPath); err != nil {
 		return types.ModelTiers{}, err
 	}
-	out.Models = job.ModelTierRecords(hist.Jobs, m.ModelTiers(ctx))
+	out.Models = jobs.ModelTierRecords(hist.Jobs, m.ModelTiers(ctx))
 	return out, nil
 }
 
@@ -180,7 +180,7 @@ func (m *Magus) GroupingLens(ctx context.Context) (types.Grouping, error) {
 			return types.Grouping{}, err
 		}
 	}
-	return job.GroupingRecords(hist.Jobs, nil), nil
+	return jobs.GroupingRecords(hist.Jobs, nil), nil
 }
 
 // Unreferenced is the knowledge-graph lens: code symbols this workspace defines that

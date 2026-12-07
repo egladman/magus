@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/command"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -871,7 +871,7 @@ func mainRefreshFix(root string, judge judgeIdentity) (problem, say string, ok b
 // liveCheckoutRow is the live row whose fork-made checkout stands at root. With
 // neither a pinned snapshot nor a location on ctx there is no store to read.
 func liveCheckoutRow(ctx context.Context, root string) (jobtypes.Job, bool) {
-	_, pinned := job.SnapshotFromContext(ctx)
+	_, pinned := jobs.SnapshotFromContext(ctx)
 	at, located := ctx.Value(locationKey{}).(location)
 	if !pinned && !located {
 		return jobtypes.Job{}, false
@@ -957,7 +957,7 @@ func binaryRemedy(_ context.Context, _ bool, root, lease string, builds bool) bi
 			why: "If the error names a magusfile line instead, fix that line; `magus doctor` names the failure.",
 		}
 	}
-	line := job.CheckoutBootstrap(hook, root)
+	line := jobs.CheckoutBootstrap(hook, root)
 	if exe, err := os.Executable(); err == nil {
 		line = shellWord(exe) + strings.TrimPrefix(line, "./magus")
 	}

@@ -17,7 +17,7 @@ import (
 	"github.com/egladman/magus/internal/auth"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -258,7 +258,7 @@ func TestHTTPStampsTheCallersLeaseFromTheBaggageHeader(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	useClientStandIn(t)
 	m := fixtureMagus(t)
-	jobs := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
+	jobs := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
 	check, err := types.EncodeLeaseCheck(types.LeaseCheck{Target: "test", Project: "."})
 	require.NoError(t, err)
 	for _, row := range []jobtypes.Job{

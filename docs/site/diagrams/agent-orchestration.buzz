@@ -6,7 +6,7 @@ import "result";
 
 export fun agentOrchestrationDiagram() > result\Result::<diagram\Diagram> {
     try {
-        final store = magus\graph().dir("internal/job");
+        final store = magus\graph().dir("internal/jobs");
         final guard = magus\graph().dir("internal/guard");
         final broker = magus\graph().dir("broker");
         final sandbox = magus\graph().dir("internal/sandbox");

@@ -9,7 +9,7 @@ import (
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -98,7 +98,7 @@ func gradeSpawnCeiling(deps Dependencies, judged verdict.Judgment, env hookReque
 		alias = spawner.model
 	}
 	say := fmt.Sprintf("magus workspace: this spawn runs %s, model tier %s (rank %d), above %s, %s, model tier %s (rank %d); %s",
-		env.DeclaredModel, child.Name(), child.Rank(), spawner.says, spawner.model, parent.Name(), parent.Rank(), job.ModelCost(rows, env.DeclaredModel, spawner.model))
+		env.DeclaredModel, child.Name(), child.Rank(), spawner.says, spawner.model, parent.Name(), parent.Rank(), jobs.ModelCost(rows, env.DeclaredModel, spawner.model))
 	if s.Decision == builtin.Deny {
 		say += fmt.Sprintf(": this workspace sets %s to deny, so spawn it on %s or lower.", denyRuleSpawnAboveParentTier, alias)
 	} else {

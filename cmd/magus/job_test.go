@@ -25,7 +25,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -99,7 +99,7 @@ func TestJobExecReportsDetachedCheckoutPreparation(t *testing.T) {
 			}
 			_, cacheDir := seedJobStore(t, own, row)
 			if tc.adopted {
-				store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: own})
+				store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: own})
 				_, err := store.RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: own, Source: repo.Root(), Base: repo.Head()})
 				require.NoError(t, err)
 			}
@@ -138,7 +138,7 @@ func seedJobStore(t *testing.T, root string, rows ...jobtypes.Job) (string, stri
 	t.Helper()
 	cacheDir, err := magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
 	require.NoError(t, err)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	for _, row := range rows {
 		_, err := store.Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 		require.NoError(t, err)
@@ -149,7 +149,7 @@ func seedJobStore(t *testing.T, root string, rows ...jobtypes.Job) (string, stri
 // seedFiled appends job id's first try, having filed result, to the
 // attempts file beside store's rows. The job package files a result only
 // through an exit; internal/guard keeps the same copy.
-func seedFiled(t *testing.T, store *job.Store, id string, result *jobtypes.Result) {
+func seedFiled(t *testing.T, store *jobs.Store, id string, result *jobtypes.Result) {
 	t.Helper()
 	path, err := store.Path()
 	require.NoError(t, err)
@@ -184,7 +184,7 @@ func TestJobForkRefusesAnUngradableDenyPath(t *testing.T) {
 	assert.Contains(t, err.Error(), `deny path "notes.txt" has no diff driver`)
 
 	require.NoError(t, fork("accepted", "run.go#A"))
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "a refused fork writes no row")
 	assert.Equal(t, []any{"accepted", []string{"run.go#A"}}, []any{rows[0].ID, rows[0].Paths.Deny})
@@ -197,13 +197,13 @@ func TestJobForkByIdAloneKeepsTheStoredSpec(t *testing.T) {
 	repo, cacheDir := execRepositoryFixture(t)
 	root := repo.Root()
 	repo.WriteTree(map[string]string{"run.go": "package run\n"})
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	require.NoError(t, jobFork(t.Context(), root, []string{"w", "--check", "test .", "--write-paths", "run.go", "--instructions", "run"}))
-	_, err := job.Exit(t.Context(), store, "w", nil, nil)
+	_, err := jobs.Exit(t.Context(), store, "w", nil, nil)
 	require.NoError(t, err)
 
 	spec := func(r jobtypes.Job) jobtypes.Declaration {
-		d := job.RetryDeclaration(r)
+		d := jobs.RetryDeclaration(r)
 		d.Schema = jobtypes.Schema{}
 		return d
 	}
@@ -221,7 +221,7 @@ func TestJobForkByIdAloneKeepsTheStoredSpec(t *testing.T) {
 	err = jobFork(t.Context(), root, []string{"w", "--read-only", "--instructions", "anew"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "this record would erase w's paths.write")
-	_, err = job.Exit(t.Context(), store, "w", nil, nil)
+	_, err = jobs.Exit(t.Context(), store, "w", nil, nil)
 	require.NoError(t, err)
 
 	require.NoError(t, jobFork(t.Context(), root, []string{"w", "--read-only", "--instructions", "anew"}))
@@ -247,7 +247,7 @@ func TestJobForkRefusesARowScopedByNothing(t *testing.T) {
 
 	require.NoError(t, fork("reader", "--read-only", "--instructions", "find the callers"))
 	require.NoError(t, fork("writer", "--write-paths", "run.go", "--check", "test ."))
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	got := make(map[string]bool, len(rows))
 	for _, r := range rows {
@@ -296,7 +296,7 @@ func TestJobForkResolvesItsCheckpoint(t *testing.T) {
 	assert.Contains(t, err.Error(), "`magus vcs checkpoint -o name`")
 
 	captureStdout(t, func() { require.NoError(t, fork("real", head[:9])) })
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "a refused fork writes no row")
 	assert.Equal(t, []string{"real", head}, []string{rows[0].ID, rows[0].Checkpoint})
@@ -309,7 +309,7 @@ func TestJobForkByIdWithCheckoutAndCheckpointKeepsTheStoredRow(t *testing.T) {
 	repo, cacheDir := execRepositoryFixture(t)
 	root := repo.Root()
 	head := repo.Head()
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	require.NoError(t, jobFork(t.Context(), root, []string{"w", "--check", "test .", "--write-paths", "magus.yaml", "--instructions", "run"}))
 
 	own := filepath.Join(t.TempDir(), "own")
@@ -344,7 +344,7 @@ func TestJobForkFromStdinMakesTheCheckoutTheFlagNames(t *testing.T) {
 		Check: storedCheck(t, types.LeaseCheck{Target: "test", Project: "."}),
 	})
 	root := repo.Root()
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	_, err := store.Exec(t.Context(), "live")
 	require.NoError(t, err)
 	record := func(id, checkout string) string {
@@ -382,7 +382,7 @@ func TestJobForkBindsTheCheckoutItRunsIn(t *testing.T) {
 	resetOpenedWorkspaces(t)
 	repo, cacheDir := execRepositoryFixture(t)
 	root := repo.Root()
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	fork := func(at, stdin string, args ...string) error {
 		resetStartupSingletons()
 		writeStdin(t, stdin)
@@ -423,7 +423,7 @@ func TestJobForkIntegrationIntoAStandingCheckoutRecordsTheCheckoutsRevision(t *t
 	resetOpenedWorkspaces(t)
 	repo, cacheDir := execRepositoryFixture(t)
 	root := repo.Root()
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 
 	standing := filepath.Join(t.TempDir(), "integrator")
 	repo.Git("worktree", "add", "-q", "-b", "integrator", standing)
@@ -451,7 +451,7 @@ func TestJobForkTakesAnUnfinishedIntegrationAgain(t *testing.T) {
 	resetOpenedWorkspaces(t)
 	repo, cacheDir := execRepositoryFixture(t)
 	root := repo.Root()
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	repo.Commit("raise prices", map[string]string{"pricing.txt": "apples 2\n"})
 	repo.Git("branch", "done")
 	repo.Git("reset", "-q", "--hard", "HEAD~1")
@@ -607,7 +607,7 @@ func TestEndWorktreesRestoresAWiredHarnessToolRows(t *testing.T) {
 				".host-tools/models":           "committed\n",
 			})
 			_, cacheDir := seedJobStore(t, repo.Root())
-			store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: repo.Root()})
+			store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: repo.Root()})
 			wt, made, err := store.ForkWorktree(t.Context(), "w", filepath.Join(t.TempDir(), "w"), "", "")
 			require.NoError(t, err)
 			require.True(t, made)
@@ -643,7 +643,7 @@ func TestJobExitResolvesARefInTheJobsCheckout(t *testing.T) {
 	here := func(context.Context, string) (jobtypes.CapturedRun, error) { return jobtypes.CapturedRun{}, nil }
 	result := jobtypes.Result{Job: row.ID, Validation: jobtypes.ResultValidation{OutputRef: recorded.Ref}}
 
-	stored, err := job.Exit(t.Context(), store, row.ID, &result, here)
+	stored, err := jobs.Exit(t.Context(), store, row.ID, &result, here)
 	require.NoError(t, err)
 	assert.Equal(t, &jobtypes.CapturedRun{
 		Found: true, Ref: recorded.Ref, Project: ".", Target: "test",
@@ -683,11 +683,11 @@ func TestJobWaitEvidenceResolvesOnlyInTheWaitersCheckout(t *testing.T) {
 	require.NoError(t, err)
 	seedFiled(t, store, "w",
 		&jobtypes.Result{Job: "w", ChangedPaths: []string{"a.go"}, Validation: jobtypes.ResultValidation{OutputRef: "failed"}})
-	observe := func(context.Context, jobtypes.Job) (job.Observed, error) {
-		return job.Observed{Changed: []string{"a.go"}, ChangedKnown: true}, nil
+	observe := func(context.Context, jobtypes.Job) (jobs.Observed, error) {
+		return jobs.Observed{Changed: []string{"a.go"}, ChangedKnown: true}, nil
 	}
 
-	_, err = job.Wait(t.Context(), store, row.ID, nil, storedAttempts(waiter.Root()), observe, map[string]string{jobtypes.PrimaryPostconditionID: passed.Ref})
+	_, err = jobs.Wait(t.Context(), store, row.ID, nil, storedAttempts(waiter.Root()), observe, map[string]string{jobtypes.PrimaryPostconditionID: passed.Ref})
 
 	require.ErrorContains(t, err, "names no run this checkout recorded")
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
@@ -707,9 +707,9 @@ func (s *jobApplyStateSuite) TestAReleaseAPatternStillNamesIsNoted() {
 	row.State, row.Paths.Write = jobtypes.StateRunning, []string{"src/*.go"}
 	row.Releases = []jobtypes.Release{{Path: "src/a.go", Digest: jobtypes.DigestAbsent, ReleasedAt: 1}}
 	root, cacheDir := execFixture(s.T(), row)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
 
-	notes := applyClaimNotes(s.T().Context(), store, []job.Applied{{Prev: row, Next: row}})
+	notes := applyClaimNotes(s.T().Context(), store, []jobs.Applied{{Prev: row, Next: row}})
 
 	s.Require().Len(notes["w"], 1)
 	s.Contains(notes["w"][0], "src/a.go stays released, so the pattern naming it does not hold it")
@@ -736,14 +736,14 @@ func TestJobForkSaysReferencedOutsideIsUnknownWithoutASymbolIndex(t *testing.T) 
 	})
 	var got map[string]any
 	require.NoError(t, codecjson.Unmarshal([]byte(raw), &got))
-	assert.Equal(t, job.NoSymbolIndex(), got["referenced_outside_gap"], "-o json carries the gap beside the empty list")
+	assert.Equal(t, jobs.NoSymbolIndex(), got["referenced_outside_gap"], "-o json carries the gap beside the empty list")
 }
 
 // bindCheckout records id as the checkout's binding, as the guard does when a caller whose
 // host names no session takes a job there.
 func bindCheckout(t *testing.T, cacheDir, id string) {
 	t.Helper()
-	require.NoError(t, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}).Bind(job.Caller{}, id))
+	require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}).Bind(jobs.Caller{}, id))
 }
 
 // Exec takes exactly one job: the read form it had printed a binding the CLI no longer
@@ -769,7 +769,7 @@ func TestJobPauseRefusesExecUntilResume(t *testing.T) {
 
 	assert.Error(t, jobPause(t.Context(), root, "resume", []string{row.ID}), "the holder does not lift its own pause")
 
-	orchestrator := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, Actor: &jobtypes.Actor{}})
+	orchestrator := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, Actor: &jobtypes.Actor{}})
 	_, err = orchestrator.Resume(t.Context(), row.ID)
 	require.NoError(t, err)
 	captureStdout(t, func() {
@@ -861,7 +861,7 @@ func TestJobExecRefusesATypedBase(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "-base")
 
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: repo.Root()}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: repo.Root()}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, []any{jobtypes.StateDeclared, ""}, []any{rows[0].State, rows[0].ReportedBase}, "a refused exec takes nothing")
@@ -994,7 +994,7 @@ func TestJobForkRefusesACheckThatSkipsATestOfItsPackage(t *testing.T) {
 	assert.Contains(t, err.Error(), "`Alpha|^(TestBeta)$`")
 
 	require.NoError(t, fork("go-test . -- -run Alpha|^(TestBeta)$"))
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "the refused fork wrote no row")
 }
@@ -1041,7 +1041,7 @@ func TestJobForkRefusesACheckTheGuardDeniesItsWorker(t *testing.T) {
 
 	cacheDir, err := magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
 	require.NoError(t, err)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	assert.Empty(t, rows, "grading dry-runs the guard and the refused fork wrote no row")
@@ -1223,14 +1223,14 @@ func TestJobForkRefusesAsUngradedADenyThatHoldsForEveryCommand(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(err.Error(), string(types.JobUngraded)), "reported once: %s", err)
 	cacheDir, err := magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
 	require.NoError(t, err)
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	assert.Empty(t, rows, "a fork nobody graded writes nothing")
 }
 
 // gradingWith is the grader runCLI installs, loading the rules the CLI loads with mutate
 // applied to them.
-func gradingWith(mutate func(*guard.Dependencies)) job.CheckGrader {
+func gradingWith(mutate func(*guard.Dependencies)) jobs.CheckGrader {
 	return guard.NewCheckGrader(func(ctx context.Context, root string) (guard.Dependencies, *guard.WorkspaceRules) {
 		deps, rules := loadGuardDependencies(ctx, root)
 		if mutate != nil {
@@ -1293,7 +1293,7 @@ func (s *GradeCheckLapseSuite) TestALapseDefersTheGrade() {
 type jobApplyAddWritePathSuite struct {
 	suite.Suite
 	root  string
-	store *job.Store
+	store *jobs.Store
 }
 
 func TestJobApplyAddWritePath(t *testing.T) { suite.Run(t, new(jobApplyAddWritePathSuite)) }
@@ -1302,10 +1302,10 @@ func (s *jobApplyAddWritePathSuite) SetupTest() {
 	row := leaseRow("w", "")
 	row.State, row.Paths.Write = jobtypes.StateRunning, []string{"a.go"}
 	row.Check = storedCheck(s.T(), types.LeaseCheck{Target: "test", Project: "."})
-	row.Validation = job.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
+	row.Validation = jobs.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
 	root, cacheDir := execFixture(s.T(), row)
 	s.root = root
-	s.store = job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
+	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
 }
 
 func (s *jobApplyAddWritePathSuite) TestNamingRecordsAsWellIsAUsageError() {
@@ -1345,7 +1345,7 @@ func (s *forkFactsReportSuite) SetupTest() {
 
 func (s *forkFactsReportSuite) TestAConfigThatWillNotLoadIsNamedInsteadOfAnEmptyStore() {
 	root := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{ not yaml\n"}).Root()
-	store := job.NewStore(job.Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: root})
 
 	reportForkFacts(s.T().Context(), store, root)
 
@@ -1370,22 +1370,22 @@ func (s *jobApplyContractSuite) apply(root string, record jobtypes.Declaration) 
 	return out, applyErr
 }
 
-func (s *jobApplyContractSuite) integration(integrates ...string) (string, *job.Store, jobtypes.Declaration) {
+func (s *jobApplyContractSuite) integration(integrates ...string) (string, *jobs.Store, jobtypes.Declaration) {
 	s.T().Helper()
 	resetOpenedWorkspaces(s.T())
 	row := leaseRow("integration", "")
 	row.Paths.Write = []string{"magus.yaml"}
 	row.Check = storedCheck(s.T(), types.LeaseCheck{Target: "test", Project: "."})
-	row.Validation = job.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
+	row.Validation = jobs.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
 	root, cacheDir := execFixture(s.T(), row)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
 	return root, store, jobtypes.Declaration{
 		Schema: jobtypes.Schema{Version: jobtypes.APIVersion}, ID: row.ID,
 		Agent: row.Agent.Clone(), Paths: jobtypes.Paths{Write: row.Paths.Write}, Check: row.Check, Integrates: integrates,
 	}
 }
 
-func (s *jobApplyContractSuite) stored(store *job.Store) jobtypes.Job {
+func (s *jobApplyContractSuite) stored(store *jobs.Store) jobtypes.Job {
 	s.T().Helper()
 	rows, err := store.List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	s.Require().NoError(err)
@@ -1393,7 +1393,7 @@ func (s *jobApplyContractSuite) stored(store *job.Store) jobtypes.Job {
 	return rows[0]
 }
 
-func (s *jobApplyContractSuite) assertStored(store *job.Store, want jobtypes.Job) {
+func (s *jobApplyContractSuite) assertStored(store *jobs.Store, want jobtypes.Job) {
 	s.T().Helper()
 	got := s.stored(store)
 	// Each accepted apply stamps validation and appends a new store generation.
@@ -1449,7 +1449,7 @@ func (s *jobApplyContractSuite) TestAnUnknownSettlementExitsFailureAndWritesNoth
 	})
 	s.Require().ErrorContains(err, "nothing declares job absent, so nothing settles")
 	s.Equal(exit.Failure, exit.Code(err))
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root}).List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root}).List(s.T().Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	s.Require().NoError(err)
 	s.Empty(rows)
 }
@@ -1574,7 +1574,7 @@ func (s *RecordCheckoutSuite) TestRefusesTwoCheckouts() {
 type jobApplyReleaseWritePathSuite struct {
 	suite.Suite
 	root  string
-	store *job.Store
+	store *jobs.Store
 }
 
 func TestJobApplyReleaseWritePath(t *testing.T) { suite.Run(t, new(jobApplyReleaseWritePathSuite)) }
@@ -1583,11 +1583,11 @@ func (s *jobApplyReleaseWritePathSuite) SetupTest() {
 	row := leaseRow("w", "")
 	row.State, row.Paths.Write = jobtypes.StateRunning, []string{"a.go", "b.go", "c.go#Run"}
 	row.Check = storedCheck(s.T(), types.LeaseCheck{Target: "test", Project: "."})
-	row.Validation = job.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
+	row.Validation = jobs.CheckCommand(types.LeaseCheck{Target: "test", Project: "."})
 	row.Postconditions = []jobtypes.Postcondition{{ID: "g", Kind: jobtypes.PostconditionKindPaths, Paths: []string{"a.go"}}}
 	root, cacheDir := execFixture(s.T(), row)
 	s.root = root
-	s.store = job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
+	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: cacheDir, Root: root})
 }
 
 func (s *jobApplyReleaseWritePathSuite) TestNamingRecordsAsWellIsAUsageError() {
@@ -1677,10 +1677,10 @@ func TestPointAtConsoleNamesTheServerStartOnlyWhenAsked(t *testing.T) {
 // row's checkout in the job store session reads.
 func pinCheckoutBinary(t *testing.T, session, bin string) {
 	t.Helper()
-	digest, err := job.BinaryDigest(bin)
+	digest, err := jobs.BinaryDigest(bin)
 	require.NoError(t, err)
 	_, cacheDir := seedJobStore(t, session, jobtypes.Job{ID: "pinned", State: jobtypes.StateDeclared, Paths: jobtypes.Paths{Write: []string{"a.go"}}})
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: session})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: session})
 	_, err = store.RecordWorktree(t.Context(), "pinned", jobtypes.Worktree{Root: filepath.Dir(bin), Binary: bin, BinaryDigest: digest})
 	require.NoError(t, err)
 }

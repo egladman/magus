@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
@@ -32,7 +32,7 @@ func leaseWorkspace(t *testing.T, row jobtypes.Job) (root, cacheDir string) {
 	for _, dir := range []string{"pkg/a/gen", "pkg/a/keep", "pkg/b"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o755))
 	}
-	store := job.NewStore(job.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root})
 	switch {
 	case row.ID == "":
 	case row.State == "":
@@ -64,7 +64,7 @@ func stateDir(t *testing.T) string {
 func narrowed(t *testing.T, root, cacheDir, leaseID string) *Policy {
 	t.Helper()
 	base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
-	p, err := NarrowToLease(t.Context(), base, job.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, leaseID, jobtypes.LeaseSourceMarker)
+	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, leaseID, jobtypes.LeaseSourceMarker)
 	require.NoError(t, err)
 	return p
 }
@@ -72,7 +72,7 @@ func narrowed(t *testing.T, root, cacheDir, leaseID string) *Policy {
 type UnreadableJobStoreSuite struct {
 	suite.Suite
 	base *Policy
-	loc  job.Location
+	loc  jobs.Location
 }
 
 func TestUnreadableJobStoreSuite(t *testing.T) { suite.Run(t, new(UnreadableJobStoreSuite)) }
@@ -81,8 +81,8 @@ func TestUnreadableJobStoreSuite(t *testing.T) { suite.Run(t, new(UnreadableJobS
 func (s *UnreadableJobStoreSuite) SetupTest() {
 	t := s.T()
 	root, cacheDir := leaseWorkspace(t, jobtypes.Job{})
-	s.loc = job.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}
-	path, err := job.NewStore(s.loc).Path()
+	s.loc = jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}
+	path, err := jobs.NewStore(s.loc).Path()
 	s.Require().NoError(err)
 	s.Require().NoError(os.MkdirAll(path, 0o755))
 	s.base = fromConfig(t, root, cacheDir, config.SandboxConfig{})
@@ -149,7 +149,7 @@ func TestNarrowToLeaseGrantsTheDeclaredProductPath(t *testing.T) {
 		Paths: jobtypes.Paths{Write: []string{"pkg/a/**"}},
 	})
 	base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
-	p, err := NarrowToLease(t.Context(), base, job.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/w1", jobtypes.LeaseSourceMarker, "pkg/b/product")
+	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/w1", jobtypes.LeaseSourceMarker, "pkg/b/product")
 	require.NoError(t, err)
 
 	require.NoError(t, p.CheckWrite(t.Context(), filepath.Join(root, "pkg", "b", "product")))
@@ -162,7 +162,7 @@ func TestNarrowToLeaseGrantsNoProductPathToAReadOnlyRow(t *testing.T) {
 		ID: "fleet/r1", Parent: "fleet/root", State: jobtypes.StateRunning, ReadOnly: true,
 	})
 	base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
-	p, err := NarrowToLease(t.Context(), base, job.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/r1", jobtypes.LeaseSourceMarker, "pkg/b/product")
+	p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, "fleet/r1", jobtypes.LeaseSourceMarker, "pkg/b/product")
 	require.NoError(t, err)
 
 	assert.Error(t, p.CheckWrite(t.Context(), filepath.Join(root, "pkg", "b", "product")))
@@ -261,7 +261,7 @@ func TestNarrowToLeaseLeavesEveryUnnarrowableCaseAlone(t *testing.T) {
 			root, cacheDir := leaseWorkspace(t, tc.row)
 			base := fromConfig(t, root, cacheDir, config.SandboxConfig{})
 
-			p, err := NarrowToLease(t.Context(), base, job.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, tc.acted, jobtypes.LeaseSourceMarker)
+			p, err := NarrowToLease(t.Context(), base, jobs.Location{StateBase: stateDir(t), CacheDir: cacheDir, Root: root}, tc.acted, jobtypes.LeaseSourceMarker)
 
 			require.NoError(t, err)
 			assert.Same(t, base, p)

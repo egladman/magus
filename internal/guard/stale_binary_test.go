@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard/steps"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -923,7 +923,7 @@ func (s *WorkerRouteSuite) TestTheNamedLinePassesWithTheLeaseExportInFront() {
 	declareCheckoutHook(s.T(), s.root)
 	at := magusRepoAt
 	at.workspace = s.root
-	line := "export BAGGAGE=magus.lease=lease-a; " + job.CheckoutBootstrap(testCheckoutHook, s.root)
+	line := "export BAGGAGE=magus.lease=lease-a; " + jobs.CheckoutBootstrap(testCheckoutHook, s.root)
 	s.True(recoveryLine(s.T().Context(), line, DialectBash, "lease-a", false, at))
 }
 
@@ -1218,7 +1218,7 @@ func (s *LoadRecoverySuite) SetupTest() {
 // pin answers the job store with one row recording checkpoint.
 func (s *LoadRecoverySuite) pin(checkpoint string) func(context.Context) context.Context {
 	row := jobtypes.Job{ID: "base", State: jobtypes.StateRunning, Registered: 1, Checkpoint: checkpoint}
-	return snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{row}})
+	return snapshotLayer(jobs.Snapshot{Rows: []jobtypes.Job{row}})
 }
 
 func (s *LoadRecoverySuite) judge(line string) verdict.Judgment {
@@ -1433,7 +1433,7 @@ func (s *MainRefreshSuite) TestAWorktreeIsToldToRebuildItsOwnBinary() {
 
 func (s *MainRefreshSuite) TestAJobCheckoutNamesTheForkingSessionsRemedy() {
 	row := jobtypes.Job{ID: "w1", State: jobtypes.StateRunning, Worktree: &jobtypes.Worktree{Root: s.tree}}
-	d := s.denyIn(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
+	d := s.denyIn(jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
 	s.Contains(d.Say, "for job w1's checkout, this workspace declares no checkout.bootstrap script")
 	s.NotContains(d.Say, "job pin")
 	s.NotContains(d.Say, "pull --ff-only")
@@ -1441,7 +1441,7 @@ func (s *MainRefreshSuite) TestAJobCheckoutNamesTheForkingSessionsRemedy() {
 
 func (s *MainRefreshSuite) TestAnEndedRowsCheckoutIsToldToRebuild() {
 	row := jobtypes.Job{ID: "w1", State: jobtypes.StatePass, Worktree: &jobtypes.Worktree{Root: s.tree}}
-	d := s.denyIn(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
+	d := s.denyIn(jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{Rows: []jobtypes.Job{row}}), s.tree)
 	s.NotContains(d.Say, "job pin")
 }
 
@@ -1494,7 +1494,7 @@ func (s *MainRefreshSuite) TestAnUnstampedJudgeKeepsTheRelink() {
 func (s *MainRefreshSuite) TestTheRefreshLinesChangeNothingTheStaleBinaryHolds() {
 	at := magusRepoAt
 	at.workspace, at.dir = s.tree, s.tree
-	ctx := job.WithSnapshot(s.T().Context(), job.Snapshot{})
+	ctx := jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{})
 	pull := fmt.Sprintf("git -C %s pull --ff-only", s.main)
 	for _, line := range []string{pull, fmt.Sprintf("git -C %s fetch", s.main)} {
 		s.False(commandCall(ctx, commandRuleInput{command: line, dialect: DialectBash}, at).changes, line)

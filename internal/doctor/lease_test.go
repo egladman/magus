@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
@@ -24,7 +24,7 @@ import (
 
 // newWorkspaceLedger isolates the real user state directory and BAGGAGE, so a test run under a
 // leased worker grades the row it planted rather than that worker's.
-func newWorkspaceLedger(t *testing.T) (cacheDir, root string, store *job.Store) {
+func newWorkspaceLedger(t *testing.T) (cacheDir, root string, store *jobs.Store) {
 	t.Helper()
 	root = testkit.NewWorkspace(t).Root()
 	cacheDir, store = ledgerIn(t, root)
@@ -32,31 +32,31 @@ func newWorkspaceLedger(t *testing.T) (cacheDir, root string, store *job.Store) 
 }
 
 // ledgerIn is newWorkspaceLedger over a root the caller already has.
-func ledgerIn(t *testing.T, root string) (cacheDir string, store *job.Store) {
+func ledgerIn(t *testing.T, root string) (cacheDir string, store *jobs.Store) {
 	t.Helper()
 	testkit.Isolate(t)
 	cacheDir = t.TempDir()
 	// Pinned unbound: these rows are the orchestrator's, and resolving the actor from
 	// the environment would make every write depend on whether this run is leased.
 	actor := jobtypes.Actor{}
-	return cacheDir, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, Actor: &actor})
+	return cacheDir, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, Actor: &actor})
 }
 
 // bindCheckout records id as the checkout's binding, as the guard does when a caller whose
 // host names no session takes a job there.
 // place is the Location the doctor's runner builds for a workspace at root.
-func place(t *testing.T, cacheDir, root string) job.Location {
-	return job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}
+func place(t *testing.T, cacheDir, root string) jobs.Location {
+	return jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}
 }
 
 func bindCheckout(t *testing.T, cacheDir, id string) {
 	t.Helper()
-	require.NoError(t, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}).Bind(job.Caller{}, id))
+	require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}).Bind(jobs.Caller{}, id))
 }
 
 // seed writes a row whole, the way a fixture means it: every field this test declared and
 // nothing carried over from a previous one.
-func seed(t *testing.T, s *job.Store, row jobtypes.Job) jobtypes.Job {
+func seed(t *testing.T, s *jobs.Store, row jobtypes.Job) jobtypes.Job {
 	t.Helper()
 	stored, err := s.Update(context.Background(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	require.NoError(t, err)
@@ -110,13 +110,13 @@ func TestActingLeasePrefersTheMarkerOverTheEnvironment(t *testing.T) {
 	bindCheckout(t, cacheDir, "adj/marker")
 	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=adj/from-env")
 
-	lease, from := job.ActingLease(place(t, cacheDir, ""), recorder.LeaseFromEnv())
+	lease, from := jobs.ActingLease(place(t, cacheDir, ""), recorder.LeaseFromEnv())
 	assert.Equal(t, "adj/marker", lease)
 	assert.Equal(t, jobtypes.LeaseSourceContested, from)
 
 	// With no marker the environment is the only answer there is, which stays true: a
 	// checkout nobody bound is the unattributed case the guard fails open on.
-	lease, from = job.ActingLease(place(t, t.TempDir(), ""), recorder.LeaseFromEnv())
+	lease, from = jobs.ActingLease(place(t, t.TempDir(), ""), recorder.LeaseFromEnv())
 	assert.Equal(t, "adj/from-env", lease)
 	assert.Equal(t, jobtypes.LeaseSourceEnv, from)
 }

@@ -7,7 +7,7 @@
   "diagram": "guard-internals",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:eec2ccd30f1d951998b48717eed828efbdb4ba0f33dcf8c73e89a6e2ae45000a",
+  "stamp": "sha256:c0f4874b105930262e44ccf06101007e82940b7cfb1d527fcae7c9ee5d1e351f",
   "undrilled": [
     "Policy"
   ]

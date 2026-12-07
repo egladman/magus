@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -66,7 +66,7 @@ func fixtureCheck(t *testing.T, target string) jobtypes.Check {
 }
 
 func (s *IntegrationResultSuite) refreshes(line string) bool {
-	ctx := job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: s.rows, Err: s.err})
+	ctx := jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{Rows: s.rows, Err: s.err})
 	return refreshesCheckout(ctx, line, s.at, nil)
 }
 

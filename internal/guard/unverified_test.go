@@ -15,7 +15,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/gen/typestest"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit"
@@ -117,7 +117,7 @@ func (s *UnverifiedReaderSuite) TestTheReadLocatesTheCheckoutHoldingDir() {
 // onRow pins a job row that recorded run as its check's run, as a worker's exit files it.
 func (s *UnverifiedReaderSuite) onRow(run jobtypes.CapturedRun) context.Context {
 	row := jobtypes.Job{ID: "worker", Attempt: &run}
-	return job.WithSnapshot(withSecrets(s.T().Context()), job.Snapshot{Rows: []jobtypes.Job{row}})
+	return jobs.WithSnapshot(withSecrets(s.T().Context()), jobs.Snapshot{Rows: []jobtypes.Job{row}})
 }
 
 func (s *UnverifiedReaderSuite) TestAJobRowsRunAtThePushedContentReadsTheFile() {

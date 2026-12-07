@@ -12,7 +12,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 )
 
 const denyRuleAgentSetAside denyRuleName = "agent-set-aside"
@@ -104,7 +104,7 @@ func judgeApply(st *syntax.Stmt, feed applyFeed, dir string) string {
 	if !known {
 		return denyAgentSetAsideUnread
 	}
-	records, _, err := job.DecodeDeclarations(strings.NewReader(record))
+	records, _, err := jobs.DecodeDeclarations(strings.NewReader(record))
 	if err != nil {
 		// The apply refuses an invalid record itself, so only one naming the field is held here.
 		if strings.Contains(record, `"left_unmerged"`) {

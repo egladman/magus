@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/unverified"
 	"github.com/egladman/magus/internal/workspace"
@@ -56,7 +56,7 @@ func guardUnverified(deps Dependencies) unverified.Reader {
 // jobRowRuns are the runs the pinned job rows recorded. A worker ran them in a checkout that
 // may be gone; unreadable rows add none.
 func jobRowRuns(ctx context.Context) []cache.Coverage {
-	snap, ok := job.SnapshotFromContext(ctx)
+	snap, ok := jobs.SnapshotFromContext(ctx)
 	if !ok || snap.Err != nil {
 		return nil
 	}

@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/internal/interp/bindings"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/maintenance"
 	"github.com/egladman/magus/internal/observability"
@@ -64,15 +64,15 @@ func serverCommand(ctx context.Context, root string, args []string) error {
 		return serverReload(ctx, rest)
 	case hint.ServerBroker.Leaf():
 		return brokerCommand(ctx, rest)
-	case job.NameRotateActivities:
+	case jobs.NameRotateActivities:
 		return serverRotateActivities(ctx, root, rest)
-	case job.NameRotateLogs:
+	case jobs.NameRotateLogs:
 		return serverRotateLogs(ctx, root, rest)
-	case job.NamePrunePreserved:
+	case jobs.NamePrunePreserved:
 		return serverPrunePreserved(ctx, root, rest)
-	case job.NameCheckReview:
+	case jobs.NameCheckReview:
 		return serverCheckReview(ctx, root, rest)
-	case job.NameCheckDrift:
+	case jobs.NameCheckDrift:
 		return serverCheckDrift(ctx, root, rest)
 	default:
 		return exit.Usagef("magus server: unknown target %q (want start, stop, status, reload, or broker)", sub)
@@ -438,7 +438,7 @@ func jobRunCatalog(ctx context.Context, args []string) error {
 		return nil
 	}
 	name := args[0]
-	entry, ok := job.Lookup(name)
+	entry, ok := jobs.Lookup(name)
 	if !ok {
 		return fmt.Errorf("magus job run: no job named %q, run `%s` to list them", name, hint.JobRun)
 	}
@@ -455,7 +455,7 @@ func jobRunCatalog(ctx context.Context, args []string) error {
 		return report(jobRunOutput{Outcome: "no-server"}) // no server: quietly do nothing so a checkout hook is never delayed
 	}
 	argv := entry.Argv
-	if name == job.NameCheckDrift {
+	if name == jobs.NameCheckDrift {
 		argv = changeset.CheckDriftJobArgv(args[1:], hookStdin())
 	}
 	inv, err := proc.SubmitJob(ctx, addr, argv, version)
@@ -496,7 +496,7 @@ type jobRunOutput struct {
 // without the record a hook that ran with no server looks the same as one that never ran.
 // One small file write, so the hook stays fast; a failure is logged and never fails it.
 func recordSyncRequest(ctx context.Context, name string, r maintenance.SyncRequest) {
-	if name != job.NameSyncGraph {
+	if name != jobs.NameSyncGraph {
 		return
 	}
 	root := resolveRootOrEmpty("")
@@ -586,7 +586,7 @@ func jobRunUsage() {
 	fmt.Fprintln(os.Stderr, "arguments; for pre-push it reads the refs being pushed from standard input.")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Jobs:")
-	for _, j := range job.All() {
+	for _, j := range jobs.All() {
 		fmt.Fprintf(os.Stderr, "  %-16s%s\n", j.Name, j.Desc)
 	}
 }
@@ -667,14 +667,14 @@ func serverRotateLogs(ctx context.Context, root string, args []string) error {
 // housekeeping has nothing else to report, and a store nobody can prune any more has to be
 // visible somewhere. Here that is the job's outcome in the activity trail.
 func serverPrunePreserved(ctx context.Context, root string, args []string) error {
-	if _, err := commandParse("server "+job.NamePrunePreserved, args, func(fs *flag.FlagSet) {
+	if _, err := commandParse("server "+jobs.NamePrunePreserved, args, func(fs *flag.FlagSet) {
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server prune-preserved")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Drop the working-copy captures `magus vcs checkpoint --preserve` minted")
 			fmt.Fprintln(os.Stderr, "once they are past their retention. Sapling captures survive this pass;")
 			fmt.Fprintln(os.Stderr, "Jujutsu mints none. This is the worker for")
-			fmt.Fprintf(os.Stderr, "`%s`; prefer that form.\n", hint.JobRun.With(job.NamePrunePreserved))
+			fmt.Fprintf(os.Stderr, "`%s`; prefer that form.\n", hint.JobRun.With(jobs.NamePrunePreserved))
 		}
 	}); err != nil {
 		return err
@@ -685,15 +685,15 @@ func serverPrunePreserved(ctx context.Context, root string, args []string) error
 	}
 	m, err := loadMagus(ctx, root)
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NamePrunePreserved, err)
+		return fmt.Errorf("server %s: %w", jobs.NamePrunePreserved, err)
 	}
 	res, err := vcs.Resolve(ctx, m.Root(), "", m.VCSOptions())
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NamePrunePreserved, err)
+		return fmt.Errorf("server %s: %w", jobs.NamePrunePreserved, err)
 	}
 	dropped, err := vcs.PrunePreserved(ctx, m.Root(), res)
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NamePrunePreserved, err)
+		return fmt.Errorf("server %s: %w", jobs.NamePrunePreserved, err)
 	}
 	slog.InfoContext(ctx, "pruned preserved captures",
 		slog.Int("dropped", len(dropped)), slog.String("vcs", res.Name))
@@ -793,7 +793,7 @@ func serverReload(ctx context.Context, args []string) error {
 // trail for it, exactly as it already does for a share being opened. Normally reached via
 // `magus job run check-review`.
 func serverCheckReview(ctx context.Context, root string, args []string) error {
-	if _, err := commandParse("server "+job.NameCheckReview, args, func(fs *flag.FlagSet) {
+	if _, err := commandParse("server "+jobs.NameCheckReview, args, func(fs *flag.FlagSet) {
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server check-review")
 			fmt.Fprintln(os.Stderr, "")
@@ -805,7 +805,7 @@ func serverCheckReview(ctx context.Context, root string, args []string) error {
 	}
 	m, err := loadMagus(ctx, root)
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NameCheckReview, err)
+		return fmt.Errorf("server %s: %w", jobs.NameCheckReview, err)
 	}
 	// The PERSISTED watermark, not a session. This runs in its own process, so the store's
 	// in-memory session map is empty by construction: reading it was a gate that could never
@@ -813,15 +813,15 @@ func serverCheckReview(ctx context.Context, root string, args []string) error {
 	store := changeset.NewStore(m.CacheDir())
 	seen, err := store.LoadSeenComments()
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NameCheckReview, err)
+		return fmt.Errorf("server %s: %w", jobs.NameCheckReview, err)
 	}
 	drafts, err := store.LoadDrafts()
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NameCheckReview, err)
+		return fmt.Errorf("server %s: %w", jobs.NameCheckReview, err)
 	}
 	reading, err := store.LoadReading()
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NameCheckReview, err)
+		return fmt.Errorf("server %s: %w", jobs.NameCheckReview, err)
 	}
 	if reading.Expired(time.Now()) {
 		// A forgotten tab is not a reader. Ignored from here on, and cleared so the gate below
@@ -916,7 +916,7 @@ func serverCheckReview(ctx context.Context, root string, args []string) error {
 	// again with a duration that grew.
 	cleared, err := store.ClearReadingIf(ctx, reading)
 	if err != nil {
-		return fmt.Errorf("server %s: clear the reading mark: %w", job.NameCheckReview, err)
+		return fmt.Errorf("server %s: clear the reading mark: %w", jobs.NameCheckReview, err)
 	}
 	if !cleared {
 		// The mark changed or vanished since it was read, so another tick or the reader has
@@ -1040,7 +1040,7 @@ func boundLease(root string) string {
 			slog.String("root", root), attr.Error(err))
 		return ""
 	}
-	lease, _ := job.ActingLease(loc, "")
+	lease, _ := jobs.ActingLease(loc, "")
 	return lease
 }
 

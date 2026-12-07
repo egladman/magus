@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/guard"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/proc/spawn"
@@ -41,9 +41,9 @@ func MaybeLaunchSandbox() { sandbox.MaybeLaunch() }
 // jobPlace places this workspace's job store and checkout record. A user state dir that
 // will not resolve is left empty: the store reports it, which the sandbox meets by
 // failing open with a warning, and the checkout reads as having no record.
-func (m *Magus) jobPlace() job.Location {
+func (m *Magus) jobPlace() jobs.Location {
 	stateBase, _ := xdg.StateDir()
-	return job.Location{CacheDir: m.CacheDir(), StateBase: stateBase, Root: m.ws.Root, Skew: contract.RefuseSkew}
+	return jobs.Location{CacheDir: m.CacheDir(), StateBase: stateBase, Root: m.ws.Root, Skew: contract.RefuseSkew}
 }
 
 // SandboxMode is the sandbox mode this workspace's runs are confined under.
@@ -83,7 +83,7 @@ func (m *Magus) ApplySandbox(ctx context.Context) (context.Context, error) {
 	if err != nil {
 		return ctx, err
 	}
-	lease, from := job.RunLease(ctx, loc)
+	lease, from := jobs.RunLease(ctx, loc)
 	if p, err = sandbox.NarrowToLease(ctx, p, loc, lease, from, m.productPaths()...); err != nil {
 		return ctx, err
 	}

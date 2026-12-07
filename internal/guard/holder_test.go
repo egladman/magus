@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/stretchr/testify/suite"
@@ -16,8 +16,8 @@ import (
 // Its lease makes it a worker, so its stop is settled as a worker's.
 type LeasedSessionStopSuite struct {
 	suite.Suite
-	store  *job.Store
-	holder job.Caller
+	store  *jobs.Store
+	holder jobs.Caller
 }
 
 func TestLeasedSessionStopSuite(t *testing.T) {
@@ -28,12 +28,12 @@ func (s *LeasedSessionStopSuite) SetupTest() {
 	t := s.T()
 	root := t.TempDir()
 	commitCheckout(t, root)
-	s.store = job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
+	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
 	_, err := s.store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 	s.Require().NoError(err)
 	_, err = s.store.Exec(t.Context(), "w")
 	s.Require().NoError(err)
-	s.holder = job.Caller{Host: "claude-code", Session: "3d1f7c52-9a4b-4e0e-8c21-5b7f0e6a9d14"}
+	s.holder = jobs.Caller{Host: "claude-code", Session: "3d1f7c52-9a4b-4e0e-8c21-5b7f0e6a9d14"}
 	s.Require().NoError(s.store.Bind(s.holder, "w"))
 }
 

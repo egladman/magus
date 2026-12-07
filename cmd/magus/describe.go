@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/interactive"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/render"
 	"github.com/egladman/magus/internal/server"
@@ -941,7 +941,7 @@ func describeFiles(ctx context.Context, root string, args []string) error {
 
 	switch opts.Format {
 	case outputJSON, outputYAML, outputJSONL, outputTemplate:
-		return emitFormatted(opts, job.FilesWithNext{FileReport: report, Next: next})
+		return emitFormatted(opts, jobs.FilesWithNext{FileReport: report, Next: next})
 	case outputName:
 		// One bare path per line. This used to print "<path>\t<role>", which is two
 		// columns in the one format that promises a single token, so `xargs` and

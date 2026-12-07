@@ -9,14 +9,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/queue/types"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
 func fetchedSnapshot(base string, at int64) Snapshot {
 	return Snapshot{
-		Fetched: job.InflightFetch{Provider: "github", Host: "github.com", Base: base, At: at, ElapsedMS: 3},
+		Fetched: jobs.InflightFetch{Provider: "github", Host: "github.com", Base: base, At: at, ElapsedMS: 3},
 		Changes: types.Changes{Schema: types.SchemaChanges, Base: base, Changes: []types.Change{
 			{ID: "7", Head: head("7"), Base: base, Branch: "feat", Author: "ann", Method: types.MethodSquash},
 		}},
@@ -121,20 +121,20 @@ func TestSnapshotJoinInflight(t *testing.T) {
 	root := t.TempDir()
 	list := jobtypes.List{Jobs: []jobtypes.Job{{ID: "a", State: jobtypes.StateRunning}}}
 
-	got, err := JoinInflight(t.Context(), root, list, job.Identity{Login: "ann"})
+	got, err := JoinInflight(t.Context(), root, list, jobs.Identity{Login: "ann"})
 	require.NoError(t, err)
-	assert.Equal(t, job.InflightList{List: list}, got, "never fetched joins nothing")
+	assert.Equal(t, jobs.InflightList{List: list}, got, "never fetched joins nothing")
 
 	require.NoError(t, WriteSnapshot(root, fetchedSnapshot("main", 200)))
-	got, err = JoinInflight(t.Context(), root, list, job.Identity{Login: "ann"})
+	got, err = JoinInflight(t.Context(), root, list, jobs.Identity{Login: "ann"})
 	require.NoError(t, err)
 	// The attention type is internal/job's own, so its value is read as the string it carries.
 	require.Len(t, got.Changes, 1)
 	assert.Equal(t, "queue", string(got.Changes[0].Attention))
-	want := job.InflightList{
+	want := jobs.InflightList{
 		List:    list,
-		Fetched: &job.InflightFetch{Provider: "github", Host: "github.com", Base: "main", At: 200, ElapsedMS: 3},
-		Changes: []job.InflightChange{{
+		Fetched: &jobs.InflightFetch{Provider: "github", Host: "github.com", Base: "main", At: 200, ElapsedMS: 3},
+		Changes: []jobs.InflightChange{{
 			ID: "7", Head: head("7"), Base: "main", Branch: "feat", Author: "ann", Intent: "squash", Mine: true,
 		}},
 	}

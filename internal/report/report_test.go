@@ -17,7 +17,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/libs/xdg"
@@ -393,7 +393,7 @@ func TestTargetResultCarriesNextOnlyOnAFailure(t *testing.T) {
 	require.NoError(t, err)
 	stateBase, err := xdg.StateDir()
 	require.NoError(t, err)
-	served := ServedIn(t.Context(), job.Location{CacheDir: cacheDir, StateBase: stateBase, Root: root})
+	served := ServedIn(t.Context(), jobs.Location{CacheDir: cacheDir, StateBase: stateBase, Root: root})
 	ctx := testkit.WithEnvResolver(t.Context())
 	_, err = c.Run(ctx, spec, func(_ context.Context) error {
 		return fmt.Errorf("exit 2")
@@ -454,7 +454,7 @@ func TestServedInFiltersForTheActingRole(t *testing.T) {
 
 	stateBase, err := xdg.StateDir()
 	require.NoError(t, err)
-	loc := job.Location{CacheDir: cacheDir, StateBase: stateBase, Root: t.TempDir()}
+	loc := jobs.Location{CacheDir: cacheDir, StateBase: stateBase, Root: t.TempDir()}
 	served := ServedIn(t.Context(), loc)(next)
 	require.Len(t, served, 2, "an unbound reader keeps the lot")
 

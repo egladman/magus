@@ -17,7 +17,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/ward"
@@ -155,7 +155,7 @@ func commitAuthority(t *testing.T, ctx context.Context, root string) {
 	rules, err := builtin.AdvanceRules()
 	require.NoError(t, err)
 	loc.Authorizer = rules
-	store := job.NewStore(loc)
+	store := jobs.NewStore(loc)
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	for _, row := range rows {

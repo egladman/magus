@@ -370,7 +370,7 @@ var modules = []Module{
 			{Name: "check", Doc: "check judges files. Setting exempt maps a path to the reason it may break the rule; an", Sig: "magus/analyzer/generated-code-lives-in-gen\\check(files: [Path], settings: {str: any}) > [Finding] !> any"},
 			{Name: "exempted", Doc: "exempted drops each finding exempt names, and reports each exempt entry that matched none.", Sig: "magus/analyzer/generated-code-lives-in-gen\\exempted(found: [Finding], exempt: {str: any}) > [Finding]"},
 			{Name: "outputGlobs", Doc: "outputGlobs is every declared output glob, rooted at the workspace.", Sig: "magus/analyzer/generated-code-lives-in-gen\\outputGlobs(graph: magus\\TargetGraph) > [str]"},
-			{Name: "judge", Doc: "judge reports each generated file outside gen/ and each hand-written one inside it. It", Sig: "magus/analyzer/generated-code-lives-in-gen\\judge(files: [Path], outputs: [str]) > [Finding] !> any"},
+			{Name: "judge", Doc: "judge reports each generated file outside gen/ and each hand-written one inside it. It", Sig: "magus/analyzer/generated-code-lives-in-gen\\judge(files: [Path], outputs: [str]) > result\\Result::<[Finding]>"},
 			{Name: "boundToItsPackage", Doc: "boundToItsPackage reports whether p cannot move to gen/. A Go test file shares its", Sig: "magus/analyzer/generated-code-lives-in-gen\\boundToItsPackage(p: str) > bool"},
 			{Name: "underGen", Doc: "underGen reports whether p sits inside a directory named gen.", Sig: "magus/analyzer/generated-code-lives-in-gen\\underGen(p: str) > bool"},
 			{Name: "markerLine", Doc: "markerLine is the line of the generated marker in src's leading comment, or 0.", Sig: "magus/analyzer/generated-code-lives-in-gen\\markerLine(src: str) > int"},

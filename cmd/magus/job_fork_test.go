@@ -10,7 +10,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/guard"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
@@ -111,7 +111,7 @@ func (s *ForkGraderSuite) TestEveryVerdictMatchesTheUnsharedGrader() {
 		for i, row := range s.rows() {
 			check := s.checks()[i]
 			want := grade(s.T().Context(), s.root, row)
-			s.Equal(want, g.Grade(s.T().Context(), s.root, row), job.CheckCommand(check))
+			s.Equal(want, g.Grade(s.T().Context(), s.root, row), jobs.CheckCommand(check))
 			if want.Denied {
 				denied[check.Target] = true
 			}

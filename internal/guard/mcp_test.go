@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,7 +34,7 @@ func TestClientPutRendersEveryMergedField(t *testing.T) {
 		merged++
 		line := buildCall(hint.ToolClient.String(), clientScript(fmt.Sprintf("import \"magus\"; magus\\workspace().putJob(\"a/b\", opts: {\"%s\": \"x\"});", field)), "")
 		assert.Contains(t, mcpParams(strings.Fields(line)), field,
-			"job.DecodePut applies %q, so a put carrying it has to be judged", field)
+			"jobs.DecodePut applies %q, so a put carrying it has to be judged", field)
 	}
 	require.NotZero(t, merged, "the probe found no merged field at all, so it is measuring nothing")
 }
@@ -63,11 +63,11 @@ func jobMergeApplies(key string) bool {
 		"declared", "magus run test .", []any{"x"}, true,
 		[]any{map[string]any{"id": "g", "check": map[string]any{"target": "test", "project": "."}}},
 	} {
-		put, err := job.DecodePut(map[string]any{key: value})
+		put, err := jobs.DecodePut(map[string]any{key: value})
 		if err != nil {
 			continue
 		}
-		apply, err := job.PutMerge(put)
+		apply, err := jobs.PutMerge(put)
 		if err != nil {
 			continue
 		}

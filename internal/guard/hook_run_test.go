@@ -23,7 +23,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/codec/json"
@@ -1253,8 +1253,8 @@ func TestHookCmdGradesAgainstTheLedger(t *testing.T) {
 	// hook's inherited lease-b was passed in as a flag and outranked both of these.
 	t.Run("the session's binding outranks the baggage claim", func(t *testing.T) {
 		t.Setenv(recorder.EnvBaggage, "")
-		require.NoError(t, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).
-			Bind(job.Caller{Session: "bound-session"}, "lease-a"))
+		require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).
+			Bind(jobs.Caller{Session: "bound-session"}, "lease-a"))
 		t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=lease-b")
 		got, err := run(owned, "--path", "--session", "bound-session", "-o", "json")
 		require.NoError(t, err, "graded under the binding's lease-a, whose ground this is")
@@ -1306,8 +1306,8 @@ func TestHookCmdRefusesAHarnessRewireUnderEveryLeaseSource(t *testing.T) {
 		},
 		"session": {
 			setup: func(t *testing.T, _ context.Context, cacheDir, root string) {
-				require.NoError(t, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).
-					Bind(job.Caller{Session: "bound-session"}, "lease-a"))
+				require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).
+					Bind(jobs.Caller{Session: "bound-session"}, "lease-a"))
 			},
 			args: []string{"--session", "bound-session"},
 			want: `"lease_from": "agent"`,
@@ -1406,7 +1406,7 @@ func TestShellReadsHowTheHostRunsTheCall(t *testing.T) {
 	testkit.Isolate(t)
 	root, cacheDir := testkit.NewRepository(t, nil).Root(), t.TempDir()
 	row := jobtypes.Job{ID: "worker", Paths: jobtypes.Paths{Write: []string{"a.go"}}, Check: rawCheck("test", "."), State: jobtypes.StateRunning, Registered: 1}
-	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
+	_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	require.NoError(t, err)
 	ctx := WithLocation(t.Context(), cacheDir, root, "")
 	run := func(flags ...string) verdict.Judgment {
@@ -1474,5 +1474,5 @@ func installHostRows(t *testing.T, host string, limits types.Limits, rows ...typ
 // bindCheckout binds the checkout whose cache dir is cacheDir to the job id, as a marker.
 func bindCheckout(t *testing.T, cacheDir, id string) {
 	t.Helper()
-	require.NoError(t, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}).Bind(job.Caller{}, id))
+	require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}).Bind(jobs.Caller{}, id))
 }

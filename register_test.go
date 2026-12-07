@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/guard/builtin"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/step"
@@ -665,7 +665,7 @@ func (s *SpawnRuleSuite) TestAForkAboveItsParentIsRefusedWithTheRulesCode() {
 		Skills: []tier.SkillVariant{tier.SkillVariantFull, tier.SkillVariantShort},
 	})
 	s.Require().NoError(err)
-	store := job.NewStore(job.Location{
+	store := jobs.NewStore(jobs.Location{
 		StateBase: t.TempDir(), CacheDir: t.TempDir(), Root: t.TempDir(), Actor: &jobtypes.Actor{},
 		ModelTiers: set, SpawnRule: tier.Ceiling,
 		SpawnCeiling: func(context.Context) (builtin.Setting, error) { return builtin.Setting{Decision: builtin.Deny}, nil },

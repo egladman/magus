@@ -16,7 +16,7 @@ import (
 
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/types"
 )
@@ -244,7 +244,7 @@ func (s Skew) Diagnostic() *types.DiagnosticError {
 	remedy := fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: `%s`",
 		config.ReleaseCommand(config.RequiredVersionAt(s.Root)))
 	if hook := config.CheckoutHookAt(s.Root); hook != "" {
-		line := job.CheckoutBootstrap(hook, s.Root)
+		line := jobs.CheckoutBootstrap(hook, s.Root)
 		if exe, err := os.Executable(); err == nil {
 			line = exe + strings.TrimPrefix(line, "./magus")
 		}

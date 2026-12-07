@@ -19,7 +19,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/agent"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -370,7 +370,7 @@ func JudgeWithin(ctx context.Context, base Dependencies, req Request, judge func
 			log.record(p)
 		}
 	}
-	ctx = job.WithCallClock(context.WithValue(ctx, phaseLogKey{}, log), log.beginCall)
+	ctx = jobs.WithCallClock(context.WithValue(ctx, phaseLogKey{}, log), log.beginCall)
 	deadline, _ := ctx.Deadline()
 	done := make(chan verdict.Judgment, 1)
 	go func() { done <- judge(ctx) }()

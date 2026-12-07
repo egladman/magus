@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/hint"
-	jobstore "github.com/egladman/magus/internal/job"
+	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"mvdan.cc/sh/v3/syntax"

@@ -253,8 +253,8 @@ linters:
             - {file: internal/interp/bindings/skills.go, reason: staged}
             - {file: internal/interp/runtime.go, reason: staged}
             - {file: internal/interp/transform/transform.go, reason: staged}
-            - {file: internal/job/checkout.go, reason: staged}
-            - {file: internal/job/claim.go, reason: staged}
+            - {file: internal/jobs/checkout.go, reason: staged}
+            - {file: internal/jobs/claim.go, reason: staged}
             - {file: internal/queue/apply.go, reason: staged}
             - {file: internal/spell/remote/imports.go, reason: staged}
             - {file: internal/ward/shadow.go, reason: staged}
@@ -577,7 +577,7 @@ linters:
         original-url: github.com/egladman/magus/libs/conventions
         settings:
           module: github.com/egladman/magus
-          dirs: [internal/queue, internal/job, internal/handler, internal/service, cmd/magus]
+          dirs: [internal/queue, internal/jobs, internal/handler, internal/service, cmd/magus]
           hint: >-
             magus reaches a provider only by a Buzz op it invokes (docs/design/judgment/provider-io-is-buzz.md, "provider
             I/O is Buzz"); an allow entry below is for magus's own remote services

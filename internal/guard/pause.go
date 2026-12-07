@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 )
 
 const denyRuleLeasePaused denyRuleName = "lease-paused"
@@ -38,7 +38,7 @@ func denyPausedLease(ctx context.Context, deps Dependencies, actingLease, comman
 		return denial{}
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: %s.", job.PausedLine(standing.row)),
+		Say: fmt.Sprintf("magus workspace: %s.", jobs.PausedLine(standing.row)),
 		Why: "A person paused this job to free the machine for other work. Nothing is preempted, so a run already holding the budget finishes; wait for the resume or the pause's bound, or exit the job with what you have.",
 	}
 }

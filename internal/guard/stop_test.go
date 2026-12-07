@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -38,7 +38,7 @@ func filedResult(id string, result *jobtypes.Result) jobtypes.Attempt {
 // an exported fixture breaches the export-scope ceiling.
 func storeTries(t *testing.T, at location, tries ...jobtypes.Attempt) {
 	t.Helper()
-	path, err := job.NewStore(at.jobs()).Path()
+	path, err := jobs.NewStore(at.jobs()).Path()
 	require.NoError(t, err)
 	lines := make([][]byte, 0, len(tries))
 	for _, a := range tries {
@@ -341,12 +341,12 @@ func TestSubagentStoppedNeedsAnAgent(t *testing.T) {
 func TestEndStoppedSessionStampsTheJobOnlyWhenTheStopStands(t *testing.T) {
 	root := t.TempDir()
 	commitCheckout(t, root)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
 	_, err := store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 	require.NoError(t, err)
 	_, err = store.Exec(t.Context(), "w")
 	require.NoError(t, err)
-	worker := job.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
+	worker := jobs.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
 	require.NoError(t, store.Bind(worker, "w"))
 	stop := subagentStop(t, worker.Agent, "/x/agent.jsonl")
 
@@ -372,12 +372,12 @@ func TestEndStoppedSessionStampsTheJobOnlyWhenTheStopStands(t *testing.T) {
 func TestEndStoppedSessionEndsTheJobAtASessionEnd(t *testing.T) {
 	root := t.TempDir()
 	commitCheckout(t, root)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
 	_, err := store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 	require.NoError(t, err)
 	_, err = store.Exec(t.Context(), "w")
 	require.NoError(t, err)
-	holder := job.Caller{Host: "claude-code", Session: "8f2c6a1e"}
+	holder := jobs.Caller{Host: "claude-code", Session: "8f2c6a1e"}
 	require.NoError(t, store.Bind(holder, "w"))
 	end := hookJSON(t, map[string]any{"session_id": "8f2c6a1e", "hook_event_name": "SessionEnd", "reason": "prompt_input_exit"})
 
@@ -396,12 +396,12 @@ func TestJudgeStampsTheJobASubagentStopReleasesAndItsNextCallClears(t *testing.T
 	ctx, cacheDir := spawnFixture(t)
 	at := hookLocation(ctx, Dependencies{})
 	commitCheckout(t, at.workspace)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: at.workspace, CacheDir: cacheDir, Actor: &jobtypes.Actor{}})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: at.workspace, CacheDir: cacheDir, Actor: &jobtypes.Actor{}})
 	_, err := store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 	require.NoError(t, err)
 	_, err = store.Exec(t.Context(), "w")
 	require.NoError(t, err)
-	worker := job.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
+	worker := jobs.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
 	require.NoError(t, store.Bind(worker, "w"))
 
 	// A stop that stands: stop-unfiled would refuse this unfiled row's first.
@@ -413,7 +413,7 @@ func TestJudgeStampsTheJobASubagentStopReleasesAndItsNextCallClears(t *testing.T
 	require.Len(t, rows, 1)
 	assert.Equal(t, jobtypes.StateRunning, rows[0].State, rows[0].EndReason)
 	assert.NotZero(t, rows[0].HolderStopped)
-	assert.Equal(t, job.Binding{Job: "w"}, store.Binding(worker), "no tombstone")
+	assert.Equal(t, jobs.Binding{Job: "w"}, store.Binding(worker), "no tombstone")
 
 	Judge(ctx, Dependencies{}, Request{Input: hookJSON(t, map[string]any{
 		"session_id": worker.Session, "agent_id": worker.Agent, "hook_event_name": "PreToolUse",
@@ -431,12 +431,12 @@ func TestJudgeLeavesTheJobOfAStopNamingNoAgent(t *testing.T) {
 	ctx, cacheDir := spawnFixture(t)
 	at := hookLocation(ctx, Dependencies{})
 	commitCheckout(t, at.workspace)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: at.workspace, CacheDir: cacheDir, Actor: &jobtypes.Actor{}})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: at.workspace, CacheDir: cacheDir, Actor: &jobtypes.Actor{}})
 	_, err := store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 	require.NoError(t, err)
 	_, err = store.Exec(t.Context(), "w")
 	require.NoError(t, err)
-	holder := job.Caller{Host: "cursor", Session: "8f2c6a1e"}
+	holder := jobs.Caller{Host: "cursor", Session: "8f2c6a1e"}
 	require.NoError(t, store.Bind(holder, "w"))
 
 	Judge(ctx, Dependencies{}, Request{Input: rootStop(t, writeTranscript(t)), Host: "cursor"})
@@ -585,12 +585,12 @@ func TestASubagentWaitingOnItsBoundedRunKeepsItsJob(t *testing.T) {
 
 	root := t.TempDir()
 	commitCheckout(t, root)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
 	_, err := store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 	require.NoError(t, err)
 	_, err = store.Exec(t.Context(), "w")
 	require.NoError(t, err)
-	worker := job.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
+	worker := jobs.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
 	require.NoError(t, store.Bind(worker, "w"))
 	stop := subagentStop(t, worker.Agent, transcript)
 
@@ -665,15 +665,15 @@ func TestJudgeStopLetsAResumedSubagentStop(t *testing.T) {
 	}
 }
 
-func waitingStore(t *testing.T) (*job.Store, job.Caller) {
+func waitingStore(t *testing.T) (*jobs.Store, jobs.Caller) {
 	root := t.TempDir()
 	commitCheckout(t, root)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
 	_, err := store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 	require.NoError(t, err)
 	_, err = store.Exec(t.Context(), "w")
 	require.NoError(t, err)
-	worker := job.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
+	worker := jobs.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
 	require.NoError(t, store.Bind(worker, "w"))
 	_, err = store.StartAttempt(t.Context(), "w", time.Now())
 	require.NoError(t, err)
@@ -717,12 +717,12 @@ func TestEndStoppedSessionKeepsTheJobOfAResumedSubagent(t *testing.T) {
 		t.Run(fmt.Sprintf("%s at %q", tc.version, tc.from), func(t *testing.T) {
 			root := t.TempDir()
 			commitCheckout(t, root)
-			store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
+			store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), Root: root, CacheDir: t.TempDir(), Actor: &jobtypes.Actor{}})
 			_, err := store.Update(t.Context(), "w", func(row *jobtypes.Job) { *row = jobtypes.Job{ID: "w", State: jobtypes.StateDeclared} })
 			require.NoError(t, err)
 			_, err = store.Exec(t.Context(), "w")
 			require.NoError(t, err)
-			worker := job.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
+			worker := jobs.Caller{Host: "claude-code", Session: "8f2c6a1e", Agent: "a05d44b006f8f68af"}
 			require.NoError(t, store.Bind(worker, "w"))
 			transcript := writeTranscript(t, stampVersion(bgSearchCall, tc.version), stampVersion(bgSearchResult, tc.version))
 

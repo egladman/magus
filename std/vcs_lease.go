@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/sandbox"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -67,8 +67,8 @@ func vcsLeaseRefusal(ctx context.Context, backend string, args []string, dir str
 	// No user state dir leaves the checkout with no record and the store unreadable, which
 	// liveRow below meets as no live row, as it does any unreadable store.
 	stateBase, _ := xdg.StateDir()
-	loc := job.Location{CacheDir: cd.CacheDir(), StateBase: stateBase, Root: ws.Root()}
-	lease, _ := job.ActingLease(loc, jobtypes.LeaseFromContext(ctx))
+	loc := jobs.Location{CacheDir: cd.CacheDir(), StateBase: stateBase, Root: ws.Root()}
+	lease, _ := jobs.ActingLease(loc, jobtypes.LeaseFromContext(ctx))
 	if lease == "" {
 		return nil
 	}
@@ -106,8 +106,8 @@ func childEnv(ctx context.Context) []string {
 
 // liveRow is lease's live row in the store at loc, false when the store holds none or
 // cannot be read.
-func liveRow(ctx context.Context, loc job.Location, lease string) (jobtypes.Job, bool) {
-	rows, err := job.NewStore(loc).List(ctx)
+func liveRow(ctx context.Context, loc jobs.Location, lease string) (jobtypes.Job, bool) {
+	rows, err := jobs.NewStore(loc).List(ctx)
 	if err != nil {
 		return jobtypes.Job{}, false
 	}

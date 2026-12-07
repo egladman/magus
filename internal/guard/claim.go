@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -37,7 +37,7 @@ func gradeClaimedDeclarations(ctx context.Context, workspace string, me jobtypes
 	if len(others) == 0 {
 		return writeGrade{}
 	}
-	mine := job.ClaimedDeclarations(me, rel)
+	mine := jobs.ClaimedDeclarations(me, rel)
 	if mine == nil {
 		// me covers rel whole, or not at all: the path verdict already said which.
 		return writeGrade{}
@@ -126,7 +126,7 @@ func growNarrowedHold(ctx context.Context, at location, checkout string, me jobt
 	}
 	loc := at.jobs()
 	loc.Root = checkout
-	row, added, err := job.NarrowHold(ctx, job.NewStore(loc), me.ID, rel, touched, "")
+	row, added, err := jobs.NarrowHold(ctx, jobs.NewStore(loc), me.ID, rel, touched, "")
 	switch {
 	case err != nil && narrowed:
 		return writeGrade{Decision: verdict.Advise,

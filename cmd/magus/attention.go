@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
@@ -164,7 +164,7 @@ func attentionDispose(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return sessions.DisposeError(err, rest[0], dir)
 	}
-	if err := job.ReleaseRequestDisposed(ctx, root, req); err != nil {
+	if err := jobs.ReleaseRequestDisposed(ctx, root, req); err != nil {
 		slog.WarnContext(ctx, fmt.Sprintf("disposed %s, but its holder's row still carries it", req.ID), attr.Error(err), attr.Unchecked())
 	}
 

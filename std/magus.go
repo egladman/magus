@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/guard/builtin"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/queue"
 	codecjson "github.com/egladman/magus/libs/codec/json"
@@ -1538,8 +1538,8 @@ type workspaceJobLimits interface {
 // it holds no state beyond its path and lock, and a cross-process race over the file is
 // already accepted for v1 (see internal/job/store.go): a magusfile target is just
 // another such process.
-func jobStoreFromContext(ctx context.Context, member string) (*job.Store, error) {
-	if job.HasSnapshot(ctx) {
+func jobStoreFromContext(ctx context.Context, member string) (*jobs.Store, error) {
+	if jobs.HasSnapshot(ctx) {
 		return nil, fmt.Errorf("magus\\%s: the job store is read-only here: a guard rule reads the rows the guard already read, through magus\\workspace().jobs, and cannot change them", member)
 	}
 	ws := types.WorkspaceFromContext(ctx)
@@ -1560,7 +1560,7 @@ func jobStoreFromContext(ctx context.Context, member string) (*job.Store, error)
 	if err != nil {
 		return nil, fmt.Errorf("%s: resolve the user state dir that holds the job store: %w", member, err)
 	}
-	loc := job.Location{CacheDir: cd.CacheDir(), StateBase: stateBase, Root: ws.Root()}
+	loc := jobs.Location{CacheDir: cd.CacheDir(), StateBase: stateBase, Root: ws.Root()}
 	// Recovered by assertion like workspaceCacheDir; declared here, inside the one
 	// declaration this door owns.
 	type modelTiered interface {
@@ -1575,7 +1575,7 @@ func jobStoreFromContext(ctx context.Context, member string) (*job.Store, error)
 	}
 	// The guard lives above this package, so the workspace supplies the grader a fork
 	// through this door grades its declared check with.
-	if graded, ok := ws.(interface{ CheckGrader() job.CheckGrader }); ok {
+	if graded, ok := ws.(interface{ CheckGrader() jobs.CheckGrader }); ok {
 		loc.Grader = graded.CheckGrader()
 	}
 	// std cannot import internal/agent, which loads the harness spells, so the workspace
@@ -1602,10 +1602,10 @@ func jobStoreFromContext(ctx context.Context, member string) (*job.Store, error)
 	// could otherwise unset BAGGAGE and become an apparent orchestrator mid-run. It is
 	// the claim, so the checkout's record still outranks it.
 	if claim := jobtypes.LeaseFromContext(ctx); claim != "" {
-		lease, _ := job.ActingLease(loc, claim)
+		lease, _ := jobs.ActingLease(loc, claim)
 		loc.Actor = &jobtypes.Actor{Lease: lease}
 	}
-	return job.NewStore(loc), nil
+	return jobs.NewStore(loc), nil
 }
 
 // MagusListJob backs magus\workspace().jobs() with one typed report.
@@ -1616,13 +1616,13 @@ func jobStoreFromContext(ctx context.Context, member string) (*job.Store, error)
 // verdict it adds to read one store. That path leaves footprints unmeasured: it is the
 // guard's hot path, and measuring reads the version control.
 func MagusListJob(ctx context.Context) (jobtypes.List, error) {
-	if snap, pinned := job.SnapshotFromContext(ctx); pinned {
+	if snap, pinned := jobs.SnapshotFromContext(ctx); pinned {
 		if snap.Err != nil {
 			return jobtypes.List{}, snap.Err
 		}
 		snap = snap.Clone()
 		list := jobtypes.NewList(snap.Rows)
-		list.Attempts = job.BoundAttempts(snap.Rows, snap.Attempts, time.Now().Unix())
+		list.Attempts = jobs.BoundAttempts(snap.Rows, snap.Attempts, time.Now().Unix())
 		return list, nil
 	}
 	store, err := jobStoreFromContext(ctx, "job.list")
@@ -1647,7 +1647,7 @@ func MagusListJob(ctx context.Context) (jobtypes.List, error) {
 // A rule reads the rows the guard
 // pinned, and the version control only for this call.
 func MagusUnmergedJob(ctx context.Context, workspace string) (jobtypes.UnmergedReport, error) {
-	if snap, pinned := job.SnapshotFromContext(ctx); pinned {
+	if snap, pinned := jobs.SnapshotFromContext(ctx); pinned {
 		if snap.Err != nil {
 			return jobtypes.UnmergedReport{}, snap.Err
 		}
@@ -1658,7 +1658,7 @@ func MagusUnmergedJob(ctx context.Context, workspace string) (jobtypes.UnmergedR
 	if err != nil {
 		return jobtypes.UnmergedReport{}, err
 	}
-	snap := job.ReadSnapshot(ctx, store)
+	snap := jobs.ReadSnapshot(ctx, store)
 	if snap.Err != nil {
 		return jobtypes.UnmergedReport{}, snap.Err
 	}
@@ -1669,7 +1669,7 @@ func MagusUnmergedJob(ctx context.Context, workspace string) (jobtypes.UnmergedR
 // list that does not read is named in Unknown, so no work reads as proposed by it.
 func unmergedWithChanges(ctx context.Context, workspace string, rows []jobtypes.Job, tries jobtypes.Attempts) jobtypes.UnmergedReport {
 	open, err := queue.OpenChanges(workspace)
-	report := job.UnmergedAgainst(ctx, workspace, rows, tries, open)
+	report := jobs.UnmergedAgainst(ctx, workspace, rows, tries, open)
 	if err != nil {
 		report.Unknown = strings.TrimPrefix(fmt.Sprintf("%s; the change list could not be read: %v", report.Unknown, err), "; ")
 	}
@@ -1706,7 +1706,7 @@ func MagusForkFactsJob(ctx context.Context, workspace string) (jobtypes.ForkFact
 		return jobtypes.ForkFacts{}, err
 	}
 	var rows []jobtypes.Job
-	if snap, pinned := job.SnapshotFromContext(ctx); pinned {
+	if snap, pinned := jobs.SnapshotFromContext(ctx); pinned {
 		if snap.Err != nil {
 			return jobtypes.ForkFacts{}, snap.Err
 		}
@@ -1721,7 +1721,7 @@ func MagusForkFactsJob(ctx context.Context, workspace string) (jobtypes.ForkFact
 		}
 	}
 	open, openErr := queue.OpenChanges(workspace)
-	facts := job.ForkFacts(ctx, workspace, rows, last, open)
+	facts := jobs.ForkFacts(ctx, workspace, rows, last, open)
 	if openErr != nil {
 		facts.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
 	}
@@ -1737,7 +1737,7 @@ func MagusPutJob(ctx context.Context, id string, put jobtypes.Put) (jobtypes.Job
 	if err != nil {
 		return jobtypes.Job{}, err
 	}
-	merge, err := job.PutMerge(put)
+	merge, err := jobs.PutMerge(put)
 	if err != nil {
 		return jobtypes.Job{}, err
 	}
@@ -1748,23 +1748,23 @@ func MagusPutJob(ctx context.Context, id string, put jobtypes.Put) (jobtypes.Job
 	}
 	// No symbol reader: a magusfile target holds no loaded graph, so only the ambiguity
 	// check is skipped here, and the gate still refuses to certify an unresolved name.
-	return job.ForkMerge(ctx, store.InWorkspace(contextJobWorkspace(ctx, ws)), strings.TrimSpace(id), merge, limits, nil)
+	return jobs.ForkMerge(ctx, store.InWorkspace(contextJobWorkspace(ctx, ws)), strings.TrimSpace(id), merge, limits, nil)
 }
 
 // contextJobWorkspace is ws as a job record's validation reads it. A view that wraps no
 // repository answers All by panicking; that is reported as Unavailable like an empty one,
 // so the checks that need projects say they did not run.
-func contextJobWorkspace(ctx context.Context, ws types.WorkspaceRepository) (validated job.Workspace) {
+func contextJobWorkspace(ctx context.Context, ws types.WorkspaceRepository) (validated jobs.Workspace) {
 	defer func() {
 		if r := recover(); r != nil {
-			validated = job.Workspace{Unavailable: fmt.Sprintf("the workspace on the context could not list its projects: %v", r)}
+			validated = jobs.Workspace{Unavailable: fmt.Sprintf("the workspace on the context could not list its projects: %v", r)}
 		}
 	}()
 	projects := ws.All()
 	if len(projects) == 0 {
-		return job.Workspace{Unavailable: "the workspace on the context lists no projects"}
+		return jobs.Workspace{Unavailable: "the workspace on the context lists no projects"}
 	}
-	return job.Workspace{Projects: projects, Ignored: job.VCSIgnored(ctx, ws.Root())}
+	return jobs.Workspace{Projects: projects, Ignored: jobs.VCSIgnored(ctx, ws.Root())}
 }
 
 // MagusRegisterJob backs magus\job(id).register().
@@ -1782,7 +1782,7 @@ func MagusRegisterJob(ctx context.Context, id string) (jobtypes.Job, string, err
 	if err != nil {
 		return jobtypes.Job{}, "", err
 	}
-	return row, job.BaseAdvice(row), nil
+	return row, jobs.BaseAdvice(row), nil
 }
 
 // MagusClearJob backs magus\workspace().clearJobs() and counts what it drops.
@@ -1800,7 +1800,7 @@ func MagusClearJob(ctx context.Context) (int, error) {
 // needs no workspace.
 func MagusJobSchema(_ context.Context) (map[string]any, error) {
 	var schema map[string]any
-	if err := codecjson.Unmarshal([]byte(job.DeclarationSchema), &schema); err != nil {
+	if err := codecjson.Unmarshal([]byte(jobs.DeclarationSchema), &schema); err != nil {
 		return nil, fmt.Errorf("decode the job record schema: %w", err)
 	}
 	return schema, nil
@@ -1840,7 +1840,7 @@ func MagusExitJob(ctx context.Context, id string, result jobtypes.Result) (jobty
 	if err != nil {
 		return jobtypes.Job{}, err
 	}
-	return job.Exit(ctx, store, strings.TrimSpace(id), &result, jobAttemptFromContext)
+	return jobs.Exit(ctx, store, strings.TrimSpace(id), &result, jobAttemptFromContext)
 }
 
 // MagusAbandonJob backs magus\job(id).exit without a result.
@@ -1849,7 +1849,7 @@ func MagusAbandonJob(ctx context.Context, id string) (jobtypes.Job, error) {
 	if err != nil {
 		return jobtypes.Job{}, err
 	}
-	return job.Exit(ctx, store, strings.TrimSpace(id), nil, nil)
+	return jobs.Exit(ctx, store, strings.TrimSpace(id), nil, nil)
 }
 
 // MagusWaitJob backs magus\job(id).wait.
@@ -1865,12 +1865,12 @@ func MagusWaitJob(ctx context.Context, id string, result *jobtypes.Result) (jobt
 	// in-process handle on. A symbol gate verified from Buzz therefore REFUSES, naming
 	// the graph it could not read, rather than passing on an observation nobody made.
 	// The CLI and the MCP tool both hold one and wire it.
-	observe := job.CheckpointObserver(types.WorkspaceFromContext(ctx).Root(), nil)
+	observe := jobs.CheckpointObserver(types.WorkspaceFromContext(ctx).Root(), nil)
 	if result == nil {
-		return job.Wait(ctx, store, strings.TrimSpace(id), nil, nil, observe, nil)
+		return jobs.Wait(ctx, store, strings.TrimSpace(id), nil, nil, observe, nil)
 	}
 	report := *result
-	return job.Wait(ctx, store, strings.TrimSpace(id), &report, jobAttemptFromContext, observe, nil)
+	return jobs.Wait(ctx, store, strings.TrimSpace(id), &report, jobAttemptFromContext, observe, nil)
 }
 
 // MagusDescribeFile classifies paths as generated output, declared source, or

@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/doctor"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
@@ -289,7 +289,7 @@ func Gather(ctx context.Context, root string, ws types.WorkspaceRepository, r Re
 		brief.Unmerged.Unknown = snap.Err.Error()
 	} else {
 		rows, tries := snap.Rows, jobtypes.NewAttempts(snap.Attempts)
-		brief.Unmerged = job.Unmerged(ctx, root, rows, tries)
+		brief.Unmerged = jobs.Unmerged(ctx, root, rows, tries)
 		acting := r.ActingLease(ctx, root)
 		brief.Leases, brief.OtherLeases = briefLeases(rows, acting, root)
 		brief.Jobs = sessionJobTree(ctx, rows, tries, acting, root, vcsOpts)
@@ -470,12 +470,12 @@ func briefLeases(rows []jobtypes.Job, acting, root string) (leases []briefLease,
 }
 
 // readJobSnapshot lists the repository's job store once for both the leases and the tree, with its tries.
-func readJobSnapshot(ctx context.Context, r Readers, root string) job.Snapshot {
+func readJobSnapshot(ctx context.Context, r Readers, root string) jobs.Snapshot {
 	store, err := r.OpenJobs(ctx, root)
 	if err != nil {
-		return job.Snapshot{Err: err}
+		return jobs.Snapshot{Err: err}
 	}
-	return job.ReadSnapshot(ctx, store)
+	return jobs.ReadSnapshot(ctx, store)
 }
 
 // sessionJobTree is the jobs under this session's root, nil when it owns none. The CLI
@@ -502,7 +502,7 @@ func sessionJobTree(ctx context.Context, rows []jobtypes.Job, tries jobtypes.Att
 	}
 	out := &briefJobTree{Root: acting}
 	// The root's own row is not in the tree, so its forks are the top level.
-	for _, line := range job.TreeOrder(withoutParent(tree, acting)) {
+	for _, line := range jobs.TreeOrder(withoutParent(tree, acting)) {
 		if line.Job.State == jobtypes.StateExited && line.Job.Rejection == nil {
 			out.Uncollected = append(out.Uncollected, line.Job.ID)
 		}
@@ -865,7 +865,7 @@ func unintegratedBranches(ctx context.Context, r Readers, root string) *briefUni
 		out.Unknown = err.Error()
 		return out
 	}
-	var waiting []job.Unintegrated
+	var waiting []jobs.Unintegrated
 	waiting, err = store.UnintegratedBranches(ctx)
 	switch {
 	case err != nil:
@@ -1058,7 +1058,7 @@ func claimLines(claims []jobtypes.Claim) []string {
 // configuration or on the job store's wiring, which this package does not own.
 type Readers struct {
 	// OpenJobs opens the job store of the workspace at root.
-	OpenJobs func(ctx context.Context, root string) (*job.Store, error)
+	OpenJobs func(ctx context.Context, root string) (*jobs.Store, error)
 	// ActingLease is the lease a CLI call acts under in root's checkout, "" when none.
 	ActingLease func(ctx context.Context, root string) string
 	// PromptCache is the prompt-cache clock of root's checkout at now.

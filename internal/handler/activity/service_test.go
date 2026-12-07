@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/egladman/magus/internal/auth"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -558,11 +558,11 @@ func TestListActivityEvents_RejectsBadPageToken(t *testing.T) {
 // returns a client for it. connect.ServerStream has no injectable test sink, so a streaming
 // RPC is exercised end to end, the shape the viewer and status stream tests already use.
 // The poll is tightened so a test does not wait on the production cadence.
-func watchClient(t *testing.T, dir string, rows []jobtypes.Job, files chan job.FeedEvent) activityv1alpha1connect.ActivityServiceClient { //nolint:ireturn // the generated client type is an interface; the implementation is chosen at runtime
+func watchClient(t *testing.T, dir string, rows []jobtypes.Job, files chan jobs.FeedEvent) activityv1alpha1connect.ActivityServiceClient { //nolint:ireturn // the generated client type is an interface; the implementation is chosen at runtime
 	t.Helper()
 	s := NewService(func() []Workspace { return []Workspace{{Root: "/ws" + dir, CacheDir: dir}} },
 		WithJobs(func() []jobtypes.Job { return rows }),
-		WithFileChanges(func(context.Context) <-chan job.FeedEvent { return files }))
+		WithFileChanges(func(context.Context) <-chan jobs.FeedEvent { return files }))
 	s.poll = 5 * time.Millisecond
 	path, handler := activityv1alpha1connect.NewActivityServiceHandler(s)
 	mux := http.NewServeMux()
@@ -591,7 +591,7 @@ func TestWatchActivityEventsMergesThreeProducersForOneJob(t *testing.T) {
 		ID: "pwa/job-watch", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"internal/trail"}},
 		Attempt: &jobtypes.CapturedRun{Found: true, Ref: "out1a2b3c", TimestampMs: 12, Target: "go-test", Project: "."},
 	}}
-	files := make(chan job.FeedEvent, 1)
+	files := make(chan jobs.FeedEvent, 1)
 	client := watchClient(t, dir, rows, files)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -614,7 +614,7 @@ func TestWatchActivityEventsMergesThreeProducersForOneJob(t *testing.T) {
 
 	// The file watcher's half: nothing here asked the worker anything, and the path alone
 	// named it.
-	files <- job.FeedEvent{Ts: 20, Kind: job.FeedFile, Job: "pwa/job-watch", WritePath: "internal/trail", Action: "internal/trail/trail.go", Outcome: journal.OutcomeOK}
+	files <- jobs.FeedEvent{Ts: 20, Kind: jobs.FeedFile, Job: "pwa/job-watch", WritePath: "internal/trail", Action: "internal/trail/trail.go", Outcome: journal.OutcomeOK}
 	require.True(t, stream.Receive())
 	assert.Equal(t, activityv1.Kind_KIND_FILE_CHANGE, stream.Msg().GetKind())
 	assert.Equal(t, "internal/trail/trail.go", stream.Msg().GetAction())
@@ -636,7 +636,7 @@ func TestWatchActivityEventsFollowsTheTrailForward(t *testing.T) {
 		Time: time.UnixMilli(1), Kind: journal.CallKindAgentCommand,
 		Name: "already-here", Origin: jobtypes.Origin{Session: "s1"}, Outcome: journal.OutcomeOK, Preview: "guard: pass",
 	})
-	files := make(chan job.FeedEvent)
+	files := make(chan jobs.FeedEvent)
 	client := watchClient(t, dir, nil, files)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -18,7 +18,7 @@ const (
 // was granted part of, and what the row holds there now. Like
 // adviseReleaseRequested it reads only the row.
 func adviseLeaseNarrowed(row jobtypes.Job) advice {
-	if !job.Editing(row) {
+	if !jobs.Editing(row) {
 		return advice{}
 	}
 	var lines []string
@@ -53,7 +53,7 @@ func adviseLeaseNarrowed(row jobtypes.Job) advice {
 // to release write paths, or nothing when there are none. It reads only the
 // row: this runs on every leased call, and a store fold costs seconds.
 func adviseReleaseRequested(row jobtypes.Job) advice {
-	if !job.Editing(row) || len(row.ReleaseRequests) == 0 {
+	if !jobs.Editing(row) || len(row.ReleaseRequests) == 0 {
 		return advice{}
 	}
 	lines := make([]string, 0, len(row.ReleaseRequests))

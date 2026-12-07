@@ -16,7 +16,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/observability/gen/observabilitytest"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
@@ -665,7 +665,7 @@ func TestMainWorkClearsTheForkedRowsCheck(t *testing.T) {
 		{ID: "a2", State: jobtypes.StatePass, Check: rawCheck("lint", "docs")},
 	}
 	tries := []jobtypes.Attempt{filedResult("a2", &jobtypes.Result{Validation: jobtypes.ResultValidation{OutputRef: "out9"}})}
-	ctx := job.WithSnapshot(t.Context(), job.Snapshot{Rows: rows, Attempts: tries})
+	ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{Rows: rows, Attempts: tries})
 	forked := costState{Forked: []string{"a1", "a2"}}
 
 	assert.Empty(t, mainWork(ctx, at, forked, "./magus run go-test . -s"))

@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/unverified"
@@ -138,7 +138,7 @@ func TestCommandRuleSeesTheCheckoutsTheCallerOwns(t *testing.T) {
 	other := jobtypes.Job{ID: "wave/other", Agent: jobtypes.Instructed("the docs"), Paths: jobtypes.Paths{Write: []string{"docs/**"}}, State: jobtypes.StateRunning, Registered: 1}
 	ctx, _ := fleetFixture(t, row, other)
 	at, _ := ctx.Value(locationKey{}).(location)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 	owned, foreign := t.TempDir(), t.TempDir()
 	for id, root := range map[string]string{row.ID: owned, other.ID: foreign} {
 		_, err := store.RecordWorktree(ctx, id, jobtypes.Worktree{Root: root, Source: at.workspace})

@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/interp"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/service/console"
 	"github.com/egladman/magus/internal/settle"
@@ -470,7 +470,7 @@ func vcsLsFilesUsage(w io.Writer) {
 // vcsLsFilesCommand lists the dirty paths a commit of this change wants.
 func vcsLsFilesCommand(ctx context.Context, root string, args []string) error {
 	var lf *flaggen.VCSLsFilesFlags
-	var exclude, projects job.ListFlag
+	var exclude, projects jobs.ListFlag
 	pos, err := commandParse("vcs ls-files", args, func(fs *flag.FlagSet) {
 		lf = flaggen.BindVCSLsFiles(fs)
 		fs.Var(&exclude, flaggen.FlagVCSLsFilesExclude, "Leave out paths this write-path `pattern` covers; repeatable or comma-separated")
@@ -592,7 +592,7 @@ func vcsCheckoutCommand(ctx context.Context, root string, args []string) error {
 
 // emitCheckout renders rec: the structured formats get the record, the
 // terminal its text reading.
-func emitCheckout(rec job.ReviewCheckoutRecord) error {
+func emitCheckout(rec jobs.ReviewCheckoutRecord) error {
 	opts, err := outputOptionsOrDefault()
 	if err != nil {
 		return err

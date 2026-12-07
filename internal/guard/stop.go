@@ -17,7 +17,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -99,10 +99,10 @@ func unfiledRow(ctx context.Context, at location, lease string) (jobtypes.Job, b
 // leaseAttempts are the pinned job store's tries, read when nothing
 // pinned one, as [leaseRows] reads the rows.
 func leaseAttempts(ctx context.Context, at location) (jobtypes.Attempts, error) {
-	if pinned, ok := job.SnapshotFromContext(ctx); ok {
+	if pinned, ok := jobs.SnapshotFromContext(ctx); ok {
 		return jobtypes.NewAttempts(pinned.Attempts), pinned.Err
 	}
-	all, err := job.NewStore(at.jobs()).Attempts(ctx)
+	all, err := jobs.NewStore(at.jobs()).Attempts(ctx)
 	return jobtypes.NewAttempts(all), err
 }
 
@@ -327,7 +327,7 @@ func subagentStopped(raw string) bool {
 // endStoppedSession settles c's row when the guard let raw stand. A SessionEnd
 // ends it and reports true. A holder's stop stamps it unless the host resumes a
 // subagent (see resumedStop) or a session waits on a bounded run.
-func endStoppedSession(ctx context.Context, store *job.Store, c job.Caller, raw, resumesFrom string, v verdict.Judgment) (bool, error) {
+func endStoppedSession(ctx context.Context, store *jobs.Store, c jobs.Caller, raw, resumesFrom string, v verdict.Judgment) (bool, error) {
 	switch {
 	case v.Decision == verdict.Deny:
 		return false, nil
@@ -356,7 +356,7 @@ func endStoppedSession(ctx context.Context, store *job.Store, c job.Caller, raw,
 }
 
 // holdsLease reports a live binding for c, which a session takes with `job exec`.
-func holdsLease(store *job.Store, c job.Caller) bool {
+func holdsLease(store *jobs.Store, c jobs.Caller) bool {
 	b := store.Binding(c)
 	return c.Identified() && b.Job != "" && !b.Gone
 }

@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/libs/termkit"
@@ -34,11 +34,11 @@ func serverCheckDrift(ctx context.Context, root string, args []string) error {
 	}
 	m, err := loadMagus(ctx, root)
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NameCheckDrift, err)
+		return fmt.Errorf("server %s: %w", jobs.NameCheckDrift, err)
 	}
 	res, err := vcs.Resolve(ctx, m.Root(), "", m.VCSOptions())
 	if err != nil {
-		return fmt.Errorf("server %s: %w", job.NameCheckDrift, err)
+		return fmt.Errorf("server %s: %w", jobs.NameCheckDrift, err)
 	}
 	if res.VCS == nil || res.Source == types.VCSSourceDefault {
 		return nil // unversioned tree: nothing to notice
@@ -54,7 +54,7 @@ func serverCheckDrift(ctx context.Context, root string, args []string) error {
 		lines = append(lines, notice)
 		slog.WarnContext(ctx, notice, attr.Notice(""))
 	}
-	if hook.Hook == job.DriftHookPrePush {
+	if hook.Hook == jobs.DriftHookPrePush {
 		remote := hook.Remote
 		if remote == "" {
 			remote = m.ReviewOrigin(ctx).Remote
@@ -70,24 +70,24 @@ func serverCheckDrift(ctx context.Context, root string, args []string) error {
 		}
 	}
 	if len(lines) > 0 {
-		noteJobDesktop(ctx, job.NameCheckDrift, strings.Join(lines, "\n"))
+		noteJobDesktop(ctx, jobs.NameCheckDrift, strings.Join(lines, "\n"))
 	}
 	return nil
 }
 
 // parseCheckDriftArgs reads the worker's flags, the ones [job.DriftHook.Argv] writes. With
 // none it is a commit's run, which is what a drift section an older magus installed calls.
-func parseCheckDriftArgs(args []string) (job.DriftHook, error) {
-	var h job.DriftHook
-	_, err := commandParse("server "+job.NameCheckDrift, args, func(fs *flag.FlagSet) {
-		fs.StringVar(&h.Hook, "hook", job.DriftHookPostCommit, "The hook this run is for: post-commit or pre-push")
+func parseCheckDriftArgs(args []string) (jobs.DriftHook, error) {
+	var h jobs.DriftHook
+	_, err := commandParse("server "+jobs.NameCheckDrift, args, func(fs *flag.FlagSet) {
+		fs.StringVar(&h.Hook, "hook", jobs.DriftHookPostCommit, "The hook this run is for: post-commit or pre-push")
 		fs.StringVar(&h.Remote, "remote", "", "The remote a push goes to")
 		fs.Func("push", "One ref a push sends, as <remote object>:<local object>; repeatable", func(v string) error {
 			remote, local, found := strings.Cut(v, ":")
 			if !found {
 				return fmt.Errorf("want <remote object>:<local object>, got %q", v)
 			}
-			h.Pushes = append(h.Pushes, job.DriftPush{Remote: remote, Local: local})
+			h.Pushes = append(h.Pushes, jobs.DriftPush{Remote: remote, Local: local})
 			return nil
 		})
 		fs.Usage = func() {
@@ -95,7 +95,7 @@ func parseCheckDriftArgs(args []string) (job.DriftHook, error) {
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Notice when HEAD left generated output stale, and for a push, count")
 			fmt.Fprintln(os.Stderr, "the unread hunks of each pushed range. This is the worker for")
-			fmt.Fprintf(os.Stderr, "`%s`; prefer that form.\n", hint.JobRun.With(job.NameCheckDrift))
+			fmt.Fprintf(os.Stderr, "`%s`; prefer that form.\n", hint.JobRun.With(jobs.NameCheckDrift))
 		}
 	})
 	return h, err

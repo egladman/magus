@@ -5,12 +5,12 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/guard"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/types"
 )
 
 // forkHeldWorkspace is the workspace jobWorkspace loaded for ws, nil when it did not.
-func forkHeldWorkspace(ctx context.Context, root string, ws job.Workspace) types.WorkspaceRepository { //nolint:ireturn // nil is the answer for no workspace
+func forkHeldWorkspace(ctx context.Context, root string, ws jobs.Workspace) types.WorkspaceRepository { //nolint:ireturn // nil is the answer for no workspace
 	if ws.Unavailable != "" {
 		return nil
 	}

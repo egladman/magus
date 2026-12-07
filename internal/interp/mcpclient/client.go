@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp/bindings"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/codec/json"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -122,7 +122,7 @@ func InstallCallerLease() {
 		return
 	}
 	_ = os.Unsetenv(LeaseEnv)
-	_ = os.Setenv(job.EnvStampedLease, "1")
+	_ = os.Setenv(jobs.EnvStampedLease, "1")
 	if lease == "" {
 		_ = os.Unsetenv(recorder.EnvBaggage)
 		return

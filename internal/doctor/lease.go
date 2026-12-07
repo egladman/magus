@@ -9,7 +9,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -23,19 +23,19 @@ func (r *runner) checkJobTree(ctx context.Context) check.Check {
 
 // jobPlace places the workspace's job store and checkout record. A user state dir that
 // will not resolve is left empty, which the store reports as an error.
-func (r *runner) jobPlace() job.Location {
+func (r *runner) jobPlace() jobs.Location {
 	stateBase, _ := xdg.StateDir()
-	return job.Location{CacheDir: r.cacheDir(), StateBase: stateBase, Root: r.ws.Root()}
+	return jobs.Location{CacheDir: r.cacheDir(), StateBase: stateBase, Root: r.ws.Root()}
 }
 
 // checkJobTree reports live jobs nobody may be waiting on, including a job blocked on a
 // dependency that ended without passing. Reading the store has already ended every row
 // magus could prove dead (see job.Store.List), so what is left is work somebody took and
 // went quiet on, and the finding names the exit command a person runs for it.
-func checkJobTree(ctx context.Context, loc job.Location, limits config.Jobs, now int64) check.Check {
+func checkJobTree(ctx context.Context, loc jobs.Location, limits config.Jobs, now int64) check.Check {
 	const name = "job-tree"
 
-	rows, err := job.NewStore(job.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
 	if err != nil {
 		return check.Check{Name: name, Status: check.Fail, Evidence: check.EvidenceUnknown,
 			Message: fmt.Sprintf("could not read the job store: %v", err)}
@@ -88,11 +88,11 @@ func (r *runner) checkBoundLease(ctx context.Context) check.Check {
 //
 // Named for the subject (the bound lease), not "binding": that word rhymes with
 // guard-wiring / checkpoint-wiring and suggests a wiring check, which this is not.
-func checkBoundLease(ctx context.Context, loc job.Location, wired ...string) check.Check {
+func checkBoundLease(ctx context.Context, loc jobs.Location, wired ...string) check.Check {
 	const name = "bound-lease"
 
 	claimed := recorder.LeaseFromEnv()
-	id, from := job.ActingLease(loc, claimed)
+	id, from := jobs.ActingLease(loc, claimed)
 	if id == "" {
 		return check.Check{Name: name, Status: check.OK, Message: "no lease bound; the guard advises only"}
 	}
@@ -108,7 +108,7 @@ func checkBoundLease(ctx context.Context, loc job.Location, wired ...string) che
 		}
 	}
 
-	rows, err := job.NewStore(job.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{Root: loc.Root, StateBase: loc.StateBase}).List(ctx, jobtypes.IncludingEnded(), jobtypes.Swept())
 	if err != nil {
 		return check.Check{
 			Name:     name,

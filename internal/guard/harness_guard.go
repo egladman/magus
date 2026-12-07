@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -24,11 +24,11 @@ func RefreshPolicySnapshot(ctx context.Context, w Wiring) {
 // job.RunLease: the checkout's record, else the claim of the process that asked for the
 // work (a forwarded call's lease, else BAGGAGE). A CLI process knows no host session or
 // subagent, so those sources never answer here. place finds root's job location.
-func CheckoutLease(ctx context.Context, root string, place func(root string) (job.Location, error)) (string, jobtypes.LeaseSource, error) {
+func CheckoutLease(ctx context.Context, root string, place func(root string) (jobs.Location, error)) (string, jobtypes.LeaseSource, error) {
 	loc, err := place(root)
 	if err != nil {
 		return "", "", fmt.Errorf("resolve the checkout's lease: %w", err)
 	}
-	lease, from := job.RunLease(ctx, loc)
+	lease, from := jobs.RunLease(ctx, loc)
 	return lease, from, nil
 }

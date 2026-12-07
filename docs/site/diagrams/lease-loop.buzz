@@ -7,7 +7,7 @@ import "result";
 export fun leaseLoopDiagram() > result\Result::<diagram\Diagram> {
     try {
         final vcs = magus\graph().dir("vcs");
-        final jobs = magus\graph().dir("internal/job");
+        final jobs = magus\graph().dir("internal/jobs");
         final describe = magus\graph().dir("internal/describe");
         final verify = magus\graph().dir("internal/changeset");
         final guard = magus\graph().dir("internal/guard");

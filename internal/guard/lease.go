@@ -22,7 +22,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/workspace"
@@ -383,7 +383,7 @@ func denyWorkerBudgetWait(ctx context.Context, deps Dependencies, actingLease, c
 	}
 	return denial{
 		Say: fmt.Sprintf("magus workspace: `%s` may wait for the build budget; lease %s's runs carry --budget-wait 0: `%s`.", elideCommand(command), me.ID, checkCommand(checks[0])),
-		Why: fmt.Sprintf("A claim waits in the broker's queue for budget_wait, 30m by default. A worker never queues for a seat, so `%s` takes `--budget-wait 0`: a full budget refuses it with MGS3009 at once, and the check is filed owed %q.", waits.target, job.OwedNoSeat),
+		Why: fmt.Sprintf("A claim waits in the broker's queue for budget_wait, 30m by default. A worker never queues for a seat, so `%s` takes `--budget-wait 0`: a full budget refuses it with MGS3009 at once, and the check is filed owed %q.", waits.target, jobs.OwedNoSeat),
 	}
 }
 
@@ -613,7 +613,7 @@ func newRowJudge(ctx context.Context, deps Dependencies, row jobtypes.Job, at lo
 			return slices.DeleteFunc(holders, func(r jobtypes.Job) bool { return r.ID == row.ID })
 		}),
 		ignored: sync.OnceValue(func() func([]string) ([]string, error) {
-			return job.VCSIgnored(ctx, at.workspace)
+			return jobs.VCSIgnored(ctx, at.workspace)
 		}),
 		produces: sync.OnceValue(func() func(target, project string) bool {
 			return leaseProducers(ctx, workspace, row.Paths.Write)
@@ -687,7 +687,7 @@ func (j rowJudge) verdict(r targetRun) runVerdict {
 		return v
 	}
 	projects := r.selected(ws)
-	own := r.ownOutputs(job.RegeneratedOutside(j.root, j.row, projects, nil))
+	own := r.ownOutputs(jobs.RegeneratedOutside(j.root, j.row, projects, nil))
 	if !v.permitted {
 		if !r.regeneratesOwn(own) && !r.checksWrittenModule(ws, j.row.Paths.Write) {
 			return v
@@ -720,28 +720,28 @@ func (j rowJudge) verdict(r targetRun) runVerdict {
 // A lease taken in another checkout holds no output [job.HeldApart] frees: each branch
 // regenerates its own copy. It holds only an output that carves out a hand-maintained file
 // and that the change commits, since one the VCS ignores is a file of each checkout.
-func (j rowJudge) heldBy(own []job.RegeneratedOutput, projects []*types.Project) (string, jobtypes.Job) {
+func (j rowJudge) heldBy(own []jobs.RegeneratedOutput, projects []*types.Project) (string, jobtypes.Job) {
 	if len(own) == 0 {
 		return "", jobtypes.Job{}
 	}
-	committed := sync.OnceValue(func() []job.RegeneratedOutput {
-		kept := job.RegeneratedOutside(j.root, j.row, projects, j.ignored())
-		return slices.DeleteFunc(slices.Clone(own), func(o job.RegeneratedOutput) bool { return !slices.Contains(kept, o) })
+	committed := sync.OnceValue(func() []jobs.RegeneratedOutput {
+		kept := jobs.RegeneratedOutside(j.root, j.row, projects, j.ignored())
+		return slices.DeleteFunc(slices.Clone(own), func(o jobs.RegeneratedOutput) bool { return !slices.Contains(kept, o) })
 	})
 	for _, other := range j.others() {
-		var theirs []job.RegeneratedOutput
+		var theirs []jobs.RegeneratedOutput
 		if !other.ReadOnly && (other.Created < j.row.Created || other.Created == j.row.Created && other.ID < j.row.ID) {
-			theirs = job.RegeneratedOutside(j.root, other, projects, nil)
+			theirs = jobs.RegeneratedOutside(j.root, other, projects, nil)
 		}
 		// An untaken holder has no copy here, so an ignored file is not shared.
 		shared := own
-		if j.root != "" && !samePath(job.WorkingCheckout(other.CheckoutRoot, other), j.root) {
+		if j.root != "" && !samePath(jobs.WorkingCheckout(other.CheckoutRoot, other), j.root) {
 			shared = committed()
 		}
 		for _, o := range shared {
 			pattern := strings.Fields(o.Output)[0]
 			// own is read from projects, so a non-empty own means the check ran.
-			if apart, _ := job.HeldApart(j.root, other, func() ([]*types.Project, string) { return projects, "" }, pattern); apart {
+			if apart, _ := jobs.HeldApart(j.root, other, func() ([]*types.Project, string) { return projects, "" }, pattern); apart {
 				continue
 			}
 			if writePathsTouch(other.Paths.Write, pattern) || slices.Contains(theirs, o) {
@@ -769,12 +769,12 @@ func knockHolder(ctx context.Context, deps Dependencies, me, holder jobtypes.Job
 	if err != nil || slices.ContainsFunc(jobtypes.Ancestors(rows, holder.ID), func(a jobtypes.Job) bool { return a.ID == me.ID }) {
 		return ""
 	}
-	root, err := job.NewStore(at.jobs()).TreeRoot(ctx, holder.ID)
+	root, err := jobs.NewStore(at.jobs()).TreeRoot(ctx, holder.ID)
 	if err != nil {
 		return ""
 	}
 	if !isDryRun(ctx) {
-		job.NoteHeld(ctx, at.workspace, root, fmt.Sprintf("lease %s needs %s, which lease %s holds (%s right now): release it, end lease %s, or re-partition the plan",
+		jobs.NoteHeld(ctx, at.workspace, root, fmt.Sprintf("lease %s needs %s, which lease %s holds (%s right now): release it, end lease %s, or re-partition the plan",
 			me.ID, what, holder.ID, holder.State, holder.ID))
 	}
 	return root
@@ -1260,7 +1260,7 @@ func catalogOp(catalog []*spells.Spell, target string) (spells.Op, bool) {
 // writesOutside is each rooted glob an rw run declares writing, chain updates included,
 // that no write path covers and own does not regenerate. A run handed only files its
 // update globs match rewrites those, so it is held to them.
-func (r targetRun) writesOutside(root string, projects []*types.Project, writePaths []string, own []job.RegeneratedOutput) (outside []string) {
+func (r targetRun) writesOutside(root string, projects []*types.Project, writePaths []string, own []jobs.RegeneratedOutput) (outside []string) {
 	name := targetName(r.target)
 	for _, p := range projects {
 		var globs []types.Glob
@@ -1282,7 +1282,7 @@ func (r targetRun) writesOutside(root string, projects []*types.Project, writePa
 			continue
 		}
 		for _, g := range append(globs, updates...) {
-			regenerated := slices.ContainsFunc(own, func(o job.RegeneratedOutput) bool { return o.Project() == p.Path && o.Output == g.String() })
+			regenerated := slices.ContainsFunc(own, func(o jobs.RegeneratedOutput) bool { return o.Project() == p.Path && o.Output == g.String() })
 			if !regenerated && !leaseCoversGlob(writePaths, g.Pattern) && !slices.Contains(outside, g.Pattern) {
 				outside = append(outside, g.Pattern)
 			}
@@ -1321,7 +1321,7 @@ func (r targetRun) checksWrittenModule(ws types.WorkspaceReader, writePaths []st
 	if r.verb != "run" || slices.Contains(r.selection(), "/") {
 		return false
 	}
-	checks := job.ModuleChecks(ws.All(), writePaths)
+	checks := jobs.ModuleChecks(ws.All(), writePaths)
 	return !slices.ContainsFunc(r.selection(), func(p string) bool {
 		return !slices.ContainsFunc(checks[path.Clean(p)], func(t string) bool { return sameTarget(t, r.target) })
 	})
@@ -1342,9 +1342,9 @@ func (r targetRun) selected(ws types.WorkspaceReader) []*types.Project {
 }
 
 // ownOutputs are the outputs among regenerated that the run's target produces.
-func (r targetRun) ownOutputs(regenerated []job.RegeneratedOutput) []job.RegeneratedOutput {
+func (r targetRun) ownOutputs(regenerated []jobs.RegeneratedOutput) []jobs.RegeneratedOutput {
 	name := targetName(r.target)
-	return slices.DeleteFunc(regenerated, func(o job.RegeneratedOutput) bool {
+	return slices.DeleteFunc(regenerated, func(o jobs.RegeneratedOutput) bool {
 		_, target, _ := strings.Cut(o.Target, ":")
 		return o.InPlace || targetName(target) != name
 	})
@@ -1352,7 +1352,7 @@ func (r targetRun) ownOutputs(regenerated []job.RegeneratedOutput) []job.Regener
 
 // regeneratesOwn reports a run of a generator whose outputs the row's write paths
 // regenerate, own, in every project it names. A run over every project needs one.
-func (r targetRun) regeneratesOwn(own []job.RegeneratedOutput) bool {
+func (r targetRun) regeneratesOwn(own []jobs.RegeneratedOutput) bool {
 	if len(own) == 0 {
 		return false
 	}
@@ -1361,7 +1361,7 @@ func (r targetRun) regeneratesOwn(own []job.RegeneratedOutput) bool {
 		return true
 	}
 	return !slices.ContainsFunc(selected, func(p string) bool {
-		return !slices.ContainsFunc(own, func(o job.RegeneratedOutput) bool { return o.Project() == path.Clean(p) })
+		return !slices.ContainsFunc(own, func(o jobs.RegeneratedOutput) bool { return o.Project() == path.Clean(p) })
 	})
 }
 
@@ -1548,7 +1548,7 @@ func rowChecks(row jobtypes.Job) []types.LeaseCheck {
 		return out
 	}
 	// compat: see job.ParseCheckCommand
-	if c, err := job.ParseCheckCommand(row.Validation); err == nil {
+	if c, err := jobs.ParseCheckCommand(row.Validation); err == nil {
 		out = append(out, c)
 	}
 	return out
@@ -1974,7 +1974,7 @@ func denyLeaseScopedRebind(ctx context.Context, deps Dependencies, actingLease, 
 		id:       actingLease,
 		standing: sync.OnceValue(func() leaseStanding { return actingLeaseStanding(ctx, deps, actingLease) }),
 		storeLease: func() string {
-			lease, _ := job.ActingLease(hookLocation(ctx, deps).jobs(), claim)
+			lease, _ := jobs.ActingLease(hookLocation(ctx, deps).jobs(), claim)
 			return lease
 		},
 	}
@@ -2252,7 +2252,7 @@ var forkFlagsUnbounded = map[string]bool{
 func cliFork(args []string, stdin string) childFork {
 	operands, flags := verbArgv(args, hint.JobFork)
 	if flags["stdin"] != "" && flags["stdin"] != "false" {
-		row, _, err := job.DecodeStdinDeclaration(strings.NewReader(stdin))
+		row, _, err := jobs.DecodeStdinDeclaration(strings.NewReader(stdin))
 		if err != nil {
 			return childFork{}
 		}
@@ -2673,9 +2673,9 @@ func LeaseGateSource(row jobtypes.Job) (string, bool) {
 		t, err := types.ParseTarget(check.Target)
 		if err == nil && t.Name == types.TargetCI {
 			if gate.ID == jobtypes.PrimaryPostconditionID {
-				return job.CheckCommand(check), true
+				return jobs.CheckCommand(check), true
 			}
-			return fmt.Sprintf("postcondition %q (%s)", gate.ID, job.CheckCommand(check)), true
+			return fmt.Sprintf("postcondition %q (%s)", gate.ID, jobs.CheckCommand(check)), true
 		}
 	}
 	if validationNamesGate(row.Validation) {
@@ -2857,7 +2857,7 @@ func vcsCommandRefusal(ctx context.Context, row jobtypes.Job, backend string, ar
 	if !r.refused() {
 		return nil
 	}
-	return errors.New(workerVCSDecision(fmt.Sprintf("`vcs\\cmd(%q)`", args), r, row, workerRole(row, job.Caller{})).full())
+	return errors.New(workerVCSDecision(fmt.Sprintf("`vcs\\cmd(%q)`", args), r, row, workerRole(row, jobs.Caller{})).full())
 }
 
 // gitLocationVars are the environment variables that move git's repository, work tree or
@@ -2978,7 +2978,7 @@ func workTreeAt(ctx context.Context, dir, checkout string) bool {
 // a worker's lease whatever its row says; and a caller that names no session cannot show
 // it is the orchestrator, so it is graded as a worker. Only an identified root session
 // holding a parentless row is the root.
-func workerRole(row jobtypes.Job, caller job.Caller) string {
+func workerRole(row jobtypes.Job, caller jobs.Caller) string {
 	switch {
 	case row.Parent != "":
 		return fmt.Sprintf("a worker under %s in this workspace's ledger", row.Parent)
@@ -3040,7 +3040,7 @@ const (
 
 // vcsRefusal is lease-vcs's answer for one call.
 type vcsRefusal struct {
-	preparation job.CheckoutPreparation
+	preparation jobs.CheckoutPreparation
 	// op names the mutation as the deny words it, "" for a call that mutates nothing.
 	op   string
 	kind vcsOpKind
@@ -3139,11 +3139,11 @@ func rowRegenerates(ctx context.Context, deps Dependencies, row jobtypes.Job) fu
 				})
 			}, nil
 		}
-		return ownRegeneration(job.RegeneratedOutside(row.CheckoutRoot, row, ws.All(), nil), ws.All()), nil
+		return ownRegeneration(jobs.RegeneratedOutside(row.CheckoutRoot, row, ws.All(), nil), ws.All()), nil
 	})
 }
 
-func ownRegeneration(regenerated []job.RegeneratedOutput, projects []*types.Project) func(string) bool {
+func ownRegeneration(regenerated []jobs.RegeneratedOutput, projects []*types.Project) func(string) bool {
 	targets := make(map[string]bool, len(regenerated))
 	for _, r := range regenerated {
 		targets[r.Target] = true
@@ -3798,7 +3798,7 @@ func inFreshRepository(inv hint.Invocation, site vcsSite, unlocated string, fres
 // commitRefusal says why a worker's commit at site is refused, "" when it is in the
 // lease's own checkout, a secondary one, on a named branch other than the base. base is
 // the base branch that checkout resolves, read only when why is "".
-func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job, backend string, site vcsSite) (why, base string, prep job.CheckoutPreparation) {
+func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job, backend string, site vcsSite) (why, base string, prep jobs.CheckoutPreparation) {
 	if row.CheckoutRoot == "" {
 		// A fork records the checkout; job exec binds it and
 		// records the base.
@@ -3832,7 +3832,7 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 		return fmt.Sprintf("Cannot read the branch in %s: %v.", root, err), "", prep
 	case ref == "":
 		if backend == "git" {
-			prep = job.GitCheckoutPreparation(ctx, row, root, res.VCS)
+			prep = jobs.GitCheckoutPreparation(ctx, row, root, res.VCS)
 			if prep.Reason != "" {
 				return prep.Reason, "", prep
 			}

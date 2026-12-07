@@ -19,7 +19,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/libs/xdg"
@@ -299,7 +299,7 @@ func (s *server) stopGroup(ctx context.Context, hw *heldWork, why string) {
 	s.mu.Unlock()
 	s.opts.log.InfoContext(ctx, "stopped a held command", slog.Int("pgid", pgid),
 		slog.String("owner", hw.work.Owner()), slog.String("why", why))
-	job.NoteEnded(ctx, hw.hold.Root, hw.hold.Lease, EndedMessage(hw.hold, why))
+	jobs.NoteEnded(ctx, hw.hold.Root, hw.hold.Lease, EndedMessage(hw.hold, why))
 }
 
 // killGroup kills what is left of hw's group once its grace passed.
@@ -332,7 +332,7 @@ func (s *server) leaveGroup(ctx context.Context, hw *heldWork, why string, err e
 	}
 	s.opts.log.WarnContext(ctx, "left a held command running: magus cannot tell it is still the group it held",
 		slog.Int("pgid", pgid), slog.String("owner", hw.work.Owner()), slog.String("why", why), attr.Error(err))
-	job.NoteEnded(ctx, hw.hold.Root, hw.hold.Lease, fmt.Sprintf(
+	jobs.NoteEnded(ctx, hw.hold.Root, hw.hold.Lease, fmt.Sprintf(
 		"magus left `%s` (pid group %d, owner %s) running: it %s, but %v, so magus cannot tell it is still that group",
 		hw.hold.Command, pgid, hw.work.Owner(), why, err))
 }
@@ -852,7 +852,7 @@ func validationScope(ctx context.Context, dir, lease string) (tree string, maxVa
 	if err != nil {
 		return "", 0, fmt.Errorf("resolve the user state dir that holds the job store: %w", err)
 	}
-	tree, err = job.NewStore(job.Location{Root: root, StateBase: stateBase}).TreeRoot(ctx, lease)
+	tree, err = jobs.NewStore(jobs.Location{Root: root, StateBase: stateBase}).TreeRoot(ctx, lease)
 	if err != nil {
 		return "", 0, err
 	}

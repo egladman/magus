@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -100,7 +100,7 @@ func (r worktreeRepo) judgeIn(callDir, command string, rows ...jobtypes.Job) She
 
 func (r worktreeRepo) judgeWith(deps Dependencies, callDir, command string, rows ...jobtypes.Job) ShellVerdict {
 	r.t.Helper()
-	ctx := job.WithSnapshot(r.t.Context(), job.Snapshot{Rows: rows, Attempts: r.tries})
+	ctx := jobs.WithSnapshot(r.t.Context(), jobs.Snapshot{Rows: rows, Attempts: r.tries})
 	at := location{cacheDir: r.t.TempDir(), workspace: r.main, dir: callDir}
 	return denyWorktreeRemove(ctx, deps, at, callDir, command, DialectBash)
 }
@@ -109,7 +109,7 @@ func (r worktreeRepo) judgeWith(deps Dependencies, callDir, command string, rows
 // entry of spawns, keyed by agent id.
 func rootSession(t *testing.T, spawns map[string]spawnedAgent) Dependencies {
 	t.Helper()
-	deps := Dependencies{caller: job.Caller{Host: "claude", Session: "s1"}, facts: hint.NewGate(t.TempDir(), FactsKey("claude", "s1"))}
+	deps := Dependencies{caller: jobs.Caller{Host: "claude", Session: "s1"}, facts: hint.NewGate(t.TempDir(), FactsKey("claude", "s1"))}
 	for agentID, rec := range spawns {
 		writeSpawnedAgent(deps.facts, agentID, rec)
 	}
@@ -364,7 +364,7 @@ func (s *UnprovenWorkerLockSuite) TestASubagentCallerIsRefused() {
 
 func (s *UnprovenWorkerLockSuite) TestAnIdentityLessCallerIsRefused() {
 	deps := rootSession(s.T(), spawnedW1)
-	deps.caller = job.Caller{}
+	deps.caller = jobs.Caller{}
 	s.assertRefusedOverTheLock(deps, jobtypes.StatePass)
 }
 
@@ -451,7 +451,7 @@ func TestWorktreeRemoveHoldsAJobsCheckoutToItsRoot(t *testing.T) {
 	row := jobtypes.Job{ID: "w1", State: jobtypes.StatePass, CheckoutRoot: wt, Worktree: &jobtypes.Worktree{Root: wt, Source: r.main}}
 	remove := "git worktree remove -f -f " + wt
 
-	root := Dependencies{caller: job.Caller{Host: "claude", Session: "s1"}}
+	root := Dependencies{caller: jobs.Caller{Host: "claude", Session: "s1"}}
 	for _, line := range []string{remove, "git worktree remove " + wt, "git worktree remove -f " + wt} {
 		v := r.judgeWith(root, r.main, line, row)
 		assertRemovalDenied(t, v, "job w1's fork made and locked")
@@ -464,7 +464,7 @@ func TestWorktreeRemoveHoldsAJobsCheckoutToItsRoot(t *testing.T) {
 	require.Len(t, v.Next, 1)
 	assert.Equal(t, hint.JobExit.Argv("w1"), v.Next[0].Argv, "a job not ended yet is ended through exit")
 
-	foreign := Dependencies{caller: job.Caller{Host: "claude", Session: "s1", Agent: "agent-x"}, lease: "other"}
+	foreign := Dependencies{caller: jobs.Caller{Host: "claude", Session: "s1", Agent: "agent-x"}, lease: "other"}
 	other := jobtypes.Job{ID: "other", State: jobtypes.StateRunning}
 	assertRemovalDenied(t, r.judgeWith(foreign, r.main, remove, row, other), "job w1's fork made it")
 }
@@ -474,12 +474,12 @@ func TestOwnsCheckoutIsTheHoldersAndTheRoots(t *testing.T) {
 	wt := r.add("owned")
 	row := jobtypes.Job{ID: "w1", State: jobtypes.StateRunning, CheckoutRoot: wt, Worktree: &jobtypes.Worktree{Root: wt, Source: r.main}}
 	other := jobtypes.Job{ID: "other", State: jobtypes.StateRunning}
-	ctx := job.WithSnapshot(t.Context(), job.Snapshot{Rows: []jobtypes.Job{row, other}})
+	ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{Rows: []jobtypes.Job{row, other}})
 	at := location{cacheDir: t.TempDir(), workspace: r.main}
-	caller := job.Caller{Host: "claude", Session: "s1", Agent: "agent-a1b2c3"}
+	caller := jobs.Caller{Host: "claude", Session: "s1", Agent: "agent-a1b2c3"}
 
 	assert.True(t, ownsCheckout(ctx, Dependencies{caller: caller, lease: "w1"}, at, wt), "the bound worker")
-	assert.True(t, ownsCheckout(ctx, Dependencies{caller: job.Caller{Host: "claude", Session: "s1"}}, at, wt), "the root")
+	assert.True(t, ownsCheckout(ctx, Dependencies{caller: jobs.Caller{Host: "claude", Session: "s1"}}, at, wt), "the root")
 	assert.False(t, ownsCheckout(ctx, Dependencies{caller: caller, lease: "other"}, at, wt), "another job's worker")
 
 	spawned := rootSession(t, spawnedW1)
@@ -499,9 +499,9 @@ func TestLineLeaseOwnsALiveRowsCheckout(t *testing.T) {
 	other := jobtypes.Job{ID: "other", State: jobtypes.StateRunning}
 	ended := row
 	ended.ID, ended.State = "w0", jobtypes.StatePass
-	ctx := job.WithSnapshot(t.Context(), job.Snapshot{Rows: []jobtypes.Job{row, other, ended}})
+	ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{Rows: []jobtypes.Job{row, other, ended}})
 	at := location{cacheDir: t.TempDir(), workspace: r.main}
-	unbound := Dependencies{caller: job.Caller{Host: "claude", Session: "s1", Agent: "agent-a1b2c3"}}
+	unbound := Dependencies{caller: jobs.Caller{Host: "claude", Session: "s1", Agent: "agent-a1b2c3"}}
 
 	assert.True(t, lineLeaseOwnsCheckout(ctx, unbound, at, "w1", wt), "an unbound caller naming the live row")
 	bound := unbound
@@ -573,7 +573,7 @@ func TestWorktreeRemoveDeniesWhatItCannotRead(t *testing.T) {
 	noStore := denyWorktreeRemove(t.Context(), Dependencies{}, location{workspace: r.main}, r.main, "git worktree remove "+wt, DialectBash)
 	assertRemovalDenied(t, noStore, "job store cannot be read")
 
-	ctx := job.WithSnapshot(t.Context(), job.Snapshot{Err: os.ErrPermission})
+	ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{Err: os.ErrPermission})
 	broken := denyWorktreeRemove(ctx, Dependencies{}, location{cacheDir: t.TempDir()}, r.main, "git worktree remove "+wt, DialectBash)
 	assertRemovalDenied(t, broken, "job store cannot be read")
 
