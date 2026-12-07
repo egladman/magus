@@ -123,7 +123,7 @@ proofread:
     checker_test.go: {banner: 5, code-comment-budget: 38, code-comment-sentence: 41, comment-caps: 16, comment-history: 6, provenance: 3}
     checker_typenames.go: {code-comment-budget: 3, code-comment-sentence: 4}
     cmd/buzz/main.go: {code-comment-budget: 4, code-comment-sentence: 3}
-    compiler.go: {code-comment-budget: 18, code-comment-sentence: 24, comment-caps: 7}
+    compiler.go: {code-comment-budget: 17, code-comment-sentence: 22, comment-caps: 6}
     compiler_test.go: {code-comment-budget: 27, code-comment-sentence: 26, comment-caps: 11, comment-history: 1, provenance: 8}
     conformance.go: {code-comment-sentence: 1}
     conformance_test.go: {code-comment-budget: 11, code-comment-sentence: 16, comment-caps: 10, comment-first-person: 5, comment-history: 3, doc-path: 4}

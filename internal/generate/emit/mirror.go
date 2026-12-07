@@ -10,25 +10,6 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// BuzzEnum renders the closed enum or string-backed enum declared by a Go type.
-func BuzzEnum(name string, closed bool, cases []buzzgen.EnumCase) []byte {
-	var b bytes.Buffer
-	backing := "<str>"
-	if closed {
-		backing = ""
-	}
-	fmt.Fprintf(&b, "export enum%s %s {\n", backing, name)
-	for _, member := range cases {
-		fmt.Fprintf(&b, "    %s", member.Name)
-		if !closed {
-			fmt.Fprintf(&b, " = %q", member.Value)
-		}
-		fmt.Fprintln(&b, ",")
-	}
-	fmt.Fprintln(&b, "}")
-	return b.Bytes()
-}
-
 // NamedStringArgument checks membership when decoding a closed enum.
 func NamedStringArgument(w *bytes.Buffer, name, goType string, index int, enum string, cases []buzzgen.EnumCase, closed bool) {
 	if !closed {
