@@ -637,6 +637,18 @@ var Magus = Module{
 			}},
 		},
 		{
+			Name: "spell",
+			Doc:  "Reads of a loaded spell's own files. An embedded spell has no path on disk, so a module reaches a file it ships, such as a default config, only through here.",
+			Methods: []Method{{
+				Name:    "file",
+				Doc:     "The text of the file at path inside the spell loaded as spell, e.g. magus\\spell.file(\"go\", path: \"golangci.yml\"). Raises when no such spell is loaded, when path leaves the spell's directory, and when the file is missing.",
+				Args:    []Arg{{Name: "spell"}, {Name: "path"}},
+				Returns: []Ret{{}},
+				Raises:  true,
+				Extern:  (func(context.Context, string, string) (string, error))(nil),
+			}},
+		},
+		{
 			Name: "secret",
 			Doc:  "Secret provider selection, and the credentials read through it.",
 			Methods: []Method{

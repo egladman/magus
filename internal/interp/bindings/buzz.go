@@ -194,6 +194,7 @@ func assembleMagus(ctx context.Context, sess *buzz.Session, obs buzz.DirectObser
 	harness := buildHarness(ctx, obs)
 	magus.MapSet("guard", guard)
 	magus.MapSet("harness", harness)
+	magus.MapSet("spell", buildSpell(obs))
 	magus.MapSet("pry", directVal(obs, "magus.pry", buildBuzzPry(sess, parseMode)))
 
 	magus.MapSet("describe", buildDescribe(sess, obs, withheld))
