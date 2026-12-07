@@ -29,7 +29,7 @@ func (f *fn) value(e ast.Expr, want types.Type) (string, error) {
 			return "", err
 		}
 		if !bt.Nullable {
-			return "", refuseAt(e.Pos(), gapExpression, "nil as a %s: Buzz has no nil list or map", bt.Name)
+			return f.nilValue(e, bt)
 		}
 		return "null", nil
 	}
@@ -60,10 +60,10 @@ func (f *fn) expr(e ast.Expr) (string, error) {
 			return "", err
 		}
 		if c.rule.Raises {
-			return "", refuseAt(x.Pos(), gapMultiResult, "the error this call returns is used inside an expression; only an assignment or a return can take it")
+			return f.raisingInExpr(x, c)
 		}
 		if c.rule.Optional {
-			return "", refuseAt(x.Pos(), gapMultiResult, "a (T, bool) call used inside an expression; only v, ok := can take it")
+			return f.optionalInExpr(x, c)
 		}
 		return c.code, nil
 	case *ast.BinaryExpr:
@@ -71,13 +71,13 @@ func (f *fn) expr(e ast.Expr) (string, error) {
 	case *ast.UnaryExpr:
 		return f.unary(x)
 	case *ast.StarExpr:
-		return "", refuseAt(x.Pos(), gapAddressOf, "*p copies the value Go points to; Buzz has no pointer and would share it")
+		return f.star(x)
 	case *ast.CompositeLit:
 		return f.composite(x, f.exprType(x))
 	case *ast.IndexExpr:
 		return f.index(x)
 	case *ast.IndexListExpr:
-		return "", refuseAt(x.Pos(), gapGeneric, "instantiating a generic: buzzgen does not lower Go generics yet")
+		return f.genericInstance(x)
 	case *ast.SliceExpr:
 		return f.sliceExpr(x)
 	case *ast.TypeAssertExpr:
@@ -119,7 +119,7 @@ func (f *fn) constant(v constant.Value, t types.Type, pos token.Pos) (string, er
 		if e, ok := f.u.g.enum(n); ok && v.Kind() == constant.String {
 			c, ok := e.CaseName(constant.StringVal(v))
 			if !ok {
-				return "", refuseAt(pos, gapEnumValue, "%q is no case of enum %s", constant.StringVal(v), e.Name)
+				return f.unknownCase(pos, v, e)
 			}
 			name := f.typeOptions().qualified(n.Obj(), e.Name)
 			return name + "." + c, nil
@@ -139,7 +139,7 @@ func (f *fn) constant(v constant.Value, t types.Type, pos token.Pos) (string, er
 		}
 		n, exact := constant.Int64Val(v)
 		if !exact || n > maxInt || n < -maxInt-1 {
-			return "", refuseAt(pos, gapIntRange, "%s does not fit a Buzz int, which holds 48 bits", v)
+			return f.intOutOfRange(pos, v)
 		}
 		return strconv.FormatInt(n, 10), nil
 	case constant.Float:
@@ -199,6 +199,12 @@ func (f *fn) selector(x *ast.SelectorExpr) (string, error) {
 			pkg := pn.Imported()
 			obj := f.info.Uses[x.Sel]
 			if _, generated := f.u.g.paths[pkg]; !generated {
+				if member, ok := memberOf(pkg.Path() + "." + x.Sel.Name); ok {
+					if member.Import != "" {
+						f.u.modules[member.Import] = true
+					}
+					return member.Expr, nil
+				}
 				return "", foreign(x.Pos(), pkg.Path(), x.Sel.Name)
 			}
 			if err := f.u.g.refusedErr(obj); err != nil {
@@ -230,9 +236,9 @@ func (f *fn) selector(x *ast.SelectorExpr) (string, error) {
 		}
 		return base + "." + member, nil
 	case types.MethodVal:
-		return "", refuseAt(x.Pos(), gapExpression, "method value %s: wrap the call in a func literal", x.Sel.Name)
+		return f.methodValue(x)
 	}
-	return "", refuseAt(x.Pos(), gapExpression, "method expression %s", x.Sel.Name)
+	return f.methodExpr(x)
 }
 
 // fieldMember names the Buzz member a field selection reads, following
@@ -303,19 +309,19 @@ var binaryOps = map[token.Token]string{
 
 func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 	if x.Op == token.AND_NOT {
-		return "", refuseAt(x.Pos(), gapExpression, "&^: Buzz has no and-not operator")
+		return f.andNot(x)
 	}
 	if x.Op == token.EQL || x.Op == token.NEQ {
 		for _, side := range []ast.Expr{x.X, x.Y} {
 			switch f.exprType(side).Underlying().(type) {
 			case *types.Struct:
-				return "", refuseAt(x.Pos(), gapValueCopy, "comparing struct values: Go compares fields, Buzz compares objects by identity")
+				return f.structEqual(x)
 			case *types.Slice, *types.Map:
-				return "", refuseAt(x.Pos(), gapExpression, "comparing a slice or map to nil: Buzz has no nil list or map")
+				return f.nilCompare(x)
 			case *types.Signature:
-				return "", refuseAt(x.Pos(), gapNilFunc, "comparing a function to nil: Buzz cannot spell a nullable function type")
+				return f.nilFuncCompare(x)
 			case *types.Array:
-				return "", refuseAt(x.Pos(), gapValueCopy, "comparing arrays: Go compares elements, Buzz compares lists by identity")
+				return f.arrayEqual(x)
 			}
 		}
 	}
@@ -357,9 +363,9 @@ func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
 			// The object is already shared by reference.
 			return f.expr(x.X)
 		}
-		return "", refuseAt(x.Pos(), gapAddressOf, "&%s: Buzz has no pointer, and only an object Go shares by address is shared", types.ExprString(x.X))
+		return f.addressOf(x)
 	case token.ARROW:
-		return "", refuseAt(x.Pos(), gapChannel, "channel receive: Buzz has no channel")
+		return f.receiveValue(x)
 	}
 	v, err := f.operand(x.X)
 	if err != nil {
@@ -390,7 +396,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 	case *types.Struct:
 		named, ok := types.Unalias(t).(*types.Named)
 		if !ok {
-			return "", refuseAt(x.Pos(), gapSignature, "anonymous struct literal: Buzz has no structural object type")
+			return f.anonStructLit(x)
 		}
 		fields, err := objectFields(named, f.typeOptions())
 		if err != nil {
@@ -407,7 +413,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 				field = u.Field(i)
 			}
 			if field == nil || field.Embedded() {
-				return "", refuseAt(elt.Pos(), gapEmbedded, "a literal setting an embedded field: the object inlines its fields")
+				return f.embeddedInLiteral(elt)
 			}
 			var member string
 			for _, of := range fields {
@@ -437,7 +443,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		var items []string
 		for _, elt := range x.Elts {
 			if _, ok := elt.(*ast.KeyValueExpr); ok {
-				return "", refuseAt(elt.Pos(), gapExpression, "indexed element in a slice literal")
+				return f.sparseLiteral(elt)
 			}
 			v, err := f.element(elt, elem)
 			if err != nil {
@@ -485,7 +491,7 @@ func (f *fn) element(e ast.Expr, t types.Type) (string, error) {
 func (f *fn) index(x *ast.IndexExpr) (string, error) {
 	switch t := f.exprType(x.X).Underlying().(type) {
 	case *types.Signature:
-		return "", refuseAt(x.Pos(), gapGeneric, "instantiating a generic: buzzgen does not lower Go generics yet")
+		return f.genericInstance(x)
 	case *types.Map:
 		base, err := f.deref(x.X)
 		if err != nil {
@@ -530,7 +536,7 @@ func (f *fn) index(x *ast.IndexExpr) (string, error) {
 
 func (f *fn) sliceExpr(x *ast.SliceExpr) (string, error) {
 	if x.Slice3 {
-		return "", refuseAt(x.Pos(), gapExpression, "three-index slice: Buzz lists have no capacity")
+		return f.fullSlice(x)
 	}
 	base, err := f.deref(x.X)
 	if err != nil {
@@ -566,7 +572,7 @@ func (f *fn) sliceExpr(x *ast.SliceExpr) (string, error) {
 func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 	sig := f.exprType(x).(*types.Signature)
 	if sig.Variadic() {
-		return "", refuseAt(x.Pos(), gapVariadic, "variadic func literal: Buzz has no variadic parameter")
+		return f.variadicLit(x)
 	}
 	inner := &fn{u: f.u, info: f.info, recv: f.recv, ptrRecv: f.ptrRecv, nonNull: f.nonNull, assigned: f.assigned, fresh: f.fresh, depth: f.depth + 1, tmp: f.tmp}
 	res, err := lowerResults(sig.Results(), f.typeOptions())
@@ -590,7 +596,7 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 	for i := range sig.Results().Len() {
 		v := sig.Results().At(i)
 		if v.Name() != "" && v.Name() != "_" {
-			return "", refuseAt(x.Pos(), gapStatement, "named results in a func literal")
+			return f.namedResultsLit(x)
 		}
 	}
 	inner.scan(x.Body)
@@ -615,10 +621,10 @@ func (f *fn) conversion(x *ast.CallExpr) (string, error) {
 		if types.Identical(to, from) {
 			return val, nil
 		}
-		return "", refuseAt(x.Pos(), gapConversion, "converting enum %s to enum %s", from, to)
+		return f.enumToEnum(x, to, from)
 	case toEnum:
 		if !isString(from) {
-			return "", refuseAt(x.Pos(), gapEnumValue, "%s(%s): only a string converts to an enum", to, types.ExprString(arg))
+			return f.enumFrom(x, to, arg)
 		}
 		bt, err := f.buzzType(to)
 		if err != nil {
@@ -652,7 +658,7 @@ func (f *fn) conversion(x *ast.CallExpr) (string, error) {
 			return val, nil
 		case tb.Info()&types.IsInteger != 0 && fb.Info()&types.IsInteger != 0:
 			if narrows(tb, fb) {
-				return "", refuseAt(x.Pos(), gapConversion, "%s(%s) wraps in Go; a Buzz int does not", to, from)
+				return f.narrowing(x, to, from)
 			}
 			return val, nil
 		}
@@ -665,7 +671,7 @@ func (f *fn) conversion(x *ast.CallExpr) (string, error) {
 	if _, ok := tu.(*types.Signature); ok && types.Identical(tu, fu) {
 		return val, nil
 	}
-	return "", refuseAt(x.Pos(), gapConversion, "%s to %s: strings and byte slices need a byte buffer type Buzz lacks", from, to)
+	return f.otherConversion(x, to, from)
 }
 
 func narrows(to, from *types.Basic) bool {
@@ -717,12 +723,12 @@ func isBuiltin(info *types.Info, call *ast.CallExpr, name string) bool {
 
 func (f *fn) call(x *ast.CallExpr) (callText, error) {
 	if x.Ellipsis.IsValid() {
-		return callText{}, refuseAt(x.Pos(), gapVariadic, "spreading a slice into a variadic parameter: Buzz has no variadic parameter")
+		return f.variadicSpread(x)
 	}
 	fun := ast.Unparen(x.Fun)
 	switch fn := fun.(type) {
 	case *ast.IndexExpr, *ast.IndexListExpr:
-		return callText{}, refuseAt(x.Pos(), gapGeneric, "calling an instantiated generic: buzzgen does not lower Go generics yet")
+		return f.genericInstanceCall(x)
 	case *ast.Ident:
 		if obj, ok := f.info.Uses[fn].(*types.Func); ok {
 			if c, mapped, err := f.mappedCall(x, obj, nil); mapped {
@@ -763,7 +769,7 @@ func (f *fn) call(x *ast.CallExpr) (callText, error) {
 		return callText{}, err
 	}
 	if _, isLit := fun.(*ast.FuncLit); isLit {
-		return callText{}, refuseAt(x.Pos(), gapExpression, "calling a func literal where it is written: bind it to a variable first")
+		return f.callLiteral(x)
 	}
 	names := make([]string, sig.Params().Len())
 	for i := range names {
@@ -820,10 +826,10 @@ func (f *fn) funcCall(x *ast.CallExpr, obj *types.Func, name string) (callText, 
 	}
 	sig := obj.Signature()
 	if sig.TypeParams().Len() > 0 {
-		return callText{}, refuseAt(x.Pos(), gapGeneric, "calling generic %s: buzzgen does not lower Go generics yet", obj.Name())
+		return f.genericCall(x, obj)
 	}
 	if sig.Variadic() {
-		return callText{}, refuseAt(x.Pos(), gapVariadic, "calling variadic %s: Buzz has no variadic parameter", obj.Name())
+		return f.variadicCall(x, obj.Name())
 	}
 	return f.finishCall(x, sig, name, paramNames(sig))
 }
@@ -841,10 +847,10 @@ func (f *fn) callMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func, recvT typ
 			if err != nil {
 				return callText{}, err
 			}
-			f.u.support = true
+			f.u.helper("errors")
 			return callText{code: supportName + `\text(` + v + ")", rule: resultRule{Type: "str"}}, nil
 		}
-		return callText{}, refuseAt(x.Pos(), gapInterfaceType, "call of %s through interface %s: gopherbuzz's is and as? never match a protocol, so there is nothing to dispatch on", m.Name(), recvT)
+		return f.interfaceCall(x, m, recvT)
 	}
 	if m.Pkg() == nil {
 		return callText{}, refuseAt(x.Pos(), gapExpression, "call of builtin method %s", m.Name())
@@ -852,8 +858,8 @@ func (f *fn) callMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func, recvT typ
 	if c, mapped, err := f.mappedCall(x, m, recv); mapped {
 		return c, err
 	}
-	if GoName(m) == "strings.Builder."+m.Name() {
-		return f.builderCall(x, recv, m.Name())
+	if rule, ok := methodRuleOf(strings.TrimSuffix(GoName(m), "."+m.Name())); ok {
+		return rule(f, x, recv, m.Name())
 	}
 	if _, generated := f.u.g.paths[m.Pkg()]; !generated {
 		return callText{}, foreign(x.Pos(), m.Pkg().Path(), recvTypeName(m.Signature().Recv().Type())+"."+m.Name())
@@ -863,49 +869,19 @@ func (f *fn) callMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func, recvT typ
 	}
 	sig := m.Signature()
 	if sig.Variadic() {
-		return callText{}, refuseAt(x.Pos(), gapVariadic, "calling variadic %s: Buzz has no variadic parameter", m.Name())
+		return f.variadicCall(x, m.Name())
 	}
 	if !isStructValue(derefType(sig.Recv().Type())) {
 		return f.callFreeMethod(x, recv, m)
 	}
 	if _, ptr := sig.Recv().Type().(*types.Pointer); ptr && !f.place(recv) {
-		return callText{}, refuseAt(x.Pos(), gapValueCopy, "calling pointer method %s on a struct value that is a copy in Go: the Buzz object would be shared", m.Name())
+		return f.pointerMethodOnCopy(x, m)
 	}
 	base, err := f.deref(recv)
 	if err != nil {
 		return callText{}, err
 	}
 	return f.finishCall(x, sig, base+"."+ident(m.Name()), paramNames(sig))
-}
-
-// builderWrites are the strings.Builder methods that change the text.
-var builderWrites = map[string]bool{"WriteString": true, "WriteByte": true, "WriteRune": true, "Write": true, "Reset": true, "Grow": true}
-
-// builderCall lowers a strings.Builder method. A builder is the str it is
-// building, so a write assigns the longer text back.
-func (f *fn) builderCall(x *ast.CallExpr, recv ast.Expr, method string) (callText, error) {
-	b, err := f.expr(recv)
-	if err != nil {
-		return callText{}, err
-	}
-	args, err := f.exprs(x.Args)
-	if err != nil {
-		return callText{}, err
-	}
-	void := resultRule{Type: "void"}
-	switch method {
-	case "WriteString":
-		return callText{code: b + " = " + b + " + " + paren(args[0]), rule: void}, nil
-	case "WriteByte":
-		return callText{code: b + " = " + b + ` + std\char(` + args[0] + ")", rule: void}, nil
-	case "Reset":
-		return callText{code: b + ` = ""`, rule: void}, nil
-	case "Len":
-		return callText{code: paren(b) + ".len()", rule: resultRule{Type: "int"}}, nil
-	case "String":
-		return callText{code: b, rule: resultRule{Type: "str"}}, nil
-	}
-	return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Builder.%s: buzzgen lowers WriteString, WriteByte, Reset, Len and String", method)
 }
 
 func derefType(t types.Type) types.Type {
@@ -962,7 +938,7 @@ func (f *fn) args(x *ast.CallExpr, sig *types.Signature, names []string) (string
 		pt := sig.Params().At(i).Type()
 		_, ptr := types.Unalias(pt).(*types.Pointer)
 		if ptr && isNil(f.info, arg) {
-			return "", refuseAt(arg.Pos(), gapNilParam, "nil for pointer parameter %s: Buzz refuses a nullable mutable parameter, since it would default to null", names[i])
+			return f.nilPointerArg(arg, names[i])
 		}
 		var v string
 		var err error
@@ -998,11 +974,11 @@ func (f *fn) builtinExpr(x *ast.CallExpr) (string, error) {
 		}
 		if _, isSlice := f.exprType(x).Underlying().(*types.Slice); isSlice && len(x.Args) > 1 {
 			if tv := f.info.Types[x.Args[1]]; tv.Value == nil || constant.Sign(tv.Value) != 0 {
-				return "", refuseAt(x.Pos(), gapExpression, "make with a length: Go fills it with zeros, and a Buzz list starts empty")
+				return f.makeLen(x)
 			}
 		}
 		if _, isChan := f.exprType(x).Underlying().(*types.Chan); isChan {
-			return "", refuseAt(x.Pos(), gapChannel, "make(chan): Buzz has no channel")
+			return f.makeChan(x)
 		}
 		return bt.Zero, nil
 	case "new":
@@ -1011,12 +987,12 @@ func (f *fn) builtinExpr(x *ast.CallExpr) (string, error) {
 			return "", err
 		}
 		if !bt.Object {
-			return "", refuseAt(x.Pos(), gapAddressOf, "new of a non-object: Buzz has no pointer")
+			return f.newScalar(x)
 		}
 		return bt.Zero, nil
 	case "min", "max":
 		if len(x.Args) != 2 || !pure(x.Args[0]) || !pure(x.Args[1]) {
-			return "", refuseAt(x.Pos(), gapExpression, "%s of other than two plain operands: each is read twice", name)
+			return f.minMax(x, name)
 		}
 		a, err := f.expr(x.Args[0])
 		if err != nil {
@@ -1032,9 +1008,13 @@ func (f *fn) builtinExpr(x *ast.CallExpr) (string, error) {
 		}
 		return fmt.Sprintf("(if (%s %s %s) %s else %s)", a, op, b, a, b), nil
 	case "append":
-		return "", refuseAt(x.Pos(), gapExpression, "append whose result is not assigned back to its first argument: Go may copy, Buzz appends in place")
+		return f.appendValue(x)
 	case "cap":
-		return "", refuseAt(x.Pos(), gapExpression, "cap: Buzz lists have no capacity")
+		return f.capValue(x)
+	case "copy":
+		return f.copyValue(x)
+	case "recover":
+		return f.recoverValue(x)
 	}
 	return "", refuseAt(x.Pos(), gapExpression, "builtin %s", name)
 }
@@ -1073,14 +1053,25 @@ func (f *fn) builtinStmt(x *ast.CallExpr) (string, bool, error) {
 			return "", true, err
 		}
 		if !isString(f.exprType(x.Args[0])) {
-			f.u.support = true
+			f.u.helper("errors")
 			v = supportName + `\text(` + v + ")"
 		}
 		return `std\panic(` + v + ");", true, nil
 	case "close":
-		return "", true, refuseAt(x.Pos(), gapChannel, "close: Buzz has no channel")
+		text, err := f.closeChan(x)
+		return text, true, err
 	case "recover":
-		return "", true, refuseAt(x.Pos(), gapPanic, "recover: a Buzz panic cannot be caught")
+		text, err := f.recoverStmt(x)
+		return text, true, err
+	case "print", "println":
+		text, err := f.printStmt(x, b.Name())
+		return text, true, err
+	case "copy":
+		text, err := f.copyStmt(x)
+		return text, true, err
+	case "clear":
+		text, err := f.clearStmt(x)
+		return text, true, err
 	}
 	return "", true, refuseAt(x.Pos(), gapExpression, "builtin %s as a statement", b.Name())
 }
@@ -1100,7 +1091,7 @@ func (f *fn) appendStmt(lhs ast.Expr, call *ast.CallExpr) error {
 		base = ""
 	}
 	if base != target {
-		return refuseAt(call.Pos(), gapExpression, "append whose result is not assigned back to its first argument: Go may copy, Buzz appends in place")
+		return f.appendCopies(call)
 	}
 	rest := call.Args[1:]
 	if call.Ellipsis.IsValid() {
