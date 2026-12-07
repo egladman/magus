@@ -82,7 +82,7 @@ cannot build a joined flag from the active set, so the join has to happen in the
 after both.
 
 **The paid targets keep their tags in the magusfile.** `agent-harness-test` runs
-`-tags e2e -run ^TestHosts$` (`magusfile.buzz:3621-3624`) and is `human_only`
+`-tags e2e -run ^TestHosts$` (`magusfile.buzz:3621-3624`) and is `needs_approval`
 (`magusfile.buzz:234-237`). `retrieval-eval-test` runs `-tags retrievaleval`
 (`magusfile.buzz:3575-3583`). Neither is in `ci`. Every file in `internal/agent/harness`
 is behind `//go:build e2e` (**read**, `git grep '^//go:build'`). Its tests skip a host
@@ -120,7 +120,7 @@ work, with its own cache key, limits and place in a plan. Under that rule:
 - Benchmarks are a target, `bench`. They measure, they do not pass or fail on behavior,
   and they need their own limits.
 - `agent-harness-test` and `retrieval-eval-test` stay targets. They are paid or read the
-  cache, are human-only or uncached, and run on a person's say.
+  cache, are needs-approval or uncached, and run on a person's say.
 
 ### 2. Why kinds replace a tier by need
 
@@ -274,7 +274,7 @@ Pull request 1048 implements the spell, runner and workspace changes together:
 - [Human in the loop](../design/principles/human-in-the-loop.md): strained. The paid
   harness runs under `test:e2e` on a signed-in machine, and anyone who can type a charm
   can ask for it. The maintainer ruled that `e2e` runs only where asked, and
-  `agent-harness-test` stays a `human_only` target.
+  `agent-harness-test` stays a `needs_approval` target.
 - [Built for the largest monorepos](../design/principles/built-for-the-largest-monorepos.md):
   strained. 1043 made integration tests a target so the planner could give them a shard.
   As a charm they run inside `test`'s step.

@@ -198,7 +198,7 @@ demand through the `agent-harness-test` target:
 magus run agent-harness-test .
 ```
 
-The target is declared `human_only`, so an agent's run of it asks you first,
+The target is declared `needs_approval`, so an agent's run of it waits for approval,
 and a leased worker's is refused. It is not part of `ci` or `magus affected ci`. For each of Claude Code, Codex,
 Cursor and OpenCode it finds the installed CLI, builds a temporary workspace
 the way a user wires one (the harness spell, the shipped hook templates, the

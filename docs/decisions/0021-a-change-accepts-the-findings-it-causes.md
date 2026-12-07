@@ -398,7 +398,7 @@ from one still in review after it, so the same commit gets two verdicts on two d
 an approved shim's condition in this repository is something observable, never a date.
 Base containment is the observable condition.
 
-### Move `buf-breaking` to a `human_only` target, or out of `ci`
+### Move `buf-breaking` to a `needs_approval` target, or out of `ci`
 
 Lost. Its predicate is "nobody ran it". It cannot separate any break from any other. A
 wrong firing is every accidental break.
