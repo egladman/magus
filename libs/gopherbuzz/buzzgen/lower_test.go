@@ -2,6 +2,7 @@ package buzzgen
 
 import (
 	"fmt"
+	"go/types"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,9 +19,15 @@ type LowerSuite struct {
 
 func TestLower(t *testing.T) { suite.Run(t, new(LowerSuite)) }
 
-// generate writes files into a module example.com/m, loads pkgs and lowers
-// them, returning the modules by path.
+// generate lowers pkgs with the base registry.
 func (s *LowerSuite) generate(files map[string]string, pkgs ...string) map[string]Module {
+	return s.generateWith(Base(), files, pkgs...)
+}
+
+// generateWith writes files into a module example.com/m, loads pkgs and
+// lowers them, returning the modules by package path under the module. The
+// support module is under "".
+func (s *LowerSuite) generateWith(r Registry, files map[string]string, pkgs ...string) map[string]Module {
 	dir := s.T().TempDir()
 	s.T().Setenv("GOWORK", "off")
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.24\n"), 0o644))
@@ -35,11 +42,11 @@ func (s *LowerSuite) generate(files map[string]string, pkgs ...string) map[strin
 	}
 	p, err := Load(dir, Config{}, paths...)
 	s.Require().NoError(err)
-	modules, err := p.Generate(paths)
+	modules, err := p.Generate(paths, r)
 	s.Require().NoError(err)
 	out := map[string]Module{}
 	for _, m := range modules {
-		out[m.Path] = m
+		out[strings.TrimPrefix(m.Package, "example.com/m/")] = m
 	}
 	return out
 }
@@ -47,7 +54,15 @@ func (s *LowerSuite) generate(files map[string]string, pkgs ...string) map[strin
 // run writes modules to a folder and runs driver beside them, returning
 // its export got.
 func (s *LowerSuite) run(modules map[string]Module, driver string) string {
+	return s.runBeside(modules, nil, driver)
+}
+
+// runBeside is run with host, the Buzz modules a host already has, by path.
+func (s *LowerSuite) runBeside(modules map[string]Module, host map[string]string, driver string) string {
 	dir := s.T().TempDir()
+	for path, src := range host {
+		s.Require().NoError(os.WriteFile(filepath.Join(dir, path+".buzz"), []byte(src), 0o644))
+	}
 	for _, m := range modules {
 		path := filepath.Join(dir, m.Path+".buzz")
 		s.Require().NoError(os.MkdirAll(filepath.Dir(path), 0o755))
@@ -200,7 +215,7 @@ func (s *LowerSuite) TestShopLowersAndRuns() {
 	s.Contains(shop.Source, `throw buzzgen\wrap("item {name}: {buzzgen\text(ErrMissing)}", wrapped: [ErrMissing]);`)
 
 	got := s.run(modules, `
-import "shop";
+import "shop/gen/shop";
 
 fun item(name: str, kind: shop\Kind, ask: int) > mut shop\Item {
     return mut shop\Item{ name = name, kind = kind, ask = ask, tags = mut [<str>] };
@@ -242,10 +257,11 @@ func Total(fees []Fee) money.Cents {
 `,
 	}, "fees", "money")
 	s.Empty(modules["fees"].Refusals)
-	s.Contains(modules["fees"].Source, `import "money" as money;`)
+	s.Equal("fees/gen/fees", modules["fees"].Path)
+	s.Contains(modules["fees"].Source, `import "money/gen/money" as money;`)
 	s.Contains(modules["fees"].Source, `sum = money\Add(sum, b: f.amount);`)
 	got := s.run(modules, `
-import "fees";
+import "fees/gen/fees";
 export final got = "{fees\Total(mut [mut fees\Fee{ amount = 2 }, mut fees\Fee{ amount = 5 }])}";
 `)
 	s.Equal("7", got)
@@ -280,7 +296,7 @@ func Fine(n int) int { return n * 2 }
 	s.Equal(languageGap("sync"), gaps["type Box"].Gap)
 	s.Contains(gaps["Spawn"].Message, "no goroutine")
 	s.Equal([]string{"Fine"}, r.Lowered)
-	s.Equal("6", s.run(modules, "import \"r\";\nexport final got = \"{r\\Fine(3)}\";\n"))
+	s.Equal("6", s.run(modules, "import \"r/gen/r\";\nexport final got = \"{r\\Fine(3)}\";\n"))
 }
 
 func (s *LowerSuite) TestValueCopyRefuses() {
@@ -296,7 +312,7 @@ func Fresh() P { p := P{}; p.X = 4; return p }
 	s.Require().Len(v.Refusals, 1)
 	s.Equal("Bump", v.Refusals[0].Decl)
 	s.Equal(gapValueCopy, v.Refusals[0].Gap)
-	s.Equal("4", s.run(modules, "import \"v\";\nexport final got = \"{v\\Fresh().x}\";\n"))
+	s.Equal("4", s.run(modules, "import \"v/gen/v\";\nexport final got = \"{v\\Fresh().x}\";\n"))
 }
 
 const ledgerSource = `package ledger
@@ -431,7 +447,7 @@ func (s *LowerSuite) TestLedgerLowersAndRuns() {
 	s.Contains(ledger.Source, "fun Has(l: mut Ledger, label: str) > bool {")
 
 	got := s.run(modules, `
-import "ledger";
+import "ledger/gen/ledger";
 
 fun run() > str {
     final l = ledger\New()!;
@@ -442,4 +458,322 @@ fun run() > str {
 export final got = run();
 `)
 	s.Equal(`ok,ok,empty,bad: line nope: want label=cents|bad: line x=y: strconv.Atoi: parsing "y": invalid syntax|rent,tea|1200|large zero medium|tea|truefalse|3 1 0`, got)
+}
+
+// hostRegistry is what a host adds to the base: its own Buzz module kit,
+// which already declares Clock and stamp.
+type hostRegistry struct{}
+
+func (hostRegistry) Declare(pkg *types.Package) string {
+	return "export fun appVersion() > str {\n    return \"1\";\n}\n"
+}
+
+func (hostRegistry) FileName(pkg *types.Package) string { return pkg.Name() + "lication" }
+
+func (hostRegistry) registry() Registry {
+	return Base().Extend(Registry{
+		Types: []TypeMapper{TypeTable{
+			"example.com/m/host.Clock": {Name: `kit\Clock`, Zero: `kit\Clock{}`, Import: "kit"},
+		}},
+		Calls: []CallMapper{CallTable{
+			"example.com/m/host.Stamp":      {Expr: `kit\stamp($1)`, Import: "kit"},
+			"example.com/m/host.Clock.Zone": {Expr: "$0.zone"},
+		}},
+		Declarers: []Declarer{hostRegistry{}},
+		Placer:    hostRegistry{},
+	})
+}
+
+var hostFiles = map[string]string{
+	"host/host.go": `package host
+
+type Clock struct{ zone string }
+
+func Stamp(c Clock) string { return c.zone }
+
+func (c Clock) Zone() string { return c.zone }
+`,
+	"app/app.go": `package app
+
+import (
+	"strings"
+
+	"example.com/m/host"
+)
+
+func Greet(c host.Clock, name string) string {
+	return host.Stamp(c) + " " + strings.ToUpper(name) + c.Zone()
+}
+`,
+}
+
+func (s *LowerSuite) TestARegistryMapsHostTypesAndCalls() {
+	modules := s.generateWith(hostRegistry{}.registry(), hostFiles, "app")
+	app := modules["app"]
+	s.Empty(app.Refusals)
+	s.Equal("app/gen/application", app.Path, "the Placer names the file, and it stays in gen")
+	s.Contains(app.Source, "import \"kit\";\n")
+	s.Contains(app.Source, `export fun Greet(c: kit\Clock, name: str) > str {
+    return ((kit\stamp(c) + " ") + name.upper()) + c.zone;
+}`)
+	s.Contains(app.Source, "export fun appVersion() > str {", "a Declarer's text joins the module")
+
+	got := s.runBeside(modules, map[string]string{
+		"kit": "export object Clock { zone: str = \"\" }\nexport fun stamp(c: Clock) > str { return \"t\"; }\n",
+	}, `
+import "app/gen/application";
+import "kit";
+export final got = "{application\Greet(kit\Clock{ zone = "Z" }, name: "bo")} {application\appVersion()}";
+`)
+	s.Equal("t BOZ 1", got)
+}
+
+func (s *LowerSuite) TestWithoutTheRegistryAHostCallRefuses() {
+	modules := s.generate(hostFiles, "app")
+	s.Require().Len(modules["app"].Refusals, 1)
+	s.Equal("Greet", modules["app"].Refusals[0].Decl)
+	s.Equal(libraryGap("example.com/m/host"), modules["app"].Refusals[0].Gap)
+}
+
+type badPlacer struct{}
+
+func (badPlacer) FileName(*types.Package) string { return "../elsewhere" }
+
+func (s *LowerSuite) TestAPlacerCannotLeaveGen() {
+	dir := s.T().TempDir()
+	s.T().Setenv("GOWORK", "off")
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.24\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n"), 0o644))
+	p, err := Load(dir, Config{}, "example.com/m")
+	s.Require().NoError(err)
+
+	_, err = p.Generate([]string{"example.com/m"}, Registry{Placer: badPlacer{}})
+
+	s.ErrorContains(err, `file name "../elsewhere" must be a bare name`)
+}
+
+var coinFiles = map[string]string{
+	"coin/coin.go": `package coin
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type Cents int64
+
+func (c Cents) String() string {
+	sign := ""
+	n := int64(c)
+	if n < 0 {
+		sign = "-"
+		n = -n
+	}
+	return fmt.Sprintf("%s$%d.%02d", sign, n/100, n%100)
+}
+
+func Parse(s string) (Cents, error) {
+	t := strings.TrimSpace(s)
+	neg := strings.HasPrefix(t, "-")
+	t = strings.TrimPrefix(t, "-")
+	t = strings.TrimPrefix(t, "$")
+	whole, frac, _ := strings.Cut(t, ".")
+	if whole == "" && frac == "" {
+		return 0, fmt.Errorf("coin: %q is not an amount", s)
+	}
+	if len(frac) > 2 {
+		return 0, fmt.Errorf("coin: %q has more than two decimal places", s)
+	}
+	for len(frac) < 2 {
+		frac += "0"
+	}
+	if whole == "" {
+		whole = "0"
+	}
+	dollars, err := strconv.ParseUint(whole, 10, 48)
+	if err != nil {
+		return 0, fmt.Errorf("coin: %q is not an amount", s)
+	}
+	cents, err := strconv.ParseUint(frac, 10, 8)
+	if err != nil {
+		return 0, fmt.Errorf("coin: %q is not an amount", s)
+	}
+	n := Cents(dollars*100 + cents)
+	if neg {
+		n = -n
+	}
+	return n, nil
+}
+
+func Try(s string) string {
+	c, err := Parse(s)
+	if err != nil {
+		return err.Error()
+	}
+	return c.String()
+}
+
+const BasisPoints = 10000
+
+func (c Cents) Share(bp int) Cents {
+	n := int64(c) * int64(bp)
+	q, r := n/BasisPoints, n%BasisPoints
+	if r < 0 {
+		r = -r
+	}
+	if r*2 >= BasisPoints {
+		if n < 0 {
+			q--
+		} else {
+			q++
+		}
+	}
+	return Cents(q)
+}
+
+type Status string
+
+const (
+	StatusListed Status = "listed"
+	StatusSold   Status = "sold"
+)
+
+func (s Status) Open() bool { return s == StatusListed }
+
+func ReadStatus(text string) Status { return Status(text) }
+
+func Line(label string, c Cents) string {
+	return fmt.Sprintf("%-6s|%5d|%v|%q", label, int64(c), c, label)
+}
+
+func Spell(words []string) string {
+	var b strings.Builder
+	for i, w := range words {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(strconv.Quote(w))
+	}
+	return b.String()
+}
+`,
+	"fees/fees.go": `package fees
+
+import (
+	"fmt"
+
+	"example.com/m/coin"
+)
+
+func Cut(c coin.Cents) string {
+	return fmt.Sprintf("%v of %s", c.Share(1250), c)
+}
+`,
+}
+
+func (s *LowerSuite) TestMethodsOnScalarsLowerToFunctions() {
+	modules := s.generate(coinFiles, "coin", "fees")
+	coin := modules["coin"]
+	s.Empty(coin.Refusals)
+	s.Empty(modules["fees"].Refusals)
+	s.Contains(coin.Source, "export fun CentsShare(c: int, bp: int) > int {", "a method on a named scalar is a function of its receiver")
+	s.Contains(coin.Source, "export fun StatusOpen(s: Status) > bool {")
+	s.Contains(coin.Source, "return Status(text)!;", "an unknown enum value stops the program")
+	s.Contains(modules["fees"].Source, `coin\CentsShare(c, bp: 1250)`)
+
+	got := s.run(modules, `
+import "coin/gen/coin";
+import "fees/gen/fees";
+
+fun run() > str {
+    final words = mut ["a", "b\"c"];
+    final shares = "{coin\CentsShare(5, bp: 5000)}|{coin\CentsShare(-5, bp: 5000)}";
+    final open = "{coin\StatusOpen(coin\ReadStatus("sold"))}{coin\StatusOpen(coin\ReadStatus("listed"))}";
+    return "{coin\Try("$12.3")}|{coin\Try("-4.50")}|{coin\Try("1.234")}|{coin\Try("twelve")}|{coin\Try(" ")}|{shares}|{open}|{coin\Line("tea", c: 30)}|{coin\Spell(words)}|{fees\Cut(1000)}";
+}
+
+export final got = run();
+`)
+	s.Equal(`$12.30|-$4.50|coin: "1.234" has more than two decimal places|coin: "twelve" is not an amount|coin: " " is not an amount|3|-3|falsetrue|tea   |   30|$0.30|"tea"|"a" "b\"c"|$1.25 of $10.00`, got)
+}
+
+func (s *LowerSuite) TestParseUintReportsRangeAndSyntax() {
+	modules := s.generate(map[string]string{"n/n.go": `package n
+
+import "strconv"
+
+func Read(text string) string {
+	v, err := strconv.ParseUint(text, 10, 8)
+	if err != nil {
+		return err.Error()
+	}
+	return strconv.Itoa(int(v))
+}
+
+func Hex(text string) (uint64, error) { return strconv.ParseUint(text, 16, 64) }
+`}, "n")
+	s.Require().Len(modules["n"].Refusals, 1, "only base 10 lowers")
+	s.Equal("Hex", modules["n"].Refusals[0].Decl)
+
+	got := s.run(modules, `
+import "n/gen/n";
+export final got = "{n\Read("255")}|{n\Read("256")}|{n\Read("-1")}|{n\Read("")}";
+`)
+	s.Equal(`255|strconv.ParseUint: parsing "256": value out of range|strconv.ParseUint: parsing "-1": invalid syntax|strconv.ParseUint: parsing "": invalid syntax`, got)
+}
+
+func (s *LowerSuite) TestSeveralResultsReturnAsOneObject() {
+	modules := s.generate(map[string]string{"pay/pay.go": `package pay
+
+import (
+	"errors"
+	"fmt"
+)
+
+func Split(net, share int) (lister, owner int) {
+	lister = net * share / 100
+	return lister, net - lister
+}
+
+func Halves(net int) (int, int) { return Split(net, 50) }
+
+func Named(net int) (low, high int) {
+	low, high = Split(net, 10)
+	return
+}
+
+func Checked(net, share int) (int, int, error) {
+	if share > 100 {
+		return 0, 0, errors.New("share over 100")
+	}
+	a, b := Split(net, share)
+	return a, b, nil
+}
+
+func Show(net, share int) string {
+	a, b, err := Checked(net, share)
+	if err != nil {
+		return err.Error()
+	}
+	c, _ := Halves(net)
+	low, high := Named(net)
+	return fmt.Sprintf("%d %d %d %d %d", a, b, c, low, high)
+}
+`}, "pay")
+	pay := modules["pay"]
+	s.Empty(pay.Refusals)
+	s.Contains(pay.Source, `export fun Split(net: int, share: int) > obj{ lister: int, owner: int } {
+    var lister: int = 0;
+    lister = (net * share) / 100;
+    return .{ lister = lister, owner = net - lister };
+}`)
+	s.Contains(pay.Source, "export fun Halves(net: int) > obj{ r0: int, r1: int } {", "unnamed results are named by position")
+	s.Contains(pay.Source, "export fun Checked(net: int, share: int) > obj{ r0: int, r1: int } !> any {")
+
+	got := s.run(modules, `
+import "pay/gen/pay";
+export final got = "{pay\Show(90, share: 30)}|{pay\Show(1, share: 101)}|{pay\Split(10, share: 20).owner}";
+`)
+	s.Equal("27 63 45 9 81|share over 100|8", got)
 }

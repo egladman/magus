@@ -14,8 +14,10 @@ import (
 
 // resultRule is how a Go result list becomes Buzz's one result. A last
 // error result becomes !> any and is thrown; (T, bool) becomes T?, with
-// false as null. Other lists of two or more results are refused.
+// false as null. Any other two or more values return as one anonymous object.
 type resultRule struct {
+	// Tuple is the fields of the object two or more values return as.
+	Tuple []tupleField
 	// Type is the Buzz result type.
 	Type string
 	// Raises marks a Go error result, thrown instead of returned.
@@ -57,7 +59,7 @@ func lowerResults(t *types.Tuple, o TypeOptions) (resultRule, error) {
 		return rule, nil
 	case 1:
 	default:
-		return resultRule{}, refusef(gapMultiResult, "%d results %s: Buzz returns one value; only (T, error) and (T, bool) have a rule", n, t)
+		return tupleRule(t, values, rule, o)
 	}
 	v := t.At(0)
 	bt, err := LowerType(v.Type(), o)
@@ -71,6 +73,34 @@ func lowerResults(t *types.Tuple, o TypeOptions) (resultRule, error) {
 		}
 		rule.Type += "?"
 	}
+	return rule, nil
+}
+
+// tupleField is one value of a multi-value result.
+type tupleField struct {
+	// Name is the object field: the result's own name, or r0, r1 by position.
+	Name string
+	Var  *types.Var
+}
+
+// tupleRule fills rule for the first values results of t. Buzz returns one
+// value, so they travel as the fields of an anonymous object.
+func tupleRule(t *types.Tuple, values int, rule resultRule, o TypeOptions) (resultRule, error) {
+	fields := make([]string, 0, values)
+	for i := range values {
+		v := t.At(i)
+		bt, err := LowerType(v.Type(), o)
+		if err != nil {
+			return resultRule{}, err
+		}
+		name := fmt.Sprintf("r%d", i)
+		if v.Name() != "" && v.Name() != "_" {
+			name = ident(v.Name())
+		}
+		rule.Tuple = append(rule.Tuple, tupleField{Name: name, Var: v})
+		fields = append(fields, name+": "+bt.Name)
+	}
+	rule.Type = "obj{ " + strings.Join(fields, ", ") + " }"
 	return rule, nil
 }
 
@@ -170,6 +200,9 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 		return "", refuseAt(fd.Pos(), gapVariadic, "variadic parameter: Buzz has no variadic parameter")
 	}
 	head := "fun"
+	name := ident(fd.Name.Name)
+	// free is the receiver of a method lowered as a function.
+	var free *types.Var
 	if recv := sig.Recv(); recv != nil {
 		owner := receiverObj(u.pkg, fd)
 		if owner == nil {
@@ -178,16 +211,23 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 		if err := u.g.refusedErr(owner); err != nil {
 			return "", err
 		}
-		if _, ok := u.g.enums[owner]; ok {
-			return "", refuseAt(fd.Pos(), gapNamedMethods, "method on enum %s: Buzz attaches methods only to objects", owner.Name())
-		}
-		if _, ok := owner.Type().Underlying().(*types.Struct); !ok {
-			return "", refuseAt(fd.Pos(), gapNamedMethods, "method on %s, a %s: Buzz attaches methods only to objects", owner.Name(), owner.Type().Underlying())
-		}
-		f.recv = recv
-		_, f.ptrRecv = recv.Type().(*types.Pointer)
-		if f.ptrRecv {
-			head = "mut fun"
+		_, ptr := recv.Type().(*types.Pointer)
+		if _, ok := owner.Type().Underlying().(*types.Struct); ok {
+			f.recv = recv
+			f.ptrRecv = ptr
+			if f.ptrRecv {
+				head = "mut fun"
+			}
+		} else {
+			// Buzz attaches methods only to objects, so a method on a named
+			// scalar or an enum is a function that takes its receiver first.
+			if ptr {
+				return "", refuseAt(fd.Pos(), gapAddressOf, "pointer receiver on %s, a %s: Buzz has no pointer to a scalar", owner.Name(), owner.Type().Underlying())
+			}
+			free = recv
+			if owner.Exported() && fd.Name.IsExported() {
+				head = "export fun"
+			}
 		}
 	} else if fd.Name.IsExported() {
 		head = "export fun"
@@ -201,6 +241,14 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	var params []string
 	if fd.Recv == nil && fd.Name.Name == "main" && u.pkg.Name == "main" {
 		params = append(params, "args: [str]")
+	}
+	if free != nil {
+		name = freeMethodName(obj)
+		bt, err := LowerParamType(free.Type(), f.typeOptions())
+		if err != nil {
+			return "", fmt.Errorf("receiver: %w", err)
+		}
+		params = append(params, receiverName(free)+": "+bt.Name)
 	}
 	for i := range sig.Params().Len() {
 		p := sig.Params().At(i)
@@ -219,7 +267,7 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 			return "", err
 		}
 	}
-	f.line("%s %s(%s) > %s%s {", head, ident(fd.Name.Name), strings.Join(params, ", "), res.Type, res.raises())
+	f.line("%s %s(%s) > %s%s {", head, name, strings.Join(params, ", "), res.Type, res.raises())
 	f.depth++
 	for i := range sig.Results().Len() {
 		v := sig.Results().At(i)
@@ -227,6 +275,10 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 			continue
 		}
 		f.named = append(f.named, v)
+		// Buzz refuses a local nothing reads.
+		if !f.used(v, fd.Body.List) && !bareReturn(fd.Body) {
+			continue
+		}
 		bt, err := f.buzzType(v.Type())
 		if err != nil {
 			return "", err
@@ -239,6 +291,36 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	f.depth--
 	f.line("}")
 	return f.b.String(), nil
+}
+
+// bareReturn reports whether body returns its named results by a plain
+// return.
+func bareReturn(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch s := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			found = found || len(s.Results) == 0
+		}
+		return !found
+	})
+	return found
+}
+
+// freeMethodName names the function a method on a named scalar or an enum
+// lowers to: Cents.Share is CentsShare.
+func freeMethodName(m *types.Func) string {
+	return recvTypeName(m.Signature().Recv().Type()) + m.Name()
+}
+
+// receiverName names a free method's receiver parameter.
+func receiverName(recv *types.Var) string {
+	if recv.Name() == "" || recv.Name() == "_" {
+		return "self"
+	}
+	return ident(recv.Name())
 }
 
 // scan records which locals are reassigned and which struct locals are
@@ -254,6 +336,14 @@ func (f *fn) scan(body ast.Node) {
 			}
 		}
 		switch s := n.(type) {
+		case *ast.CallExpr:
+			// A strings.Builder write lowers to an assignment of its str.
+			sel, ok := ast.Unparen(s.Fun).(*ast.SelectorExpr)
+			if m, isFunc := calleeObj(f.info, s).(*types.Func); ok && isFunc && builderWrites[m.Name()] && GoName(m) == "strings.Builder."+m.Name() {
+				if id, ok := ast.Unparen(sel.X).(*ast.Ident); ok {
+					f.assigned[f.info.ObjectOf(id)] = true
+				}
+			}
 		case *ast.AssignStmt:
 			for i, lhs := range s.Lhs {
 				id, ok := lhs.(*ast.Ident)
@@ -720,22 +810,31 @@ func (f *fn) raisingCall(call *ast.CallExpr) (callText, bool, error) {
 }
 
 func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
-	if len(lhs) != 2 {
-		return refuseAt(rhs.Pos(), gapMultiResult, "%d values from one expression: Buzz returns one value", len(lhs))
+	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok && len(lhs) == 3 {
+		if fun, ok := calleeObj(f.info, call).(*types.Func); ok && GoName(fun) == "strings.Cut" {
+			return f.cut(lhs, call, define)
+		}
 	}
-	switch x := ast.Unparen(rhs).(type) {
-	case *ast.CallExpr:
-		c, err := f.call(x)
+	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok {
+		c, err := f.call(call)
 		if err != nil {
 			return err
 		}
 		switch {
+		case len(c.rule.Tuple) > 0:
+			return f.spread(c, lhs, define)
+		case len(lhs) != 2:
 		case c.rule.Raises:
 			return f.capture(c, lhs[0], lhs[1], define)
 		case c.rule.Optional:
 			return f.optional(c.code, c.rule.Zero, lhs, define)
 		}
-		return refuseAt(rhs.Pos(), gapMultiResult, "two values from a call with one result")
+		return refuseAt(rhs.Pos(), gapMultiResult, "%d values from a call with one result", len(lhs))
+	}
+	if len(lhs) != 2 {
+		return refuseAt(rhs.Pos(), gapMultiResult, "%d values from one expression: Buzz returns one value", len(lhs))
+	}
+	switch x := ast.Unparen(rhs).(type) {
 	case *ast.IndexExpr:
 		mt, ok := f.exprType(x.X).Underlying().(*types.Map)
 		if !ok {
@@ -772,6 +871,34 @@ func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
 	return refuseAt(rhs.Pos(), gapMultiResult, "two values from %T", rhs)
 }
 
+// cut lowers before, after, found := strings.Cut(s, sep). Buzz returns one
+// value, so the three are read off one indexOf.
+func (f *fn) cut(lhs []ast.Expr, x *ast.CallExpr, define bool) error {
+	args, err := f.exprs(x.Args)
+	if err != nil {
+		return err
+	}
+	// Each operand is read more than once, so anything but a plain name or
+	// a literal is bound first.
+	for i, arg := range x.Args {
+		if !pure(arg) {
+			t := f.temp("cut")
+			f.line("final %s = %s;", t, args[i])
+			args[i] = t
+		}
+	}
+	s, sep := paren(args[0]), paren(args[1])
+	at := f.temp("at")
+	f.line("final %s = %s.indexOf(%s);", at, s, sep)
+	if err := f.store(lhs[0], fmt.Sprintf("if (%s != null) %s.sub(0, len: %s!) else %s", at, s, at, s), define); err != nil {
+		return err
+	}
+	if err := f.store(lhs[1], fmt.Sprintf(`if (%s != null) %s.sub(%s! + %s.len()) else ""`, at, s, at, sep), define); err != nil {
+		return err
+	}
+	return f.store(lhs[2], at+" != null", define)
+}
+
 // optional lowers v, ok := <T? expression>.
 func (f *fn) optional(code, zero string, lhs []ast.Expr, define bool) error {
 	t := f.temp("found")
@@ -788,31 +915,89 @@ func (f *fn) optional(code, zero string, lhs []ast.Expr, define bool) error {
 	return f.store(lhs[0], t+" ?? "+zero, define)
 }
 
+// spread lowers a, b := f() for an f that returns an object of its values.
+// A last error value comes back from the throw, as in capture.
+func (f *fn) spread(c callText, lhs []ast.Expr, define bool) error {
+	n := len(c.rule.Tuple)
+	got := f.temp("got")
+	if !c.rule.Raises {
+		f.line("final %s = %s;", got, c.code)
+		for i, field := range c.rule.Tuple {
+			if err := f.store(lhs[i], got+"."+field.Name, define); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	targets := make([]string, n)
+	for i, field := range c.rule.Tuple {
+		bt, err := f.buzzType(field.Var.Type())
+		if err != nil {
+			return err
+		}
+		if targets[i], err = f.declare(lhs[i], bt.Name, bt.Zero, define); err != nil {
+			return err
+		}
+	}
+	errTarget, err := f.declare(lhs[n], "any?", "null", define)
+	if err != nil {
+		return err
+	}
+	f.line("try {")
+	f.depth++
+	f.line("final %s = %s;", got, c.code)
+	for i, field := range c.rule.Tuple {
+		if targets[i] != "" {
+			f.line("%s = %s.%s;", targets[i], got, field.Name)
+		}
+	}
+	f.depth--
+	f.catch(errTarget)
+	return nil
+}
+
+// declare names what a captured value is assigned to. A new name is declared
+// as a var at zero; the blank name is "".
+func (f *fn) declare(e ast.Expr, typ, zero string, define bool) (string, error) {
+	id, ok := e.(*ast.Ident)
+	if ok && id.Name == "_" {
+		return "", nil
+	}
+	if ok && define && f.info.Defs[id] != nil {
+		f.line("var %s: %s = %s;", ident(id.Name), typ, zero)
+		return ident(id.Name), nil
+	}
+	return f.target(e)
+}
+
+// catch closes a try block, storing what was thrown in errTarget.
+func (f *fn) catch(errTarget string) {
+	if errTarget == "" {
+		f.line("} catch (ignored: any) {}")
+		return
+	}
+	caught := f.temp("caught")
+	f.line("} catch (%s: any) {", caught)
+	f.depth++
+	f.line("%s = %s;", errTarget, caught)
+	f.depth--
+	f.line("}")
+}
+
 // capture lowers v, err := f() for an f declared !> any: Go's error value
 // comes back from the throw.
 func (f *fn) capture(c callText, value, errExpr ast.Expr, define bool) error {
-	declare := func(e ast.Expr, typ, zero string) (string, error) {
-		id, ok := e.(*ast.Ident)
-		if ok && id.Name == "_" {
-			return "", nil
-		}
-		if ok && define && f.info.Defs[id] != nil {
-			f.line("var %s: %s = %s;", ident(id.Name), typ, zero)
-			return ident(id.Name), nil
-		}
-		return f.target(e)
-	}
 	var valTarget string
 	if value != nil {
 		bt, err := f.buzzType(f.exprType(value))
 		if err != nil {
 			return err
 		}
-		if valTarget, err = declare(value, bt.Name, bt.Zero); err != nil {
+		if valTarget, err = f.declare(value, bt.Name, bt.Zero, define); err != nil {
 			return err
 		}
 	}
-	errTarget, err := declare(errExpr, "any?", "null")
+	errTarget, err := f.declare(errExpr, "any?", "null", define)
 	if err != nil {
 		return err
 	}
@@ -824,16 +1009,53 @@ func (f *fn) capture(c callText, value, errExpr ast.Expr, define bool) error {
 		f.line("%s;", c.code)
 	}
 	f.depth--
-	if errTarget == "" {
-		f.line("} catch (ignored: any) {}")
+	f.catch(errTarget)
+	return nil
+}
+
+// retTuple lowers a return of two or more values as one object.
+func (f *fn) retTuple(s *ast.ReturnStmt, results []ast.Expr) error {
+	n := len(f.res.Tuple)
+	if len(results) == 1 {
+		// return g() where g returns the same object: Buzz passes it on.
+		call, ok := ast.Unparen(results[0]).(*ast.CallExpr)
+		if !ok {
+			return refuseAt(s.Pos(), gapMultiResult, "returning one value for %d results", n)
+		}
+		c, err := f.call(call)
+		if err != nil {
+			return err
+		}
+		if len(c.rule.Tuple) != n || c.rule.Raises != f.res.Raises {
+			return refuseAt(s.Pos(), gapMultiResult, "the call's results do not match the function's")
+		}
+		if c.rule.Type == f.res.Type {
+			f.line("return %s;", c.code)
+			return nil
+		}
+		// The callee names its results differently, so the object is rebuilt.
+		got := f.temp("got")
+		f.line("final %s = %s;", got, c.code)
+		fields := make([]string, 0, n)
+		for i, field := range f.res.Tuple {
+			fields = append(fields, field.Name+" = "+got+"."+c.rule.Tuple[i].Name)
+		}
+		f.line("return .{ %s };", strings.Join(fields, ", "))
 		return nil
 	}
-	caught := f.temp("caught")
-	f.line("} catch (%s: any) {", caught)
-	f.depth++
-	f.line("%s = %s;", errTarget, caught)
-	f.depth--
-	f.line("}")
+	fields := make([]string, 0, n)
+	for i, field := range f.res.Tuple {
+		val, err := f.value(results[i], field.Var.Type())
+		if err != nil {
+			return err
+		}
+		fields = append(fields, field.Name+" = "+val)
+	}
+	object := ".{ " + strings.Join(fields, ", ") + " }"
+	if f.res.Raises {
+		return f.retError(results[n], object)
+	}
+	f.line("return %s;", object)
 	return nil
 }
 
@@ -846,6 +1068,9 @@ func (f *fn) ret(s *ast.ReturnStmt) error {
 			f.info.Types[id] = types.TypeAndValue{Type: v.Type()}
 			results = append(results, id)
 		}
+	}
+	if len(f.res.Tuple) > 0 {
+		return f.retTuple(s, results)
 	}
 	if len(results) == 1 && (f.res.Optional || (f.res.Raises && f.res.Value != nil)) {
 		// return g() where g has the same result shape: Buzz passes it on.

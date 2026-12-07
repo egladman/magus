@@ -1,10 +1,12 @@
 package buzzgen
 
 import (
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 )
 
@@ -63,27 +65,13 @@ func foreign(pos token.Pos, pkg, name string) error {
 
 type stdRule func(f *fn, x *ast.CallExpr) (callText, error)
 
-// stdCalls maps a Go standard-library call to Buzz. A call missing here is
-// refused by foreign. It is a function because its rules lower operands,
-// which reaches stdCall again: a package variable would be an
-// initialization cycle.
+// stdCalls holds the standard-library calls a Registry's Call cannot
+// rewrite: a format string, an error value, an operand read twice. It is a
+// function because its rules lower operands, which reaches stdCall again.
 func stdCalls() map[string]stdRule {
 	str := resultRule{Type: "str"}
 	boolean := resultRule{Type: "bool"}
 	integer := resultRule{Type: "int"}
-	method := func(name string, rule resultRule) stdRule {
-		return func(f *fn, x *ast.CallExpr) (callText, error) {
-			recv, err := f.expr(x.Args[0])
-			if err != nil {
-				return callText{}, err
-			}
-			args, err := f.exprs(x.Args[1:])
-			if err != nil {
-				return callText{}, err
-			}
-			return callText{code: paren(recv) + "." + name + "(" + strings.Join(args, ", ") + ")", rule: rule}, nil
-		}
-	}
 	return map[string]stdRule{
 		"fmt.Sprintf": func(f *fn, x *ast.CallExpr) (callText, error) {
 			text, _, err := f.format(x, false)
@@ -96,14 +84,14 @@ func stdCalls() map[string]stdRule {
 			}
 			f.u.support = true
 			if len(wrapped) == 0 {
-				return callText{code: SupportPath + `\newError(` + text + ")", rule: resultRule{Type: "any?"}}, nil
+				return callText{code: supportName + `\newError(` + text + ")", rule: resultRule{Type: "any?"}}, nil
 			}
-			return callText{code: SupportPath + `\wrap(` + text + ", wrapped: [" + strings.Join(wrapped, ", ") + "])", rule: resultRule{Type: "any?"}}, nil
+			return callText{code: supportName + `\wrap(` + text + ", wrapped: [" + strings.Join(wrapped, ", ") + "])", rule: resultRule{Type: "any?"}}, nil
 		},
 		"errors.New": func(f *fn, x *ast.CallExpr) (callText, error) {
 			msg, err := f.expr(x.Args[0])
 			f.u.support = true
-			return callText{code: SupportPath + `\newError(` + msg + ")", rule: resultRule{Type: "any?"}}, err
+			return callText{code: supportName + `\newError(` + msg + ")", rule: resultRule{Type: "any?"}}, err
 		},
 		"errors.Is": func(f *fn, x *ast.CallExpr) (callText, error) {
 			args, err := f.exprs(x.Args)
@@ -111,38 +99,10 @@ func stdCalls() map[string]stdRule {
 				return callText{}, err
 			}
 			f.u.support = true
-			return callText{code: SupportPath + `\matches(` + args[0] + ", target: " + args[1] + ")", rule: boolean}, nil
+			return callText{code: supportName + `\matches(` + args[0] + ", target: " + args[1] + ")", rule: boolean}, nil
 		},
 		"errors.As": func(f *fn, x *ast.CallExpr) (callText, error) {
 			return callText{}, refuseAt(x.Pos(), gapAddressOf, "errors.As writes its match through a pointer: Buzz has no pointer")
-		},
-		"strings.ToLower":    method("lower", str),
-		"strings.ToUpper":    method("upper", str),
-		"strings.TrimSpace":  method("trim", str),
-		"strings.HasPrefix":  method("startsWith", boolean),
-		"strings.HasSuffix":  method("endsWith", boolean),
-		"strings.Repeat":     method("repeat", str),
-		"strings.Contains":   found("indexOf", "!= null"),
-		"strings.Index":      found("indexOf", "?? -1"),
-		"strings.ReplaceAll": replaceAll,
-		"strings.Split": func(f *fn, x *ast.CallExpr) (callText, error) {
-			c, err := method("split", resultRule{Type: "mut [str]"})(f, x)
-			c.code += ".cloneMutable()"
-			return c, err
-		},
-		"strings.Join": func(f *fn, x *ast.CallExpr) (callText, error) {
-			args, err := f.exprs(x.Args)
-			if err != nil {
-				return callText{}, err
-			}
-			return callText{code: paren(args[0]) + ".join(" + args[1] + ")", rule: str}, nil
-		},
-		"strings.EqualFold": func(f *fn, x *ast.CallExpr) (callText, error) {
-			args, err := f.exprs(x.Args)
-			if err != nil {
-				return callText{}, err
-			}
-			return callText{code: "(" + paren(args[0]) + ".lower() == " + paren(args[1]) + ".lower())", rule: boolean}, nil
 		},
 		"strings.TrimPrefix": trimAffix("startsWith", true),
 		"strings.TrimSuffix": trimAffix("endsWith", false),
@@ -166,7 +126,7 @@ func stdCalls() map[string]stdRule {
 		"strconv.Atoi": func(f *fn, x *ast.CallExpr) (callText, error) {
 			v, err := f.expr(x.Args[0])
 			f.u.support = true
-			return callText{code: SupportPath + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
+			return callText{code: supportName + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
 		},
 		"strconv.ParseInt": func(f *fn, x *ast.CallExpr) (callText, error) {
 			if !constIs(f.info, x.Args[1], 10) && !constIs(f.info, x.Args[1], 0) {
@@ -174,13 +134,25 @@ func stdCalls() map[string]stdRule {
 			}
 			v, err := f.expr(x.Args[0])
 			f.u.support = true
-			return callText{code: SupportPath + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
+			return callText{code: supportName + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
+		},
+		"strconv.ParseUint": func(f *fn, x *ast.CallExpr) (callText, error) {
+			bits, ok := constInt(f.info, x.Args[2])
+			if !constIs(f.info, x.Args[1], 10) || !ok || bits < 1 || bits > 48 {
+				return callText{}, refuseAt(x.Pos(), stdGap("strconv"), "strconv.ParseUint outside base 10 and a constant size of 1 to 48 bits: a Buzz int holds 48")
+			}
+			// A Buzz int is signed, so the top bit of a 48-bit size is out
+			// of range here where Go would take it.
+			limit := min(int64(1)<<bits-1, int64(1)<<47-1)
+			v, err := f.expr(x.Args[0])
+			f.u.support = true
+			return callText{code: fmt.Sprintf(`%s\parseUint(%s, limit: %d)`, supportName, v, limit), rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
 		},
 		"strconv.Quote": func(f *fn, x *ast.CallExpr) (callText, error) {
-			return callText{}, refuseAt(x.Pos(), stdGap("strconv"), "strconv.Quote: Buzz std has no Go-style quoting function")
+			v, err := f.expr(x.Args[0])
+			f.u.support = true
+			return callText{code: supportName + `\quote(` + v + ")", rule: str}, err
 		},
-		"slices.Contains": found("indexOf", "!= null"),
-		"slices.Index":    found("indexOf", "?? -1"),
 		"slices.Clone": func(f *fn, x *ast.CallExpr) (callText, error) {
 			v, err := f.expr(x.Args[0])
 			bt, terr := f.buzzType(f.exprType(x))
@@ -227,29 +199,6 @@ func (f *fn) elemType(list ast.Expr) (string, error) {
 	return bt.Name, err
 }
 
-// found lowers a search whose Buzz form answers int?.
-func found(name, tail string) stdRule {
-	return func(f *fn, x *ast.CallExpr) (callText, error) {
-		args, err := f.exprs(x.Args)
-		if err != nil {
-			return callText{}, err
-		}
-		rule := resultRule{Type: "bool"}
-		if strings.HasPrefix(tail, "??") {
-			rule = resultRule{Type: "int"}
-		}
-		return callText{code: "(" + paren(args[0]) + "." + name + "(" + args[1] + ") " + tail + ")", rule: rule}, nil
-	}
-}
-
-func replaceAll(f *fn, x *ast.CallExpr) (callText, error) {
-	args, err := f.exprs(x.Args)
-	if err != nil {
-		return callText{}, err
-	}
-	return callText{code: paren(args[0]) + ".replace(" + args[1] + ", with: " + args[2] + ")", rule: resultRule{Type: "str"}}, nil
-}
-
 func trimAffix(test string, prefix bool) stdRule {
 	return func(f *fn, x *ast.CallExpr) (callText, error) {
 		if !pure(x.Args[0]) || !pure(x.Args[1]) {
@@ -293,17 +242,21 @@ func helper(name, label string, rule resultRule) stdRule {
 			return callText{}, err
 		}
 		f.u.support = true
-		return callText{code: SupportPath + `\` + name + "::<" + elem + ">(" + args[0] + ", " + label + ": " + args[1] + ")", rule: rule}, nil
+		return callText{code: supportName + `\` + name + "::<" + elem + ">(" + args[0] + ", " + label + ": " + args[1] + ")", rule: rule}, nil
 	}
 }
 
 func constIs(info *types.Info, e ast.Expr, want int64) bool {
+	n, ok := constInt(info, e)
+	return ok && n == want
+}
+
+func constInt(info *types.Info, e ast.Expr) (int64, bool) {
 	tv := info.Types[e]
 	if tv.Value == nil {
-		return false
+		return 0, false
 	}
-	n, ok := constant.Int64Val(tv.Value)
-	return ok && n == want
+	return constant.Int64Val(tv.Value)
 }
 
 func (f *fn) stdCall(pkg, name string, x *ast.CallExpr) (callText, error) {
@@ -360,7 +313,6 @@ func (f *fn) format(x *ast.CallExpr, wrap bool) (string, []string, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		t := f.exprType(arg)
 		switch verb {
 		case "%w":
 			if !wrap {
@@ -368,21 +320,11 @@ func (f *fn) format(x *ast.CallExpr, wrap bool) (string, []string, error) {
 			}
 			wrapped = append(wrapped, v)
 			f.u.support = true
-			v = SupportPath + `\text(` + v + ")"
-		case "%s", "%v", "%d":
-			switch {
-			case isErrorType(t):
-				f.u.support = true
-				v = SupportPath + `\text(` + v + ")"
-			case f.isEnum(t):
-				v = paren(v) + ".value"
-			case verb == "%d" && !isInteger(t):
-				return "", nil, refuseAt(x.Pos(), stdGap("fmt"), "%%d of %s", t)
-			case !isString(t) && !isInteger(t) && !isBool(t):
-				return "", nil, refuseAt(x.Pos(), stdGap("fmt"), "%s of %s: Buzz prints it unlike Go", verb, t)
-			}
+			v = supportName + `\text(` + v + ")"
 		default:
-			return "", nil, refuseAt(x.Pos(), stdGap("fmt"), "verb %s: Buzz std has no number padding, precision or quoting", verb)
+			if v, err = f.printed(x, arg, v, verb); err != nil {
+				return "", nil, err
+			}
 		}
 		b.WriteString("{" + v + "}")
 	}
@@ -391,6 +333,71 @@ func (f *fn) format(x *ast.CallExpr, wrap bool) (string, []string, error) {
 	}
 	b.WriteByte('"')
 	return b.String(), wrapped, nil
+}
+
+// printed lowers one operand of a format verb other than %w. v is the
+// operand as already lowered.
+func (f *fn) printed(x *ast.CallExpr, arg ast.Expr, v, verb string) (string, error) {
+	t := f.exprType(arg)
+	kind, spec := verb[len(verb)-1], verb[1:len(verb)-1]
+	if strings.IndexByte("svdq", kind) < 0 {
+		return "", refuseAt(x.Pos(), stdGap("fmt"), "verb %s: buzzgen lowers %%s, %%v, %%d, %%q and %%w", verb)
+	}
+	text := isString(t)
+	switch m := stringer(t); {
+	case isErrorType(t):
+		f.u.support = true
+		v, text = supportName+`\text(`+v+")", true
+	case kind != 'd' && m != nil:
+		// fmt calls String for every verb that prints text.
+		c, err := f.callMethod(&ast.CallExpr{Fun: &ast.SelectorExpr{X: arg, Sel: ast.NewIdent("String")}}, arg, m, t)
+		if err != nil {
+			return "", err
+		}
+		v, text = c.code, true
+	case f.isEnum(t):
+		v, text = paren(v)+".value", true
+	case kind == 'd' && !isInteger(t):
+		return "", refuseAt(x.Pos(), stdGap("fmt"), "%%d of %s", t)
+	case !isString(t) && !isInteger(t) && !isBool(t):
+		return "", refuseAt(x.Pos(), stdGap("fmt"), "%s of %s: Buzz prints it unlike Go", verb, t)
+	}
+	if kind == 'q' {
+		if !text {
+			return "", refuseAt(x.Pos(), stdGap("fmt"), "%%q of %s: buzzgen quotes text only", t)
+		}
+		f.u.support = true
+		v = supportName + `\quote(` + v + ")"
+	}
+	if spec == "" {
+		return v, nil
+	}
+	left, zero := strings.HasPrefix(spec, "-"), strings.HasPrefix(spec, "0")
+	width, err := strconv.Atoi(strings.TrimLeft(spec, "-0"))
+	if err != nil || strings.Count(spec, "-") > 1 {
+		return "", refuseAt(x.Pos(), stdGap("fmt"), "verb %s: buzzgen lowers a width and the - and 0 flags, no precision or other flag", verb)
+	}
+	f.u.support = true
+	return fmt.Sprintf(`%s\pad("{%s}", width: %d, zero: %t, left: %t)`, supportName, v, width, zero && !left, left), nil
+}
+
+// stringer returns t's String method when fmt would call it.
+func stringer(t types.Type) *types.Func {
+	obj, _, _ := types.LookupFieldOrMethod(t, true, nil, "String")
+	m, ok := obj.(*types.Func)
+	if !ok {
+		return nil
+	}
+	sig := m.Signature()
+	if sig.Params().Len() != 0 || sig.Results().Len() != 1 || !isString(sig.Results().At(0).Type()) {
+		return nil
+	}
+	// fmt holds a copy, so a pointer method is out of its reach.
+	_, ptrRecv := sig.Recv().Type().(*types.Pointer)
+	if _, ptr := types.Unalias(t).(*types.Pointer); ptrRecv && !ptr {
+		return nil
+	}
+	return m
 }
 
 func isInteger(t types.Type) bool {

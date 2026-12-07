@@ -16,7 +16,7 @@ type Module struct {
 	// Package is the Go import path.
 	Package string
 	// Path is where the module is written and imported from, relative to
-	// the output root and without .buzz: internal/money.
+	// the Go module's root and without .buzz: internal/money/gen/money.
 	Path string
 	// Source is the module's Buzz text.
 	Source string
@@ -28,15 +28,19 @@ type Module struct {
 
 // SupportPath is the module a lowered module imports for Go's error values.
 // Generate writes it as one more Module.
-const SupportPath = "buzzgen"
+const SupportPath = genFolder + "/" + supportName
+
+// supportName is the name lowered code calls the support module by.
+const supportName = "buzzgen"
 
 // Generate lowers every package in pkgPaths to a Buzz module, dependencies
-// first. A call into a declaration another package refused is refused too,
-// so the output holds only Buzz that checks. A call into a package outside
-// pkgPaths refuses.
-func (p *Program) Generate(pkgPaths []string) ([]Module, error) {
+// first. A call into a refused declaration refuses too, so the output holds
+// only Buzz that checks. A call outside pkgPaths refuses unless r maps it.
+// Each module goes in a gen folder beside its package.
+func (p *Program) Generate(pkgPaths []string, r Registry) ([]Module, error) {
 	g := &generator{
 		p:       p,
+		r:       r,
 		refused: map[types.Object]error{},
 		enums:   map[*types.TypeName]Enum{},
 		paths:   map[*types.Package]string{},
@@ -73,40 +77,46 @@ func (p *Program) Generate(pkgPaths []string) ([]Module, error) {
 		visit(pkg)
 	}
 	for _, pkg := range order {
-		g.paths[pkg.Types] = modulePath(pkg)
+		name, err := r.fileName(pkg.Types)
+		if err != nil {
+			return nil, err
+		}
+		g.paths[pkg.Types] = modulePath(pkg, name)
 	}
 	var out []Module
-	support := false
 	for _, pkg := range order {
 		m, err := g.module(pkg)
 		if err != nil {
 			return nil, err
 		}
-		support = support || strings.Contains(m.Source, `import "`+SupportPath+`";`)
 		out = append(out, m)
 	}
-	if support {
+	if g.support {
 		out = append(out, Module{Path: SupportPath, Source: supportModule})
 	}
 	return out, nil
 }
 
-// modulePath is pkg's import path less its module's, so the generated tree
-// mirrors the Go tree.
-func modulePath(pkg *packages.Package) string {
+// modulePath places pkg's module under name in the gen folder beside the
+// package, relative to the Go module's root.
+func modulePath(pkg *packages.Package, name string) string {
+	dir := pkg.PkgPath
 	if pkg.Module != nil {
 		if pkg.PkgPath == pkg.Module.Path {
-			return pkg.Name
+			return genFolder + "/" + name
 		}
 		if rest, ok := strings.CutPrefix(pkg.PkgPath, pkg.Module.Path+"/"); ok {
-			return rest
+			dir = rest
 		}
 	}
-	return pkg.PkgPath
+	return dir + "/" + genFolder + "/" + name
 }
 
 type generator struct {
 	p *Program
+	r Registry
+	// support records that some module imports the support module.
+	support bool
 	// refused holds every declaration left out, so a use of one refuses.
 	refused map[types.Object]error
 	enums   map[*types.TypeName]Enum
@@ -120,6 +130,9 @@ type unit struct {
 	imports map[*types.Package]string
 	aliases map[string]bool
 	support bool
+	// modules holds the import path of each module a mapped type or call
+	// names.
+	modules map[string]bool
 	// assigned holds every package-level variable some function assigns.
 	assigned map[types.Object]bool
 }
@@ -128,7 +141,14 @@ func (u *unit) typeOptions() TypeOptions {
 	return TypeOptions{
 		From:    u.pkg.Types,
 		Qualify: u.alias,
-		Enum:    u.g.enum,
+		Mapped: func(obj *types.TypeName) (BuzzType, bool) {
+			bt, ok := u.g.r.mapType(obj)
+			if ok && bt.Import != "" {
+				u.modules[bt.Import] = true
+			}
+			return bt, ok
+		},
+		Enum: u.g.enum,
 		Refused: func(obj *types.TypeName) error {
 			if _, generated := u.g.paths[obj.Pkg()]; obj.Pkg() != nil && !generated {
 				return foreign(obj.Pos(), obj.Pkg().Path(), obj.Name())
@@ -176,7 +196,7 @@ func (u *unit) alias(pkg *types.Package) string {
 		return a
 	}
 	a := pkg.Name()
-	for i := 2; u.aliases[a] || reservedName(a) || a == SupportPath || a == "std"; i++ {
+	for i := 2; u.aliases[a] || reservedName(a) || a == supportName || a == "std"; i++ {
 		a = fmt.Sprintf("%s%d", pkg.Name(), i)
 	}
 	u.aliases[a] = true
@@ -185,7 +205,7 @@ func (u *unit) alias(pkg *types.Package) string {
 }
 
 func (g *generator) module(pkg *packages.Package) (Module, error) {
-	u := &unit{g: g, pkg: pkg, imports: map[*types.Package]string{}, aliases: map[string]bool{}, assigned: map[types.Object]bool{}}
+	u := &unit{g: g, pkg: pkg, imports: map[*types.Package]string{}, aliases: map[string]bool{}, assigned: map[types.Object]bool{}, modules: map[string]bool{}}
 	m := Module{Package: pkg.PkgPath, Path: g.paths[pkg.Types]}
 	refuse := func(obj types.Object, decl string, err error) error {
 		r, ok := asRefusal(err, pkg.Fset, decl, obj.Pos())
@@ -393,10 +413,18 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 			m.Lowered = append(m.Lowered, name.Name)
 		}
 	}
+	// A method on a named scalar or an enum is written here too, as the
+	// function it lowers to.
 	for _, fd := range funcs {
-		if text, ok := bodies[fd]; ok && fd.Recv == nil {
+		if text, ok := bodies[fd]; ok && (fd.Recv == nil || !structs[receiverObj(pkg, fd)]) {
 			decls.WriteString("\n" + text)
-			m.Lowered = append(m.Lowered, fd.Name.Name)
+			m.Lowered = append(m.Lowered, qualifiedName(pkg.TypesInfo.Defs[fd.Name]))
+		}
+	}
+
+	for _, d := range g.r.Declarers {
+		if text := d.Declare(pkg.Types); text != "" {
+			decls.WriteString("\n" + strings.TrimRight(text, "\n") + "\n")
 		}
 	}
 
@@ -406,9 +434,15 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 		b.WriteString("import \"std\";\n")
 	}
 	if u.support {
-		fmt.Fprintf(&b, "import %q;\n", SupportPath)
+		g.support = true
+		fmt.Fprintf(&b, "import %q as %s;\n", SupportPath, supportName)
 	}
 	var imports []string
+	for path := range u.modules {
+		if path != "std" {
+			imports = append(imports, fmt.Sprintf("import %q;\n", path))
+		}
+	}
 	for dep, alias := range u.imports {
 		imports = append(imports, fmt.Sprintf("import %q as %s;\n", g.paths[dep], alias))
 	}

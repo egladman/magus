@@ -617,7 +617,16 @@ func (f *fn) conversion(x *ast.CallExpr) (string, error) {
 		}
 		return "", refuseAt(x.Pos(), gapConversion, "converting enum %s to enum %s", from, to)
 	case toEnum:
-		return "", refuseAt(x.Pos(), gapEnumValue, "%s(%s): Go keeps any string, a Buzz enum holds only its cases", to, types.ExprString(arg))
+		if !isString(from) {
+			return "", refuseAt(x.Pos(), gapEnumValue, "%s(%s): only a string converts to an enum", to, types.ExprString(arg))
+		}
+		bt, err := f.buzzType(to)
+		if err != nil {
+			return "", err
+		}
+		// Go keeps a string that is no case; Buzz has no value for one, so
+		// the unwrap stops the program there.
+		return bt.Name + "(" + val + ")!", nil
 	case fromEnum:
 		if isString(to) {
 			return paren(val) + ".value", nil
@@ -716,12 +725,20 @@ func (f *fn) call(x *ast.CallExpr) (callText, error) {
 		return callText{}, refuseAt(x.Pos(), gapGeneric, "calling an instantiated generic: buzzgen does not lower Go generics yet")
 	case *ast.Ident:
 		if obj, ok := f.info.Uses[fn].(*types.Func); ok {
+			if c, mapped, err := f.mappedCall(x, obj, nil); mapped {
+				return c, err
+			}
 			return f.funcCall(x, obj, ident(fn.Name))
 		}
 	case *ast.SelectorExpr:
 		if id, ok := fn.X.(*ast.Ident); ok {
 			if pn, ok := f.info.Uses[id].(*types.PkgName); ok {
 				pkg := pn.Imported()
+				if obj, ok := f.info.Uses[fn.Sel].(*types.Func); ok {
+					if c, mapped, err := f.mappedCall(x, obj, nil); mapped {
+						return c, err
+					}
+				}
 				if _, generated := f.u.g.paths[pkg]; !generated {
 					return f.stdCall(pkg.Path(), fn.Sel.Name, x)
 				}
@@ -755,6 +772,48 @@ func (f *fn) call(x *ast.CallExpr) (callText, error) {
 	return f.finishCall(x, sig, callee, names)
 }
 
+// mappedCall lowers a call the registry maps to Buzz that already exists.
+// recv is a method call's receiver. mapped is false when nothing maps obj.
+func (f *fn) mappedCall(x *ast.CallExpr, obj *types.Func, recv ast.Expr) (c callText, mapped bool, err error) {
+	call, ok := f.u.g.r.mapCall(obj)
+	if !ok {
+		return callText{}, false, nil
+	}
+	// The call's own type is the instantiated one where obj is generic. A
+	// call the core writes itself has none, and reads the signature.
+	results := obj.Signature().Results()
+	switch t := f.exprType(x).(type) {
+	case nil:
+	case *types.Tuple:
+		results = t
+	default:
+		results = types.NewTuple(types.NewVar(token.NoPos, nil, "", t))
+	}
+	rule, err := lowerResults(results, f.typeOptions())
+	if err != nil {
+		return callText{}, true, err
+	}
+	code := call.Expr
+	for i := len(x.Args); i >= 1; i-- {
+		v, err := f.expr(x.Args[i-1])
+		if err != nil {
+			return callText{}, true, err
+		}
+		code = strings.ReplaceAll(code, fmt.Sprintf("$%d", i), paren(v))
+	}
+	if recv != nil {
+		v, err := f.deref(recv)
+		if err != nil {
+			return callText{}, true, err
+		}
+		code = strings.ReplaceAll(code, "$0", paren(v))
+	}
+	if call.Import != "" {
+		f.u.modules[call.Import] = true
+	}
+	return callText{code: code, rule: rule}, true, nil
+}
+
 func (f *fn) funcCall(x *ast.CallExpr, obj *types.Func, name string) (callText, error) {
 	if err := f.u.g.refusedErr(obj); err != nil {
 		return callText{}, refuseAt(x.Pos(), gapRefusedCallee, "%v", err)
@@ -770,21 +829,31 @@ func (f *fn) funcCall(x *ast.CallExpr, obj *types.Func, name string) (callText, 
 }
 
 func (f *fn) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.Selection) (callText, error) {
-	m := sel.Obj().(*types.Func)
-	recvT := sel.Recv()
+	return f.callMethod(x, fun.X, sel.Obj().(*types.Func), sel.Recv())
+}
+
+// callMethod lowers a call of m on recv, whose type is recvT. x carries the
+// arguments and the position.
+func (f *fn) callMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func, recvT types.Type) (callText, error) {
 	if types.IsInterface(recvT) {
 		if m.Name() == "Error" && m.Pkg() == nil {
-			v, err := f.expr(fun.X)
+			v, err := f.expr(recv)
 			if err != nil {
 				return callText{}, err
 			}
 			f.u.support = true
-			return callText{code: SupportPath + `\text(` + v + ")", rule: resultRule{Type: "str"}}, nil
+			return callText{code: supportName + `\text(` + v + ")", rule: resultRule{Type: "str"}}, nil
 		}
 		return callText{}, refuseAt(x.Pos(), gapInterfaceType, "call of %s through interface %s: gopherbuzz's is and as? never match a protocol, so there is nothing to dispatch on", m.Name(), recvT)
 	}
 	if m.Pkg() == nil {
 		return callText{}, refuseAt(x.Pos(), gapExpression, "call of builtin method %s", m.Name())
+	}
+	if c, mapped, err := f.mappedCall(x, m, recv); mapped {
+		return c, err
+	}
+	if GoName(m) == "strings.Builder."+m.Name() {
+		return f.builderCall(x, recv, m.Name())
 	}
 	if _, generated := f.u.g.paths[m.Pkg()]; !generated {
 		return callText{}, foreign(x.Pos(), m.Pkg().Path(), recvTypeName(m.Signature().Recv().Type())+"."+m.Name())
@@ -792,18 +861,85 @@ func (f *fn) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.Selec
 	if err := f.u.g.refusedErr(m.Origin()); err != nil {
 		return callText{}, refuseAt(x.Pos(), gapRefusedCallee, "%v", err)
 	}
-	if _, ptr := m.Signature().Recv().Type().(*types.Pointer); ptr && !f.place(fun.X) {
-		return callText{}, refuseAt(x.Pos(), gapValueCopy, "calling pointer method %s on a struct value that is a copy in Go: the Buzz object would be shared", m.Name())
-	}
-	base, err := f.deref(fun.X)
-	if err != nil {
-		return callText{}, err
-	}
 	sig := m.Signature()
 	if sig.Variadic() {
 		return callText{}, refuseAt(x.Pos(), gapVariadic, "calling variadic %s: Buzz has no variadic parameter", m.Name())
 	}
+	if !isStructValue(derefType(sig.Recv().Type())) {
+		return f.callFreeMethod(x, recv, m)
+	}
+	if _, ptr := sig.Recv().Type().(*types.Pointer); ptr && !f.place(recv) {
+		return callText{}, refuseAt(x.Pos(), gapValueCopy, "calling pointer method %s on a struct value that is a copy in Go: the Buzz object would be shared", m.Name())
+	}
+	base, err := f.deref(recv)
+	if err != nil {
+		return callText{}, err
+	}
 	return f.finishCall(x, sig, base+"."+ident(m.Name()), paramNames(sig))
+}
+
+// builderWrites are the strings.Builder methods that change the text.
+var builderWrites = map[string]bool{"WriteString": true, "WriteByte": true, "WriteRune": true, "Write": true, "Reset": true, "Grow": true}
+
+// builderCall lowers a strings.Builder method. A builder is the str it is
+// building, so a write assigns the longer text back.
+func (f *fn) builderCall(x *ast.CallExpr, recv ast.Expr, method string) (callText, error) {
+	b, err := f.expr(recv)
+	if err != nil {
+		return callText{}, err
+	}
+	args, err := f.exprs(x.Args)
+	if err != nil {
+		return callText{}, err
+	}
+	void := resultRule{Type: "void"}
+	switch method {
+	case "WriteString":
+		return callText{code: b + " = " + b + " + " + paren(args[0]), rule: void}, nil
+	case "WriteByte":
+		return callText{code: b + " = " + b + ` + std\char(` + args[0] + ")", rule: void}, nil
+	case "Reset":
+		return callText{code: b + ` = ""`, rule: void}, nil
+	case "Len":
+		return callText{code: paren(b) + ".len()", rule: resultRule{Type: "int"}}, nil
+	case "String":
+		return callText{code: b, rule: resultRule{Type: "str"}}, nil
+	}
+	return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Builder.%s: buzzgen lowers WriteString, WriteByte, Reset, Len and String", method)
+}
+
+func derefType(t types.Type) types.Type {
+	if p, ok := types.Unalias(t).(*types.Pointer); ok {
+		return p.Elem()
+	}
+	return t
+}
+
+// callFreeMethod calls a method on a named scalar or an enum, which lowers
+// to a function taking the receiver first.
+func (f *fn) callFreeMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func) (callText, error) {
+	sig := m.Signature()
+	rule, err := lowerResults(sig.Results(), f.typeOptions())
+	if err != nil {
+		return callText{}, err
+	}
+	name := freeMethodName(m)
+	if m.Pkg() != f.u.pkg.Types {
+		name = f.u.alias(m.Pkg()) + `\` + name
+	}
+	self, err := f.expr(recv)
+	if err != nil {
+		return callText{}, err
+	}
+	names := paramNames(sig)
+	rest, err := f.args(x, sig, names)
+	if err != nil {
+		return callText{}, err
+	}
+	if rest != "" {
+		rest = ", " + names[0] + ": " + rest
+	}
+	return callText{code: name + "(" + self + rest + ")", rule: rule}, nil
 }
 
 func (f *fn) finishCall(x *ast.CallExpr, sig *types.Signature, callee string, names []string) (callText, error) {
@@ -938,7 +1074,7 @@ func (f *fn) builtinStmt(x *ast.CallExpr) (string, bool, error) {
 		}
 		if !isString(f.exprType(x.Args[0])) {
 			f.u.support = true
-			v = SupportPath + `\text(` + v + ")"
+			v = supportName + `\text(` + v + ")"
 		}
 		return `std\panic(` + v + ");", true, nil
 	case "close":

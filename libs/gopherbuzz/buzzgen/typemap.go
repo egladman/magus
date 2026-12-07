@@ -23,6 +23,8 @@ type BuzzType struct {
 	Nullable bool
 	// Object marks a struct or a pointer to one.
 	Object bool
+	// Import is the module that declares Name, empty when none does.
+	Import string
 }
 
 // TypeOptions configure how LowerType spells a go/types type.
@@ -33,6 +35,8 @@ type TypeOptions struct {
 	// Qualify returns the import alias a module names pkg by. Nil spells
 	// every type by its bare name.
 	Qualify func(pkg *types.Package) string
+	// Mapped answers for a type a Registry maps, ahead of every other rule.
+	Mapped func(*types.TypeName) (BuzzType, bool)
 	// Enum reports the enum a named string type renders as.
 	Enum func(*types.Named) (Enum, bool)
 	// Refused reports why a declared type was not rendered, so a use of it
@@ -123,12 +127,9 @@ func namedType(t *types.Named, o TypeOptions) (BuzzType, error) {
 	if isErrorType(t) {
 		return BuzzType{Name: "any?", Zero: "null", Nullable: true}, nil
 	}
-	if obj.Pkg() != nil && obj.Pkg().Path() == "time" {
-		switch obj.Name() {
-		case "Time", "Duration":
-			// The data mirror crosses both as a string; lowered code that
-			// does arithmetic on one refuses at the call into time.
-			return BuzzType{Name: "str", Zero: `""`}, nil
+	if o.Mapped != nil {
+		if bt, ok := o.Mapped(obj); ok {
+			return bt, nil
 		}
 	}
 	if o.Refused != nil {
@@ -363,13 +364,27 @@ func indent(text, prefix string) string {
 
 // EnumDecl renders a derived enum as an enum<str> declaration.
 func EnumDecl(e Enum) []byte {
+	return RenderEnum(e.Name, e.GoType == nil || e.GoType.Obj().Exported(), false, e.Cases)
+}
+
+// RenderEnum renders an enum declaration, the one spelling every generator
+// shares. A closed enum lists bare cases. Any other is an enum<str> whose
+// cases carry their values.
+func RenderEnum(name string, exported, closed bool, cases []EnumCase) []byte {
 	var b bytes.Buffer
-	keyword := "enum"
-	if e.GoType != nil && e.GoType.Obj().Exported() {
-		keyword = "export enum"
+	if exported {
+		b.WriteString("export ")
 	}
-	fmt.Fprintf(&b, "%s<str> %s {\n", keyword, e.Name)
-	for _, c := range e.Cases {
+	backing := "<str>"
+	if closed {
+		backing = ""
+	}
+	fmt.Fprintf(&b, "enum%s %s {\n", backing, name)
+	for _, c := range cases {
+		if closed {
+			fmt.Fprintf(&b, "    %s,\n", c.Name)
+			continue
+		}
 		fmt.Fprintf(&b, "    %s = %s,\n", c.Name, quote(c.Value))
 	}
 	b.WriteString("}\n")

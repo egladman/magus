@@ -16,7 +16,7 @@ import (
 // opts holds the parsed command line.
 type opts struct {
 	dir      string
-	out      string
+	root     string
 	patterns []string
 }
 
@@ -29,13 +29,14 @@ func buzzgenCommand(run func(context.Context, opts) error) command.Command {
 	return command.Command{
 		Name:  "buzzgen",
 		Short: "buzzgen - lower Go packages to Buzz modules",
-		Usage: "buzzgen --out <folder> [--dir <module>] <package>...",
-		Long: "Each package becomes <out>/<path>.buzz, its path taken relative to its module.\n" +
-			"Every declaration left out is one line of <out>/refusals.jsonl, with the gap\n" +
-			"that refused it and who must close it: buzzgen, buzz or a library.",
+		Usage: "buzzgen [--dir <module>] [--root <folder>] <package>...",
+		Long: "Each package becomes gen/<package>.buzz beside its Go source.\n" +
+			"Every declaration left out is one line of gen/refusals.jsonl at the module\n" +
+			"root, with the gap that refused it and who must close it: buzzgen, buzz or\n" +
+			"a library.",
 		Flags: []command.Flag{
 			{Name: "dir", Kind: command.String, Default: ".", Doc: "the Go module to load packages from", Target: &o.dir},
-			{Name: "out", Kind: command.String, Doc: "the `folder` to write Buzz modules into", Target: &o.out},
+			{Name: "root", Kind: command.String, Doc: "write under this `folder` in place of the module root, keeping each package's path", Target: &o.root},
 		},
 		Run: func(ctx context.Context, inv command.Invocation) error {
 			o.patterns = inv.Args
@@ -45,9 +46,6 @@ func buzzgenCommand(run func(context.Context, opts) error) command.Command {
 }
 
 func run(ctx context.Context, o opts) error {
-	if o.out == "" {
-		return fmt.Errorf("buzzgen: --out names the folder to write into")
-	}
 	if len(o.patterns) == 0 {
 		return fmt.Errorf("buzzgen: name at least one package, such as ./...")
 	}
@@ -59,16 +57,27 @@ func run(ctx context.Context, o opts) error {
 	if err != nil {
 		return err
 	}
-	modules, err := program.Generate(paths)
+	root := o.root
+	if root == "" {
+		first, err := program.Package(paths[0])
+		if err != nil {
+			return err
+		}
+		if first.Module == nil {
+			return fmt.Errorf("buzzgen: %s is in no Go module: name the folder to write under with --root", paths[0])
+		}
+		root = first.Module.Dir
+	}
+	modules, err := program.Generate(paths, buzzgen.Base())
 	if err != nil {
 		return err
 	}
-	lowered, refused, err := write(o.out, modules)
+	lowered, refused, err := write(root, modules)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "buzzgen: %d package(s): %d declaration(s) lowered, %d refused; see %s\n",
-		len(paths), lowered, refused, filepath.Join(o.out, refusalsFile))
+		len(paths), lowered, refused, filepath.Join(root, refusalsFile))
 	return nil
 }
 
@@ -92,7 +101,8 @@ func expand(ctx context.Context, dir string, patterns []string) ([]string, error
 	return paths, nil
 }
 
-const refusalsFile = "refusals.jsonl"
+// refusalsFile sits beside the support module, in the root's own gen folder.
+var refusalsFile = filepath.Join("gen", "refusals.jsonl")
 
 // refusalLine is one refusal as refusals.jsonl records it.
 type refusalLine struct {
@@ -105,10 +115,10 @@ type refusalLine struct {
 	Message string `json:"message"`
 }
 
-func write(out string, modules []buzzgen.Module) (lowered, refused int, err error) {
+func write(root string, modules []buzzgen.Module) (lowered, refused int, err error) {
 	var lines []byte
 	for _, m := range modules {
-		path := filepath.Join(out, filepath.FromSlash(m.Path)+".buzz")
+		path := filepath.Join(root, filepath.FromSlash(m.Path)+".buzz")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return 0, 0, err
 		}
@@ -128,5 +138,9 @@ func write(out string, modules []buzzgen.Module) (lowered, refused int, err erro
 			lines = append(append(lines, line...), '\n')
 		}
 	}
-	return lowered, refused, os.WriteFile(filepath.Join(out, refusalsFile), lines, 0o644)
+	refusals := filepath.Join(root, refusalsFile)
+	if err := os.MkdirAll(filepath.Dir(refusals), 0o755); err != nil {
+		return 0, 0, err
+	}
+	return lowered, refused, os.WriteFile(refusals, lines, 0o644)
 }

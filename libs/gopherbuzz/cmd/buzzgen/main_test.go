@@ -14,7 +14,8 @@ type CommandSuite struct {
 
 func TestCommand(t *testing.T) { suite.Run(t, new(CommandSuite)) }
 
-func (s *CommandSuite) TestRunWritesModulesAndRefusals() {
+// module writes a Go module with one package and returns its folder.
+func (s *CommandSuite) module() string {
 	dir := s.T().TempDir()
 	s.T().Setenv("GOWORK", "off")
 	write := func(name, src string) {
@@ -24,21 +25,35 @@ func (s *CommandSuite) TestRunWritesModulesAndRefusals() {
 	}
 	write("go.mod", "module example.com/m\n\ngo 1.24\n")
 	write("internal/money/money.go", "package money\n\nfunc Double(n int) int { return n * 2 }\n\nfunc Later(f func()) { defer f() }\n")
-	out := filepath.Join(s.T().TempDir(), "out")
+	return dir
+}
 
-	s.Require().NoError(run(s.T().Context(), opts{dir: dir, out: out, patterns: []string{"./..."}}))
+func (s *CommandSuite) TestRunWritesGenBesideEachPackage() {
+	dir := s.module()
 
-	module, err := os.ReadFile(filepath.Join(out, "internal", "money.buzz"))
+	s.Require().NoError(run(s.T().Context(), opts{dir: dir, patterns: []string{"./..."}}))
+
+	module, err := os.ReadFile(filepath.Join(dir, "internal", "money", "gen", "money.buzz"))
 	s.Require().NoError(err)
 	s.Contains(string(module), "export fun Double(n: int) > int {\n    return n * 2;\n}")
 	s.NotContains(string(module), "Later")
-	refusals, err := os.ReadFile(filepath.Join(out, refusalsFile))
+	refusals, err := os.ReadFile(filepath.Join(dir, "gen", "refusals.jsonl"))
 	s.Require().NoError(err)
 	s.Contains(string(refusals), `"decl":"Later"`)
 	s.Contains(string(refusals), `"gap":"defer","lacks":"buzz"`)
 }
 
-func (s *CommandSuite) TestRunNeedsOutAndPackages() {
-	s.ErrorContains(run(s.T().Context(), opts{dir: ".", patterns: []string{"./..."}}), "--out")
-	s.ErrorContains(run(s.T().Context(), opts{dir: ".", out: s.T().TempDir()}), "at least one package")
+func (s *CommandSuite) TestRootKeepsEachPackagesPath() {
+	dir := s.module()
+	root := filepath.Join(s.T().TempDir(), "mirror")
+
+	s.Require().NoError(run(s.T().Context(), opts{dir: dir, root: root, patterns: []string{"./..."}}))
+
+	s.FileExists(filepath.Join(root, "internal", "money", "gen", "money.buzz"))
+	s.FileExists(filepath.Join(root, "gen", "refusals.jsonl"))
+	s.NoDirExists(filepath.Join(dir, "internal", "money", "gen"))
+}
+
+func (s *CommandSuite) TestRunNeedsPackages() {
+	s.ErrorContains(run(s.T().Context(), opts{dir: "."}), "at least one package")
 }
