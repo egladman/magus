@@ -28,7 +28,7 @@ var (
 	gapSignature     = Gap{"signature", LackBuzzgen}
 	gapStatement     = Gap{"statement", LackBuzzgen}
 	gapExpression    = Gap{"expression", LackBuzzgen}
-	gapAddressOf     = Gap{"address-of", LackBuzz}
+	gapAddress       = Gap{"address-of", LackBuzz}
 	gapInterfaceType = Gap{"interface type", LackBuzz}
 	gapChannel       = Gap{"channel", LackBuzz}
 	gapGoroutine     = Gap{"goroutine", LackBuzz}

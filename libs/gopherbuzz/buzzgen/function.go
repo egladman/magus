@@ -69,7 +69,7 @@ func lowerResults(t *types.Tuple, o TypeOptions) (resultRule, error) {
 	rule.Value, rule.Type, rule.Zero = v, bt.Name, bt.Zero
 	if rule.Optional {
 		if bt.Nullable {
-			return resultRule{}, refusef(gapMultiResult, "(%s, bool): %s is already nullable, so T? cannot tell false from a nil value", v.Type(), bt.Name)
+			return optionalOfNullable(v, bt)
 		}
 		rule.Type += "?"
 	}
@@ -190,14 +190,14 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 		return "", refuseAt(fd.Pos(), gapSignature, "%s has no body: it is implemented outside Go", fd.Name.Name)
 	}
 	if fd.Type.TypeParams != nil {
-		return "", refuseAt(fd.Pos(), gapGeneric, "generic function %s: buzzgen does not lower Go generics yet", fd.Name.Name)
+		return genericFunc(fd)
 	}
 	if fd.Recv == nil && fd.Name.Name == "init" {
-		return "", refuseAt(fd.Pos(), gapInit, "package init: a Buzz module has no init function; its top-level declarations run on import")
+		return initFunc(fd)
 	}
 	f := u.newFunction()
 	if sig.Variadic() {
-		return "", refuseAt(fd.Pos(), gapVariadic, "variadic parameter: Buzz has no variadic parameter")
+		return variadicFunc(fd)
 	}
 	head := "fun"
 	name := ident(fd.Name.Name)
@@ -222,7 +222,7 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 			// Buzz attaches methods only to objects, so a method on a named
 			// scalar or an enum is a function that takes its receiver first.
 			if ptr {
-				return "", refuseAt(fd.Pos(), gapAddressOf, "pointer receiver on %s, a %s: Buzz has no pointer to a scalar", owner.Name(), owner.Type().Underlying())
+				return scalarPointerMethod(fd, owner)
 			}
 			free = recv
 			if owner.Exported() && fd.Name.IsExported() {
@@ -402,7 +402,7 @@ func (f *fn) refuseValueReceiverWrites(body ast.Node) error {
 	ast.Inspect(body, func(n ast.Node) bool {
 		for _, lhs := range assignedExprs(n) {
 			if f.rootsAtReceiver(lhs) && err == nil {
-				err = refuseAt(lhs.Pos(), gapValueCopy, "a value receiver writes its own copy; the Buzz object is shared with the caller")
+				err = valueReceiverWrite(lhs)
 			}
 		}
 		return err == nil
@@ -484,24 +484,24 @@ func (f *fn) stmt(s ast.Stmt) error {
 		return f.typeSwitch(s)
 	case *ast.BranchStmt:
 		if s.Label != nil {
-			return refuseAt(s.Pos(), gapGoto, "labeled %s: Buzz has no labels", s.Tok)
+			return f.labeledJump(s)
 		}
 		switch s.Tok {
 		case token.BREAK, token.CONTINUE:
 			f.line("%s;", s.Tok)
 			return nil
 		}
-		return refuseAt(s.Pos(), gapGoto, "%s: Buzz has no %s", s.Tok, s.Tok)
+		return f.jump(s)
 	case *ast.LabeledStmt:
-		return refuseAt(s.Pos(), gapGoto, "label %s: Buzz has no labels", s.Label.Name)
+		return f.labeled(s)
 	case *ast.DeferStmt:
-		return refuseAt(s.Pos(), gapDefer, "defer: Buzz has no defer, and writing the call before every return would miss a throw")
+		return f.deferStmt(s)
 	case *ast.GoStmt:
-		return refuseAt(s.Pos(), gapGoroutine, "go statement: Buzz runs fibers on one thread and has no goroutine")
+		return f.goStmt(s)
 	case *ast.SelectStmt:
-		return refuseAt(s.Pos(), gapSelect, "select: Buzz has no channels to select over")
+		return f.selectStmt(s)
 	case *ast.SendStmt:
-		return refuseAt(s.Pos(), gapChannel, "channel send: Buzz has no channel")
+		return f.sendStmt(s)
 	}
 	return refuseAt(s.Pos(), gapStatement, "unsupported statement %T", s)
 }
@@ -510,7 +510,7 @@ func (f *fn) exprStmt(s *ast.ExprStmt) error {
 	call, ok := ast.Unparen(s.X).(*ast.CallExpr)
 	if !ok {
 		if u, ok := s.X.(*ast.UnaryExpr); ok && u.Op == token.ARROW {
-			return refuseAt(s.Pos(), gapChannel, "channel receive: Buzz has no channel")
+			return f.receiveStmt(s)
 		}
 		return refuseAt(s.Pos(), gapStatement, "expression statement %T", s.X)
 	}
@@ -545,7 +545,7 @@ func (f *fn) declStmt(s *ast.DeclStmt) error {
 	}
 	switch gd.Tok {
 	case token.TYPE:
-		return refuseAt(s.Pos(), gapStatement, "type declared inside a function: Buzz declares objects at the top level only")
+		return f.localType(s)
 	case token.CONST:
 		for _, spec := range gd.Specs {
 			for _, name := range spec.(*ast.ValueSpec).Names {
@@ -629,7 +629,7 @@ func (f *fn) assign(s *ast.AssignStmt) error {
 	if s.Tok != token.ASSIGN && s.Tok != token.DEFINE {
 		op := strings.TrimSuffix(s.Tok.String(), "=")
 		if op == "&^" {
-			return refuseAt(s.Pos(), gapExpression, "&^=: Buzz has no and-not operator")
+			return f.andNotAssign(s)
 		}
 		rhs, err := f.expr(s.Rhs[0])
 		if err != nil {
@@ -738,12 +738,12 @@ func (f *fn) target(e ast.Expr) (string, error) {
 	case *ast.Ident:
 		obj := f.info.ObjectOf(x)
 		if obj == f.recv && f.recv != nil {
-			return "", refuseAt(x.Pos(), gapAddressOf, "assigning the receiver itself: Buzz cannot replace this")
+			return f.assignReceiver(x)
 		}
 		return f.expr(x)
 	case *ast.SelectorExpr:
 		if !f.place(x.X) {
-			return "", refuseAt(x.Pos(), gapValueCopy, "writing a field of a struct value that is a copy in Go: the Buzz object would be shared")
+			return f.fieldOfCopy(x)
 		}
 		return f.expr(x)
 	case *ast.IndexExpr:
@@ -760,7 +760,7 @@ func (f *fn) target(e ast.Expr) (string, error) {
 		}
 		return base + "[" + idx + "]", nil
 	case *ast.StarExpr:
-		return "", refuseAt(x.Pos(), gapAddressOf, "assigning through *p: Buzz has no pointer")
+		return f.assignThroughPointer(x)
 	}
 	return "", refuseAt(e.Pos(), gapStatement, "assignment to %T", e)
 }
@@ -810,9 +810,11 @@ func (f *fn) raisingCall(call *ast.CallExpr) (callText, bool, error) {
 }
 
 func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
-	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok && len(lhs) == 3 {
-		if fun, ok := calleeObj(f.info, call).(*types.Func); ok && GoName(fun) == "strings.Cut" {
-			return f.cut(lhs, call, define)
+	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok {
+		if fun, ok := calleeObj(f.info, call).(*types.Func); ok {
+			if rule, ok := findMultiRule(GoName(fun)); ok {
+				return rule(f, lhs, call, define)
+			}
 		}
 	}
 	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok {
@@ -865,38 +867,10 @@ func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
 		return f.optional(val+" as? "+bareType(bt.Name), bt.Zero, lhs, define)
 	case *ast.UnaryExpr:
 		if x.Op == token.ARROW {
-			return refuseAt(rhs.Pos(), gapChannel, "channel receive: Buzz has no channel")
+			return f.receiveOk(lhs, x, define)
 		}
 	}
 	return refuseAt(rhs.Pos(), gapMultiResult, "two values from %T", rhs)
-}
-
-// cut lowers before, after, found := strings.Cut(s, sep). Buzz returns one
-// value, so the three are read off one indexOf.
-func (f *fn) cut(lhs []ast.Expr, x *ast.CallExpr, define bool) error {
-	args, err := f.exprs(x.Args)
-	if err != nil {
-		return err
-	}
-	// Each operand is read more than once, so anything but a plain name or
-	// a literal is bound first.
-	for i, arg := range x.Args {
-		if !pure(arg) {
-			t := f.temp("cut")
-			f.line("final %s = %s;", t, args[i])
-			args[i] = t
-		}
-	}
-	s, sep := paren(args[0]), paren(args[1])
-	at := f.temp("at")
-	f.line("final %s = %s.indexOf(%s);", at, s, sep)
-	if err := f.store(lhs[0], fmt.Sprintf("if (%s != null) %s.sub(0, len: %s!) else %s", at, s, at, s), define); err != nil {
-		return err
-	}
-	if err := f.store(lhs[1], fmt.Sprintf(`if (%s != null) %s.sub(%s! + %s.len()) else ""`, at, s, at, sep), define); err != nil {
-		return err
-	}
-	return f.store(lhs[2], at+" != null", define)
 }
 
 // optional lowers v, ok := <T? expression>.
@@ -1292,7 +1266,7 @@ func (f *fn) forStmt(s *ast.ForStmt) error {
 	}
 	init, ok := s.Init.(*ast.AssignStmt)
 	if s.Init != nil && (!ok || init.Tok != token.DEFINE || len(init.Lhs) != 1 || len(init.Rhs) != 1) {
-		return refuseAt(s.Pos(), gapStatement, "for loop whose init is not one definition: Buzz's for takes one")
+		return f.forInit(s)
 	}
 	head := ""
 	if init != nil {
@@ -1329,7 +1303,7 @@ func (f *fn) forStmt(s *ast.ForStmt) error {
 			post = fmt.Sprintf("%s = %s %s 1", target, target, op)
 		case *ast.AssignStmt:
 			if len(p.Lhs) != 1 || p.Tok == token.DEFINE {
-				return refuseAt(s.Pos(), gapStatement, "for loop whose post is not one assignment")
+				return f.forPost(s)
 			}
 			target, err := f.target(p.Lhs[0])
 			if err != nil {
@@ -1345,7 +1319,7 @@ func (f *fn) forStmt(s *ast.ForStmt) error {
 				post = fmt.Sprintf("%s = %s %s %s", target, target, strings.TrimSuffix(p.Tok.String(), "="), paren(rhs))
 			}
 		default:
-			return refuseAt(s.Pos(), gapStatement, "for loop post %T", s.Post)
+			return f.forPostKind(s)
 		}
 	}
 	f.line("for (%s; %s; %s) {", head, cond, post)
@@ -1358,7 +1332,7 @@ func (f *fn) forStmt(s *ast.ForStmt) error {
 
 func (f *fn) rangeStmt(s *ast.RangeStmt) error {
 	if s.Tok == token.ASSIGN {
-		return refuseAt(s.Pos(), gapStatement, "range assigning existing variables: Buzz's foreach declares its own")
+		return f.rangeAssign(s)
 	}
 	name := func(e ast.Expr) string {
 		if id, ok := e.(*ast.Ident); ok && id.Name != "_" {
@@ -1374,7 +1348,7 @@ func (f *fn) rangeStmt(s *ast.RangeStmt) error {
 	switch t := f.exprType(s.X).Underlying().(type) {
 	case *types.Basic:
 		if t.Info()&types.IsInteger == 0 {
-			return refuseAt(s.Pos(), gapRuneRange, "range over a string walks runes; Buzz strings expose bytes only")
+			return f.rangeString(s, key, val, over)
 		}
 		if key == "" {
 			key = f.temp("i")
@@ -1401,9 +1375,9 @@ func (f *fn) rangeStmt(s *ast.RangeStmt) error {
 		}
 		f.line("foreach (%s, %s in %s) {", key, val, over)
 	case *types.Chan:
-		return refuseAt(s.Pos(), gapChannel, "range over a channel: Buzz has no channel")
+		return f.rangeChan(s)
 	case *types.Signature:
-		return refuseAt(s.Pos(), gapStatement, "range over a function iterator: Buzz has no iterator protocol here")
+		return f.rangeFunc(s)
 	default:
 		return refuseAt(s.Pos(), gapStatement, "range over %s", t)
 	}
@@ -1506,7 +1480,7 @@ func (f *fn) ifChain(arms []caseArm, prelude func(*ast.CaseClause) error) error 
 func (f *fn) armBody(cc *ast.CaseClause, prelude func(*ast.CaseClause) error) error {
 	for _, st := range cc.Body {
 		if b, ok := st.(*ast.BranchStmt); ok && b.Tok == token.FALLTHROUGH {
-			return refuseAt(b.Pos(), gapGoto, "fallthrough: an if chain has no next case to fall into")
+			return f.fallthroughStmt(b)
 		}
 	}
 	f.depth++
@@ -1529,7 +1503,7 @@ func (f *fn) refuseBreakIn(body *ast.BlockStmt) error {
 			return false
 		case *ast.BranchStmt:
 			if x.Tok == token.BREAK && x.Label == nil && err == nil {
-				err = refuseAt(x.Pos(), gapStatement, "break out of a switch: the if chain it lowers to would break the enclosing loop")
+				err = switchBreak(x)
 			}
 		}
 		return true
@@ -1666,7 +1640,7 @@ func (u *unit) lowerValue(vs *ast.ValueSpec, name *ast.Ident) (string, error) {
 		return fmt.Sprintf("%sfinal %s: %s = %s;\n", export, ident(name.Name), bt.Name, val), nil
 	}
 	if len(vs.Values) != 0 && len(vs.Values) != len(vs.Names) {
-		return "", refuseAt(name.Pos(), gapMultiResult, "package variables set from one multi-value call")
+		return valuesFromCall(name)
 	}
 	bt, err := f.buzzType(obj.Type())
 	if err != nil {
@@ -1681,7 +1655,7 @@ func (u *unit) lowerValue(vs *ast.ValueSpec, name *ast.Ident) (string, error) {
 		}
 	}
 	if f.b.Len() > 0 {
-		return "", refuseAt(name.Pos(), gapStatement, "package variable whose value needs statements")
+		return valueNeedsStatements(name)
 	}
 	if val == "" {
 		return "", refuseAt(name.Pos(), gapSignature, "var %s: %s has no zero value", name.Name, bt.Name)

@@ -87,7 +87,7 @@ type Registry struct {
 // that Buzz's built-in methods answer, and the types every host crosses as
 // text.
 func Base() Registry {
-	return Registry{Types: []TypeMapper{baseTypes}, Calls: []CallMapper{baseCalls}}
+	return Registry{Types: []TypeMapper{familyTypes()}, Calls: []CallMapper{familyCalls()}}
 }
 
 // Extend returns r with more's entries asked first, so a host's mapping
@@ -136,32 +136,4 @@ func (r Registry) fileName(pkg *types.Package) (string, error) {
 		return "", fmt.Errorf("buzzgen: %s: file name %q must be a bare name: output stays in %s beside the package", pkg.Path(), name, genFolder)
 	}
 	return name, nil
-}
-
-// A timestamp and a duration cross as their text, as the data mirror has
-// them, so the unit travels with the value. A strings.Builder is the str it
-// builds.
-var baseTypes = TypeTable{
-	"time.Time":       {Name: "str", Zero: `""`},
-	"time.Duration":   {Name: "str", Zero: `""`},
-	"strings.Builder": {Name: "str", Zero: `""`},
-}
-
-// baseCalls are the standard library calls one Buzz built-in method answers.
-// A call that needs more than a rewrite is lowered by the core's own rules.
-var baseCalls = CallTable{
-	"strings.ToLower":    {Expr: "$1.lower()"},
-	"strings.ToUpper":    {Expr: "$1.upper()"},
-	"strings.TrimSpace":  {Expr: "$1.trim()"},
-	"strings.HasPrefix":  {Expr: "$1.startsWith($2)"},
-	"strings.HasSuffix":  {Expr: "$1.endsWith($2)"},
-	"strings.Repeat":     {Expr: "$1.repeat($2)"},
-	"strings.Contains":   {Expr: "($1.indexOf($2) != null)"},
-	"strings.Index":      {Expr: "($1.indexOf($2) ?? -1)"},
-	"strings.ReplaceAll": {Expr: "$1.replace($2, with: $3)"},
-	"strings.Split":      {Expr: "$1.split($2).cloneMutable()"},
-	"strings.Join":       {Expr: "$1.join($2)"},
-	"strings.EqualFold":  {Expr: "($1.lower() == $2.lower())"},
-	"slices.Contains":    {Expr: "($1.indexOf($2) != null)"},
-	"slices.Index":       {Expr: "($1.indexOf($2) ?? -1)"},
 }

@@ -14,20 +14,20 @@ import (
 )
 
 type LowerSuite struct {
-	suite.Suite
+	lowering
 }
 
 func TestLower(t *testing.T) { suite.Run(t, new(LowerSuite)) }
 
 // generate lowers pkgs with the base registry.
-func (s *LowerSuite) generate(files map[string]string, pkgs ...string) map[string]Module {
+func (s *lowering) generate(files map[string]string, pkgs ...string) map[string]Module {
 	return s.generateWith(Base(), files, pkgs...)
 }
 
 // generateWith writes files into a module example.com/m, loads pkgs and
 // lowers them, returning the modules by package path under the module. The
 // support module is under "".
-func (s *LowerSuite) generateWith(r Registry, files map[string]string, pkgs ...string) map[string]Module {
+func (s *lowering) generateWith(r Registry, files map[string]string, pkgs ...string) map[string]Module {
 	dir := s.T().TempDir()
 	s.T().Setenv("GOWORK", "off")
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.24\n"), 0o644))
@@ -53,12 +53,12 @@ func (s *LowerSuite) generateWith(r Registry, files map[string]string, pkgs ...s
 
 // run writes modules to a folder and runs driver beside them, returning
 // its export got.
-func (s *LowerSuite) run(modules map[string]Module, driver string) string {
+func (s *lowering) run(modules map[string]Module, driver string) string {
 	return s.runBeside(modules, nil, driver)
 }
 
 // runBeside is run with host, the Buzz modules a host already has, by path.
-func (s *LowerSuite) runBeside(modules map[string]Module, host map[string]string, driver string) string {
+func (s *lowering) runBeside(modules map[string]Module, host map[string]string, driver string) string {
 	dir := s.T().TempDir()
 	for path, src := range host {
 		s.Require().NoError(os.WriteFile(filepath.Join(dir, path+".buzz"), []byte(src), 0o644))

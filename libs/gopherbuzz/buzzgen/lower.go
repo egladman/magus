@@ -44,6 +44,7 @@ func (p *Program) Generate(pkgPaths []string, r Registry) ([]Module, error) {
 		refused: map[types.Object]error{},
 		enums:   map[*types.TypeName]Enum{},
 		paths:   map[*types.Package]string{},
+		helpers: map[string]bool{},
 	}
 	var order []*packages.Package
 	seen := map[string]bool{}
@@ -91,8 +92,8 @@ func (p *Program) Generate(pkgPaths []string, r Registry) ([]Module, error) {
 		}
 		out = append(out, m)
 	}
-	if g.support {
-		out = append(out, Module{Path: SupportPath, Source: supportModule})
+	if len(g.helpers) > 0 {
+		out = append(out, Module{Path: SupportPath, Source: supportSource(g.helpers)})
 	}
 	return out, nil
 }
@@ -115,8 +116,8 @@ func modulePath(pkg *packages.Package, name string) string {
 type generator struct {
 	p *Program
 	r Registry
-	// support records that some module imports the support module.
-	support bool
+	// helpers are the families whose support some module calls.
+	helpers map[string]bool
 	// refused holds every declaration left out, so a use of one refuses.
 	refused map[types.Object]error
 	enums   map[*types.TypeName]Enum
@@ -129,7 +130,8 @@ type unit struct {
 	pkg     *packages.Package
 	imports map[*types.Package]string
 	aliases map[string]bool
-	support bool
+	// helpers are the families whose support this module calls.
+	helpers map[string]bool
 	// modules holds the import path of each module a mapped type or call
 	// names.
 	modules map[string]bool
@@ -205,7 +207,7 @@ func (u *unit) alias(pkg *types.Package) string {
 }
 
 func (g *generator) module(pkg *packages.Package) (Module, error) {
-	u := &unit{g: g, pkg: pkg, imports: map[*types.Package]string{}, aliases: map[string]bool{}, assigned: map[types.Object]bool{}, modules: map[string]bool{}}
+	u := &unit{g: g, pkg: pkg, imports: map[*types.Package]string{}, aliases: map[string]bool{}, assigned: map[types.Object]bool{}, modules: map[string]bool{}, helpers: map[string]bool{}}
 	m := Module{Package: pkg.PkgPath, Path: g.paths[pkg.Types]}
 	refuse := func(obj types.Object, decl string, err error) error {
 		r, ok := asRefusal(err, pkg.Fset, decl, obj.Pos())
@@ -288,13 +290,13 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 		switch under := obj.Type().Underlying().(type) {
 		case *types.Struct:
 			if ts.TypeParams != nil {
-				err = refusef(gapGeneric, "generic type %s: buzzgen does not lower Go generics yet", obj.Name())
+				err = genericType(obj)
 			} else {
 				structs[obj] = true
 			}
 		case *types.Interface:
 			if !under.Empty() {
-				err = refusef(gapInterfaceType, "interface %s: gopherbuzz's is and as? never match a protocol, so a call through one has nothing to dispatch on", obj.Name())
+				err = interfaceDecl(obj)
 			}
 		}
 		if err != nil {
@@ -327,7 +329,7 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 	for changed := true; changed; {
 		changed = false
 		clear(bodies)
-		u.support = false
+		clear(u.helpers)
 		for _, fd := range funcs {
 			obj := pkg.TypesInfo.Defs[fd.Name].(*types.Func)
 			if _, done := g.refused[obj]; done {
@@ -433,8 +435,10 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 	if strings.Contains(decls.String(), `std\`) {
 		b.WriteString("import \"std\";\n")
 	}
-	if u.support {
-		g.support = true
+	if len(u.helpers) > 0 {
+		for name := range u.helpers {
+			g.helpers[name] = true
+		}
 		fmt.Fprintf(&b, "import %q as %s;\n", SupportPath, supportName)
 	}
 	var imports []string

@@ -74,7 +74,7 @@ func LowerType(t types.Type, o TypeOptions) (BuzzType, error) {
 			return BuzzType{}, err
 		}
 		if !elem.Object {
-			return BuzzType{}, refusef(gapAddressOf, "pointer to %s: Buzz has no pointer, and only an object is shared by reference", t.Elem())
+			return scalarPointer(t, elem, o)
 		}
 		return BuzzType{Name: elem.Name + "?", Zero: "null", Mutable: true, Nullable: true, Object: true}, nil
 	case *types.Slice:
@@ -89,13 +89,13 @@ func LowerType(t types.Type, o TypeOptions) (BuzzType, error) {
 		if t.Empty() {
 			return BuzzType{Name: "any?", Zero: "null", Nullable: true}, nil
 		}
-		return BuzzType{}, refusef(gapInterfaceType, "interface %s: gopherbuzz's is and as? never match a protocol, so a call through one has nothing to dispatch on", t)
+		return interfaceType(t, o)
 	case *types.Chan:
-		return BuzzType{}, refusef(gapChannel, "channel %s: Buzz has no channel", t)
+		return chanType(t, o)
 	case *types.TypeParam:
-		return BuzzType{}, refusef(gapGeneric, "type parameter %s", t)
+		return lowerTypeParam(t, o)
 	case *types.Struct:
-		return BuzzType{}, refusef(gapSignature, "anonymous struct %s: Buzz has no structural object type", t)
+		return anonStructType(t, o)
 	}
 	return BuzzType{}, refusef(gapSignature, "unsupported Go type %s", t)
 }
@@ -171,7 +171,7 @@ func namedType(t *types.Named, o TypeOptions) (BuzzType, error) {
 		if u.Empty() {
 			return BuzzType{Name: "any?", Zero: "null", Nullable: true}, nil
 		}
-		return BuzzType{}, refusef(gapInterfaceType, "interface %s: gopherbuzz's is and as? never match a protocol, so a call through one has nothing to dispatch on", t)
+		return interfaceType(t, o)
 	default:
 		return LowerType(u, o)
 	}
@@ -191,7 +191,7 @@ func mapType(t *types.Map, o TypeOptions) (BuzzType, error) {
 		return BuzzType{}, err
 	}
 	if key.Mutable || key.Nullable {
-		return BuzzType{}, refusef(gapMapKey, "map key %s: a Buzz map key here is a scalar or an enum; whether an object may be one is not settled", t.Key())
+		return mapWithKey(t, key, o)
 	}
 	val, err := LowerType(t.Elem(), o)
 	if err != nil {
@@ -203,7 +203,7 @@ func mapType(t *types.Map, o TypeOptions) (BuzzType, error) {
 
 func funcType(t *types.Signature, o TypeOptions) (BuzzType, error) {
 	if t.Variadic() {
-		return BuzzType{}, refusef(gapVariadic, "variadic function type %s: Buzz has no variadic parameter", t)
+		return variadicFuncType(t, o)
 	}
 	var params []string
 	for i := range t.Params().Len() {
@@ -268,11 +268,11 @@ func objectFields(t *types.Named, o TypeOptions) ([]ObjectField, error) {
 			}
 			if v.Embedded() {
 				if _, ptr := types.Unalias(v.Type()).(*types.Pointer); ptr {
-					return refusef(gapEmbedded, "field %s: an embedded pointer may be nil, which an inlined field cannot say", v.Name())
+					return embeddedPointer(v)
 				}
 				inner, ok := types.Unalias(v.Type()).Underlying().(*types.Struct)
 				if !ok {
-					return refusef(gapEmbedded, "field %s: an embedded %s is not a struct, so it has no fields to inline", v.Name(), v.Type())
+					return embeddedNonStruct(v)
 				}
 				if err := walk(inner); err != nil {
 					return err

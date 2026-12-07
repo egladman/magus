@@ -1,0 +1,52 @@
+package buzzgen
+
+import "go/ast"
+
+func slicesFamily() family {
+	return family{name: "slices", gaps: []Gap{gapExpression, gapValueCopy}}
+}
+
+// appendValue is an append whose result is used as a value.
+func (f *fn) appendValue(x *ast.CallExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapExpression, "append whose result is not assigned back to its first argument: Go may copy, Buzz appends in place")
+}
+
+// appendCopies is y = append(x, v), where y is not x.
+func (f *fn) appendCopies(call *ast.CallExpr) error {
+	return refuseAt(call.Pos(), gapExpression, "append whose result is not assigned back to its first argument: Go may copy, Buzz appends in place")
+}
+
+func (f *fn) capValue(x *ast.CallExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapExpression, "cap: Buzz lists have no capacity")
+}
+
+func (f *fn) copyValue(x *ast.CallExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapExpression, "builtin copy")
+}
+
+func (f *fn) copyStmt(x *ast.CallExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapExpression, "builtin copy as a statement")
+}
+
+func (f *fn) clearStmt(x *ast.CallExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapExpression, "builtin clear as a statement")
+}
+
+// makeLen is make([]T, n) with n other than a constant zero.
+func (f *fn) makeLen(x *ast.CallExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapExpression, "make with a length: Go fills it with zeros, and a Buzz list starts empty")
+}
+
+// fullSlice is s[low:high:max].
+func (f *fn) fullSlice(x *ast.SliceExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapExpression, "three-index slice: Buzz lists have no capacity")
+}
+
+// sparseLiteral is a slice literal that sets an element by index.
+func (f *fn) sparseLiteral(elt ast.Expr) (string, error) {
+	return "", refuseAt(elt.Pos(), gapExpression, "indexed element in a slice literal")
+}
+
+func (f *fn) arrayEqual(x *ast.BinaryExpr) (string, error) {
+	return "", refuseAt(x.Pos(), gapValueCopy, "comparing arrays: Go compares elements, Buzz compares lists by identity")
+}
