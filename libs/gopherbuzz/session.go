@@ -1353,6 +1353,7 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 			return ok && s.isObjectDef(v)
 		},
 		ModuleTypes: s.importedModuleTypes,
+		ModuleScope: s.moduleScope(code),
 		SourceFile:  s.sourceFile,
 	})
 	if obs := s.compileObserver; obs != nil {
@@ -1366,6 +1367,16 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 	}
 	claimChunk(s.owner, chunk)
 	return chunk, err
+}
+
+// moduleScope is empty for the entry and a digest of code for an imported
+// module. A digest carries no path, so a stored chunk loads after a move.
+func (s *Session) moduleScope(code string) string {
+	if !s.collectImportPrivate {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:8])
 }
 
 // importExportedNames are the names only imports exported, which they bound bare.

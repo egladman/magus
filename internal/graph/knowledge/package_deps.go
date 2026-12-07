@@ -11,17 +11,9 @@ import (
 // packageGraph is which package imports which, keyed by namespace symbol ID.
 type packageGraph map[string]map[string]bool
 
-// packageDeps reads the imports the SCIP index already recorded. An indexer emits the
-// package path in an import statement as a reference to the namespace symbol, and every
-// file in a package defines that package's namespace symbol, so a file that defines A and
-// references B is A importing B. No language's import syntax is parsed here.
-//
-// Calls add the imports an indexer might leave implicit: a symbol in A calling one
-// declared in B cannot compile without A importing B.
-//
-// Test files are left out. A test may import what its package cannot (Go's external test
-// packages exist for exactly that), so its imports do not constrain where non-test code
-// can move.
+// packageDeps reads imports from the SCIP index: a file defining namespace A that
+// references namespace B, or calls into B, makes A import B. Tests are left out:
+// a test may import what its package cannot.
 func (g *Graph) packageDeps() packageGraph { return g.packageDepsExcept(nil) }
 
 // ImportGraph maps each workspace package directory ("." for the root) to the package
@@ -136,17 +128,9 @@ func (d packageGraph) reaches(from, to string) bool {
 	return from == to || d.closure(from)[to]
 }
 
-// placement decides where a helper shared by members can live without an import cycle.
-//
-// A home H works when two things hold. Every member package can import H: that closes a
-// cycle only if H already reaches the member. And H can import every package whose symbols
-// the helper calls: that closes a cycle only if one of those already reaches H.
-//
-// Candidates are tried cheapest first. A member's own package adds no package at all; a
-// package every member already imports adds no import edge to any member; a new leaf
-// package adds one package and works unless a callee already reaches a member, in which
-// case no home can call the callees and still be importable, and the group is blocked
-// until code moves.
+// placement picks a home H for a helper shared by members: no member is reachable from H,
+// and H from no callee. It tries a member's own package, then one every member imports,
+// then a new leaf.
 func (d packageGraph) placement(members, callees []string) (types.DuplicationPlacement, string) {
 	works := func(home string) bool {
 		for _, m := range members {

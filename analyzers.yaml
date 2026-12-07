@@ -934,7 +934,6 @@ proofread:
     internal/graph/knowledge/notes.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 5}
     internal/graph/knowledge/notes_test.go: {code-comment-budget: 1, code-comment-sentence: 10, comment-caps: 2}
     internal/graph/knowledge/owners.go: {code-comment-budget: 6, code-comment-sentence: 6, comment-caps: 16, comment-first-person: 1}
-    internal/graph/knowledge/packagedeps.go: {code-comment-budget: 2, code-comment-sentence: 3}
     internal/graph/knowledge/packages.go: {code-comment-budget: 5, code-comment-sentence: 5, comment-caps: 4}
     internal/graph/knowledge/packages_test.go: {code-comment-sentence: 5, comment-caps: 1}
     internal/graph/knowledge/path_ids.go: {code-comment-budget: 3, code-comment-sentence: 3, comment-history: 1}

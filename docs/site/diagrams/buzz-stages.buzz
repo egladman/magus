@@ -23,6 +23,7 @@ export fun gopherbuzzAround() > result\Result::<[magus\Dir]> {
             magus\graph().dir("libs/gopherbuzz/benchmarks/upstream"),
             magus\graph().dir("libs/gopherbuzz/buzzgen"),
             magus\graph().dir("libs/gopherbuzz/cmd/buzz"),
+            magus\graph().dir("libs/gopherbuzz/cmd/buzzgen"),
             magus\graph().dir("libs/gopherbuzz/cmd/buzzpack"),
             magus\graph().dir("libs/gopherbuzz/examples/ffi-c"),
             magus\graph().dir("libs/gopherbuzz/internal/cmd/stdgen"),

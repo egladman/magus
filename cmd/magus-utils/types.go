@@ -157,7 +157,7 @@ func renderBuzzMirror(name string, rt reflect.Type) ([]byte, error) {
 	// bundled per module, and a cross-file reference would need an import the bundle
 	// has no way to supply.
 	for _, e := range enumsUsedBy(rt) {
-		b.Write(emit.BuzzEnum(e.Name, e.Closed, e.Cases))
+		b.Write(buzzgen.RenderEnum(e.Name, true, e.Closed, e.Cases))
 		fmt.Fprintln(&b)
 	}
 	body, err := renderBuzzMirrorDeclIn("", name, rt)

@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/internal/hostmodules"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
+	"github.com/egladman/magus/libs/gopherbuzz/buzzgen"
 	"github.com/egladman/magus/std"
 )
 
@@ -271,7 +272,7 @@ func renderRecordDecls(mod std.Module) (string, error) {
 		return "", err
 	}
 	for _, e := range enums {
-		b.Write(emit.BuzzEnum(e.Name, e.Closed, e.Cases))
+		b.Write(buzzgen.RenderEnum(e.Name, true, e.Closed, e.Cases))
 		b.WriteByte('\n')
 	}
 	for _, name := range mirrors {

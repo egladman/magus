@@ -135,6 +135,11 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 			SkipCache: true,
 			ReachedBy: []types.TargetRef{{Project: ".", Target: "suite"}},
 		}},
+		Declared: []types.DeclaredProject{{
+			Path:      ".",
+			Sources:   []types.Glob{{Pattern: "magusfile.buzz"}},
+			Magusfile: []string{"bench", "lint", "suite"},
+		}},
 	}, got)
 
 	w.Magusfile(humanOnlyMagusfile + "\nexport fun extra(ctx: magus\\Context, args: [str]) > void {}\n")
