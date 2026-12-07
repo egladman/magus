@@ -436,6 +436,7 @@ export fun go_build(ctx: magus\Context, args: [str]) > void !> any {
         ".claude/magus/tools/*", ".codex/magus/tools/*",
         ".cursor/magus/tools/*", ".opencode/magus/tools/*",
         ".opencode/magus/magus-opencode.wasm",
+        ".claude/settings.json", ".claude/agents/magus-scout.md",
         ".codex/hooks.json", ".codex/agents/*.toml", ".codex/rules/magus.rules",
         ".cursor/hooks.json", ".cursor/agents/*.md",
         ".opencode/agents/*.md", ".opencode/plugins/magus.js",
