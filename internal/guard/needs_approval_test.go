@@ -145,7 +145,7 @@ func TestNeedsApprovalVerdicts(t *testing.T) {
 		{"a leased worker", "magus run agent-bench-run .", true, true, verdict.Deny,
 			[]string{benchReason, "bound to job bench/run", "Workers do not spend"}},
 		{"a chain reaching it", "magus run bench-all .", false, true, verdict.Deny,
-			[]string{"- .:agent-bench-run: " + benchReason, "run the targets it composes that are not needs-approval"}},
+			[]string{"- .:agent-bench-run: " + benchReason, "run the targets it composes that do not"}},
 		{"a chain reaching one in another project", "magus run evals-all .", false, true, verdict.Deny,
 			[]string{"- evals:grade: spends model tokens per case"}},
 	} {
