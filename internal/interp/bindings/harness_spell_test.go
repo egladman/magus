@@ -44,7 +44,7 @@ func loadShippedHarness(t *testing.T, id string) agent.HarnessDescriptor {
 func harnessSource(t *testing.T, name, body string) string {
 	t.Helper()
 	if !strings.Contains(body, "fun mgs_renderPrompts") {
-		body += "\nexport fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] { return []; }\n"
+		body += "\nexport fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }\n"
 	}
 	return register.Spell(t, name, spells.WithFuncSource(fmt.Sprintf("import \"magus/spell\";\n"+
 		"export fun mgs_getHarness() > Harness { return Harness{config = HarnessConfig{}, guard = \"\"}; }\n%s", body)))
@@ -382,16 +382,16 @@ func TestHarnessFunctionsDecodeStrictly(t *testing.T) {
 	assert.Contains(t, err.Error(), "mgs_getHarness")
 }
 
-// TestHarnessPromptsAskBeforeAHumanOnlyRun pins that the native prompts of the hosts whose
-// hooks cannot ask carry each target the workspace declares human_only, with its reason
-// where the host shows one, and that a load with no workspace prompts for pushes alone.
-func TestHarnessPromptsAskBeforeAHumanOnlyRun(t *testing.T) {
+// TestHarnessPromptsAskBeforeANeedsApprovalRun pins that hosts whose hooks cannot ask
+// carry each needs_approval target in their prompts, with its reason where shown.
+// A load with no workspace prompts for pushes alone.
+func TestHarnessPromptsAskBeforeANeedsApprovalRun(t *testing.T) {
 	for _, id := range []string{"codex", "opencode"} {
 		loadShippedHarness(t, id)
 	}
 	ws := typestest.NewMockWorkspaceRepository(t)
 	ws.EXPECT().All().Return([]*types.Project{{Path: ".", TargetPolicies: map[string]types.Target{
-		"agent-bench-run": {HumanOnly: true, HumanOnlyReason: "launches paid sessions"},
+		"agent-bench-run": {NeedsApproval: true, NeedsApprovalReason: "launches paid sessions"},
 		"lint":            {Slots: 2},
 	}}}).Maybe()
 	ctx := types.WithWorkspace(context.Background(), ws)
@@ -405,7 +405,7 @@ func TestHarnessPromptsAskBeforeAHumanOnlyRun(t *testing.T) {
 		`["magus", "affected", "agent-bench-run"]`, `["./magus", "affected", "agent-bench-run"]`} {
 		assert.Contains(t, rules, "pattern = "+pattern)
 	}
-	assert.Contains(t, rules, `justification = "magus: a person runs this target: launches paid sessions"`)
+	assert.Contains(t, rules, `justification = "magus: this target needs approval: launches paid sessions"`)
 	assert.NotContains(t, rules, `"lint"`)
 
 	opencode, _, ok, err := loadHarnessFromSpell(ctx, "opencode")

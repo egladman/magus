@@ -19,13 +19,13 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-const humanOnlyMagusfile = `import "magus";
+const needsApprovalMagusfile = `import "magus";
 
 magus\project({
     "targets": {
         "bench": {
             "skip_cache": "launches paid sessions",
-            "human_only": "launches paid sessions",
+            "needs_approval": "launches paid sessions",
         },
     },
 });
@@ -39,13 +39,13 @@ export fun suite(ctx: magus\Context, args: [str]) > void {
 }
 `
 
-// syncedHumanOnlyWorkspace is a workspace declaring bench human_only, composed by suite,
+// syncedNeedsApprovalWorkspace is a workspace declaring bench needs_approval, composed by suite,
 // whose knowledge store an evaluated read has synced.
-func syncedHumanOnlyWorkspace(tb testing.TB) *testkit.Workspace {
+func syncedNeedsApprovalWorkspace(tb testing.TB) *testkit.Workspace {
 	tb.Helper()
 	tb.Setenv("MAGUS_VCS_ENABLED", "false") // a temp dir no repository claims would otherwise ask git about one
 	w := testkit.NewWorkspace(tb)
-	w.Magusfile(humanOnlyMagusfile)
+	w.Magusfile(needsApprovalMagusfile)
 	ctx := context.Background()
 	ws, err := Inspect(ctx, w.Root(), WithSpawnRule(tier.Ceiling))
 	require.NoError(tb, err)
@@ -63,13 +63,13 @@ func unopenable(root string, opens *int) *LazyWorkspace {
 	})
 }
 
-// TestRecordedHumanOnlyAnswersOnlyWhileTheSourcesHold drives the record end to end: an
-// evaluated knowledge read records what the workspace declares, a read that never opens
-// the workspace answers it while the sources are as they were, and every case the record
-// cannot vouch for sends the caller to the workspace.
-func TestRecordedHumanOnlyAnswersOnlyWhileTheSourcesHold(t *testing.T) {
+// TestRecordedNeedsApprovalAnswersOnlyWhileTheSourcesHold drives the record end to end. An
+// evaluated read records what the workspace declares, and a read that never opens it
+// answers from that while the sources hold. Every case the record cannot vouch for sends
+// the caller to the workspace.
+func TestRecordedNeedsApprovalAnswersOnlyWhileTheSourcesHold(t *testing.T) {
 	ctx := context.Background()
-	w := syncedHumanOnlyWorkspace(t)
+	w := syncedNeedsApprovalWorkspace(t)
 	root := w.Root()
 	cfg := config.Config{}
 	opens := 0
@@ -80,7 +80,7 @@ func TestRecordedHumanOnlyAnswersOnlyWhileTheSourcesHold(t *testing.T) {
 		Projects: []string{"."},
 		Targets: []types.TargetPolicy{{
 			TargetRef: types.TargetRef{Project: ".", Target: "bench"},
-			HumanOnly: true,
+			NeedsApproval: true,
 			Reason:    "launches paid sessions",
 			SkipCache: true,
 			ReachedBy: []types.TargetRef{{Project: ".", Target: "suite"}},
@@ -90,7 +90,7 @@ func TestRecordedHumanOnlyAnswersOnlyWhileTheSourcesHold(t *testing.T) {
 		}},
 	}, got, "the record is what the evaluation declares")
 
-	w.Magusfile(humanOnlyMagusfile + "\nexport fun extra(ctx: magus\\Context, args: [str]) > void {}\n")
+	w.Magusfile(needsApprovalMagusfile + "\nexport fun extra(ctx: magus\\Context, args: [str]) > void {}\n")
 	_, ok = workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
 	assert.False(t, ok, "an edited magusfile moves the domain fast stamp: a stale record is never an answer")
 
@@ -105,7 +105,7 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 	t.Setenv("MAGUS_VCS_ENABLED", "false")
 	ctx := context.Background()
 	w := testkit.NewWorkspace(t)
-	w.Magusfile(humanOnlyMagusfile)
+	w.Magusfile(needsApprovalMagusfile)
 	root := w.Root()
 	cfg := config.Config{}
 	opens := 0
@@ -130,7 +130,7 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 		Projects: []string{"."},
 		Targets: []types.TargetPolicy{{
 			TargetRef: types.TargetRef{Project: ".", Target: "bench"},
-			HumanOnly: true,
+			NeedsApproval: true,
 			Reason:    "launches paid sessions",
 			SkipCache: true,
 			ReachedBy: []types.TargetRef{{Project: ".", Target: "suite"}},
@@ -142,25 +142,25 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 		}},
 	}, got)
 
-	w.Magusfile(humanOnlyMagusfile + "\nexport fun extra(ctx: magus\\Context, args: [str]) > void {}\n")
+	w.Magusfile(needsApprovalMagusfile + "\nexport fun extra(ctx: magus\\Context, args: [str]) > void {}\n")
 	_, ok = workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
 	assert.False(t, ok, "an edited magusfile moves the stamp the record was written under")
 	assert.Zero(t, opens)
 }
 
-// TestRecordedHumanOnlyIgnoresAManifestThatNeverRecordedIt pins the upgrade case: a store a
+// TestRecordedNeedsApprovalIgnoresAManifestThatNeverRecordedIt pins the upgrade case: a store a
 // binary from before the record wrote matches on its stamps but vouches for nothing.
-func TestRecordedHumanOnlyIgnoresAManifestThatNeverRecordedIt(t *testing.T) {
+func TestRecordedNeedsApprovalIgnoresAManifestThatNeverRecordedIt(t *testing.T) {
 	ctx := context.Background()
-	w := syncedHumanOnlyWorkspace(t)
+	w := syncedNeedsApprovalWorkspace(t)
 	path := filepath.Join(w.Root(), ".magus", "knowledge", "manifest.json")
 	b, err := os.ReadFile(path)
 	require.NoError(t, err)
 	var man map[string]any
 	require.NoError(t, json.Unmarshal(b, &man))
 	require.Equal(t, true, man["target_policies_known"], "the sync recorded it")
-	// What a magus from before the target-policy record wrote: the human_only keys alone.
-	man["human_only"], man["human_only_known"] = man["target_policies"], true
+	// What a magus from before the target-policy record wrote: the needs_approval keys alone.
+	man["needs_approval"], man["needs_approval_known"] = man["target_policies"], true
 	delete(man, "target_policies")
 	delete(man, "target_policies_known")
 	b, err = json.Marshal(man)
@@ -173,12 +173,12 @@ func TestRecordedHumanOnlyIgnoresAManifestThatNeverRecordedIt(t *testing.T) {
 	assert.Zero(t, opens)
 }
 
-// BenchmarkHumanOnlyRead compares what a hook pays to learn the human_only targets: the
-// recorded read against a fresh process's view of the tree, and the evaluated workspace
-// open it replaces, read the way the guard reads an opened one.
-func BenchmarkHumanOnlyRead(b *testing.B) {
+// BenchmarkNeedsApprovalRead compares what a hook pays to learn the needs_approval targets.
+// The recorded read, over a fresh process's view of the tree, runs against the evaluated
+// open it replaces.
+func BenchmarkNeedsApprovalRead(b *testing.B) {
 	ctx := context.Background()
-	root := syncedHumanOnlyWorkspace(b).Root()
+	root := syncedNeedsApprovalWorkspace(b).Root()
 	b.Run("recorded", func(b *testing.B) {
 		opens := 0
 		for b.Loop() {
@@ -196,13 +196,13 @@ func BenchmarkHumanOnlyRead(b *testing.B) {
 			found := 0
 			for _, p := range ws.All() {
 				for _, pol := range p.TargetPolicies {
-					if pol.HumanOnly {
+					if pol.NeedsApproval {
 						found++
 					}
 				}
 			}
 			if found != 1 {
-				b.Fatalf("the open found %d human_only targets, want 1", found)
+				b.Fatalf("the open found %d needs_approval targets, want 1", found)
 			}
 		}
 	})

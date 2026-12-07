@@ -405,7 +405,6 @@ guard-rule heredoc-write
 guard-rule hook-wiring
 guard-rule hook-wiring-write
 guard-rule hooks-off
-guard-rule human-only
 guard-rule inline-alias
 guard-rule installed-skill
 guard-rule instruction-write
@@ -431,6 +430,7 @@ guard-rule merge-side-checkout
 guard-rule model-tier-context-cap
 guard-rule monitor-duplicate
 guard-rule monitor-pile
+guard-rule needs-approval
 guard-rule new-file
 guard-rule new-source-dir
 guard-rule notes-author

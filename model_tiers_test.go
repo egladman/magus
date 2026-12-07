@@ -32,7 +32,7 @@ export fun mgs_getSkills() > HarnessSkills {
     return HarnessSkills{form = SkillForm.short};
 }
 
-export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] { return []; }
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }
 `
 
 func TestModelRowsLetAJobPutResolveAnAliasThroughARealMagus(t *testing.T) {

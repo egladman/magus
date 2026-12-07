@@ -37,7 +37,7 @@ blast radius beside the question.
 ## Enforced by
 
 - The guard's `ask` verdict puts a push at a commit no gate covers, or a run of
-  a `human_only` target, in front of the person with the cost or the gate state
+  a `needs_approval` target, in front of the person with the cost or the gate state
   attached, and refuses a leased worker outright, because a worker has no one
   to ask.
 - An agent's request for attention stays open until a person disposes of it.

@@ -95,7 +95,7 @@ fun probe() > str !> any {
 // A spell's mgs_renderPrompts list reaches the descriptor field for field: a whole file,
 // and one value inside a JSON document, its value opaque host JSON.
 func TestHarnessPromptsDecodeFieldForField(t *testing.T) {
-	id := harnessSource(t, "prompts-test", `export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] {
+	id := harnessSource(t, "prompts-test", `export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] {
     return [
         Prompt{path = ".codex/rules/magus.rules", content = "prefix_rule()\n"},
         Prompt{path = "opencode.json", key = ["permission", "bash", "git push *"], value = "ask"},

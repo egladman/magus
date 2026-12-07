@@ -68,7 +68,7 @@ func usedSchemaKeys(projects []*types.Project) []gatedKey {
 			addPolicy("retry_on_volatile", policy.RetryOnVolatile)
 			addPolicy("advisory", policy.Advisory)
 			addPolicy("sandbox", policy.Sandbox != nil)
-			addPolicy("human_only", policy.HumanOnly)
+			addPolicy("needs_approval", policy.NeedsApproval)
 			addPolicy("relinks", policy.Relinks != "")
 			addPolicy("product", policy.Product != "")
 			addPolicy("integrates", policy.Integrates != "")

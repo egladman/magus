@@ -475,17 +475,17 @@ func parseBuzzProjectOptions(ctx context.Context, v vm.Value) ([]workspace.Proje
 			}
 			// The guard quotes this reason to the agent it stops and to the person asked
 			// to approve the run, so a bare `true` would leave both asking why.
-			if hv, ok := pv.MapGet("human_only"); ok {
+			if hv, ok := pv.MapGet("needs_approval"); ok {
 				var reason string
 				if hv.IsString() {
 					reason = strings.TrimSpace(hv.AsString())
 				}
 				if reason == "" {
 					return nil, fmt.Errorf(
-						"magus.project: targets[%q].human_only needs a reason string saying what running this target costs, e.g. \"launches paid model sessions, up to $4 each\", "+
-							"the guard quotes it to the agent it stops and to the person it asks", name)
+						"magus.project: targets[%q].needs_approval needs a reason string saying what running this target costs, e.g. \"launches paid model sessions, up to $4 each\", "+
+							"the guard quotes it to the agent it stops and in the approval it asks for", name)
 				}
-				opts = append(opts, workspace.WithTarget(name, workspace.HumanOnly(reason)))
+				opts = append(opts, workspace.WithTarget(name, workspace.NeedsApproval(reason)))
 			}
 			// The guard reads these declarations instead of a target's name, so a
 			// workspace's own `build` never inherits what magus's go-build declares.

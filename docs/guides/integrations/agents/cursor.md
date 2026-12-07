@@ -211,7 +211,7 @@ for `subagentStart`, which records a spawn `preToolUse` already judged. Every ot
 event no guard judged gets `ask` too: an empty command, a `Task` with no prompt, an
 MCP call left to `beforeMCPExecution`, and a hook event that was not JSON.
 
-A run of a `human_only` target gets the verdict `ask`. Cursor documents `ask` on
+A run of a `needs_approval` target gets the verdict `ask`. Cursor documents `ask` on
 `preToolUse` as accepted by its schema and not enforced, so that event files the
 verdict and answers `ask` there, and `beforeShellExecution` answers `permission: "ask"`
 from the file. Cursor shows you the reason, and approving runs it. `beforeMCPExecution`

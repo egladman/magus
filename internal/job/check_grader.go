@@ -113,9 +113,9 @@ func CompilingCheck() types.LeaseCheck {
 	return types.LeaseCheck{Target: "go::go-vet", Project: "."}
 }
 
-// humanOnlyRule is the guard rule that refuses a run of a target the workspace declares a
-// person runs.
-const humanOnlyRule = "human-only"
+// needsApprovalRule is the guard rule that refuses a run of a target the workspace declares
+// needs_approval.
+const needsApprovalRule = "needs-approval"
 
 // deniedCheckProblems is every check of row, its own or a check postcondition's, the guard would deny
 // its holder, as JobCheckUnrunnable. The holder runs every check under the lease, so a
@@ -217,18 +217,18 @@ func replacementCheckFix(row job.Job) string {
 		" with `magus job fork %s --check '%s'`", recommended, row.ID, recommended)
 }
 
-// deniedCheckProblem words the problem with row's check. A target a person runs
+// deniedCheckProblem words the problem with row's check. A target that needs approval
 // can never be a worker's check, so that problem asks for another.
 // Any other deny gets [replacementCheckFix].
 func deniedCheckProblem(row job.Job, which string, check types.LeaseCheck, verdict CheckVerdict) types.JobProblem {
 	id := row.ID
 	reason := strings.Join(strings.Fields(verdict.Reason), " ")
-	if verdict.Rule == humanOnlyRule {
+	if verdict.Rule == needsApprovalRule {
 		return types.JobProblem{
 			Code: types.JobCheckUnrunnable,
-			Message: fmt.Sprintf("%s's %s `%s` is a target a person runs (%s): %s,"+
+			Message: fmt.Sprintf("%s's %s `%s` is a target that needs approval (%s): %s,"+
 				" and a worker is refused it whoever asks, so it can never verify the job",
-				id, which, CheckCommand(check), humanOnlyRule, reason),
+				id, which, CheckCommand(check), needsApprovalRule, reason),
 			Hint: fmt.Sprintf("declare a check its worker may run in its place, with `magus job fork %s --check '<target> <project>'`", id),
 		}
 	}

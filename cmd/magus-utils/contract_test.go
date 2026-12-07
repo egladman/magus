@@ -32,7 +32,7 @@ func TestReadHarnessContract(t *testing.T) {
 		"mgs_listModels":           "() > [HarnessModel]",
 		"mgs_listSettings":         "() > [Setting]",
 		"mgs_renderAgents":         "(agents: [ShippedAgent]) > [AgentFile]",
-		"mgs_renderPrompts":        "(humanOnly: {str: str}) > [Prompt]",
+		"mgs_renderPrompts":        "(needsApproval: {str: str}) > [Prompt]",
 	}, signatures)
 }
 

@@ -194,7 +194,7 @@ func judgeBriefOffCheck(deps Dependencies, brief briefInput) ShellVerdict {
 		return briefUngraded(whyNoBriefRow(ids, rows), runs)
 	}
 	workspace := lazyWorkspace(ctx, deps, at.workspace)
-	if v := briefHumanOnly(ctx, deps, at.workspace, workspace, graded[0], runs); v.Deny != "" {
+	if v := briefNeedsApproval(ctx, deps, at.workspace, workspace, graded[0], runs); v.Deny != "" {
 		return v
 	}
 	return gradeBriefRuns(ctx, deps, at, workspace, graded, runs)
@@ -236,27 +236,27 @@ func gradeBriefRuns(ctx context.Context, deps Dependencies, at location, workspa
 	return briefPassVerdict(notes)
 }
 
-// briefHumanOnly refuses a brief telling row's worker to run a line that reaches a
-// human_only target, which human-only would refuse the worker whatever its check.
-func briefHumanOnly(ctx context.Context, deps Dependencies, root string, workspace func() (types.WorkspaceRepository, error), row job.Job, runs []briefRun) ShellVerdict {
+// briefNeedsApproval refuses a brief telling row's worker to run a line that reaches a
+// needs_approval target, which needs-approval would refuse the worker whatever its check.
+func briefNeedsApproval(ctx context.Context, deps Dependencies, root string, workspace func() (types.WorkspaceRepository, error), row job.Job, runs []briefRun) ShellVerdict {
 	for _, r := range runs {
 		if r.negated {
 			continue
 		}
-		pairs, note := humanOnlyReach(ctx, deps, root, workspace, []targetRun{r.run})
+		pairs, note := needsApprovalReach(ctx, deps, root, workspace, []targetRun{r.run})
 		if len(pairs) == 0 {
 			continue
 		}
-		why := fmt.Sprintf(`The workspace declares it human_only: %s
+		why := fmt.Sprintf(`The workspace declares it needs_approval: %s
 A leased worker is refused it whoever asks.`, pairs[0].reason)
 		if note != "" {
 			why += "\n" + note
 		}
 		return ShellVerdict{
-			Deny: fmt.Sprintf("this brief tells job %s's worker to run `%s`, which a person runs [%s]: fix the brief.\nThe line: %q",
-				row.ID, pairs[0].ref(), denyRuleHumanOnly, elideCommand(strings.TrimSpace(r.line))),
+			Deny: fmt.Sprintf("this brief tells job %s's worker to run `%s`, which needs approval [%s]: fix the brief.\nThe line: %q",
+				row.ID, pairs[0].ref(), denyRuleNeedsApproval, elideCommand(strings.TrimSpace(r.line))),
 			Why:  why,
-			Rule: denyRule{Name: denyRuleBriefCommand, Arg: string(denyRuleHumanOnly)},
+			Rule: denyRule{Name: denyRuleBriefCommand, Arg: string(denyRuleNeedsApproval)},
 		}
 	}
 	return ShellVerdict{}

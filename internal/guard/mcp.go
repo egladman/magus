@@ -182,8 +182,8 @@ func unreadClientCall() string {
 }
 
 // unreadRun renders a run the guard cannot read: the gate, which the lease rules refuse,
-// on a project no workspace declares, which human-only refuses wherever a target is
-// declared human_only.
+// on a project no workspace declares, which needs-approval refuses wherever a target is
+// declared needs_approval.
 const unreadRun = "magus run ci " + unreadValue
 
 // runsTarget reports an argv that runs a target rather than reporting on one, which the
@@ -355,7 +355,7 @@ func receiverID(c *ast.CallExpr) ast.Node { //nolint:ireturn // the engine imple
 }
 
 // magusLine renders a nested magus invocation a rule reads: a target run, which the gate
-// and human-only rules judge, and anything under `magus job`, which the rebind rule
+// and needs-approval rules judge, and anything under `magus job`, which the rebind rule
 // judges. An argv the script computes may be any run, so it renders as unreadRun.
 func (r *clientReader) magusLine(argv []string, literal bool) {
 	switch {

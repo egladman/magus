@@ -82,7 +82,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocAmbiguousCiWord, audience: audienceAgent},
 	{doc: ruleDocArchitectureBeforeSkill, audience: audienceAgent},
 	{doc: ruleDocPushUnverified, audience: audiencePerson},
-	{doc: ruleDocHumanOnly, audience: audienceAgent},
+	{doc: ruleDocNeedsApproval, audience: audienceAgent},
 	{doc: ruleDocGrantIsAPersons, audience: audienceAgent},
 	{doc: ruleDocInlineAlias, audience: audiencePerson},
 	{doc: ruleDocMagusTimeout, audience: audiencePerson},
@@ -429,16 +429,16 @@ var ruleDocPushUnverified = types.RuleDoc{
 		"A person who skips the gate on purpose types `magus job grant --commit <commit> push-unverified --reason \"...\"`: a push or `gh pr create` of that commit, and of no other, then passes, and the verdict names who waived it, when and why. A revoked waiver covers nothing.",
 }
 
-var ruleDocHumanOnly = types.RuleDoc{
-	Name:    string(denyRuleHumanOnly),
-	Catches: "a magus run reaching a human_only target: the person is asked, a leased worker refused",
-	Why: "Some targets cost what only a person may decide to spend: a benchmark against a paid model API, a suite that drives real hosts on real logins. This is the human in the loop for cost. " +
-		"A magusfile marks one with `human_only` and a reason saying what a run costs. Each `magus run` and `magus affected` on the line is expanded the way the engine would run it: over the projects it names, or every project for `affected` or a run naming none, and down each target's ctx.needs chain. " +
-		"A run naming a human-only target itself, from a session no job lease binds, gets the verdict `ask`: the host's own approval prompt shows the reason, the target's recorded p75 and run count and whether it is cached, and approving runs it once. A hook that cannot put an ask in front of the person refuses instead. " +
+var ruleDocNeedsApproval = types.RuleDoc{
+	Name:    string(denyRuleNeedsApproval),
+	Catches: "a magus run reaching a needs_approval target: it waits for approval, a leased worker is refused",
+	Why: "Some targets cost what an agent may not decide to spend on its own: a benchmark against a paid model API, a suite that drives real hosts on real logins. " +
+		"A magusfile marks one with `needs_approval` and a reason saying what a run costs. Each `magus run` and `magus affected` on the line is expanded the way the engine would run it: over the projects it names, or every project for `affected` or a run naming none, and down each target's ctx.needs chain. " +
+		"A run naming a needs-approval target itself, from a session no job lease binds, gets the verdict `ask`: the host's own approval prompt shows the reason, the target's recorded p75 and run count and whether it is cached, and approving runs it once. A hook that cannot render an ask refuses instead. " +
 		"A leased worker is refused and nobody is asked: workers do not spend for the orchestrator. " +
-		"A run that reaches one through another target's chain is refused for everyone, naming each human-only target it reaches: a run reporting green over work it skipped is a pass the push gate would trust. " +
-		"A command magus itself suggested is judged too, since the person, not the suggestion, owns the cost. " +
-		"A person's own terminal never meets the guard, so nothing changes there. Set to advise, the reason is told and the run proceeds.",
+		"A run that reaches one through another target's chain is refused for everyone, naming each needs-approval target it reaches: a run reporting green over work it skipped is a pass the push gate would trust. " +
+		"A command magus itself suggested is judged too, since the approver, not the suggestion, owns the cost. " +
+		"A shell no agent drives never meets the guard, so nothing changes there. Set to advise, the reason is told and the run proceeds.",
 }
 
 var ruleDocInlineAlias = types.RuleDoc{

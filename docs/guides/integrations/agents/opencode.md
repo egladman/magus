@@ -125,7 +125,7 @@ as anything but a plain `git push`, `hg push`, `sl push` or `jj git push` comman
 terminal. `magus agent harness verify --id opencode` fails while the permission is
 missing. A decision the plugin does not know is refused, never allowed.
 
-A target the workspace declares `human_only` is asked about the same way. The
+A target the workspace declares `needs_approval` is asked about the same way. The
 harness prints `magus run <target>`, `./magus run <target>`, `magus affected <target>`
 and `./magus affected <target>` for each one, bare and as `<prefix> *`, and the plugin
 answers OpenCode's prompt from the verdict: ask for a session no job lease binds, deny

@@ -10,13 +10,9 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// recordedTargetPolicies answers, for a lazy workspace that has not been opened, what it
-// declares as target policy, from what the knowledge store recorded at its last evaluated sync:
-// valid while the domain fast stamp matches, which costs the tree walk and a few stats and
-// never a magusfile parse. false means the caller must open the workspace to learn it; it
-// never guesses, so a store that is missing, never recorded the targets, or was synced
-// from sources that have since moved sends the caller to the workspace. It never opens lw
-// and writes nothing. With no current sync it asks openedTargetPolicies.
+// recordedTargetPolicies answers an unopened lazy workspace's target policy from the store's
+// record of its last evaluated sync, while the domain fast stamp holds. false sends the
+// caller to open lw. When the store has none, it asks openedTargetPolicies.
 func recordedTargetPolicies(ctx context.Context, lw *LazyWorkspace, cfg config.Config) (types.TargetPolicyIndex, bool) {
 	store, fastDomain := recordedDomainStamp(ctx, lw, cfg)
 	if ix, ok := store.TargetPolicies(fastDomain); ok {
@@ -78,9 +74,9 @@ func targetPolicyIndexBehind(ctx context.Context, ws types.Inspector) types.Targ
 	return types.IndexTargetPolicies(m)
 }
 
-// recordedDomainStamp is the knowledge store of lw's workspace, opened read-only, and the
-// domain fast stamp lw's tree computes against what that store says the last evaluation
-// read: the pair every record the store keeps beside its domain stamp is checked with.
+// recordedDomainStamp is lw's knowledge store, opened read-only, and the domain fast stamp
+// of lw's tree over the reads that store last recorded. Every record beside the domain
+// stamp is checked with this pair.
 func recordedDomainStamp(ctx context.Context, lw *LazyWorkspace, cfg config.Config) (*knowledge.Store, string) {
 	cacheDir := resolveCacheDir(lw.root, cfg)
 	store := knowledge.NewStore(cacheDir, true, 0, nil, nil)

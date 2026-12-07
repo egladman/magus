@@ -10,16 +10,16 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 )
 
-// humanOnlyWorkspace answers the two reads IndexTargetPolicies makes: the projects and a lookup
+// needsApprovalWorkspace answers the two reads IndexTargetPolicies makes: the projects and a lookup
 // by path. The generated WorkspaceReader mock would close an import cycle here.
-type humanOnlyWorkspace struct {
+type needsApprovalWorkspace struct {
 	WorkspaceReader
 	projects []*Project
 }
 
-func (w humanOnlyWorkspace) All() []*Project { return w.projects }
+func (w needsApprovalWorkspace) All() []*Project { return w.projects }
 
-func (w humanOnlyWorkspace) Get(path string) *Project {
+func (w needsApprovalWorkspace) Get(path string) *Project {
 	for _, p := range w.projects {
 		if p.Path == path {
 			return p
@@ -28,15 +28,15 @@ func (w humanOnlyWorkspace) Get(path string) *Project {
 	return nil
 }
 
-// TestHumanOnlyIndexRoundTrips pins the shape the knowledge manifest stores: a target's
-// ref flattened beside its reason, and an index that declares nothing encoded as an empty
-// object, so a manifest records "none declared" in two bytes.
-func TestHumanOnlyIndexRoundTrips(t *testing.T) {
+// TestNeedsApprovalIndexRoundTrips pins the shape the knowledge manifest stores: a target's
+// ref flattened beside its reason, and an empty index as an empty object. A manifest
+// records "none declared" in two bytes.
+func TestNeedsApprovalIndexRoundTrips(t *testing.T) {
 	ix := TargetPolicyIndex{
 		Projects: []string{".", "evals"},
 		Targets: []TargetPolicy{{
 			TargetRef: TargetRef{Project: ".", Target: "agent-bench-run"},
-			HumanOnly: true,
+			NeedsApproval: true,
 			Reason:    "launches paid sessions",
 			SkipCache: true,
 			ReachedBy: []TargetRef{{Project: ".", Target: "bench-all"}},
@@ -45,7 +45,7 @@ func TestHumanOnlyIndexRoundTrips(t *testing.T) {
 	b, err := json.Marshal(ix)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"projects": [".", "evals"], "targets": [{"project": ".", "target": "agent-bench-run",
-		"human_only": true, "reason": "launches paid sessions", "skip_cache": true, "reached_by": [{"project": ".", "target": "bench-all"}]}]}`, string(b))
+		"needs_approval": true, "reason": "launches paid sessions", "skip_cache": true, "reached_by": [{"project": ".", "target": "bench-all"}]}]}`, string(b))
 
 	var back TargetPolicyIndex
 	require.NoError(t, json.Unmarshal(b, &back))
@@ -56,16 +56,16 @@ func TestHumanOnlyIndexRoundTrips(t *testing.T) {
 	assert.JSONEq(t, `{}`, string(none))
 }
 
-// TestIndexHumanOnlyStopsAtTheFirstHumanOnlyTarget pins the walk the record and the guard
-// share: a composer reaches a human_only target through any depth and across projects, but
-// never through another human_only target, whose approval covers its own chain.
-func TestIndexHumanOnlyStopsAtTheFirstHumanOnlyTarget(t *testing.T) {
+// TestIndexNeedsApprovalStopsAtTheFirstNeedsApprovalTarget pins the walk the record and the
+// guard share. A composer reaches a needs_approval target at any depth and across projects.
+// It never reaches one through another, whose approval covers its own chain.
+func TestIndexNeedsApprovalStopsAtTheFirstNeedsApprovalTarget(t *testing.T) {
 	root := &Project{
 		Path: ".",
 		TargetPolicies: map[string]Target{
-			"bench": {HumanOnly: true, HumanOnlyReason: "launches paid sessions", SkipCache: true},
-			"gated": {HumanOnly: true, HumanOnlyReason: "asks a person"},
-			"inner": {HumanOnly: true, HumanOnlyReason: "runs under gated"},
+			"bench": {NeedsApproval: true, NeedsApprovalReason: "launches paid sessions", SkipCache: true},
+			"gated": {NeedsApproval: true, NeedsApprovalReason: "asks a person"},
+			"inner": {NeedsApproval: true, NeedsApprovalReason: "runs under gated"},
 			"lint":  {SkipCache: true},
 		},
 		TargetChains: map[string][]ChainStep{
@@ -76,33 +76,33 @@ func TestIndexHumanOnlyStopsAtTheFirstHumanOnlyTarget(t *testing.T) {
 			"via":   {{Target: "gated"}},
 		},
 	}
-	evals := &Project{Path: "evals", TargetPolicies: map[string]Target{"grade": {HumanOnly: true, HumanOnlyReason: "spends tokens"}}}
-	ws := humanOnlyWorkspace{projects: []*Project{root, evals}}
+	evals := &Project{Path: "evals", TargetPolicies: map[string]Target{"grade": {NeedsApproval: true, NeedsApprovalReason: "spends tokens"}}}
+	ws := needsApprovalWorkspace{projects: []*Project{root, evals}}
 
 	ref := func(project, target string) TargetRef { return TargetRef{Project: project, Target: target} }
 	assert.Equal(t, TargetPolicyIndex{
 		Projects: []string{".", "evals"},
 		Targets: []TargetPolicy{
-			{TargetRef: ref(".", "bench"), HumanOnly: true, Reason: "launches paid sessions", SkipCache: true, ReachedBy: []TargetRef{ref(".", "outer"), ref(".", "suite")}},
-			{TargetRef: ref(".", "gated"), HumanOnly: true, Reason: "asks a person", ReachedBy: []TargetRef{ref(".", "via")}},
-			{TargetRef: ref(".", "inner"), HumanOnly: true, Reason: "runs under gated"},
-			{TargetRef: ref("evals", "grade"), HumanOnly: true, Reason: "spends tokens", ReachedBy: []TargetRef{ref(".", "cross")}},
+			{TargetRef: ref(".", "bench"), NeedsApproval: true, Reason: "launches paid sessions", SkipCache: true, ReachedBy: []TargetRef{ref(".", "outer"), ref(".", "suite")}},
+			{TargetRef: ref(".", "gated"), NeedsApproval: true, Reason: "asks a person", ReachedBy: []TargetRef{ref(".", "via")}},
+			{TargetRef: ref(".", "inner"), NeedsApproval: true, Reason: "runs under gated"},
+			{TargetRef: ref("evals", "grade"), NeedsApproval: true, Reason: "spends tokens", ReachedBy: []TargetRef{ref(".", "cross")}},
 		},
 		Declared: []DeclaredProject{{Path: "."}, {Path: "evals"}},
 	}, IndexTargetPolicies(ws))
 }
 
-// TestIndexHumanOnlyOfAWorkspaceDeclaringNone pins the cheap case: the projects are listed
-// so a reader can tell a declaration of none from no record, and no chain is walked.
-func TestIndexHumanOnlyOfAWorkspaceDeclaringNone(t *testing.T) {
-	ws := humanOnlyWorkspace{projects: []*Project{{Path: ".", TargetChains: map[string][]ChainStep{"ci": {{Target: "test"}}}}}}
+// TestIndexNeedsApprovalOfAWorkspaceDeclaringNone pins the cheap case: no chain is walked.
+// The projects are listed so a reader can tell a declaration of none from no record.
+func TestIndexNeedsApprovalOfAWorkspaceDeclaringNone(t *testing.T) {
+	ws := needsApprovalWorkspace{projects: []*Project{{Path: ".", TargetChains: map[string][]ChainStep{"ci": {{Target: "test"}}}}}}
 	assert.Equal(t, TargetPolicyIndex{Projects: []string{"."}, Declared: []DeclaredProject{{Path: "."}}}, IndexTargetPolicies(ws))
 }
 
 // TestIndexDeclaresEachProjectsFootprint pins what a push check reads instead of opening
 // the workspace: rooted sources, the magusfile's own order, and each target's own globs.
 func TestIndexDeclaresEachProjectsFootprint(t *testing.T) {
-	ws := humanOnlyWorkspace{projects: []*Project{{
+	ws := needsApprovalWorkspace{projects: []*Project{{
 		Path:             "libs/a",
 		Sources:          []Glob{{Pattern: "**/*.go"}},
 		MagusfileTargets: []string{"test", "generate"},
@@ -136,7 +136,7 @@ func TestProductIndexSuite(t *testing.T) {
 }
 
 func (s *productIndexSuite) SetupTest() {
-	s.ix = IndexTargetPolicies(humanOnlyWorkspace{projects: []*Project{{
+	s.ix = IndexTargetPolicies(needsApprovalWorkspace{projects: []*Project{{
 		Path: ".",
 		TargetPolicies: map[string]Target{
 			"go-build": {Relinks: "./magus", Product: "bin/magus", ProductTarget: "go-build-product"},

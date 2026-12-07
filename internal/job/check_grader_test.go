@@ -187,9 +187,9 @@ func TestDeniedCheckProblemsReportACheckNobodyGradedOnce(t *testing.T) {
 	require.ErrorIs(t, err, types.JobUngraded)
 }
 
-// humanOnlyGrader denies the target bench as the guard's human-only rule does, and lets
+// needsApprovalGrader denies the target bench as the guard's needs-approval rule does, and lets
 // every other check through.
-func humanOnlyGrader(t *testing.T) (*Store, *gradeRecorder) {
+func needsApprovalGrader(t *testing.T) (*Store, *gradeRecorder) {
 	t.Helper()
 	rec := &gradeRecorder{}
 	loc := tempLocation(t, testRoot(t).Root())
@@ -198,20 +198,20 @@ func humanOnlyGrader(t *testing.T) (*Store, *gradeRecorder) {
 		if checkIn(t, row.Check).Target != "bench" {
 			return CheckVerdict{}
 		}
-		return CheckVerdict{Denied: true, Rule: "human-only", Reason: "`./magus run bench .` runs a target a person runs;\nlaunches paid sessions"}
+		return CheckVerdict{Denied: true, Rule: "needs-approval", Reason: "`./magus run bench .` runs a target that needs approval;\nlaunches paid sessions"}
 	}
 	return NewStore(loc), rec
 }
 
-func TestDeniedCheckProblemsWordAHumanOnlyCheckAsOneAPersonRuns(t *testing.T) {
+func TestDeniedCheckProblemsWordANeedsApprovalCheckAsOneAPersonRuns(t *testing.T) {
 	t.Parallel()
 
-	s, _ := humanOnlyGrader(t)
+	s, _ := needsApprovalGrader(t)
 	ps := deniedCheckProblems(t.Context(), s, job.Job{ID: "w", Check: fixtureCheck(types.LeaseCheck{Target: "bench", Project: "."})})
 	require.Len(t, ps, 1)
 	p := ps[0]
 	assert.NotContains(t, p.Message, "\n", "a message is one line")
-	assert.Contains(t, p.Message, "w's check `magus run bench .` is a target a person runs (human-only)")
+	assert.Contains(t, p.Message, "w's check `magus run bench .` is a target that needs approval (needs-approval)")
 	assert.Contains(t, p.Message, "launches paid sessions", "the guard's reason is quoted")
 	assert.Equal(t, types.JobProblem{
 		Code:    types.JobCheckUnrunnable,
@@ -224,7 +224,7 @@ func TestDeniedCheckProblemsWordAHumanOnlyCheckAsOneAPersonRuns(t *testing.T) {
 func TestDeniedCheckProblemsGradeEveryPostconditionCheck(t *testing.T) {
 	t.Parallel()
 
-	s, rec := humanOnlyGrader(t)
+	s, rec := needsApprovalGrader(t)
 	lint := types.LeaseCheck{Target: "lint", Project: "."}
 	row := job.Job{ID: "w", Check: fixtureCheck(lint), Postconditions: []job.Postcondition{
 		{ID: "again", Kind: job.PostconditionKindCheck, Check: fixtureCheck(lint)},
@@ -233,7 +233,7 @@ func TestDeniedCheckProblemsGradeEveryPostconditionCheck(t *testing.T) {
 	ps := deniedCheckProblems(t.Context(), s, row)
 	require.Len(t, ps, 1)
 	assert.Equal(t, "postconditions[1].check", ps[0].Field)
-	assert.Contains(t, ps[0].Message, "w's postcondition paid's check `magus run bench .` is a target a person runs (human-only)")
+	assert.Contains(t, ps[0].Message, "w's postcondition paid's check `magus run bench .` is a target that needs approval (needs-approval)")
 	require.Len(t, rec.graded, 2, "a check two postconditions share is graded once")
 	assert.Equal(t, lint, checkIn(t, rec.graded[0].Check))
 	assert.Equal(t, "bench", checkIn(t, rec.graded[1].Check).Target, "a postcondition's check is graded as the row with that check")

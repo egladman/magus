@@ -450,9 +450,9 @@ export fun mgs_renderAgents(agents: [ShippedAgent]) > [AgentFile] {
 }
 
 // Claude Code's PreToolUse reply is the approval prompt (permissionDecision "ask"),
-// so there is no rules file to write. humanOnly is the same map every harness receives;
+// so there is no rules file to write. needsApproval is the same map every harness receives;
 // the hook quotes each reason.
-export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] {
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] {
     return [<Prompt>];
 }
 

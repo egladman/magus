@@ -4,7 +4,7 @@
   `deny`.** `defer` replaces `pass` and `allow`: the host's own permission flow decides.
   The envelope is `safetyscissors.verdict/v1alpha1` and the hook templates are version 37.
 - **Breaking: the hook glue writes no permission decision for a defer.** Cursor's glue
-  answers it with Cursor's `ask`. On Codex a push a gate covers and a `human_only` run now
+  answers it with Cursor's `ask`. On Codex a push a gate covers and a `needs_approval` run now
   prompt the person. A template older than 37 refuses every call until re-installed.
 - **Breaking: `magus\guard.allow()` is `magus\guard.defer()`, and `GuardDecision.allow` is
   `GuardDecision.defer`.** A workspace rule may return `magus\guard.ask(text)`, which waits

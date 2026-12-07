@@ -24,12 +24,12 @@ import (
 
 const benchReason = "launches paid Claude sessions, $0.05-$4 each"
 
-// benchWorkspace declares agent-bench-run human_only in the root, composed by bench-all,
-// and evals:grade human_only, composed across projects by the root's evals-all.
+// benchWorkspace declares agent-bench-run needs_approval in the root, composed by bench-all,
+// and evals:grade needs_approval, composed across projects by the root's evals-all.
 func benchWorkspace(t *testing.T) Dependencies {
 	t.Helper()
 	policies := map[string]types.Target{
-		"agent-bench-run": {HumanOnly: true, HumanOnlyReason: benchReason, SkipCache: true, SkipCacheReason: "a replay is a run that never happened"},
+		"agent-bench-run": {NeedsApproval: true, NeedsApprovalReason: benchReason, SkipCache: true, SkipCacheReason: "a replay is a run that never happened"},
 	}
 	chains := map[string][]types.ChainStep{
 		"bench-all": {{Target: "agent-bench-run"}},
@@ -39,7 +39,7 @@ func benchWorkspace(t *testing.T) Dependencies {
 	root := &types.Project{Path: ".", TargetPolicies: policies, TargetChains: chains}
 	evals := &types.Project{
 		Path:           "evals",
-		TargetPolicies: map[string]types.Target{"grade": {HumanOnly: true, HumanOnlyReason: "spends model tokens per case"}},
+		TargetPolicies: map[string]types.Target{"grade": {NeedsApproval: true, NeedsApprovalReason: "spends model tokens per case"}},
 	}
 	projects := []*types.Project{root, evals}
 	ws := typestest.NewMockWorkspaceRepository(t)
@@ -62,9 +62,9 @@ func benchRecord() types.TargetPolicyIndex {
 	return types.TargetPolicyIndex{
 		Projects: []string{".", "evals"},
 		Targets: []types.TargetPolicy{
-			{TargetRef: types.TargetRef{Project: ".", Target: "agent-bench-run"}, HumanOnly: true, Reason: benchReason, SkipCache: true,
+			{TargetRef: types.TargetRef{Project: ".", Target: "agent-bench-run"}, NeedsApproval: true, Reason: benchReason, SkipCache: true,
 				ReachedBy: []types.TargetRef{{Project: ".", Target: "bench-all"}}},
-			{TargetRef: types.TargetRef{Project: "evals", Target: "grade"}, HumanOnly: true, Reason: "spends model tokens per case",
+			{TargetRef: types.TargetRef{Project: "evals", Target: "grade"}, NeedsApproval: true, Reason: "spends model tokens per case",
 				ReachedBy: []types.TargetRef{{Project: ".", Target: "evals-all"}}},
 		},
 		Declared: []types.DeclaredProject{{Path: "."}, {Path: "evals"}},
@@ -72,8 +72,8 @@ func benchRecord() types.TargetPolicyIndex {
 }
 
 // TestBenchRecordIsTheOpenedIndex pins that the record the tests hand the rule is what
-// opening the workspace indexes, so a record hit and an open give one verdict because they
-// read one index.
+// opening the workspace indexes. A record hit and an open read one index, so they give
+// one verdict.
 func TestBenchRecordIsTheOpenedIndex(t *testing.T) {
 	ws, err := benchWorkspace(t).Inspect(context.Background(), ".")
 	require.NoError(t, err)
@@ -88,10 +88,10 @@ func benchRecorded(t *testing.T) Dependencies {
 	return deps
 }
 
-// humanOnlySources are the two places the rule learns what a workspace declares: the
-// opened workspace and the knowledge store's record of it. Every verdict must come out
-// byte for byte the same from either, but for the note that says the workspace was opened.
-var humanOnlySources = []struct {
+// needsApprovalSources are the two places the rule learns what a workspace declares: the
+// opened workspace and the store's record of it. Verdicts match byte for byte, but for
+// the note that says the workspace was opened.
+var needsApprovalSources = []struct {
 	name string
 	deps func(*testing.T) Dependencies
 }{
@@ -103,15 +103,15 @@ var humanOnlySources = []struct {
 func judgedAlike(t *testing.T, judge func(t *testing.T, deps func(*testing.T) Dependencies) string) {
 	t.Helper()
 	answers := map[string]string{}
-	for _, src := range humanOnlySources {
+	for _, src := range needsApprovalSources {
 		t.Run(src.name, func(t *testing.T) { answers[src.name] = judge(t, src.deps) })
 	}
 	assert.Equal(t, strings.ReplaceAll(answers["inspect"], "\n"+policyOpenedNote, ""), answers["record"],
 		"the record and the opened workspace answer alike")
 }
 
-// benchWorker is a leased worker whose own check is the human-only target, so
-// worker-check-only passes the run and human-only is the rule that answers.
+// benchWorker is a leased worker whose own check is the needs-approval target, so
+// worker-check-only passes the run and needs-approval is the rule that answers.
 func benchWorker() job.Job {
 	return job.Job{
 		ID:         "bench/run",
@@ -124,10 +124,10 @@ func benchWorker() job.Job {
 	}
 }
 
-// TestHumanOnlyVerdicts pins the verdict table: an unbound session naming a human-only
-// target is asked through a hook that renders ask and refused through one that cannot, a
-// leased worker is refused, and a run reaching one through a chain is refused for anyone.
-func TestHumanOnlyVerdicts(t *testing.T) {
+// TestNeedsApprovalVerdicts pins the verdict table. An unbound session naming a
+// needs-approval target is asked where the hook renders ask, and refused where it cannot.
+// A leased worker is refused, and so is anyone whose run reaches one through a chain.
+func TestNeedsApprovalVerdicts(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
 		command    string
@@ -137,15 +137,15 @@ func TestHumanOnlyVerdicts(t *testing.T) {
 		contains   []string
 	}{
 		{"an unbound session through a hook that prompts", "magus run agent-bench-run .", false, true, verdict.Ask,
-			[]string{"`magus run agent-bench-run .` is run by a person: " + benchReason, "never cached (skip_cache)", "To run it yourself: magus run agent-bench-run ."}},
+			[]string{"`magus run agent-bench-run .` needs approval: " + benchReason, "never cached (skip_cache)", "To run it yourself: magus run agent-bench-run ."}},
 		{"affected naming it", "magus affected agent-bench-run", false, true, verdict.Ask,
-			[]string{"`magus affected agent-bench-run` is run by a person"}},
+			[]string{"`magus affected agent-bench-run` needs approval"}},
 		{"an unbound session through a hook that cannot prompt", "magus run agent-bench-run .", false, false, verdict.Deny,
 			[]string{"predates approval prompts", "running `magus run agent-bench-run .`", "magus describe harness"}},
 		{"a leased worker", "magus run agent-bench-run .", true, true, verdict.Deny,
 			[]string{benchReason, "bound to job bench/run", "Workers do not spend"}},
 		{"a chain reaching it", "magus run bench-all .", false, true, verdict.Deny,
-			[]string{"- .:agent-bench-run: " + benchReason, "run the targets it composes that are not human-only"}},
+			[]string{"- .:agent-bench-run: " + benchReason, "run the targets it composes that do not"}},
 		{"a chain reaching one in another project", "magus run evals-all .", false, true, verdict.Deny,
 			[]string{"- evals:grade: spends model tokens per case"}},
 	} {
@@ -158,7 +158,7 @@ func TestHumanOnlyVerdicts(t *testing.T) {
 					req.Lease = row.ID
 				}
 				v := Judge(ctx, deps(t), req)
-				assert.Equal(t, verdictWithRule(tt.want, string(denyRuleHumanOnly)), unworded(v))
+				assert.Equal(t, verdictWithRule(tt.want, string(denyRuleNeedsApproval)), unworded(v))
 				full := v.Reason
 				if tt.want == verdict.Deny {
 					full = storedVerdict(t, hookLocation(ctx, Dependencies{}).cacheDir, v.Reason)
@@ -173,10 +173,10 @@ func TestHumanOnlyVerdicts(t *testing.T) {
 	}
 }
 
-// TestHumanOnlyJudgesAClientScript pins the MCP door: a client script's literal run is
-// asked about as the shell line would be, and a run the guard cannot read is refused
-// wherever a human-only target is declared.
-func TestHumanOnlyJudgesAClientScript(t *testing.T) {
+// TestNeedsApprovalJudgesAClientScript pins the MCP door. A literal client-script run is
+// asked about like the shell line. An unreadable run is refused wherever such a target
+// is declared.
+func TestNeedsApprovalJudgesAClientScript(t *testing.T) {
 	client := func(t *testing.T, script string) string {
 		return hookJSON(t, map[string]any{"session_id": "s", "hook_event_name": "PreToolUse",
 			"tool_name": "mcp__magus__client", "tool_input": map[string]any{"script": `import "magus"; ` + script}})
@@ -186,8 +186,8 @@ func TestHumanOnlyJudgesAClientScript(t *testing.T) {
 		want         verdict.Decision
 		contains     string
 	}{
-		{"a literal run", `magus\run(["agent-bench-run", "."]);`, verdict.Ask, "is run by a person: " + benchReason},
-		{"a literal affected", `magus\cmd("affected", ["agent-bench-run"]);`, verdict.Ask, "is run by a person: " + benchReason},
+		{"a literal run", `magus\run(["agent-bench-run", "."]);`, verdict.Ask, "needs approval: " + benchReason},
+		{"a literal affected", `magus\cmd("affected", ["agent-bench-run"]);`, verdict.Ask, "needs approval: " + benchReason},
 		{"a computed argv", `final a = ["agent-bench-run"]; magus\run(a);`, verdict.Deny, "- .:agent-bench-run: " + benchReason},
 		{"a script that does not parse", `magus\run(`, verdict.Deny, "- evals:grade: spends model tokens per case"},
 	} {
@@ -195,7 +195,7 @@ func TestHumanOnlyJudgesAClientScript(t *testing.T) {
 			judgedAlike(t, func(t *testing.T, deps func(*testing.T) Dependencies) string {
 				ctx, _ := fleetFixture(t)
 				v := Judge(ctx, deps(t), Request{Input: client(t, tt.script), Host: "claude-code", RendersAsk: true})
-				assert.Equal(t, verdictWithRule(tt.want, string(denyRuleHumanOnly)), unworded(v))
+				assert.Equal(t, verdictWithRule(tt.want, string(denyRuleNeedsApproval)), unworded(v))
 				full := v.Reason
 				if tt.want == verdict.Deny {
 					full = storedVerdict(t, hookLocation(ctx, Dependencies{}).cacheDir, v.Reason)
@@ -208,18 +208,18 @@ func TestHumanOnlyJudgesAClientScript(t *testing.T) {
 		})
 	}
 
-	for _, src := range humanOnlySources {
+	for _, src := range needsApprovalSources {
 		ctx, _ := fleetFixture(t)
 		v := Judge(ctx, src.deps(t), Request{Input: client(t, `magus\run(["test", "."]);`), Host: "claude-code", RendersAsk: true})
-		assert.NotEqual(t, string(denyRuleHumanOnly), v.Rule, "%s: a run reaching no human-only target is left alone", src.name)
+		assert.NotEqual(t, string(denyRuleNeedsApproval), v.Rule, "%s: a run reaching no needs-approval target is left alone", src.name)
 	}
 }
 
-// TestHumanOnlyLeavesOtherRunsAlone pins that the rule fires only on a declared target a
-// parsed run reaches: another target, a report about the run, and a project that does not
-// declare it all pass.
-func TestHumanOnlyLeavesOtherRunsAlone(t *testing.T) {
-	for _, src := range humanOnlySources {
+// TestNeedsApprovalLeavesOtherRunsAlone pins that the rule fires only on a declared target
+// a parsed run reaches. Another target, a report about the run, and an undeclaring
+// project all pass.
+func TestNeedsApprovalLeavesOtherRunsAlone(t *testing.T) {
+	for _, src := range needsApprovalSources {
 		ctx, _ := fleetFixture(t)
 		deps := src.deps(t)
 		for _, command := range []string{
@@ -229,7 +229,7 @@ func TestHumanOnlyLeavesOtherRunsAlone(t *testing.T) {
 			"magus explain target:.:agent-bench-run",
 			"echo magus run agent-bench-run .",
 		} {
-			decision, reason, _ := gradeHumanOnly(ctx, deps, "", command)
+			decision, reason, _ := gradeNeedsApproval(ctx, deps, "", command)
 			assert.Empty(t, decision, "%s, %q: %s", src.name, command, reason)
 		}
 	}
@@ -237,7 +237,7 @@ func TestHumanOnlyLeavesOtherRunsAlone(t *testing.T) {
 
 // A run the guard ran out of time reading is refused, not passed for naming
 // nothing it could read.
-func TestHumanOnlyRefusesARunWhosePoliciesLapsed(t *testing.T) {
+func TestNeedsApprovalRefusesARunWhosePoliciesLapsed(t *testing.T) {
 	ctx, _ := fleetFixture(t)
 	waitForLapsedWork(t)
 	ctx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
@@ -249,23 +249,23 @@ func TestHumanOnlyRefusesARunWhosePoliciesLapsed(t *testing.T) {
 		<-release
 		return types.TargetPolicyIndex{}, false
 	}}
-	decision, reason, lapsed := gradeHumanOnly(ctx, deps, "", "magus run agent-bench-run .")
+	decision, reason, lapsed := gradeNeedsApproval(ctx, deps, "", "magus run agent-bench-run .")
 	assert.Equal(t, verdict.Deny, decision)
-	assert.True(t, lapsed, "a lapse is filed under guard-unfinished, not human-only")
+	assert.True(t, lapsed, "a lapse is filed under guard-unfinished, not needs-approval")
 	assert.Contains(t, reason, "reading this workspace's target policies")
 }
 
 // A workspace that cannot be read for any other reason stays as it was.
-func TestHumanOnlyPassesAWorkspaceThatDidNotOpen(t *testing.T) {
+func TestNeedsApprovalPassesAWorkspaceThatDidNotOpen(t *testing.T) {
 	ctx, _ := fleetFixture(t)
 	ctx = context.WithValue(ctx, phaseLogKey{}, &phaseLog{start: time.Now()})
-	decision, _, _ := gradeHumanOnly(ctx, Dependencies{}, "", "magus run agent-bench-run .")
+	decision, _, _ := gradeNeedsApproval(ctx, Dependencies{}, "", "magus run agent-bench-run .")
 	assert.Empty(t, decision)
 }
 
-// humanOnlyLines are run lines across the rule's cases: named, composed, across projects,
+// needsApprovalLines are run lines across the rule's cases: named, composed, across projects,
 // through affected, several on one line, and reaching nothing.
-var humanOnlyLines = []string{
+var needsApprovalLines = []string{
 	"magus run agent-bench-run .",
 	"magus affected agent-bench-run",
 	"magus run bench-all .",
@@ -278,10 +278,9 @@ var humanOnlyLines = []string{
 	"magus run test .",
 }
 
-// TestHumanOnlyCurrentRecordOpensNothing pins the latency half: a record the knowledge
-// store can vouch for answers every line exactly as the opened workspace would, and the
-// workspace is never opened to do it.
-func TestHumanOnlyCurrentRecordOpensNothing(t *testing.T) {
+// TestNeedsApprovalCurrentRecordOpensNothing pins the latency half: a record the store can
+// vouch for answers every line as the opened workspace would, without opening it.
+func TestNeedsApprovalCurrentRecordOpensNothing(t *testing.T) {
 	ctx, _ := fleetFixture(t)
 	opened := benchWorkspace(t)
 	recorded := Dependencies{
@@ -291,9 +290,9 @@ func TestHumanOnlyCurrentRecordOpensNothing(t *testing.T) {
 		},
 		TargetPolicies: func(context.Context, string) (types.TargetPolicyIndex, bool) { return benchRecord(), true },
 	}
-	for _, line := range humanOnlyLines {
-		wantDecision, wantReason, _ := gradeHumanOnly(ctx, opened, "", line)
-		decision, reason, _ := gradeHumanOnly(ctx, recorded, "", line)
+	for _, line := range needsApprovalLines {
+		wantDecision, wantReason, _ := gradeNeedsApproval(ctx, opened, "", line)
+		decision, reason, _ := gradeNeedsApproval(ctx, recorded, "", line)
 		assert.Equal(t, wantDecision, decision, line)
 		if wantReason != "" {
 			assert.Contains(t, wantReason, policyOpenedNote, "an open the record did not vouch for says so: %s", line)
@@ -304,14 +303,14 @@ func TestHumanOnlyCurrentRecordOpensNothing(t *testing.T) {
 	recorded.TargetPolicies = func(context.Context, string) (types.TargetPolicyIndex, bool) {
 		return types.TargetPolicyIndex{Projects: []string{"."}}, true
 	}
-	decision, _, _ := gradeHumanOnly(ctx, recorded, "", "magus run agent-bench-run .")
+	decision, _, _ := gradeNeedsApproval(ctx, recorded, "", "magus run agent-bench-run .")
 	assert.Empty(t, decision, "a workspace recorded as declaring none reaches nothing, unopened")
 }
 
-// TestHumanOnlyOpensTheWorkspaceWhenTheRecordCannotVouch pins the other half: a record the
-// store cannot prove current is never an answer, and the rule judges from the opened
-// workspace as it did before there was one.
-func TestHumanOnlyOpensTheWorkspaceWhenTheRecordCannotVouch(t *testing.T) {
+// TestNeedsApprovalOpensTheWorkspaceWhenTheRecordCannotVouch pins the other half: a record
+// the store cannot prove current is never an answer, so the rule judges the opened
+// workspace.
+func TestNeedsApprovalOpensTheWorkspaceWhenTheRecordCannotVouch(t *testing.T) {
 	ctx, _ := fleetFixture(t)
 	deps := benchWorkspace(t)
 	inspect := deps.Inspect
@@ -323,41 +322,41 @@ func TestHumanOnlyOpensTheWorkspaceWhenTheRecordCannotVouch(t *testing.T) {
 	deps.TargetPolicies = func(context.Context, string) (types.TargetPolicyIndex, bool) {
 		return types.TargetPolicyIndex{Projects: []string{"."}}, false
 	}
-	decision, reason, _ := gradeHumanOnly(ctx, deps, "", "magus run agent-bench-run .")
+	decision, reason, _ := gradeNeedsApproval(ctx, deps, "", "magus run agent-bench-run .")
 	assert.Equal(t, verdict.Ask, decision)
 	assert.Contains(t, reason, benchReason)
 	assert.Equal(t, 1, opens)
 }
 
-// TestHumanOnlyNeverYieldsToPreauth pins that a command magus itself served is still put
+// TestNeedsApprovalNeverYieldsToPreauth pins that a command magus itself served is still put
 // to the person: the cost is theirs, not the suggestion's.
-func TestHumanOnlyNeverYieldsToPreauth(t *testing.T) {
-	for _, src := range humanOnlySources {
+func TestNeedsApprovalNeverYieldsToPreauth(t *testing.T) {
+	for _, src := range needsApprovalSources {
 		ctx, _ := fleetFixture(t)
 		gate := hint.NewGate(hookLocation(ctx, Dependencies{}).cacheDir, "")
 		serveNext(t, gate, "run-target", "magus", "run", "agent-bench-run", ".")
 		require.Equal(t, "run-target", servedNextPreauthorizes(gate, "magus run agent-bench-run ."))
 
 		v := Judge(ctx, src.deps(t), Request{Input: "magus run agent-bench-run .", RendersAsk: true})
-		assert.Equal(t, verdictWithRule("ask", string(denyRuleHumanOnly)), unworded(v), src.name)
+		assert.Equal(t, verdictWithRule("ask", string(denyRuleNeedsApproval)), unworded(v), src.name)
 	}
 }
 
-// TestHumanOnlySetToAdviseLetsTheRunProceed pins the loosening a workspace may declare:
+// TestNeedsApprovalSetToAdviseLetsTheRunProceed pins the loosening a workspace may declare:
 // the reason is told and nobody is asked.
-func TestHumanOnlySetToAdviseLetsTheRunProceed(t *testing.T) {
-	for _, src := range humanOnlySources {
+func TestNeedsApprovalSetToAdviseLetsTheRunProceed(t *testing.T) {
+	for _, src := range needsApprovalSources {
 		ctx, _ := fleetFixture(t)
 		deps := src.deps(t)
-		deps.Builtins = map[string]builtin.Setting{string(denyRuleHumanOnly): {Decision: builtin.Advise}}
+		deps.Builtins = map[string]builtin.Setting{string(denyRuleNeedsApproval): {Decision: builtin.Advise}}
 		v := Judge(ctx, deps, Request{Input: "magus run agent-bench-run .", RendersAsk: true})
 		assert.NotContains(t, []verdict.Decision{verdict.Ask, verdict.Deny}, v.Decision, src.name)
 	}
 }
 
-// TestHumanOnlyReasonCarriesTheRecord pins the facts magus adds to the declaration: the
+// TestNeedsApprovalReasonCarriesTheRecord pins the facts magus adds to the declaration: the
 // recorded p75 and run count, read from the run history the workspace configures.
-func TestHumanOnlyReasonCarriesTheRecord(t *testing.T) {
+func TestNeedsApprovalReasonCarriesTheRecord(t *testing.T) {
 	ctx, _ := fleetFixture(t)
 	history := filepath.Join(t.TempDir(), "history.json")
 	h := forecast.History{Version: forecast.HistoryVersion, Projects: map[string]map[string]forecast.Stats{
@@ -369,17 +368,17 @@ func TestHumanOnlyReasonCarriesTheRecord(t *testing.T) {
 	}))
 	t.Setenv("MAGUS_HISTORY_PATH", history)
 
-	for _, src := range humanOnlySources {
-		decision, reason, _ := gradeHumanOnly(ctx, src.deps(t), "", "magus run agent-bench-run .")
+	for _, src := range needsApprovalSources {
+		decision, reason, _ := gradeNeedsApproval(ctx, src.deps(t), "", "magus run agent-bench-run .")
 		assert.Equal(t, verdict.Ask, decision, src.name)
 		assert.Contains(t, reason, "Recorded: p75 6m12s over 4 runs; never cached (skip_cache).", src.name)
 	}
 }
 
-// TestBriefCommandRefusesAHumanOnlyRun pins the spawn half: a brief telling a bound worker
-// to run a human-only target is refused before the worker exists to be refused.
-func TestBriefCommandRefusesAHumanOnlyRun(t *testing.T) {
-	for _, src := range humanOnlySources {
+// TestBriefCommandRefusesANeedsApprovalRun pins the spawn half: a brief telling a bound worker
+// to run a needs-approval target is refused before the worker exists to be refused.
+func TestBriefCommandRefusesANeedsApprovalRun(t *testing.T) {
+	for _, src := range needsApprovalSources {
 		row := benchWorker()
 		ctx, root := fleetFixture(t, row)
 		require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), nil, 0o644))
@@ -390,14 +389,14 @@ func TestBriefCommandRefusesAHumanOnlyRun(t *testing.T) {
 
 		brief := fmt.Sprintf("JOB ID: %s\nRun the benchmark:\n\n```sh\nmagus run agent-bench-run .\n```\n", row.ID)
 		v := judgeBriefOffCheck(deps, briefInput{text: brief})
-		assert.Equal(t, denyRule{Name: denyRuleBriefCommand, Arg: string(denyRuleHumanOnly)}, v.Rule, src.name)
-		assert.Contains(t, v.Deny, "job bench/run's worker to run `.:agent-bench-run`, which a person runs", src.name)
+		assert.Equal(t, denyRule{Name: denyRuleBriefCommand, Arg: string(denyRuleNeedsApproval)}, v.Rule, src.name)
+		assert.Contains(t, v.Deny, "job bench/run's worker to run `.:agent-bench-run`, which needs approval", src.name)
 		assert.Contains(t, v.Why, benchReason, src.name)
 		assert.Empty(t, judgeBriefCommand(t.Context(), deps, briefInput{text: brief, bound: true}).Deny,
 			"%s: a message to a bound worker is not graded against its row", src.name)
 
 		forbidding := fmt.Sprintf("JOB ID: %s\nNever run `magus run agent-bench-run .` yourself.\n", row.ID)
-		assert.NotEqual(t, string(denyRuleHumanOnly), judgeBriefOffCheck(deps, briefInput{text: forbidding}).Rule.Arg,
+		assert.NotEqual(t, string(denyRuleNeedsApproval), judgeBriefOffCheck(deps, briefInput{text: forbidding}).Rule.Arg,
 			"%s: a line that forbids the run teaches the opposite", src.name)
 	}
 }

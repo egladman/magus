@@ -78,7 +78,7 @@ a research agent.
   deny (`types/guard.go:64-73`), with no pass and no ask. The guide compares
   `j.Decision == "deny"`, and `judge.go:88` compares against `string(types.GuardDeny)`.
   Buzz policy in this repository spells `GuardDecision.allow` 179 times across 12 files.
-- Only built-in rules produce `ask` (human-only and the push gate). When the caller cannot
+- Only built-in rules produce `ask` (needs-approval and the push gate). When the caller cannot
   prompt, `RendersAsk` (`internal/guard/guard.go:695`) turns the ask into a deny
   (`:1409-1413`). The deny's reason says the hook "predates approval prompts" and should
   be re-merged from `magus describe harness` (`askUnrenderedDeny`,
