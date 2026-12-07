@@ -440,9 +440,10 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 	//   branch reads a register/stack slot rather than dereferencing vm.stepHook
 	//   (a function-pointer field inside the VM struct) on every opcode. In normal
 	//   (non-debug) runs debug is false and the compiler can predict all six hook
-	//   guards in the loop as not-taken without a memory access. The value is
-	//   stable for the duration of a single Exec call; SetStepHook/ClearStepHook
-	//   are never called concurrently with execution.
+	//   guards in the loop as not-taken without a memory access.
+	//   assumes: the hook changes only between runs or inside a native call,
+	//     as magus.pry() arms a step. Both native call sites re-read it, so
+	//     the cost is one load per native call and none per instruction.
 	debug := vm.stepHook != nil
 	for {
 		ins := fetch(code, f.ip) // unchecked fetch; see fetch_unsafe.go (chunk-terminator invariant)
@@ -1042,6 +1043,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 				//   assumes: direct callables don't retain args (audited: stdlib, ffi, and the
 				//     magus host bindings all copy out or consume synchronously).
 				result, err := vm.interceptCall(directFn, vm.stack[calleeIdx+1:stackLen])
+				debug = vm.stepHook != nil // the native may have armed or cleared a step
 				if err != nil {
 					if vm.suspendedAtCall(err, calleeIdx) {
 						return Null, err
@@ -1247,6 +1249,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			switch {
 			case direct != nil:
 				result, ferr := vm.interceptCall(direct, vm.stack[recvIdx+1:stackLen])
+				debug = vm.stepHook != nil // the native may have armed or cleared a step
 				if ferr != nil {
 					// The method-call path, which is how a host module's function is
 					// actually reached (`probe.wait()`), so it is where a suspending

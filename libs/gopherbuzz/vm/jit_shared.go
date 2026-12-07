@@ -132,6 +132,10 @@ func (vm *VM) jitRun() (Value, bool, error) {
 	if !JITEnabled() || len(vm.frames) != 1 {
 		return Null, false, nil
 	}
+	// Native code fires no step event, so a hooked run stays in the interpreter.
+	if vm.stepHook != nil {
+		return Null, false, nil
+	}
 	f := &vm.frames[0]
 	jc, codegenFailed := jitCompileCached(f.chunk)
 	if codegenFailed {
