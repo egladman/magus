@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -45,6 +46,8 @@ type opts struct {
 	test     bool     // -t / --test
 	dumpAST  bool     // --ast
 	libDirs  []string // -L / --library-path (repeatable)
+	traces   []string // --trace file:start-end (repeatable)
+	traceOut string   // --trace-output <file>
 	args     []string // positional: [script, scriptArgs...]
 }
 
@@ -72,6 +75,8 @@ func buzzCommand(run func(context.Context, opts) error) command.Command {
 			{Name: "ast", Kind: command.Bool, Default: false, Doc: "dump the parsed AST as JSON and exit", Target: &o.dumpAST},
 			{Name: "library-path", Kind: command.StringList, Doc: "add an import search path (repeatable)", Target: &o.libDirs},
 			{Name: "L", Kind: command.StringList, AliasOf: "library-path", Doc: "add an import search path (repeatable)"},
+			{Name: "trace", Kind: command.StringList, Doc: "report what runs between two source lines, as `FILE:START-END` or START-END for the script itself (repeatable)", Target: &o.traces},
+			{Name: "trace-output", Kind: command.String, Doc: "write the trace's JSON lines to `file` and a summary to standard error; without it the JSON lines go to standard error", Target: &o.traceOut},
 			{Name: "v", Kind: command.Bool, AliasOf: "version", Doc: "print the version and exit"},
 		},
 		Run: func(ctx context.Context, inv command.Invocation) error {
@@ -83,7 +88,7 @@ func buzzCommand(run func(context.Context, opts) error) command.Command {
 	}
 }
 
-func run(ctx context.Context, o opts) error {
+func run(ctx context.Context, o opts) (err error) {
 	code, name, err := source(o)
 	if err != nil {
 		return err
@@ -114,8 +119,23 @@ func run(ctx context.Context, o opts) error {
 	if o.embedded {
 		sessOpts = append(sessOpts, buzz.WithEmbedded())
 	}
+	// --check runs nothing, so there is nothing for --trace to report on.
+	tracing := len(o.traces) > 0 && !o.check
+	if tracing {
+		tracer, err := startTrace(o.traces, name)
+		if err != nil {
+			return err
+		}
+		sessOpts = append(sessOpts, buzz.WithLineTrace(tracer))
+		// The record is written however the script ends: a trace of a run that
+		// failed is still what ran.
+		defer func() { err = errors.Join(err, finishTrace(tracer, o.traceOut, os.Stderr)) }()
+	}
 	sess := buzz.NewSession(ctx, sessOpts...)
 	defer func() { _ = sess.Close() }()
+	if tracing {
+		sess.SetSourceFile(name)
+	}
 	buzzstd.Register(sess)
 	if dirs := libDirs(o); len(dirs) > 0 {
 		sess.SetIncludeDirs(dirs)
