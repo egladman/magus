@@ -572,6 +572,163 @@ type compiler struct {
 	// exports, and its privates when it has no namespace. A bare binding holds
 	// whichever module ran last, so the module never reads its own through one.
 	ownTop map[string]string
+	// accum names the locals of this function that accumulators found. Nil
+	// outside a function body.
+	accum map[string]bool
+}
+
+// accumParts reports the name v builds onto itself and the parts it appends,
+// for `s = "{s}..."` and for `s = s + <str literal or interpolation>`.
+func accumParts(v *ast.AssignStmt) (string, []ast.InterpPart, bool) {
+	t, ok := v.Target.(*ast.IdentExpr)
+	if !ok || t.Name == "_" {
+		return "", nil, false
+	}
+	self := func(n ast.Node) bool {
+		id, ok := n.(*ast.IdentExpr)
+		return ok && id.Name == t.Name
+	}
+	switch val := v.Value.(type) {
+	case *ast.InterpExpr:
+		if len(val.Parts) > 1 && self(val.Parts[0].Expr) {
+			return t.Name, val.Parts[1:], true
+		}
+	case *ast.BinaryExpr:
+		if val.Op != "+" || !self(val.Left) {
+			break
+		}
+		switch r := val.Right.(type) {
+		case *ast.InterpExpr:
+			return t.Name, r.Parts, true
+		case *ast.StringLit:
+			return t.Name, []ast.InterpPart{{Lit: r.Val}}, true
+		}
+	}
+	return "", nil, false
+}
+
+// accumulators returns the names a body reads only as the str an accumParts
+// assignment extends or as a return's operand. A str such an assignment
+// makes is held by its local alone, so the VM may grow it in place.
+func accumulators(stmts []ast.Node) map[string]bool {
+	var found, other map[string]bool
+	refs := func(n ast.Node) {
+		if other != nil {
+			collectFuncRefs(n, true, other)
+		}
+	}
+	var walk func(n ast.Node)
+	walk = func(n ast.Node) {
+		switch v := n.(type) {
+		case nil:
+		case *ast.AssignStmt:
+			name, parts, ok := accumParts(v)
+			if !ok {
+				refs(v)
+				return
+			}
+			if found == nil {
+				found = map[string]bool{}
+			}
+			found[name] = true
+			for i := range parts {
+				refs(parts[i].Expr)
+			}
+		case *ast.ReturnStmt:
+			if _, ok := v.Value.(*ast.IdentExpr); !ok {
+				refs(v.Value)
+			}
+		case *ast.BlockStmt:
+			if v == nil {
+				return
+			}
+			for _, s := range v.Stmts {
+				walk(s)
+			}
+		case *ast.IfStmt:
+			refs(v.Cond)
+			walk(v.Then)
+			walk(v.Else)
+		case *ast.WhileStmt:
+			refs(v.Cond)
+			walk(v.Body)
+		case *ast.DoStmt:
+			walk(v.Body)
+			refs(v.Cond)
+		case *ast.ForStmt:
+			for _, s := range v.Init {
+				walk(s)
+			}
+			refs(v.Cond)
+			for _, s := range v.Post {
+				walk(s)
+			}
+			walk(v.Body)
+		case *ast.ForEachStmt:
+			refs(v.Iter)
+			walk(v.Body)
+		case *ast.TryStmt:
+			walk(v.Body)
+			for _, cl := range v.Catches {
+				walk(cl.Body)
+			}
+		default:
+			refs(n)
+		}
+	}
+	// The first pass only looks for an accumulating assignment: most bodies
+	// have none, and the second pass is the one that costs a map.
+	for _, s := range stmts {
+		walk(s)
+	}
+	if found == nil {
+		return nil
+	}
+	other = map[string]bool{}
+	for _, s := range stmts {
+		walk(s)
+	}
+	for name := range found {
+		if other[name] {
+			delete(found, name)
+		}
+	}
+	return found
+}
+
+// compileAccumulate compiles v as one flagged OpBuildStr when v extends an
+// accumulator held in a plain local, and reports whether it did.
+func (c *compiler) compileAccumulate(v *ast.AssignStmt) (bool, error) {
+	name, parts, ok := accumParts(v)
+	if !ok || !c.accum[name] {
+		return false, nil
+	}
+	slot := c.resolveLocal(name)
+	if slot < 0 || c.cellSlots[slot] {
+		return false, nil
+	}
+	st := c.slotType(slot)
+	// `+` on a left that is not a str is arithmetic or an error, not a join.
+	if _, plus := v.Value.(*ast.BinaryExpr); plus && st != sStr {
+		return false, nil
+	}
+	c.emitGetLocal(slot, int32(st))
+	for _, part := range parts {
+		if part.Expr == nil {
+			c.chunk.Emit(vmpackage.OpLoadConst, c.chunk.AddConst(vmpackage.InternedString(part.Lit)), 0)
+			continue
+		}
+		if err := c.compileExpr(part.Expr); err != nil {
+			return false, err
+		}
+	}
+	c.chunk.Emit(vmpackage.OpBuildStr, int32(len(parts)+1), 1)
+	if st != sUnknown && st != sStr {
+		c.chunk.Emit(vmpackage.OpCheckType, checkCode(st), 0)
+	}
+	c.clearSlotObjFields(slot)
+	c.emitSetLocal(slot)
+	return true, nil
 }
 
 func newCompiler(parent *compiler, name string, params []string) *compiler {
@@ -1305,6 +1462,9 @@ func (c *compiler) compileStmt(n ast.Node) error {
 func (c *compiler) compileAssign(v *ast.AssignStmt) error {
 	switch t := v.Target.(type) {
 	case *ast.IdentExpr:
+		if done, err := c.compileAccumulate(v); done || err != nil {
+			return err
+		}
 		if err := c.compileExpr(v.Value); err != nil {
 			return err
 		}
@@ -1839,6 +1999,7 @@ func (c *compiler) compileFunChunkThis(name, doc string, params []string, stmts 
 	for _, st := range stmts {
 		collectFuncRefs(st, false, fc.capturedLocals)
 	}
+	fc.accum = accumulators(stmts)
 	// pre-assign param slots 0..numParams-1
 	for _, p := range params {
 		fc.defineLocal(p)

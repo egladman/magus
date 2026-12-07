@@ -331,3 +331,40 @@ func TestIntactRejectsAValueWhoseSlotWasReleased(t *testing.T) {
 	owner.Release()
 	assert.False(t, intact(v))
 }
+
+func TestAFreeIsDueOnceLongStrsHoldEnoughBytes(t *testing.T) {
+	owner := NewCollectingOwner()
+	vm := NewVM(context.Background())
+	vm.SetOwner(owner)
+	st := owner.collect
+	require.False(t, st.freeDue(owner), "an empty owner has nothing to free")
+
+	vm.startBuffer("", make([]byte, CollectBytes))
+	require.True(t, st.freeDue(owner), "one slot holding CollectBytes makes a free due")
+
+	owner.free(nil)
+	assert.Zero(t, st.bufLive.Load(), "the freed str still counts its bytes")
+	assert.False(t, st.freeDue(owner))
+}
+
+// BenchmarkCollectPinned frees 10000 dead strs under an owner that pins 10000
+// five-field instances: a mark that keeps nearly all it walks.
+func BenchmarkCollectPinned(b *testing.B) {
+	owner := NewCollectingOwner()
+	def := &objectDefObj{Name: "Row"}
+	text := InternedString("pinned row text")
+	rows := make([]Value, 10000)
+	for i := range rows {
+		inst := &objectInst{Def: def, Fields: []Value{text, IntValue(int64(i)), text, text, text}}
+		rows[i] = encodeHeap(tagObject, gHeapAlloc(inst, owner))
+	}
+	pin := owner.Pin(encodeHeap(tagList, gHeapAlloc(&listObj{Items: rows}, owner)))
+	defer pin.Release()
+	b.ReportAllocs()
+	for b.Loop() {
+		for range 10000 {
+			gHeapAlloc(&strObj{V: "dead"}, owner)
+		}
+		owner.free(nil)
+	}
+}

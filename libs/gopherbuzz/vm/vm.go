@@ -41,6 +41,9 @@ type frame struct {
 	// OpLoadThis. Set from fn.This in OpCall/call, replacing the old per-call
 	// newEnv+define("this") — see the optimization note in OpCall.
 	this Value
+	// act numbers this activation once it accumulates a str, and is 0 until
+	// then: see accumulate.
+	act uint64
 }
 
 // catchEntry records a try/catch handler for structured error propagation.
@@ -851,17 +854,23 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			// compares — no string comparison needed. On a miss the field index is
 			// found by name scan and learned. Non-object receivers (maps, lists, …)
 			// use getMember.
-			name := vm.asString(f.chunk.Consts[ins.A]).V
 			obj := vm.pop()
+			var inst *objectInst
 			if obj.tag() == tagObject {
-				inst := vm.asObject(obj)
-				ip := f.ip - 1
-				if ip < len(vm.mcache) {
+				inst = vm.asObject(obj)
+				if ip := f.ip - 1; ip < len(vm.mcache) {
 					if e := vm.mcache[ip]; e.def == inst.Def && e.chunk == f.chunk {
 						vm.push(inst.Fields[e.idx])
 						continue
 					}
 				}
+			}
+			// optimization: a cache hit never reads the member's name.
+			//   measured: BenchmarkFieldAccess 37.9 to 35.7 ms/op (median, n=8).
+			//   trade-off: none past the order of two reads.
+			name := vm.asString(f.chunk.Consts[ins.A]).V
+			if inst != nil {
+				ip := f.ip - 1
 				if hit := inst.Def.fieldIndex(name); hit >= 0 {
 					vm.mcacheLearn(ip, f.chunk, inst.Def, int32(hit))
 					vm.push(inst.Fields[hit])
@@ -1595,21 +1604,31 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			first := Null
 			buf := vm.strScratch[:0]
 			for i, p := range parts {
-				if p.tag() == tagStr {
+				switch p.tag() {
+				case tagStr:
 					s := vm.asString(p)
-					if i == 0 && (s.buf != nil || len(s.V) >= strBufThreshold) {
+					if i == 0 && (ins.B != 0 || s.buf != nil || len(s.V) >= strBufThreshold) {
 						first = p
 						continue
 					}
 					buf = append(buf, s.V...)
-				} else {
+				case tagInt:
+					// optimization: an int part is formatted into the scratch buffer.
+					//   measured: BenchmarkStringInterp 7.55 to 6.53 us/op (median, n=8).
+					//   trade-off: the int format lives here and in Value.String.
+					buf = strconv.AppendInt(buf, int64(p.num()), 10)
+				default:
 					buf = append(buf, p.String()...)
 				}
 			}
 			vm.strScratch = buf // retain the (possibly grown) backing array
 			vm.stack = vm.stack[:len(vm.stack)-n]
 			if first.tag() == tagStr {
-				vm.push(vm.appendString(first, buf))
+				if ins.B != 0 {
+					vm.push(vm.accumulate(f, first, buf))
+				} else {
+					vm.push(vm.appendString(first, buf))
+				}
 			} else {
 				vm.push(vm.newString(string(buf)))
 			}
