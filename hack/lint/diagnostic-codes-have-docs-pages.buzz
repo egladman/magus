@@ -16,7 +16,7 @@ import "fs";
 import "result";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final CODE = std\pattern(`\b(?:BZZ|MGS)\d\d\d\d\b`);
 

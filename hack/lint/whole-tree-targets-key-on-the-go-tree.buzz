@@ -17,7 +17,7 @@ namespace wholetree;
 
 import "assert";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // WHOLE_TREE are the root targets that compile or analyze the entire Go module, mapped
 // to the globs whose absence from the target's own footprint would make a Go edit replay

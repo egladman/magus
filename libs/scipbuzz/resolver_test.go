@@ -15,7 +15,7 @@ func TestResolveOrder(t *testing.T) {
 	writeFiles(t, ws,
 		"magus.yaml",
 		"shared.buzz",
-		"hack/lint/support.buzz",
+		"libs/analyzer/support.buzz",
 		"docs/lib/text.buzz",
 		"docs/engine/page.buzz",
 		"docs/engine/route.buzz",
@@ -27,13 +27,13 @@ func TestResolveOrder(t *testing.T) {
 	require.NotNil(t, from)
 
 	cases := map[string]string{
-		"route":             "docs/engine/route.buzz",
-		"./route":           "docs/engine/route.buzz",
-		"shared":            "docs/engine/shared.buzz",
-		"lib/text":          "docs/lib/text.buzz",
-		"hack/lint/support": "hack/lint/support.buzz",
-		"../../shared":      "shared.buzz",
-		"buzz:route":        "docs/engine/route.buzz",
+		"route":                 "docs/engine/route.buzz",
+		"./route":               "docs/engine/route.buzz",
+		"shared":                "docs/engine/shared.buzz",
+		"lib/text":              "docs/lib/text.buzz",
+		"libs/analyzer/support": "libs/analyzer/support.buzz",
+		"../../shared":          "shared.buzz",
+		"buzz:route":            "docs/engine/route.buzz",
 	}
 	for importPath, want := range cases {
 		m := ix.resolve(from, importPath)

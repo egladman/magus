@@ -9,7 +9,7 @@ namespace lockfiles;
 import "assert";
 import "strings";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // ENCODER_ORDERED are the .lock files whose encoder orders them, not their lines, so byte
 // order says nothing about them. An entry naming no lockfile in the tree is stale.

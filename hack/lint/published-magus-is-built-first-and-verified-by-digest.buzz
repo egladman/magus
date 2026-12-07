@@ -12,7 +12,7 @@ import "result";
 import "serialize";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 export final ACTION = ".github/actions/setup-magus/action.yml";
 final setupMagus = "./.github/actions/setup-magus";

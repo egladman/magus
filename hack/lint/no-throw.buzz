@@ -30,7 +30,7 @@ import "std";
 import "encoding/json";
 import "encoding/yaml";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final POLICY = "analyzers.yaml";
 final CEILING = "no-throw.baseline in its project's " + POLICY;

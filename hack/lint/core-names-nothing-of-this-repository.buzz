@@ -11,7 +11,7 @@ import "fs";
 import "std";
 import "encoding/yaml";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final POLICY = "analyzers.yaml";
 final KEY = "core-names-nothing-of-this-repository";

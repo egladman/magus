@@ -7,7 +7,7 @@ namespace nomermaid;
 
 import "assert";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 export fun reads() > [str] {
     return ["**/*.md", "console/**/*.md", "docs/**/*.md"];

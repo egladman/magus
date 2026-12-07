@@ -14,7 +14,7 @@ import "result";
 import "serialize";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // RestoreSwitch is the input that turns an action's cache restore off, and whether off
 // is its default.

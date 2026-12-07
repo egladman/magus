@@ -477,7 +477,6 @@ proofread:
     hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
     hack/lint/skill-renders-follow-markdown-and-description-budgets.buzz: {code-comment-budget: 2, code-comment-sentence: 4, doc-path: 1}
     hack/lint/skills-generate-declares-every-shipped-skill.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, comment-history: 1}
-    hack/lint/support.buzz: {code-comment-budget: 1, code-comment-sentence: 5}
     hack/lint/symbol-docs-follow-proofread-rules.buzz: {code-comment-sentence: 2, comment-history: 1}
     hack/lint/testpairing-pairing-has-no-exemptions.buzz: {code-comment-budget: 2, code-comment-sentence: 1}
     hack/lint/tool-descriptions-follow-proofread-rules.buzz: {code-comment-budget: 1, code-comment-sentence: 3}

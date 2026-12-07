@@ -11,7 +11,7 @@ namespace generatedrift;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 export final MAGUSFILE = "magusfile.buzz";
 export final CODES = "types/diagnostic.go";

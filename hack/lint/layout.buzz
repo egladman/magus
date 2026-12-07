@@ -1,0 +1,24 @@
+// layout names where this repository keeps its Buzz scripts and imported modules, for
+// the hack/lint rules that check them. Not a rule itself, so hack/lint/run.buzz does not
+// name it.
+namespace layout;
+
+// SCRIPT_DIRS holds directories whose immediate .buzz children run as scripts.
+export final SCRIPT_DIRS = ["hack/dev/", "hack/remote/", "hack/bench/", "hack/ci/"];
+
+// importedModule identifies helpers covered by the layout checks.
+export fun importedModule(p: str) > bool {
+    return (p.startsWith("magusfiles/") and p.indexOf("/", from: "magusfiles/".len()) != null)
+        or p.startsWith("hack/dev/modules/") or p.startsWith("hack/ci/modules/")
+        or p == "hack/policy/model-tiers.buzz";
+}
+
+// scriptDir is the SCRIPT_DIRS entry p sits directly inside, or "".
+export fun scriptDir(p: str) > str {
+    foreach (dir in SCRIPT_DIRS) {
+        if (p.startsWith(dir) and p.endsWith(".buzz") and p.indexOf("/", from: dir.len()) == null) {
+            return dir;
+        }
+    }
+    return "";
+}

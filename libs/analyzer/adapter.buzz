@@ -16,6 +16,14 @@ export fun rule(name: str, tier: analyzer\Tier, fix: str, source: str, reads: [s
         run: fun (input: analyzer\Input) > [finding\Finding] !> any => converted(check(paths(input.files))));
 }
 
+// configured is rule for a check that also reads its analyzers.yaml settings block, which
+// the runner hands it as input.settings.
+export fun configured(name: str, tier: analyzer\Tier, fix: str, source: str, reads: [str],
+                      check: fun (files: [Path], settings: {str: any}) > [Finding] !> any) > analyzer\Analyzer {
+    return analyzer\check(name, tier: tier, fix: fix, source: source, files: reads, reach: analyzer\Reach.workspace,
+        run: fun (input: analyzer\Input) > [finding\Finding] !> any => converted(check(paths(input.files), settings: input.settings)));
+}
+
 // paths is files as the magus/lint Path a rule reads them through.
 export fun paths(files: [str]) > [Path] {
     return files.map(fun (index: int, f: str) > Path => Path{ value = f });

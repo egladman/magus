@@ -16,7 +16,7 @@ import "result";
 import "serialize";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final LINTER = "testpair";
 

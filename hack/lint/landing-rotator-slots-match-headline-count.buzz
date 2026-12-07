@@ -13,7 +13,7 @@ namespace landing;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 export final MARKUP = "docs/site/landing.buzz";
 export final STYLES = "docs/src/styles/site.css";

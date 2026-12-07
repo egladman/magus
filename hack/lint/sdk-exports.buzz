@@ -11,7 +11,7 @@ import "result";
 import "magus/lint";
 import "encoding/json";
 import "encoding/yaml";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final LOCK = "internal/commands/testdata/api-go.lock";
 final ALLOWED = "hack/lint/sdk-exports.yaml";

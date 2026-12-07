@@ -26,7 +26,7 @@ import "std";
 import "encoding/json";
 import "encoding/yaml";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final THIS = "hack/lint/closed-switches-name-every-member.buzz";
 final POLICY = "analyzers.yaml";

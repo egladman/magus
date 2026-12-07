@@ -10,7 +10,8 @@ namespace scriptflags;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
+import "hack/lint/layout" as layout;
 import "hack/lint/magusfile-modules-have-no-main" as modules;
 
 final IMPORTS_FLAGS = std\pattern(`(?m)^import\s+"flags"\s*;`);
@@ -22,7 +23,7 @@ export fun reads() > [str] {
 export fun check(files: [Path]) > [Finding] !> any {
     final found = mut [<Finding>];
     foreach (f in files) {
-        if (support\scriptDir(f.value) == "") {
+        if (layout\scriptDir(f.value) == "") {
             continue;
         }
         final readResult = support\read(f);

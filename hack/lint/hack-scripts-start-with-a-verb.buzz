@@ -20,7 +20,8 @@ namespace hackscriptverbs;
 import "assert";
 import "path";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
+import "hack/lint/layout" as layout;
 
 final READ_VERBS = ["ls", "show", "count", "diff", "summarize", "example", "time", "render", "check"];
 final RUN_VERBS = ["run"];
@@ -43,12 +44,12 @@ export fun reads() > [str] {
 
 // listed reports whether the README must name p: every script and every magusfile module.
 fun listed(p: str) > bool {
-    return support\scriptDir(p) != "" or support\importedModule(p);
+    return layout\scriptDir(p) != "" or layout\importedModule(p);
 }
 
 // nameProblem is why the name of the .buzz file at p breaks the rule, or "".
 export fun nameProblem(p: str) > str {
-    final dir = support\scriptDir(p);
+    final dir = layout\scriptDir(p);
     if (dir == "") {
         if (p.indexOf("/", from: 5) == null) {
             return "{p} sits at the root of hack/, which holds no script";
@@ -116,7 +117,7 @@ test "a verb in a script directory, on- in hack/remote, a module or a listed nou
                    "hack/dev/merge-job-branches.buzz", "hack/dev/resolve-conflicts.buzz", "hack/dev/run-gate.buzz",
                    "hack/dev/land-commits.buzz", "hack/dev/merge-base-into-branches.buzz", "hack/dev/issue-mandate.buzz", "hack/bench/time-startup.buzz",
                    "hack/remote/on-linux.buzz", "magusfiles/release/changelog.buzz", "hack/ci/merge-queue.buzz",
-                   "hack/lint/support.buzz", "hack/policy/guard.buzz"]) {
+                   "hack/lint/layout.buzz", "hack/policy/guard.buzz"]) {
         assert\equal(nameProblem(p), want: "", message: p);
     }
 }
@@ -137,7 +138,7 @@ test "the README lists every script and module, and nothing under lint or policy
         "hack/dev/ls-worktrees.buzz": "",
         "hack/dev/count-things.buzz": "",
         "magusfiles/quality/drift.buzz": "",
-        "hack/lint/support.buzz": "",
+        "hack/lint/layout.buzz": "",
     }).value!);
     assert\equal(support\messages(got), want: [
         "hack/README.md does not list hack/dev/count-things.buzz",

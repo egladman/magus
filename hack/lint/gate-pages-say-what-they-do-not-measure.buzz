@@ -9,7 +9,7 @@ namespace gatemeasures;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final NAMED = {"score": true, "scores": true, "ceiling": true, "ceilings": true, "floor": true,
     "floors": true, "threshold": true, "thresholds": true};

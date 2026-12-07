@@ -14,7 +14,7 @@ namespace promptsstayinteractive;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // HELPER is the shared flag-or-prompt-or-error module.
 final HELPER = "hack/lib/prompt.buzz";

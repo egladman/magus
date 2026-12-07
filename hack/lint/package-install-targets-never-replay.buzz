@@ -12,7 +12,7 @@ namespace installs;
 
 import "assert";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // INSTALL_OPS are the spell ops that install a project's packages.
 export final INSTALL_OPS = {"pnpm-install": true, "npm-ci": true, "go-mod-download": true, "uv-sync": true, "cargo-fetch": true};

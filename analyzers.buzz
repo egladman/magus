@@ -11,7 +11,7 @@ import "libs/analyzer/adapter" as adapter;
 import "libs/analyzer/runner" as runner;
 import "libs/analyzer/stubs-never-reach-main" as stubs;
 import "hack/lint/run" as lintrun;
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 import "hack/lint/banned-words" as bannedwords;
 import "hack/lint/buzz-glue-is-wired-as-plain-argv" as buzzglue;
 import "hack/lint/buzz-sources-pass-the-static-check" as buzzcheck;

@@ -5,7 +5,7 @@ import "assert";
 import "result";
 import "vcs";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // Text is one case: a line of a section, or the whole section, and the line it starts on.
 object Text {

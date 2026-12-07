@@ -1,8 +1,9 @@
 # analyzer
 
 The record every analyzer is declared with, the finding it reports, the runner that
-applies a workspace's plan, and the reader for each project's `analyzers.yaml`. None of it
-is in the magus binary: a workspace imports it.
+applies a workspace's plan, and the reader for each project's `analyzers.yaml`. The magus
+binary serves each file as `magus/analyzer/<file>`, so any workspace imports it with
+no checkout of magus. A magus checkout imports it from disk as `libs/analyzer/<file>`.
 
 | file | holds |
 | --- | --- |
@@ -10,7 +11,8 @@ is in the magus binary: a workspace imports it.
 | `finding.buzz` | `Finding` and `render` |
 | `runner.buzz` | `lint`, the walk, selection by path or name, and the firings a run records |
 | `policy.buzz` | `parse` and `read` for `analyzers.yaml`, and `owner` |
-| `adapter.buzz` | `rule`, which declares a rule written to the `magus/lint` shape |
+| `adapter.buzz` | `rule`, which declares a rule written to the `magus/lint` shape, and `configured`, which also hands it its settings |
+| `support.buzz` | reading a handed-in file, line lookup, shared workspace reads and test fixtures |
 
 ## A workspace's plan
 
@@ -57,5 +59,5 @@ an analyzer its `settings`; each analyzer still reads its own `baseline` and `ex
 
 ## Catalog
 
-The library ships no analyzer yet. This repository's rules live in `hack/lint` and run
-through the adapter.
+`stubs-never-reach-main.buzz` is the one analyzer the library holds. This repository's
+other rules live in `hack/lint` and run through the adapter.

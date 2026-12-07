@@ -10,7 +10,7 @@ import "encoding/json";
 import "path";
 import "serialize";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 export fun reads() > [str] {
     return ["**/package.json"];

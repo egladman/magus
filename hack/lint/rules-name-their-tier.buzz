@@ -7,13 +7,13 @@ namespace ruletiers;
 
 import "assert";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // TIERS names each tier by its number, as the header line spells it: `// Tier 1, mechanical`.
 export final TIERS = {"1": "mechanical", "2": "measured shape", "3": "judgment"};
 
 // NOT_RULES are the files in hack/lint that hold no rule: the runner and its helpers.
-final NOT_RULES = ["hack/lint/run.buzz", "hack/lint/support.buzz"];
+final NOT_RULES = ["hack/lint/run.buzz", "hack/lint/layout.buzz"];
 
 final PREFIX = "// Tier ";
 
@@ -90,7 +90,7 @@ test "a tier line with the wrong name fails at its line" {
 }
 
 test "check skips the runner and its helpers" {
-    final got = check(support\fixture({"hack/lint/run.buzz": "namespace run;\n", "hack/lint/support.buzz": "namespace support;\n",
+    final got = check(support\fixture({"hack/lint/run.buzz": "namespace run;\n", "hack/lint/layout.buzz": "namespace layout;\n",
         "hack/lint/x.buzz": "namespace x;\n"}).value!);
     assert\equal(got.len(), want: 1, message: support\messages(got).join("; "));
     assert\equal(got[0].path, want: "hack/lint/x.buzz", message: "only the rule");

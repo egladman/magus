@@ -1,6 +1,5 @@
-// What the lint rules share: reading a handed-in file, turning a byte offset into a line,
-// and writing a fixture tree for a rule's tests. Not a rule itself, so hack/lint/run.buzz
-// does not name it.
+// support holds what analyzers share. It reads a handed-in file and finds a line in it,
+// makes the workspace reads several analyzers need, and writes fixture trees for tests.
 namespace support;
 
 import "fs";
@@ -13,26 +12,6 @@ import "encoding/yaml";
 import "magus/lint";
 
 import "assert";
-
-// SCRIPT_DIRS holds directories whose immediate .buzz children run as scripts.
-export final SCRIPT_DIRS = ["hack/dev/", "hack/remote/", "hack/bench/", "hack/ci/"];
-
-// importedModule identifies helpers covered by the layout checks.
-export fun importedModule(p: str) > bool {
-    return (p.startsWith("magusfiles/") and p.indexOf("/", from: "magusfiles/".len()) != null)
-        or p.startsWith("hack/dev/modules/") or p.startsWith("hack/ci/modules/")
-        or p == "hack/policy/model-tiers.buzz";
-}
-
-// scriptDir is the SCRIPT_DIRS entry p sits directly inside, or "".
-export fun scriptDir(p: str) > str {
-    foreach (dir in SCRIPT_DIRS) {
-        if (p.startsWith(dir) and p.endsWith(".buzz") and p.indexOf("/", from: dir.len()) == null) {
-            return dir;
-        }
-    }
-    return "";
-}
 
 // read returns the file f names. The runner hands workspace-relative paths with no base;
 // a test's fixture carries its temporary directory as the base.
@@ -71,7 +50,7 @@ export fun attributeGlobs(src: str) > [str] {
     return globs;
 }
 
-// rooted turns a gitignore-style pattern into a workspace glob: a leading slash, or a
+// rooted turns a gitignore-style pattern into a workspace glob. A leading slash, or a
 // slash inside the pattern, anchors it at the root; otherwise it matches at any depth.
 export fun rooted(p: str) > str {
     if (p.startsWith("/")) {
@@ -157,7 +136,7 @@ export fun skipsCache() > result\Result::<{str: bool}> {
     }
 }
 
-// scalar is a YAML scalar as its text, the way a workflow's runner reads it: `cache: false`
+// scalar is a YAML scalar as its text, the way a workflow's runner reads it. `cache: false`
 // is "false" whether YAML typed it a bool or a string. Anything else is "".
 export fun scalar(b: serialize\Boxed) > str {
     final s = b.string();
@@ -202,17 +181,17 @@ export fun sorted(keys: [str]) > [str] {
     return copy.sort(fun (a: str, b: str) > bool => strings\compare(a, b: b) < 0);
 }
 
-// Staleness is what a rule reading a symbol index makes of one index's freshness: the
-// findings it fails, and whether the rest of the index is current enough to judge.
+// Staleness is what a rule reading a symbol index makes of one index's freshness. It holds
+// the findings it fails, and whether the rest of the index is current enough to judge.
 export object Staleness {
     findings: [Finding],
     judgeable: bool,
 }
 
-// staleness judges freshness per changed file. An out-of-date index that lists every source
-// changed since it was built fails each of them, so a run scoped to other files passes and
-// the rest is judged. One that lists only some, or a missing or unvouched index, fails at
-// its project and leaves nothing to judge. judging names what the rule could not judge.
+// staleness judges freshness per changed file. An out-of-date index that lists every
+// changed source fails each one, so a run scoped to other files passes. One that lists
+// only some, or a missing or unvouched index, fails at its project and leaves nothing
+// to judge. judging names what the rule could not judge.
 export fun staleness(idx: any, judging: str) > Staleness {
     final freshness: str = idx["freshness"] ?? "";
     if (freshness == "up-to-date") {
@@ -246,7 +225,7 @@ export fun missing(p: str) > Finding {
 }
 
 // fixture writes files, each a workspace path and its content, under a new temporary
-// directory and returns them as the runner would hand them to a rule.
+// directory. It returns them as the runner would hand them to a rule.
 export fun fixture(files: {str: str}) > result\Result::<[Path]> {
     try {
         final root = fs\tempDir("lint-");

@@ -5,7 +5,7 @@ import "assert";
 import "std";
 import "vcs";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // HAND_BINDING matches a flag bound on a FlagSet, or on the flag package.
 final HAND_BINDING = `\b(flag|fs|flags|fset|flagSet)\.(String|Bool|Int|Int64|Uint|Uint64|Float64|Duration|Var|StringVar|BoolVar|IntVar|Int64Var|UintVar|Uint64Var|Float64Var|DurationVar|Func|BoolFunc|TextVar)\(`;

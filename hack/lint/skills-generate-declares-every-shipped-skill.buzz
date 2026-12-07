@@ -12,7 +12,7 @@ import "path";
 import "result";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // SHIPPED is the shipped set: one directory per skill magus installs.
 export final SHIPPED = "internal/agent/skills";

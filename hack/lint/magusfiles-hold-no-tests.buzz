@@ -9,7 +9,7 @@ import "assert";
 import "path";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // TEST_BLOCK matches a test block's opening line, e.g. `test "name" {`.
 final TEST_BLOCK = std\pattern(`^test\s+"[^"]*"\s*\{`);

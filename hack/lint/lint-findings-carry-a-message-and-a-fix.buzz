@@ -9,7 +9,7 @@ namespace findingshape;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final OPEN = "Finding\{";
 final FIELD_MESSAGE = std\pattern("[\{,]\\s*message\\s*=\\s*(\"\"|``)?");

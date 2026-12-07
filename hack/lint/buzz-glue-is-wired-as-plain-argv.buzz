@@ -14,7 +14,7 @@ import "serialize";
 import "std";
 import "strings";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // HOSTS are the host hook configs this repository ships for a reader to copy.
 // The Claude Code config is installed per checkout, not tracked, since #625.

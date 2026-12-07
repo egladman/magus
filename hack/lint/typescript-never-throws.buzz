@@ -15,7 +15,7 @@ namespace typescriptthrows;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // UNREACHABLE is the one file whose throw is the sanctioned one: unreachable(x: never) ends a
 // branch the type system proves cannot run, and a switch over a closed set calls it

@@ -13,7 +13,7 @@ import "result";
 import "std";
 import "magus";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final THIS = "hack/lint/file-name-words-tell-siblings-apart.buzz";
 

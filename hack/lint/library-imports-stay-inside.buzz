@@ -8,7 +8,7 @@ namespace libraryimports;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final IMPORT = std\pattern(`^\s*import\s+"([^"]+)"`);
 final MODULE_ROOTS = ["encoding", "magus"];

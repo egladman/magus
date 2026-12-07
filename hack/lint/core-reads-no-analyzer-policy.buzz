@@ -9,7 +9,7 @@ namespace corepolicy;
 import "assert";
 import "fs";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final POLICY = "analyzers.yaml";
 

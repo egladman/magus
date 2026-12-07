@@ -12,7 +12,7 @@ import "fs";
 import "magus";
 import "result";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // SHARED are clauses many generated packages would take, each needing an alias.
 final SHARED = {"gen": true, "mocks": true};
