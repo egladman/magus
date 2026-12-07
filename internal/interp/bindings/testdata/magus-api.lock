@@ -129,6 +129,8 @@ service.acquire
 service.release
 session
 slotPolicy
+spell
+spell.file
 where
 workspace
 workspaceProvider
