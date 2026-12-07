@@ -32,8 +32,8 @@ type TargetPolicy struct {
 // projects and an index that names none was resolved from no workspace. Targets holds each
 // target that declares human_only, relinks or integrates, sorted by TargetRef.Compare.
 type TargetPolicyIndex struct {
-	Projects []string          `json:"projects,omitempty"`
-	Targets  []TargetPolicy    `json:"targets,omitempty"`
+	Projects []string       `json:"projects,omitempty"`
+	Targets  []TargetPolicy `json:"targets,omitempty"`
 	// Declared is each project's footprint, in Projects' order.
 	Declared []DeclaredProject `json:"declared,omitempty"`
 }

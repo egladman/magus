@@ -1,0 +1,9 @@
+// Stands in for a module buzzgen wrote from Go.
+namespace greeting;
+
+export fun subject(args: [str]) > str {
+    if (args.len() > 0) {
+        return args[0];
+    }
+    return "world";
+}

@@ -128,7 +128,6 @@ func (m judgmentMark) abandoned() int {
 	return n
 }
 
-
 // unfinishedNote tells a session how many of its earlier guard checks its host gave up on.
 func unfinishedNote(n int) string {
 	lead := "1 earlier guard check in this session never finished"

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>{{xml .App.BundleID}}</string>
+	<key>CFBundleName</key>
+	<string>{{xml .App.Name}}</string>
+	<key>CFBundleDisplayName</key>
+	<string>{{xml .App.Name}}</string>
+	<key>CFBundleExecutable</key>
+	<string>{{xml .App.Executable}}</string>
+	<key>CFBundleIconFile</key>
+	<string>{{xml .App.Executable}}</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>{{xml .App.Version}}</string>
+	<key>CFBundleVersion</key>
+	<string>{{xml .App.Version}}</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>{{xml .App.Darwin.MinimumSystemVersion}}</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+{{- range .Info}}
+	<key>{{xml .Key}}</key>
+	{{if .IsBool}}<{{.Bool}}/>{{else}}<string>{{xml .String}}</string>{{end}}
+{{- end}}
+</dict>
+</plist>

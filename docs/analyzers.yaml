@@ -105,7 +105,6 @@ proofread:
     tour/16-guardrails.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
     tour/17-output-refs.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 5}
     tour/18-typed-boundaries.buzz: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 9}
-    tour/19-error-handling.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 3}
     tour/20-footprints.buzz: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 11, comment-history: 1, doc-path: 1}
     tour/21-cache-identity.buzz: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 38}
     tour/22-service-adoption.buzz: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 8}

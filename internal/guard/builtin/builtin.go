@@ -399,9 +399,9 @@ var defaults = map[string]decision{
 	"split-run":         Advise,
 	"stage-classify":    Advise,
 	// Advises while judging a spawned line as typed is new; a workspace may set deny.
-	"buzz-spawn": Advise,
-	"timed-magus":       Advise,
-	"unleased-write":    Advise,
+	"buzz-spawn":     Advise,
+	"timed-magus":    Advise,
+	"unleased-write": Advise,
 
 	// A session's role, not its size or level, decides whether its groundwork is refused,
 	// so no level names this rule and the off level leaves it on. It judges only a session

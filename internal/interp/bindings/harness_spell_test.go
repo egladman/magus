@@ -435,10 +435,10 @@ func TestHarnessPromptsAskBeforeAHumanOnlyRun(t *testing.T) {
 // command past its timeout, and whose wiring sets the hook timeout the guard reports
 // against, and the reply channels each host declares.
 func TestHarnessSpellsDeclareForegroundLimits(t *testing.T) {
-	assert.Equal(t, types.Limits{ForegroundDefaultMs: 120000, ForegroundMaxMs: 600000, HookTimeoutMs: 10000, ResumesOnBackgroundFrom: "2.1.299", ObservesSkillLoads: true,
+	assert.Equal(t, types.Limits{ForegroundDefaultMs: 120000, ForegroundMaxMs: 600000, HookTimeoutMs: 60000, ResumesOnBackgroundFrom: "2.1.299", ObservesSkillLoads: true,
 		PayloadFields: []string{"prompt_id", "effort", "scratchpad_dir"}, Channels: []string{"display", "capture", "notice"}},
 		loadShippedHarness(t, "claude-code").Limits)
-	assert.Equal(t, types.Limits{HookTimeoutMs: 10000, ObservesSkillLoads: true,
+	assert.Equal(t, types.Limits{HookTimeoutMs: 60000, ObservesSkillLoads: true,
 		PayloadFields: []string{"cursor_version", "conversation_id", "generation_id", "workspace_roots"}, Channels: []string{"capture", "notice"}},
 		loadShippedHarness(t, "cursor").Limits)
 	assert.Equal(t, types.Limits{PayloadFields: []string{"turn_id"}, Channels: []string{"display", "capture", "notice"}}, loadShippedHarness(t, "codex").Limits)
