@@ -451,7 +451,7 @@ test "a brief for a job that owns its checkout may not teach the build either" {
 
 // A starting guess, not a measurement: change it here when it stops fitting.
 // magus only reports this count. Refusing on it is this repository's call.
-export final finishedBranchLimit = 24;
+export final finishedBranchLimit = 48;
 
 // ForkCounts is what the rules read of magus\workspace().forkFacts().
 // It is copied out like Spawn. finishedBranches are the rows whose finished
