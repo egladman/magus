@@ -126,9 +126,9 @@ type unit struct {
 
 func (u *unit) typeOptions() TypeOptions {
 	return TypeOptions{
-		From:       u.pkg.Types,
-		Qualify:    u.alias,
-		Enum:       u.g.enum,
+		From:    u.pkg.Types,
+		Qualify: u.alias,
+		Enum:    u.g.enum,
 		Refused: func(obj *types.TypeName) error {
 			if _, generated := u.g.paths[obj.Pkg()]; obj.Pkg() != nil && !generated {
 				return foreign(obj.Pos(), obj.Pkg().Path(), obj.Name())
@@ -291,7 +291,7 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 			if !structs[obj] {
 				continue
 			}
-			if _, err := ObjectDeclOf(obj.Type().(*types.Named), u.typeOptions()); err != nil {
+			if _, err := NamedObjectDecl(obj.Type().(*types.Named), u.typeOptions()); err != nil {
 				if rerr := refuse(obj, "type "+obj.Name(), err); rerr != nil {
 					return Module{}, rerr
 				}
@@ -364,7 +364,7 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 				names = append(names, obj.Name()+"."+fd.Name.Name)
 			}
 		}
-		text, err := ObjectDeclOf(obj.Type().(*types.Named), u.typeOptions(), methods...)
+		text, err := NamedObjectDecl(obj.Type().(*types.Named), u.typeOptions(), methods...)
 		if err != nil {
 			return Module{}, fmt.Errorf("buzzgen: %s: type %s: %w", pkg.PkgPath, obj.Name(), err)
 		}

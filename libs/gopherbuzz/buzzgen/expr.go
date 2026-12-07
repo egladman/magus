@@ -73,7 +73,7 @@ func (f *fn) expr(e ast.Expr) (string, error) {
 	case *ast.StarExpr:
 		return "", refuseAt(x.Pos(), gapAddressOf, "*p copies the value Go points to; Buzz has no pointer and would share it")
 	case *ast.CompositeLit:
-		return f.composite(x, f.typeOf(x))
+		return f.composite(x, f.exprType(x))
 	case *ast.IndexExpr:
 		return f.index(x)
 	case *ast.IndexListExpr:
@@ -81,7 +81,7 @@ func (f *fn) expr(e ast.Expr) (string, error) {
 	case *ast.SliceExpr:
 		return f.sliceExpr(x)
 	case *ast.TypeAssertExpr:
-		bt, err := f.buzzType(f.typeOf(x))
+		bt, err := f.buzzType(f.exprType(x))
 		if err != nil {
 			return "", err
 		}
@@ -117,11 +117,11 @@ func (f *fn) namedConst(e ast.Expr) bool {
 func (f *fn) constant(v constant.Value, t types.Type, pos token.Pos) (string, error) {
 	if n, ok := types.Unalias(t).(*types.Named); ok {
 		if e, ok := f.u.g.enum(n); ok && v.Kind() == constant.String {
-			c, ok := e.CaseFor(constant.StringVal(v))
+			c, ok := e.CaseName(constant.StringVal(v))
 			if !ok {
 				return "", refuseAt(pos, gapEnumValue, "%q is no case of enum %s", constant.StringVal(v), e.Name)
 			}
-			name := f.opts().qualified(n.Obj(), e.Name)
+			name := f.typeOptions().qualified(n.Obj(), e.Name)
 			return name + "." + c, nil
 		}
 	}
@@ -273,9 +273,7 @@ func (f *fn) deref(e ast.Expr) (string, error) {
 }
 
 func (f *fn) nullable(e ast.Expr) bool {
-	switch types.Unalias(f.typeOf(e)).Underlying().(type) {
-	case *types.Pointer, *types.Signature:
-	default:
+	if _, ptr := types.Unalias(f.exprType(e)).Underlying().(*types.Pointer); !ptr {
 		return false
 	}
 	switch x := ast.Unparen(e).(type) {
@@ -309,11 +307,13 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 	}
 	if x.Op == token.EQL || x.Op == token.NEQ {
 		for _, side := range []ast.Expr{x.X, x.Y} {
-			switch f.typeOf(side).Underlying().(type) {
+			switch f.exprType(side).Underlying().(type) {
 			case *types.Struct:
 				return "", refuseAt(x.Pos(), gapValueCopy, "comparing struct values: Go compares fields, Buzz compares objects by identity")
 			case *types.Slice, *types.Map:
 				return "", refuseAt(x.Pos(), gapExpression, "comparing a slice or map to nil: Buzz has no nil list or map")
+			case *types.Signature:
+				return "", refuseAt(x.Pos(), gapNilFunc, "comparing a function to nil: Buzz cannot spell a nullable function type")
 			case *types.Array:
 				return "", refuseAt(x.Pos(), gapValueCopy, "comparing arrays: Go compares elements, Buzz compares lists by identity")
 			}
@@ -351,9 +351,9 @@ func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
 	switch x.Op {
 	case token.AND:
 		if lit, ok := ast.Unparen(x.X).(*ast.CompositeLit); ok {
-			return f.composite(lit, f.typeOf(lit))
+			return f.composite(lit, f.exprType(lit))
 		}
-		if isStructValue(f.typeOf(x.X)) && f.place(x.X) {
+		if isStructValue(f.exprType(x.X)) && f.place(x.X) {
 			// The object is already shared by reference.
 			return f.expr(x.X)
 		}
@@ -392,7 +392,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		if !ok {
 			return "", refuseAt(x.Pos(), gapSignature, "anonymous struct literal: Buzz has no structural object type")
 		}
-		fields, err := objectFields(named, f.opts())
+		fields, err := objectFields(named, f.typeOptions())
 		if err != nil {
 			return "", err
 		}
@@ -424,7 +424,11 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 			}
 			values[member] = v
 		}
-		return objectLiteral(strings.TrimPrefix(bt.Name, "mut "), fields, values), nil
+		text, missing := objectLiteral(strings.TrimPrefix(bt.Name, "mut "), fields, values)
+		if missing != "" {
+			return "", refuseAt(x.Pos(), gapSignature, "literal leaves field %s unset, and its type has no zero in Buzz", missing)
+		}
+		return text, nil
 	case *types.Slice, *types.Array:
 		elem := u.(interface{ Elem() types.Type }).Elem()
 		if len(x.Elts) == 0 {
@@ -479,7 +483,7 @@ func (f *fn) element(e ast.Expr, t types.Type) (string, error) {
 }
 
 func (f *fn) index(x *ast.IndexExpr) (string, error) {
-	switch t := f.typeOf(x.X).Underlying().(type) {
+	switch t := f.exprType(x.X).Underlying().(type) {
 	case *types.Signature:
 		return "", refuseAt(x.Pos(), gapGeneric, "instantiating a generic: buzzgen does not lower Go generics yet")
 	case *types.Map:
@@ -551,7 +555,7 @@ func (f *fn) sliceExpr(x *ast.SliceExpr) (string, error) {
 		text += ", len: " + length
 	}
 	text += ")"
-	if b, ok := f.typeOf(x.X).Underlying().(*types.Basic); ok && b.Info()&types.IsString != 0 {
+	if b, ok := f.exprType(x.X).Underlying().(*types.Basic); ok && b.Info()&types.IsString != 0 {
 		return text, nil
 	}
 	// Go shares the backing array; sub copies. A write through either
@@ -560,12 +564,12 @@ func (f *fn) sliceExpr(x *ast.SliceExpr) (string, error) {
 }
 
 func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
-	sig := f.typeOf(x).(*types.Signature)
+	sig := f.exprType(x).(*types.Signature)
 	if sig.Variadic() {
 		return "", refuseAt(x.Pos(), gapVariadic, "variadic func literal: Buzz has no variadic parameter")
 	}
 	inner := &fn{u: f.u, info: f.info, recv: f.recv, ptrRecv: f.ptrRecv, nonNull: f.nonNull, assigned: f.assigned, fresh: f.fresh, depth: f.depth + 1, tmp: f.tmp}
-	res, err := resultOf(sig.Results(), f.opts())
+	res, err := lowerResults(sig.Results(), f.typeOptions())
 	if err != nil {
 		return "", err
 	}
@@ -574,7 +578,7 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 	var params []string
 	for i := range sig.Params().Len() {
 		p := sig.Params().At(i)
-		bt, err := ParamTypeOf(p.Type(), f.opts())
+		bt, err := LowerParamType(p.Type(), f.typeOptions())
 		if err != nil {
 			return "", err
 		}
@@ -598,9 +602,9 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 }
 
 func (f *fn) conversion(x *ast.CallExpr) (string, error) {
-	to := f.typeOf(x)
+	to := f.exprType(x)
 	arg := x.Args[0]
-	from := f.typeOf(arg)
+	from := f.exprType(arg)
 	val, err := f.expr(arg)
 	if err != nil {
 		return "", err
@@ -733,9 +737,9 @@ func (f *fn) call(x *ast.CallExpr) (callText, error) {
 		}
 	}
 	// A call of a function value: its parameters are labeled p0, p1, ...
-	sig, ok := f.typeOf(x.Fun).Underlying().(*types.Signature)
+	sig, ok := f.exprType(x.Fun).Underlying().(*types.Signature)
 	if !ok {
-		return callText{}, refuseAt(x.Pos(), gapExpression, "call of %s", f.typeOf(x.Fun))
+		return callText{}, refuseAt(x.Pos(), gapExpression, "call of %s", f.exprType(x.Fun))
 	}
 	callee, err := f.deref(x.Fun)
 	if err != nil {
@@ -803,7 +807,7 @@ func (f *fn) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.Selec
 }
 
 func (f *fn) finishCall(x *ast.CallExpr, sig *types.Signature, callee string, names []string) (callText, error) {
-	rule, err := resultOf(sig.Results(), f.opts())
+	rule, err := lowerResults(sig.Results(), f.typeOptions())
 	if err != nil {
 		return callText{}, err
 	}
@@ -852,21 +856,21 @@ func (f *fn) builtinExpr(x *ast.CallExpr) (string, error) {
 		}
 		return paren(v) + ".len()", nil
 	case "make":
-		bt, err := f.buzzType(f.typeOf(x))
+		bt, err := f.buzzType(f.exprType(x))
 		if err != nil {
 			return "", err
 		}
-		if _, isSlice := f.typeOf(x).Underlying().(*types.Slice); isSlice && len(x.Args) > 1 {
+		if _, isSlice := f.exprType(x).Underlying().(*types.Slice); isSlice && len(x.Args) > 1 {
 			if tv := f.info.Types[x.Args[1]]; tv.Value == nil || constant.Sign(tv.Value) != 0 {
 				return "", refuseAt(x.Pos(), gapExpression, "make with a length: Go fills it with zeros, and a Buzz list starts empty")
 			}
 		}
-		if _, isChan := f.typeOf(x).Underlying().(*types.Chan); isChan {
+		if _, isChan := f.exprType(x).Underlying().(*types.Chan); isChan {
 			return "", refuseAt(x.Pos(), gapChannel, "make(chan): Buzz has no channel")
 		}
 		return bt.Zero, nil
 	case "new":
-		bt, err := f.buzzType(f.typeOf(x).(*types.Pointer).Elem())
+		bt, err := f.buzzType(f.exprType(x).(*types.Pointer).Elem())
 		if err != nil {
 			return "", err
 		}
@@ -932,7 +936,7 @@ func (f *fn) builtinStmt(x *ast.CallExpr) (string, bool, error) {
 		if err != nil {
 			return "", true, err
 		}
-		if !isString(f.typeOf(x.Args[0])) {
+		if !isString(f.exprType(x.Args[0])) {
 			f.u.support = true
 			v = SupportPath + `\text(` + v + ")"
 		}
@@ -974,7 +978,7 @@ func (f *fn) appendStmt(lhs ast.Expr, call *ast.CallExpr) error {
 		f.line("}")
 		return nil
 	}
-	elem := f.typeOf(call.Args[0]).Underlying().(*types.Slice).Elem()
+	elem := f.exprType(call.Args[0]).Underlying().(*types.Slice).Elem()
 	for _, v := range rest {
 		val, err := f.element(v, elem)
 		if err != nil {

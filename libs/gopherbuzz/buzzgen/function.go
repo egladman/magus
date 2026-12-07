@@ -35,7 +35,7 @@ func (r resultRule) raises() string {
 	return ""
 }
 
-func resultOf(t *types.Tuple, o TypeOptions) (resultRule, error) {
+func lowerResults(t *types.Tuple, o TypeOptions) (resultRule, error) {
 	n := t.Len()
 	if n == 0 {
 		return resultRule{Type: "void"}, nil
@@ -60,7 +60,7 @@ func resultOf(t *types.Tuple, o TypeOptions) (resultRule, error) {
 		return resultRule{}, refusef(gapMultiResult, "%d results %s: Buzz returns one value; only (T, error) and (T, bool) have a rule", n, t)
 	}
 	v := t.At(0)
-	bt, err := TypeOf(v.Type(), o)
+	bt, err := LowerType(v.Type(), o)
 	if err != nil {
 		return resultRule{}, err
 	}
@@ -127,7 +127,7 @@ type fn struct {
 	tmp   int
 }
 
-func (u *unit) newFn() *fn {
+func (u *unit) newFunction() *fn {
 	return &fn{
 		u:        u,
 		info:     u.pkg.TypesInfo,
@@ -148,11 +148,11 @@ func (f *fn) temp(stem string) string {
 	return fmt.Sprintf("%s%d", stem, f.tmp)
 }
 
-func (f *fn) opts() TypeOptions { return f.u.typeOptions() }
+func (f *fn) typeOptions() TypeOptions { return f.u.typeOptions() }
 
-func (f *fn) typeOf(e ast.Expr) types.Type { return f.info.TypeOf(e) }
+func (f *fn) exprType(e ast.Expr) types.Type { return f.info.TypeOf(e) }
 
-func (f *fn) buzzType(t types.Type) (BuzzType, error) { return TypeOf(t, f.opts()) }
+func (f *fn) buzzType(t types.Type) (BuzzType, error) { return LowerType(t, f.typeOptions()) }
 
 func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	sig := obj.Signature()
@@ -165,7 +165,7 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	if fd.Recv == nil && fd.Name.Name == "init" {
 		return "", refuseAt(fd.Pos(), gapInit, "package init: a Buzz module has no init function; its top-level declarations run on import")
 	}
-	f := u.newFn()
+	f := u.newFunction()
 	if sig.Variadic() {
 		return "", refuseAt(fd.Pos(), gapVariadic, "variadic parameter: Buzz has no variadic parameter")
 	}
@@ -192,7 +192,7 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	} else if fd.Name.IsExported() {
 		head = "export fun"
 	}
-	res, err := resultOf(sig.Results(), f.opts())
+	res, err := lowerResults(sig.Results(), f.typeOptions())
 	if err != nil {
 		return "", err
 	}
@@ -204,7 +204,7 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	}
 	for i := range sig.Params().Len() {
 		p := sig.Params().At(i)
-		bt, err := ParamTypeOf(p.Type(), f.opts())
+		bt, err := LowerParamType(p.Type(), f.typeOptions())
 		if err != nil {
 			return "", fmt.Errorf("parameter %s: %w", p.Name(), err)
 		}
@@ -326,12 +326,12 @@ func (f *fn) rootsAtReceiver(e ast.Expr) bool {
 		case *ast.Ident:
 			return f.recv != nil && f.info.ObjectOf(x) == f.recv
 		case *ast.SelectorExpr:
-			if _, ptr := types.Unalias(f.typeOf(x.X)).(*types.Pointer); ptr {
+			if _, ptr := types.Unalias(f.exprType(x.X)).(*types.Pointer); ptr {
 				return false
 			}
 			e = x.X
 		case *ast.IndexExpr:
-			if _, slice := f.typeOf(x.X).Underlying().(*types.Slice); slice {
+			if _, slice := f.exprType(x.X).Underlying().(*types.Slice); slice {
 				return false
 			}
 			e = x.X
@@ -556,7 +556,7 @@ func (f *fn) assign(s *ast.AssignStmt) error {
 	// Go assigns in parallel, so every value is read before any is written.
 	var temps []string
 	for _, rhs := range s.Rhs {
-		val, err := f.value(rhs, f.typeOf(rhs))
+		val, err := f.value(rhs, f.exprType(rhs))
 		if err != nil {
 			return err
 		}
@@ -588,7 +588,7 @@ func (f *fn) assignOne(lhs, rhs ast.Expr, define bool) error {
 			return f.capture(c, nil, lhs, define)
 		}
 	}
-	val, err := f.value(rhs, f.typeOf(lhs))
+	val, err := f.value(rhs, f.exprType(lhs))
 	if err != nil {
 		return err
 	}
@@ -625,7 +625,7 @@ func (f *fn) compound(lhs ast.Expr, op, rhs string) error {
 	}
 	cur := target
 	if ix, ok := ast.Unparen(lhs).(*ast.IndexExpr); ok {
-		if _, isMap := f.typeOf(ix.X).Underlying().(*types.Map); isMap {
+		if _, isMap := f.exprType(ix.X).Underlying().(*types.Map); isMap {
 			if cur, err = f.expr(lhs); err != nil {
 				return err
 			}
@@ -657,7 +657,7 @@ func (f *fn) target(e ast.Expr) (string, error) {
 		}
 		return f.expr(x)
 	case *ast.IndexExpr:
-		if b, ok := f.typeOf(x.X).Underlying().(*types.Basic); ok && b.Info()&types.IsString != 0 {
+		if b, ok := f.exprType(x.X).Underlying().(*types.Basic); ok && b.Info()&types.IsString != 0 {
 			return "", refuseAt(x.Pos(), gapExpression, "assigning into a string: strings are immutable")
 		}
 		base, err := f.deref(x.X)
@@ -678,7 +678,7 @@ func (f *fn) target(e ast.Expr) (string, error) {
 // place reports whether e names storage Go shares by address, so a Buzz
 // object written through it changes what Go would change.
 func (f *fn) place(e ast.Expr) bool {
-	if _, ptr := types.Unalias(f.typeOf(e)).(*types.Pointer); ptr {
+	if _, ptr := types.Unalias(f.exprType(e)).(*types.Pointer); ptr {
 		return true
 	}
 	switch x := ast.Unparen(e).(type) {
@@ -694,7 +694,7 @@ func (f *fn) place(e ast.Expr) bool {
 	case *ast.SelectorExpr:
 		return f.place(x.X)
 	case *ast.IndexExpr:
-		switch f.typeOf(x.X).Underlying().(type) {
+		switch f.exprType(x.X).Underlying().(type) {
 		case *types.Slice:
 			return true
 		case *types.Array:
@@ -737,7 +737,7 @@ func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
 		}
 		return refuseAt(rhs.Pos(), gapMultiResult, "two values from a call with one result")
 	case *ast.IndexExpr:
-		mt, ok := f.typeOf(x.X).Underlying().(*types.Map)
+		mt, ok := f.exprType(x.X).Underlying().(*types.Map)
 		if !ok {
 			break
 		}
@@ -755,7 +755,7 @@ func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
 		}
 		return f.optional(base+"["+key+"]", vt.Zero, lhs, define)
 	case *ast.TypeAssertExpr:
-		bt, err := f.buzzType(f.typeOf(x))
+		bt, err := f.buzzType(f.exprType(x))
 		if err != nil {
 			return err
 		}
@@ -804,7 +804,7 @@ func (f *fn) capture(c callText, value, errExpr ast.Expr, define bool) error {
 	}
 	var valTarget string
 	if value != nil {
-		bt, err := f.buzzType(f.typeOf(value))
+		bt, err := f.buzzType(f.exprType(value))
 		if err != nil {
 			return err
 		}
@@ -931,6 +931,9 @@ func (f *fn) retError(errExpr ast.Expr, val string) error {
 		return err
 	}
 	if f.certainError(errExpr) {
+		if _, isCall := ast.Unparen(errExpr).(*ast.CallExpr); !isCall {
+			e = paren(e) + "!"
+		}
 		f.line("throw %s;", e)
 		return nil
 	}
@@ -1143,7 +1146,7 @@ func (f *fn) rangeStmt(s *ast.RangeStmt) error {
 	if err != nil {
 		return err
 	}
-	switch t := f.typeOf(s.X).Underlying().(type) {
+	switch t := f.exprType(s.X).Underlying().(type) {
 	case *types.Basic:
 		if t.Info()&types.IsInteger == 0 {
 			return refuseAt(s.Pos(), gapRuneRange, "range over a string walks runes; Buzz strings expose bytes only")
@@ -1349,7 +1352,7 @@ func (f *fn) typeSwitch(s *ast.TypeSwitchStmt) error {
 				arm.conds = append(arm.conds, subject+" == null")
 				continue
 			}
-			bt, err := f.buzzType(f.typeOf(e))
+			bt, err := f.buzzType(f.exprType(e))
 			if err != nil {
 				return err
 			}
@@ -1416,7 +1419,7 @@ func paren(s string) string {
 // constant, which its enum declares.
 func (u *unit) lowerValue(vs *ast.ValueSpec, name *ast.Ident) (string, error) {
 	obj := u.pkg.TypesInfo.Defs[name]
-	f := u.newFn()
+	f := u.newFunction()
 	export := ""
 	if name.IsExported() {
 		export = "export "

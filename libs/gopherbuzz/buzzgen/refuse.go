@@ -42,6 +42,7 @@ var (
 	gapEnumValue     = Gap{"str to enum conversion", LackBuzz}
 	gapValueCopy     = Gap{"struct value copy", LackBuzz}
 	gapNilParam      = Gap{"nil pointer parameter", LackBuzz}
+	gapNilFunc       = Gap{"nil function value", LackBuzz}
 	gapRefusedCallee = Gap{"call of a refused declaration", LackBuzzgen}
 	gapMultiResult   = Gap{"multiple results", LackBuzz}
 	gapConversion    = Gap{"type conversion", LackBuzzgen}

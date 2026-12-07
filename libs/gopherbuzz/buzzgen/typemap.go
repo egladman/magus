@@ -25,7 +25,7 @@ type BuzzType struct {
 	Object bool
 }
 
-// TypeOptions configure how TypeOf spells a go/types type.
+// TypeOptions configure how LowerType spells a go/types type.
 type TypeOptions struct {
 	// From is the package the text is written into. A type declared in
 	// another package is spelled through Qualify.
@@ -50,7 +50,7 @@ func (o TypeOptions) qualified(obj *types.TypeName, name string) string {
 	return o.Qualify(obj.Pkg()) + `\` + name
 }
 
-// TypeOf maps a go/types type to its Buzz type. It is FieldType for what
+// LowerType maps a go/types type to its Buzz type. It is FieldType for what
 // Load returns: a named struct mirrors as its object, a named string type
 // with constants as its enum, a named scalar or an alias as the type under
 // it. Buzz has no named scalar, so money.Cents is spelled int and the name
@@ -58,14 +58,14 @@ func (o TypeOptions) qualified(obj *types.TypeName, name string) string {
 //
 // Every object is mutable, because Go may take the address of any struct
 // value; a pointer to one is the same object made nullable.
-func TypeOf(t types.Type, o TypeOptions) (BuzzType, error) {
+func LowerType(t types.Type, o TypeOptions) (BuzzType, error) {
 	switch t := types.Unalias(t).(type) {
 	case *types.Basic:
 		return basicType(t)
 	case *types.Named:
 		return namedType(t, o)
 	case *types.Pointer:
-		elem, err := TypeOf(t.Elem(), o)
+		elem, err := LowerType(t.Elem(), o)
 		if err != nil {
 			return BuzzType{}, err
 		}
@@ -152,7 +152,7 @@ func namedType(t *types.Named, o TypeOptions) (BuzzType, error) {
 		if args := t.TypeArgs(); args.Len() > 0 {
 			var spelled []string
 			for i := range args.Len() {
-				arg, err := TypeOf(args.At(i), o)
+				arg, err := LowerType(args.At(i), o)
 				if err != nil {
 					return BuzzType{}, err
 				}
@@ -164,19 +164,20 @@ func namedType(t *types.Named, o TypeOptions) (BuzzType, error) {
 		if err != nil {
 			return BuzzType{}, err
 		}
-		return BuzzType{Name: "mut " + name, Zero: objectLiteral(name, fields, nil), Mutable: true, Object: true}, nil
+		zero, _ := objectLiteral(name, fields, nil)
+		return BuzzType{Name: "mut " + name, Zero: zero, Mutable: true, Object: true}, nil
 	case *types.Interface:
 		if u.Empty() {
 			return BuzzType{Name: "any?", Zero: "null", Nullable: true}, nil
 		}
 		return BuzzType{}, refusef(gapInterfaceType, "interface %s: gopherbuzz's is and as? never match a protocol, so a call through one has nothing to dispatch on", t)
 	default:
-		return TypeOf(u, o)
+		return LowerType(u, o)
 	}
 }
 
 func listType(elem types.Type, o TypeOptions) (BuzzType, error) {
-	e, err := TypeOf(elem, o)
+	e, err := LowerType(elem, o)
 	if err != nil {
 		return BuzzType{}, err
 	}
@@ -184,14 +185,14 @@ func listType(elem types.Type, o TypeOptions) (BuzzType, error) {
 }
 
 func mapType(t *types.Map, o TypeOptions) (BuzzType, error) {
-	key, err := TypeOf(t.Key(), o)
+	key, err := LowerType(t.Key(), o)
 	if err != nil {
 		return BuzzType{}, err
 	}
 	if key.Mutable || key.Nullable {
 		return BuzzType{}, refusef(gapMapKey, "map key %s: a Buzz map key here is a scalar or an enum; whether an object may be one is not settled", t.Key())
 	}
-	val, err := TypeOf(t.Elem(), o)
+	val, err := LowerType(t.Elem(), o)
 	if err != nil {
 		return BuzzType{}, err
 	}
@@ -205,25 +206,26 @@ func funcType(t *types.Signature, o TypeOptions) (BuzzType, error) {
 	}
 	var params []string
 	for i := range t.Params().Len() {
-		p, err := ParamTypeOf(t.Params().At(i).Type(), o)
+		p, err := LowerParamType(t.Params().At(i).Type(), o)
 		if err != nil {
 			return BuzzType{}, err
 		}
 		params = append(params, fmt.Sprintf("p%d: %s", i, p.Name))
 	}
-	res, err := resultOf(t.Results(), o)
+	res, err := lowerResults(t.Results(), o)
 	if err != nil {
 		return BuzzType{}, err
 	}
-	name := fmt.Sprintf("fun (%s) > %s%s", strings.Join(params, ", "), res.Type, res.raises())
-	return BuzzType{Name: name + "?", Zero: "null", Nullable: true}, nil
+	// fun () > T? reads as a function returning T?, so a function type has
+	// no nullable spelling, and with it no zero.
+	return BuzzType{Name: fmt.Sprintf("fun (%s) > %s%s", strings.Join(params, ", "), res.Type, res.raises())}, nil
 }
 
-// ParamTypeOf is TypeOf for a parameter. Buzz gives a nullable parameter a
+// LowerParamType is LowerType for a parameter. Buzz gives a nullable parameter a
 // null default, which it refuses for a mutable type, so a Go pointer
 // parameter is a non-null mut object.
-func ParamTypeOf(t types.Type, o TypeOptions) (BuzzType, error) {
-	bt, err := TypeOf(t, o)
+func LowerParamType(t types.Type, o TypeOptions) (BuzzType, error) {
+	bt, err := LowerType(t, o)
 	if err != nil {
 		return BuzzType{}, err
 	}
@@ -276,7 +278,7 @@ func objectFields(t *types.Named, o TypeOptions) ([]ObjectField, error) {
 				}
 				continue
 			}
-			bt, err := TypeOf(v.Type(), o)
+			bt, err := LowerType(v.Type(), o)
 			if err != nil {
 				return fmt.Errorf("field %s: %w", v.Name(), err)
 			}
@@ -297,8 +299,9 @@ func objectFields(t *types.Named, o TypeOptions) ([]ObjectField, error) {
 }
 
 // objectLiteral spells mut name{...} with the given field values, naming
-// each field that has no default with its zero.
-func objectLiteral(name string, fields []ObjectField, values map[string]string) string {
+// each field that has no default with its zero. It reports the field that
+// has neither a value nor a zero, and then spells nothing.
+func objectLiteral(name string, fields []ObjectField, values map[string]string) (text, missing string) {
 	var parts []string
 	for _, f := range fields {
 		v, ok := values[f.Member]
@@ -306,28 +309,25 @@ func objectLiteral(name string, fields []ObjectField, values map[string]string) 
 			if f.HasDefault() {
 				continue
 			}
-			v = f.Type.Zero
+			if v = f.Type.Zero; v == "" {
+				return "", f.Var.Name()
+			}
 		}
 		parts = append(parts, f.Decl+" = "+v)
 	}
 	if len(parts) == 0 {
-		return "mut " + name + "{}"
+		return "mut " + name + "{}", ""
 	}
-	return "mut " + name + "{ " + strings.Join(parts, ", ") + " }"
+	return "mut " + name + "{ " + strings.Join(parts, ", ") + " }", ""
 }
 
-// ObjectDeclOf renders a struct the loader typed as an object declaration,
+// NamedObjectDecl renders a struct the loader typed as an object declaration,
 // as ObjectDecl does for a reflect.Type. A field of a mutable type has no
 // default. Each of methods is written inside the object, in order.
-func ObjectDeclOf(t *types.Named, o TypeOptions, methods ...string) ([]byte, error) {
+func NamedObjectDecl(t *types.Named, o TypeOptions, methods ...string) ([]byte, error) {
 	fields, err := objectFields(t, o)
 	if err != nil {
 		return nil, err
-	}
-	for _, f := range fields {
-		if !f.HasDefault() && f.Type.Zero == "" {
-			return nil, refusef(gapSignature, "field %s: %s has no zero value", f.Var.Name(), f.Type.Name)
-		}
 	}
 	var b bytes.Buffer
 	keyword := "object"
@@ -378,12 +378,12 @@ func EnumDecl(e Enum) []byte {
 
 // Zero names the case the zero value "" maps to, or "" when there is none.
 func (e Enum) Zero() string {
-	name, _ := e.CaseFor("")
+	name, _ := e.CaseName("")
 	return name
 }
 
-// CaseFor names the case carrying value.
-func (e Enum) CaseFor(value string) (string, bool) {
+// CaseName names the case carrying value.
+func (e Enum) CaseName(value string) (string, bool) {
 	i := slices.IndexFunc(e.Cases, func(c EnumCase) bool { return c.Value == value })
 	if i < 0 {
 		return "", false

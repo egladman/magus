@@ -298,3 +298,148 @@ func Fresh() P { p := P{}; p.X = 4; return p }
 	s.Equal(gapValueCopy, v.Refusals[0].Gap)
 	s.Equal("4", s.run(modules, "import \"v\";\nexport final got = \"{v\\Fresh().x}\";\n"))
 }
+
+const ledgerSource = `package ledger
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+var ErrEmpty = errors.New("empty")
+
+type Entry struct {
+	Label string
+	Cents int
+}
+
+type Ledger struct {
+	Entries []Entry
+	ByLabel map[string]int
+	Closed  bool
+}
+
+func New() *Ledger {
+	return &Ledger{ByLabel: map[string]int{}}
+}
+
+func (l *Ledger) Post(label string, cents int) error {
+	if l.Closed {
+		return errors.New("closed")
+	}
+	if label == "" {
+		return ErrEmpty
+	}
+	l.Entries = append(l.Entries, Entry{Label: label, Cents: cents})
+	l.ByLabel[label] += cents
+	return nil
+}
+
+func Parse(l *Ledger, line string) error {
+	parts := strings.Split(line, "=")
+	if len(parts) != 2 {
+		return fmt.Errorf("line %s: want label=cents", line)
+	}
+	cents, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return fmt.Errorf("line %s: %w", line, err)
+	}
+	return l.Post(strings.TrimSpace(parts[0]), cents)
+}
+
+func Labels(l *Ledger) []string {
+	var labels []string
+	for label := range l.ByLabel {
+		labels = append(labels, label)
+	}
+	slices.Sort(labels)
+	return labels
+}
+
+func Sum(l *Ledger, keep func(Entry) bool) int {
+	sum := 0
+	for i, e := range l.Entries {
+		if i >= 0 && keep(e) {
+			sum += e.Cents
+		}
+	}
+	return sum
+}
+
+func Big(l *Ledger, floor int) int {
+	return Sum(l, func(e Entry) bool { return e.Cents >= floor })
+}
+
+func Grade(cents int) string {
+	switch {
+	case cents < 0:
+		return "debit"
+	case cents == 0:
+		return "zero"
+	}
+	if cents > 1000 {
+		return "large"
+	} else if cents > 100 {
+		return "medium"
+	}
+	return "small"
+}
+
+func Tail(l *Ledger, n int) []Entry {
+	if n > len(l.Entries) {
+		n = len(l.Entries)
+	}
+	return l.Entries[len(l.Entries)-n:]
+}
+
+func Has(l *Ledger, label string) bool {
+	_, ok := l.ByLabel[label]
+	return ok
+}
+
+func Try(l *Ledger, line string) string {
+	if err := Parse(l, line); err != nil {
+		if errors.Is(err, ErrEmpty) {
+			return "empty"
+		}
+		return "bad: " + err.Error()
+	}
+	return "ok"
+}
+
+func Countdown(n int) string {
+	var b []string
+	for n > 0 {
+		n--
+		if n == 2 {
+			continue
+		}
+		b = append(b, strconv.Itoa(n))
+	}
+	return strings.Join(b, " ")
+}
+`
+
+func (s *LowerSuite) TestLedgerLowersAndRuns() {
+	modules := s.generate(map[string]string{"ledger/ledger.go": ledgerSource}, "ledger")
+	ledger := modules["ledger"]
+	s.Empty(ledger.Refusals)
+	s.Contains(ledger.Source, "mut fun Post(label: str, cents: int) > void !> any {", "an error-only result throws")
+	s.Contains(ledger.Source, "fun Has(l: mut Ledger, label: str) > bool {")
+
+	got := s.run(modules, `
+import "ledger";
+
+fun run() > str {
+    final l = ledger\New()!;
+    final tried = "{ledger\Try(l, line: "rent=1200")},{ledger\Try(l, line: " tea =30")},{ledger\Try(l, line: "=5")},{ledger\Try(l, line: "nope")}";
+    return "{tried}|{ledger\Try(l, line: "x=y")}|{ledger\Labels(l).join(",")}|{ledger\Big(l, floor: 100)}|{ledger\Grade(1200)} {ledger\Grade(0)} {ledger\Grade(150)}|{ledger\Tail(l, n: 1)[0].label}|{ledger\Has(l, label: "tea")}{ledger\Has(l, label: "x")}|{ledger\Countdown(4)}";
+}
+
+export final got = run();
+`)
+	s.Equal(`ok,ok,empty,bad: line nope: want label=cents|bad: line x=y: strconv.Atoi: parsing "y": invalid syntax|rent,tea|1200|large zero medium|tea|truefalse|3 1 0`, got)
+}

@@ -183,7 +183,7 @@ func stdCalls() map[string]stdRule {
 		"slices.Index":    found("indexOf", "?? -1"),
 		"slices.Clone": func(f *fn, x *ast.CallExpr) (callText, error) {
 			v, err := f.expr(x.Args[0])
-			bt, terr := f.buzzType(f.typeOf(x))
+			bt, terr := f.buzzType(f.exprType(x))
 			if terr != nil {
 				return callText{}, terr
 			}
@@ -219,9 +219,9 @@ func (f *fn) exprs(list []ast.Expr) ([]string, error) {
 }
 
 func (f *fn) elemType(list ast.Expr) (string, error) {
-	s, ok := f.typeOf(list).Underlying().(*types.Slice)
+	s, ok := f.exprType(list).Underlying().(*types.Slice)
 	if !ok {
-		return "", refuseAt(list.Pos(), gapExpression, "%s is not a slice", f.typeOf(list))
+		return "", refuseAt(list.Pos(), gapExpression, "%s is not a slice", f.exprType(list))
 	}
 	bt, err := f.buzzType(s.Elem())
 	return bt.Name, err
@@ -360,7 +360,7 @@ func (f *fn) format(x *ast.CallExpr, wrap bool) (string, []string, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		t := f.typeOf(arg)
+		t := f.exprType(arg)
 		switch verb {
 		case "%w":
 			if !wrap {
