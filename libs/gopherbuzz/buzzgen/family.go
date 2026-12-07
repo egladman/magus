@@ -85,7 +85,7 @@ func familyList() []family {
 		integersFamily(),
 		interfacesFamily(),
 		labelsFamily(),
-		localtypesFamily(),
+		localTypesFamily(),
 		loopsFamily(),
 		mapkeysFamily(),
 		mathFamily(),
@@ -181,15 +181,15 @@ func callRule(name string) (stdRule, bool) {
 	return lookup(name, func(fam *family) map[string]stdRule { return fam.calls })
 }
 
-func methodRuleOf(typeName string) (methodRule, bool) {
+func findMethodRule(typeName string) (methodRule, bool) {
 	return lookup(typeName, func(fam *family) map[string]methodRule { return fam.methods })
 }
 
-func multiRuleOf(name string) (multiRule, bool) {
+func findMultiRule(name string) (multiRule, bool) {
 	return lookup(name, func(fam *family) map[string]multiRule { return fam.multi })
 }
 
-func memberOf(name string) (Call, bool) {
+func findMember(name string) (Call, bool) {
 	return lookup(name, func(fam *family) map[string]Call { return fam.members })
 }
 

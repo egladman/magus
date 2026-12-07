@@ -11,5 +11,5 @@ type PointersSuite struct{ lowering }
 func TestPointers(t *testing.T) { suite.Run(t, new(PointersSuite)) }
 
 func (s *PointersSuite) TestPointerToScalarRefuses() {
-	s.refuses("func F(p *int) int { return 1 }", gapAddressOf, "pointer to int")
+	s.refuses("func F(p *int) int { return 1 }", gapAddress, "pointer to int")
 }

@@ -5,8 +5,8 @@ import (
 	"go/types"
 )
 
-func localtypesFamily() family {
-	return family{name: "localtypes", gaps: []Gap{gapStatement, gapSignature}}
+func localTypesFamily() family {
+	return family{name: "local_types", gaps: []Gap{gapStatement, gapSignature}}
 }
 
 func (f *fn) localType(s *ast.DeclStmt) error {

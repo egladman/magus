@@ -199,7 +199,7 @@ func (f *fn) selector(x *ast.SelectorExpr) (string, error) {
 			pkg := pn.Imported()
 			obj := f.info.Uses[x.Sel]
 			if _, generated := f.u.g.paths[pkg]; !generated {
-				if member, ok := memberOf(pkg.Path() + "." + x.Sel.Name); ok {
+				if member, ok := findMember(pkg.Path() + "." + x.Sel.Name); ok {
 					if member.Import != "" {
 						f.u.modules[member.Import] = true
 					}
@@ -363,7 +363,7 @@ func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
 			// The object is already shared by reference.
 			return f.expr(x.X)
 		}
-		return f.addressOf(x)
+		return f.takeAddress(x)
 	case token.ARROW:
 		return f.receiveValue(x)
 	}
@@ -624,7 +624,7 @@ func (f *fn) conversion(x *ast.CallExpr) (string, error) {
 		return f.enumToEnum(x, to, from)
 	case toEnum:
 		if !isString(from) {
-			return f.enumFrom(x, to, arg)
+			return f.scalarToEnum(x, to, arg)
 		}
 		bt, err := f.buzzType(to)
 		if err != nil {
@@ -858,7 +858,7 @@ func (f *fn) callMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func, recvT typ
 	if c, mapped, err := f.mappedCall(x, m, recv); mapped {
 		return c, err
 	}
-	if rule, ok := methodRuleOf(strings.TrimSuffix(GoName(m), "."+m.Name())); ok {
+	if rule, ok := findMethodRule(strings.TrimSuffix(GoName(m), "."+m.Name())); ok {
 		return rule(f, x, recv, m.Name())
 	}
 	if _, generated := f.u.g.paths[m.Pkg()]; !generated {

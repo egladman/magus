@@ -5,7 +5,7 @@ import "go/ast"
 func errorsFamily() family {
 	return family{
 		name:    "errors",
-		gaps:    []Gap{gapAddressOf},
+		gaps:    []Gap{gapAddress},
 		calls:   errorCalls(),
 		support: errorsSupport,
 	}
@@ -28,7 +28,7 @@ func errorCalls() map[string]stdRule {
 			return callText{code: supportName + `\matches(` + args[0] + ", target: " + args[1] + ")", rule: boolean}, nil
 		},
 		"errors.As": func(f *fn, x *ast.CallExpr) (callText, error) {
-			return callText{}, refuseAt(x.Pos(), gapAddressOf, "errors.As writes its match through a pointer: Buzz has no pointer")
+			return callText{}, refuseAt(x.Pos(), gapAddress, "errors.As writes its match through a pointer: Buzz has no pointer")
 		},
 	}
 }

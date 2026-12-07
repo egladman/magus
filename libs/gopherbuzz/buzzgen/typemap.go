@@ -74,7 +74,7 @@ func LowerType(t types.Type, o TypeOptions) (BuzzType, error) {
 			return BuzzType{}, err
 		}
 		if !elem.Object {
-			return pointerTo(t, elem, o)
+			return scalarPointer(t, elem, o)
 		}
 		return BuzzType{Name: elem.Name + "?", Zero: "null", Mutable: true, Nullable: true, Object: true}, nil
 	case *types.Slice:

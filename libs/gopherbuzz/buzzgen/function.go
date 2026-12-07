@@ -812,7 +812,7 @@ func (f *fn) raisingCall(call *ast.CallExpr) (callText, bool, error) {
 func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
 	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok {
 		if fun, ok := calleeObj(f.info, call).(*types.Func); ok {
-			if rule, ok := multiRuleOf(GoName(fun)); ok {
+			if rule, ok := findMultiRule(GoName(fun)); ok {
 				return rule(f, lhs, call, define)
 			}
 		}
