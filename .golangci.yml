@@ -1,4 +1,7 @@
-version: "2"
+# This repository's golangci-lint config, composed over the go spell's default
+# (spells/golang/golangci.yml) by compose in spells/golang/golangci.buzz. It holds only
+# what is this repository's own: its in-repo linters and their policy, depguard, the
+# musttag funnels, and the path exclusions. A linter or reason both need lives there.
 
 run:
   # Each checkout keeps its own golangci-lint cache (magusfiles/quality/run-golangci.buzz),
@@ -6,104 +9,7 @@ run:
   allow-parallel-runners: true
 
 linters:
-  default: none
   enable:
-    # --- Core correctness ---
-    - govet           # standard go vet (shadow, printf, composite literals, ...)
-    - staticcheck     # SA/ST static analysis: bugs, deprecated usage, simplifications
-    - errcheck        # unchecked errors: every non-blank error return must be handled
-    - errorlint       # enforce %w wrapping; forbid == / type-assert on errors
-    - nilerr          # catch "return nil, err" when err is nil
-    - nilnil          # catch functions returning (nil, nil) — callers can't distinguish
-    - wastedassign    # assignments whose result is never used
-    - unused          # unused vars, consts, types, funcs (catches dead code package-wide)
-    # A malformed compiler directive is not a syntax error - it is a COMMENT, so the
-    # compiler ignores it silently and the constraint you thought you wrote never
-    # applies. `// go:build linux` (one stray space) compiles a linux-only file on
-    # every platform. This tree carries ~52 build-tagged files (io_uring, the stat and
-    # topology variants, the unix/windows server detach pair), so that failure would be
-    # both easy to introduce and slow to attribute. Zero findings when adopted: it is a
-    # guard, not a cleanup.
-    - gocheckcompilerdirectives # //go: directives are well-formed and actually apply
-
-    # --- HTTP safety ---
-    - bodyclose       # HTTP response bodies must be closed (OTLP exporter)
-
-    # --- Type safety ---
-    - forcetypeassert # forbid unchecked type assertions (x.(T) without ok guard)
-    - musttag         # every field of a marshaled struct must carry a json tag
-    # Every JSON key magus owns is snake_case. The exclusions below name the formats
-    # magus mirrors from outside, whose spelling is theirs to set.
-    - tagliatelle
-    # json.Marshal panics on nothing but silently drops or errors on an unsupported
-    # field (chan, func, complex, a cyclic map) - so a call site that proved the
-    # error unreachable and started ignoring it (body, _ := json.Marshal(v)) has
-    # that proof go stale the moment someone adds one of those fields back to v.
-    # musttag above catches a missing json tag on the way in; this catches the
-    # marshal call itself losing the error-safety invariant its blank identifier
-    # depends on. Zero findings when adopted: it is a guard, not a cleanup.
-    - errchkjson
-    - unconvert       # remove redundant type conversions
-    - durationcheck   # catch time.Duration multiplication bugs
-
-    # --- Code quality ---
-    - gocritic        # broad set: performance, style, diagnostic checks
-    - unparam         # report unused function parameters
-    - prealloc        # suggest slice pre-allocations
-    # prealloc above tells you to preallocate a slice's capacity; it says nothing
-    # about length. make([]T, n) followed by append(...) keeps that half of the
-    # mistake legal - the slice grows past its n zero-valued elements instead of
-    # filling them, so the result carries n silent zeros ahead of every real
-    # value. makezero is the length half of what prealloc only checks the
-    # capacity half of. Zero findings when adopted: it is a guard, not a cleanup.
-    - makezero
-    # A bidirectional override (U+202E and its family) reorders how a line RENDERS while
-    # leaving the bytes the compiler reads untouched, so a reviewer and the toolchain can be
-    # made to disagree about what a line says. Nothing in Go's own tooling reports one, and
-    # this tree is read in review: a deception it failed to notice in its own source is one
-    # it would then render to somebody else. Zero findings when adopted: it is a guard, not
-    # a cleanup. The renderer half of this lives in internal/diff.SanitizeBidi, which is what
-    # protects code magus DISPLAYS rather than code it ships.
-    - bidichk
-    - gosec           # security: subprocess safety, path traversal, etc.
-
-    # --- Secret safety ---
-    # slog's *Context variants are what carry the run's secret resolver, so a
-    # context-less slog.Info/Error redacts against NOTHING and does it silently. That
-    # is not hypothetical: five separate credential leaks on this codebase were all
-    # "one call site forgot". Fixing the existing ones by hand does not hold the line;
-    # this does. Scoped by the exclusions below to the packages a resolved secret can
-    # actually reach - see the note there for why the CLI's own startup is exempt.
-    - sloglint
-
-    # --- Style ---
-    # godoc conventions revive's `exported` rule does NOT catch: a doc comment whose
-    # leading name drifted away from the symbol after a rename (three real cases when
-    # this was enabled - "Clean" over func Delete, "GC" over func Evict, "Package
-    # depgraph" over package dependency), and a file header sitting flush against the
-    # package clause, which Go silently reads as a SECOND package doc. Both mislead a
-    # reader who has every reason to trust the comment.
-    - godoclint       # godoc practice: doc starts with its symbol, one package doc
-    # Doc comments are the ones that get RENDERED - pkg.go.dev, editor hovers - as
-    # prose, so one trailing off unpunctuated reads as truncated. Left at the default
-    # `declarations` scope on purpose: that covers exactly the rendered comments and
-    # leaves inline commentary alone, which is where a period rule would just be
-    # noise. Do NOT set `scope: all` - godot v1.5.6 PANICS on this tree (index out of
-    # range in checkPeriod, package codec), and the crash is swallowed as "0 findings".
-    - godot           # doc comments end in a period
-    - revive          # idiomatic naming, exported comments, error-string casing
-    - misspell        # common English spelling mistakes in comments and strings
-    - nolintlint      # enforce that //nolint directives include a reason
-    - whitespace      # flag unnecessary blank lines inside functions/blocks
-    # Go's context docs: "Do not store Contexts inside a struct type." A ctx in a
-    # field outlives the call it was scoped to; pass it to each method instead.
-    - containedctx
-    # A large interface is hard to implement and to fake; the consumer declares the
-    # few methods it calls (CodeReviewComments, Google style guide).
-    - interfacebloat
-    # A constructor returns its concrete type and the caller narrows it.
-    - ireturn
-
     # --- In-repo linters (see libs/testpairing/.custom-gcl.yml) ---
     # testpair reports every X_test.go with no X.go beside it, with no exemptions:
     # no conventional names, no allow list, no marker, no exclusion below. It is a
@@ -149,39 +55,10 @@ linters:
     - stderrprint
     - secretfields
 
-    # A NoError that continues past a failure reads a nil result and panics, burying
-    # the error that explains it; go-require keeps require's FailNow off goroutines.
-    - testifylint
-
     # types is the near-leaf domain package; see the rule below.
     - depguard
 
-    # A calendar step or a local zone makes a result depend on where and when it runs.
-    # Each kept site carries //nolint:forbidigo with its reason.
-    - forbidigo
-
-    # A new init() fails lint. Each kept site carries //nolint:gochecknoinits with its
-    # reason, which nolintlint requires, so adding one is a reviewable exception.
-    # Generated protobuf code and test files are excluded by path below.
-    - gochecknoinits
-
   settings:
-    tagliatelle:
-      case:
-        # An inlined unknown-members field (`json:",unknown"`) has no key of its own, so
-        # tagliatelle would read its Go name as one.
-        ignored-fields:
-          - Unknown
-        rules:
-          json: snake
-          # magus's own YAML (magus.yaml, spell descriptors) is snake_case too; the default
-          # is camel, which would flag every one of them.
-          yaml: snake
-    forbidigo:
-      analyze-types: true
-      forbid:
-        - pattern: ^time\.Time\.AddDate$
-          msg: AddDate steps calendar days in the receiver's zone; use t.UTC().AddDate or Add(n*24*time.Hour)
     depguard:
       rules:
         # The types package's contract: no filesystem, VCS, or process execution. What it
@@ -780,26 +657,6 @@ linters:
         settings:
           min-operands: 3
 
-    testifylint:
-      disable-all: true
-      enable:
-        - require-error
-        - go-require
-      require-error:
-        # NoError only: the other error assertions are often the expected outcome.
-        fn-pattern: ^NoErrorf?$
-
-    sloglint:
-      # all, not scope: EVERY slog call must take a context. `scope` would only catch a
-      # function that already holds one, which leaves the more dangerous case standing -
-      # a context-free helper on the run path that quietly cannot redact, and that the
-      # next caller assumes is safe. Requiring it everywhere makes the absence of a
-      # context a compile-time-visible design decision instead of an accident.
-      #
-      # The rest of sloglint's opinions (key naming, static messages) stay off: this
-      # rule is about the leak, not a style sweep.
-      context: all
-
     # musttag only sees marshal calls whose argument has a concrete type, so out of
     # the box it is blind to magus's actual output path: every `-o json|yaml` arm
     # funnels through emitFormatted(opts, v any), and an `any` parameter erases the
@@ -829,132 +686,9 @@ linters:
           tag: json
           arg-pos: 1
 
-    # govet runs its default analyzer set. The 'shadow' pass is intentionally NOT
-    # enabled: it flags 100+ idiomatic `if err := f(); err != nil` re-declarations
-    # of err across the tree (all benign), which is pure noise. Re-enable only
-    # behind a per-site review.
-    revive:
-      rules:
-        - name: var-naming
-        - name: receiver-naming
-        - name: context-as-argument
-        - name: exported
-          arguments:
-            - "disableStutteringCheck"
-        - name: error-return
-        - name: error-strings
-        - name: unhandled-error
-          arguments:
-            - "fmt.Print"
-            - "fmt.Println"
-            - "fmt.Printf"
-            - "fmt.Fprintf"
-            - "fmt.Fprint"
-            - "fmt.Fprintln"
-            - "bytes.Buffer.Write"
-            - "bytes.Buffer.WriteByte"
-            - "bytes.Buffer.WriteString"
-            - "strings.Builder.Write"
-            - "strings.Builder.WriteByte"
-            - "strings.Builder.WriteString"
-            - "strings.Builder.WriteRune"
-            - "os.File.Close"
-            - "io.Closer.Close"
-            - "compress/gzip.Reader.Close"
-        - name: unused-parameter
-        # unused-receiver intentionally disabled: ~50 interface-implementation
-        # methods in the interp engines legitimately ignore their receiver, and
-        # renaming each to _ is churn with no correctness benefit.
-        # bare-return intentionally disabled: the archive/tar helpers use named
-        # returns with a deferred close-error wrap, where a bare return is the
-        # idiomatic form and explicit returns would only add churn.
-        - name: early-return
-          arguments:
-            - preserveScope: true
-        - name: redundant-import-alias
-        # confusing-naming intentionally disabled: it flags idiomatic
-        # exported-wrapper/unexported-impl and build-tagged pairs (NewZstdWriter/
-        # newZstdWriter, Midpoint/midpoint, Probe/probe) that are deliberate.
-
-    interfacebloat:
-      max: 10
-
-    ireturn:
-      # error, the stdlib's own interfaces, empty and generic returns are idiomatic.
-      allow: [error, stdlib, empty, generic, anon]
-
-    errcheck:
-      check-blank: false
-      check-type-assertions: false
-      exclude-functions:
-        - "(*os.File).Close"
-        - "(io.Closer).Close"
-
-    gocritic:
-      enabled-tags:
-        - diagnostic
-      disabled-checks:
-        - appendAssign
-        - ifElseChain
-
-    gosec:
-      # G204: subprocess with variable — intentional in CLI tools (runx, VCS runner).
-      # G304: file path from variable — intentional in cache/snapshot path building.
-      # G306: file permissions 0644 — fine for non-secret cache manifests.
-      # G115: integer overflow on conversion — every hit is a kernel-bounded
-      #       syscall/size conversion (fd, inotify wd, io_uring/landlock fields,
-      #       line numbers). It is gosec's noisiest check and false-positives here.
-      # G703/G706: experimental taint analysis (path traversal / log injection)
-      #       on trusted local config paths and filenames in a CLI — false positives
-      #       (the G304 rationale above applies to the taint variant too).
-      # G702: the taint variant of G204, excluded for its reason: a subprocess path
-      #       here is one magus resolved, such as the checkout's own ./magus the guard
-      #       hands a hook call to (internal/guard/deadline.go).
-      # G122: WalkDir TOCTOU on paths under our own cache/workspace dir; not a
-      #       threat for a local build cache.
-      excludes:
-        - G204
-        - G304
-        - G306
-        - G115
-        - G702
-        - G703
-        - G706
-        - G122
-
-    unparam:
-      check-exported: false
 
   exclusions:
-    # Restore the default exclusion set golangci-lint v1 applied automatically
-    # (v2 ships it off by default). Without this the codebase drowns in the
-    # standard fmt.Print/os.Setenv errcheck and gosec false positives.
-    #
-    # The `legacy` preset is deliberately NOT here, and the gosec rule below is
-    # what replaces it. legacy's only effect on this tree was 91 gosec findings
-    # (G301/G302/G104, restored verbatim below) plus one thing nobody wanted:
-    # EXC0005 silences staticcheck's SA4011 unconditionally, on the reasoning
-    # that "developers tend to write in C-style with an explicit break in a
-    # switch, so it's ok to ignore".
-    #
-    # That is not ok here. SA4011 catches a `break` inside a `switch` inside a
-    # `for` that exits only the switch - and this tree shipped exactly that in
-    # project/insight.go's Complexity(), where it silently counted every interior
-    # space as indentation and corrupted every FileHotspots score. staticcheck
-    # found it; the preset threw the finding away. Measured after the fix: zero
-    # SA4011 findings tree-wide, so re-enabling it is a guard, not a cleanup.
-    presets:
-      - comments
-      - common-false-positives
-      - std-error-handling
     rules:
-      # The gosec half of the `legacy` preset, kept verbatim so dropping legacy
-      # changes nothing but SA4011. G301/G302 want 0750-or-tighter directory and
-      # chmod modes, which this tree deliberately does not use for ordinary
-      # output dirs; G104 is the unhandled-error check errcheck already owns.
-      - linters:
-          - gosec
-        text: "(G301|G302|G104)"
       # Test files: relax naming/comment/wrapping rules, plus security/perf/style
       # checks (gosec, gocritic, prealloc, bodyclose, misspell) that are noise in
       # test fixtures (synthetic responses, deliberate typo fixtures).
@@ -1117,11 +851,3 @@ linters:
       - path: ^std/encoding/[a-z0-9]+/[a-z0-9]+\.go$
         linters: [stutter]
         text: ^(base64\.Base64(URL)?(Encode|Decode)|csv\.CSV(Parse|Stringify)|hex\.Hex(Encode|Decode)|ini\.INI(Parse|Stringify)|json\.JSON(Parse|Stringify)|toml\.TOML(Parse|Stringify)|url\.URL(Encode|Decode|Parse|Build)|xml\.XML(Element|Render|Parse)|yaml\.YAML(Parse|Stringify)) stutters
-
-# Report every finding. golangci-lint defaults to max-issues-per-linter: 50 and
-# max-same-issues: 3, which silently hides repeated findings (e.g. a pervasive
-# pattern shows only its first 3 hits). Disabling the caps keeps CI honest — the
-# count you see locally is the count CI enforces.
-issues:
-  max-issues-per-linter: 0
-  max-same-issues: 0

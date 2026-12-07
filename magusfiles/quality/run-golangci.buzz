@@ -12,6 +12,7 @@ import "std";
 import "magus";
 import "crypto";
 import "encoding/json";
+import "spells/golang/golangci" as gcl;
 
 import "assert";
 
@@ -200,7 +201,7 @@ fun runFor(dir: str, args: [str], wasm: bool) > result\Result::<bool> {
             return result\Result::<bool>{ error = e };
         }
         os\withEnv(lintEnv(dir, cache: cache.value!, wasm: wasm), callback: fun () > void !> any {
-            _ = proc\exec(bin, args: ["run", "--config", root + "/.golangci.yml"] + args, dir: root + "/" + dir);
+            _ = proc\exec(bin, args: ["run", "--config", config(root)] + args, dir: root + "/" + dir);
         });
         return result\ok::<bool>(true);
     } catch (err: any) {
@@ -346,10 +347,15 @@ export fun issuesIn(report: str, root: str, files: [str]) > result\Result::<[str
     }
 }
 
+// config is .golangci.yml composed over the go spell's default, written under .magus.
+fun config(root: str) > str !> any {
+    return gcl\composed(root + "/.golangci.yml", into: root + "/.magus/golangci");
+}
+
 // reportArgs is the argument list issuesAt runs. The text writer goes to stderr and the stats
 // go off, so stdout stays the JSON report.
-export fun reportArgs(root: str, dir: str, packages: [str]) > [str] {
-    return ["run", "--config", root + "/.golangci.yml", "--output.json.path", "stdout",
+export fun reportArgs(config: str, dir: str, packages: [str]) > [str] {
+    return ["run", "--config", config, "--output.json.path", "stdout",
         "--output.text.path", "stderr", "--show-stats=false", "--path-mode", "abs", "--issues-exit-code", "0"]
         + (if (dir != ".") libArgs(dir) else [<str>]) + packages;
 }
@@ -375,7 +381,7 @@ fun packageIssues(dir: str, packages: [str], files: [str], wasm: bool) > result\
             return result\Result::<[str]>{ error = e };
         }
         final bin = built.value!;
-        final args = reportArgs(root, dir: dir, packages: packages);
+        final args = reportArgs(config(root), dir: dir, packages: packages);
         var run = proc\ExecResult{};
         final cache = cacheDir(root, dir: dir);
         if (cache.error -> e) {
@@ -462,7 +468,7 @@ test "only the issues at the files are kept" {
 }
 
 test "the text report goes to stderr so stdout stays JSON" {
-    final args = reportArgs("/w", dir: ".", packages: ["./a"]);
+    final args = reportArgs("/w/golangci.json", dir: ".", packages: ["./a"]);
     final at = args.indexOf("--output.text.path");
     assert\equal(at != null, want: true, message: "the text writer is routed");
     assert\equal(args[(at ?? 0) + 1], want: "stderr", message: "the text writer prints to stderr");
@@ -481,7 +487,7 @@ test "module lint and scoped reports enable the policy-backed Go analyzers" {
     final libs = libArgs("libs/gopherbuzz")[1].split(",");
     assert\equal(libs.indexOf("closedswitch") != null, want: true, message: "the module's exhaustive-switch policy runs");
     assert\equal(libs.indexOf("errmsg") == null, want: true, message: "upstream Buzz error strings");
-    final report = reportArgs("/w", dir: "libs/train", packages: ["./cmd/train"]);
+    final report = reportArgs("/w/golangci.json", dir: "libs/train", packages: ["./cmd/train"]);
     assert\equal(report.indexOf(libArgs("libs/train")[1]) != null, want: true, message: "scoped and full runs use the same module linters");
     assert\equal(libArgs("libs/train")[1].split(",").indexOf("clikitmain") != null, want: true, message: "the train CLI policy runs");
 }

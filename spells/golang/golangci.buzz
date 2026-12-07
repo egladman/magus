@@ -9,6 +9,8 @@
 import "fs";
 import "os";
 import "proc";
+import "magus";
+import "encoding/json";
 import "encoding/yaml";
 
 import "assert";
@@ -48,6 +50,106 @@ export fun lintWith(into: str, config: str, dir: str, args: [str]) > void !> any
     os\withEnv({"GOLANGCI_LINT_CACHE": into + "/golangci-lint"}, callback: fun () > void !> any {
         _ = proc\exec(into + "/custom-gcl", args: ["run", "--config", config] + args, dir: dir);
     });
+}
+
+// composed writes the go spell's default golangci-lint config with the workspace's
+// config at path laid over it, as JSON into into/golangci.json, and returns that path.
+// A workspace without its own config passes "" and lints with the default alone.
+export fun composed(path: str, into: str) > str !> any {
+    final base: {str: any} = yaml\parse(magus\spell.file("go", path: "golangci.yml"));
+    final over: {str: any} = if (path == "") {<str: any>} else yaml\parse(fs\readFile(path));
+    fs\mkdirAll(into);
+    final target = into + "/golangci.json";
+    fs\writeFile(target, content: json\stringify(compose(base, over: over)));
+    return target;
+}
+
+// compose is over laid on base. A map merges key by key; any other value in over
+// replaces base's. Three lists combine instead: linters.enable is the union of both,
+// linters.disable takes its members out of that union, and linters.exclusions.rules
+// appends over's rules to base's.
+export fun compose(base: {str: any}, over: {str: any}) > {str: any} {
+    final merged = merged(base, over: over);
+    final baseLinters = section(base, key: "linters");
+    final overLinters = section(over, key: "linters");
+    final linters = section(merged, key: "linters");
+    final disabled = strings(overLinters["disable"]);
+    final enable = mut [<str>];
+    foreach (name in strings(baseLinters["enable"]) + strings(overLinters["enable"])) {
+        if (enable.indexOf(name) == null and disabled.indexOf(name) == null) {
+            enable.append(name);
+        }
+    }
+    if (enable.len() > 0) {
+        linters["enable"] = enable;
+    }
+    linters.remove("disable");
+    final rules = list(section(baseLinters, key: "exclusions")["rules"]) + list(section(overLinters, key: "exclusions")["rules"]);
+    if (rules.len() > 0) {
+        final exclusions = section(linters, key: "exclusions");
+        exclusions["rules"] = rules;
+        linters["exclusions"] = exclusions;
+    }
+    if (linters.len() > 0) {
+        merged["linters"] = linters;
+    }
+    return merged;
+}
+
+// merged is base with over's keys laid on, nested maps merged the same way.
+fun merged(base: {str: any}, over: {str: any}) > mut {str: any} {
+    final laid = base.cloneMutable();
+    foreach (key, value in over) {
+        final under = laid[key];
+        if (under is {str: any} and value is {str: any}) {
+            laid[key] = merged(under, over: value);
+        } else {
+            laid[key] = value;
+        }
+    }
+    return laid;
+}
+
+// section is the map at key in doc as a mutable copy, or an empty one.
+fun section(doc: {str: any}, key: str) > mut {str: any} {
+    final value = doc[key];
+    if (value is {str: any}) {
+        final found: {str: any} = value;
+        return found.cloneMutable();
+    }
+    return mut {<str: any>};
+}
+
+fun list(value: any) > [any] {
+    if (value is [any]) {
+        return value;
+    }
+    return [<any>];
+}
+
+fun strings(value: any) > [str] {
+    return list(value).map(fun (index: int, v: any) > str => "{v}");
+}
+
+test "compose merges maps, unions enable, honors disable and appends rules" {
+    final base: {str: any} = yaml\parse("version: \"2\"\nlinters:\n  default: none\n  enable: [govet, errcheck]\n  settings:\n    errcheck:\n      check-blank: false\n  exclusions:\n    presets: [comments]\n    rules:\n      - linters: [gosec]\n");
+    final over: {str: any} = yaml\parse("linters:\n  enable: [depguard, govet]\n  disable: [errcheck]\n  settings:\n    depguard:\n      rules: []\n  exclusions:\n    rules:\n      - path: _test\\.go\n");
+    final got = compose(base, over: over);
+    final linters: {str: any} = got["linters"];
+    assert\equal(json\stringify(linters["enable"]), want: "[\"govet\",\"depguard\"]", message: "union without the disabled linter");
+    assert\equal(linters["disable"] == null, want: true, message: "disable is consumed");
+    final settings: {str: any} = linters["settings"];
+    assert\equal(settings["errcheck"] != null and settings["depguard"] != null, want: true, message: "settings merge");
+    final exclusions: {str: any} = linters["exclusions"];
+    final rules: [any] = exclusions["rules"];
+    assert\equal(rules.len(), want: 2, message: "rules append");
+    assert\equal(json\stringify(exclusions["presets"]), want: "[\"comments\"]", message: "a key over leaves alone is kept");
+    assert\equal(got["version"], want: "2", message: "top-level keys are kept");
+}
+
+test "an empty workspace config is the default" {
+    final base: {str: any} = yaml\parse("linters:\n  enable: [govet]\n");
+    assert\equal(json\stringify(compose(base, over: {<str: any>})), want: json\stringify(base), message: "unchanged");
 }
 
 test "a build names absolute plugin paths and the caller's destination" {

@@ -3312,7 +3312,8 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
 // stock binary the go spell would run cannot read .golangci.yml.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",
-                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "analyzers.yaml"]);
+                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "spells/golang/golangci.yml",
+                    "analyzers.yaml"]);
     final fixed = golangci\run(".", if (ctx.hasCharm("rw")) ["--fix"] else []);
     if (fixed.error != null) { throw fixed.error!.message; }
 }
@@ -3369,7 +3370,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
     // Restated because readsFiles replaces the footprint; see `test`.
     ctx.readsFiles(["**/*.go", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
-                    "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml",
+                    "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "spells/golang/golangci.yml",
                     "**/*.md", ".markdownlintignore",
                     "**/*.sh", "**/*.bash", ".shellcheckrc",
                     ".github/workflows/*.yaml",
