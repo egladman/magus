@@ -1,4 +1,4 @@
-package analyzer_test
+package analyzer_test //nolint:testpairing // it imports interp/bindings, which imports std, which imports analyzer
 
 import (
 	"os"

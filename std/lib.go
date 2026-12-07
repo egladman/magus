@@ -63,7 +63,7 @@ var sourceBuiltin = append([]SourceModule{
 func analyzerSources() []SourceModule {
 	modules, err := analyzersrc.Modules()
 	if err != nil {
-		slog.ErrorContext(context.Background(), "std: the analyzer library is not served", "error", err)
+		slog.ErrorContext(context.Background(), "the analyzer library is not served", "error", err)
 		return nil
 	}
 	out := make([]SourceModule, 0, len(modules))

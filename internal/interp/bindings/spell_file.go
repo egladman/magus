@@ -30,7 +30,7 @@ func buildSpell(obs buzz.DirectObserver) vm.Value {
 func spellFile(id, name string) ([]byte, error) {
 	sp, ok := project.DefaultSpellRegistry().Lookup(id)
 	if !ok {
-		return nil, fmt.Errorf(`magus\spell.file: no spell %q is loaded; import it first`, id)
+		return nil, fmt.Errorf(`magus\spell.file: no spell %q is loaded, import it first`, id)
 	}
 	if !fs.ValidPath(name) {
 		return nil, fmt.Errorf(`magus\spell.file: %q is not a path inside spell %s`, name, id)
