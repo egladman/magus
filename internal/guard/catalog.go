@@ -139,6 +139,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocReadPaging, audience: audienceAgent},
 	{doc: ruleDocHeredocWrite, audience: audiencePerson},
 	{doc: ruleDocCopyWrite, audience: audiencePerson},
+	{doc: ruleDocBuzzSpawn, audience: audiencePerson},
 	{doc: ruleDocHooksOff, audience: audiencePerson},
 	{doc: ruleDocSpawnPlainCommands, audience: audienceAgent},
 	{doc: ruleDocUnjudgedStep, audience: audienceAgent},
@@ -981,6 +982,16 @@ var ruleDocCopyWrite = types.RuleDoc{
 	Why: "`cp`, `mv` and `install` from a scratch file into the workspace write that file's bytes the way a host's write tool does, so the source is read and judged as that write: the comment, lease and workspace write rules hold on either channel. " +
 		"A refused write refuses the line under this name, with the write rule's own in brackets. A source over 1 MiB, or one that cannot be read, is refused, since its bytes cannot be judged; a binary source is judged by its destination alone. " +
 		"A source already inside the workspace met the write rules on its way in and is not read again. It cannot read a source a variable or substitution names.",
+}
+
+var ruleDocBuzzSpawn = types.RuleDoc{
+	Name:    string(denyRuleBuzzSpawn),
+	Catches: "a command an agent's Buzz program starts that would be refused typed",
+	Why: "`proc\\exec`, `proc\\shell`, `magus\\cmd`, `vcs\\cmd` and `os\\execute` start a command the line never spells, so each one spelled from literals is judged as the typed call it would be, by every rule a typed line meets. " +
+		"The program is read from its parse, so an aliased, flat or selective import and a constant argument are read as what they bind. " +
+		"Programs read are the line's inline ones and the scripts it runs that no commit reviewed: one outside the workspace, or one inside it that is untracked or changed. " +
+		"It advises by default; a workspace that sets it to deny refuses the line under this name, with the typed rule's own in brackets. " +
+		"It cannot read a command computed at run time, which agent-authoring refuses, nor what a spawned program itself starts.",
 }
 
 var ruleDocHooksOff = types.RuleDoc{

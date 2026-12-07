@@ -251,9 +251,9 @@ func inlineBuzzPrograms(command string, d Dialect) []string {
 	return out
 }
 
-// buzzProgramSpawnVerdict judges each command program's spawning calls start as the line it
-// would be typed as, every rule included, and returns the first deny. A demoted deny is
-// left in held.
+// buzzProgramSpawnVerdict judges each command program's spawning calls start by the line
+// rules a typed line meets, and returns the first deny. A demoted deny is left in held.
+// The rest of the typed judgment is buzz-spawn's.
 func buzzProgramSpawnVerdict(ctx context.Context, deps Dependencies, held *heldAdvice, program string) (ShellVerdict, bool) {
 	for _, line := range buzzSpawns(program) {
 		v := evaluateLine(ctx, deps, held, line, DialectBash)
@@ -265,84 +265,21 @@ func buzzProgramSpawnVerdict(ctx context.Context, deps Dependencies, held *heldA
 	return ShellVerdict{}, false
 }
 
-// spawnCallRe finds a call that starts a process in a Buzz program.
-var spawnCallRe = regexp.MustCompile(`\b(proc\\exec|proc\\shell|magus\\cmd|vcs\\cmd|os\\execute)\s*\(`)
-
-// buzzLabelRe is a labeled Buzz argument's label.
-var buzzLabelRe = regexp.MustCompile(`^([A-Za-z_]\w*)\s*:\s*`)
-
 // buzzSpawns are the shell lines a Buzz program's spawning calls start, spelled from
 // literals. A call whose command or argument list is computed at run time proves nothing
 // and is skipped; computesSpawn reports it.
 func buzzSpawns(program string) []string {
 	var out []string
-	for _, m := range spawnCallRe.FindAllStringSubmatchIndex(program, -1) {
-		if line, ok := spawnCallLine(program, m); ok {
-			out = append(out, line)
+	for _, s := range readBuzzProgram(program).spawns {
+		if !s.computed {
+			out = append(out, s.line)
 		}
 	}
 	return out
 }
 
 func computesSpawn(program string) bool {
-	for _, m := range spawnCallRe.FindAllStringSubmatchIndex(program, -1) {
-		if _, ok := spawnCallLine(program, m); !ok {
-			return true
-		}
-	}
-	return false
-}
-
-// spawnCallLine is the line the spawnCallRe match m starts: proc\shell's line, or the
-// argv of proc\exec, magus\cmd, vcs\cmd or os\execute quoted into one. vcs\cmd picks its
-// backend at run time and is read as git, the backend whose verbs the rules know.
-func spawnCallLine(program string, m []int) (string, bool) {
-	args, ok := callArguments(program, m[1]-1)
-	if !ok {
-		return "", false
-	}
-	parts := splitArguments(args)
-	if len(parts) == 0 {
-		return "", false
-	}
-	var argv []string
-	switch program[m[2]:m[3]] {
-	case `proc\shell`:
-		return buzzString(parts[0])
-	case `proc\exec`:
-		cmd, ok := buzzString(parts[0])
-		if !ok {
-			return "", false
-		}
-		words, ok := listArgument(parts[1:])
-		if !ok {
-			return "", false
-		}
-		argv = append([]string{cmd}, words...)
-	case `magus\cmd`:
-		sub, ok := buzzString(parts[0])
-		if !ok {
-			return "", false
-		}
-		words, ok := listArgument(parts[1:])
-		if !ok {
-			return "", false
-		}
-		argv = append([]string{"magus", sub}, words...)
-	case `vcs\cmd`:
-		words, ok := listArgument(parts)
-		if !ok {
-			return "", false
-		}
-		argv = append([]string{"git"}, words...)
-	default:
-		words, ok := buzzStringList(parts[0])
-		if !ok || len(words) == 0 {
-			return "", false
-		}
-		argv = words
-	}
-	return quoteArgv(argv)
+	return slices.ContainsFunc(readBuzzProgram(program).spawns, func(s programSpawn) bool { return s.computed })
 }
 
 func computedSpawnVerdict(deps Dependencies, program string) (ShellVerdict, bool) {
@@ -354,80 +291,6 @@ func computedSpawnVerdict(deps Dependencies, program string) (ShellVerdict, bool
 		Why:  "A leased worker's guard reads the commands a scratch or inline Buzz program starts. A command computed at run time, such as one per file of a loop, reaches no rule. Repository scripts are reviewed in the diff and stay unjudged.",
 		Rule: denyRule{Name: denyRuleInterpreterScript},
 	}, true
-}
-
-// listArgument is the argument list among a call's remaining arguments: the first
-// positional one, or the one labeled args. A call that passes none spells no arguments.
-func listArgument(parts []string) ([]string, bool) {
-	for i, p := range parts {
-		label := ""
-		if m := buzzLabelRe.FindStringSubmatch(p); m != nil {
-			label, p = m[1], p[len(m[0]):]
-		}
-		if label == "args" || label == "" && i == 0 {
-			return buzzStringList(p)
-		}
-	}
-	return nil, true
-}
-
-// buzzStringList is a list literal of string literals, whole.
-func buzzStringList(s string) ([]string, bool) {
-	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "[") {
-		return nil, false
-	}
-	inner, ok := callArguments(s, 0)
-	if !ok || len(inner)+2 != len(s) {
-		return nil, false
-	}
-	var out []string
-	for _, p := range splitArguments(inner) {
-		w, ok := buzzString(p)
-		if !ok {
-			return nil, false
-		}
-		out = append(out, w)
-	}
-	return out, true
-}
-
-// buzzString is a Buzz string literal's value. A quoted string carrying an interpolation
-// is computed, so it is not one; a backtick string is raw.
-func buzzString(s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	if len(s) < 2 || s[0] != s[len(s)-1] {
-		return "", false
-	}
-	quote, body := s[0], s[1:len(s)-1]
-	switch quote {
-	case '`':
-		return body, !strings.Contains(body, "`")
-	case '"', '\'':
-	default:
-		return "", false
-	}
-	var b strings.Builder
-	for i := 0; i < len(body); i++ {
-		c := body[i]
-		switch {
-		case c == quote || c == '{':
-			return "", false
-		case c == '\\' && i+1 < len(body):
-			i++
-			switch body[i] {
-			case 'n':
-				b.WriteByte('\n')
-			case 't':
-				b.WriteByte('\t')
-			default:
-				b.WriteByte(body[i])
-			}
-		default:
-			b.WriteByte(c)
-		}
-	}
-	return b.String(), true
 }
 
 // quoteArgv spells argv as the shell line that runs it.

@@ -162,6 +162,9 @@ func deviationWriteTarget(line string, d Dialect) string {
 	return ""
 }
 
+// buzzLabelRe is a labeled Buzz argument's label.
+var buzzLabelRe = regexp.MustCompile(`^([A-Za-z_]\w*)\s*:\s*`)
+
 // buzzDeviationCallRe finds the fs members that can put text at a path. The
 // group is the argument the destination is: a copy names its source first.
 var buzzDeviationCallRe = regexp.MustCompile(`\bfs\\(?:(writeFileAtomic|writeFile|writeLines|appendFile)|(copyFile|copyDir|rename|symlink))\s*\(`)

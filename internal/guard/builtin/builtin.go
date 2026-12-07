@@ -398,6 +398,8 @@ var defaults = map[string]decision{
 	"spawn-unplaced":    Advise,
 	"split-run":         Advise,
 	"stage-classify":    Advise,
+	// Advises while judging a spawned line as typed is new; a workspace may set deny.
+	"buzz-spawn": Advise,
 	"timed-magus":       Advise,
 	"unleased-write":    Advise,
 

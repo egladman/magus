@@ -187,6 +187,7 @@ github.com/egladman/magus.Magus.RunGate method(ptr) func(ctx context.Context, re
 github.com/egladman/magus.Magus.SandboxMode method(ptr) func() github.com/egladman/magus/types.SandboxMode
 github.com/egladman/magus.Magus.SaveSpellCaches method(ptr) func(ctx context.Context) ([]SpellCache, error)
 github.com/egladman/magus.Magus.SecretProvider method(ptr) func() string
+github.com/egladman/magus.Magus.StoreDir method(ptr) func() (string, error)
 github.com/egladman/magus.Magus.SymbolFreshnessEnv method(ptr) func() []string
 github.com/egladman/magus.Magus.SymbolGaps method(ptr) func(ctx context.Context) ([]github.com/egladman/magus/types.KnowledgeSymbolGap, bool)
 github.com/egladman/magus.Magus.SymbolIndexStatus method(ptr) func(ctx context.Context) []github.com/egladman/magus/types.SymbolIndexStatus
@@ -236,6 +237,7 @@ github.com/egladman/magus.PlanOptions.RunnerPoolBudget field int
 github.com/egladman/magus.ProjectOption type = github.com/egladman/magus/internal/workspace.ProjectOption
 github.com/egladman/magus.RecentSymbolRefreshFailures func(cacheDir string, now time.Time) []string
 github.com/egladman/magus.ResolveCacheDir func(root string, opts ...Option) (string, error)
+github.com/egladman/magus.ResolveStoreDir func(root string, opts ...Option) (string, error)
 github.com/egladman/magus.RetryOnVolatile func(reason string) TargetOption
 github.com/egladman/magus.RunOption type func(*run)
 github.com/egladman/magus.ShortRevision func(id string) string
@@ -1697,6 +1699,16 @@ github.com/egladman/magus/types.Declaration.Unknown method func() []string
 github.com/egladman/magus/types.Declaration.UnmarshalJSON method(ptr) func(data []byte) error
 github.com/egladman/magus/types.Declaration.Unmet method func(known []string) []string
 github.com/egladman/magus/types.DeclarationSchema var FormatLedger
+github.com/egladman/magus/types.DeclaredProject type struct
+github.com/egladman/magus/types.DeclaredProject.Magusfile field []string "json:\"magusfile,omitempty\""
+github.com/egladman/magus/types.DeclaredProject.Path field string "json:\"path\""
+github.com/egladman/magus/types.DeclaredProject.Sources field []Glob "json:\"sources,omitempty\""
+github.com/egladman/magus/types.DeclaredProject.Target method func(name string) (DeclaredTarget, bool)
+github.com/egladman/magus/types.DeclaredProject.Targets field []DeclaredTarget "json:\"targets,omitempty\""
+github.com/egladman/magus/types.DeclaredTarget type struct
+github.com/egladman/magus/types.DeclaredTarget.Inputs field []Glob "json:\"inputs,omitempty\""
+github.com/egladman/magus/types.DeclaredTarget.Name field string "json:\"name\""
+github.com/egladman/magus/types.DeclaredTarget.Outputs field []Glob "json:\"outputs,omitempty\""
 github.com/egladman/magus/types.DecodeLeaseCheck func(c github.com/egladman/magus/libs/safetyscissors/job.Check) (LeaseCheck, error)
 github.com/egladman/magus/types.DefaultRefReporter type interface
 github.com/egladman/magus/types.DefaultRefReporter.DefaultRef imethod func(ctx context.Context, dir string) (string, error)
@@ -4446,10 +4458,12 @@ github.com/egladman/magus/types.TargetPolicy.Relinks field string "json:\"relink
 github.com/egladman/magus/types.TargetPolicy.SkipCache field bool "json:\"skip_cache,omitempty\""
 github.com/egladman/magus/types.TargetPolicy.TargetRef embedded TargetRef
 github.com/egladman/magus/types.TargetPolicyIndex type struct
+github.com/egladman/magus/types.TargetPolicyIndex.Declared field []DeclaredProject "json:\"declared,omitempty\""
 github.com/egladman/magus/types.TargetPolicyIndex.HumanOnly method func() []TargetPolicy
 github.com/egladman/magus/types.TargetPolicyIndex.Lookup method func(ref TargetRef) (TargetPolicy, bool)
 github.com/egladman/magus/types.TargetPolicyIndex.ProductBuild method func(ref TargetRef) (TargetPolicy, bool)
 github.com/egladman/magus/types.TargetPolicyIndex.Products method func() []string
+github.com/egladman/magus/types.TargetPolicyIndex.Project method func(path string) (DeclaredProject, bool)
 github.com/egladman/magus/types.TargetPolicyIndex.Projects field []string "json:\"projects,omitempty\""
 github.com/egladman/magus/types.TargetPolicyIndex.Targets field []TargetPolicy "json:\"targets,omitempty\""
 github.com/egladman/magus/types.TargetPolicyKeys func() []string
