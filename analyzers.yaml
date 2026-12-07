@@ -135,6 +135,12 @@ core-names-nothing-of-this-repository:
     internal/ward/version.go: 6
     libs/testkit/environ.go: 1
 
+generated-code-lives-in-gen:
+  settings:
+    # generated files outside gen/, each with the reason
+    exempt:
+      internal/langservice/manifest_data.go: predates the rule; langservice embeds it beside its reader
+
 lockfiles-are-sorted:
   settings:
     # lockfiles their own encoder orders, each with the reason. magus.lock is

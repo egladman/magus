@@ -31,6 +31,7 @@ import "hack/lint/generate-drift-throw-names-the-engine-drift-code" as generated
 import "hack/lint/generators-declare-what-they-read" as generatorsread;
 import "hack/lint/gate-pages-say-what-they-do-not-measure" as gatemeasures;
 import "libs/analyzer/generated-go-packages-name-their-owner" as generatedpackages;
+import "libs/analyzer/generated-code-lives-in-gen" as generatedcode;
 import "hack/lint/hack-scripts-parse-argv-with-flags" as scriptflags;
 import "hack/lint/hack-scripts-start-with-a-verb" as hackverbs;
 import "hack/lint/landing-rotator-slots-match-headline-count" as landing;
@@ -113,6 +114,7 @@ fun rules() > [analyzer\Analyzer] {
         rule("local-skills-reach-every-host", tier: MECHANICAL, reads: localskills\reads(), check: localskills\check),
         rule("generate-drift-throw-names-the-engine-drift-code", tier: MECHANICAL, reads: generatedrift\reads(), check: generatedrift\check),
         generatedpackages\generatedpackages(),
+        generatedcode\generatedcode(),
         rule("landing-rotator-slots-match-headline-count", tier: MECHANICAL, reads: landing\reads(), check: landing\check),
         rule("buzz-glue-is-wired-as-plain-argv", tier: MECHANICAL, reads: buzzglue\reads(), check: buzzglue\check),
         magusfiletests\magusfiles(["**/magusfile.buzz", "docs/tour/*.buzz"]),

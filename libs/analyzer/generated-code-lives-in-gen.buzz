@@ -1,0 +1,180 @@
+// generated-code-lives-in-gen holds generated Go and Buzz under a gen/ directory and keeps
+// hand-written code out. The path then says whether an edit belongs in the file.
+// Generated means a `Code generated ... DO NOT EDIT.` header or a declared output.
+//
+// Tier 1, mechanical: the fix moves the file, or its generator's output path.
+namespace generatedcode;
+
+import "assert";
+import "std";
+import "path";
+import "magus";
+import "magus/lint";
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
+
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "generated-code-lives-in-gen";
+
+// MARKER is the generated-file line Go defines, which Buzz generators also write.
+final MARKER = std\pattern(`^// Code generated .* DO NOT EDIT\.$`);
+
+// generatedcode is the analyzer over globs, by default reads().
+export fun generatedcode(globs: [str]? = null) > analyzer\Analyzer {
+    return adapter\configured(NAME, tier: analyzer\Tier.mechanical, fix: "Move generated code under gen/, and hand-written code out of it.",
+        source: "libs/analyzer/generated-code-lives-in-gen.buzz", reads: globs ?? reads(), check: check);
+}
+
+export fun reads() > [str] {
+    return ["**/*.go", "**/*.buzz"];
+}
+
+// check judges files. Setting exempt maps a path to the reason it may break the rule; an
+// entry the rule would not report is stale.
+export fun check(files: [Path], settings: {str: any}) > [Finding] !> any {
+    final graph = support\targets();
+    if (graph.error -> e) {
+        throw e.message;
+    }
+    return exempted(judge(files, outputs: outputGlobs(graph.value!)), exempt: settings["exempt"] ?? {<str: any>});
+}
+
+// exempted drops each finding exempt names, and reports each exempt entry that matched none.
+export fun exempted(found: [Finding], exempt: {str: any}) > [Finding] {
+    final kept = mut [<Finding>];
+    final used = mut {<str: bool>};
+    foreach (f in found) {
+        if (exempt[f.path] != null) {
+            used[f.path] = true;
+        } else {
+            kept.append(f);
+        }
+    }
+    foreach (p in support\sorted(exempt.keys())) {
+        if (used[p] == null) {
+            kept.append(Finding{ path = p, message = "exempt names {p}, which the rule does not report",
+                hint = "Delete the entry from {NAME}.settings.exempt in analyzers.yaml." });
+        }
+    }
+    return kept;
+}
+
+// outputGlobs is every declared output glob, rooted at the workspace.
+export fun outputGlobs(graph: magus\TargetGraph) > [str] {
+    final globs = mut [<str>];
+    foreach (p in graph.projects) {
+        foreach (n in p.nodes) {
+            foreach (o in n.writesFiles) {
+                final root = if (o.project == "" or o.project == ".") "" else "{o.project}/";
+                globs.append("{root}{o.glob}");
+            }
+        }
+    }
+    return globs;
+}
+
+// judge reports each generated file outside gen/ and each hand-written one inside it. It
+// sees only the files the walk hands it, so a walk that prunes gen/ checks one direction.
+export fun judge(files: [Path], outputs: [str]) > [Finding] !> any {
+    final found = mut [<Finding>];
+    foreach (f in files) {
+        final read = support\read(f);
+        if (read.error -> e) {
+            throw e.message;
+        }
+        final marked = markerLine(read.value!);
+        final declared = path\matchesAny(outputs, path: f.value);
+        final generated = marked > 0 or declared;
+        final inGen = underGen(f.value);
+        if (generated and !inGen and !boundToItsPackage(f.value)) {
+            final why = if (marked > 0) "its header says it is generated" else "a target declares it as an output";
+            found.append(Finding{ path = f.value, line = if (marked > 0) marked else 1,
+                message = "generated code outside a gen/ directory: {why}",
+                hint = "Point the generator's output under a gen/ directory beside the code that uses it." });
+        } else if (!generated and inGen) {
+            found.append(Finding{ path = f.value, line = 1,
+                message = "hand-written code under a gen/ directory: no generated header and no target declares it",
+                hint = "Move the file out of gen/, or give it the generator that writes it." });
+        }
+    }
+    return found;
+}
+
+// boundToItsPackage reports whether p cannot move to gen/. A Go test file shares its
+// package's directory; testdata is a fixture read in place.
+export fun boundToItsPackage(p: str) > bool {
+    return p.endsWith("_test.go") or p.startsWith("testdata/") or p.indexOf("/testdata/") != null;
+}
+
+// underGen reports whether p sits inside a directory named gen.
+export fun underGen(p: str) > bool {
+    final parts = p.split("/");
+    foreach (i, part in parts) {
+        if (part == "gen" and i < parts.len() - 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// markerLine is the line of the generated marker in src's leading comment, or 0.
+export fun markerLine(src: str) > int {
+    var n = 0;
+    foreach (line in src.split("\n")) {
+        n = n + 1;
+        final t = line.trim();
+        if (MARKER.match(t) != null) {
+            return n;
+        }
+        if (t != "" and !t.startsWith("//")) {
+            return 0;
+        }
+    }
+    return 0;
+}
+
+test "generated files under gen/ and hand-written files outside it pass" {
+    final files = support\fixture({
+        "api/gen/api.go": "// Code generated by protoc. DO NOT EDIT.\n\npackage apigen\n",
+        "api/api.go": "package api\n",
+        "spells/gen/types.buzz": "// Code generated by magus-utils types. DO NOT EDIT.\nnamespace types;\n",
+    }).value!;
+    assert\equal(judge(files, outputs: [<str>]).len(), want: 0, message: "clean");
+}
+
+test "a generated header outside gen/ is reported at its line" {
+    final got = judge(support\fixture({"api/api.pb.go": "// Package api.\n// Code generated by protoc. DO NOT EDIT.\npackage api\n"}).value!, outputs: [<str>]);
+    assert\equal(support\messages(got), want: ["generated code outside a gen/ directory: its header says it is generated"], message: "header");
+    assert\equal(got[0].line, want: 2, message: "marker line");
+}
+
+test "a declared output outside gen/ is reported" {
+    final got = judge(support\fixture({"cmd/flags.go": "package cmd\n"}).value!, outputs: ["cmd/flags.go"]);
+    assert\equal(support\messages(got), want: ["generated code outside a gen/ directory: a target declares it as an output"], message: "output");
+}
+
+test "a generated test file or testdata fixture stays beside its package" {
+    final files = support\fixture({
+        "cache/mocks_test.go": "// Code generated by mockery. DO NOT EDIT.\npackage cache\n",
+        "lint/testdata/src/a/a.go": "// Code generated by x. DO NOT EDIT.\npackage a\n",
+    }).value!;
+    assert\equal(judge(files, outputs: [<str>]).len(), want: 0, message: "bound");
+}
+
+test "hand-written code under gen/ is reported" {
+    final got = judge(support\fixture({"api/gen/helper.go": "package apigen\n"}).value!, outputs: [<str>]);
+    assert\equal(support\messages(got), want: ["hand-written code under a gen/ directory: no generated header and no target declares it"], message: "hand-written");
+}
+
+test "an exempt path passes and a stale exemption is reported" {
+    final found = judge(support\fixture({"api/flags.go": "// Code generated by x. DO NOT EDIT.\npackage api\n"}).value!, outputs: [<str>]);
+    assert\equal(exempted(found, exempt: {"api/flags.go": "predates the rule"}).len(), want: 0, message: "exempt");
+    assert\equal(support\messages(exempted([<Finding>], exempt: {"api/flags.go": "predates the rule"})), want: ["exempt names api/flags.go, which the rule does not report"], message: "stale");
+}
+
+test "a marker past the leading comment does not count" {
+    assert\equal(markerLine("package a\n\n// Code generated by x. DO NOT EDIT.\n"), want: 0, message: "body");
+    assert\equal(underGen("gen"), want: false, message: "a file named gen");
+    assert\equal(underGen("a/gen/b.go"), want: true, message: "nested");
+}
