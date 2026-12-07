@@ -6,6 +6,8 @@ package buzz
 // engine.ReplDriver interfaces the shared REPL and magus.pry() drive against.
 
 import (
+	"path/filepath"
+
 	"github.com/egladman/magus/internal/interp/engine"
 	core "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -28,15 +30,25 @@ func (s *session) Frames() []engine.Frame {
 	}
 	out := make([]engine.Frame, len(cf))
 	for i, f := range cf {
-		out[i] = engine.Frame{
-			Source:      f.Source,
-			ShortSrc:    f.Source,
-			CurrentLine: f.Line,
-			Name:        f.Name,
-			What:        "buzz",
-		}
+		out[i] = toEngineFrame(f)
 	}
 	return out
+}
+
+// toEngineFrame keeps the whole path in Source, which .whereami opens, and
+// shortens only the display name. A frame with no file keeps its label in both.
+func toEngineFrame(f vm.DebugFrame) engine.Frame {
+	short := f.Source
+	if f.SourceFile != "" {
+		short = filepath.Base(f.SourceFile)
+	}
+	return engine.Frame{
+		Source:      f.Source,
+		ShortSrc:    short,
+		CurrentLine: f.Line,
+		Name:        f.Name,
+		What:        "buzz",
+	}
 }
 
 func (s *session) Locals(level int) map[string]engine.Value {
@@ -55,13 +67,7 @@ func (s *session) SetStepHook(mask engine.StepMask, cb func(engine.StepEvent, en
 		return
 	}
 	s.core.SetStepHook(fromEngineMask(mask), func(ev vm.StepEvent, f vm.DebugFrame) {
-		cb(toEngineEvent(ev), engine.Frame{
-			Source:      f.Source,
-			ShortSrc:    f.Source,
-			CurrentLine: f.Line,
-			Name:        f.Name,
-			What:        "buzz",
-		})
+		cb(toEngineEvent(ev), toEngineFrame(f))
 	})
 }
 

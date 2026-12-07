@@ -251,7 +251,8 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 	if err != nil {
 		return fmt.Errorf("%s: %w", src.Name, err)
 	}
-	enableScriptCoverage(sess, src.Name, cov)
+	stampScriptSource(sess, src.Name)
+	enableScriptCoverage(sess, cov)
 	stopExec := r.phase("buzz.exec")
 	err = sess.Exec(ctx, src.Code)
 	stopExec()
@@ -302,14 +303,20 @@ func scriptIncludeDirs(dir string) []string {
 	return []string{dir, root}
 }
 
-func enableScriptCoverage(sess *buzz.Session, name string, cov *buzz.LineCoverage) {
+func enableScriptCoverage(sess *buzz.Session, cov *buzz.LineCoverage) {
 	if cov == nil {
 		return
 	}
+	sess.EnableLineCoverage(cov)
+}
+
+// stampScriptSource names the file on every chunk the entry compiles, so a
+// paused frame and a coverage hit both say where they are. Stdin and -e have
+// no file to name.
+func stampScriptSource(sess *buzz.Session, name string) {
 	if path := scriptCoverPath(name); path != "" {
 		sess.SetSourceFile(path)
 	}
-	sess.EnableLineCoverage(cov)
 }
 
 func scriptExecError(name string, err error, lateErr func() error) error {
