@@ -4208,3 +4208,63 @@ func (s *privateNativesSuite) TestAnExternWithNoNativeFailsTheImport() {
 
 	s.Require().ErrorContains(err, `module gauge: extern "GaugeRead" has no native member`)
 }
+
+// sameNameSuite imports two modules that each export note and call it
+// unqualified.
+//
+// BUG: imported with no alias, both modules run in the importer's scope, so
+// each note() call reaches whichever module was imported last. An alias
+// isolates the module, which is the form these tests pin.
+type sameNameSuite struct {
+	suite.Suite
+}
+
+func TestSameName(t *testing.T) { suite.Run(t, new(sameNameSuite)) }
+
+const (
+	sameNameKit    = "export fun note() > str { return \"kit\"; }\nexport fun kitNote() > str { return note(); }\n"
+	sameNameMagpie = "export fun note() > str { return \"magpie\"; }\nexport fun magpieNote() > str { return note(); }\n"
+	sameNameCalls  = `return "{kit\kitNote()} {magpie\magpieNote()} {kit\note()} {magpie\note()}";`
+)
+
+func (s *sameNameSuite) files() *Session {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "kit.buzz"), []byte(sameNameKit), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "magpie.buzz"), []byte(sameNameMagpie), 0o644))
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetIncludeDirs([]string{dir})
+	return sess
+}
+
+func (s *sameNameSuite) decls() *Session {
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetModuleDecls("kit", sameNameKit)
+	sess.SetModuleDecls("magpie", sameNameMagpie)
+	return sess
+}
+
+func (s *sameNameSuite) TestAnAliasedFileModuleCallsItsOwnExport() {
+	v, err := s.files().Eval(context.Background(), `import "kit" as kit; import "magpie" as magpie; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
+
+func (s *sameNameSuite) TestAnAliasedFileModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.files().Eval(context.Background(), `import "magpie" as magpie; import "kit" as kit; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
+
+func (s *sameNameSuite) TestAnAliasedDeclModuleCallsItsOwnExport() {
+	v, err := s.decls().Eval(context.Background(), `import "kit" as kit; import "magpie" as magpie; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
+
+func (s *sameNameSuite) TestAnAliasedDeclModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.decls().Eval(context.Background(), `import "magpie" as magpie; import "kit" as kit; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit magpie kit magpie", v.String())
+}
