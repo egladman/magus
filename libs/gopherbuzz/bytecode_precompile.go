@@ -130,7 +130,7 @@ func CreatePrecompiledDir(dir string) (*DiskBytecodeStore, error) {
 }
 
 // PrecompiledStore is a read-only BytecodeStore over a directory a Precompile
-// filled, such as an embed.FS. The build promised a chunk for every source a
+// filled, such as an embedded file system. The build promised a chunk for every source a
 // run looks up. A missing chunk, or one that does not decode, is reported to
 // miss before the session compiles that source.
 type PrecompiledStore struct {

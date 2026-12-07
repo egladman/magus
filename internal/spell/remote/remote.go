@@ -452,7 +452,7 @@ func packFiles(dir string, names []string, read func(name string) ([]byte, error
 	for _, name := range names {
 		body, err := read(name)
 		if err != nil {
-			return nil, fmt.Errorf("pack: %w", err)
+			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
 		hdr := &tar.Header{
 			Typeflag: tar.TypeReg,
