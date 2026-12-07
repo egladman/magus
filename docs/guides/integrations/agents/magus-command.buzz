@@ -654,7 +654,7 @@ fun main(args: [str]) > void {
     if (shellCall) {
         foreach (word in callFlags(event)) { newest.append(word); }
     }
-    final judged = hook\judgeFirstLoaded(hook\binCandidates(bin, cwd: cwd),
+    final judged = hook\judgeFirstLoaded(hook\binCandidates(bin),
         ask: fun (candidate: str) > proc\ExecResult? => ask(Guard{ bin = candidate, payload = payload, response = marked, dir = cwd },
             attributed: attributed, newest: newest));
     final result = judged.result;

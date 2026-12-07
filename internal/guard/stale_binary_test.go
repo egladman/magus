@@ -1100,35 +1100,60 @@ func TestRecoveryLine(t *testing.T) {
 		{"./magus buzz hack/dev/bootstrap-checkout.buzz -- -C /w/a", "lease-a", true},
 		{"./magus buzz hack/dev/bootstrap-checkout.buzz && git push", "lease-a", false},
 		{"/repo/magus buzz hack/dev/bootstrap-worktree.buzz -- --job x --from /repo", "", true},
+		{"/repo/magus buzz hack/dev/bootstrap-worktree.buzz -- --job x --into /w/a", "", true},
+		{"/repo/magus buzz hack/dev/bootstrap-worktree.buzz -- --job x --into /w/a && git commit -qam x", "", false},
+		{"./magus buzz hack/dev/bootstrap-checkout.buzz -- -C /w/a --recover", "", true},
 	} {
 		assert.Equal(t, tc.want, recoveryLine(t.Context(), tc.line, DialectBash, tc.lease, tc.lease == "", at), "%s (lease %q)", tc.line, tc.lease)
 	}
 }
 
-// A stale-binary deny never names a command the same rule would deny.
+// A stale-binary deny never names a command the same rule would deny. In a root
+// checkout holding changes, which the checkout.bootstrap script refuses, it names
+// the script that places ./magus from them.
 func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 	for _, tc := range []struct {
 		name, lease string
 		builds      bool
 	}{{"root", "", true}, {"integrator", "lease-a", true}, {"worker", "lease-a", false}} {
 		for _, hasBinary := range []bool{true, false} {
-			root := t.TempDir()
-			if hasBinary {
-				require.NoError(t, os.WriteFile(filepath.Join(root, "magus"), nil, 0o755))
+			for _, dirty := range []bool{false, true} {
+				root := t.TempDir()
+				if hasBinary {
+					require.NoError(t, os.WriteFile(filepath.Join(root, "magus"), nil, 0o755))
+				}
+				declareCheckoutHook(t, root)
+				if dirty {
+					out, err := exec.Command("git", "init", "-q", root).CombinedOutput()
+					require.NoError(t, err, string(out))
+					servesScript(t, root, testCheckoutHook, "build ./magus in a checkout", recoverSituation+" -- -C {checkout} --recover")
+				}
+				at := magusRepoAt
+				at.workspace, at.dir = root, root
+				fix := binaryRemedy(t.Context(), true, root, tc.lease, tc.builds)
+				line := replayLine(t, fix.say)
+				if dirty && tc.lease == "" {
+					assert.True(t, strings.HasSuffix(line, fmt.Sprintf(" -C %s --recover", root)), line)
+				}
+				// A worker's line is the main session's to run.
+				lease := tc.lease
+				if !tc.builds {
+					lease = ""
+				}
+				assert.True(t, recoveryLine(t.Context(), line, DialectBash, lease, true, at), "%s (binary %v, dirty %v) names %q: %s", tc.name, hasBinary, dirty, line, fix.say)
 			}
-			declareCheckoutHook(t, root)
-			at := magusRepoAt
-			at.workspace, at.dir = root, root
-			fix := binaryRemedy(t.Context(), true, root, tc.lease, tc.builds)
-			line := replayLine(t, fix.say)
-			// A worker's line is the main session's to run.
-			lease := tc.lease
-			if !tc.builds {
-				lease = ""
-			}
-			assert.True(t, recoveryLine(t.Context(), line, DialectBash, lease, true, at), "%s (binary %v) names %q: %s", tc.name, hasBinary, line, fix.say)
 		}
 	}
+}
+
+func TestARootHoldingChangesWithNoRecoveryScriptSaysItFellBack(t *testing.T) {
+	root := t.TempDir()
+	declareCheckoutHook(t, root)
+	out, err := exec.Command("git", "init", "-q", root).CombinedOutput()
+	require.NoError(t, err, string(out))
+	fix := binaryRemedy(t.Context(), true, root, "", true)
+	assert.Contains(t, fix.say, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, root))
+	assert.Contains(t, fix.say, "no script serves "+recoverSituation+", so this falls back")
 }
 
 // A rebuild judged while the knowledge store could not vouch for the target policies

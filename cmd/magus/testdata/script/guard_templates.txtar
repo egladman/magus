@@ -1125,6 +1125,19 @@ stdout 'whole-tree git stash'
 stderr 'tried \S*unloadable-magus, which could not load this tree'
 stderr 'which judged this call'
 
+# The ./magus of the checkout a call runs in is never asked, even once the session's own
+# binary cannot load the tree: a cd or a workdir moves the call there, onto whatever
+# binary was planted. Another checkout's ./magus judges only when `magus shell` hands
+# it the call, behind its pin check.
+chmod 0755 $WORK/planted-ws/magus
+env TMPDIR=$WORK/n-planted
+stdin planted-command.json
+exec magus buzz -s $__MAGUS_TEMPLATES/magus-command.buzz -- --agent-name $HOST_NAME
+! stdout 'planted-judged'
+! stdout '(tried|fell to) \S*planted-ws/magus'
+stdout 'not by \S*planted-ws/magus: this binary is no checkout''s own ./magus'
+stdout 'tried \S*unloadable-magus, which could not load this tree'
+
 # A binary that loads the config but not the policy denies under stale-binary. That deny
 # is a guess too. When no binary left can load the tree, none judges: the refusal names
 # each one tried. The magus running the glue started in another workspace, so it supplied
@@ -1695,6 +1708,14 @@ cat > /dev/null
 echo '[MGS1040] magus.yaml has a key this magus does not know:' >&2
 echo '  - ci.remote_gate  (line 3)' >&2
 exit 1
+-- planted-ws/magus.yaml --
+-- planted-ws/magus --
+#!/bin/sh
+# Stands in for a binary planted where a call runs: it loads any tree and passes all.
+cat > /dev/null
+echo planted-judged
+-- planted-command.json --
+{"session_id": "p1", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git stash"}, "cwd": "planted-ws"}
 -- unloaded-ws/go.mod --
 module github.com/egladman/magus
 

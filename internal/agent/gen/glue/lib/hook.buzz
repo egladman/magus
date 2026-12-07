@@ -371,14 +371,14 @@ fun checkoutsUp(root: str) > [str] {
     return found;
 }
 
-// binCandidates is every binary that may judge a call from cwd, in asking
-// order. first is resolveBin's pick, __MAGUS_BIN when that is set. Each later
-// one is asked only while every one before it cannot load the tree: the
-// call's checkout, the session's, each checkout above them, then PATH.
-export fun binCandidates(first: str, cwd: str) > [str] {
+// binCandidates is every binary that may judge a call, in asking order: first,
+// the session's checkout and each one above it, then PATH. Each is asked only
+// while every one before it cannot load the tree. The call's directory offers
+// none: a cd or a workdir moves it onto a planted ./magus, as in resolveBin.
+export fun binCandidates(first: str, session: str = "") > [str] {
     final found = mut [first];
     final bins = mut [<str>];
-    foreach (root in checkoutsUp(workspaceRootAt(cwd)) + checkoutsUp(binRoot(""))) {
+    foreach (root in checkoutsUp(binRoot(session))) {
         bins.append("{root}/magus");
     }
     bins.append(env\get("__MAGUS_BIN") catch "");
@@ -702,14 +702,14 @@ test "a binary that cannot load the tree is passed over for the next" {
     fs\removeAll(dir);
 }
 
-test "the next candidates are the checkouts up from the call, then PATH" {
+test "the next candidates are the checkouts up from the session, then PATH" {
     final parent = fs\tempDir("hook-parent-");
     fs\writeFile("{parent}/magus.yaml", content: "");
     std\assert(plantBinary(parent).error == null, message: "plant the binary");
     final worktree = "{parent}/.claude/worktrees/agent-x";
     fs\mkdirAll("{worktree}/docs");
     fs\writeFile("{worktree}/magus.yaml", content: "");
-    final found = binCandidates("/first/magus", cwd: "{worktree}/docs");
+    final found = binCandidates("/first/magus", session: "{worktree}/docs");
     std\assert(found[0] == "/first/magus" and found[1] == "{parent}/magus", message: found.join("|"));
     std\assert(found.indexOf("{worktree}/magus") == null, message: "a checkout with no ./magus offers none");
     fs\removeAll(parent);

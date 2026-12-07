@@ -892,7 +892,7 @@ func liveCheckoutRow(ctx context.Context, root string) (jobtypes.Job, bool) {
 // runs the checkout.bootstrap script there.
 func jobCheckoutFix(ctx context.Context, root string, row jobtypes.Job) binaryFix {
 	say := placementFix(ctx, root, row, contractMoved(ctx, root, row))
-	return binaryFix{say: fmt.Sprintf("for job %s's checkout, %s", row.ID, say), why: onePerBase, root: root}
+	return binaryFix{say: fmt.Sprintf("for job %s's checkout, %s", row.ID, say), why: onePerBase}
 }
 
 // contractMoved reports a checkout at root whose working tree carries another
@@ -918,30 +918,32 @@ func sameFile(a, b string) bool {
 }
 
 // binaryFix is the fix for a binary that cannot load the tree: say is the likeliest one,
-// carrying at most one command, and why the rationale and the fallbacks.
-// A bootstrap also names the checkout hook it needs.
-// placeFor is the lease whose checkout the main session places ./magus in,
-// "" when the fix is not that.
-type binaryFix struct{ say, why, placeFor, root string }
-
-// next is the fix's command, served as the deny's next under rule.
-func (f binaryFix) next(ctx context.Context, rule denyRuleName) []types.NextStep {
-	if f.placeFor == "" {
-		return nil
-	}
-	n, ok := placementNext(ctx, f.root, rule, f.placeFor)
-	if !ok {
-		return nil
-	}
-	return []types.NextStep{n}
+// carrying at most one command, and why the rationale. serve is the command served
+// beside the deny, and does its effect.
+type binaryFix struct {
+	say, why string
+	serve    []string
+	does     string
 }
 
-// binaryRemedy is the fix for a binary that cannot load the tree at root. The judging
-// binary runs root's checkout.bootstrap script. A worker asks the main session to.
-// With none declared, the fix says it fell back.
-func binaryRemedy(_ context.Context, _ bool, root, lease string, builds bool) binaryFix {
+// next is the fix's command, served as the deny's next under rule.
+func (f binaryFix) next(_ context.Context, rule denyRuleName) []types.NextStep {
+	if len(f.serve) == 0 {
+		return nil
+	}
+	return []types.NextStep{hint.NextForDenyRemedy(string(rule), f.serve, f.does)}
+}
+
+// binaryRemedy is the fix for a binary that cannot load the tree at root: its
+// checkout.bootstrap script, which refuses a tree holding changes. A moved job
+// checkout or a changed root checkout gets a script that accepts one.
+func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) binaryFix {
+	unleased := lease == ""
 	if builds {
 		lease = ""
+	}
+	if row, ok := liveCheckoutRow(ctx, root); ok && contractMoved(ctx, root, row) {
+		return movedCheckoutFix(ctx, root, row, unleased)
 	}
 	hook := config.CheckoutHookAt(root)
 	if hook == "" {
@@ -967,11 +969,82 @@ func binaryRemedy(_ context.Context, _ bool, root, lease string, builds bool) bi
 			why: onePerBase,
 		}
 	}
-	return binaryFix{
+	fix := binaryFix{
 		say: fmt.Sprintf("ready it with its checkout.bootstrap script, `%s`", line),
 		why: "The script builds a ./magus from the tree's own sources when the one there cannot load it, so the binary it places carries the tree's contract. " +
 			"If the load error names a magusfile line instead, fix that line.",
 	}
+	dirty, known := holdsChanges(ctx, root)
+	if !unleased || known && !dirty {
+		return fix
+	}
+	argv, ok := recoverArgv(ctx, root)
+	if !ok {
+		if known {
+			fix.say += fmt.Sprintf("; no script serves %s, so this falls back to that script, which may refuse a checkout holding changes", recoverSituation)
+		}
+		return fix
+	}
+	fix.say = fmt.Sprintf("place a ./magus built from its working tree, changes and all, with `%s`", shellLine(argv))
+	return fix
+}
+
+// movedCheckoutFix is the fix for row's checkout at root, whose contract moved off its
+// authority's. Only an unleased session is served the line: the script refuses a lease.
+func movedCheckoutFix(ctx context.Context, root string, row jobtypes.Job, unleased bool) binaryFix {
+	fix := jobCheckoutFix(ctx, root, row)
+	if argv, ok := intoArgv(ctx, root, row); ok && unleased {
+		fix.serve, fix.does = argv, "builds ./magus in the job's checkout from its own tree, changes and all."
+	}
+	return fix
+}
+
+// intoSituation is served by the script that builds ./magus in a job's checkout from
+// that checkout's own tree, on the main checkout's binary.
+const intoSituation = placementSituation + "/into"
+
+// recoverSituation is served by the script that places ./magus in a checkout from a
+// working tree holding changes.
+const recoverSituation = placementSituation + "/recover"
+
+// intoArgv is intoSituation's command for row's checkout, read from the scripts index
+// of the main checkout it runs in. False when no script serves it.
+func intoArgv(ctx context.Context, root string, row jobtypes.Job) ([]string, bool) {
+	target := cmp.Or(rowCheckout(row), root)
+	main := repositoryMainCheckout(target)
+	facts := map[string]string{"lease": row.ID, "checkout": target}
+	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(ctx, cmp.Or(main, root)), intoSituation, facts)
+	if !ok {
+		return nil, false
+	}
+	bin := mainCheckout + "/magus"
+	if main != "" {
+		bin = filepath.Join(main, "magus")
+	}
+	return append([]string{bin}, argv[1:]...), true
+}
+
+// recoverArgv is recoverSituation's command for root, run on the judging binary.
+// False when root's scripts index has no script for it.
+func recoverArgv(ctx context.Context, root string) ([]string, bool) {
+	argv, ok := hint.ServingScriptArgv(workspaceCacheDir(ctx, root), recoverSituation, map[string]string{"checkout": root})
+	if !ok {
+		return nil, false
+	}
+	if exe, err := os.Executable(); err == nil {
+		argv[0] = exe
+	}
+	return argv, true
+}
+
+// holdsChanges reports whether the checkout at root holds changes, untracked files
+// included, as the checkout.bootstrap script counts them. known is false when git cannot say.
+func holdsChanges(ctx context.Context, root string) (dirty, known bool) {
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "status", "--porcelain").Output()
+	if err != nil {
+		return false, false
+	}
+	return len(out) > 0, true
 }
 
 // ownBootstrapLine is the line that builds a ./magus at the HEAD of root, a
