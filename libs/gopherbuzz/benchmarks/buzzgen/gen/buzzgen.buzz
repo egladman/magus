@@ -208,6 +208,32 @@ export fun pad(text: str, width: int, zero: bool, left: bool) > str {
     return " ".repeat(missing) + text;
 }
 
+export fun rem(x: int, y: int) > int {
+    final r = x % y;
+    if (r != 0 and (r < 0) != (x < 0)) { return r - y; }
+    return r;
+}
+
+export fun shl(x: int, y: int) > int {
+    var r = x;
+    var n = y;
+    while (n > 31) {
+        r = r << 31;
+        n = n - 31;
+    }
+    return r << n;
+}
+
+export fun shr(x: int, y: int) > int {
+    var r = x;
+    var n = y;
+    while (n > 31) {
+        r = r >> 31;
+        n = n - 31;
+    }
+    return r >> n;
+}
+
 export fun atoi(text: str) > int !> any {
     if (std\parseInt(text) -> n) {
         return n;
