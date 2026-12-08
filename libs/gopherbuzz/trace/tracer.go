@@ -45,8 +45,8 @@ type Recorder struct {
 	// calibrated is set once overhead has been measured.
 	calibrated bool
 	scratch    []uint64
-	native   []uint64 // counters at the current native entry
-	report   *Report
+	native     []uint64 // counters at the current native entry
+	report     *Report
 }
 
 type rangeState struct {

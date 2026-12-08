@@ -79,11 +79,11 @@ func TestRecordedNeedsApprovalAnswersOnlyWhileTheSourcesHold(t *testing.T) {
 	assert.Equal(t, types.TargetPolicyIndex{
 		Projects: []string{"."},
 		Targets: []types.TargetPolicy{{
-			TargetRef: types.TargetRef{Project: ".", Target: "bench"},
+			TargetRef:     types.TargetRef{Project: ".", Target: "bench"},
 			NeedsApproval: true,
-			Reason:    "launches paid sessions",
-			SkipCache: true,
-			ReachedBy: []types.TargetRef{{Project: ".", Target: "suite"}},
+			Reason:        "launches paid sessions",
+			SkipCache:     true,
+			ReachedBy:     []types.TargetRef{{Project: ".", Target: "suite"}},
 		}},
 		Declared: []types.DeclaredProject{{
 			Path: ".", Sources: []types.Glob{{Pattern: "magusfile.buzz"}}, Magusfile: []string{"bench", "lint", "suite"},
@@ -129,11 +129,11 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 	assert.Equal(t, types.TargetPolicyIndex{
 		Projects: []string{"."},
 		Targets: []types.TargetPolicy{{
-			TargetRef: types.TargetRef{Project: ".", Target: "bench"},
+			TargetRef:     types.TargetRef{Project: ".", Target: "bench"},
 			NeedsApproval: true,
-			Reason:    "launches paid sessions",
-			SkipCache: true,
-			ReachedBy: []types.TargetRef{{Project: ".", Target: "suite"}},
+			Reason:        "launches paid sessions",
+			SkipCache:     true,
+			ReachedBy:     []types.TargetRef{{Project: ".", Target: "suite"}},
 		}},
 		Declared: []types.DeclaredProject{{
 			Path:      ".",

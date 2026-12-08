@@ -34,7 +34,7 @@ func TestDefaults(t *testing.T) {
 		"lease-claim":          Deny,
 		"lease-checkout":       Deny,
 		"push-unverified":      Deny,
-		"needs-approval":           Deny,
+		"needs-approval":       Deny,
 		"lease-state":          Advise,
 		"leased-path":          Advise,
 		"split-run":            Advise,

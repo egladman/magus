@@ -15,8 +15,8 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	bentfuzzy "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/fuzzy"
-	bentledger "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/ledger"
 	bentgapbuffer "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer"
+	bentledger "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/ledger"
 	bentlines "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/lines"
 	bentpiecetable "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/piecetable"
 	benttokenizer "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/tokenizer"

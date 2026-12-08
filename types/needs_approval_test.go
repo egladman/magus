@@ -35,11 +35,11 @@ func TestNeedsApprovalIndexRoundTrips(t *testing.T) {
 	ix := TargetPolicyIndex{
 		Projects: []string{".", "evals"},
 		Targets: []TargetPolicy{{
-			TargetRef: TargetRef{Project: ".", Target: "agent-bench-run"},
+			TargetRef:     TargetRef{Project: ".", Target: "agent-bench-run"},
 			NeedsApproval: true,
-			Reason:    "launches paid sessions",
-			SkipCache: true,
-			ReachedBy: []TargetRef{{Project: ".", Target: "bench-all"}},
+			Reason:        "launches paid sessions",
+			SkipCache:     true,
+			ReachedBy:     []TargetRef{{Project: ".", Target: "bench-all"}},
 		}},
 	}
 	b, err := json.Marshal(ix)

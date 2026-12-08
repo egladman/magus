@@ -41,4 +41,3 @@ type JITCode struct {
 	// Cached reports that these bytes equal the compilation the VM enters.
 	Cached bool
 }
-

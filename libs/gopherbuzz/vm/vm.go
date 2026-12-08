@@ -449,8 +449,6 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 	//     the cost is one load per native call and none per instruction.
 	debug := vm.stepHook != nil
 	tracer := vm.tracer
-	// One flag for both, so a run with neither pays the branch it always paid.
-	hooked := debug || tracer != nil
 	for {
 		ins := fetch(code, f.ip) // unchecked fetch; see fetch_unsafe.go (chunk-terminator invariant)
 		f.ip++
@@ -469,7 +467,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 		// session is stepping, it fires once per source-line change before
 		// the line's first instruction executes. frameToDebug reads
 		// lineAt(f.ip-1) — the instruction just fetched — matching this call site.
-		if hooked {
+		if debug || tracer != nil {
 			if debug && vm.stepMask&MaskLine != 0 {
 				if line := f.chunk.lineAt(f.ip - 1); line != 0 && line != vm.lastLine {
 					vm.lastLine = line

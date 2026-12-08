@@ -420,6 +420,7 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
         "libs/codec/json/*.go", "libs/diagnostics/*.go",
         "libs/gopherbuzz/*.go", "libs/gopherbuzz/ast/*.go", "libs/gopherbuzz/token/*.go",
         "libs/gopherbuzz/types/*.go", "libs/gopherbuzz/vm/*.go",
+        "libs/gopherbuzz/internal/codec/*.go", "libs/gopherbuzz/trace/*.go",
         "go.mod", "go.sum", "go.work", "go.work.sum", "mise.toml",
         "internal/interp/bindings/opencode/plugin.buzz",
         "libs/gopherbuzz/std/*.buzz", "libs/gopherbuzz/std/gen/*.buzz",
@@ -436,6 +437,7 @@ export fun go_build(ctx: magus\Context, args: [str]) > void !> any {
         ".claude/magus/tools/*", ".codex/magus/tools/*",
         ".cursor/magus/tools/*", ".opencode/magus/tools/*",
         ".opencode/magus/magus-opencode.wasm",
+        ".claude/settings.json", ".claude/agents/magus-scout.md",
         ".codex/hooks.json", ".codex/agents/*.toml", ".codex/rules/magus.rules",
         ".cursor/hooks.json", ".cursor/agents/*.md",
         ".opencode/agents/*.md", ".opencode/plugins/magus.js",
@@ -1259,6 +1261,7 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
 // hand-authored.
 export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([
+        ".claude/skills/gopherbuzz-self-improve*/**",
         ".claude/skills/magus-architecture-review*/**",
 		".claude/skills/magus-test-design*/**",
         ".claude/skills/magus-buzz-review*/**",
@@ -1276,6 +1279,7 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".claude/skills/magus-sdk*/**",
         ".claude/skills/magus-vcs-hygiene*/**",
         ".claude/skills/magus-workspace-rules*/**",
+        ".agents/skills/gopherbuzz-self-improve*/**",
         ".agents/skills/magus-architecture-review*/**",
 		".agents/skills/magus-test-design*/**",
         ".agents/skills/magus-buzz-review*/**",
@@ -1293,6 +1297,7 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".agents/skills/magus-sdk*/**",
         ".agents/skills/magus-vcs-hygiene*/**",
         ".agents/skills/magus-workspace-rules*/**",
+        ".opencode/skills/gopherbuzz-self-improve*/**",
         ".opencode/skills/magus-architecture-review*/**",
 		".opencode/skills/magus-test-design*/**",
         ".opencode/skills/magus-buzz-review*/**",
