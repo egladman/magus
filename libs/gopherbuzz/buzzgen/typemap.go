@@ -210,11 +210,14 @@ func funcType(t *types.Signature, o TypeOptions) (BuzzType, error) {
 	}
 	var params []string
 	for i := range t.Params().Len() {
+		if isContext(t.Params().At(i).Type()) {
+			continue
+		}
 		p, err := LowerParamType(t.Params().At(i).Type(), o)
 		if err != nil {
 			return BuzzType{}, err
 		}
-		params = append(params, fmt.Sprintf("p%d: %s", i, p.Name))
+		params = append(params, fmt.Sprintf("p%d: %s", len(params), p.Name))
 	}
 	res, err := lowerResults(t.Results(), o)
 	if err != nil {

@@ -51,6 +51,9 @@ func interfaceDecl(obj *types.TypeName, o TypeOptions) ([]byte, error) {
 		names := paramNames(sig)
 		params := make([]string, 0, sig.Params().Len())
 		for j := range sig.Params().Len() {
+			if isContext(sig.Params().At(j).Type()) {
+				continue
+			}
 			bt, err := LowerParamType(sig.Params().At(j).Type(), o)
 			if err != nil {
 				return nil, fmt.Errorf("interface %s: method %s: %w", obj.Name(), m.Name(), err)

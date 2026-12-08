@@ -252,6 +252,9 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	}
 	for i := range sig.Params().Len() {
 		p := sig.Params().At(i)
+		if isContext(p.Type()) {
+			continue
+		}
 		bt, err := LowerParamType(p.Type(), f.typeOptions())
 		if err != nil {
 			return "", fmt.Errorf("parameter %s: %w", p.Name(), err)
@@ -665,6 +668,9 @@ func (f *fn) assign(s *ast.AssignStmt) error {
 func (f *fn) assignOne(lhs, rhs ast.Expr, define bool) error {
 	if id, ok := lhs.(*ast.Ident); ok && id.Name == "_" {
 		return f.discard(rhs)
+	}
+	if isContext(f.exprType(lhs)) && f.passesContext(rhs) {
+		return nil
 	}
 	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok {
 		if isBuiltin(f.info, call, "append") {
