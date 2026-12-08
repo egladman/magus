@@ -23,11 +23,10 @@ func hostedFamily() family {
 // missingLibrary names the Go packages whose calls need a Buzz library that
 // does not exist yet, and what that library would hold.
 var missingLibrary = map[string]string{
-	"time":          "no time module: no instant, duration arithmetic, zone or formatting",
+	"time":          "the clock, sleep and zones are system access, held for the host-modules design: no call into time is lowered yet",
 	"log/slog":      "no structured log",
 	"net/http":      "no HTTP server; magus hosts a client module outside gopherbuzz/std",
 	"database/sql":  "no SQL driver reachable from Buzz",
-	"net/url":       "magus hosts a url module outside gopherbuzz/std",
 	"net":           "no sockets or interface addresses",
 	"net/netip":     "no address type",
 	"encoding/json": "std serialize decodes to Boxed; nothing decodes into a declared object by field tags",

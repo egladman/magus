@@ -206,6 +206,9 @@ func (f *fn) selector(x *ast.SelectorExpr) (string, error) {
 					if member.Import != "" {
 						f.u.modules[member.Import] = true
 					}
+					if member.Support != "" {
+						f.u.helper(member.Support)
+					}
 					return member.Expr, nil
 				}
 				return "", foreign(x.Pos(), pkg.Path(), x.Sel.Name)
@@ -838,6 +841,9 @@ func (f *fn) mappedCall(x *ast.CallExpr, obj *types.Func, recv ast.Expr) (c call
 	}
 	if call.Import != "" {
 		f.u.modules[call.Import] = true
+	}
+	if call.Support != "" {
+		f.u.helper(call.Support)
 	}
 	return callText{code: code, rule: rule}, true, nil
 }
