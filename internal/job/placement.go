@@ -247,7 +247,8 @@ func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
 		return r.unread(p, fmt.Sprintf("its head %s is not in this repository: %v", p.Name(), err))
 	}
 	p.Branch = r.branchAt(row)
-	missing, err := r.lacking(ctx, row.Head)
+	checkpoint := checkpointRevision(row.Checkpoint)
+	missing, err := r.lacking(ctx, row.Head, checkpoint)
 	if err != nil {
 		return r.unread(p, fmt.Sprintf("whether a base holds %s: %v", p.Name(), err))
 	}
@@ -257,7 +258,7 @@ func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
 	}
 	p.Commits = missing
 	for _, c := range r.changes {
-		if held, err := r.holds(ctx, c.Head, row.Head); err == nil && held {
+		if missing, err := r.missing(ctx, c.Head, row.Head, checkpoint); err == nil && missing == 0 {
 			p.Place, p.Change = placeProposed, c.ID
 			return p
 		}
@@ -298,10 +299,10 @@ func (r placeRead) branchAt(row job.Job) string {
 }
 
 // lacking is the fewest of head's commits a base lacks, 0 when one holds them.
-func (r placeRead) lacking(ctx context.Context, head string) (int, error) {
+func (r placeRead) lacking(ctx context.Context, head, checkpoint string) (int, error) {
 	fewest := -1
 	for _, base := range r.bases {
-		missing, err := r.missing(ctx, base, head)
+		missing, err := r.missing(ctx, base, head, checkpoint)
 		if err != nil {
 			return 0, err
 		}
@@ -315,24 +316,20 @@ func (r placeRead) lacking(ctx context.Context, head string) (int, error) {
 	return max(fewest, 0), nil
 }
 
-func (r placeRead) holds(ctx context.Context, at, head string) (bool, error) {
-	missing, err := r.missing(ctx, at, head)
-	return missing == 0, err
-}
-
-func (r placeRead) missing(ctx context.Context, at, head string) (int, error) {
+func (r placeRead) missing(ctx context.Context, at, head, checkpoint string) (int, error) {
+	key := missingKey{head: at, tip: head, checkpoint: checkpoint}
 	r.mu.Lock()
-	missing, known := r.answers.get(at, head)
+	missing, known := r.answers.known[key]
 	r.mu.Unlock()
 	if known {
 		return missing, nil
 	}
-	_, missing, err := reached(ctx, r.driver, r.root, at, head)
+	_, missing, err := reachedFrom(ctx, r.driver, r.root, at, head, checkpoint)
 	if err != nil {
 		return 0, err
 	}
 	r.mu.Lock()
-	r.answers.put(at, head, missing)
+	r.answers.record(key, missing)
 	r.mu.Unlock()
 	return missing, nil
 }
@@ -347,6 +344,6 @@ func (r placeRead) upstreamLanded(ctx context.Context, branch, head string) bool
 	if behind, err := r.driver.IsAncestor(ctx, r.root, head, pushed); err != nil || !behind {
 		return false
 	}
-	missing, err := r.lacking(ctx, pushed)
+	missing, err := r.lacking(ctx, pushed, "")
 	return err == nil && missing == 0
 }

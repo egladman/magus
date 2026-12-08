@@ -519,19 +519,20 @@ fun othersBranches(branches: [FinishedBranch], id: str) > [FinishedBranch] {
     return branches.filter(fun (index: int, b: FinishedBranch) > bool => b.job != id);
 }
 
-// placesOf names each place branches wait in: a row off every change by
-// itself, an open change once for all its rows.
+
 fun placesOf(branches: [FinishedBranch]) > [str] {
     final names = mut [<str>];
     final seen: mut {str: bool} = mut {};
     foreach (b in branches) {
+        final key = if (b.change == "") "head:{b.branch}" else "change:{b.change}";
+        if (seen.hasKey(key)) { continue; }
+        seen[key] = true;
+        final jobs = branches
+            .filter(fun (index: int, other: FinishedBranch) > bool => other.change == b.change and (b.change != "" or other.branch == b.branch))
+            .map(fun (index: int, other: FinishedBranch) > str => other.job);
         if (b.change == "") {
-            names.append("{b.branch} (job {b.job}, {b.place}, {b.commits} commit(s))");
-        } else if (!seen.hasKey(b.change)) {
-            seen[b.change] = true;
-            final jobs = branches
-                .filter(fun (index: int, other: FinishedBranch) > bool => other.change == b.change)
-                .map(fun (index: int, other: FinishedBranch) > str => other.job);
+            names.append("{b.branch} (job {jobs.join(", ")}, {b.place}, {b.commits} commit(s))");
+        } else {
             names.append("#{b.change} (open change, job(s) {jobs.join(", ")})");
         }
     }
@@ -621,6 +622,15 @@ test "a re-fork does not count its own finished branch toward the limit" {
     std\assert(decideFork(mandate\Fork{ id = "done-1" }, counts: waiting(11), limit: 10).decision == magus\GuardDecision.deny, message: "ten others still refuse");
     final renamed = ForkCounts{ finishedBranches = waiting(9).finishedBranches + [FinishedBranch{ branch = "feature", job = "done-9", commits = 1, place = "local" }] };
     std\assert(decideFork(mandate\Fork{ id = "done-9" }, counts: renamed, limit: 10).decision == magus\GuardDecision.defer, message: "matched by job id, not branch name");
+}
+
+test "two jobs at one head need one integration even on a retry" {
+    final counts = ForkCounts{ finishedBranches = [
+        FinishedBranch{ branch = "shared", job = "one", commits = 1, place = "local" },
+        FinishedBranch{ branch = "shared", job = "two", commits = 1, place = "local" },
+    ] };
+    std\assert(placesOf(counts.finishedBranches).len() == 1, message: "shared head");
+    std\assert(decideFork(mandate\Fork{ id = "one" }, counts: counts, limit: 1).decision == magus\GuardDecision.deny, message: "two still waits");
 }
 
 test "rows on one open change count as one place" {

@@ -447,19 +447,20 @@ const unmergedFactsFile = "unmerged-facts.jsonl"
 
 // unmergedFact is what the version control last said of one row's head.
 type unmergedFact struct {
-	ID       string   `json:"id"`
-	Branch   string   `json:"branch"`
-	Head     string   `json:"head"`
-	Short    string   `json:"short,omitempty"`
-	Updated  int64    `json:"updated"`
-	Where    string   `json:"where,omitempty"`
-	Dirty    []string `json:"dirty,omitempty"`
-	DirtyAt  int64    `json:"dirty_at,omitempty"`
-	Tip      string   `json:"tip,omitempty"`
-	Remote   string   `json:"remote,omitempty"`
-	Merged   bool     `json:"merged,omitempty"`
-	Commits  int      `json:"commits,omitempty"`
-	MergedAt int64    `json:"merged_at,omitempty"`
+	ID         string   `json:"id"`
+	Branch     string   `json:"branch"`
+	Head       string   `json:"head"`
+	Checkpoint string   `json:"checkpoint,omitempty"`
+	Short      string   `json:"short,omitempty"`
+	Updated    int64    `json:"updated"`
+	Where      string   `json:"where,omitempty"`
+	Dirty      []string `json:"dirty,omitempty"`
+	DirtyAt    int64    `json:"dirty_at,omitempty"`
+	Tip        string   `json:"tip,omitempty"`
+	Remote     string   `json:"remote,omitempty"`
+	Merged     bool     `json:"merged,omitempty"`
+	Commits    int      `json:"commits,omitempty"`
+	MergedAt   int64    `json:"merged_at,omitempty"`
 	// Changes are the open change heads the answer was read against.
 	Changes string `json:"changes,omitempty"`
 	// CutAt is when a read gave up on the row. The next starts elsewhere.
@@ -616,8 +617,10 @@ func (r *unmergedRead) place(ctx context.Context, row job.Job, stored unmergedFa
 	}
 	rr.seen = stored.Head == head && stored.Tip != "" && (where == "" || stored.DirtyAt != 0)
 	rr.fact = stored
-	if stored.Head != head {
-		rr.fact = unmergedFact{ID: row.ID, Branch: r.branch, Head: head}
+	checkpoint := checkpointRevision(row.Checkpoint)
+	if stored.Head != head || stored.Checkpoint != checkpoint {
+		rr.fact = unmergedFact{ID: row.ID, Branch: r.branch, Head: head, Checkpoint: checkpoint}
+		rr.seen = false
 	}
 	interval := int64(landingInterval / time.Second)
 	moved := rr.fact.Tip != r.tip || rr.fact.Remote != r.remote
@@ -692,17 +695,17 @@ func (r *unmergedRead) check(ctx context.Context, rr *unmergedRow, row job.Job) 
 // change holds f's head's content ([reached]). Else it counts the commits the
 // branch lacks.
 func (r *unmergedRead) holds(ctx context.Context, f *unmergedFact) (bool, int, error) {
-	held, missing, err := reached(ctx, r.driver, r.root, r.tip, f.Head)
+	held, missing, err := reachedFrom(ctx, r.driver, r.root, r.tip, f.Head, f.Checkpoint)
 	if err != nil || held {
 		return held, missing, err
 	}
 	if r.remote != "" {
-		if held, _, err = reached(ctx, r.driver, r.root, r.remote, f.Head); err != nil || held {
+		if held, _, err = reachedFrom(ctx, r.driver, r.root, r.remote, f.Head, f.Checkpoint); err != nil || held {
 			return held, 0, err
 		}
 	}
 	for _, c := range r.changes {
-		if held, _, err = reached(ctx, r.driver, r.root, c.Head, f.Head); err == nil && held {
+		if held, _, err = reachedFrom(ctx, r.driver, r.root, c.Head, f.Head, f.Checkpoint); err == nil && held {
 			return true, 0, nil
 		}
 	}

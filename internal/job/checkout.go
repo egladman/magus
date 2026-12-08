@@ -996,11 +996,34 @@ func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string
 	if len(paths) == 0 {
 		return true, 0, nil
 	}
+	return reachedPaths(ctx, driver, root, base, tip, "", paths)
+}
+
+func reachedFrom(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string) (bool, int, error) {
+	if checkpoint == "" || checkpoint == tip {
+		return reached(ctx, driver, root, base, tip)
+	}
+	inherited, err := driver.IsAncestor(ctx, root, checkpoint, base)
+	if err != nil || inherited {
+		return reached(ctx, driver, root, base, tip)
+	}
+	ancestor, err := driver.IsAncestor(ctx, root, checkpoint, tip)
+	if err != nil || !ancestor {
+		return reached(ctx, driver, root, base, tip)
+	}
+	paths, err := driver.RangeFiles(ctx, root, checkpoint, tip, nil)
+	if err != nil || len(paths) == 0 {
+		return reached(ctx, driver, root, base, tip)
+	}
+	return reachedPaths(ctx, driver, root, base, tip, checkpoint, paths)
+}
+
+func reachedPaths(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string, paths []string) (bool, int, error) {
 	differ, err := vcs.DifferingPaths(ctx, driver, root, base, tip, paths)
 	if err != nil {
 		return false, 0, err
 	}
-	if len(differ) == 0 || mergeChangesNothing(ctx, driver, root, "", types.Commit{ID: tip}, types.Commit{ID: base}) {
+	if len(differ) == 0 || mergeChangesNothing(ctx, driver, root, checkpoint, types.Commit{ID: tip}, types.Commit{ID: base}) {
 		return true, 0, nil
 	}
 	// A squash the base edited since, with a conflict, reads as tip at the commit that landed it.
@@ -1020,6 +1043,9 @@ func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string
 		if len(off) == 0 {
 			return true, 0, nil
 		}
+	}
+	if checkpoint != "" {
+		base = checkpoint
 	}
 	commits, err := driver.RangeCommits(ctx, root, base, tip, nil)
 	if err != nil {
@@ -1080,20 +1106,35 @@ func ForkFacts(ctx context.Context, root string, rows []job.Job, last FullTest, 
 	return facts
 }
 
-// withPlaces records each waiting or proposed row of placed with its place
-// and change. A reader counts one place per open change holding rows and one
-// per row off every change, so stacking on an open change adds nothing.
 func withPlaces(facts job.ForkFacts, placed []workPlace) job.ForkFacts {
 	var branches []string
+	names := map[string]string{}
+	owners := map[string]string{}
+	for _, p := range placed {
+		if p.Waiting() && p.Branch != "" {
+			owners[p.Branch] = p.Head
+		}
+	}
 	for _, p := range placed {
 		switch {
 		case p.Place == placeUnread:
 			facts.UnreadRows = append(facts.UnreadRows, fmt.Sprintf("job %s: %s; %s", p.Job, p.Why, p.Fix))
 		case p.Place == placeProposed || p.Waiting():
-			facts.FinishedBranches = append(facts.FinishedBranches, job.FinishedBranch{Branch: p.Name(), Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
-			if p.Place != placeProposed && p.Branch != "" {
-				branches = append(branches, p.Branch)
+			name := p.Name()
+			if p.Waiting() {
+				if first, seen := names[p.Head]; seen {
+					name = first
+				} else {
+					if other, used := owners[name]; used && other != p.Head {
+						name = p.Head
+					}
+					names[p.Head], owners[name] = name, p.Head
+					if p.Branch != "" {
+						branches = append(branches, p.Branch)
+					}
+				}
 			}
+			facts.FinishedBranches = append(facts.FinishedBranches, job.FinishedBranch{Branch: name, Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
 		}
 	}
 	if len(branches) > 0 {
@@ -1109,25 +1150,28 @@ func withPlaces(facts job.ForkFacts, placed []workPlace) job.ForkFacts {
 	return facts
 }
 
-// finishedPlaces names each place branches wait in: a row off every change by
-// itself, an open change once for all its rows, in first-seen order.
 func finishedPlaces(branches []job.FinishedBranch) []string {
 	var names []string
-	slot := map[string]int{}
-	jobs := map[string][]string{}
+	type place struct{ change, branch string }
+	jobs := map[place][]string{}
+	var order []job.FinishedBranch
 	for _, b := range branches {
+		if b.Change != "" {
+			b.Branch = ""
+		}
+		key := place{b.Change, b.Branch}
+		if len(jobs[key]) == 0 {
+			order = append(order, b)
+		}
+		jobs[key] = append(jobs[key], b.Job)
+	}
+	for _, b := range order {
+		b.Job = strings.Join(jobs[place{b.Change, b.Branch}], ", ")
 		if b.Change == "" {
 			names = append(names, b.String())
-			continue
+		} else {
+			names = append(names, fmt.Sprintf("#%s (open change, job(s) %s)", b.Change, b.Job))
 		}
-		if _, seen := slot[b.Change]; !seen {
-			slot[b.Change] = len(names)
-			names = append(names, "")
-		}
-		jobs[b.Change] = append(jobs[b.Change], b.Job)
-	}
-	for id, i := range slot {
-		names[i] = fmt.Sprintf("#%s (open change, job(s) %s)", id, strings.Join(jobs[id], ", "))
 	}
 	return names
 }
