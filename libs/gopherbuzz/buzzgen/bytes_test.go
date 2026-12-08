@@ -79,8 +79,33 @@ func (s *BytesSuite) TestOtherBinaryMethodsRefuse() {
 	s.refuses("import \"encoding/binary\"\nfunc F(b []byte) uint32 { return binary.BigEndian.Uint32(b) }", stdGap("encoding/binary"), "bigEndian.Uint32")
 }
 
-func (s *BytesSuite) TestStringToByteSliceRefuses() {
-	s.refuses("func F(s string) []byte { return []byte(s) }", gapConversion, "string to []byte")
+func (s *BytesSuite) TestStringToByteSliceAgreementCases() {
+	cases := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "string to bytes preserves arbitrary raw bytes",
+			src: `package probe
+func Probe() string { raw := []byte{255, 0, 192, 128, 226, 130}; return string([]byte(string(raw))) }
+`,
+		},
+		{
+			name: "conversion returns fresh mutable slices",
+			src: `package probe
+func Probe() string { source := string([]byte{255, 0}); first := []byte(source); second := []byte(source); first[0] = 1; return string([]byte(source)) + "|" + string(first) + "|" + string(second) }
+`,
+		},
+		{
+			name: "empty string converts to empty byte slice",
+			src: `package probe
+func Probe() string { return string([]byte("")) }
+`,
+		},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() { s.agree(tc.src) })
+	}
 }
 
 func (s *BytesSuite) TestByteOperationsAgreementCases() {

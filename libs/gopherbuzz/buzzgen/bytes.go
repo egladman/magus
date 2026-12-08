@@ -79,6 +79,14 @@ export fun bytesString(bytes: [int]?) > str {
     return raw.read(data.len());
 }
 
+export fun stringBytes(text: str) > mut [int] {
+    final bytes: mut [int] = mut [];
+    for (var i = 0; i < text.len(); i += 1) {
+        bytes.append(text.byte(i));
+    }
+    return bytes;
+}
+
 export fun bigEndianUint16(bytes: [int]) > int {
     return bytes[0] * 256 + bytes[1];
 }
@@ -97,6 +105,16 @@ func (f *fn) otherConversion(x *ast.CallExpr, to, from types.Type) (string, erro
 			}
 			f.u.helper("bytes")
 			return supportName + "\\bytesString(" + value + ")", nil
+		}
+	}
+	if slice, ok := to.Underlying().(*types.Slice); ok && types.Identical(slice.Elem(), types.Typ[types.Byte]) {
+		if basic, ok := from.Underlying().(*types.Basic); ok && basic.Kind() == types.String {
+			value, err := f.expr(x.Args[0])
+			if err != nil {
+				return "", err
+			}
+			f.u.helper("bytes")
+			return supportName + "\\stringBytes(" + value + ")", nil
 		}
 	}
 	return "", refuseAt(x.Pos(), gapConversion, "%s to %s: strings and byte slices need a byte buffer type Buzz lacks", from, to)
