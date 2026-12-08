@@ -441,24 +441,6 @@ func (c *interfaceCheck) use(n ast.Node, callees map[ast.Expr]bool) error {
 				return refuseAt(x.Pos(), gapInterfaceType, "interface %s: comparing one is not lowered; %s", t, callsOnly)
 			}
 		}
-	case *ast.CompositeLit:
-		if len(x.Elts) == 0 {
-			return nil
-		}
-		var elems []types.Type
-		switch u := c.info.TypeOf(x).Underlying().(type) {
-		case *types.Slice:
-			elems = []types.Type{u.Elem()}
-		case *types.Array:
-			elems = []types.Type{u.Elem()}
-		case *types.Map:
-			elems = []types.Type{u.Key(), u.Elem()}
-		}
-		for _, t := range elems {
-			if isProtocol(t) {
-				return refuseAt(x.Pos(), gapInterfaceType, "interface %s: a literal holding one is typed by its first element in Buzz; build it with append", t)
-			}
-		}
 	case *ast.SwitchStmt:
 		if x.Tag != nil && isProtocol(c.info.TypeOf(x.Tag)) {
 			return refuseAt(x.Pos(), gapInterfaceType, "interface %s: a switch comparing one is not lowered; %s", c.info.TypeOf(x.Tag), callsOnly)

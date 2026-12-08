@@ -440,7 +440,10 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		if len(x.Elts) == 0 {
 			return bt.Zero, nil
 		}
-		var items []string
+		items, err := f.annotation(bt, elem)
+		if err != nil {
+			return "", err
+		}
 		for _, elt := range x.Elts {
 			if _, ok := elt.(*ast.KeyValueExpr); ok {
 				return f.sparseLiteral(elt)
@@ -456,7 +459,10 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		if len(x.Elts) == 0 {
 			return bt.Zero, nil
 		}
-		var items []string
+		items, err := f.annotation(bt, u.Elem())
+		if err != nil {
+			return "", err
+		}
 		for _, elt := range x.Elts {
 			kv := elt.(*ast.KeyValueExpr)
 			k, err := f.element(kv.Key, u.Key())
@@ -472,6 +478,20 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		return "mut {" + strings.Join(items, ", ") + "}", nil
 	}
 	return "", refuseAt(x.Pos(), gapExpression, "composite literal of %s", t)
+}
+
+// annotation opens a non-empty list or map literal of bt with its element
+// types when elem is nullable, and is empty otherwise. Buzz types an
+// unannotated literal by its first element, which is never null, so a
+// literal of pointers or interfaces would reject a null or a second
+// implementer. Annotating only then keeps every other literal as written.
+func (f *fn) annotation(bt BuzzType, elem types.Type) ([]string, error) {
+	eb, err := f.buzzType(elem)
+	if err != nil || !eb.Nullable {
+		return nil, err
+	}
+	// bt.Zero is the empty typed literal, `mut [<T>]` or `mut {<K: V>}`.
+	return []string{bt.Zero[len("mut [") : len(bt.Zero)-1]}, nil
 }
 
 // element lowers a literal's element, whose own literal may leave its

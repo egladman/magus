@@ -330,11 +330,29 @@ func IsFault(c Coder) bool {
 }`, gapInterfaceType, "a type assertion on one is not lowered")
 }
 
-func (s *InterfacesSuite) TestLiteralOfInterfaceElementsRefuses() {
-	s.refuses(`type Coder interface { Code() string }
-type Fault struct {}
-func (f *Fault) Code() string { return "fault" }
-func All() []Coder { return []Coder{&Fault{}} }`, gapInterfaceType, "a literal holding one is typed by its first element")
+func (s *InterfacesSuite) TestLiteralOfInterfaceElementsAgrees() {
+	s.agree(`package probe
+
+type Shape interface{ Name() string }
+
+type Rect struct{}
+
+func (r *Rect) Name() string { return "rect" }
+
+type Square struct{}
+
+func (q *Square) Name() string { return "square" }
+
+func Probe() string {
+	shapes := []Shape{&Rect{}, &Square{}}
+	byKey := map[string]Shape{"a": &Square{}, "b": &Rect{}}
+	out := ""
+	for _, s := range shapes {
+		out += s.Name() + " "
+	}
+	return out + byKey["a"].Name() + " " + byKey["b"].Name()
+}
+`)
 }
 
 func (s *InterfacesSuite) TestMethodValueRefuses() {

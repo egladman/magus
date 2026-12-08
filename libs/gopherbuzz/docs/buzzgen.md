@@ -98,8 +98,10 @@ refuses when the `*T` may be nil, since Go then holds a typed nil and Buzz has
 none; when T implements the interface by value; when T gets a method from an
 embedded field; and when importing the protocol would close a module cycle.
 Only calls go through a protocol: comparing an interface, a type switch or
-assertion on one, a method value, a conversion between two interfaces and a
-non-empty literal of interface elements refuse.
+assertion on one, a method value and a conversion between two interfaces
+refuse. A non-empty list or map literal whose element is nullable, an
+interface or a pointer, names that element type, `mut [<Shape?>, a, b]`,
+since Buzz otherwise types the literal by its first element.
 
 ## Results
 
@@ -288,7 +290,6 @@ buzzgen but changes something the owner must choose (see Decisions);
 | `pointers`    | `*r = T{...}` on the receiver                                                                                         | assign field by field                                                                                                              | none                            | gen                                                                         |
 | `embedding`   | embedded pointer, embedded non-struct, a literal naming the embedded field, `b.A` as a value, promoted methods        | keep the embedded value as a field and reach promoted names through it                                                             | none                            | decide (6): it changes the object's shape                                   |
 | `interfaces`  | comparing one, a type switch or assertion on one, a conversion between two, a method value                            | `==`, `is` and `as?` against the objects declaring the protocol; a method value as a closure over the unwrapped receiver           | one test per case               | gen                                                                         |
-| `interfaces`  | a non-empty literal of interface elements                                                                             | type the literal by its element: `mut [<Shape?> a, b]`                                                                             | none                            | gen                                                                         |
 | `interfaces`  | a value implementer, an implementer by an embedded field, embedded interfaces                                         | a copy at the conversion; the promoted method written on the outer object; the embedded interface's methods listed in the protocol | one object per conversion       | gen                                                                         |
 | `interfaces`  | a named scalar stored in an interface                                                                                 | box it in a generated object at the conversion, so its type survives                                                               | one object per conversion       | gen                                                                         |
 | `mapkeys`     | struct or array key                                                                                                   | key the map by a generated text encoding and keep the key beside the value                                                         | one string per access           | gen                                                                         |
