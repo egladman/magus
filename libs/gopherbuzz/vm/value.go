@@ -82,7 +82,7 @@ const (
 // string is a prefix of buf, and it is neither hashed nor interned.
 type strObj struct {
 	V       string
-	heapIdx uint64
+	heapIdx atomic.Uint64
 	buf     *strBuf
 }
 
@@ -120,9 +120,9 @@ const strHintMax = 64 << 20
 // strHintBits is the width of the length in Chunk.strHint, below the site.
 const strHintBits = 40
 
-// bufHint returns the length the last buffer made at ip reached, or 0.
-func (c *Chunk) bufHint(ip int) int {
-	h := atomic.LoadUint64(&c.strHint)
+// bufferHint returns the length the last buffer made at ip reached, or 0.
+func (c *Chunk) bufferHint(ip int) int {
+	h := c.strHint.Load()
 	if h>>strHintBits != uint64(ip)+1 {
 		return 0
 	}
@@ -134,7 +134,7 @@ func (c *Chunk) bufHint(ip int) int {
 func (buf *strBuf) noteLen() {
 	if buf.site != nil {
 		size := min(uint64(buf.b.Len()), 1<<strHintBits-1)
-		atomic.StoreUint64(&buf.site.strHint, (uint64(buf.ip)+1)<<strHintBits|size)
+		buf.site.strHint.Store((uint64(buf.ip)+1)<<strHintBits | size)
 	}
 }
 
@@ -539,7 +539,7 @@ func (vm *VM) startBuffer(s string, rest []byte) Value {
 	size := len(s) + len(rest)
 	if n := len(vm.frames); n > 0 {
 		buf.site, buf.ip = vm.frames[n-1].chunk, vm.frames[n-1].ip
-		size = max(size, buf.site.bufHint(buf.ip))
+		size = max(size, buf.site.bufferHint(buf.ip))
 	}
 	buf.b.Grow(size)
 	buf.b.WriteString(s)
@@ -580,7 +580,7 @@ func (vm *VM) accumulate(f *frame, left Value, rest []byte) Value {
 		return left
 	}
 	// A short left stays short unless its site last built a long str.
-	if l.buf == nil && len(l.V) < strBufThreshold && f.chunk.bufHint(f.ip) < strBufThreshold {
+	if l.buf == nil && len(l.V) < strBufThreshold && f.chunk.bufferHint(f.ip) < strBufThreshold {
 		return vm.newString(l.V + string(rest))
 	}
 	if f.act == 0 {
@@ -684,6 +684,14 @@ func NullValue() Value { return Null }
 
 // AsInt returns the int64 payload. Only valid when IsInt() is true.
 func (v Value) AsInt() int64 { return int64(v.num()) }
+
+// GoInt narrows a Buzz int to a Go int. ok is false when i does not fit, which
+// happens only where a Go int is 32 bits (386, arm): a Buzz int carries 48. A
+// caller refuses then, naming the value, rather than letting int(i) wrap.
+func GoInt(i int64) (n int, ok bool) {
+	n = int(i)
+	return n, int64(n) == i
+}
 
 // AsFloat returns the float64 payload. Only valid when IsFloat() is true.
 func (v Value) AsFloat() float64 { return math.Float64frombits(v.num()) }

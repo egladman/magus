@@ -285,7 +285,7 @@ func indexGet(vm *VM, obj, idx Value, optional bool) (Value, error) {
 		if !ok {
 			return Null, fmt.Errorf("buzz: list index must be an int, got %s", idx.buzzKind())
 		}
-		if i < 0 || int(i) >= len(list.Items) {
+		if i < 0 || i >= int64(len(list.Items)) {
 			if optional {
 				return Null, nil
 			}
@@ -300,7 +300,7 @@ func indexGet(vm *VM, obj, idx Value, optional bool) (Value, error) {
 		if !ok {
 			return Null, fmt.Errorf("buzz: str index must be an int, got %s", idx.buzzKind())
 		}
-		if i < 0 || int(i) >= len(s) {
+		if i < 0 || i >= int64(len(s)) {
 			if optional {
 				return Null, nil
 			}
@@ -339,7 +339,7 @@ func setIndex(vm *VM, obj, idx, val Value) error {
 		if !ok {
 			return fmt.Errorf("buzz: list index must be an int, got %s", idx.buzzKind())
 		}
-		if i < 0 || int(i) >= len(list.Items) {
+		if i < 0 || i >= int64(len(list.Items)) {
 			return errorOutOfBound("list", i, len(list.Items))
 		}
 		list.Items[i] = val
@@ -563,10 +563,11 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 			if len(args) < 2 || !args[0].IsInt() {
 				return Null, fmt.Errorf("list.insert: requires (int index, T value)")
 			}
-			idx := int(args[0].AsInt())
-			if idx < 0 || idx > len(lo.Items) {
-				return Null, fmt.Errorf("list.insert: index %d out of range [0,%d]", idx, len(lo.Items))
+			at := args[0].AsInt()
+			if at < 0 || at > int64(len(lo.Items)) {
+				return Null, fmt.Errorf("list.insert: index %d out of range [0,%d]", at, len(lo.Items))
 			}
+			idx := int(at)
 			lo.Items = append(lo.Items, Null)
 			copy(lo.Items[idx+1:], lo.Items[idx:])
 			lo.Items[idx] = args[1]
@@ -577,14 +578,15 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 			if len(args) < 1 || !args[0].IsInt() {
 				return Null, fmt.Errorf("list.remove: requires int index")
 			}
-			idx := int(args[0].AsInt())
+			at := args[0].AsInt()
 			// Out of bounds is NULL, not an error: upstream documents remove as
 			// "removes and returns the item at `at`, or null when out of bounds", and
 			// its tests assert `list.remove(12) == null`. Raising made a miss
 			// unrecoverable where upstream lets the caller coalesce it.
-			if idx < 0 || idx >= len(lo.Items) {
+			if at < 0 || at >= int64(len(lo.Items)) {
 				return Null, nil
 			}
+			idx := int(at)
 			removed := lo.Items[idx]
 			lo.Items = append(lo.Items[:idx], lo.Items[idx+1:]...)
 			return removed, nil
@@ -603,16 +605,16 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 			if len(args) < 1 || !args[0].IsInt() {
 				return Null, fmt.Errorf("list.sub: requires (int start, int? len)")
 			}
-			start := int(args[0].AsInt())
+			start := args[0].AsInt()
 			if start < 0 {
 				start = 0
 			}
-			if start > len(lo.Items) {
+			if start > int64(len(lo.Items)) {
 				return vm.listValue(nil, lo.Mut), nil
 			}
-			end := len(lo.Items)
+			end := int64(len(lo.Items))
 			if len(args) >= 2 && args[1].IsInt() {
-				length := int(args[1].AsInt())
+				length := args[1].AsInt()
 				if length < 0 {
 					length = 0
 				}
@@ -760,23 +762,22 @@ func listMethod(vm *VM, list Value, name string) *directObj {
 			if len(args) < 1 {
 				return Null, fmt.Errorf("list.fill: requires a value argument")
 			}
-			start := 0
+			n := int64(len(lo.Items))
+			start := int64(0)
 			if len(args) > 1 && args[1].IsInt() {
-				start = int(args[1].AsInt())
+				start = args[1].AsInt()
 			}
-			count := len(lo.Items) - start
+			count := n - start
 			if len(args) > 2 && args[2].IsInt() {
-				count = int(args[2].AsInt())
+				count = args[2].AsInt()
 			}
 			// Clamp rather than raise: a window past the end fills what exists, which
 			// is what a shallow copy-into semantics implies.
 			if start < 0 {
 				start = 0
 			}
-			if end := start + count; end > 0 && start < len(lo.Items) {
-				if end > len(lo.Items) {
-					end = len(lo.Items)
-				}
+			if end := start + count; end > 0 && start < n {
+				end = min(end, n)
 				for i := start; i < end; i++ {
 					lo.Items[i] = args[0]
 				}
@@ -1077,16 +1078,16 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 		})
 	case "byte":
 		return newDirect("str.byte", func(_ context.Context, args []Value) (Value, error) {
-			at := 0
+			at := int64(0)
 			if len(args) >= 1 && args[0].IsInt() {
-				at = int(args[0].AsInt())
+				at = args[0].AsInt()
 			}
 			// A BYTE index, as upstream has it (`self.string[index]`). It walked runes
 			// before, so a method named `byte` handed back a CODE POINT on any string
 			// holding one: "héllo".byte(2) was 233 rather than the second byte of the
 			// e-acute. That also made it O(len) per call on such a string, which is
 			// quadratic for the byte-at-a-time scans this method exists for.
-			if at < 0 || at >= len(str) {
+			if at < 0 || at >= int64(len(str)) {
 				return Null, fmt.Errorf("str.byte: index %d out of range", at)
 			}
 			return IntValue(int64(str[at])), nil
@@ -1106,23 +1107,20 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			//
 			// This is an ADDITION to upstream's signature, not a change to it: a call
 			// with one argument behaves exactly as before. See docs/reference/buzz.
-			from := 0
+			from := int64(0)
 			if len(args) >= 2 && args[1].IsInt() {
-				from = int(args[1].AsInt())
-				if from < 0 {
-					from = 0
-				}
+				from = max(args[1].AsInt(), 0)
 			}
 
 			// BYTE offsets in and out, matching upstream (`std.mem.indexOf(u8, ...)`).
-			if from >= len(str) {
+			if from >= int64(len(str)) {
 				return Null, nil
 			}
 			idx := strings.Index(str[from:], args[0].AsString())
 			if idx < 0 {
 				return Null, nil
 			}
-			return IntValue(int64(from + idx)), nil
+			return IntValue(from + int64(idx)), nil
 		})
 	case "startsWith":
 		return newDirect("str.startsWith", func(_ context.Context, args []Value) (Value, error) {
@@ -1179,27 +1177,18 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			if len(args) < 1 || !args[0].IsInt() {
 				return Null, fmt.Errorf("str.sub: requires (int start, int? len)")
 			}
-			start := int(args[0].AsInt())
-			if start < 0 {
-				start = 0
-			}
+			start := max(args[0].AsInt(), 0)
 			// BYTE offsets, matching upstream (`self.string[start..limit]`). This used
 			// to slice runes for a multibyte string, which disagreed with len() and
 			// made `s.sub(s.len())` incoherent the moment a string held one non-ASCII
 			// character. Dropping that branch also removes a whole-string []rune copy
 			// per call.
-			if start >= len(str) {
+			end := int64(len(str))
+			if start >= end {
 				return vm.newString(""), nil
 			}
-			end := len(str)
 			if len(args) >= 2 && args[1].IsInt() {
-				length := int(args[1].AsInt())
-				if length < 0 {
-					length = 0
-				}
-				if start+length < end {
-					end = start + length
-				}
+				end = min(end, start+max(args[1].AsInt(), 0))
 			}
 			return vm.newString(str[start:end]), nil
 		})
@@ -1208,9 +1197,13 @@ func stringMethod(vm *VM, s Value, name string) *directObj {
 			if len(args) < 1 || !args[0].IsInt() {
 				return Null, fmt.Errorf("str.repeat: requires int n")
 			}
-			n := int(args[0].AsInt())
-			if n < 0 {
-				n = 0
+			count := max(args[0].AsInt(), 0)
+			if str == "" {
+				count = 0
+			}
+			n, ok := GoInt(count)
+			if !ok {
+				return Null, fmt.Errorf("str.repeat: count %d does not fit this build's int", args[0].AsInt())
 			}
 			return vm.newString(strings.Repeat(str, n)), nil
 		})
