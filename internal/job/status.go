@@ -381,7 +381,7 @@ func (r placeRead) missing(ctx context.Context, at, head, checkpoint string) (in
 	if known {
 		return missing, nil
 	}
-	_, missing, err := reachedFrom(ctx, r.driver, r.root, at, head, checkpoint)
+	_, missing, err := reachedPastCheckpoint(ctx, r.driver, r.root, at, head, checkpoint)
 	if err != nil {
 		return 0, err
 	}

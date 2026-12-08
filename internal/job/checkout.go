@@ -999,7 +999,7 @@ func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string
 	return reachedPaths(ctx, driver, root, base, tip, "", paths)
 }
 
-func reachedFrom(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string) (bool, int, error) {
+func reachedPastCheckpoint(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string) (bool, int, error) {
 	if checkpoint == "" || checkpoint == tip {
 		return reached(ctx, driver, root, base, tip)
 	}

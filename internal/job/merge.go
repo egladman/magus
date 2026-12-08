@@ -655,17 +655,17 @@ func (r *unmergedRead) check(ctx context.Context, rr *unmergedRow, row job.Job) 
 // change holds f's head's content ([reached]). Else it counts the commits the
 // branch lacks.
 func (r *unmergedRead) holds(ctx context.Context, f *unmergedFact) (bool, int, error) {
-	held, missing, err := reachedFrom(ctx, r.driver, r.root, r.tip, f.Head, f.Checkpoint)
+	held, missing, err := reachedPastCheckpoint(ctx, r.driver, r.root, r.tip, f.Head, f.Checkpoint)
 	if err != nil || held {
 		return held, missing, err
 	}
 	if r.remote != "" {
-		if held, _, err = reachedFrom(ctx, r.driver, r.root, r.remote, f.Head, f.Checkpoint); err != nil || held {
+		if held, _, err = reachedPastCheckpoint(ctx, r.driver, r.root, r.remote, f.Head, f.Checkpoint); err != nil || held {
 			return held, 0, err
 		}
 	}
 	for _, c := range r.changes {
-		if held, _, err = reachedFrom(ctx, r.driver, r.root, c.Head, f.Head, f.Checkpoint); err == nil && held {
+		if held, _, err = reachedPastCheckpoint(ctx, r.driver, r.root, c.Head, f.Head, f.Checkpoint); err == nil && held {
 			return true, 0, nil
 		}
 	}
