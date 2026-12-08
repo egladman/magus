@@ -24,6 +24,7 @@ magus affected ci
 
 In the docs:
 
+- [ADR 0073: buzz debugging is one stop loop, a trace level and named profile regions](../decisions/0073-buzz-debugging-is-one-stop-loop.md#adr-0073-buzz-debugging-is-one-stop-loop-a-trace-level-and-named-profile-regions)
 - [trace](../reference/buzz/log.md#trace)
 
 <!-- END GLOSSARY USAGE -->

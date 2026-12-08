@@ -5,8 +5,3 @@
   magusfile: this magus warns on `human_only` and no longer guards the target. The guard rule is `needs-approval`, so `magus\guard.builtins` takes
   `{"needs-approval": "advise"}`, and a harness spell's `mgs_renderPrompts` takes
   `needsApproval`.
-- **Breaking for SDK callers: `magus.HumanOnly` is `magus.NeedsApproval`.**
-  `types.Target.HumanOnly` and `HumanOnlyReason` are `NeedsApproval` and
-  `NeedsApprovalReason`, with JSON keys `needs_approval` and `needs_approval_reason`.
-  `types.TargetPolicy.HumanOnly` and `types.TargetPolicyIndex.HumanOnly` are
-  `NeedsApproval`.

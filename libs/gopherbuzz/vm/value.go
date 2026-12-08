@@ -530,9 +530,10 @@ func (vm *VM) appendString(left Value, rest []byte) Value {
 // startBuffer returns the str s followed by rest, over a buffer of its own.
 //
 // optimization: a buffer starts at the length its site's last one reached.
-//   measured: BenchmarkStringAccumulate/1e4/proved -62% B/op, 67 to 17 allocs/op; sec/op inside the noise (median, n=8).
-//   trade-off: a site whose strings shrink over-allocates once, up to strHintMax.
-//   assumes: a loop builds strings of similar length at one instruction.
+//
+//	measured: BenchmarkStringAccumulate/1e4/proved -62% B/op, 67 to 17 allocs/op; sec/op inside the noise (median, n=8).
+//	trade-off: a site whose strings shrink over-allocates once, up to strHintMax.
+//	assumes: a loop builds strings of similar length at one instruction.
 func (vm *VM) startBuffer(s string, rest []byte) Value {
 	buf := &strBuf{strs: 1, owner: vm.collect}
 	size := len(s) + len(rest)
@@ -555,9 +556,10 @@ var activations atomic.Uint64
 // holds its result, so that is one str grown in place.
 //
 // optimization: `s = "{s}..."` on a local nothing else reads extends one str.
-//   measured: BenchmarkStringAccumulate/1e4 proved against copied, -39% sec/op, 10067 to 17 allocs/op (median, n=8).
-//   trade-off: a long left made elsewhere is copied once into f's own buffer.
-//   assumes: every push of a frame zeroes act, so no activation inherits one.
+//
+//	measured: BenchmarkStringAccumulate/1e4 proved against copied, -39% sec/op, 10067 to 17 allocs/op (median, n=8).
+//	trade-off: a long left made elsewhere is copied once into f's own buffer.
+//	assumes: every push of a frame zeroes act, so no activation inherits one.
 func (vm *VM) accumulate(f *frame, left Value, rest []byte) Value {
 	if len(rest) == 0 {
 		return left

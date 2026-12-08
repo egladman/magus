@@ -1073,6 +1073,7 @@
 {"group":"dir:hack/lint","path":"hack/lint/whole-tree-targets-key-on-the-go-tree.buzz"}
 {"group":"dir:hack/remote","path":"hack/remote/on-actions.buzz"}
 {"group":"dir:hack/remote","path":"hack/remote/on-linux.buzz"}
+{"group":"dir:internal/agent/skills/gopherbuzz-self-improve","path":"internal/agent/skills/gopherbuzz-self-improve/SKILL.md"}
 {"group":"dir:internal/agent/skills/magus-sdk","path":"internal/agent/skills/magus-sdk/SKILL.md"}
 {"group":"dir:internal/coverage","path":"internal/coverage/buzz.go"}
 {"group":"dir:internal/coverage","path":"internal/coverage/buzz_test.go"}
@@ -1806,6 +1807,13 @@
 {"group":"dir:libs/embed","path":"libs/embed/table_test.go"}
 {"group":"dir:libs/embed","path":"libs/embed/tokens.go"}
 {"group":"dir:libs/embed","path":"libs/embed/tokens_test.go"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/gen/buzzgen.buzz"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/fuzzy/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/fuzzy/gen/fuzzy.buzz"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen/gapbuffer.buzz"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/lines","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/lines/lines.go"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/tokenizer","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/tokenizer/tokenizer.go"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus/corpus.go"}
+{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen/lines.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/closure.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/fib.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/fiber.buzz"}
@@ -1822,6 +1830,7 @@
 {"group":"dir:libs/gopherbuzz/docs","path":"libs/gopherbuzz/docs/buzzgen.md"}
 {"group":"dir:libs/gopherbuzz/docs","path":"libs/gopherbuzz/docs/ffi.md"}
 {"group":"dir:libs/gopherbuzz/docs","path":"libs/gopherbuzz/docs/packaging.md"}
+{"group":"dir:libs/gopherbuzz/docs","path":"libs/gopherbuzz/docs/tracing.md"}
 {"group":"dir:libs/gopherbuzz/examples/ffi-c","path":"libs/gopherbuzz/examples/ffi-c/README.md"}
 {"group":"dir:libs/gopherbuzz/examples/ffi-c","path":"libs/gopherbuzz/examples/ffi-c/demo.buzz"}
 {"group":"dir:libs/gopherbuzz/examples/ffi-c","path":"libs/gopherbuzz/examples/ffi-c/main.go"}
@@ -1952,6 +1961,13 @@
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/pat_test.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/stdlib.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/stdlib_test.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/trace.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/trace_jit.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/trace_jit_stub.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/trace_jit_test.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/trace_op_name.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/trace_op_name_test.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/trace_test.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/typeval.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/value.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/value_nanbox.go"}

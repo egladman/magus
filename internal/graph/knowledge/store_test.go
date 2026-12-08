@@ -1075,10 +1075,10 @@ func needsApprovalFixture() types.TargetPolicyIndex {
 	return types.TargetPolicyIndex{
 		Projects: []string{".", "pkg/a"},
 		Targets: []types.TargetPolicy{{
-			TargetRef: types.TargetRef{Project: ".", Target: "bench"},
+			TargetRef:     types.TargetRef{Project: ".", Target: "bench"},
 			NeedsApproval: true,
-			Reason:    "launches paid sessions",
-			ReachedBy: []types.TargetRef{{Project: ".", Target: "bench-all"}},
+			Reason:        "launches paid sessions",
+			ReachedBy:     []types.TargetRef{{Project: ".", Target: "bench-all"}},
 		}},
 		Declared: []types.DeclaredProject{{Path: "."}, {Path: "pkg/a"}},
 	}
