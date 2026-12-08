@@ -75,7 +75,7 @@ export fun bytesEqual(bytes: [int]?, other: [int]?) > bool {
 export fun bytesString(bytes: [int]?) > str {
     final data = bytes ?? [];
     final raw = buffer\Buffer.init(data.len());
-    raw.writeZ::<int>("u8", values: data);
+    _ = raw.writeZ::<int>("u8", values: data);
     return raw.read(data.len());
 }
 

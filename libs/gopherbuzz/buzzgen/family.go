@@ -97,7 +97,9 @@ func familyList() []family {
 		slicesFamily(),
 		strconvFamily(),
 		stringsFamily(),
+		urlsFamily(),
 		utf8Family(),
+		uuidFamily(),
 		valuesFamily(),
 		variadicFamily(),
 	}

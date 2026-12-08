@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus"
+	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/sample"
 )
 
 type Entry struct {
@@ -32,13 +32,13 @@ type Input struct {
 }
 
 func Prepare() *Input {
-	r := corpus.NewRand(11)
+	r := sample.NewRand(11)
 	entries := make([]Entry, 0, 4000)
 	for i := 0; i < 4000; i++ {
 		cents := r.Next(50000) - 20000
 		entries = append(entries, Entry{
-			Account:  fmt.Sprintf("%s-%02d", corpus.Word(r), r.Next(8)),
-			Category: corpus.Word(r),
+			Account:  fmt.Sprintf("%s-%02d", sample.Word(r), r.Next(8)),
+			Category: sample.Word(r),
 			Cents:    cents,
 		})
 	}
@@ -111,5 +111,5 @@ func Run(in *Input) int {
 	for _, e := range in.Entries {
 		book.Post(e)
 	}
-	return corpus.Checksum(book.Report())
+	return sample.Checksum(book.Report())
 }

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus"
+	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/sample"
 )
 
 type piece struct {
@@ -108,12 +108,12 @@ func (t *Table) String() string {
 
 type Input struct {
 	Text  string
-	Edits []corpus.Edit
+	Edits []sample.Edit
 }
 
 func Prepare() *Input {
-	text := corpus.Source(600, 3)
-	return &Input{Text: text, Edits: corpus.Edits(3000, len(text), 5)}
+	text := sample.Source(600, 3)
+	return &Input{Text: text, Edits: sample.Edits(3000, len(text), 5)}
 }
 
 func Run(in *Input) int {
@@ -125,5 +125,5 @@ func Run(in *Input) int {
 			t.Insert(e.Pos, e.Text)
 		}
 	}
-	return (corpus.Checksum(t.String()) + t.Len()) % 1000000007
+	return (sample.Checksum(t.String()) + t.Len()) % 1000000007
 }

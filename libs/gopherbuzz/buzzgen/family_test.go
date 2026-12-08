@@ -2,6 +2,7 @@ package buzzgen
 
 import (
 	"go/ast"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,24 +31,44 @@ func (s *lowering) refuses(decls string, gap Gap, message string) {
 	s.Failf("no such refusal", "want %q under %s, got:\n%s", message, gap.Name, strings.Join(seen, "\n"))
 }
 
+// probeDriver is the Buzz that runs a lowered Probe and exports its text.
+const probeDriver = "import \"probe/gen/probe\";\nexport final got = probe\\Probe();\n"
+
 // agree lowers src, a package probe with a func Probe() string. Probe
 // must return the same text in Buzz as in Go.
 func (s *lowering) agree(src string) {
-	modules := s.generate(map[string]string{"probe/probe.go": src}, "probe")
-	s.Require().Empty(modules["probe"].Refusals)
-	got := s.run(modules, "import \"probe/gen/probe\";\nexport final got = probe\\Probe();\n")
-	s.Equal(s.goProbe(src), got, "%s", modules["probe"].Source)
+	s.agreeAcross(map[string]string{"probe/probe.go": src}, "probe")
+}
+
+// agreeAcross is agree for pkgs, written as files, one of them probe.
+func (s *lowering) agreeAcross(files map[string]string, pkgs ...string) {
+	modules := s.generate(files, pkgs...)
+	for _, pkg := range pkgs {
+		s.Require().Empty(modules[pkg].Refusals, "%s", pkg)
+	}
+	got := s.run(modules, probeDriver)
+	want, err := s.goRun(files)
+	s.Require().NoError(err, "%s", want)
+	s.Equal(want, got, "%s", modules["probe"].Source)
 }
 
 // goProbe builds src with the Go toolchain and returns what Probe returns.
 func (s *lowering) goProbe(src string) string {
+	out, err := s.goRun(map[string]string{"probe/probe.go": src})
+	s.Require().NoError(err, "%s", out)
+	return out
+}
+
+// goRun builds files, a module example.com/m with a package probe, and
+// returns what Probe printed and how the run ended.
+func (s *lowering) goRun(files map[string]string) (string, error) {
 	dir := s.T().TempDir()
-	files := map[string]string{
-		"go.mod":         "module example.com/m\n\ngo 1.24\n",
-		"probe/probe.go": src,
-		"main.go":        "package main\n\nimport (\n\t\"os\"\n\n\t\"example.com/m/probe\"\n)\n\nfunc main() { os.Stdout.WriteString(probe.Probe()) }\n",
+	all := map[string]string{
+		"go.mod":  "module example.com/m\n\ngo 1.24\n",
+		"main.go": "package main\n\nimport (\n\t\"os\"\n\n\t\"example.com/m/probe\"\n)\n\nfunc main() { os.Stdout.WriteString(probe.Probe()) }\n",
 	}
-	for name, text := range files {
+	maps.Copy(all, files)
+	for name, text := range all {
 		path := filepath.Join(dir, name)
 		s.Require().NoError(os.MkdirAll(filepath.Dir(path), 0o755))
 		s.Require().NoError(os.WriteFile(path, []byte(text), 0o644))
@@ -56,8 +77,7 @@ func (s *lowering) goProbe(src string) string {
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
 	out, err := cmd.CombinedOutput()
-	s.Require().NoError(err, "%s", out)
-	return string(out)
+	return string(out), err
 }
 
 type FamilySuite struct {

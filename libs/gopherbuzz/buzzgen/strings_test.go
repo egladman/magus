@@ -40,6 +40,20 @@ func Probe() string {
 }`)
 }
 
+func (s *StringsSuite) TestTrimRightAgrees() {
+	s.agree(`package probe
+import "strings"
+func Probe() string {
+    out := ""
+    for _, text := range []string{"", "1.500", "1.000", "000", "abc", "hé😀😀", "日本語本"} {
+        for _, cutset := range []string{"", "0", "0.", "😀", "本", "z"} {
+            out += "[" + strings.TrimRight(text, cutset) + "]"
+        }
+    }
+    return out
+}`)
+}
+
 func (s *StringsSuite) TestFieldsAgrees() {
 	s.agree(`package probe
 import "strings"

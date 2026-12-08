@@ -39,6 +39,9 @@ type Call struct {
 	Expr string
 	// Import is the module Expr names, empty when it names none.
 	Import string
+	// Support is the buzzgen family whose support module Expr calls, empty
+	// when it calls none.
+	Support string
 }
 
 // GoName is the key the tables name a Go declaration by: strings.ToLower

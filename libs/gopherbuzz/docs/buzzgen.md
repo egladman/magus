@@ -72,6 +72,7 @@ call across packages names the module it reaches.
 | `float32`, `float64`                     | `double`                                                |
 | `struct`                                 | `mut` object; exported and unexported fields alike      |
 | `*T` where T is a struct                 | the same object, nullable: `mut T?`                     |
+| named interface with methods             | a protocol, nullable: `Repository?`                     |
 | `[]T`, `[N]T`                            | `mut [T]`                                               |
 | `map[K]V`                                | `mut {K: V}`                                            |
 | `func(A) R`                              | `fun (p0: A) > R`                                       |
@@ -87,6 +88,27 @@ first is labeled with its parameter name.
 
 `Kind(s)` from a string lowers to `Kind(s)!`. Go keeps an unknown value; Buzz
 has no case for one, so the program stops there instead of carrying it on.
+
+An interface lowers to a protocol whose methods are plain `fun`s. Each place Go
+converts a `*T` to it (an assignment, an argument, a return, a field) makes T
+declare the protocol, `object<Repository> Mem`, naming the protocol's module
+when it is another package's. A call through an interface unwraps the value
+first, so a nil interface stops the program where Go panics. When an argument
+may act (a call that is not a conversion, or a receive), the call lowers as an
+immediately called `fun` taking the receiver and the arguments, so the arguments
+run before the unwrap, as Go evaluates them before it panics. The conversion
+refuses when the `*T` may be nil, since Go then holds a typed nil and Buzz has
+none; when T implements the interface by value; when T gets a method from an
+embedded field; when T is a named non-struct type, as `methods on a non-struct
+type`; and when importing the protocol would close a module cycle. A conversion
+whose interface or implementer is declared in a package not being lowered
+reports that package's own gap instead: an interface to an interface names the
+source's package, a concrete value names the interface's package.
+Only calls go through a protocol: comparing an interface, a type switch or
+assertion on one, a method value and a conversion between two interfaces
+refuse. A non-empty list or map literal whose element is nullable, an
+interface or a pointer, names that element type, `mut [<Shape?>, a, b]`,
+since Buzz otherwise types the literal by its first element.
 
 ## Results
 
@@ -118,10 +140,10 @@ errors it wraps.
 | `err.Error()`                    | `buzzgen\text(err)`                                           |
 | `errors.Is(err, target)`         | `buzzgen\matches(err, target: target)`, which walks `wrapped` |
 
-`errors.As` is refused: Buzz's `is` and `as?` do not match a protocol, so
-there is no way to ask whether a wrapped error is of a declared type. A custom
-error type lowers as an object, but `buzzgen\text` cannot reach its `Error`
-method for the same reason.
+`errors.As` is refused: `error` lowers to `any?`, not to a protocol, so no
+custom error type declares conformance to it and there is no declared type to
+ask a wrapped error for. A custom error type lowers as an object, but
+`buzzgen\text` cannot reach its `Error` method for the same reason.
 
 ## Statements and expressions
 
@@ -182,7 +204,7 @@ Each row is refused, never emulated. The last column is what would close it.
 | `*T` param that may be nil                       | `nil pointer parameter` | a parameter of mutable type cannot be nullable (`mut T?` is refused in a parameter), so a pointer parameter lowers as non-null |
 | nil function value                               | `nil function value`    | `fun () > T?` reads as a function returning `T?`; a function type has no nullable spelling                                     |
 | `f(xs ...T)`                                     | `variadic parameter`    | variadic parameters in script functions; only host functions take them                                                         |
-| interface types                                  | `interface type`        | `is` and `as?` that match a protocol, so a type switch and an interface-typed value can dispatch                               |
+| a typed nil in an interface                      | `interface type`        | a nil object that still carries its type, so a nil `*T` in an interface is not a nil interface                                 |
 | struct passed or assigned by value, then written | `struct value copy`     | a value type, or a structural clone; an object is a reference, so a write would reach the original                             |
 | struct `==`                                      | `struct value copy`     | structural equality; object `==` is identity                                                                                   |
 | struct, pointer or nullable map key              | `map key`               | value keys with structural hashing                                                                                             |
@@ -202,11 +224,11 @@ module maps it through the registry.
 
 | Go package                          | What is missing                                                               |
 | ----------------------------------- | ----------------------------------------------------------------------------- |
-| `time`                              | a time module: instant, duration arithmetic, zone, formatting                 |
+| `time`                              | system access: the clock, sleep and zones wait on the host-modules design                 |
 | `log/slog`                          | a structured log                                                              |
 | `net/http`                          | an HTTP server; magus hosts a client module outside gopherbuzz/std            |
-| `database/sql`                      | a SQL driver reachable from Buzz                                              |
-| `net/url`                           | magus hosts a url module outside gopherbuzz/std                               |
+| `database/sql`                      | a SQL driver reachable from Buzz; sql.ErrNoRows is lowered                                              |
+| `net/url`                           | url.Parse and url.Values need a *url.URL; escaping is lowered                               |
 | `io`, `io/fs`, `bufio`              | a Reader and Writer to pass around; a file system interface                   |
 | `net`, `net/netip`                  | sockets, interface addresses, an address type                                 |
 | `encoding/json`                     | decoding into a declared object by field tags; std serialize decodes to Boxed |
@@ -274,7 +296,8 @@ buzzgen but changes something the owner must choose (see Decisions);
 | `pointers`    | `&s.f`, `&xs[i]`                                                                                                      | a box holding a getter and a setter; comparing two such pointers stays refused                                                     | two closures                    | gen                                                                         |
 | `pointers`    | `*r = T{...}` on the receiver                                                                                         | assign field by field                                                                                                              | none                            | gen                                                                         |
 | `embedding`   | embedded pointer, embedded non-struct, a literal naming the embedded field, `b.A` as a value, promoted methods        | keep the embedded value as a field and reach promoted names through it                                                             | none                            | decide (6): it changes the object's shape                                   |
-| `interfaces`  | interface types, a call through one, a type switch or assertion on one                                                | the value is `any?`; one generated dispatch function per interface method tries each implementing type the program lowers          | a chain of `as?` tests per call | gen for struct implementers                                                 |
+| `interfaces`  | comparing one, a type switch or assertion on one, a conversion between two, a method value                            | `==`, `is` and `as?` against the objects declaring the protocol; a method value as a closure over the unwrapped receiver           | one test per case               | gen; `is` and `as?` blocked: gopherbuzz answers false and null for a declared protocol, where upstream answers true |
+| `interfaces`  | a value implementer, an implementer by an embedded field, embedded interfaces                                         | a copy at the conversion; the promoted method written on the outer object; the embedded interface's methods listed in the protocol | one object per conversion       | gen                                                                         |
 | `interfaces`  | a named scalar stored in an interface                                                                                 | box it in a generated object at the conversion, so its type survives                                                               | one object per conversion       | gen                                                                         |
 | `mapkeys`     | struct or array key                                                                                                   | key the map by a generated text encoding and keep the key beside the value                                                         | one string per access           | gen                                                                         |
 | `mapkeys`     | pointer key                                                                                                           | a hidden serial number per object as the key                                                                                       | one field per object            | gen                                                                         |
@@ -295,16 +318,18 @@ buzzgen but changes something the owner must choose (see Decisions);
 
 | Family        | Refused today                                                                                                                                     | Lowering                                                                                                               | Verdict                                      |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `fmt`         | verbs past `%s %v %d %q %w`, precision, `Sprint`, `Sprintln`, `Print*`, `Fprintf`, `print`, `println`                                             | support functions per verb; printing through std io                                                                    | gen; `%v` of an interface after `interfaces` |
+| `fmt`         | verbs past `%s %v %d %q %f %w`, flags past `-` and `0`, `Sprint`, `Sprintln`, `Print*`, `Fprintf`, `print`, `println`                                             | support functions per verb; printing through std io                                                                    | gen; `%v` of an interface after `interfaces` |
 | `strings`     | the rest of the package, `Builder.WriteRune`, `Grow`, `Write`, `Reader`, `Replacer`                                                               | `str` methods and support functions                                                                                    | gen; rune-wise calls after `utf8`            |
 | `strconv`     | other bases, `ParseFloat`, `ParseBool`, `FormatFloat`, `Unquote`, `Append*`                                                                       | support functions                                                                                                      | gen; 64-bit ranges wait on Decisions 1       |
 | `collections` | the rest of `slices`, `maps`, `sort`, `cmp`                                                                                                       | list and map methods, support functions                                                                                | gen; `sort.Interface` after `interfaces`     |
-| `errors`      | `errors.As`, `Join`, `Unwrap`, a custom error's `Error` under `buzzgen\text`                                                                      | dispatch on the declared type                                                                                          | gen, after `interfaces` and `pointers`       |
+| `errors`      | `errors.As`, `Join`, `Unwrap`, a custom error's `Error` under `buzzgen\text`                                                                      | dispatch on the declared type; sql.ErrNoRows is one support value                                                                                          | gen, after `interfaces` and `pointers`       |
 | `math`        | all of `math`                                                                                                                                     | std math; constants past 48 bits wait on Decisions 1                                                                   | gen                                          |
 | `utf8`        | `unicode/utf8`                                                                                                                                    | on `decodeRune` and a rune encoder                                                                                     | gen, after `bytes`                           |
 | `utf8`        | `unicode` classes                                                                                                                                 | needs the Unicode tables as a Buzz module                                                                              | blocked: library                             |
+| `urls`        | `url.Parse`, `url.Values`, the rest of `net/url` | escape and unescape as support functions; a `*url.URL` needs the url host module's object | gen; `url.Parse` blocked: library |
+| `uuid`        | `NewV7`, `New`, the rest of google/uuid | `UUID` as its text; `NewString` draws from `std\random`, not a cryptographic source | gen |
 | `files`       | `os`, `io`, `io/fs`, `bufio`, `path/filepath`                                                                                                     | std os, fs and io; a Reader or Writer passed around needs `interfaces`                                                 | gen for paths, files and the environment     |
-| `hosted`      | `time`, `log/slog`, `net/http`, `database/sql`, `net/url`, `net`, `net/netip`, `encoding/json`, `encoding/csv`, `image*`, `crypto/rand`, `regexp` | each needs a Buzz module or a host module mapped through the registry; a package that gains one becomes its own family | blocked: library                             |
+| `hosted`      | `time`, `log/slog`, `net/http`, `database/sql`, `net`, `net/netip`, `encoding/json`, `encoding/csv`, `image*`, `crypto/rand`, `regexp` | each needs a Buzz module or a host module mapped through the registry; a package that gains one becomes its own family | blocked: library                             |
 | `hosted`      | `unsafe`, `runtime`, `os/signal`, `reflect`                                                                                                       | nothing to lower to; `reflect` over declared types could be generated tables                                           | blocked: Buzz                                |
 
 ### Core
