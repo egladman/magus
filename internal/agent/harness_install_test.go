@@ -112,6 +112,45 @@ wired in .claude/settings.json hooks.PreToolUse:
 `, out.String(), "a current harness still prints the commands it wires")
 }
 
+func TestHarnessVerificationIncludesToolAndAgentChecks(t *testing.T) {
+	for _, part := range []string{"tools", "agents"} {
+		for _, tc := range []struct {
+			name   string
+			check  HarnessCheck
+			line   string
+			failed bool
+		}{
+			{name: "absent"},
+			{name: "missing", check: HarnessCheck{Status: HarnessUncovered, Reason: "missing file"}, line: "uncovered x %s (missing file)\n", failed: true},
+			{name: "failing", check: HarnessCheck{Status: HarnessUncovered, Reason: "cannot read file"}, line: "uncovered x %s (cannot read file)\n", failed: true},
+			{name: "verified", check: HarnessCheck{Status: HarnessVerified}, line: "verified x %s\n"},
+			{name: "skipped", check: HarnessCheck{Status: harnessSkipped}, line: "skipped x %s\n"},
+		} {
+			t.Run(fmt.Sprintf("%s/%s", part, tc.name), func(t *testing.T) {
+				result := HarnessVerification{ID: "x", Status: HarnessSkillsOnly, Path: "harness.yaml"}
+				if part == "tools" {
+					result.Tool = tc.check
+				} else {
+					result.Agent = tc.check
+				}
+				err := VerificationFailure(result)
+				if tc.failed {
+					require.EqualError(t, err, fmt.Sprintf("magus agent harness verify: uncovered %s for x (%s)", part, tc.check.Reason))
+				} else {
+					require.NoError(t, err)
+				}
+				var output bytes.Buffer
+				require.NoError(t, WriteHarnessVerificationText(&output, result))
+				want := fmt.Sprintf("%s x harness: harness.yaml\n", HarnessSkillsOnly)
+				if tc.line != "" {
+					want += fmt.Sprintf(tc.line, part)
+				}
+				assert.Equal(t, want, output.String())
+			})
+		}
+	}
+}
+
 func TestVerificationFailureNamesTheFirstFailingPart(t *testing.T) {
 	assert.NoError(t, VerificationFailure(HarnessVerification{ID: "x", Status: HarnessVerified}))
 	assert.NoError(t, VerificationFailure(HarnessVerification{ID: "x", Status: HarnessSkillsOnly}), "a host that wires no guard has nothing uncovered")
