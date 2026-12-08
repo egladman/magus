@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -2493,6 +2494,9 @@ func (vm *VM) buildObjectDef(decl *ast.ObjectDecl, methodCount, staticFieldCount
 		StaticFields: statics,
 		Env:          env,
 	}
+	for _, name := range decl.Conforms {
+		def.Conforms = append(def.Conforms, name[strings.LastIndexByte(name, '\\')+1:])
+	}
 	// Emitted closures align by index with decl.Methods minus its extern methods,
 	// which emit nothing (see compileObjectDecl), so route each into the instance
 	// vtable or the statics table accordingly.
@@ -2690,7 +2694,8 @@ func (vm *VM) buzzIsType(v Value, typeName string) bool {
 		return true
 	}
 	if v.tag() == tagObject {
-		return vm.asObject(v).Def.Name == typeName
+		def := vm.asObject(v).Def
+		return def.Name == typeName || slices.Contains(def.Conforms, typeName)
 	}
 	if v.tag() == tagEnumVal {
 		return vm.asEnumVal(v).Enum == typeName

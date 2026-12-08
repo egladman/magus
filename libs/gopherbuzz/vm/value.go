@@ -261,7 +261,10 @@ type objectDefObj struct {
 	// which is sound because buildObjectDef allocates a fresh def per execution of
 	// the declaration rather than sharing one across VMs.
 	StaticFields []staticFieldEntry
-	Env          *Env
+	// Conforms names the protocols declared by object<A, B> Name, by bare name.
+	// Upstream's is and as? answer true for them, so buzzIsType reads this.
+	Conforms []string
+	Env      *Env
 }
 
 // staticFieldEntry is one slot of a type's static state. Like methodEntry it is
