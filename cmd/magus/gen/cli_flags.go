@@ -464,6 +464,10 @@ const (
 	FlagQueueGateEnv = "env"
 	// queue gate: --remote
 	FlagQueueGateRemote = "remote"
+	// queue gate: --setup
+	FlagQueueGateSetup = "setup"
+	// queue gate: --stdin-file
+	FlagQueueGateStdinFile = "stdin-file"
 	// queue gate: --vcs
 	FlagQueueGateVCS = "vcs"
 	// queue ls: --base
@@ -526,6 +530,8 @@ const (
 	FlagQueueValidateRemote = "remote"
 	// queue validate: --remote-cache-read
 	FlagQueueValidateRemoteCacheRead = "remote-cache-read"
+	// queue validate: --setup
+	FlagQueueValidateSetup = "setup"
 	// queue validate: --stdin
 	FlagQueueValidateStdin = "stdin"
 	// queue validate: --target
@@ -1897,18 +1903,19 @@ func BindQueuePlan(fs *flag.FlagSet) *QueuePlanFlags {
 
 // QueueValidateFlags are the flags declared for `magus queue validate`.
 type QueueValidateFlags struct {
-	Stdin           bool   // --[no-]stdin
-	Gate            string // --gate
-	Regenerate      string // --regenerate
-	Verdicts        string // --verdicts
-	Only            string // --only
-	Parallel        int    // --parallel
-	Env             string // --env
-	RemoteCacheRead bool   // --[no-]remote-cache-read
-	Facts           string // --facts
-	Target          string // --target
-	Remote          string // --remote
-	VCS             string // --vcs
+	Stdin           bool     // --[no-]stdin
+	Gate            string   // --gate
+	Setup           []string // --setup
+	Regenerate      string   // --regenerate
+	Verdicts        string   // --verdicts
+	Only            string   // --only
+	Parallel        int      // --parallel
+	Env             string   // --env
+	RemoteCacheRead bool     // --[no-]remote-cache-read
+	Facts           string   // --facts
+	Target          string   // --target
+	Remote          string   // --remote
+	VCS             string   // --vcs
 }
 
 // BindQueueValidate registers `magus queue validate`'s flags on fs and returns the destination.
@@ -1917,6 +1924,7 @@ func BindQueueValidate(fs *flag.FlagSet) *QueueValidateFlags {
 	fs.BoolVar(&f.Stdin, FlagQueueValidateStdin, false, "Read the mergequeue.plan/v1alpha1 document from stdin; required")
 	command.NegatedBoolVar(fs, &f.Stdin, FlagQueueValidateStdin)
 	fs.StringVar(&f.Gate, FlagQueueValidateGate, "", "`command` and its arguments, run with no shell in each candidate's checkout with the change's affected projects added ahead of its first `--`; exit 0 is green")
+	command.StringListVar(fs, &f.Setup, FlagQueueValidateSetup, "`command` and its arguments, run with no shell in each candidate's checkout and box before --gate, with nothing appended; repeatable, run in order, and a failing one fails the gate by name")
 	fs.StringVar(&f.Regenerate, FlagQueueValidateRegenerate, "", "`command` and its arguments, run with no shell in a candidate with the change's affected projects added ahead of its first `--` and the generated files to rewrite listed on stdin")
 	fs.StringVar(&f.Verdicts, FlagQueueValidateVerdicts, "", "`directory` the plan and the verdicts are written to, one entry per change; apply reads it as its <source>")
 	fs.StringVar(&f.Only, FlagQueueValidateOnly, "", "Validate this one `change`; the changes beneath it in its partition are merged under it but not gated")
@@ -1933,10 +1941,12 @@ func BindQueueValidate(fs *flag.FlagSet) *QueueValidateFlags {
 
 // QueueGateFlags are the flags declared for `magus queue gate`.
 type QueueGateFlags struct {
-	Cache  string // --cache
-	Env    string // --env
-	Remote string // --remote
-	VCS    string // --vcs
+	Cache     string   // --cache
+	Env       string   // --env
+	Setup     []string // --setup
+	StdinFile string   // --stdin-file
+	Remote    string   // --remote
+	VCS       string   // --vcs
 }
 
 // BindQueueGate registers `magus queue gate`'s flags on fs and returns the destination.
@@ -1944,6 +1954,8 @@ func BindQueueGate(fs *flag.FlagSet) *QueueGateFlags {
 	var f QueueGateFlags
 	fs.StringVar(&f.Cache, FlagQueueGateCache, "", "`directory` the command's magus keeps its local cache tier and its spells' caches in, outside the box; empty keeps them in the box, as validate does")
 	fs.StringVar(&f.Env, FlagQueueGateEnv, "", "Comma-separated `names` of variables passed from this environment to the command's own magus")
+	command.StringListVar(fs, &f.Setup, FlagQueueGateSetup, "`command` and its arguments, run with no shell in the box before <command>; repeatable, run in order, and a failing one fails the gate by name")
+	fs.StringVar(&f.StdinFile, FlagQueueGateStdinFile, "", "`file` handed to <command> on its stdin; setup commands read none")
 	fs.StringVar(&f.Remote, FlagQueueGateRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueueGateVCS, "git", "Version control `backend` of the checkout at --root")
 	return &f

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -293,6 +294,93 @@ func (s *queueValidateEnvSuite) TestRefusesWhatWouldMoveTheBox() {
 	s.ErrorContains(err, "magus queue validate: --env")
 }
 
+type queueSetupSuite struct{ suite.Suite }
+
+func TestQueueSetupSuite(t *testing.T) { suite.Run(t, new(queueSetupSuite)) }
+
+func (s *queueSetupSuite) TestValidateTakesSetupRepeated() {
+	t := s.T()
+	f := newQueueFixture(t, "", "")
+	plan := emptyPlan(t, f)
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true",
+		"--setup", "magus agent harness install", "--setup", "magus run install --no-default-charms .")
+	s.Require().NoError(err)
+}
+
+func (s *queueSetupSuite) TestValidateRefusesASetupLineAShellWouldRead() {
+	t := s.T()
+	f := newQueueFixture(t, "", "")
+	plan := emptyPlan(t, f)
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true",
+		"--setup", "true", "--setup", "install && true")
+	s.Require().ErrorContains(err, `--setup "install && true"`)
+	s.NoFileExists(filepath.Join(f.root, "verdicts", queue.PlanFile))
+}
+
+func (s *queueSetupSuite) TestGateRefusesASetupLineAShellWouldRead() {
+	t := s.T()
+	f := newQueueFixture(t, "", "")
+	_, err := f.run(t, "", "gate", "--setup", "install | tee log", "--", "true")
+	s.Require().ErrorContains(err, `--setup "install | tee log"`)
+}
+
+func (s *queueSetupSuite) TestGateRefusesAStdinFileItCannotRead() {
+	t := s.T()
+	f := newQueueFixture(t, "", "")
+	_, err := f.run(t, "", "gate", "--stdin-file", "missing.json", "--", "true")
+	s.Require().Equal(exit.Usage, exit.Code(err))
+	s.ErrorContains(err, "magus queue gate: --stdin-file")
+}
+
+// The shards gate in a fresh checkout. It holds neither the agent harnesses nor the
+// project dependencies, so the box installs both before `magus run ci`.
+func (s *queueSetupSuite) TestCIShardsInstallHarnessesThenDependenciesInTheBox() {
+	argv, _ := ciShardGate(s.T())
+	var setup []string
+	for i, arg := range argv[:slices.Index(argv, "--")] {
+		if arg == "--setup" {
+			setup = append(setup, argv[i+1])
+		}
+	}
+	s.Equal([]string{"magus agent harness install", "magus run install --no-default-charms ."}, setup)
+}
+
+// runMagusAction runs the magus action's command step as GitHub runs a bash step. The
+// magus on PATH prints each argument it got on a line of its own.
+func runMagusAction(t *testing.T, command string) (string, error) {
+	t.Helper()
+	var action struct {
+		Runs struct {
+			Steps []workflowStep `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "actions", "magus", "action.yml"))
+	require.NoError(t, err)
+	require.NoError(t, yaml.Unmarshal(raw, &action))
+	i := slices.IndexFunc(action.Runs.Steps, func(s workflowStep) bool { return s.Name == "Run magus" })
+	require.GreaterOrEqual(t, i, 0, "the magus action has no Run magus step")
+	bin := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "magus"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755))
+	cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", action.Runs.Steps[i].Run)
+	cmd.Env = append(os.Environ(), fmt.Sprintf("PATH=%s%c%s", bin, os.PathListSeparator, os.Getenv("PATH")),
+		"RUNNER_TEMP="+t.TempDir(), "INPUT_COMMAND="+command)
+	out, err := cmd.Output()
+	return string(out), err
+}
+
+func (s *queueSetupSuite) TestTheMagusActionKeepsAQuotedSetupWholeAndExpandsNothing() {
+	out, err := runMagusAction(s.T(), `queue gate --setup 'magus run install --no-default-charms .' -- magus run $HOME * "a b"`)
+	s.Require().NoError(err)
+	s.Equal([]string{"queue", "gate", "--setup", "magus run install --no-default-charms .", "--", "magus", "run", "$HOME", "*", "a b"},
+		strings.Split(strings.TrimSuffix(out, "\n"), "\n"))
+}
+
+func (s *queueSetupSuite) TestTheMagusActionRunsNothingOnAnUnmatchedQuote() {
+	out, err := runMagusAction(s.T(), `queue gate --setup 'magus agent harness install -- magus run ci`)
+	s.Require().Error(err)
+	s.Empty(out)
+}
+
 func (s *queueValidateEnvSuite) TestRefusesBeforeTheVerdictsDirectoryHoldsAnything() {
 	t := s.T()
 	f := newQueueFixture(t, "", "")
@@ -503,13 +591,6 @@ type workflowStep struct {
 	With map[string]string `yaml:"with"`
 }
 
-// harnessRunner is the script ci.yaml's gate runs magus through.
-const harnessRunner = "buzz hack/ci/run-with-harnesses.buzz "
-
-// harnessCall is the runner with its own options, which ci.yaml's
-// shard passes the saved plan through.
-var harnessCall = regexp.MustCompile(fmt.Sprintf(` -- magus %s-- (?:--plan (?:\$\{\{[^}]*\}\})?\S* )?`, regexp.QuoteMeta(harnessRunner)))
-
 // workflowJob reads job's steps from the workflow file at path under the repository root.
 func workflowJob(t *testing.T, path, job string) []workflowStep {
 	t.Helper()
@@ -534,7 +615,9 @@ func ciShardBoxes(t *testing.T) ([][]string, []workflowStep) {
 	for _, s := range workflowJob(t, ".github/workflows/ci.yaml", "stage-1") {
 		if s.Uses == "./.github/actions/magus" && strings.HasPrefix(s.With["command"], "queue gate ") {
 			command := regexp.MustCompile(`\$\{\{[^}]*\}\}`).ReplaceAllString(s.With["command"], "")
-			argvs = append(argvs, strings.Fields(harnessCall.ReplaceAllLiteralString(command, " -- magus ")))
+			argv, err := queue.ParseCommand("command", command)
+			require.NoError(t, err, s.Name)
+			argvs = append(argvs, argv)
 			steps = append(steps, s)
 		}
 	}

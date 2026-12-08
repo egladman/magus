@@ -487,7 +487,7 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) (err error) 
 	if f.Parallel < 0 {
 		return exit.Usagef("magus queue validate: --parallel must not be negative")
 	}
-	gate, err := queue.ParseCommand("--gate", f.Gate)
+	steps, err := queue.ParseGate(f.Gate, f.Setup)
 	if err != nil {
 		return err
 	}
@@ -541,7 +541,7 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) (err error) 
 		return err
 	}
 	defer cleanup()
-	v, err := queue.NewValidator(drv, cl, queue.CommandGate(gate, hookEnv, log), dir, bf, scratch)
+	v, err := queue.NewValidator(drv, cl, queue.CommandGate(steps.Command, hookEnv, log, steps.Setup...), dir, bf, scratch)
 	if err != nil {
 		return err
 	}
@@ -552,6 +552,7 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) (err error) 
 	}
 	return v.Run(ctx, pl)
 }
+
 
 // queueCacheRead starts the proxy --remote-cache-read asks for and returns what every
 // hook's environment takes to read through it. The runner's cache credentials are read
@@ -588,6 +589,17 @@ func queueGate(ctx context.Context, e *queueEnv, args []string) error {
 	if err != nil {
 		return err
 	}
+	steps := queue.GateSteps{Command: operands}
+	if steps.Setup, err = queue.ParseCommands("--setup", f.Setup); err != nil {
+		return err
+	}
+	if f.StdinFile != "" {
+		raw, err := os.ReadFile(e.path(f.StdinFile))
+		if err != nil {
+			return exit.Usagef("magus queue gate: --stdin-file: %v", err)
+		}
+		steps.Stdin = string(raw)
+	}
 	drv, _, err := e.open(ctx, f.Remote, f.VCS)
 	if err != nil {
 		return err
@@ -613,7 +625,7 @@ func queueGate(ctx context.Context, e *queueEnv, args []string) error {
 		return err
 	}
 	defer cleanup()
-	err = queue.GateCommit(ctx, drv, e.dir, scratch, head.ID, operands, env, e.stdout, e.stderr)
+	err = queue.GateCommit(ctx, drv, e.dir, scratch, head.ID, steps, env, e.stdout, e.stderr)
 	if why, code, ok := queue.HookFailed(err); ok {
 		slog.ErrorContext(ctx, fmt.Sprintf("the gate on %s %s", head.Short, why), attr.Notice(""), attr.Component("magus queue gate"))
 		return magustypes.ExitError{Code: code}

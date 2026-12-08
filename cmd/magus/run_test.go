@@ -307,7 +307,7 @@ func TestQueueGateKeysLikeTheCIShards(t *testing.T) {
 	for _, s := range workflow.Jobs["stage-1"].Steps {
 		command := s.With["command"]
 		// A shard gated in the queue's box names the command it runs after `-- magus`.
-		if _, inner, boxed := strings.Cut(harnessCall.ReplaceAllLiteralString(command, " -- magus "), " -- magus "); boxed && strings.HasPrefix(command, "queue gate ") {
+		if _, inner, boxed := strings.Cut(command, " -- magus "); boxed && strings.HasPrefix(command, "queue gate ") {
 			command = inner
 		}
 		if s.Uses == "./.github/actions/magus" && strings.HasPrefix(command, "run ci") {
@@ -324,7 +324,7 @@ func TestQueueGateKeysLikeTheCIShards(t *testing.T) {
 	require.NoError(t, err)
 	m := regexp.MustCompile(`final GATE = candidateMagus\("([^"]+)"\);`).FindSubmatch(raw)
 	require.NotNil(t, m, "hack/ci/merge-queue.buzz declares no GATE")
-	gate := strings.Replace(string(m[1]), harnessRunner+"gate", "run ci:gha,integration --no-default-charms", 1)
+	gate := string(m[1])
 
 	cfg, err := config.LoadFile(filepath.Join(root, "magus.yaml"), false)
 	require.NoError(t, err)

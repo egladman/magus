@@ -554,7 +554,10 @@ jobs:
           MAGUS_CACHE_SIGNING_KEY: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && secrets.MAGUS_CACHE_SIGNING_KEY || '' }}
           TZ: Australia/Lord_Howe
         with:
-          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ -- magus buzz hack/ci/run-with-harnesses.buzz -- --plan ${{ github.workspace }}/.magus/plan.json run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
+          # The box is a fresh checkout: setup installs the agent harnesses (hooks, skills,
+          # harness configs), then the project dependencies (go modules, node packages,
+          # custom-gcl). --stdin-file hands the saved plan to `magus run --stdin`.
+          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --setup 'magus agent harness install' --setup 'magus run install --no-default-charms .' --stdin-file ${{ github.workspace }}/.magus/plan.json -- magus run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
           shard:    ${{ matrix.shard }}
           n-shards: ${{ needs.plan.outputs.stage_zero_count }}
 
@@ -899,7 +902,10 @@ jobs:
           # The plan was evaluated under gha and refuses other charms. Docs figures and
           # glossary usage are units like any other: the plan packs them apart from
           # site-generate by measured peak memory, as the two OOM 16GB together.
-          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ -- magus buzz hack/ci/run-with-harnesses.buzz -- --plan ${{ github.workspace }}/.magus/plan.json run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
+          # The box is a fresh checkout: setup installs the agent harnesses (hooks, skills,
+          # harness configs), then the project dependencies (go modules, node packages,
+          # custom-gcl). --stdin-file hands the saved plan to `magus run --stdin`.
+          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --setup 'magus agent harness install' --setup 'magus run install --no-default-charms .' --stdin-file ${{ github.workspace }}/.magus/plan.json -- magus run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
           shard:    ${{ matrix.shard }}
           n-shards: ${{ needs.plan.outputs.count }}
 
@@ -927,7 +933,8 @@ jobs:
           TZ: Australia/Lord_Howe
         # No signing key: this run stores nothing a pull request replays.
         with:
-          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ -- magus buzz hack/ci/run-with-harnesses.buzz -- run security:gha --no-default-charms --concurrency-profile aggressive . -- --inherited=fatal
+          # Installs into the fresh box what the shard's gate does, in the same two steps.
+          command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --setup 'magus agent harness install' --setup 'magus run install --no-default-charms .' -- magus run security:gha --no-default-charms --concurrency-profile aggressive . -- --inherited=fatal
 
       - name: Report disk use after the gate
         if: always()
@@ -1085,14 +1092,22 @@ jobs:
 
       # gha and no default charm, as the shards run: a charm keys every step, so any other
       # set would miss the entries they stored. Two runs, because the console imports the
-      # root and so cannot be one of coverage-measure's needs. The root's suites read the
-      # installed harness configs, which a fresh checkout lacks, so the second installs them
-      # first, as the shards' gate does.
+      # root and so cannot be one of coverage-measure's needs.
       - name: Measure the console's coverage
         run: magus run test:gha console --no-default-charms --concurrency-profile aggressive
 
+      # The root's suites read the installed hooks, skills and harness configs, which a
+      # fresh checkout lacks.
+      - name: Install the agent harnesses (hooks, skills, harness configs)
+        run: magus agent harness install
+
+      # The root's lints and suites run the go modules, node packages and gen/custom-gcl
+      # this installs and links.
+      - name: Install project dependencies (go modules, node packages, custom-gcl)
+        run: magus run install --no-default-charms .
+
       - name: Measure every other suite's coverage
-        run: magus buzz hack/ci/run-with-harnesses.buzz -- run coverage-measure:gha . --no-default-charms --concurrency-profile aggressive
+        run: magus run coverage-measure:gha . --no-default-charms --concurrency-profile aggressive
 
       # Each profile keeps its workspace path, so cd.yaml extracts the artifact into its
       # checkout. .magus is hidden, which upload-artifact skips unless told otherwise. A
@@ -1415,8 +1430,13 @@ jobs:
         continue-on-error: true
         run: magus init --local --vcs git
 
+      # Doctor checks the installed hooks, skills and harness configs, which a fresh
+      # checkout lacks. It reads no project dependency, so it installs none.
+      - name: Install the agent harnesses (hooks, skills, harness configs)
+        run: magus agent harness install
+
       - name: Doctor
-        run: magus buzz hack/ci/run-with-harnesses.buzz -- doctor
+        run: magus doctor
 
   # One stable check name a branch rule can require, standing for the whole run.
   #

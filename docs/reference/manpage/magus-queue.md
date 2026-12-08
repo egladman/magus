@@ -130,6 +130,9 @@ apply report what would merge and call nothing on the provider.
 **--[no-]remote-cache-read** (default: off)
 : Let hooks read magus's remote cache from GitHub Actions through a loopback proxy that forwards lookups with the runner's token and refuses writes. Hooks get a stand-in token. Refused without runner credentials or a trusted key
 
+**--setup** *command*
+: command and its arguments, run with no shell in each candidate's checkout and box before --gate, with nothing appended; repeatable, run in order, and a failing one fails the gate by name
+
 **--[no-]stdin** (default: off)
 : Read the mergequeue.plan/v1alpha1 document from stdin; required
 
@@ -152,6 +155,12 @@ apply report what would merge and call nothing on the provider.
 
 **--remote** *remote* (default: origin)
 : Name of the configured remote changes and the base are fetched from
+
+**--setup** *command*
+: command and its arguments, run with no shell in the box before \<command\>; repeatable, run in order, and a failing one fails the gate by name
+
+**--stdin-file** *file*
+: file handed to \<command\> on its stdin; setup commands read none
 
 **--vcs** *backend* (default: git)
 : Version control backend of the checkout at --root

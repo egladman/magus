@@ -1906,6 +1906,7 @@ the provider reads (github: GITHUB_TOKEN or MERGEQUEUE_TOKEN).
 			Flags: append(append([]command.Flag{
 				{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read the mergequeue.plan/v1alpha1 document from stdin; required"},
 				{Name: "gate", Kind: command.String, Doc: "`command` and its arguments, run with no shell in each candidate's checkout with the change's affected projects added ahead of its first `--`; exit 0 is green"},
+				{Name: "setup", Kind: command.StringList, Doc: "`command` and its arguments, run with no shell in each candidate's checkout and box before --gate, with nothing appended; repeatable, run in order, and a failing one fails the gate by name"},
 				{Name: "regenerate", Kind: command.String, Doc: "`command` and its arguments, run with no shell in a candidate with the change's affected projects added ahead of its first `--` and the generated files to rewrite listed on stdin"},
 				{Name: "verdicts", Kind: command.String, Doc: "`directory` the plan and the verdicts are written to, one entry per change; apply reads it as its <source>"},
 				{Name: "only", Kind: command.String, Doc: "Validate this one `change`; the changes beneath it in its partition are merged under it but not gated"},
@@ -1937,11 +1938,20 @@ as ` + "`magus config cache import --remote`" + `, warms the caches the next box
 with. --env passes the named variables of this environment to the command's own
 magus, over the sandbox's scrub, and no further: its children get the scrubbed
 environment. Neither may move the box: a variable the box sets, or one naming a
-cache it withholds, is refused.`,
+cache it withholds, is refused.
+
+--setup runs a command in the same box, with the same environment and sandbox,
+before <command>, as validate runs its --setup: a CI job installs there what the
+box lacks, since nothing installed in the calling checkout reaches it. Each is
+repeatable and runs in order; the first to fail ends the gate with its status and
+names it. --stdin-file is read here, outside the box, and handed to <command> on
+its stdin, as ` + "`magus run --stdin`" + ` reads a saved shard plan.`,
 			Usage: "magus queue gate [flags] -- <command> [args...]",
 			Flags: append([]command.Flag{
 				{Name: "cache", Kind: command.String, Doc: "`directory` the command's magus keeps its local cache tier and its spells' caches in, outside the box; empty keeps them in the box, as validate does"},
 				{Name: "env", Kind: command.String, Doc: "Comma-separated `names` of variables passed from this environment to the command's own magus"},
+				{Name: "setup", Kind: command.StringList, Doc: "`command` and its arguments, run with no shell in the box before <command>; repeatable, run in order, and a failing one fails the gate by name"},
+				{Name: "stdin-file", Kind: command.String, Doc: "`file` handed to <command> on its stdin; setup commands read none"},
 			}, queueCheckout...),
 		},
 		{

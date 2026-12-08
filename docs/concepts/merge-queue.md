@@ -563,7 +563,7 @@ part of the run.
 
 ## Hooks on each candidate
 
-A hook is a command and its arguments, not a shell line. `--gate`, `--regenerate` and
+A hook is a command and its arguments, not a shell line. `--setup`, `--gate`, `--regenerate` and
 `--facts` are read once, when the flags are, as sh words: quotes and backslashes group
 and escape, and nothing else is shell. A variable, a command substitution, a pipe, `;`,
 `&&`, a redirection, a glob, a comment or a leading `NAME=value` is refused with
@@ -576,6 +576,7 @@ run <target> [project...]` takes projects:
 
 | Hook                    | Arguments                                                         | Stdin                          |
 | ----------------------- | ----------------------------------------------------------------- | ------------------------------ |
+| `validate --setup`      | nothing                                                           | nothing                        |
 | `validate --gate`       | the change's affected projects                                    | nothing                        |
 | `validate --regenerate` | the change's affected projects                                    | the generated paths to rewrite |
 | `apply --regenerate`    | the projects that generate those paths, or every one if unbounded | the generated paths to rewrite |
@@ -596,6 +597,13 @@ return) in a path, which would read as two: such a path is never written. A
 regeneration asked to rewrite one refuses the change, `affected` reads a change
 touching one as unbounded, so it gates every project, and `outputs` leaves one
 unclassified, which makes it source.
+
+Each `--setup` runs before the gate, in the order given, in the same checkout and box
+with the same environment and sandbox, so the gate finds what it installed there. A
+candidate's checkout is fresh and holds nothing installed in the queue's own, which is
+what setup is for: this repository's queue installs the agent harnesses, then the
+project dependencies. A setup step that fails ends the gate red, the verdict naming the
+step, and nothing after it runs.
 
 The gate is green on exit 0, and anything else its processes do is red: another exit
 status, a death by signal, or exit 75 (`EX_TEMPFAIL`, which magus returns when a lock or
@@ -632,6 +640,9 @@ warms what the next gate in a box of the same `--cache` builds with, and `export
 candidate replays or builds with another's. `--env <names>` passes the
 named variables to the command's own magus (a CI provider, a remote cache's
 credentials), which its children never see; a variable the box sets is refused.
+`--setup` runs in the box before the command, as `validate --setup` does, and
+`--stdin-file <file>` hands a file the job holds outside the box, such as a saved shard
+plan, to the command on its stdin.
 
 A generated-file conflict takes the change's side and `--regenerate` rewrites it, with
 the generated paths on stdin; without a hook, a file either side deleted stays deleted.

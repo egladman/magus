@@ -1026,7 +1026,7 @@ func TestGateCommitGatesInTheBoxAndEnvironmentValidationGivesACandidate(t *testi
 
 	var direct bytes.Buffer
 	scratch := t.TempDir()
-	require.NoError(t, GateCommit(t.Context(), drv, root, scratch, commit, probe, env, &direct, &direct))
+	require.NoError(t, GateCommit(t.Context(), drv, root, scratch, commit, GateSteps{Command: probe}, env, &direct, &direct))
 	left, err := os.ReadDir(scratch)
 	require.NoError(t, err)
 	assert.Empty(t, left, "GateCommit removes its box")
@@ -1062,7 +1062,7 @@ func TestTheBoxReadsNoConfigIncludedFromOutsideIt(t *testing.T) {
 	drv := gitDriver(t, root)
 	env := HookEnv{Sandbox: config.SandboxConfig{Mode: magustypes.SandboxModeRequired}}
 	status := script(`git status --porcelain`)
-	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit, status, env, nil, nil))
+	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit, GateSteps{Command: status}, env, nil, nil))
 
 	creds := filepath.Join(t.TempDir(), "git-credentials.config")
 	require.NoError(t, os.WriteFile(creds, []byte("[http]\n\textraheader = AUTHORIZATION: basic x\n"), 0o600))
@@ -1071,7 +1071,7 @@ func TestTheBoxReadsNoConfigIncludedFromOutsideIt(t *testing.T) {
 	out, err := include.CombinedOutput()
 	require.NoError(t, err, "%s", out)
 	var log bytes.Buffer
-	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, status, env, &log, &log)
+	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, GateSteps{Command: status}, env, &log, &log)
 	_, code, ok := HookFailed(err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 128, code)
@@ -1086,12 +1086,12 @@ func TestGateCommitKeepsTheCallersCacheAndReportsTheExitStatus(t *testing.T) {
 	cache := t.TempDir()
 	env := HookEnv{Cache: cache}
 	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit,
-		Command{"sh", "-c", `test "$MAGUS_CACHE_DIR" = "$1" && echo kept > "$MAGUS_CACHE_DIR/entry"`, "hook", cache}, env, nil, nil))
+		GateSteps{Command: Command{"sh", "-c", `test "$MAGUS_CACHE_DIR" = "$1" && echo kept > "$MAGUS_CACHE_DIR/entry"`, "hook", cache}}, env, nil, nil))
 	kept, err := os.ReadFile(filepath.Join(cache, "entry"))
 	require.NoError(t, err)
 	assert.Equal(t, "kept\n", string(kept))
 
-	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, script(`exit 3`), env, nil, nil)
+	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, GateSteps{Command: script(`exit 3`)}, env, nil, nil)
 	why, code, ok := HookFailed(err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "exited 3", why)
@@ -1123,7 +1123,7 @@ func TestGateCommitBuildsWithTheSpellsCachesUnderTheCallersCache(t *testing.T) {
 		Caches: []spells.SandboxCache{{Env: "GOCACHE"}, {Env: "GOMODCACHE"}},
 	}}}
 	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit,
-		Command{"sh", "-c", `test "$GOCACHE" = "$1/spell-caches/go/GOCACHE" && test "$GOMODCACHE" = "$1/spell-caches/go/GOMODCACHE" && mkdir -p "$GOCACHE/ab" "$GOMODCACHE" && echo built > "$GOCACHE/ab/entry" && echo fetched > "$GOMODCACHE/entry"`, "hook", dir}, env, nil, nil))
+		GateSteps{Command: Command{"sh", "-c", `test "$GOCACHE" = "$1/spell-caches/go/GOCACHE" && test "$GOMODCACHE" = "$1/spell-caches/go/GOMODCACHE" && mkdir -p "$GOCACHE/ab" "$GOMODCACHE" && echo built > "$GOCACHE/ab/entry" && echo fetched > "$GOMODCACHE/entry"`, "hook", dir}}, env, nil, nil))
 	for path, want := range map[string]string{
 		filepath.Join(dir, "spell-caches", "go", "GOCACHE", "ab", "entry"): "built\n",
 		filepath.Join(dir, "spell-caches", "go", "GOMODCACHE", "entry"):    "fetched\n",
@@ -1134,7 +1134,7 @@ func TestGateCommitBuildsWithTheSpellsCachesUnderTheCallersCache(t *testing.T) {
 	}
 
 	env.Cache = "relative"
-	err := GateCommit(t.Context(), drv, root, t.TempDir(), commit, script(`true`), env, nil, nil)
+	err := GateCommit(t.Context(), drv, root, t.TempDir(), commit, GateSteps{Command: script(`true`)}, env, nil, nil)
 	require.ErrorContains(t, err, "the cache directory relative is not absolute")
 	_, _, failed := HookFailed(err)
 	assert.False(t, failed, "the caller's, not the change's")
@@ -1256,4 +1256,77 @@ func (s *GateBrokerSuite) TestAQueueRunSaysOnceTheBrokerIsOff() {
 		s.Equal("off", seenEnv(s.T(), dir)["MAGUS_BROKER"], "the box's policy, not the queue's")
 	}
 	s.Equal(1, strings.Count(s.log.String(), brokerOffInBox))
+}
+
+type gateSetupSuite struct{ suite.Suite }
+
+func TestGateSetupSuite(t *testing.T) { suite.Run(t, new(gateSetupSuite)) }
+
+func (s *gateSetupSuite) TestSetupStepsRunInOrderBeforeTheGateAndTakeNoUnits() {
+	dir := s.T().TempDir()
+	g := CommandGate(script(`echo "gate $*" >> order`), HookEnv{}, nil,
+		script(`echo "first $*" >> order`), script(`echo "second $*" >> order`))
+	res, err := g.Validate(s.T().Context(), boxed(s.T(), types.Candidate{Commit: "s", Dir: dir}), hookUnits)
+	s.Require().NoError(err)
+	s.Require().True(res.Green, res.Summary)
+	order, err := os.ReadFile(filepath.Join(dir, "order"))
+	s.Require().NoError(err)
+	s.Equal("first \nsecond \ngate app\n", string(order))
+}
+
+func (s *gateSetupSuite) TestSetupAndTheGateShareOneBoxAndEnvironment() {
+	dir := s.T().TempDir()
+	probe := `pwd > %s; env | grep -e '^HOME=' -e '^TMPDIR=' -e '^MAGUS_CACHE_DIR=' -e '^SET=' | sort >> %s`
+	g := CommandGate(script(fmt.Sprintf(probe, "gate", "gate")+` && test -f "$HOME/installed"`), HookEnv{Fixed: []string{"SET=s"}}, nil,
+		script(fmt.Sprintf(probe, "setup", "setup")+` && touch "$HOME/installed"`))
+	res, err := g.Validate(s.T().Context(), boxed(s.T(), types.Candidate{Commit: "s", Dir: dir}), hookUnits)
+	s.Require().NoError(err)
+	s.Require().True(res.Green, "the gate finds what setup left in the box's home: %s", res.Summary)
+	setup, err := os.ReadFile(filepath.Join(dir, "setup"))
+	s.Require().NoError(err)
+	gate, err := os.ReadFile(filepath.Join(dir, "gate"))
+	s.Require().NoError(err)
+	s.Equal(string(setup), string(gate))
+	s.Contains(string(gate), "SET=s")
+}
+
+func (s *gateSetupSuite) TestAFailingSetupStepFailsTheGateByName() {
+	dir := s.T().TempDir()
+	g := CommandGate(script(`touch gated`), HookEnv{}, nil,
+		script(`touch first`), Command{"sh", "-c", "exit 3"}, script(`touch third`))
+	res, err := g.Validate(s.T().Context(), boxed(s.T(), types.Candidate{Commit: "s", Dir: dir}), hookUnits)
+	s.Require().NoError(err, "a red setup step is the change's, not the machine's")
+	s.False(res.Green)
+	s.Equal("the gate failed its setup step `sh -c exit 3`, which exited 3", res.Summary)
+	s.FileExists(filepath.Join(dir, "first"))
+	s.NoFileExists(filepath.Join(dir, "third"), "nothing after a failed setup step runs")
+	s.NoFileExists(filepath.Join(dir, "gated"))
+}
+
+func (s *gateSetupSuite) TestGateCommitRunsSetupInItsBoxAndFailsByNameWithTheStepsStatus() {
+	t := s.T()
+	root, commit := gitRepository(t, map[string]string{"a.txt": "a\n"})
+	drv := gitDriver(t, root)
+	var out bytes.Buffer
+	steps := GateSteps{Setup: []Command{script(`touch "$HOME/installed"`), Command{"sh", "-c", "exit 4"}}, Command: script(`touch ran`)}
+	err := GateCommit(t.Context(), drv, root, t.TempDir(), commit, steps, HookEnv{}, &out, &out)
+	why, code, failed := HookFailed(err)
+	s.Require().True(failed, "%v", err)
+	s.Equal("failed its setup step `sh -c exit 4`, which exited 4", why)
+	s.Equal(4, code, "queue gate exits with the failed step's status")
+}
+
+func (s *gateSetupSuite) TestGateCommitHandsStdinToTheGateAlone() {
+	t := s.T()
+	root, commit := gitRepository(t, map[string]string{"a.txt": "a\n"})
+	drv := gitDriver(t, root)
+	var out bytes.Buffer
+	steps := GateSteps{Setup: []Command{script(`echo "setup read [$(cat)]"`)}, Command: script(`echo "gate read [$(cat)]"`), Stdin: "plan"}
+	s.Require().NoError(GateCommit(t.Context(), drv, root, t.TempDir(), commit, steps, HookEnv{}, &out, &out))
+	s.Equal([]string{"setup read []", "gate read [plan]"}, strings.Split(strings.TrimSpace(out.String()), "\n"))
+}
+
+func (s *gateSetupSuite) TestGateCommitRefusesAnEmptySetupCommand() {
+	err := GateCommit(s.T().Context(), nil, "", "", "", GateSteps{Setup: []Command{{}}, Command: Command{"true"}}, HookEnv{}, nil, nil)
+	s.EqualError(err, "empty gate setup command")
 }

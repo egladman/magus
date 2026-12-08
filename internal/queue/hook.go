@@ -114,6 +114,32 @@ func ParseCommand(flag, line string) (Command, error) {
 	return cmd, nil
 }
 
+// ParseCommands is [ParseCommand] over each of lines, in order, all read as flag's.
+func ParseCommands(flag string, lines []string) ([]Command, error) {
+	cmds := make([]Command, 0, len(lines))
+	for _, line := range lines {
+		cmd, err := ParseCommand(flag, line)
+		if err != nil {
+			return nil, err
+		}
+		cmds = append(cmds, cmd)
+	}
+	return cmds, nil
+}
+
+// ParseGate reads a --gate value and its --setup values as the steps gating a checkout.
+func ParseGate(gate string, setup []string) (GateSteps, error) {
+	cmd, err := ParseCommand("--gate", gate)
+	if err != nil {
+		return GateSteps{}, err
+	}
+	steps, err := ParseCommands("--setup", setup)
+	if err != nil {
+		return GateSteps{}, err
+	}
+	return GateSteps{Setup: steps, Command: cmd}, nil
+}
+
 // shellSyntax names the first thing in parts a shell would expand, or "" when they are
 // literal text.
 func shellSyntax(parts []syntax.WordPart, quoted bool) string {
@@ -608,26 +634,51 @@ func (e HookEnv) Pass(names []string) (HookEnv, error) {
 // brokerOffInBox is said once per queue run: [boxEnv] turns the broker off in every box.
 const brokerOffInBox = "host capacity is not arbitrated in a gate: the broker is off inside each candidate's box"
 
-// gate runs cmd with args appended in cand's checkout and box under e, its output to
-// stdout and stderr: the one way a candidate is gated, whoever gates it. A
-// changeFailure is the checkout's red; any other error is the machine's.
-func (e HookEnv) gate(ctx context.Context, cmd Command, args []string, cand types.Candidate, stdout, stderr io.Writer) error {
+// GateSteps is what gating a checkout runs: each Setup command in order, then Command
+// with Stdin on its standard input. A setup command takes no units and reads no stdin.
+type GateSteps struct {
+	Setup   []Command
+	Command Command
+	Stdin   string
+}
+
+// gate runs g in cand's box under e, args appended to g.Command alone: the one way a
+// candidate is gated. The gate finds what setup installed. A changeFailure
+// is the checkout's red; any other error is the machine's.
+func (e HookEnv) gate(ctx context.Context, g GateSteps, args []string, cand types.Candidate, stdout, stderr io.Writer) error {
 	env, err := e.assignments(cand.Home, cand.TempDir)
 	if err != nil {
 		return err
 	}
-	_, err = runHook(ctx, hookCommand{Command: cmd, Args: args, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
-		Home: cand.Home, TempDir: cand.TempDir, Cache: e.Cache, Env: env, Stdout: stdout, Stderr: stderr})
-	return err
+	step := func(cmd Command, args []string, stdin string) error {
+		_, err := runHook(ctx, hookCommand{Command: cmd, Args: args, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
+			Home: cand.Home, TempDir: cand.TempDir, Cache: e.Cache, Env: env, Stdin: stdin, Stdout: stdout, Stderr: stderr})
+		return err
+	}
+	for _, setup := range g.Setup {
+		err := step(setup, nil, "")
+		var failed changeFailure
+		switch {
+		case errors.As(err, &failed):
+			failed.why = fmt.Sprintf("failed its setup step `%s`, which %s", strings.Join(setup, " "), failed.why)
+			return failed
+		case err != nil:
+			return fmt.Errorf("setup step `%s`: %w", strings.Join(setup, " "), err)
+		}
+	}
+	return step(g.Command, args, g.Stdin)
 }
 
 // GateCommit checks commit out of the repository at root into a box under scratch, as
-// validation checks out every candidate, runs cmd in it under env as validation runs its
-// gate, and removes the box. [HookFailed] reports the error of a red gate; any other
-// error is the machine's.
-func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit string, cmd Command, env HookEnv, stdout, stderr io.Writer) (err error) {
-	if len(cmd) == 0 {
+// validation checks out every candidate, runs g in it under env as validation runs its
+// gate, and removes the box. [HookFailed] reports the error of a red gate, a failed
+// setup step's included; any other error is the machine's.
+func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit string, g GateSteps, env HookEnv, stdout, stderr io.Writer) (err error) {
+	switch {
+	case len(g.Command) == 0:
 		return errors.New("empty gate command")
+	case slices.ContainsFunc(g.Setup, func(c Command) bool { return len(c) == 0 }):
+		return errors.New("empty gate setup command")
 	}
 	cand, err := checkout(ctx, v, root, scratch, "gate", commit)
 	if err != nil {
@@ -639,20 +690,19 @@ func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit str
 		}
 	}()
 	slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue"))
-	return env.gate(ctx, cmd, nil, cand, stdout, stderr)
+	return env.gate(ctx, g, nil, cand, stdout, stderr)
 }
 
-// CommandGate is a [types.Gate] running cmd in a checkout with the units appended as
-// arguments and env added to its environment. Exit status 0 is green; anything else the
-// hook's processes do is red. Its output goes to log, each line tagged with the commit
-// gated and its change, or "base" for a commit gated as it stands; a nil log discards
-// it.
-func CommandGate(cmd Command, env HookEnv, log *HookLog) commandGate {
-	return commandGate{cmd: cmd, env: env, log: log, saidBrokerOff: &sync.Once{}}
+// CommandGate is a [types.Gate] running each setup command, then cmd with the units
+// appended, in one box with env added. All exiting 0 is green; anything else is red,
+// and the verdict names a red setup step. Output goes to log, each line tagged with the
+// commit and its change, or "base". A nil log discards it.
+func CommandGate(cmd Command, env HookEnv, log *HookLog, setup ...Command) commandGate {
+	return commandGate{steps: GateSteps{Setup: setup, Command: cmd}, env: env, log: log, saidBrokerOff: &sync.Once{}}
 }
 
 type commandGate struct {
-	cmd           Command
+	steps         GateSteps
 	env           HookEnv
 	log           *HookLog
 	saidBrokerOff *sync.Once
@@ -667,7 +717,7 @@ func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units [
 	out := g.log.Prefixed(fmt.Sprintf("[%s %s] ", short(cand.Commit), of))
 	defer out.Close()
 	tail := &outputTail{w: out, max: gateTailBytes}
-	err := g.env.gate(ctx, g.cmd, units, cand, tail, tail)
+	err := g.env.gate(ctx, g.steps, units, cand, tail, tail)
 	var failed changeFailure
 	switch {
 	case errors.As(err, &failed):
