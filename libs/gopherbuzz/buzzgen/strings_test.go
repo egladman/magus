@@ -52,6 +52,20 @@ func Probe() string {
 }`)
 }
 
+func (s *StringsSuite) TestBuilderWriteBytePreservesRawBytes() {
+	s.agree(`package probe
+import "strings"
+func Probe() string {
+    var b strings.Builder
+    b.WriteString("before")
+    next := func() byte { b.Reset(); return 255 }
+    b.WriteByte(next())
+    b.WriteByte(0)
+    b.WriteByte(128)
+    return b.String()
+}`)
+}
+
 func (s *StringsSuite) TestBuilderWriteRuneAgrees() {
 	s.agree(`package probe
 import "strings"

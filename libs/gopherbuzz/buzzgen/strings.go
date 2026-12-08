@@ -224,21 +224,23 @@ func (f *fn) builderCall(x *ast.CallExpr, recv ast.Expr, method string) (callTex
 	}
 	void := resultRule{Type: "void"}
 	switch method {
-	case "WriteRune":
+	case "WriteRune", "WriteByte":
 		if !pure(recv) {
-			return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Builder.WriteRune requires a plain builder receiver: it is read twice")
+			return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Builder.%s requires a plain builder receiver: it is read twice", method)
 		}
-		runeArg := args[0]
+		arg := args[0]
 		if !pure(x.Args[0]) {
-			runeArg = f.temp("rune")
-			f.line("final %s: int = %s;", runeArg, args[0])
+			arg = f.temp("arg")
+			f.line("final %s: int = %s;", arg, args[0])
+		}
+		if method == "WriteByte" {
+			f.u.helper("bytes")
+			return callText{code: b + " = " + b + " + " + supportName + "\\bytesString([" + arg + "])", rule: void}, nil
 		}
 		f.u.helper("strings")
-		return callText{code: b + " = " + b + " + " + supportName + "\\stringRune(" + runeArg + ")", rule: void}, nil
+		return callText{code: b + " = " + b + " + " + supportName + "\\stringRune(" + arg + ")", rule: void}, nil
 	case "WriteString":
 		return callText{code: b + " = " + b + " + " + paren(args[0]), rule: void}, nil
-	case "WriteByte":
-		return callText{code: b + " = " + b + ` + std\char(` + args[0] + ")", rule: void}, nil
 	case "Reset":
 		return callText{code: b + ` = ""`, rule: void}, nil
 	case "Len":
