@@ -89,10 +89,30 @@ func intArith(op OpCode, a, b int64) (Value, error) {
 		if b == 0 {
 			return Null, fmt.Errorf("buzz: integer modulo by zero")
 		}
-		return IntValue(a % b), nil
+		return IntValue(floorMod(a, b)), nil
 	default:
 		return Null, fmt.Errorf("buzz: unknown arith opcode %d", op)
 	}
+}
+
+// floorMod is upstream's int `%` (Zig's @mod): the result takes the divisor's
+// sign, where Go's `%` takes the dividend's. b must not be 0.
+func floorMod(a, b int64) int64 {
+	r := a % b
+	if r != 0 && (r^b) < 0 {
+		r += b
+	}
+	return r
+}
+
+// floorModFloat is upstream's double `%`, floored like floorMod; math.Mod
+// truncates.
+func floorModFloat(a, b float64) float64 {
+	r := math.Mod(a, b)
+	if r != 0 && (r < 0) != (b < 0) {
+		r += b
+	}
+	return r
 }
 
 func floatArith(op OpCode, a, b float64) (Value, error) {
@@ -109,13 +129,12 @@ func floatArith(op OpCode, a, b float64) (Value, error) {
 		}
 		return FloatValue(a / b), nil
 	case OpMod:
-		// Floating-point remainder (fmod), matching upstream: `4.0 % 2.0` is 0.0.
 		// Guarded like OpDiv above rather than returning math.Mod's NaN, so a zero
 		// divisor reports the same way whichever numeric type it came from.
 		if b == 0 {
 			return Null, fmt.Errorf("buzz: modulo by zero")
 		}
-		return FloatValue(math.Mod(a, b)), nil
+		return FloatValue(floorModFloat(a, b)), nil
 	default:
 		return Null, fmt.Errorf("buzz: unknown arith opcode %d", op)
 	}
@@ -1495,19 +1514,20 @@ func bitwise(op OpCode, a, b int64) int64 {
 	}
 }
 
-// shiftInt evaluates a shift by count, left when left is set. It follows
-// upstream Buzz: a negative count shifts the other way, and a count wider than
-// the integer yields 0 — Go would instead panic on a negative count and, for an
-// oversized one, differ from upstream on a negative operand. Upstream caps at
-// its i32 width; gopherbuzz's int is 64-bit, so the cap is 63.
+// maxShift is upstream's largest shift count, the largest u5 (vm.zig OP_SHL).
+const maxShift = 31
+
+// shiftInt evaluates a shift by count, left when left is set, as upstream
+// does. A negative count shifts the other way, where Go panics. A count past
+// maxShift yields 0, even for a negative operand shifted right.
 func shiftInt(a, count int64, left bool) int64 {
 	if count < 0 {
-		if count < -63 {
+		if count < -maxShift {
 			return 0
 		}
 		count, left = -count, !left
 	}
-	if count > 63 {
+	if count > maxShift {
 		return 0
 	}
 	if left {

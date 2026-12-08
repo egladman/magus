@@ -90,6 +90,18 @@ func TestValueAsIntNegative(t *testing.T) {
 	assert.Equal(t, int64(-7), IntValue(-7).AsInt())
 }
 
+// TestIntValueWrapsAtFortyEightBits holds every Value representation to
+// upstream's i48. Only a buzz_safe or buzz_unsafe run can fail it on the
+// representations those tags select.
+func TestIntValueWrapsAtFortyEightBits(t *testing.T) {
+	assert.Equal(t, int64(1<<47-1), IntValue(1<<47-1).AsInt())
+	assert.Equal(t, int64(-(1 << 47)), IntValue(-(1 << 47)).AsInt())
+	assert.Equal(t, int64(-(1 << 47)), IntValue(1<<47).AsInt())
+	assert.Equal(t, int64(1<<47-1), IntValue(-(1<<47)-1).AsInt())
+	assert.Equal(t, int64(0), IntValue(1<<48).AsInt())
+	assert.Equal(t, IntValue(5), IntValue(1<<48+5))
+}
+
 func TestValueAsFloat(t *testing.T) {
 	assert.Equal(t, 2.718, FloatValue(2.718).AsFloat())
 }

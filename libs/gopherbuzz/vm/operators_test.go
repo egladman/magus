@@ -218,3 +218,77 @@ func (s *wideIntArgSuite) TestStringSubReadsTheWholeStartAndLength() {
 func (s *wideIntArgSuite) TestStringRepeatOfEmptyIgnoresTheCount() {
 	s.Equal("", s.call(stringMethod(s.vm, StringValue(""), "repeat"), IntValue(wide)).AsString())
 }
+
+// upstreamIntSuite pins the int rules upstream Buzz 0.6.0 defines in vm.zig:
+// floored `%` (OP_MOD_I, OP_MOD_F) and a shift count capped at 31 (OP_SHL,
+// OP_SHR). It runs the interpreter only; the JIT's `%` is pinned in
+// jit_shared_test.go.
+type upstreamIntSuite struct{ suite.Suite }
+
+func TestUpstreamIntSuite(t *testing.T) { suite.Run(t, new(upstreamIntSuite)) }
+
+func (s *upstreamIntSuite) mod(a, b int64) Value {
+	got, err := intArith(OpMod, a, b)
+	s.Require().NoError(err)
+	return got
+}
+
+func (s *upstreamIntSuite) TestIntModTakesTheDivisorsSign() {
+	s.Equal(IntValue(2), s.mod(-7, 3))
+	s.Equal(IntValue(-2), s.mod(7, -3))
+	s.Equal(IntValue(-1), s.mod(-7, -3))
+	s.Equal(IntValue(1), s.mod(7, 3))
+	s.Equal(IntValue(0), s.mod(-6, 3))
+}
+
+func (s *upstreamIntSuite) TestIntModByZeroIsAnError() {
+	_, err := intArith(OpMod, 1, 0)
+	s.ErrorContains(err, "modulo by zero")
+}
+
+// The interpreter's inline OpMod case, which arith never reaches.
+func (s *upstreamIntSuite) TestExecModFastPathFloors() {
+	was := JITEnabled()
+	SetJIT(false)
+	s.T().Cleanup(func() { SetJIT(was) })
+	c := &Chunk{Name: "mod"}
+	c.Code = []Instr{
+		{Op: OpLoadConst, A: c.AddConst(IntValue(-7))},
+		{Op: OpLoadConst, A: c.AddConst(IntValue(3))},
+		{Op: OpMod},
+		{Op: OpReturn},
+	}
+	got, err := NewVM(context.Background()).Run(c, NewEnv())
+	s.Require().NoError(err)
+	s.Equal(IntValue(2), got)
+}
+
+func (s *upstreamIntSuite) TestFloatModTakesTheDivisorsSign() {
+	got, err := floatArith(OpMod, -7.5, 2)
+	s.Require().NoError(err)
+	s.Equal(FloatValue(0.5), got)
+	got, err = floatArith(OpMod, 7.5, -2)
+	s.Require().NoError(err)
+	s.Equal(FloatValue(-0.5), got)
+	got, err = floatArith(OpMod, 4, 2)
+	s.Require().NoError(err)
+	s.Equal(FloatValue(0), got)
+}
+
+func (s *upstreamIntSuite) TestShiftCountUpToThirtyOneShifts() {
+	s.Equal(int64(1)<<31, shiftInt(1, 31, true))
+	s.Equal(int64(-1), shiftInt(-1, 31, false))
+	s.Equal(int64(4), shiftInt(1, -2, false), "a negative count shifts the other way")
+}
+
+func (s *upstreamIntSuite) TestShiftCountPastThirtyOneIsZero() {
+	s.Equal(int64(0), shiftInt(1, 32, true))
+	s.Equal(int64(0), shiftInt(-1, 32, false), "no sign fill past the cap")
+	s.Equal(int64(0), shiftInt(1, -32, false))
+}
+
+// A left shift wraps at 48 bits through IntValue, in every build.
+func (s *upstreamIntSuite) TestLeftShiftWrapsAtFortyEightBits() {
+	s.Equal(IntValue(-(1 << 47)), IntValue(shiftInt(1<<20, 27, true)))
+	s.Equal(IntValue(0), IntValue(shiftInt(1<<20, 28, true)))
+}

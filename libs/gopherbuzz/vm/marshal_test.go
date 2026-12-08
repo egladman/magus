@@ -42,7 +42,7 @@ var marshalFixtures = []struct {
 }{
 	{"scalar constants", `final a = 42; final b = 2.5; final c = "s"; final d = true; final e = null;
 		return [a, b, c, d, e];`, "[42, 2.5, s, true, null]"},
-	{"negative and large ints", `return [0 - 42, 1 << 46];`, "[-42, 70368744177664]"},
+	{"negative and large ints", `return [0 - 42, (1 << 23) << 23];`, "[-42, 70368744177664]"},
 	{"function constants and calls", `fun add(a: int, b: int) > int { return a + b; }
 		fun twice(f: fun (int, int) > int, x: int) > int { return f(x, x); }
 		return twice(add, 21);`, "42"},
