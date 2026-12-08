@@ -1,0 +1,5 @@
+// @expect: 2 -2 -1 1 0 0.5 -0.5
+//
+// Upstream 0.6.0 computes `%` with @mod (vm.zig OP_MOD_I, OP_MOD_F). The
+// result takes the divisor's sign, where Go takes the dividend's.
+final __r = "{-7 % 3} {7 % -3} {-7 % -3} {7 % 3} {-6 % 3} {-7.5 % 2.0} {7.5 % -2.0}";

@@ -1,0 +1,5 @@
+// @expect: 140737488355327 -140737488355327 10 255
+//
+// The largest i48 literal compiles. Upstream parses a literal with no prefix
+// in base 10, so a leading 0 stays decimal.
+final __r = "{140737488355327} {-140737488355327} {010} {0x0ff}";
