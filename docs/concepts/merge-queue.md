@@ -1168,6 +1168,12 @@ writes, so the read-only job cannot write by accident. Its listings page to comp
 fail: a cut listing would read as fewer pull requests, fewer merged changes, or a stale
 labeler.
 
+For local reads on github.com, sign in with `gh auth login` and run
+`MERGEQUEUE_GITHUB_AUTH=gh ./magus queue ls --provider github --base main`.
+The built-in provider uses the GitHub CLI only when both token variables are empty.
+It keeps the credential out of Buzz, refuses other API hosts and does not follow
+redirects with the credential. Writes still require `MERGEQUEUE_TOKEN`.
+
 Merge intent is GitHub's native auto-merge, or a `merge-queue: <method>` label applied by
 someone who holds write access, on a pull request outside any stack or on a stack's top
 pull request; only a method the provider knows, spelled exactly, is intent. Auto-merge

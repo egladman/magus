@@ -35,10 +35,11 @@ var builtin = map[string]string{"github": githubSource}
 // dismiss_review. Calls are serialized: one VM session answers them all. The ops and
 // their records are decode.QueueFuncs; docs/concepts/merge-queue.md describes them.
 type Script struct {
-	name string
-	mu   sync.Mutex
-	sess *buzz.Session
-	fns  map[string]vm.Value
+	name   string
+	mu     sync.Mutex
+	sess   *buzz.Session
+	fns    map[string]vm.Value
+	ghAuth func(context.Context) (string, error)
 }
 
 var (
@@ -58,7 +59,11 @@ func IsBuiltin(spec string) bool {
 // owns Close.
 func Open(ctx context.Context, spec string) (*Script, error) {
 	if src, ok := builtin[spec]; ok {
-		return newScript(ctx, spec, src)
+		p, err := newScript(ctx, spec, src)
+		if err == nil && spec == "github" {
+			p.ghAuth = githubCLIToken
+		}
+		return p, err
 	}
 	src, err := os.ReadFile(spec)
 	if err != nil {
@@ -142,6 +147,12 @@ func call[Req, Resp any](ctx context.Context, p *Script, op bindgen.ProviderOp[R
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.ghAuth != nil && os.Getenv("MERGEQUEUE_GITHUB_AUTH") == "gh" {
+		switch op.Name {
+		case "list_changes", "describe", "approval_at", "reviews", "required_checks", "list_green":
+			ctx = withGitHubRead(ctx, p.ghAuth)
+		}
+	}
 	v, err := p.sess.CallValue(ctx, fn, []vm.Value{op.Encode(req)})
 	if err == nil {
 		v, err = readResult(v)

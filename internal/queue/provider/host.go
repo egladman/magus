@@ -142,7 +142,7 @@ func request(ctx context.Context, args []vm.Value) (vm.Value, error) {
 			}
 		}
 	}
-	res, err := client.Do(req)
+	res, err := sendRequest(req)
 	if err != nil {
 		return vm.Null, fmt.Errorf("mergequeue.request: %s %s: %w", req.Method, req.URL.Redacted(), err)
 	}
