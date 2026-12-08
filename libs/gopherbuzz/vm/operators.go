@@ -105,6 +105,17 @@ func floorMod(a, b int64) int64 {
 	return r
 }
 
+// FloatToInt truncates f toward zero to a Buzz int. NaN, an infinity or a
+// value past 48 bits is an error: Go's int64(f) answers whatever the CPU
+// gives there, and upstream's @intFromFloat traps.
+func FloatToInt(f float64) (int64, error) {
+	t := math.Trunc(f)
+	if math.IsNaN(f) || t < -(1<<47) || t >= 1<<47 {
+		return 0, fmt.Errorf("buzz: %v does not fit a 48-bit int", f)
+	}
+	return int64(t), nil
+}
+
 // floorModFloat is upstream's double `%`, floored like floorMod; math.Mod
 // truncates.
 func floorModFloat(a, b float64) float64 {

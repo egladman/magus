@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,4 +292,47 @@ func (s *upstreamIntSuite) TestShiftCountPastThirtyOneIsZero() {
 func (s *upstreamIntSuite) TestLeftShiftWrapsAtFortyEightBits() {
 	s.Equal(IntValue(-(1 << 47)), IntValue(shiftInt(1<<20, 27, true)))
 	s.Equal(IntValue(0), IntValue(shiftInt(1<<20, 28, true)))
+}
+
+// floatToIntSuite pins Amendment 1's checked conversion on FloatToInt and on
+// `as int`. std.toInt shares FloatToInt; this does not run it.
+type floatToIntSuite struct{ suite.Suite }
+
+func TestFloatToIntSuite(t *testing.T) { suite.Run(t, new(floatToIntSuite)) }
+
+func (s *floatToIntSuite) convert(f float64) int64 {
+	got, err := FloatToInt(f)
+	s.Require().NoError(err, "%v", f)
+	return got
+}
+
+func (s *floatToIntSuite) refuses(f float64) {
+	_, err := FloatToInt(f)
+	s.ErrorContains(err, "does not fit a 48-bit int", "%v", f)
+}
+
+func (s *floatToIntSuite) TestTruncatesTowardZero() {
+	s.Equal(int64(2), s.convert(2.9))
+	s.Equal(int64(-2), s.convert(-2.9))
+	s.Equal(int64(0), s.convert(0.5))
+	s.Equal(int64(1<<47-1), s.convert(1<<47-1))
+	s.Equal(int64(-(1 << 47)), s.convert(-(1 << 47)))
+}
+
+func (s *floatToIntSuite) TestRefusesWhatAnIntCannotHold() {
+	s.refuses(math.NaN())
+	s.refuses(math.Inf(1))
+	s.refuses(math.Inf(-1))
+	s.refuses(1 << 47)
+	s.refuses(-(1 << 47) - 1)
+	s.refuses(1e20)
+}
+
+func (s *floatToIntSuite) TestCastToIntRefusesOutOfRange() {
+	vm := NewVM(context.Background())
+	got, err := vm.buzzCast(FloatValue(-3.7), "int")
+	s.Require().NoError(err)
+	s.Equal(IntValue(-3), got)
+	_, err = vm.buzzCast(FloatValue(1e20), "int")
+	s.ErrorContains(err, "does not fit a 48-bit int")
 }

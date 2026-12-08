@@ -391,10 +391,18 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 			alu(arm64.ASDIV, aR4, aR3, aR5) // aR5 = left / right (truncating)
 			if sub == OpMod {
 				// No integer remainder instruction on AArch64: `rem = left - quot*right`.
-				// Truncating division gives the remainder the dividend's sign, which is
-				// what IDIV produces on amd64 and what the interpreter expects.
+				// It takes the dividend's sign; floor it as floorMod does.
 				alu(arm64.AMUL, aR4, aR5, aR5)
 				alu(arm64.ASUB, aR5, aR3, aR3)
+				floored := np()
+				floored.As = obj.ANOP
+				cmpImm(0, aR3)
+				br(arm64.ABEQ, floored)
+				alu(arm64.AEOR, aR4, aR3, aR5)
+				cmpImm(0, aR5)
+				br(arm64.ABGE, floored)
+				alu(arm64.AADD, aR4, aR3, aR3)
+				add(floored)
 			} else {
 				rr(arm64.AMOVD, aR5, aR3)
 			}

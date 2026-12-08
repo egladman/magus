@@ -91,7 +91,7 @@ export fun Run(@"in": mut Input) > int {
     var sum: int = 0;
     foreach (pattern in @"in".patterns) {
         foreach (m in Rank(pattern, candidates: @"in".candidates, limit: 20)) {
-            sum = (((sum * 31) + (m.index * 7)) + m.score) % 1000000007;
+            sum = buzzgen\rem((((sum * 31) + (m.index * 7)) + m.score), y: 1000000007);
         }
     }
     return sum;

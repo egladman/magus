@@ -333,6 +333,9 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if name := f.intSupport(x.Op.String(), f.exprType(x), x.Y); name != "" {
+		return supportCall(name, l, r), nil
+	}
 	op, ok := binaryOps[x.Op]
 	if !ok {
 		op = x.Op.String()

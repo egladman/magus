@@ -103,8 +103,9 @@ var (
 	False = Value{t: tagBool, n: 0}
 )
 
-// IntValue returns a Buzz integer Value wrapping n.
-func IntValue(n int64) Value { return Value{t: tagInt, n: uint64(n)} }
+// IntValue returns a Buzz integer Value holding n wrapped to 48 bits, the
+// width of upstream's int and of the nanbox payload.
+func IntValue(n int64) Value { return Value{t: tagInt, n: uint64(n<<16>>16)} }
 
 // FloatValue returns a Buzz float Value wrapping f.
 func FloatValue(f float64) Value { return Value{t: tagFloat, n: math.Float64bits(f)} }

@@ -93,7 +93,7 @@ export fun Dollars(cents: int) > str {
         sign = "-";
         cents = -cents;
     }
-    return "{sign}{cents / 100}.{buzzgen\pad("{cents % 100}", width: 2, zero: true, left: false)}";
+    return "{sign}{cents / 100}.{buzzgen\pad("{buzzgen\rem(cents, y: 100)}", width: 2, zero: true, left: false)}";
 }
 
 export fun Run(@"in": mut Input) > int {
