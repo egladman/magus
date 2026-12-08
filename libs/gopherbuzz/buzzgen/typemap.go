@@ -45,6 +45,9 @@ type TypeOptions struct {
 	// Unexported mirrors unexported struct fields too. Lowered code reads
 	// them; a mirror of data crossing to Buzz does not.
 	Unexported bool
+	// Protocols spells a named interface as the protocol of that name.
+	// Only lowered code declares protocols, so without it one refuses.
+	Protocols bool
 }
 
 func (o TypeOptions) qualified(obj *types.TypeName, name string) string {
@@ -326,6 +329,12 @@ func objectLiteral(name string, fields []ObjectField, values map[string]string) 
 // as ObjectDecl does for a reflect.Type. A field of a mutable type has no
 // default. Each of methods is written inside the object, in order.
 func NamedObjectDecl(t *types.Named, o TypeOptions, methods ...string) ([]byte, error) {
+	return namedObjectDecl(t, o, nil, methods...)
+}
+
+// namedObjectDecl is NamedObjectDecl for an object declaring conformance to
+// each protocol in conforms.
+func namedObjectDecl(t *types.Named, o TypeOptions, conforms []string, methods ...string) ([]byte, error) {
 	fields, err := objectFields(t, o)
 	if err != nil {
 		return nil, err
@@ -334,6 +343,9 @@ func NamedObjectDecl(t *types.Named, o TypeOptions, methods ...string) ([]byte, 
 	keyword := "object"
 	if t.Obj().Exported() {
 		keyword = "export object"
+	}
+	if len(conforms) > 0 {
+		keyword += "<" + strings.Join(conforms, ", ") + ">"
 	}
 	fmt.Fprintf(&b, "%s %s {\n", keyword, t.Obj().Name())
 	for _, f := range fields {

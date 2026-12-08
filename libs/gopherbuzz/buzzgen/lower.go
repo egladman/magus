@@ -46,36 +46,40 @@ func (p *Program) Generate(pkgPaths []string, r Registry) ([]Module, error) {
 		paths:   map[*types.Package]string{},
 		helpers: map[string]bool{},
 	}
+	wanted := map[string]*packages.Package{}
+	for _, path := range pkgPaths {
+		pkg, err := p.Package(path)
+		if err != nil {
+			return nil, err
+		}
+		wanted[path] = pkg
+	}
+	// An implementer's module imports the protocol it conforms to, so the
+	// protocol's package lowers first, as an import's does.
+	var extra map[string][]string
+	g.impls, extra, g.cyclic = conformances(wanted)
 	var order []*packages.Package
 	seen := map[string]bool{}
-	wanted := map[string]bool{}
-	for _, path := range pkgPaths {
-		wanted[path] = true
-	}
 	var visit func(*packages.Package)
 	visit = func(pkg *packages.Package) {
 		if seen[pkg.PkgPath] {
 			return
 		}
 		seen[pkg.PkgPath] = true
-		imports := make([]string, 0, len(pkg.Imports))
+		deps := slices.Clone(extra[pkg.PkgPath])
 		for path := range pkg.Imports {
-			imports = append(imports, path)
-		}
-		slices.Sort(imports)
-		for _, path := range imports {
-			if wanted[path] {
-				visit(pkg.Imports[path])
+			if _, ok := wanted[path]; ok {
+				deps = append(deps, path)
 			}
+		}
+		slices.Sort(deps)
+		for _, path := range slices.Compact(deps) {
+			visit(wanted[path])
 		}
 		order = append(order, pkg)
 	}
 	for _, path := range pkgPaths {
-		pkg, err := p.Package(path)
-		if err != nil {
-			return nil, err
-		}
-		visit(pkg)
+		visit(wanted[path])
 	}
 	for _, pkg := range order {
 		name, err := r.fileName(pkg.Types)
@@ -122,6 +126,10 @@ type generator struct {
 	refused map[types.Object]error
 	enums   map[*types.TypeName]Enum
 	paths   map[*types.Package]string
+	// impls holds the interfaces each pointer implementer is converted to.
+	impls map[*types.TypeName][]*types.Named
+	// cyclic holds the pairs whose conformance would close an import cycle.
+	cyclic map[conformancePair]bool
 }
 
 // unit is one package being lowered.
@@ -158,6 +166,7 @@ func (u *unit) typeOptions() TypeOptions {
 			return u.g.refusedErr(obj)
 		},
 		Unexported: true,
+		Protocols:  true,
 	}
 }
 
@@ -278,6 +287,7 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 	}
 
 	structs := map[*types.TypeName]bool{}
+	protocols := map[*types.TypeName]bool{}
 	for _, ts := range typeSpecs {
 		obj := pkg.TypesInfo.Defs[ts.Name].(*types.TypeName)
 		if _, isEnum := g.enums[obj]; isEnum || obj.IsAlias() {
@@ -295,8 +305,12 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 				structs[obj] = true
 			}
 		case *types.Interface:
-			if !under.Empty() {
-				err = interfaceDecl(obj)
+			switch {
+			case under.Empty():
+			case ts.TypeParams != nil:
+				err = genericType(obj)
+			default:
+				protocols[obj] = true
 			}
 		}
 		if err != nil {
@@ -305,19 +319,27 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 			}
 		}
 	}
-	// A field may name a struct that just refused, so repeat until stable.
+	// A field or a protocol method may name a type that just refused, so
+	// repeat until stable.
 	for changed := true; changed; {
 		changed = false
 		for _, ts := range typeSpecs {
 			obj := pkg.TypesInfo.Defs[ts.Name].(*types.TypeName)
-			if !structs[obj] {
+			var err error
+			switch {
+			case structs[obj]:
+				_, err = NamedObjectDecl(obj.Type().(*types.Named), u.typeOptions())
+			case protocols[obj]:
+				_, err = interfaceDecl(obj, u.typeOptions())
+			default:
 				continue
 			}
-			if _, err := NamedObjectDecl(obj.Type().(*types.Named), u.typeOptions()); err != nil {
+			if err != nil {
 				if rerr := refuse(obj, "type "+obj.Name(), err); rerr != nil {
 					return Module{}, rerr
 				}
 				delete(structs, obj)
+				delete(protocols, obj)
 				changed = true
 			}
 		}
@@ -335,7 +357,11 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 			if _, done := g.refused[obj]; done {
 				continue
 			}
-			text, err := u.lowerFunc(fd, obj)
+			err := u.interfaceUses(fd.Body, obj.Signature())
+			var text string
+			if err == nil {
+				text, err = u.lowerFunc(fd, obj)
+			}
 			if err != nil {
 				if rerr := refuse(obj, qualifiedName(obj), err); rerr != nil {
 					return Module{}, rerr
@@ -354,7 +380,11 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 				if _, done := g.refused[obj]; done {
 					continue
 				}
-				if _, err := u.lowerValue(vs, name); err != nil {
+				err := u.interfaceUses(vs, nil)
+				if err == nil {
+					_, err = u.lowerValue(vs, name)
+				}
+				if err != nil {
 					if rerr := refuse(obj, obj.Name(), err); rerr != nil {
 						return Module{}, rerr
 					}
@@ -375,6 +405,19 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 	}
 	for _, ts := range typeSpecs {
 		obj := pkg.TypesInfo.Defs[ts.Name].(*types.TypeName)
+		if !protocols[obj] {
+			continue
+		}
+		text, err := interfaceDecl(obj, u.typeOptions())
+		if err != nil {
+			return Module{}, fmt.Errorf("buzzgen: %s: type %s: %w", pkg.PkgPath, obj.Name(), err)
+		}
+		decls.WriteString("\n")
+		decls.Write(text)
+		m.Lowered = append(m.Lowered, "type "+obj.Name())
+	}
+	for _, ts := range typeSpecs {
+		obj := pkg.TypesInfo.Defs[ts.Name].(*types.TypeName)
 		if !structs[obj] {
 			continue
 		}
@@ -386,7 +429,8 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 				names = append(names, obj.Name()+"."+fd.Name.Name)
 			}
 		}
-		text, err := NamedObjectDecl(obj.Type().(*types.Named), u.typeOptions(), methods...)
+		o := u.typeOptions()
+		text, err := namedObjectDecl(obj.Type().(*types.Named), o, g.conformsTo(obj, o), methods...)
 		if err != nil {
 			return Module{}, fmt.Errorf("buzzgen: %s: type %s: %w", pkg.PkgPath, obj.Name(), err)
 		}
