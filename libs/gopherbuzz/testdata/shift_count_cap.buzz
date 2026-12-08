@@ -1,0 +1,6 @@
+// @expect: 2147483648 0 -1 0 0 4 -140737488355328
+//
+// Upstream 0.6.0 caps a shift count at 31 (vm.zig OP_SHL). Past it the
+// result is 0, even shifting a negative right. A negative count shifts the
+// other way.
+final __r = "{1 << 31} {1 << 32} {-1 >> 31} {-1 >> 32} {1 << 40} {1 >> -2} {(1 << 24) << 23}";

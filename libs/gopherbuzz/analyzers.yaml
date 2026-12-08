@@ -201,7 +201,7 @@ proofread:
     vm/heap_stats_other.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/jit.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 4}
     vm/jit_amd64.go: {code-comment-budget: 7, code-comment-sentence: 2, comment-caps: 4, comment-history: 1}
-    vm/jit_arm64.go: {code-comment-budget: 9, code-comment-sentence: 8, comment-caps: 14, comment-first-person: 1}
+    vm/jit_arm64.go: {code-comment-budget: 8, code-comment-sentence: 8, comment-caps: 13, comment-first-person: 1}
     vm/jit_mem_other.go: {code-comment-budget: 3, code-comment-sentence: 3, comment-caps: 1, comment-first-person: 2}
     vm/jit_mem_windows.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 4, comment-first-person: 1}
     vm/jit_shared.go: {code-comment-budget: 25, code-comment-sentence: 29, comment-caps: 20, comment-first-person: 3}
@@ -209,7 +209,7 @@ proofread:
     vm/marshal.go: {banner: 2, code-comment-budget: 4, code-comment-sentence: 14, comment-caps: 4, comment-history: 2}
     vm/marshal_test.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 4}
     vm/op_code.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 3, comment-first-person: 1, comment-history: 1}
-    vm/operators.go: {code-comment-budget: 26, code-comment-sentence: 25, comment-caps: 19, comment-first-person: 1, comment-history: 2}
+    vm/operators.go: {code-comment-budget: 24, code-comment-sentence: 24, comment-caps: 19, comment-first-person: 1, comment-history: 2}
     vm/operators_test.go: {code-comment-sentence: 2}
     vm/owner.go: {code-comment-budget: 1, code-comment-sentence: 2}
     vm/owner_race.go: {code-comment-budget: 1, code-comment-sentence: 1}

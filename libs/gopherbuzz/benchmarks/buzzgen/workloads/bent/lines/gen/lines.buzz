@@ -102,7 +102,7 @@ export fun Prepare() > mut Input? {
     final r: mut sample\Rand? = sample\NewRand(13);
     final offsets: mut [int] = mut [<int>];
     for (var i: int = 0; i < 4000; i = i + 1) {
-        offsets.append(((r!.Next(65536) * 31) + r!.Next(4096)) % text.len());
+        offsets.append(buzzgen\rem(((r!.Next(65536) * 31) + r!.Next(4096)), y: text.len()));
     }
     return mut Input{ text = text, offsets = offsets };
 }
@@ -115,5 +115,5 @@ export fun Run(@"in": mut Input) > int {
         sum = (((sum * 31) + n) + ix!.Line(n).len()) % 1000000007;
     }
     final s: mut Stats = Measure(@"in".text);
-    return (((((sum + (s.lines * 7)) + (s.blank * 11)) + (s.longest * 13)) + (s.words * 17)) + (s.indent * 19)) % 1000000007;
+    return buzzgen\rem((((((sum + (s.lines * 7)) + (s.blank * 11)) + (s.longest * 13)) + (s.words * 17)) + (s.indent * 19)), y: 1000000007);
 }

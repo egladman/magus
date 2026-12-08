@@ -1,0 +1,5 @@
+// @expect: 140737488355327 true true
+// Upstream 0.6.0 parseInt reads into its i48 and returns null on overflow
+// (lib/buzz_std.zig, parseInt).
+import "std";
+final __r = "{std\parseInt("140737488355327")} {std\parseInt("140737488355328") == null} {std\parseInt("-140737488355329") == null}";

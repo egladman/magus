@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -217,4 +218,121 @@ func (s *wideIntArgSuite) TestStringSubReadsTheWholeStartAndLength() {
 
 func (s *wideIntArgSuite) TestStringRepeatOfEmptyIgnoresTheCount() {
 	s.Equal("", s.call(stringMethod(s.vm, StringValue(""), "repeat"), IntValue(wide)).AsString())
+}
+
+// upstreamIntSuite pins the int rules upstream Buzz 0.6.0 defines in vm.zig:
+// floored `%` (OP_MOD_I, OP_MOD_F) and a shift count capped at 31 (OP_SHL,
+// OP_SHR). It runs the interpreter only; the JIT's `%` is pinned in
+// jit_shared_test.go.
+type upstreamIntSuite struct{ suite.Suite }
+
+func TestUpstreamIntSuite(t *testing.T) { suite.Run(t, new(upstreamIntSuite)) }
+
+func (s *upstreamIntSuite) mod(a, b int64) Value {
+	got, err := intArith(OpMod, a, b)
+	s.Require().NoError(err)
+	return got
+}
+
+func (s *upstreamIntSuite) TestIntModTakesTheDivisorsSign() {
+	s.Equal(IntValue(2), s.mod(-7, 3))
+	s.Equal(IntValue(-2), s.mod(7, -3))
+	s.Equal(IntValue(-1), s.mod(-7, -3))
+	s.Equal(IntValue(1), s.mod(7, 3))
+	s.Equal(IntValue(0), s.mod(-6, 3))
+}
+
+func (s *upstreamIntSuite) TestIntModByZeroIsAnError() {
+	_, err := intArith(OpMod, 1, 0)
+	s.ErrorContains(err, "modulo by zero")
+}
+
+// The interpreter's inline OpMod case, which arith never reaches.
+func (s *upstreamIntSuite) TestExecModFastPathFloors() {
+	was := JITEnabled()
+	SetJIT(false)
+	s.T().Cleanup(func() { SetJIT(was) })
+	c := &Chunk{Name: "mod"}
+	c.Code = []Instr{
+		{Op: OpLoadConst, A: c.AddConst(IntValue(-7))},
+		{Op: OpLoadConst, A: c.AddConst(IntValue(3))},
+		{Op: OpMod},
+		{Op: OpReturn},
+	}
+	got, err := NewVM(context.Background()).Run(c, NewEnv())
+	s.Require().NoError(err)
+	s.Equal(IntValue(2), got)
+}
+
+func (s *upstreamIntSuite) TestFloatModTakesTheDivisorsSign() {
+	got, err := floatArith(OpMod, -7.5, 2)
+	s.Require().NoError(err)
+	s.Equal(FloatValue(0.5), got)
+	got, err = floatArith(OpMod, 7.5, -2)
+	s.Require().NoError(err)
+	s.Equal(FloatValue(-0.5), got)
+	got, err = floatArith(OpMod, 4, 2)
+	s.Require().NoError(err)
+	s.Equal(FloatValue(0), got)
+}
+
+func (s *upstreamIntSuite) TestShiftCountUpToThirtyOneShifts() {
+	s.Equal(int64(1)<<31, shiftInt(1, 31, true))
+	s.Equal(int64(-1), shiftInt(-1, 31, false))
+	s.Equal(int64(4), shiftInt(1, -2, false), "a negative count shifts the other way")
+}
+
+func (s *upstreamIntSuite) TestShiftCountPastThirtyOneIsZero() {
+	s.Equal(int64(0), shiftInt(1, 32, true))
+	s.Equal(int64(0), shiftInt(-1, 32, false), "no sign fill past the cap")
+	s.Equal(int64(0), shiftInt(1, -32, false))
+}
+
+// A left shift wraps at 48 bits through IntValue, in every build.
+func (s *upstreamIntSuite) TestLeftShiftWrapsAtFortyEightBits() {
+	s.Equal(IntValue(-(1 << 47)), IntValue(shiftInt(1<<20, 27, true)))
+	s.Equal(IntValue(0), IntValue(shiftInt(1<<20, 28, true)))
+}
+
+// floatToIntSuite pins Amendment 1's checked conversion on FloatToInt and on
+// `as int`. std.toInt shares FloatToInt; this does not run it.
+type floatToIntSuite struct{ suite.Suite }
+
+func TestFloatToIntSuite(t *testing.T) { suite.Run(t, new(floatToIntSuite)) }
+
+func (s *floatToIntSuite) convert(f float64) int64 {
+	got, err := FloatToInt(f)
+	s.Require().NoError(err, "%v", f)
+	return got
+}
+
+func (s *floatToIntSuite) refuses(f float64) {
+	_, err := FloatToInt(f)
+	s.ErrorContains(err, "does not fit a 48-bit int", "%v", f)
+}
+
+func (s *floatToIntSuite) TestTruncatesTowardZero() {
+	s.Equal(int64(2), s.convert(2.9))
+	s.Equal(int64(-2), s.convert(-2.9))
+	s.Equal(int64(0), s.convert(0.5))
+	s.Equal(int64(1<<47-1), s.convert(1<<47-1))
+	s.Equal(int64(-(1 << 47)), s.convert(-(1 << 47)))
+}
+
+func (s *floatToIntSuite) TestRefusesWhatAnIntCannotHold() {
+	s.refuses(math.NaN())
+	s.refuses(math.Inf(1))
+	s.refuses(math.Inf(-1))
+	s.refuses(1 << 47)
+	s.refuses(-(1 << 47) - 1)
+	s.refuses(1e20)
+}
+
+func (s *floatToIntSuite) TestCastToIntRefusesOutOfRange() {
+	vm := NewVM(context.Background())
+	got, err := vm.buzzCast(FloatValue(-3.7), "int")
+	s.Require().NoError(err)
+	s.Equal(IntValue(-3), got)
+	_, err = vm.buzzCast(FloatValue(1e20), "int")
+	s.ErrorContains(err, "does not fit a 48-bit int")
 }

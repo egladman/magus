@@ -543,7 +543,7 @@ func TestArithmeticSemantics(t *testing.T) {
 		{"int + int stays int", `return 2 + 3;`, "5"},
 		{"int / int truncates toward zero", `return 7 / 2;`, "3"},
 		{"negative int / truncates toward zero", `return (0 - 7) / 2;`, "-3"},
-		{"int % takes dividend sign", `return (0 - 7) % 3;`, "-1"},
+		{"int % takes divisor sign", `return (0 - 7) % 3;`, "2"},
 		{"int % positive", `return 7 % 3;`, "1"},
 		{"float + float", `return 1.5 + 2.25;`, "3.75"},
 		{"int + float promotes", `return 1 + 0.5;`, "1.5"},

@@ -480,6 +480,43 @@ func TestJITAcceptsBoundaryOperands(t *testing.T) {
 	})
 }
 
+// modChunk builds `x = a; x = x % b; return x`, JIT eligible like addChunk.
+func modChunk(a, b int64) *Chunk {
+	c := &Chunk{Name: "mod", LocalCount: 1}
+	ka, kb := c.AddConst(IntValue(a)), c.AddConst(IntValue(b))
+	c.Code = []Instr{
+		{Op: OpLoadConst, A: ka},
+		{Op: OpSetLocal, A: 0},
+		{Op: OpGetLocal, A: 0},
+		{Op: OpLoadConst, A: kb},
+		{Op: OpMod},
+		{Op: OpSetLocal, A: 0},
+		{Op: OpGetLocal, A: 0},
+		{Op: OpReturn},
+	}
+	return c
+}
+
+// TestJITModFloorsLikeTheInterpreter proves the native int `%` takes the
+// divisor's sign, as floorMod and upstream's @mod do, on this machine's
+// backend only. It does not cover the other architecture's backend.
+func TestJITModFloorsLikeTheInterpreter(t *testing.T) {
+	jitTest(t, func(t *testing.T) {
+		mod := func(a, b int64) Value {
+			got, err := runChunk(t, modChunk(a, b))
+			require.NoError(t, err)
+			return got
+		}
+		assert.Equal(t, IntValue(2), mod(-7, 3))
+		assert.Equal(t, IntValue(-2), mod(7, -3))
+		assert.Equal(t, IntValue(-1), mod(-7, -3))
+		assert.Equal(t, IntValue(1), mod(7, 3))
+		assert.Equal(t, IntValue(0), mod(-6, 3))
+		assert.Positive(t, JITRunCount(), "native entries")
+		assert.Zero(t, JITDeoptCount(), "deopts on nonzero int divisors")
+	})
+}
+
 // TestJITDeclinedChunkIsNotAFailure separates the two ways a chunk ends up
 // interpreted. An unsupported opcode is routine and must stay silent; conflating
 // it with a codegen panic is exactly what made a broken backend invisible.

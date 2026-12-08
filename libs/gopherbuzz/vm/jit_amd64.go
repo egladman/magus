@@ -310,6 +310,17 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 			nul(x86.ACQO)
 			src1(x86.AIDIVQ, rCX)
 			rr(x86.AMOVQ, rDX, rAX)
+			// The division truncates; floor as floorMod does by adding the
+			// divisor to a nonzero remainder whose sign differs from it.
+			floored := np()
+			floored.As = obj.ANOP
+			cmpImm(rAX, 0)
+			br(x86.AJEQ, floored)
+			rr(x86.AXORQ, rCX, rDX)
+			cmpImm(rDX, 0)
+			br(x86.AJGE, floored)
+			rr(x86.AADDQ, rCX, rAX)
+			add(floored)
 			boxInt(rAX)
 		default: // comparison
 			rr(x86.ACMPQ, rAX, rCX) // From=left To=right ⇒ left < right via SETLT

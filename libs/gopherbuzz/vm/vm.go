@@ -684,7 +684,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			sp := len(vm.stack)
 			right, left := vm.stack[sp-1], vm.stack[sp-2]
 			if left.tag() == tagInt && right.tag() == tagInt && right.num() != 0 {
-				vm.stack[sp-2] = IntValue(int64(left.num()) % int64(right.num()))
+				vm.stack[sp-2] = IntValue(floorMod(int64(left.num()), int64(right.num())))
 				vm.stack = vm.stack[:sp-1]
 				continue
 			}
@@ -2779,7 +2779,11 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 		case tagInt:
 			return v, nil
 		case tagFloat:
-			return IntValue(int64(v.AsFloat())), nil
+			n, err := FloatToInt(v.AsFloat())
+			if err != nil {
+				return Null, err
+			}
+			return IntValue(n), nil
 		case tagBool:
 			if v.AsBool() {
 				return IntValue(1), nil

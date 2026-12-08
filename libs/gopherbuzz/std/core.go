@@ -78,7 +78,9 @@ func stdParseInt(_ context.Context, args []vm.Value) (vm.Value, error) {
 	if len(args) < 1 || !args[0].IsString() {
 		return vm.Null, fmt.Errorf("std.parseInt: requires a str argument")
 	}
-	n, err := strconv.ParseInt(args[0].AsString(), 10, 64)
+	// 48 bits, upstream's i48: past it upstream returns null, where IntValue
+	// would wrap.
+	n, err := strconv.ParseInt(args[0].AsString(), 10, 48)
 	if err != nil {
 		return vm.Null, nil // return null on parse failure (Buzz returns int?)
 	}
@@ -102,7 +104,11 @@ func stdToInt(_ context.Context, args []vm.Value) (vm.Value, error) {
 	}
 	switch {
 	case args[0].IsFloat():
-		return vm.IntValue(int64(args[0].AsFloat())), nil
+		n, err := vm.FloatToInt(args[0].AsFloat())
+		if err != nil {
+			return vm.Null, fmt.Errorf("std.toInt: %w", err)
+		}
+		return vm.IntValue(n), nil
 	case args[0].IsInt():
 		return args[0], nil
 	default:
