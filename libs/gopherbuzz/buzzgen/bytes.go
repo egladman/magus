@@ -7,11 +7,27 @@ import (
 
 func bytesFamily() family {
 	return family{
-		name:     "bytes",
-		gaps:     []Gap{gapConversion},
+		name: "bytes",
+		gaps: []Gap{gapConversion},
+		calls: map[string]stdRule{
+			"bytes.HasPrefix": byteComparison("bytesHasPrefix"),
+			"bytes.Equal":     byteComparison("bytesEqual"),
+		},
 		methods:  binaryMethods(),
-		packages: map[string]packageGap{"bytes": library("std buffer; buzzgen maps none of it yet")},
+		packages: map[string]packageGap{"bytes": library("std buffer; buzzgen maps HasPrefix and Equal")},
 		support:  binarySupport,
+		imports:  []string{"buffer"},
+	}
+}
+
+func byteComparison(name string) stdRule {
+	return func(f *fn, x *ast.CallExpr) (callText, error) {
+		args, err := f.exprs(x.Args)
+		if err != nil {
+			return callText{}, err
+		}
+		f.u.helper("bytes")
+		return callText{code: supportName + "\\" + name + "(" + args[0] + ", other: " + args[1] + ")", rule: resultRule{Type: "bool"}}, nil
 	}
 }
 
@@ -42,6 +58,27 @@ func binaryUint16(f *fn, x *ast.CallExpr, name string) (callText, error) {
 }
 
 const binarySupport = `
+export fun bytesHasPrefix(bytes: [int]?, other: [int]?) > bool {
+    final left = bytes ?? [];
+    final right = other ?? [];
+    if (right.len() > left.len()) { return false; }
+    for (var i = 0; i < right.len(); i += 1) {
+        if (left[i] != right[i]) { return false; }
+    }
+    return true;
+}
+
+export fun bytesEqual(bytes: [int]?, other: [int]?) > bool {
+    return (bytes ?? []).len() == (other ?? []).len() and bytesHasPrefix(bytes, other: other);
+}
+
+export fun bytesString(bytes: [int]?) > str {
+    final data = bytes ?? [];
+    final raw = buffer\Buffer.init(data.len());
+    raw.writeZ::<int>("u8", values: data);
+    return raw.read(data.len());
+}
+
 export fun bigEndianUint16(bytes: [int]) > int {
     return bytes[0] * 256 + bytes[1];
 }
@@ -51,8 +88,16 @@ export fun littleEndianUint16(bytes: [int]) > int {
 }
 `
 
-// otherConversion is a conversion no rule lowered: in practice a string to
-// or from a slice of bytes or runes.
 func (f *fn) otherConversion(x *ast.CallExpr, to, from types.Type) (string, error) {
+	if basic, ok := to.Underlying().(*types.Basic); ok && basic.Kind() == types.String {
+		if slice, ok := from.Underlying().(*types.Slice); ok && types.Identical(slice.Elem(), types.Typ[types.Byte]) {
+			value, err := f.expr(x.Args[0])
+			if err != nil {
+				return "", err
+			}
+			f.u.helper("bytes")
+			return supportName + "\\bytesString(" + value + ")", nil
+		}
+	}
 	return "", refuseAt(x.Pos(), gapConversion, "%s to %s: strings and byte slices need a byte buffer type Buzz lacks", from, to)
 }

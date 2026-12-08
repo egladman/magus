@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -65,8 +66,9 @@ func Probe() int { return int(binary.BigEndian.Uint16([]byte{1, 2})) }
 		for _, input := range []string{"[]", "[1]"} {
 			s.Run(name+input, func() {
 				sess := buzz.NewSession(s.T().Context())
+				buzzstd.Register(sess)
 				s.T().Cleanup(func() { s.NoError(sess.Close()) })
-				err := sess.Exec(s.T().Context(), binarySupport+"\n"+name+"("+input+");")
+				err := sess.Exec(s.T().Context(), "import \"buffer\";\n"+binarySupport+"\n"+name+"("+input+");")
 				s.ErrorContains(err, "Out of bound list access")
 			})
 		}
@@ -81,6 +83,34 @@ func (s *BytesSuite) TestStringToByteSliceRefuses() {
 	s.refuses("func F(s string) []byte { return []byte(s) }", gapConversion, "string to []byte")
 }
 
-func (s *BytesSuite) TestBytesPackageRefuses() {
-	s.refuses("import \"bytes\"\n\nfunc F(a, b []byte) bool { return bytes.Equal(a, b) }", libraryGap("bytes"), "bytes.Equal")
+func (s *BytesSuite) TestByteOperationsAgreementCases() {
+	cases := []struct{ name, src string }{
+		{"string conversion preserves malformed bytes and NUL", `package probe
+func Probe() string { return string([]byte{255, 0, 192, 128, 226, 130}) }
+`},
+		{"prefix compares raw bytes", `package probe
+import ("bytes"; "fmt")
+func Probe() string { return fmt.Sprintf("%v|%v|%v|%v", bytes.HasPrefix([]byte{255, 0}, []byte{255}), bytes.HasPrefix([]byte{255}, []byte{255, 0}), bytes.HasPrefix([]byte{255}, []byte{254}), bytes.HasPrefix(nil, nil)) }
+`},
+		{"equality distinguishes malformed bytes and accepts nil as empty", `package probe
+import ("bytes"; "fmt")
+func Probe() string { return fmt.Sprintf("%v|%v|%v|%v", bytes.Equal([]byte{255, 0}, []byte{255, 0}), bytes.Equal([]byte{255}, []byte{254}), bytes.Equal(nil, []byte{}), bytes.Equal([]byte{255}, []byte{255, 0})) }
+`},
+		{"arguments are evaluated once", `package probe
+import ("bytes"; "fmt")
+var calls int
+func data() []byte { calls++; return []byte{255, 0} }
+func Probe() string { equal := bytes.Equal(data(), data()); prefix := bytes.HasPrefix(data(), data()); text := string(data()); return fmt.Sprintf("%v|%v|%s|%d", equal, prefix, text, calls) }
+`},
+		{"empty byte slice converts to empty string", `package probe
+func Probe() string { return string([]byte{}) }
+`},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() { s.agree(tc.src) })
+	}
+}
+
+func (s *BytesSuite) TestOtherBytesFunctionsRefuse() {
+	s.refuses("import \"bytes\"\nfunc F(a []byte) int { return bytes.Count(a, a) }", libraryGap("bytes"), "bytes.Count")
 }
