@@ -335,7 +335,7 @@ type mapObj struct {
 	//   suite builds at size. Revisit if a large non-str-keyed map ever shows up
 	//   in a profile.
 	objKeyed bool
-	// nums indexes an objKeyed map's scalar keys by value (see scalarKeyOf) once
+	// nums indexes an objKeyed map's scalar keys by value (see keyScalar) once
 	// the map outgrows smallMapThreshold, so a numeric key skips the keyVals
 	// scan. It is nil until then, and a key of any other kind is still scanned.
 	nums map[scalarKey]int32
@@ -348,9 +348,9 @@ type scalarKey struct {
 	bits uint64
 }
 
-// scalarKeyOf returns key's scalarKey, and false for a key mapKeyEqual compares
+// keyScalar returns key's scalarKey, and false for a key mapKeyEqual compares
 // by content or by reference.
-func scalarKeyOf(key Value) (scalarKey, bool) {
+func keyScalar(key Value) (scalarKey, bool) {
 	switch t := key.tag(); {
 	case t == tagNull || t == tagBool || t == tagInt || t == tagFloat || t == tagSmall:
 		return scalarKey{t, key.num()}, true
@@ -366,7 +366,7 @@ func scalarKeyOf(key Value) (scalarKey, bool) {
 func (m *mapObj) indexScalars() {
 	m.nums = make(map[scalarKey]int32, len(m.keyVals))
 	for i, kv := range m.keyVals {
-		if sk, ok := scalarKeyOf(kv); ok {
+		if sk, ok := keyScalar(kv); ok {
 			m.nums[sk] = int32(i)
 		}
 	}
@@ -1320,7 +1320,7 @@ func (m *mapObj) indexOfVal(key Value) int {
 		return -1
 	}
 	if m.nums != nil {
-		if sk, ok := scalarKeyOf(key); ok {
+		if sk, ok := keyScalar(key); ok {
 			if i, found := m.nums[sk]; found {
 				return int(i)
 			}
@@ -1375,7 +1375,7 @@ func (m *mapObj) appendEntry(display string, key, v Value) {
 	if m.objKeyed {
 		// No string hash (see mapObj's objKeyed note), but scalar keys get nums.
 		if m.nums != nil {
-			if sk, ok := scalarKeyOf(key); ok {
+			if sk, ok := keyScalar(key); ok {
 				m.nums[sk] = idx
 			}
 		} else if len(m.Keys) > smallMapThreshold {

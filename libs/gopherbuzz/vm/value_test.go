@@ -631,12 +631,12 @@ type sizedValueSuite struct{ suite.Suite }
 
 func TestSizedValueSuite(t *testing.T) { suite.Run(t, new(sizedValueSuite)) }
 
-// bitsOf passes a negative int64 as the bits SizedValue takes.
-func bitsOf(n int64) uint64 { return uint64(n) }
+// signedBits passes a negative int64 as the bits SizedValue takes.
+func signedBits(n int64) uint64 { return uint64(n) }
 
 func (s *sizedValueSuite) TestAValueThatFitsIsInline() {
 	s.Equal(tagInt64, SizedValue(KindInt64, 1<<47-1).tag())
-	s.Equal(tagInt64, SizedValue(KindInt64, bitsOf(-(1 << 47))).tag())
+	s.Equal(tagInt64, SizedValue(KindInt64, signedBits(-(1 << 47))).tag())
 	s.Equal(tagUint64, SizedValue(KindUint64, 1<<48-1).tag())
 	s.Equal(tagSmall, SizedValue(KindUint32, math.MaxUint32).tag())
 	wide, wideU := tagInt64, tagUint64
@@ -644,7 +644,7 @@ func (s *sizedValueSuite) TestAValueThatFitsIsInline() {
 		wide, wideU = tagBoxInt64, tagBoxUint64
 	}
 	s.Equal(wide, SizedValue(KindInt64, 1<<47).tag())
-	s.Equal(wide, SizedValue(KindInt64, bitsOf(-(1<<47)-1)).tag())
+	s.Equal(wide, SizedValue(KindInt64, signedBits(-(1<<47)-1)).tag())
 	s.Equal(wideU, SizedValue(KindUint64, 1<<48).tag())
 }
 
