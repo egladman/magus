@@ -27,7 +27,7 @@ proofread:
     lib/session.buzz: {code-comment-sentence: 1}
     magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
     magus-checkpoint.buzz: {code-comment-budget: 2, code-comment-sentence: 9, comment-caps: 5}
-    magus-command.buzz: {code-comment-budget: 18, code-comment-sentence: 34, comment-caps: 30}
+    magus-command.buzz: {code-comment-budget: 17, code-comment-sentence: 33, comment-caps: 30}
     magus-duration.buzz: {code-comment-budget: 1}
     magus-observe.buzz: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 7}
     magus-path.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-caps: 13}

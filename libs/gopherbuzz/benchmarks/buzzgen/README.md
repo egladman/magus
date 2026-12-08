@@ -37,16 +37,16 @@ one until then. The `Go` side is always the Go source of the module Buzz runs.
 
 ## The workloads
 
-| workload     | what it does                                                                    |
-| ------------ | ------------------------------------------------------------------------------- |
-| `Ledger`     | the sample program: posts 4,000 entries to accounts in maps, renders a report   |
-| `GapBuffer`  | applies 3,000 inserts and deletes to text held in a gap buffer                  |
-| `PieceTable` | applies the same 3,000 edits to the same text held in a piece table             |
-| `Lines`      | indexes line starts, maps 4,000 offsets to lines, measures every line           |
-| `Fuzzy`      | ranks 3,000 file paths against six typed patterns, keeps the best 20 of each    |
-| `Search`     | finds every occurrence of eight words in a document                             |
-| `Replace`    | replaces eight words throughout a document, changes case, reindents             |
-| `Tokenizer`  | scans 1,500 lines of source into tokens and counts identifiers                  |
+| workload     | what it does                                                                  |
+| ------------ | ----------------------------------------------------------------------------- |
+| `Ledger`     | the sample program: posts 4,000 entries to accounts in maps, renders a report |
+| `GapBuffer`  | applies 3,000 inserts and deletes to text held in a gap buffer                |
+| `PieceTable` | applies the same 3,000 edits to the same text held in a piece table           |
+| `Lines`      | indexes line starts, maps 4,000 offsets to lines, measures every line         |
+| `Fuzzy`      | ranks 3,000 file paths against six typed patterns, keeps the best 20 of each  |
+| `Search`     | finds every occurrence of eight words in a document                           |
+| `Replace`    | replaces eight words throughout a document, changes case, reindents           |
+| `Tokenizer`  | scans 1,500 lines of source into tokens and counts identifiers                |
 
 `workloads/natural/corpus` builds the inputs: source-like text, file paths and
 an edit script shaped like typing. It is lowered too, so `Fresh` prepares the
@@ -79,16 +79,16 @@ this run, and a sample sat as far as 39% from its median. Treat anything inside
 
 Ranked by the ratio of Buzz to Go on the same program. Above 1, Go is faster.
 
-| workload     | Go µs | Buzz µs |     ratio | natural Go µs | ratio to natural Go |
-| ------------ | ----: | ------: | --------: | ------------: | ------------------: |
-| `Replace`    |   893 |     872 |  **1.0x** |             - |                   - |
-| `Search`     |    95 |   1,265 |       13x |             - |                   - |
-| `Ledger`     |   210 |   2,791 |       13x |           206 |                 14x |
-| `Tokenizer`  |   363 |  11,748 |       32x |           300 |                 39x |
-| `Lines`      |   212 |  17,694 |       84x |           283 |                 63x |
-| `PieceTable` |   458 |  45,851 |      100x |           351 |                131x |
-| `GapBuffer`  | 1,103 | 187,500 |      170x |           166 |              1,130x |
-| `Fuzzy`      |   694 | 169,871 |  **245x** |         1,665 |                102x |
+| workload     | Go µs | Buzz µs |    ratio | natural Go µs | ratio to natural Go |
+| ------------ | ----: | ------: | -------: | ------------: | ------------------: |
+| `Replace`    |   893 |     872 | **1.0x** |             - |                   - |
+| `Search`     |    95 |   1,265 |      13x |             - |                   - |
+| `Ledger`     |   210 |   2,791 |      13x |           206 |                 14x |
+| `Tokenizer`  |   363 |  11,748 |      32x |           300 |                 39x |
+| `Lines`      |   212 |  17,694 |      84x |           283 |                 63x |
+| `PieceTable` |   458 |  45,851 |     100x |           351 |                131x |
+| `GapBuffer`  | 1,103 | 187,500 |     170x |           166 |              1,130x |
+| `Fuzzy`      |   694 | 169,871 | **245x** |         1,665 |                102x |
 
 **Precompiled Buzz ties Go on `Replace` and loses everywhere else, by 13x to
 245x.**
@@ -176,24 +176,24 @@ out, one line each, regenerated with the modules. buzzgen records the first gap 
 so the gaps behind it surfaced only as each bend removed the one in front.
 Every row below was observed in a run.
 
-| workload     | natural Go                                 | refusal                                                        | lacks    | the bend                                         |
-| ------------ | ------------------------------------------ | -------------------------------------------------------------- | -------- | ------------------------------------------------ |
-| `GapBuffer`  | `make([]byte, n)`                          | make with a length: a Buzz list starts empty                   | buzzgen  | append `n` zeros in a loop                       |
-| `GapBuffer`  | `copy(dst, src)`, `copy(dst, text)`        | builtin copy as a statement                                    | buzzgen  | move each byte in a loop                         |
-| `GapBuffer`  | `string(data[:n])`                         | `[]byte` to string: needs a byte buffer type Buzz lacks        | buzzgen  | fold the checksum over the bytes in place        |
-| `PieceTable` | `slices.Insert`                            | no rule for this call yet                                      | buzzgen  | append, then shift the tail up by hand           |
-| `PieceTable` | `slices.Replace`, `slices.Delete`          | no rule for this call yet                                      | buzzgen  | two inserts; shift the tail down and reslice     |
-| `PieceTable` | `min(n, p.length-within)`                  | min of other than two plain operands: each is read twice       | buzzgen  | an `if`                                          |
-| `Lines`      | `sort.Search`                              | no rule for this call yet                                      | buzzgen  | a binary search written out                      |
-| `Lines`      | `max(s.Longest, len(line))`                | max of other than two plain operands: each is read twice       | buzzgen  | an `if`                                          |
-| `Lines`      | `strings.Fields`                           | no rule for this call yet                                      | buzzgen  | count words a byte at a time                     |
-| `Lines`      | `strings.TrimLeft`                         | no rule for this call yet                                      | buzzgen  | count leading tabs a byte at a time              |
-| `Fuzzy`      | `[]rune(pattern)`                          | string to `[]rune`: needs a byte buffer type Buzz lacks        | buzzgen  | index bytes; the candidates are ASCII            |
-| `Fuzzy`      | `for i, c := range candidate`              | range over a string walks runes; Buzz strings expose bytes     | buzz     | a counted loop over bytes                        |
-| `Fuzzy`      | `unicode.ToLower`, `unicode.IsUpper`       | no rule for this call yet                                      | buzzgen  | ASCII range checks                               |
-| `Fuzzy`      | `sort.Slice`                               | no rule for this call yet                                      | buzzgen  | `slices.SortFunc`, which lowers                  |
-| `Tokenizer`  | `make([]int, Punct+1)`                     | make with a length: a Buzz list starts empty                   | buzzgen  | append the zeros in a loop                       |
-| `Ledger`     | methods on `Book` that read a map of `*T`  | none from buzzgen; the module does not precompile (see below)  | gopherbuzz | `Post` and `Report` as functions over `*Book`  |
+| workload     | natural Go                                | refusal                                                       | lacks      | the bend                                      |
+| ------------ | ----------------------------------------- | ------------------------------------------------------------- | ---------- | --------------------------------------------- |
+| `GapBuffer`  | `make([]byte, n)`                         | make with a length: a Buzz list starts empty                  | buzzgen    | append `n` zeros in a loop                    |
+| `GapBuffer`  | `copy(dst, src)`, `copy(dst, text)`       | builtin copy as a statement                                   | buzzgen    | move each byte in a loop                      |
+| `GapBuffer`  | `string(data[:n])`                        | `[]byte` to string: needs a byte buffer type Buzz lacks       | buzzgen    | fold the checksum over the bytes in place     |
+| `PieceTable` | `slices.Insert`                           | no rule for this call yet                                     | buzzgen    | append, then shift the tail up by hand        |
+| `PieceTable` | `slices.Replace`, `slices.Delete`         | no rule for this call yet                                     | buzzgen    | two inserts; shift the tail down and reslice  |
+| `PieceTable` | `min(n, p.length-within)`                 | min of other than two plain operands: each is read twice      | buzzgen    | an `if`                                       |
+| `Lines`      | `sort.Search`                             | no rule for this call yet                                     | buzzgen    | a binary search written out                   |
+| `Lines`      | `max(s.Longest, len(line))`               | max of other than two plain operands: each is read twice      | buzzgen    | an `if`                                       |
+| `Lines`      | `strings.Fields`                          | no rule for this call yet                                     | buzzgen    | count words a byte at a time                  |
+| `Lines`      | `strings.TrimLeft`                        | no rule for this call yet                                     | buzzgen    | count leading tabs a byte at a time           |
+| `Fuzzy`      | `[]rune(pattern)`                         | string to `[]rune`: needs a byte buffer type Buzz lacks       | buzzgen    | index bytes; the candidates are ASCII         |
+| `Fuzzy`      | `for i, c := range candidate`             | range over a string walks runes; Buzz strings expose bytes    | buzz       | a counted loop over bytes                     |
+| `Fuzzy`      | `unicode.ToLower`, `unicode.IsUpper`      | no rule for this call yet                                     | buzzgen    | ASCII range checks                            |
+| `Fuzzy`      | `sort.Slice`                              | no rule for this call yet                                     | buzzgen    | `slices.SortFunc`, which lowers               |
+| `Tokenizer`  | `make([]int, Punct+1)`                    | make with a length: a Buzz list starts empty                  | buzzgen    | append the zeros in a loop                    |
+| `Ledger`     | methods on `Book` that read a map of `*T` | none from buzzgen; the module does not precompile (see below) | gopherbuzz | `Post` and `Report` as functions over `*Book` |
 
 `Search`, `Replace` and `corpus` lowered as written.
 
