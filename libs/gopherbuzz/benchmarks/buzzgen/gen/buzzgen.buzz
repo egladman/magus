@@ -62,28 +62,6 @@ export fun sortFunc::<T>(items: mut [T], compare: fun (p0: T, p1: T) > int) > vo
     _ = items.sort(fun (a: T, b: T) > bool => compare(a, p1: b) < 0);
 }
 
-export fun containsFunc::<T>(items: [T], predicate: fun (p0: T) > bool) > bool {
-    foreach (item in items) {
-        if (predicate(item)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-export fun indexFunc::<T>(items: [T], predicate: fun (p0: T) > bool) > int {
-    foreach (i, item in items) {
-        if (predicate(item)) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-export fun sortFunc::<T>(items: mut [T], compare: fun (p0: T, p1: T) > int) > void {
-    _ = items.sort(fun (a: T, b: T) > bool => compare(a, p1: b) < 0);
-}
-
 // Error is a Go error value: its text and the errors it wraps.
 export object Error {
     message: str = "",
@@ -127,6 +105,88 @@ export fun matches(err: any?, target: any?) > bool {
         }
     }
     return false;
+}
+
+// fixed is %.{digits}f. The exact decimal expansion of the fraction is
+// built from its binary digits, so a tie rounds to even only when the
+// value is exactly halfway, as Go does. Below 2^47 the whole part is a
+// Buzz int; past it the program stops.
+export fun fixed(x: double, digits: int) > str {
+    if (x != x) { return "NaN"; }
+    if (x - x != 0.0) { return if (x > 0.0) "+Inf" else "-Inf"; }
+    final negative = x < 0.0;
+    final magnitude = if (negative) 0.0 - x else x;
+    if (magnitude >= 140737488355328.0) {
+        std\panic("fmt: %f of a value past 2^47 is not lowered");
+    }
+    final whole = std\toInt(magnitude);
+    var rest = magnitude - std\toDouble(whole);
+    final bits: mut [int] = mut [];
+    while (rest > 0.0 and bits.len() < 1100) {
+        rest = rest * 2.0;
+        if (rest >= 1.0) {
+            bits.append(1);
+            rest = rest - 1.0;
+        } else {
+            bits.append(0);
+        }
+    }
+    final frac: mut [int] = mut [];
+    var b = bits.len();
+    while (b > 0) {
+        b -= 1;
+        var rem = bits[b];
+        var j = 0;
+        while (j < frac.len()) {
+            final cur = rem * 10 + frac[j];
+            frac[j] = cur >> 1;
+            rem = cur & 1;
+            j += 1;
+        }
+        if (rem > 0) { frac.append(5); }
+    }
+    while (frac.len() <= digits) { frac.append(0); }
+    var up = false;
+    final next = frac[digits];
+    if (next > 5) {
+        up = true;
+    } else if (next == 5) {
+        var tail = false;
+        var k = digits + 1;
+        while (k < frac.len()) {
+            if (frac[k] != 0) { tail = true; }
+            k += 1;
+        }
+        final last = if (digits > 0) frac[digits - 1] else whole % 10;
+        up = tail or last % 2 == 1;
+    }
+    var intPart = whole;
+    final kept: mut [int] = mut [];
+    var m = 0;
+    while (m < digits) {
+        kept.append(frac[m]);
+        m += 1;
+    }
+    if (up) {
+        var pos = digits;
+        var carry = true;
+        while (carry and pos > 0) {
+            pos -= 1;
+            if (kept[pos] == 9) {
+                kept[pos] = 0;
+            } else {
+                kept[pos] = kept[pos] + 1;
+                carry = false;
+            }
+        }
+        if (carry) { intPart += 1; }
+    }
+    var text = "{intPart}";
+    if (digits > 0) {
+        text += ".";
+        foreach (d in kept) { text += "{d}"; }
+    }
+    return if (negative) "-" + text else text;
 }
 
 // pad is a format verb's width: spaces on the left, or on the right with
