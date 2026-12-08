@@ -420,6 +420,7 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
         "libs/codec/json/*.go", "libs/diagnostics/*.go",
         "libs/gopherbuzz/*.go", "libs/gopherbuzz/ast/*.go", "libs/gopherbuzz/token/*.go",
         "libs/gopherbuzz/types/*.go", "libs/gopherbuzz/vm/*.go",
+        "libs/gopherbuzz/internal/codec/*.go", "libs/gopherbuzz/trace/*.go",
         "go.mod", "go.sum", "go.work", "go.work.sum", "mise.toml",
         "internal/interp/bindings/opencode/plugin.buzz",
         "libs/gopherbuzz/std/*.buzz", "libs/gopherbuzz/std/gen/*.buzz",
