@@ -1125,6 +1125,124 @@ func (s *IntegratedByContentSuite) waiting(ids ...string) ([]Unintegrated, strin
 	return waitingIn(placed), note
 }
 
+type finishedWorkSuite struct{ suite.Suite }
+
+func TestFinishedWork(t *testing.T) { suite.Run(t, new(finishedWorkSuite)) }
+
+func (s *finishedWorkSuite) TestSharedHeadCountsOnceAndKeepsBothJobs() {
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
+		{Job: "first", Branch: "a", Head: "identical", Place: placeLocal, Commits: 2},
+		{Job: "second", Branch: "b", Head: "identical", Place: placeLocal, Commits: 2},
+	})
+	s.Len(observations.FinishedBranches, 2)
+	s.Len(finishedPlaces(observations.FinishedBranches), 1)
+	s.Contains(ForkObservationsLine(observations), "first")
+	s.Contains(ForkObservationsLine(observations), "second")
+	s.Contains(observations.IntegrateRecord, "integrate-1-branches")
+}
+
+func (s *IntegratedByContentSuite) stackedWork() []job.Job {
+	s.branch("parent", map[string]string{"parent.txt": "pending\n"})
+	s.repo.Git("switch", "-q", "-c", "child", "parent")
+	s.repo.Commit("child", map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
+	s.repo.Git("switch", "-q", s.main)
+	rows := headed(s.repo, "parent", "child")
+	rows[1].Checkpoint = tip(s.repo, "parent")
+	return rows
+}
+
+func (s *IntegratedByContentSuite) pending(rows []job.Job) []Unintegrated {
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, fresh(), time.Now())
+	s.Require().NoError(err)
+	return waitingIn(placed)
+}
+
+func (s *IntegratedByContentSuite) TestOnlyChildLanded() {
+	rows := s.stackedWork()
+	s.repo.Commit("squash child", map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
+	s.Equal([]Unintegrated{{Job: "parent", Branch: "parent", Commits: 1}}, s.pending(rows))
+}
+
+func (s *IntegratedByContentSuite) TestSameHeadWithDifferentCheckpoints() {
+	rows := s.stackedWork()
+	s.repo.Commit("child only", map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
+	s.Empty(s.pending(rows[1:]))
+	s.forgetPlacedMain()
+	rows[1].Checkpoint = ""
+	s.Len(s.pending(rows[1:]), 1)
+}
+
+func (s *finishedWorkSuite) TestAnAncestorHeadFoldsIntoItsTip() {
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
+		{Job: "parent", Branch: "parent", Head: "h1", Place: placeLocal, Commits: 1, CarriedBy: "h2"},
+		{Job: "child", Branch: "child", Head: "h2", Place: placeLocal, Commits: 2},
+	})
+	places := finishedPlaces(observations.FinishedBranches)
+	s.Len(places, 1)
+	s.Contains(places[0], "child")
+	s.Contains(places[0], "job child, parent")
+	s.Contains(observations.IntegrateRecord, "integrate-1-branches")
+}
+
+func (s *finishedWorkSuite) TestUnrelatedHeadsStayTwoPlaces() {
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
+		{Job: "first", Branch: "a", Head: "h1", Place: placeLocal, Commits: 1},
+		{Job: "second", Branch: "b", Head: "h2", Place: placeLocal, Commits: 1},
+	})
+	s.Len(finishedPlaces(observations.FinishedBranches), 2)
+}
+
+func (s *finishedWorkSuite) TestShortHeadCollisionKeepsBothPlaces() {
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
+		{Job: "first", Head: "123456789abc111", Place: placeLocal, Commits: 1},
+		{Job: "second", Head: "123456789abc222", Place: placeLocal, Commits: 1},
+	})
+	s.Len(finishedPlaces(observations.FinishedBranches), 2)
+}
+
+func (s *IntegratedByContentSuite) TestPartialChildStillWaits() {
+	rows := s.stackedWork()
+	s.repo.Commit("partial", map[string]string{"a.txt": "a\n"})
+	s.Len(s.pending(rows), 2)
+}
+
+func (s *IntegratedByContentSuite) place(rows []job.Job) []workPlace {
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, fresh(), time.Now())
+	s.Require().NoError(err)
+	return placed
+}
+
+// forgetPlacedMain drops the heads a base held, which a placement keeps as reached.
+func (s *IntegratedByContentSuite) forgetPlacedMain() {
+	s.Require().NoError(os.Remove(placedMainPath(s.repo.Root())))
+}
+
+func (s *IntegratedByContentSuite) TestAHeadBehindAnotherWaitingHeadIsCarriedByIt() {
+	placed := s.place(s.stackedWork())
+	s.Equal("", placed[1].CarriedBy)
+	s.Equal(tip(s.repo, "child"), placed[0].CarriedBy)
+}
+
+func (s *IntegratedByContentSuite) TestUnrelatedHeadsCarryNothing() {
+	s.branch("one", map[string]string{"one.txt": "1\n"})
+	s.branch("two", map[string]string{"two.txt": "2\n"})
+	for _, p := range s.place(headed(s.repo, "one", "two")) {
+		s.Equal("", p.CarriedBy)
+	}
+}
+
+func (s *IntegratedByContentSuite) TestARecordedPlacedMainPairStaysReached() {
+	s.branch("kept", map[string]string{"kept.txt": "k\n"})
+	rows := headed(s.repo, "kept")
+	s.Equal(placeLocal, s.place(rows)[0].Place)
+	s.Require().NoError(recordPlacedMain(s.repo.Root(), []workPlace{{Job: "kept", Head: rows[0].Head, Place: placeMain}}))
+	s.Equal(placeMain, s.place(rows)[0].Place)
+}
+
 func (s *IntegratedByContentSuite) TestABranchSquashedOnlyOnTheRemoteIsIntegrated() {
 	stale := s.repo.Head()
 	s.repo.Commit("main moves on", map[string]string{"main.txt": "main\n"})
@@ -1156,6 +1274,7 @@ func (s *IntegratedByContentSuite) TestABranchBehindItsMergedUpstreamIsIntegrate
 
 	s.Empty(got, "the pushed copy the base squashed holds the local branch")
 
+	s.forgetPlacedMain()
 	s.repo.Git("config", "--unset", "branch.w.merge")
 	got, _ = s.waiting("w")
 	s.Equal([]Unintegrated{{Job: "w", Branch: "w", Commits: 1}}, got, "an untracked branch is judged alone")

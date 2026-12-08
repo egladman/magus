@@ -999,7 +999,7 @@ func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string
 	return reachedPaths(ctx, driver, root, base, tip, "", paths)
 }
 
-func reachedFrom(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string) (bool, int, error) {
+func reachedPastCheckpoint(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string) (bool, int, error) {
 	if checkpoint == "" || checkpoint == tip {
 		return reached(ctx, driver, root, base, tip)
 	}
@@ -1115,8 +1115,11 @@ func withPlaces(observations job.ForkObservations, placed []workPlace) job.ForkO
 			owners[p.Branch] = p.Head
 		}
 	}
+	var carried []workPlace
 	for _, p := range placed {
 		switch {
+		case p.Waiting() && p.CarriedBy != "":
+			carried = append(carried, p)
 		case p.Place == placeUnread:
 			observations.UnreadRows = append(observations.UnreadRows, fmt.Sprintf("job %s: %s; %s", p.Job, p.Why, p.Fix))
 		case p.Place == placeProposed || p.Waiting():
@@ -1136,6 +1139,14 @@ func withPlaces(observations job.ForkObservations, placed []workPlace) job.ForkO
 			}
 			observations.FinishedBranches = append(observations.FinishedBranches, job.FinishedBranch{Branch: name, Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
 		}
+	}
+	// A head a tip carries is listed under the tip's name, so it is one place with it.
+	for _, p := range carried {
+		name, ok := names[p.CarriedBy]
+		if !ok {
+			name = p.Name()
+		}
+		observations.FinishedBranches = append(observations.FinishedBranches, job.FinishedBranch{Branch: name, Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
 	}
 	if len(branches) > 0 {
 		record, _ := json.Marshal(map[string]any{
