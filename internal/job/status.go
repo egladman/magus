@@ -57,6 +57,9 @@ type workPlace struct {
 	Change string `json:"change,omitempty"`
 	// Branch is a local branch standing at Head, "" when no name holds it.
 	Branch string `json:"branch,omitempty"`
+	// CarriedBy is the head of the waiting place that holds this Head as an
+	// ancestor, "" when none does. Such a place is not counted on its own.
+	CarriedBy string `json:"carried_by,omitempty"`
 	// Commits is how many of Head's commits the nearer base lacks.
 	Commits int `json:"commits,omitempty"`
 	// Why and Fix say, for placeUnread, what did not read and the command that
@@ -134,7 +137,7 @@ func placeWith(ctx context.Context, driver types.VCSDriver, root string, work []
 		changes, changeNote = fetchedChanges(ctx, driver, root, open)
 	}
 	r := placeRead{driver: driver, root: root, bases: bases, tips: tips, upstreams: upstreams, changes: changes,
-		answers: readMissingCache(root), mu: &sync.Mutex{}}
+		answers: readMissingCache(root), mu: &sync.Mutex{}, onBase: readPlacedMain(root)}
 	out := make([]workPlace, len(work))
 	var g errgroup.Group
 	g.SetLimit(branchReadWorkers)
@@ -155,10 +158,58 @@ func placeWith(ctx context.Context, driver types.VCSDriver, root string, work []
 	if waitErr != nil {
 		return nil, "", fmt.Errorf("the finished rows: %w", waitErr)
 	}
+	carriedNote := markCarried(ctx, driver, root, out)
 	if err := recordPlacedMain(root, out); err != nil {
 		slog.WarnContext(ctx, "heads on a base not stored, so retention keeps their rows", attr.Component("magus"), attr.Error(err))
 	}
-	return out, joinNotes(note, changeNote), nil
+	return out, joinNotes(note, changeNote, carriedNote), nil
+}
+
+// markCarried sets CarriedBy on each waiting place whose head is an ancestor
+// of another waiting place's head, naming the outermost such head. A pair
+// whose ancestry cannot be read stays two places, and the note says so.
+func markCarried(ctx context.Context, driver types.VCSDriver, root string, placed []workPlace) string {
+	var heads []string
+	for _, p := range placed {
+		if p.Waiting() && !slices.Contains(heads, p.Head) {
+			heads = append(heads, p.Head)
+		}
+	}
+	slices.Sort(heads)
+	above := map[string][]string{}
+	var unread []string
+	for _, a := range heads {
+		for _, b := range heads {
+			if a == b {
+				continue
+			}
+			carried, err := driver.IsAncestor(ctx, root, a, b)
+			if err != nil {
+				unread = append(unread, fmt.Sprintf("%s in %s", a[:min(len(a), 12)], b[:min(len(b), 12)]))
+				continue
+			}
+			if carried {
+				above[a] = append(above[a], b)
+			}
+		}
+	}
+	tipOf := map[string]string{}
+	for a, bs := range above {
+		for _, b := range bs {
+			if len(above[b]) == 0 && (tipOf[a] == "" || b < tipOf[a]) {
+				tipOf[a] = b
+			}
+		}
+	}
+	for i := range placed {
+		if placed[i].Waiting() {
+			placed[i].CarriedBy = tipOf[placed[i].Head]
+		}
+	}
+	if len(unread) > 0 {
+		return fmt.Sprintf("whether a head is an ancestor of another did not read, so these stay separate places: %s", strings.Join(unread, ", "))
+	}
+	return ""
 }
 
 // changeListUnread says why open places no row on an open change, and the
@@ -232,6 +283,8 @@ type placeRead struct {
 	changes   []qtypes.Change
 	answers   *missingCache
 	mu        *sync.Mutex
+	// onBase holds the (row, head) pairs an earlier read found on a base.
+	onBase map[placedMain]bool
 }
 
 func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
@@ -247,6 +300,10 @@ func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
 		return r.unread(p, fmt.Sprintf("its head %s is not in this repository: %v", p.Name(), err))
 	}
 	p.Branch = r.branchAt(row)
+	if r.onBase[placedMain{ID: row.ID, Head: row.Head}] {
+		p.Place = placeMain
+		return p
+	}
 	checkpoint := checkpointRevision(row.Checkpoint)
 	missing, err := r.lacking(ctx, row.Head, checkpoint)
 	if err != nil {

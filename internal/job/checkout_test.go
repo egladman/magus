@@ -1125,6 +1125,41 @@ func (s *IntegratedByContentSuite) waiting(ids ...string) ([]Unintegrated, strin
 	return waitingIn(placed), note
 }
 
+func (s *IntegratedByContentSuite) place(rows []job.Job) []workPlace {
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+	placed, _, err := placeWith(s.T().Context(), driver, s.repo.Root(), rows, fresh(), time.Now())
+	s.Require().NoError(err)
+	return placed
+}
+
+// forgetPlacedMain drops the heads a base held, which a placement keeps as reached.
+func (s *IntegratedByContentSuite) forgetPlacedMain() {
+	s.Require().NoError(os.Remove(placedMainPath(s.repo.Root())))
+}
+
+func (s *IntegratedByContentSuite) TestAHeadBehindAnotherWaitingHeadIsCarriedByIt() {
+	placed := s.place(s.stackedWork())
+	s.Equal("", placed[1].CarriedBy)
+	s.Equal(tip(s.repo, "child"), placed[0].CarriedBy)
+}
+
+func (s *IntegratedByContentSuite) TestUnrelatedHeadsCarryNothing() {
+	s.branch("one", map[string]string{"one.txt": "1\n"})
+	s.branch("two", map[string]string{"two.txt": "2\n"})
+	for _, p := range s.place(headed(s.repo, "one", "two")) {
+		s.Equal("", p.CarriedBy)
+	}
+}
+
+func (s *IntegratedByContentSuite) TestARecordedPlacedMainPairStaysReached() {
+	s.branch("kept", map[string]string{"kept.txt": "k\n"})
+	rows := headed(s.repo, "kept")
+	s.Equal(placeLocal, s.place(rows)[0].Place)
+	s.Require().NoError(recordPlacedMain(s.repo.Root(), []workPlace{{Job: "kept", Head: rows[0].Head, Place: placeMain}}))
+	s.Equal(placeMain, s.place(rows)[0].Place)
+}
+
 func (s *IntegratedByContentSuite) TestABranchSquashedOnlyOnTheRemoteIsIntegrated() {
 	stale := s.repo.Head()
 	s.repo.Commit("main moves on", map[string]string{"main.txt": "main\n"})
@@ -1156,6 +1191,7 @@ func (s *IntegratedByContentSuite) TestABranchBehindItsMergedUpstreamIsIntegrate
 
 	s.Empty(got, "the pushed copy the base squashed holds the local branch")
 
+	s.forgetPlacedMain()
 	s.repo.Git("config", "--unset", "branch.w.merge")
 	got, _ = s.waiting("w")
 	s.Equal([]Unintegrated{{Job: "w", Branch: "w", Commits: 1}}, got, "an untracked branch is judged alone")

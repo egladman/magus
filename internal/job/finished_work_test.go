@@ -53,8 +53,29 @@ func (s *IntegratedByContentSuite) TestSameHeadWithDifferentCheckpoints() {
 	rows := s.stackedWork()
 	s.repo.Commit("child only", map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
 	s.Empty(s.pending(rows[1:]))
+	s.forgetPlacedMain()
 	rows[1].Checkpoint = ""
 	s.Len(s.pending(rows[1:]), 1)
+}
+
+func (s *finishedWorkSuite) TestAnAncestorHeadFoldsIntoItsTip() {
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
+		{Job: "parent", Branch: "parent", Head: "h1", Place: placeLocal, Commits: 1, CarriedBy: "h2"},
+		{Job: "child", Branch: "child", Head: "h2", Place: placeLocal, Commits: 2},
+	})
+	places := finishedPlaces(observations.FinishedBranches)
+	s.Len(places, 1)
+	s.Contains(places[0], "child")
+	s.Contains(places[0], "job child, parent")
+	s.Contains(observations.IntegrateRecord, "integrate-1-branches")
+}
+
+func (s *finishedWorkSuite) TestUnrelatedHeadsStayTwoPlaces() {
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
+		{Job: "first", Branch: "a", Head: "h1", Place: placeLocal, Commits: 1},
+		{Job: "second", Branch: "b", Head: "h2", Place: placeLocal, Commits: 1},
+	})
+	s.Len(finishedPlaces(observations.FinishedBranches), 2)
 }
 
 func (s *finishedWorkSuite) TestShortHeadCollisionKeepsBothPlaces() {
