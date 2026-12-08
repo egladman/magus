@@ -7,8 +7,10 @@ func slicesFamily() family {
 		name: "slices",
 		gaps: []Gap{gapExpression, gapValueCopy},
 		calls: map[string]stdRule{
-			"slices.Min":    slicesMin,
-			"slices.Sorted": slicesSorted,
+			"slices.Min":        slicesMin,
+			"slices.Max":        slicesMax,
+			"slices.DeleteFunc": slicesDeleteFunc,
+			"slices.Sorted":     slicesSorted,
 			"slices.Values": func(f *fn, x *ast.CallExpr) (callText, error) {
 				return callText{}, refuseAt(x.Pos(), gapStatement, "slices.Values returns an iterator: Buzz has no iterator protocol here")
 			},
@@ -33,6 +35,51 @@ func slicesMin(f *fn, x *ast.CallExpr) (callText, error) {
 	return callText{
 		code: supportName + `\min::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a < b)",
 		rule: resultRule{Type: elem},
+	}, nil
+}
+
+func slicesMax(f *fn, x *ast.CallExpr) (callText, error) {
+	elem, err := f.elemType(x.Args[0])
+	if err != nil {
+		return callText{}, err
+	}
+	if elem == "double" {
+		return callText{}, refuseAt(x.Pos(), gapExpression, "slices.Max requires signed zero and NaN semantics")
+	}
+	args, err := f.exprs(x.Args)
+	if err != nil {
+		return callText{}, err
+	}
+	f.u.helper("slices")
+	return callText{
+		code: supportName + `\min::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a > b)",
+		rule: resultRule{Type: elem},
+	}, nil
+}
+
+func slicesDeleteFunc(f *fn, x *ast.CallExpr) (callText, error) {
+	_, fresh := ast.Unparen(x.Args[0]).(*ast.CompositeLit)
+	if call, ok := ast.Unparen(x.Args[0]).(*ast.CallExpr); ok {
+		if selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+			obj := f.info.Uses[selector.Sel]
+			fresh = obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == "strings" && obj.Name() == "Fields"
+		}
+	}
+	if !fresh {
+		return callText{}, refuseAt(x.Pos(), gapValueCopy, "slices.DeleteFunc requires a fresh slice literal or strings.Fields result: aliases can observe compaction and cleared tail elements")
+	}
+	elem, err := f.elemType(x.Args[0])
+	if err != nil {
+		return callText{}, err
+	}
+	args, err := f.exprs(x.Args)
+	if err != nil {
+		return callText{}, err
+	}
+	f.u.helper("slices")
+	return callText{
+		code: supportName + `\deleteFunc::<` + elem + ">(" + args[0] + ", remove: " + args[1] + ")",
+		rule: resultRule{Type: "mut [" + elem + "]"},
 	}, nil
 }
 
@@ -125,6 +172,16 @@ export fun min::<T>(items: [T], less: fun (p0: T, p1: T) > bool) > T {
         }
     }
     return minimum;
+}
+
+export fun deleteFunc::<T>(items: [T], remove: fun (p0: T) > bool) > mut [T] {
+    var result: mut [T] = mut [];
+    foreach (item in items) {
+        if (!remove(item)) {
+            result.append(item);
+        }
+    }
+    return result;
 }
 
 export fun sorted::<T>(items: [T], less: fun (p0: T, p1: T) > bool) > mut [T] {
