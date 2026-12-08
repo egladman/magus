@@ -93,10 +93,17 @@ An interface lowers to a protocol whose methods are plain `fun`s. Each place Go
 converts a `*T` to it (an assignment, an argument, a return, a field) makes T
 declare the protocol, `object<Repository> Mem`, naming the protocol's module
 when it is another package's. A call through an interface unwraps the value
-first, so a nil interface stops the program where Go panics. The conversion
+first, so a nil interface stops the program where Go panics. When an argument
+may act (a call that is not a conversion, or a receive), the call lowers as an
+immediately called `fun` taking the receiver and the arguments, so the arguments
+run before the unwrap, as Go evaluates them before it panics. The conversion
 refuses when the `*T` may be nil, since Go then holds a typed nil and Buzz has
 none; when T implements the interface by value; when T gets a method from an
-embedded field; and when importing the protocol would close a module cycle.
+embedded field; when T is a named non-struct type, as `methods on a non-struct
+type`; and when importing the protocol would close a module cycle. A conversion
+whose interface or implementer is declared in a package not being lowered
+reports that package's own gap instead: an interface to an interface names the
+source's package, a concrete value names the interface's package.
 Only calls go through a protocol: comparing an interface, a type switch or
 assertion on one, a method value and a conversion between two interfaces
 refuse. A non-empty list or map literal whose element is nullable, an
@@ -289,7 +296,7 @@ buzzgen but changes something the owner must choose (see Decisions);
 | `pointers`    | `&s.f`, `&xs[i]`                                                                                                      | a box holding a getter and a setter; comparing two such pointers stays refused                                                     | two closures                    | gen                                                                         |
 | `pointers`    | `*r = T{...}` on the receiver                                                                                         | assign field by field                                                                                                              | none                            | gen                                                                         |
 | `embedding`   | embedded pointer, embedded non-struct, a literal naming the embedded field, `b.A` as a value, promoted methods        | keep the embedded value as a field and reach promoted names through it                                                             | none                            | decide (6): it changes the object's shape                                   |
-| `interfaces`  | comparing one, a type switch or assertion on one, a conversion between two, a method value                            | `==`, `is` and `as?` against the objects declaring the protocol; a method value as a closure over the unwrapped receiver           | one test per case               | gen                                                                         |
+| `interfaces`  | comparing one, a type switch or assertion on one, a conversion between two, a method value                            | `==`, `is` and `as?` against the objects declaring the protocol; a method value as a closure over the unwrapped receiver           | one test per case               | gen; `is` and `as?` blocked: gopherbuzz answers false and null for a declared protocol, where upstream answers true |
 | `interfaces`  | a value implementer, an implementer by an embedded field, embedded interfaces                                         | a copy at the conversion; the promoted method written on the outer object; the embedded interface's methods listed in the protocol | one object per conversion       | gen                                                                         |
 | `interfaces`  | a named scalar stored in an interface                                                                                 | box it in a generated object at the conversion, so its type survives                                                               | one object per conversion       | gen                                                                         |
 | `mapkeys`     | struct or array key                                                                                                   | key the map by a generated text encoding and keep the key beside the value                                                         | one string per access           | gen                                                                         |
