@@ -485,9 +485,9 @@ func MagusWorkspaceClearJobs(ctx context.Context, _ types.MagusWorkspace) (int, 
 	return MagusClearJob(ctx)
 }
 
-// MagusWorkspaceForkFacts is Workspace.forkFacts, about w's checkout.
-func MagusWorkspaceForkFacts(ctx context.Context, w types.MagusWorkspace) (jobtypes.ForkFacts, error) {
-	return MagusForkFactsJob(ctx, w.Dir)
+// MagusWorkspaceForkObservations is Workspace.forkObservations, about w's checkout.
+func MagusWorkspaceForkObservations(ctx context.Context, w types.MagusWorkspace) (jobtypes.ForkObservations, error) {
+	return MagusForkObservationsJob(ctx, w.Dir)
 }
 
 // MagusWorkspaceUnmerged is Workspace.unmerged, about w's checkout.

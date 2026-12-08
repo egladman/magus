@@ -496,7 +496,7 @@ func TestJobListAnswersFromAPinnedSnapshot(t *testing.T) {
 	_, err := MagusPutJob(ws, "on-disk", jobtypes.Put{Agent: jobtypes.Instructed("not what the guard read"), ReadOnly: new(true)})
 	require.NoError(t, err)
 
-	pinned := jobtypes.Job{ID: "orchestrator/guard-facts", Agent: jobtypes.Instructed("the seam"), State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"internal/guard/**"}}}
+	pinned := jobtypes.Job{ID: "orchestrator/guard-observations", Agent: jobtypes.Instructed("the seam"), State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"internal/guard/**"}}}
 	// listed is the list of rows a pinned snapshot holding no tries answers.
 	listed := func(rows []jobtypes.Job) jobtypes.List {
 		l := jobtypes.NewList(rows)
@@ -974,28 +974,28 @@ func (s *stdSuite) TestOutputReadsARunAVerifiedRowRecorded() {
 }
 
 // With no store, "no passed full test" claims a read nobody made.
-func (s *stdSuite) TestForkFactsRefusesPinnedRowsWithNoPinnedStore() {
+func (s *stdSuite) TestForkObservationsRefusesPinnedRowsWithNoPinnedStore() {
 	ctx := job.WithSnapshot(s.T().Context(), job.Snapshot{})
-	_, err := MagusForkFactsJob(ctx, s.T().TempDir())
+	_, err := MagusForkObservationsJob(ctx, s.T().TempDir())
 	s.Require().ErrorIs(err, types.MagusfileOnlyMember)
 }
 
-func (s *stdSuite) TestForkFactsRefusesAWorkspaceWithNoCacheDirectory() {
+func (s *stdSuite) TestForkObservationsRefusesAWorkspaceWithNoCacheDirectory() {
 	ctx := job.WithSnapshot(types.WithWorkspace(s.T().Context(), checkoutWorkspace{}), job.Snapshot{})
-	_, err := MagusForkFactsJob(ctx, s.T().TempDir())
+	_, err := MagusForkObservationsJob(ctx, s.T().TempDir())
 	s.Require().ErrorContains(err, "this workspace has no cache directory")
 }
 
-func (s *stdSuite) TestForkFactsReadsThePinnedStore() {
+func (s *stdSuite) TestForkObservationsReadsThePinnedStore() {
 	cacheDir := s.T().TempDir()
 	ctx := job.WithSnapshot(types.WithOutputCacheDir(withSecrets(s.T().Context()), cacheDir), job.Snapshot{})
 	desc, err := cache.NewOutputStore(cacheDir).Persist(ctx, strings.Repeat("ef", 32),
 		[]byte("ok\n"), cache.OutputDescriptor{Project: ".", Target: "test", Revision: "abc"})
 	s.Require().NoError(err)
 
-	facts, err := MagusForkFactsJob(ctx, s.T().TempDir())
+	observations, err := MagusForkObservationsJob(ctx, s.T().TempDir())
 	s.Require().NoError(err)
-	s.Equal(desc.Ref, facts.LastTestRef)
+	s.Equal(desc.Ref, observations.LastTestRef)
 }
 
 // checkoutWorkspace is a workspace rooted at this package's own checkout.

@@ -1122,7 +1122,7 @@ func drivesOnlyJobs(script string) bool {
 		if call, ok := n.(*ast.CallExpr); ok {
 			if member, ok := reader.magusMember(call.Callee); ok && len(member) == 2 && member[0] == "workspace" {
 				switch member[1] {
-				case "jobs", "putJob", "clearJobs", "forkFacts", "unmerged", "tierOutcomes", "grouping":
+				case "jobs", "putJob", "clearJobs", "forkObservations", "unmerged", "tierOutcomes", "grouping":
 					for _, arg := range call.Args {
 						ast.Inspect(arg, visit)
 					}

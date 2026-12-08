@@ -190,7 +190,7 @@ var Magus = Module{
 		{
 			Name: "workspace",
 			Doc: "The workspace this call reads, as a Workspace whose methods are the job store, the run-outcome reads, " +
-				"the skills, disk reclaim and drift diagnosis. dir names the checkout whose branch forkFacts and " +
+				"the skills, disk reclaim and drift diagnosis. dir names the checkout whose branch forkObservations and " +
 				"unmerged read; empty is the workspace root. Raises MGS1022 outside a workspace.",
 			Args:    []Arg{{Name: "dir", Optional: true}},
 			Returns: []Ret{{Object: "Workspace"}},
@@ -1681,39 +1681,39 @@ func checkoutCacheDir(ctx context.Context, member string) (string, error) {
 	return cacheDir, nil
 }
 
-// MagusForkFactsJob backs magus\workspace().forkFacts().
+// MagusForkObservationsJob backs magus\workspace().forkObservations().
 // A rule reads the rows and the
 // output store the guard pinned.
-func MagusForkFactsJob(ctx context.Context, workspace string) (jobtypes.ForkFacts, error) {
-	cacheDir, err := checkoutCacheDir(ctx, "job.forkFacts")
+func MagusForkObservationsJob(ctx context.Context, workspace string) (jobtypes.ForkObservations, error) {
+	cacheDir, err := checkoutCacheDir(ctx, "job.forkObservations")
 	if err != nil {
-		return jobtypes.ForkFacts{}, err
+		return jobtypes.ForkObservations{}, err
 	}
 	last, err := cache.NewOutputStore(cacheDir).LastFullTest()
 	if err != nil {
-		return jobtypes.ForkFacts{}, err
+		return jobtypes.ForkObservations{}, err
 	}
 	var rows []jobtypes.Job
 	if snap, pinned := job.SnapshotFromContext(ctx); pinned {
 		if snap.Err != nil {
-			return jobtypes.ForkFacts{}, snap.Err
+			return jobtypes.ForkObservations{}, snap.Err
 		}
 		rows = snap.Clone().Rows
 	} else {
-		store, err := jobStoreFromContext(ctx, "job.forkFacts")
+		store, err := jobStoreFromContext(ctx, "job.forkObservations")
 		if err != nil {
-			return jobtypes.ForkFacts{}, err
+			return jobtypes.ForkObservations{}, err
 		}
 		if rows, err = store.List(ctx, jobtypes.IncludingEnded()); err != nil {
-			return jobtypes.ForkFacts{}, err
+			return jobtypes.ForkObservations{}, err
 		}
 	}
 	open, openErr := queue.OpenChanges(workspace)
-	facts := job.ForkFacts(ctx, workspace, rows, last, open)
+	observations := job.ForkObservations(ctx, workspace, rows, last, open)
 	if openErr != nil {
-		facts.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
+		observations.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
 	}
-	return facts, nil
+	return observations, nil
 }
 
 // MagusPutJob backs magus\workspace().putJob.

@@ -1,6 +1,6 @@
 ### Changed
 
-- **Breaking: `forkFacts().finishedBranches` lists `FinishedBranch` objects**
+- **Breaking: `forkObservations().finishedBranches` lists `FinishedBranch` objects**
   (`branch`, `job`, `commits`, `place`, `change`), one per finished row, not rendered
   strings. Rows sharing a `change` count as one place. The fork limit drops a re-fork's
   own row by its job id.

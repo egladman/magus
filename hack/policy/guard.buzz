@@ -158,22 +158,22 @@ fun forkVerdict(req: CommandRequest, programs: [helpers\Program]) > GuardVerdict
     final facts = fun () > spawn\ForkCounts {
         return forkCounts(req.workspace);
     };
-    return spawn\decideForkLine(programs, line: req.command, read: read, facts: facts, limit: spawn\finishedBranchLimit);
+    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit);
 }
 
-// forkCounts is magus\workspace().forkFacts() for the fork rule.
+// forkCounts is magus\workspace().forkObservations() for the fork rule.
 // A failed read leaves
 // both counts unknown, which refuses nothing.
 fun forkCounts(workspace: str) > spawn\ForkCounts {
     try {
-        return countsFrom(magus\workspace(workspace).forkFacts());
+        return countsFrom(magus\workspace(workspace).forkObservations());
     } catch (e) {
         final why = errorText(e);
         return spawn\ForkCounts{ branchesUnknown = why, testUnknown = why };
     }
 }
 
-fun countsFrom(facts: JobForkFacts) > spawn\ForkCounts {
+fun countsFrom(facts: JobForkObservations) > spawn\ForkCounts {
     return spawn\ForkCounts{
         finishedBranches = facts.finishedBranches,
         branchesUnknown = facts.branchesUnknown,
@@ -188,7 +188,7 @@ fun countsFrom(facts: JobForkFacts) > spawn\ForkCounts {
 }
 
 test "the fork counts read every fact the host hands over" {
-    final counts = countsFrom(JobForkFacts{
+    final counts = countsFrom(JobForkObservations{
         finishedBranches = [
             FinishedBranch{ branch = "done", job = "done", commits = 1, place = "local" },
             FinishedBranch{ branch = "a", job = "a", commits = 1, place = "proposed", change = "988" },

@@ -1474,13 +1474,13 @@ proofread:
     internal/job/grouping_test.go: {code-comment-sentence: 1}
     internal/job/inflight.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/job/isolation.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    internal/job/landings.go: {code-comment-budget: 7, code-comment-sentence: 13, comment-caps: 2}
-    internal/job/landings_test.go: {code-comment-sentence: 5, comment-caps: 1, comment-history: 1}
+    internal/job/merge.go: {code-comment-budget: 7, code-comment-sentence: 13, comment-caps: 2}
+    internal/job/merge_test.go: {code-comment-sentence: 5, comment-caps: 1, comment-history: 1}
     internal/job/lease.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 1}
     internal/job/lease_test.go: {code-comment-sentence: 2}
     internal/job/lifecycle.go: {code-comment-budget: 22, code-comment-sentence: 36, comment-caps: 4, doc-path: 1}
     internal/job/lifecycle_test.go: {code-comment-budget: 2, code-comment-sentence: 11, comment-caps: 2, comment-history: 3, provenance: 1}
-    internal/job/merge.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 2}
+    internal/job/update.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 2}
     internal/job/migrations.go: {code-comment-budget: 4, code-comment-sentence: 4, comment-history: 2, doc-path: 1}
     internal/job/migrations_test.go: {code-comment-budget: 1, code-comment-sentence: 7}
     internal/job/model_tier.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 2}

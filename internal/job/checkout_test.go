@@ -848,9 +848,9 @@ func TestAPushedRowWhoseBranchIsDeletedStillCounts(t *testing.T) {
 	require.Len(t, placed, 1)
 	assert.Equal(t, placePushed, placed[0].Place)
 	assert.Empty(t, placed[0].Branch, "no local name holds it")
-	facts := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh())
-	assert.Len(t, facts.FinishedBranches, 1)
-	assert.Contains(t, facts.FinishedBranches[0].String(), "(job w, pushed, 1 commit(s))")
+	observations := ForkObservations(t.Context(), repo.Root(), rows, FullTest{}, fresh())
+	assert.Len(t, observations.FinishedBranches, 1)
+	assert.Contains(t, observations.FinishedBranches[0].String(), "(job w, pushed, 1 commit(s))")
 }
 
 // Stacking is the answer at the limit, so rows on one open change are one place.
@@ -873,16 +873,16 @@ func TestRowsOnOneOpenChangeCountAsOnePlace(t *testing.T) {
 	listed, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
-	facts := ForkFacts(t.Context(), repo.Root(), listed, FullTest{}, fresh(qtypes.Change{ID: "988", Head: tip(repo, "stack"), Branch: "stack", Base: "main"}))
+	observations := ForkObservations(t.Context(), repo.Root(), listed, FullTest{}, fresh(qtypes.Change{ID: "988", Head: tip(repo, "stack"), Branch: "stack", Base: "main"}))
 
-	require.Len(t, facts.FinishedBranches, 6, "one entry per row")
-	for _, b := range facts.FinishedBranches {
+	require.Len(t, observations.FinishedBranches, 6, "one entry per row")
+	for _, b := range observations.FinishedBranches {
 		if b.Job != "alone" {
 			assert.Equal(t, job.FinishedBranch{Branch: b.Branch, Job: b.Job, Commits: b.Commits, Place: "proposed", Change: "988"}, b, "job %s rides the open change", b.Job)
 		}
 	}
-	assert.ElementsMatch(t, []string{"alone (job alone, local, 1 commit(s))", "#988 (open change, job(s) a, b, c, d, e)"}, finishedPlaces(facts.FinishedBranches))
-	assert.Contains(t, ForkFactsLine(facts), "2 place(s) hold work off the base")
+	assert.ElementsMatch(t, []string{"alone (job alone, local, 1 commit(s))", "#988 (open change, job(s) a, b, c, d, e)"}, finishedPlaces(observations.FinishedBranches))
+	assert.Contains(t, ForkObservationsLine(observations), "2 place(s) hold work off the base")
 }
 
 // A change's branch rebased with --force-with-lease holds its rows by
@@ -931,13 +931,13 @@ func TestARowWithNoHeadIsUnreadWithAFix(t *testing.T) {
 	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
-	facts := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh())
+	observations := ForkObservations(t.Context(), repo.Root(), rows, FullTest{}, fresh())
 
-	assert.Empty(t, facts.FinishedBranches)
-	require.Len(t, facts.UnreadRows, 1)
-	assert.Contains(t, facts.UnreadRows[0], "job old: no head is recorded: the row was stored before rows recorded a head")
-	assert.Contains(t, facts.UnreadRows[0], `"left_unmerged":"<why>"`)
-	assert.Empty(t, facts.BranchesUnknown, "an unread row is named once")
+	assert.Empty(t, observations.FinishedBranches)
+	require.Len(t, observations.UnreadRows, 1)
+	assert.Contains(t, observations.UnreadRows[0], "job old: no head is recorded: the row was stored before rows recorded a head")
+	assert.Contains(t, observations.UnreadRows[0], `"left_unmerged":"<why>"`)
+	assert.Empty(t, observations.BranchesUnknown, "an unread row is named once")
 }
 
 // A change list too old to trust is its own fact with the command that reads
@@ -955,8 +955,8 @@ func TestAStaleChangeListIsItsOwnFact(t *testing.T) {
 	old := fresh(qtypes.Change{ID: "7", Head: tip(repo, "w")})
 	old.Fetch.At = time.Now().Add(-2 * changeListMaxAge).Unix()
 
-	stale := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, old)
-	current := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh(qtypes.Change{ID: "7", Head: tip(repo, "w")}))
+	stale := ForkObservations(t.Context(), repo.Root(), rows, FullTest{}, old)
+	current := ForkObservations(t.Context(), repo.Root(), rows, FullTest{}, fresh(qtypes.Change{ID: "7", Head: tip(repo, "w")}))
 
 	assert.Contains(t, stale.ChangesUnread, "the change list is 2h0m0s old, past 1h0m0s")
 	assert.Equal(t, hint.BinaryName()+" queue ls --provider github --base main", stale.ChangesRefresh)
@@ -965,7 +965,7 @@ func TestAStaleChangeListIsItsOwnFact(t *testing.T) {
 	assert.Equal(t, "7", current.FinishedBranches[0].Change)
 }
 
-func TestForkFactsCountOnlyTheForkersOwnTree(t *testing.T) {
+func TestForkObservationsCountOnlyTheForkersOwnTree(t *testing.T) {
 	t.Parallel()
 	s, loc, repo := worktreeStore(t)
 	main := repo.Git("symbolic-ref", "--short", "HEAD")
@@ -985,35 +985,35 @@ func TestForkFactsCountOnlyTheForkersOwnTree(t *testing.T) {
 	rows, err := s.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
 
-	facts := ForkFacts(t.Context(), repo.Root(), rows, FullTest{}, fresh())
-	assert.Equal(t, []job.FinishedBranch{{Branch: "mine-a", Job: "mine-a", Commits: 1, Place: "local"}, {Branch: "mine-b", Job: "mine-b", Commits: 1, Place: "local"}}, facts.FinishedBranches,
+	observations := ForkObservations(t.Context(), repo.Root(), rows, FullTest{}, fresh())
+	assert.Equal(t, []job.FinishedBranch{{Branch: "mine-a", Job: "mine-a", Commits: 1, Place: "local"}, {Branch: "mine-b", Job: "mine-b", Commits: 1, Place: "local"}}, observations.FinishedBranches,
 		"the peer's branch is not this tree's")
-	assert.Contains(t, facts.IntegrateRecord, `"integrates":["mine-a","mine-b"]`)
-	assert.Contains(t, facts.TestUnknown, "no passed full test", "no run on record says so rather than reading as zero")
+	assert.Contains(t, observations.IntegrateRecord, `"integrates":["mine-a","mine-b"]`)
+	assert.Contains(t, observations.TestUnknown, "no passed full test", "no run on record says so rather than reading as zero")
 	waiting, err := s.UnintegratedBranches(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []Unintegrated{{Job: "mine-a", Branch: "mine-a", Commits: 1}, {Job: "mine-b", Branch: "mine-b", Commits: 1}}, waiting)
 
 	peerRows, err := peer.List(t.Context(), job.IncludingEnded(), job.Swept())
 	require.NoError(t, err)
-	assert.NotContains(t, ForkFacts(t.Context(), peerRoot, peerRows, FullTest{}, fresh()).FinishedBranches, job.FinishedBranch{Branch: "mine-a", Job: "mine-a", Commits: 1, Place: "local"},
+	assert.NotContains(t, ForkObservations(t.Context(), peerRoot, peerRows, FullTest{}, fresh()).FinishedBranches, job.FinishedBranch{Branch: "mine-a", Job: "mine-a", Commits: 1, Place: "local"},
 		"another tree's backlog is not the peer's")
 }
 
-func TestForkFactsCountCommitsSinceTheLastFullTest(t *testing.T) {
+func TestForkObservationsCountCommitsSinceTheLastFullTest(t *testing.T) {
 	t.Parallel()
 	_, _, repo := worktreeStore(t)
 	tested := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
 	repo.Commit("one", map[string]string{"one.txt": "1\n"})
 	repo.Commit("two", map[string]string{"two.txt": "2\n"})
 
-	facts := ForkFacts(t.Context(), repo.Root(), nil, FullTest{Ref: "out1", Revision: tested}, fresh())
-	assert.Equal(t, 2, facts.CommitsSinceTest)
-	assert.Empty(t, facts.TestUnknown)
-	assert.Contains(t, ForkFactsLine(facts), fmt.Sprintf("2 commit(s) since the last full test (out1 at %s)", tested))
-	assert.Contains(t, ForkFactsLine(facts), "0 places hold work off the base")
+	observations := ForkObservations(t.Context(), repo.Root(), nil, FullTest{Ref: "out1", Revision: tested}, fresh())
+	assert.Equal(t, 2, observations.CommitsSinceTest)
+	assert.Empty(t, observations.TestUnknown)
+	assert.Contains(t, ForkObservationsLine(observations), fmt.Sprintf("2 commit(s) since the last full test (out1 at %s)", tested))
+	assert.Contains(t, ForkObservationsLine(observations), "0 places hold work off the base")
 
-	gone := ForkFacts(t.Context(), repo.Root(), nil, FullTest{Ref: "out1", Revision: "0000000000000000000000000000000000000000"}, fresh())
+	gone := ForkObservations(t.Context(), repo.Root(), nil, FullTest{Ref: "out1", Revision: "0000000000000000000000000000000000000000"}, fresh())
 	assert.NotEmpty(t, gone.TestUnknown, "a revision the history lost is unknown, not zero")
 }
 
@@ -1045,11 +1045,11 @@ func TestAnUnreadBranchIsUnreadNotMerged(t *testing.T) {
 	assert.Zero(t, got[0].Commits)
 	assert.Contains(t, got[0].Why, "git merge-base: bad object", "the unread state names the failed read")
 
-	facts := withPlaces(job.ForkFacts{}, append(got, workPlace{Job: "done", Branch: "done", Place: placeLocal, Commits: 2}))
-	assert.Equal(t, []job.FinishedBranch{{Branch: "done", Job: "done", Commits: 2, Place: "local"}}, facts.FinishedBranches, "an unread row is not unmerged")
-	assert.Len(t, facts.UnreadRows, 1)
-	assert.Contains(t, facts.IntegrateRecord, `"integrates":["done"]`)
-	line := ForkFactsLine(facts)
+	observations := withPlaces(job.ForkObservations{}, append(got, workPlace{Job: "done", Branch: "done", Place: placeLocal, Commits: 2}))
+	assert.Equal(t, []job.FinishedBranch{{Branch: "done", Job: "done", Commits: 2, Place: "local"}}, observations.FinishedBranches, "an unread row is not unmerged")
+	assert.Len(t, observations.UnreadRows, 1)
+	assert.Contains(t, observations.IntegrateRecord, `"integrates":["done"]`)
+	line := ForkObservationsLine(observations)
 	assert.Contains(t, line, "1 place(s) hold work off the base: done")
 	assert.Contains(t, line, "bad object")
 }
@@ -1209,7 +1209,7 @@ func (s *IntegratedByContentSuite) TestAPartlyLandedBranchIsNotIntegrated() {
 	s.Equal([]Unintegrated{{Job: "w", Branch: "w", Commits: 1}}, got)
 }
 
-func TestForkFactsTimesItselfOnTheCallClock(t *testing.T) {
+func TestForkObservationsTimesItselfOnTheCallClock(t *testing.T) {
 	t.Parallel()
 	_, _, repo := worktreeStore(t)
 	var timed []string
@@ -1218,9 +1218,9 @@ func TestForkFactsTimesItselfOnTheCallClock(t *testing.T) {
 		return func() {}
 	})
 
-	ForkFacts(ctx, repo.Root(), nil, FullTest{}, OpenChanges{})
+	ForkObservations(ctx, repo.Root(), nil, FullTest{}, OpenChanges{})
 
-	assert.Equal(t, []string{forkFactsCall}, timed)
+	assert.Equal(t, []string{forkObservationsCall}, timed)
 }
 
 type BranchReadSuite struct {
@@ -1312,7 +1312,7 @@ func (s *BranchReadSuite) TestACancelledContextIsReportedNotReadAsIntegrated() {
 	s.Require().Error(err)
 }
 
-func BenchmarkForkFacts(b *testing.B) {
+func BenchmarkForkObservations(b *testing.B) {
 	repo, finished := branchFixture(b, 250)
 	driver, why := resolveDriver(b.Context(), repo.Root())
 	if driver == nil {

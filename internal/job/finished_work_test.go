@@ -14,15 +14,15 @@ type finishedWorkSuite struct{ suite.Suite }
 func TestFinishedWork(t *testing.T) { suite.Run(t, new(finishedWorkSuite)) }
 
 func (s *finishedWorkSuite) TestSharedHeadCountsOnceAndKeepsBothJobs() {
-	facts := withPlaces(job.ForkFacts{}, []workPlace{
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
 		{Job: "first", Branch: "a", Head: "identical", Place: placeLocal, Commits: 2},
 		{Job: "second", Branch: "b", Head: "identical", Place: placeLocal, Commits: 2},
 	})
-	s.Len(facts.FinishedBranches, 2)
-	s.Len(finishedPlaces(facts.FinishedBranches), 1)
-	s.Contains(ForkFactsLine(facts), "first")
-	s.Contains(ForkFactsLine(facts), "second")
-	s.Contains(facts.IntegrateRecord, "integrate-1-branches")
+	s.Len(observations.FinishedBranches, 2)
+	s.Len(finishedPlaces(observations.FinishedBranches), 1)
+	s.Contains(ForkObservationsLine(observations), "first")
+	s.Contains(ForkObservationsLine(observations), "second")
+	s.Contains(observations.IntegrateRecord, "integrate-1-branches")
 }
 
 func (s *IntegratedByContentSuite) stackedWork() []job.Job {
@@ -58,11 +58,11 @@ func (s *IntegratedByContentSuite) TestSameHeadWithDifferentCheckpoints() {
 }
 
 func (s *finishedWorkSuite) TestShortHeadCollisionKeepsBothPlaces() {
-	facts := withPlaces(job.ForkFacts{}, []workPlace{
+	observations := withPlaces(job.ForkObservations{}, []workPlace{
 		{Job: "first", Head: "123456789abc111", Place: placeLocal, Commits: 1},
 		{Job: "second", Head: "123456789abc222", Place: placeLocal, Commits: 1},
 	})
-	s.Len(finishedPlaces(facts.FinishedBranches), 2)
+	s.Len(finishedPlaces(observations.FinishedBranches), 2)
 }
 
 func (s *IntegratedByContentSuite) TestPartialChildStillWaits() {
