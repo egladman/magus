@@ -624,3 +624,122 @@ func TestAtomicFieldsAreEightByteAligned(t *testing.T) {
 	assert.Zero(t, unsafe.Alignof(c)%8, "Chunk alignment")
 	assert.Zero(t, unsafe.Alignof(s)%8, "strObj alignment")
 }
+
+// sizedValueSuite pins how the sized integers are stored, compared, keyed and
+// printed, the same on every build.
+type sizedValueSuite struct{ suite.Suite }
+
+func TestSizedValueSuite(t *testing.T) { suite.Run(t, new(sizedValueSuite)) }
+
+// signedBits passes a negative int64 as the bits SizedValue takes.
+func signedBits(n int64) uint64 { return uint64(n) }
+
+func (s *sizedValueSuite) TestAValueThatFitsIsInline() {
+	s.Equal(tagInt64, SizedValue(KindInt64, 1<<47-1).tag())
+	s.Equal(tagInt64, SizedValue(KindInt64, signedBits(-(1 << 47))).tag())
+	s.Equal(tagUint64, SizedValue(KindUint64, 1<<48-1).tag())
+	s.Equal(tagSmall, SizedValue(KindUint32, math.MaxUint32).tag())
+	wide, wideU := tagInt64, tagUint64
+	if heapSweeps {
+		wide, wideU = tagBoxInt64, tagBoxUint64
+	}
+	s.Equal(wide, SizedValue(KindInt64, 1<<47).tag())
+	s.Equal(wide, SizedValue(KindInt64, signedBits(-(1<<47)-1)).tag())
+	s.Equal(wideU, SizedValue(KindUint64, 1<<48).tag())
+}
+
+func (s *sizedValueSuite) TestSizedReadsBackWhatWasStored() {
+	for _, bits := range []uint64{0, 1, 1<<47 - 1, 1 << 47, 1<<63 - 1, 1 << 63, math.MaxUint64} {
+		k, got, ok := SizedValue(KindInt64, bits).Sized()
+		s.True(ok)
+		s.Equal(KindInt64, k)
+		s.Equal(bits, got)
+		_, got, _ = SizedValue(KindUint64, bits).Sized()
+		s.Equal(bits, got)
+	}
+	_, got, _ := SizedValue(KindInt8, 0xFF).Sized()
+	s.Equal(uint64(math.MaxUint64), got, "int8 -1 sign-extends")
+	_, got, _ = SizedValue(KindUint16, 0x1FFFF).Sized()
+	s.Equal(uint64(0xFFFF), got, "uint16 truncates")
+	_, _, ok := IntValue(5).Sized()
+	s.False(ok, "an int is not a sized integer")
+}
+
+func (s *sizedValueSuite) TestEqualityKeepsTypesApart() {
+	s.False(SizedValue(KindInt64, 5).Equal(IntValue(5)))
+	s.False(SizedValue(KindInt64, 5).Equal(SizedValue(KindInt32, 5)))
+	s.False(SizedValue(KindInt64, 5).Equal(SizedValue(KindUint64, 5)))
+	s.False(SizedValue(KindInt64, 5).Equal(FloatValue(5)))
+	s.True(SizedValue(KindInt16, 5).Equal(SizedValue(KindInt16, 5)))
+	s.True(SizedValue(KindUint64, 1<<60).Equal(SizedValue(KindUint64, 1<<60)), "two boxes of one value")
+	s.False(SizedValue(KindUint64, 1<<60).Equal(SizedValue(KindUint64, 1<<60+1)))
+}
+
+func (s *sizedValueSuite) TestPrintsDecimalUnsignedForUnsigned() {
+	s.Equal("18446744073709551615", SizedValue(KindUint64, math.MaxUint64).String())
+	s.Equal("-1", SizedValue(KindInt64, math.MaxUint64).String())
+	s.Equal("-128", SizedValue(KindInt8, 0x80).String())
+	s.Equal("4294967295", SizedValue(KindUint32, math.MaxUint32).String())
+	s.Equal("int64", SizedValue(KindInt64, 1<<60).Kind())
+	s.Equal("uint64", SizedValue(KindUint64, 1).Kind())
+	s.Equal("int16", SizedValue(KindInt16, 1).Kind())
+}
+
+func (s *sizedValueSuite) TestMapKeysCompareByValue() {
+	m := newMapObj()
+	m.setVal(IntValue(5), StringValue("int"))
+	m.setVal(SizedValue(KindInt64, 5), StringValue("int64"))
+	m.setVal(SizedValue(KindUint8, 5), StringValue("uint8"))
+	for i := range uint64(2 * smallMapThreshold) {
+		m.setVal(SizedValue(KindUint64, 1<<60+i), IntValue(int64(i)))
+	}
+	s.NotNil(m.nums, "a map past the threshold indexes its scalar keys")
+	got, ok := m.getVal(IntValue(5))
+	s.True(ok)
+	s.Equal("int", got.String())
+	got, _ = m.getVal(SizedValue(KindInt64, 5))
+	s.Equal("int64", got.String())
+	got, _ = m.getVal(SizedValue(KindUint8, 5))
+	s.Equal("uint8", got.String())
+	got, ok = m.getVal(SizedValue(KindUint64, 1<<60+3))
+	s.True(ok, "a fresh box finds the entry by content")
+	s.Equal(IntValue(3), got)
+	m.removeAt(m.indexOfVal(SizedValue(KindUint64, 1<<60)))
+	got, _ = m.getVal(SizedValue(KindUint64, 1<<60+3))
+	s.Equal(IntValue(3), got, "removal reindexes")
+	_, ok = m.getVal(SizedValue(KindUint64, 1<<60))
+	s.False(ok)
+}
+
+func (s *sizedValueSuite) TestSmallMapKeysCompareBoxesByContent() {
+	m := newMapObj()
+	m.setVal(SizedValue(KindInt64, 1<<60), StringValue("big"))
+	got, ok := m.getVal(SizedValue(KindInt64, 1<<60))
+	s.True(ok)
+	s.Equal("big", got.String())
+}
+
+// BenchmarkMapInt64Key reads every key of a map keyed by int64. The probe keys
+// are built apart from the stored ones, so a boxed key is found by content.
+func BenchmarkMapInt64Key(b *testing.B) {
+	run := func(b *testing.B, start uint64) {
+		const n = 1000
+		m := newMapObj()
+		probes := make([]Value, n)
+		for i := range probes {
+			m.setVal(SizedValue(KindInt64, start+uint64(i)*7919), IntValue(int64(i)))
+			probes[i] = SizedValue(KindInt64, start+uint64(i)*7919)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			for j, p := range probes {
+				if v, ok := m.getVal(p); !ok || v.AsInt() != int64(j) {
+					b.Fatalf("key %d: got %v, %v", j, v, ok)
+				}
+			}
+		}
+	}
+	b.Run("inline", func(b *testing.B) { run(b, 0) })
+	b.Run("boxed", func(b *testing.B) { run(b, 1<<50) })
+}

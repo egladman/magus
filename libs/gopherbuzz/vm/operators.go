@@ -62,6 +62,10 @@ func arith(vm *VM, op OpCode, left, right Value) (Value, error) {
 		}
 	}
 
+	if k := left.sizedKind(); k != 0 {
+		return vm.sizedBinop(k, sizedOpOf[op], left, right)
+	}
+
 	// Float promotion
 	leftFloat, leftOk := asNumeric(left)
 	rightFloat, rightOk := asNumeric(right)
@@ -244,6 +248,10 @@ func compare(vm *VM, op OpCode, left, right Value) (Value, error) {
 	if left.tag() == tagStr && right.tag() == tagStr {
 		order := strings.Compare(vm.asString(left).V, vm.asString(right).V)
 		return BoolValue(cmpResult(op, order)), nil
+	}
+
+	if k := left.sizedKind(); k != 0 {
+		return vm.sizedBinop(k, sizedOpOf[op], left, right)
 	}
 
 	// Float promotion
@@ -1050,6 +1058,9 @@ func mapMethod(vm *VM, m Value, name string) *directObj {
 					mp.M[pr.display] = int32(i)
 				}
 			}
+			if mp.nums != nil {
+				mp.indexScalars()
+			}
 			return m, nil
 		})
 	}
@@ -1478,23 +1489,43 @@ func opSymbol(op OpCode) string {
 	return "?"
 }
 
-// execCold runs the opcodes deliberately kept out of Exec's switch — the
-// bitwise family — reached through the switch's existing default arm. See the
-// comment on OpBAnd in op_code.go for why they have no case of their own.
+// execCold runs the opcodes kept out of Exec's switch, the bitwise family and
+// the typed integer opcodes, reached through its default arm. The comment on
+// OpBAnd in op_code.go says why they have no case of their own.
 //
 //go:noinline
-func (vm *VM) execCold(op OpCode) error {
+func (vm *VM) execCold(ins Instr) error {
+	op := ins.Op
 	switch op {
+	case OpInt8, OpInt16, OpInt32, OpInt64, OpUint8, OpUint16, OpUint32, OpUint64:
+		return vm.execSized(SizedKind(op-OpInt8)+KindInt8, SizedOp(ins.A))
 	case OpBNot:
-		v := vm.pop()
+		sp := len(vm.stack)
+		v := vm.stack[sp-1]
+		if k := v.sizedKind(); k != 0 {
+			r, err := vm.sizedBinop(k, SizedNot, v, Null)
+			if err != nil {
+				return err
+			}
+			vm.stack[sp-1] = r
+			return nil
+		}
 		if v.tag() != tagInt {
 			return errorCannotBitwise(op, v)
 		}
-		vm.push(IntValue(^int64(v.num())))
+		vm.stack[sp-1] = IntValue(^int64(v.num()))
 		return nil
 	case OpBAnd, OpBOr, OpBXor, OpShl, OpShr:
 		sp := len(vm.stack)
 		right, left := vm.stack[sp-1], vm.stack[sp-2]
+		if k := left.sizedKind(); k != 0 {
+			r, err := vm.sizedBinop(k, sizedOpOf[op], left, right)
+			if err != nil {
+				return err
+			}
+			vm.replaceTop2(r)
+			return nil
+		}
 		// No float promotion, unlike arith: upstream Buzz's bitwise operators are
 		// declared over int alone, so a float operand is an error rather than a
 		// value to truncate.
@@ -1545,6 +1576,299 @@ func shiftInt(a, count int64, left bool) int64 {
 		return a << uint(count)
 	}
 	return a >> uint(count)
+}
+
+// sizedKindNamed returns the kind Go spells name, or 0.
+func sizedKindNamed(name string) SizedKind {
+	for k := KindInt8; k <= KindUint64; k++ {
+		if k.String() == name {
+			return k
+		}
+	}
+	return 0
+}
+
+// convertSized converts v to k. An integer is truncated to k's width, as Go
+// does. A double is truncated toward zero; NaN or a value outside k's range
+// is an error, where Go answers whatever the CPU gives.
+func (vm *VM) convertSized(k SizedKind, v Value) (Value, error) {
+	if v.tag() == tagInt {
+		return sizedValue(k, k.wrap(uint64(int64(v.num()))), vm.owner), nil
+	}
+	if _, bits, ok := v.Sized(); ok {
+		return sizedValue(k, k.wrap(bits), vm.owner), nil
+	}
+	if v.tag() != tagFloat {
+		return Null, fmt.Errorf("buzz: cannot convert %s to %s", v.buzzKind(), k)
+	}
+	f := v.AsFloat()
+	t := math.Trunc(f)
+	width := 8 << (int(k-KindInt8) % 4)
+	lo, hi := 0.0, math.Ldexp(1, width)
+	if k.signed() {
+		lo, hi = -math.Ldexp(1, width-1), math.Ldexp(1, width-1)
+	}
+	if math.IsNaN(f) || t < lo || t >= hi {
+		return Null, fmt.Errorf("buzz: %v does not fit %s", f, k)
+	}
+	if k.signed() {
+		return sizedValue(k, uint64(int64(t)), vm.owner), nil
+	}
+	return sizedValue(k, uint64(t), vm.owner), nil
+}
+
+// sizedToInt converts a sized integer to a Buzz int, refusing a value past
+// the int's 48 bits.
+func sizedToInt(v Value) (Value, error) {
+	k, bits, _ := v.Sized()
+	n := int64(bits)
+	if (!k.signed() && bits >= 1<<47) || n < -(1<<47) || n >= 1<<47 {
+		return Null, fmt.Errorf("buzz: %s %s does not fit a 48-bit int", k, v.sizedString())
+	}
+	return IntValue(n), nil
+}
+
+// sizedToDouble converts a sized integer to the nearest double.
+func sizedToDouble(v Value) Value {
+	k, bits, _ := v.Sized()
+	if k.signed() {
+		return FloatValue(float64(int64(bits)))
+	}
+	return FloatValue(float64(bits))
+}
+
+// sizedOpOf maps a generic arithmetic, comparison or bitwise opcode to its
+// SizedOp, for an operand that arrives untyped.
+var sizedOpOf = [...]SizedOp{
+	OpAdd:          SizedAdd,
+	OpSub:          SizedSub,
+	OpMul:          SizedMul,
+	OpDiv:          SizedDiv,
+	OpMod:          SizedMod,
+	OpLess:         SizedLess,
+	OpLessEqual:    SizedLessEqual,
+	OpGreater:      SizedGreater,
+	OpGreaterEqual: SizedGreaterEqual,
+	OpBAnd:         SizedAnd,
+	OpBOr:          SizedOr,
+	OpBXor:         SizedXor,
+	OpShl:          SizedShl,
+	OpShr:          SizedShr,
+}
+
+var sizedOpSymbols = [...]string{
+	SizedAdd:          "+",
+	SizedSub:          "-",
+	SizedMul:          "*",
+	SizedDiv:          "/",
+	SizedMod:          "%",
+	SizedNeg:          "-",
+	SizedAnd:          "&",
+	SizedOr:           "|",
+	SizedXor:          "^",
+	SizedShl:          "<<",
+	SizedShr:          ">>",
+	SizedNot:          "~",
+	SizedEqual:        "==",
+	SizedNotEqual:     "!=",
+	SizedLess:         "<",
+	SizedLessEqual:    "<=",
+	SizedGreater:      ">",
+	SizedGreaterEqual: ">=",
+}
+
+// execSized runs a typed integer opcode on the top of the stack.
+func (vm *VM) execSized(k SizedKind, op SizedOp) error {
+	if op < SizedAdd || op > SizedGreaterEqual {
+		return errorUnknownOpcode(SizedOpCode(k))
+	}
+	sp := len(vm.stack)
+	if op == SizedNeg || op == SizedNot {
+		r, err := vm.sizedBinop(k, op, vm.stack[sp-1], Null)
+		if err != nil {
+			return err
+		}
+		vm.stack[sp-1] = r
+		return nil
+	}
+	r, err := vm.sizedBinop(k, op, vm.stack[sp-2], vm.stack[sp-1])
+	if err != nil {
+		return err
+	}
+	vm.replaceTop2(r)
+	return nil
+}
+
+// sizedBinop applies op to left and right, where left must be of type k. right
+// must be of type k too, except as a shift count, which may be any integer,
+// and for a unary op, which ignores it.
+func (vm *VM) sizedBinop(k SizedKind, op SizedOp, left, right Value) (Value, error) {
+	a, ok := sizedOperand(k, left)
+	if !ok {
+		return Null, errorSizedOperands(op, left, right)
+	}
+	var b uint64
+	switch op {
+	case SizedNeg, SizedNot:
+	case SizedShl, SizedShr:
+		n, err := shiftCount(right)
+		if err != nil {
+			return Null, err
+		}
+		b = n
+	case SizedAdd, SizedSub, SizedMul, SizedDiv, SizedMod, SizedAnd, SizedOr, SizedXor,
+		SizedEqual, SizedNotEqual, SizedLess, SizedLessEqual, SizedGreater, SizedGreaterEqual:
+		if b, ok = sizedOperand(k, right); !ok {
+			return Null, errorSizedOperands(op, left, right)
+		}
+	}
+	return sizedApply(k, op, a, b, vm.owner)
+}
+
+// sizedOperand returns v's value as 64 bits when v is of type k.
+func sizedOperand(k SizedKind, v Value) (uint64, bool) {
+	t := v.tag()
+	switch k {
+	case KindInt64:
+		if t != tagInt64 && t != tagBoxInt64 {
+			return 0, false
+		}
+		return v.wideBits(), true
+	case KindUint64:
+		if t != tagUint64 && t != tagBoxUint64 {
+			return 0, false
+		}
+		return v.wideBits(), true
+	case KindInt8, KindInt16, KindInt32, KindUint8, KindUint16, KindUint32:
+		if t != tagSmall || SizedKind(v.num()>>32) != k {
+			return 0, false
+		}
+		return k.wrap(uint64(uint32(v.num()))), true
+	}
+	return 0, false
+}
+
+// shiftCount reads a shift count, an int or any sized integer. Go refuses a
+// negative count, and so does a typed shift.
+func shiftCount(v Value) (uint64, error) {
+	if v.tag() == tagInt {
+		if n := int64(v.num()); n >= 0 {
+			return uint64(n), nil
+		}
+	} else if k, bits, ok := v.Sized(); ok {
+		if !k.signed() || int64(bits) >= 0 {
+			return bits, nil
+		}
+	} else {
+		return 0, fmt.Errorf("buzz: shift count is %s, not an integer", v.buzzKind())
+	}
+	return 0, fmt.Errorf("buzz: negative shift count %s", v.String())
+}
+
+// sizedApply computes op over a and b, values of type k carried as 64 bits,
+// and boxes a wide result under o.
+func sizedApply(k SizedKind, op SizedOp, a, b uint64, o *Owner) (Value, error) {
+	var r uint64
+	switch op {
+	case SizedAdd:
+		r = a + b
+	case SizedSub:
+		r = a - b
+	case SizedMul:
+		r = a * b
+	case SizedDiv, SizedMod:
+		if b == 0 {
+			if op == SizedDiv {
+				return Null, fmt.Errorf("buzz: integer division by zero")
+			}
+			return Null, fmt.Errorf("buzz: integer modulo by zero")
+		}
+		r = sizedDivMod(k, op == SizedDiv, a, b)
+	case SizedNeg:
+		r = -a
+	case SizedNot:
+		r = ^a
+	case SizedAnd:
+		r = a & b
+	case SizedOr:
+		r = a | b
+	case SizedXor:
+		r = a ^ b
+	case SizedShl:
+		if b < 64 {
+			r = a << b
+		}
+	case SizedShr:
+		r = sizedShr(k, a, b)
+	case SizedEqual:
+		return BoolValue(a == b), nil
+	case SizedNotEqual:
+		return BoolValue(a != b), nil
+	case SizedLess:
+		return BoolValue(sizedLess(k, a, b)), nil
+	case SizedLessEqual:
+		return BoolValue(!sizedLess(k, b, a)), nil
+	case SizedGreater:
+		return BoolValue(sizedLess(k, b, a)), nil
+	case SizedGreaterEqual:
+		return BoolValue(!sizedLess(k, a, b)), nil
+	}
+	return sizedValue(k, k.wrap(r), o), nil
+}
+
+// sizedDivMod is Go's truncating `/` or `%`. b is not 0. The most negative
+// value divided by -1 is itself, as in Go, and wrap narrows a small kind's.
+func sizedDivMod(k SizedKind, div bool, a, b uint64) uint64 {
+	if k.signed() {
+		x, y := int64(a), int64(b)
+		if div {
+			return uint64(x / y)
+		}
+		return uint64(x % y)
+	}
+	if div {
+		return a / b
+	}
+	return a % b
+}
+
+// sizedShr shifts right by count: arithmetically for a signed kind, whose
+// value a carries sign-extended, and logically otherwise.
+func sizedShr(k SizedKind, a, count uint64) uint64 {
+	if k.signed() {
+		return uint64(int64(a) >> min(count, 63))
+	}
+	if count >= 64 {
+		return 0
+	}
+	return a >> count
+}
+
+func sizedLess(k SizedKind, a, b uint64) bool {
+	if k.signed() {
+		return int64(a) < int64(b)
+	}
+	return a < b
+}
+
+//go:noinline
+func errorSizedOperands(op SizedOp, left, right Value) error {
+	if op == SizedNeg || op == SizedNot {
+		return fmt.Errorf("buzz: cannot apply %q to %s", sizedOpSymbols[op], left.buzzKind())
+	}
+	return fmt.Errorf("buzz: cannot apply %q to %s and %s", sizedOpSymbols[op], left.buzzKind(), right.buzzKind())
+}
+
+// slowNeg negates a sized integer, the only operand left once Exec's OpNeg has
+// tried int and double.
+//
+//go:noinline
+func (vm *VM) slowNeg(v Value) (Value, error) {
+	k := v.sizedKind()
+	if k == 0 {
+		return Null, errorCannotNegate(v)
+	}
+	return vm.sizedBinop(k, SizedNeg, v, Null)
 }
 
 // Hot/cold split for Exec's arithmetic and comparison cases [A4].

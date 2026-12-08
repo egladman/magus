@@ -2,6 +2,7 @@ package vm
 
 import (
 	"context"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -335,4 +336,232 @@ func (s *floatToIntSuite) TestCastToIntRefusesOutOfRange() {
 	s.Equal(IntValue(-3), got)
 	_, err = vm.buzzCast(FloatValue(1e20), "int")
 	s.ErrorContains(err, "does not fit a 48-bit int")
+}
+
+// sizedSuite checks the sized integer types against Go itself. Every op over
+// edge values of each type must print what Go's own operator gives. The typed
+// and the generic opcode are both held to it.
+type sizedSuite struct{ suite.Suite }
+
+func TestSizedSuite(t *testing.T) { suite.Run(t, new(sizedSuite)) }
+
+// sizedEdges are the bit patterns each type is probed at, truncated to its width.
+var sizedEdges = func() []uint64 {
+	base := []uint64{0, 1, 2, 127, 128, 255, 32768, 1 << 31, 1<<47 - 1, 1 << 47, 1<<63 - 1}
+	out := slices.Clone(base)
+	for _, x := range base {
+		out = append(out, -x)
+	}
+	return out
+}()
+
+type goInteger interface {
+	~int8 | ~int16 | ~int32 | ~int64 | ~uint8 | ~uint16 | ~uint32 | ~uint64
+}
+
+// goSized applies op as Go does. ok is false where Go panics.
+func goSized[T goInteger](op SizedOp, a, b T) (string, bool) {
+	switch op {
+	case SizedAdd:
+		return fmt.Sprint(a + b), true
+	case SizedSub:
+		return fmt.Sprint(a - b), true
+	case SizedMul:
+		return fmt.Sprint(a * b), true
+	case SizedDiv:
+		if b == 0 {
+			return "", false
+		}
+		return fmt.Sprint(a / b), true
+	case SizedMod:
+		if b == 0 {
+			return "", false
+		}
+		return fmt.Sprint(a % b), true
+	case SizedNeg:
+		return fmt.Sprint(-a), true
+	case SizedAnd:
+		return fmt.Sprint(a & b), true
+	case SizedOr:
+		return fmt.Sprint(a | b), true
+	case SizedXor:
+		return fmt.Sprint(a ^ b), true
+	case SizedShl:
+		if b < 0 {
+			return "", false
+		}
+		return fmt.Sprint(a << b), true
+	case SizedShr:
+		if b < 0 {
+			return "", false
+		}
+		return fmt.Sprint(a >> b), true
+	case SizedNot:
+		return fmt.Sprint(^a), true
+	case SizedEqual:
+		return fmt.Sprint(a == b), true
+	case SizedNotEqual:
+		return fmt.Sprint(a != b), true
+	case SizedLess:
+		return fmt.Sprint(a < b), true
+	case SizedLessEqual:
+		return fmt.Sprint(a <= b), true
+	case SizedGreater:
+		return fmt.Sprint(a > b), true
+	case SizedGreaterEqual:
+		return fmt.Sprint(a >= b), true
+	}
+	return "", false
+}
+
+// genericOps is the untyped opcode each SizedOp has, for an operand typed `any`.
+var genericOps = [...]OpCode{
+	SizedAdd: OpAdd, SizedSub: OpSub, SizedMul: OpMul, SizedDiv: OpDiv, SizedMod: OpMod,
+	SizedNeg: OpNeg, SizedAnd: OpBAnd, SizedOr: OpBOr, SizedXor: OpBXor, SizedShl: OpShl,
+	SizedShr: OpShr, SizedNot: OpBNot, SizedEqual: OpEqual, SizedNotEqual: OpNotEqual,
+	SizedLess: OpLess, SizedLessEqual: OpLessEqual, SizedGreater: OpGreater,
+	SizedGreaterEqual: OpGreaterEqual,
+}
+
+// runOp runs one instruction over operands and prints what it leaves.
+func runOp(ins Instr, operands ...Value) (string, error) {
+	c := &Chunk{}
+	for _, v := range operands {
+		c.Emit(OpLoadConst, c.AddConst(v), 0)
+	}
+	c.Emit(ins.Op, ins.A, 0)
+	c.Emit(OpReturn, 0, 0)
+	got, err := NewVM(context.Background()).Run(c, NewEnv())
+	if err != nil {
+		return "", err
+	}
+	return got.String(), nil
+}
+
+// differential runs every op over every pair of edges as type k, whose Go type
+// is T. It fails on the first answer Go does not give.
+func differential[T goInteger](s *sizedSuite, k SizedKind) {
+	for op := SizedAdd; op <= SizedGreaterEqual; op++ {
+		for _, x := range sizedEdges {
+			for _, y := range sizedEdges {
+				want, ok := goSized(op, T(x), T(y))
+				operands := []Value{SizedValue(k, x), SizedValue(k, y)}
+				if op == SizedNeg || op == SizedNot {
+					operands = operands[:1]
+				}
+				typed, typedErr := runOp(Instr{Op: SizedOpCode(k), A: int32(op)}, operands...)
+				generic, genericErr := runOp(Instr{Op: genericOps[op]}, operands...)
+				switch {
+				case !ok && (typedErr == nil || genericErr == nil):
+					s.Failf("Go panics", "%s %s %d %d: typed %q %v, generic %q %v", k, sizedOpSymbols[op], T(x), T(y), typed, typedErr, generic, genericErr)
+					return
+				case ok && (typed != want || generic != want):
+					s.Failf("differs from Go", "%s %s %d %d: Go %s, typed %q %v, generic %q %v", k, sizedOpSymbols[op], T(x), T(y), want, typed, typedErr, generic, genericErr)
+					return
+				}
+			}
+		}
+	}
+}
+
+func (s *sizedSuite) TestInt8MatchesGo()   { differential[int8](s, KindInt8) }
+func (s *sizedSuite) TestInt16MatchesGo()  { differential[int16](s, KindInt16) }
+func (s *sizedSuite) TestInt32MatchesGo()  { differential[int32](s, KindInt32) }
+func (s *sizedSuite) TestInt64MatchesGo()  { differential[int64](s, KindInt64) }
+func (s *sizedSuite) TestUint8MatchesGo()  { differential[uint8](s, KindUint8) }
+func (s *sizedSuite) TestUint16MatchesGo() { differential[uint16](s, KindUint16) }
+func (s *sizedSuite) TestUint32MatchesGo() { differential[uint32](s, KindUint32) }
+func (s *sizedSuite) TestUint64MatchesGo() { differential[uint64](s, KindUint64) }
+
+func (s *sizedSuite) TestMixedKindsAreRefused() {
+	_, err := runOp(Instr{Op: OpAdd}, SizedValue(KindInt64, 1), IntValue(1))
+	s.ErrorContains(err, `cannot apply "+" to int64 and int`)
+	_, err = runOp(Instr{Op: OpInt32, A: int32(SizedAdd)}, SizedValue(KindInt32, 1), SizedValue(KindInt16, 1))
+	s.ErrorContains(err, `cannot apply "+" to int32 and int16`)
+	_, err = runOp(Instr{Op: OpLess}, SizedValue(KindUint8, 1), FloatValue(1))
+	s.ErrorContains(err, `cannot apply "<" to uint8 and double`)
+}
+
+func (s *sizedSuite) TestShiftCountMayBeAnInt() {
+	got, err := runOp(Instr{Op: OpUint8, A: int32(SizedShl)}, SizedValue(KindUint8, 1), IntValue(3))
+	s.Require().NoError(err)
+	s.Equal("8", got)
+	_, err = runOp(Instr{Op: OpShl}, SizedValue(KindInt64, 1), IntValue(-1))
+	s.ErrorContains(err, "negative shift count -1")
+}
+
+func (s *sizedSuite) TestConvertWrapsIntegersAndChecksDoubles() {
+	vm := NewVM(context.Background())
+	got, err := vm.buzzCast(IntValue(300), "uint8")
+	s.Require().NoError(err)
+	s.Equal("44", got.String())
+	got, err = vm.buzzCast(SizedValue(KindInt64, math.MaxUint64), "uint64")
+	s.Require().NoError(err)
+	s.Equal("18446744073709551615", got.String())
+	got, err = vm.buzzCast(FloatValue(-3.9), "int64")
+	s.Require().NoError(err)
+	s.Equal("-3", got.String())
+	_, err = vm.buzzCast(FloatValue(128), "int8")
+	s.ErrorContains(err, "does not fit int8")
+	_, err = vm.buzzCast(FloatValue(math.NaN()), "uint64")
+	s.ErrorContains(err, "does not fit uint64")
+	_, err = vm.buzzCast(FloatValue(1<<64), "uint64")
+	s.ErrorContains(err, "does not fit uint64")
+}
+
+func (s *sizedSuite) TestToIntRefusesPast48Bits() {
+	vm := NewVM(context.Background())
+	got, err := vm.buzzCast(SizedValue(KindUint32, math.MaxUint32), "int")
+	s.Require().NoError(err)
+	s.Equal(IntValue(math.MaxUint32), got)
+	_, err = vm.buzzCast(SizedValue(KindInt64, 1<<47), "int")
+	s.ErrorContains(err, "int64 140737488355328 does not fit a 48-bit int")
+	_, err = vm.buzzCast(SizedValue(KindUint64, math.MaxUint64), "int")
+	s.ErrorContains(err, "does not fit a 48-bit int")
+	got, err = vm.buzzCast(SizedValue(KindUint64, math.MaxUint64), "double")
+	s.Require().NoError(err)
+	s.Equal(FloatValue(math.MaxUint64), got)
+}
+
+// TestBoxedLoopFreesItsBoxes runs a sum whose every result is boxed under a
+// collecting owner: the answer must hold, and the dropped boxes must be freed.
+func (s *sizedSuite) TestBoxedLoopFreesItsBoxes() {
+	const start, n = 1 << 50, 20000
+	c := &Chunk{LocalCount: 2}
+	limit := c.AddConst(SizedValue(KindInt64, n))
+	one := c.AddConst(SizedValue(KindInt64, 1))
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(KindInt64, start)), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(KindInt64, 0)), 0)
+	c.Emit(OpSetLocal, 1, 0)
+	top := c.Current()
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpLoadConst, limit, 0)
+	c.Emit(OpInt64, int32(SizedLess), 0)
+	exit := c.EmitJump(OpJumpFalse)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpInt64, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpLoadConst, one, 0)
+	c.Emit(OpInt64, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 1, 0)
+	c.Emit(OpJump, int32(top), 0)
+	c.PatchJump(exit)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpReturn, 0, 0)
+
+	owner := NewCollectingOwner()
+	defer owner.Release()
+	vm := NewVM(context.Background())
+	vm.SetOwner(owner)
+	swept := ReadCollectStats().Swept
+	got, err := vm.Run(c, NewEnv())
+	s.Require().NoError(err)
+	s.Equal(strconv.FormatInt(start+n*(n-1)/2, 10), got.String())
+	if heapSweeps {
+		s.Positive(ReadCollectStats().Swept-swept, "no box was freed")
+		s.Less(heapOwned(owner), n, "the owner kept every box")
+	}
 }

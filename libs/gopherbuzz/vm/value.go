@@ -44,6 +44,9 @@ const (
 	tagBool               // num: 0=false, 1=true
 	tagInt                // num: int64 bits
 	tagFloat              // num: float64 bits (math.Float64bits)
+	tagInt64              // a Go int64; read it with wideBits
+	tagUint64             // a Go uint64; read it with wideBits
+	tagSmall              // num: SizedKind<<32 | the low 32 bits; int8 through uint32
 	tagStr                // obj: *strObj
 	tagList               // obj: *listObj
 	tagMap                // obj: *mapObj
@@ -61,7 +64,139 @@ const (
 	tagUD                 // obj: *udObj (foreign FFI pointer; heap-boxed to carry the full 64-bit address)
 	tagType               // obj: *typeObj (a type used as a value: `<[str]>`, `typeof x`)
 	tagCell               // obj: *cellObj (the shared box behind a captured local)
+	// Nanbox only: an int64 or uint64 past the 48-bit payload. Each is a heap
+	// kind of its own, so ownable and the collector treat a box as a slot.
+	tagBoxInt64  // obj: *int64Box
+	tagBoxUint64 // obj: *uint64Box
 )
+
+// SizedKind names one of the eight sized integer types, Go's int8 through
+// uint64. Arithmetic on them is Go's. It wraps at the type's width, and `/`
+// and `%` truncate. A shift past the width gives 0, or -1 for a negative
+// signed value shifted right.
+type SizedKind uint8
+
+// The order matches OpInt8 through OpUint64.
+const (
+	KindInt8 SizedKind = iota + 1
+	KindInt16
+	KindInt32
+	KindInt64
+	KindUint8
+	KindUint16
+	KindUint32
+	KindUint64
+)
+
+// String spells the kind as Go spells the type.
+func (k SizedKind) String() string {
+	switch k {
+	case KindInt8:
+		return "int8"
+	case KindInt16:
+		return "int16"
+	case KindInt32:
+		return "int32"
+	case KindInt64:
+		return "int64"
+	case KindUint8:
+		return "uint8"
+	case KindUint16:
+		return "uint16"
+	case KindUint32:
+		return "uint32"
+	case KindUint64:
+		return "uint64"
+	}
+	return "sized(" + strconv.Itoa(int(k)) + ")"
+}
+
+func (k SizedKind) signed() bool { return k >= KindInt8 && k <= KindInt64 }
+
+// wrap truncates x to k's width and extends it back to 64 bits, signed or
+// unsigned as k is. Sized values travel in this form, so two of one kind
+// compare by their bits.
+func (k SizedKind) wrap(x uint64) uint64 {
+	switch k {
+	case KindInt8:
+		return uint64(int64(int8(x)))
+	case KindInt16:
+		return uint64(int64(int16(x)))
+	case KindInt32:
+		return uint64(int64(int32(x)))
+	case KindUint8:
+		return uint64(uint8(x))
+	case KindUint16:
+		return uint64(uint16(x))
+	case KindUint32:
+		return uint64(uint32(x))
+	case KindInt64, KindUint64:
+		return x
+	}
+	return x
+}
+
+// SizedOpCode returns the typed opcode for k: OpInt8 through OpUint64.
+func SizedOpCode(k SizedKind) OpCode { return OpInt8 + OpCode(k-KindInt8) }
+
+// sizedValue returns bits, already wrapped to k's width, as a Value of type k.
+// An int64 or uint64 past the inline payload is boxed under o.
+func sizedValue(k SizedKind, bits uint64, o *Owner) Value {
+	switch k {
+	case KindInt64:
+		return wideValue(bits, false, o)
+	case KindUint64:
+		return wideValue(bits, true, o)
+	case KindInt8, KindInt16, KindInt32, KindUint8, KindUint16, KindUint32:
+		return smallValue(uint64(k)<<32 | uint64(uint32(bits)))
+	}
+	return Null
+}
+
+// SizedValue returns n converted to k as Go converts: truncated to k's width.
+// An int64 or uint64 past the inline payload takes a heap slot no session
+// owns, as every package-level constructor does.
+func SizedValue(k SizedKind, n uint64) Value { return sizedValue(k, k.wrap(n), nil) }
+
+// sizedKind returns v's sized integer type, or 0 when v has none.
+func (v Value) sizedKind() SizedKind {
+	switch t := v.tag(); {
+	case t == tagSmall:
+		return SizedKind(v.num() >> 32)
+	case t == tagInt64 || t == tagBoxInt64:
+		return KindInt64
+	case t == tagUint64 || t == tagBoxUint64:
+		return KindUint64
+	}
+	return 0
+}
+
+// Sized returns v's sized integer type and its value as 64 bits, sign-extended
+// for a signed type. ok is false for any other value, an int included.
+func (v Value) Sized() (k SizedKind, bits uint64, ok bool) {
+	k = v.sizedKind()
+	if k == 0 {
+		return 0, 0, false
+	}
+	return k, v.sizedBits(k), true
+}
+
+// sizedBits returns the value of v, which is of type k, as 64 bits.
+func (v Value) sizedBits(k SizedKind) uint64 {
+	if k == KindInt64 || k == KindUint64 {
+		return v.wideBits()
+	}
+	return k.wrap(uint64(uint32(v.num())))
+}
+
+// sizedString prints a sized value in decimal, unsigned for an unsigned kind.
+func (v Value) sizedString() string {
+	k := v.sizedKind()
+	if k.signed() {
+		return strconv.FormatInt(int64(v.sizedBits(k)), 10)
+	}
+	return strconv.FormatUint(v.sizedBits(k), 10)
+}
 
 // Value is defined in value_unsafe.go / value_safe.go (build-tag-selected),
 // along with the heapVal interface, the heapValue constructor, the asX
@@ -200,6 +335,41 @@ type mapObj struct {
 	//   suite builds at size. Revisit if a large non-str-keyed map ever shows up
 	//   in a profile.
 	objKeyed bool
+	// nums indexes an objKeyed map's scalar keys by value (see keyScalar) once
+	// the map outgrows smallMapThreshold, so a numeric key skips the keyVals
+	// scan. It is nil until then, and a key of any other kind is still scanned.
+	nums map[scalarKey]int32
+}
+
+// scalarKey is a map key compared by its bits alone, the identity mapKeyEqual
+// gives it. A boxed integer keys as its inline kind.
+type scalarKey struct {
+	t    valueTag
+	bits uint64
+}
+
+// keyScalar returns key's scalarKey, and false for a key mapKeyEqual compares
+// by content or by reference.
+func keyScalar(key Value) (scalarKey, bool) {
+	switch t := key.tag(); {
+	case t == tagNull || t == tagBool || t == tagInt || t == tagFloat || t == tagSmall:
+		return scalarKey{t, key.num()}, true
+	case t == tagInt64 || t == tagBoxInt64:
+		return scalarKey{tagInt64, key.wideBits()}, true
+	case t == tagUint64 || t == tagBoxUint64:
+		return scalarKey{tagUint64, key.wideBits()}, true
+	}
+	return scalarKey{}, false
+}
+
+// indexScalars rebuilds nums from keyVals.
+func (m *mapObj) indexScalars() {
+	m.nums = make(map[scalarKey]int32, len(m.keyVals))
+	for i, kv := range m.keyVals {
+		if sk, ok := keyScalar(kv); ok {
+			m.nums[sk] = int32(i)
+		}
+	}
 }
 
 // smallMapThreshold is the key count at or below which a mapObj skips its Go map
@@ -902,6 +1072,12 @@ func (v Value) buzzKind() string {
 		return "ud"
 	case tagType:
 		return "type"
+	case tagInt64, tagBoxInt64:
+		return "int64"
+	case tagUint64, tagBoxUint64:
+		return "uint64"
+	case tagSmall:
+		return v.sizedKind().String()
 	case tagObjDecl, tagCell:
 		return "unknown"
 	}
@@ -935,6 +1111,8 @@ func (v Value) stringPath(path []Value) string {
 		return strconv.FormatInt(int64(v.num()), 10)
 	case tagFloat:
 		return strconv.FormatFloat(math.Float64frombits(v.num()), 'g', -1, 64)
+	case tagInt64, tagUint64, tagSmall, tagBoxInt64, tagBoxUint64:
+		return v.sizedString()
 	case tagStr:
 		return v.asString().V
 	case tagList:
@@ -1120,8 +1298,11 @@ func mapKeyEqual(a, b Value) bool {
 		return ap == bp || ap.V == bp.V
 	case tagNull:
 		return true
-	case tagBool, tagInt, tagFloat:
+	case tagBool, tagInt, tagFloat, tagInt64, tagUint64, tagSmall:
 		return a.num() == b.num()
+	case tagBoxInt64, tagBoxUint64:
+		// By content: two boxes of one value are separate slots.
+		return a.wideBits() == b.wideBits()
 	default:
 		return valuesEqual(a, b) // enum case, range, pattern, type: structural; the rest by reference
 	}
@@ -1137,6 +1318,14 @@ func (m *mapObj) indexOfVal(key Value) int {
 		}
 		// A non-str key cannot be present in a str-keyed map.
 		return -1
+	}
+	if m.nums != nil {
+		if sk, ok := keyScalar(key); ok {
+			if i, found := m.nums[sk]; found {
+				return int(i)
+			}
+			return -1
+		}
 	}
 	for i, kv := range m.keyVals {
 		if mapKeyEqual(kv, key) {
@@ -1184,7 +1373,15 @@ func (m *mapObj) appendEntry(display string, key, v Value) {
 	m.keyVals = append(m.keyVals, key)
 	m.Vals = append(m.Vals, v)
 	if m.objKeyed {
-		return // no hash; see mapObj's objKeyed note
+		// No string hash (see mapObj's objKeyed note), but scalar keys get nums.
+		if m.nums != nil {
+			if sk, ok := keyScalar(key); ok {
+				m.nums[sk] = idx
+			}
+		} else if len(m.Keys) > smallMapThreshold {
+			m.indexScalars()
+		}
+		return
 	}
 	if m.M != nil {
 		m.M[display] = idx
@@ -1204,6 +1401,9 @@ func (m *mapObj) removeAt(i int) Value {
 	m.Keys = append(m.Keys[:i], m.Keys[i+1:]...)
 	m.keyVals = append(m.keyVals[:i], m.keyVals[i+1:]...)
 	m.Vals = append(m.Vals[:i], m.Vals[i+1:]...)
+	if m.nums != nil {
+		m.indexScalars()
+	}
 	if m.M != nil {
 		m.M = make(map[string]int32, len(m.Keys))
 		for j, k := range m.Keys {
@@ -1240,8 +1440,12 @@ func valuesEqual(a, b Value) bool {
 	switch a.tag() {
 	case tagNull:
 		return true
-	case tagBool, tagInt:
+	case tagBool, tagInt, tagInt64, tagUint64, tagSmall:
 		return a.num() == b.num()
+	case tagBoxInt64, tagBoxUint64:
+		// A value that fits inline is never boxed, so only two boxes can be equal,
+		// and two boxes of one value are separate slots.
+		return a.wideBits() == b.wideBits()
 	case tagFloat:
 		return math.Float64frombits(a.num()) == math.Float64frombits(b.num())
 	case tagStr:
