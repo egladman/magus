@@ -225,8 +225,8 @@ func (g *generator) conformance(impl *types.TypeName, iface *types.Named) string
 	return ""
 }
 
-// conformsTo lists the protocols impl declares, spelled through o.
-func (g *generator) conformsTo(impl *types.TypeName, o TypeOptions) []string {
+// declaredProtocols lists the protocols impl declares, spelled through o.
+func (g *generator) declaredProtocols(impl *types.TypeName, o TypeOptions) []string {
 	var out []string
 	for _, iface := range g.impls[impl] {
 		if g.conformance(impl, iface) == "" {

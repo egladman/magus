@@ -430,7 +430,7 @@ func (g *generator) module(pkg *packages.Package) (Module, error) {
 			}
 		}
 		o := u.typeOptions()
-		text, err := namedObjectDecl(obj.Type().(*types.Named), o, g.conformsTo(obj, o), methods...)
+		text, err := namedObjectDecl(obj.Type().(*types.Named), o, g.declaredProtocols(obj, o), methods...)
 		if err != nil {
 			return Module{}, fmt.Errorf("buzzgen: %s: type %s: %w", pkg.PkgPath, obj.Name(), err)
 		}
