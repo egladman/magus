@@ -13,6 +13,7 @@ func stringsFamily() family {
 		calls: map[string]stdRule{
 			"strings.TrimPrefix":   stringHelper("stringTrimPrefix", "affix", "str"),
 			"strings.TrimSuffix":   stringHelper("stringTrimSuffix", "affix", "str"),
+			"strings.TrimRight":    stringHelper("stringTrimRight", "cutset", "str"),
 			"strings.Compare":      compare,
 			"strings.NewReplacer":  newStringReplacer,
 			"strings.ContainsAny":  stringHelper("stringContainsAny", "chars", "bool"),
@@ -173,6 +174,20 @@ export fun stringTrimPrefix(text: str, affix: str) > str {
 
 export fun stringTrimSuffix(text: str, affix: str) > str {
     return if (text.endsWith(affix)) text.sub(0, len: text.len() - affix.len()) else text;
+}
+
+// keep is where the last rune outside the cutset ends: a cutset is a set
+// of runes, not a suffix.
+export fun stringTrimRight(text: str, cutset: str) > str {
+    var at = 0;
+    var keep = 0;
+    while (at < text.len()) {
+        final packed = decodeRune(text, at: at);
+        final width = (packed & 3) + 1;
+        if (!stringContainsRune(cutset, needle: packed >> 2)) { keep = at + width; }
+        at += width;
+    }
+    return text.sub(0, len: keep);
 }
 
 export fun stringReplace(pairs: [str], text: str) > str {
