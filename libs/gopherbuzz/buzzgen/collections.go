@@ -35,7 +35,7 @@ func collectionCalls() map[string]stdRule {
 			if err != nil {
 				return callText{}, err
 			}
-			return callText{code: paren(v) + ".sort(fun (a: " + elem + ", b: " + elem + ") > bool => a < b)", rule: resultRule{Type: "void"}}, nil
+			return callText{code: "_ = " + paren(v) + ".sort(fun (a: " + elem + ", b: " + elem + ") > bool => a < b)", rule: resultRule{Type: "void"}}, nil
 		},
 		"slices.SortFunc":     helper("sortFunc", "compare", resultRule{Type: "void"}),
 		"slices.ContainsFunc": helper("containsFunc", "predicate", resultRule{Type: "bool"}),
@@ -92,6 +92,6 @@ export fun indexFunc::<T>(items: [T], predicate: fun (p0: T) > bool) > int {
 }
 
 export fun sortFunc::<T>(items: mut [T], compare: fun (p0: T, p1: T) > int) > void {
-    items.sort(fun (a: T, b: T) > bool => compare(a, p1: b) < 0);
+    _ = items.sort(fun (a: T, b: T) > bool => compare(a, p1: b) < 0);
 }
 `

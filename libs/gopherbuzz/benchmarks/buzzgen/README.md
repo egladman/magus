@@ -48,7 +48,7 @@ one until then. The `Go` side is always the Go source of the module Buzz runs.
 | `Replace`    | replaces eight words throughout a document, changes case, reindents             |
 | `Tokenizer`  | scans 1,500 lines of source into tokens and counts identifiers                  |
 
-`workloads/natural/corpus` builds the inputs: source-like text, file paths and
+`workloads/natural/sample` builds the inputs: source-like text, file paths and
 an edit script shaped like typing. It is lowered too, so `Fresh` prepares the
 input in Buzz.
 
@@ -195,7 +195,7 @@ Every row below was observed in a run.
 | `Tokenizer`  | `make([]int, Punct+1)`                     | make with a length: a Buzz list starts empty                   | buzzgen  | append the zeros in a loop                       |
 | `Ledger`     | methods on `Book` that read a map of `*T`  | none from buzzgen; the module does not precompile (see below)  | gopherbuzz | `Post` and `Report` as functions over `*Book`  |
 
-`Search`, `Replace` and `corpus` lowered as written.
+`Search`, `Replace` and `sample` lowered as written.
 
 ## Findings beside the timings
 

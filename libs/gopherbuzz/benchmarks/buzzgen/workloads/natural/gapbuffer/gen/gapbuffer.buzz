@@ -19,10 +19,10 @@ export object Buffer {
 
 export object Input {
     text: str = "",
-    edits: mut [mut corpus\Edit],
+    edits: mut [mut sample\Edit],
 }
 
 export fun Prepare() > mut Input? {
-    final text: str = corpus\Source(600, seed: 3);
-    return mut Input{ text = text, edits = corpus\Edits(3000, length: text.len(), seed: 5) };
+    final text: str = sample\Source(600, seed: 3);
+    return mut Input{ text = text, edits = sample\Edits(3000, length: text.len(), seed: 5) };
 }
