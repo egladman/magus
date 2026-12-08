@@ -211,6 +211,43 @@ const (
 	OpShl  // <<
 	OpShr  // >>
 	OpBNot // ~ (unary)
+
+	// Typed integer opcodes, one per sized type in SizedKind order. The opcode
+	// gives the width and signedness, so no operand is decoded to learn them.
+	// A is the SizedOp. Like the bitwise family they reach execCold.
+	OpInt8
+	OpInt16
+	OpInt32
+	OpInt64
+	OpUint8
+	OpUint16
+	OpUint32
+	OpUint64
+)
+
+// SizedOp is a typed integer opcode's operation, its A operand. A unary op
+// reads one operand; a shift's count may be an int or any sized integer.
+type SizedOp int32
+
+const (
+	SizedAdd SizedOp = iota
+	SizedSub
+	SizedMul
+	SizedDiv
+	SizedMod
+	SizedNeg
+	SizedAnd
+	SizedOr
+	SizedXor
+	SizedShl
+	SizedShr
+	SizedNot
+	SizedEqual
+	SizedNotEqual
+	SizedLess
+	SizedLessEqual
+	SizedGreater
+	SizedGreaterEqual
 )
 
 // OpCheckType operand A: the primitive type to assert. Exported so the compiler

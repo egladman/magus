@@ -589,7 +589,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			case tagFloat:
 				vm.push(FloatValue(-v.AsFloat()))
 			default:
-				return Null, errorCannotNegate(v)
+				r, err := vm.slowNeg(v)
+				if err != nil {
+					return Null, err
+				}
+				vm.push(r)
 			}
 
 		case OpNot:
@@ -2005,7 +2009,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			// case body costs the whole suite 25-55% — README, "Performance
 			// design"), so it rides the jump table's fall-through into a
 			// //go:noinline helper, which also reports a genuinely unknown opcode.
-			if err := vm.execCold(ins.Op); err != nil {
+			if err := vm.execCold(ins); err != nil {
 				return Null, err
 			}
 		}
@@ -2650,6 +2654,8 @@ func (vm *VM) buzzIsType(v Value, typeName string) bool {
 		return v.tag() == tagInt
 	case "double":
 		return v.tag() == tagFloat
+	case "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64":
+		return v.sizedKind() == sizedKindNamed(typeName)
 	case "str":
 		return v.tag() == tagStr
 	case "list":
@@ -2784,6 +2790,8 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 				return Null, err
 			}
 			return IntValue(n), nil
+		case tagInt64, tagUint64, tagSmall, tagBoxInt64, tagBoxUint64:
+			return sizedToInt(v)
 		case tagBool:
 			if v.AsBool() {
 				return IntValue(1), nil
@@ -2802,6 +2810,8 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 			return v, nil
 		case tagInt:
 			return FloatValue(float64(v.AsInt())), nil
+		case tagInt64, tagUint64, tagSmall, tagBoxInt64, tagBoxUint64:
+			return sizedToDouble(v), nil
 		case tagStr:
 			f, err := strconv.ParseFloat(vm.asString(v).V, 64)
 			if err != nil {
@@ -2813,6 +2823,8 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 		return StringValue(v.String()), nil
 	case "bool":
 		return BoolValue(v.Bool()), nil
+	case "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64":
+		return vm.convertSized(sizedKindNamed(typeName), v)
 	}
 	// Non-primitive target (an object/list/map/named type): gopherbuzz is
 	// dynamically typed, so a cast to such a type is an identity assertion —

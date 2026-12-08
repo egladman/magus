@@ -59,6 +59,12 @@ const (
 	nanboxHeap = uint64(3)
 	nanboxNaN  = uint64(4)
 
+	// Coarse kinds 5-7, listed as reserved in the layout above, hold the sized
+	// integers: see wideValue and smallValue. tagStr is 7, not 4.
+	nanboxInt64  = uint64(5)
+	nanboxUint64 = uint64(6)
+	nanboxSmall  = uint64(7)
+
 	// canonNaNBits is returned by num() for a NaN float value.
 	// math.Float64frombits(canonNaNBits) is a quiet NaN.
 	canonNaNBits = uint64(0x7FF8_0000_0000_0001)
@@ -84,7 +90,13 @@ func (v Value) tag() valueTag {
 	case nanboxHeap:
 		fine := (u >> fineShift) & fineMask
 		return valueTag(fine + uint64(tagStr))
-	default: // nanboxNaN and reserved → float
+	case nanboxInt64:
+		return tagInt64
+	case nanboxUint64:
+		return tagUint64
+	case nanboxSmall:
+		return tagSmall
+	default: // nanboxNaN
 		return tagFloat
 	}
 }
@@ -97,7 +109,7 @@ func (v Value) num() uint64 {
 	switch (u >> coarseShift) & 7 {
 	case nanboxNaN:
 		return canonNaNBits
-	case nanboxInt:
+	case nanboxInt, nanboxInt64:
 		p := u & payMask48
 		if p&(1<<47) != 0 { // sign-extend from bit 47
 			return p | ^payMask48
@@ -430,17 +442,63 @@ func gHeapGet(idx uint64) heapVal {
 	return o
 }
 
-// heapFineFits fails to COMPILE if a new heap valueTag outgrows the fine field. The
-// constant is negative -- and so illegal for an unsigned type -- exactly when
-// tagCell-tagStr exceeds fineMask. tagCell is the last heap tag; keep it last, or
-// point this at whatever the new last one is. Without this guard the overflow is
-// silent: the excess bit lands in the coarse field and the value decodes as a
-// different kind entirely, which is how tagCell shipped decoding as tagStr.
-const heapFineFits = uint64(fineMask) - uint64(tagCell-tagStr)
+// heapFineFits fails to compile once the last heap tag, tagBoxUint64, outgrows
+// the fine field. Point it at any new last heap tag. The overflow is otherwise
+// silent: tagCell once decoded as tagStr.
+const heapFineFits = uint64(fineMask) - uint64(tagBoxUint64-tagStr)
+
+// int64Box and uint64Box hold an integer past the inline payload. A box holds no
+// Value, so the collector frees it as it frees a str.
+type (
+	int64Box  struct{ bits uint64 }
+	uint64Box struct{ bits uint64 }
+)
+
+func (*int64Box) heapKind() valueTag  { return tagBoxInt64 }
+func (*uint64Box) heapKind() valueTag { return tagBoxUint64 }
+
+// wideValue returns bits as an int64 Value, or as a uint64 one when unsigned is
+// set. A value the payload holds is always inline, so it never equals a box.
+// Any other is boxed in a slot o owns.
+func wideValue(bits uint64, unsigned bool, o *Owner) Value {
+	if unsigned {
+		if bits <= payMask48 {
+			return Value(qnanMask | (nanboxUint64 << coarseShift) | bits)
+		}
+		return encodeHeap(tagBoxUint64, gHeapAlloc(&uint64Box{bits}, o))
+	}
+	if n := int64(bits); n<<16>>16 == n {
+		return Value(qnanMask | (nanboxInt64 << coarseShift) | (bits & payMask48))
+	}
+	return encodeHeap(tagBoxInt64, gHeapAlloc(&int64Box{bits}, o))
+}
+
+// wideBits returns the 64 bits of an int64 or uint64 Value, inline or boxed.
+func (v Value) wideBits() uint64 {
+	u := uint64(v)
+	switch (u >> coarseShift) & 7 {
+	case nanboxUint64:
+		return u & payMask48
+	case nanboxHeap:
+		switch box := nanboxObj(v).(type) {
+		case *int64Box:
+			return box.bits
+		case *uint64Box:
+			return box.bits
+		}
+		return 0
+	}
+	return uint64(int64(u<<16) >> 16) // nanboxInt64: sign-extend from bit 47
+}
+
+// smallValue packs a sized value's payload, its SizedKind over its low 32 bits.
+func smallValue(payload uint64) Value {
+	return Value(qnanMask | (nanboxSmall << coarseShift) | payload)
+}
 
 // encodeHeap packs a valueTag and global heap index into a NaN-box heap-ref Value.
 func encodeHeap(t valueTag, idx uint64) Value {
-	fine := uint64(t - tagStr) // tagStr (4) is the base of heap tags; fine kind 0=str, ...
+	fine := uint64(t - tagStr) // tagStr is the base of heap tags; fine kind 0=str, ...
 	return Value(qnanMask | (nanboxHeap << coarseShift) | (fine << fineShift) | (idx & idxMaskHeap))
 }
 

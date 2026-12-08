@@ -154,6 +154,22 @@ func (op OpCode) Name() string {
 		return "Shr"
 	case OpBNot:
 		return "BNot"
+	case OpInt8:
+		return "Int8"
+	case OpInt16:
+		return "Int16"
+	case OpInt32:
+		return "Int32"
+	case OpInt64:
+		return "Int64"
+	case OpUint8:
+		return "Uint8"
+	case OpUint16:
+		return "Uint16"
+	case OpUint32:
+		return "Uint32"
+	case OpUint64:
+		return "Uint64"
 	}
 	return "op(" + strconv.Itoa(int(op)) + ")"
 }
