@@ -3,7 +3,72 @@ package buzzgen
 import "go/ast"
 
 func slicesFamily() family {
-	return family{name: "slices", gaps: []Gap{gapExpression, gapValueCopy}}
+	return family{
+		name: "slices",
+		gaps: []Gap{gapExpression, gapValueCopy},
+		calls: map[string]stdRule{
+			"slices.Min":    slicesMin,
+			"slices.Sorted": slicesSorted,
+			"slices.Values": func(f *fn, x *ast.CallExpr) (callText, error) {
+				return callText{}, refuseAt(x.Pos(), gapStatement, "slices.Values returns an iterator: Buzz has no iterator protocol here")
+			},
+		},
+		support: slicesSupport,
+	}
+}
+
+func slicesMin(f *fn, x *ast.CallExpr) (callText, error) {
+	elem, err := f.elemType(x.Args[0])
+	if err != nil {
+		return callText{}, err
+	}
+	if elem == "double" {
+		return callText{}, refuseAt(x.Pos(), gapExpression, "slices.Min requires signed zero and NaN semantics")
+	}
+	args, err := f.exprs(x.Args)
+	if err != nil {
+		return callText{}, err
+	}
+	f.u.helper("slices")
+	return callText{
+		code: supportName + `\min::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a < b)",
+		rule: resultRule{Type: elem},
+	}, nil
+}
+
+func slicesSorted(f *fn, x *ast.CallExpr) (callText, error) {
+	sequence, ok := ast.Unparen(x.Args[0]).(*ast.CallExpr)
+	if !ok {
+		return callText{}, refuseAt(x.Pos(), gapStatement, "slices.Sorted over an iterator: Buzz has no iterator protocol here")
+	}
+	fun, ok := ast.Unparen(sequence.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return callText{}, refuseAt(x.Pos(), gapStatement, "slices.Sorted over an iterator: Buzz has no iterator protocol here")
+	}
+	obj := f.info.Uses[fun.Sel]
+	if obj == nil || obj.Pkg() == nil || obj.Pkg().Path() != "slices" || obj.Name() != "Values" {
+		return callText{}, refuseAt(x.Pos(), gapStatement, "slices.Sorted over an iterator: Buzz has no iterator protocol here")
+	}
+	elem, err := f.elemType(sequence.Args[0])
+	if err != nil {
+		return callText{}, err
+	}
+	if elem == "double" {
+		return callText{}, refuseAt(x.Pos(), gapExpression, "slices.Sorted requires NaN ordering")
+	}
+	args, err := f.exprs(sequence.Args)
+	if err != nil {
+		return callText{}, err
+	}
+	bt, err := f.buzzType(f.exprType(x))
+	if err != nil {
+		return callText{}, err
+	}
+	f.u.helper("slices")
+	return callText{
+		code: supportName + `\sorted::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a < b)",
+		rule: resultRule{Type: "mut " + bt.Name},
+	}, nil
 }
 
 // appendValue is an append whose result is used as a value.
@@ -50,3 +115,21 @@ func (f *fn) sparseLiteral(elt ast.Expr) (string, error) {
 func (f *fn) arrayEqual(x *ast.BinaryExpr) (string, error) {
 	return "", refuseAt(x.Pos(), gapValueCopy, "comparing arrays: Go compares elements, Buzz compares lists by identity")
 }
+
+const slicesSupport = `
+export fun min::<T>(items: [T], less: fun (p0: T, p1: T) > bool) > T {
+    var minimum = items[0];
+    foreach (item in items) {
+        if (less(item, p1: minimum)) {
+            minimum = item;
+        }
+    }
+    return minimum;
+}
+
+export fun sorted::<T>(items: [T], less: fun (p0: T, p1: T) > bool) > mut [T] {
+    var result = items.cloneMutable();
+    result.sort(fun (a: T, b: T) > bool => less(a, p1: b));
+    return result;
+}
+`
