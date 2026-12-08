@@ -3,6 +3,7 @@ package buzzgen
 import (
 	"fmt"
 	"go/ast"
+	"strings"
 )
 
 func stringsFamily() family {
@@ -10,11 +11,16 @@ func stringsFamily() family {
 		name: "strings",
 		gaps: []Gap{stdGap("strings")},
 		calls: map[string]stdRule{
-			"strings.TrimPrefix": trimAffix("startsWith", true),
-			"strings.TrimSuffix": trimAffix("endsWith", false),
-			"strings.Compare":    compare,
+			"strings.TrimPrefix":   stringHelper("stringTrimPrefix", "affix", "str"),
+			"strings.TrimSuffix":   stringHelper("stringTrimSuffix", "affix", "str"),
+			"strings.Compare":      compare,
+			"strings.NewReplacer":  newStringReplacer,
+			"strings.ContainsAny":  stringHelper("stringContainsAny", "chars", "bool"),
+			"strings.ContainsRune": stringHelper("stringContainsRune", "needle", "bool"),
+			"strings.Fields":       stringHelper("stringFields", "", "mut [str]"),
 		},
 		methods: map[string]methodRule{
+			"strings.Replacer": stringReplacerCall,
 			"strings.Builder": func(f *fn, x *ast.CallExpr, recv ast.Expr, method string) (callText, error) {
 				return f.builderCall(x, recv, method)
 			},
@@ -25,8 +31,10 @@ func stringsFamily() family {
 			},
 		},
 		rewrites: stringsRewrites,
+		support:  stringsSupport,
+		needs:    []string{"runes"},
 		// A strings.Builder is the str it builds.
-		types: TypeTable{"strings.Builder": {Name: "str", Zero: "\"\""}},
+		types: TypeTable{"strings.Builder": {Name: "str", Zero: "\"\""}, "strings.Replacer": {Name: "mut [str]", Zero: "mut []"}},
 	}
 }
 
@@ -44,24 +52,6 @@ var stringsRewrites = CallTable{
 	"strings.Split":      {Expr: "$1.split($2).cloneMutable()"},
 	"strings.Join":       {Expr: "$1.join($2)"},
 	"strings.EqualFold":  {Expr: "($1.lower() == $2.lower())"},
-}
-
-func trimAffix(test string, prefix bool) stdRule {
-	return func(f *fn, x *ast.CallExpr) (callText, error) {
-		if !pure(x.Args[0]) || !pure(x.Args[1]) {
-			return callText{}, refuseAt(x.Pos(), stdGap("strings"), "trimming an operand that is not a plain name or literal: it is read twice")
-		}
-		args, err := f.exprs(x.Args)
-		if err != nil {
-			return callText{}, err
-		}
-		s, affix := paren(args[0]), paren(args[1])
-		cut := s + ".sub(" + affix + ".len())"
-		if !prefix {
-			cut = s + ".sub(0, len: " + s + ".len() - " + affix + ".len())"
-		}
-		return callText{code: "(if (" + s + "." + test + "(" + affix + ")) " + cut + " else " + s + ")", rule: resultRule{Type: "str"}}, nil
-	}
 }
 
 // cut lowers before, after, found := strings.Cut(s, sep). Buzz returns one
@@ -92,6 +82,132 @@ func (f *fn) cut(lhs []ast.Expr, x *ast.CallExpr, define bool) error {
 	return f.store(lhs[2], at+" != null", define)
 }
 
+func newStringReplacer(f *fn, x *ast.CallExpr) (callText, error) {
+	if x.Ellipsis.IsValid() || len(x.Args)%2 != 0 {
+		return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.NewReplacer requires an explicit even number of arguments")
+	}
+	args, err := f.exprs(x.Args)
+	if err != nil {
+		return callText{}, err
+	}
+	return callText{code: "mut [" + strings.Join(args, ", ") + "]", rule: resultRule{Type: "mut [str]"}}, nil
+}
+
+func stringReplacerCall(f *fn, x *ast.CallExpr, recv ast.Expr, method string) (callText, error) {
+	if method != "Replace" {
+		return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Replacer.%s: buzzgen lowers Replace", method)
+	}
+	r, err := f.expr(recv)
+	if err != nil {
+		return callText{}, err
+	}
+	arg, err := f.expr(x.Args[0])
+	if err != nil {
+		return callText{}, err
+	}
+	f.u.helper("strings")
+	return callText{code: supportName + `\stringReplace(` + r + ", text: " + arg + ")", rule: resultRule{Type: "str"}}, nil
+}
+
+func stringHelper(name, label, result string) stdRule {
+	return func(f *fn, x *ast.CallExpr) (callText, error) {
+		args, err := f.exprs(x.Args)
+		if err != nil {
+			return callText{}, err
+		}
+		f.u.helper("strings")
+		code := supportName + `\` + name + "(" + args[0]
+		if len(args) == 2 {
+			code += ", " + label + ": " + args[1]
+		}
+		return callText{code: code + ")", rule: resultRule{Type: result}}, nil
+	}
+}
+
+const stringsSupport = `
+export fun stringContainsRune(text: str, needle: int) > bool {
+    var at = 0;
+    while (at < text.len()) {
+        final packed = decodeRune(text, at: at);
+        if ((packed >> 2) == needle) { return true; }
+        at += (packed & 3) + 1;
+    }
+    return false;
+}
+
+export fun stringContainsAny(text: str, chars: str) > bool {
+    var at = 0;
+    while (at < chars.len()) {
+        final packed = decodeRune(chars, at: at);
+        if (stringContainsRune(text, needle: packed >> 2)) { return true; }
+        at += (packed & 3) + 1;
+    }
+    return false;
+}
+
+export fun stringFields(text: str) > mut [str] {
+    final fields: mut [str] = mut [];
+    var at = 0;
+    var start = -1;
+    while (at < text.len()) {
+        final packed = decodeRune(text, at: at);
+        final r = packed >> 2;
+        final space = (r >= 9 and r <= 13) or r == 32 or r == 133 or r == 160 or r == 5760 or (r >= 8192 and r <= 8202) or r == 8232 or r == 8233 or r == 8239 or r == 8287 or r == 12288;
+        if (space) {
+            if (start >= 0) {
+                fields.append(text.sub(start, len: at - start));
+                start = -1;
+            }
+        } else if (start < 0) {
+            start = at;
+        }
+        at += (packed & 3) + 1;
+    }
+    if (start >= 0) { fields.append(text.sub(start)); }
+    return fields;
+}
+
+export fun stringTrimPrefix(text: str, affix: str) > str {
+    return if (text.startsWith(affix)) text.sub(affix.len()) else text;
+}
+
+export fun stringTrimSuffix(text: str, affix: str) > str {
+    return if (text.endsWith(affix)) text.sub(0, len: text.len() - affix.len()) else text;
+}
+
+export fun stringReplace(pairs: [str], text: str) > str {
+    var result = "";
+    var at = 0;
+    var emptyUsed = false;
+    while (at <= text.len()) {
+        var matched = false;
+        var i = 0;
+        while (i < pairs.len()) {
+            final old = pairs[i];
+            if ((old.len() > 0 or !emptyUsed) and text.sub(at).startsWith(old)) {
+                result += pairs[i + 1];
+                matched = true;
+                emptyUsed = old.len() == 0;
+                at += old.len();
+                break;
+            }
+            i += 2;
+        }
+        if (!matched) {
+            if (at == text.len()) { break; }
+            result += text.sub(at, len: 1);
+            at += 1;
+            emptyUsed = false;
+        }
+    }
+    return result;
+}
+
+export fun stringRune(r: int) > str {
+    return std\char(if (r < 0 or r > 1114111 or (r >= 55296 and r <= 57343)) 65533 else r);
+}
+`
+
 // builderWrites are the strings.Builder methods that change the text.
 var builderWrites = map[string]bool{"WriteString": true, "WriteByte": true, "WriteRune": true, "Write": true, "Reset": true, "Grow": true}
 
@@ -108,6 +224,17 @@ func (f *fn) builderCall(x *ast.CallExpr, recv ast.Expr, method string) (callTex
 	}
 	void := resultRule{Type: "void"}
 	switch method {
+	case "WriteRune":
+		if !pure(recv) {
+			return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Builder.WriteRune requires a plain builder receiver: it is read twice")
+		}
+		runeArg := args[0]
+		if !pure(x.Args[0]) {
+			runeArg = f.temp("rune")
+			f.line("final %s: int = %s;", runeArg, args[0])
+		}
+		f.u.helper("strings")
+		return callText{code: b + " = " + b + " + " + supportName + "\\stringRune(" + runeArg + ")", rule: void}, nil
 	case "WriteString":
 		return callText{code: b + " = " + b + " + " + paren(args[0]), rule: void}, nil
 	case "WriteByte":
@@ -119,5 +246,5 @@ func (f *fn) builderCall(x *ast.CallExpr, recv ast.Expr, method string) (callTex
 	case "String":
 		return callText{code: b, rule: resultRule{Type: "str"}}, nil
 	}
-	return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Builder.%s: buzzgen lowers WriteString, WriteByte, Reset, Len and String", method)
+	return callText{}, refuseAt(x.Pos(), stdGap("strings"), "strings.Builder.%s: buzzgen lowers WriteString, WriteByte, WriteRune, Reset, Len and String", method)
 }
