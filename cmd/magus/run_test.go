@@ -319,12 +319,16 @@ func TestQueueGateKeysLikeTheCIShards(t *testing.T) {
 	}
 	require.NotEmpty(t, shard, "ci.yaml's shards run no `run ci` command")
 
-	// candidateMagus puts `go run ./cmd/magus` in front of the literal.
+	// The gate is the argv validate runs: the candidate's own `go run ./cmd/magus`, then its args.
 	raw, err = os.ReadFile(filepath.Join(root, "hack", "ci", "merge-queue.buzz"))
 	require.NoError(t, err)
-	m := regexp.MustCompile(`final GATE = candidateMagus\("([^"]+)"\);`).FindSubmatch(raw)
+	m := regexp.MustCompile(`final GATE = \["go", "run", "\./cmd/magus", ([^\]]+)\];`).FindSubmatch(raw)
 	require.NotNil(t, m, "hack/ci/merge-queue.buzz declares no GATE")
-	gate := string(m[1])
+	var args []string
+	for _, quoted := range regexp.MustCompile(`"([^"]*)"`).FindAllSubmatch(m[1], -1) {
+		args = append(args, string(quoted[1]))
+	}
+	gate := strings.Join(args, " ")
 
 	cfg, err := config.LoadFile(filepath.Join(root, "magus.yaml"), false)
 	require.NoError(t, err)

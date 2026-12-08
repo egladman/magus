@@ -128,29 +128,24 @@ export fun candidateMagus(args: str) > str {
 // A magus a hook runs inherits the mode and may not ask for a weaker one.
 final SANDBOX = "--sandbox=required";
 
-// GATE and REGENERATE are validation's hook lines. Apply shows them on a kick-back from
-// its own flags: a verdict is written by a job that ran the change's code. The gate
-// takes ci.yaml's charms and main's forwarded args, since both key the steps and only a
-// step keyed as main's shards keyed it replays what they stored.
-// A candidate's head becomes main's base, so a finding it inherits must fail it too.
-final GATE = candidateMagus("run ci:gha,integration --no-default-charms -- --inherited=fatal");
+// GATE runs in each candidate's box, with no shell. It keys its steps as main's shards
+// do, so it replays what they stored. An inherited finding fails it: its head becomes main.
+final GATE = ["go", "run", "./cmd/magus", "run", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"];
 final REGENERATE = candidateMagus("run generate:rw");
 
-// SETUP runs before GATE in each candidate's box, whose fresh checkout lacks both: the
-// agent harnesses the root's suites read, then the project dependencies.
-final SETUP = [candidateMagus("agent harness install"), candidateMagus("run install --no-default-charms .")];
-
-// validateArgs names no project: the queue adds the change's affected projects to each
-// hook line, ahead of its `--`, or --all when that set is no proof. Hooks read main's signed cache
-// through the queue's read-only proxy; the runner's cache token stays with the queue.
-// The plan arrives on stdin; validate() feeds it.
+// validateArgs names no project. The queue adds the change's affected projects to the
+// gate, ahead of its `--`, or --all when that set is no proof. Hooks read main's signed
+// cache through the queue's read-only proxy. The plan arrives on stdin. Each change's
+// stream goes in the directory its artifact uploads.
 export fun validateArgs(dir: str, change: str) > [str] {
-    final args = mut ["queue", "validate", SANDBOX, "--stdin", "--only", change, "--verdicts", dir + "/verdicts"];
-    foreach (step in SETUP) {
-        args.append("--setup");
-        args.append(step);
-    }
-    return args + ["--gate", GATE, "--regenerate", REGENERATE, "--remote-cache-read"];
+    return ["queue", "validate", SANDBOX, "--stdin", "--only", change, "--verdicts", dir + "/verdicts/" + change + "/verdicts.jsonl",
+        "--regenerate", REGENERATE, "--remote-cache-read", "--"] + GATE;
+}
+
+// validated reads validate's exit status: 0 every candidate passed and 1 one failed,
+// both a recorded verdict apply reads. Anything else judged nothing.
+export fun validated(code: int) > bool {
+    return code == 0 or code == 1;
 }
 
 // applyArgs polls every 30s, two requests each on the job's own token.
@@ -162,8 +157,7 @@ export fun validateArgs(dir: str, change: str) > [str] {
 export fun applyArgs(run: str, repo: str, base: str, committer: str, app: str) > [str] {
     final args = mut ["queue", "apply", SANDBOX, "--provider", "github", "--base", base, "--workflow", WORKFLOW,
         "--status-context", "merge-queue", "--interval", "30s",
-        "--regenerate", "magus run generate:rw",
-        "--reproduce-gate", GATE, "--reproduce-regenerate", REGENERATE];
+        "--regenerate", "magus run generate:rw"];
     args.append("--committer");
     args.append(committer);
     args.append("--app");
@@ -426,7 +420,11 @@ fun validate(change: str) > result\Result::<bool> {
         return result\Result::<bool>{ error = err };
     }
     try {
-        _ = proc\exec("magus", args: validateArgs(dir.value!, change: change), opts: proc\ExecOptions{ stdin = fs\readFile(dir.value! + "/plan.json") });
+        final res = proc\exec("magus", args: validateArgs(dir.value!, change: change),
+            opts: proc\ExecOptions{ stdin = fs\readFile(dir.value! + "/plan.json"), allowFailure = true });
+        if (!validated(res.code)) {
+            return result\fail::<bool>("queue: validate {change}: exit {res.code}: the gate judged nothing");
+        }
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "queue: validate {change}");
     }
@@ -1224,17 +1222,19 @@ test "outputs render a compact matrix and its count" {
 
 test "validation hooks are lines a person can run once they name the projects, with caches the queue keeps private" {
     assert\equal(validateArgs("/t/queue", change: "482"), want: ["queue", "validate", "--sandbox=required", "--stdin", "--only", "482",
-        "--verdicts", "/t/queue/verdicts",
-        "--setup", "go run ./cmd/magus agent harness install",
-        "--setup", "go run ./cmd/magus run install --no-default-charms .",
-        "--gate", "go run ./cmd/magus run ci:gha,integration --no-default-charms -- --inherited=fatal",
+        "--verdicts", "/t/queue/verdicts/482/verdicts.jsonl",
         "--regenerate", "go run ./cmd/magus run generate:rw",
-        "--remote-cache-read"], message: "argv");
+        "--remote-cache-read",
+        "--", "go", "run", "./cmd/magus", "run", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"], message: "argv");
+}
+
+test "a red candidate is a verdict; any other failure judged nothing" {
+    assert\equal([validated(0), validated(1), validated(2), validated(3)], want: [true, true, false, false], message: "exit codes");
 }
 
 test "validation runs the candidate's own magus; apply keeps main's" {
     assert\equal(candidateMagus("version"), want: "go run ./cmd/magus version", message: "one argv, no shell");
-    // The reproduce lines are shown on a kick-back, never run; the regeneration is what apply runs.
+    // The regeneration is what apply runs.
     final args = applyArgs("99", repo: "o/r", base: "main", committer: "q[bot] <7+q[bot]@users.noreply.github.com>", app: "q");
     final regenerate = args[args.indexOf("--regenerate")! + 1];
     assert\equal(regenerate.indexOf("go run"), want: null, message: "apply builds nothing: " + regenerate);
@@ -1244,7 +1244,6 @@ test "apply follows the validation run as its source, pinned to the base and que
     assert\equal(applyArgs("99", repo: "o/r", base: "main", committer: "q[bot] <7+q[bot]@users.noreply.github.com>", app: "q"), want: ["queue", "apply", "--sandbox=required",
         "--provider", "github", "--base", "main", "--workflow", ".github/workflows/queue.yaml", "--status-context", "merge-queue", "--interval", "30s",
         "--regenerate", "magus run generate:rw",
-        "--reproduce-gate", "go run ./cmd/magus run ci:gha,integration --no-default-charms -- --inherited=fatal", "--reproduce-regenerate", "go run ./cmd/magus run generate:rw",
         "--committer", "q[bot] <7+q[bot]@users.noreply.github.com>", "--app", "q", "run:o/r/runs/99"], message: "argv");
 }
 

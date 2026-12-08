@@ -112,6 +112,20 @@ func TestPlanOfNoChangesSaysSo(t *testing.T) {
 	assert.Contains(t, out.String(), "no change carries merge intent against main")
 }
 
+// A provider that builds candidates in its own merge queue is named in the plan. Validate
+// refuses it by name rather than build candidates the provider ignores.
+func TestPlanNamesAProviderThatBuildsCandidates(t *testing.T) {
+	d := newDoubles(t)
+	d.tip(base)
+	d.provider.EXPECT().Describe(mock.Anything, planQuery).
+		Return(types.Capabilities{StackMerge: types.StackMergeSequential, Methods: []types.MergeMethod{types.MethodSquash}, Committer: bot, BuildsCandidates: true}, nil)
+	p := planner(t, d)
+	p.Provider = "github"
+	plan, err := p.Run(t.Context(), changes())
+	require.NoError(t, err)
+	assert.Equal(t, "github", plan.NativeQueue)
+}
+
 // An applier clears the queued mark from what left the queue, reading the marks the
 // listing reported out of the plan, even one that admits nothing.
 func TestPlanCarriesTheMarkEachUnqueuedChangeShows(t *testing.T) {

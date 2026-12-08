@@ -369,6 +369,13 @@ var modules = []Module{
 		},
 	},
 	{
+		Name: "mergequeue",
+		Doc:  "Validate a merge queue plan: build each change's candidate, stacked, and gate it with a magus target.",
+		Methods: []Method{
+			{Name: "validate", Doc: "Build every candidate plan names, gate each with `magus run <target>` in its sandboxed box, and return one verdict per decided change. target must name a target of the workspace; a typo fails before any candidate is built. The value is the verdicts; a run that could not judge, or an unknown target, is the error.", Sig: "mergequeue\\validate(plan: str, target: str) > result\\Result::<[CandidateVerdict]>"},
+		},
+	},
+	{
 		Name: "modeltiers",
 		Doc:  "The default model-tier declaration: the ModelTier enum, cheapest first, its default, and the bounds and skill variant of each tier.",
 		Methods: []Method{

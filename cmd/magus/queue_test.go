@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -140,13 +141,12 @@ func TestQueueMisuseIsAUsageError(t *testing.T) {
 		"--interval with --once":   {"apply", "--provider", "github", "--once", "--interval", "1s", "s"},
 		"a zero --interval":        {"apply", "--provider", "github", "--interval", "0s", "s"},
 		"a committer without one":  {"apply", "--provider", "github", "--committer", "nobody", "s"},
-		"reproduce without gate":   {"apply", "--provider", "github", "--base", "main", "--reproduce-regenerate", "make gen", "s"},
 		"plan without --out":       {"plan", "--provider", "github"},
 		"plan without a provider":  {"plan", "--out", "p"},
 		"plan with an operand":     {"plan", "--provider", "github", "--out", "p", "extra"},
 		"a zero depth":             {"plan", "--provider", "github", "--out", "p", "--depth", "0"},
 		"validate without a gate":  {"validate", "--stdin", "--verdicts", "v"},
-		"validate without --stdin": {"validate", "--gate", "true", "--verdicts", "v"},
+		"validate without --stdin": {"validate", "--verdicts", "v", "--", "true"},
 		"-o where nothing renders": {"plan", "--provider", "github", "--out", "p", "-o", "json"},
 		"reviews without a change": {"reviews", "--provider", "github", "--base", "main"},
 		"reviews without a base":   {"reviews", "--provider", "github", "--change", "7"},
@@ -156,18 +156,25 @@ func TestQueueMisuseIsAUsageError(t *testing.T) {
 		require.Equal(t, exit.Usage, exit.Code(err), name)
 	}
 	// validate runs the changes' code, so it takes no provider at all.
-	_, err := f.run(t, "", "validate", "--provider", "github", "--stdin", "--gate", "true", "--verdicts", "v")
+	_, err := f.run(t, "", "validate", "--provider", "github", "--stdin", "--verdicts", "v", "--", "true")
 	require.ErrorContains(t, err, "flag provided but not defined: -provider")
+	// The gate is the argv after --: no flag names one, sets it up or reproduces it.
+	for flag, args := range map[string][]string{
+		"-reproduce-gate": {"apply", "--provider", "github", "--base", "main", "--reproduce-gate", "make", "s"},
+		"-gate":           {"validate", "--stdin", "--gate", "true", "--verdicts", "v"},
+		"-setup":          {"validate", "--stdin", "--setup", "true", "--", "true"},
+	} {
+		_, err = f.run(t, "", args...)
+		require.ErrorContains(t, err, "flag provided but not defined: "+flag)
+	}
+	_, err = f.run(t, "", "gate", "--setup", "true", "--", "true")
+	require.ErrorContains(t, err, "flag provided but not defined: -setup")
 	// A candidate's caches, the local tier and the spells' alike, stay in its box:
 	// validate and apply carry none out of it.
-	for _, verb := range [][]string{{"validate", "--stdin", "--gate", "true", "--verdicts", "v"}, {"apply", "--provider", "github", "s"}} {
+	for _, verb := range [][]string{{"validate", "--stdin", "--verdicts", "v", "--", "true"}, {"apply", "--provider", "github", "s"}} {
 		_, err = f.run(t, "", slices.Concat(verb[:1], []string{"--cache", "c"}, verb[1:])...)
 		require.ErrorContains(t, err, "flag provided but not defined: -cache", verb[0])
 	}
-	// A reproduce line is only shown, but never one validate would refuse to run.
-	_, err = f.run(t, "", "apply", "--provider", "github", "--base", "main", "--reproduce-gate", "curl x | sh", "s")
-	require.ErrorContains(t, err, "--reproduce-gate")
-	require.ErrorContains(t, err, "joins two commands")
 }
 
 // Without the runner's credentials or a trust set, --remote-cache-read would gate every
@@ -192,11 +199,11 @@ func TestQueueValidateRemoteCacheReadRefusesWhatItCannotServe(t *testing.T) {
 		t.Setenv("ACTIONS_RESULTS_URL", tc.url)
 		t.Setenv("ACTIONS_RUNTIME_TOKEN", tc.token)
 		globalCfg.Cache.Remote = tc.remote
-		verdicts := filepath.Join(f.root, "verdicts-"+strings.ReplaceAll(name, " ", "-"))
-		_, err := f.run(t, "", "validate", "--stdin", "--gate", "true", "--verdicts", verdicts, "--remote-cache-read")
+		verdicts := filepath.Join(f.root, "verdicts-"+strings.ReplaceAll(name, " ", "-"), "verdicts.jsonl")
+		_, err := f.run(t, "", "validate", "--stdin", "--verdicts", verdicts, "--remote-cache-read", "--", "true")
 		require.Equal(t, exit.Usage, exit.Code(err), name)
 		assert.ErrorContains(t, err, tc.want, name)
-		assert.NoDirExists(t, verdicts, "%s: refused before anything is written", name)
+		assert.NoDirExists(t, filepath.Dir(verdicts), "%s: refused before anything is written", name)
 	}
 }
 
@@ -247,10 +254,12 @@ func TestQueueStepsResolvePathsAgainstTheCheckout(t *testing.T) {
 
 	plan, err := os.ReadFile(filepath.Join(f.root, "plan.json"))
 	require.NoError(t, err)
-	_, err = f.run(t, string(plan), "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true")
+	_, err = f.run(t, string(plan), "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--", "true")
 	require.NoError(t, err)
 	assert.FileExists(t, filepath.Join(f.root, "verdicts", queue.PlanFile))
-	assert.FileExists(t, filepath.Join(f.root, "verdicts", queue.DoneFile))
+	batch, err := (&queue.VerdictDir{Path: filepath.Join(f.root, "verdicts")}).Poll(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, batch.Rejected, "the stream ended, counting no verdict")
 
 	f.vcs.EXPECT().RemoteURL(mock.Anything, f.root, "origin").Return("", nil)
 	_, err = f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--facts", "true", "--once", "verdicts")
@@ -281,7 +290,7 @@ func (s *queueValidateEnvSuite) TestAcceptsEnvLikeGate() {
 	f := newQueueFixture(t, "", "")
 	plan := emptyPlan(t, f)
 	t.Setenv("TZ", "Australia/Lord_Howe")
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true", "--env", "TZ,MAGUS_LOG_STREAM")
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--env", "TZ,MAGUS_LOG_STREAM", "--", "true")
 	s.Require().NoError(err)
 }
 
@@ -289,42 +298,16 @@ func (s *queueValidateEnvSuite) TestRefusesWhatWouldMoveTheBox() {
 	t := s.T()
 	f := newQueueFixture(t, "", "")
 	plan := emptyPlan(t, f)
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true", "--env", "HOME")
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--env", "HOME", "--", "true")
 	s.Require().Equal(exit.Usage, exit.Code(err))
 	s.ErrorContains(err, "magus queue validate: --env")
 }
 
-type queueSetupSuite struct{ suite.Suite }
+type queueGateSuite struct{ suite.Suite }
 
-func TestQueueSetupSuite(t *testing.T) { suite.Run(t, new(queueSetupSuite)) }
+func TestQueueGateSuite(t *testing.T) { suite.Run(t, new(queueGateSuite)) }
 
-func (s *queueSetupSuite) TestValidateTakesSetupRepeated() {
-	t := s.T()
-	f := newQueueFixture(t, "", "")
-	plan := emptyPlan(t, f)
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true",
-		"--setup", "magus agent harness install", "--setup", "magus run install --no-default-charms .")
-	s.Require().NoError(err)
-}
-
-func (s *queueSetupSuite) TestValidateRefusesASetupLineAShellWouldRead() {
-	t := s.T()
-	f := newQueueFixture(t, "", "")
-	plan := emptyPlan(t, f)
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true",
-		"--setup", "true", "--setup", "install && true")
-	s.Require().ErrorContains(err, `--setup "install && true"`)
-	s.NoFileExists(filepath.Join(f.root, "verdicts", queue.PlanFile))
-}
-
-func (s *queueSetupSuite) TestGateRefusesASetupLineAShellWouldRead() {
-	t := s.T()
-	f := newQueueFixture(t, "", "")
-	_, err := f.run(t, "", "gate", "--setup", "install | tee log", "--", "true")
-	s.Require().ErrorContains(err, `--setup "install | tee log"`)
-}
-
-func (s *queueSetupSuite) TestGateRefusesAStdinFileItCannotRead() {
+func (s *queueGateSuite) TestGateRefusesAStdinFileItCannotRead() {
 	t := s.T()
 	f := newQueueFixture(t, "", "")
 	_, err := f.run(t, "", "gate", "--stdin-file", "missing.json", "--", "true")
@@ -332,17 +315,34 @@ func (s *queueSetupSuite) TestGateRefusesAStdinFileItCannotRead() {
 	s.ErrorContains(err, "magus queue gate: --stdin-file")
 }
 
-// The shards gate in a fresh checkout. It holds neither the agent harnesses nor the
-// project dependencies, so the box installs both before `magus run ci`.
-func (s *queueSetupSuite) TestCIShardsInstallHarnessesThenDependenciesInTheBox() {
-	argv, _ := ciShardGate(s.T())
-	var setup []string
-	for i, arg := range argv[:slices.Index(argv, "--")] {
-		if arg == "--setup" {
-			setup = append(setup, argv[i+1])
-		}
-	}
-	s.Equal([]string{"magus agent harness install", "magus run install --no-default-charms ."}, setup)
+// Without --verdicts the stream owns stdout: the plan's verdicts and then its end record.
+func (s *queueGateSuite) TestValidateWritesTheStreamToStdoutWithoutVerdicts() {
+	t := s.T()
+	f := newQueueFixture(t, "", "")
+	plan := emptyPlan(t, f)
+	out, err := f.run(t, plan, "validate", "--stdin", "--facts", "true", "--", "true")
+	s.Require().NoError(err)
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	s.Require().Len(lines, 1, "a plan admitting nothing holds the end record alone")
+	s.Contains(lines[0], `"count":0`)
+	s.Contains(lines[0], queueBase)
+}
+
+// A plan whose provider builds candidates itself is not judged: exit 3, naming the
+// provider and the command to run instead.
+func (s *queueGateSuite) TestValidateRefusesANativeQueueByNameAsUnjudged() {
+	t := s.T()
+	f := newQueueFixture(t, "", "")
+	plan, err := queue.ReadPlan(strings.NewReader(emptyPlan(t, f)))
+	s.Require().NoError(err)
+	plan.NativeQueue = "github"
+	var raw bytes.Buffer
+	s.Require().NoError(queue.WritePlan(&raw, plan))
+	_, err = f.run(t, raw.String(), "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--", "magus", "run", "ci")
+	s.Require().Error(err)
+	s.Equal(validateUnjudged, exit.Code(err))
+	s.ErrorContains(err, `provider "github" builds candidates`)
+	s.ErrorContains(err, "magus run ci")
 }
 
 // runMagusAction runs the magus action's command step as GitHub runs a bash step. The
@@ -368,15 +368,15 @@ func runMagusAction(t *testing.T, command string) (string, error) {
 	return string(out), err
 }
 
-func (s *queueSetupSuite) TestTheMagusActionKeepsAQuotedSetupWholeAndExpandsNothing() {
-	out, err := runMagusAction(s.T(), `queue gate --setup 'magus run install --no-default-charms .' -- magus run $HOME * "a b"`)
+func (s *queueGateSuite) TestTheMagusActionKeepsAQuotedWordWholeAndExpandsNothing() {
+	out, err := runMagusAction(s.T(), `queue gate --stdin-file 'a plan.json' -- magus run $HOME * "a b"`)
 	s.Require().NoError(err)
-	s.Equal([]string{"queue", "gate", "--setup", "magus run install --no-default-charms .", "--", "magus", "run", "$HOME", "*", "a b"},
+	s.Equal([]string{"queue", "gate", "--stdin-file", "a plan.json", "--", "magus", "run", "$HOME", "*", "a b"},
 		strings.Split(strings.TrimSuffix(out, "\n"), "\n"))
 }
 
-func (s *queueSetupSuite) TestTheMagusActionRunsNothingOnAnUnmatchedQuote() {
-	out, err := runMagusAction(s.T(), `queue gate --setup 'magus agent harness install -- magus run ci`)
+func (s *queueGateSuite) TestTheMagusActionRunsNothingOnAnUnmatchedQuote() {
+	out, err := runMagusAction(s.T(), `queue gate --stdin-file 'a plan.json -- magus run ci`)
 	s.Require().Error(err)
 	s.Empty(out)
 }
@@ -385,22 +385,25 @@ func (s *queueValidateEnvSuite) TestRefusesBeforeTheVerdictsDirectoryHoldsAnythi
 	t := s.T()
 	f := newQueueFixture(t, "", "")
 	plan := emptyPlan(t, f)
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts", "--gate", "true", "--facts", "true", "--env", "HOME")
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--env", "HOME", "--", "true")
 	s.Require().Error(err)
 	s.NoFileExists(filepath.Join(f.root, "verdicts", queue.PlanFile))
-	s.NoFileExists(filepath.Join(f.root, "verdicts", queue.DoneFile))
+	s.NoFileExists(filepath.Join(f.root, "verdicts", "verdicts.jsonl"))
 }
 
-// validated writes a plan of one change and its green verdict into dir, the way
-// validate leaves a directory.
+// validated writes a plan of one change into dir and its green verdict into the stream
+// dir/1/verdicts.jsonl. The workflow's validate steps leave a directory so.
 func validated(t *testing.T, dir string) {
 	t.Helper()
 	c := types.Change{ID: "1", Head: queueHead("1"), Base: "main", Method: types.MethodSquash, Affected: []string{"app"}}
-	vd := &queue.VerdictDir{Path: dir}
-	require.NoError(t, vd.WritePlan(types.Plan{Schema: types.SchemaPlan, Base: "main", BaseCommit: queueBase, CommitDate: queueDate, Depth: 1, Partitions: [][]types.Change{{c}}}))
-	require.NoError(t, vd.Record(types.Verdict{BaseCommit: queueBase, Change: c, Decision: types.DecisionMerge, Onto: queueBase,
-		CandidateCommit: strings.Repeat("c", 40), Method: types.MethodSquash, Depth: 1}))
-	require.NoError(t, vd.MarkDone())
+	plan := types.Plan{Schema: types.SchemaPlan, Base: "main", BaseCommit: queueBase, CommitDate: queueDate, Depth: 1, Partitions: [][]types.Change{{c}}}
+	s, err := queue.CreateVerdictStream(filepath.Join(dir, "1", "verdicts.jsonl"))
+	require.NoError(t, err)
+	require.NoError(t, s.Record(types.Verdict{BaseCommit: queueBase, Change: c, Decision: types.DecisionMerge, Onto: queueBase,
+		CandidateCommit: strings.Repeat("c", 40), Method: types.MethodSquash, Depth: 1, Result: types.ResultPassed}, ""))
+	require.NoError(t, s.End(queueBase))
+	require.NoError(t, s.Close())
+	require.NoError(t, writeQueueFile(filepath.Join(dir, queue.PlanFile), func(w io.Writer) error { return queue.WritePlan(w, plan) }))
 }
 
 func dryRun(t *testing.T) {

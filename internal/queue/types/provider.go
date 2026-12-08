@@ -169,6 +169,11 @@ type Capabilities struct {
 	// Setup is nil unless [ListQuery.StatusContext] asked for it and the provider reports
 	// one.
 	Setup *Setup
+	// BuildsCandidates says the provider runs a merge queue of its own that builds each
+	// candidate and runs the repository's checks on it (GitHub's merge_group). magus then
+	// builds none: validation refuses the plan, and the check to run is plain
+	// `magus run ci` on the provider's candidate. magus never reads this off a CI event.
+	BuildsCandidates bool
 }
 
 // Setup is how the queue is wired on the provider as the provider reads it now, and the
@@ -352,9 +357,9 @@ type Kick struct {
 	// Source is the validation run apply followed, as the provider names it
 	// ("acme/widgets/runs/7"); empty when apply read a directory.
 	Source string
-	// Reproduce is how to run what validation ran on the change's candidate again, from
-	// apply's own configuration; nil when validation did not decide the kick-back, as
-	// for a conflict planning found, or apply was given no hook lines.
+	// Reproduce is always nil: nothing hands apply the hook lines it would carry.
+	// TODO: delete it and Reproduction with the QueueReproduction boundary mirror, in the
+	// change that regenerates the bindings that encode them.
 	Reproduce *Reproduction
 }
 
