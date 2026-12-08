@@ -88,7 +88,8 @@ func (f *fn) interfaceCall(x *ast.CallExpr, m *types.Func, recvT types.Type) (ca
 	if !ok {
 		return callText{}, refuseAt(x.Pos(), gapInterfaceType, "call of %s through interface %s has no receiver to unwrap", m.Name(), recvT)
 	}
-	if _, err := f.buzzType(recvT); err != nil {
+	rt, err := f.buzzType(recvT)
+	if err != nil {
 		return callText{}, err
 	}
 	recv, err := f.expr(sel.X)
@@ -96,7 +97,54 @@ func (f *fn) interfaceCall(x *ast.CallExpr, m *types.Func, recvT types.Type) (ca
 		return callText{}, err
 	}
 	sig := m.Signature()
-	return f.finishCall(x, sig, paren(recv)+"!."+ident(m.Name()), paramNames(sig))
+	names := paramNames(sig)
+	if !slices.ContainsFunc(x.Args, f.mayAct) {
+		return f.finishCall(x, sig, paren(recv)+"!."+ident(m.Name()), names)
+	}
+	// Go panics on a nil interface after it evaluates the arguments. A
+	// function taking the receiver and arguments unwraps after them too.
+	call, err := f.finishCall(x, sig, "", names)
+	if err != nil {
+		return callText{}, err
+	}
+	r := f.temp("recv")
+	params := []string{r + ": " + rt.Name}
+	for i := range sig.Params().Len() {
+		bt, err := LowerParamType(sig.Params().At(i).Type(), f.typeOptions())
+		if err != nil {
+			return callText{}, err
+		}
+		params = append(params, names[i]+": "+bt.Name)
+	}
+	body := r + "!." + ident(m.Name()) + "(" + strings.Join(names, ", ") + ");"
+	if call.rule.Type != "void" {
+		body = "return " + body
+	}
+	args := names[0] + ": " + strings.TrimSuffix(strings.TrimPrefix(call.code, "("), ")")
+	call.code = fmt.Sprintf("fun (%s) > %s%s { %s }(%s, %s)", strings.Join(params, ", "), call.rule.Type, call.rule.raises(), body, paren(recv), args)
+	return call, nil
+}
+
+// mayAct reports whether evaluating e may have an effect another statement
+// sees: a call other than a conversion, or a receive.
+func (f *fn) mayAct(e ast.Expr) bool {
+	acts := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if tv, ok := f.info.Types[x.Fun]; !ok || !tv.IsType() {
+				acts = true
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.ARROW {
+				acts = true
+			}
+		}
+		return !acts
+	})
+	return acts
 }
 
 // conformancePair is an implementer and an interface a conversion gives it.
@@ -438,12 +486,12 @@ func (c *interfaceCheck) use(n ast.Node, callees map[ast.Expr]bool) error {
 		}
 		for _, side := range []ast.Expr{x.X, x.Y} {
 			if t := c.info.TypeOf(side); isProtocol(t) {
-				return refuseAt(x.Pos(), gapInterfaceType, "interface %s: comparing one is not lowered; %s", t, callsOnly)
+				return c.refuseUse(x.Pos(), t, "interface %s: comparing one is not lowered; %s", t, callsOnly)
 			}
 		}
 	case *ast.SwitchStmt:
-		if x.Tag != nil && isProtocol(c.info.TypeOf(x.Tag)) {
-			return refuseAt(x.Pos(), gapInterfaceType, "interface %s: a switch comparing one is not lowered; %s", c.info.TypeOf(x.Tag), callsOnly)
+		if t := c.info.TypeOf(x.Tag); x.Tag != nil && isProtocol(t) {
+			return c.refuseUse(x.Pos(), t, "interface %s: a switch comparing one is not lowered; %s", t, callsOnly)
 		}
 	case *ast.TypeAssertExpr:
 		if t := c.info.TypeOf(x.X); isProtocol(t) {
@@ -451,7 +499,7 @@ func (c *interfaceCheck) use(n ast.Node, callees map[ast.Expr]bool) error {
 			if x.Type == nil {
 				what = "a type switch"
 			}
-			return refuseAt(x.Pos(), gapInterfaceType, "interface %s: %s on one is not lowered; %s", t, what, callsOnly)
+			return c.refuseUse(x.Pos(), t, "interface %s: %s on one is not lowered; %s", t, what, callsOnly)
 		}
 	case *ast.SelectorExpr:
 		sel := c.info.Selections[x]
@@ -460,12 +508,34 @@ func (c *interfaceCheck) use(n ast.Node, callees map[ast.Expr]bool) error {
 		}
 		switch {
 		case sel.Kind() == types.MethodExpr:
-			return refuseAt(x.Pos(), gapInterfaceType, "interface %s: method expression %s is not lowered; %s", sel.Recv(), sel.Obj().Name(), callsOnly)
+			return c.refuseUse(x.Pos(), sel.Recv(), "interface %s: method expression %s is not lowered; %s", sel.Recv(), sel.Obj().Name(), callsOnly)
 		case sel.Kind() == types.MethodVal && !callees[x]:
-			return refuseAt(x.Pos(), gapInterfaceType, "interface %s: method value %s is not lowered; %s", sel.Recv(), sel.Obj().Name(), callsOnly)
+			return c.refuseUse(x.Pos(), sel.Recv(), "interface %s: method value %s is not lowered; %s", sel.Recv(), sel.Obj().Name(), callsOnly)
 		}
 	}
 	return nil
+}
+
+// foreignType refuses t, or the type it points to, with its package's own
+// gap when that package is not being lowered.
+func (c *interfaceCheck) foreignType(pos token.Pos, t types.Type) error {
+	n, ok := types.Unalias(derefType(t)).(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return nil
+	}
+	if _, generated := c.u.g.paths[n.Obj().Pkg()]; generated {
+		return nil
+	}
+	return foreign(pos, n.Obj().Pkg().Path(), n.Obj().Name())
+}
+
+// refuseUse refuses a use of interface t that the lowering does not carry,
+// or t's package gap when t is not being lowered.
+func (c *interfaceCheck) refuseUse(pos token.Pos, t types.Type, format string, args ...any) error {
+	if err := c.foreignType(pos, t); err != nil {
+		return err
+	}
+	return refuseAt(pos, gapInterfaceType, format, args...)
 }
 
 type interfaceCheck struct {
@@ -579,10 +649,25 @@ func (c *interfaceCheck) conversion(pos token.Pos, e ast.Expr, from, to types.Ty
 		if types.Identical(from, to) {
 			return nil
 		}
+		if err := c.foreignType(pos, from); err != nil {
+			return err
+		}
+		if err := c.foreignType(pos, iface); err != nil {
+			return err
+		}
 		return refuseAt(pos, gapInterfaceType, "interface %s: converting a %s to it checks conformance at run time, and a protocol's conformance is declared", name, from)
+	}
+	if err := c.foreignType(pos, iface); err != nil {
+		return err
+	}
+	if err := c.foreignType(pos, from); err != nil {
+		return err
 	}
 	impl := pointerStruct(from)
 	if impl == nil {
+		if n, ok := types.Unalias(derefType(from)).(*types.Named); ok && !isStructValue(n) {
+			return refuseAt(pos, gapNamedMethods, "interface %s: %s implements it with methods on a non-struct type, and only a struct lowers to an object", name, n.Obj().Name())
+		}
 		return refuseAt(pos, gapInterfaceType, "interface %s: a %s implements it by value; Go copies the value in and a Buzz object is shared, so only a pointer to a struct implements a protocol", name, from)
 	}
 	if c.mayBeNil(e) {

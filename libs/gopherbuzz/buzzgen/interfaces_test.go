@@ -244,8 +244,104 @@ func Probe() string {
 	s.Error(s.runErr(modules, probeDriver))
 }
 
+// Go evaluates the arguments of a call through a nil interface before it
+// panics, so their side effects happen first.
+func (s *InterfacesSuite) TestNilInterfaceCallEvaluatesArgumentsFirst() {
+	src := `package probe
+
+type Taker interface{ Take(n int) string }
+
+type Holder struct{ t Taker }
+
+type Trace struct{ Lines string }
+
+func NewTrace() *Trace { return &Trace{} }
+
+func (t *Trace) arg(n int) int {
+	t.Lines += "arg;"
+	return n
+}
+
+func Probe(t *Trace) string {
+	h := &Holder{}
+	t.Lines += "before;"
+	return h.t.Take(t.arg(1))
+}
+`
+	modules := s.generate(map[string]string{"probe/probe.go": src}, "probe")
+	s.Require().Empty(modules["probe"].Refusals)
+	main := "package main\n\nimport (\n\t\"os\"\n\n\t\"example.com/m/probe\"\n)\n\n" +
+		"func main() {\n\tt := probe.NewTrace()\n\tdefer func() {\n\t\tif recover() != nil {\n\t\t\tos.Stdout.WriteString(t.Lines)\n\t\t}\n\t}()\n\tprobe.Probe(t)\n}\n"
+	want, err := s.goRun(map[string]string{"probe/probe.go": src, "main.go": main})
+	s.Require().NoError(err, "%s", want)
+	s.Equal("before;arg;", want)
+
+	sess := s.session(modules)
+	driver := "import \"probe/gen/probe\";\nexport final trace = probe\\NewTrace();\nexport final got = probe\\Probe(trace);\n"
+	s.Require().Error(sess.Exec(s.T().Context(), driver))
+	s.Require().NoError(sess.Exec(s.T().Context(), "export final lines = trace!.lines;\n"))
+	s.Equal(want, sess.Exports()["lines"].String(), "%s", modules["probe"].Source)
+}
+
+func (s *InterfacesSuite) TestInterfaceCallWithActingArgumentsAgrees() {
+	s.agree(`package probe
+
+import (
+	"errors"
+	"strconv"
+)
+
+type Store interface {
+	Put(key string, n int)
+	Sum(a, b int) int
+	Check(n int) (string, error)
+}
+
+type Mem struct{ total int }
+
+func (m *Mem) Put(key string, n int) { m.total += n }
+
+func (m *Mem) Sum(a, b int) int { return a + b + m.total }
+
+func (m *Mem) Check(n int) (string, error) {
+	if n < 0 {
+		return "", errors.New("negative")
+	}
+	return strconv.Itoa(n), nil
+}
+
+type Trace struct{ lines string }
+
+func (t *Trace) at(n int) int {
+	t.lines += strconv.Itoa(n) + ";"
+	return n
+}
+
+func check(s Store, t *Trace, n int) string {
+	got, err := s.Check(t.at(n))
+	if err != nil {
+		return err.Error()
+	}
+	return got
+}
+
+func Probe() string {
+	t := &Trace{}
+	var s Store = &Mem{}
+	s.Put(strconv.Itoa(t.at(1)), t.at(2))
+	sum := s.Sum(t.at(3), t.at(4))
+	return strconv.Itoa(sum) + " " + check(s, t, 5) + " " + check(s, t, -6) + " " + t.lines
+}
+`)
+}
+
 // runErr is run for a driver expected to stop: it returns how it ended.
 func (s *InterfacesSuite) runErr(modules map[string]Module, driver string) error {
+	return s.session(modules).Exec(s.T().Context(), driver)
+}
+
+// session writes modules to a folder and opens a session that imports them.
+func (s *InterfacesSuite) session(modules map[string]Module) *buzz.Session {
 	dir := s.T().TempDir()
 	for _, m := range modules {
 		path := filepath.Join(dir, m.Path+".buzz")
@@ -256,7 +352,7 @@ func (s *InterfacesSuite) runErr(modules map[string]Module, driver string) error
 	s.T().Cleanup(func() { s.Require().NoError(sess.Close()) })
 	buzzstd.Register(sess)
 	sess.SetIncludeDirs([]string{dir})
-	return sess.Exec(s.T().Context(), driver)
+	return sess
 }
 
 func (s *InterfacesSuite) TestEmbeddedInterfaceRefuses() {
@@ -300,6 +396,37 @@ func Probe(skip bool) string {
 	var c Coder = f
 	return c.Code()
 }`, gapInterfaceType, "a *Fault that may be nil")
+}
+
+func (s *InterfacesSuite) TestLibraryValueToLibraryInterfaceRefusesAsTheInterfacesPackage() {
+	s.refuses(`import (
+	"bytes"
+	"io"
+)
+
+func Sink() io.Writer { return &bytes.Buffer{} }`, libraryGap("io"), "io.Writer")
+}
+
+func (s *InterfacesSuite) TestLibraryInterfaceToLibraryInterfaceRefusesAsTheSourcesPackage() {
+	s.refuses(`import (
+	"io"
+	"net/http"
+)
+
+func Body(w http.ResponseWriter) io.Writer { return w }`, libraryGap("net/http"), "net/http.ResponseWriter")
+}
+
+func (s *InterfacesSuite) TestLibraryInterfaceComparisonRefusesAsItsPackage() {
+	s.refuses(`import "io"
+
+func Has(w io.Writer) bool { return w != nil }`, libraryGap("io"), "io.Writer")
+}
+
+func (s *InterfacesSuite) TestNonStructImplementerRefusesAsNamedMethods() {
+	s.refuses(`type Namer interface { Name() string }
+type Names []string
+func (n Names) Name() string { return n[0] }
+func First() Namer { return Names{"Ada"} }`, gapNamedMethods, "Names implements it with methods on a non-struct type")
 }
 
 func (s *InterfacesSuite) TestNilComparisonRefuses() {
