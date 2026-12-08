@@ -122,3 +122,33 @@ b.collect();
 	assert.Equal(t, int64(64), g["n"].AsInt(), "len()")
 	assert.Equal(t, int64(16), g["n4"].AsInt(), "len(4)")
 }
+
+// execBufferErr runs src as execBuffer does and returns the error it raised.
+func execBufferErr(src string) error {
+	sess := buzz.NewSession(context.Background(), buzz.WithEmbedded())
+	defer func() { _ = sess.Close() }()
+	Register(sess)
+	return sess.Exec(context.Background(), src)
+}
+
+// In a 32-bit int 4294967297 is 1, a byte the buffer holds, so only test-386 and
+// test-arm can fail these two.
+func TestBufferAtPastThirtyTwoBitsIsOutOfRange(t *testing.T) {
+	err := execBufferErr(`
+import "buffer";
+final b = buffer\Buffer.init(4);
+b.write("abcd");
+final got = b.at(4294967297);
+`)
+	assert.ErrorContains(t, err, "Buffer.at: index 4294967297 out of range")
+}
+
+func TestBufferSetAtPastThirtyTwoBitsIsOutOfRange(t *testing.T) {
+	err := execBufferErr(`
+import "buffer";
+final b = buffer\Buffer.init(4);
+b.write("abcd");
+b.setAt(4294967297, 7);
+`)
+	assert.ErrorContains(t, err, "Buffer.setAt: index 4294967297 out of range")
+}

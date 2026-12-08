@@ -395,7 +395,7 @@ func walkLocked(o *Owner, root Value, seen map[uint64]bool) {
 // cached on the object for the life of the process, so no owner may take it.
 func interned(obj heapVal) bool {
 	str, ok := obj.(*strObj)
-	return ok && atomic.LoadUint64(&str.heapIdx) != 0
+	return ok && str.heapIdx.Load() != 0
 }
 
 // attach gives v to the owner of container, if one holds it and none holds v.
@@ -457,12 +457,12 @@ func heapValue[T heapVal](tag valueTag, ptr T) Value {
 // from growing the never-freed heap. A lost CAS race orphans one heap slot,
 // which is bounded and harmless since it still points at the same strObj.
 func internedStringValue(o *strObj) Value {
-	if e := atomic.LoadUint64(&o.heapIdx); e != 0 {
+	if e := o.heapIdx.Load(); e != 0 {
 		return encodeHeap(tagStr, e-1)
 	}
 	idx := gHeapAlloc(o, nil)
-	if !atomic.CompareAndSwapUint64(&o.heapIdx, 0, idx+1) {
-		idx = atomic.LoadUint64(&o.heapIdx) - 1
+	if !o.heapIdx.CompareAndSwap(0, idx+1) {
+		idx = o.heapIdx.Load() - 1
 	}
 	return encodeHeap(tagStr, idx)
 }

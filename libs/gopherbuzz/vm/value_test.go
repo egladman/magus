@@ -3,6 +3,7 @@ package vm
 import (
 	"context"
 	"errors"
+	"math"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -583,4 +584,31 @@ func TestReleasingAnOwnerUncountsItsBufferedStrings(t *testing.T) {
 	after := ReadHeapStats()
 	assert.Equal(t, before.BufferedStrings, after.BufferedStrings)
 	assert.Equal(t, before.BufferedBytes, after.BufferedBytes)
+}
+
+// GoInt answers by the build's int width, so test-386 and test-arm check the
+// refusal and a 64-bit run checks the pass-through.
+func TestGoIntRefusesWhatTheBuildsIntCannotHold(t *testing.T) {
+	for _, i := range []int64{1 << 40, -1 << 40, math.MaxInt32 + 1, math.MinInt32 - 1} {
+		n, ok := GoInt(i)
+		fits := i >= int64(math.MinInt) && i <= int64(math.MaxInt)
+		assert.Equal(t, fits, ok, "GoInt(%d)", i)
+		if fits {
+			assert.Equal(t, i, int64(n), "GoInt(%d)", i)
+		}
+	}
+	n, ok := GoInt(-7)
+	assert.True(t, ok)
+	assert.Equal(t, -7, n)
+}
+
+// A 64-bit atomic on a field only 4-aligned panics on 386 and arm. The offsets
+// differ only there, so only the 32-bit runs can fail this.
+func TestAtomicFieldsAreEightByteAligned(t *testing.T) {
+	var c Chunk
+	var s strObj
+	assert.Zero(t, unsafe.Offsetof(c.strHint)%8, "Chunk.strHint offset")
+	assert.Zero(t, unsafe.Offsetof(s.heapIdx)%8, "strObj.heapIdx offset")
+	assert.Zero(t, unsafe.Alignof(c)%8, "Chunk alignment")
+	assert.Zero(t, unsafe.Alignof(s)%8, "strObj alignment")
 }

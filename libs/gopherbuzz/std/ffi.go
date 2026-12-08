@@ -114,7 +114,11 @@ func ffiModule() vm.Value {
 		if len(args) < 1 || !args[0].IsInt() {
 			return vm.Null, fmt.Errorf("ffi.alloc: requires an int size argument")
 		}
-		addr, err := buzz.AllocFFI(int(args[0].AsInt()))
+		size, ok := vm.GoInt(args[0].AsInt())
+		if !ok {
+			return vm.Null, fmt.Errorf("ffi.alloc: size %d does not fit this build's int", args[0].AsInt())
+		}
+		addr, err := buzz.AllocFFI(size)
 		if err != nil {
 			return vm.Null, err
 		}
@@ -138,7 +142,10 @@ func ffiModule() vm.Value {
 			return vm.Null, fmt.Errorf("ffi.write: requires (int addr, int offset, str ctype, value)")
 		}
 		addr := uintptr(args[0].AsInt())
-		offset := int(args[1].AsInt())
+		offset, ok := vm.GoInt(args[1].AsInt())
+		if !ok {
+			return vm.Null, fmt.Errorf("ffi.write: offset %d does not fit this build's int", args[1].AsInt())
+		}
 		ctype := args[2].AsString()
 		val := args[3]
 		isFloat := ctype == "float" || ctype == "double"
@@ -176,7 +183,11 @@ func ffiModule() vm.Value {
 			return vm.Null, fmt.Errorf("ffi.read: addr must be an int or ud")
 		}
 		ctype := args[2].AsString()
-		i, f, isFloat, err := buzz.ReadScalar(addr, int(args[1].AsInt()), ctype)
+		offset, ok := vm.GoInt(args[1].AsInt())
+		if !ok {
+			return vm.Null, fmt.Errorf("ffi.read: offset %d does not fit this build's int", args[1].AsInt())
+		}
+		i, f, isFloat, err := buzz.ReadScalar(addr, offset, ctype)
 		if err != nil {
 			return vm.Null, err
 		}

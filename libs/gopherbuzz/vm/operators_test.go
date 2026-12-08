@@ -139,3 +139,82 @@ func (s *arithStrSuite) TestLongLeftExtendsItsBuffer() {
 	s.Equal(strings.Repeat("a", strBufThreshold)+"b7", got.AsString())
 	s.Same(long.asString().buf, got.asString().buf)
 }
+
+// wideIntArgSuite hands subscripts and builtin methods ints past 32 bits. Only the
+// test-386 and test-arm runs can fail it: there a Go int is 32 bits and int(wide) is 1.
+type wideIntArgSuite struct {
+	suite.Suite
+	vm *VM
+}
+
+func TestWideIntArgSuite(t *testing.T) { suite.Run(t, new(wideIntArgSuite)) }
+
+func (s *wideIntArgSuite) SetupTest() { s.vm = NewVM(context.Background()) }
+
+const wide = 1<<32 + 1
+
+func (s *wideIntArgSuite) list() Value {
+	return s.vm.listValue([]Value{IntValue(10), IntValue(20), IntValue(30)}, true)
+}
+
+func (s *wideIntArgSuite) call(m *directObj, args ...Value) Value {
+	got, err := m.Fn(context.Background(), args)
+	s.Require().NoError(err)
+	return got
+}
+
+func (s *wideIntArgSuite) TestListSubscriptPastThirtyTwoBitsIsOutOfBound() {
+	_, err := indexGet(s.vm, s.list(), IntValue(wide), false)
+	s.ErrorContains(err, "Out of bound list access")
+	got, err := indexGet(s.vm, s.list(), IntValue(wide), true)
+	s.Require().NoError(err)
+	s.True(got.IsNull())
+	s.ErrorContains(setIndex(s.vm, s.list(), IntValue(wide), IntValue(0)), "Out of bound list access")
+	_, err = indexGet(s.vm, StringValue("abc"), IntValue(wide), false)
+	s.ErrorContains(err, "Out of bound str access")
+}
+
+func (s *wideIntArgSuite) TestListInsertPastThirtyTwoBitsIsOutOfRange() {
+	_, err := listMethod(s.vm, s.list(), "insert").Fn(context.Background(), []Value{IntValue(wide), IntValue(0)})
+	s.ErrorContains(err, "out of range")
+}
+
+func (s *wideIntArgSuite) TestListRemovePastThirtyTwoBitsIsNull() {
+	s.True(s.call(listMethod(s.vm, s.list(), "remove"), IntValue(wide)).IsNull())
+}
+
+func (s *wideIntArgSuite) TestListSubReadsTheWholeStartAndLength() {
+	s.Empty(s.call(listMethod(s.vm, s.list(), "sub"), IntValue(wide)).ListItems())
+	s.Equal([]Value{IntValue(20), IntValue(30)}, s.call(listMethod(s.vm, s.list(), "sub"), IntValue(1), IntValue(wide)).ListItems())
+}
+
+func (s *wideIntArgSuite) TestListFillReadsTheWholeCount() {
+	list := s.list()
+	s.call(listMethod(s.vm, list, "fill"), IntValue(0), IntValue(1), IntValue(wide))
+	s.Equal([]Value{IntValue(10), IntValue(0), IntValue(0)}, list.ListItems())
+}
+
+// In a 32-bit int, start+count overflows at a count of 2^31-1 and fills nothing.
+func (s *wideIntArgSuite) TestListFillCountNearTheIntLimitFillsToTheEnd() {
+	list := s.list()
+	s.call(listMethod(s.vm, list, "fill"), IntValue(0), IntValue(1), IntValue(1<<31-1))
+	s.Equal([]Value{IntValue(10), IntValue(0), IntValue(0)}, list.ListItems())
+}
+
+func (s *wideIntArgSuite) TestStringBytePastThirtyTwoBitsIsOutOfRange() {
+	_, err := stringMethod(s.vm, StringValue("abc"), "byte").Fn(context.Background(), []Value{IntValue(wide)})
+	s.ErrorContains(err, "out of range")
+}
+
+func (s *wideIntArgSuite) TestStringIndexOfFromPastThirtyTwoBitsFindsNothing() {
+	s.True(s.call(stringMethod(s.vm, StringValue("abc"), "indexOf"), StringValue("b"), IntValue(wide)).IsNull())
+}
+
+func (s *wideIntArgSuite) TestStringSubReadsTheWholeStartAndLength() {
+	s.Equal("", s.call(stringMethod(s.vm, StringValue("abc"), "sub"), IntValue(wide)).AsString())
+	s.Equal("bc", s.call(stringMethod(s.vm, StringValue("abc"), "sub"), IntValue(1), IntValue(wide)).AsString())
+}
+
+func (s *wideIntArgSuite) TestStringRepeatOfEmptyIgnoresTheCount() {
+	s.Equal("", s.call(stringMethod(s.vm, StringValue(""), "repeat"), IntValue(wide)).AsString())
+}
