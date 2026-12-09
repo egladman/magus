@@ -122,6 +122,7 @@ config telemetry.insecure
 config telemetry.protocol
 config telemetry.sample_ratio
 config telemetry.service_name
+config user.container.api
 config user.guard_policy
 config user.knowledge_workspaces.<name>.name
 config user.knowledge_workspaces.<name>.path
