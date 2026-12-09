@@ -366,7 +366,14 @@ func (c *checker) inferConversion(v *ast.CallExpr, target types.Type) types.Type
 		}
 		return target
 	}
-	src := c.inferExpected(v.Args[0], target)
+	// Only a constant takes T, so it must fit T. Any other argument is typed on
+	// its own: T is what the conversion yields, not what it reads.
+	var src types.Type
+	if untypedIntConst(v.Args[0]) {
+		src = c.inferExpected(v.Args[0], target)
+	} else {
+		src = c.infer(v.Args[0])
+	}
 	c.checkConvertSource(v.Pos, src, target, true)
 	return target
 }
@@ -2535,6 +2542,15 @@ func (c *checker) inferBinary(v *ast.BinaryExpr) types.Type {
 		// is what made the reversed comparison `.fr == Locale.fr` fail.
 		right = c.infer(v.Right)
 		left = c.inferExpected(v.Left, right)
+	} else if untypedIntConst(v.Left) && !untypedIntConst(v.Right) && v.Op != "<<" && v.Op != ">>" {
+		// A literal on the left takes a sized right operand's type. Inferring it
+		// first would report a literal of 2^47 or more as an int overflow.
+		right = c.infer(v.Right)
+		if c.sizedKind(right) != 0 {
+			left = c.inferExpected(v.Left, right)
+		} else {
+			left = c.infer(v.Left)
+		}
 	} else {
 		left = c.infer(v.Left)
 		right = c.inferExpected(v.Right, left)
@@ -2543,9 +2559,6 @@ func (c *checker) inferBinary(v *ast.BinaryExpr) types.Type {
 			// enum; re-infer it now that there is something to resolve against.
 			left = c.inferExpected(v.Left, right)
 		}
-	}
-	if left == types.Int && untypedIntConst(v.Left) && c.sizedKind(right) != 0 && v.Op != "<<" && v.Op != ">>" {
-		left = c.inferExpected(v.Left, right)
 	}
 	if t, done := c.sizedBinary(v, left, right); done {
 		return t

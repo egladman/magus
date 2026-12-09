@@ -1467,9 +1467,10 @@ func (p *parser) parseDeclNoSemi() (*ast.DeclStmt, error) {
 	if err != nil {
 		return nil, err
 	}
+	var typeAnnot string
 	if p.check(token.Colon) {
 		p.advance()
-		if err := p.skipType(); err != nil {
+		if typeAnnot, err = p.readType(); err != nil {
 			return nil, err
 		}
 	}
@@ -1480,7 +1481,7 @@ func (p *parser) parseDeclNoSemi() (*ast.DeclStmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ast.DeclStmt{Pos: ast.Pos{Line: t.Line, Col: t.Col}, IsConst: isConst, Name: nameTok.Val, Value: val}, nil
+	return &ast.DeclStmt{Pos: ast.Pos{Line: t.Line, Col: t.Col}, IsConst: isConst, Name: nameTok.Val, TypeAnnot: typeAnnot, Value: val}, nil
 }
 
 // parseAssignTail parses an expression and, if followed by '=', an assignment —

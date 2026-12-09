@@ -1537,6 +1537,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			}
 			result, err := vm.buzzCast(val, name)
 			if err != nil {
+				if vm.raiseCast(err) {
+					f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+					code = f.chunk.Code
+					continue
+				}
 				return Null, err
 			}
 			vm.push(result)
@@ -2013,6 +2018,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			// design"), so it rides the jump table's fall-through into a
 			// //go:noinline helper, which also reports a genuinely unknown opcode.
 			if err := vm.execCold(ins); err != nil {
+				if vm.raiseCast(err) {
+					f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+					code = f.chunk.Code
+					continue
+				}
 				return Null, err
 			}
 		}
@@ -2591,15 +2601,38 @@ func (vm *VM) raiseHostError(err error) bool {
 	if len(vm.catchStack) == 0 {
 		return false
 	}
+	caught := vm.caughtValue(vm.unwindToCatch().env, err)
+	vm.adopt(caught)
+	vm.push(caught)
+	return true
+}
+
+// raiseCast throws a castError into Buzz; the catch binds its message. It
+// reports false, touching nothing, for any other error or with no handler.
+// Callers must refresh their cached frame/code pointers on true.
+//
+//go:noinline
+func (vm *VM) raiseCast(err error) bool {
+	var ce *castError
+	if !errors.As(err, &ce) || len(vm.catchStack) == 0 {
+		return false
+	}
+	vm.unwindToCatch()
+	vm.push(StringValue(ce.msg))
+	return true
+}
+
+// unwindToCatch pops the innermost try handler, unwinds frames and stack to
+// it, points its frame at the catch body and returns that frame. The catch
+// stack must not be empty.
+func (vm *VM) unwindToCatch() *frame {
 	entry := vm.catchStack[len(vm.catchStack)-1]
 	vm.catchStack = vm.catchStack[:len(vm.catchStack)-1]
 	vm.frames = vm.frames[:entry.frameIdx+1]
 	vm.stack = vm.stack[:entry.stackLen]
-	vm.frames[len(vm.frames)-1].ip = entry.catchIP
-	caught := vm.caughtValue(vm.frames[len(vm.frames)-1].env, err)
-	vm.adopt(caught)
-	vm.push(caught)
-	return true
+	f := &vm.frames[len(vm.frames)-1]
+	f.ip = entry.catchIP
+	return f
 }
 
 // purgeCatchFrame removes all catch entries that belong to the given frame index.

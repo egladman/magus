@@ -1623,11 +1623,17 @@ func sizedFits(k SizedKind, signed bool, bits uint64) bool {
 	return k.wrap(bits) == bits && (signed == k.signed() || int64(bits) >= 0)
 }
 
+// castError is a failed checked `as`. Exec raises it into Buzz as a throw a
+// try/catch can catch, where any other VM error aborts the run.
+type castError struct{ msg string }
+
+func (e *castError) Error() string { return e.msg }
+
 // errorSizedFit is a checked conversion's error for a value k cannot hold.
 //
 //go:noinline
 func errorSizedFit(k SizedKind, v Value) error {
-	return fmt.Errorf("buzz: %s %s does not fit %s", v.buzzKind(), v.String(), k)
+	return &castError{fmt.Sprintf("buzz: %s %s does not fit %s", v.buzzKind(), v.String(), k)}
 }
 
 // sizedConvert converts v to k as mode says. A checked conversion keeps the
@@ -1667,7 +1673,7 @@ func (vm *VM) sizedConvert(k SizedKind, mode ConvMode, v Value) (Value, error) {
 		lo, hi = -math.Ldexp(1, width-1), math.Ldexp(1, width-1)
 	}
 	if math.IsNaN(f) || t < lo || t >= hi {
-		return Null, fmt.Errorf("buzz: %v does not fit %s", f, k)
+		return Null, &castError{fmt.Sprintf("buzz: %v does not fit %s", f, k)}
 	}
 	if k.signed() {
 		return sizedValue(k, uint64(int64(t)), vm.owner), nil
@@ -1681,7 +1687,7 @@ func sizedToInt(v Value) (Value, error) {
 	k, bits, _ := v.Sized()
 	n := int64(bits)
 	if (!k.signed() && bits >= 1<<47) || n < -(1<<47) || n >= 1<<47 {
-		return Null, fmt.Errorf("buzz: %s %s does not fit a 48-bit int", k, v.sizedString())
+		return Null, &castError{fmt.Sprintf("buzz: %s %s does not fit a 48-bit int", k, v.sizedString())}
 	}
 	return IntValue(n), nil
 }
