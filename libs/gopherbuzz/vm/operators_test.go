@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -669,23 +670,149 @@ func (s *sizedSuite) TestShiftCountMayBeAnInt() {
 	s.ErrorContains(err, "negative shift count -1")
 }
 
-func (s *sizedSuite) TestConvertWrapsIntegersAndChecksDoubles() {
+func (s *sizedSuite) TestConvertWrapsOrChecks() {
 	vm := NewVM(context.Background())
-	got, err := vm.buzzCast(IntValue(300), "uint8")
+	got, err := vm.sizedConvert(KindUint8, ConvWrap, IntValue(300))
 	s.Require().NoError(err)
 	s.Equal("44", got.String())
-	got, err = vm.buzzCast(SizedValue(KindInt64, math.MaxUint64), "uint64")
+	_, err = vm.sizedConvert(KindUint8, ConvChecked, IntValue(300))
+	s.ErrorContains(err, "300 does not fit uint8")
+	got, err = vm.sizedConvert(KindUint64, ConvWrap, SizedValue(KindInt64, math.MaxUint64))
 	s.Require().NoError(err)
 	s.Equal("18446744073709551615", got.String())
-	got, err = vm.buzzCast(FloatValue(-3.9), "int64")
+	_, err = vm.sizedConvert(KindUint64, ConvChecked, SizedValue(KindInt64, math.MaxUint64))
+	s.ErrorContains(err, "-1 does not fit uint64", "a negative value has no unsigned counterpart")
+	_, err = vm.sizedConvert(KindInt64, ConvChecked, SizedValue(KindUint64, math.MaxUint64))
+	s.ErrorContains(err, "does not fit int64")
+	got, err = vm.sizedConvert(KindInt64, ConvChecked, FloatValue(-3.9))
 	s.Require().NoError(err)
 	s.Equal("-3", got.String())
-	_, err = vm.buzzCast(FloatValue(128), "int8")
+	_, err = vm.sizedConvert(KindInt8, ConvChecked, FloatValue(128))
 	s.ErrorContains(err, "does not fit int8")
-	_, err = vm.buzzCast(FloatValue(math.NaN()), "uint64")
+	_, err = vm.sizedConvert(KindUint64, ConvChecked, FloatValue(math.NaN()))
 	s.ErrorContains(err, "does not fit uint64")
-	_, err = vm.buzzCast(FloatValue(1<<64), "uint64")
+	_, err = vm.sizedConvert(KindUint64, ConvChecked, FloatValue(1<<64))
 	s.ErrorContains(err, "does not fit uint64")
+	_, err = vm.sizedConvert(KindInt8, ConvWrap, FloatValue(1))
+	s.ErrorContains(err, "cannot convert double to int8", "a double has no wrapping meaning")
+	got, err = vm.sizedConvert(KindInt64, ConvOptional, IntValue(1))
+	s.Require().NoError(err)
+	s.Equal(Null, got, "as? tests the type and converts nothing")
+}
+
+func (s *sizedSuite) TestSizedIsAndCheckReadTheKind() {
+	got, err := runOp(Instr{Op: OpSizedIs, A: int32(KindInt64)}, SizedValue(KindInt64, 1))
+	s.Require().NoError(err)
+	s.Equal("true", got)
+	got, err = runOp(Instr{Op: OpSizedIs, A: int32(KindInt64)}, IntValue(1))
+	s.Require().NoError(err)
+	s.Equal("false", got, "an int is not an int64")
+	got, err = runOp(Instr{Op: OpSizedCheck, A: int32(KindInt32)}, SizedValue(KindInt32, 7))
+	s.Require().NoError(err)
+	s.Equal("7", got)
+	_, err = runOp(Instr{Op: OpSizedCheck, A: int32(KindInt32)}, IntValue(7))
+	s.ErrorContains(err, "expected int32, got int")
+}
+
+func (s *sizedSuite) TestListIndexAndShiftCountTakeASizedInt() {
+	c := &Chunk{}
+	c.Emit(OpLoadConst, c.AddConst(IntValue(10)), 0)
+	c.Emit(OpLoadConst, c.AddConst(IntValue(20)), 0)
+	c.Emit(OpNewList, 2, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(KindUint8, 1)), 0)
+	c.Emit(OpGetIndex, 0, 0)
+	c.Emit(OpReturn, 0, 0)
+	got, err := NewVM(context.Background()).Run(c, NewEnv())
+	s.Require().NoError(err)
+	s.Equal("20", got.String())
+	shifted, err := runOp(Instr{Op: OpShl}, IntValue(1), SizedValue(KindInt64, 4))
+	s.Require().NoError(err)
+	s.Equal("16", shifted)
+}
+
+// convProbe builds `x = v; y = x converted to k; return y`. x lives raw when
+// v is sized, and tagged when it is an int.
+func convProbe(k SizedKind, mode ConvMode, v Value) *Chunk {
+	c := &Chunk{LocalCount: 2}
+	c.Emit(OpLoadConst, c.AddConst(v), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpSizedConv, int32(k), int32(mode))
+	c.Emit(OpSetLocal, 1, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpReturn, 0, 0)
+	PromoteRawLocals(c)
+	return c
+}
+
+// convWant is Go's answer for converting n to k: wrapped, or for a checked
+// conversion n itself when k holds it. ok is false when the check fails.
+func convWant(k SizedKind, mode ConvMode, n *big.Int) (string, bool) {
+	width := uint(8) << ((uint(k) - 1) % 4)
+	if mode == ConvWrap {
+		low := new(big.Int).And(n, new(big.Int).SetUint64(math.MaxUint64)).Uint64()
+		bits := k.wrap(low)
+		if k.signed() {
+			return strconv.FormatInt(int64(bits), 10), true
+		}
+		return strconv.FormatUint(bits, 10), true
+	}
+	lo, hi := new(big.Int), new(big.Int).Lsh(big.NewInt(1), width)
+	if k.signed() {
+		hi.Rsh(hi, 1)
+		lo.Neg(hi)
+	}
+	if n.Cmp(lo) < 0 || n.Cmp(hi) >= 0 {
+		return "", false
+	}
+	return n.String(), true
+}
+
+// convEdges are the values each conversion is probed at; convJITEdges the
+// subset also run natively, since each native compile maps memory.
+var (
+	convEdges    = []uint64{0, 1, 127, 128, 255, 256, 32767, 32768, 1 << 31, 1 << 32, 1 << 63, math.MaxUint64, math.MaxUint64 - 127}
+	convJITEdges = []uint64{0, 128, 1 << 63, math.MaxUint64}
+)
+
+// TestRawConversionMatchesGo holds the fused conversion, from a raw local of
+// every kind and from a tagged int, to Go's answer, interpreted and native.
+func (s *sizedSuite) TestRawConversionMatchesGo() {
+	was := JITEnabled()
+	defer SetJIT(was)
+	for src := SizedKind(0); src <= KindUint64; src++ {
+		for _, x := range convEdges {
+			v, n := IntValue(int64(x)>>16), big.NewInt(int64(x)>>16)
+			if src != 0 {
+				bits := src.wrap(x)
+				v, n = SizedValue(src, bits), new(big.Int).SetUint64(bits)
+				if src.signed() {
+					n.SetInt64(int64(bits))
+				}
+			}
+			modes := []bool{false}
+			if slices.Contains(convJITEdges, x) {
+				modes = append(modes, true)
+			}
+			for k := KindInt8; k <= KindUint64; k++ {
+				for _, mode := range []ConvMode{ConvChecked, ConvWrap} {
+					c := convProbe(k, mode, v)
+					s.Require().Equal(OpRawConv, c.Code[2].Op, "%s to %s was not fused raw", v, k)
+					want, ok := convWant(k, mode, n)
+					for _, jit := range modes {
+						SetJIT(jit)
+						got, err := NewVM(context.Background()).Run(c, NewEnv())
+						if !ok {
+							s.Require().ErrorContains(err, "does not fit", "%s %s to %s jit=%v", src, v, k, jit)
+							continue
+						}
+						s.Require().NoError(err, "%s %s to %s mode %d jit=%v", src, v, k, mode, jit)
+						s.Require().Equal(want, got.String(), "%s %s to %s mode %d jit=%v", src, v, k, mode, jit)
+					}
+				}
+			}
+		}
+	}
 }
 
 func (s *sizedSuite) TestToIntRefusesPast48Bits() {

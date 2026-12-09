@@ -3,6 +3,7 @@ package buzz
 import (
 	"fmt"
 	"maps"
+	"math/big"
 	"slices"
 	"sort"
 	"strconv"
@@ -13,6 +14,377 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/types"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
+
+// sizedOperators are the operators whose operands share one sized type, so an
+// expected sized type flows into both.
+var sizedOperators = map[string]bool{
+	"+": true, "-": true, "*": true, "/": true, "%": true,
+	"&": true, "|": true, "^": true, "<<": true, ">>": true,
+}
+
+// registerTypeExports makes the names an imported module exports nameable. A
+// type an import already declares under the same name is reported, since the
+// two would otherwise shadow each other silently.
+func (c *checker) registerTypeExports(prog *ast.Program, exports map[string]types.Type) {
+	if len(exports) == 0 {
+		return
+	}
+	if c.typeExports == nil {
+		c.typeExports = map[string]types.Type{}
+	}
+	for name, t := range exports {
+		if prior, ok := c.namedType(name); ok && prior != t {
+			c.errorf(firstImportPos(prog), "type %q is exported by an imported module and also declared by another import", name)
+		}
+		c.typeExports[name] = t
+		c.types[name] = t
+	}
+}
+
+func firstImportPos(prog *ast.Program) ast.Pos {
+	for _, s := range prog.Stmts {
+		if imp, ok := s.(*ast.ImportStmt); ok {
+			return imp.Pos
+		}
+	}
+	return ast.Pos{}
+}
+
+// sizedKind is t's sized kind, resolving a declared name first, or 0.
+func (c *checker) sizedKind(t types.Type) ast.SizedKind {
+	if t == nil {
+		return 0
+	}
+	if n, ok := t.(*types.NamedType); ok {
+		t = c.resolveType(n)
+	}
+	return ast.SizedKind(types.SizedKind(t))
+}
+
+func sizedName(k ast.SizedKind) string { return types.SizedByKind(uint8(k)).TypeName() }
+
+func dynamicType(t types.Type) bool { return t == types.Any || t == types.Unknown }
+
+// untypedIntConst reports whether n is built from integer literals alone, the
+// only expression a sized operand on the other side retypes.
+func untypedIntConst(n ast.Node) bool {
+	switch v := n.(type) {
+	case *ast.IntLit:
+		return true
+	case *ast.UnaryExpr:
+		return (v.Op == "-" || v.Op == "~") && untypedIntConst(v.Operand)
+	case *ast.BinaryExpr:
+		return sizedOperators[v.Op] && untypedIntConst(v.Left) && untypedIntConst(v.Right)
+	}
+	return false
+}
+
+// convertHint is the fix line for assigning got where want is wanted when one
+// of them is sized, or "".
+func (c *checker) convertHint(got, want types.Type) string {
+	if c.sizedKind(want) == 0 && c.sizedKind(got) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; convert it with `x as %s` (checked) or %s(x) (wrapping)", want.TypeName(), want.TypeName())
+}
+
+// inferIntLit types an integer literal: sized when its own expected type is,
+// else int. negated says a unary minus owns the range check.
+func (c *checker) inferIntLit(v *ast.IntLit, negated bool) types.Type {
+	want := c.sizedWant(v)
+	v.Sized = c.sizedKind(want)
+	mag := new(big.Int).SetUint64(uint64(v.Val))
+	if v.Sized == 0 {
+		if uint64(v.Val) >= 1<<47 {
+			c.errorfc(v.Pos, TypeMismatch, "int overflow: %s does not fit a 48-bit int", mag)
+		}
+		return types.Int
+	}
+	if negated {
+		c.constMemo()[v] = mag
+	} else {
+		c.setConst(v, v.Sized, mag, v.Pos)
+	}
+	return want
+}
+
+func (c *checker) constMemo() map[ast.Node]*big.Int {
+	if c.sizedConsts == nil {
+		c.sizedConsts = map[ast.Node]*big.Int{}
+	}
+	return c.sizedConsts
+}
+
+// setConst records n's constant value, reporting it once when it does not fit k.
+func (c *checker) setConst(n ast.Node, k ast.SizedKind, v *big.Int, pos ast.Pos) {
+	if !sizedFits(k, v) {
+		c.errorfc(pos, TypeMismatch, "constant %s overflows %s", v, sizedName(k))
+		c.constMemo()[n] = nil
+		return
+	}
+	c.constMemo()[n] = v
+}
+
+// sizedFits reports whether v lies in kind k's range.
+func sizedFits(k ast.SizedKind, v *big.Int) bool {
+	width := uint(8) << ((uint(k) - 1) % 4)
+	lo, hi := new(big.Int), new(big.Int).Lsh(big.NewInt(1), width)
+	if k <= 4 {
+		hi.Rsh(hi, 1)
+		lo.Neg(hi)
+	}
+	return v.Cmp(lo) >= 0 && v.Cmp(hi) < 0
+}
+
+// constOperands returns n's operands' values. known is false when either is
+// not a constant; ok is false when either overflowed.
+func (c *checker) constOperands(ns ...ast.Node) (vals []*big.Int, known, ok bool) {
+	for _, n := range ns {
+		v, present := c.sizedConsts[n]
+		if !present {
+			return nil, false, false
+		}
+		vals = append(vals, v)
+	}
+	for _, v := range vals {
+		if v == nil {
+			return nil, true, false
+		}
+	}
+	return vals, true, true
+}
+
+// foldBinary folds a sized binary expression over constants, Go's rule for
+// typed constants: an overflow or a division by zero is a compile error.
+func (c *checker) foldBinary(v *ast.BinaryExpr) {
+	vals, known, ok := c.constOperands(v.Left, v.Right)
+	if !known {
+		return
+	}
+	if !ok {
+		c.constMemo()[v] = nil
+		return
+	}
+	l, r := vals[0], vals[1]
+	out := new(big.Int)
+	switch v.Op {
+	case "+":
+		out.Add(l, r)
+	case "-":
+		out.Sub(l, r)
+	case "*":
+		out.Mul(l, r)
+	case "/", "%":
+		if r.Sign() == 0 {
+			c.errorfc(v.Pos, TypeMismatch, "division by zero in a %s constant", sizedName(v.Sized))
+			c.constMemo()[v] = nil
+			return
+		}
+		if v.Op == "/" {
+			out.Quo(l, r)
+		} else {
+			out.Rem(l, r)
+		}
+	case "&":
+		out.And(l, r)
+	case "|":
+		out.Or(l, r)
+	case "^":
+		out.Xor(l, r)
+	case "<<", ">>":
+		if r.Sign() < 0 {
+			c.errorfc(v.Pos, TypeMismatch, "negative shift count %s", r)
+			c.constMemo()[v] = nil
+			return
+		}
+		count := uint(min(r.Uint64(), 128))
+		if v.Op == "<<" {
+			out.Lsh(l, count)
+		} else {
+			out.Rsh(l, count)
+		}
+	default:
+		return
+	}
+	c.setConst(v, v.Sized, out, v.Pos)
+}
+
+// sizedBinary types a binary expression with a sized operand. Both sides of an
+// arithmetic, bitwise or comparison operator must be the one sized type; a
+// shift count may be any integer. done is false when no operand is sized.
+func (c *checker) sizedBinary(v *ast.BinaryExpr, left, right types.Type) (types.Type, bool) {
+	ls, rs := c.sizedKind(left), c.sizedKind(right)
+	if ls == 0 && rs == 0 {
+		return nil, false
+	}
+	switch v.Op {
+	case "<<", ">>":
+		if ls == 0 {
+			if left == types.Int || dynamicType(left) {
+				return left, true
+			}
+			return nil, false
+		}
+		if rs == 0 && right != types.Int && !dynamicType(right) {
+			c.errorfc(v.Pos, TypeMismatch, "shift count must be an integer, got %s", right.TypeName())
+		}
+		v.Sized = ls
+		c.foldBinary(v)
+		return left, true
+	case "+", "-", "*", "/", "%", "&", "|", "^":
+		if v.Op == "+" && (left == types.Str || right == types.Str) {
+			return nil, false
+		}
+		if ls != rs {
+			if dynamicType(left) || dynamicType(right) {
+				return types.Unknown, true
+			}
+			c.mixedOperands(v, left, right)
+			if ls != 0 {
+				return left, true
+			}
+			return right, true
+		}
+		v.Sized = ls
+		c.foldBinary(v)
+		return left, true
+	case "==", "!=", "<", "<=", ">", ">=":
+		if ls == rs {
+			v.Sized = ls
+			return types.Bool, true
+		}
+		nullable := (v.Op == "==" || v.Op == "!=") && (left == types.Null || right == types.Null)
+		if !nullable && !dynamicType(left) && !dynamicType(right) {
+			c.mixedOperands(v, left, right)
+		}
+		return types.Bool, true
+	}
+	return nil, false
+}
+
+func (c *checker) mixedOperands(v *ast.BinaryExpr, left, right types.Type) {
+	c.errorfc(v.Pos, TypeMismatch, "mismatched types %s and %s for %s; convert one side with `x as T` (checked) or T(x) (wrapping)",
+		left.TypeName(), right.TypeName(), v.Op)
+}
+
+// sizedUnary types `-x` and `~x` over a sized operand. A literal under the
+// minus is ranged as one negative constant, so the most negative value is
+// writable.
+func (c *checker) sizedUnary(v *ast.UnaryExpr) (types.Type, bool) {
+	if v.Op != "-" && v.Op != "~" {
+		return nil, false
+	}
+	var t types.Type
+	want := c.sizedWant(v)
+	switch lit, isLit := v.Operand.(*ast.IntLit); {
+	case want == nil:
+		t = c.infer(v.Operand)
+	case isLit && v.Op == "-":
+		c.expected = append(c.expected, want)
+		c.expectedNode = append(c.expectedNode, lit)
+		t = c.inferIntLit(lit, true)
+		c.expected = c.expected[:len(c.expected)-1]
+		c.expectedNode = c.expectedNode[:len(c.expectedNode)-1]
+	default:
+		t = c.inferExpected(v.Operand, want)
+	}
+	k := c.sizedKind(t)
+	if k == 0 {
+		return c.unsizedUnary(v, t), true
+	}
+	v.Sized = k
+	vals, known, ok := c.constOperands(v.Operand)
+	switch {
+	case !known:
+	case !ok:
+		c.constMemo()[v] = nil
+	case v.Op == "-":
+		c.setConst(v, k, new(big.Int).Neg(vals[0]), v.Pos)
+	case k <= 4:
+		c.setConst(v, k, new(big.Int).Not(vals[0]), v.Pos)
+	default:
+		width := uint(8) << ((uint(k) - 1) % 4)
+		mask := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), width), big.NewInt(1))
+		c.setConst(v, k, new(big.Int).Xor(mask, vals[0]), v.Pos)
+	}
+	return t, true
+}
+
+// unsizedUnary is inferUnary's rule over an operand already inferred.
+func (c *checker) unsizedUnary(v *ast.UnaryExpr, t types.Type) types.Type {
+	if t == types.Any || t == types.Unknown || t == types.Int || (v.Op == "-" && t == types.Double) {
+		if v.Op == "~" {
+			return types.Int
+		}
+		return t
+	}
+	if v.Op == "-" {
+		c.errorfc(v.Pos, TypeMismatch, "unary - requires numeric operand, got %s", t.TypeName())
+		return types.Any
+	}
+	c.errorfc(v.Pos, TypeMismatch, "unary ~ requires int operand, got %s", t.TypeName())
+	return types.Int
+}
+
+// conversionTarget is the sized type a call's callee names, `int64` or
+// `ints\int64`, or nil when the callee is anything else.
+func (c *checker) conversionTarget(callee ast.Node) types.Type {
+	var name string
+	switch v := callee.(type) {
+	case *ast.IdentExpr:
+		if _, bound := c.lookup(v.Name); bound {
+			return nil
+		}
+		name = v.Name
+	case *ast.MemberExpr:
+		qual, isName := v.Object.(*ast.IdentExpr)
+		if !v.Namespaced || !isName {
+			return nil
+		}
+		if _, bound := c.lookup(qual.Name); !bound {
+			return nil
+		}
+		name = v.Name
+	default:
+		return nil
+	}
+	t, ok := c.namedType(name)
+	if !ok || types.SizedKind(t) == 0 {
+		return nil
+	}
+	return t
+}
+
+// inferConversion types `T(x)`, Go's conversion: an integer wraps to T's width
+// and never throws. A double has no wrapping meaning, so it takes `as`.
+func (c *checker) inferConversion(v *ast.CallExpr, target types.Type) types.Type {
+	v.Convert = c.sizedKind(target)
+	if len(v.Args) != 1 || len(v.ArgNames) > 0 && v.ArgNames[0] != "" {
+		c.errorfc(v.Pos, ArgumentError, "%s(x) takes exactly one unlabeled argument", target.TypeName())
+		for _, a := range v.Args {
+			c.infer(a)
+		}
+		return target
+	}
+	src := c.inferExpected(v.Args[0], target)
+	c.checkConvertSource(v.Pos, src, target, true)
+	return target
+}
+
+// checkConvertSource reports a value that cannot convert to sized target. A
+// wrapping conversion takes integers only.
+func (c *checker) checkConvertSource(pos ast.Pos, src, target types.Type, wrapping bool) {
+	switch {
+	case dynamicType(src) || src == types.Int || c.sizedKind(src) != 0:
+		return
+	case src == types.Double && !wrapping:
+		return
+	case src == types.Double:
+		c.errorfc(pos, TypeMismatch, "%s(x) wraps an integer; convert a double with `x as %s`", target.TypeName(), target.TypeName())
+		return
+	}
+	c.errorfc(pos, TypeMismatch, "cannot convert %s to %s", src.TypeName(), target.TypeName())
+}
 
 // typeError is a type-checking diagnostic. Code is its BZZ diagnostic code, or empty for an error kind that
 // has not been given a specific code (which then renders as a plain message, no code, no docs link).
@@ -131,6 +503,15 @@ type checker struct {
 	// expected is the stack of types expected at the position being inferred; see
 	// inferExpected. Empty outside any annotated context.
 	expected []types.Type
+	// expectedNode is the node each expected entry was pushed for. A literal
+	// takes a sized type only from its own entry, never from an ancestor's.
+	expectedNode []ast.Node
+	// typeExports are the type names imported modules export (SetModuleTypes),
+	// nameable bare and through the module's qualifier.
+	typeExports map[string]types.Type
+	// sizedConsts holds each sized constant expression's value, or nil once one
+	// has overflowed and been reported.
+	sizedConsts map[ast.Node]*big.Int
 	// moduleFuncs maps each imported module's bound name to its exported function
 	// declarations. collectTopLevel uses this to build a typed namespace ObjectType
 	// for the import so qualified access (e.g. state\wm()) resolves precisely.
@@ -335,7 +716,7 @@ func checkWithGlobals(prog *ast.Program, extraGlobals []string, imported []ast.N
 //	measured: BenchmarkSessionImportedTypes -43% B/op, -77% allocs/op (benchstat, n=10).
 //	trade-off: a global resolves through two map layers (scopes[0], then base), and
 //	a type a check rewrites must be copied out of base first (ownBaseObject).
-func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPrelude, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, declImports map[string]map[string]string, private map[string]bool, embedded bool, valueImports map[string]bool, nested *chunkNamespaces, importNamespaces map[string]string, closedEnums map[string]bool) (errs []typeError, warnings []typeError) {
+func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPrelude, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, declImports map[string]map[string]string, private map[string]bool, embedded bool, valueImports map[string]bool, nested *chunkNamespaces, importNamespaces map[string]string, closedEnums map[string]bool, typeExports ...map[string]types.Type) (errs []typeError, warnings []typeError) {
 	c := &checker{
 		nested:           nested,
 		importNamespaces: importNamespaces,
@@ -353,6 +734,10 @@ func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPr
 	}
 	// Sized for the globals and top-level declarations defined here up front.
 	c.scopes = append(c.scopes, make(map[string]scopeEntry, len(extraGlobals)+len(prog.Stmts)))
+	for _, exports := range typeExports {
+		c.registerTypeExports(prog, exports)
+	}
+	prog.Checked = true
 	for _, name := range extraGlobals {
 		if _, ok := c.scopes[0][name]; ok {
 			continue
@@ -768,6 +1153,9 @@ func importBindsByValue(path string) bool {
 // (current-file decls) and checkWithGlobals (flat-imported decls).
 func (c *checker) registerTypeDecls(decls []ast.Node) {
 	for _, d := range decls {
+		if name := typeDeclName(d); c.typeExports[name] != nil {
+			c.errorf(ast.NodePos(d), "type %q is declared here and also exported by an imported module; rename this declaration", name)
+		}
 		switch v := d.(type) {
 		case *ast.ObjectDecl:
 			ot := c.buildObjectType(v)
@@ -1068,13 +1456,14 @@ func (c *checker) checkDecl(v *ast.DeclStmt) {
 	if v.TypeAnnot != "" {
 		annotTyp := annot
 		if !c.compat(inferred, annotTyp) {
-			c.errorfc(v.Pos, TypeMismatch, "cannot assign %s to %s variable %q",
-				inferred.TypeName(), annotTyp.TypeName(), v.Name)
+			c.errorfc(v.Pos, TypeMismatch, "cannot assign %s to %s variable %q%s",
+				inferred.TypeName(), annotTyp.TypeName(), v.Name, c.convertHint(inferred, annotTyp))
 		} else if what, isNull := c.possiblyNullName(v.Value); isNull && !strings.HasSuffix(strings.TrimSpace(v.TypeAnnot), "?") && annotTyp != types.Any && annotTyp != types.Unknown {
 			c.errorfc(v.Pos, TypeMismatch, "cannot assign optional %s to non-optional %s variable %q", what, annotTyp.TypeName(), v.Name)
 		}
 		declTyp = annotTyp
 	}
+	v.Sized = c.sizedKind(declTyp)
 	c.checkLocalShadowing(v)
 	c.define(v.Name, declTyp, v.IsConst)
 	// Only a LOCAL var is tracked: scopes[0] is the global scope, where a var may be
@@ -1120,7 +1509,7 @@ func (c *checker) checkAssign(v *ast.AssignStmt) {
 			// resolves against the declaration.
 			rhs := c.inferExpected(v.Value, e.typ)
 			if !c.compat(rhs, e.typ) {
-				c.errorfc(v.Pos, TypeMismatch, "cannot assign %s to %s", rhs.TypeName(), e.typ.TypeName())
+				c.errorfc(v.Pos, TypeMismatch, "cannot assign %s to %s%s", rhs.TypeName(), e.typ.TypeName(), c.convertHint(rhs, e.typ))
 			} else if what, isNull := c.possiblyNullName(v.Value); isNull && e.nonOptional && !e.optional {
 				c.errorfc(v.Pos, TypeMismatch, "cannot assign optional %s to non-optional %q", what, id.Name)
 			}
@@ -1665,8 +2054,24 @@ func (c *checker) checkObjectDecl(v *ast.ObjectDecl) {
 // whose arguments push their own parameter types.
 func (c *checker) inferExpected(n ast.Node, want types.Type) types.Type {
 	c.expected = append(c.expected, want)
-	defer func() { c.expected = c.expected[:len(c.expected)-1] }()
+	c.expectedNode = append(c.expectedNode, n)
+	defer func() {
+		c.expected = c.expected[:len(c.expected)-1]
+		c.expectedNode = c.expectedNode[:len(c.expectedNode)-1]
+	}()
 	return c.infer(n)
+}
+
+// sizedWant is the sized type expected for n itself, or nil.
+func (c *checker) sizedWant(n ast.Node) types.Type {
+	if len(c.expected) == 0 || c.expectedNode[len(c.expectedNode)-1] != n {
+		return nil
+	}
+	want := c.expected[len(c.expected)-1]
+	if c.sizedKind(want) == 0 {
+		return nil
+	}
+	return c.resolveType(want)
 }
 
 // wantType is the type expected at the current position, or nil outside any
@@ -1852,7 +2257,7 @@ func (c *checker) infer(n ast.Node) types.Type {
 		v.Resolved = canonicalTypeName(c.infer(v.Operand))
 		return types.TypeVal
 	case *ast.IntLit:
-		return types.Int
+		return c.inferIntLit(v, false)
 	case *ast.FloatLit:
 		return types.Double
 	case *ast.StringLit:
@@ -1998,10 +2403,18 @@ func (c *checker) infer(n ast.Node) types.Type {
 		return et
 	case *ast.IsExpr:
 		c.infer(v.Expr)
+		(&typeNameWalk{c: c}).annot(v.Pos, v.TypeName, c.genericParams)
+		v.Sized = c.sizedKind(c.resolveAnnot(v.TypeName))
 		return types.Bool
 	case *ast.AsExpr:
-		c.infer(v.Expr)
-		return c.resolveAnnot(v.TypeName)
+		src := c.infer(v.Expr)
+		(&typeNameWalk{c: c}).annot(v.Pos, v.TypeName, c.genericParams)
+		target := c.resolveAnnot(v.TypeName)
+		if k := c.sizedKind(target); k != 0 {
+			v.Sized = k
+			c.checkConvertSource(v.Pos, src, target, false)
+		}
+		return target
 	case *ast.CatchExpr:
 		// `expr catch default` evaluates to expr's success type, which is therefore also
 		// the expected type for the default -- the two are alternatives for one value,
@@ -2107,7 +2520,15 @@ func (c *checker) inferBinary(v *ast.BinaryExpr) types.Type {
 	// hint ignores it. Only the enum-case shorthand reads it today, and comparing
 	// against a bare case is the shape upstream uses most.
 	var left, right types.Type
-	if _, leftIsCase := v.Left.(*ast.EnumCaseExpr); leftIsCase {
+	if want := c.sizedWant(v); want != nil && sizedOperators[v.Op] {
+		// The expected type flows down to the literal leaves: `final x: int64 = 1 << 40`.
+		left = c.inferExpected(v.Left, want)
+		if v.Op == "<<" || v.Op == ">>" {
+			right = c.infer(v.Right)
+		} else {
+			right = c.inferExpected(v.Right, want)
+		}
+	} else if _, leftIsCase := v.Left.(*ast.EnumCaseExpr); leftIsCase {
 		// A bare case on the LEFT has to wait for the right side to name its enum.
 		// Inferring left-first here would REPORT "cannot infer which enum" before any
 		// hint existed, and the re-infer below cannot retract an emitted error -- which
@@ -2122,6 +2543,12 @@ func (c *checker) inferBinary(v *ast.BinaryExpr) types.Type {
 			// enum; re-infer it now that there is something to resolve against.
 			left = c.inferExpected(v.Left, right)
 		}
+	}
+	if left == types.Int && untypedIntConst(v.Left) && c.sizedKind(right) != 0 && v.Op != "<<" && v.Op != ">>" {
+		left = c.inferExpected(v.Left, right)
+	}
+	if t, done := c.sizedBinary(v, left, right); done {
+		return t
 	}
 	switch v.Op {
 	case "+":
@@ -2264,6 +2691,9 @@ func (c *checker) numericResult(p ast.Pos, left, right types.Type) types.Type {
 }
 
 func (c *checker) inferUnary(v *ast.UnaryExpr) types.Type {
+	if t, done := c.sizedUnary(v); done {
+		return t
+	}
 	t := c.infer(v.Operand)
 	switch v.Op {
 	case "-":
@@ -2285,6 +2715,9 @@ func (c *checker) inferUnary(v *ast.UnaryExpr) types.Type {
 }
 
 func (c *checker) inferCall(v *ast.CallExpr) types.Type {
+	if target := c.conversionTarget(v.Callee); target != nil {
+		return c.inferConversion(v, target)
+	}
 	if id, ok := v.Callee.(*ast.IdentExpr); ok {
 		if _, defined := c.lookup(id.Name); !defined {
 			if hint := undefinedCallHint(id.Name, v.Args); hint != "" {

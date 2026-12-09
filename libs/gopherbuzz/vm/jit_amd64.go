@@ -649,6 +649,38 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 			emitRawArith(rawSpec(ins.B>>16), ip)
 			st(rR10, slotOff(ins.A), rAX)
 
+		case OpRawConv:
+			spec := convSpec(ins.C)
+			k, src := spec.kind(), spec.source()
+			if src != 0 {
+				ld(rAX, rR10, slotOff(ins.B))
+			} else {
+				// A tagged source must be an int; anything else is the interpreter's.
+				ld(rAX, rR8, slotOff(ins.B))
+				rr(x86.AMOVQ, rAX, rDX)
+				ri(x86.ASHRQ, 48, rDX)
+				cmpImm(rDX, jitIntHi16)
+				br(x86.AJNE, deoptFor(ip))
+				decodeInt(rAX)
+			}
+			wrap := rawWrapAs(k)
+			switch {
+			case spec.mode() == ConvChecked:
+				// A value that does not fit deopts, and the interpreter throws.
+				if wrap != obj.AXXX {
+					rr(wrap, rAX, rCX)
+					rr(x86.ACMPQ, rAX, rCX)
+					br(x86.AJNE, deoptFor(ip))
+				}
+				if (src == 0 || src.signed()) != k.signed() {
+					rr(x86.ATESTQ, rAX, rAX)
+					br(x86.AJMI, deoptFor(ip))
+				}
+			case wrap != obj.AXXX:
+				rr(wrap, rAX, rAX)
+			}
+			st(rR10, slotOff(ins.A), rAX)
+
 		case OpRawCmpLL, OpRawCmpLC:
 			spec := rawSpec(ins.C)
 			target := int(code[ip+1].A)

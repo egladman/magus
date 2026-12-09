@@ -14,7 +14,14 @@ func NodePos(n Node) Pos { return n.astPos() }
 // Program is the top-level node.
 type Program struct {
 	Stmts []Node
+	// Checked is set by the checker. Only then are the Sized marks on the nodes
+	// below set, so a compiler meeting a sized annotation without it refuses.
+	Checked bool
 }
+
+// SizedKind is the sized integer type the checker marks on a node. It is
+// numbered as vm.SizedKind, 1 for int8 through 8 for uint64, and 0 for none.
+type SizedKind uint8
 
 // ---- statements ----
 
@@ -43,6 +50,8 @@ type DeclStmt struct {
 	Name       string
 	TypeAnnot  string // optional explicit type, e.g. "int", "[str]"
 	Value      Node
+	// Sized is the declared variable's sized type.
+	Sized SizedKind
 }
 
 // AssignStmt: target = value;  (target is *IdentExpr, *MemberExpr, or *IndexExpr)
@@ -254,6 +263,8 @@ type BinaryExpr struct {
 	Op    string
 	Left  Node
 	Right Node
+	// Sized is the operands' sized type: for a shift, the left operand's.
+	Sized SizedKind
 }
 
 // UnaryExpr: op operand  (op is "-" or "!")
@@ -261,6 +272,7 @@ type UnaryExpr struct {
 	Pos
 	Op      string
 	Operand Node
+	Sized   SizedKind
 }
 
 // TypeExpr: `<[str]>` (a TYPE written where a value goes). Annot is the type as
@@ -328,6 +340,9 @@ type CallExpr struct {
 	// the checker uses it as the call's result type for generic accessors whose
 	// return type the type arg names.
 	TypeArg string
+	// Convert marks `T(x)` whose callee names sized type T: Go's wrapping
+	// conversion, not a call.
+	Convert SizedKind
 }
 
 // MemberExpr: object.name. OptionalRecv is set for the graceful-unwrapping form
@@ -472,7 +487,11 @@ type StringLit struct {
 // IntLit: 42
 type IntLit struct {
 	Pos
+	// Val is the literal's magnitude, which may reach 2^64-1: a value past
+	// MaxInt64 is held as its bits. The token holds no sign.
 	Val int64
+	// Sized is the type the literal takes from its context.
+	Sized SizedKind
 }
 
 // FloatLit: 3.14
@@ -526,6 +545,8 @@ type IsExpr struct {
 	Pos
 	Expr     Node
 	TypeName string
+	// Sized is set when TypeName resolved to a sized type.
+	Sized SizedKind
 }
 
 // AsExpr: expr as TypeName
@@ -536,6 +557,9 @@ type AsExpr struct {
 	// Optional marks the `as?` form (upstream Buzz): a cast that yields null on
 	// a type mismatch instead of erroring. Plain `as` coerces or errors.
 	Optional bool
+	// Sized is set when TypeName resolved to a sized type. Plain `as` to one
+	// keeps the number or throws.
+	Sized SizedKind
 }
 
 // CatchExpr: callExpr catch defaultExpr — upstream Buzz's inline catch. If the

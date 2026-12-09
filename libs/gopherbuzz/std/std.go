@@ -73,6 +73,7 @@ var Modules = []buzz.Module{
 	// the name gopherbuzz already published. Importing both in one program would exec
 	// the source twice, which no caller has reason to do.
 	{Name: "test", Labels: []string{buzz.LabelUpstream}, Bind: source("test", testingSource)},
+	{Name: "ints", Labels: []string{buzz.LabelGopherbuzz}, Bind: bindInts},
 }
 
 // synthetic returns a Bind that installs a synthetic (host-value) module built by
