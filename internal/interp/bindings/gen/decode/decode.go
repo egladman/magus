@@ -28,6 +28,7 @@ import (
 	"github.com/egladman/magus/libs/termkit/screen"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
+	containertypes "github.com/egladman/magus/types/container"
 	difftypes "github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/types/feedback"
 	imagetypes "github.com/egladman/magus/types/image"
@@ -9616,6 +9617,208 @@ func decodeArchiveOptions(v vm.Value, path string) (types.ArchiveOptions, error)
 		default:
 			return out, unknownMember(path, "Options", key)
 		}
+	}
+	return out, nil
+}
+
+// DecodeContainerMount decodes a Buzz Mount, an object instance or a map, into a containertypes.Mount.
+func DecodeContainerMount(v vm.Value) (containertypes.Mount, error) {
+	return decodeContainerMount(v, "mount")
+}
+
+func decodeContainerMount(v vm.Value, path string) (containertypes.Mount, error) {
+	var out containertypes.Mount
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Mount", v)
+	}
+	hasSource := false
+	hasDestination := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "source":
+			hasSource = true
+			sSource, err := decodeString(item, path+".source")
+			if err != nil {
+				return out, err
+			}
+			out.Source = sSource
+		case "destination":
+			hasDestination = true
+			sDestination, err := decodeString(item, path+".destination")
+			if err != nil {
+				return out, err
+			}
+			out.Destination = sDestination
+		default:
+			return out, unknownMember(path, "Mount", key)
+		}
+	}
+	if !hasSource {
+		return out, missingMember(path, "Mount", "source")
+	}
+	if !hasDestination {
+		return out, missingMember(path, "Mount", "destination")
+	}
+	return out, nil
+}
+
+// DecodeContainerPersistentDir decodes a Buzz PersistentDir, an object instance or a map, into a containertypes.PersistentDir.
+func DecodeContainerPersistentDir(v vm.Value) (containertypes.PersistentDir, error) {
+	return decodeContainerPersistentDir(v, "persistentDir")
+}
+
+func decodeContainerPersistentDir(v vm.Value, path string) (containertypes.PersistentDir, error) {
+	var out containertypes.PersistentDir
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "PersistentDir", v)
+	}
+	hasName := false
+	hasDestination := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "name":
+			hasName = true
+			sName, err := decodeString(item, path+".name")
+			if err != nil {
+				return out, err
+			}
+			out.Name = sName
+		case "destination":
+			hasDestination = true
+			sDestination, err := decodeString(item, path+".destination")
+			if err != nil {
+				return out, err
+			}
+			out.Destination = sDestination
+		default:
+			return out, unknownMember(path, "PersistentDir", key)
+		}
+	}
+	if !hasName {
+		return out, missingMember(path, "PersistentDir", "name")
+	}
+	if !hasDestination {
+		return out, missingMember(path, "PersistentDir", "destination")
+	}
+	return out, nil
+}
+
+// DecodeContainerProcess decodes a Buzz Process, an object instance or a map, into a containertypes.Process.
+func DecodeContainerProcess(v vm.Value) (containertypes.Process, error) {
+	return decodeContainerProcess(v, "process")
+}
+
+func decodeContainerProcess(v vm.Value, path string) (containertypes.Process, error) {
+	var out containertypes.Process
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Process", v)
+	}
+	hasArgs := false
+	hasCwd := false
+	hasUser := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "args":
+			hasArgs = true
+			strsArgs, err := decodeStringList(item, path+".args")
+			if err != nil {
+				return out, err
+			}
+			out.Args = strsArgs
+		case "env":
+			entriesEnv, err := decodeMap(item, path+".env", "{str: str}")
+			if err != nil {
+				return out, err
+			}
+			if keys := entriesEnv.MapKeys(); len(keys) > 0 {
+				mappedEnv := make(map[string]string, len(keys))
+				for _, keyEnv := range keys {
+					elemEnv, _ := entriesEnv.MapGet(keyEnv)
+					var valueEnv string
+					sEnvValue, err := decodeString(elemEnv, fmt.Sprintf("%s[%q]", path+".env", keyEnv))
+					if err != nil {
+						return out, err
+					}
+					valueEnv = sEnvValue
+					mappedEnv[keyEnv] = valueEnv
+				}
+				out.Env = mappedEnv
+			}
+		case "cwd":
+			hasCwd = true
+			sCwd, err := decodeString(item, path+".cwd")
+			if err != nil {
+				return out, err
+			}
+			out.Cwd = sCwd
+		case "user":
+			hasUser = true
+			xUser, err := decodeContainerUser(item, path+".user")
+			if err != nil {
+				return out, err
+			}
+			out.User = xUser
+		default:
+			return out, unknownMember(path, "Process", key)
+		}
+	}
+	if !hasArgs {
+		return out, missingMember(path, "Process", "args")
+	}
+	if !hasCwd {
+		return out, missingMember(path, "Process", "cwd")
+	}
+	if !hasUser {
+		return out, missingMember(path, "Process", "user")
+	}
+	return out, nil
+}
+
+// DecodeContainerUser decodes a Buzz User, an object instance or a map, into a containertypes.User.
+func DecodeContainerUser(v vm.Value) (containertypes.User, error) {
+	return decodeContainerUser(v, "user")
+}
+
+func decodeContainerUser(v vm.Value, path string) (containertypes.User, error) {
+	var out containertypes.User
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "User", v)
+	}
+	hasUid := false
+	hasGid := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "uid":
+			hasUid = true
+			nUID, err := decodeInt(item, path+".uid")
+			if err != nil {
+				return out, err
+			}
+			out.UID = int(nUID)
+		case "gid":
+			hasGid = true
+			nGID, err := decodeInt(item, path+".gid")
+			if err != nil {
+				return out, err
+			}
+			out.GID = int(nGID)
+		default:
+			return out, unknownMember(path, "User", key)
+		}
+	}
+	if !hasUid {
+		return out, missingMember(path, "User", "uid")
+	}
+	if !hasGid {
+		return out, missingMember(path, "User", "gid")
 	}
 	return out, nil
 }

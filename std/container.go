@@ -26,14 +26,14 @@ var Container = Module{
 	Methods: []Method{
 		{
 			Name: "layer",
-			Doc: "Run process in a container made from the layout at from, and write a layout at to holding one more layer. " +
+			Doc: "Run process in a container made from the layout at layout, and write a layout at to holding one more layer. " +
 				"The layer is kept only when the process exits 0 and no mount changed while it ran. " +
-				"A kept layer is a cache entry under a key of from's manifest digest, the process, network, mounts and persistent directories: " +
+				"A kept layer is a cache entry under a key of layout's manifest digest, the process, network, mounts and persistent directories: " +
 				"a hit starts no process, and an egress process runs again only under the update charm. " +
 				"Mounts are read-only workspace directories named relative to the workspace root. " +
 				"A persistent directory is kept between processes and is in neither the layer nor the key.",
 			Args: []Arg{
-				{Name: "from"},
+				{Name: "layout"},
 				{Name: "to"},
 				{Name: "process", Object: "Process"},
 				{Name: "network", Enum: "Network"},

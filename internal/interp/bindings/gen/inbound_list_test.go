@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/libs/termkit/screen"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
+	containertypes "github.com/egladman/magus/types/container"
 	difftypes "github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/types/feedback"
 	imagetypes "github.com/egladman/magus/types/image"
@@ -195,6 +196,10 @@ var inboundTypes = []inboundType{
 	{Name: "VersionKey", Zero: spells.VersionKey{}, Encode: func(v any) vm.Value { return ObjectVersionKey(v.(spells.VersionKey), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeVersionKey(v) }},
 	{Name: "Workspace", Zero: types.MagusWorkspace{}, Encode: func(v any) vm.Value { return ObjectMagusWorkspace(v.(types.MagusWorkspace), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeMagusWorkspace(v) }},
 	{Name: "archive\\Options", Zero: types.ArchiveOptions{}, Encode: func(v any) vm.Value { return ObjectArchiveOptions(v.(types.ArchiveOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeArchiveOptions(v) }},
+	{Name: "container\\Mount", Zero: containertypes.Mount{}, Encode: func(v any) vm.Value { return ObjectContainerMount(v.(containertypes.Mount)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerMount(v) }},
+	{Name: "container\\PersistentDir", Zero: containertypes.PersistentDir{}, Encode: func(v any) vm.Value { return ObjectContainerPersistentDir(v.(containertypes.PersistentDir)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerPersistentDir(v) }},
+	{Name: "container\\Process", Zero: containertypes.Process{}, Encode: func(v any) vm.Value { return ObjectContainerProcess(v.(containertypes.Process)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerProcess(v) }},
+	{Name: "container\\User", Zero: containertypes.User{}, Encode: func(v any) vm.Value { return ObjectContainerUser(v.(containertypes.User)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerUser(v) }},
 	{Name: "http\\Options", Zero: types.HTTPOptions{}, Encode: func(v any) vm.Value { return ObjectHTTPOptions(v.(types.HTTPOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPOptions(v) }},
 	{Name: "http\\Retry", Zero: types.HTTPRetry{}, Encode: func(v any) vm.Value { return ObjectHTTPRetry(v.(types.HTTPRetry)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPRetry(v) }},
 	{Name: "http\\ServerOptions", Zero: types.HTTPServerOptions{}, Encode: func(v any) vm.Value { return ObjectHTTPServerOptions(v.(types.HTTPServerOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPServerOptions(v) }},

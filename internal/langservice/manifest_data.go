@@ -58,6 +58,14 @@ var modules = []Module{
 		},
 	},
 	{
+		Name: "container",
+		Doc:  "Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.api names; nothing is detected.",
+		Methods: []Method{
+			{Name: "layer", Doc: "Run process in a container made from the layout at layout, and write a layout at to holding one more layer. The layer is kept only when the process exits 0 and no mount changed while it ran. A kept layer is a cache entry under a key of layout's manifest digest, the process, network, mounts and persistent directories: a hit starts no process, and an egress process runs again only under the update charm. Mounts are read-only workspace directories named relative to the workspace root. A persistent directory is kept between processes and is in neither the layer nor the key.", Sig: "container\\layer(layout: str, to: str, process: Process, network: Network, mounts: [Mount] = [<Mount>], persistentDirs: [PersistentDir] = [<PersistentDir>]) > Layout !> any"},
+			{Name: "bash", Doc: "The argv that runs script under bash with strict flags: [\"/bin/bash\", \"-euo\", \"pipefail\", \"-c\", script]. The flags are in the argv, so they are in the layer's history entry too.", Sig: "container\\bash(script: str) > [str]"},
+		},
+	},
+	{
 		Name: "crypto",
 		Doc:  "Content digests (SHA-256/512; SHA-1 and MD5 for legacy-checksum interop) and Ed25519 signing.",
 		Methods: []Method{
