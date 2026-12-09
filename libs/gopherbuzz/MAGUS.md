@@ -8,19 +8,23 @@ Depends on: [libs/proofread](../proofread/MAGUS.md)
 
 Query: `magus query project=libs/gopherbuzz`
 
-| Target                   | What it does                                                                              |
-| ------------------------ | ----------------------------------------------------------------------------------------- |
-| `generate`               | Regenerates MAGUS.md.                                                                     |
-| `format`                 |                                                                                           |
-| `golangci-lint`          | The tree-wide conventions over this module, through the custom golangci-lint.             |
-| `buzzgen-bench-generate` | Lowers the Go workloads under benchmarks/buzzgen to Buzz modules, with buzzgen.           |
-| `fuzz`                   | Fuzzes the lexer for 30s; `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides it. |
-| `buzz-build`             | Compiles the standalone buzz CLI, stamped with this module's version, not magus's.        |
-| `ci`                     | The anchor `magus affected ci` keys off.                                                  |
-| `conformance`            | Runs the upstream buzz suite at the pinned commit against the allowlist.                  |
-| `serialize-generate`     |                                                                                           |
-| `index-generate`         | Renders MAGUS.md, this project's target catalog.                                          |
-| `lint`                   |                                                                                           |
-| `build`                  |                                                                                           |
-| `test`                   | Runs the suite with -race under the default tags, then again under buzz_safe.             |
-| `buzzbench-test`         | Runs the benchmarks/comparison module's tests, which test's ./...                         |
+| Target                   | What it does                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generate`               | Regenerates MAGUS.md.                                                                                                                             |
+| `format`                 |                                                                                                                                                   |
+| `golangci-lint`          | The tree-wide conventions over this module, through the custom golangci-lint.                                                                     |
+| `test-386`               | Runs the suite as GOARCH=386.                                                                                                                     |
+| `test-arm`               | Runs the suite as GOARCH=arm at arm levels 5, 6 and 7 under qemu-arm in podman, each on a core of that level.                                     |
+| `bench-baseline`         | Records -count=10 runs of gate_benchmarks into benchmarks/baselines/<label>/, one benchstat input per platform, headed by the commit it measured. |
+| `buzzgen-bench-generate` | Lowers the Go workloads under benchmarks/buzzgen to Buzz modules, with buzzgen.                                                                   |
+| `fuzz`                   | Fuzzes the lexer for 30s; `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides it.                                                         |
+| `buzz-build`             | Compiles the standalone buzz CLI, stamped with this module's version, not magus's.                                                                |
+| `ci`                     | The anchor `magus affected ci` keys off.                                                                                                          |
+| `conformance`            | Runs the upstream buzz suite at the pinned commit against the allowlist.                                                                          |
+| `serialize-generate`     |                                                                                                                                                   |
+| `index-generate`         | Renders MAGUS.md, this project's target catalog.                                                                                                  |
+| `lint`                   |                                                                                                                                                   |
+| `build`                  |                                                                                                                                                   |
+| `test`                   | Runs the suite with -race under the default tags, then again under buzz_safe.                                                                     |
+| `buzzbench-test`         | Runs the benchmarks/comparison module's tests, which test's ./...                                                                                 |
+| `podman-machine`         | Holds the podman machine for the targets that run containers.                                                                                     |

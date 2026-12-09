@@ -190,6 +190,9 @@ func (f *fn) identExpr(x *ast.Ident) (string, error) {
 			return "", err
 		}
 	}
+	if v, ok := obj.(*types.Var); ok && isContext(v.Type()) {
+		return "", refuseContextRead(x.Pos(), "Context")
+	}
 	return ident(x.Name), nil
 }
 
@@ -202,6 +205,9 @@ func (f *fn) selector(x *ast.SelectorExpr) (string, error) {
 				if member, ok := findMember(pkg.Path() + "." + x.Sel.Name); ok {
 					if member.Import != "" {
 						f.u.modules[member.Import] = true
+					}
+					if member.Support != "" {
+						f.u.helper(member.Support)
 					}
 					return member.Expr, nil
 				}
@@ -333,6 +339,9 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if name := f.intSupport(x.Op.String(), f.exprType(x), x.Y); name != "" {
+		return supportCall(name, l, r), nil
+	}
 	op, ok := binaryOps[x.Op]
 	if !ok {
 		op = x.Op.String()
@@ -440,7 +449,10 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		if len(x.Elts) == 0 {
 			return bt.Zero, nil
 		}
-		var items []string
+		items, err := f.annotation(bt, elem)
+		if err != nil {
+			return "", err
+		}
 		for _, elt := range x.Elts {
 			if _, ok := elt.(*ast.KeyValueExpr); ok {
 				return f.sparseLiteral(elt)
@@ -456,7 +468,10 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		if len(x.Elts) == 0 {
 			return bt.Zero, nil
 		}
-		var items []string
+		items, err := f.annotation(bt, u.Elem())
+		if err != nil {
+			return "", err
+		}
 		for _, elt := range x.Elts {
 			kv := elt.(*ast.KeyValueExpr)
 			k, err := f.element(kv.Key, u.Key())
@@ -472,6 +487,20 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		return "mut {" + strings.Join(items, ", ") + "}", nil
 	}
 	return "", refuseAt(x.Pos(), gapExpression, "composite literal of %s", t)
+}
+
+// annotation opens a non-empty list or map literal of bt with its element
+// types when elem is nullable, and is empty otherwise. Buzz types an
+// unannotated literal by its first element, which is never null, so a
+// literal of pointers or interfaces would reject a null or a second
+// implementer. Annotating only then keeps every other literal as written.
+func (f *fn) annotation(bt BuzzType, elem types.Type) ([]string, error) {
+	eb, err := f.buzzType(elem)
+	if err != nil || !eb.Nullable {
+		return nil, err
+	}
+	// bt.Zero is the empty typed literal, `mut [<T>]` or `mut {<K: V>}`.
+	return []string{bt.Zero[len("mut [") : len(bt.Zero)-1]}, nil
 }
 
 // element lowers a literal's element, whose own literal may leave its
@@ -584,6 +613,9 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 	var params []string
 	for i := range sig.Params().Len() {
 		p := sig.Params().At(i)
+		if isContext(p.Type()) {
+			continue
+		}
 		bt, err := LowerParamType(p.Type(), f.typeOptions())
 		if err != nil {
 			return "", err
@@ -771,11 +803,7 @@ func (f *fn) call(x *ast.CallExpr) (callText, error) {
 	if _, isLit := fun.(*ast.FuncLit); isLit {
 		return f.callLiteral(x)
 	}
-	names := make([]string, sig.Params().Len())
-	for i := range names {
-		names[i] = fmt.Sprintf("p%d", i)
-	}
-	return f.finishCall(x, sig, callee, names)
+	return f.finishCall(x, sig, callee, valueNames(sig))
 }
 
 // mappedCall lowers a call the registry maps to Buzz that already exists.
@@ -817,6 +845,9 @@ func (f *fn) mappedCall(x *ast.CallExpr, obj *types.Func, recv ast.Expr) (c call
 	if call.Import != "" {
 		f.u.modules[call.Import] = true
 	}
+	if call.Support != "" {
+		f.u.helper(call.Support)
+	}
 	return callText{code: code, rule: rule}, true, nil
 }
 
@@ -841,6 +872,9 @@ func (f *fn) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.Selec
 // callMethod lowers a call of m on recv, whose type is recvT. x carries the
 // arguments and the position.
 func (f *fn) callMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func, recvT types.Type) (callText, error) {
+	if isContext(recvT) {
+		return callText{}, refuseContextRead(x.Pos(), "Context."+m.Name())
+	}
 	if types.IsInterface(recvT) {
 		if m.Name() == "Error" && m.Pkg() == nil {
 			v, err := f.expr(recv)
@@ -913,7 +947,7 @@ func (f *fn) callFreeMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func) (call
 		return callText{}, err
 	}
 	if rest != "" {
-		rest = ", " + names[0] + ": " + rest
+		rest = ", " + names[firstCrossing(sig)] + ": " + rest
 	}
 	return callText{code: name + "(" + self + rest + ")", rule: rule}, nil
 }
@@ -936,6 +970,9 @@ func (f *fn) args(x *ast.CallExpr, sig *types.Signature, names []string) (string
 	var parts []string
 	for i, arg := range x.Args {
 		pt := sig.Params().At(i).Type()
+		if isContext(pt) && f.passesContext(arg) {
+			continue
+		}
 		_, ptr := types.Unalias(pt).(*types.Pointer)
 		if ptr && isNil(f.info, arg) {
 			return f.nilPointerArg(arg, names[i])
@@ -950,7 +987,7 @@ func (f *fn) args(x *ast.CallExpr, sig *types.Signature, names []string) (string
 		if err != nil {
 			return "", err
 		}
-		if i > 0 {
+		if len(parts) > 0 {
 			v = names[i] + ": " + v
 		}
 		parts = append(parts, v)

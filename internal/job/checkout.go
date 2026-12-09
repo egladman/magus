@@ -996,11 +996,34 @@ func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string
 	if len(paths) == 0 {
 		return true, 0, nil
 	}
+	return reachedPaths(ctx, driver, root, base, tip, "", paths)
+}
+
+func reachedPastCheckpoint(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string) (bool, int, error) {
+	if checkpoint == "" || checkpoint == tip {
+		return reached(ctx, driver, root, base, tip)
+	}
+	inherited, err := driver.IsAncestor(ctx, root, checkpoint, base)
+	if err != nil || inherited {
+		return reached(ctx, driver, root, base, tip)
+	}
+	ancestor, err := driver.IsAncestor(ctx, root, checkpoint, tip)
+	if err != nil || !ancestor {
+		return reached(ctx, driver, root, base, tip)
+	}
+	paths, err := driver.RangeFiles(ctx, root, checkpoint, tip, nil)
+	if err != nil || len(paths) == 0 {
+		return reached(ctx, driver, root, base, tip)
+	}
+	return reachedPaths(ctx, driver, root, base, tip, checkpoint, paths)
+}
+
+func reachedPaths(ctx context.Context, driver types.VCSDriver, root, base, tip, checkpoint string, paths []string) (bool, int, error) {
 	differ, err := vcs.DifferingPaths(ctx, driver, root, base, tip, paths)
 	if err != nil {
 		return false, 0, err
 	}
-	if len(differ) == 0 || mergeChangesNothing(ctx, driver, root, "", types.Commit{ID: tip}, types.Commit{ID: base}) {
+	if len(differ) == 0 || mergeChangesNothing(ctx, driver, root, checkpoint, types.Commit{ID: tip}, types.Commit{ID: base}) {
 		return true, 0, nil
 	}
 	// A squash the base edited since, with a conflict, reads as tip at the commit that landed it.
@@ -1021,6 +1044,9 @@ func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string
 			return true, 0, nil
 		}
 	}
+	if checkpoint != "" {
+		base = checkpoint
+	}
 	commits, err := driver.RangeCommits(ctx, root, base, tip, nil)
 	if err != nil {
 		return false, 0, err
@@ -1028,9 +1054,9 @@ func reached(ctx context.Context, driver types.VCSDriver, root, base, tip string
 	return false, max(1, len(commits)), nil
 }
 
-// forkFactsCall is what [ForkFacts] times itself as: the host call
-// magus\workspace().forkFacts() as std names it.
-const forkFactsCall = "job.forkFacts"
+// forkObservationsCall is what [ForkObservations] times itself as: the host call
+// magus\workspace().forkObservations() as std names it.
+const forkObservationsCall = "job.forkObservations"
 
 // CallClock starts timing one named call and returns its end. A reader such
 // as the guard puts one on ctx to learn which call spent a judgment's time.
@@ -1053,48 +1079,74 @@ func TimeCall(ctx context.Context, name string) (end func()) {
 	return clock(name)
 }
 
-// FullTest is the run [ForkFacts] counts commits from. An empty Ref means the
+// FullTest is the run [ForkObservations] counts commits from. An empty Ref means the
 // checkout's store holds no such run.
 type FullTest struct {
 	Ref      string
 	Revision string
 }
 
-// ForkFacts reads what a fork leaves waiting at root, from rows and the
+// ForkObservations reads what a fork leaves waiting at root, from rows and the
 // change list open. It refuses nothing, and a side it cannot read says why
 // rather than reading as zero. FinishedBranches holds one entry per row
 // whose work waits. UnreadRows names the unread rows, which count toward no
 // place. It times itself on ctx's [CallClock].
-func ForkFacts(ctx context.Context, root string, rows []job.Job, last FullTest, open OpenChanges) job.ForkFacts {
-	defer TimeCall(ctx, forkFactsCall)()
+func ForkObservations(ctx context.Context, root string, rows []job.Job, last FullTest, open OpenChanges) job.ForkObservations {
+	defer TimeCall(ctx, forkObservationsCall)()
 	now := time.Now()
-	facts := job.ForkFacts{LastTestRef: last.Ref, LastTestRevision: last.Revision}
-	facts.ChangesUnread, facts.ChangesRefresh = changeListUnread(open, now)
+	observations := job.ForkObservations{LastTestRef: last.Ref, LastTestRevision: last.Revision}
+	observations.ChangesUnread, observations.ChangesRefresh = changeListUnread(open, now)
 	placed, note, err := placements(ctx, root, rows, open, now)
 	if err != nil {
-		facts.BranchesUnknown = err.Error()
+		observations.BranchesUnknown = err.Error()
 	}
-	facts = withPlaces(facts, placed)
-	facts.BranchesUnknown = joinNotes(facts.BranchesUnknown, note)
-	facts.CommitsSinceTest, facts.TestUnknown = commitsSince(ctx, root, last)
-	return facts
+	observations = withPlaces(observations, placed)
+	observations.BranchesUnknown = joinNotes(observations.BranchesUnknown, note)
+	observations.CommitsSinceTest, observations.TestUnknown = commitsSince(ctx, root, last)
+	return observations
 }
 
-// withPlaces records each waiting or proposed row of placed with its place
-// and change. A reader counts one place per open change holding rows and one
-// per row off every change, so stacking on an open change adds nothing.
-func withPlaces(facts job.ForkFacts, placed []workPlace) job.ForkFacts {
+func withPlaces(observations job.ForkObservations, placed []workPlace) job.ForkObservations {
 	var branches []string
+	names := map[string]string{}
+	owners := map[string]string{}
+	for _, p := range placed {
+		if p.Waiting() && p.Branch != "" {
+			owners[p.Branch] = p.Head
+		}
+	}
+	var carried []workPlace
 	for _, p := range placed {
 		switch {
+		case p.Waiting() && p.CarriedBy != "":
+			carried = append(carried, p)
 		case p.Place == placeUnread:
-			facts.UnreadRows = append(facts.UnreadRows, fmt.Sprintf("job %s: %s; %s", p.Job, p.Why, p.Fix))
+			observations.UnreadRows = append(observations.UnreadRows, fmt.Sprintf("job %s: %s; %s", p.Job, p.Why, p.Fix))
 		case p.Place == placeProposed || p.Waiting():
-			facts.FinishedBranches = append(facts.FinishedBranches, job.FinishedBranch{Branch: p.Name(), Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
-			if p.Place != placeProposed && p.Branch != "" {
-				branches = append(branches, p.Branch)
+			name := p.Name()
+			if p.Waiting() {
+				if first, seen := names[p.Head]; seen {
+					name = first
+				} else {
+					if other, used := owners[name]; used && other != p.Head {
+						name = p.Head
+					}
+					names[p.Head], owners[name] = name, p.Head
+					if p.Branch != "" {
+						branches = append(branches, p.Branch)
+					}
+				}
 			}
+			observations.FinishedBranches = append(observations.FinishedBranches, job.FinishedBranch{Branch: name, Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
 		}
+	}
+	// A head a tip carries is listed under the tip's name, so it is one place with it.
+	for _, p := range carried {
+		name, ok := names[p.CarriedBy]
+		if !ok {
+			name = p.Name()
+		}
+		observations.FinishedBranches = append(observations.FinishedBranches, job.FinishedBranch{Branch: name, Job: p.Job, Commits: p.Commits, Place: string(p.Place), Change: p.Change})
 	}
 	if len(branches) > 0 {
 		record, _ := json.Marshal(map[string]any{
@@ -1104,30 +1156,33 @@ func withPlaces(facts job.ForkFacts, placed []workPlace) job.ForkFacts {
 			"integrates":  branches,
 			"check":       map[string]string{"target": "<target>", "project": "<project>"},
 		})
-		facts.IntegrateRecord = string(record)
+		observations.IntegrateRecord = string(record)
 	}
-	return facts
+	return observations
 }
 
-// finishedPlaces names each place branches wait in: a row off every change by
-// itself, an open change once for all its rows, in first-seen order.
 func finishedPlaces(branches []job.FinishedBranch) []string {
 	var names []string
-	slot := map[string]int{}
-	jobs := map[string][]string{}
+	type place struct{ change, branch string }
+	jobs := map[place][]string{}
+	var order []job.FinishedBranch
 	for _, b := range branches {
+		if b.Change != "" {
+			b.Branch = ""
+		}
+		key := place{b.Change, b.Branch}
+		if len(jobs[key]) == 0 {
+			order = append(order, b)
+		}
+		jobs[key] = append(jobs[key], b.Job)
+	}
+	for _, b := range order {
+		b.Job = strings.Join(jobs[place{b.Change, b.Branch}], ", ")
 		if b.Change == "" {
 			names = append(names, b.String())
-			continue
+		} else {
+			names = append(names, fmt.Sprintf("#%s (open change, job(s) %s)", b.Change, b.Job))
 		}
-		if _, seen := slot[b.Change]; !seen {
-			slot[b.Change] = len(names)
-			names = append(names, "")
-		}
-		jobs[b.Change] = append(jobs[b.Change], b.Job)
-	}
-	for id, i := range slot {
-		names[i] = fmt.Sprintf("#%s (open change, job(s) %s)", id, strings.Join(jobs[id], ", "))
 	}
 	return names
 }
@@ -1159,29 +1214,29 @@ func commitsSince(ctx context.Context, root string, last FullTest) (int, string)
 	return commits, ""
 }
 
-// ForkFactsLine renders facts as the one line a fork prints.
-func ForkFactsLine(facts job.ForkFacts) string {
+// ForkObservationsLine renders observations as the one line a fork prints.
+func ForkObservationsLine(observations job.ForkObservations) string {
 	branches := "0 places hold work off the base"
-	if len(facts.FinishedBranches) > 0 {
-		places := finishedPlaces(facts.FinishedBranches)
+	if len(observations.FinishedBranches) > 0 {
+		places := finishedPlaces(observations.FinishedBranches)
 		branches = fmt.Sprintf("%d place(s) hold work off the base: %s", len(places), strings.Join(places, ", "))
 	}
-	if len(facts.UnreadRows) > 0 {
-		branches += fmt.Sprintf("; %d finished row(s) unread, so not counted: %s", len(facts.UnreadRows), strings.Join(facts.UnreadRows, "; "))
+	if len(observations.UnreadRows) > 0 {
+		branches += fmt.Sprintf("; %d finished row(s) unread, so not counted: %s", len(observations.UnreadRows), strings.Join(observations.UnreadRows, "; "))
 	}
-	if facts.BranchesUnknown != "" {
-		branches += "; unread: " + facts.BranchesUnknown
+	if observations.BranchesUnknown != "" {
+		branches += "; unread: " + observations.BranchesUnknown
 	}
-	if facts.ChangesUnread != "" {
-		branches += fmt.Sprintf("; %s, so no row is placed on an open change; run `%s`", facts.ChangesUnread, facts.ChangesRefresh)
+	if observations.ChangesUnread != "" {
+		branches += fmt.Sprintf("; %s, so no row is placed on an open change; run `%s`", observations.ChangesUnread, observations.ChangesRefresh)
 	}
-	commits := "commits since the last full test: unknown, " + facts.TestUnknown
-	if facts.TestUnknown == "" {
-		commits = fmt.Sprintf("%d commit(s) since the last full test (%s at %s)", facts.CommitsSinceTest, facts.LastTestRef, facts.LastTestRevision)
+	commits := "commits since the last full test: unknown, " + observations.TestUnknown
+	if observations.TestUnknown == "" {
+		commits = fmt.Sprintf("%d commit(s) since the last full test (%s at %s)", observations.CommitsSinceTest, observations.LastTestRef, observations.LastTestRevision)
 	}
 	line := fmt.Sprintf("%s; %s", branches, commits)
-	if facts.IntegrateRecord != "" {
-		line += fmt.Sprintf(". Integrate them: echo '%s' | %s", facts.IntegrateRecord, hint.JobFork.With("--stdin", "--checkout", "<dir>"))
+	if observations.IntegrateRecord != "" {
+		line += fmt.Sprintf(". Integrate them: echo '%s' | %s", observations.IntegrateRecord, hint.JobFork.With("--stdin", "--checkout", "<dir>"))
 	}
 	return line
 }

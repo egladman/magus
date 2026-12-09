@@ -158,22 +158,22 @@ fun forkVerdict(req: CommandRequest, programs: [helpers\Program]) > GuardVerdict
     final facts = fun () > spawn\ForkCounts {
         return forkCounts(req.workspace);
     };
-    return spawn\decideForkLine(programs, line: req.command, read: read, facts: facts, limit: spawn\finishedBranchLimit);
+    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit);
 }
 
-// forkCounts is magus\workspace().forkFacts() for the fork rule.
+// forkCounts is magus\workspace().forkObservations() for the fork rule.
 // A failed read leaves
 // both counts unknown, which refuses nothing.
 fun forkCounts(workspace: str) > spawn\ForkCounts {
     try {
-        return countsFrom(magus\workspace(workspace).forkFacts());
+        return countsFrom(magus\workspace(workspace).forkObservations());
     } catch (e) {
         final why = errorText(e);
         return spawn\ForkCounts{ branchesUnknown = why, testUnknown = why };
     }
 }
 
-fun countsFrom(facts: JobForkFacts) > spawn\ForkCounts {
+fun countsFrom(facts: JobForkObservations) > spawn\ForkCounts {
     return spawn\ForkCounts{
         finishedBranches = facts.finishedBranches,
         branchesUnknown = facts.branchesUnknown,
@@ -188,7 +188,7 @@ fun countsFrom(facts: JobForkFacts) > spawn\ForkCounts {
 }
 
 test "the fork counts read every fact the host hands over" {
-    final counts = countsFrom(JobForkFacts{
+    final counts = countsFrom(JobForkObservations{
         finishedBranches = [
             FinishedBranch{ branch = "done", job = "done", commits = 1, place = "local" },
             FinishedBranch{ branch = "a", job = "a", commits = 1, place = "proposed", change = "988" },
@@ -595,7 +595,7 @@ fun spawnFacts(req: SpawnRequest) > spawn\Spawn {
     if (req.lease != null) {
         lease = req.lease!.id;
     }
-    return spawn\Spawn{ kind = req.kind, title = req.description, isolated = req.isolated, model = req.model, lease = lease, prompt = req.prompt, checkout = req.checkout };
+    return spawn\Spawn{ kind = req.kind, title = req.description, host = req.host, name = req.name, isolated = req.isolated, model = req.model, lease = lease, prompt = req.prompt, checkout = req.checkout };
 }
 
 fun jobSummaries(jobs: [Job]) > [helpers\JobSummary] {
@@ -604,6 +604,28 @@ fun jobSummaries(jobs: [Job]) > [helpers\JobSummary] {
         read.append(helpers\JobSummary{ id = row.id, parent = row.parent, state = row.state, checkoutRoot = row.checkoutRoot });
     }
     return read;
+}
+
+test "Codex retries a hidden brief through task_name and Claude keeps description" {
+    final rows = jobSummaries([Job{ id = "audit-guard", state = magus\JobState.declared }]);
+    final once = fun (key: str) > bool { return false; };
+    final desktop = spawnFacts(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "codex", name = "audit_guard", prompt = "gAAAAencrypted" });
+    final denied = spawn\decideSpawn(desktop, rows: rows, unreadable: "", once: once);
+    std\assert(denied.decision == magus\GuardDecision.deny and denied.reason.indexOf("job__orchestrator__review__audit_guard") != null, message: denied.reason);
+    std\assert(denied.reason.indexOf("gAAAA") == null and denied.reason.indexOf("description") == null, message: denied.reason);
+    final claude = spawnFacts(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "claude-code" });
+    final other = spawn\decideSpawn(claude, rows: rows, unreadable: "", once: once);
+    std\assert(other.reason.indexOf("description") != null and other.reason.indexOf("task_name") == null, message: other.reason);
+}
+
+test "Codex gets the encoded missing row and an actionable isolation refusal" {
+    final once = fun (key: str) > bool { return false; };
+    final req = spawnFacts(SpawnRequest{ kind = magus\SpawnKind.spawn, host = "codex", description = "orchestrator/fix guard-facts", model = "gpt-6-luna" });
+    final missing = spawn\decideSpawn(req, rows: jobSummaries([<Job>]), unreadable: "", once: once);
+    std\assert(missing.decision == magus\GuardDecision.deny and missing.reason.indexOf("job__orchestrator__fix__guard_facts") != null and missing.reason.indexOf("--model gpt-6-luna") != null, message: missing.reason);
+    final rows = jobSummaries([Job{ id = "guard-facts", state = magus\JobState.declared }]);
+    final shared = spawn\decideSpawn(req, rows: rows, unreadable: "", once: once);
+    std\assert(shared.decision == magus\GuardDecision.deny and shared.reason.indexOf("--checkout") != null and shared.reason.indexOf("isolation:") == null, message: shared.reason);
 }
 
 test "an integrate spawn for a row bound to another checkout is refused end to end and a matching checkout passes" {

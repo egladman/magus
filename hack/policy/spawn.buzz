@@ -34,6 +34,8 @@ final integrateRole = "integrate";
 export object Spawn {
     kind: magus\SpawnKind,
     title: str,
+    host: str = "",
+    name: str = "",
     isolated: bool,
     model: str = "",
     // lease is the job the spawner acts under, "" for the orchestrator or a person.
@@ -75,6 +77,11 @@ export fun decideSpawn(spawn: Spawn, rows: [helpers\JobSummary]?, unreadable: st
         return row;
     }
     if (!spawn.isolated and changeRoles.indexOf(helpers\titleRole(spawn.title)) != null) {
+        if (spawn.host == "codex") {
+            return magus\guard.deny("This change needs an isolated checkout. Codex Desktop shares the parent checkout. "
+                + "Use `magus job fork --checkout <dir>` when declaring the job and run the worker in that checkout. "
+                + "Retrying the same shared spawn cannot isolate it.");
+        }
         if (once("spawn-isolation-refusal")) {
             return magus\guard.deny(isolationDenial + isolationReason);
         }
@@ -100,6 +107,14 @@ fun decideNamedJob(spawn: Spawn, rows: [helpers\JobSummary]?, unreadable: str) >
     }
     final line = lineage(spawn.title);
     if (line == null) {
+        if (spawn.host == "codex") {
+            final model = if (spawn.model == "") "<tier or model>" else spawn.model;
+            return magus\guard.deny("The task_name `{spawn.name}` does not identify a job. For an existing row, retry immediately with "
+                + "`task_name` set to `job__<parent>__<role>__<job>`. Use underscores for hyphens. "
+                + "For example, `orchestrator/review audit-guard` becomes `job__orchestrator__review__audit_guard`. "
+                + "Desktop can encrypt `message`, so its first line alone cannot identify the row. "
+                + "Only if the row is missing, fork it with `magus job fork <job> --model {model}` and the role's paths or `--read-only`.");
+        }
         return magus\guard.deny("this spawn's description names no job; it must read `<parent>/<role> <job>`\n"
             + "The description is `{spawn.title}`, and <job> is a live row in this workspace's job store. "
             + remedy(spawn, line: null));
@@ -196,8 +211,12 @@ fun remedy(spawn: Spawn, line: Lineage?) > str {
         scope = " Under your lease the row is a child of `{spawn.lease}`: its write paths are ones "
             + "your row already holds, and the job store refuses anything wider.";
     }
+    var label = "description `{parent}/{role} {id}`";
+    if (spawn.host == "codex") {
+        label = "task_name `job__{parent.split("-").join("_")}__{role}__{id.split("-").join("_")}`";
+    }
     return "Fork the row first: `{fork}` (or the client tool: `{tool}`), then spawn with the "
-        + "description `{parent}/{role} {id}`. A thinking role (plan, review, research, scout) "
+        + "{label}. A thinking role (plan, review, research, scout) "
         + "forks `--read-only`; integrate and a change role declare `--write-paths`.{scope}";
 }
 
@@ -432,9 +451,9 @@ test "a brief for a job that owns its checkout may not teach the build either" {
 
 // A starting guess, not a measurement: change it here when it stops fitting.
 // magus only reports this count. Refusing on it is this repository's call.
-export final finishedBranchLimit = 24;
+export final finishedBranchLimit = 96;
 
-// ForkCounts is what the rules read of magus\workspace().forkFacts().
+// ForkCounts is what the rules read of magus\workspace().forkObservations().
 // It is copied out like Spawn. finishedBranches are the rows whose finished
 // work waits; placesOf counts them by place. unreadRows names the rows core
 // could not place, and branchesUnknown a read that answered for none.
@@ -479,13 +498,13 @@ export fun decideFork(fork: mandate\Fork, counts: ForkCounts, limit: int) > Guar
     if (counts.branchesUnknown != "") {
         unread = "{unread}; unread, so not counted: {counts.branchesUnknown}";
     }
-    final facts = "{places.len()} place(s) hold finished work off the base: {places.join(", ")}{unread}; "
+    final observations = "{places.len()} place(s) hold finished work off the base: {places.join(", ")}{unread}; "
         + "{describeTest(counts)}. The limit is {limit} places, a starting guess: "
         + "change finishedBranchLimit in hack/policy/spawn.buzz if it is wrong.";
     if (!fork.known) {
-        return magus\guard.advise("this fork's record could not be read, so it passes unjudged, though it would be refused if it does not integrate. {facts}");
+        return magus\guard.advise("this fork's record could not be read, so it passes unjudged, though it would be refused if it does not integrate. {observations}");
     }
-    return magus\guard.deny("too many places hold finished work off the base, so this fork is refused\n{facts} "
+    return magus\guard.deny("too many places hold finished work off the base, so this fork is refused\n{observations} "
         + "Fork dependent work as a child of a row on an open change, which adds no place. "
         + "For independent work a person merges a change or raises the limit. "
         + "To fold the rows off every change into one, fork `./magus job fork --stdin --checkout <dir>` with this record: {counts.integrateRecord}");
@@ -500,19 +519,20 @@ fun othersBranches(branches: [FinishedBranch], id: str) > [FinishedBranch] {
     return branches.filter(fun (index: int, b: FinishedBranch) > bool => b.job != id);
 }
 
-// placesOf names each place branches wait in: a row off every change by
-// itself, an open change once for all its rows.
+
 fun placesOf(branches: [FinishedBranch]) > [str] {
     final names = mut [<str>];
     final seen: mut {str: bool} = mut {};
     foreach (b in branches) {
+        final key = if (b.change == "") "head:{b.branch}" else "change:{b.change}";
+        if (seen.hasKey(key)) { continue; }
+        seen[key] = true;
+        final jobs = branches
+            .filter(fun (index: int, other: FinishedBranch) > bool => other.change == b.change and (b.change != "" or other.branch == b.branch))
+            .map(fun (index: int, other: FinishedBranch) > str => other.job);
         if (b.change == "") {
-            names.append("{b.branch} (job {b.job}, {b.place}, {b.commits} commit(s))");
-        } else if (!seen.hasKey(b.change)) {
-            seen[b.change] = true;
-            final jobs = branches
-                .filter(fun (index: int, other: FinishedBranch) > bool => other.change == b.change)
-                .map(fun (index: int, other: FinishedBranch) > str => other.job);
+            names.append("{b.branch} (job {jobs.join(", ")}, {b.place}, {b.commits} commit(s))");
+        } else {
             names.append("#{b.change} (open change, job(s) {jobs.join(", ")})");
         }
     }
@@ -526,9 +546,9 @@ fun describeTest(counts: ForkCounts) > str {
     return "{counts.commitsSinceTest} commit(s) since the last full test, {counts.lastTest}";
 }
 
-// decideForkLine judges the forks on a line. facts runs once, and only for a
+// decideForkLine judges the forks on a line. observations runs once, and only for a
 // fork that could be refused.
-export fun decideForkLine(programs: [helpers\Program], line: str, read: fun (path: str) > str, facts: fun () > ForkCounts, limit: int) > GuardVerdict {
+export fun decideForkLine(programs: [helpers\Program], line: str, read: fun (path: str) > str, observations: fun () > ForkCounts, limit: int) > GuardVerdict {
     var counted: ForkCounts? = null;
     foreach (index, p in programs) {
         final ops = helpers\magusOperands(p.args);
@@ -543,7 +563,7 @@ export fun decideForkLine(programs: [helpers\Program], line: str, read: fun (pat
             continue;
         }
         if (counted == null) {
-            counted = facts();
+            counted = observations();
         }
         final judged = decideFork(fork, counts: counted!, limit: limit);
         if (judged.decision != magus\GuardDecision.defer) {
@@ -602,6 +622,15 @@ test "a re-fork does not count its own finished branch toward the limit" {
     std\assert(decideFork(mandate\Fork{ id = "done-1" }, counts: waiting(11), limit: 10).decision == magus\GuardDecision.deny, message: "ten others still refuse");
     final renamed = ForkCounts{ finishedBranches = waiting(9).finishedBranches + [FinishedBranch{ branch = "feature", job = "done-9", commits = 1, place = "local" }] };
     std\assert(decideFork(mandate\Fork{ id = "done-9" }, counts: renamed, limit: 10).decision == magus\GuardDecision.defer, message: "matched by job id, not branch name");
+}
+
+test "two jobs at one head need one integration even on a retry" {
+    final counts = ForkCounts{ finishedBranches = [
+        FinishedBranch{ branch = "shared", job = "one", commits = 1, place = "local" },
+        FinishedBranch{ branch = "shared", job = "two", commits = 1, place = "local" },
+    ] };
+    std\assert(placesOf(counts.finishedBranches).len() == 1, message: "shared head");
+    std\assert(decideFork(mandate\Fork{ id = "one" }, counts: counts, limit: 1).decision == magus\GuardDecision.deny, message: "two still waits");
 }
 
 test "rows on one open change count as one place" {
@@ -697,39 +726,39 @@ test "a line reads the fork's record from a heredoc, a redirect, an echo or a ca
     };
     final stdin = forkProgram(["--stdin"]);
     final heredoc = "./magus job fork --stdin <<'EOF'\n{integrating}\nEOF";
-    std\assert(decideForkLine([stdin], line: heredoc, read: noFile, facts: over, limit: 10).decision == magus\GuardDecision.defer, message: "heredoc");
-    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < land.json", read: file, facts: over, limit: 10).decision == magus\GuardDecision.defer, message: "redirect");
-    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < plain.json", read: file, facts: over, limit: 10).decision == magus\GuardDecision.deny, message: "a redirected plain fork");
+    std\assert(decideForkLine([stdin], line: heredoc, read: noFile, observations: over, limit: 10).decision == magus\GuardDecision.defer, message: "heredoc");
+    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < land.json", read: file, observations: over, limit: 10).decision == magus\GuardDecision.defer, message: "redirect");
+    std\assert(decideForkLine([stdin], line: "./magus job fork --stdin < plain.json", read: file, observations: over, limit: 10).decision == magus\GuardDecision.deny, message: "a redirected plain fork");
     final echo = helpers\Program{ name = "echo", args = [integrating], repeats = false };
-    std\assert(decideForkLine([echo, stdin], line: "echo x | ./magus job fork --stdin", read: noFile, facts: over, limit: 10).decision == magus\GuardDecision.defer, message: "echo");
+    std\assert(decideForkLine([echo, stdin], line: "echo x | ./magus job fork --stdin", read: noFile, observations: over, limit: 10).decision == magus\GuardDecision.defer, message: "echo");
     final cat = helpers\Program{ name = "cat", args = ["plain.json"], repeats = false };
-    std\assert(decideForkLine([cat, stdin], line: "cat plain.json | ./magus job fork --stdin", read: file, facts: over, limit: 10).decision == magus\GuardDecision.deny, message: "cat");
+    std\assert(decideForkLine([cat, stdin], line: "cat plain.json | ./magus job fork --stdin", read: file, observations: over, limit: 10).decision == magus\GuardDecision.deny, message: "cat");
 }
 
 test "a record no reader can see passes with a note past the limit" {
     final over = fun () > ForkCounts {
         return waiting(10);
     };
-    final v = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin", read: noFile, facts: over, limit: 10);
+    final v = decideForkLine([forkProgram(["--stdin"])], line: "./magus job fork --stdin", read: noFile, observations: over, limit: 10);
     std\assert(v.decision == magus\GuardDecision.advise, message: v.reason);
     std\assert(v.reason.indexOf("hack/policy/spawn.buzz") != null, message: v.reason);
 }
 
-test "a named fork is judged, a child reads no facts, and another command passes" {
+test "a named fork is judged, a child reads no observations, and another command passes" {
     final over = fun () > ForkCounts {
         return waiting(10);
     };
-    final refused = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, facts: over, limit: 10);
+    final refused = decideForkLine([forkProgram(["next", "--read-only"])], line: "./magus job fork next --read-only", read: noFile, observations: over, limit: 10);
     std\assert(refused.decision == magus\GuardDecision.deny, message: "a named fork");
     final unread = fun () > ForkCounts {
-        std\assert(false, message: "a child reads no facts");
+        std\assert(false, message: "a child reads no observations");
         return ForkCounts{};
     };
-    std\assert(decideForkLine([forkProgram(["kid", "--parent", "next"])], line: "./magus job fork kid --parent next", read: noFile, facts: unread, limit: 10).decision == magus\GuardDecision.defer, message: "a child");
-    std\assert(decideForkLine([helpers\Program{ name = "magus", args = ["ls", "jobs"], repeats = false }], line: "./magus ls jobs", read: noFile, facts: unread, limit: 10).decision == magus\GuardDecision.defer, message: "another verb");
+    std\assert(decideForkLine([forkProgram(["kid", "--parent", "next"])], line: "./magus job fork kid --parent next", read: noFile, observations: unread, limit: 10).decision == magus\GuardDecision.defer, message: "a child");
+    std\assert(decideForkLine([helpers\Program{ name = "magus", args = ["ls", "jobs"], repeats = false }], line: "./magus ls jobs", read: noFile, observations: unread, limit: 10).decision == magus\GuardDecision.defer, message: "another verb");
 }
 
-test "a line of five forks reads the facts once" {
+test "a line of five forks reads the observations once" {
     final calls = mut [<int>];
     final few = fun () > ForkCounts {
         calls.append(1);
@@ -737,9 +766,9 @@ test "a line of five forks reads the facts once" {
     };
     final fork = forkProgram(["next", "--read-only"]);
     final line = "for n in 0 1 2 3 4; do ./magus job fork next --read-only; done";
-    final v = decideForkLine([fork, fork, fork, fork, fork], line: line, read: noFile, facts: few, limit: 10);
+    final v = decideForkLine([fork, fork, fork, fork, fork], line: line, read: noFile, observations: few, limit: 10);
     std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
-    std\assert(calls.len() == 1, message: "facts ran {calls.len()} times");
+    std\assert(calls.len() == 1, message: "observations ran {calls.len()} times");
 }
 
 test "--schema passes past the limit, since it writes no row" {
@@ -747,7 +776,7 @@ test "--schema passes past the limit, since it writes no row" {
         return waiting(10);
     };
     final line = "./magus job fork --schema -o json";
-    final v = decideForkLine([forkProgram(["--schema", "-o", "json"])], line: line, read: noFile, facts: over, limit: 10);
+    final v = decideForkLine([forkProgram(["--schema", "-o", "json"])], line: line, read: noFile, observations: over, limit: 10);
     std\assert(v.decision == magus\GuardDecision.defer, message: v.reason);
 }
 
@@ -758,7 +787,7 @@ test "--dry-run passes past the limit, even for a plain record that would be ref
     final plain = "\{\"id\":\"next\"\}";
     final line = "./magus job fork --stdin --dry-run <<'EOF'\n{plain}\nEOF";
     final dry = forkProgram(["--stdin", "--dry-run"]);
-    std\assert(decideForkLine([dry], line: line, read: noFile, facts: over, limit: 10).decision == magus\GuardDecision.defer, message: "dry-run");
+    std\assert(decideForkLine([dry], line: line, read: noFile, observations: over, limit: 10).decision == magus\GuardDecision.defer, message: "dry-run");
     final live = forkProgram(["--stdin"]);
-    std\assert(decideForkLine([live], line: "./magus job fork --stdin <<'EOF'\n{plain}\nEOF", read: noFile, facts: over, limit: 10).decision == magus\GuardDecision.deny, message: "a live plain fork is still refused");
+    std\assert(decideForkLine([live], line: "./magus job fork --stdin <<'EOF'\n{plain}\nEOF", read: noFile, observations: over, limit: 10).decision == magus\GuardDecision.deny, message: "a live plain fork is still refused");
 }

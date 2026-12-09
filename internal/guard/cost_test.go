@@ -610,7 +610,7 @@ func TestDrivesOnlyJobsSuite(t *testing.T) {
 func (s *DrivesOnlyJobsSuite) TestWorkspaceJobMethodsAreInBounds() {
 	s.True(drivesOnlyJobs(`import "magus"; magus\workspace().putJob("a");`))
 	s.True(drivesOnlyJobs(`import workspace from "magus"; workspace().jobs();`))
-	s.True(drivesOnlyJobs(`import "magus"; magus\workspace().clearJobs(); magus\workspace().forkFacts();`))
+	s.True(drivesOnlyJobs(`import "magus"; magus\workspace().clearJobs(); magus\workspace().forkObservations();`))
 }
 
 func (s *DrivesOnlyJobsSuite) TestJobIDMethodsAreInBounds() {

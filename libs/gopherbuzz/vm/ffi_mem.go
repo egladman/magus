@@ -61,8 +61,10 @@ func CTypeLayout(name string) (size, align int, ok bool) {
 		return 2, 2, true
 	case "i32", "u32", "f32", "c_int", "c_uint":
 		return 4, 4, true
-	case "i64", "u64", "f64", "usize", "isize", "c_long", "c_ulong", "c_longlong", "c_ulonglong":
-		return 8, 8, true
+	case "i64", "u64", "f64", "c_longlong", "c_ulonglong":
+		return 8, align64, true
+	case "usize", "isize", "c_long", "c_ulong":
+		return ptrSize, ptrSize, true
 	}
 	if strings.HasPrefix(name, "*") || strings.HasPrefix(name, "[*") || strings.HasPrefix(name, "?*") {
 		return ptrSize, ptrSize, true
@@ -76,14 +78,14 @@ func CTypeLayout(name string) (size, align int, ok bool) {
 	case "int", "signed", "signed int", "unsigned", "unsigned int", "int32_t", "uint32_t":
 		return 4, 4, true
 	case "long long", "long long int", "unsigned long long", "unsigned long long int", "int64_t", "uint64_t":
-		return 8, 8, true
+		return 8, align64, true
 	case "long", "long int", "unsigned long", "unsigned long int",
 		"size_t", "ssize_t", "ptrdiff_t", "intptr_t", "uintptr_t":
 		return ptrSize, ptrSize, true
 	case "float":
 		return 4, 4, true
 	case "double":
-		return 8, 8, true
+		return 8, align64, true
 	default:
 		return 0, 0, false
 	}

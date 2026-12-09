@@ -1301,7 +1301,8 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".opencode/skills/magus-run*/**",
         ".opencode/skills/magus-sdk*/**",
         ".opencode/skills/magus-vcs-hygiene*/**",
-        ".opencode/skills/magus-workspace-rules*/**"]);
+        ".opencode/skills/magus-workspace-rules*/**",
+        ".opencode/skills/gopherbuzz-self-improve*/**"]);
     _ = magus\cmd("agent", args: ["install", ".claude/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".agents/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".opencode/skills", "--force"], opts: magus\CommandOptions{quiet = true});

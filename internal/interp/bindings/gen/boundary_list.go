@@ -224,7 +224,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "JobDeferred", Zero: job.Deferred{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobDeferred(v.(job.Deferred)) }},
 	{Name: "JobDenial", Zero: job.Denial{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobDenial(v.(job.Denial)) }},
 	{Name: "JobEntry", Zero: job.Entry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobEntry(v.(job.Entry), enums) }},
-	{Name: "JobForkFacts", Zero: job.ForkFacts{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobForkFacts(v.(job.ForkFacts)) }},
+	{Name: "JobForkObservations", Zero: job.ForkObservations{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobForkObservations(v.(job.ForkObservations)) }},
 	{Name: "JobIntegration", Zero: job.Integration{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobIntegration(v.(job.Integration)) }},
 	{Name: "JobList", Zero: types.JobList{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobList(v.(types.JobList), enums) }},
 	{Name: "JobModelTier", Zero: tier.Assignment{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {

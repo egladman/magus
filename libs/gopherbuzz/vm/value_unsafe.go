@@ -103,8 +103,24 @@ var (
 	False = Value{t: tagBool, n: 0}
 )
 
-// IntValue returns a Buzz integer Value wrapping n.
-func IntValue(n int64) Value { return Value{t: tagInt, n: uint64(n)} }
+// IntValue returns a Buzz integer Value holding n wrapped to 48 bits, the
+// width of upstream's int and of the nanbox payload.
+func IntValue(n int64) Value { return Value{t: tagInt, n: uint64(n<<16>>16)} }
+
+// wideValue returns bits as an int64 Value, or as a uint64 one when unsigned is
+// set. This build carries all 64 bits in n, so nothing is boxed.
+func wideValue(bits uint64, unsigned bool, _ *Owner) Value {
+	if unsigned {
+		return Value{t: tagUint64, n: bits}
+	}
+	return Value{t: tagInt64, n: bits}
+}
+
+// wideBits returns the 64 bits of an int64 or uint64 Value.
+func (v Value) wideBits() uint64 { return v.n }
+
+// smallValue packs a sized value's payload, its SizedKind over its low 32 bits.
+func smallValue(payload uint64) Value { return Value{t: tagSmall, n: payload} }
 
 // FloatValue returns a Buzz float Value wrapping f.
 func FloatValue(f float64) Value { return Value{t: tagFloat, n: math.Float64bits(f)} }

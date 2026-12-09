@@ -259,16 +259,16 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ffi.IntVal(ret0), nil
 	}))
-	m.MapSet("magus__Workspace__forkFacts", vm.DirectValue("magus.magus__Workspace__forkFacts", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		recv, err := ffi.Object("magus\\magus__Workspace__forkFacts", "recv", bzArgs, 0, decode.DecodeMagusWorkspace)
+	m.MapSet("magus__Workspace__forkObservations", vm.DirectValue("magus.magus__Workspace__forkObservations", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Workspace__forkObservations", "recv", bzArgs, 0, decode.DecodeMagusWorkspace)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		ret0, err := std.MagusWorkspaceForkFacts(ctx, recv)
+		ret0, err := std.MagusWorkspaceForkObservations(ctx, recv)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		return ObjectJobForkFacts(ret0), nil
+		return ObjectJobForkObservations(ret0), nil
 	}))
 	m.MapSet("magus__Workspace__unmerged", vm.DirectValue("magus.magus__Workspace__unmerged", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		recv, err := ffi.Object("magus\\magus__Workspace__unmerged", "recv", bzArgs, 0, decode.DecodeMagusWorkspace)

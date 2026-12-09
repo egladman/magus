@@ -15,10 +15,22 @@ import (
 	"time"
 
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
+	"github.com/egladman/magus/libs/gopherbuzz/types"
 	vmpackage "github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// provideInts installs the ints module as std's bind does, which this package
+// cannot import.
+func provideInts(sess *Session) {
+	exports := map[string]types.Type{}
+	for _, t := range types.SizedTypes() {
+		exports[t.TypeName()] = t
+	}
+	sess.SetModuleTypes("ints", exports)
+	sess.SetNativeModule("ints", vmpackage.NewMap())
+}
 
 // TestBytecodeRoundTrip compiles every non-error conformance fixture, marshals
 // the resulting chunk to bytes, unmarshals it back, executes the recovered
@@ -50,6 +62,7 @@ func TestBytecodeRoundTrip(t *testing.T) {
 			// Strict, like the other fixture runners: the statements live in main,
 			// which the driver line calls once the declarations have loaded.
 			sess := NewSession(ctx)
+			provideInts(sess)
 			chunk, err := sess.Compile(string(src))
 			require.NoError(t, err, "compile")
 

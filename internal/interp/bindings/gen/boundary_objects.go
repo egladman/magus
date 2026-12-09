@@ -1165,7 +1165,7 @@ func ObjectJobFinishedBranch(v job.FinishedBranch) vm.Value {
 	return out
 }
 
-func ObjectJobForkFacts(v job.ForkFacts) vm.Value {
+func ObjectJobForkObservations(v job.ForkObservations) vm.Value {
 	out := vm.NewMap()
 	itemsFinishedBranches := make([]vm.Value, len(v.FinishedBranches))
 	for indexFinishedBranches := range v.FinishedBranches {

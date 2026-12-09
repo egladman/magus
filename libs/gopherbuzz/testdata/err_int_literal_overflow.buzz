@@ -1,0 +1,4 @@
+// @error: int overflow
+// Upstream 0.6.0 parses an int literal into its i48 (Scanner.zig, number), so
+// 2^47 is the compile error "int overflow".
+final __r = 140737488355328;

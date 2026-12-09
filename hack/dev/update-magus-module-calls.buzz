@@ -62,7 +62,7 @@ export fun rules() > {str: Rule} {
         "diskReclaim": workspace("diskReclaim"), "bustCache": workspace("bustCache"),
         "diagnoseDrift": workspace("diagnoseDrift"),
         "job.list": workspace("jobs"), "job.put": workspace("putJob"),
-        "job.clear": workspace("clearJobs"), "job.forkFacts": workspace("forkFacts", moved: 0),
+        "job.clear": workspace("clearJobs"), "job.forkObservations": workspace("forkObservations", moved: 0),
         "job.unmerged": workspace("unmerged", moved: 0),
         "job.exit": Rule{ ctor = "job", method = "exit", moved = 0 },
         "job.wait": Rule{ ctor = "job", method = "wait", moved = 0 },

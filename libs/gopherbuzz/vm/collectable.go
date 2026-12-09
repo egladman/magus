@@ -296,7 +296,8 @@ func edgeHolder(v Value) any {
 		return v.asFib()
 	case tagCell:
 		return v.asCell()
-	case tagNull, tagBool, tagInt, tagFloat, tagStr, tagRange, tagPat, tagType, tagUD, tagObjDecl:
+	case tagNull, tagBool, tagInt, tagFloat, tagStr, tagRange, tagPat, tagType, tagUD, tagObjDecl,
+		tagInt64, tagUint64, tagSmall, tagBoxInt64, tagBoxUint64:
 		return nil
 	}
 	return nil

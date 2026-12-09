@@ -1,0 +1,28 @@
+// @expect: true
+// gopherbuzz: `ints` names Go's sized integers, bare or qualified. Each holds
+// its whole range, and arithmetic wraps as Go's does.
+import "ints";
+
+fun sum(n: int64) > int64 {
+    var s: int64 = 0;
+    var i: int64 = 0;
+    while (i < n) {
+        s = s + i * 3 + 1;
+        i = i + 1;
+    }
+    return s;
+}
+
+fun wraps() > bool {
+    var b: uint8 = 250;
+    b = b + 10;
+    var m: int32 = 2147483647;
+    m = m + 1;
+    return b == 4 and m == -2147483648;
+}
+
+final big: int64 = 9007199254740993;
+final top: uint64 = 18446744073709551615;
+final low: ints\int32 = -2147483648;
+final small: int8 = -128;
+final __r = sum(10) == 145 and wraps() and "{big}" == "9007199254740993" and "{top}" == "18446744073709551615" and low is int32 and small is int8 and !(small is int16) and top is uint64;

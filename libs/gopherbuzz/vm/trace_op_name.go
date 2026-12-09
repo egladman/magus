@@ -154,6 +154,42 @@ func (op OpCode) Name() string {
 		return "Shr"
 	case OpBNot:
 		return "BNot"
+	case OpInt8:
+		return "Int8"
+	case OpInt16:
+		return "Int16"
+	case OpInt32:
+		return "Int32"
+	case OpInt64:
+		return "Int64"
+	case OpUint8:
+		return "Uint8"
+	case OpUint16:
+		return "Uint16"
+	case OpUint32:
+		return "Uint32"
+	case OpUint64:
+		return "Uint64"
+	case OpRawConst:
+		return "RawConst"
+	case OpRawBox:
+		return "RawBox"
+	case OpRawBinLL:
+		return "RawBinLL"
+	case OpRawBinLC:
+		return "RawBinLC"
+	case OpRawCmpLL:
+		return "RawCmpLL"
+	case OpRawCmpLC:
+		return "RawCmpLC"
+	case OpRawConv:
+		return "RawConv"
+	case OpSizedCheck:
+		return "SizedCheck"
+	case OpSizedIs:
+		return "SizedIs"
+	case OpSizedConv:
+		return "SizedConv"
 	}
 	return "op(" + strconv.Itoa(int(op)) + ")"
 }

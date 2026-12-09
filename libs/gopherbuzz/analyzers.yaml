@@ -41,7 +41,7 @@ exhaustive-switch:
     - {path: vm/jit_shared.go, symbol: jitSubOK, type: OpCode, reason: "The fused JIT operation supports only arithmetic and comparison sub-opcodes; other opcodes cannot occupy that superinstruction slot."}
     - {path: vm/marshal.go, symbol: constVal, type: valueTag, reason: "Chunk serialization accepts only values legal in the constant pool; runtime-only objects are rejected as non-constant values."}
     - {path: vm/operators.go, symbol: applyBinop, type: OpCode, reason: "The binary evaluator handles arithmetic, comparison and bitwise opcodes; any other opcode is not a binary operator and returns an error."}
-    - {path: vm/operators.go, symbol: asInt, type: valueTag, reason: "Integers pass through and floats convert by truncation; false rejects non-numeric runtime tags without coercion."}
+    - {path: vm/operators.go, symbol: asInt, type: valueTag, reason: "Integers and sized integers pass through and floats convert by truncation; false rejects non-numeric runtime tags without coercion."}
     - {path: vm/operators.go, symbol: asNumeric, type: valueTag, reason: "Only integer and float values participate in numeric operations; other tags return false so callers can report a type error."}
     - {path: vm/operators.go, symbol: bitwise, type: OpCode, reason: "Only bitwise and shift opcodes are evaluated here; callers route all other operations elsewhere."}
     - {path: vm/operators.go, symbol: builtinMethod, type: valueTag, reason: "Built-in methods exist only for the listed receiver types; unsupported receivers return no method for the caller's missing-member path."}
@@ -201,15 +201,15 @@ proofread:
     vm/heap_stats_other.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/jit.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 4}
     vm/jit_amd64.go: {code-comment-budget: 7, code-comment-sentence: 2, comment-caps: 4, comment-history: 1}
-    vm/jit_arm64.go: {code-comment-budget: 9, code-comment-sentence: 8, comment-caps: 14, comment-first-person: 1}
+    vm/jit_arm64.go: {code-comment-budget: 8, code-comment-sentence: 8, comment-caps: 13, comment-first-person: 1}
     vm/jit_mem_other.go: {code-comment-budget: 3, code-comment-sentence: 3, comment-caps: 1, comment-first-person: 2}
     vm/jit_mem_windows.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 4, comment-first-person: 1}
     vm/jit_shared.go: {code-comment-budget: 25, code-comment-sentence: 29, comment-caps: 20, comment-first-person: 3}
     vm/jit_shared_test.go: {code-comment-budget: 14, code-comment-sentence: 25, comment-caps: 10, comment-history: 2}
-    vm/marshal.go: {banner: 2, code-comment-budget: 4, code-comment-sentence: 14, comment-caps: 4, comment-history: 2}
+    vm/marshal.go: {banner: 2, code-comment-budget: 3, code-comment-sentence: 6, comment-caps: 2}
     vm/marshal_test.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 4}
     vm/op_code.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 3, comment-first-person: 1, comment-history: 1}
-    vm/operators.go: {code-comment-budget: 26, code-comment-sentence: 25, comment-caps: 19, comment-first-person: 1, comment-history: 2}
+    vm/operators.go: {code-comment-budget: 24, code-comment-sentence: 24, comment-caps: 19, comment-first-person: 1, comment-history: 2}
     vm/operators_test.go: {code-comment-sentence: 2}
     vm/owner.go: {code-comment-budget: 1, code-comment-sentence: 2}
     vm/owner_race.go: {code-comment-budget: 1, code-comment-sentence: 1}
@@ -219,7 +219,7 @@ proofread:
     vm/stdlib_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1, comment-history: 2}
     vm/typeval.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 8}
     vm/value.go: {banner: 7, code-comment-budget: 28, code-comment-sentence: 35, comment-caps: 23, comment-history: 4}
-    vm/value_nanbox.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 1, comment-first-person: 1}
+    vm/value_nanbox.go: {code-comment-budget: 6, code-comment-sentence: 7, comment-first-person: 1}
     vm/value_safe.go: {code-comment-budget: 2, code-comment-sentence: 4}
     vm/value_test.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
     vm/value_unsafe.go: {code-comment-budget: 4, code-comment-sentence: 13, comment-caps: 1, comment-first-person: 3}

@@ -72,7 +72,7 @@ packages:
       Deferred: {config: {name: JobDeferred}}
       Denial: {config: {name: JobDenial}}
       Entry: {config: {name: JobEntry}}
-      ForkFacts: {config: {name: JobForkFacts}}
+      ForkObservations: {config: {name: JobForkObservations}}
       Integration: {config: {name: JobIntegration}}
       Model: {config: {module: magus/agent}}
       Overlap: {config: {name: JobOverlap}}

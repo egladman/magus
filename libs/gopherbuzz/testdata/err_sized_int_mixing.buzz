@@ -1,0 +1,7 @@
+// @error: mismatched types int64 and int32
+// gopherbuzz: sized types never mix; a conversion names the intent.
+import "ints";
+
+final a: int64 = 1;
+final b: int32 = 2;
+final __r = a + b;

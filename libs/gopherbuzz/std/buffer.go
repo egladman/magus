@@ -59,7 +59,11 @@ type bufferState struct {
 func bufferInit(_ context.Context, args []vm.Value) (vm.Value, error) {
 	cap := 0
 	if len(args) >= 1 && args[0].IsInt() {
-		cap = int(args[0].AsInt())
+		n, ok := vm.GoInt(args[0].AsInt())
+		if !ok {
+			return vm.Null, fmt.Errorf("Buffer.init: capacity %d does not fit this build's int", args[0].AsInt())
+		}
+		cap = n
 	}
 	return makeBufferValue(&bufferState{bytes: make([]byte, 0, cap), cap: cap}), nil
 }
@@ -146,13 +150,11 @@ func makeBufferValue(st *bufferState) vm.Value {
 		if len(args) < 1 || !args[0].IsInt() {
 			return vm.Null, fmt.Errorf("Buffer.read: requires an int n argument")
 		}
-		n := int(args[0].AsInt())
-		if n < 0 {
+		want := args[0].AsInt()
+		if want < 0 {
 			return vm.Null, fmt.Errorf("Buffer.read: n must be >= 0")
 		}
-		if n > len(*buf) {
-			n = len(*buf)
-		}
+		n := int(min(want, int64(len(*buf))))
 		chunk := (*buf)[:n]
 		*buf = (*buf)[n:]
 		// A STR, as upstream returns. readAll and toList still hand back byte lists
@@ -258,15 +260,15 @@ func makeBufferValue(st *bufferState) vm.Value {
 	// (capacity) buffer that is the capacity; for the string API it is the number
 	// of bytes written. align defaults to 1, so len() is the byte count.
 	m.MapSet("len", function("Buffer.len", func(_ context.Context, args []vm.Value) (vm.Value, error) {
-		align := 1
+		align := int64(1)
 		if len(args) >= 1 && args[0].IsInt() && args[0].AsInt() > 0 {
-			align = int(args[0].AsInt())
+			align = args[0].AsInt()
 		}
 		n := len(*buf)
 		if st.addr != 0 {
 			n = st.cap
 		}
-		return vm.IntValue(int64(n / align)), nil
+		return vm.IntValue(int64(n) / align), nil
 	}))
 
 	m.MapSet("isEmpty", function("Buffer.isEmpty", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
@@ -277,8 +279,8 @@ func makeBufferValue(st *bufferState) vm.Value {
 		if len(args) < 1 || !args[0].IsInt() {
 			return vm.Null, fmt.Errorf("Buffer.at: requires an int index argument")
 		}
-		idx := int(args[0].AsInt())
-		if idx < 0 || idx >= len(*buf) {
+		idx := args[0].AsInt()
+		if idx < 0 || idx >= int64(len(*buf)) {
 			return vm.Null, fmt.Errorf("Buffer.at: index %d out of range [0, %d)", idx, len(*buf))
 		}
 		return vm.IntValue(int64((*buf)[idx])), nil
@@ -288,8 +290,8 @@ func makeBufferValue(st *bufferState) vm.Value {
 		if len(args) < 2 || !args[0].IsInt() || !args[1].IsInt() {
 			return vm.Null, fmt.Errorf("Buffer.setAt: requires (int index, int value)")
 		}
-		idx := int(args[0].AsInt())
-		if idx < 0 || idx >= len(*buf) {
+		idx := args[0].AsInt()
+		if idx < 0 || idx >= int64(len(*buf)) {
 			return vm.Null, fmt.Errorf("Buffer.setAt: index %d out of range [0, %d)", idx, len(*buf))
 		}
 		(*buf)[idx] = byte(args[1].AsInt())
@@ -394,12 +396,12 @@ func makeBufferValue(st *bufferState) vm.Value {
 		if err != nil {
 			return vm.Null, err
 		}
-		at := int(args[0].AsInt())
-		off := at * size
-		if at < 0 || off+size > len(st.bytes) {
+		at := args[0].AsInt()
+		off := at * int64(size)
+		if at < 0 || off+int64(size) > int64(len(st.bytes)) {
 			return vm.Null, fmt.Errorf("Buffer.readZAt: index %d out of range", at)
 		}
-		return vm.IntValue(decodeLE(st.bytes[off:off+size], zt)), nil
+		return vm.IntValue(decodeLE(st.bytes[off:off+int64(size)], zt)), nil
 	}))
 
 	// writeStruct / readStruct move whole foreign structs through the buffer, laid
@@ -450,26 +452,26 @@ func makeBufferValue(st *bufferState) vm.Value {
 	}))
 
 	m.MapSet("ptr", function("Buffer.ptr", func(_ context.Context, args []vm.Value) (vm.Value, error) {
-		at := 0
+		at := int64(0)
 		if len(args) >= 1 && args[0].IsInt() {
-			at = int(args[0].AsInt())
+			at = args[0].AsInt()
 		}
 		// `align` makes the offset an ELEMENT index rather than a byte count, which is
 		// how upstream walks a typed buffer: ptr(1, align: alignOf("i32")) is the
 		// second i32, not the second byte.
 		if len(args) >= 2 && args[1].IsInt() && args[1].AsInt() > 0 {
-			at *= int(args[1].AsInt())
+			at *= args[1].AsInt()
 		}
 		addr, err := st.ensurePinned()
 		if err != nil {
 			return vm.Null, err
 		}
-		if at < 0 || at > st.cap {
+		if at < 0 || at > int64(st.cap) {
 			return vm.Null, fmt.Errorf("Buffer.ptr: offset %d out of range [0, %d]", at, st.cap)
 		}
 		// The pinned block lives in the Go heap (well below 2^47), so an int is
 		// lossless here; foreign pointers from C use the float64 `ud` path.
-		return vm.IntValue(int64(addr) + int64(at)), nil
+		return vm.IntValue(int64(addr) + at), nil
 	}))
 
 	// writeZAt(at, zigType, values) stores the list `values` as consecutive
@@ -479,7 +481,7 @@ func makeBufferValue(st *bufferState) vm.Value {
 		if len(args) < 3 || !args[0].IsInt() || !args[1].IsString() || !args[2].IsList() {
 			return vm.Null, fmt.Errorf("Buffer.writeZAt: requires (int at, str zigType, [any] values)")
 		}
-		at := int(args[0].AsInt())
+		at := args[0].AsInt()
 		zigType := args[1].AsString()
 		size, _, ok := buzz.CTypeLayout(zigType)
 		if !ok {
@@ -507,7 +509,11 @@ func makeBufferValue(st *bufferState) vm.Value {
 			default:
 				return vm.Null, fmt.Errorf("Buffer.writeZAt: value %d for %q must be %s", idx, zigType, numKind(isFloat))
 			}
-			if err := buzz.WriteScalar(addr, at+idx*size, zigType, i, f, isFloat); err != nil {
+			off, fits := vm.GoInt(at + int64(idx)*int64(size))
+			if !fits {
+				return vm.Null, fmt.Errorf("Buffer.writeZAt: offset %d does not fit this build's int", at+int64(idx)*int64(size))
+			}
+			if err := buzz.WriteScalar(addr, off, zigType, i, f, isFloat); err != nil {
 				return vm.Null, err
 			}
 		}
@@ -532,7 +538,11 @@ func makeBufferValue(st *bufferState) vm.Value {
 		if !ok {
 			return vm.Null, fmt.Errorf("Buffer.readZAt: unknown type %q", zigType)
 		}
-		i, f, isFloat, err := buzz.ReadScalar(addr, int(args[0].AsInt())*size, zigType)
+		off, fits := vm.GoInt(args[0].AsInt() * int64(size))
+		if !fits {
+			return vm.Null, fmt.Errorf("Buffer.readZAt: offset %d does not fit this build's int", args[0].AsInt()*int64(size))
+		}
+		i, f, isFloat, err := buzz.ReadScalar(addr, off, zigType)
 		if err != nil {
 			return vm.Null, err
 		}

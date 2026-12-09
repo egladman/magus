@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -181,6 +182,9 @@ type VM struct {
 	// while a nested interpreter runs. The native's return drops both.
 	scratch []Value
 	spans   [][]Value
+	// raw holds raw locals' untagged bits, slot for slot beside stack, so no
+	// walk that reads stack as Values ever meets them. See PromoteRawLocals.
+	raw []uint64
 }
 
 // iterSlot pools one iterState for a single stack slot: the interned Value pushed
@@ -588,7 +592,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			case tagFloat:
 				vm.push(FloatValue(-v.AsFloat()))
 			default:
-				return Null, errorCannotNegate(v)
+				r, err := vm.slowNeg(v)
+				if err != nil {
+					return Null, err
+				}
+				vm.push(r)
 			}
 
 		case OpNot:
@@ -683,7 +691,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			sp := len(vm.stack)
 			right, left := vm.stack[sp-1], vm.stack[sp-2]
 			if left.tag() == tagInt && right.tag() == tagInt && right.num() != 0 {
-				vm.stack[sp-2] = IntValue(int64(left.num()) % int64(right.num()))
+				vm.stack[sp-2] = IntValue(floorMod(int64(left.num()), int64(right.num())))
 				vm.stack = vm.stack[:sp-1]
 				continue
 			}
@@ -1529,6 +1537,11 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			}
 			result, err := vm.buzzCast(val, name)
 			if err != nil {
+				if vm.raiseCast(err) {
+					f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+					code = f.chunk.Code
+					continue
+				}
 				return Null, err
 			}
 			vm.push(result)
@@ -2004,7 +2017,12 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			// case body costs the whole suite 25-55% — README, "Performance
 			// design"), so it rides the jump table's fall-through into a
 			// //go:noinline helper, which also reports a genuinely unknown opcode.
-			if err := vm.execCold(ins.Op); err != nil {
+			if err := vm.execCold(ins); err != nil {
+				if vm.raiseCast(err) {
+					f = &vm.frames[len(vm.frames)-1] // refresh f/code: frames unwound
+					code = f.chunk.Code
+					continue
+				}
 				return Null, err
 			}
 		}
@@ -2493,6 +2511,9 @@ func (vm *VM) buildObjectDef(decl *ast.ObjectDecl, methodCount, staticFieldCount
 		StaticFields: statics,
 		Env:          env,
 	}
+	for _, name := range decl.Conforms {
+		def.Conforms = append(def.Conforms, name[strings.LastIndexByte(name, '\\')+1:])
+	}
 	// Emitted closures align by index with decl.Methods minus its extern methods,
 	// which emit nothing (see compileObjectDecl), so route each into the instance
 	// vtable or the statics table accordingly.
@@ -2580,15 +2601,38 @@ func (vm *VM) raiseHostError(err error) bool {
 	if len(vm.catchStack) == 0 {
 		return false
 	}
+	caught := vm.caughtValue(vm.unwindToCatch().env, err)
+	vm.adopt(caught)
+	vm.push(caught)
+	return true
+}
+
+// raiseCast throws a castError into Buzz; the catch binds its message. It
+// reports false, touching nothing, for any other error or with no handler.
+// Callers must refresh their cached frame/code pointers on true.
+//
+//go:noinline
+func (vm *VM) raiseCast(err error) bool {
+	var ce *castError
+	if !errors.As(err, &ce) || len(vm.catchStack) == 0 {
+		return false
+	}
+	vm.unwindToCatch()
+	vm.push(StringValue(ce.msg))
+	return true
+}
+
+// unwindToCatch pops the innermost try handler, unwinds frames and stack to
+// it, points its frame at the catch body and returns that frame. The catch
+// stack must not be empty.
+func (vm *VM) unwindToCatch() *frame {
 	entry := vm.catchStack[len(vm.catchStack)-1]
 	vm.catchStack = vm.catchStack[:len(vm.catchStack)-1]
 	vm.frames = vm.frames[:entry.frameIdx+1]
 	vm.stack = vm.stack[:entry.stackLen]
-	vm.frames[len(vm.frames)-1].ip = entry.catchIP
-	caught := vm.caughtValue(vm.frames[len(vm.frames)-1].env, err)
-	vm.adopt(caught)
-	vm.push(caught)
-	return true
+	f := &vm.frames[len(vm.frames)-1]
+	f.ip = entry.catchIP
+	return f
 }
 
 // purgeCatchFrame removes all catch entries that belong to the given frame index.
@@ -2690,7 +2734,8 @@ func (vm *VM) buzzIsType(v Value, typeName string) bool {
 		return true
 	}
 	if v.tag() == tagObject {
-		return vm.asObject(v).Def.Name == typeName
+		def := vm.asObject(v).Def
+		return def.Name == typeName || slices.Contains(def.Conforms, typeName)
 	}
 	if v.tag() == tagEnumVal {
 		return vm.asEnumVal(v).Enum == typeName
@@ -2774,7 +2819,13 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 		case tagInt:
 			return v, nil
 		case tagFloat:
-			return IntValue(int64(v.AsFloat())), nil
+			n, err := FloatToInt(v.AsFloat())
+			if err != nil {
+				return Null, err
+			}
+			return IntValue(n), nil
+		case tagInt64, tagUint64, tagSmall, tagBoxInt64, tagBoxUint64:
+			return sizedToInt(v)
 		case tagBool:
 			if v.AsBool() {
 				return IntValue(1), nil
@@ -2793,6 +2844,8 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 			return v, nil
 		case tagInt:
 			return FloatValue(float64(v.AsInt())), nil
+		case tagInt64, tagUint64, tagSmall, tagBoxInt64, tagBoxUint64:
+			return sizedToDouble(v), nil
 		case tagStr:
 			f, err := strconv.ParseFloat(vm.asString(v).V, 64)
 			if err != nil {

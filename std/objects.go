@@ -53,14 +53,14 @@ var magusObjects = []Object{
 				Impl:    MagusWorkspaceClearJobs,
 			},
 			{
-				Name: "forkFacts",
+				Name: "forkObservations",
 				Doc: "What a fork at this Workspace's dir leaves waiting: finishedBranches, branchesUnknown, " +
 					"integrateRecord, commitsSinceTest, lastTestRef, lastTestRevision and testUnknown. Facts only: " +
 					"repo policy decides what they stop. It reads the version control per finished row, so call " +
 					"it for a fork line, not on every tool call.",
-				Returns: []Ret{{Object: "JobForkFacts"}},
+				Returns: []Ret{{Object: "JobForkObservations"}},
 				Raises:  true,
-				Impl:    MagusWorkspaceForkFacts,
+				Impl:    MagusWorkspaceForkObservations,
 			},
 			{
 				Name: "unmerged",

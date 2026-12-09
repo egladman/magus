@@ -91,6 +91,11 @@ type CompileOptions struct {
 // session model. (This is the standalone counterpart to Session.Compile, which
 // compiles source against a session's shared scope.)
 func CompileWith(prog *ast.Program, opts CompileOptions) (*vmpackage.Chunk, error) {
+	if !prog.Checked && importsInts(prog) {
+		// The sized types exist only in the checker's marks; unchecked, an
+		// annotation would compile to the wrong opcodes.
+		return nil, fmt.Errorf("buzz: a program that imports ints must be type-checked before it compiles")
+	}
 	c := newCompiler(nil, "<main>", nil)
 	c.chunk.SourceFile = opts.SourceFile
 	c.useSlots = !opts.SharedGlobals
@@ -133,7 +138,158 @@ func CompileWith(prog *ast.Program, opts CompileOptions) (*vmpackage.Chunk, erro
 	c.chunk.LocalCount = int(c.nextSlot)
 	vmpackage.FoldConsts(c.chunk)
 	vmpackage.FusePeephole(c.chunk)
+	vmpackage.PromoteRawLocals(c.chunk)
 	return c.chunk, nil
+}
+
+// sizedOps maps a binary operator to the SizedOp its typed opcode applies.
+var sizedOps = map[string]vmpackage.SizedOp{
+	"+": vmpackage.SizedAdd, "-": vmpackage.SizedSub, "*": vmpackage.SizedMul,
+	"/": vmpackage.SizedDiv, "%": vmpackage.SizedMod,
+	"&": vmpackage.SizedAnd, "|": vmpackage.SizedOr, "^": vmpackage.SizedXor,
+	"<<": vmpackage.SizedShl, ">>": vmpackage.SizedShr,
+	"==": vmpackage.SizedEqual, "!=": vmpackage.SizedNotEqual,
+	"<": vmpackage.SizedLess, "<=": vmpackage.SizedLessEqual,
+	">": vmpackage.SizedGreater, ">=": vmpackage.SizedGreaterEqual,
+}
+
+// importsInts reports whether prog imports the ints module.
+func importsInts(prog *ast.Program) bool {
+	for _, s := range prog.Stmts {
+		if imp, ok := s.(*ast.ImportStmt); ok && imp.Path == "ints" {
+			return true
+		}
+	}
+	return false
+}
+
+func boolOperand(b bool) int32 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// provenKind is the sized kind the checker proved n's value has, or 0.
+func provenKind(n ast.Node) ast.SizedKind {
+	switch v := n.(type) {
+	case *ast.IntLit:
+		return v.Sized
+	case *ast.UnaryExpr:
+		return v.Sized
+	case *ast.BinaryExpr:
+		if sop, ok := sizedOps[v.Op]; ok && sop < vmpackage.SizedEqual {
+			return v.Sized
+		}
+	case *ast.CallExpr:
+		return v.Convert
+	case *ast.AsExpr:
+		if !v.Optional {
+			return v.Sized
+		}
+	}
+	return 0
+}
+
+// provenSized reports whether n's value is of kind k without a check.
+func (c *compiler) provenSized(k vmpackage.SizedKind, n ast.Node) bool {
+	if id, ok := n.(*ast.IdentExpr); ok {
+		slot := c.resolveLocal(id.Name)
+		return slot >= 0 && c.sizedSlots[slot] == k
+	}
+	return vmpackage.SizedKind(provenKind(n)) == k
+}
+
+// emitSizedCheck checks the value on the stack is of kind k unless n proves
+// it. A value through any, a call or a parameter is not proven.
+func (c *compiler) emitSizedCheck(k vmpackage.SizedKind, n ast.Node) {
+	if !c.provenSized(k, n) {
+		c.chunk.Emit(vmpackage.OpSizedCheck, int32(k), 0)
+	}
+}
+
+// compileSizedBinary emits a typed opcode over v's operands. A nested sized
+// operation is stored to a fresh local first, so each statement is one
+// three-address window that PromoteRawLocals keeps raw.
+func (c *compiler) compileSizedBinary(v *ast.BinaryExpr, sop vmpackage.SizedOp) error {
+	left, err := c.lowerSizedOperand(v.Left)
+	if err != nil {
+		return err
+	}
+	// Lowering the right first would run it before an unlowered left call.
+	right := int32(-1)
+	if left >= 0 || pureOperand(v.Left) {
+		if right, err = c.lowerSizedOperand(v.Right); err != nil {
+			return err
+		}
+	}
+	for i, slot := range [2]int32{left, right} {
+		switch {
+		case slot >= 0:
+			c.emitGetLocal(slot, 0)
+		case i == 0:
+			err = c.compileExpr(v.Left)
+		default:
+			err = c.compileExpr(v.Right)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	c.chunk.Emit(vmpackage.SizedOpCode(vmpackage.SizedKind(v.Sized)), int32(sop), 0)
+	return nil
+}
+
+// pureOperand reports whether evaluating n has no effect to order.
+func pureOperand(n ast.Node) bool {
+	switch v := n.(type) {
+	case *ast.IntLit, *ast.IdentExpr:
+		return true
+	case *ast.UnaryExpr:
+		_, lit := v.Operand.(*ast.IntLit)
+		return lit
+	}
+	return false
+}
+
+// lowerSizedOperand stores a nested sized operation to a fresh local and
+// returns its slot, or -1 to compile n in place. Only a slot frame lowers.
+func (c *compiler) lowerSizedOperand(n ast.Node) (int32, error) {
+	k := provenKind(n)
+	switch n.(type) {
+	case *ast.BinaryExpr, *ast.UnaryExpr, *ast.CallExpr, *ast.AsExpr:
+	default:
+		return -1, nil
+	}
+	if k == 0 || !c.useSlots && c.depth == 0 {
+		return -1, nil
+	}
+	if u, ok := n.(*ast.UnaryExpr); ok {
+		if _, lit := u.Operand.(*ast.IntLit); lit && u.Op == "-" {
+			return -1, nil
+		}
+	}
+	if err := c.compileExpr(n); err != nil {
+		return -1, err
+	}
+	slot := c.defineLocal(" sized")
+	if c.sizedSlots == nil {
+		c.sizedSlots = map[int32]vmpackage.SizedKind{}
+	}
+	c.sizedSlots[slot] = vmpackage.SizedKind(k)
+	c.emitSetLocal(slot)
+	return slot, nil
+}
+
+// compileSizedOperand compiles a typed opcode's operand in place.
+func (c *compiler) compileSizedOperand(n ast.Node) error {
+	if slot, err := c.lowerSizedOperand(n); err != nil || slot >= 0 {
+		if slot >= 0 {
+			c.emitGetLocal(slot, 0)
+		}
+		return err
+	}
+	return c.compileExpr(n)
 }
 
 // promotable reports whether a top-level declaration may be slot-promoted instead
@@ -437,6 +593,9 @@ func (c *compiler) localObjFieldIndex(obj ast.Node, name string) (int32, bool) {
 // or/?? operators) is sUnknown. Only local slots it has tracked, literals, and
 // arithmetic/comparison over statically-typed operands yield a concrete type.
 func (c *compiler) staticType(n ast.Node) styp {
+	if provenKind(n) != 0 {
+		return sUnknown
+	}
 	switch v := n.(type) {
 	case *ast.IntLit:
 		return sInt
@@ -502,6 +661,9 @@ type compiler struct {
 	// peephole never sees an OpGetLocal for a boxed slot to fuse into OpBinLC/OpBinLL.
 	capturedLocals map[string]bool
 	cellSlots      map[int32]bool
+	// sizedSlots is the sized kind each local declared with one holds. A store
+	// of a value not proven that kind checks it (OpSizedCheck).
+	sizedSlots map[int32]vmpackage.SizedKind
 	// typeDecls holds the object types this compiler declared; a nested compiler
 	// reads its parents' through typeDecl. Nil until the first declaration.
 	typeDecls map[string]*ast.ObjectDecl
@@ -1263,9 +1425,18 @@ func (c *compiler) compileStmt(n ast.Node) error {
 				slotType = sUnknown // compound/object annotation: not slot-tracked
 			}
 		}
+		if v.Sized != 0 {
+			c.emitSizedCheck(vmpackage.SizedKind(v.Sized), v.Value)
+		}
 		if c.useSlots || c.depth > 0 || c.promotable(v) {
 			slot := c.defineLocal(v.Name)
 			c.setSlotType(slot, slotType)
+			if v.Sized != 0 {
+				if c.sizedSlots == nil {
+					c.sizedSlots = map[int32]vmpackage.SizedKind{}
+				}
+				c.sizedSlots[slot] = vmpackage.SizedKind(v.Sized)
+			}
 			if lit, ok := v.Value.(*ast.ObjectLit); ok {
 				if decl, found := c.typeDecl(lit.TypeName); found {
 					fields := make(map[string]int32, len(decl.Fields))
@@ -1482,6 +1653,9 @@ func (c *compiler) compileAssign(v *ast.AssignStmt) error {
 			// and downstream reads stay sound.
 			if st := c.slotType(slot); st != sUnknown && c.staticType(v.Value) != st {
 				c.chunk.Emit(vmpackage.OpCheckType, checkCode(st), 0)
+			}
+			if k := c.sizedSlots[slot]; k != 0 {
+				c.emitSizedCheck(k, v.Value)
 			}
 			c.clearSlotObjFields(slot)
 			c.emitSetLocal(slot)
@@ -2182,6 +2356,13 @@ func (c *compiler) compileExpr(n ast.Node) error {
 			c.chunk.Emit(vmpackage.OpLoadFalse, 0, 0)
 		}
 	case *ast.IntLit:
+		if v.Sized != 0 {
+			c.chunk.Emit(vmpackage.OpLoadConst, c.chunk.AddConst(vmpackage.SizedValue(vmpackage.SizedKind(v.Sized), uint64(v.Val))), 0)
+			return nil
+		}
+		if uint64(v.Val) >= 1<<47 {
+			return fmt.Errorf("buzz: line %d:%d: int overflow: %d does not fit a 48-bit int", v.Line, v.Col, uint64(v.Val))
+		}
 		c.chunk.Emit(vmpackage.OpLoadConst, c.chunk.AddConst(vmpackage.IntValue(v.Val)), 0)
 	case *ast.FloatLit:
 		c.chunk.Emit(vmpackage.OpLoadConst, c.chunk.AddConst(vmpackage.FloatValue(v.Val)), 0)
@@ -2237,6 +2418,13 @@ func (c *compiler) compileExpr(n ast.Node) error {
 	case *ast.UnaryExpr:
 		return c.compileUnary(v)
 	case *ast.CallExpr:
+		if v.Convert != 0 && len(v.Args) == 1 {
+			if err := c.compileExpr(v.Args[0]); err != nil {
+				return err
+			}
+			c.chunk.Emit(vmpackage.OpSizedConv, int32(v.Convert), int32(vmpackage.ConvWrap))
+			return nil
+		}
 		return c.compileCall(v)
 	case *ast.MemberExpr:
 		if v.OptionalRecv {
@@ -2372,6 +2560,11 @@ func (c *compiler) compileExpr(n ast.Node) error {
 		if err := c.compileExpr(v.Expr); err != nil {
 			return err
 		}
+		if v.Sized != 0 {
+			_, nullable := vmpackage.TypeShape(v.TypeName)
+			c.chunk.Emit(vmpackage.OpSizedIs, int32(v.Sized), boolOperand(nullable))
+			return nil
+		}
 		// Reduce the annotation to the runtime shape HERE, once, rather than parsing
 		// a type string on every evaluation: `is` can sit inside a loop, and OpIs is
 		// dispatched from the I-cache-bound Exec switch where per-execution string
@@ -2387,6 +2580,14 @@ func (c *compiler) compileExpr(n ast.Node) error {
 	case *ast.AsExpr:
 		if err := c.compileExpr(v.Expr); err != nil {
 			return err
+		}
+		if v.Sized != 0 {
+			mode := vmpackage.ConvChecked
+			if v.Optional {
+				mode = vmpackage.ConvOptional
+			}
+			c.chunk.Emit(vmpackage.OpSizedConv, int32(v.Sized), int32(mode))
+			return nil
 		}
 		var opt int32
 		if v.Optional {
@@ -2495,6 +2696,9 @@ func (c *compiler) compileBinary(v *ast.BinaryExpr) error {
 		return nil
 	}
 
+	if sop, ok := sizedOps[v.Op]; ok && v.Sized != 0 {
+		return c.compileSizedBinary(v, sop)
+	}
 	if err := c.compileExpr(v.Left); err != nil {
 		return err
 	}
@@ -2541,6 +2745,21 @@ func (c *compiler) compileBinary(v *ast.BinaryExpr) error {
 }
 
 func (c *compiler) compileUnary(v *ast.UnaryExpr) error {
+	if k := vmpackage.SizedKind(v.Sized); k != 0 && (v.Op == "-" || v.Op == "~") {
+		if lit, ok := v.Operand.(*ast.IntLit); ok && v.Op == "-" {
+			c.chunk.Emit(vmpackage.OpLoadConst, c.chunk.AddConst(vmpackage.SizedValue(k, -uint64(lit.Val))), 0)
+			return nil
+		}
+		if err := c.compileSizedOperand(v.Operand); err != nil {
+			return err
+		}
+		sop := vmpackage.SizedNeg
+		if v.Op == "~" {
+			sop = vmpackage.SizedNot
+		}
+		c.chunk.Emit(vmpackage.SizedOpCode(k), int32(sop), 0)
+		return nil
+	}
 	if err := c.compileExpr(v.Operand); err != nil {
 		return err
 	}

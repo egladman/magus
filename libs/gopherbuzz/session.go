@@ -18,6 +18,7 @@ import (
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
+	"github.com/egladman/magus/libs/gopherbuzz/types"
 	vmpackage "github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
@@ -238,6 +239,11 @@ type Session struct {
 	// SetModuleDecls; used for shipped Buzz library modules (e.g. canonical
 	// magus types) that have no .buzz file on the include path.
 	moduleDecls map[string]string
+	// moduleTypeExports maps an import path to the type names its module exports
+	// (SetModuleTypes); importedTypeExports holds those the imports so far made
+	// nameable.
+	moduleTypeExports   map[string]map[string]types.Type
+	importedTypeExports map[string]types.Type
 	// promoteTopLevel opts this session's compiles into top-level slot promotion
 	// (CompileOptions.PromoteTopLevel). The magusfile execution path enables it for
 	// faster top-level hot code; the REPL leaves it off, since a later prompt line
@@ -387,6 +393,28 @@ func (s *Session) SetModuleDecls(importPath, src string) {
 		return
 	}
 	s.moduleDecls[importPath] = src
+}
+
+// SetModuleTypes names checker types, such as types.Int64, that `import
+// "<importPath>"` exports. Until the import runs no name is taken.
+func (s *Session) SetModuleTypes(importPath string, exports map[string]types.Type) {
+	if s.moduleTypeExports == nil {
+		s.moduleTypeExports = map[string]map[string]types.Type{}
+	}
+	s.moduleTypeExports[importPath] = exports
+}
+
+// collectTypeExports makes exports nameable, or only those in only when the
+// import is selective.
+func (s *Session) collectTypeExports(exports map[string]types.Type, only []string) {
+	if s.importedTypeExports == nil {
+		s.importedTypeExports = map[string]types.Type{}
+	}
+	for name, t := range exports {
+		if len(only) == 0 || slices.Contains(only, name) {
+			s.importedTypeExports[name] = t
+		}
+	}
 }
 
 // HasModuleDecls reports whether SetModuleDecls registered importPath.
@@ -903,6 +931,7 @@ func (s *Session) NewChild() *Session {
 	c.searchPaths = s.searchPaths
 	c.includeDirs = s.includeDirs
 	c.nativeModules = s.nativeModules
+	c.moduleTypeExports = s.moduleTypeExports
 	c.rejectedImports = s.rejectedImports
 	c.moduleResolver = s.moduleResolver
 	c.importFile = s.importFile
@@ -1586,7 +1615,7 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 	checkStart := time.Now()
 	s.syncHostTypes()
 	s.checkPrelude = s.checkPrelude.sync(s.importedTypes)
-	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums)
+	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums, s.importedTypeExports)
 	s.adviseImports(errs)
 	warnings = append(warnings, checkWarnings...)
 	if obs := s.compileObserver; obs != nil {
@@ -2094,11 +2123,18 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 				}
 			}
 		}
+		exports := s.moduleTypeExports[resolvePath]
+		if exports != nil {
+			s.collectTypeExports(exports, imp.Only)
+		}
 		if len(imp.Only) > 0 {
 			// `import print, assert from "buzz:std"` binds exactly the named members,
 			// unprefixed. A name the module does not have is the import being wrong, so it
 			// fails here rather than surfacing later as an unrelated "undefined".
 			for _, name := range imp.Only {
+				if exports[name] != nil {
+					continue
+				}
 				member, has := v.MapGet(name)
 				if !has {
 					return ImportNative, bzz.Errorf(UnresolvedImport, "buzz: import %q: module has no member %q", imp.Path, name)
@@ -3255,6 +3291,8 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	sub.nativeModules = s.nativeModules
 	sub.privateNatives = s.privateNatives
 	sub.moduleDecls = s.moduleDecls
+	sub.moduleTypeExports = s.moduleTypeExports
+	sub.importedTypeExports = maps.Clone(s.importedTypeExports)
 	sub.moduleResolver = s.moduleResolver
 	sub.importFile = s.importFile
 	sub.rejectedImports = s.rejectedImports

@@ -37,6 +37,46 @@ var (
 	TypeVal Type = &PrimitiveType{"type"}
 )
 
+// The sized integer types. An annotation names one only once a module exports
+// it (Session.SetModuleTypes). Each compares by identity, so a declared object
+// named int64 is not one.
+var (
+	Int8   Type = &PrimitiveType{"int8"}
+	Int16  Type = &PrimitiveType{"int16"}
+	Int32  Type = &PrimitiveType{"int32"}
+	Int64  Type = &PrimitiveType{"int64"}
+	Uint8  Type = &PrimitiveType{"uint8"}
+	Uint16 Type = &PrimitiveType{"uint16"}
+	Uint32 Type = &PrimitiveType{"uint32"}
+	Uint64 Type = &PrimitiveType{"uint64"}
+)
+
+// sizedTypes lists the sized types in vm.SizedKind order, from 1.
+var sizedTypes = [...]Type{Int8, Int16, Int32, Int64, Uint8, Uint16, Uint32, Uint64}
+
+// SizedTypes returns the eight sized types in vm.SizedKind order.
+func SizedTypes() []Type { return sizedTypes[:] }
+
+// SizedKind returns t's sized integer kind, numbered as vm.SizedKind from 1, or
+// 0 when t is not a sized type.
+func SizedKind(t Type) uint8 {
+	for i, s := range sizedTypes {
+		if t == s {
+			return uint8(i + 1)
+		}
+	}
+	return 0
+}
+
+// SizedByKind returns the sized type of kind k, numbered as vm.SizedKind, or
+// nil for 0 or a kind past uint64.
+func SizedByKind(k uint8) Type {
+	if k == 0 || int(k) > len(sizedTypes) {
+		return nil
+	}
+	return sizedTypes[k-1]
+}
+
 // FibType is the parameterized fiber type fib<Yield, Return>.
 type FibType struct{ Yield, Return Type }
 
@@ -354,6 +394,9 @@ func Compat(got, want Type) bool {
 		if wantObj, wOK := want.(*ObjectType); wOK && gotObj.Name == wantObj.Name && !gotObj.IsNamespace {
 			return argsCompat(gotObj.Args, wantObj.Args)
 		}
+	}
+	if SizedKind(got) != 0 || SizedKind(want) != 0 {
+		return got == want
 	}
 	if got.TypeName() == want.TypeName() {
 		return true

@@ -491,7 +491,7 @@ func TestVcsCmdAsksTheLeaseGate(t *testing.T) {
 	testkit.Isolate(t)
 	dir := testkit.NewRepository(t, nil).Root()
 
-	ws := types.WithWorkspace(WithCurrentWorkingDirectory(t.Context(), dir), &ledgerWorkspace{cacheDir: t.TempDir(), root: dir})
+	ws := types.WithWorkspace(WithCurrentWorkingDirectory(withSecrets(t.Context()), dir), &ledgerWorkspace{cacheDir: t.TempDir(), root: dir})
 	_, err := MagusPutJob(ws, "worker", job.Put{Agent: job.Instructed("ship it"), State: new(job.StateRunning), ReadOnly: new(true)})
 	require.NoError(t, err)
 	var asked []string

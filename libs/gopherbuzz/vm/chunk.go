@@ -1,5 +1,7 @@
 package vm
 
+import "sync/atomic"
+
 // Instr is a single bytecode instruction.
 //
 // C is the compile-time destination register for 3-address ops:
@@ -81,8 +83,9 @@ type Chunk struct {
 	// In-memory only, like Doc/Exports' compile-time role; not serialized.
 	Private []string
 	// strHint packs the instruction that last made a string buffer above the
-	// length that buffer reached. Read and written atomically; see bufferHint.
-	strHint uint64
+	// length that buffer reached; see bufferHint. atomic.Uint64 aligns itself, which a
+	// plain uint64 deep in this struct is not on 386 and arm.
+	strHint atomic.Uint64
 }
 
 func (c *Chunk) Emit(op OpCode, a, b int32) int {

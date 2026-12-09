@@ -45,7 +45,7 @@ skeptic) over the store layer:
   migrations run under the lock, writes append only changed entries, delete is a
   rewrite, and `List` keeps first-appearance order. It also exports `Path()`, which
   `internal/guard/grant.go` uses to place `gate-waivers.jsonl`. Its side ledgers
-  (`internal/job/landings.go`: landing probes, unmerged facts) hand-roll the same read,
+  (`internal/job/merge.go`: landing probes, unmerged facts) hand-roll the same read,
   diff and rewrite with no file lock and drop their write errors.
 - The trail and feedback marks are not repositories. `trail.Append`, `ReadRecent`,
   `LastRun`, `Stat`, `Rotate`, `WriteBlob`, `ReadBlob` are free functions taking a

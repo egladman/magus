@@ -68,7 +68,7 @@ export fun Dollars(cents: int) > str {
         sign = "-";
         cents = -cents;
     }
-    return "{sign}{cents / 100}.{buzzgen\pad("{cents % 100}", width: 2, zero: true, left: false)}";
+    return "{sign}{cents / 100}.{buzzgen\pad("{buzzgen\rem(cents, y: 100)}", width: 2, zero: true, left: false)}";
 }
 
 export fun Report(b: mut Book) > str {
@@ -76,7 +76,7 @@ export fun Report(b: mut Book) > str {
     foreach (name, unused1 in b.accounts) {
         names.append(name);
     }
-    names.sort(fun (a: str, b: str) > bool => a < b);
+    _ = names.sort(fun (a: str, b: str) > bool => a < b);
     var @"out": str = "";
     var total: int = 0;
     foreach (name in names) {
@@ -88,7 +88,7 @@ export fun Report(b: mut Book) > str {
     foreach (category, unused2 in b.byCategory) {
         categories.append(category);
     }
-    categories.sort(fun (a: str, b: str) > bool => a < b);
+    _ = categories.sort(fun (a: str, b: str) > bool => a < b);
     foreach (category in categories) {
         @"out" = @"out" + ("{category}={Dollars((b.byCategory[category] ?? 0))}\n");
     }
