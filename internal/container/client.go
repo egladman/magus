@@ -318,11 +318,7 @@ func (c *Client) Logs(ctx context.Context, id string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newLogReader(resp.Body), nil
-}
-
-func newLogReader(body io.ReadCloser) *logReader {
-	return &logReader{body: body, r: bufio.NewReader(body)}
+	return &logReader{body: resp.Body, r: bufio.NewReader(resp.Body)}, nil
 }
 
 // Changes lists the paths the process in the stopped container id touched.
