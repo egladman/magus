@@ -27,8 +27,8 @@ func (ix *Index) Count() int {
 	return len(ix.starts)
 }
 
-// LineOf returns the line holding offset.
-func (ix *Index) LineOf(offset int) int {
+// LineNumber returns the line holding offset.
+func (ix *Index) LineNumber(offset int) int {
 	return sort.Search(len(ix.starts), func(i int) bool { return ix.starts[i] > offset }) - 1
 }
 
@@ -85,7 +85,7 @@ func Run(in *Input) int {
 	ix := NewIndex(in.Text)
 	sum := ix.Count()
 	for _, offset := range in.Offsets {
-		n := ix.LineOf(offset)
+		n := ix.LineNumber(offset)
 		sum = (sum*31 + n + len(ix.Line(n))) % 1000000007
 	}
 	s := Measure(in.Text)
