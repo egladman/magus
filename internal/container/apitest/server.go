@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egladman/magus/libs/codec/json"
 	containertypes "github.com/egladman/magus/types/container"
@@ -102,7 +103,7 @@ func New(t testing.TB) *Server {
 	if err != nil {
 		t.Fatalf("apitest: temp dir: %v", err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Cleanup(func() { _ = os.RemoveAll(dir) }) // a leftover temp dir fails no test
 	s := &Server{
 		socket: filepath.Join(dir, "api.sock"),
 		images: map[string]*Tree{},
@@ -112,7 +113,7 @@ func New(t testing.TB) *Server {
 	if err != nil {
 		t.Fatalf("apitest: listen on %s: %v", s.socket, err)
 	}
-	srv := &http.Server{Handler: s.routes()}
+	srv := &http.Server{Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	t.Cleanup(func() {
@@ -169,7 +170,7 @@ func (s *Server) routes() http.Handler {
 func reply(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(w).Encode(body) // the status is sent; a client gone mid-body has nothing to hear
 }
 
 func fail(w http.ResponseWriter, status int, format string, args ...any) {
@@ -243,7 +244,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "apitest: create must send an empty Entrypoint list, got %q", b.Entrypoint)
 		return
 	}
-	p :=containertypes.Process{Args: b.Cmd, Cwd: b.WorkingDir}
+	p := containertypes.Process{Args: b.Cmd, Cwd: b.WorkingDir}
 	if len(b.Env) > 0 {
 		p.Env = map[string]string{}
 		for _, kv := range b.Env {
@@ -330,8 +331,8 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	var head [8]byte
 	head[0] = 1
 	binary.BigEndian.PutUint32(head[4:], uint32(len(b.cur.Output)))
-	_, _ = w.Write(head[:])
-	_, _ = w.Write(b.cur.Output)
+	_, _ = w.Write(head[:])      // the status is sent; a client gone mid-body has nothing to hear
+	_, _ = w.Write(b.cur.Output) // the status is sent; a client gone mid-body has nothing to hear
 }
 
 func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
@@ -358,7 +359,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/x-tar")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buf.Bytes())
+	_, _ = w.Write(buf.Bytes()) // the status is sent; a client gone mid-body has nothing to hear
 }
 
 func (s *Server) remove(w http.ResponseWriter, r *http.Request) {

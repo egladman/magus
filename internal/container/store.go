@@ -30,23 +30,79 @@ type Entry struct {
 }
 
 type entryLine struct {
-	Key            string                         `json:"key"`
-	Parent         string                         `json:"parent"`
-	Args           []string                       `json:"args"`
-	Env            map[string]string              `json:"env,omitempty"`
-	Cwd            string                         `json:"cwd"`
-	UID            int                            `json:"uid"`
-	GID            int                            `json:"gid"`
-	Network        containertypes.Network         `json:"network"`
-	Mounts         []containertypes.Mount         `json:"mounts,omitempty"`
-	PersistentDirs []containertypes.PersistentDir `json:"persistent_dirs,omitempty"`
-	DiffID         string                         `json:"diff_id"`
-	Blob           string                         `json:"blob"`
-	Size           int64                          `json:"size"`
-	ExitStatus     int                            `json:"exit_status"`
-	DurationMS     int64                          `json:"duration_ms"`
-	Tool           string                         `json:"tool"`
-	ToolVersion    string                         `json:"tool_version"`
+	Key            string                 `json:"key"`
+	Parent         string                 `json:"parent"`
+	Args           []string               `json:"args"`
+	Env            map[string]string      `json:"env,omitempty"`
+	Cwd            string                 `json:"cwd"`
+	UID            int                    `json:"uid"`
+	GID            int                    `json:"gid"`
+	Network        containertypes.Network `json:"network"`
+	Mounts         []entryMount           `json:"mounts,omitempty"`
+	PersistentDirs []entryDir             `json:"persistent_dirs,omitempty"`
+	DiffID         string                 `json:"diff_id"`
+	Blob           string                 `json:"blob"`
+	Size           int64                  `json:"size"`
+	ExitStatus     int                    `json:"exit_status"`
+	DurationMS     int64                  `json:"duration_ms"`
+	Tool           string                 `json:"tool"`
+	ToolVersion    string                 `json:"tool_version"`
+}
+
+// entryMount and entryDir hold the snake_case keys the types/container structs,
+// which carry only buzz tags, do not.
+type entryMount struct {
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+}
+
+type entryDir struct {
+	Name        string `json:"name"`
+	Destination string `json:"destination"`
+}
+
+func toEntryMounts(ms []containertypes.Mount) []entryMount {
+	if ms == nil {
+		return nil
+	}
+	out := make([]entryMount, len(ms))
+	for i, m := range ms {
+		out[i] = entryMount{Source: m.Source, Destination: m.Destination}
+	}
+	return out
+}
+
+func fromEntryMounts(ms []entryMount) []containertypes.Mount {
+	if ms == nil {
+		return nil
+	}
+	out := make([]containertypes.Mount, len(ms))
+	for i, m := range ms {
+		out[i] = containertypes.Mount{Source: m.Source, Destination: m.Destination}
+	}
+	return out
+}
+
+func toEntryDirs(ds []containertypes.PersistentDir) []entryDir {
+	if ds == nil {
+		return nil
+	}
+	out := make([]entryDir, len(ds))
+	for i, d := range ds {
+		out[i] = entryDir{Name: d.Name, Destination: d.Destination}
+	}
+	return out
+}
+
+func fromEntryDirs(ds []entryDir) []containertypes.PersistentDir {
+	if ds == nil {
+		return nil
+	}
+	out := make([]containertypes.PersistentDir, len(ds))
+	for i, d := range ds {
+		out[i] = containertypes.PersistentDir{Name: d.Name, Destination: d.Destination}
+	}
+	return out
 }
 
 // MarshalJSON writes e as one layers.jsonl object, each digest in its OCI string form.
@@ -55,7 +111,7 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 	return json.Marshal(entryLine{
 		Key: e.Key, Parent: e.Parent.String(),
 		Args: p.Args, Env: p.Env, Cwd: p.Cwd, UID: p.User.UID, GID: p.User.GID,
-		Network: e.Call.Network, Mounts: e.Call.Mounts, PersistentDirs: e.Call.PersistentDirs,
+		Network: e.Call.Network, Mounts: toEntryMounts(e.Call.Mounts), PersistentDirs: toEntryDirs(e.Call.PersistentDirs),
 		DiffID: e.DiffID.String(), Blob: e.Blob.String(), Size: e.Size,
 		ExitStatus: e.ExitStatus, DurationMS: e.Duration.Milliseconds(),
 		Tool: e.Tool, ToolVersion: e.ToolVersion,
@@ -87,7 +143,7 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 				Args: l.Args, Env: l.Env, Cwd: l.Cwd,
 				User: containertypes.User{UID: l.UID, GID: l.GID},
 			},
-			Network: l.Network, Mounts: l.Mounts, PersistentDirs: l.PersistentDirs,
+			Network: l.Network, Mounts: fromEntryMounts(l.Mounts), PersistentDirs: fromEntryDirs(l.PersistentDirs),
 		},
 		DiffID: diffID, Blob: blob, Size: l.Size, ExitStatus: l.ExitStatus,
 		Duration: time.Duration(l.DurationMS) * time.Millisecond,

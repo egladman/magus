@@ -113,7 +113,9 @@ func (c *Client) request(ctx context.Context, op, method, path string, query url
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
-	var msg struct{ Message string }
+	var msg struct {
+		Message string `json:"message"`
+	}
 	if json.Unmarshal(raw, &msg) != nil || msg.Message == "" {
 		msg.Message = strings.TrimSpace(string(raw))
 	}
@@ -133,7 +135,7 @@ func (c *Client) versioned(ctx context.Context, op, method, path string, query u
 		}
 		v = got.APIVersion
 	}
-	return c.request(ctx, op, method, "/v"+v+path, query, body, contentType)
+	return c.request(ctx, op, method, fmt.Sprintf("/v%s%s", v, path), query, body, contentType)
 }
 
 // Version asks the container API what it is, and keeps the API version it
@@ -173,7 +175,9 @@ func (c *Client) Load(ctx context.Context, image io.Reader) error {
 	defer resp.Body.Close()
 	dec := json.NewDecoder(resp.Body)
 	for {
-		var line struct{ Error string }
+		var line struct {
+			Error string `json:"error"`
+		}
 		if err := dec.Decode(&line); errors.Is(err, io.EOF) {
 			return nil
 		} else if err != nil {
@@ -234,7 +238,7 @@ func (c *Client) Create(ctx context.Context, image string, call containertypes.C
 		body.HostConfig.NetworkMode = "bridge"
 	}
 	for _, k := range slices.Sorted(maps.Keys(p.Env)) {
-		body.Env = append(body.Env, k+"="+p.Env[k])
+		body.Env = append(body.Env, fmt.Sprintf("%s=%s", k, p.Env[k]))
 	}
 	for _, m := range call.Mounts {
 		body.HostConfig.Mounts = append(body.HostConfig.Mounts, mount{Type: "bind", Source: m.Source, Target: m.Destination, ReadOnly: true})
@@ -251,19 +255,21 @@ func (c *Client) Create(ctx context.Context, image string, call containertypes.C
 		return "", err
 	}
 	defer resp.Body.Close()
-	var out struct{ Id string }
+	var out struct {
+		ID string `json:"Id"`
+	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return "", fmt.Errorf("container: create: %w", err)
 	}
-	if out.Id == "" {
+	if out.ID == "" {
 		return "", errors.New("container: create: the container API returned no id")
 	}
-	return out.Id, nil
+	return out.ID, nil
 }
 
 // Start starts the container id.
 func (c *Client) Start(ctx context.Context, id string) error {
-	resp, err := c.versioned(ctx, "start", http.MethodPost, "/containers/"+id+"/start", nil, nil, "")
+	resp, err := c.versioned(ctx, "start", http.MethodPost, fmt.Sprintf("/containers/%s/start", id), nil, nil, "")
 	if err != nil {
 		return err
 	}
@@ -272,7 +278,7 @@ func (c *Client) Start(ctx context.Context, id string) error {
 
 // Wait blocks until the container id stops and returns its exit status.
 func (c *Client) Wait(ctx context.Context, id string) (int, error) {
-	resp, err := c.versioned(ctx, "wait", http.MethodPost, "/containers/"+id+"/wait", nil, nil, "")
+	resp, err := c.versioned(ctx, "wait", http.MethodPost, fmt.Sprintf("/containers/%s/wait", id), nil, nil, "")
 	if err != nil {
 		return 0, err
 	}
@@ -308,7 +314,7 @@ func (l *logReader) Close() error { return l.body.Close() }
 // Logs streams the container id's output with the container API's framing
 // removed: stdout and stderr, interleaved. The caller closes it.
 func (c *Client) Logs(ctx context.Context, id string) (io.ReadCloser, error) {
-	resp, err := c.versioned(ctx, "logs", http.MethodGet, "/containers/"+id+"/logs", url.Values{"stdout": {"1"}, "stderr": {"1"}}, nil, "")
+	resp, err := c.versioned(ctx, "logs", http.MethodGet, fmt.Sprintf("/containers/%s/logs", id), url.Values{"stdout": {"1"}, "stderr": {"1"}}, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +323,7 @@ func (c *Client) Logs(ctx context.Context, id string) (io.ReadCloser, error) {
 
 // Changes lists the paths the process in the stopped container id touched.
 func (c *Client) Changes(ctx context.Context, id string) ([]Change, error) {
-	resp, err := c.versioned(ctx, "changes", http.MethodGet, "/containers/"+id+"/changes", nil, nil, "")
+	resp, err := c.versioned(ctx, "changes", http.MethodGet, fmt.Sprintf("/containers/%s/changes", id), nil, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +356,7 @@ func (c *Client) Changes(ctx context.Context, id string) ([]Change, error) {
 // Export streams the stopped container id's root filesystem as one tar. The
 // caller closes it.
 func (c *Client) Export(ctx context.Context, id string) (io.ReadCloser, error) {
-	resp, err := c.versioned(ctx, "export", http.MethodGet, "/containers/"+id+"/export", nil, nil, "")
+	resp, err := c.versioned(ctx, "export", http.MethodGet, fmt.Sprintf("/containers/%s/export", id), nil, nil, "")
 	if err != nil {
 		return nil, err
 	}

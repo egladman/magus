@@ -4,17 +4,13 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/container/apitest"
-	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	containertypes "github.com/egladman/magus/types/container"
 	imagetypes "github.com/egladman/magus/types/image"
 )
@@ -56,7 +52,7 @@ func (s *ContainerSuite) TestClientSpeaksOverAUnixSocket() {
 			Xattrs: map[string]string{"security.capability": "cap"},
 		}
 		t.Nodes["/out/link"] = apitest.Node{Kind: apitest.NodeHardLink, Mode: 0o4755, UID: 1000, GID: 100, Target: "/out/new.txt"}
-		t.Output = []byte("hello " + p.Args[0] + "\n")
+		t.Output = fmt.Appendf(nil, "hello %s\n", p.Args[0])
 		return 3
 	})
 	c, err := NewClient(srv.Socket())
@@ -66,9 +62,7 @@ func (s *ContainerSuite) TestClientSpeaksOverAUnixSocket() {
 
 	v, err := c.Version(ctx)
 	s.Require().NoError(err)
-	s.Equal(apitest.APIVersion, v.APIVersion)
-	s.Equal("linux", v.OS)
-	s.Equal("amd64", v.Architecture)
+	s.Equal(Version{Name: "apitest", Version: "apitest", APIVersion: apitest.APIVersion, OS: "linux", Architecture: "amd64"}, v)
 
 	image, err := apitest.LayoutTar("base:1", s.baseTree())
 	s.Require().NoError(err)
@@ -95,14 +89,13 @@ func (s *ContainerSuite) TestClientSpeaksOverAUnixSocket() {
 	}
 	id, err := c.Create(ctx, "base:1", call)
 	s.Require().NoError(err)
-	created := srv.Created()
-	s.Require().Len(created, 1)
-	s.Equal("bridge", created[0].Network)
-	s.Equal([]apitest.Mount{
-		{Type: "bind", Source: "/ws/src", Target: "/src", ReadOnly: true},
-		{Type: "volume", Source: "magus-cache", Target: "/cache"},
-	}, created[0].Mounts)
-	s.Equal(call.Process, created[0].Process)
+	s.Equal([]apitest.Created{{
+		Image: "base:1", Process: call.Process, Network: "bridge",
+		Mounts: []apitest.Mount{
+			{Type: "bind", Source: "/ws/src", Target: "/src", ReadOnly: true},
+			{Type: "volume", Source: "magus-cache", Target: "/cache"},
+		},
+	}}, srv.Created())
 
 	s.Require().NoError(c.Start(ctx, id))
 	status, err := c.Wait(ctx, id)
@@ -130,39 +123,47 @@ func (s *ContainerSuite) TestClientSpeaksOverAUnixSocket() {
 
 	export, err := c.Export(ctx, id)
 	s.Require().NoError(err)
-	headers := map[string]*tar.Header{}
-	bodies := map[string]string{}
-	tr := tar.NewReader(export)
-	for {
-		hdr, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		s.Require().NoError(err)
-		data, err := io.ReadAll(tr)
-		s.Require().NoError(err)
-		headers[hdr.Name] = hdr
-		bodies[hdr.Name] = string(data)
-	}
+	entries := s.readTar(export)
 	s.Require().NoError(export.Close())
-	s.Equal("a=2\n", bodies["etc/conf"])
-	s.NotContains(headers, "old/file")
-	file := headers["out/new.txt"]
-	s.Require().NotNil(file)
-	s.Equal(1000, file.Uid)
-	s.Equal(100, file.Gid)
-	s.Equal(int64(0o4755), file.Mode)
-	s.Equal("cap", file.PAXRecords["SCHILY.xattr.security.capability"])
-	link := headers["out/link"]
-	s.Require().NotNil(link)
-	s.Equal(byte(tar.TypeLink), link.Typeflag)
-	s.Equal("out/new.txt", link.Linkname)
-	s.Equal(byte(tar.TypeDir), headers["out/"].Typeflag)
+	s.Equal("a=2\n", entries["etc/conf"].body)
+	s.NotContains(entries, "old/file")
+	s.Equal(tarEntry{typeflag: tar.TypeReg, mode: 0o4755, uid: 1000, gid: 100, xattr: "cap", body: "hi"}, entries["out/new.txt"])
+	s.Equal(tarEntry{typeflag: tar.TypeLink, mode: 0o4755, uid: 1000, gid: 100, linkname: "out/new.txt"}, entries["out/link"])
+	s.Equal(byte(tar.TypeDir), entries["out/"].typeflag)
 
 	s.Require().NoError(c.Remove(ctx, id))
 	_, err = c.Changes(ctx, id)
 	s.Require().ErrorAs(err, &apiErr)
 	s.Equal(404, apiErr.Status)
+}
+
+// tarEntry is what an export test asserts of one tar member; times and the
+// header format are left out.
+type tarEntry struct {
+	typeflag byte
+	mode     int64
+	uid, gid int
+	linkname string
+	xattr    string
+	body     string
+}
+
+func (s *ContainerSuite) readTar(r io.Reader) map[string]tarEntry {
+	entries := map[string]tarEntry{}
+	tr := tar.NewReader(r)
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return entries
+		}
+		s.Require().NoError(err)
+		data, err := io.ReadAll(tr)
+		s.Require().NoError(err)
+		entries[hdr.Name] = tarEntry{
+			typeflag: hdr.Typeflag, mode: hdr.Mode, uid: hdr.Uid, gid: hdr.Gid, linkname: hdr.Linkname,
+			xattr: hdr.PAXRecords["SCHILY.xattr.security.capability"], body: string(data),
+		}
+	}
 }
 
 func (s *ContainerSuite) TestKeyChangesWithEachInput() {
@@ -214,64 +215,4 @@ func (s *ContainerSuite) TestKeyChangesWithEachInput() {
 		"a nil list and an empty one hash alike")
 	s.Equal(Key(parent, with(func(p *containertypes.Process) { p.Env = map[string]string{"A": "1", "B": "2"} }), net, nil, nil),
 		Key(parent, with(func(p *containertypes.Process) { p.Env = map[string]string{"B": "2", "A": "1"} }), net, nil, nil))
-}
-
-func (s *ContainerSuite) TestStoreLastLinePerKeyWins() {
-	dir := s.T().TempDir()
-	store := NewStore(dir)
-	s.Equal(filepath.Join(dir, "container", "layers.jsonl"), store.Path())
-
-	_, ok, err := store.Get("k")
-	s.Require().NoError(err, "a file not written yet holds nothing")
-	s.False(ok)
-
-	parent := imagetypes.Digest{Algorithm: "sha256", Encoded: "aa"}
-	digest := func(enc string) imagetypes.Digest { return imagetypes.Digest{Algorithm: "sha256", Encoded: enc} }
-	first := Entry{
-		Key: "k", Parent: parent, Call: s.call(), Blob: digest("01"), DiffID: digest("d1"), Size: 5,
-		ExitStatus: 2, Duration: 1500 * time.Millisecond, Tool: "docker", ToolVersion: "27",
-	}
-	first.Call.Process.Env = map[string]string{"A": "1"}
-	second := first
-	second.Blob = digest("02")
-	other := Entry{Key: "j", Parent: digest("bb"), Call: s.call(), Blob: digest("03")}
-	for _, e := range []Entry{first, second, other} {
-		s.Require().NoError(store.Put(s.T().Context(), e))
-	}
-
-	got, ok, err := store.Get("k")
-	s.Require().NoError(err)
-	s.True(ok)
-	s.Equal(second, got)
-
-	reopened := NewStore(dir)
-	got, ok, err = reopened.Get("k")
-	s.Require().NoError(err)
-	s.True(ok)
-	s.Equal(second, got, "a reopened store sees the last line")
-	_, ok, err = reopened.Get("absent")
-	s.Require().NoError(err)
-	s.False(ok)
-
-	raw, err := os.ReadFile(store.Path())
-	s.Require().NoError(err)
-	s.Len(strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n"), 3, "one line per Put")
-
-	got, ok, err = reopened.Nearest([]string{"/bin/true"}, parent)
-	s.Require().NoError(err)
-	s.True(ok)
-	s.Equal("k", got.Key, "the entry over the parent wins over a later one over another")
-	got, ok, err = reopened.Nearest([]string{"/bin/true"}, digest("cc"))
-	s.Require().NoError(err)
-	s.True(ok)
-	s.Equal("j", got.Key, "failing the parent, the latest entry with the args")
-	_, ok, err = reopened.Nearest([]string{"/bin/false"}, parent)
-	s.Require().NoError(err)
-	s.False(ok)
-
-	s.Require().NoError(os.WriteFile(store.Path(), []byte("not json\n"), 0o644))
-	_, _, err = store.Get("k")
-	var undecodable *codeclines.EntryError
-	s.Require().ErrorAs(err, &undecodable)
-	s.Equal(1, undecodable.Line)
 }

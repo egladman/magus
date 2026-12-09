@@ -106,7 +106,7 @@ func Layer(ctx context.Context, client *Client, store *Store, from, to string, c
 	if _, after, err := resolveMounts(opts.Workspace, call.Mounts); err != nil {
 		return image.Manifest{}, err
 	} else if changed := changedMount(before, after); changed != "" {
-		_ = os.Remove(ran.blob)
+		_ = os.Remove(ran.blob) // the refusal is the error; a blob left behind is only unreferenced
 		return image.Manifest{}, fmt.Errorf("container: layer %s: the mount at %s changed while the process ran, so its layer is refused", key, changed)
 	}
 	m, err := writeLayout(ctx, parent, to, ran.newLayer)
@@ -323,7 +323,7 @@ func resolveMounts(workspace string, mounts []containertypes.Mount) ([]container
 		abs := filepath.Join(workspace, m.Source)
 		d, err := hashTree(abs)
 		if err != nil {
-			return nil, nil, fmt.Errorf("container: layer: mount %s: %w", m.Source, err)
+			return nil, nil, fmt.Errorf("hashing the mount %s: %w", m.Source, err)
 		}
 		resolved = append(resolved, containertypes.Mount{Source: abs, Destination: m.Destination})
 		digests = append(digests, MountDigest{Destination: m.Destination, Digest: digestToTypes(d)})
@@ -447,9 +447,9 @@ func writeBlob(ctx context.Context, store *Store, fill func(io.Writer) (image.La
 func loadLayout(ctx context.Context, client *Client, dir string) (int64, error) {
 	pr, pw := io.Pipe()
 	counted := &countingReader{r: pr}
-	go func() { pw.CloseWithError(tarLayout(dir, pw)) }()
+	go func() { _ = pw.CloseWithError(tarLayout(dir, pw)) }() // CloseWithError always returns nil
 	err := client.Load(ctx, counted)
-	_ = pr.CloseWithError(errors.New("container: load: the request ended"))
+	_ = pr.CloseWithError(errors.New("container: load: the request ended")) // CloseWithError always returns nil
 	return counted.n, err
 }
 
@@ -522,7 +522,7 @@ func writeLayout(ctx context.Context, parent parentImage, to string, add newLaye
 	}
 	defer os.RemoveAll(tmp)
 	if err := stageLayout(parent, tmp, add); err != nil {
-		return image.Manifest{}, fmt.Errorf("container: layer: %w", err)
+		return image.Manifest{}, fmt.Errorf("staging the layout for %s: %w", to, err)
 	}
 	if err := os.RemoveAll(to); err != nil {
 		return image.Manifest{}, fmt.Errorf("container: layer: %w", err)
@@ -629,7 +629,7 @@ func linkBlob(src, dst string) error {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
+		_ = out.Close() // the copy's error is the one returned
 		return err
 	}
 	return out.Close()

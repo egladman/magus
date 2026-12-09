@@ -19,10 +19,15 @@ type keyInputs struct {
 	Args           []string               `json:"args"`
 	Env            map[string]string      `json:"env"`
 	Cwd            string                 `json:"cwd"`
-	User           containertypes.User    `json:"user"`
+	User           keyUser                `json:"user"`
 	Network        containertypes.Network `json:"network"`
 	Mounts         []keyMount             `json:"mounts"`
 	PersistentDirs []keyDir               `json:"persistent_dirs"`
+}
+
+type keyUser struct {
+	UID int `json:"uid"`
+	GID int `json:"gid"`
 }
 
 type keyMount struct {
@@ -53,7 +58,7 @@ func Key(parent imagetypes.Digest, process containertypes.Process, network conta
 		Args:           append([]string{}, process.Args...),
 		Env:            process.Env,
 		Cwd:            process.Cwd,
-		User:           process.User,
+		User:           keyUser{UID: process.User.UID, GID: process.User.GID},
 		Network:        network,
 		Mounts:         make([]keyMount, 0, len(mounts)),
 		PersistentDirs: make([]keyDir, 0, len(dirs)),
