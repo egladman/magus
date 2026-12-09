@@ -269,24 +269,3 @@ func (s *ContainerSuite) TestStoreLastLinePerKeyWins() {
 	_, _, err = store.Get("k")
 	s.Require().ErrorContains(err, "line 1")
 }
-
-func (s *ContainerSuite) TestLayerHitStartsNoProcess() {
-	srv := apitest.New(s.T())
-	started := false
-	srv.OnProcess(func(*apitest.Tree, containertypes.Process) int {
-		started = true
-		return 0
-	})
-	c, err := NewClient(srv.Socket())
-	s.Require().NoError(err)
-	store := NewStore(s.T().TempDir())
-
-	unset := s.call()
-	unset.Network = containertypes.NetworkUnset
-	_, err = Layer(s.T().Context(), c, store, "from", "to", unset)
-	s.Require().ErrorIs(err, containertypes.ErrNetworkUnset)
-
-	_, err = Layer(s.T().Context(), c, store, "from", "to", s.call())
-	s.Require().ErrorIs(err, errNotBuilt)
-	s.False(started)
-}

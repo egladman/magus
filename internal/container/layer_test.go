@@ -1,0 +1,185 @@
+package container
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/suite"
+
+	"github.com/egladman/magus/internal/container/apitest"
+	"github.com/egladman/magus/libs/image"
+	containertypes "github.com/egladman/magus/types/container"
+)
+
+type LayerSuite struct {
+	suite.Suite
+	srv       *apitest.Server
+	client    *Client
+	store     *Store
+	workspace string
+	base      string
+	runs      int
+}
+
+func TestLayerSuite(t *testing.T) { suite.Run(t, new(LayerSuite)) }
+
+func (s *LayerSuite) SetupTest() {
+	s.srv = apitest.New(s.T())
+	c, err := NewClient(s.srv.Socket())
+	s.Require().NoError(err)
+	s.client = c
+	s.store = NewStore(s.T().TempDir())
+	s.workspace = s.T().TempDir()
+	s.runs = 0
+	s.Require().NoError(os.MkdirAll(filepath.Join(s.workspace, "src"), 0o755))
+	s.Require().NoError(os.WriteFile(filepath.Join(s.workspace, "src", "main.c"), []byte("int main;"), 0o644))
+
+	conf := filepath.Join(s.T().TempDir(), "conf")
+	s.Require().NoError(os.WriteFile(conf, []byte("a=1\n"), 0o644))
+	s.base = filepath.Join(s.T().TempDir(), "base")
+	_, err = image.Assemble(s.T().Context(), image.Spec{
+		Scratch:  true,
+		Platform: image.Platform{OS: "linux", Architecture: "amd64"},
+		Files:    []image.File{{Source: conf, Path: "/etc/conf", Mode: 0o644}},
+		Config:   image.Config{Env: map[string]string{"PATH": "/bin", "A": "base"}},
+	}, s.base)
+	s.Require().NoError(err)
+}
+
+// build is a process that writes /out/app and exits status.
+func (s *LayerSuite) build(status int) func(*apitest.Tree, containertypes.Process) int {
+	return func(t *apitest.Tree, _ containertypes.Process) int {
+		s.runs++
+		t.Nodes["/out"] = apitest.Node{Kind: apitest.NodeDirectory, Mode: 0o755}
+		t.Nodes["/out/app"] = apitest.Node{Kind: apitest.NodeFile, Mode: 0o755, Data: []byte("binary")}
+		t.Output = []byte("built\n")
+		return status
+	}
+}
+
+func (s *LayerSuite) call(network containertypes.Network) containertypes.Call {
+	return containertypes.Call{
+		Process: containertypes.Process{
+			Args: []string{"/bin/bash", "-euo", "pipefail", "-c", "make"},
+			Env:  map[string]string{"A": "call"},
+			Cwd:  "/src",
+		},
+		Network:        network,
+		Mounts:         []containertypes.Mount{{Source: "src", Destination: "/src"}},
+		PersistentDirs: []containertypes.PersistentDir{{Name: "ccache", Destination: "/root/.cache/ccache"}},
+	}
+}
+
+func (s *LayerSuite) layer(to string, call containertypes.Call, opts LayerOptions) (image.Manifest, string, error) {
+	var out bytes.Buffer
+	opts.Workspace, opts.Out = s.workspace, &out
+	m, err := Layer(s.T().Context(), s.client, s.store, s.base, filepath.Join(s.T().TempDir(), to), call, opts)
+	return m, out.String(), err
+}
+
+func (s *LayerSuite) TestAMissRunsTheProcessAndAHitStartsNone() {
+	s.srv.OnProcess(s.build(0))
+	first, out, err := s.layer("built", s.call(containertypes.NetworkNone), LayerOptions{})
+	s.Require().NoError(err)
+	s.Equal(1, s.runs)
+	s.Contains(out, "container\\layer: miss ")
+	s.Contains(out, "built\n")
+	s.Len(first.Layers, 2)
+
+	created := s.srv.Created()
+	s.Require().Len(created, 1)
+	s.Equal(map[string]string{"PATH": "/bin", "A": "call"}, created[0].Process.Env, "the call's env merges over the layout's")
+	s.Equal("/src", created[0].Process.Cwd)
+	s.Equal("none", created[0].Network)
+	s.Equal([]string{filepath.Join(s.workspace, "src") + ":/src:ro", "magus-ccache:/root/.cache/ccache"}, created[0].Binds)
+
+	index, err := image.RootFSIndex(s.T().Context(), first.Layout)
+	s.Require().NoError(err)
+	app, ok := index.Lookup("/out/app")
+	s.Require().True(ok)
+	s.Equal(int64(6), app.Size)
+	_, ok = index.Lookup("/etc/conf")
+	s.True(ok, "the parent's layers stay below the new one")
+
+	second, out, err := s.layer("again", s.call(containertypes.NetworkNone), LayerOptions{})
+	s.Require().NoError(err)
+	s.Equal(1, s.runs, "a hit starts no process")
+	s.Contains(out, "container\\layer: hit ")
+	s.Len(s.srv.Created(), 1)
+	s.Equal(first.Descriptor.Digest, second.Descriptor.Digest, "a hit writes the same layout")
+}
+
+func (s *LayerSuite) TestAMountChangedWhileTheProcessRanIsRefused() {
+	s.srv.OnProcess(func(t *apitest.Tree, p containertypes.Process) int {
+		s.Require().NoError(os.WriteFile(filepath.Join(s.workspace, "src", "main.c"), []byte("int main(void);"), 0o644))
+		return s.build(0)(t, p)
+	})
+	_, _, err := s.layer("built", s.call(containertypes.NetworkNone), LayerOptions{})
+	s.Require().ErrorContains(err, "the mount at /src changed while the process ran")
+	_, ok, err := s.store.Get(s.keyNow())
+	s.Require().NoError(err)
+	s.False(ok)
+	s.NoFileExists(s.store.Path())
+}
+
+func (s *LayerSuite) TestAFailedProcessKeepsNothing() {
+	s.srv.OnProcess(s.build(2))
+	to := filepath.Join(s.T().TempDir(), "built")
+	var out bytes.Buffer
+	_, err := Layer(s.T().Context(), s.client, s.store, s.base, to, s.call(containertypes.NetworkNone), LayerOptions{Workspace: s.workspace, Out: &out})
+	s.Require().ErrorContains(err, "/bin/bash exited 2, so no layer is kept")
+	s.Contains(out.String(), "built\n", "a failed process's output is still shown")
+	s.NoDirExists(to)
+	s.NoFileExists(s.store.Path())
+	blobs, err := os.ReadDir(filepath.Join(filepath.Dir(s.store.Path()), "blobs"))
+	if err == nil {
+		s.Empty(blobs)
+	}
+}
+
+func (s *LayerSuite) TestAnEgressLayerRunsAgainOnlyUnderUpdate() {
+	s.srv.OnProcess(s.build(0))
+	_, _, err := s.layer("offline", s.call(containertypes.NetworkEgress), LayerOptions{Offline: true})
+	s.Require().ErrorContains(err, "cannot run offline")
+	s.Equal(0, s.runs)
+
+	_, _, err = s.layer("one", s.call(containertypes.NetworkEgress), LayerOptions{})
+	s.Require().NoError(err)
+	s.Equal("bridge", s.srv.Created()[0].Network)
+	_, _, err = s.layer("two", s.call(containertypes.NetworkEgress), LayerOptions{Offline: true})
+	s.Require().NoError(err, "offline serves a hit")
+	s.Equal(1, s.runs)
+	_, out, err := s.layer("three", s.call(containertypes.NetworkEgress), LayerOptions{Update: true})
+	s.Require().NoError(err)
+	s.Equal(2, s.runs)
+	s.Contains(out, "the update charm runs an egress process again")
+}
+
+func (s *LayerSuite) TestABadCallIsRefusedBeforeAnyRequest() {
+	unset := s.call(containertypes.NetworkUnset)
+	_, _, err := s.layer("x", unset, LayerOptions{})
+	s.Require().ErrorIs(err, containertypes.ErrNetworkUnset)
+
+	outside := s.call(containertypes.NetworkNone)
+	outside.Mounts = []containertypes.Mount{{Source: "../elsewhere", Destination: "/src"}}
+	_, _, err = s.layer("x", outside, LayerOptions{})
+	s.Require().ErrorContains(err, "not a path inside the workspace")
+
+	noCwd := s.call(containertypes.NetworkNone)
+	noCwd.Process.Cwd = ""
+	_, _, err = s.layer("x", noCwd, LayerOptions{})
+	s.Require().ErrorContains(err, "cwd is required")
+	s.Empty(s.srv.Created())
+}
+
+// keyNow is the key the suite's call has over the base as the workspace stands.
+func (s *LayerSuite) keyNow() string {
+	parent, err := openParent(s.T().Context(), s.base)
+	s.Require().NoError(err)
+	call := s.call(containertypes.NetworkNone)
+	_, mounts, err := resolveMounts(s.workspace, call.Mounts)
+	s.Require().NoError(err)
+	return Key(digestToTypes(parent.digest), call.Process, call.Network, mounts, call.PersistentDirs)
+}
