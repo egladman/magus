@@ -1,0 +1,55 @@
+// compile-from-source: build a dependency from source over a pinned base, then place
+// only what it installed into a small image. toolchain reaches the network, so it runs
+// again only under the update charm. built compiles a read-only mount offline; an
+// unchanged source tree starts no process. image_layout places /usr/local/lib alone,
+// so the compiler never reaches the shipped image.
+import "magus";
+import "std";
+import "container";
+import "image";
+
+final PLATFORM = image\Platform{ os = image\OS.linux, architecture = image\Architecture.amd64 };
+final ROOT = container\User{ uid = 0, gid = 0 };
+
+export fun base(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles([".magus/img/base/**"]);
+    _ = image\pull("docker.io/library/debian@sha256:0000000000000000000000000000000000000000000000000000000000000000", platform: PLATFORM, layout: ".magus/img/base");
+}
+
+export fun toolchain(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(base);
+    ctx.writesFiles([".magus/img/toolchain/**"]);
+    _ = container\layer(".magus/img/base", to: ".magus/img/toolchain",
+        process: container\Process{
+            args = container\bash("apt-get update && apt-get install -y --no-install-recommends gcc make"),
+            cwd = "/",
+            user = ROOT,
+        },
+        network: container\Network.egress);
+}
+
+export fun built(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(toolchain);
+    ctx.readsFiles(["third_party/zlib/**"]);
+    ctx.writesFiles([".magus/img/built/**"]);
+    _ = container\layer(".magus/img/toolchain", to: ".magus/img/built",
+        process: container\Process{
+            args = container\bash("cp -r /src /tmp/zlib && cd /tmp/zlib && ./configure --prefix=/usr/local && make -j8 install"),
+            cwd = "/",
+            user = ROOT,
+        },
+        network: container\Network.none,
+        mounts: [container\Mount{ source = "third_party/zlib", destination = "/src" }],
+        persistentDirs: [container\PersistentDir{ name = "ccache", destination = "/root/.cache/ccache" }]);
+}
+
+export fun image_layout(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(built);
+    ctx.writesFiles(["out/image/**"]);
+    final layout = image\assemble(image\Spec{
+        base = ".magus/img/base",
+        platform = PLATFORM,
+        layoutTrees = [image\LayoutTree{ layout = image\open(".magus/img/built"), source = "/usr/local/lib", path = "/usr/local/lib" }],
+    }, layout: "out/image");
+    std\print("{layout.descriptor.digest.string()} {layout.path}");
+}
