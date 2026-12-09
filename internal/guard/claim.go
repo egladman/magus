@@ -85,10 +85,9 @@ func otherClaimants(me jobtypes.Job, owners []jobtypes.Job, rel string) []jobtyp
 	return others
 }
 
-// gradeNarrowedHold grows me's claims on rel by the declarations this write
-// changes, when the store narrowed me's hold on rel or a pattern alone holds it
-// (see job.NarrowHold). Each growth is advised. A change to a declaration
-// another lease claims is denied; a write magus cannot place narrows nothing.
+// gradeNarrowedHold grows the lease's claims on rel by the declarations this write changes.
+// It acts when the store narrowed its hold on rel or only a pattern holds rel ([jobs.NarrowHold]).
+// Growth into another lease's declaration is denied, other growth advised.
 func gradeNarrowedHold(ctx context.Context, at location, checkout string, me jobtypes.Job, owners []jobtypes.Job, rel string, fields writeFields) writeGrade {
 	narrowed := jobtypes.Narrowed(me, rel)
 	if !narrowed && !coveredOnlyByPattern(me, rel) {

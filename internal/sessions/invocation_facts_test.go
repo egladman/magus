@@ -29,7 +29,7 @@ func emitJournalEvent(t *testing.T, h recorder.Sink, inv string, run journal.Run
 }
 
 // leaseResolver answers every checkout with lease, from and err. Which lease wins is
-// job.RunLease's rule and is tested there; the journal stamps what the resolver says.
+// jobs.RunLease's rule and is tested there; the journal stamps what the resolver says.
 func leaseResolver(lease string, from job.LeaseSource, err error) func(context.Context, string) (string, job.LeaseSource, error) {
 	return func(context.Context, string) (string, job.LeaseSource, error) { return lease, from, err }
 }

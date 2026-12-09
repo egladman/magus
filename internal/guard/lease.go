@@ -599,7 +599,7 @@ type rowJudge struct {
 	composes  lazyProducers
 	// others are the path holders besides row, for who else holds an output a run regenerates.
 	others func() []jobtypes.Job
-	// ignored asks the VCS at root which paths it ignores, for job.RegeneratedOutside.
+	// ignored asks the VCS at root which paths it ignores, for jobs.RegeneratedOutside.
 	ignored func() func([]string) ([]string, error)
 }
 
@@ -712,14 +712,9 @@ func (j rowJudge) verdict(r targetRun) runVerdict {
 	return v
 }
 
-// heldBy is the first output of own another live lease holds, and that lease: one whose
-// write paths cover the output, or one that regenerates it too from its own write paths
-// and was declared before the row. The first holder regenerates it and the other waits, so
-// neither silently overwrites the other's copy.
-//
-// A lease taken in another checkout holds no output [job.HeldApart] frees: each branch
-// regenerates its own copy. It holds only an output that carves out a hand-maintained file
-// and that the change commits, since one the VCS ignores is a file of each checkout.
+// heldBy is the first output of own another live lease holds, and that lease. The holder's
+// write paths cover it, or the holder was declared earlier and regenerates it. A lease in
+// another checkout holds no output [jobs.HeldApart] frees.
 func (j rowJudge) heldBy(own []jobs.RegeneratedOutput, projects []*types.Project) (string, jobtypes.Job) {
 	if len(own) == 0 {
 		return "", jobtypes.Job{}
@@ -1315,8 +1310,8 @@ func (r targetRun) updatedFiles(root string, p *types.Project, updates []types.G
 }
 
 // checksWrittenModule reports a run of a target testing or linting each project it names,
-// every one owning a file of writePaths ([job.ModuleChecks]). Every project, `/`, is beyond
-// any write set. The rw charm still holds the run to them.
+// every one owning a file of writePaths ([jobs.ModuleChecks]). Every project, `/`, is beyond
+// any write set. The rw charm holds the run to them.
 func (r targetRun) checksWrittenModule(ws types.WorkspaceReader, writePaths []string) bool {
 	if r.verb != "run" || slices.Contains(r.selection(), "/") {
 		return false
@@ -1547,7 +1542,7 @@ func rowChecks(row jobtypes.Job) []types.LeaseCheck {
 	if len(out) > 0 || row.Validation == "" {
 		return out
 	}
-	// compat: see job.ParseCheckCommand
+	// compat: see jobs.ParseCheckCommand
 	if c, err := jobs.ParseCheckCommand(row.Validation); err == nil {
 		out = append(out, c)
 	}
@@ -1966,9 +1961,8 @@ func denyLeaseScopedRebind(ctx context.Context, deps Dependencies, actingLease, 
 	if err != nil {
 		return denial{}
 	}
-	// The magus the line runs resolves its store's actor as job.RunLease does: the
-	// checkout's record, else the BAGGAGE it starts with, which is the line's own when it
-	// sets one and the session's otherwise, the environment this hook shares.
+	// The line's magus resolves its store's actor as jobs.RunLease does. That is the
+	// checkout's record, else its starting BAGGAGE: the line's own, else the session's.
 	claim := cmp.Or(lineBaggageLease(f), recorder.LeaseFromEnv())
 	h := holder{
 		id:       actingLease,

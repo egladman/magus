@@ -157,15 +157,9 @@ func generatedBoundary(m *magus.Magus, projects, owned []string) []jobs.TermsBou
 	return out
 }
 
-// leasedBoundary is every path another [job.Editing] lease owns ([jobtypes.Job.HardPaths]). A
-// terminal or exited row claims nothing: that is the same rule the overlap report follows,
-// and the reason a worker releasing a path early lets a waiter start against it.
-//
-// An ANCESTOR claims nothing against its descendant either: a child is forked inside its
-// parent's boundary, so listing the parent's paths would put the child's own out of reach.
-//
-// Nor does a lease in another checkout claim a generated output ([job.HeldApart]): row's
-// holder, working in here, regenerates its own copy.
+// leasedBoundary is every path another [job.Editing] lease owns ([jobtypes.Job.HardPaths]).
+// Terminal or exited rows, row's ancestors, and leases in another checkout over a generated
+// output ([jobs.HeldApart]) claim nothing. A child forks inside its parent's boundary.
 func leasedBoundary(row jobtypes.Job, leases []jobtypes.Job, here string, projects jobs.Projects, quiet quietWindow) []jobs.TermsBoundary {
 	ancestors := jobtypes.Ancestors(leases, row.ID)
 	var out []jobs.TermsBoundary
@@ -275,14 +269,9 @@ func sharedReason(rel, name string) string {
 }
 
 // leaseAffinity reports the undeclared couplings between a leased project and one outside
-// the lease, loudest first.
-//
-// A pair INSIDE the lease is dropped: two projects one worker owns move together by
-// assignment, and saying so is not evidence about anything. A pair that declares its
-// dependency is dropped for the reason job.TermsAffinity documents.
-//
-// Best-effort. A repository with no readable history yields nothing, and a partition
-// decided without this evidence is the ordinary case rather than a failure.
+// the lease, loudest first. Pairs inside the lease, or declaring their dependency
+// ([jobs.TermsAffinity]), are dropped. Best-effort: a repository with no readable history
+// yields nothing.
 func leaseAffinity(ctx context.Context, m *magus.Magus, seeds []string) []jobs.TermsAffinity {
 	if len(seeds) == 0 {
 		return nil

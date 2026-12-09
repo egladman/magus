@@ -103,15 +103,9 @@ func (g gradingRules) unchanged() bool {
 	return true
 }
 
-// gradeCheck judges row's check as the guard would judge its holder typing it where it is
-// taken ([job.WorkingCheckout]), the row standing in for a lease not stored yet.
-//
-// Only a deny of the check itself refuses. A deny that holds just as well for the
-// compiling check describes the binary or the workspace (a stale hook binary) and not the
-// command, so it is not graded and the verdict's NotGraded says why: a refusal has to
-// come from a verdict on the check. Rules that would not load defer the grade instead
-// (Deferred): a binary built at the checkout may load them, so the fork keeps its row.
-// A deny from a judgment that ran out of time defers too.
+// gradeCheck judges row's check as typed in [jobs.WorkingCheckout]. Only a deny of the
+// check itself refuses; a deny the compiling check shares sets NotGraded. Unloadable rules
+// and timed-out judgments defer the grade to a later binary.
 func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtypes.Job) jobs.CheckVerdict {
 	check, err := readCheck(row.Check)
 	if err != nil {

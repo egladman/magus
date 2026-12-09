@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// nextGate is job.NextGate under the name the commands use.
+// nextGate is jobs.NextGate under the name the commands use.
 type nextGate struct{ jobs.NextGate }
 
 func (n nextGate) served(next []types.NextStep) []types.NextStep { return n.Served(next) }

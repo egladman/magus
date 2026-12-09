@@ -47,14 +47,9 @@ func resolveActingLease(who hookAttribution, at location, explicit string) (stri
 	return resolveLease(who, explicit, boundJob(who, at).Job)
 }
 
-// resolveLease resolves by job.LeaseQuery with the answer only the guard holds: the
-// caller's record, bound. A tombstone's job answers too, so the verdict names the job the
-// binding ended on rather than reading as unbound.
-//
-// Exact, with no fallback between keys. A host that reports subagents hands them their
-// parent's session id, so a subagent that read its session's record would be graded as
-// its parent, and a parent that read the checkout's would be graded as whichever
-// identity-less caller took a job here last.
+// resolveLease resolves by jobs.LeaseQuery with the caller's bound record. A tombstone's
+// job answers, naming the job the binding ended on. Exact: a host hands a subagent its
+// parent's session id, so a fallback would grade it as its parent.
 func resolveLease(who hookAttribution, explicit, bound string) (string, jobtypes.LeaseSource) {
 	q := jobs.LeaseQuery{Flag: explicit, Claim: recorder.LeaseFromEnv()}
 	if who.caller().Identified() {

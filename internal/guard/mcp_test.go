@@ -19,12 +19,10 @@ import (
 // clientScript is the client tool input running script.
 func clientScript(script string) map[string]any { return map[string]any{"script": script} }
 
-// TestClientPutRendersEveryMergedField holds the guard's view of a put to the job
-// store's own. A field job.DecodePut applies and the rendering drops reaches the row with
-// no rule having read it, and the rebind rule then clears a rewrite of it as a plain shrink.
-//
-// The accepted set is PROBED rather than restated: job.DecodePut exports no key list, and a
-// second hand-written one is forgotten in the same direction as the first.
+// TestClientPutRendersEveryMergedField holds the guard's view of a put to the job store's
+// own. A field jobs.DecodePut applies but the rendering drops reaches the row unread by any
+// rule. The accepted set is probed: jobs.DecodePut exports no key list, and a hand-written
+// copy would drift.
 func TestClientPutRendersEveryMergedField(t *testing.T) {
 	merged := 0
 	for _, field := range jobJSONFields() {

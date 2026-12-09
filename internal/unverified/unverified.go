@@ -21,7 +21,7 @@ import (
 // maxCommands is how many `magus run` lines a file names.
 const maxCommands = 3
 
-// The steps of a read, as a [job.CallClock] on ctx times them.
+// The steps of a read, as a [jobs.CallClock] on ctx times them.
 const (
 	callResolve   = "unverified.resolve"
 	callRange     = "unverified.range"

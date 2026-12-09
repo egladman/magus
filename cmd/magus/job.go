@@ -802,7 +802,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	if row, err = jobs.ForkCheckout(ctx, store, root, row); err != nil {
 		return err
 	}
-	// Claimed after job.ForkCheckout and released before the worktree is provisioned: a build
+	// Claimed after jobs.ForkCheckout and released before the worktree is provisioned. A build
 	// there claims its own seat, and a step behind its own process's claim may never seat.
 	seated, err := admitForkValidation(ctx, processBrokerClient(), root)
 	if err != nil {
@@ -2108,9 +2108,9 @@ func jobApply(ctx context.Context, root string, args []string) error {
 	return emitFormatted(opts, report)
 }
 
-// applyClaimNotes is job.ForkNotes for each applied row, keyed by job id, against the plan
-// as the apply leaves it, so two rows of one apply note each other. A dry run's rows are
-// read as they would be written.
+// applyClaimNotes is jobs.ForkNotes for each applied row, keyed by job id. Notes are read
+// against the plan the apply leaves, so two rows of one apply note each other. A dry run's
+// rows are read as they would be written.
 func applyClaimNotes(ctx context.Context, store *jobs.Store, applied []jobs.Applied) map[string][]string {
 	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
@@ -2377,7 +2377,7 @@ func writtenInCheckout(ctx context.Context, checkout string, paths []string) ([]
 	return out, nil
 }
 
-// endWorktrees is [job.EndCheckouts] for every ended job.
+// endWorktrees is [jobs.EndCheckouts] for every ended job.
 func endWorktrees(ctx context.Context, out io.Writer, store *jobs.Store, ended ...string) error {
 	return jobs.EndCheckouts(ctx, out, store, writtenInCheckout, globalCfg.DryRun, false, ended...)
 }

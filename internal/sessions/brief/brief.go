@@ -517,7 +517,7 @@ func sessionJobTree(ctx context.Context, rows []jobtypes.Job, tries jobtypes.Att
 	return out
 }
 
-// withoutParent clears parent from rows' Parent, so job.TreeOrder places its
+// withoutParent clears parent from rows' Parent, so jobs.TreeOrder places its
 // children at the top level rather than after a row the tree does not carry.
 func withoutParent(rows []jobtypes.Job, parent string) []jobtypes.Job {
 	if parent == "" {

@@ -111,9 +111,9 @@ type CallersEnv struct {
 }
 
 // ExpandCallers is one claim request per declaration of the workspace at root holding an
-// occurrence of the symbol name names, the [job.ClaimEnv] Callers lookup. It refuses with a
-// usage error a name that resolves to no symbol or to several, a symbol whose occurrences
-// the indexes cannot list whole, and a workspace with version control off.
+// occurrence of the symbol name names, the [jobs.ClaimEnv] Callers lookup. It refuses, as a
+// usage error, a name that resolves to no symbol or to several. It also refuses a symbol the
+// indexes cannot list whole, and a workspace with version control off.
 func ExpandCallers(ctx context.Context, root, name string, env CallersEnv) ([]jobtypes.ClaimRequest, error) {
 	ws, err := env.OpenWorkspace(ctx, root)
 	if err != nil {

@@ -1114,15 +1114,10 @@ type SessionsConfig struct {
 // expected to be cheap and to load only what is new.
 type SessionAdapter struct {
 	Host string `json:"host" yaml:"host"` // the host whose transcripts this reads, for reporting
-	// Command is the program and its arguments, run from the workspace root. A LIST, not a
-	// command line: magus executes this directly, with no shell, so a declared adapter
-	// runs the one program it names. That is how magus represents every command it runs
-	// (see job.CatalogEntry.Argv). A committed value is still code that runs on the
-	// machine that pulled the branch: `magus graph build` runs it, and only an explicit
-	// verb does.
-	//
-	// Something needing a pipeline or a variable writes a script and names the script,
-	// which is what the adapters magus documents already are.
+	// Command is the program and its arguments, run from the workspace root with no shell,
+	// the shape of jobs.CatalogEntry.Argv. A committed value is code that runs on the machine
+	// that pulled the branch. Only an explicit verb such as `magus graph build` runs it.
+	// A pipeline or a variable belongs in a script this names.
 	Command []string `json:"command" yaml:"command"`
 }
 

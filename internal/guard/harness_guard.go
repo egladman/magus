@@ -21,9 +21,9 @@ func RefreshPolicySnapshot(ctx context.Context, w Wiring) {
 }
 
 // CheckoutLease resolves the lease a CLI call acts under in root's checkout through
-// job.RunLease: the checkout's record, else the claim of the process that asked for the
-// work (a forwarded call's lease, else BAGGAGE). A CLI process knows no host session or
-// subagent, so those sources never answer here. place finds root's job location.
+// jobs.RunLease. That is the checkout's record, else the claim of the process that asked
+// for the work: a forwarded call's lease, else BAGGAGE. A CLI process knows no host
+// session or subagent, so those sources never answer here. place finds root's job location.
 func CheckoutLease(ctx context.Context, root string, place func(root string) (jobs.Location, error)) (string, jobtypes.LeaseSource, error) {
 	loc, err := place(root)
 	if err != nil {

@@ -695,7 +695,7 @@ func (g *machineGate) ask(ctx context.Context, c budget.Claim, parked func(budge
 	return g.admit.Claim(ctx, c, parked)
 }
 
-// jobWeight is the weight of the job a run on ctx acts under, found as job.RunLease finds it.
+// jobWeight is the weight of the job a run on ctx acts under, found as jobs.RunLease finds it.
 // It is 0 when the run acts under no job or the job store cannot be read.
 func jobWeight(ctx context.Context, cacheDir string) float64 {
 	stateBase, err := xdg.StateDir()

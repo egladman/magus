@@ -874,9 +874,8 @@ func owningLeases(rows, live []jobtypes.Job) []jobtypes.Job {
 	})
 }
 
-// contendingOwners is owners without each whose hold on rel [job.HeldApart] frees for a
-// writer in checkout, and the notes saying which holds stayed because the check could not
-// run.
+// contendingOwners is owners without each whose hold on rel [jobs.HeldApart] frees for a
+// writer in checkout. The notes say which holds stayed because the check could not run.
 func contendingOwners(owners []jobtypes.Job, rel, checkout string, projects jobs.Projects) ([]jobtypes.Job, []string) {
 	var unchecked []string
 	kept := slices.DeleteFunc(slices.Clone(owners), func(u jobtypes.Job) bool {

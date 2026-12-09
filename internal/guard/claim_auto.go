@@ -13,11 +13,9 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// gradeClaimOutside grades a write to rel outside lease me's write paths: when
-// [job.DecideAutoClaim] allows, it records the claim as `magus job apply` does and passes
-// the write with a line naming it; otherwise the lease-claim refusal when that line would
-// apply, or no opinion. stop names what kept magus from claiming rel. rows are every job,
-// and dead the live ones holding rel whose holder [deadHolder] judged dead.
+// gradeClaimOutside grades a write to rel outside the lease's write paths. When
+// [jobs.DecideAutoClaim] allows, it records the claim as `magus job apply` does and passes
+// the write; otherwise it refuses or abstains. stop names what blocked the claim.
 func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, checkout string, me jobtypes.Job, rows []jobtypes.Job, dead []jobs.DeadHolder, rel string) (g writeGrade, stop string) {
 	// Observing the claim facts diffs the whole checkout against the checkpoint. An
 	// integration row's diff is every merged branch, which took the write judgment past
@@ -83,8 +81,8 @@ func withStop(g writeGrade, stop string) writeGrade {
 	return g
 }
 
-// fileFanIn is the fan-in [job.DecideAutoClaim] reads, from the index the last graph build
-// wrote, current or not: a file's fan-in moves slowly, and a file the index never saw stops the claim.
+// fileFanIn is the fan-in [jobs.DecideAutoClaim] reads, from the last graph build's index,
+// current or not. Fan-in moves slowly, and a file the index never saw stops the claim.
 func (d Dependencies) fileFanIn(file string, names []string) (int, error) {
 	users := map[string]bool{}
 	recorded := false

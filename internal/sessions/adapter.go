@@ -48,16 +48,10 @@ const adapterOutputLimit = 64 << 10
 // AgentContact.
 type Adapter struct {
 	Host string // the host whose transcripts this reads, for reporting
-	// Argv is the command and its arguments, run from the workspace root. ARGV rather
-	// than a command line, because this is a command magus EXECUTES, and that is how magus
-	// represents those: job.CatalogEntry.Argv is the same shape for the same reason. A
-	// string belongs on the other side of the boundary, in the hook commands magus writes
-	// into a host's own config document, where the HOST does the parsing.
-	//
-	// It is also what retires shell injection rather than filtering it. Executed as
-	// argv there is no shell to interpret `;`, `|`, `$(...)` or a redirect, so a declared
-	// adapter runs one program with the arguments it names and cannot become a second
-	// command. Anything wanting a pipeline writes a script and names the script.
+	// Argv is the command and its arguments, run from the workspace root with no shell, the
+	// shape of jobs.CatalogEntry.Argv. A string belongs only in hook commands written into a
+	// host's config, where the host parses. With no shell, `;`, `|` and `$(...)` mean nothing,
+	// so a pipeline needs a script this names.
 	Argv []string
 }
 

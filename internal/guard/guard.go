@@ -655,7 +655,7 @@ type Request struct {
 	// since the short form cites a stored verdict. A spawn or continuation is refused, as
 	// judging one records it.
 	DryRun bool
-	// Lease is an explicit --lease; empty resolves through job.LeaseQuery.Resolve.
+	// Lease is an explicit --lease; empty resolves through jobs.LeaseQuery.Resolve.
 	Lease string
 	// Authority is the revision a caller with no row is judged from (ADR
 	// 0045). CI passes its target branch's, so a pull request cannot

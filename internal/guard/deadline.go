@@ -571,7 +571,7 @@ type openedCall struct {
 	ended bool
 }
 
-// beginCall times one call from now and returns its end: a job.CallClock.
+// beginCall times one call from now and returns its end: a jobs.CallClock.
 func (l *phaseLog) beginCall(name string) (end func()) {
 	if l == nil {
 		return func() {}

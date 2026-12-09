@@ -548,7 +548,7 @@ func TestJobListAnswersFromAPinnedSnapshot(t *testing.T) {
 }
 
 // magus\workspace().jobs() measures overlaps as `magus ls jobs` does.
-// So its footprints are exactly job.MeasureOverlaps over the same rows.
+// So its footprints are exactly jobs.MeasureOverlaps over the same rows.
 func TestJobListMeasuresOverlapFootprints(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not on PATH")
@@ -658,8 +658,8 @@ func TestPutLedgerMergesRatherThanReplaces(t *testing.T) {
 }
 
 // TestPutLedgerRejectsAnUnknownState proves a mistyped state is reported, not
-// silently ignored; internal/job.PutMerge is what enforces this, and this pins that
-// the Go door does not swallow its error.
+// silently ignored. jobs.PutMerge enforces this; the test pins that the Go door
+// does not swallow its error.
 func TestPutLedgerRejectsAnUnknownState(t *testing.T) {
 	testkit.Isolate(t)
 

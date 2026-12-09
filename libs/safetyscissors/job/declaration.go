@@ -492,7 +492,7 @@ func clonePostconditions(in []Postcondition) []Postcondition {
 	}
 	out := make([]Postcondition, len(in))
 	for i, postcondition := range in {
-		// Resolved here: every path that stores postconditions (Apply, job.PutMerge) clones them
+		// Resolved here: every path that stores postconditions (Apply, jobs.PutMerge) clones them
 		// through here, which the enums' no-empty-member rule depends on.
 		out[i] = postcondition.Resolve()
 		out[i].Check = postcondition.Check

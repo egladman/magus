@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// A callers claim resolves its name with the picker the callers env wires, so a name two
-// symbols share reaches job.ApplyClaim as both ids and a name the index lacks as itself.
+// A callers claim resolves its name with the picker the callers env wires. A name two
+// symbols share reaches jobs.ApplyClaim as both ids; a name the index lacks, as itself.
 func TestJobClaimEnvPicksEverySymbolAnAmbiguousNameNames(t *testing.T) {
 	const a, b = "symbol:x `a`/Parse().", "symbol:x `b`/Parse()."
 	defines := func(file, id string) types.KnowledgeEdge {

@@ -1596,11 +1596,9 @@ func jobStoreFromContext(ctx context.Context, member string) (*jobs.Store, error
 			return res.Seed, nil
 		}
 	}
-	// Ctx-only on purpose, not job.RunLease: a Buzz process keeps the lease it was launched
-	// under in context, and the daemon's own environment names nobody's lease. Do not
-	// rediscover it from the mutable environment at each job-store write: a script
-	// could otherwise unset BAGGAGE and become an apparent orchestrator mid-run. It is
-	// the claim, so the checkout's record still outranks it.
+	// Ctx-only, not jobs.RunLease: the daemon's environment names nobody's lease, and a script
+	// that unset BAGGAGE mid-run must not become an orchestrator. The checkout's record still
+	// outranks this claim.
 	if claim := jobtypes.LeaseFromContext(ctx); claim != "" {
 		lease, _ := jobs.ActingLease(loc, claim)
 		loc.Actor = &jobtypes.Actor{Lease: lease}
@@ -1729,9 +1727,9 @@ func MagusForkFactsJob(ctx context.Context, workspace string) (jobtypes.ForkFact
 }
 
 // MagusPutJob backs magus\workspace().putJob.
-// It merges the fields put sets into row id through internal/job.PutMerge.
+// It merges the fields put sets into row id through jobs.PutMerge.
 // It refuses what that refuses. The Buzz opts map is decoded into
-// put by internal/job.DecodePut at the binding.
+// put by jobs.DecodePut at the binding.
 func MagusPutJob(ctx context.Context, id string, put jobtypes.Put) (jobtypes.Job, error) {
 	store, err := jobStoreFromContext(ctx, "job.put")
 	if err != nil {
@@ -1769,9 +1767,9 @@ func contextJobWorkspace(ctx context.Context, ws types.WorkspaceRepository) (val
 
 // MagusRegisterJob backs magus\job(id).register().
 // It records the checkout's base and compares it with the job's checkpoint.
-// It returns the row and job.BaseAdvice's reading, as `magus job exec` does.
+// It returns the row and jobs.BaseAdvice's reading, as `magus job exec` does.
 //
-// The verdict is a FACT, never a refusal: a diverged registration is recorded and
+// The verdict is a fact, never a refusal: a diverged registration is recorded and
 // reported like any other. See jobtypes.Job.
 func MagusRegisterJob(ctx context.Context, id string) (jobtypes.Job, string, error) {
 	store, err := jobStoreFromContext(ctx, "job.register")
