@@ -141,11 +141,6 @@ func (x Index) Walk(prefix string) iter.Seq[IndexEntry] {
 	}
 }
 
-// ProcessCreatedBy is the history entry [ProcessLayer] takes for a process with args
-// and env names: the names sorted, then the argv. A value never appears in it, so a
-// name carrying "=value" is cut at the "=".
-func ProcessCreatedBy(args, envNames []string) string { return createdBy(args, envNames) }
-
 // member is one tar entry read from a layer or an export.
 type member struct {
 	entry    IndexEntry

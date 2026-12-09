@@ -20,9 +20,9 @@ const (
 	processCreatedBy = "magus container.layer"
 )
 
-// createdBy is a process layer's history entry: its env names, sorted, then its argv. A
-// value never appears, so a name carrying "=value" is cut at the "=".
-func createdBy(args []string, envNames []string) string {
+// ProcessCreatedBy is the history entry [ProcessLayer] takes for a process: its env names,
+// sorted, then its argv. A value never appears, so a name carrying "=value" is cut at the "=".
+func ProcessCreatedBy(args []string, envNames []string) string {
 	var b strings.Builder
 	b.WriteString(processCreatedBy)
 	names := make([]string, 0, len(envNames))

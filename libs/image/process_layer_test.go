@@ -17,7 +17,7 @@ type processLayerSuite struct{ suite.Suite }
 
 func TestProcessLayer(t *testing.T) { suite.Run(t, new(processLayerSuite)) }
 
-var processHistory = createdBy([]string{"/bin/sh", "-c", "make install"}, nil)
+var processHistory = ProcessCreatedBy([]string{"/bin/sh", "-c", "make install"}, nil)
 
 // written is a process layer as it was written: its receipt, its tar and its headers in
 // tar order, with each file's body.
@@ -216,11 +216,11 @@ func (s *processLayerSuite) TestProcessLayerRefusesABadCall() {
 }
 
 func (s *processLayerSuite) TestHistoryHoldsNoEnvValue() {
-	got := createdBy(
+	got := ProcessCreatedBy(
 		[]string{"/bin/bash", "-euo", "pipefail", "-c", "make install"},
 		[]string{"TOKEN=hunter2", "PATH", "CC", "TOKEN"},
 	)
 	s.Equal(`magus container.layer env=CC,PATH,TOKEN -- /bin/bash -euo pipefail -c "make install"`, got)
 	s.NotContains(got, "hunter2")
-	s.Equal(`magus container.layer -- "" a`, createdBy([]string{"", "a"}, nil))
+	s.Equal(`magus container.layer -- "" a`, ProcessCreatedBy([]string{"", "a"}, nil))
 }
