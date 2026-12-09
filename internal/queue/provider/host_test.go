@@ -467,9 +467,9 @@ func (s *githubCLISuite) SetupTest() {
 func (s *githubCLISuite) fakeGH(body string) {
 	dir := s.T().TempDir()
 	s.calls = filepath.Join(dir, "calls")
-	script := "#!/bin/sh\necho \"$*\" >> " + s.calls + "\n" + body + "\n"
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> %s\n%s\n", s.calls, body)
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o700))
-	s.T().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	s.T().Setenv("PATH", fmt.Sprintf("%s%c%s", dir, os.PathListSeparator, os.Getenv("PATH")))
 }
 
 func (s *githubCLISuite) ghCalls() []string {
