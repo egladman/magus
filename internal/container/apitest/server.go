@@ -60,7 +60,15 @@ type Created struct {
 	Image   string
 	Process containertypes.Process
 	Network string
-	Binds   []string
+	Mounts  []Mount
+}
+
+// Mount is one HostConfig.Mounts member a create request carried.
+type Mount struct {
+	Type     string
+	Source   string
+	Target   string
+	ReadOnly bool
 }
 
 // Server is an in-process container API on a unix socket. It serves /version,
@@ -214,13 +222,14 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 
 type createBody struct {
 	Image      string
+	Entrypoint []string
 	Cmd        []string
 	Env        []string
 	WorkingDir string
 	User       string
 	HostConfig struct {
 		NetworkMode string
-		Binds       []string
+		Mounts      []Mount
 	}
 }
 
@@ -230,7 +239,11 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "apitest: create body: %v", err)
 		return
 	}
-	p := containertypes.Process{Args: b.Cmd, Cwd: b.WorkingDir}
+	if b.Entrypoint == nil || len(b.Entrypoint) > 0 {
+		fail(w, http.StatusBadRequest, "apitest: create must send an empty Entrypoint list, got %q", b.Entrypoint)
+		return
+	}
+	p :=containertypes.Process{Args: b.Cmd, Cwd: b.WorkingDir}
 	if len(b.Env) > 0 {
 		p.Env = map[string]string{}
 		for _, kv := range b.Env {
@@ -262,7 +275,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.boxes[id] = &box{process: p, orig: img.Clone(), cur: img.Clone()}
-	s.created = append(s.created, Created{Image: b.Image, Process: p, Network: b.HostConfig.NetworkMode, Binds: b.HostConfig.Binds})
+	s.created = append(s.created, Created{Image: b.Image, Process: p, Network: b.HostConfig.NetworkMode, Mounts: b.HostConfig.Mounts})
 	reply(w, http.StatusCreated, map[string]any{"Id": id, "Warnings": []string{}})
 }
 

@@ -93,7 +93,10 @@ func (s *LayerSuite) TestAMissRunsTheProcessAndAHitStartsNone() {
 	s.Equal(map[string]string{"PATH": "/bin", "A": "call"}, created[0].Process.Env, "the call's env merges over the layout's")
 	s.Equal("/src", created[0].Process.Cwd)
 	s.Equal("none", created[0].Network)
-	s.Equal([]string{filepath.Join(s.workspace, "src") + ":/src:ro", "magus-ccache:/root/.cache/ccache"}, created[0].Binds)
+	s.Equal([]apitest.Mount{
+		{Type: "bind", Source: filepath.Join(s.workspace, "src"), Target: "/src", ReadOnly: true},
+		{Type: "volume", Source: "magus-ccache", Target: "/root/.cache/ccache"},
+	}, created[0].Mounts)
 
 	index, err := image.RootFSIndex(s.T().Context(), first.Layout)
 	s.Require().NoError(err)

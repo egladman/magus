@@ -21,12 +21,6 @@ import (
 	containertypes "github.com/egladman/magus/types/container"
 )
 
-// errNotBuilt is what a request the first slice has not built refuses with.
-var errNotBuilt = errors.New("not built yet")
-
-// notBuilt names op in the refusal so a caller sees which request it reached.
-func notBuilt(op string) error { return fmt.Errorf("container: %s: %w", op, errNotBuilt) }
-
 // APIError is a non-2xx answer from the container API.
 type APIError struct {
 	Op      string
@@ -191,13 +185,25 @@ func (c *Client) Load(ctx context.Context, image io.Reader) error {
 	}
 }
 
+// mount is one HostConfig.Mounts member. Type is the API's own word: a bind for a
+// workspace mount, a volume for a persistent directory.
+type mount struct {
+	Type     string `json:"Type"`
+	Source   string `json:"Source"`
+	Target   string `json:"Target"`
+	ReadOnly bool   `json:"ReadOnly,omitempty"`
+}
+
 type hostConfig struct {
-	NetworkMode string   `json:"NetworkMode"`
-	Binds       []string `json:"Binds,omitempty"`
+	NetworkMode string  `json:"NetworkMode"`
+	Mounts      []mount `json:"Mounts,omitempty"`
 }
 
 type createBody struct {
-	Image        string     `json:"Image"`
+	Image string `json:"Image"`
+	// Entrypoint is sent as an empty list, never left out, so the image's own
+	// entrypoint does not run in front of Cmd.
+	Entrypoint   []string   `json:"Entrypoint"`
 	Cmd          []string   `json:"Cmd"`
 	Env          []string   `json:"Env,omitempty"`
 	WorkingDir   string     `json:"WorkingDir,omitempty"`
@@ -219,7 +225,7 @@ func (c *Client) Create(ctx context.Context, image string, call containertypes.C
 		return "", errors.New("container: create: the process has no args")
 	}
 	body := createBody{
-		Image: image, Cmd: p.Args, WorkingDir: p.Cwd,
+		Image: image, Entrypoint: []string{}, Cmd: p.Args, WorkingDir: p.Cwd,
 		User:         fmt.Sprintf("%d:%d", p.User.UID, p.User.GID),
 		AttachStdout: true, AttachStderr: true,
 		HostConfig: hostConfig{NetworkMode: "none"},
@@ -231,10 +237,10 @@ func (c *Client) Create(ctx context.Context, image string, call containertypes.C
 		body.Env = append(body.Env, k+"="+p.Env[k])
 	}
 	for _, m := range call.Mounts {
-		body.HostConfig.Binds = append(body.HostConfig.Binds, m.Source+":"+m.Destination+":ro")
+		body.HostConfig.Mounts = append(body.HostConfig.Mounts, mount{Type: "bind", Source: m.Source, Target: m.Destination, ReadOnly: true})
 	}
 	for _, d := range call.PersistentDirs {
-		body.HostConfig.Binds = append(body.HostConfig.Binds, "magus-"+d.Name+":"+d.Destination)
+		body.HostConfig.Mounts = append(body.HostConfig.Mounts, mount{Type: "volume", Source: "magus-" + d.Name, Target: d.Destination})
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {

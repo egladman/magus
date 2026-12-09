@@ -97,7 +97,10 @@ func (s *ContainerSuite) TestClientSpeaksOverAUnixSocket() {
 	created := srv.Created()
 	s.Require().Len(created, 1)
 	s.Equal("bridge", created[0].Network)
-	s.Equal([]string{"/ws/src:/src:ro", "magus-cache:/cache"}, created[0].Binds)
+	s.Equal([]apitest.Mount{
+		{Type: "bind", Source: "/ws/src", Target: "/src", ReadOnly: true},
+		{Type: "volume", Source: "magus-cache", Target: "/cache"},
+	}, created[0].Mounts)
 	s.Equal(call.Process, created[0].Process)
 
 	s.Require().NoError(c.Start(ctx, id))
