@@ -391,11 +391,11 @@ ends, so parallel candidates never interleave. Setup is the check's own: a targe
 needs installed dependencies declares them, as `ci` does. `--only <id>` reproduces one
 change, building the chain beneath it.
 
-| Exit | Meaning                                                                       |
-| ---- | ----------------------------------------------------------------------------- |
-| 0    | every candidate passed                                                        |
-| 1    | a candidate failed; its verdict is recorded                                   |
-| 2    | a usage mistake                                                               |
+| Exit | Meaning                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------ |
+| 0    | every candidate passed                                                                           |
+| 1    | a candidate failed; its verdict is recorded                                                      |
+| 2    | a usage mistake                                                                                  |
 | 3    | the queue could not judge: the check exited 126 or 127, a signal ended it, or the machine failed |
 
 A check that could not run (126, 127, a program that does not start) or that a signal
