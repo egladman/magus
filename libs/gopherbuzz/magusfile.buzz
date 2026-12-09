@@ -163,18 +163,20 @@ fun cross_compile_tests(dir: str, goarch: str, goarm: str, pkgs: [str]) > result
     return result\ok::<{str: str}>(binaries);
 }
 
-// Runs one linux test binary from bindir under qemu-user inside a podman container,
-// with the checkout mounted read-only at its own path. cpu pins the emulated core, so
-// an instruction past the claimed arm level traps instead of running.
+// Runs one linux test binary from bindir in a container of its own platform, the
+// checkout mounted read-only. The podman machine's binfmt qemu emulates it.
+// qemu picks the arch; cpu picks the arm level.
 fun run_under_qemu(ctx: magus\Context, bindir: str, name: str, pkgdir: str, qemu: str, cpu: str, testArgs: [str]) > result\Result::<proc\ExecResult> {
     try {
         final checkout = fs\dirname(fs\dirname(proc\exec("go", args: ["env", "GOMOD"], opts: proc\ExecOptions{quiet = true}).stdout.trim()));
-        final podmanArgs = mut ["-v", "{bindir}:/bins:ro", "-v", "{checkout}:{checkout}:ro", "-w", pkgdir,
-            qemu_user_image, qemu];
-        if (cpu != "") {
-            podmanArgs.append("-cpu");
-            podmanArgs.append(cpu);
+        var platform = "linux/386";
+        if (qemu == "qemu-arm") {
+            platform = "linux/arm/v7";
+            if (cpu == "arm926") { platform = "linux/arm/v5"; }
+            if (cpu == "arm1176") { platform = "linux/arm/v6"; }
         }
+        final podmanArgs = mut ["--platform", platform, "-v", "{bindir}:/bins:ro", "-v", "{checkout}:{checkout}:ro", "-w", pkgdir,
+            "docker.io/library/debian:bookworm-slim"];
         podmanArgs.append("/bins/{name}");
         foreach (a in testArgs) { podmanArgs.append(a); }
         final run: proc\ExecResult = podman["podman-run"](ctx, {"allowFailure": true, "args": podmanArgs});
