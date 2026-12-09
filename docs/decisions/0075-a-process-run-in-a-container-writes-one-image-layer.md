@@ -964,3 +964,25 @@ Each records the decision above as its first option.
 16. A persistent directory and the key.
     - (a) Outside the key, and the docs say what that risks. Decided above.
     - (b) No persistent directories until a way to key one exists.
+17. Where the socket key lives. For the owner.
+    - (a) `user.container.api`, in the user section of the config. Landed.
+    - (b) A top-level `container.api`, with a workspace refusal in the loader, the key as
+      this record first named it.
+
+## Amendments
+
+### 2026-12-09: the socket key landed as `user.container.api`
+
+The decision text above is unchanged. Where it and this section differ, this section
+describes what was built.
+
+- The key is `user.container.api`, in the user section of the config, and not the
+  top-level `container.api` that "The container API is named, never detected" and row 1
+  name. The repository's user-only keys live in that section, and the loader refuses the
+  section in a repository. **Not verified** here: this checkout holds no `container` key
+  (`git grep -i 'container.api'` finds none under `internal` or `types`), so the landed
+  change is not in the tree this amendment was written against.
+- The key has no environment variable and no flag. `MAGUS_CONTAINER_API` and
+  `--container-api`, named in row 1 and in "How the first slice is built", are not built.
+- The config type became an inline struct, to stay under the conformance ceiling.
+- Open question 17 puts the choice between the two keys to the owner.
