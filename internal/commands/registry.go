@@ -1981,7 +1981,8 @@ as ` + "`magus run --stdin`" + ` reads a saved shard plan; without it stdin is /
 				{Name: "interval", Kind: command.Duration, Unit: "s", Default: 10 * time.Second, Doc: "How often <source> is read while following it"},
 				{Name: "committer", Kind: command.String, Doc: "\"Name <email>\" committing each update commit, overriding the provider's committer; with neither, a change needing one waits and apply stops"},
 				{Name: "app", Kind: command.String, Doc: "`app` whose credential the provider writes with, as the provider names it (github: a GitHub App's slug[:App ID], required). apply refuses to start when the base requires --status-context from another integration (MGS3019)"},
-				{Name: "regenerate", Kind: command.String, Doc: "The base's regeneration `command`, run with no shell or credential: projects go ahead of its first `--`, files to rewrite on stdin. It runs only where the build tool proves the change misses its code; elsewhere apply checks the rest."},			}, queueFacts...), queueCheckout...),
+				{Name: "regenerate", Kind: command.String, Doc: "The base's regeneration `command`, run with no shell or credential: projects go ahead of its first `--`, files to rewrite on stdin. It runs only where the build tool proves the change misses its code; elsewhere apply checks the rest."},
+			}, queueFacts...), queueCheckout...),
 		},
 		{
 			Name:   "reviews",

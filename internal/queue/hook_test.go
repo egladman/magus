@@ -1250,7 +1250,6 @@ func (s *GateBrokerSuite) TestAQueueRunSaysOnceTheBrokerIsOff() {
 	s.Equal(1, strings.Count(s.log.String(), brokerOffInBox))
 }
 
-
 // What a validation gate runs and how its run is judged.
 type gateRunSuite struct{ suite.Suite }
 
