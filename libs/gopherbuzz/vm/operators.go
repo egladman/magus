@@ -1997,8 +1997,8 @@ func rawRight(slot bool, raw []uint64, consts []Value, n int32) uint64 {
 type rawWindow struct {
 	op      OpCode // OpRawConst, OpRawConv, OpRawBinLL, OpRawBinLC, OpRawCmpLL or OpRawCmpLC
 	mode    ConvMode
-	n       int    // instructions the window spans
-	at      int    // the window's first instruction
+	n       int // instructions the window spans
+	at      int // the window's first instruction
 	kind    SizedKind
 	sop     SizedOp
 	dst     int32 // the stored local, for OpRawConst and the bin forms

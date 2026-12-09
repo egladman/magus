@@ -4,9 +4,9 @@ import "go/ast"
 
 func errorsFamily() family {
 	return family{
-		name:    "errors",
-		gaps:    []Gap{gapAddress},
-		calls:   errorCalls(),
+		name:  "errors",
+		gaps:  []Gap{gapAddress},
+		calls: errorCalls(),
 		members: CallTable{
 			// One value in support, so errors.Is finds it by identity.
 			"database/sql.ErrNoRows": {Expr: supportName + `\errNoRows`, Support: "errors"},
