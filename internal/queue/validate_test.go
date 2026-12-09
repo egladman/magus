@@ -29,7 +29,7 @@ func newPlan(groups ...[]types.Change) types.Plan {
 }
 
 // validating wires a Validator to d, answering each change's fetch.
-func validating(t *testing.T, d doubles, plan types.Plan) (*Validator, *VerdictDir) {
+func validating(t *testing.T, d doubles, plan types.Plan) (*Validator, validationOut) {
 	t.Helper()
 	d.noCheckouts()
 	for _, g := range plan.Partitions {
@@ -38,10 +38,17 @@ func validating(t *testing.T, d doubles, plan types.Plan) (*Validator, *VerdictD
 		}
 	}
 	d.facts.EXPECT().AllUnits(mock.Anything).Return([]string{"/"}, nil).Maybe()
-	dir := &VerdictDir{Path: t.TempDir()}
-	v, err := NewValidator(d.vcs, clone, d.gate, dir, d.facts, t.TempDir())
+	path := t.TempDir()
+	out := newStream(t, path, "verdicts.jsonl")
+	v, err := NewValidator(d.vcs, clone, d.gate, out, d.facts, t.TempDir())
 	require.NoError(t, err)
-	return v, dir
+	return v, validationOut{out, &VerdictDir{Path: path}}
+}
+
+// validationOut is the stream a validation writes and the directory apply reads it from.
+type validationOut struct {
+	*VerdictStream
+	*VerdictDir
 }
 
 // gated records the gate runs as "id@commit", id naming the change whose candidate was
@@ -98,36 +105,35 @@ func failingGates(ids ...string) func(string) types.GateResult {
 	}
 }
 
-func recorded(t *testing.T, dir *VerdictDir) map[string]types.Verdict {
+func recorded(t *testing.T, out validationOut) map[string]types.Verdict {
 	t.Helper()
-	batch, err := dir.Poll(t.Context())
-	require.NoError(t, err)
-	require.Empty(t, batch.Rejected)
-	out := map[string]types.Verdict{}
-	for _, v := range batch.Verdicts {
-		out[v.Change.ID] = v
+	got := map[string]types.Verdict{}
+	for _, v := range out.Verdicts() {
+		got[v.Change.ID] = v
 	}
-	return out
+	return got
 }
 
 // recordedAs is want with what every recorded verdict carries beyond the decision: the
-// plan's base commit, the record's schema stamp and the gate's measured wall time.
+// plan's base commit, the record's schema stamp and the gate's measured wall time. A
+// want naming no result takes the recorded one.
 func recordedAs(want, got types.Verdict) types.Verdict {
 	want.BaseCommit, want.Schema, want.DurationMS = base, got.Schema, got.DurationMS
+	want.Result = cmp.Or(want.Result, got.Result)
 	return want
 }
 
 func TestNewValidatorRefusesAMissingPart(t *testing.T) {
 	d := newDoubles(t)
-	dir := &VerdictDir{Path: t.TempDir()}
+	dir := NewVerdictStream(&bytes.Buffer{})
 	for name, tc := range map[string]struct {
 		build func() (*Validator, error)
 		want  string
 	}{
-		"vcs":      {func() (*Validator, error) { return NewValidator(nil, clone, d.gate, dir, d.facts, "/s") }, "validator needs a VCS, a gate, a verdict directory and build facts"},
-		"gate":     {func() (*Validator, error) { return NewValidator(d.vcs, clone, nil, dir, d.facts, "/s") }, "validator needs a VCS, a gate, a verdict directory and build facts"},
-		"dir":      {func() (*Validator, error) { return NewValidator(d.vcs, clone, d.gate, nil, d.facts, "/s") }, "validator needs a VCS, a gate, a verdict directory and build facts"},
-		"facts":    {func() (*Validator, error) { return NewValidator(d.vcs, clone, d.gate, dir, nil, "/s") }, "validator needs a VCS, a gate, a verdict directory and build facts"},
+		"vcs":      {func() (*Validator, error) { return NewValidator(nil, clone, d.gate, dir, d.facts, "/s") }, "validator needs a VCS, a gate, a verdict stream and build facts"},
+		"gate":     {func() (*Validator, error) { return NewValidator(d.vcs, clone, nil, dir, d.facts, "/s") }, "validator needs a VCS, a gate, a verdict stream and build facts"},
+		"dir":      {func() (*Validator, error) { return NewValidator(d.vcs, clone, d.gate, nil, d.facts, "/s") }, "validator needs a VCS, a gate, a verdict stream and build facts"},
+		"facts":    {func() (*Validator, error) { return NewValidator(d.vcs, clone, d.gate, dir, nil, "/s") }, "validator needs a VCS, a gate, a verdict stream and build facts"},
 		"clone":    {func() (*Validator, error) { return NewValidator(d.vcs, Clone{}, d.gate, dir, d.facts, "/s") }, "clone needs a root and a remote"},
 		"relative": {func() (*Validator, error) { return NewValidator(d.vcs, clone, d.gate, dir, d.facts, "scratch") }, `scratch directory "scratch" is not absolute`},
 	} {
@@ -156,7 +162,7 @@ func TestSpeculativeCandidatesStackOntoEachOther(t *testing.T) {
 	} {
 		v := got[id]
 		want.Decision, want.BaseCommit, want.Method = types.DecisionMerge, base, want.Change.Method
-		want.Schema, want.DurationMS = v.Schema, v.DurationMS // stamped on record and measured by the gate
+		want.Schema, want.DurationMS, want.Result = v.Schema, v.DurationMS, types.ResultPassed // stamped on record and measured by the gate
 		assert.Equal(t, want, v, id)
 	}
 	assert.ElementsMatch(t, []string{"1@" + c1, "2@" + c2, "3@" + c3}, g.runs, "a green candidate costs no gate of its base")
@@ -247,30 +253,96 @@ func TestARedCandidateIsKickedAndWhatWasBuiltOnItIsRebuilt(t *testing.T) {
 	g := d.gates(failingGates("2"))
 	plan := newPlan([]types.Change{one, two, three})
 	v, dir := validating(t, d, plan)
-	v.Reproduce = types.Reproduction{Gate: `magus run ci`}
 	require.NoError(t, v.Run(t.Context(), plan))
 	c1 := candidateID(base, one.Head)
 	assert.Equal(t, 1, g.count("base"))
 	assert.Equal(t, []string{"a"}, g.gatedUnits("base@"+c1), "the base is gated on the red change's units, onto what it was built onto")
 
 	got := recorded(t, dir)
-	assert.Equal(t, types.DecisionMerge, got["1"].Decision)
-	// What failed on which commits, and no hook line.
+	assert.Equal(t, recordedAs(types.Verdict{
+		Change: one, Onto: base, CandidateCommit: c1, Method: one.Method, Depth: got["1"].Depth,
+		Decision: types.DecisionMerge, Result: types.ResultPassed,
+	}, got["1"]), got["1"])
+	// What failed on which commits.
 	assert.Equal(t, recordedAs(types.Verdict{
 		Change: two, After: "1", Onto: c1, CandidateCommit: candidateID(c1, two.Head), Method: two.Method, Depth: 2,
-		Decision: types.DecisionKick, Code: types.CodeKickRed, Reason: "the gate exited 1",
+		Decision: types.DecisionKick, Code: types.CodeKickRed, Reason: "the gate exited 1", Result: types.ResultFailed,
 		Report: fmt.Sprintf("The merge queue built this change at `%s` onto the candidate of #1 (`%s`), and the gate exited 1.\n", short(two.Head), short(c1)),
-		Gate:   `magus run ci`,
 	}, got["2"]), got["2"])
-	for id, vd := range got {
-		assert.Equal(t, `magus run ci`, vd.Gate, "every verdict records the gate it ran: %s", id)
-		assert.Empty(t, vd.Regenerate, id)
-	}
 	// Rebuilt onto what validated.
 	assert.Equal(t, recordedAs(types.Verdict{
 		Change: three, After: "1", Onto: c1, CandidateCommit: candidateID(c1, three.Head), Method: three.Method, Depth: got["3"].Depth,
-		Decision: types.DecisionMerge, Gate: `magus run ci`,
+		Decision: types.DecisionMerge, Result: types.ResultPassed,
 	}, got["3"]), got["3"])
+}
+
+// The verdict carries the argv the gate ran and its exit status, and the stream ends
+// with the count once every change is decided.
+func TestAVerdictRecordsTheArgvAndExitCodeAndTheStreamEnds(t *testing.T) {
+	d := newDoubles(t)
+	one, two := change("1", "a"), change("2", "b")
+	d.builds(building{touched: []string{"a/x.go"}})
+	d.gates(func(id string) types.GateResult {
+		if id == "2" {
+			return types.GateResult{Summary: "the gate exited 1", Argv: []string{"magus", "run", "ci", "b"}, ExitCode: new(1)}
+		}
+		return types.GateResult{Green: true, Argv: []string{"magus", "run", "ci", id}, ExitCode: new(0)}
+	})
+	plan := newPlan([]types.Change{one}, []types.Change{two})
+	v, out := validating(t, d, plan)
+	require.NoError(t, v.Run(t.Context(), plan))
+
+	got := recorded(t, out)
+	assert.Equal(t, recordedAs(types.Verdict{
+		Change: one, Onto: base, CandidateCommit: candidateID(base, one.Head), Method: one.Method, Depth: got["1"].Depth,
+		Decision: types.DecisionMerge, Result: types.ResultPassed, Argv: []string{"magus", "run", "ci", "1"}, ExitCode: new(0),
+	}, got["1"]), got["1"])
+	assert.Equal(t, recordedAs(types.Verdict{
+		Change: two, Onto: base, CandidateCommit: candidateID(base, two.Head), Method: two.Method, Depth: got["2"].Depth,
+		Decision: types.DecisionKick, Code: types.CodeKickRed, Reason: "the gate exited 1", Result: types.ResultFailed,
+		Argv: []string{"magus", "run", "ci", "b"}, ExitCode: new(1), Report: got["2"].Report,
+	}, got["2"]), got["2"])
+	assert.Equal(t, 1, out.Failed())
+	batch, err := out.Poll(t.Context())
+	require.NoError(t, err)
+	assert.True(t, batch.Done, "the stream ended")
+	assert.Len(t, batch.Verdicts, 2)
+}
+
+// A gate that could not judge its candidate stops the whole validation: no verdict
+// condemns the candidate, and the stream gets no end record.
+func TestAnUnjudgedGateStopsValidationWithoutCondemning(t *testing.T) {
+	d := newDoubles(t)
+	one := change("1", "a")
+	d.builds(building{touched: []string{"a/x.go"}})
+	d.gate.EXPECT().Validate(mock.Anything, mock.Anything, mock.Anything).
+		Return(types.GateResult{}, &unjudgedError{Commit: head("c"), Argv: []string{"magus", "run", "ci"}, Why: "exited 127: the command was not found"}).Maybe()
+	plan := newPlan([]types.Change{one})
+	v, out := validating(t, d, plan)
+	err := v.Run(t.Context(), plan)
+	var unjudged *unjudgedError
+	require.ErrorAs(t, err, &unjudged)
+	for _, vd := range out.Verdicts() {
+		assert.NotEqual(t, types.DecisionKick, vd.Decision, "an unjudged run condemns nothing")
+	}
+	batch, err := out.Poll(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, batch.Verdicts, "a stream without its end record is not read")
+}
+
+// A plan whose provider builds candidates in its own merge queue is refused by name.
+func TestValidateRefusesAProviderThatBuildsCandidates(t *testing.T) {
+	d := newDoubles(t)
+	plan := newPlan([]types.Change{change("1", "a")})
+	plan.NativeQueue = "github"
+	// Refused before any checkout: the doubles expect no call.
+	v, err := NewValidator(d.vcs, clone, d.gate, newStream(t, t.TempDir(), "verdicts.jsonl"), d.facts, t.TempDir())
+	require.NoError(t, err)
+	err = v.Run(t.Context(), plan)
+	var native *nativeQueueError
+	require.ErrorAs(t, err, &native)
+	assert.ErrorContains(t, err, `provider "github" builds candidates`)
+	assert.ErrorContains(t, err, "magus run ci")
 }
 
 // What is stacked on a red change waits for it and is never gated as though it could
@@ -388,7 +460,7 @@ func (s *machineFaultSuite) TestRedOnBothGatesWithoutAFaultWaitsOnTheBase() {
 
 // onGreenBase validates change 1 with fault on its gate and a green base, after
 // priorWaits earlier machine-fault waits.
-func onGreenBase(t *testing.T, fault types.Fault, priorWaits int) (types.Verdict, *VerdictDir) {
+func onGreenBase(t *testing.T, fault types.Fault, priorWaits int) (types.Verdict, validationOut) {
 	t.Helper()
 	d := newDoubles(t)
 	one := change("1", "a")
@@ -665,7 +737,7 @@ func TestValidationRegeneratesStaleOutputsAndGatesTheResult(t *testing.T) {
 				assert.Empty(t, batch.Bundles, "nothing regenerated, nothing to carry")
 				return
 			}
-			bundle := filepath.Join(dir.Path, "1", CandidateBundle)
+			bundle := filepath.Join(dir.Path, "1"+bundleSuffix)
 			assert.Equal(t, map[string]string{"1": bundle}, batch.Bundles)
 			content, err := os.ReadFile(bundle)
 			require.NoError(t, err)

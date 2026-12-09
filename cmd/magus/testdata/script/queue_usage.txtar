@@ -34,7 +34,7 @@ stderr 'unknown scheme "gitlab"'
 ! exec magus queue apply --provider local.buzz --base main --once --interval 1s verdicts
 stderr '--interval has no effect with --once'
 ! exec magus queue validate --stdin --verdicts v
-stderr '--gate is required'
+stderr 'missing <command...>'
 
 # describe -o json is the capabilities document
 exec magus queue describe --provider local.buzz --base main -o json
@@ -49,7 +49,7 @@ exec magus queue ls --provider local.buzz --base main -o name
 stdout '^1$'
 
 -- want-describe.json --
-{"schema":"mergequeue.capabilities/v1alpha1","base":"main","stack_merge":"sequential","linear_stacks":false,"methods":["squash"],"required_approvals":0,"queue_label":"merge: ","committer":{"name":"bot","email":"bot@example.invalid"}}
+{"schema":"mergequeue.capabilities/v1alpha1","base":"main","stack_merge":"sequential","linear_stacks":false,"methods":["squash"],"required_approvals":0,"queue_label":"merge: ","committer":{"name":"bot","email":"bot@example.invalid"},"builds_candidates":false}
 -- want-describe.txt --
 # local.buzz on main: merge methods squash; stacks merge sequential; a stack queues by the label "merge: <method>"
 # main requires no approval, so the queue merges a change nobody approved; it adds no review rule of its own

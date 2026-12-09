@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -699,11 +700,10 @@ func TestGateRunsATemporaryFailureAgainAndThenCallsItRed(t *testing.T) {
 	assert.Equal(t, "the gate exited 75 (temporary failure) 3 times", res.Summary)
 }
 
-// A change's own OOM kill, or a death by any other signal, is its red verdict. Before, it
-// was the machine's failure, and a change dying that way stopped its partition every run.
-func TestAGateKilledByASignalIsTheChangesRedVerdict(t *testing.T) {
+// A gate that exits with a signal's status chose it, so it is the change's red verdict.
+// Only the gate's own death by a signal is unjudged.
+func TestAGateExitingWithASignalStatusIsTheChangesRedVerdict(t *testing.T) {
 	for body, why := range map[string]string{
-		`kill -KILL $$`:                  "was killed (signal: killed)",
 		`sh -c 'kill -KILL $$'; exit $?`: "exited 137",
 		`exit 143`:                       "exited 143",
 	} {
@@ -739,14 +739,6 @@ const noSpace = `echo 'write /tmp/x: No space left on device' >&2; exit 1`
 type gateFaultSuite struct{ suite.Suite }
 
 func TestQueueGateFaultSuite(t *testing.T) { suite.Run(t, new(gateFaultSuite)) }
-
-func (s *gateFaultSuite) TestKilledBySIGKILL() {
-	s.Equal(types.FaultKilled, runGateFault(s.T(), HookEnv{}, `kill -KILL $$`))
-}
-
-func (s *gateFaultSuite) TestAnotherSignalIsTheChangesOwn() {
-	s.Equal(types.FaultNone, runGateFault(s.T(), HookEnv{}, `kill -SEGV $$`))
-}
 
 func (s *gateFaultSuite) TestExit75IsATemporaryFailure() {
 	s.Equal(types.FaultTempFail, runGateFault(s.T(), HookEnv{}, `exit 75`))
@@ -1026,7 +1018,7 @@ func TestGateCommitGatesInTheBoxAndEnvironmentValidationGivesACandidate(t *testi
 
 	var direct bytes.Buffer
 	scratch := t.TempDir()
-	require.NoError(t, GateCommit(t.Context(), drv, root, scratch, commit, probe, env, &direct, &direct))
+	require.NoError(t, GateCommit(t.Context(), drv, root, scratch, commit, probe, "", env, &direct, &direct))
 	left, err := os.ReadDir(scratch)
 	require.NoError(t, err)
 	assert.Empty(t, left, "GateCommit removes its box")
@@ -1062,7 +1054,7 @@ func TestTheBoxReadsNoConfigIncludedFromOutsideIt(t *testing.T) {
 	drv := gitDriver(t, root)
 	env := HookEnv{Sandbox: config.SandboxConfig{Mode: magustypes.SandboxModeRequired}}
 	status := script(`git status --porcelain`)
-	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit, status, env, nil, nil))
+	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit, status, "", env, nil, nil))
 
 	creds := filepath.Join(t.TempDir(), "git-credentials.config")
 	require.NoError(t, os.WriteFile(creds, []byte("[http]\n\textraheader = AUTHORIZATION: basic x\n"), 0o600))
@@ -1071,7 +1063,7 @@ func TestTheBoxReadsNoConfigIncludedFromOutsideIt(t *testing.T) {
 	out, err := include.CombinedOutput()
 	require.NoError(t, err, "%s", out)
 	var log bytes.Buffer
-	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, status, env, &log, &log)
+	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, status, "", env, &log, &log)
 	_, code, ok := HookFailed(err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 128, code)
@@ -1086,12 +1078,12 @@ func TestGateCommitKeepsTheCallersCacheAndReportsTheExitStatus(t *testing.T) {
 	cache := t.TempDir()
 	env := HookEnv{Cache: cache}
 	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit,
-		Command{"sh", "-c", `test "$MAGUS_CACHE_DIR" = "$1" && echo kept > "$MAGUS_CACHE_DIR/entry"`, "hook", cache}, env, nil, nil))
+		Command{"sh", "-c", `test "$MAGUS_CACHE_DIR" = "$1" && echo kept > "$MAGUS_CACHE_DIR/entry"`, "hook", cache}, "", env, nil, nil))
 	kept, err := os.ReadFile(filepath.Join(cache, "entry"))
 	require.NoError(t, err)
 	assert.Equal(t, "kept\n", string(kept))
 
-	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, script(`exit 3`), env, nil, nil)
+	err = GateCommit(t.Context(), drv, root, t.TempDir(), commit, script(`exit 3`), "", env, nil, nil)
 	why, code, ok := HookFailed(err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "exited 3", why)
@@ -1123,7 +1115,7 @@ func TestGateCommitBuildsWithTheSpellsCachesUnderTheCallersCache(t *testing.T) {
 		Caches: []spells.SandboxCache{{Env: "GOCACHE"}, {Env: "GOMODCACHE"}},
 	}}}
 	require.NoError(t, GateCommit(t.Context(), drv, root, t.TempDir(), commit,
-		Command{"sh", "-c", `test "$GOCACHE" = "$1/spell-caches/go/GOCACHE" && test "$GOMODCACHE" = "$1/spell-caches/go/GOMODCACHE" && mkdir -p "$GOCACHE/ab" "$GOMODCACHE" && echo built > "$GOCACHE/ab/entry" && echo fetched > "$GOMODCACHE/entry"`, "hook", dir}, env, nil, nil))
+		Command{"sh", "-c", `test "$GOCACHE" = "$1/spell-caches/go/GOCACHE" && test "$GOMODCACHE" = "$1/spell-caches/go/GOMODCACHE" && mkdir -p "$GOCACHE/ab" "$GOMODCACHE" && echo built > "$GOCACHE/ab/entry" && echo fetched > "$GOMODCACHE/entry"`, "hook", dir}, "", env, nil, nil))
 	for path, want := range map[string]string{
 		filepath.Join(dir, "spell-caches", "go", "GOCACHE", "ab", "entry"): "built\n",
 		filepath.Join(dir, "spell-caches", "go", "GOMODCACHE", "entry"):    "fetched\n",
@@ -1134,7 +1126,7 @@ func TestGateCommitBuildsWithTheSpellsCachesUnderTheCallersCache(t *testing.T) {
 	}
 
 	env.Cache = "relative"
-	err := GateCommit(t.Context(), drv, root, t.TempDir(), commit, script(`true`), env, nil, nil)
+	err := GateCommit(t.Context(), drv, root, t.TempDir(), commit, script(`true`), "", env, nil, nil)
 	require.ErrorContains(t, err, "the cache directory relative is not absolute")
 	_, _, failed := HookFailed(err)
 	assert.False(t, failed, "the caller's, not the change's")
@@ -1256,4 +1248,88 @@ func (s *GateBrokerSuite) TestAQueueRunSaysOnceTheBrokerIsOff() {
 		s.Equal("off", seenEnv(s.T(), dir)["MAGUS_BROKER"], "the box's policy, not the queue's")
 	}
 	s.Equal(1, strings.Count(s.log.String(), brokerOffInBox))
+}
+
+// What a validation gate runs and how its run is judged.
+type gateRunSuite struct{ suite.Suite }
+
+func TestGateRunSuite(t *testing.T) { suite.Run(t, new(gateRunSuite)) }
+
+func (s *gateRunSuite) validate(cmd Command, log *HookLog) (types.GateResult, string, error) {
+	dir := s.T().TempDir()
+	res, err := CommandGate(cmd, HookEnv{}, log).Validate(s.T().Context(), boxed(s.T(), types.Candidate{Commit: "s", Change: "1", Dir: dir}), hookUnits)
+	return res, dir, err
+}
+
+func (s *gateRunSuite) TestTheArgvRunsWithNoShell() {
+	var log bytes.Buffer
+	res, _, err := s.validate(Command{"printf", `%s\n`, "$HOME; echo injected"}, NewHookLog(&log))
+	s.Require().NoError(err)
+	s.Equal(types.GateResult{Green: true, Argv: []string{"printf", `%s\n`, "$HOME; echo injected", "app"}, ExitCode: new(0)}, res, "the units follow the argv")
+	s.Equal("[s #1] $HOME; echo injected\n[s #1] app\n", log.String(), "no shell expanded or split a word")
+}
+
+func (s *gateRunSuite) TestTheGateReadsDevNull() {
+	res, _, err := s.validate(script(`test -c /dev/stdin && ! test -p /dev/stdin && test -z "$(cat)"`), nil)
+	s.Require().NoError(err)
+	s.True(res.Green, "stdin is /dev/null: %s", res.Summary)
+}
+
+func (s *gateRunSuite) TestARedGateRecordsItsExitCode() {
+	res, _, err := s.validate(script(`exit 3`), nil)
+	s.Require().NoError(err)
+	s.Equal(types.GateResult{Summary: "the gate exited 3", Argv: []string{"sh", "-c", `exit 3`, "hook", "app"}, ExitCode: new(3)}, res)
+}
+
+func (s *gateRunSuite) TestAGateThatCannotJudgeIsNoVerdict() {
+	for name, cmd := range map[string]Command{
+		"not executable": script(`exit 126`),
+		"not found":      script(`exit 127`),
+		"signal":         script(`kill -TERM $$`),
+		"no program":     {"magus-queue-test-no-such-program"},
+	} {
+		res, _, err := s.validate(cmd, nil)
+		var unjudged *unjudgedError
+		s.Require().ErrorAs(err, &unjudged, name)
+		s.Equal(types.GateResult{}, res, name)
+		s.Equal("s", unjudged.Commit, name)
+		s.NotEmpty(unjudged.Argv, name)
+	}
+}
+
+func (s *gateRunSuite) TestParallelGatesNeverInterleaveTheirOutput() {
+	var log bytes.Buffer
+	hl := NewHookLog(&log)
+	var wg sync.WaitGroup
+	for _, id := range []string{"1", "2", "3"} {
+		wg.Go(func() {
+			dir := s.T().TempDir()
+			cmd := script(fmt.Sprintf(`for i in 1 2 3; do echo %s-$i; sleep 0.05; done`, id))
+			_, err := CommandGate(cmd, HookEnv{}, hl).Validate(s.T().Context(), boxed(s.T(), types.Candidate{Commit: "s", Change: id, Dir: dir}), nil)
+			s.NoError(err)
+		})
+	}
+	wg.Wait()
+	lines := strings.Split(strings.TrimSpace(log.String()), "\n")
+	s.Require().Len(lines, 9)
+	for i := 0; i < 9; i += 3 {
+		id, _, _ := strings.Cut(strings.TrimPrefix(lines[i], "[s #"), "]")
+		s.Equal([]string{
+			fmt.Sprintf("[s #%s] %s-1", id, id), fmt.Sprintf("[s #%s] %s-2", id, id), fmt.Sprintf("[s #%s] %s-3", id, id),
+		}, lines[i:i+3], "one candidate's output in one piece")
+	}
+}
+
+func (s *gateRunSuite) TestGateCommitHandsItsStdinToTheGate() {
+	t := s.T()
+	root, commit := gitRepository(t, map[string]string{"a.txt": "a\n"})
+	drv := gitDriver(t, root)
+	var out bytes.Buffer
+	s.Require().NoError(GateCommit(t.Context(), drv, root, t.TempDir(), commit, script(`echo "read [$(cat)]"`), "plan", HookEnv{}, &out, &out))
+	s.Equal("read [plan]\n", out.String())
+}
+
+func (s *gateRunSuite) TestGateCommitRefusesAnEmptyCommand() {
+	err := GateCommit(s.T().Context(), nil, "", "", "", nil, "", HookEnv{}, nil, nil)
+	s.EqualError(err, "empty gate command")
 }

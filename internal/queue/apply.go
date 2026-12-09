@@ -75,11 +75,6 @@ type Applier struct {
 	// Source names the validation run the verdicts come from, as the provider names it,
 	// for each kick-back to point at; empty when they come from a directory.
 	Source string
-	// Reproduce is the hook lines validation runs, shown on each kick-back validation
-	// decided so its author can run it again; an Applier runs neither. It is never read
-	// from a verdict, which a job running the change's code wrote. A zero Reproduction
-	// shows none.
-	Reproduce types.Reproduction
 	// CarryPolicy is the planner's (see [Planner.CarryPolicy]); apply checks approval
 	// again by it.
 	CarryPolicy types.CarryPolicy
@@ -163,10 +158,16 @@ func (a *Applier) Run(ctx context.Context, plan types.Plan) error {
 		}
 	}
 	queues := slices.Clone(plan.Partitions)
+	heard := 0 // verdicts and refusals the source has handed out
 	for {
 		batch, err := a.src.Poll(ctx)
 		if err != nil {
 			return err
+		}
+		heard += len(batch.Verdicts) + len(batch.Rejected)
+		if batch.Done && heard == 0 && len(plan.Partitions) > 0 {
+			return magustypes.DiagnosticErrorf(magustypes.QueuePlanUnverified,
+				"the verdict source is complete and holds no verdict on any change the plan admitted: validation recorded none, so nothing is applied and every change stays queued")
 		}
 		for _, v := range batch.Verdicts {
 			r.accept(v)
@@ -377,12 +378,7 @@ func (r *applyRun) settle(ctx context.Context, v types.Verdict) error {
 		r.mergedEvent(ctx, c, Event{Kind: EventMerged, Change: c.ID, Commit: c.Head, Reason: v.Reason})
 		return nil
 	case types.DecisionKick:
-		k := newKick(r.plan.Base, v)
-		// An admitted change's kick is validation's, so its hooks reproduce it.
-		if _, _, admitted := find(r.plan, c.ID); admitted && r.Reproduce.Gate != "" {
-			k.Reproduce = &types.Reproduction{Gate: r.Reproduce.Gate, Regenerate: r.Reproduce.Regenerate}
-		}
-		return r.kick(ctx, c, k)
+		return r.kick(ctx, c, newKick(r.plan.Base, v))
 	case types.DecisionWait:
 		return r.wait(ctx, c, c.Head, v.Code, v.Reason)
 	case types.DecisionMerge:

@@ -1831,8 +1831,10 @@ It writes a mergequeue.plan/v1alpha1 document.
 
 validate runs the changes' code and needs read access only. Per partition it
 builds candidates base+A, base+A+B and so on onto each other, regenerates
-generated files on each, runs --gate on them, and writes a mergequeue.verdict/v1alpha1
-per change to --verdicts the moment that change is decided.
+generated files on each, and runs the argv after -- in each candidate's box, with no
+shell. It streams one verdict record per change, the moment that change is decided,
+to --verdicts or stdout, and ends the stream with a record that counts them. It exits
+0 when every candidate passed, 1 when one failed, and 3 when it could not judge one.
 
 apply holds the write credential and runs no change's code. It rebuilds each
 green change's candidate itself and merges it through the provider, with the
@@ -1900,14 +1902,30 @@ the provider reads (github: GITHUB_TOKEN or MERGEQUEUE_TOKEN).
 		{
 			Name:               "validate",
 			Effect:             command.EffectRun,
-			UnstructuredOutput: true, // stdout is the provider's event stream
-			Short:              "Build and gate a candidate per change, writing each verdict the moment it is decided (read access only)",
-			Usage:              "magus queue validate --stdin --gate <command> --verdicts <dir> [flags] < plan.json",
+			UnstructuredOutput: true, // stdout is the verdict stream, or the event stream with --verdicts
+			Short:              "Build a candidate per change and run <command> in each, writing each verdict the moment it is decided (read access only)",
+			Long: `Read the plan on stdin, build each change's candidate, stacked on the changes
+ahead of it, and run <command> in the candidate's box: exec'd directly, with no
+shell, the change's affected projects added ahead of its first ` + "`--`" + `, and stdin
+/dev/null. Exit 0 passes the candidate and any other status fails it, except 126,
+127 or a death by signal: those say nothing about the change, so validate stops
+without condemning it. Each candidate's output is written once its run ends, never
+interleaved with another's.
+
+Each verdict is one mergequeue.verdict/v1alpha1 line naming the candidate and base
+commits, the argv, its exit status and passed, failed or untested; an end line
+carrying the count follows the last. A stream without one is not read by apply.
+SIGINT, SIGTERM and SIGHUP are passed on to the running commands, and validate then
+exits by the same signal. validate exits 0 when every candidate passed, 1 when one
+failed, and 3 when it could not judge.
+
+A provider that builds candidates itself, such as a native merge queue, is refused
+by name: run ` + "`magus run ci`" + ` in the provider's own merge group.`,
+			Usage: "magus queue validate --stdin [flags] -- <command> [args...] < plan.json",
 			Flags: append(append([]command.Flag{
 				{Name: "stdin", Kind: command.Bool, Default: false, Doc: "Read the mergequeue.plan/v1alpha1 document from stdin; required"},
-				{Name: "gate", Kind: command.String, Doc: "`command` and its arguments, run with no shell in each candidate's checkout with the change's affected projects added ahead of its first `--`; exit 0 is green"},
 				{Name: "regenerate", Kind: command.String, Doc: "`command` and its arguments, run with no shell in a candidate with the change's affected projects added ahead of its first `--` and the generated files to rewrite listed on stdin"},
-				{Name: "verdicts", Kind: command.String, Doc: "`directory` the plan and the verdicts are written to, one entry per change; apply reads it as its <source>"},
+				{Name: "verdicts", Kind: command.String, Effect: command.EffectLocalWrite, Doc: "`file` the verdict stream is written to, with the plan and each regenerated candidate's bundle beside it; apply reads its directory as its <source>. Without it the stream goes to stdout and the events to stderr"},
 				{Name: "only", Kind: command.String, Doc: "Validate this one `change`; the changes beneath it in its partition are merged under it but not gated"},
 				{Name: "parallel", Kind: command.Int, Doc: "Candidates built or gated at once across every partition; 0 is one per CPU"},
 				{Name: "env", Kind: command.String, Doc: "Comma-separated `names` of variables passed from this environment to the gate's own magus, as queue gate does"},
@@ -1918,10 +1936,10 @@ the provider reads (github: GITHUB_TOKEN or MERGEQUEUE_TOKEN).
 			Name:               "gate",
 			Effect:             command.EffectRun,
 			UnstructuredOutput: true, // stdout is the provider's event stream
-			Short:              "Run a command in a checkout of HEAD boxed and sandboxed exactly as validate runs --gate in a candidate",
+			Short:              "Run a command in a checkout of HEAD boxed and sandboxed exactly as validate runs its command in a candidate",
 			Long: `Check the commit HEAD names out into a box of its own under TMPDIR, with a
 private home and temporary directory, and run <command> there under the sandbox
-validate gives its --gate: the same box, the same environment and the same grants,
+validate gives its command: the same box, the same environment and the same grants,
 built by the same code. Uncommitted changes are not in the checkout. It exits with
 the command's status.
 
@@ -1937,11 +1955,15 @@ as ` + "`magus config cache import --remote`" + `, warms the caches the next box
 with. --env passes the named variables of this environment to the command's own
 magus, over the sandbox's scrub, and no further: its children get the scrubbed
 environment. Neither may move the box: a variable the box sets, or one naming a
-cache it withholds, is refused.`,
+cache it withholds, is refused.
+
+--stdin-file is read here, outside the box, and handed to <command> on its stdin,
+as ` + "`magus run --stdin`" + ` reads a saved shard plan; without it stdin is /dev/null.`,
 			Usage: "magus queue gate [flags] -- <command> [args...]",
 			Flags: append([]command.Flag{
 				{Name: "cache", Kind: command.String, Doc: "`directory` the command's magus keeps its local cache tier and its spells' caches in, outside the box; empty keeps them in the box, as validate does"},
 				{Name: "env", Kind: command.String, Doc: "Comma-separated `names` of variables passed from this environment to the command's own magus"},
+				{Name: "stdin-file", Kind: command.String, Doc: "`file` handed to <command> on its stdin"},
 			}, queueCheckout...),
 		},
 		{
@@ -1960,8 +1982,6 @@ cache it withholds, is refused.`,
 				{Name: "committer", Kind: command.String, Doc: "\"Name <email>\" committing each update commit, overriding the provider's committer; with neither, a change needing one waits and apply stops"},
 				{Name: "app", Kind: command.String, Doc: "`app` whose credential the provider writes with, as the provider names it (github: a GitHub App's slug[:App ID], required). apply refuses to start when the base requires --status-context from another integration (MGS3019)"},
 				{Name: "regenerate", Kind: command.String, Doc: "The base's regeneration `command`, run with no shell or credential: projects go ahead of its first `--`, files to rewrite on stdin. It runs only where the build tool proves the change misses its code; elsewhere apply checks the rest."},
-				{Name: "reproduce-gate", Kind: command.String, Doc: "The `command` validate's --gate is given, shown on each kick-back validation decided so its author can run it again; apply never runs it, and never takes it from a verdict"},
-				{Name: "reproduce-regenerate", Kind: command.String, Doc: "The `command` validate's --regenerate is given, shown beside --reproduce-gate"},
 			}, queueFacts...), queueCheckout...),
 		},
 		{
@@ -1999,7 +2019,7 @@ workspace and the compared commits' contents.
 		{Comment: "The same for a private app whose App ID GitHub hides", Command: "magus queue describe --provider github --base main --app acme-magus-queue:2034567"},
 		{Comment: "List what carries merge intent", Command: "magus queue ls --provider github --base main > changes.json"},
 		{Comment: "Plan it", Command: "magus queue plan --provider github --out plan.json < changes.json"},
-		{Comment: "Validate every candidate", Command: "magus queue validate --stdin --verdicts verdicts --gate 'magus run ci' < plan.json"},
+		{Comment: "Validate every candidate", Command: "magus queue validate --stdin --verdicts verdicts/verdicts.jsonl -- magus run ci < plan.json"},
 		{Comment: "Gate HEAD in the box validate gives a candidate", Command: "magus queue gate --sandbox=required -- magus run ci"},
 		{Comment: "Merge the green ones as they arrive", Command: "magus queue apply --provider github --base main verdicts"},
 		{Comment: "Merge from a validation run's artifacts", Command: "magus queue apply --provider github --base main --workflow .github/workflows/queue.yaml run:acme/widgets/runs/7"},

@@ -50,6 +50,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "CIAnnotation", Zero: types.CIAnnotation{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCIAnnotation(v.(types.CIAnnotation)) }},
 	{Name: "CIGroup", Zero: types.CIGroup{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCIGroup(v.(types.CIGroup)) }},
 	{Name: "CIGroupEnd", Zero: types.CIGroupEnd{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCIGroupEnd(v.(types.CIGroupEnd)) }},
+	{Name: "CandidateVerdict", Zero: types.CandidateVerdict{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCandidateVerdict(v.(types.CandidateVerdict)) }},
 	{Name: "Case", Zero: types.Case{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCase(v.(types.Case)) }},
 	{Name: "ChainStep", Zero: types.ChainStep{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChainStep(v.(types.ChainStep)) }},
 	{Name: "Change", Zero: types.Change{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChange(v.(types.Change), enums) }},
