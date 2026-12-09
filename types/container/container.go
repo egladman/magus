@@ -65,6 +65,46 @@ func (n Network) Check() error {
 	return nil
 }
 
+// Dialect is the shell family a [Shell] belongs to, which picks its strict flags.
+// DialectUnset is refused: no dialect is a default. The names copy the guard's
+// dialects minus bats, since types imports nothing under internal/.
+type Dialect string
+
+const (
+	DialectUnset Dialect = ""
+	DialectPosix Dialect = "posix"
+	DialectBash  Dialect = "bash"
+	DialectMksh  Dialect = "mksh"
+	DialectZsh   Dialect = "zsh"
+)
+
+// ErrDialectUnset is the refusal [Dialect.Check] returns for the unset value.
+var ErrDialectUnset = errors.New("container: dialect is required: name posix, bash, mksh or zsh")
+
+// Values lists the dialects a shell may name, excluding the unset value.
+func (Dialect) Values() []string {
+	return []string{string(DialectPosix), string(DialectBash), string(DialectMksh), string(DialectZsh)}
+}
+
+// Check refuses the unset value with [ErrDialectUnset] and any name outside
+// [Dialect.Values].
+func (d Dialect) Check() error {
+	switch {
+	case d == DialectUnset:
+		return ErrDialectUnset
+	case !slices.Contains(d.Values(), string(d)):
+		return fmt.Errorf("container: dialect %q is not one of %v", string(d), d.Values())
+	}
+	return nil
+}
+
+// Shell is the interpreter container\wrap runs a line in: its path in the
+// image and its dialect. Both are required.
+type Shell struct {
+	Path    string
+	Dialect Dialect
+}
+
 // Call is one container\layer call's arguments besides its two layouts.
 type Call struct {
 	Process        Process

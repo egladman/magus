@@ -7181,6 +7181,13 @@ func ObjectContainerProcess(v containertypes.Process) vm.Value {
 	return out
 }
 
+func ObjectContainerShell(v containertypes.Shell, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("dialect", enums.Case("Dialect", string(v.Dialect)))
+	return out
+}
+
 func ObjectHTTPOptions(v types.HTTPOptions) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("fail", vm.BoolValue(v.Fail))

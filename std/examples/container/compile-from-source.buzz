@@ -10,6 +10,7 @@ import "image";
 
 final PLATFORM = image\Platform{ os = image\OS.linux, architecture = image\Architecture.amd64 };
 final ROOT = container\User{ uid = 0, gid = 0 };
+final BASH = container\Shell{ path = "/bin/bash", dialect = container\Dialect.bash };
 
 export fun base(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([".magus/img/base/**"]);
@@ -21,7 +22,7 @@ export fun toolchain(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([".magus/img/toolchain/**"]);
     _ = container\layer(".magus/img/base", to: ".magus/img/toolchain",
         process: container\Process{
-            args = container\bash("apt-get update && apt-get install -y --no-install-recommends gcc make"),
+            args = container\wrap("apt-get update && apt-get install -y --no-install-recommends gcc make", shell: BASH),
             cwd = "/",
             user = ROOT,
         },
@@ -34,7 +35,7 @@ export fun built(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([".magus/img/built/**"]);
     _ = container\layer(".magus/img/toolchain", to: ".magus/img/built",
         process: container\Process{
-            args = container\bash("cp -r /src /tmp/zlib && cd /tmp/zlib && ./configure --prefix=/usr/local && make -j8 install"),
+            args = container\wrap("cp -r /src /tmp/zlib && cd /tmp/zlib && ./configure --prefix=/usr/local && make -j8 install", shell: BASH),
             cwd = "/",
             user = ROOT,
         },

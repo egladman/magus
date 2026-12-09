@@ -199,6 +199,7 @@ var inboundTypes = []inboundType{
 	{Name: "container\\Mount", Zero: containertypes.Mount{}, Encode: func(v any) vm.Value { return ObjectContainerMount(v.(containertypes.Mount)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerMount(v) }},
 	{Name: "container\\PersistentDir", Zero: containertypes.PersistentDir{}, Encode: func(v any) vm.Value { return ObjectContainerPersistentDir(v.(containertypes.PersistentDir)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerPersistentDir(v) }},
 	{Name: "container\\Process", Zero: containertypes.Process{}, Encode: func(v any) vm.Value { return ObjectContainerProcess(v.(containertypes.Process)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerProcess(v) }},
+	{Name: "container\\Shell", Zero: containertypes.Shell{}, Encode: func(v any) vm.Value { return ObjectContainerShell(v.(containertypes.Shell), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerShell(v) }},
 	{Name: "container\\User", Zero: containertypes.User{}, Encode: func(v any) vm.Value { return ObjectContainerUser(v.(containertypes.User)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerUser(v) }},
 	{Name: "http\\Options", Zero: types.HTTPOptions{}, Encode: func(v any) vm.Value { return ObjectHTTPOptions(v.(types.HTTPOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPOptions(v) }},
 	{Name: "http\\Retry", Zero: types.HTTPRetry{}, Encode: func(v any) vm.Value { return ObjectHTTPRetry(v.(types.HTTPRetry)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPRetry(v) }},
@@ -218,6 +219,7 @@ var inboundTypes = []inboundType{
 }
 
 var enumCases = map[reflect.Type][]string{
+	reflect.TypeFor[containertypes.Dialect]():     {"", "posix", "bash", "mksh", "zsh"},
 	reflect.TypeFor[imagetypes.Architecture]():    {"", "amd64", "arm64"},
 	reflect.TypeFor[imagetypes.EntryKind]():       {"", "file", "symlink", "directory"},
 	reflect.TypeFor[imagetypes.ModePolicy]():      {"", "fixed", "executable-bit"},

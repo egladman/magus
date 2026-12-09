@@ -16,3 +16,16 @@ func (s *NetworkSuite) TestNetworkUnsetIsRefused() {
 	s.Require().NoError(NetworkNone.Check())
 	s.Require().NoError(NetworkEgress.Check())
 }
+
+type DialectSuite struct{ suite.Suite }
+
+func TestDialectSuite(t *testing.T) { suite.Run(t, new(DialectSuite)) }
+
+func (s *DialectSuite) TestDialectUnsetIsRefused() {
+	s.Require().ErrorIs(DialectUnset.Check(), ErrDialectUnset)
+	s.Require().ErrorContains(Dialect("bats").Check(), `"bats"`)
+	s.Equal([]string{"posix", "bash", "mksh", "zsh"}, DialectUnset.Values())
+	for _, d := range []Dialect{DialectPosix, DialectBash, DialectMksh, DialectZsh} {
+		s.Require().NoError(d.Check(), d)
+	}
+}

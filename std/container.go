@@ -31,7 +31,7 @@ var Container = Module{
 				"A kept layer is a cache entry under a key of layout's manifest digest, the process, network, mounts and persistent directories: " +
 				"a hit starts no process, and an egress process runs again only under the update charm. " +
 				"Mounts are read-only workspace directories named relative to the workspace root. " +
-				"A persistent directory is kept between processes and is in neither the layer nor the key.",
+				"A persistent directory is kept between processes and stays out of the layer; its path enters the key and its contents do not.",
 			Args: []Arg{
 				{Name: "layout"},
 				{Name: "to"},
@@ -45,18 +45,33 @@ var Container = Module{
 			Impl:    ContainerLayer,
 		},
 		{
-			Name:    "bash",
-			Doc:     "The argv that runs script under bash with strict flags: [\"/bin/bash\", \"-euo\", \"pipefail\", \"-c\", script]. The flags are in the argv, so they are in the layer's history entry too.",
-			Args:    []Arg{{Name: "script"}},
+			Name: "wrap",
+			Doc: "The argv that runs line in shell with strict flags. " +
+				"posix gives [path, \"-eu\", \"-c\", line]; bash, mksh and zsh give [path, \"-euo\", \"pipefail\", \"-c\", line]. " +
+				"posix gets -eu alone because dash and busybox ash support for pipefail is not assumed. " +
+				"Both shell fields are required; any other interpreter is a plain argv in process.args. " +
+				"The flags are in the argv, so they are in the layer's history entry too.",
+			Args:    []Arg{{Name: "line"}, {Name: "shell", Object: "Shell"}},
 			Returns: []Ret{{}},
-			Impl:    ContainerBash,
+			Raises:  true,
+			Impl:    ContainerWrap,
 		},
 	},
 }
 
-// ContainerBash is container\bash.
-func ContainerBash(_ context.Context, script string) ([]string, error) {
-	return []string{"/bin/bash", "-euo", "pipefail", "-c", script}, nil
+// ContainerWrap is container\wrap. It refuses an empty path and an unset or
+// unknown dialect.
+func ContainerWrap(_ context.Context, line string, shell containertypes.Shell) ([]string, error) {
+	if shell.Path == "" {
+		return nil, errors.New("container\\wrap: shell.path is required: name the interpreter's path in the image, such as /bin/sh")
+	}
+	if err := shell.Dialect.Check(); err != nil {
+		return nil, fmt.Errorf("container\\wrap: %w", err)
+	}
+	if shell.Dialect == containertypes.DialectPosix {
+		return []string{shell.Path, "-eu", "-c", line}, nil
+	}
+	return []string{shell.Path, "-euo", "pipefail", "-c", line}, nil
 }
 
 // ContainerLayer runs process over the layout at from and writes the layout at to. It

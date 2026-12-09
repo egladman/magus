@@ -43,9 +43,13 @@ func RegisterContainer(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ObjectImageLayout(ret0, enums), nil
 	}))
-	m.MapSet("bash", vm.DirectValue("container.bash", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
-		script := ffi.String(bzArgs, 0)
-		ret0, err := std.ContainerBash(ctx, script)
+	m.MapSet("wrap", vm.DirectValue("container.wrap", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		line := ffi.String(bzArgs, 0)
+		shell, err := ffi.Object("container\\wrap", "shell", bzArgs, 1, decode.DecodeContainerShell)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.ContainerWrap(ctx, line, shell)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}

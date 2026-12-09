@@ -9780,6 +9780,49 @@ func decodeContainerProcess(v vm.Value, path string) (containertypes.Process, er
 	return out, nil
 }
 
+// DecodeContainerShell decodes a Buzz Shell, an object instance or a map, into a containertypes.Shell.
+func DecodeContainerShell(v vm.Value) (containertypes.Shell, error) {
+	return decodeContainerShell(v, "shell")
+}
+
+func decodeContainerShell(v vm.Value, path string) (containertypes.Shell, error) {
+	var out containertypes.Shell
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Shell", v)
+	}
+	hasPath := false
+	hasDialect := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "path":
+			hasPath = true
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "dialect":
+			hasDialect = true
+			sDialect, err := decodeEnum(item, path+".dialect", "Dialect", enumDialectValues)
+			if err != nil {
+				return out, err
+			}
+			out.Dialect = containertypes.Dialect(sDialect)
+		default:
+			return out, unknownMember(path, "Shell", key)
+		}
+	}
+	if !hasPath {
+		return out, missingMember(path, "Shell", "path")
+	}
+	if !hasDialect {
+		return out, missingMember(path, "Shell", "dialect")
+	}
+	return out, nil
+}
+
 // DecodeContainerUser decodes a Buzz User, an object instance or a map, into a containertypes.User.
 func DecodeContainerUser(v vm.Value) (containertypes.User, error) {
 	return decodeContainerUser(v, "user")
@@ -11117,6 +11160,7 @@ var enumChangeKindValues = []string{"", "create", "replace", "remove", "move", "
 var enumClaimKindValues = []string{"", "refs", "test", "output", "released", "dead"}
 var enumCoverageFormatValues = []string{"", "lcov", "go-coverprofile"}
 var enumDiagnosticOriginValues = []string{"", "builtin", "workspace"}
+var enumDialectValues = []string{"", "posix", "bash", "mksh", "zsh"}
 var enumDiscoveryRoleValues = []string{"", "project", "member"}
 var enumEdgeDirectionValues = []string{"", "out", "in"}
 var enumEntryKindValues = []string{"", "file", "symlink", "directory"}

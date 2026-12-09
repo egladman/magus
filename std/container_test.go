@@ -22,10 +22,30 @@ type containerWorkspace struct {
 func (w containerWorkspace) Root() string     { return w.root }
 func (w containerWorkspace) CacheDir() string { return w.cache }
 
-func (s *stdSuite) TestContainerBashWrapsTheScriptWithStrictFlags() {
-	got, err := ContainerBash(s.T().Context(), "make && make install")
+func (s *stdSuite) TestContainerWrapGivesEachDialectItsStrictFlags() {
+	ctx := s.T().Context()
+	posix, err := ContainerWrap(ctx, "make | tee log", containertypes.Shell{Path: "/bin/sh", Dialect: containertypes.DialectPosix})
 	s.Require().NoError(err)
-	s.Equal([]string{"/bin/bash", "-euo", "pipefail", "-c", "make && make install"}, got)
+	s.Equal([]string{"/bin/sh", "-eu", "-c", "make | tee log"}, posix)
+	bash, err := ContainerWrap(ctx, "make | tee log", containertypes.Shell{Path: "/bin/bash", Dialect: containertypes.DialectBash})
+	s.Require().NoError(err)
+	s.Equal([]string{"/bin/bash", "-euo", "pipefail", "-c", "make | tee log"}, bash)
+	mksh, err := ContainerWrap(ctx, "make | tee log", containertypes.Shell{Path: "/bin/mksh", Dialect: containertypes.DialectMksh})
+	s.Require().NoError(err)
+	s.Equal([]string{"/bin/mksh", "-euo", "pipefail", "-c", "make | tee log"}, mksh)
+	zsh, err := ContainerWrap(ctx, "make | tee log", containertypes.Shell{Path: "/usr/bin/zsh", Dialect: containertypes.DialectZsh})
+	s.Require().NoError(err)
+	s.Equal([]string{"/usr/bin/zsh", "-euo", "pipefail", "-c", "make | tee log"}, zsh)
+}
+
+func (s *stdSuite) TestContainerWrapRefusesAnEmptyPathOrAnUnsetDialect() {
+	ctx := s.T().Context()
+	_, err := ContainerWrap(ctx, "make", containertypes.Shell{Dialect: containertypes.DialectBash})
+	s.Require().ErrorContains(err, "container\\wrap: shell.path is required")
+	_, err = ContainerWrap(ctx, "make", containertypes.Shell{Path: "/bin/sh"})
+	s.Require().ErrorIs(err, containertypes.ErrDialectUnset)
+	_, err = ContainerWrap(ctx, "make", containertypes.Shell{Path: "/bin/sh", Dialect: "fish"})
+	s.Require().ErrorContains(err, `dialect "fish" is not one of`)
 }
 
 func (s *stdSuite) TestContainerAPIIsAUnixSocketTheUserNamed() {
