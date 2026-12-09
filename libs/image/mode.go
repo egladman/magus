@@ -115,6 +115,18 @@ func (m Mode) Validate() error {
 	return nil
 }
 
+// modeFromHeader reads a tar header's mode as an image already carries it: 0000 and the
+// setuid bit are kept, unlike Validate. The file-type bits some writers add restate the
+// typeflag and are dropped; any other bit past 07777 is refused.
+func modeFromHeader(raw int64) (Mode, error) {
+	const typeBits = 0o170000
+	m := raw &^ typeBits
+	if m < 0 || m&^modeBits != 0 {
+		return 0, fmt.Errorf("mode %#o: only permission, setuid, setgid and sticky bits are allowed", raw)
+	}
+	return Mode(m), nil
+}
+
 // FileMode is m as io/fs spells it, with setuid, setgid and sticky moved to their
 // fs.FileMode bits.
 func (m Mode) FileMode() fs.FileMode {

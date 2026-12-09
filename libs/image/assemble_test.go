@@ -374,13 +374,53 @@ func TestAssembleRefusesAWhiteoutName(t *testing.T) {
 }
 
 func (s *layerSuite) TestAssemblePlacesFromALayout() {
+	postgres := fileAt("usr/local/pgsql/bin/postgres", "pg", 0o755)
+	postgres.hdr.Uid, postgres.hdr.Gid = 70, 70
+	built := writeLayout(s.T(), tarBytes(s.T(),
+		dirAt("usr"),
+		dirAt("usr/local"),
+		dirAt("usr/local/pgsql"),
+		dirAt("usr/local/pgsql/bin"),
+		postgres,
+		linkAt("usr/local/pgsql/bin/postmaster", "usr/local/pgsql/bin/postgres"),
+		withXattr(fileAt("usr/local/pgsql/bin/ping", "ping", 0o4755), "security.capability", capability),
+		fileAt("usr/local/pgsql/secret", "s", 0),
+		fileAt("usr/local/pgsql/gone", "g", 0o644),
+	), tarBytes(s.T(), fileAt("usr/local/pgsql/.wh.gone", "", 0)))
+	spec := Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/usr/local/pgsql", Path: "/opt/pg"}}}
+
+	listed, err := Entries(s.T().Context(), spec)
+	s.Require().NoError(err)
+	m, err := Assemble(s.T().Context(), spec, filepath.Join(s.T().TempDir(), "out"))
+	s.Require().NoError(err)
+	s.Require().NotNil(m.Added)
+	s.Equal(listed, m.Added.Entries, "the receipt is the list")
+
+	headers := layerHeaders(s.T(), m)
+	names := []string{}
+	for name := range headers {
+		names = append(names, name)
+	}
+	s.ElementsMatch([]string{"opt/", "opt/pg/", "opt/pg/bin/", "opt/pg/bin/ping", "opt/pg/bin/postgres", "opt/pg/bin/postmaster", "opt/pg/secret"}, names)
+	s.Equal([]int{70, 70}, []int{headers["opt/pg/bin/postgres"].Uid, headers["opt/pg/bin/postgres"].Gid})
+	s.Equal([]any{byte(tar.TypeLink), "opt/pg/bin/postgres"}, []any{headers["opt/pg/bin/postmaster"].Typeflag, headers["opt/pg/bin/postmaster"].Linkname})
+	s.Equal(int64(0o4755), headers["opt/pg/bin/ping"].Mode)
+	s.Equal(capability, headers["opt/pg/bin/ping"].PAXRecords[paxXattr+"security.capability"])
+	s.Equal(int64(0), headers["opt/pg/secret"].Mode)
+	s.Equal("layoutTrees[0] bin/ping", m.Added.Entries[3].Origin)
+}
+
+func (s *layerSuite) TestAssembleRefusesAHardLinkOutOfALayoutTree() {
+	built := writeLayout(s.T(), tarBytes(s.T(),
+		fileAt("usr/bin/x", "x", 0o755),
+		dirAt("srv"),
+		linkAt("srv/x", "usr/bin/x"),
+	))
 	dest := filepath.Join(s.T().TempDir(), "out")
-	_, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{
-		{Layout: Layout{Path: s.T().TempDir()}, Source: "/usr/local/pgsql", Path: "/usr/local/pgsql"},
-	}}, dest)
-	var unbuilt *UnbuiltError
-	s.Require().ErrorAs(err, &unbuilt)
-	s.Equal("image.LayoutTree", unbuilt.Op)
-	s.ErrorContains(err, "image.assemble: layoutTrees[0]: image.LayoutTree is not built yet")
+	_, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/srv", Path: "/srv"}}}, dest)
+	s.Require().ErrorContains(err, "layoutTrees[0] /srv: hard link /srv/x targets /usr/bin/x, outside source /srv")
 	s.NoDirExists(dest)
+
+	_, err = Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{{Layout: built, Source: "/nope", Path: "/srv"}}}, dest)
+	s.Require().ErrorContains(err, "holds no /nope")
 }

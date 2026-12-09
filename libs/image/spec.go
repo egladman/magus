@@ -64,8 +64,8 @@ type Tree struct {
 
 // LayoutTree places the entries below Source in another layout's root filesystem at Path,
 // keeping the mode, owner and link each already has. An image's modes are portable, so
-// there is no mode policy. Include and Exclude match as Tree's do. Assemble refuses a
-// LayoutTree until the layout reader is built.
+// there is no mode policy; 0000 and setuid are kept. Include and Exclude match as Tree's
+// do. A hard link to a path outside Source is refused.
 type LayoutTree struct {
 	Layout           Layout
 	Source           string // absolute path in Layout's root filesystem
@@ -196,8 +196,10 @@ func (s Spec) validatePlacements() error {
 			return fmt.Errorf("trees[%d]: %w", i, err)
 		}
 	}
-	if len(s.LayoutTrees) > 0 {
-		return fmt.Errorf("layoutTrees[0]: %w", &UnbuiltError{Op: "image.LayoutTree", Missing: "placing from another layout's root filesystem index"})
+	for i, t := range s.LayoutTrees {
+		if err := t.validate(); err != nil {
+			return fmt.Errorf("layoutTrees[%d]: %w", i, err)
+		}
 	}
 	for i, l := range s.Symlinks {
 		if err := checkImagePath(l.Path); err != nil {
@@ -245,6 +247,28 @@ func (t Tree) validate() error {
 		}
 	}
 	return checkOwner(t.UID, t.GID)
+}
+
+func (t LayoutTree) validate() error {
+	if t.Layout.Path == "" {
+		return fmt.Errorf("layout has no path")
+	}
+	if t.Source != "/" {
+		if err := checkImagePath(t.Source); err != nil {
+			return err
+		}
+	}
+	if t.Path != "/" {
+		if err := checkImagePath(t.Path); err != nil {
+			return err
+		}
+	}
+	for _, p := range slices.Concat(t.Include, t.Exclude) {
+		if !doublestar.ValidatePattern(p) {
+			return fmt.Errorf("pattern %q is not a valid doublestar glob", p)
+		}
+	}
+	return nil
 }
 
 var portPattern = regexp.MustCompile(`^[0-9]{1,5}(/(tcp|udp|sctp))?$`)

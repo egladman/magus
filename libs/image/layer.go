@@ -26,8 +26,10 @@ type entry struct {
 	source   string // EntryFile: the host file
 	size     int64  // EntryFile: the host file's size when listed
 	target   string // EntrySymlink
+	hardlink string // EntryFile: the path written before it that shares its inode
 	mode     Mode
 	uid, gid int
+	xattrs   map[string]string
 	origin   string
 }
 
@@ -38,6 +40,11 @@ const (
 	EntryFile      EntryKind = "file"
 	EntrySymlink   EntryKind = "symlink"
 	EntryDirectory EntryKind = "directory"
+	// EntryWhiteout deletes Path from the layers below; only a process layer writes one.
+	EntryWhiteout EntryKind = "whiteout"
+	// EntryOpaque deletes every child of the directory Path from the layers below; only a
+	// process layer writes one.
+	EntryOpaque EntryKind = "opaque"
 )
 
 // Entry is one tar entry of a new layer, as its header is written. Origin
@@ -49,15 +56,18 @@ type Entry struct {
 	Kind     EntryKind
 	Mode     Mode // a symlink's is 0777, as tar writes it
 	UID, GID int
-	Size     int64     // 0 except for a file
-	Target   string    // a symlink's
+	Size     int64  // 0 except for a file that is not a hard link
+	Target   string // a symlink's
+	HardLink string // a hard link's: the absolute path written before it
+	Xattrs   map[string]string
 	ModTime  time.Time // always the Unix epoch
 	Origin   string
 }
 
-// Layer is the receipt of the one layer an assemble wrote. DiffID is the sha256
-// of the uncompressed tar, which config.rootfs.diff_ids lists. Entries are in
-// tar order, and the counts say how many of each kind it holds.
+// Layer is the receipt of one layer an assemble or a process wrote. DiffID is the
+// sha256 of the uncompressed tar. Entries are in tar order, and the counts say how many
+// of each kind it holds. History is its config.history entry. Skipped names the paths a
+// process wrote that the container API owns.
 type Layer struct {
 	ocispec.Descriptor
 	DiffID      digest.Digest
@@ -65,16 +75,20 @@ type Layer struct {
 	Files       int
 	Symlinks    int
 	Directories int
+	Whiteouts   int
+	History     ocispec.History
+	Skipped     []string
 }
 
 // Entries lists every entry the new layer of spec holds, in tar order, from
-// the same list Assemble writes. It reads the spec's host files and never the
-// base, and writes nothing. An empty list means spec adds no layer.
+// the same list Assemble writes. It reads the spec's host files and the layouts its
+// layoutTrees name, never the base, and writes nothing. An empty list means spec adds
+// no layer.
 func Entries(ctx context.Context, spec Spec) ([]Entry, error) {
 	if err := spec.Validate(); err != nil {
 		return nil, err
 	}
-	entries, err := layerEntries(ctx, spec)
+	entries, err := layerEntries(ctx, spec, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -87,17 +101,17 @@ func listEntries(entries []entry) []Entry {
 		h := e.header()
 		out[i] = Entry{
 			Path: e.path, Kind: e.kind, Mode: Mode(h.Mode), UID: h.Uid, GID: h.Gid,
-			Size: h.Size, Target: h.Linkname, ModTime: h.ModTime, Origin: e.origin,
+			Size: h.Size, Target: e.target, HardLink: e.hardlink, Xattrs: e.xattrs,
+			ModTime: h.ModTime, Origin: e.origin,
 		}
 	}
 	return out
 }
 
-// layerEntries lists the spec's entries in path order, adding unplaced parents as
-// root 0755 directories on scratch only: over a base an upper directory entry replaces
-// the lower one's mode and owner (it would reset /tmp's 1777), and an unpacker creates
-// a missing parent itself.
-func layerEntries(ctx context.Context, spec Spec) ([]entry, error) {
+// layerEntries lists the spec's entries in tar order. Only scratch gets each unplaced
+// parent as a root 0755 directory: over a base it would reset the lower one's mode, such
+// as /tmp's 1777. A nil sp keeps no layoutTree bytes.
+func layerEntries(ctx context.Context, spec Spec, sp *spool) ([]entry, error) {
 	var out []entry
 	for i, f := range spec.Files {
 		size, err := regularSize(f.Source)
@@ -119,13 +133,23 @@ func layerEntries(ctx context.Context, spec Spec) ([]entry, error) {
 		}
 		out = append(out, more...)
 	}
+	for i, t := range spec.LayoutTrees {
+		more, err := t.expand(ctx, spec.Platform, sp, fmt.Sprintf("layoutTrees[%d]", i))
+		if err != nil {
+			return nil, fmt.Errorf("image.assemble: layoutTrees[%d] %s: %w", i, t.Source, err)
+		}
+		out = append(out, more...)
+	}
 	if err := checkPlacements(out); err != nil {
 		return nil, err
 	}
 	if spec.Scratch {
 		out = withParents(out)
 	}
-	slices.SortFunc(out, func(a, b entry) int { return strings.Compare(a.path, b.path) })
+	sortEntries(out)
+	if err := normalizeHardLinks(out); err != nil {
+		return nil, fmt.Errorf("image.assemble: %w", err)
+	}
 	return out, nil
 }
 
@@ -142,6 +166,60 @@ func withParents(entries []entry) []entry {
 		}
 	}
 	return entries
+}
+
+// sortEntries puts entries in tar order: by path, with each whiteout just before its
+// siblings. An unpacker that applies a whiteout as it reads it would otherwise delete
+// the entry the same layer writes at that path.
+func sortEntries(entries []entry) {
+	slices.SortFunc(entries, func(a, b entry) int { return strings.Compare(a.sortKey(), b.sortKey()) })
+}
+
+func (e entry) sortKey() string {
+	switch e.kind {
+	case EntryWhiteout:
+		return path.Join(path.Dir(e.path), "\x00"+path.Base(e.path))
+	case EntryOpaque:
+		return path.Join(e.path, "\x00")
+	case EntryFile, EntrySymlink, EntryDirectory:
+	}
+	return e.path
+}
+
+// normalizeHardLinks makes the first member of each inode, in tar order, the regular
+// file. Later members link to it, since a tar link must name an earlier entry. A link
+// with no member of its inode present is refused.
+func normalizeHardLinks(entries []entry) error {
+	at := make(map[string]int, len(entries))
+	for i, e := range entries {
+		at[e.path] = i
+	}
+	leader := map[string]string{}
+	for i := range entries {
+		e := &entries[i]
+		if e.kind != EntryFile {
+			continue
+		}
+		inode := e.hardlink
+		if inode == "" {
+			inode = e.path
+		}
+		lead, ok := leader[inode]
+		if ok {
+			e.hardlink, e.source, e.size = lead, "", 0
+			continue
+		}
+		leader[inode] = e.path
+		if e.hardlink == "" {
+			continue
+		}
+		j, ok := at[inode]
+		if !ok || entries[j].kind != EntryFile {
+			return fmt.Errorf("hard link %s targets %s, which is not in the layer", e.path, inode)
+		}
+		e.hardlink, e.source, e.size = "", entries[j].source, entries[j].size
+	}
+	return nil
 }
 
 func regularSize(source string) (int64, error) {
@@ -163,16 +241,45 @@ func (e entry) header() tar.Header {
 		Gid:     e.gid,
 		ModTime: time.Unix(0, 0),
 	}
+	if len(e.xattrs) > 0 {
+		h.PAXRecords = make(map[string]string, len(e.xattrs))
+		for k, v := range e.xattrs {
+			h.PAXRecords[paxXattr+k] = v
+		}
+	}
 	switch e.kind {
 	case EntryFile:
 		h.Typeflag, h.Size = tar.TypeReg, e.size
+		if e.hardlink != "" {
+			h.Typeflag, h.Linkname, h.Size = tar.TypeLink, strings.TrimPrefix(e.hardlink, "/"), 0
+		}
 	case EntrySymlink:
 		h.Typeflag, h.Linkname, h.Mode = tar.TypeSymlink, e.target, 0o777
 	case EntryDirectory:
 		h.Typeflag = tar.TypeDir
 		h.Name += "/"
+	case EntryWhiteout:
+		h.Typeflag, h.Name = tar.TypeReg, strings.TrimPrefix(path.Join(path.Dir(e.path), ".wh."+path.Base(e.path)), "/")
+	case EntryOpaque:
+		h.Typeflag, h.Name = tar.TypeReg, strings.TrimPrefix(path.Join(e.path, ".wh..wh..opq"), "/")
 	}
 	return h
+}
+
+// countEntries sets l's counts from entries.
+func countEntries(l *Layer, entries []entry) {
+	for _, e := range entries {
+		switch e.kind {
+		case EntryFile:
+			l.Files++
+		case EntrySymlink:
+			l.Symlinks++
+		case EntryDirectory:
+			l.Directories++
+		case EntryWhiteout, EntryOpaque:
+			l.Whiteouts++
+		}
+	}
 }
 
 type layerBlob struct {
@@ -180,9 +287,9 @@ type layerBlob struct {
 	descriptor ocispec.Descriptor
 }
 
-// writeLayer writes entries to w as one deterministic tar+gzip and returns its DiffID
-// (sha256 of the tar) and descriptor (sha256 and length of the bytes written to w).
-// Each byte is hashed once per digest on the way through. limit bounds the tar.
+// writeLayer writes entries to w as one deterministic tar+gzip. It returns the DiffID,
+// the tar's sha256, and the descriptor of the bytes written to w. Each byte is hashed
+// once per digest. limit bounds the tar.
 func writeLayer(ctx context.Context, w io.Writer, entries []entry, limit int64) (layerBlob, error) {
 	blob := digest.Canonical.Digester()
 	size := &countWriter{}
@@ -215,11 +322,14 @@ func writeLayer(ctx context.Context, w io.Writer, entries []entry, limit int64) 
 
 func writeEntry(ctx context.Context, tw *tar.Writer, e entry) error {
 	hdr := e.header()
-	if e.kind != EntryFile {
+	if e.kind != EntryFile || e.hardlink != "" {
 		if err := tw.WriteHeader(&hdr); err != nil {
 			return fmt.Errorf("image.layer: %s: %w", e.path, err)
 		}
 		return nil
+	}
+	if e.source == "" {
+		return fmt.Errorf("image.layer: %s: no bytes were kept for it", e.path)
 	}
 	info, err := os.Lstat(e.source)
 	if err != nil {
