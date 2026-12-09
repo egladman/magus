@@ -162,7 +162,7 @@ func (f *fn) printed(x *ast.CallExpr, arg ast.Expr, v, verb string) (string, err
 	return fmt.Sprintf(`%s\pad("{%s}", width: %d, zero: %t, left: %t)`, supportName, v, width, zero && !left, left), nil
 }
 
-// fixed lowers %f of a float: a width, the - and 0 flags and a precision.
+// fixed lowers %f of a float: a width, the `-` and `0` flags and a precision.
 // Go rounds the exact binary value, so the support function expands it.
 func (f *fn) fixed(x *ast.CallExpr, t types.Type, v, verb, spec string) (string, error) {
 	if b, ok := t.Underlying().(*types.Basic); !ok || b.Info()&types.IsFloat == 0 {
