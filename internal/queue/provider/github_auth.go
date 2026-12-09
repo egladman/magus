@@ -29,7 +29,7 @@ func githubCLIToken(ctx context.Context) (string, error) {
 
 	token := strings.TrimSpace(string(out))
 	if err != nil || token == "" || strings.ContainsAny(token, " \t\r\n") {
-		return "", errors.New("github: cannot read the GitHub CLI credential for github.com; check gh auth status --hostname github.com")
+		return "", errors.New("github: cannot read the GitHub CLI credential for github.com, check gh auth status --hostname github.com")
 	}
 	return token, nil
 }
@@ -41,7 +41,7 @@ func sendRequest(req *http.Request) (*http.Response, error) {
 	}
 
 	if req.URL.Scheme != "https" || req.URL.Host != "api.github.com" || req.URL.User != nil ||
-		(req.Method != http.MethodGet && !(req.Method == http.MethodPost && req.URL.Path == "/graphql")) {
+		(req.Method != http.MethodGet && (req.Method != http.MethodPost || req.URL.Path != "/graphql")) {
 		return nil, errors.New("github: CLI authentication requires a read from https://api.github.com")
 	}
 	value, err := token()
