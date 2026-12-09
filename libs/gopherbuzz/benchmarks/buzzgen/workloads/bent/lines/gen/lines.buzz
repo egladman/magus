@@ -10,7 +10,7 @@ export object Index {
         return this.starts.len();
     }
 
-    mut fun LineOf(offset: int) > int {
+    mut fun LineNumber(offset: int) > int {
         final parallel1 = 0;
         final parallel2 = this.starts.len();
         var low: int = parallel1;
@@ -111,7 +111,7 @@ export fun Run(@"in": mut Input) > int {
     final ix: mut Index? = NewIndex(@"in".text);
     var sum: int = ix!.Count();
     foreach (offset in @"in".offsets) {
-        final n: int = ix!.LineOf(offset);
+        final n: int = ix!.LineNumber(offset);
         sum = (((sum * 31) + n) + ix!.Line(n).len()) % 1000000007;
     }
     final s: mut Stats = Measure(@"in".text);
