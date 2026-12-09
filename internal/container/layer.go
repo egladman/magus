@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +20,7 @@ import (
 	digest "github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/image"
 	containertypes "github.com/egladman/magus/types/container"
 	imagetypes "github.com/egladman/magus/types/image"
