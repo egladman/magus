@@ -145,7 +145,7 @@ True when execution charm `name` is active, letting a target body branch on a ch
 
 ### workspace
 
-The workspace this call reads, as a Workspace whose methods are the job store, the run-outcome reads, the skills, disk reclaim and drift diagnosis. dir names the checkout whose branch forkFacts and unmerged read; empty is the workspace root. Raises MGS1022 outside a workspace.
+The workspace this call reads, as a Workspace whose methods are the job store, the run-outcome reads, the skills, disk reclaim and drift diagnosis. dir names the checkout whose branch forkObservations and unmerged read; empty is the workspace root. Raises MGS1022 outside a workspace.
 
 **Signature:** `magus\workspace([dir]) -> Workspace` - [source](https://github.com/egladman/magus/blob/main/std/handle.go)
 
