@@ -3,7 +3,7 @@ package search
 import (
 	"strings"
 
-	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/sample"
+	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 )
 
 type Input struct {
@@ -13,7 +13,7 @@ type Input struct {
 
 func Prepare() *Input {
 	return &Input{
-		Text:  sample.Source(1500, 31),
+		Text:  synth.Source(1500, 31),
 		Words: []string{"buffer", "cursor", "return", "layout", "theme", "undo", "func", "state"},
 	}
 }

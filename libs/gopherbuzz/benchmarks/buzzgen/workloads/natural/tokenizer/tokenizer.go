@@ -1,6 +1,6 @@
 package tokenizer
 
-import "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/sample"
+import "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 
 type Kind int
 
@@ -87,7 +87,7 @@ type Input struct {
 }
 
 func Prepare() *Input {
-	return &Input{Source: sample.Source(1500, 21)}
+	return &Input{Source: synth.Source(1500, 21)}
 }
 
 func Run(in *Input) int {

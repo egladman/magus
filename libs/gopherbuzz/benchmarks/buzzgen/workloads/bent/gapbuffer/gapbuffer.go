@@ -1,6 +1,6 @@
 package gapbuffer
 
-import "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/sample"
+import "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 
 type Buffer struct {
 	data     []byte
@@ -74,7 +74,7 @@ func (b *Buffer) Delete(pos, n int) {
 	b.gapEnd += n
 }
 
-// Checksum is sample.Checksum over the text. A byte slice to a string is
+// Checksum is synth.Checksum over the text. A byte slice to a string is
 // refused, so the bytes are folded where they lie.
 func (b *Buffer) Checksum() int {
 	h := 7
@@ -89,12 +89,12 @@ func (b *Buffer) Checksum() int {
 
 type Input struct {
 	Text  string
-	Edits []sample.Edit
+	Edits []synth.Edit
 }
 
 func Prepare() *Input {
-	text := sample.Source(600, 3)
-	return &Input{Text: text, Edits: sample.Edits(3000, len(text), 5)}
+	text := synth.Source(600, 3)
+	return &Input{Text: text, Edits: synth.Edits(3000, len(text), 5)}
 }
 
 func Run(in *Input) int {
