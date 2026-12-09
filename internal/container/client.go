@@ -1,28 +1,52 @@
 package container
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 
 	containertypes "github.com/egladman/magus/types/container"
 )
 
-// errNotBuilt is what every request the first slice has not built refuses with.
+// errNotBuilt is what a request the first slice has not built refuses with.
 var errNotBuilt = errors.New("not built yet")
 
 // notBuilt names op in the refusal so a caller sees which request it reached.
 func notBuilt(op string) error { return fmt.Errorf("container: %s: %w", op, errNotBuilt) }
 
-// Client speaks the container API over a unix socket with net/http.
-// It holds no state but the socket, so it is safe for concurrent use.
+// APIError is a non-2xx answer from the container API.
+type APIError struct {
+	Op      string
+	Status  int
+	Message string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("container: %s: the container API answered %d: %s", e.Op, e.Status, e.Message)
+}
+
+// Client speaks the container API over a unix socket with net/http. It is safe
+// for concurrent use. Every request but the first names the API version the
+// server reported, never one built in.
 type Client struct {
 	socket string
 	http   *http.Client
+
+	mu      sync.Mutex
+	version string
 }
 
 // NewClient builds a Client for the unix socket at socket, an absolute path.
@@ -70,48 +94,268 @@ type Change struct {
 	Kind ChangeKind
 }
 
-// Version asks the container API what it is.
+const hostName = "http://container-api"
+
+// request sends one request and refuses a status outside 2xx. The caller closes
+// the body of a nil-error response.
+func (c *Client) request(ctx context.Context, op, method, path string, query url.Values, body io.Reader, contentType string) (*http.Response, error) {
+	target := hostName + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, body)
+	if err != nil {
+		return nil, fmt.Errorf("container: %s: %w", op, err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("container: %s: %w", op, err)
+	}
+	if resp.StatusCode/100 == 2 {
+		return resp, nil
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+	var msg struct{ Message string }
+	if json.Unmarshal(raw, &msg) != nil || msg.Message == "" {
+		msg.Message = strings.TrimSpace(string(raw))
+	}
+	return nil, &APIError{Op: op, Status: resp.StatusCode, Message: msg.Message}
+}
+
+// versioned sends a request under the /v<version> prefix the server reported,
+// asking /version first when none is known yet.
+func (c *Client) versioned(ctx context.Context, op, method, path string, query url.Values, body io.Reader, contentType string) (*http.Response, error) {
+	c.mu.Lock()
+	v := c.version
+	c.mu.Unlock()
+	if v == "" {
+		got, err := c.Version(ctx)
+		if err != nil {
+			return nil, err
+		}
+		v = got.APIVersion
+	}
+	return c.request(ctx, op, method, "/v"+v+path, query, body, contentType)
+}
+
+// Version asks the container API what it is, and keeps the API version it
+// reports for every later request.
 func (c *Client) Version(ctx context.Context) (Version, error) {
-	return Version{}, notBuilt("version")
+	resp, err := c.request(ctx, "version", http.MethodGet, "/version", nil, nil, "")
+	if err != nil {
+		return Version{}, err
+	}
+	defer resp.Body.Close()
+	var raw struct {
+		Version    string
+		APIVersion string `json:"ApiVersion"`
+		OS         string `json:"Os"`
+		Arch       string
+		Platform   struct{ Name string }
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return Version{}, fmt.Errorf("container: version: %w", err)
+	}
+	if raw.APIVersion == "" {
+		return Version{}, errors.New("container: version: the container API reported no ApiVersion")
+	}
+	c.mu.Lock()
+	c.version = raw.APIVersion
+	c.mu.Unlock()
+	return Version{Name: raw.Platform.Name, Version: raw.Version, APIVersion: raw.APIVersion, OS: raw.OS, Architecture: raw.Arch}, nil
 }
 
-// Load sends an image tar, as a layout writes it, to the container API.
+// Load sends an image tar, as a layout writes it, to the container API. An error
+// the API reports inside its 200 answer is returned.
 func (c *Client) Load(ctx context.Context, image io.Reader) error {
-	return notBuilt("load")
+	resp, err := c.versioned(ctx, "load", http.MethodPost, "/images/load", url.Values{"quiet": {"1"}}, image, "application/x-tar")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var line struct{ Error string }
+		if err := dec.Decode(&line); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("container: load: %w", err)
+		}
+		if line.Error != "" {
+			return fmt.Errorf("container: load: %s", line.Error)
+		}
+	}
 }
 
-// Create makes a stopped container from image for call, and returns its id.
+type hostConfig struct {
+	NetworkMode string   `json:"NetworkMode"`
+	Binds       []string `json:"Binds,omitempty"`
+}
+
+type createBody struct {
+	Image        string     `json:"Image"`
+	Cmd          []string   `json:"Cmd"`
+	Env          []string   `json:"Env,omitempty"`
+	WorkingDir   string     `json:"WorkingDir,omitempty"`
+	User         string     `json:"User"`
+	AttachStdout bool       `json:"AttachStdout"`
+	AttachStderr bool       `json:"AttachStderr"`
+	HostConfig   hostConfig `json:"HostConfig"`
+}
+
+// Create makes a stopped container from image for call, and returns its id. The
+// call's network must be named, and its args must not be empty. Each mount's
+// Source must already be an absolute host path, which the container API needs.
 func (c *Client) Create(ctx context.Context, image string, call containertypes.Call) (string, error) {
-	return "", notBuilt("create")
+	if err := call.Network.Check(); err != nil {
+		return "", err
+	}
+	p := call.Process
+	if len(p.Args) == 0 {
+		return "", errors.New("container: create: the process has no args")
+	}
+	body := createBody{
+		Image: image, Cmd: p.Args, WorkingDir: p.Cwd,
+		User:         fmt.Sprintf("%d:%d", p.User.UID, p.User.GID),
+		AttachStdout: true, AttachStderr: true,
+		HostConfig: hostConfig{NetworkMode: "none"},
+	}
+	if call.Network == containertypes.NetworkEgress {
+		body.HostConfig.NetworkMode = "bridge"
+	}
+	for _, k := range slices.Sorted(maps.Keys(p.Env)) {
+		body.Env = append(body.Env, k+"="+p.Env[k])
+	}
+	for _, m := range call.Mounts {
+		body.HostConfig.Binds = append(body.HostConfig.Binds, m.Source+":"+m.Destination+":ro")
+	}
+	for _, d := range call.PersistentDirs {
+		body.HostConfig.Binds = append(body.HostConfig.Binds, "magus-"+d.Name+":"+d.Destination)
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return "", fmt.Errorf("container: create: %w", err)
+	}
+	resp, err := c.versioned(ctx, "create", http.MethodPost, "/containers/create", nil, bytes.NewReader(raw), "application/json")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var out struct{ Id string }
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", fmt.Errorf("container: create: %w", err)
+	}
+	if out.Id == "" {
+		return "", errors.New("container: create: the container API returned no id")
+	}
+	return out.Id, nil
 }
 
 // Start starts the container id.
 func (c *Client) Start(ctx context.Context, id string) error {
-	return notBuilt("start")
+	resp, err := c.versioned(ctx, "start", http.MethodPost, "/containers/"+id+"/start", nil, nil, "")
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }
 
 // Wait blocks until the container id stops and returns its exit status.
 func (c *Client) Wait(ctx context.Context, id string) (int, error) {
-	return 0, notBuilt("wait")
+	resp, err := c.versioned(ctx, "wait", http.MethodPost, "/containers/"+id+"/wait", nil, nil, "")
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	var out struct{ StatusCode int }
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return 0, fmt.Errorf("container: wait: %w", err)
+	}
+	return out.StatusCode, nil
 }
 
-// Logs streams the container id's output. The caller closes it.
+type logReader struct {
+	body   io.ReadCloser
+	r      *bufio.Reader
+	remain int
+}
+
+func (l *logReader) Read(p []byte) (int, error) {
+	for l.remain == 0 {
+		var head [8]byte
+		if _, err := io.ReadFull(l.r, head[:]); err != nil {
+			return 0, err
+		}
+		l.remain = int(binary.BigEndian.Uint32(head[4:]))
+	}
+	n, err := l.r.Read(p[:min(len(p), l.remain)])
+	l.remain -= n
+	return n, err
+}
+
+func (l *logReader) Close() error { return l.body.Close() }
+
+// Logs streams the container id's output with the container API's framing
+// removed: stdout and stderr, interleaved. The caller closes it.
 func (c *Client) Logs(ctx context.Context, id string) (io.ReadCloser, error) {
-	return nil, notBuilt("logs")
+	resp, err := c.versioned(ctx, "logs", http.MethodGet, "/containers/"+id+"/logs", url.Values{"stdout": {"1"}, "stderr": {"1"}}, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return &logReader{body: resp.Body, r: bufio.NewReader(resp.Body)}, nil
 }
 
 // Changes lists the paths the process in the stopped container id touched.
 func (c *Client) Changes(ctx context.Context, id string) ([]Change, error) {
-	return nil, notBuilt("changes")
+	resp, err := c.versioned(ctx, "changes", http.MethodGet, "/containers/"+id+"/changes", nil, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var raw []struct {
+		Path string
+		Kind int
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("container: changes: %w", err)
+	}
+	out := make([]Change, 0, len(raw))
+	for _, r := range raw {
+		var kind ChangeKind
+		switch r.Kind {
+		case 0:
+			kind = ChangeModified
+		case 1:
+			kind = ChangeAdded
+		case 2:
+			kind = ChangeDeleted
+		default:
+			return nil, fmt.Errorf("container: changes: %s has the unknown kind %d", r.Path, r.Kind)
+		}
+		out = append(out, Change{Path: r.Path, Kind: kind})
+	}
+	return out, nil
 }
 
 // Export streams the stopped container id's root filesystem as one tar. The
 // caller closes it.
 func (c *Client) Export(ctx context.Context, id string) (io.ReadCloser, error) {
-	return nil, notBuilt("export")
+	resp, err := c.versioned(ctx, "export", http.MethodGet, "/containers/"+id+"/export", nil, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
 }
 
 // Remove removes the container id.
 func (c *Client) Remove(ctx context.Context, id string) error {
-	return notBuilt("remove")
+	resp, err := c.versioned(ctx, "remove", http.MethodDelete, "/containers/"+id, nil, nil, "")
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }
