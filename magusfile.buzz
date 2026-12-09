@@ -3208,6 +3208,8 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
         safetyscissors\format, secrets\format, codec\format, proofreadlib\proofread_build, conformance_base, textsearch\install);
+    // Reads the host files that harness-install writes.
+    ctx.needs(harness_install);
     ctx.readsFiles(["hack/lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz",
                     "spells/**/*.buzz", "internal/queue/provider/*.buzz", "hack/**/*.buzz",
                     "hack/README.md",
@@ -3736,6 +3738,8 @@ export fun conventions_test(ctx: magus\Context, args: [str]) > void !> any {
     // The formatters rewrite the Go files this reads (MGS4008).
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format);
+    // Reads the host files that harness-install writes.
+    ctx.needs(harness_install);
     ctx.readsFiles(["**/*.go", "**/*.buzz", "**/*.md", "**/*.sh", "**/*.ts", "**/*.js", "**/*.mjs",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
     final names = ["TestNoEnvironmentSniffing", "TestEveryDiagnosticCodeHasARaiseSite",
