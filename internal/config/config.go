@@ -182,6 +182,16 @@ type User struct {
 	// GuardPolicy is the absolute path of a Buzz module whose guard rules
 	// only add to the workspace's. Only `magus shell` reads it.
 	GuardPolicy string `json:"guard_policy" yaml:"guard_policy" cli:"-"`
+	// Container names the container API this machine's container\layer calls reach.
+	// Committed, it would point every contributor at one person's socket.
+	Container Container `json:"container" yaml:"container" cli:"-"`
+}
+
+// Container is the user.container section. Every act that needs the container API
+// refuses while API is empty, naming the key: magus detects no socket.
+type Container struct {
+	// API is the container API's unix:// URL, such as unix:///var/run/docker.sock.
+	API string `json:"api" yaml:"api" cli:"-"`
 }
 
 // Source is one reading-list entry. URL matches as a prefix of a cited URL.
