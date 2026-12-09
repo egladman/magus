@@ -3248,14 +3248,14 @@ func ObjectMarkdownSection(v types.MarkdownSection) vm.Value {
 	return out
 }
 
-func ObjectQueueCandidateVerdict(v queuetypes.CandidateVerdict) vm.Value {
+func ObjectCandidateVerdict(v types.CandidateVerdict) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("change", vm.StringValue(v.Change))
 	out.MapSet("head", vm.StringValue(v.Head))
 	out.MapSet("baseCommit", vm.StringValue(v.BaseCommit))
 	out.MapSet("candidateCommit", vm.StringValue(v.CandidateCommit))
-	out.MapSet("decision", vm.IntValue(int64(v.Decision)))
-	out.MapSet("code", vm.StringValue(string(v.Code)))
+	out.MapSet("decision", vm.StringValue(v.Decision))
+	out.MapSet("code", vm.StringValue(v.Code))
 	out.MapSet("reason", vm.StringValue(v.Reason))
 	itemsArgv := make([]vm.Value, len(v.Argv))
 	for indexArgv := range v.Argv {
@@ -3267,7 +3267,7 @@ func ObjectQueueCandidateVerdict(v queuetypes.CandidateVerdict) vm.Value {
 		optExitCode = vm.IntValue(int64((*v.ExitCode)))
 	}
 	out.MapSet("exitCode", optExitCode)
-	out.MapSet("result", vm.StringValue(string(v.Result)))
+	out.MapSet("result", vm.StringValue(v.Result))
 	return out
 }
 

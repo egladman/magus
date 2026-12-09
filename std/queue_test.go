@@ -11,12 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	queuetypes "github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/types"
 )
 
 // bindQueueValidate binds fn as the validation for one test.
-func bindQueueValidate(t *testing.T, fn func(ctx context.Context, dir, planFile, target string) ([]queuetypes.Verdict, error)) {
+func bindQueueValidate(t *testing.T, fn func(ctx context.Context, dir, planFile, target string) ([]types.CandidateVerdict, error)) {
 	t.Helper()
 	was := QueueValidate
 	QueueValidate = fn
@@ -25,16 +24,16 @@ func bindQueueValidate(t *testing.T, fn func(ctx context.Context, dir, planFile,
 
 func TestMergequeueValidateCallsTheBoundValidation(t *testing.T) {
 	dir := t.TempDir()
-	want := []queuetypes.Verdict{{Change: queuetypes.Change{ID: "7"}, Result: queuetypes.ResultPassed}}
+	want := []types.CandidateVerdict{{Change: "7", Result: "passed"}}
 	var gotDir, gotPlan, gotTarget string
-	bindQueueValidate(t, func(_ context.Context, dir, planFile, target string) ([]queuetypes.Verdict, error) {
+	bindQueueValidate(t, func(_ context.Context, dir, planFile, target string) ([]types.CandidateVerdict, error) {
 		gotDir, gotPlan, gotTarget = dir, planFile, target
 		return want, nil
 	})
 
 	got, err := MergequeueValidate(WithCurrentWorkingDirectory(context.Background(), dir), "plan.json", "ci")
 	require.NoError(t, err)
-	assert.Equal(t, []queuetypes.CandidateVerdict{{Change: "7", Result: queuetypes.ResultPassed}}, got)
+	assert.Equal(t, want, got)
 	assert.Equal(t, dir, gotDir, "the workspace is the working directory")
 	assert.Equal(t, filepath.Join(dir, "plan.json"), gotPlan, "the plan resolves against the working directory")
 	assert.Equal(t, "ci", gotTarget)
@@ -42,7 +41,7 @@ func TestMergequeueValidateCallsTheBoundValidation(t *testing.T) {
 
 // The binding turns the error into the Result's, keeping a diagnostic's code.
 func TestMergequeueValidateKeepsAnUnknownTargetsCode(t *testing.T) {
-	bindQueueValidate(t, func(context.Context, string, string, string) ([]queuetypes.Verdict, error) {
+	bindQueueValidate(t, func(context.Context, string, string, string) ([]types.CandidateVerdict, error) {
 		return nil, types.DiagnosticErrorf(types.UnknownTarget, "no project has target %q", "cii")
 	})
 
@@ -53,7 +52,7 @@ func TestMergequeueValidateKeepsAnUnknownTargetsCode(t *testing.T) {
 }
 
 func TestMergequeueValidateRefusesAnEmptyTargetBeforeValidating(t *testing.T) {
-	bindQueueValidate(t, func(context.Context, string, string, string) ([]queuetypes.Verdict, error) {
+	bindQueueValidate(t, func(context.Context, string, string, string) ([]types.CandidateVerdict, error) {
 		return nil, errors.New("validation ran")
 	})
 
