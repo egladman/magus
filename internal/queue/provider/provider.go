@@ -111,7 +111,7 @@ func newSession(ctx context.Context) (*buzz.Session, error) {
 	out := printRecords{ctx: ctx}
 	buzzstd.RegisterWithOutput(sess, out)
 	sess.SetModuleDecls(result.ModulePath, result.Source)
-	if err := sess.Provide(buzz.ModuleEnv{Ctx: ctx, Out: out}, hostModule); err != nil {
+	if err := sess.Provide(buzz.ModuleEnv{Ctx: ctx, Out: out}, hostModule, procModule); err != nil {
 		_ = sess.Close()
 		return nil, err
 	}

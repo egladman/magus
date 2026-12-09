@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/libs/testkit"
 )
 
@@ -449,6 +450,12 @@ type githubCLISuite struct {
 	calls string
 }
 
+// ctx carries the secret resolver the command line roots every run in: proc\exec
+// redacts what it captures, and refuses without one.
+func (s *githubCLISuite) ctx() context.Context {
+	return secrets.WithResolver(s.T().Context(), testkit.EnvResolver(s.T()))
+}
+
 func TestGitHubCLIAuth(t *testing.T) { suite.Run(t, new(githubCLISuite)) }
 
 func (s *githubCLISuite) SetupTest() {
@@ -458,7 +465,7 @@ func (s *githubCLISuite) SetupTest() {
 	t.Setenv("MERGEQUEUE_GITHUB_AUTH", "gh")
 	t.Setenv("GITHUB_API_URL", "")
 	s.fakeGH("echo local-test-credential")
-	p, err := Open(t.Context(), "github")
+	p, err := Open(s.ctx(), "github")
 	s.Require().NoError(err)
 	s.p = p
 	t.Cleanup(func() { _ = p.Close() })
@@ -495,7 +502,7 @@ func (s *githubCLISuite) checkRead(want string) {
 		s.Equal("Bearer "+want, req.Header.Get("Authorization"))
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]")), Header: make(http.Header)}, nil
 	})}
-	_, err := s.p.ListChanges(s.T().Context(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
+	_, err := s.p.ListChanges(s.ctx(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
 	s.Require().NoError(err)
 	s.Positive(requests)
 }
@@ -512,33 +519,52 @@ func (s *githubCLISuite) TestExplicitTokenWins() {
 }
 
 func (s *githubCLISuite) TestWriteRequiresAppCredential() {
-	err := s.p.PostStatus(s.T().Context(), widgets, headA, types.CommitStatus{Context: "merge-queue", State: types.StateSuccess})
+	err := s.p.PostStatus(s.ctx(), widgets, headA, types.CommitStatus{Context: "merge-queue", State: types.StateSuccess})
 	s.ErrorContains(err, "post_status writes, and needs MERGEQUEUE_TOKEN")
 	s.Empty(s.ghCalls())
 }
 
 func (s *githubCLISuite) TestAPIOverrideCannotReceiveCredential() {
 	s.T().Setenv("GITHUB_API_URL", "https://elsewhere.example")
-	_, err := s.p.ListChanges(s.T().Context(), types.ListQuery{Base: "main", RemoteURL: "https://elsewhere.example/acme/widgets"})
+	_, err := s.p.ListChanges(s.ctx(), types.ListQuery{Base: "main", RemoteURL: "https://elsewhere.example/acme/widgets"})
 	s.ErrorContains(err, "CLI authentication requires a read from https://api.github.com")
 	s.Empty(s.ghCalls())
 }
 
 func (s *githubCLISuite) TestNoImplicitCLI() {
 	s.T().Setenv("MERGEQUEUE_GITHUB_AUTH", "")
-	_, err := s.p.ListChanges(s.T().Context(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
+	_, err := s.p.ListChanges(s.ctx(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
 	s.ErrorContains(err, "MERGEQUEUE_GITHUB_AUTH=gh")
 	s.Empty(s.ghCalls())
 }
 
-func (s *githubCLISuite) TestLookupFailureStopsRequest() {
-	s.fakeGH("exit 1")
+// listWithoutCredential lists changes with every request failing the test, since none
+// may go out without a credential, and returns the error the listing ends with.
+func (s *githubCLISuite) listWithoutCredential() error {
 	old := client
 	s.T().Cleanup(func() { client = old })
 	client = &http.Client{Transport: githubReadTransport(func(*http.Request) (*http.Response, error) {
 		s.Fail("no request may go out without a credential")
 		return nil, http.ErrHandlerTimeout
 	})}
-	_, err := s.p.ListChanges(s.T().Context(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
-	s.ErrorContains(err, "cannot read the GitHub CLI credential for github.com")
+	_, err := s.p.ListChanges(s.ctx(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
+	return err
+}
+
+func (s *githubCLISuite) TestLookupFailureStopsRequest() {
+	s.fakeGH("echo 'no oauth token found for github.com' >&2; exit 1")
+	err := s.listWithoutCredential()
+	s.ErrorContains(err, "github: list_changes: cannot read the GitHub CLI credential for github.com: gh auth token exited 1: no oauth token found for github.com; run gh auth login")
+}
+
+func (s *githubCLISuite) TestEmptyTokenStopsRequest() {
+	s.fakeGH("echo")
+	err := s.listWithoutCredential()
+	s.ErrorContains(err, "github: list_changes: cannot read the GitHub CLI credential for github.com: gh auth token printed no token; run gh auth login")
+}
+
+func (s *githubCLISuite) TestMissingCLIStopsRequest() {
+	s.T().Setenv("PATH", s.T().TempDir())
+	err := s.listWithoutCredential()
+	s.ErrorContains(err, "github: list_changes: cannot read the GitHub CLI credential for github.com: gh is not on PATH; install the GitHub CLI, then run gh auth login")
 }

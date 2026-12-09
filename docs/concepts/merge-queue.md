@@ -1156,7 +1156,7 @@ regenerates them in the candidate and gates the result. Apply kicks it back, wit
 of the change's code (`--facts generation`) and validation left no `candidate.bundle`
 beside the verdict.
 
-Scripts see Buzz's standard library and a `mergequeue` module whose
+Scripts see Buzz's standard library, magus's `proc` module and a `mergequeue` module whose
 `request(method, url: .., body: .., headers: ..)` returns `{status, body}`; a response
 over 32 MiB is an error, never a shorter answer. Its `codeSpan(text)` and
 `codeBlock(text)` return Markdown showing `text` as it is: a code span, Go-quoted when
@@ -1171,8 +1171,10 @@ labeler.
 For local reads on github.com, sign in with `gh auth login` and run
 `MERGEQUEUE_GITHUB_AUTH=gh ./magus queue ls --provider github --base main`.
 The built-in provider uses the GitHub CLI only when both token variables are empty.
-The provider script reads it with `gh auth token --hostname github.com` for each read
-op, and refuses it when `GITHUB_API_URL` names another host. Writes still require
+The provider script runs `gh auth token --hostname github.com` for each read op through
+the `proc` module spells import, and refuses it when `GITHUB_API_URL` names another host.
+A missing `gh`, a failed `gh auth token` or an empty token fails the op with an error
+that ends `run gh auth login`; no read goes out without a token. Writes still require
 `MERGEQUEUE_TOKEN`.
 
 Merge intent is GitHub's native auto-merge, or a `merge-queue: <method>` label applied by
