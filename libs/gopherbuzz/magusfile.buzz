@@ -164,8 +164,8 @@ fun cross_compile_tests(dir: str, goarch: str, goarm: str, pkgs: [str]) > result
 }
 
 // Runs one linux test binary from bindir in a container of its own platform, the
-// checkout mounted read-only. The podman machine's binfmt qemu emulates it.
-// qemu picks the arch; cpu picks the arm level.
+// checkout writable, as native runs write beside the sources. The host module cache
+// is mounted for tests that build.
 fun run_under_qemu(ctx: magus\Context, bindir: str, name: str, pkgdir: str, qemu: str, cpu: str, testArgs: [str]) > result\Result::<proc\ExecResult> {
     try {
         final checkout = fs\dirname(fs\dirname(proc\exec("go", args: ["env", "GOMOD"], opts: proc\ExecOptions{quiet = true}).stdout.trim()));
@@ -175,8 +175,9 @@ fun run_under_qemu(ctx: magus\Context, bindir: str, name: str, pkgdir: str, qemu
             if (cpu == "arm926") { platform = "linux/arm/v5"; }
             if (cpu == "arm1176") { platform = "linux/arm/v6"; }
         }
-        final podmanArgs = mut ["--platform", platform, "-v", "{bindir}:/bins:ro", "-v", "{checkout}:{checkout}:ro", "-w", pkgdir,
-            "docker.io/library/debian:bookworm-slim"];
+        final modcache = proc\exec("go", args: ["env", "GOMODCACHE"], opts: proc\ExecOptions{quiet = true}).stdout.trim();
+        final podmanArgs = mut ["--platform", platform, "-v", "{bindir}:/bins:ro", "-v", "{checkout}:{checkout}", "-v", "{modcache}:/go/pkg/mod:ro", "-w", pkgdir,
+            "-e", "GOTOOLCHAIN=local", "docker.io/library/golang:1.26-bookworm"];
         podmanArgs.append("/bins/{name}");
         foreach (a in testArgs) { podmanArgs.append(a); }
         final run: proc\ExecResult = podman["podman-run"](ctx, {"allowFailure": true, "args": podmanArgs});
@@ -205,7 +206,7 @@ fun test_on_linux(ctx: magus\Context, goarch: str, goarm: str, qemu: str, cpu: s
     final names = binaries.keys().cloneMutable();
     names.sort(fun (left: str, right: str) > bool => left < right);
     foreach (name in names) {
-        final ran = run_under_qemu(ctx, bindir: bindir, name: name, pkgdir: binaries[name]!, qemu: qemu, cpu: cpu, testArgs: ["-test.timeout", "20m"]);
+        final ran = run_under_qemu(ctx, bindir: bindir, name: name, pkgdir: binaries[name]!, qemu: qemu, cpu: cpu, testArgs: ["-test.timeout", "60m"]);
         if (ran.error -> e) { return result\fail::<bool>(e.message); }
         final r = ran.value!;
         if (r.ok) {
