@@ -491,7 +491,9 @@ func (s *ReadSuite) TestUnreadDeclarationsAreUnknown() {
 
 func (s *ReadSuite) TestNoChangedFilesReadsNeitherTheWorkspaceNorTheStore() {
 	in := s.input(s.base, s.base)
-	in.Declared = func(context.Context) (types.TargetPolicyIndex, error) { return types.TargetPolicyIndex{}, errors.New("opened") }
+	in.Declared = func(context.Context) (types.TargetPolicyIndex, error) {
+		return types.TargetPolicyIndex{}, errors.New("opened")
+	}
 	in.Runs = func() ([]cache.Coverage, error) { return nil, errors.New("read") }
 
 	got := weigh(s.T().Context(), in)

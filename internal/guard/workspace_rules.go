@@ -1270,7 +1270,7 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		RecordTargetPolicies: w.RecordTargetPolicies,
 		CacheDir:             w.CacheDir,
 		StoreDir:             w.StoreDir,
-		NotesShared:         w.Config.Knowledge.Notes.Shared,
+		NotesShared:          w.Config.Knowledge.Notes.Shared,
 		Spells:               project.DefaultSpellRegistry().All,
 		Revision:             revisionAt,
 		TrackedFiles:         trackedFilesAt,
