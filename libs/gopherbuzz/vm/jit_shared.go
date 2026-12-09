@@ -113,7 +113,7 @@ type compiledJIT struct {
 // usesRaw reports whether code holds a raw local opcode.
 func usesRaw(code []Instr) bool {
 	for _, ins := range code {
-		if ins.Op >= OpRawConst && ins.Op <= OpRawCmpLC {
+		if ins.Op >= OpRawConst && ins.Op <= OpRawConv {
 			return true
 		}
 	}
@@ -575,6 +575,13 @@ func depths(chunk *Chunk) (entry []int, maxDepth int, ok bool) {
 			}
 			if !slotOK(ins.A) || (!byConst && !slotOK(ins.B)) || !rawJITOK(chunk, spec, byConst, ins.B) ||
 				!absorbedNops(ip, 3) || !targetOK(code[ip+1].A) {
+				return nil, 0, false
+			}
+		case OpRawConv:
+			spec := convSpec(ins.C)
+			k, src, mode := spec.kind(), spec.source(), spec.mode()
+			if k < KindInt8 || k > KindUint64 || src > KindUint64 || (mode != ConvChecked && mode != ConvWrap) ||
+				!slotOK(ins.A) || !slotOK(ins.B) || !absorbedNops(ip, 2) {
 				return nil, 0, false
 			}
 		default:

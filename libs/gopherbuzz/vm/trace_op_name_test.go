@@ -8,7 +8,7 @@ import (
 
 func TestEveryOpCodeHasItsOwnName(t *testing.T) {
 	seen := map[string]OpCode{}
-	for op := OpNop; op <= OpRawCmpLC; op++ {
+	for op := OpNop; op <= OpSizedConv; op++ {
 		name := op.Name()
 		assert.NotContains(t, name, "(", "opcode %d has no name", op)
 		if prior, dup := seen[name]; dup {

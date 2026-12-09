@@ -2657,8 +2657,6 @@ func (vm *VM) buzzIsType(v Value, typeName string) bool {
 		return v.tag() == tagInt
 	case "double":
 		return v.tag() == tagFloat
-	case "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64":
-		return v.sizedKind() == sizedKindNamed(typeName)
 	case "str":
 		return v.tag() == tagStr
 	case "list":
@@ -2826,8 +2824,6 @@ func (vm *VM) buzzCast(v Value, typeName string) (Value, error) {
 		return StringValue(v.String()), nil
 	case "bool":
 		return BoolValue(v.Bool()), nil
-	case "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64":
-		return vm.convertSized(sizedKindNamed(typeName), v)
 	}
 	// Non-primitive target (an object/list/map/named type): gopherbuzz is
 	// dynamically typed, so a cast to such a type is an identity assertion —

@@ -234,7 +234,41 @@ const (
 	OpRawBinLC // raw[A] = raw[B&0xFFFF] op Consts[C]; rawSpec in B>>16
 	OpRawCmpLL // unless raw[A] op raw[B], jump; rawSpec in C
 	OpRawCmpLC // unless raw[A] op Consts[B], jump; rawSpec in C
+	OpRawConv  // raw[A] = local B converted; convSpec in C; two OpNops
+
+	// Sized type opcodes the compiler emits on the checker's marks. They
+	// reach execCold, so Exec's switch is unchanged by them.
+	OpSizedCheck // fail unless the top value is of SizedKind A
+	OpSizedIs    // pop v, push v is SizedKind A; B=1 also takes null
+	OpSizedConv  // convert the top value to SizedKind A by ConvMode B
 )
+
+// ConvMode is how OpSizedConv converts, its B operand.
+type ConvMode int32
+
+const (
+	// ConvChecked is `x as T`: the same number, or an error.
+	ConvChecked ConvMode = iota
+	// ConvWrap is `T(x)`: Go's conversion of an integer, truncated to T's
+	// width with its sign reinterpreted. It never fails.
+	ConvWrap
+	// ConvOptional is `x as? T`: x when it is a T, else null.
+	ConvOptional
+)
+
+// convSpec packs OpRawConv's target kind, source kind and mode:
+// dst | src<<8 | mode<<16. A source kind of 0 says local B is a tagged slot.
+type convSpec int32
+
+func newConvSpec(dst, src SizedKind, mode ConvMode) convSpec {
+	return convSpec(dst) | convSpec(src)<<8 | convSpec(mode)<<16
+}
+
+func (s convSpec) kind() SizedKind { return SizedKind(s & 0xFF) }
+
+func (s convSpec) source() SizedKind { return SizedKind(s >> 8 & 0xFF) }
+
+func (s convSpec) mode() ConvMode { return ConvMode(s >> 16 & 0xFF) }
 
 // rawSpec packs a raw opcode's SizedOp under its SizedKind: op | kind<<8.
 type rawSpec int32

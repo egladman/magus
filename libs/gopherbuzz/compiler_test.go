@@ -766,6 +766,100 @@ while (i < 1000000) {
 	}
 }
 
+// sizedSumSource is BenchmarkLoopSum in Buzz over int64, at top level where
+// the JIT can take it. Exporting the sum keeps the chunk interpreted.
+const sizedSumSource = `import "ints";
+PRELUDE
+var s: int64 = 0;
+var i: int64 = 0;
+while (i < 1000000) {
+    BODY
+    i = i + 1;
+}
+RESULT
+`
+
+const exportSum = "export final __r = s;"
+
+// addPrelude routes each add through a call, which keeps the chunk interpreted.
+const addPrelude = `fun add(a: int64, b: int64) > int64 {
+    return a + b;
+}`
+
+// compileSizedSum compiles sizedSumSource on a checked session that promotes
+// top-level locals to slots, as BenchmarkLoopSum's compile does.
+func compileSizedSum(tb testing.TB, prelude, body, result string) (*Session, *vmpackage.Chunk) {
+	tb.Helper()
+	sess := newSession(_benchCtx)
+	sess.SetPromoteTopLevel(true)
+	provideInts(sess)
+	src := strings.NewReplacer("PRELUDE", prelude, "BODY", body, "RESULT", result).Replace(sizedSumSource)
+	chunk, err := sess.Compile(src)
+	require.NoError(tb, err)
+	return sess, chunk
+}
+
+// liveOps names c's instructions, the absorbed OpNops left out.
+func liveOps(c *vmpackage.Chunk) []string {
+	var ops []string
+	for _, ins := range c.Code {
+		if ins.Op != vmpackage.OpNop {
+			ops = append(ops, ins.Op.Name())
+		}
+	}
+	return ops
+}
+
+func TestSizedSourceLoopLivesRawAndRunsNative(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "", "s = s + i;", "")
+	assert.Equal(t, []string{"RawConst", "RawConst", "RawCmpLC", "RawBinLL", "RawBinLC", "Jump", "ReturnNull"}, liveOps(chunk),
+		"every int64 local lives raw and no typed opcode is left")
+	runs, deopts := vmpackage.JITRunCount(), vmpackage.JITDeoptCount()
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	if vmpackage.JITAvailable() && vmpackage.JITEnabled() {
+		assert.Greater(t, vmpackage.JITRunCount(), runs, "the loop ran native")
+		assert.Equal(t, deopts, vmpackage.JITDeoptCount(), "and never left it")
+	}
+	sess, chunk = compileSizedSum(t, "", "s = s + i;", exportSum)
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "499999500000", sess.GetGlobal("__r").String())
+}
+
+func TestSizedSourceLowersNestedOperations(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "", "s = s + i * 3 - (i & 1);", exportSum)
+	assert.NotContains(t, liveOps(chunk), "Int64", "a nested operation left a typed opcode behind")
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "1499998000000", sess.GetGlobal("__r").String())
+}
+
+func TestSizedSourceConversionEntersTheRawWindow(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "final step = 1;", "s = s + int64(step) * i;", exportSum)
+	assert.Contains(t, liveOps(chunk), "RawConv", "an int converts straight into a raw local")
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "499999500000", sess.GetGlobal("__r").String())
+}
+
+// BenchmarkLoopSumSource runs sizedSumSource beside BenchmarkLoopSum's loop:
+// native, interpreted, and with each add crossing a call.
+func BenchmarkLoopSumSource(b *testing.B) {
+	run := func(b *testing.B, prelude, body string, jit bool) {
+		was := vmpackage.JITEnabled()
+		vmpackage.SetJIT(jit)
+		defer vmpackage.SetJIT(was)
+		sess, chunk := compileSizedSum(b, prelude, body, "")
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			if err := sess.ExecChunk(_benchCtx, chunk); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+	b.Run("int64", func(b *testing.B) { run(b, "", "s = s + i;", true) })
+	b.Run("int64-nojit", func(b *testing.B) { run(b, "", "s = s + i;", false) })
+	b.Run("int64-call", func(b *testing.B) { run(b, addPrelude, "s = add(s, i);", true) })
+}
+
 // countedLoop runs body n times in opcodes typed over k, or generic ones for
 // k 0. Local 1 counts; local 0 starts as acc.
 func countedLoop(k vmpackage.SizedKind, n uint64, acc vmpackage.Value, body func(c *vmpackage.Chunk)) *vmpackage.Chunk {
@@ -885,7 +979,11 @@ func BenchmarkFloatToInt(b *testing.B) {
 				c.Emit(vmpackage.OpGetLocal, 1, 0)
 				c.Emit(vmpackage.OpLoadConst, c.AddConst(vmpackage.FloatValue(0.5)), 0)
 				c.Emit(vmpackage.OpMul, 0, 0)
-				c.Emit(vmpackage.OpAs, c.AddConst(vmpackage.StringValue(target)), 0)
+				if target == "int64" {
+					c.Emit(vmpackage.OpSizedConv, int32(vmpackage.KindInt64), int32(vmpackage.ConvChecked))
+				} else {
+					c.Emit(vmpackage.OpAs, c.AddConst(vmpackage.StringValue(target)), 0)
+				}
 				c.Emit(vmpackage.OpSetLocal, 0, 0)
 			})
 			runChunk(b, chunk, "499999")

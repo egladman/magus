@@ -301,7 +301,15 @@ func asInt(v Value) (int64, bool) {
 	case tagFloat:
 		return int64(math.Float64frombits(v.num())), true
 	default:
-		return 0, false
+		k, bits, ok := v.Sized()
+		if !ok {
+			return 0, false
+		}
+		// A uint64 past MaxInt64 indexes nothing; clamping keeps it out of bounds.
+		if !k.signed() && bits > math.MaxInt64 {
+			return math.MaxInt64, true
+		}
+		return int64(bits), true
 	}
 }
 
@@ -1499,8 +1507,25 @@ func (vm *VM) execCold(ins Instr) error {
 	switch op {
 	case OpInt8, OpInt16, OpInt32, OpInt64, OpUint8, OpUint16, OpUint32, OpUint64:
 		return vm.execSized(SizedKind(op-OpInt8)+KindInt8, SizedOp(ins.A))
-	case OpRawConst, OpRawBox, OpRawBinLL, OpRawBinLC, OpRawCmpLL, OpRawCmpLC:
+	case OpRawConst, OpRawBox, OpRawBinLL, OpRawBinLC, OpRawCmpLL, OpRawCmpLC, OpRawConv:
 		return vm.execRaw(ins)
+	case OpSizedCheck:
+		v := vm.stack[len(vm.stack)-1]
+		if k := SizedKind(ins.A); v.sizedKind() != k {
+			return fmt.Errorf("buzz: expected %s, got %s", k, v.buzzKind())
+		}
+		return nil
+	case OpSizedIs:
+		v := vm.pop()
+		vm.push(BoolValue(v.sizedKind() == SizedKind(ins.A) || ins.B == 1 && v.tag() == tagNull))
+		return nil
+	case OpSizedConv:
+		r, err := vm.sizedConvert(SizedKind(ins.A), ConvMode(ins.B), vm.pop())
+		if err != nil {
+			return err
+		}
+		vm.push(r)
+		return nil
 	case OpBNot:
 		sp := len(vm.stack)
 		v := vm.stack[sp-1]
@@ -1533,6 +1558,9 @@ func (vm *VM) execCold(ins Instr) error {
 		// value to truncate.
 		if left.tag() != tagInt {
 			return errorCannotBitwise(op, left)
+		}
+		if k, bits, ok := right.Sized(); ok && (op == OpShl || op == OpShr) {
+			right = IntValue(sizedShiftCount(k, bits))
 		}
 		if right.tag() != tagInt {
 			return errorCannotBitwise(op, right)
@@ -1580,27 +1608,55 @@ func shiftInt(a, count int64, left bool) int64 {
 	return a >> uint(count)
 }
 
-// sizedKindNamed returns the kind Go spells name, or 0.
-func sizedKindNamed(name string) SizedKind {
-	for k := KindInt8; k <= KindUint64; k++ {
-		if k.String() == name {
-			return k
-		}
+// sizedShiftCount is a sized shift count as an int count. Any count past 63
+// shifts every bit out, so clamping it changes no result.
+func sizedShiftCount(k SizedKind, bits uint64) int64 {
+	if !k.signed() || int64(bits) >= 0 {
+		return int64(min(bits, 64))
 	}
-	return 0
+	return max(int64(bits), -64)
 }
 
-// convertSized converts v to k. An integer is truncated to k's width, as Go
-// does. A double is truncated toward zero; NaN or a value outside k's range
-// is an error, where Go answers whatever the CPU gives.
-func (vm *VM) convertSized(k SizedKind, v Value) (Value, error) {
-	if v.tag() == tagInt {
-		return sizedValue(k, k.wrap(uint64(int64(v.num()))), vm.owner), nil
+// sizedFits reports whether bits, read signed or unsigned as signed says,
+// is a value of k: the conversion keeps the number.
+func sizedFits(k SizedKind, signed bool, bits uint64) bool {
+	return k.wrap(bits) == bits && (signed == k.signed() || int64(bits) >= 0)
+}
+
+// errorSizedFit is a checked conversion's error for a value k cannot hold.
+//
+//go:noinline
+func errorSizedFit(k SizedKind, v Value) error {
+	return fmt.Errorf("buzz: %s %s does not fit %s", v.buzzKind(), v.String(), k)
+}
+
+// sizedConvert converts v to k as mode says. A checked conversion keeps the
+// number or fails; a double truncates toward zero first. A wrapping one
+// truncates an integer as Go does. An optional one only tests the type.
+func (vm *VM) sizedConvert(k SizedKind, mode ConvMode, v Value) (Value, error) {
+	if mode == ConvOptional {
+		if v.sizedKind() == k {
+			return v, nil
+		}
+		return Null, nil
 	}
-	if _, bits, ok := v.Sized(); ok {
-		return sizedValue(k, k.wrap(bits), vm.owner), nil
+	signed, bits, isInt := true, uint64(0), false
+	switch src, b, ok := v.Sized(); {
+	case ok:
+		signed, bits, isInt = src.signed(), b, true
+	case v.tag() == tagInt:
+		bits, isInt = uint64(int64(v.num())), true
 	}
-	if v.tag() != tagFloat {
+	if isInt {
+		if mode == ConvWrap {
+			return sizedValue(k, k.wrap(bits), vm.owner), nil
+		}
+		if !sizedFits(k, signed, bits) {
+			return Null, errorSizedFit(k, v)
+		}
+		return sizedValue(k, bits, vm.owner), nil
+	}
+	if v.tag() != tagFloat || mode == ConvWrap {
 		return Null, fmt.Errorf("buzz: cannot convert %s to %s", v.buzzKind(), k)
 	}
 	f := v.AsFloat()
@@ -1860,6 +1916,13 @@ func (vm *VM) execRaw(ins Instr) error {
 	case op == OpRawConst:
 		_, raw[ins.A], _ = consts[ins.B].Sized()
 		f.ip++
+	case op == OpRawConv:
+		bits, err := vm.rawConvert(convSpec(ins.C), raw, f.base, ins.B)
+		if err != nil {
+			return err
+		}
+		raw[ins.A] = bits
+		f.ip += 2
 	case op == OpRawBox:
 		vm.push(sizedValue(SizedKind(ins.B), raw[ins.A], vm.owner))
 	case op == OpRawBinLL || op == OpRawBinLC:
@@ -1891,6 +1954,28 @@ func (vm *VM) execRaw(ins Instr) error {
 	return nil
 }
 
+// rawConvert converts local n, raw when spec names its kind and tagged
+// otherwise, to spec's kind.
+func (vm *VM) rawConvert(spec convSpec, raw []uint64, base int, n int32) (uint64, error) {
+	k := spec.kind()
+	if src := spec.source(); src != 0 {
+		bits := raw[n]
+		if spec.mode() == ConvWrap {
+			return k.wrap(bits), nil
+		}
+		if !sizedFits(k, src.signed(), bits) {
+			return 0, errorSizedFit(k, sizedValue(src, bits, vm.owner))
+		}
+		return bits, nil
+	}
+	v, err := vm.sizedConvert(k, spec.mode(), vm.stack[base+int(n)])
+	if err != nil {
+		return 0, err
+	}
+	_, bits, _ := v.Sized()
+	return bits, nil
+}
+
 // rawRight reads a fused raw op's right operand: raw slot n, or constant n.
 func rawRight(slot bool, raw []uint64, consts []Value, n int32) uint64 {
 	if slot {
@@ -1904,7 +1989,8 @@ func rawRight(slot bool, raw []uint64, consts []Value, n int32) uint64 {
 // is a sized constant stored to a local, a typed op stored to a local, or a
 // typed comparison feeding OpJumpFalse.
 type rawWindow struct {
-	op      OpCode // OpRawConst, OpRawBinLL, OpRawBinLC, OpRawCmpLL or OpRawCmpLC
+	op      OpCode // OpRawConst, OpRawConv, OpRawBinLL, OpRawBinLC, OpRawCmpLL or OpRawCmpLC
+	mode    ConvMode
 	n       int    // instructions the window spans
 	at      int    // the window's first instruction
 	kind    SizedKind
@@ -1930,6 +2016,15 @@ func matchRawWindow(c *Chunk, targets map[int]bool, i int) (rawWindow, bool) {
 	if i+1 < len(code) && code[i].Op == OpLoadConst && code[i+1].Op == OpSetLocal && !targets[i+1] {
 		if k := constKind(code[i].A); k != 0 {
 			return rawWindow{op: OpRawConst, n: 2, at: i, kind: k, dst: code[i+1].A, right: code[i].A}, true
+		}
+	}
+	// A conversion stores its kind whatever it read. Its source need not be
+	// raw, so a parameter enters the raw window through one.
+	if i+2 < len(code) && code[i].Op == OpGetLocal && code[i+1].Op == OpSizedConv && code[i+2].Op == OpSetLocal &&
+		!targets[i+1] && !targets[i+2] {
+		k, mode := SizedKind(code[i+1].A), ConvMode(code[i+1].B)
+		if k >= KindInt8 && k <= KindUint64 && (mode == ConvChecked || mode == ConvWrap) {
+			return rawWindow{op: OpRawConv, n: 3, at: i, kind: k, mode: mode, dst: code[i+2].A, left: code[i].A}, true
 		}
 	}
 	if i+3 >= len(code) || code[i].Op != OpGetLocal || targets[i+1] || targets[i+2] || targets[i+3] {
@@ -1983,7 +2078,7 @@ func PromoteRawLocals(c *Chunk) {
 	code := c.Code
 	for i := 0; i < len(code); i++ {
 		if w, ok := matchRawWindow(c, targets, i); ok && rawWindowFuses(w, kinds) {
-			code[i] = rawInstr(w)
+			code[i] = rawInstr(w, kinds)
 			for j := 1; j < w.n; j++ {
 				code[i+j] = Instr{Op: OpNop}
 			}
@@ -2001,7 +2096,7 @@ func PromoteRawLocals(c *Chunk) {
 
 // rawWindowFuses reports whether w's locals all live raw as w's kind.
 func rawWindowFuses(w rawWindow, kinds []SizedKind) bool {
-	if w.op == OpRawConst || w.op == OpRawBinLL || w.op == OpRawBinLC {
+	if w.op == OpRawConst || w.op == OpRawConv || w.op == OpRawBinLL || w.op == OpRawBinLC {
 		if rawKind(kinds, w.dst) != w.kind {
 			return false
 		}
@@ -2022,11 +2117,13 @@ func rawKind(kinds []SizedKind, s int32) SizedKind {
 	return kinds[s]
 }
 
-func rawInstr(w rawWindow) Instr {
+func rawInstr(w rawWindow, kinds []SizedKind) Instr {
 	spec := newRawSpec(w.kind, w.sop)
 	switch op := w.op; {
 	case op == OpRawConst:
 		return Instr{Op: OpRawConst, A: w.dst, B: w.right}
+	case op == OpRawConv:
+		return Instr{Op: OpRawConv, A: w.dst, B: w.left, C: int32(newConvSpec(w.kind, rawKind(kinds, w.left), w.mode))}
 	case op == OpRawBinLL || op == OpRawBinLC:
 		return Instr{Op: w.op, A: w.dst, B: w.left | int32(spec)<<16, C: w.right}
 	}
@@ -2039,7 +2136,7 @@ func rawLocalKinds(c *Chunk) []SizedKind {
 	n := c.LocalCount
 	code := c.Code
 	if n == 0 || n >= 1<<16 || !slices.ContainsFunc(code, func(ins Instr) bool {
-		return ins.Op >= OpInt8 && ins.Op <= OpUint64
+		return ins.Op >= OpInt8 && ins.Op <= OpUint64 || ins.Op == OpSizedConv
 	}) {
 		return nil
 	}
@@ -2066,7 +2163,7 @@ func rawLocalKinds(c *Chunk) []SizedKind {
 	storeEnds := map[int]bool{}
 	for i, ins := range code {
 		if w, ok := matchRawWindow(c, targets, i); ok {
-			if w.op == OpRawConst || w.op == OpRawBinLL || w.op == OpRawBinLC {
+			if w.op == OpRawConst || w.op == OpRawConv || w.op == OpRawBinLL || w.op == OpRawBinLC {
 				stores = append(stores, w)
 				storeEnds[w.at+w.n-1] = true
 			}
@@ -2085,7 +2182,7 @@ func rawLocalKinds(c *Chunk) []SizedKind {
 		case op == OpBinLC:
 			ban(ins.A)
 			ban(ins.C - 1)
-		case op >= OpRawConst && op <= OpRawCmpLC:
+		case op >= OpRawConst && op <= OpRawConv:
 			return nil // already promoted
 		}
 	}

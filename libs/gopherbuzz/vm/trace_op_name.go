@@ -182,6 +182,14 @@ func (op OpCode) Name() string {
 		return "RawCmpLL"
 	case OpRawCmpLC:
 		return "RawCmpLC"
+	case OpRawConv:
+		return "RawConv"
+	case OpSizedCheck:
+		return "SizedCheck"
+	case OpSizedIs:
+		return "SizedIs"
+	case OpSizedConv:
+		return "SizedConv"
 	}
 	return "op(" + strconv.Itoa(int(op)) + ")"
 }

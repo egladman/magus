@@ -1,0 +1,15 @@
+// @expect: true
+// gopherbuzz: a literal takes the sized type its context expects, and a
+// constant expression folds in that type. Elsewhere a literal is an int.
+import "ints";
+
+fun half(x: uint16) > uint16 {
+    return x / 2;
+}
+
+final shifted: int64 = 1 << 40;
+final masked: uint32 = 0xFFFF_FFFF & 0xF0F0_F0F0;
+final neg: int16 = -32768;
+final mixed: int64 = shifted + 1;
+final plain = 7;
+final __r = "{shifted}" == "1099511627776" and "{masked}" == "4042322160" and neg is int16 and mixed is int64 and plain is int and half(65535) == 32767;
