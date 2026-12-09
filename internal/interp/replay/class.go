@@ -16,7 +16,7 @@ var liveModules = map[string]bool{
 
 // answerModules return data, which a record can answer.
 var answerModules = map[string]bool{
-	"archive": true, "base64": true, "buzz": true, "charm": true, "crypto": true, "cryptocore": true,
+	"archive": true, "base64": true, "buzz": true, "charm": true, "container": true, "crypto": true, "cryptocore": true,
 	"csv": true, "diff": true, "env": true, "flags": true, "fmt": true, "fs": true, "hex": true,
 	"html": true, "http": true, "image": true, "ini": true, "json": true, "log": true,
 	"markdown": true, "math": true, "merge": true, "net": true, "os": true, "path": true,
