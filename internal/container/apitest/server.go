@@ -58,6 +58,7 @@ type Tree struct {
 
 // Created is what one create request carried.
 type Created struct {
+	Name    string
 	Image   string
 	Process containertypes.Process
 	Network string
@@ -82,6 +83,7 @@ type Server struct {
 	process    func(*Tree, containertypes.Process) int
 	images     map[string]*Tree
 	boxes      map[string]*box
+	names      map[string]string
 	created    []Created
 	loadedSize int64
 }
@@ -108,6 +110,7 @@ func New(t testing.TB) *Server {
 		socket: filepath.Join(dir, "api.sock"),
 		images: map[string]*Tree{},
 		boxes:  map[string]*box{},
+		names:  map[string]string{},
 	}
 	ln, err := net.Listen("unix", s.socket)
 	if err != nil {
@@ -275,15 +278,33 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "No such image: %s", b.Image)
 		return
 	}
+	name := r.URL.Query().Get("name")
+	if _, taken := s.names[name]; name != "" && taken {
+		fail(w, http.StatusConflict, "Conflict. The container name %q is already in use", "/"+name)
+		return
+	}
+	if name != "" {
+		s.names[name] = id
+	}
 	s.boxes[id] = &box{process: p, orig: img.Clone(), cur: img.Clone()}
-	s.created = append(s.created, Created{Image: b.Image, Process: p, Network: b.HostConfig.NetworkMode, Mounts: b.HostConfig.Mounts})
+	s.created = append(s.created, Created{Name: name, Image: b.Image, Process: p, Network: b.HostConfig.NetworkMode, Mounts: b.HostConfig.Mounts})
 	reply(w, http.StatusCreated, map[string]any{"Id": id, "Warnings": []string{}})
 }
 
-func (s *Server) box(w http.ResponseWriter, r *http.Request) (*box, bool) {
+// boxID is the id the request's {id} names, an id or a container name. The
+// caller holds s.mu.
+func (s *Server) boxID(r *http.Request) string {
 	id := r.PathValue("id")
+	if named, ok := s.names[id]; ok {
+		return named
+	}
+	return id
+}
+
+func (s *Server) box(w http.ResponseWriter, r *http.Request) (*box, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	id := s.boxID(r)
 	b, ok := s.boxes[id]
 	if !ok {
 		fail(w, http.StatusNotFound, "No such container: %s", id)
@@ -367,7 +388,13 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	delete(s.boxes, r.PathValue("id"))
+	id := s.boxID(r)
+	delete(s.boxes, id)
+	for name, named := range s.names {
+		if named == id {
+			delete(s.names, name)
+		}
+	}
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }

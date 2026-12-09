@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -42,10 +43,10 @@ type LayerOptions struct {
 	Out io.Writer
 }
 
-// Layer runs call's process in a container made from the layout at from. It writes a
-// layout at to holding one more layer: the paths the process changed. It keeps the layer
-// only on exit 0 with no mount changed. A key store holds starts no process, except an
-// egress call under opts.Update. It removes every container it creates.
+// Layer runs call's process over the layout at from and writes a layout at to with one
+// more layer: the paths it changed. Only exit 0 with no mount changed keeps the layer.
+// A key store holds starts no process, except an egress call under opts.Update. A
+// failed run's container stays until the next run removes it.
 func Layer(ctx context.Context, client *Client, store *Store, from, to string, call containertypes.Call, opts LayerOptions) (image.Manifest, error) {
 	if err := checkCall(from, to, call, opts); err != nil {
 		return image.Manifest{}, err
@@ -99,7 +100,7 @@ func Layer(ctx context.Context, client *Client, store *Store, from, to string, c
 	run := call
 	run.Process.Env = mergeEnv(parent.config.Config.Env, call.Process.Env)
 	run.Mounts = mounts
-	ran, err := runProcess(ctx, client, store, parent, run, createdBy, out)
+	ran, err := runProcess(ctx, client, store, parent, run, containerName(to), createdBy, out)
 	if err != nil {
 		return image.Manifest{}, err
 	}
@@ -154,10 +155,33 @@ type ranProcess struct {
 	tool     Version
 }
 
-// runProcess loads parent, runs call in a container made from it, and writes the layer
-// of what the process changed into store's blobs. A process that exits other than 0
-// writes nothing. The container is removed on every path.
-func runProcess(ctx context.Context, client *Client, store *Store, parent parentImage, call containertypes.Call, createdBy string, out io.Writer) (ran ranProcess, err error) {
+// containerName names the container a call writing the layout at to runs in. A step
+// keeps its to while its process changes, so the name finds what a failed run kept.
+func containerName(to string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(to)))
+	return "magus-layer-" + hex.EncodeToString(sum[:8])
+}
+
+// removeKept removes the container named name that a failed run kept. No such
+// container is no error.
+func removeKept(ctx context.Context, client *Client, name string, out io.Writer) error {
+	err := client.Remove(ctx, name)
+	var apiErr *APIError
+	switch {
+	case err == nil:
+		fmt.Fprintf(out, "container\\layer: removed %s, the container a failed run kept\n", name)
+		return nil
+	case errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound:
+		return nil
+	default:
+		return err
+	}
+}
+
+// runProcess loads parent, runs call in the container name, and writes the layer of
+// what it changed into store's blobs. A process that exits other than 0 writes
+// nothing. A failed run keeps its container and prints its id.
+func runProcess(ctx context.Context, client *Client, store *Store, parent parentImage, call containertypes.Call, name, createdBy string, out io.Writer) (ran ranProcess, err error) {
 	ran.tool, err = client.Version(ctx)
 	if err != nil {
 		return ranProcess{}, err
@@ -167,14 +191,19 @@ func runProcess(ctx context.Context, client *Client, store *Store, parent parent
 		return ranProcess{}, err
 	}
 	fmt.Fprintf(out, "container\\layer: sent %d bytes of %s to the container API\n", sent, parent.dir)
-	id, err := client.Create(ctx, parent.digest.String(), call)
+	if err := removeKept(ctx, client, name, out); err != nil {
+		return ranProcess{}, err
+	}
+	id, err := client.Create(ctx, name, parent.digest.String(), call)
 	if err != nil {
 		return ranProcess{}, err
 	}
 	defer func() {
-		if rerr := client.Remove(context.WithoutCancel(ctx), id); rerr != nil && err == nil {
-			err = rerr
+		if err != nil {
+			fmt.Fprintf(out, "container\\layer: kept the failed container %s as %s; the next run removes it\n", id, name)
+			return
 		}
+		err = client.Remove(context.WithoutCancel(ctx), id)
 	}()
 	start := time.Now()
 	if err := client.Start(ctx, id); err != nil {

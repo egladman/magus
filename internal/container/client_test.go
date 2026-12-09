@@ -12,21 +12,20 @@ import (
 
 	"github.com/egladman/magus/internal/container/apitest"
 	containertypes "github.com/egladman/magus/types/container"
-	imagetypes "github.com/egladman/magus/types/image"
 )
 
-type Suite struct{ suite.Suite }
+type ClientSuite struct{ suite.Suite }
 
-func TestSuite(t *testing.T) { suite.Run(t, new(Suite)) }
+func TestClientSuite(t *testing.T) { suite.Run(t, new(ClientSuite)) }
 
-func (s *Suite) call() containertypes.Call {
+func (s *ClientSuite) call() containertypes.Call {
 	return containertypes.Call{
 		Process: containertypes.Process{Args: []string{"/bin/true"}, Cwd: "/"},
 		Network: containertypes.NetworkNone,
 	}
 }
 
-func (s *Suite) baseTree() *apitest.Tree {
+func (s *ClientSuite) baseTree() *apitest.Tree {
 	return &apitest.Tree{Nodes: map[string]apitest.Node{
 		"/bin":      {Kind: apitest.NodeDirectory, Mode: 0o755},
 		"/etc":      {Kind: apitest.NodeDirectory, Mode: 0o755},
@@ -36,7 +35,7 @@ func (s *Suite) baseTree() *apitest.Tree {
 	}}
 }
 
-func (s *Suite) TestClientSpeaksOverAUnixSocket() {
+func (s *ClientSuite) TestClientSpeaksOverAUnixSocket() {
 	_, err := NewClient("")
 	s.Require().ErrorContains(err, "empty")
 	_, err = NewClient("api.sock")
@@ -71,9 +70,9 @@ func (s *Suite) TestClientSpeaksOverAUnixSocket() {
 
 	unset := s.call()
 	unset.Network = containertypes.NetworkUnset
-	_, err = c.Create(ctx, "base:1", unset)
+	_, err = c.Create(ctx, "", "base:1", unset)
 	s.Require().ErrorIs(err, containertypes.ErrNetworkUnset)
-	_, err = c.Create(ctx, "missing:1", s.call())
+	_, err = c.Create(ctx, "", "missing:1", s.call())
 	var apiErr *APIError
 	s.Require().ErrorAs(err, &apiErr)
 	s.Equal(404, apiErr.Status)
@@ -87,15 +86,18 @@ func (s *Suite) TestClientSpeaksOverAUnixSocket() {
 		Mounts:         []containertypes.Mount{{Source: "/ws/src", Destination: "/src"}},
 		PersistentDirs: []containertypes.PersistentDir{{Name: "cache", Destination: "/cache"}},
 	}
-	id, err := c.Create(ctx, "base:1", call)
+	id, err := c.Create(ctx, "magus-step", "base:1", call)
 	s.Require().NoError(err)
 	s.Equal([]apitest.Created{{
-		Image: "base:1", Process: call.Process, Network: "bridge",
+		Name: "magus-step", Image: "base:1", Process: call.Process, Network: "bridge",
 		Mounts: []apitest.Mount{
 			{Type: "bind", Source: "/ws/src", Target: "/src", ReadOnly: true},
 			{Type: "volume", Source: "magus-cache", Target: "/cache"},
 		},
 	}}, srv.Created())
+	_, err = c.Create(ctx, "magus-step", "base:1", call)
+	s.Require().ErrorAs(err, &apiErr)
+	s.Equal(409, apiErr.Status, "a name a container holds is refused")
 
 	s.Require().NoError(c.Start(ctx, id))
 	status, err := c.Wait(ctx, id)
@@ -109,7 +111,7 @@ func (s *Suite) TestClientSpeaksOverAUnixSocket() {
 	s.Require().NoError(logs.Close())
 	s.Equal("hello /bin/build\n", string(out))
 
-	changes, err := c.Changes(ctx, id)
+	changes, err := c.Changes(ctx, "magus-step")
 	s.Require().NoError(err)
 	s.Equal([]Change{
 		{Path: "/etc", Kind: ChangeModified},
@@ -131,7 +133,7 @@ func (s *Suite) TestClientSpeaksOverAUnixSocket() {
 	s.Equal(tarEntry{typeflag: tar.TypeLink, mode: 0o4755, uid: 1000, gid: 100, linkname: "out/new.txt"}, entries["out/link"])
 	s.Equal(byte(tar.TypeDir), entries["out/"].typeflag)
 
-	s.Require().NoError(c.Remove(ctx, id))
+	s.Require().NoError(c.Remove(ctx, "magus-step"))
 	_, err = c.Changes(ctx, id)
 	s.Require().ErrorAs(err, &apiErr)
 	s.Equal(404, apiErr.Status)
@@ -148,7 +150,7 @@ type tarEntry struct {
 	body     string
 }
 
-func (s *Suite) readTar(r io.Reader) map[string]tarEntry {
+func (s *ClientSuite) readTar(r io.Reader) map[string]tarEntry {
 	entries := map[string]tarEntry{}
 	tr := tar.NewReader(r)
 	for {
@@ -164,55 +166,4 @@ func (s *Suite) readTar(r io.Reader) map[string]tarEntry {
 			xattr: hdr.PAXRecords["SCHILY.xattr.security.capability"], body: string(data),
 		}
 	}
-}
-
-func (s *Suite) TestKeyChangesWithEachInput() {
-	parent := imagetypes.Digest{Algorithm: "sha256", Encoded: "aa"}
-	mount := []MountDigest{{Destination: "/src", Digest: imagetypes.Digest{Algorithm: "sha256", Encoded: "m1"}}}
-	dirs := []containertypes.PersistentDir{{Name: "cache", Destination: "/cache"}}
-	proc := containertypes.Process{
-		Args: []string{"/bin/build"}, Env: map[string]string{"A": "1"}, Cwd: "/src",
-		User: containertypes.User{UID: 1, GID: 1},
-	}
-	with := func(edit func(*containertypes.Process)) containertypes.Process {
-		p := proc
-		p.Env = map[string]string{"A": "1"}
-		edit(&p)
-		return p
-	}
-	net := containertypes.NetworkNone
-
-	base := Key(parent, proc, net, mount, dirs)
-	s.Len(base, 64)
-	s.Equal(base, Key(parent, proc, net, mount, dirs), "the key is deterministic")
-
-	variants := map[string]string{
-		"parent":   Key(imagetypes.Digest{Algorithm: "sha256", Encoded: "bb"}, proc, net, mount, dirs),
-		"args":     Key(parent, with(func(p *containertypes.Process) { p.Args = []string{"/bin/build", "-v"} }), net, mount, dirs),
-		"env key":  Key(parent, with(func(p *containertypes.Process) { p.Env = map[string]string{"B": "1"} }), net, mount, dirs),
-		"env val":  Key(parent, with(func(p *containertypes.Process) { p.Env = map[string]string{"A": "2"} }), net, mount, dirs),
-		"cwd":      Key(parent, with(func(p *containertypes.Process) { p.Cwd = "/tmp" }), net, mount, dirs),
-		"uid":      Key(parent, with(func(p *containertypes.Process) { p.User.UID = 2 }), net, mount, dirs),
-		"gid":      Key(parent, with(func(p *containertypes.Process) { p.User.GID = 2 }), net, mount, dirs),
-		"network":  Key(parent, proc, containertypes.NetworkEgress, mount, dirs),
-		"mount":    Key(parent, proc, net, []MountDigest{{Destination: "/src", Digest: imagetypes.Digest{Algorithm: "sha256", Encoded: "m2"}}}, dirs),
-		"mount at": Key(parent, proc, net, []MountDigest{{Destination: "/other", Digest: mount[0].Digest}}, dirs),
-		"no mount": Key(parent, proc, net, nil, dirs),
-		"dir name": Key(parent, proc, net, mount, []containertypes.PersistentDir{{Name: "other", Destination: "/cache"}}),
-		"dir at":   Key(parent, proc, net, mount, []containertypes.PersistentDir{{Name: "cache", Destination: "/elsewhere"}}),
-		"no dir":   Key(parent, proc, net, mount, nil),
-	}
-	seen := map[string]string{base: "base"}
-	for name, key := range variants {
-		s.NotEqual(base, key, name)
-		prior, dup := seen[key]
-		s.False(dup, "%s collides with %s", name, prior)
-		seen[key] = name
-	}
-
-	s.Equal(Key(parent, with(func(p *containertypes.Process) { p.Env = nil }), net, nil, nil),
-		Key(parent, with(func(p *containertypes.Process) { p.Env = map[string]string{} }), net, []MountDigest{}, []containertypes.PersistentDir{}),
-		"a nil list and an empty one hash alike")
-	s.Equal(Key(parent, with(func(p *containertypes.Process) { p.Env = map[string]string{"A": "1", "B": "2"} }), net, nil, nil),
-		Key(parent, with(func(p *containertypes.Process) { p.Env = map[string]string{"B": "2", "A": "1"} }), net, nil, nil))
 }

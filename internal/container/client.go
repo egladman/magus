@@ -217,10 +217,12 @@ type createBody struct {
 	HostConfig   hostConfig `json:"HostConfig"`
 }
 
-// Create makes a stopped container from image for call, and returns its id. The
-// call's network must be named, and its args must not be empty. Each mount's
-// Source must already be an absolute host path, which the container API needs.
-func (c *Client) Create(ctx context.Context, image string, call containertypes.Call) (string, error) {
+// Create makes a stopped container from image for call, and returns its id. A
+// name other than "" names the container, and the API refuses a name a container
+// already holds. The call's network must be named, and its args must not be empty.
+// Each mount's Source must already be an absolute host path, which the container
+// API needs.
+func (c *Client) Create(ctx context.Context, name, image string, call containertypes.Call) (string, error) {
 	if err := call.Network.Check(); err != nil {
 		return "", err
 	}
@@ -250,7 +252,11 @@ func (c *Client) Create(ctx context.Context, image string, call containertypes.C
 	if err != nil {
 		return "", fmt.Errorf("container: create: %w", err)
 	}
-	resp, err := c.versioned(ctx, "create", http.MethodPost, "/containers/create", nil, bytes.NewReader(raw), "application/json")
+	var query url.Values
+	if name != "" {
+		query = url.Values{"name": {name}}
+	}
+	resp, err := c.versioned(ctx, "create", http.MethodPost, "/containers/create", query, bytes.NewReader(raw), "application/json")
 	if err != nil {
 		return "", err
 	}
@@ -311,14 +317,24 @@ func (l *logReader) Read(p []byte) (int, error) {
 
 func (l *logReader) Close() error { return l.body.Close() }
 
-// Logs streams the container id's output with the container API's framing
-// removed: stdout and stderr, interleaved. The caller closes it.
-func (c *Client) Logs(ctx context.Context, id string) (io.ReadCloser, error) {
-	resp, err := c.versioned(ctx, "logs", http.MethodGet, fmt.Sprintf("/containers/%s/logs", id), url.Values{"stdout": {"1"}, "stderr": {"1"}}, nil, "")
+// stream sends a GET whose answer is read as a stream, and returns its body for
+// the caller to close.
+func (c *Client) stream(ctx context.Context, op, path string, query url.Values) (io.ReadCloser, error) {
+	resp, err := c.versioned(ctx, op, http.MethodGet, path, query, nil, "")
 	if err != nil {
 		return nil, err
 	}
-	return &logReader{body: resp.Body, r: bufio.NewReader(resp.Body)}, nil
+	return resp.Body, nil
+}
+
+// Logs streams the container id's output with the container API's framing
+// removed: stdout and stderr, interleaved. The caller closes it.
+func (c *Client) Logs(ctx context.Context, id string) (io.ReadCloser, error) {
+	body, err := c.stream(ctx, "logs", fmt.Sprintf("/containers/%s/logs", id), url.Values{"stdout": {"1"}, "stderr": {"1"}})
+	if err != nil {
+		return nil, err
+	}
+	return &logReader{body: body, r: bufio.NewReader(body)}, nil
 }
 
 // Changes lists the paths the process in the stopped container id touched.
@@ -356,16 +372,12 @@ func (c *Client) Changes(ctx context.Context, id string) ([]Change, error) {
 // Export streams the stopped container id's root filesystem as one tar. The
 // caller closes it.
 func (c *Client) Export(ctx context.Context, id string) (io.ReadCloser, error) {
-	resp, err := c.versioned(ctx, "export", http.MethodGet, fmt.Sprintf("/containers/%s/export", id), nil, nil, "")
-	if err != nil {
-		return nil, err
-	}
-	return resp.Body, nil
+	return c.stream(ctx, "export", fmt.Sprintf("/containers/%s/export", id), nil)
 }
 
-// Remove removes the container id.
+// Remove removes the container id, an id or a name, stopping it first if it runs.
 func (c *Client) Remove(ctx context.Context, id string) error {
-	resp, err := c.versioned(ctx, "remove", http.MethodDelete, "/containers/"+id, nil, nil, "")
+	resp, err := c.versioned(ctx, "remove", http.MethodDelete, "/containers/"+id, url.Values{"force": {"1"}}, nil, "")
 	if err != nil {
 		return err
 	}

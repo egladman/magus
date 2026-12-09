@@ -142,6 +142,49 @@ func (s *LayerSuite) TestAFailedProcessKeepsNothing() {
 	}
 }
 
+func (s *LayerSuite) TestAFailedRunKeepsItsContainerUntilTheNextRun() {
+	ctx := s.T().Context()
+	to := filepath.Join(s.T().TempDir(), "built")
+	var out bytes.Buffer
+	opts := LayerOptions{Workspace: s.workspace, Out: &out}
+	s.srv.OnProcess(s.build(2))
+	_, err := Layer(ctx, s.client, s.store, s.base, to, s.call(containertypes.NetworkNone), opts)
+	s.Require().ErrorContains(err, "exited 2")
+	name := containerName(to)
+	s.Equal(name, s.srv.Created()[0].Name)
+	s.Contains(out.String(), "kept the failed container ")
+	s.Contains(out.String(), " as "+name)
+	_, err = s.client.Changes(ctx, name)
+	s.Require().NoError(err, "the failed container is left to inspect")
+
+	out.Reset()
+	s.srv.OnProcess(s.build(0))
+	_, err = Layer(ctx, s.client, s.store, s.base, to, s.call(containertypes.NetworkNone), opts)
+	s.Require().NoError(err)
+	s.Contains(out.String(), "container\\layer: removed "+name)
+	s.Len(s.srv.Created(), 2)
+	err = s.client.Remove(ctx, name)
+	var apiErr *APIError
+	s.Require().ErrorAs(err, &apiErr)
+	s.Equal(404, apiErr.Status, "a run that succeeds removes its own container")
+}
+
+func (s *LayerSuite) TestAPersistentDirectoryKeysByPathNotContents() {
+	s.srv.OnProcess(s.build(0))
+	_, _, err := s.layer("one", s.call(containertypes.NetworkNone), LayerOptions{})
+	s.Require().NoError(err)
+	_, out, err := s.layer("two", s.call(containertypes.NetworkNone), LayerOptions{})
+	s.Require().NoError(err)
+	s.Contains(out, "container\\layer: hit ", "magus reads nothing of a persistent directory, so what a run left in it keys nothing")
+
+	moved := s.call(containertypes.NetworkNone)
+	moved.PersistentDirs = []containertypes.PersistentDir{{Name: "ccache", Destination: "/var/cache/ccache"}}
+	_, out, err = s.layer("three", moved, LayerOptions{})
+	s.Require().NoError(err)
+	s.Contains(out, "container\\layer: miss ", "a persistent directory's path is in the key")
+	s.Equal(2, s.runs)
+}
+
 func (s *LayerSuite) TestAnEgressLayerRunsAgainOnlyUnderUpdate() {
 	s.srv.OnProcess(s.build(0))
 	_, _, err := s.layer("offline", s.call(containertypes.NetworkEgress), LayerOptions{Offline: true})
