@@ -21,6 +21,8 @@ charm.set
 charm.setFunc
 charm.test
 charm.testFunc
+container.bash
+container.layer
 crypto.base64DecodeBytes
 crypto.base64EncodeBytes
 crypto.hmacSha256
