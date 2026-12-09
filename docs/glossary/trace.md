@@ -10,6 +10,12 @@ tags: [glossary, execution-and-caching]
 OpenTelemetry's name for one whole `magus` invocation; every target it runs is a
 span beneath it.
 
+## Elsewhere
+
+The log level `-vvv` sets is also called trace. To keep the two apart,
+[ADR 0075](../decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md) writes
+"the trace log level" in full and never "trace" alone for it.
+
 ## Example
 
 `magus affected ci` is one trace; every target it runs is a span under it.

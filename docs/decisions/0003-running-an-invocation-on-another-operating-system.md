@@ -513,3 +513,21 @@ land. scip-buzz, which this repository builds, stays a command indexer on the ho
 indexer image, digest, mount set or resource bound is built, because no external indexer
 is left to contain. The index is stored in magus's own pack layout and exported as SCIP on
 demand. The relay half of this page is unchanged.
+
+### 2026-12-09: a `container` module and `magus container` use the container API
+
+[ADR 0075](0075-a-process-run-in-a-container-writes-one-image-layer.md) (status
+`proposed`) builds `internal/container` and `container.api` for a second caller. Nothing
+in it is built: the ADR's row table marks every row `planned` or `proposed`. The decision
+text above is unchanged.
+
+- "expose a container API to Buzz" is struck from What magus never does, and the
+  2026-10-23 amendment's "exposing no container API to Buzz" is superseded.
+- "no read verb connects" gains: "`magus container ping` connects because a person asked
+  it to, and `doctor` still does not."
+- `internal/container` and `container.api` from decision E are built by that record for
+  a second caller. The `--platform` relay stays on hold. The rest stands unchanged:
+  magus chooses no container API, detects none, reads no `DOCKER_HOST` and no context
+  store, tests no path, starts no VM, mounts no socket and runs nothing privileged.
+- The label list gains `magus.try`, and the cleanup rule gains: "a container that
+  carries `magus.try` is skipped."
