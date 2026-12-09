@@ -781,7 +781,7 @@ func (s *ConformanceIdentitySuite) TestAViolationCarriesItsBodyDigest() {
 
 func (s *ConformanceIdentitySuite) TestAnImportCarriesTheDigestsItReaches() {
 	out := assembleLens(packageSplitSymbols(true, "dM")).Conformance(splitOptions())
-	s.Equal([]types.ConformanceItem{{ID: "internal/w", Source: "internal/w", Measure: 3, Imports: []types.ConformanceImport{
+	s.Equal([]types.ConformanceItem{{ID: "internal/w", Source: "internal/w", Measure: 3, Digest: "imports:lib,types,types/agent", Imports: []types.ConformanceImport{
 		{Dir: "lib", Digests: []string{"dL"}},
 		{Dir: "types", Digests: []string{"dKeep"}},
 		{Dir: "types/agent", Digests: []string{"dSet"}},

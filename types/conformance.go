@@ -322,8 +322,9 @@ type ConformanceItem struct {
 	// and names R_X.go.
 	Rename string `json:"rename,omitempty"   yaml:"rename,omitempty"`
 	// Digest keeps the item's identity when its file moves. It is a symbol's
-	// KnowledgeSymbol.BodyDigest, a clone group's member digests sorted and joined by
-	// commas, or a file-split sibling's root and own names. Any other item has none.
+	// KnowledgeSymbol.BodyDigest, or a clone group's member digests sorted and joined by
+	// commas. A file-split sibling's names its root and itself, and an imported-packages
+	// item's lists the directories it imports. Any other item has none.
 	Digest string `json:"digest,omitempty"   yaml:"digest,omitempty"`
 	// Imports are an imported-packages item's imports, in directory order.
 	Imports []ConformanceImport `json:"imports,omitempty"  yaml:"imports,omitempty"`

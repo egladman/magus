@@ -490,6 +490,7 @@ func (x *conformanceIndex) importedPackageSamples(add conformanceAdd) {
 			}
 			item.Imports = append(item.Imports, imp)
 		}
+		item.Digest = "imports:" + strings.Join(slices.Sorted(maps.Keys(tos)), ",")
 		add(types.ConformanceImportedPackages, pop, scope, item)
 	}
 }
