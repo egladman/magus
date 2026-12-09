@@ -389,23 +389,23 @@ func TestParseBuzzProjectOpts_AdvisoryReason(t *testing.T) {
 	}
 }
 
-// human_only's reason is what the guard quotes to the agent it stops and the person it
-// asks, so a run nobody can explain is refused at load rather than at the prompt.
-func TestParseBuzzProjectOpts_HumanOnlyReason(t *testing.T) {
+// needs_approval's reason is what the guard quotes to the agent it stops and in the
+// approval it asks for. A run nobody can explain is refused at load, not at the prompt.
+func TestParseBuzzProjectOpts_NeedsApprovalReason(t *testing.T) {
 	t.Run("a reason is recorded", func(t *testing.T) {
 		pol := vm.NewMap()
-		pol.MapSet("human_only", vm.StringValue("  launches paid model sessions  "))
+		pol.MapSet("needs_approval", vm.StringValue("  launches paid model sessions  "))
 		p := applyOptions(t, targetsOptions("agent-bench-run", pol))
 		got := p.TargetPolicies["agent-bench-run"]
-		assert.True(t, got.HumanOnly)
-		assert.Equal(t, "launches paid model sessions", got.HumanOnlyReason)
+		assert.True(t, got.NeedsApproval)
+		assert.Equal(t, "launches paid model sessions", got.NeedsApprovalReason)
 	})
 
-	t.Run("an undeclared target is not human-only", func(t *testing.T) {
+	t.Run("an undeclared target is not needs-approval", func(t *testing.T) {
 		pol := vm.NewMap()
 		pol.MapSet("slots", vm.IntValue(4))
 		p := applyOptions(t, targetsOptions("lint", pol))
-		assert.False(t, p.TargetPolicies["lint"].HumanOnly)
+		assert.False(t, p.TargetPolicies["lint"].NeedsApproval)
 	})
 
 	for _, tc := range []struct {
@@ -419,9 +419,9 @@ func TestParseBuzzProjectOpts_HumanOnlyReason(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pol := vm.NewMap()
-			pol.MapSet("human_only", tc.val)
+			pol.MapSet("needs_approval", tc.val)
 			_, err := parseBuzzProjectOptions(context.Background(), targetsOptions("agent-bench-run", pol))
-			assert.ErrorContains(t, err, `targets["agent-bench-run"].human_only needs a reason string saying what running this target costs`)
+			assert.ErrorContains(t, err, `targets["agent-bench-run"].needs_approval needs a reason string saying what running this target costs`)
 		})
 	}
 }

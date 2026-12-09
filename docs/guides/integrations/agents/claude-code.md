@@ -271,7 +271,7 @@ worktree session with no `./magus` is an error, where it used to run open on wha
 PATH held; `SessionStart` says so once per session, naming one command, whenever the
 binary that would judge the session cannot load the tree.
 
-A run of a `human_only` target gets the verdict `ask`. Under `permission_mode`
+A run of a `needs_approval` target gets the verdict `ask`. Under `permission_mode`
 `default`, `acceptEdits` or `auto`, the command template renders it as
 `permissionDecision: "ask"`: Claude Code shows you the reason, and approving runs it.
 Any other mode, or none, may never prompt, so the template refuses the call with

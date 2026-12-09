@@ -1,0 +1,12 @@
+namespace greet;
+
+extern fun GreetShout(text: str) > str;
+extern fun GreetMotd() > str;
+
+export fun hello(name: str) > str {
+    return GreetShout("hello, {name}");
+}
+
+export fun motd() > str {
+    return GreetMotd();
+}

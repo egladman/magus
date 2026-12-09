@@ -578,10 +578,10 @@ func TestOpenRefusesABrokerItWouldNotUse(t *testing.T) {
 	}
 }
 
-// The push gate needs a passing `ci`, so a human_only target anywhere in its chain makes
-// every agent push unclearable; the load refuses it rather than the push.
-func TestRefuseHumanOnlyInGate(t *testing.T) {
-	bench := types.Target{HumanOnly: true, HumanOnlyReason: "launches paid sessions"}
+// The push gate needs a passing `ci`, so a needs_approval target in its chain makes every
+// agent push unclearable. The load refuses it rather than the push.
+func TestRefuseNeedsApprovalInGate(t *testing.T) {
+	bench := types.Target{NeedsApproval: true, NeedsApprovalReason: "launches paid sessions"}
 	proj := func(path string, chains map[string][]types.ChainStep, policies map[string]types.Target) *types.Project {
 		return &types.Project{Path: path, TargetChains: chains, TargetPolicies: policies}
 	}
@@ -595,15 +595,15 @@ func TestRefuseHumanOnlyInGate(t *testing.T) {
 	}{
 		"ci itself": {
 			projects: []*types.Project{proj(".", nil, map[string]types.Target{"ci": bench})},
-			wantErr:  []string{"project \".\" declares its `ci` human_only"},
+			wantErr:  []string{"project \".\" declares its `ci` needs_approval"},
 		},
 		"a member ci reaches": {
 			projects: []*types.Project{proj(".", gateOnBench, benchPolicy)},
-			wantErr:  []string{"`ci` in project \".\" reaches human_only target .:bench", "run `magus run bench .` as its own CI step"},
+			wantErr:  []string{"`ci` in project \".\" reaches needs_approval target .:bench", "run `magus run bench .` as its own CI step"},
 		},
 		"a member in another project": {
 			projects: []*types.Project{proj(".", gateOnEvals, nil), proj("evals", nil, map[string]types.Target{"grade": bench})},
-			wantErr:  []string{"`ci` in project \".\" reaches human_only target evals:grade"},
+			wantErr:  []string{"`ci` in project \".\" reaches needs_approval target evals:grade"},
 		},
 		"a target outside the gate": {
 			projects: []*types.Project{proj(".", gateOnTest, benchPolicy)},
@@ -619,7 +619,7 @@ func TestRefuseHumanOnlyInGate(t *testing.T) {
 				}
 				return nil
 			}
-			err := refuseHumanOnlyInGate(tc.projects, lookup)
+			err := refuseNeedsApprovalInGate(tc.projects, lookup)
 			if len(tc.wantErr) == 0 {
 				require.NoError(t, err)
 				return

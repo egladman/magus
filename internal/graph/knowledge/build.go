@@ -211,10 +211,9 @@ func (e *ensureRun) resolveStamps(ctx context.Context) error {
 	return nil
 }
 
-// recordFastStamps records the fast stamps of the fresh classes the full stamps had to settle (a
-// store written before fast stamps existed), so the next read settles them the cheap way
-// instead of paying the full stamps forever. The declared indexes and human_only targets
-// ride along when the evaluated workspace was paid for anyway, and only then.
+// recordFastStamps records fast stamps for the fresh classes the full stamps settled, so
+// the next read settles them cheaply. The declared indexes and needs_approval targets ride
+// along only when the evaluated workspace was paid for anyway.
 func (e *ensureRun) recordFastStamps(ctx context.Context, fresh []ShardClass) error {
 	rec := fastStampRecord{stamps: e.opts.FastStamps, classes: fresh}
 	if e.opts.FastStampsFunc != nil && !e.man.readsKnown() {

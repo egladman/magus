@@ -930,15 +930,15 @@ func (r *Tracer) traceProject(ctx context.Context, path string, opts vm.Value) e
 					}
 					p.NoCache = append(p.NoCache, name)
 				}
-				if hv, ok := pv.MapGet("human_only"); ok {
+				if hv, ok := pv.MapGet("needs_approval"); ok {
 					var reason string
 					if hv.IsString() {
 						reason = strings.TrimSpace(hv.AsString())
 					}
 					if reason == "" {
 						return fmt.Errorf(
-							"magus.project: targets[%q].human_only needs a reason string saying what running this target costs, e.g. \"launches paid model sessions, up to $4 each\", "+
-								"the guard quotes it to the agent it stops and to the person it asks", rawName)
+							"magus.project: targets[%q].needs_approval needs a reason string saying what running this target costs, e.g. \"launches paid model sessions, up to $4 each\", "+
+								"the guard quotes it to the agent it stops and in the approval it asks for", rawName)
 					}
 				}
 				if sv, ok := pv.MapGet("slots"); ok {

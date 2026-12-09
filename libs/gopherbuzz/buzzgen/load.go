@@ -18,7 +18,7 @@ type Program struct {
 }
 
 const loadMode = packages.NeedName | packages.NeedTypes | packages.NeedSyntax |
-	packages.NeedTypesInfo | packages.NeedImports | packages.NeedDeps
+	packages.NeedTypesInfo | packages.NeedImports | packages.NeedDeps | packages.NeedModule
 
 // Load type-checks every package cfg names, and the extra ones a caller
 // reached, from the module at dir in one load. A type error inside an

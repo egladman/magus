@@ -46,9 +46,9 @@ In the code (`magus refs <name>` lists every site):
 
 - `langservice.Module` (Go)
 - `std.Module` (Go)
+- `buzzgen.Module` (Go)
 - `gopherbuzz.Module` (Go)
 - `scipbuzz.module` (Go)
-- `packages.Module` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

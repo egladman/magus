@@ -1258,7 +1258,7 @@ func TestApplyCreatesANewJob(t *testing.T) {
 func TestApplyGradesEveryPostconditionCheckItAdds(t *testing.T) {
 	t.Parallel()
 
-	s, rec := humanOnlyGrader(t)
+	s, rec := needsApprovalGrader(t)
 	lint := types.LeaseCheck{Target: "lint", Project: "."}
 	bench := types.LeaseCheck{Target: "bench", Project: "."}
 	_, err := ForkMerge(t.Context(), s, "w", func(u *job.Job) { u.Paths.Write, u.Check = []string{"pkg/b.go"}, fixtureCheck(lint) }, config.Jobs{}, nil)
@@ -1271,7 +1271,7 @@ func TestApplyGradesEveryPostconditionCheckItAdds(t *testing.T) {
 	}}
 	for _, dryRun := range []bool{true, false} {
 		_, err = Apply(t.Context(), s, []job.Declaration{paid}, config.Jobs{}, nil, nil, dryRun)
-		require.ErrorContains(t, err, "w's postcondition paid's check `magus run bench .` is a target a person runs", "dry run %v", dryRun)
+		require.ErrorContains(t, err, "w's postcondition paid's check `magus run bench .` is a target that needs approval", "dry run %v", dryRun)
 		assert.Equal(t, before, storeBytes(t, s), "a refused apply writes nothing, dry run %v", dryRun)
 	}
 

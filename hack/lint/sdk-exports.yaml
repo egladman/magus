@@ -21,7 +21,7 @@ Event: value type a Run or query result returns to the caller
 Event.MarshalJSON: JSON encoding of the event log line
 Event.UnmarshalJSON: JSON encoding of the event log line
 FindRoot: entry point a Go program calls to load or inspect a workspace without the CLI
-HumanOnly: "functional option that configures a Run, a Target or a Project declaration"
+NeedsApproval: "functional option that configures a Run, a Target or a Project declaration"
 IgnoreGlob: "functional option that configures a Run, a Target or a Project declaration"
 IgnoreLiteral: "functional option that configures a Run, a Target or a Project declaration"
 IgnoreRegex: "functional option that configures a Run, a Target or a Project declaration"
@@ -150,6 +150,7 @@ Magus.RunGate: run entry point or invocation record the CLI drives
 Magus.SandboxMode: "cache, sandbox and lock state the CLI reports or manages"
 Magus.SaveSpellCaches: "cache, sandbox and lock state the CLI reports or manages"
 Magus.SecretProvider: provider or configuration accessor the CLI and std read from the loaded workspace
+Magus.StoreDir: "cache, sandbox and lock state the CLI reports or manages"
 Magus.SymbolFreshnessEnv: symbol index query or refresh for refs and the conformance lens
 Magus.SymbolGaps: symbol index query or refresh for refs and the conformance lens
 Magus.SymbolIndexStatus: symbol index query or refresh for refs and the conformance lens
@@ -187,6 +188,7 @@ PlanOptions: "option type taken by Open, Run, Plan or a declaration"
 ProjectOption: "option type taken by Open, Run, Plan or a declaration"
 RecentSymbolRefreshFailures: "helper or hook the CLI, std or a test double needs from the root package"
 ResolveCacheDir: entry point a Go program calls to load or inspect a workspace without the CLI
+ResolveStoreDir: entry point a Go program calls to load or inspect a workspace without the CLI
 RetryOnVolatile: "functional option that configures a Run, a Target or a Project declaration"
 RunOption: "option type taken by Open, Run, Plan or a declaration"
 ShortRevision: "helper or hook the CLI, std or a test double needs from the root package"

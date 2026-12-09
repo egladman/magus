@@ -96,6 +96,46 @@ type strBuf struct {
 	// the counters fall when the last one is freed.
 	strs int
 	held int64
+	// site and ip name the instruction that made the buffer, or site is nil.
+	site *Chunk
+	ip   int
+	// owner counts held toward its next free, or is nil.
+	owner *collectState
+	// act numbers the activation that alone may grow b in place, or is 0.
+	act uint64
+}
+
+// hold counts n more bytes of array under buf. The caller holds buf.mu.
+func (buf *strBuf) hold(n int64) {
+	buf.held += n
+	bufferedBytes.Add(n)
+	if buf.owner != nil {
+		buf.owner.bufLive.Add(n)
+	}
+}
+
+// strHintMax bounds the capacity one buffer's length asks of the next.
+const strHintMax = 64 << 20
+
+// strHintBits is the width of the length in Chunk.strHint, below the site.
+const strHintBits = 40
+
+// bufferHint returns the length the last buffer made at ip reached, or 0.
+func (c *Chunk) bufferHint(ip int) int {
+	h := atomic.LoadUint64(&c.strHint)
+	if h>>strHintBits != uint64(ip)+1 {
+		return 0
+	}
+	return int(min(h&(1<<strHintBits-1), strHintMax))
+}
+
+// noteLen records the buffer's length for the next buffer made at its site.
+// Callers hold buf.mu.
+func (buf *strBuf) noteLen() {
+	if buf.site != nil {
+		size := min(uint64(buf.b.Len()), 1<<strHintBits-1)
+		atomic.StoreUint64(&buf.site.strHint, (uint64(buf.ip)+1)<<strHintBits|size)
+	}
 }
 
 // udObj boxes a foreign FFI pointer (`ud`). It is heap-allocated because a full
@@ -468,13 +508,15 @@ func (vm *VM) appendString(left Value, rest []byte) Value {
 		l.buf.mu.Lock()
 		if len(l.V) == l.buf.b.Len() {
 			before := l.buf.b.Cap()
+			// Grow doubles, where an append past the capacity adds a quarter.
+			l.buf.b.Grow(len(rest))
 			l.buf.b.Write(rest)
 			s, after := l.buf.b.String(), l.buf.b.Cap()
 			if after != before {
-				l.buf.held += int64(after)
-				bufferedBytes.Add(int64(after))
+				l.buf.hold(int64(after))
 			}
 			l.buf.strs++
+			l.buf.noteLen()
 			l.buf.mu.Unlock()
 			return vm.buffered(&strObj{V: s, buf: l.buf})
 		}
@@ -482,13 +524,71 @@ func (vm *VM) appendString(left Value, rest []byte) Value {
 	} else if len(l.V) < strBufThreshold {
 		return vm.newString(l.V + string(rest))
 	}
-	buf := &strBuf{strs: 1}
-	buf.b.Grow(len(l.V) + len(rest))
-	buf.b.WriteString(l.V)
+	return vm.startBuffer(l.V, rest)
+}
+
+// startBuffer returns the str s followed by rest, over a buffer of its own.
+//
+// optimization: a buffer starts at the length its site's last one reached.
+//
+//	measured: BenchmarkStringAccumulate/1e4/proved -62% B/op, 67 to 17 allocs/op; sec/op inside the noise (median, n=8).
+//	trade-off: a site whose strings shrink over-allocates once, up to strHintMax.
+//	assumes: a loop builds strings of similar length at one instruction.
+func (vm *VM) startBuffer(s string, rest []byte) Value {
+	buf := &strBuf{strs: 1, owner: vm.collect}
+	size := len(s) + len(rest)
+	if n := len(vm.frames); n > 0 {
+		buf.site, buf.ip = vm.frames[n-1].chunk, vm.frames[n-1].ip
+		size = max(size, buf.site.bufferHint(buf.ip))
+	}
+	buf.b.Grow(size)
+	buf.b.WriteString(s)
 	buf.b.Write(rest)
-	buf.held = int64(buf.b.Cap())
-	bufferedBytes.Add(buf.held)
+	buf.noteLen()
+	buf.hold(int64(buf.b.Cap()))
 	return vm.buffered(&strObj{V: buf.b.String(), buf: buf})
+}
+
+// activations numbers the activations that accumulate, across every VM.
+var activations atomic.Uint64
+
+// accumulate is appendString for a flagged OpBuildStr. One local of f alone
+// holds its result, so that is one str grown in place.
+//
+// optimization: `s = "{s}..."` on a local nothing else reads extends one str.
+//
+//	measured: BenchmarkStringAccumulate/1e4 proved against copied, -39% sec/op, 10067 to 17 allocs/op (median, n=8).
+//	trade-off: a long left made elsewhere is copied once into f's own buffer.
+//	assumes: every push of a frame zeroes act, so no activation inherits one.
+func (vm *VM) accumulate(f *frame, left Value, rest []byte) Value {
+	if len(rest) == 0 {
+		return left
+	}
+	l := left.asString()
+	// No lock: the one str over a buffer f owns is l, and only f reaches l.
+	if buf := l.buf; buf != nil && buf.act == f.act && f.act != 0 {
+		if before := buf.b.Cap(); before-buf.b.Len() < len(rest) {
+			// Grow doubles, where an append past the capacity adds a quarter.
+			buf.b.Grow(len(rest))
+			buf.mu.Lock()
+			buf.hold(int64(buf.b.Cap()) - buf.held)
+			buf.mu.Unlock()
+		}
+		buf.b.Write(rest)
+		l.V = buf.b.String()
+		buf.noteLen()
+		return left
+	}
+	// A short left stays short unless its site last built a long str.
+	if l.buf == nil && len(l.V) < strBufThreshold && f.chunk.bufferHint(f.ip) < strBufThreshold {
+		return vm.newString(l.V + string(rest))
+	}
+	if f.act == 0 {
+		f.act = activations.Add(1)
+	}
+	v := vm.startBuffer(l.V, rest)
+	v.asString().buf.act = f.act
+	return v
 }
 
 // buffered counts o and returns its Value, owned by vm's session.
@@ -505,8 +605,7 @@ func unbuffer(buf *strBuf) {
 	buf.mu.Lock()
 	buf.strs--
 	if buf.strs == 0 {
-		bufferedBytes.Add(-buf.held)
-		buf.held = 0
+		buf.hold(-buf.held)
 	}
 	buf.mu.Unlock()
 }

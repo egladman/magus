@@ -1043,11 +1043,10 @@ func TestKnowledgeStampsInvalidateExactlyTheirClasses(t *testing.T) {
 			[]knowledge.ShardClass{knowledge.ClassRuntime}},
 		{"a coverage profile", func() { write(filepath.Join(root, ".magus", "coverage.out"), "mode: set\n") },
 			[]knowledge.ShardClass{knowledge.ClassCoverage, knowledge.ClassSession}},
-		// The graph and projects carry no target policy: an evaluation that turned a target
-		// human_only without changing a byte of the tree (an environment variable its
-		// magusfile reads) moves the domain stamp through the record alone.
-		{"a human_only declaration", func() {
-			targetPolicies.Targets = []types.TargetPolicy{{TargetRef: types.TargetRef{Project: "pkg/a", Target: "bench"}, HumanOnly: true, Reason: "spends"}}
+		// The graph and projects carry no target policy: a needs_approval flip changing no
+		// tree byte moves the domain stamp through the record alone.
+		{"a needs_approval declaration", func() {
+			targetPolicies.Targets = []types.TargetPolicy{{TargetRef: types.TargetRef{Project: "pkg/a", Target: "bench"}, NeedsApproval: true, Reason: "spends"}}
 		}, []knowledge.ShardClass{knowledge.ClassDomain, knowledge.ClassSession}},
 		// No walk sees .git, but the tree scans drop what its rules ignore.
 		{"an ignore rule outside the tree", func() { write(filepath.Join(root, ".git", "info", "exclude"), "docs/\n") },

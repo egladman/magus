@@ -101,7 +101,7 @@ func (s *StopRuleSuite) TestTheStopRuleReadsTheHandedBlocks() {
 }
 
 func (s *StopRuleSuite) TestAgentOnlyRulesNeverRefuseAHandedCommand() {
-	for _, rule := range []denyRuleName{denyRuleStaleBinary, denyRuleOrchestratorGroundwork, denyRuleLeaseVCS, denyRuleSpawnWaiter, denyRuleHumanOnly, denyRuleAgentSignOff, denyRuleCredentialVerb} {
+	for _, rule := range []denyRuleName{denyRuleStaleBinary, denyRuleOrchestratorGroundwork, denyRuleLeaseVCS, denyRuleSpawnWaiter, denyRuleNeedsApproval, denyRuleAgentSignOff, denyRuleCredentialVerb} {
 		s.True(agentOnlyRule(string(rule)), rule)
 	}
 	for _, rule := range []denyRuleName{denyRuleRawTool, denyRuleSiblingCheckout, denyRuleOutputPipe, denyRuleStageAll} {

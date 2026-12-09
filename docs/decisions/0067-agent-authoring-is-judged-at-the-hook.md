@@ -1,7 +1,7 @@
 ---
 title: "ADR 0067: agent authoring is judged at the hook"
 order: 67
-description: The agent-authoring rule refuses an agent writing a workspace file outside splice. Pull request 1051 first enforced it twice, at the hook and inside every standalone Buzz process, and the runtime half refused magus's own build and CI scripts. The rule is now judged only at the hook, over the line an agent types and over what that line's inline and scratch Buzz programs start and write. magus measures those spawns and writes onto the command request, and the built-in reads the measures. Amended 2026-12-06: each spawned command meets the typed line's whole judgment, and an uncommitted workspace script is read.
+description: "The agent-authoring rule refuses an agent writing a workspace file outside splice. Pull request 1051 first enforced it twice, at the hook and inside every standalone Buzz process, and the runtime half refused magus's own build and CI scripts. The rule is now judged only at the hook, over the line an agent types and over what that line's inline and scratch Buzz programs start and write. magus measures those spawns and writes onto the command request, and the built-in reads the measures. Amended 2026-12-06: each spawned command meets the typed line's whole judgment, and an uncommitted workspace script is read."
 tags: [adr, decision, guard, agents, buzz, splice]
 status: accepted
 date: 2026-12-01

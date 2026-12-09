@@ -1467,12 +1467,12 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				}
 			}
 		}
-		// Not stood down by a pre-authorization: the person owns what a human-only run
+		// Not stood down by a pre-authorization: the approver owns what a needs-approval run
 		// costs, whoever suggested it. An ask is graded as the deny it stands in for.
 		if judgment.Decision != verdict.Deny {
-			decision, reason, lapsed := gradeHumanOnly(ctx, deps, actingLease, input)
+			decision, reason, lapsed := gradeNeedsApproval(ctx, deps, actingLease, input)
 			if decision != "" && !lapsed {
-				if _, refused := pending.hold(deps, ShellVerdict{Deny: reason, Rule: denyRule{Name: denyRuleHumanOnly}}); !refused {
+				if _, refused := pending.hold(deps, ShellVerdict{Deny: reason, Rule: denyRule{Name: denyRuleNeedsApproval}}); !refused {
 					decision = ""
 				}
 			}
@@ -1484,9 +1484,9 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 					judgment.Decision, judgment.Reason = verdict.Deny, askUnrenderedDeny(fmt.Sprintf("running `%s`", elideCommand(input)))
 					whys[judgment.Reason] = fmt.Sprintf("%s\n%s", reason, askUnrendered)
 				}
-				judgment.Rule = string(denyRuleHumanOnly)
+				judgment.Rule = string(denyRuleNeedsApproval)
 			case verdict.Deny:
-				judgment.Decision, judgment.Context, judgment.Reason, judgment.Rule = verdict.Deny, "", reason, string(denyRuleHumanOnly)
+				judgment.Decision, judgment.Context, judgment.Reason, judgment.Rule = verdict.Deny, "", reason, string(denyRuleNeedsApproval)
 				if lapsed {
 					// A lapse is retried, never a standing refusal.
 					judgment.Rule = string(advisoryUnfinished)
@@ -1671,12 +1671,11 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	if n := started.abandoned(); n > 0 {
 		judgment = applyRuleFailureNote(judgment, unfinishedNote(n), advisoryUnfinished)
 	}
-	// A workspace rule may ask. A wiring that cannot put the ask before the person refuses
-	// the call instead, as the built-in asks do, under the asking rule's name; an unnamed
-	// ask is the human-only refusal the built-in asks report as.
+	// A workspace rule may ask. A wiring that cannot render the ask refuses the call, as
+	// the built-in asks do, under the asking rule's name or else needs-approval.
 	if judgment.Decision == verdict.Ask && !req.RendersAsk {
 		judgment.Decision, judgment.Reason = verdict.Deny, fmt.Sprintf("%s\n\n%s", judgment.Reason, askUnrenderedDeny("this call"))
-		judgment.Rule = cmp.Or(judgment.Rule, string(denyRuleHumanOnly))
+		judgment.Rule = cmp.Or(judgment.Rule, string(denyRuleNeedsApproval))
 	}
 	// Worded after every arm has spoken, so whichever rule refused is the one held to a
 	// full explanation per session. An ask is never shortened: it waits on a person.

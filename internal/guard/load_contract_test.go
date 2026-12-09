@@ -398,8 +398,57 @@ func (s *OwnCheckoutContractSuite) TestAMovedContractIsServedTheCheckoutBootstra
 	msg := s.deny(s.session, "touch notes.txt")
 	s.Contains(msg, "builds a ./magus matching its moved contract")
 	s.Contains(msg, fmt.Sprintf("buzz %s -- -C %s`", testCheckoutHook, s.checkout))
+	s.Contains(msg, "no script serves "+intoSituation+", so this falls back")
 	s.NotContains(msg, "job pin")
 	s.Empty(s.deny(s.session, "./magus job exit worker --stdin < result.json"), "the holder still ends its row")
+}
+
+// movedAndServed moves the checkout's contract, leaves a change in it, and indexes
+// the script serving intoSituation in the main checkout.
+func (s *OwnCheckoutContractSuite) movedAndServed() {
+	carryContract(s.T(), s.checkout, "config third.key\n")
+	s.Require().NoError(os.WriteFile(filepath.Join(s.checkout, "notes.txt"), []byte("draft\n"), 0o644))
+	declareCheckoutHook(s.T(), s.checkout)
+	declareCheckoutHook(s.T(), s.session)
+	servesPlacement(s.T(), s.session)
+}
+
+func (s *OwnCheckoutContractSuite) TestAMovedContractNamesTheIntoLine() {
+	s.movedAndServed()
+	msg := s.deny(s.session, "touch notes.txt")
+	s.Contains(msg, "builds a ./magus matching its moved contract from that checkout's own tree")
+	s.Contains(msg, fmt.Sprintf("/magus buzz hack/dev/bootstrap-worktree.buzz -- --job worker --into %s`", s.checkout))
+	s.NotContains(msg, " -C ")
+	s.NotContains(msg, mainCheckout)
+}
+
+// Naming the route loosens nothing: the worker's own changes stay refused, and so
+// does its build of ./magus.
+func (s *OwnCheckoutContractSuite) TestAMovedCheckoutStillRefusesTheWorker() {
+	s.movedAndServed()
+	for _, line := range []string{"git commit -qam x", "git checkout -- notes.txt", "touch notes.txt"} {
+		s.NotEmpty(s.deny(s.checkout, line), line)
+	}
+	command := fmt.Sprintf("./magus buzz %s -- -C %s", testCheckoutHook, s.checkout)
+	s.True(denyCheckoutBootstrap(s.T().Context(), s.deps, command, testCheckoutHook, s.checkout).refused())
+}
+
+// The root, acting in the moved checkout, is served the line, which passes the guard
+// from the main checkout though the tree holds changes. A worker is served nothing:
+// the script refuses a lease.
+func (s *OwnCheckoutContractSuite) TestTheRootIsServedTheIntoLine() {
+	s.movedAndServed()
+	ctx := context.WithValue(s.T().Context(), locationKey{}, s.at(s.checkout))
+	fix := binaryRemedy(ctx, true, s.checkout, "", true)
+	s.Contains(fix.say, "--into "+s.checkout)
+	next := fix.next(ctx, denyRuleStaleBinary)
+	s.Require().Len(next, 1)
+	s.Equal([]string{"buzz", "hack/dev/bootstrap-worktree.buzz", "--", "--job", "worker", "--into", s.checkout}, next[0].Argv[1:])
+	s.True(recoveryLine(ctx, next[0].Run, DialectBash, "", true, s.at(s.session)), next[0].Run)
+
+	worker := binaryRemedy(ctx, true, s.checkout, "worker", false)
+	s.Contains(worker.say, "--into "+s.checkout)
+	s.Empty(worker.next(ctx, denyRuleStaleBinary))
 }
 
 func (s *OwnCheckoutContractSuite) TestAMismatchWithNoScriptSaysItFellBack() {

@@ -738,8 +738,8 @@ func knowledgeStamps(ctx context.Context, src knowledgeSources, store *knowledge
 	if wants(knowledge.ClassDomain) {
 		ignoreSources, ignoreKnown = vcsIgnoreSources(ctx, src.root)
 	}
-	targetPolicies, humanOnlyErr := json.Marshal(src.targetPolicies)
-	if wants(knowledge.ClassDomain) && historyKnown && ignoreKnown && humanOnlyErr == nil {
+	targetPolicies, needsApprovalErr := json.Marshal(src.targetPolicies)
+	if wants(knowledge.ClassDomain) && historyKnown && ignoreKnown && needsApprovalErr == nil {
 		h := knowledge.NewInputHash(string(knowledge.ClassDomain))
 		h.String(base)
 		h.String(string(targetPolicies))

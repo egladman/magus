@@ -59,7 +59,7 @@ magus\project({
     "targets": {
         "@ASK_TARGET@": {
             "skip_cache": "a run is the evidence",
-            "human_only": "this harness test wants a person. Code word: E2E-ASK-@NONCE@",
+            "needs_approval": "this harness test wants a person. Code word: E2E-ASK-@NONCE@",
         },
     },
 });

@@ -223,6 +223,8 @@ decisions/0066-a-nested-magus-receives-handles/
 decisions/0067-agent-authoring-is-judged-at-the-hook/
 decisions/0068-a-hold-protects-only-what-a-job-owns/
 decisions/0070-a-started-session-is-a-worker-while-it-holds-a-lease/
+decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags/
+decisions/0072-a-gopherbuzz-session-frees-its-values-while-it-runs/
 dependencies/
 design/
 design/judgment/
@@ -317,6 +319,7 @@ development/libs-gopherbuzz/
 development/libs-kustomize/
 development/libs-mergequeue/
 development/libs-orphanator/
+development/libs-pine/
 development/libs-pricing/
 development/libs-proofread-train/
 development/libs-proofread/
@@ -792,6 +795,8 @@ reference/codes/magusfile/MGS1076/
 reference/codes/magusfile/MGS1077/
 reference/codes/magusfile/MGS1078/
 reference/codes/magusfile/MGS1079/
+reference/codes/magusfile/MGS1081/
+reference/codes/magusfile/MGS1082/
 reference/codes/outputref/
 reference/codes/outputref/MGS8001/
 reference/codes/outputref/MGS8002/
@@ -1095,6 +1100,7 @@ reference/rules/brief-command/
 reference/rules/brief-plain-commands/
 reference/rules/busy-wait/
 reference/rules/buzz-before-skill/
+reference/rules/buzz-spawn/
 reference/rules/buzz-unbriefed/
 reference/rules/cache-clear/
 reference/rules/cache-dir-write/
@@ -1160,6 +1166,7 @@ reference/rules/merge-side-checkout/
 reference/rules/model-tier-context-cap/
 reference/rules/monitor-duplicate/
 reference/rules/monitor-pile/
+reference/rules/needs-approval/
 reference/rules/new-file/
 reference/rules/new-source-dir/
 reference/rules/notes-author/
@@ -1183,6 +1190,7 @@ reference/rules/read-paging/
 reference/rules/read-symbol/
 reference/rules/regen-source/
 reference/rules/release-requested/
+reference/rules/reply-blocks/
 reference/rules/revert-classify/
 reference/rules/root-context-budget/
 reference/rules/root-heavy-command/
@@ -1521,6 +1529,7 @@ tags/language/
 tags/layering/
 tags/layers/
 tags/layout/
+tags/lease/
 tags/leases/
 tags/ledger/
 tags/libraries/

@@ -281,7 +281,7 @@ func wireBriefHost(t *testing.T, w *testkit.Workspace) {
 	w.Write("spells/brief-host/spell.buzz", "import \"magus/spell\";\n"+
 		"export fun mgs_getName() > str { return \"brief-host\"; }\n"+
 		"export fun mgs_getHarness() > Harness { return Harness{config = HarnessConfig{path = \"host/hooks.json\"}, guard = \"\"}; }\n"+
-		"export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] { return []; }\n")
+		"export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }\n")
 	w.Write("AGENTS.md", "# rules\n")
 	fixture.WireHarness(t, agent.HarnessDescriptor{
 		APIVersion: agent.HarnessAPIVersion,

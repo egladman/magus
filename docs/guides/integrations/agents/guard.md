@@ -923,7 +923,7 @@ the person or refuses it. Every other caller gets `deny` with a reason saying th
 predates approval prompts, because a glue older than the decision renders an ask as
 nothing and its host reads nothing as no objection. The shipped templates and the OpenCode
 plugin pass the flag; a `HOST_RESPONSE` you wrote yourself does not. It has two sources.
-A run of a `human_only` target, from a session no job lease binds, gets `ask`. So does a
+A run of a `needs_approval` target, from a session no job lease binds, gets `ask`. So does a
 push at a commit no passing gate covers, from such a session, and the reason names the
 commit and the gate state. The gate
 covers every backend magus drives: `git push`, `hg push`, `sl push` (with or without

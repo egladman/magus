@@ -52,7 +52,6 @@ github.com/egladman/magus.Event.Text field string "json:\"text,omitempty\""
 github.com/egladman/magus.Event.Timestamp field int64 "json:\"ts\""
 github.com/egladman/magus.Event.UnmarshalJSON method(ptr) func(data []byte) error
 github.com/egladman/magus.FindRoot func(dir string) (string, error)
-github.com/egladman/magus.HumanOnly func(reason string) TargetOption
 github.com/egladman/magus.IgnoreGlob func(pattern string) github.com/egladman/magus/types.IgnorePattern
 github.com/egladman/magus.IgnoreLiteral func(pattern string) github.com/egladman/magus/types.IgnorePattern
 github.com/egladman/magus.IgnoreRegex func(pattern string) github.com/egladman/magus/types.IgnorePattern
@@ -220,6 +219,7 @@ github.com/egladman/magus.ModelRecord.Multiplier method func(promptTokens int64)
 github.com/egladman/magus.ModelRecord.Price embedded github.com/egladman/magus/libs/safetyscissors/budget.Price
 github.com/egladman/magus.ModelRecord.Tier field string
 github.com/egladman/magus.ModelRecord.Window field int64
+github.com/egladman/magus.NeedsApproval func(reason string) TargetOption
 github.com/egladman/magus.NewLazyWorkspace func(root string, open func(context.Context) (*Magus, error)) *LazyWorkspace
 github.com/egladman/magus.NewSink func(format github.com/egladman/magus/libs/clikit/output.Format, stdout io.Writer, stderr io.Writer, opts ...SinkOption) (*Sink, error)
 github.com/egladman/magus.NewWorkspaceRegistry func() *WorkspaceRegistry
@@ -4363,14 +4363,14 @@ github.com/egladman/magus/types.Target.DeclaredCharms field []string "json:\"dec
 github.com/egladman/magus/types.Target.Drift field DriftPolicy "json:\"drift,omitempty\" buzz:\"drift\""
 github.com/egladman/magus/types.Target.DriftReason field string "json:\"drift_reason,omitempty\" buzz:\"drift_reason\""
 github.com/egladman/magus/types.Target.Files field []string "json:\"files,omitempty\""
-github.com/egladman/magus/types.Target.HumanOnly field bool "json:\"human_only,omitempty\" buzz:\"human_only\""
-github.com/egladman/magus/types.Target.HumanOnlyReason field string "json:\"human_only_reason,omitempty\" buzz:\"human_only_reason\""
 github.com/egladman/magus/types.Target.IncludeArch field *bool "json:\"include_arch,omitempty\" buzz:\"-\""
 github.com/egladman/magus/types.Target.IncludeOS field *bool "json:\"include_os,omitempty\" buzz:\"-\""
 github.com/egladman/magus/types.Target.Integrates field string "json:\"integrates,omitempty\" buzz:\"integrates\""
 github.com/egladman/magus/types.Target.Key method func() []string
 github.com/egladman/magus/types.Target.MemoryMB field int "json:\"memory_mb,omitempty\" buzz:\"memory_mb\""
 github.com/egladman/magus/types.Target.Name field string "json:\"name,omitempty\""
+github.com/egladman/magus/types.Target.NeedsApproval field bool "json:\"needs_approval,omitempty\" buzz:\"needs_approval\""
+github.com/egladman/magus/types.Target.NeedsApprovalReason field string "json:\"needs_approval_reason,omitempty\" buzz:\"needs_approval_reason\""
 github.com/egladman/magus/types.Target.NeedsReady field []string "json:\"needs_ready,omitempty\" buzz:\"needs_ready\""
 github.com/egladman/magus/types.Target.Path field string "json:\"path,omitempty\"   buzz:\"projectPath\""
 github.com/egladman/magus/types.Target.Product field string "json:\"product,omitempty\" buzz:\"-\""
@@ -4447,8 +4447,8 @@ github.com/egladman/magus/types.TargetOK const TargetStatus = "ok"
 github.com/egladman/magus/types.TargetPermitted const TargetStatus = "permitted"
 github.com/egladman/magus/types.TargetPolicy type struct
 github.com/egladman/magus/types.TargetPolicy.Compare method func(o TargetRef) int
-github.com/egladman/magus/types.TargetPolicy.HumanOnly field bool "json:\"human_only,omitempty\""
 github.com/egladman/magus/types.TargetPolicy.Integrates field string "json:\"integrates,omitempty\""
+github.com/egladman/magus/types.TargetPolicy.NeedsApproval field bool "json:\"needs_approval,omitempty\""
 github.com/egladman/magus/types.TargetPolicy.Product field string "json:\"product,omitempty\""
 github.com/egladman/magus/types.TargetPolicy.ProductTarget field string "json:\"product_target,omitempty\""
 github.com/egladman/magus/types.TargetPolicy.ReachedBy field []TargetRef "json:\"reached_by,omitempty\""
@@ -4459,8 +4459,8 @@ github.com/egladman/magus/types.TargetPolicy.SkipCache field bool "json:\"skip_c
 github.com/egladman/magus/types.TargetPolicy.TargetRef embedded TargetRef
 github.com/egladman/magus/types.TargetPolicyIndex type struct
 github.com/egladman/magus/types.TargetPolicyIndex.Declared field []DeclaredProject "json:\"declared,omitempty\""
-github.com/egladman/magus/types.TargetPolicyIndex.HumanOnly method func() []TargetPolicy
 github.com/egladman/magus/types.TargetPolicyIndex.Lookup method func(ref TargetRef) (TargetPolicy, bool)
+github.com/egladman/magus/types.TargetPolicyIndex.NeedsApproval method func() []TargetPolicy
 github.com/egladman/magus/types.TargetPolicyIndex.ProductBuild method func(ref TargetRef) (TargetPolicy, bool)
 github.com/egladman/magus/types.TargetPolicyIndex.Products method func() []string
 github.com/egladman/magus/types.TargetPolicyIndex.Project method func(path string) (DeclaredProject, bool)

@@ -99,7 +99,7 @@ func loadHarnessFromSpell(ctx context.Context, id string) (agent.HarnessDescript
 		return fail(err)
 	}
 	var exported bool
-	if d.Prompts, exported, err = callHarness[[]types.Prompt](ctx, drv, "mgs_renderPrompts", ffi.StringMapVal(humanOnlyReasons(ctx))); err != nil {
+	if d.Prompts, exported, err = callHarness[[]types.Prompt](ctx, drv, "mgs_renderPrompts", ffi.StringMapVal(needsApprovalReasons(ctx))); err != nil {
 		return fail(err)
 	}
 	if !exported {
@@ -414,11 +414,10 @@ func validateModelRows(rows []types.HarnessModel) ([]model.Row, map[string][]str
 	return out, tiers, nil
 }
 
-// humanOnlyReasons maps each target the workspace on ctx declares human_only to its
-// reason, joining the reasons of one name declared in several projects. A host's native
-// prompt matches a run by target name alone, so the project is not kept. Empty when ctx
-// carries no workspace.
-func humanOnlyReasons(ctx context.Context) map[string]string {
+// needsApprovalReasons maps each needs_approval target of ctx's workspace to its reason,
+// joining reasons for a name several projects declare. A native prompt matches by target
+// name alone, so the project is dropped. Empty when ctx carries no workspace.
+func needsApprovalReasons(ctx context.Context) map[string]string {
 	out := map[string]string{}
 	ws := types.WorkspaceFromContext(ctx)
 	if ws == nil {
@@ -427,14 +426,14 @@ func humanOnlyReasons(ctx context.Context) map[string]string {
 	for _, p := range ws.All() {
 		for _, name := range slices.Sorted(maps.Keys(p.TargetPolicies)) {
 			pol := p.TargetPolicies[name]
-			if !pol.HumanOnly {
+			if !pol.NeedsApproval {
 				continue
 			}
 			if prior, ok := out[name]; ok {
-				out[name] = fmt.Sprintf("%s; %s", prior, pol.HumanOnlyReason)
+				out[name] = fmt.Sprintf("%s; %s", prior, pol.NeedsApprovalReason)
 				continue
 			}
-			out[name] = pol.HumanOnlyReason
+			out[name] = pol.NeedsApprovalReason
 		}
 	}
 	return out

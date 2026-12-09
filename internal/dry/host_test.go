@@ -306,19 +306,19 @@ func TestTraceProject_slotsBelowOne(t *testing.T) {
 	assert.Contains(t, g.Diag.Msg, "slots must be >= 1")
 }
 
-// TestTraceProject_humanOnlyNeedsReason holds the preview to the real binding's bar, so
+// TestTraceProject_needsApprovalNeedsReason holds the preview to the real binding's bar, so
 // a magusfile `magus run` refuses to load never previews green.
-func TestTraceProject_humanOnlyNeedsReason(t *testing.T) {
+func TestTraceProject_needsApprovalNeedsReason(t *testing.T) {
 	for name, value := range map[string]string{"bare true": "true", "empty": `""`, "whitespace": `"  "`, "a number": "4"} {
 		t.Run(name, func(t *testing.T) {
-			src := fmt.Sprintf(`import "magus"; magus\project({"targets": {"bench": {"human_only": %s}}});`, value)
+			src := fmt.Sprintf(`import "magus"; magus\project({"targets": {"bench": {"needs_approval": %s}}});`, value)
 			g := LoadMagusfile(context.Background(), src)
 			require.False(t, g.OK)
 			require.NotNil(t, g.Diag)
-			assert.Contains(t, g.Diag.Msg, `targets["bench"].human_only needs a reason string`)
+			assert.Contains(t, g.Diag.Msg, `targets["bench"].needs_approval needs a reason string`)
 		})
 	}
-	const ok = `import "magus"; magus\project({"targets": {"bench": {"human_only": "launches paid sessions"}}});`
+	const ok = `import "magus"; magus\project({"targets": {"bench": {"needs_approval": "launches paid sessions"}}});`
 	g := LoadMagusfile(context.Background(), ok)
 	assert.True(t, g.OK, "a reason loads: %+v", g.Diag)
 }

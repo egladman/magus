@@ -1013,17 +1013,16 @@ func tempOnly() { _, _ = osx.CreateTemp(".", "x") }
 // instead of calling lines.Append: none of them is a JSON Lines store. It only shrinks:
 // TestStoresAreJSONLines fails on an entry whose site is gone.
 var appendAllowed = map[string]string{
-	"internal/proc/detach_other.go:RedirectStdio":           "a log: the process's stderr, held open as an fd",
-	"internal/proc/detach_windows.go:RedirectStdio":         "a log: the process's stderr, held open as an fd",
-	"internal/render/output.go:Tee.openFile":                "--tee mirrors a stream into a file held open for the command",
-	"internal/proc/detach.go:SpawnDetached":                 "a log: the daemon's stdio, handed to the child",
-	"internal/server/broker_seam.go:trapBrokerSpawn":        "a test trap's tally of spawn lines, counted by the test that set it",
-	"internal/guard/unfinished.go:judgmentMark.recordLapse": "a one-byte tally read back by its size after the write",
-	"internal/hint/marker.go:Gate.Count":                    "a one-byte tally read back by its offset after the write",
-	"internal/guard/drift.go:scopeDrift.record":             "plain lines of project paths, not JSON Lines",
-	"internal/interp/pry_history.go:history.appendLocked":   "plain lines of REPL input, not JSON Lines",
-	"std/fs.go:FsAppendFile":                                "Buzz's fs.append_file, a user API that appends what the script hands it",
-	"vcs/hg.go:enableHgShareExtension":                      "an hgrc section Mercurial reads, not JSON Lines",
+	"internal/proc/detach_other.go:RedirectStdio":         "a log: the process's stderr, held open as an fd",
+	"internal/proc/detach_windows.go:RedirectStdio":       "a log: the process's stderr, held open as an fd",
+	"internal/render/output.go:Tee.openFile":              "--tee mirrors a stream into a file held open for the command",
+	"internal/proc/detach.go:SpawnDetached":               "a log: the daemon's stdio, handed to the child",
+	"internal/server/broker_seam.go:trapBrokerSpawn":      "a test trap's tally of spawn lines, counted by the test that set it",
+	"internal/hint/marker.go:Gate.Count":                  "a one-byte tally read back by its offset after the write",
+	"internal/guard/drift.go:scopeDrift.record":           "plain lines of project paths, not JSON Lines",
+	"internal/interp/pry_history.go:history.appendLocked": "plain lines of REPL input, not JSON Lines",
+	"std/fs.go:FsAppendFile":                              "Buzz's fs.append_file, a user API that appends what the script hands it",
+	"vcs/hg.go:enableHgShareExtension":                    "an hgrc section Mercurial reads, not JSON Lines",
 }
 
 // TestStoresAreJSONLines holds every append to a file to libs/codec.

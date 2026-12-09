@@ -40,10 +40,12 @@ func (s *CoverageSuite) TestARunNamesTheContentOfEachEditItKeyedOn() {
 		"wrote.go": {ID: "idW", Sum: "w", Present: true, Known: true, ModMs: s.now - 5_000},
 	}, true)
 
-	s.Require().Len(got, 1)
-	s.Equal(map[string]string{"a.go": "idA", "gone.go": "", "wrote.go": "idW"}, got[0].Edited)
-	s.Equal([]string{"b.go", "link"}, got[0].Unknown, "b.go changed after the run read it; link has no id")
-	s.False(got[0].Unidentified)
+	s.Equal([]Coverage{{
+		Ref: "out1", Project: ".", Target: "test", Key: "k1", Revision: "r1", Dirty: true,
+		TimestampMs: s.now, DurationMs: 10_000,
+		Edited:  map[string]string{"a.go": "idA", "gone.go": "", "wrote.go": "idW"},
+		Unknown: []string{"b.go", "link"},
+	}}, got, "b.go changed after the run read it; link has no id")
 }
 
 func (s *CoverageSuite) TestACleanRunRecordsNoEdits() {

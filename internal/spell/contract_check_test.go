@@ -116,7 +116,7 @@ func TestCheckContractHarnessFunctions(t *testing.T) {
 			src: `export fun mgs_getName() > str { return "x"; }
 export fun mgs_getHarness() > Harness { return Harness{config = HarnessConfig{path = ".x/hooks.json"}, guard = ""}; }
 export fun mgs_renderAgents(shipped: [ShippedAgent]) > [AgentFile] { return []; }
-export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] { return []; }`,
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }`,
 		},
 		{
 			name: "a harness omits the prompts function",
@@ -125,8 +125,8 @@ export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] { return []; }`,
 		},
 		{
 			name: "a harness function with the wrong argument",
-			src:  `export fun mgs_renderPrompts(humanOnly: [str]) > [Prompt] { return []; }`,
-			want: "line 1: mgs_renderPrompts takes ([str]); the contract wants (humanOnly: {str: str})",
+			src:  `export fun mgs_renderPrompts(needsApproval: [str]) > [Prompt] { return []; }`,
+			want: "line 1: mgs_renderPrompts takes ([str]); the contract wants (needsApproval: {str: str})",
 		},
 		{
 			name: "a harness function still on the input callback",

@@ -30,7 +30,7 @@ export fun mgs_getSkills() > HarnessSkills {
 
 // This spell wires no guard, so it writes no approval file. The function is the same
 // one every harness exports; an empty list is the answer, not an omission.
-export fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] {
+export fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] {
     return [<Prompt>];
 }
 

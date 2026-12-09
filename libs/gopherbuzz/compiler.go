@@ -72,6 +72,12 @@ type CompileOptions struct {
 	// under QualifiedTypeKey, so two modules exporting one name do not collide.
 	ModuleTypes map[string][]ast.Node
 
+	// ModuleScope tells an imported module apart from every other; the entry
+	// leaves it empty. The module's code reaches its own declarations under a
+	// key built from it. Another module declaring the same name, exported or
+	// not, then cannot take their place.
+	ModuleScope string
+
 	// SourceFile stamps Chunk.SourceFile on every chunk this compile emits
 	// (top-level and nested). Empty leaves SourceFile unset. Session.Compile
 	// passes the entry file under test so line coverage and DebugFrame.Source
@@ -555,18 +561,174 @@ type compiler struct {
 	// `mut Data{...}` would be asking a caller to opt into something they do not
 	// control. Upstream's ffi.buzz assigns `data.id = 42` on a plain literal.
 	foreignStructs map[string]bool
-	// nsPrefix and privTop give a namespaced module its own Env keys for PRIVATE
-	// top-level vars, funcs, objects and enums. In SharedGlobals mode every
-	// module's top-level declarations land in one shared Env keyed by bare name,
-	// so two modules that each declare a private `var panel` would collide on the
-	// same slot. When a module has a `namespace X;`, privTop holds its private top-level names and
-	// nsPrefix ("\0X\0") qualifies them at every def/load/store (see globalName);
-	// the entry's few qualified names take "\0\0" (see initModuleScope).
-	// Exports stay bare — they're unique across modules and reached via the
-	// namespace object. Inherited by nested function compilers so a reference to a
-	// private global inside a function mangles to the same key as its definition.
+	// privTop holds the private top-level names of a module that declares
+	// `namespace X;`. nsPrefix ("\0X\0") keys them, so two modules' privates
+	// never collide in the one Env. The entry's few qualified names take "\0\0".
+	// Nested function compilers inherit both.
 	nsPrefix string
 	privTop  map[string]bool
+
+	// ownTop maps each name an imported module owns to its Env key: its
+	// exports, and its privates when it has no namespace. A bare binding holds
+	// whichever module ran last, so the module never reads its own through one.
+	ownTop map[string]string
+	// accum names the locals of this function that accumulators found. Nil
+	// outside a function body.
+	accum map[string]bool
+}
+
+// accumParts reports the name v builds onto itself and the parts it appends,
+// for `s = "{s}..."` and for `s = s + <str literal or interpolation>`.
+func accumParts(v *ast.AssignStmt) (string, []ast.InterpPart, bool) {
+	t, ok := v.Target.(*ast.IdentExpr)
+	if !ok || t.Name == "_" {
+		return "", nil, false
+	}
+	self := func(n ast.Node) bool {
+		id, ok := n.(*ast.IdentExpr)
+		return ok && id.Name == t.Name
+	}
+	switch val := v.Value.(type) {
+	case *ast.InterpExpr:
+		if len(val.Parts) > 1 && self(val.Parts[0].Expr) {
+			return t.Name, val.Parts[1:], true
+		}
+	case *ast.BinaryExpr:
+		if val.Op != "+" || !self(val.Left) {
+			break
+		}
+		switch r := val.Right.(type) {
+		case *ast.InterpExpr:
+			return t.Name, r.Parts, true
+		case *ast.StringLit:
+			return t.Name, []ast.InterpPart{{Lit: r.Val}}, true
+		}
+	}
+	return "", nil, false
+}
+
+// accumulators returns the names a body reads only as the str an accumParts
+// assignment extends or as a return's operand. A str such an assignment
+// makes is held by its local alone, so the VM may grow it in place.
+func accumulators(stmts []ast.Node) map[string]bool {
+	var found, other map[string]bool
+	refs := func(n ast.Node) {
+		if other != nil {
+			collectFuncRefs(n, true, other)
+		}
+	}
+	var walk func(n ast.Node)
+	walk = func(n ast.Node) {
+		switch v := n.(type) {
+		case nil:
+		case *ast.AssignStmt:
+			name, parts, ok := accumParts(v)
+			if !ok {
+				refs(v)
+				return
+			}
+			if found == nil {
+				found = map[string]bool{}
+			}
+			found[name] = true
+			for i := range parts {
+				refs(parts[i].Expr)
+			}
+		case *ast.ReturnStmt:
+			if _, ok := v.Value.(*ast.IdentExpr); !ok {
+				refs(v.Value)
+			}
+		case *ast.BlockStmt:
+			if v == nil {
+				return
+			}
+			for _, s := range v.Stmts {
+				walk(s)
+			}
+		case *ast.IfStmt:
+			refs(v.Cond)
+			walk(v.Then)
+			walk(v.Else)
+		case *ast.WhileStmt:
+			refs(v.Cond)
+			walk(v.Body)
+		case *ast.DoStmt:
+			walk(v.Body)
+			refs(v.Cond)
+		case *ast.ForStmt:
+			for _, s := range v.Init {
+				walk(s)
+			}
+			refs(v.Cond)
+			for _, s := range v.Post {
+				walk(s)
+			}
+			walk(v.Body)
+		case *ast.ForEachStmt:
+			refs(v.Iter)
+			walk(v.Body)
+		case *ast.TryStmt:
+			walk(v.Body)
+			for _, cl := range v.Catches {
+				walk(cl.Body)
+			}
+		default:
+			refs(n)
+		}
+	}
+	// The first pass only looks for an accumulating assignment: most bodies
+	// have none, and the second pass is the one that costs a map.
+	for _, s := range stmts {
+		walk(s)
+	}
+	if found == nil {
+		return nil
+	}
+	other = map[string]bool{}
+	for _, s := range stmts {
+		walk(s)
+	}
+	for name := range found {
+		if other[name] {
+			delete(found, name)
+		}
+	}
+	return found
+}
+
+// compileAccumulate compiles v as one flagged OpBuildStr when v extends an
+// accumulator held in a plain local, and reports whether it did.
+func (c *compiler) compileAccumulate(v *ast.AssignStmt) (bool, error) {
+	name, parts, ok := accumParts(v)
+	if !ok || !c.accum[name] {
+		return false, nil
+	}
+	slot := c.resolveLocal(name)
+	if slot < 0 || c.cellSlots[slot] {
+		return false, nil
+	}
+	st := c.slotType(slot)
+	// `+` on a left that is not a str is arithmetic or an error, not a join.
+	if _, plus := v.Value.(*ast.BinaryExpr); plus && st != sStr {
+		return false, nil
+	}
+	c.emitGetLocal(slot, int32(st))
+	for _, part := range parts {
+		if part.Expr == nil {
+			c.chunk.Emit(vmpackage.OpLoadConst, c.chunk.AddConst(vmpackage.InternedString(part.Lit)), 0)
+			continue
+		}
+		if err := c.compileExpr(part.Expr); err != nil {
+			return false, err
+		}
+	}
+	c.chunk.Emit(vmpackage.OpBuildStr, int32(len(parts)+1), 1)
+	if st != sUnknown && st != sStr {
+		c.chunk.Emit(vmpackage.OpCheckType, checkCode(st), 0)
+	}
+	c.clearSlotObjFields(slot)
+	c.emitSetLocal(slot)
+	return true, nil
 }
 
 func newCompiler(parent *compiler, name string, params []string) *compiler {
@@ -820,24 +982,22 @@ func (c *compiler) nameConst(s string) int32 {
 	return c.chunk.AddConst(vmpackage.InternedString(s))
 }
 
-// globalName maps a top-level identifier to its shared-Env key. A private var,
-// func, object or enum of a namespaced module is qualified with nsPrefix so it
-// can't collide with a same-named declaration in another module or the importer;
-// exports, imports, builtins, and any name not declared private here keep their
-// bare spelling. Called at every OpDefName / OpLoadName / OpStoreName /
-// OpNewObject site that touches a user-level top-level name.
+// globalName maps a top-level identifier to its shared-Env key. A name the
+// module keys for itself (ownTop, privTop) takes that key. An import, a
+// builtin, a reassignable export and the entry's own names stay bare.
 func (c *compiler) globalName(name string) string {
+	if key, own := c.ownTop[name]; own {
+		return key
+	}
 	if c.privTop != nil && c.privTop[name] {
 		return c.nsPrefix + name
 	}
 	return name
 }
 
-// typeIdentity is the C operand of an OpIs or OpAs testing annot, whose runtime
-// shape is base: one past the const holding the Env key of the object or enum
-// annot names, so the VM can tell a module's private Node from the importer's.
-// A qualified name is an export, whose key is bare. Zero, for the builtin and
-// structural shapes, leaves the VM comparing names alone.
+// typeIdentity is an OpIs or OpAs C operand: one past the const holding the
+// Env key of the type annot names, or zero for a builtin or structural shape.
+// The VM compares definitions under it, so two modules' Node stay apart.
 func (c *compiler) typeIdentity(annot, base string) int32 {
 	if builtinTypeShapes[base] || strings.HasPrefix(base, "obj{") {
 		return 0
@@ -845,6 +1005,10 @@ func (c *compiler) typeIdentity(annot, base string) int32 {
 	key := base
 	if !strings.Contains(annot, `\`) {
 		key = c.globalName(base)
+	} else if at := strings.LastIndex(annot, `\`+base); at >= 0 {
+		// The bare name holds whichever module exported it last.
+		ns := strings.TrimPrefix(strings.TrimSpace(annot[:at]), "mut ")
+		_, _, key = c.qualifiedType(ns, base)
 	}
 	return c.nameConst(key) + 1
 }
@@ -872,6 +1036,16 @@ func (c *compiler) initModuleScope(prog *ast.Program, opts CompileOptions) {
 		if n, ok := s.(*ast.NamespaceStmt); ok {
 			ns = n.Name
 			break
+		}
+	}
+	if opts.ModuleScope != "" {
+		prefix := "\x00#" + opts.ModuleScope + "\x00"
+		c.ownTop = map[string]string{}
+		for _, s := range prog.Stmts {
+			// A namespace already keys its module's privates.
+			if name, private := topLevelPrivate(s); (private && ns == "") || ownedExport(s) {
+				c.ownTop[name] = prefix + name
+			}
 		}
 	}
 	priv := map[string]bool{}
@@ -910,6 +1084,34 @@ func (c *compiler) initModuleScope(prog *ast.Program, opts CompileOptions) {
 // entryKeyPrefix is the nsPrefix of a namespace-less program, whose qualified
 // names a session tracks (see Session.noteEntryQualified).
 const entryKeyPrefix = "\x00\x00"
+
+// ownedExport reports whether s exports a binding its module can keep a second
+// key for. A reassignable var is left out: two keys would hold two values once
+// either side assigned it. An extern and a protocol bind nothing here.
+func ownedExport(s ast.Node) bool {
+	switch d := s.(type) {
+	case *ast.DeclStmt:
+		return d.IsExported && d.IsConst
+	case *ast.FunDecl:
+		return d.IsExported && !d.IsExtern
+	case *ast.ObjectDecl:
+		return d.IsExported && !d.IsProtocol
+	case *ast.EnumDecl:
+		return d.IsExported
+	}
+	return false
+}
+
+// bindBare binds a top-level export its module keeps under its own key by its
+// bare name as well, which is the name an importer and the host reach it by.
+func (c *compiler) bindBare(name string, exported bool) {
+	key, own := c.ownTop[name]
+	if !exported || !own || c.parent != nil || c.depth > 0 {
+		return
+	}
+	c.chunk.Emit(vmpackage.OpLoadName, c.nameConst(key), 0)
+	c.chunk.Emit(vmpackage.OpDefName, c.nameConst(name), 0)
+}
 
 // topLevelPrivate names the non-exported top-level binding s declares, if any.
 // An extern is left out: the host binds it under its bare name.
@@ -1076,6 +1278,7 @@ func (c *compiler) compileStmt(n ast.Node) error {
 			c.emitSetLocal(slot)
 		} else {
 			c.chunk.Emit(vmpackage.OpDefName, c.nameConst(c.globalName(v.Name)), 0)
+			c.bindBare(v.Name, v.IsExported)
 			if v.IsExported {
 				c.chunk.Exports = append(c.chunk.Exports, v.Name)
 			} else {
@@ -1210,6 +1413,7 @@ func (c *compiler) compileStmt(n ast.Node) error {
 			c.emitSetLocal(slot)
 		} else {
 			c.chunk.Emit(vmpackage.OpDefName, c.nameConst(c.globalName(v.Name)), 0)
+			c.bindBare(v.Name, v.IsExported)
 			if v.IsExported {
 				c.chunk.Exports = append(c.chunk.Exports, v.Name)
 			} else {
@@ -1258,6 +1462,9 @@ func (c *compiler) compileStmt(n ast.Node) error {
 func (c *compiler) compileAssign(v *ast.AssignStmt) error {
 	switch t := v.Target.(type) {
 	case *ast.IdentExpr:
+		if done, err := c.compileAccumulate(v); done || err != nil {
+			return err
+		}
 		if err := c.compileExpr(v.Value); err != nil {
 			return err
 		}
@@ -1771,6 +1978,7 @@ func (c *compiler) compileFunChunkThis(name, doc string, params []string, stmts 
 		// definition (see compiler.nsPrefix).
 		nsPrefix: c.nsPrefix,
 		privTop:  c.privTop,
+		ownTop:   c.ownTop,
 	}
 	if c.debugLines {
 		fc.chunk.Lines = []int32{} // non-nil: record a line per instruction
@@ -1791,6 +1999,7 @@ func (c *compiler) compileFunChunkThis(name, doc string, params []string, stmts 
 	for _, st := range stmts {
 		collectFuncRefs(st, false, fc.capturedLocals)
 	}
+	fc.accum = accumulators(stmts)
 	// pre-assign param slots 0..numParams-1
 	for _, p := range params {
 		fc.defineLocal(p)
@@ -1895,6 +2104,7 @@ func (c *compiler) compileObjectDecl(v *ast.ObjectDecl) error {
 	// count there would add a masking rule for every reader of that operand.
 	c.chunk.Code[newObj].C = int32(len(v.StaticFields) + scoped)
 	c.chunk.Emit(vmpackage.OpDefName, nameIdx, 0)
+	c.bindBare(v.Name, v.IsExported)
 	if c.depth == 0 {
 		if v.IsExported {
 			c.chunk.Exports = append(c.chunk.Exports, v.Name)
@@ -1947,6 +2157,7 @@ func (c *compiler) compileEnumDecl(v *ast.EnumDecl) error {
 	idx := c.chunk.AddConst(vmpackage.EnumDefValue(v.Name, v.Cases, values))
 	c.chunk.Emit(vmpackage.OpLoadConst, idx, 0)
 	c.chunk.Emit(vmpackage.OpDefName, c.nameConst(c.globalName(v.Name)), 0)
+	c.bindBare(v.Name, v.IsExported)
 	if c.depth == 0 {
 		if v.IsExported {
 			c.chunk.Exports = append(c.chunk.Exports, v.Name)

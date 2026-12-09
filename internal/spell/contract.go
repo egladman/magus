@@ -104,7 +104,7 @@ type harnessContract struct {
 	// The subagents magus ships, rendered in the host's format as whole files.
 	RenderAgents func(agents []types.ShippedAgent) []types.AgentFile `mgs:"mgs_renderAgents"`
 	// Every harness exports the native approval files that carry an ask. An empty list
-	// is a host whose hook reply is the prompt. humanOnly maps each human_only target
+	// is a host whose hook reply is the prompt. needsApproval maps each needs_approval target
 	// to its reason.
-	RenderPrompts func(humanOnly map[string]string) []types.Prompt `mgs:"mgs_renderPrompts,required"`
+	RenderPrompts func(needsApproval map[string]string) []types.Prompt `mgs:"mgs_renderPrompts,required"`
 }

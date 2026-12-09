@@ -71,9 +71,14 @@ func denyPinnedMismatch(ctx context.Context, deps Dependencies, at location, lin
 }
 
 // placementFix is the fix whose reason is onePerBase: the session that forked row
-// runs the checkout.bootstrap script on row's checkout. moved says its contract
-// moved off its authority's, so the script builds there.
-func placementFix(_ context.Context, root string, row jobtypes.Job, moved bool) string {
+// readies row's checkout. moved says its contract moved off its authority's, a change
+// the checkout.bootstrap script refuses, so intoSituation's script builds there.
+func placementFix(ctx context.Context, root string, row jobtypes.Job, moved bool) string {
+	if moved {
+		if argv, ok := intoArgv(ctx, root, row); ok {
+			return fmt.Sprintf("the session that forked it builds a ./magus matching its moved contract from that checkout's own tree, changes and all, with `%s`", shellLine(argv))
+		}
+	}
 	target := cmp.Or(rowCheckout(row), root)
 	hook := config.CheckoutHookAt(target)
 	if hook == "" {
@@ -84,9 +89,9 @@ func placementFix(_ context.Context, root string, row jobtypes.Job, moved bool) 
 	if exe, err := os.Executable(); err == nil {
 		line = shellWord(exe) + strings.TrimPrefix(line, "./magus")
 	}
-	does := "places a matching ./magus"
 	if moved {
-		does = "builds a ./magus matching its moved contract"
+		return fmt.Sprintf("the session that forked it builds a ./magus matching its moved contract with the checkout.bootstrap script, `%s`; "+
+			"no script serves %s, so this falls back to that script, which may refuse a checkout holding changes", line, intoSituation)
 	}
-	return fmt.Sprintf("the session that forked it %s with the checkout.bootstrap script, `%s`", does, line)
+	return fmt.Sprintf("the session that forked it places a matching ./magus with the checkout.bootstrap script, `%s`", line)
 }

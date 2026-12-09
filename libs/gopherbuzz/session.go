@@ -98,6 +98,11 @@ type Session struct {
 	// has already compiled. A later exec of the same source runs the chunk
 	// instead of parsing and compiling it again. Nil compiles every time.
 	bytecodeStore BytecodeStore
+	// precompiling has exec compile and store a chunk without running it; see
+	// Precompile. precompiled then refuses Exec, whose globals would be the
+	// placeholders a precompile binds.
+	precompiling bool
+	precompiled  bool
 	// importFrames is a stack of what the compiles currently in progress
 	// depend on, innermost last. Empty unless a bytecode store is recording.
 	importFrames []bytecodeFrame
@@ -911,6 +916,7 @@ func (s *Session) NewChild() *Session {
 	if c.ffiDisabled {
 		c.disableFFI()
 	}
+	c.precompiling = s.precompiling
 	// The host declarations travel with the module resolver: a child whose import
 	// the resolver answers has no other way to learn that module's types.
 	c.hostTypes = s.hostTypes
@@ -938,6 +944,9 @@ func (s *Session) Targets() map[string]vmpackage.Callable { return s.targets }
 // Exec parses, type-checks, compiles, and executes Buzz source code in the session's environment.
 // Type errors are returned as hard errors (Buzz is statically typed).
 func (s *Session) Exec(ctx context.Context, code string) error {
+	if s.precompiled {
+		return errors.New("buzz: this session precompiled; run the program in a new session")
+	}
 	// The ENTRY program's namespace, recorded before anything it imports is
 	// resolved. An import binds relative to it: a file in `commom\part\here`
 	// imported from `commom\part` binds as `here`, not under its full path. Set
@@ -987,6 +996,9 @@ func (s *Session) exec(ctx context.Context, code string) ([]string, error) {
 // one is still fresh, and otherwise compiles while recording what the chunk
 // depends on, then saves it.
 func (s *Session) execCached(ctx context.Context, code string, compiled func() error) ([]string, error) {
+	if s.precompiling {
+		return s.precompileChunk(ctx, code, compiled)
+	}
 	chunk, replayed, hit, err := s.loadCachedChunk(ctx, code)
 	if err != nil {
 		return nil, err
@@ -1017,7 +1029,9 @@ func (s *Session) execCached(ctx context.Context, code string, compiled func() e
 		return nil, err
 	}
 	s.lastClosure = importClosure(frame.imports)
-	s.saveCachedChunk(code, frame, chunk)
+	// A chunk that cannot be kept leaves the run that just finished alone: the
+	// next exec compiles again.
+	_ = s.saveCachedChunk(code, frame, chunk)
 	return exports, nil
 }
 
@@ -1031,6 +1045,12 @@ func (s *Session) runChunk(ctx context.Context, chunk *vmpackage.Chunk) ([]strin
 	if _, err := vm.Run(chunk, s.env); err != nil {
 		return nil, err
 	}
+	return s.noteChunk(chunk), nil
+}
+
+// noteChunk records what chunk defined and exported, once its names are
+// bound, and returns the exports.
+func (s *Session) noteChunk(chunk *vmpackage.Chunk) []string {
 	// The names this chunk defined, kept for the aliased-import map. An export
 	// whose name the parent already bound still belongs to the module. Reading
 	// the list here is what loadIsolated uses after exec returns.
@@ -1050,7 +1070,7 @@ func (s *Session) runChunk(ctx context.Context, chunk *vmpackage.Chunk) ([]strin
 			s.importPrivate[name] = true
 		}
 	}
-	return chunk.Exports, nil
+	return chunk.Exports
 }
 
 // execImport runs an imported module's source with import-private collection on,
@@ -1330,9 +1350,10 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 		EntryTypes:      s.entryTypes,
 		TypeBound: func(key string) bool {
 			v, ok := s.env.Get(key)
-			return ok && v.IsObjectDef()
+			return ok && s.isObjectDef(v)
 		},
 		ModuleTypes: s.importedModuleTypes,
+		ModuleScope: s.moduleScope(code),
 		SourceFile:  s.sourceFile,
 	})
 	if obs := s.compileObserver; obs != nil {
@@ -1346,6 +1367,16 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 	}
 	claimChunk(s.owner, chunk)
 	return chunk, err
+}
+
+// moduleScope is empty for the entry and a digest of code for an imported
+// module. A digest carries no path, so a stored chunk loads after a move.
+func (s *Session) moduleScope(code string) string {
+	if !s.collectImportPrivate {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:8])
 }
 
 // importExportedNames are the names only imports exported, which they bound bare.
@@ -2575,7 +2606,7 @@ func (s *Session) bindNestedRelative(ns, path string) {
 	for _, n := range cached.names {
 		if v, ok := cached.values.MapGet(n); ok {
 			cur.MapSet(n, v)
-			if v.IsObjectDef() {
+			if s.isObjectDef(v) {
 				s.env.Define(QualifiedTypeKey(rel, n), v)
 			}
 		}
@@ -2705,7 +2736,7 @@ func (s *Session) bindNativeObjectTypes(boundName, path string, prog *ast.Progra
 			continue
 		}
 		def, bound := s.env.Get(obj.Name)
-		if !bound || !def.IsObjectDef() {
+		if !bound || !s.isObjectDef(def) {
 			continue
 		}
 		s.env.Define(QualifiedTypeKey(boundName, obj.Name), def)
@@ -2794,7 +2825,7 @@ func (s *Session) bindQualifiedTypes(boundName string, prog *ast.Program) {
 		if !ok || !d.IsExported {
 			continue
 		}
-		if v, bound := s.env.Get(d.Name); bound && v.IsObjectDef() {
+		if v, bound := s.env.Get(d.Name); bound && s.isObjectDef(v) {
 			s.env.Define(QualifiedTypeKey(boundName, d.Name), v)
 		}
 	}
@@ -2900,7 +2931,7 @@ func (s *Session) bindCachedFlat(boundName, importPath string, c *cachedImport, 
 		// An export, as if the module had run here; importExportedNames reads it.
 		s.exportedNames[n] = true
 		v, ok := c.values.MapGet(n)
-		if ok && v.IsObjectDef() {
+		if ok && s.isObjectDef(v) {
 			s.env.Define(QualifiedTypeKey(boundName, n), v)
 		}
 		if _, bound := s.env.Get(n); bound {
@@ -2933,7 +2964,7 @@ func (s *Session) bindCachedAlias(alias string, c *cachedImport) {
 		values = c.aliasValues
 	}
 	for _, n := range values.MapKeys() {
-		if v, _ := values.MapGet(n); v.IsObjectDef() {
+		if v, _ := values.MapGet(n); s.isObjectDef(v) {
 			s.env.Define(QualifiedTypeKey(alias, n), v)
 		}
 	}
@@ -3239,6 +3270,7 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 	sub.compileObserver = s.compileObserver
 	sub.interceptor = s.interceptor
 	sub.bytecodeStore = s.bytecodeStore
+	sub.precompiling = s.precompiling
 
 	// Inherit what the parent has already collected from its own flat imports.
 	// loadedPaths is shared (just above), so a module the parent imported returns

@@ -44,7 +44,7 @@ func loadShippedHarness(t *testing.T, id string) agent.HarnessDescriptor {
 func harnessSource(t *testing.T, name, body string) string {
 	t.Helper()
 	if !strings.Contains(body, "fun mgs_renderPrompts") {
-		body += "\nexport fun mgs_renderPrompts(humanOnly: {str: str}) > [Prompt] { return []; }\n"
+		body += "\nexport fun mgs_renderPrompts(needsApproval: {str: str}) > [Prompt] { return []; }\n"
 	}
 	return register.Spell(t, name, spells.WithFuncSource(fmt.Sprintf("import \"magus/spell\";\n"+
 		"export fun mgs_getHarness() > Harness { return Harness{config = HarnessConfig{}, guard = \"\"}; }\n%s", body)))
@@ -382,16 +382,16 @@ func TestHarnessFunctionsDecodeStrictly(t *testing.T) {
 	assert.Contains(t, err.Error(), "mgs_getHarness")
 }
 
-// TestHarnessPromptsAskBeforeAHumanOnlyRun pins that the native prompts of the hosts whose
-// hooks cannot ask carry each target the workspace declares human_only, with its reason
-// where the host shows one, and that a load with no workspace prompts for pushes alone.
-func TestHarnessPromptsAskBeforeAHumanOnlyRun(t *testing.T) {
+// TestHarnessPromptsAskBeforeANeedsApprovalRun pins that hosts whose hooks cannot ask
+// carry each needs_approval target in their prompts, with its reason where shown.
+// A load with no workspace prompts for pushes alone.
+func TestHarnessPromptsAskBeforeANeedsApprovalRun(t *testing.T) {
 	for _, id := range []string{"codex", "opencode"} {
 		loadShippedHarness(t, id)
 	}
 	ws := typestest.NewMockWorkspaceRepository(t)
 	ws.EXPECT().All().Return([]*types.Project{{Path: ".", TargetPolicies: map[string]types.Target{
-		"agent-bench-run": {HumanOnly: true, HumanOnlyReason: "launches paid sessions"},
+		"agent-bench-run": {NeedsApproval: true, NeedsApprovalReason: "launches paid sessions"},
 		"lint":            {Slots: 2},
 	}}}).Maybe()
 	ctx := types.WithWorkspace(context.Background(), ws)
@@ -405,7 +405,7 @@ func TestHarnessPromptsAskBeforeAHumanOnlyRun(t *testing.T) {
 		`["magus", "affected", "agent-bench-run"]`, `["./magus", "affected", "agent-bench-run"]`} {
 		assert.Contains(t, rules, "pattern = "+pattern)
 	}
-	assert.Contains(t, rules, `justification = "magus: a person runs this target: launches paid sessions"`)
+	assert.Contains(t, rules, `justification = "magus: this target needs approval: launches paid sessions"`)
 	assert.NotContains(t, rules, `"lint"`)
 
 	opencode, _, ok, err := loadHarnessFromSpell(ctx, "opencode")
@@ -435,10 +435,10 @@ func TestHarnessPromptsAskBeforeAHumanOnlyRun(t *testing.T) {
 // command past its timeout, and whose wiring sets the hook timeout the guard reports
 // against, and the reply channels each host declares.
 func TestHarnessSpellsDeclareForegroundLimits(t *testing.T) {
-	assert.Equal(t, types.Limits{ForegroundDefaultMs: 120000, ForegroundMaxMs: 600000, HookTimeoutMs: 10000, ResumesOnBackgroundFrom: "2.1.299", ObservesSkillLoads: true,
+	assert.Equal(t, types.Limits{ForegroundDefaultMs: 120000, ForegroundMaxMs: 600000, HookTimeoutMs: 60000, ResumesOnBackgroundFrom: "2.1.299", ObservesSkillLoads: true,
 		PayloadFields: []string{"prompt_id", "effort", "scratchpad_dir"}, Channels: []string{"display", "capture", "notice"}},
 		loadShippedHarness(t, "claude-code").Limits)
-	assert.Equal(t, types.Limits{HookTimeoutMs: 10000, ObservesSkillLoads: true,
+	assert.Equal(t, types.Limits{HookTimeoutMs: 60000, ObservesSkillLoads: true,
 		PayloadFields: []string{"cursor_version", "conversation_id", "generation_id", "workspace_roots"}, Channels: []string{"capture", "notice"}},
 		loadShippedHarness(t, "cursor").Limits)
 	assert.Equal(t, types.Limits{PayloadFields: []string{"turn_id"}, Channels: []string{"display", "capture", "notice"}}, loadShippedHarness(t, "codex").Limits)

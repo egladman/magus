@@ -319,7 +319,7 @@ var defaults = map[string]decision{
 	"heredoc-write":         Deny,
 	"hook-wiring-write":     Deny,
 	"hooks-off":             Deny,
-	"human-only":            Deny,
+	"needs-approval":        Deny,
 	"inline-alias":          Deny,
 	"lease-checkout":        Deny,
 	"lease-gate":            Deny,

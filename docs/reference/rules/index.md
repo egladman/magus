@@ -57,7 +57,6 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [heredoc-write](heredoc-write.md)                         | a here-document written to a file, judged as the file write it is                                    |
 | [hook-wiring-write](hook-wiring-write.md)                 | a leased or agent-attributed write to the host hook wiring or the workspace's ./magus                |
 | [hooks-off](hooks-off.md)                                 | a git call with the repository's hooks switched off                                                  |
-| [human-only](human-only.md)                               | a magus run reaching a human_only target: the person is asked, a leased worker refused               |
 | [inline-alias](inline-alias.md)                           | a VCS alias defined inline (`git -c alias.x=...`), which hides the command it runs                   |
 | [installed-skill](installed-skill.md)                     | a write to an installed skill copy, which re-installing discards                                     |
 | [interpreter-rewrite](interpreter-rewrite.md)             | an inline interpreter rewriting a file this tree already carries                                     |
@@ -79,6 +78,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [model-tier-context-cap](model-tier-context-cap.md)       | a leased worker writing past the context its job's model tier caps                                   |
 | [monitor-duplicate](monitor-duplicate.md)                 | a second live watcher on one subject, or one on work the agent backgrounded itself                   |
 | [monitor-pile](monitor-pile.md)                           | an agent arming a waiter while several of its own are already live                                   |
+| [needs-approval](needs-approval.md)                       | a magus run reaching a needs_approval target: it waits for approval, a leased worker is refused      |
 | [notes-author](notes-author.md)                           | an agent authoring a human's note, whose only provenance is who wrote it                             |
 | [orchestrator-groundwork](orchestrator-groundwork.md)     | a session that hands out work doing its own groundwork: reads, searches, edits, runs                 |
 | [output-pipe](output-pipe.md)                             | magus output piped into a filter, when magus projects the record itself                              |

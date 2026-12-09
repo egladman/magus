@@ -2,6 +2,7 @@ package buzz
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	vmpackage "github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -64,6 +65,100 @@ func TestStepHookLines(t *testing.T) {
 	s.ClearStepHook()
 
 	assert.Equal(t, []int{1, 2, 3}, lines)
+}
+
+// armOnCall registers a native module whose arm() installs a line hook on s,
+// the way magus.pry() arms .step from inside the run it is stepping.
+func armOnCall(s *Session, lines *[]string) {
+	mod := vmpackage.NewMap()
+	mod.MapSet("arm", vmpackage.DirectValue("probe.arm", func(context.Context, []vmpackage.Value) (vmpackage.Value, error) {
+		s.SetStepHook(vmpackage.MaskLine, func(ev vmpackage.StepEvent, f vmpackage.DebugFrame) {
+			if ev == vmpackage.StepLine {
+				*lines = append(*lines, fmt.Sprintf("%s:%d", f.Name, f.Line))
+			}
+		})
+		return vmpackage.Null, nil
+	}))
+	s.SetNativeModule("probe", mod)
+}
+
+// TestStepHookInstalledByNative verifies a hook a native installs mid-run fires
+// for the lines after the native returns. That covers the caller and a function
+// it calls.
+func TestStepHookInstalledByNative(t *testing.T) {
+	s := NewSession(context.Background(), WithEmbedded())
+	defer s.Close()
+	var lines []string
+	armOnCall(s, &lines)
+
+	src := "import \"probe\";\n" + // 1
+		"fun twice(n: int) > int {\n" + // 2
+		"  return n * 2;\n" + // 3
+		"}\n" + // 4
+		"fun run() > int {\n" + // 5
+		"  probe\\arm();\n" + // 6
+		"  final d = twice(4);\n" + // 7
+		"  return d;\n" + // 8
+		"}\n" + // 9
+		"final res = run();\n" // 10
+	require.NoError(t, s.Exec(context.Background(), src), "exec")
+	s.ClearStepHook()
+
+	assert.Contains(t, lines, "run:7")
+	assert.Contains(t, lines, "twice:3")
+	assert.Contains(t, lines, "run:8")
+}
+
+// TestStepHookInstalledByMethodNative is the same through OpInvoke, the path a
+// host module's function takes when it is called as a method on a value.
+func TestStepHookInstalledByMethodNative(t *testing.T) {
+	s := NewSession(context.Background(), WithEmbedded())
+	defer s.Close()
+	var lines []string
+	armOnCall(s, &lines)
+
+	src := "import \"probe\";\n" + // 1
+		"fun run() > int {\n" + // 2
+		"  final p = probe;\n" + // 3
+		"  p.arm();\n" + // 4
+		"  final d = 4;\n" + // 5
+		"  return d;\n" + // 6
+		"}\n" + // 7
+		"final res = run();\n" // 8
+	require.NoError(t, s.Exec(context.Background(), src), "exec")
+	s.ClearStepHook()
+
+	assert.Contains(t, lines, "run:5")
+	assert.Contains(t, lines, "run:6")
+}
+
+// TestStepHookDeclinesJIT verifies a chunk the JIT would take runs under the
+// interpreter while a line hook is set: native code fires no line event.
+func TestStepHookDeclinesJIT(t *testing.T) {
+	if !vmpackage.JITAvailable() {
+		t.Skip("no JIT backend on this architecture")
+	}
+	src := "var i = 0;\nvar sum = 0;\nwhile (i < 1000) {\n  sum = sum + i;\n  i = i + 1;\n}\nreturn sum;\n"
+	prog, err := ParseEmbedded(src)
+	require.NoError(t, err, "parse")
+	chunk, err := CompileWith(prog, CompileOptions{DebugLines: true})
+	require.NoError(t, err, "compile")
+	vmpackage.SetJIT(true)
+	defer vmpackage.SetJIT(false)
+
+	vmpackage.ResetJITStats()
+	_, err = vmpackage.NewVM(context.Background()).Run(chunk, vmpackage.NewEnv())
+	require.NoError(t, err, "unhooked run")
+	require.NotZero(t, vmpackage.JITRunCount(), "the chunk must be one the JIT takes, or the hooked run proves nothing")
+
+	vmpackage.ResetJITStats()
+	seen := map[int]bool{}
+	hooked := vmpackage.NewVM(context.Background())
+	hooked.SetStepHook(vmpackage.MaskLine, func(_ vmpackage.StepEvent, f vmpackage.DebugFrame) { seen[f.Line] = true })
+	_, err = hooked.Run(chunk, vmpackage.NewEnv())
+	require.NoError(t, err, "hooked run")
+	assert.Zero(t, vmpackage.JITRunCount(), "native entries under a line hook")
+	assert.True(t, seen[4] && seen[5], "the loop body's lines fired: %v", seen)
 }
 
 // TestFramesAndLocals verifies that, paused at a hook on a line inside a called

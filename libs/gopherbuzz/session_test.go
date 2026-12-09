@@ -4208,3 +4208,168 @@ func (s *privateNativesSuite) TestAnExternWithNoNativeFailsTheImport() {
 
 	s.Require().ErrorContains(err, `module gauge: extern "GaugeRead" has no native member`)
 }
+
+// sameNameSuite imports two modules that declare the same names, exported and
+// private, and read them unqualified. Each must reach its own.
+type sameNameSuite struct {
+	suite.Suite
+}
+
+func TestSameName(t *testing.T) { suite.Run(t, new(sameNameSuite)) }
+
+const (
+	sameNameKit    = "export fun note() > str { return \"kit\"; }\nexport fun kitNote() > str { return note(); }\n"
+	sameNamePantry = "export fun note() > str { return \"pantry\"; }\nexport fun pantryNote() > str { return note(); }\n"
+	sameNameCalls  = `return "{kit\kitNote()} {pantry\pantryNote()} {kit\note()} {pantry\note()}";`
+)
+
+func (s *sameNameSuite) files() *Session {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "kit.buzz"), []byte(sameNameKit), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "pantry.buzz"), []byte(sameNamePantry), 0o644))
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetIncludeDirs([]string{dir})
+	return sess
+}
+
+func (s *sameNameSuite) decls() *Session {
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetModuleDecls("kit", sameNameKit)
+	sess.SetModuleDecls("pantry", sameNamePantry)
+	return sess
+}
+
+// sameNameModule declares one of each kind of top-level binding under names
+// every such module shares, and all() reads each of them unqualified.
+func sameNameModule(who string) string {
+	return strings.ReplaceAll(`
+export fun note() > str { return "WHO"; }
+export final label = "WHO-label";
+export object Tag { name: str = "WHO-tag" }
+export enum<str> Shade { tone = "WHO-tone" }
+fun helper() > str { return "WHO-helper"; }
+final secret = "WHO-secret";
+object Hidden { name: str = "WHO-hidden" }
+export fun tag() > Tag { return Tag{}; }
+export fun WHOAll() > str {
+    final t = Tag{};
+    final h = Hidden{};
+    return "{note()} {label} {t.name} {Shade.tone.value} {helper()} {secret} {h.name} {t is Tag}";
+}
+`, "WHO", who)
+}
+
+const (
+	sameNameAll  = `return "{kit\kitAll()}|{pantry\pantryAll()}|{kit\tag() is kit\Tag}{pantry\tag() is pantry\Tag}{kit\tag() is pantry\Tag}";`
+	sameNameWant = "kit kit-label kit-tag kit-tone kit-helper kit-secret kit-hidden true|" +
+		"pantry pantry-label pantry-tag pantry-tone pantry-helper pantry-secret pantry-hidden true|truetruefalse"
+)
+
+func (s *sameNameSuite) everyKindFiles() *Session {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "kit.buzz"), []byte(sameNameModule("kit")), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "pantry.buzz"), []byte(sameNameModule("pantry")), 0o644))
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetIncludeDirs([]string{dir})
+	return sess
+}
+
+func (s *sameNameSuite) everyKindDecls() *Session {
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetModuleDecls("kit", sameNameModule("kit"))
+	sess.SetModuleDecls("pantry", sameNameModule("pantry"))
+	return sess
+}
+
+func (s *sameNameSuite) TestAFileModuleCallsItsOwnExport() {
+	v, err := s.files().Eval(context.Background(), `import "kit"; import "pantry"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}
+
+func (s *sameNameSuite) TestAFileModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.files().Eval(context.Background(), `import "pantry"; import "kit"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}
+
+func (s *sameNameSuite) TestADeclModuleCallsItsOwnExport() {
+	v, err := s.decls().Eval(context.Background(), `import "kit"; import "pantry"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}
+
+func (s *sameNameSuite) TestADeclModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.decls().Eval(context.Background(), `import "pantry"; import "kit"; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}
+
+func (s *sameNameSuite) TestAFileModuleReadsItsOwnDeclarationOfEveryKind() {
+	v, err := s.everyKindFiles().Eval(context.Background(), `import "kit"; import "pantry"; `+sameNameAll)
+	s.Require().NoError(err)
+	s.Equal(sameNameWant, v.String())
+}
+
+func (s *sameNameSuite) TestAFileModuleReadsItsOwnDeclarationOfEveryKindInEitherOrder() {
+	v, err := s.everyKindFiles().Eval(context.Background(), `import "pantry"; import "kit"; `+sameNameAll)
+	s.Require().NoError(err)
+	s.Equal(sameNameWant, v.String())
+}
+
+func (s *sameNameSuite) TestADeclModuleReadsItsOwnDeclarationOfEveryKind() {
+	v, err := s.everyKindDecls().Eval(context.Background(), `import "kit"; import "pantry"; `+sameNameAll)
+	s.Require().NoError(err)
+	s.Equal(sameNameWant, v.String())
+}
+
+func (s *sameNameSuite) TestAnImporterStillReadsAnExportByItsBareName() {
+	v, err := s.everyKindFiles().Eval(context.Background(), `import "kit"; final t = Tag{}; return "{note()} {label} {t.name} {Shade.tone.value}";`)
+	s.Require().NoError(err)
+	s.Equal("kit kit-label kit-tag kit-tone", v.String())
+}
+
+func (s *sameNameSuite) TestAnExportedVarStaysOneBindingForModuleAndImporter() {
+	dir := s.T().TempDir()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "tally.buzz"), []byte(`
+export var count = 0;
+export fun bump() > void { count = count + 1; }
+export fun read() > int { return count; }
+`), 0o644))
+	sess := NewSession(context.Background(), WithEmbedded())
+	s.T().Cleanup(func() { _ = sess.Close() })
+	sess.SetIncludeDirs([]string{dir})
+
+	v, err := sess.Eval(context.Background(), `import "tally"; bump(); count = count + 10; bump(); return "{count} {read()}";`)
+
+	s.Require().NoError(err)
+	s.Equal("12 12", v.String())
+}
+
+func (s *sameNameSuite) TestAnAliasedFileModuleCallsItsOwnExport() {
+	v, err := s.files().Eval(context.Background(), `import "kit" as kit; import "pantry" as pantry; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}
+
+func (s *sameNameSuite) TestAnAliasedFileModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.files().Eval(context.Background(), `import "pantry" as pantry; import "kit" as kit; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}
+
+func (s *sameNameSuite) TestAnAliasedDeclModuleCallsItsOwnExport() {
+	v, err := s.decls().Eval(context.Background(), `import "kit" as kit; import "pantry" as pantry; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}
+
+func (s *sameNameSuite) TestAnAliasedDeclModuleCallsItsOwnExportInEitherOrder() {
+	v, err := s.decls().Eval(context.Background(), `import "pantry" as pantry; import "kit" as kit; `+sameNameCalls)
+	s.Require().NoError(err)
+	s.Equal("kit pantry kit pantry", v.String())
+}

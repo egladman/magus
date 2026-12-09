@@ -231,13 +231,13 @@ magus\project({
         "agent-bench-report": {"skip_cache": "reads benchmark run artifacts under benchmarks/agent/results, which change independently of this tree"},
         "agent-bench-run": {
             "skip_cache": "launches paid agent sessions and writes benchmarks/agent/results; a replay would be a run that never happened",
-            "human_only": "launches paid Claude sessions, $0.05-$4 each by task budget_usd (pilot.manifest: 8 sessions), and a result is an average a person decides to pay for",
+            "needs_approval": "launches paid Claude sessions, $0.05-$4 each by task budget_usd (pilot.manifest: 8 sessions), and a result is an average a person decides to pay for",
         },
         "agent-eval": {"skip_cache": "launches paid agent sessions; a replay would be a run that never happened"},
         "retrieval-eval-test": {"skip_cache": "reads the knowledge graph in the cache, which no input glob can key"},
         "agent-harness-test": {
             "skip_cache": "drives the installed agent hosts, whose versions and logins no input glob can key",
-            "human_only": "drives Claude Code, Codex, Cursor and OpenCode on the person's own logins and spends model tokens on each",
+            "needs_approval": "drives Claude Code, Codex, Cursor and OpenCode on the person's own logins and spends model tokens on each",
         },
         "install": {"skip_cache": "downloads into the shared module cache, which no cache entry records; linkFresh relinks only when the linter sources moved"},
         "go-build": {
@@ -420,6 +420,7 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
         "libs/codec/json/*.go", "libs/diagnostics/*.go",
         "libs/gopherbuzz/*.go", "libs/gopherbuzz/ast/*.go", "libs/gopherbuzz/token/*.go",
         "libs/gopherbuzz/types/*.go", "libs/gopherbuzz/vm/*.go",
+        "libs/gopherbuzz/internal/codec/*.go", "libs/gopherbuzz/trace/*.go",
         "go.mod", "go.sum", "go.work", "go.work.sum", "mise.toml",
         "internal/interp/bindings/opencode/plugin.buzz",
         "libs/gopherbuzz/std/*.buzz", "libs/gopherbuzz/std/gen/*.buzz",
@@ -436,6 +437,7 @@ export fun go_build(ctx: magus\Context, args: [str]) > void !> any {
         ".claude/magus/tools/*", ".codex/magus/tools/*",
         ".cursor/magus/tools/*", ".opencode/magus/tools/*",
         ".opencode/magus/magus-opencode.wasm",
+        ".claude/settings.json", ".claude/agents/magus-scout.md",
         ".codex/hooks.json", ".codex/agents/*.toml", ".codex/rules/magus.rules",
         ".cursor/hooks.json", ".cursor/agents/*.md",
         ".opencode/agents/*.md", ".opencode/plugins/magus.js",
@@ -1259,6 +1261,7 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
 // hand-authored.
 export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([
+        ".claude/skills/gopherbuzz-self-improve*/**",
         ".claude/skills/magus-architecture-review*/**",
 		".claude/skills/magus-test-design*/**",
         ".claude/skills/magus-buzz-review*/**",
@@ -1276,6 +1279,7 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".claude/skills/magus-sdk*/**",
         ".claude/skills/magus-vcs-hygiene*/**",
         ".claude/skills/magus-workspace-rules*/**",
+        ".agents/skills/gopherbuzz-self-improve*/**",
         ".agents/skills/magus-architecture-review*/**",
 		".agents/skills/magus-test-design*/**",
         ".agents/skills/magus-buzz-review*/**",
@@ -1293,6 +1297,7 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".agents/skills/magus-sdk*/**",
         ".agents/skills/magus-vcs-hygiene*/**",
         ".agents/skills/magus-workspace-rules*/**",
+        ".opencode/skills/gopherbuzz-self-improve*/**",
         ".opencode/skills/magus-architecture-review*/**",
 		".opencode/skills/magus-test-design*/**",
         ".opencode/skills/magus-buzz-review*/**",
@@ -3281,7 +3286,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "**/*.css", "console/**/*.css", "docs/**/*.css",
                     "**/*.html", "console/**/*.html", "docs/**/*.html",
                     "**/*.mjs", "console/**/*.mjs",
-                    "**/*.yaml", "console/**/*.yaml", "docs/**/*.yaml",
+                    "**/*.yaml", "console/**/*.yaml", "docs/**/*.yaml", "libs/gopherbuzz/**/*.yaml",
                     "docs/guides/integrations/agents/**/*.yaml", "libs/textsearch/**/*.yaml", "libs/train/**/*.yaml",
                     "proto/**/*.yaml",
                     "**/*.yml", "libs/testpairing/**/*.yml",

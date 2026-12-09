@@ -41,6 +41,9 @@ type frame struct {
 	// OpLoadThis. Set from fn.This in OpCall/call, replacing the old per-call
 	// newEnv+define("this") — see the optimization note in OpCall.
 	this Value
+	// act numbers this activation once it accumulates a str, and is 0 until
+	// then: see accumulate.
+	act uint64
 }
 
 // catchEntry records a try/catch handler for structured error propagation.
@@ -101,6 +104,8 @@ type VM struct {
 	// interceptor sees each call into a native; nil runs them directly. It
 	// comes from the ctx the VM is built on, so fibers and callbacks inherit it.
 	interceptor CallInterceptor
+	// tracer is told of each instruction and native entry; nil in normal runs.
+	tracer Tracer
 	// collect tracks instances whose type declares a `collect()` method, and the
 	// roots a sweep marks from. VMs under one owner share it.
 	collect     *collectState
@@ -199,6 +204,7 @@ func NewVM(ctx context.Context) *VM {
 		vm.collect = parent.sweepState()
 	}
 	vm.interceptor, _ = ctx.Value(callInterceptorKey{}).(CallInterceptor)
+	vm.tracer, _ = vm.interceptor.(Tracer)
 	// The VM is reachable from the context every host callable receives, which is
 	// what lets `gc\collect()` ask the interpreter about its own reachability. It is
 	// the only operation that needs this; everything else works from its arguments.
@@ -437,10 +443,12 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 	//   branch reads a register/stack slot rather than dereferencing vm.stepHook
 	//   (a function-pointer field inside the VM struct) on every opcode. In normal
 	//   (non-debug) runs debug is false and the compiler can predict all six hook
-	//   guards in the loop as not-taken without a memory access. The value is
-	//   stable for the duration of a single Exec call; SetStepHook/ClearStepHook
-	//   are never called concurrently with execution.
+	//   guards in the loop as not-taken without a memory access.
+	//   assumes: the hook changes only between runs or inside a native call,
+	//     as magus.pry() arms a step. Both native call sites re-read it, so
+	//     the cost is one load per native call and none per instruction.
 	debug := vm.stepHook != nil
+	tracer := vm.tracer
 	for {
 		ins := fetch(code, f.ip) // unchecked fetch; see fetch_unsafe.go (chunk-terminator invariant)
 		f.ip++
@@ -459,10 +467,15 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 		// session is stepping, it fires once per source-line change before
 		// the line's first instruction executes. frameToDebug reads
 		// lineAt(f.ip-1) — the instruction just fetched — matching this call site.
-		if debug && vm.stepMask&MaskLine != 0 {
-			if line := f.chunk.lineAt(f.ip - 1); line != 0 && line != vm.lastLine {
-				vm.lastLine = line
-				vm.stepHook(StepLine, frameToDebug(f))
+		if debug || tracer != nil {
+			if debug && vm.stepMask&MaskLine != 0 {
+				if line := f.chunk.lineAt(f.ip - 1); line != 0 && line != vm.lastLine {
+					vm.lastLine = line
+					vm.stepHook(StepLine, frameToDebug(f))
+				}
+			}
+			if tracer != nil {
+				tracer.Op(vm, f.chunk, f.ip-1, len(vm.frames))
 			}
 		}
 
@@ -851,17 +864,23 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			// compares — no string comparison needed. On a miss the field index is
 			// found by name scan and learned. Non-object receivers (maps, lists, …)
 			// use getMember.
-			name := vm.asString(f.chunk.Consts[ins.A]).V
 			obj := vm.pop()
+			var inst *objectInst
 			if obj.tag() == tagObject {
-				inst := vm.asObject(obj)
-				ip := f.ip - 1
-				if ip < len(vm.mcache) {
+				inst = vm.asObject(obj)
+				if ip := f.ip - 1; ip < len(vm.mcache) {
 					if e := vm.mcache[ip]; e.def == inst.Def && e.chunk == f.chunk {
 						vm.push(inst.Fields[e.idx])
 						continue
 					}
 				}
+			}
+			// optimization: a cache hit never reads the member's name.
+			//   measured: BenchmarkFieldAccess 37.9 to 35.7 ms/op (median, n=8).
+			//   trade-off: none past the order of two reads.
+			name := vm.asString(f.chunk.Consts[ins.A]).V
+			if inst != nil {
+				ip := f.ip - 1
 				if hit := inst.Def.fieldIndex(name); hit >= 0 {
 					vm.mcacheLearn(ip, f.chunk, inst.Def, int32(hit))
 					vm.push(inst.Fields[hit])
@@ -1033,6 +1052,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 				//   assumes: direct callables don't retain args (audited: stdlib, ffi, and the
 				//     magus host bindings all copy out or consume synchronously).
 				result, err := vm.interceptCall(directFn, vm.stack[calleeIdx+1:stackLen])
+				debug = vm.stepHook != nil // the native may have armed or cleared a step
 				if err != nil {
 					if vm.suspendedAtCall(err, calleeIdx) {
 						return Null, err
@@ -1238,6 +1258,7 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			switch {
 			case direct != nil:
 				result, ferr := vm.interceptCall(direct, vm.stack[recvIdx+1:stackLen])
+				debug = vm.stepHook != nil // the native may have armed or cleared a step
 				if ferr != nil {
 					// The method-call path, which is how a host module's function is
 					// actually reached (`probe.wait()`), so it is where a suspending
@@ -1595,21 +1616,31 @@ func (vm *VM) Exec() (retVal Value, rerr error) {
 			first := Null
 			buf := vm.strScratch[:0]
 			for i, p := range parts {
-				if p.tag() == tagStr {
+				switch p.tag() {
+				case tagStr:
 					s := vm.asString(p)
-					if i == 0 && (s.buf != nil || len(s.V) >= strBufThreshold) {
+					if i == 0 && (ins.B != 0 || s.buf != nil || len(s.V) >= strBufThreshold) {
 						first = p
 						continue
 					}
 					buf = append(buf, s.V...)
-				} else {
+				case tagInt:
+					// optimization: an int part is formatted into the scratch buffer.
+					//   measured: BenchmarkStringInterp 7.55 to 6.53 us/op (median, n=8).
+					//   trade-off: the int format lives here and in Value.String.
+					buf = strconv.AppendInt(buf, int64(p.num()), 10)
+				default:
 					buf = append(buf, p.String()...)
 				}
 			}
 			vm.strScratch = buf // retain the (possibly grown) backing array
 			vm.stack = vm.stack[:len(vm.stack)-n]
 			if first.tag() == tagStr {
-				vm.push(vm.appendString(first, buf))
+				if ins.B != 0 {
+					vm.push(vm.accumulate(f, first, buf))
+				} else {
+					vm.push(vm.appendString(first, buf))
+				}
 			} else {
 				vm.push(vm.newString(string(buf)))
 			}

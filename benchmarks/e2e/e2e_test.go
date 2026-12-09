@@ -80,7 +80,7 @@ func TestRunIsNeverJudgedByTheWorkspaceInTheCwd(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(cwd, "magus.yaml"), nil, 0o644))
 	writeProject(t, cwd, "svc", `
 import "magus";
-magus\project({"targets": {"build": {"human_only": "a person runs this"}}});
+magus\project({"targets": {"build": {"needs_approval": "a test run that needs approval"}}});
 export fun build(ctx: magus\Context, args: [str]) > void {}
 `)
 	t.Chdir(cwd)

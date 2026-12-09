@@ -114,6 +114,43 @@ export fun buzzbench_test(ctx: magus\Context, args: [str]) > void {
     go["go-test"](ctx.withCwd("benchmarks/comparison"));
 }
 
+// Lowers the Go workloads under benchmarks/buzzgen to Buzz modules, with buzzgen.
+// --root . writes each module beside its Go package, at its import path.
+// The support module and refusals.jsonl land in gen/ and move to benchmarks/buzzgen/gen/.
+export fun buzzgen_bench_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["benchmarks/buzzgen/workloads/**/*.go",
+        "buzzgen/*.go", "cmd/buzzgen/*.go", "go.mod", "go.sum",
+        "../../go.work", "../../go.work.sum", "../../mise.toml"]);
+    ctx.writesFiles(["benchmarks/buzzgen/workloads/**/gen/*.buzz", "benchmarks/buzzgen/gen/buzzgen.buzz",
+        "benchmarks/buzzgen/gen/refusals.jsonl", "gen/buzzgen.buzz", "gen/refusals.jsonl"]);
+    // buzzgen removes no module whose package is gone.
+    foreach (stale in fs\glob("benchmarks/buzzgen/workloads/**/gen/*.buzz")) {
+        fs\remove(stale.value);
+    }
+    _ = proc\exec("go", ["run", "./cmd/buzzgen", "--root", ".",
+        "./benchmarks/buzzgen/workloads/..."]);
+    fs\mkdirAll("benchmarks/buzzgen/gen");
+    foreach (name in ["buzzgen.buzz", "refusals.jsonl"]) {
+        fs\copyFile(fs\join("gen", name), fs\join("benchmarks/buzzgen/gen", name));
+    }
+    fs\removeAll("gen");
+    // buzzgen records each file by its absolute path, which names the machine that ran it.
+    final refusals = "benchmarks/buzzgen/gen/refusals.jsonl";
+    final key = "\"file\":\"";
+    final module = "/libs/gopherbuzz/";
+    final lines = mut [<str>];
+    foreach (line in fs\readFile(refusals).split("\n")) {
+        final at = line.indexOf(key);
+        if (at == null) {
+            lines.append(line);
+            continue;
+        }
+        final path = line.sub(at! + key.len());
+        lines.append(line.sub(0, len: at! + key.len()) + path.sub(path.indexOf(module)! + module.len()));
+    }
+    fs\writeFile(refusals, content: lines.join("\n"));
+}
+
 // Fuzzes the lexer for 30s; `magus run fuzz libs/gopherbuzz -- --fuzztime 2m` overrides it.
 // go refuses -fuzz across packages, so go-test's ./... cannot run this.
 export fun fuzz(ctx: magus\Context, args: [str]) > void !> any {

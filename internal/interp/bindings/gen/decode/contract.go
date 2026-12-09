@@ -71,7 +71,7 @@ var HarnessFuncs = []ContractFunc{
 	{Name: "mgs_listModels", Field: "Models", Returns: "[HarnessModel]", Params: "", Required: false, Decode: func(v vm.Value) (any, error) { return decodeHarnessFuncModels(v) }},
 	{Name: "mgs_listSettings", Field: "Settings", Returns: "[Setting]", Params: "", Required: false, Decode: func(v vm.Value) (any, error) { return decodeHarnessFuncSettings(v) }},
 	{Name: "mgs_renderAgents", Field: "RenderAgents", Returns: "[AgentFile]", Params: "agents: [ShippedAgent]", Required: false, Decode: func(v vm.Value) (any, error) { return decodeHarnessFuncRenderAgents(v) }},
-	{Name: "mgs_renderPrompts", Field: "RenderPrompts", Returns: "[Prompt]", Params: "humanOnly: {str: str}", Required: true, Decode: func(v vm.Value) (any, error) { return decodeHarnessFuncRenderPrompts(v) }},
+	{Name: "mgs_renderPrompts", Field: "RenderPrompts", Returns: "[Prompt]", Params: "needsApproval: {str: str}", Required: true, Decode: func(v vm.Value) (any, error) { return decodeHarnessFuncRenderPrompts(v) }},
 }
 
 func decodeContractName(v vm.Value) (string, error) {

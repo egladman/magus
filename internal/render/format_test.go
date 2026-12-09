@@ -187,8 +187,8 @@ var glueArrangements = []glueArrangement{
 	{label: "codex in a mode that never prompts", host: "codex", codex: true, rules: true, event: `{"hook_event_name":"PreToolUse","session_id":"s","permission_mode":"bypassPermissions","tool_name":"Bash","tool_input":{"command":"git push","file_path":"README.md"}}`},
 	{label: "codex approval request for a push", host: "codex", codex: true, rules: true, event: `{"hook_event_name":"PermissionRequest","session_id":"s","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"git push origin HEAD"}}`},
 	{label: "codex approval request for anything else", host: "codex", codex: true, rules: true, event: `{"hook_event_name":"PermissionRequest","session_id":"s","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"rm -rf build"}}`},
-	{label: "codex with a human-only run's prompt rule", host: "codex", codex: true, rules: true, event: `{"hook_event_name":"PreToolUse","session_id":"s","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"magus run agent-bench-run .","file_path":"README.md"}}`},
-	{label: "codex approval request for a human-only run", host: "codex", codex: true, rules: true, event: `{"hook_event_name":"PermissionRequest","session_id":"s","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"magus run agent-bench-run ."}}`},
+	{label: "codex with a needs-approval run's prompt rule", host: "codex", codex: true, rules: true, event: `{"hook_event_name":"PreToolUse","session_id":"s","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"magus run agent-bench-run .","file_path":"README.md"}}`},
+	{label: "codex approval request for a needs-approval run", host: "codex", codex: true, rules: true, event: `{"hook_event_name":"PermissionRequest","session_id":"s","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"magus run agent-bench-run ."}}`},
 	// The payload never overrides the name: an event carrying Codex's turn_id, under a
 	// wiring that names claude-code, gets Claude Code's ask.
 	{label: "claude-code named, Codex-shaped event", host: "claude-code", wantsAsk: true, event: `{"hook_event_name":"PreToolUse","session_id":"s","turn_id":"t","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"git push","file_path":"README.md"}}`},
@@ -367,11 +367,10 @@ func TestGlueRepliesValidateAgainstTheirHostSchema(t *testing.T) {
 	}
 }
 
-// TestGlueLeavesAHumanOnlyRunToCodexsPrompt pins that a plain run of a target the rules file
-// prompts for reaches the person through Codex's own prompt, as a push does: PreToolUse
-// carries the ask as context rather than refusing it, and the approval request leaves the
-// prompt standing. A run no rule matches is refused, naming the person's terminal.
-func TestGlueLeavesAHumanOnlyRunToCodexsPrompt(t *testing.T) {
+// TestGlueLeavesANeedsApprovalRunToCodexsPrompt pins that a plain run of a target the rules
+// file prompts for goes to Codex's own prompt, as a push does. PreToolUse carries the ask
+// as context rather than refusing it, and the approval request leaves the prompt standing. A run no rule matches is refused, naming the person's terminal.
+func TestGlueLeavesANeedsApprovalRunToCodexsPrompt(t *testing.T) {
 	render := func(t *testing.T, command, event, decision string) string {
 		t.Helper()
 		body, _ := runGlue(t, "magus-command.buzz", glueArrangement{host: "codex", codex: true, rules: true,

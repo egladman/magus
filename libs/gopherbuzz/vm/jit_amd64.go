@@ -556,6 +556,9 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 	if len(buf) == 0 {
 		return nil
 	}
+	if jitListen != nil {
+		jitListen(b.Root(), label, buf)
+	}
 	// W^X: map writable, copy, then flip to read+execute so the page is never
 	// simultaneously writable and executable (required under strict W^X kernels).
 	mem := mapExecutable(buf)
