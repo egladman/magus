@@ -15,18 +15,18 @@ import (
 	imagetypes "github.com/egladman/magus/types/image"
 )
 
-type ContainerSuite struct{ suite.Suite }
+type Suite struct{ suite.Suite }
 
-func TestContainerSuite(t *testing.T) { suite.Run(t, new(ContainerSuite)) }
+func TestSuite(t *testing.T) { suite.Run(t, new(Suite)) }
 
-func (s *ContainerSuite) call() containertypes.Call {
+func (s *Suite) call() containertypes.Call {
 	return containertypes.Call{
 		Process: containertypes.Process{Args: []string{"/bin/true"}, Cwd: "/"},
 		Network: containertypes.NetworkNone,
 	}
 }
 
-func (s *ContainerSuite) baseTree() *apitest.Tree {
+func (s *Suite) baseTree() *apitest.Tree {
 	return &apitest.Tree{Nodes: map[string]apitest.Node{
 		"/bin":      {Kind: apitest.NodeDirectory, Mode: 0o755},
 		"/etc":      {Kind: apitest.NodeDirectory, Mode: 0o755},
@@ -36,7 +36,7 @@ func (s *ContainerSuite) baseTree() *apitest.Tree {
 	}}
 }
 
-func (s *ContainerSuite) TestClientSpeaksOverAUnixSocket() {
+func (s *Suite) TestClientSpeaksOverAUnixSocket() {
 	_, err := NewClient("")
 	s.Require().ErrorContains(err, "empty")
 	_, err = NewClient("api.sock")
@@ -148,7 +148,7 @@ type tarEntry struct {
 	body     string
 }
 
-func (s *ContainerSuite) readTar(r io.Reader) map[string]tarEntry {
+func (s *Suite) readTar(r io.Reader) map[string]tarEntry {
 	entries := map[string]tarEntry{}
 	tr := tar.NewReader(r)
 	for {
@@ -166,7 +166,7 @@ func (s *ContainerSuite) readTar(r io.Reader) map[string]tarEntry {
 	}
 }
 
-func (s *ContainerSuite) TestKeyChangesWithEachInput() {
+func (s *Suite) TestKeyChangesWithEachInput() {
 	parent := imagetypes.Digest{Algorithm: "sha256", Encoded: "aa"}
 	mount := []MountDigest{{Destination: "/src", Digest: imagetypes.Digest{Algorithm: "sha256", Encoded: "m1"}}}
 	dirs := []containertypes.PersistentDir{{Name: "cache", Destination: "/cache"}}

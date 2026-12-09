@@ -69,7 +69,7 @@ func ContainerLayer(ctx context.Context, from, to string, process containertypes
 	ws := types.WorkspaceFromContext(ctx)
 	if ws == nil {
 		return imagetypes.Layout{}, types.DiagnosticErrorf(types.MagusfileOnlyMember,
-			"container\\layer: no workspace on the context: mounts resolve against the workspace root and kept layers live in its cache, so it is callable from a magusfile target")
+			"container\\layer: no workspace on the context: call it from a magusfile target, whose workspace root and cache it reads")
 	}
 	cd, ok := ws.(workspaceCacheDir)
 	if !ok || cd.CacheDir() == "" {
@@ -93,7 +93,8 @@ type containerSite struct {
 
 func containerLayer(ctx context.Context, site containerSite, from, to string, call containertypes.Call) (imagetypes.Layout, error) {
 	from, to = resolvePath(ctx, from), resolvePath(ctx, to)
-	reads := []string{from}
+	reads := make([]string, 0, 1+len(call.Mounts))
+	reads = append(reads, from)
 	for _, m := range call.Mounts {
 		reads = append(reads, filepath.Join(site.workspace, m.Source))
 	}
@@ -131,7 +132,7 @@ func containerSocket(root string) (string, error) {
 // file in a refusal.
 func parseContainerAPI(api, file string) (string, error) {
 	if api == "" {
-		return "", fmt.Errorf("container\\layer: user.container.api is unset: name the container API's socket in %s, such as user.container.api: unix:///var/run/docker.sock; `magus doctor` lists where each tool documents it", file)
+		return "", fmt.Errorf("container\\layer: user.container.api is unset: name the container API's socket in %s, such as user.container.api: unix:///var/run/docker.sock, and `magus doctor` lists where each tool documents it", file)
 	}
 	socket, ok := strings.CutPrefix(api, "unix://")
 	if !ok {
