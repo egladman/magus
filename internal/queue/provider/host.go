@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -90,6 +91,7 @@ func typesSource() string {
 const hostDecls = `export extern fun request(method: str, url: str, body: str = "", headers: {str: str} = {<str: str>}) > {str: any} !> any;
 export extern fun codeSpan(text: str) > str !> any;
 export extern fun codeBlock(text: str) > str !> any;
+export extern fun output(command: [str]) > str !> any;
 `
 
 // maxBody bounds a response a provider reads: API answers are small, and an
@@ -97,6 +99,10 @@ export extern fun codeBlock(text: str) > str !> any;
 const maxBody = 32 << 20
 
 var client = &http.Client{Timeout: 60 * time.Second}
+
+// outputTimeout bounds a command a provider reads a local credential from, which
+// answers at once or waits on a prompt nobody will see.
+const outputTimeout = 15 * time.Second
 
 var hostModule = buzz.Module{
 	Name:   "mergequeue",
@@ -106,6 +112,7 @@ var hostModule = buzz.Module{
 		m.MapSet("request", vm.DirectValue("mergequeue.request", request))
 		m.MapSet("codeSpan", vm.DirectValue("mergequeue.codeSpan", literal("codeSpan", types.CodeSpan)))
 		m.MapSet("codeBlock", vm.DirectValue("mergequeue.codeBlock", literal("codeBlock", types.CodeBlock)))
+		m.MapSet("output", vm.DirectValue("mergequeue.output", output))
 		s.SetNativeModule("mergequeue", m)
 		s.SetModuleDecls("mergequeue", hostDecls)
 		s.SetModuleDecls(typesModule, typesSource())
@@ -121,6 +128,30 @@ func literal(name string, render func(string) string) func(context.Context, []vm
 		}
 		return vm.StringValue(render(args[0].AsString())), nil
 	}
+}
+
+// output runs a provider's command and answers its standard output. A script reads a
+// local credential with it, such as the GitHub CLI's. Standard error is discarded, and
+// a nonzero exit is an error.
+func output(ctx context.Context, args []vm.Value) (vm.Value, error) {
+	if len(args) != 1 || !args[0].IsList() || len(args[0].ListItems()) == 0 {
+		return vm.Null, fmt.Errorf("mergequeue.output: want (command: [str]) naming a program")
+	}
+	items := args[0].ListItems()
+	argv := make([]string, len(items))
+	for i, it := range items {
+		if !it.IsString() {
+			return vm.Null, fmt.Errorf("mergequeue.output: command argument %d is %s, not str", i, it.Kind())
+		}
+		argv[i] = it.AsString()
+	}
+	ctx, cancel := context.WithTimeout(ctx, outputTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).Output()
+	if err != nil {
+		return vm.Null, fmt.Errorf("mergequeue.output: %s: %w", argv[0], err)
+	}
+	return vm.StringValue(string(out)), nil
 }
 
 func request(ctx context.Context, args []vm.Value) (vm.Value, error) {
@@ -142,7 +173,7 @@ func request(ctx context.Context, args []vm.Value) (vm.Value, error) {
 			}
 		}
 	}
-	res, err := sendRequest(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return vm.Null, fmt.Errorf("mergequeue.request: %s %s: %w", req.Method, req.URL.Redacted(), err)
 	}
