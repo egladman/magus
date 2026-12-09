@@ -81,7 +81,7 @@ type Chunk struct {
 	// In-memory only, like Doc/Exports' compile-time role; not serialized.
 	Private []string
 	// strHint packs the instruction that last made a string buffer above the
-	// length that buffer reached. Read and written atomically; see bufHint.
+	// length that buffer reached. Read and written atomically; see bufferHint.
 	strHint uint64
 }
 

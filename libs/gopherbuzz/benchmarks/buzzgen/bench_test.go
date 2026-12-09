@@ -50,7 +50,7 @@ func (s *agreeSuite) agrees(name string) {
 		got, err := fromSource.call(ctx)
 		s.Require().NoError(err)
 		s.Equal(w.want, got, "Buzz, compiled from source: %s", lowered.module)
-		s.NoError(fromSource.close())
+		s.Require().NoError(fromSource.close())
 	}
 
 	v, chunks, err := w.precompiled(ctx, s.sources, s.T().TempDir())

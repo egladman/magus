@@ -3,7 +3,7 @@ package lines
 import (
 	"strings"
 
-	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus"
+	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 )
 
 // Index holds the offset each line starts at.
@@ -26,8 +26,8 @@ func (ix *Index) Count() int {
 	return len(ix.starts)
 }
 
-// LineOf returns the line holding offset.
-func (ix *Index) LineOf(offset int) int {
+// LineNumber returns the line holding offset.
+func (ix *Index) LineNumber(offset int) int {
 	// bent: sort.Search is refused, so the binary search is written out.
 	low, high := 0, len(ix.starts)
 	for low < high {
@@ -107,8 +107,8 @@ type Input struct {
 }
 
 func Prepare() *Input {
-	text := corpus.Source(1500, 9)
-	r := corpus.NewRand(13)
+	text := synth.Source(1500, 9)
+	r := synth.NewRand(13)
 	offsets := make([]int, 0, 4000)
 	for i := 0; i < 4000; i++ {
 		offsets = append(offsets, (r.Next(65536)*31+r.Next(4096))%len(text))
@@ -120,7 +120,7 @@ func Run(in *Input) int {
 	ix := NewIndex(in.Text)
 	sum := ix.Count()
 	for _, offset := range in.Offsets {
-		n := ix.LineOf(offset)
+		n := ix.LineNumber(offset)
 		sum = (sum*31 + n + len(ix.Line(n))) % 1000000007
 	}
 	s := Measure(in.Text)

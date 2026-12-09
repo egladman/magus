@@ -3,7 +3,7 @@ package fuzzy
 import (
 	"slices"
 
-	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus"
+	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 )
 
 type Match struct {
@@ -83,7 +83,7 @@ type Input struct {
 
 func Prepare() *Input {
 	return &Input{
-		Candidates: corpus.Paths(3000, 17),
+		Candidates: synth.Paths(3000, 17),
 		Patterns:   []string{"buf", "curln", "tokscan", "ViewSt", "rnd/lay", "ge"},
 	}
 }
