@@ -5,7 +5,9 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	digest "github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -13,7 +15,46 @@ import (
 	"github.com/egladman/magus/libs/codec/json"
 )
 
-const historyCreatedBy = "magus image.assemble"
+const (
+	historyCreatedBy = "magus image.assemble"
+	processCreatedBy = "magus container.layer"
+)
+
+// createdBy is a process layer's history entry: its env names, sorted, then its argv. A
+// value never appears, so a name carrying "=value" is cut at the "=".
+func createdBy(args []string, envNames []string) string {
+	var b strings.Builder
+	b.WriteString(processCreatedBy)
+	names := make([]string, 0, len(envNames))
+	for _, n := range envNames {
+		name, _, _ := strings.Cut(n, "=")
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if len(names) > 0 {
+		b.WriteString(" env=")
+		b.WriteString(strings.Join(names, ","))
+	}
+	b.WriteString(" --")
+	for _, a := range args {
+		b.WriteByte(' ')
+		b.WriteString(quoteArg(a))
+	}
+	return b.String()
+}
+
+// quoteArg quotes an argument only when a space, a quote or an unprintable rune would
+// make the argv ambiguous to a reader.
+func quoteArg(a string) string {
+	ambiguous := func(r rune) bool {
+		return r == '"' || r == '\'' || r == '\\' || unicode.IsSpace(r) || !unicode.IsGraphic(r)
+	}
+	if a != "" && !strings.ContainsFunc(a, ambiguous) {
+		return a
+	}
+	return strconv.Quote(a)
+}
 
 // buildConfig applies spec over base. A nil base is scratch: an empty config carrying
 // only the spec's platform. diffID is the new layer's DiffID, empty when the assemble

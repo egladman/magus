@@ -25,6 +25,7 @@ type Spec struct {
 	// The new layer's entries. An empty set adds no layer: a config-only change.
 	Files       []File
 	Trees       []Tree
+	LayoutTrees []LayoutTree
 	Symlinks    []Symlink
 	Directories []Directory
 
@@ -59,6 +60,17 @@ type Tree struct {
 	ModePolicy       ModePolicy
 	Symlinks         SymlinkPolicy
 	UID, GID         int
+}
+
+// LayoutTree places the entries below Source in another layout's root filesystem at Path,
+// keeping the mode, owner and link each already has. An image's modes are portable, so
+// there is no mode policy. Include and Exclude match as Tree's do. Assemble refuses a
+// LayoutTree until the layout reader is built.
+type LayoutTree struct {
+	Layout           Layout
+	Source           string // absolute path in Layout's root filesystem
+	Path             string // "/" places the entries at the root
+	Include, Exclude []string
 }
 
 // Symlink places one symbolic link at Path pointing at Target.
@@ -183,6 +195,9 @@ func (s Spec) validatePlacements() error {
 		if err := t.validate(); err != nil {
 			return fmt.Errorf("trees[%d]: %w", i, err)
 		}
+	}
+	if len(s.LayoutTrees) > 0 {
+		return fmt.Errorf("layoutTrees[0]: %w", &UnbuiltError{Op: "image.LayoutTree", Missing: "placing from another layout's root filesystem index"})
 	}
 	for i, l := range s.Symlinks {
 		if err := checkImagePath(l.Path); err != nil {

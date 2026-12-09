@@ -110,6 +110,16 @@ type Tree struct {
 	GID        int `buzz:"gid"`
 }
 
+// LayoutTree places the entries below Source in another layout's root filesystem at
+// Path, keeping each one's mode, owner and link.
+type LayoutTree struct {
+	Layout  Layout
+	Source  string
+	Path    string
+	Include []string
+	Exclude []string
+}
+
 // Symlink places one symbolic link in the image.
 type Symlink struct {
 	Path   string
@@ -148,6 +158,7 @@ type Spec struct {
 	Platform    Platform
 	Files       []File
 	Trees       []Tree
+	LayoutTrees []LayoutTree
 	Symlinks    []Symlink
 	Directories []Directory
 	Config      Config

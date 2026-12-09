@@ -372,3 +372,15 @@ func TestAssembleRefusesAWhiteoutName(t *testing.T) {
 	}}, filepath.Join(root, "out"))
 	require.ErrorContains(t, err, "OCI whiteout")
 }
+
+func (s *layerSuite) TestAssemblePlacesFromALayout() {
+	dest := filepath.Join(s.T().TempDir(), "out")
+	_, err := Assemble(s.T().Context(), Spec{Scratch: true, Platform: amd64, LayoutTrees: []LayoutTree{
+		{Layout: Layout{Path: s.T().TempDir()}, Source: "/usr/local/pgsql", Path: "/usr/local/pgsql"},
+	}}, dest)
+	var unbuilt *UnbuiltError
+	s.Require().ErrorAs(err, &unbuilt)
+	s.Equal("image.LayoutTree", unbuilt.Op)
+	s.ErrorContains(err, "image.assemble: layoutTrees[0]: image.LayoutTree is not built yet")
+	s.NoDirExists(dest)
+}

@@ -6374,6 +6374,24 @@ func ObjectLanguage(v spells.Language) vm.Value {
 	return out
 }
 
+func ObjectImageLayoutTree(v imagetypes.LayoutTree, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("layout", ObjectImageLayout(v.Layout, enums))
+	out.MapSet("source", vm.StringValue(v.Source))
+	out.MapSet("path", vm.StringValue(v.Path))
+	itemsInclude := make([]vm.Value, len(v.Include))
+	for indexInclude := range v.Include {
+		itemsInclude[indexInclude] = vm.StringValue(v.Include[indexInclude])
+	}
+	out.MapSet("include", vm.ListValue(itemsInclude))
+	itemsExclude := make([]vm.Value, len(v.Exclude))
+	for indexExclude := range v.Exclude {
+		itemsExclude[indexExclude] = vm.StringValue(v.Exclude[indexExclude])
+	}
+	out.MapSet("exclude", vm.ListValue(itemsExclude))
+	return out
+}
+
 func ObjectReleaseCycle(v spells.ReleaseCycle) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("cycle", vm.StringValue(v.Cycle))
@@ -7038,6 +7056,11 @@ func ObjectImageSpec(v imagetypes.Spec, enums ffi.EnumCases) vm.Value {
 		itemsTrees[indexTrees] = ObjectImageTree(v.Trees[indexTrees], enums)
 	}
 	out.MapSet("trees", vm.ListValue(itemsTrees))
+	itemsLayoutTrees := make([]vm.Value, len(v.LayoutTrees))
+	for indexLayoutTrees := range v.LayoutTrees {
+		itemsLayoutTrees[indexLayoutTrees] = ObjectImageLayoutTree(v.LayoutTrees[indexLayoutTrees], enums)
+	}
+	out.MapSet("layoutTrees", vm.ListValue(itemsLayoutTrees))
 	itemsSymlinks := make([]vm.Value, len(v.Symlinks))
 	for indexSymlinks := range v.Symlinks {
 		itemsSymlinks[indexSymlinks] = ObjectImageSymlink(v.Symlinks[indexSymlinks])
