@@ -84,7 +84,7 @@ type delivery struct {
 	msg vm.Value
 	// hold keeps msg while the delivery waits: an earlier answer's calls would
 	// otherwise leave nothing naming it.
-	hold    *vm.Pin
+	hold     *vm.Pin
 	event    Event
 	state    UploadState
 	response *Response
