@@ -77,7 +77,7 @@ func (s *stdSuite) TestContainerLayerRunsThroughTheNamedAPI() {
 	s.Require().NoError(err)
 	s.Len(first.Layers, 2)
 	s.Equal(1, runs)
-	s.Equal([]string{filepath.Join(root, "src") + ":/src:ro"}, srv.Created()[0].Binds)
+	s.Equal([]apitest.Mount{{Type: "bind", Source: filepath.Join(root, "src"), Target: "/src", ReadOnly: true}}, srv.Created()[0].Mounts)
 
 	second, err := ContainerLayer(ctx, base, filepath.Join(root, "again"), process, "none", mounts, nil)
 	s.Require().NoError(err)
