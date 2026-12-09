@@ -5,16 +5,24 @@
 namespace pine;
 
 import "result";
+import "serialize";
 
 export enum NodeKind { element, text }
 
-// On names the DOM events a handler can answer.
-export enum On { click, input, change }
+// On names the DOM events a handler can answer. keydown arrives with
+// event.key holding the key's name, such as "Enter" or "s".
+export enum On { click, input, change, keydown }
 
 // Capture picks the camera a file input opens on a phone.
 export enum Capture { none, environment, user }
 
-export enum EffectKind { upload, preview }
+export enum EffectKind { upload, preview, send }
+
+// Method is a request's HTTP method; its value is the name on the wire.
+export enum<str> Method { get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE" }
+
+// BodyKind says what a request's Body sends.
+export enum BodyKind { none, json, file }
 
 export object Attr {
     name: str,
@@ -25,6 +33,16 @@ export object Attr {
 export object Handler::<G> {
     on: On,
     msg: G,
+}
+
+// Key answers a key press anywhere on the page with msg. name is the
+// browser's key name, such as "Enter", "Escape" or "s". A press in a text
+// field, or with Control, Alt or Meta held, reaches a Key only when typing
+// is set. A press an element's keydown handler answers never does.
+export object Key::<G> {
+    name: str,
+    msg: G,
+    typing: bool = false,
 }
 
 export object Node::<G> {
@@ -46,11 +64,47 @@ export object File {
     mime: str,
 }
 
+// Body is what a request sends. Build one with json or file; the default
+// sends nothing.
+export object Body {
+    kind: BodyKind = BodyKind.none,
+    // text is a json body's JSON.
+    text: str = "",
+    file: File? = null,
+}
+
+// Request is one request to the page's own origin. pine encodes query
+// into the URL.
+export object Request {
+    method: Method = Method.get,
+    url: str,
+    query: {str: str} = {},
+    body: Body = Body{},
+}
+
+// Response is what the server answered a sent Request, whatever its status.
+export object Response {
+    status: int,
+    body: str,
+    headers: {str: str} = {},
+
+    // json decodes body, failing when it is not JSON.
+    fun json() > result\Result::<serialize\Boxed> {
+        try {
+            return result\ok::<serialize\Boxed>(serialize\jsonDecode(this.body));
+        } catch (err: serialize\JsonParseError) {
+            return result\fail::<serialize\Boxed>(err.message ?? "the response is not JSON");
+        }
+    }
+}
+
 // Event carries what the browser reported with a message. A field no event
 // of that kind sets keeps its default.
 export object Event {
     // value is an input's text, or the address a preview made.
     value: str = "",
+    // key is the name of the key a keydown reported.
+    key: str = "",
     checked: bool = false,
     files: [File] = [],
     // loaded and total count an upload's bytes.
@@ -58,35 +112,47 @@ export object Event {
     total: int = 0,
     // status is the HTTP status an upload ended with, 0 when none arrived.
     status: int = 0,
+    // response is what a sent Request got back.
+    response: Response? = null,
     error: result\Diagnostic? = null,
 }
 
-// Effect is work the host does after update returns. Build one with upload
-// or preview.
+// Effect is work the host does after update returns. Build one with
+// upload, preview or send.
 export object Effect::<G> {
     kind: EffectKind,
-    file: File,
+    file: File? = null,
     url: str = "",
     field: str = "",
+    request: Request? = null,
     progress: G? = null,
     done: G,
     failed: G,
 }
 
 // Program is one interface. init receives the root element's data-
-// attributes, keyed without the prefix. update changes model in place and
-// returns the effects to run.
+// attributes, keyed without the prefix. start returns effects to run once
+// the first view is on the page, such as loading its data. update changes
+// model in place and returns the effects to run. keys returns the key
+// presses the page answers, read after every update.
 export object Program::<M, G> {
     init: fun (flags: {str: str}) > M,
+    start: fun (model: M) > [Effect::<G>] = fun (model: M) > [Effect::<G>] => [],
     update: fun (model: M, msg: G, event: Event) > [Effect::<G>],
     view: fun (model: M) > Node::<G>,
+    keys: fun (model: M) > [Key::<G>] = fun (model: M) > [Key::<G>] => [],
 }
 
 /// @private
-extern fun PineMount(rootId: str, init: any, render: any, step: any) > str;
+extern fun PineMount(rootId: str, init: any, start: any, render: any, keys: any, step: any) > str;
 
 export fun attr(name: str, value: str) > Attr {
     return Attr{ name = name, value = value };
+}
+
+// key answers the key named name with msg, except while the person types.
+export fun key::<G>(name: str, msg: G) > Key::<G> {
+    return Key::<G>{ name = name, msg = msg };
 }
 
 export fun text::<G>(content: str) > Node::<G> {
@@ -197,6 +263,37 @@ export fun upload::<G>(file: File, url: str, field: str, progress: G, done: G, f
     return Effect::<G>{ kind = EffectKind.upload, file = file, url = url, field = field, progress = progress, done = done, failed = failed };
 }
 
+// json is a Body sending text as application/json.
+export fun json(text: str) > Body {
+    return Body{ kind = BodyKind.json, text = text };
+}
+
+// file is a Body sending the picked file whole, typed with its MIME type.
+export fun file(picked: File) > Body {
+    return Body{ kind = BodyKind.file, file = picked };
+}
+
+// send sends req. done arrives with event.response for any status, a 404 or
+// 500 included. failed arrives with event.error when no response came.
+export fun send::<G>(req: Request, done: G, failed: G) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.send, request = req, done = done, failed = failed };
+}
+
+// withProgress returns effect answering each step of its upload with
+// progress, carrying event.loaded and event.total.
+export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
+    return Effect::<G>{
+        kind = effect.kind,
+        file = effect.file,
+        url = effect.url,
+        field = effect.field,
+        request = effect.request,
+        progress = progress,
+        done = effect.done,
+        failed = effect.failed,
+    };
+}
+
 // preview makes an address an image can show file from. ready arrives with
 // event.value holding it.
 export fun preview::<G>(file: File, ready: G, failed: G) > Effect::<G> {
@@ -212,10 +309,13 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
         init: fun (flags: {str: str}) > void {
             held.append(program.init(flags));
         },
+        start: fun () > [Effect::<G>] => program.start(held[0]),
         render: fun () > Node::<G> => program.view(held[0]),
+        keys: fun () > [Key::<G>] => program.keys(held[0]),
         step: fun (
             msg: G,
             value: str,
+            key: str,
             checked: bool,
             ids: [int],
             names: [str],
@@ -224,11 +324,18 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
             loaded: int,
             total: int,
             status: int,
+            responded: bool,
+            body: str,
+            headers: {str: str},
             failure: str,
         ) > [Effect::<G>] {
             final files = mut [<File>];
             foreach (i, id in ids) {
                 files.append(File{ id = id, name = names[i], size = sizes[i], mime = mimes[i] });
+            }
+            var response: Response? = null;
+            if (responded) {
+                response = Response{ status = status, body = body, headers = headers };
             }
             var error: result\Diagnostic? = null;
             if (failure != "") {
@@ -237,7 +344,17 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
             return program.update(
                 held[0],
                 msg: msg,
-                event: Event{ value = value, checked = checked, files = files, loaded = loaded, total = total, status = status, error = error },
+                event: Event{
+                    value = value,
+                    key = key,
+                    checked = checked,
+                    files = files,
+                    loaded = loaded,
+                    total = total,
+                    status = status,
+                    response = response,
+                    error = error,
+                },
             );
         },
     );

@@ -130,14 +130,54 @@ func (b *browser) Listen(root browserElement, event string, fn func(key string, 
 		if !holder.Truthy() || !el.Call("contains", holder).Bool() {
 			return nil
 		}
-		fn(holder.Call("getAttribute", "data-on-"+event).String(), b.event(target))
+		fn(holder.Call("getAttribute", "data-on-"+event).String(), b.event(args[0]))
 		return nil
 	}))
 }
 
-// event reads what an input reports; other elements report nothing.
-func (b *browser) event(target js.Value) Event {
+// ListenKeys listens on the document, so a press reaches the page wherever
+// focus is. A press under a data-on-keydown element in root is that
+// element's to answer.
+func (b *browser) ListenKeys(root browserElement, fn func(press KeyPress) bool) {
+	b.doc.Call("addEventListener", "keydown", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		e := args[0]
+		if e.Get("defaultPrevented").Bool() {
+			return nil
+		}
+		target := e.Get("target")
+		if target.Get("closest").Type() == js.TypeFunction {
+			if holder := target.Call("closest", "[data-on-keydown]"); holder.Truthy() && root.v.Call("contains", holder).Bool() {
+				return nil
+			}
+		}
+		press := KeyPress{
+			Key:      e.Get("key").String(),
+			Typing:   typing(target),
+			Modified: e.Get("ctrlKey").Bool() || e.Get("altKey").Bool() || e.Get("metaKey").Bool(),
+		}
+		if fn(press) {
+			e.Call("preventDefault")
+		}
+		return nil
+	}))
+}
+
+// typing reports whether target takes typed text.
+func typing(target js.Value) bool {
+	switch target.Get("tagName").String() {
+	case "INPUT", "TEXTAREA", "SELECT":
+		return true
+	}
+	return target.Get("isContentEditable").Bool()
+}
+
+// event reads what an input or a key reports; other elements report nothing.
+func (b *browser) event(e js.Value) Event {
 	var ev Event
+	if k := e.Get("key"); k.Type() == js.TypeString {
+		ev.Key = k.String()
+	}
+	target := e.Get("target")
 	if v := target.Get("value"); v.Type() == js.TypeString {
 		ev.Value = v.String()
 	}
@@ -218,6 +258,71 @@ func (b *browser) Upload(req UploadRequest, report func(UploadState)) {
 	})
 	xhr.Call("open", "POST", req.URL)
 	xhr.Call("send", form)
+}
+
+func (b *browser) Send(req Request, progress func(loaded, total int), report func(Response)) {
+	var body any
+	xhr := js.Global().Get("XMLHttpRequest").New()
+	xhr.Call("open", req.Method, req.URL)
+	switch req.Body.Kind {
+	case BodyJSON:
+		xhr.Call("setRequestHeader", "Content-Type", "application/json")
+		body = req.Body.Text
+	case BodyFile:
+		f, err := b.file(req.Body.FileID)
+		if err != nil {
+			report(Response{Err: err})
+			return
+		}
+		body = f
+	}
+
+	var funcs []js.Func
+	listen := func(target js.Value, event string, fn func(e js.Value)) {
+		cb := js.FuncOf(func(_ js.Value, args []js.Value) any {
+			fn(args[0])
+			return nil
+		})
+		funcs = append(funcs, cb)
+		target.Call("addEventListener", event, cb)
+	}
+	finish := func(resp Response) {
+		report(resp)
+		for _, cb := range funcs {
+			cb.Release()
+		}
+	}
+	if progress != nil {
+		listen(xhr.Get("upload"), "progress", func(e js.Value) {
+			progress(e.Get("loaded").Int(), e.Get("total").Int())
+		})
+	}
+	listen(xhr, "load", func(js.Value) {
+		finish(Response{
+			Status:  xhr.Get("status").Int(),
+			Body:    xhr.Get("responseText").String(),
+			Headers: headers(xhr.Call("getAllResponseHeaders").String()),
+		})
+	})
+	listen(xhr, "error", func(js.Value) {
+		finish(Response{Err: errors.New("the request could not reach the server")})
+	})
+	listen(xhr, "abort", func(js.Value) {
+		finish(Response{Err: errors.New("the request was cancelled")})
+	})
+	xhr.Call("send", body)
+}
+
+// headers reads getAllResponseHeaders' CRLF-separated "name: value" lines.
+// Names arrive lowercased.
+func headers(raw string) map[string]string {
+	out := map[string]string{}
+	for line := range strings.SplitSeq(raw, "\r\n") {
+		if name, value, ok := strings.Cut(line, ": "); ok {
+			out[name] = value
+		}
+	}
+	return out
 }
 
 func (b *browser) Report(err error) {

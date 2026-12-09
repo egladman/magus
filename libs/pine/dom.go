@@ -13,11 +13,19 @@ type DOM[E Element[E]] interface {
 	// data-on-<event> value of the nearest element at or above the target;
 	// an event with no such element is dropped.
 	Listen(root E, event string, fn func(key string, ev Event))
+	// ListenKeys calls fn for each key press on the page that no
+	// data-on-keydown element under root answered. When fn reports it used
+	// the press, the browser's own handling of it is cancelled.
+	ListenKeys(root E, fn func(press KeyPress) bool)
 	// PreviewURL returns an address an img can load the file from.
 	PreviewURL(fileID int) (string, error)
 	// Upload posts the file and returns at once. It calls report for each
 	// progress step, then exactly once with Done or Err set.
 	Upload(req UploadRequest, report func(UploadState))
+	// Send sends req to the page's own origin and returns at once. It calls
+	// progress, when not nil, for each step of a file body's upload, then
+	// report exactly once.
+	Send(req Request, progress func(loaded, total int), report func(Response))
 	// Report shows the person operating the page an error the program
 	// could not answer.
 	Report(err error)
@@ -34,11 +42,21 @@ type Element[E any] interface {
 	RemoveChild(index int)
 }
 
-// Event is what the page reported with a click, input or change.
+// Event is what the page reported with a click, input, change or keydown.
+// Key is the key's name, set only by a keydown.
 type Event struct {
 	Value   string
+	Key     string
 	Checked bool
 	Files   []File
+}
+
+// KeyPress is a key press no element answered. Typing reports focus in a
+// text field, Modified a held Control, Alt or Meta.
+type KeyPress struct {
+	Key      string
+	Typing   bool
+	Modified bool
 }
 
 // File names a picked file. ID is the DOM's handle for PreviewURL and Upload.
@@ -54,6 +72,40 @@ type UploadRequest struct {
 	FileID int
 	URL    string
 	Field  string
+}
+
+// BodyKind says what a Request's Body sends, matching pine.buzz's BodyKind.
+type BodyKind int
+
+const (
+	BodyNone BodyKind = iota
+	BodyJSON
+	BodyFile
+)
+
+// Body is what a Request sends: Text as application/json, or the picked
+// file FileID whole, typed with its MIME type.
+type Body struct {
+	Kind   BodyKind
+	Text   string
+	FileID int
+}
+
+// Request is one request to the page's own origin. URL carries the query
+// already encoded.
+type Request struct {
+	Method string
+	URL    string
+	Body   Body
+}
+
+// Response is how a Request ended. Err is set when no response came;
+// otherwise the rest hold what the server answered, whatever the status.
+type Response struct {
+	Status  int
+	Body    string
+	Headers map[string]string
+	Err     error
 }
 
 // UploadState is one report from an upload. Status is the HTTP status, 0
