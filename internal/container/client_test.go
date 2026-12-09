@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -65,7 +66,9 @@ func (s *ClientSuite) TestClientSpeaksOverAUnixSocket() {
 
 	image, err := apitest.LayoutTar("base:1", s.baseTree())
 	s.Require().NoError(err)
-	s.Require().NoError(c.Load(ctx, bytes.NewReader(image)))
+	imageID, err := c.Load(ctx, bytes.NewReader(image))
+	s.Require().NoError(err)
+	s.True(strings.HasPrefix(imageID, "sha256:"), "Load returns the ID the API reports, %q", imageID)
 	s.Equal(int64(len(image)), srv.Loaded())
 
 	unset := s.call()
@@ -133,10 +136,18 @@ func (s *ClientSuite) TestClientSpeaksOverAUnixSocket() {
 	s.Equal(tarEntry{typeflag: tar.TypeLink, mode: 0o4755, uid: 1000, gid: 100, linkname: "out/new.txt"}, entries["out/link"])
 	s.Equal(byte(tar.TypeDir), entries["out/"].typeflag)
 
+	s.Require().ErrorAs(c.RemoveImage(ctx, imageID), &apiErr)
+	s.Equal(409, apiErr.Status, "an image a container uses stays")
+
 	s.Require().NoError(c.Remove(ctx, "magus-step"))
 	_, err = c.Changes(ctx, id)
 	s.Require().ErrorAs(err, &apiErr)
 	s.Equal(404, apiErr.Status)
+
+	s.Require().NoError(c.RemoveImage(ctx, imageID))
+	_, err = c.Create(ctx, "", "base:1", s.call())
+	s.Require().ErrorAs(err, &apiErr)
+	s.Equal(404, apiErr.Status, "removing the image by ID drops its reference too")
 }
 
 // tarEntry is what an export test asserts of one tar member; times and the

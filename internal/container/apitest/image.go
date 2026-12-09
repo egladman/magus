@@ -37,15 +37,17 @@ type manifest struct {
 	Layers        []descriptor `json:"layers"`
 }
 
-// image is one loaded image: the tree its layers make, under every name it answers to.
+// image is one loaded image: the tree its layers make, under every name it answers
+// to. names[0] is id.
 type image struct {
+	id    string
 	names []string
 	tree  *Tree
 }
 
 // loadLayout reads an OCI image layout as one tar, as POST /images/load takes it.
-// Each manifest in index.json becomes an image named by its ref.name annotation
-// and by its manifest digest.
+// Each manifest in index.json becomes an image whose id is its config digest, also
+// named by its ref.name annotation.
 func loadLayout(r io.Reader) ([]image, error) {
 	files := map[string][]byte{}
 	tr := tar.NewReader(r)
@@ -90,7 +92,7 @@ func loadLayout(r io.Reader) ([]image, error) {
 				return nil, fmt.Errorf("layer %s: %w", l.Digest, err)
 			}
 		}
-		img := image{names: []string{d.Digest}, tree: tree}
+		img := image{id: m.Config.Digest, names: []string{m.Config.Digest}, tree: tree}
 		if name := d.Annotations[refNameAnnotation]; name != "" {
 			img.names = append(img.names, name)
 		}

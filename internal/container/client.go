@@ -165,28 +165,69 @@ func (c *Client) Version(ctx context.Context) (Version, error) {
 	return Version{Name: raw.Platform.Name, Version: raw.Version, APIVersion: raw.APIVersion, OS: raw.OS, Architecture: raw.Arch}, nil
 }
 
-// Load sends an image tar, as a layout writes it, to the container API. An error
-// the API reports inside its 200 answer is returned.
-func (c *Client) Load(ctx context.Context, image io.Reader) error {
+// Load sends an image tar, as a layout writes it, to the container API. It returns
+// the image ID the API reports, else the reference it reports. An error the API
+// reports inside its 200 answer is returned.
+func (c *Client) Load(ctx context.Context, image io.Reader) (string, error) {
 	resp, err := c.versioned(ctx, "load", http.MethodPost, "/images/load", url.Values{"quiet": {"1"}}, image, "application/x-tar")
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
+	var id, ref string
 	dec := json.NewDecoder(resp.Body)
 	for {
 		var line struct {
-			Error string `json:"error"`
+			Stream string `json:"stream"`
+			Error  string `json:"error"`
 		}
 		if err := dec.Decode(&line); errors.Is(err, io.EOF) {
-			return nil
+			break
 		} else if err != nil {
-			return fmt.Errorf("container: load: %w", err)
+			return "", fmt.Errorf("container: load: %w", err)
 		}
 		if line.Error != "" {
-			return fmt.Errorf("container: load: %s", line.Error)
+			return "", fmt.Errorf("container: load: %s", line.Error)
+		}
+		msg := strings.TrimSpace(line.Stream)
+		if v, ok := strings.CutPrefix(msg, "Loaded image ID: "); ok && id == "" {
+			id = v
+		} else if v, ok := strings.CutPrefix(msg, "Loaded image: "); ok && ref == "" {
+			ref = v
 		}
 	}
+	switch {
+	case id != "":
+		return id, nil
+	case ref != "":
+		return ref, nil
+	default:
+		return "", errors.New("container: load: the container API named no loaded image")
+	}
+}
+
+// RemoveImage removes the image ref, an ID or a reference. The API refuses an
+// image a container still uses.
+func (c *Client) RemoveImage(ctx context.Context, ref string) error {
+	resp, err := c.versioned(ctx, "remove image", http.MethodDelete, "/images/"+ref, nil, nil, "")
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
+// containerImage is the ID of the image the container id was made from.
+func (c *Client) containerImage(ctx context.Context, id string) (string, error) {
+	resp, err := c.versioned(ctx, "inspect", http.MethodGet, fmt.Sprintf("/containers/%s/json", id), nil, nil, "")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var out struct{ Image string }
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", fmt.Errorf("container: inspect: %w", err)
+	}
+	return out.Image, nil
 }
 
 // mount is one HostConfig.Mounts member. Type is the API's own word: a bind for a
@@ -375,9 +416,10 @@ func (c *Client) Export(ctx context.Context, id string) (io.ReadCloser, error) {
 	return c.stream(ctx, "export", fmt.Sprintf("/containers/%s/export", id), nil)
 }
 
-// Remove removes the container id, an id or a name, stopping it first if it runs.
+// Remove removes the container id, an id or a name, and its anonymous volumes. It
+// stops the container first if it runs.
 func (c *Client) Remove(ctx context.Context, id string) error {
-	resp, err := c.versioned(ctx, "remove", http.MethodDelete, "/containers/"+id, url.Values{"force": {"1"}}, nil, "")
+	resp, err := c.versioned(ctx, "remove", http.MethodDelete, "/containers/"+id, url.Values{"force": {"1"}, "v": {"1"}}, nil, "")
 	if err != nil {
 		return err
 	}

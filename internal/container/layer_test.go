@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -90,13 +91,25 @@ func (s *LayerSuite) TestAMissRunsTheProcessAndAHitStartsNone() {
 
 	created := s.srv.Created()
 	s.Require().Len(created, 1)
-	s.Equal(map[string]string{"PATH": "/bin", "A": "call"}, created[0].Process.Env, "the call's env merges over the layout's")
-	s.Equal("/src", created[0].Process.Cwd)
-	s.Equal("none", created[0].Network)
-	s.Equal([]apitest.Mount{
-		{Type: "bind", Source: filepath.Join(s.workspace, "src"), Target: "/src", ReadOnly: true},
-		{Type: "volume", Source: "magus-ccache", Target: "/root/.cache/ccache"},
-	}, created[0].Mounts)
+	got := created[0]
+	s.True(strings.HasPrefix(got.Name, "magus-layer-"), got.Name)
+	got.Name = ""
+	parent, err := openParent(s.T().Context(), s.base)
+	s.Require().NoError(err)
+	s.Equal(apitest.Created{
+		Image: parent.manifest.Config.Digest.String(),
+		Process: containertypes.Process{
+			Args: s.call(containertypes.NetworkNone).Process.Args,
+			Env:  map[string]string{"PATH": "/bin", "A": "call"},
+			Cwd:  "/src",
+		},
+		Network: "none",
+		Mounts: []apitest.Mount{
+			{Type: "bind", Source: filepath.Join(s.workspace, "src"), Target: "/src", ReadOnly: true},
+			{Type: "volume", Source: "magus-ccache", Target: "/root/.cache/ccache"},
+		},
+	}, got, "the image is the ID the load reports, and the call's env merges over the layout's")
+	s.True(notFound(s.client.RemoveImage(s.T().Context(), got.Image)), "a run removes the image it loaded")
 
 	index, err := image.RootFSIndex(s.T().Context(), first.Layout)
 	s.Require().NoError(err)
@@ -156,6 +169,10 @@ func (s *LayerSuite) TestAFailedRunKeepsItsContainerUntilTheNextRun() {
 	s.Contains(out.String(), " as "+name)
 	_, err = s.client.Changes(ctx, name)
 	s.Require().NoError(err, "the failed container is left to inspect")
+	var apiErr *APIError
+	imageID := s.srv.Created()[0].Image
+	s.Require().ErrorAs(s.client.RemoveImage(ctx, imageID), &apiErr)
+	s.Equal(409, apiErr.Status, "the kept container keeps its image")
 
 	out.Reset()
 	s.srv.OnProcess(s.build(0))
@@ -163,10 +180,8 @@ func (s *LayerSuite) TestAFailedRunKeepsItsContainerUntilTheNextRun() {
 	s.Require().NoError(err)
 	s.Contains(out.String(), "container\\layer: removed "+name)
 	s.Len(s.srv.Created(), 2)
-	err = s.client.Remove(ctx, name)
-	var apiErr *APIError
-	s.Require().ErrorAs(err, &apiErr)
-	s.Equal(404, apiErr.Status, "a run that succeeds removes its own container")
+	s.True(notFound(s.client.Remove(ctx, name)), "a run that succeeds removes its own container")
+	s.True(notFound(s.client.RemoveImage(ctx, imageID)), "and the image it loaded")
 }
 
 func (s *LayerSuite) TestAPersistentDirectoryKeysByPathNotContents() {

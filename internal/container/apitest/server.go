@@ -74,14 +74,17 @@ type Mount struct {
 }
 
 // Server is an in-process container API on a unix socket. It serves /version,
-// images/load and the container create, start, wait, logs, changes, export and
-// delete requests. An endpoint it has not built answers 501.
+// images/load, image delete and the container create, start, wait, inspect, logs,
+// changes, export and delete requests. An endpoint it has not built answers 501.
+// Like Docker's classic store, it names a loaded image by its config digest and
+// its ref.name, never by its manifest digest.
 type Server struct {
 	socket string
 
 	mu         sync.Mutex
 	process    func(*Tree, containertypes.Process) int
 	images     map[string]*Tree
+	imageIDs   map[string]string
 	boxes      map[string]*box
 	names      map[string]string
 	created    []Created
@@ -89,6 +92,7 @@ type Server struct {
 }
 
 type box struct {
+	image   string
 	process containertypes.Process
 	orig    *Tree
 	cur     *Tree
@@ -108,7 +112,8 @@ func New(t testing.TB) *Server {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) }) // a leftover temp dir fails no test
 	s := &Server{
 		socket: filepath.Join(dir, "api.sock"),
-		images: map[string]*Tree{},
+		images:   map[string]*Tree{},
+		imageIDs: map[string]string{},
 		boxes:  map[string]*box{},
 		names:  map[string]string{},
 	}
@@ -166,7 +171,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /{ver}/containers/{id}/logs", s.versioned(s.logs))
 	mux.HandleFunc("GET /{ver}/containers/{id}/changes", s.versioned(s.changes))
 	mux.HandleFunc("GET /{ver}/containers/{id}/export", s.versioned(s.export))
+	mux.HandleFunc("GET /{ver}/containers/{id}/json", s.versioned(s.inspect))
 	mux.HandleFunc("DELETE /{ver}/containers/{id}", s.versioned(s.remove))
+	mux.HandleFunc("DELETE /{ver}/images/{ref}", s.versioned(s.removeImage))
 	return mux
 }
 
@@ -215,13 +222,24 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.loadedSize += int64(len(body))
+	var lines []map[string]string
 	for _, img := range imgs {
 		for _, name := range img.names {
 			s.images[name] = img.tree
+			s.imageIDs[name] = img.id
+		}
+		lines = append(lines, map[string]string{"stream": "Loaded image ID: " + img.id + "\n"})
+		for _, name := range img.names[1:] {
+			lines = append(lines, map[string]string{"stream": "Loaded image: " + name + "\n"})
 		}
 	}
 	s.mu.Unlock()
-	reply(w, http.StatusOK, map[string]string{"stream": fmt.Sprintf("Loaded %d image(s)\n", len(imgs))})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	enc := json.NewEncoder(w)
+	for _, line := range lines {
+		_ = enc.Encode(line) // the status is sent; a client gone mid-body has nothing to hear
+	}
 }
 
 type createBody struct {
@@ -286,7 +304,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	if name != "" {
 		s.names[name] = id
 	}
-	s.boxes[id] = &box{process: p, orig: img.Clone(), cur: img.Clone()}
+	s.boxes[id] = &box{image: s.imageIDs[b.Image], process: p, orig: img.Clone(), cur: img.Clone()}
 	s.created = append(s.created, Created{Name: name, Image: b.Image, Process: p, Network: b.HostConfig.NetworkMode, Mounts: b.HostConfig.Mounts})
 	reply(w, http.StatusCreated, map[string]any{"Id": id, "Warnings": []string{}})
 }
@@ -383,7 +401,45 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes()) // the status is sent; a client gone mid-body has nothing to hear
 }
 
+func (s *Server) inspect(w http.ResponseWriter, r *http.Request) {
+	if b, ok := s.box(w, r); ok {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		reply(w, http.StatusOK, map[string]string{"Id": s.boxID(r), "Image": b.image})
+	}
+}
+
+func (s *Server) removeImage(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ref := r.PathValue("ref")
+	id, ok := s.imageIDs[ref]
+	if !ok {
+		fail(w, http.StatusNotFound, "No such image: %s", ref)
+		return
+	}
+	for boxID, b := range s.boxes {
+		if b.image == id {
+			fail(w, http.StatusConflict, "conflict: unable to delete %s - image is being used by container %s", ref, boxID)
+			return
+		}
+	}
+	for name, named := range s.imageIDs {
+		if named == id {
+			delete(s.imageIDs, name)
+			delete(s.images, name)
+		}
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// remove refuses a request without force=1 and v=1: without them Docker leaves a
+// running container and an image's anonymous volumes behind.
 func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
+	if q := r.URL.Query(); q.Get("force") != "1" || q.Get("v") != "1" {
+		fail(w, http.StatusBadRequest, "apitest: remove must send force=1 and v=1, got %q", r.URL.RawQuery)
+		return
+	}
 	if _, ok := s.box(w, r); !ok {
 		return
 	}
