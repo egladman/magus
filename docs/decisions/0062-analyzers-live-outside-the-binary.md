@@ -130,3 +130,12 @@ proved by its artifact when its change lands.
 
 The design's own "Not verified" section lists the claims it did not check against the tree. This
 ADR does not carry those claims as facts. Settle each one in the change that depends on it.
+
+## Amendments
+
+### 2026-12-09: the two libraries move under libs/magus
+
+[ADR 0076](0076-a-library-under-libs-is-a-nested-module-that-imports-nothing-of-magus-outside-libs.md)
+puts a library that holds magus-specific behavior under `libs/magus`. `libs/analyzer`
+moves to `libs/magus/analyzer`, and `libs/guardrule` moves to `libs/magus/guardrule`. The
+rows above keep the old paths. Nothing has moved yet.
