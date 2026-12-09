@@ -3,7 +3,7 @@ package replace
 import (
 	"strings"
 
-	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus"
+	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 )
 
 type Input struct {
@@ -13,7 +13,7 @@ type Input struct {
 
 func Prepare() *Input {
 	return &Input{
-		Text:  corpus.Source(1500, 27),
+		Text:  synth.Source(1500, 27),
 		Words: []string{"buffer", "cursor", "token", "render", "layout", "return", "state", "undo"},
 	}
 }
@@ -43,5 +43,5 @@ func Run(in *Input) int {
 		}
 	}
 	text = Reindent(text)
-	return (sum*31 + len(text) + corpus.Checksum(text[:64])) % 1000000007
+	return (sum*31 + len(text) + synth.Checksum(text[:64])) % 1000000007
 }

@@ -1,6 +1,6 @@
 package gapbuffer
 
-import "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus"
+import "github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 
 type Buffer struct {
 	data     []byte
@@ -64,12 +64,12 @@ func (b *Buffer) String() string {
 
 type Input struct {
 	Text  string
-	Edits []corpus.Edit
+	Edits []synth.Edit
 }
 
 func Prepare() *Input {
-	text := corpus.Source(600, 3)
-	return &Input{Text: text, Edits: corpus.Edits(3000, len(text), 5)}
+	text := synth.Source(600, 3)
+	return &Input{Text: text, Edits: synth.Edits(3000, len(text), 5)}
 }
 
 func Run(in *Input) int {
@@ -81,5 +81,5 @@ func Run(in *Input) int {
 			b.Insert(e.Pos, e.Text)
 		}
 	}
-	return (corpus.Checksum(b.String()) + b.Len()) % 1000000007
+	return (synth.Checksum(b.String()) + b.Len()) % 1000000007
 }
