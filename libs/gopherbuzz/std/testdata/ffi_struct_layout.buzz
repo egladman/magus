@@ -1,5 +1,5 @@
-// @expect: 8
-// offsets of struct { int; char* }: [0, 8]; read the second field's offset.
+// @expect: 4
+// offsets of struct { char; int }: [0, 4] on every target; read the second field's offset.
 import "ffi";
-final lay = ffi\structLayout(["int", "char*"]);
+final lay = ffi\structLayout(["char", "int"]);
 final __r = lay["offsets"][1];
