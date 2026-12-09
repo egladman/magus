@@ -120,8 +120,8 @@ const strHintMax = 64 << 20
 // strHintBits is the width of the length in Chunk.strHint, below the site.
 const strHintBits = 40
 
-// bufHint returns the length the last buffer made at ip reached, or 0.
-func (c *Chunk) bufHint(ip int) int {
+// bufferHint returns the length the last buffer made at ip reached, or 0.
+func (c *Chunk) bufferHint(ip int) int {
 	h := atomic.LoadUint64(&c.strHint)
 	if h>>strHintBits != uint64(ip)+1 {
 		return 0
@@ -539,7 +539,7 @@ func (vm *VM) startBuffer(s string, rest []byte) Value {
 	size := len(s) + len(rest)
 	if n := len(vm.frames); n > 0 {
 		buf.site, buf.ip = vm.frames[n-1].chunk, vm.frames[n-1].ip
-		size = max(size, buf.site.bufHint(buf.ip))
+		size = max(size, buf.site.bufferHint(buf.ip))
 	}
 	buf.b.Grow(size)
 	buf.b.WriteString(s)
@@ -580,7 +580,7 @@ func (vm *VM) accumulate(f *frame, left Value, rest []byte) Value {
 		return left
 	}
 	// A short left stays short unless its site last built a long str.
-	if l.buf == nil && len(l.V) < strBufThreshold && f.chunk.bufHint(f.ip) < strBufThreshold {
+	if l.buf == nil && len(l.V) < strBufThreshold && f.chunk.bufferHint(f.ip) < strBufThreshold {
 		return vm.newString(l.V + string(rest))
 	}
 	if f.act == 0 {
