@@ -88,10 +88,11 @@ export fun database_image(ctx: magus\Context, args: [str]) > void !> any {
 
     final base = image\pull(BUILD_BASE, platform: PLATFORM, layout: "out/image/base");
     final root = container\User{ uid = 0, gid = 0 };
+    final bash = container\Shell{ path = "/bin/bash", dialect = container\Dialect.bash };
 
     final toolchain = container\layer(base, to: "out/image/toolchain",
         process: container\Process{
-            args = container\bash("apt-get update && apt-get install -y --no-install-recommends clang-19 llvm-19-dev make"),
+            args = container\wrap("apt-get update && apt-get install -y --no-install-recommends clang-19 llvm-19-dev make", shell: bash),
             cwd = "/",
             user = root,
         },
@@ -103,10 +104,14 @@ export fun database_image(ctx: magus\Context, args: [str]) > void !> any {
 Read the call for what it states, because magus assumes nothing it does not read here:
 
 - `args` is the program and its arguments, as a list. No shell runs unless the list names
-  one. `container\bash(script)` builds the list `/bin/bash -euo pipefail -c <script>`, so
-  the script stops at the first failed command. Without `pipefail`, a shell reports only
-  the status of the last command in a pipe, and `a | b` succeeds when `a` fails and `b`
-  does not.
+  one. `container\wrap(line, shell: bash)` builds the list
+  `/bin/bash -euo pipefail -c <line>`, so the line stops at the first failed command.
+  Without `pipefail`, a shell reports only the status of the last command in a pipe, and
+  `a | b` succeeds when `a` fails and `b` does not.
+- `container\Shell` names the shell's path in the image and its dialect, and both are
+  required. `bash`, `mksh` and `zsh` get `-euo pipefail`. `posix` gets `-eu` alone,
+  because dash and BusyBox ash are not assumed to support `pipefail`. Any other
+  interpreter goes in `args` as a plain list.
 - `cwd`, the directory the program starts in, and `user` are required. They are not read
   from the image, so two calls never differ by a value the call does not show. User `0`
   is root, which installing packages needs.
@@ -169,7 +174,7 @@ target runs, and the layer cache decides which of its layers run again.
 ```buzz
     final database = container\layer(toolchain, to: "out/image/database",
         process: container\Process{
-            args = container\bash("cd /src && ./configure --prefix=/usr/local/db --with-llvm && make -j8 && make install"),
+            args = container\wrap("cd /src && ./configure --prefix=/usr/local/db --with-llvm && make -j8 && make install", shell: bash),
             env = {"CC": "clang-19", "CXX": "clang++-19"},
             cwd = "/",
             user = root,
@@ -189,7 +194,8 @@ Three things are new:
   copies it elsewhere, as `make install` copies the built files into `/usr/local/db`.
   magus hashes the directory into the key, so editing a source file rebuilds this layer.
 - `persistentDirs` keeps `/root/.cache/ccache` between runs, so a rebuild after a small
-  source edit reuses most compiled objects. It is the one input the key cannot see;
+  source edit reuses most compiled objects. Its contents are the one input the key cannot
+  see;
   [Persistent directories](#persistent-directories-speed-up-the-build-and-hide-an-input)
   says what that costs.
 
@@ -227,7 +233,7 @@ A miss gives one of four reasons: `no entry` (never built), `input differs`,
 ```buzz
     final extensions = container\layer(database, to: "out/image/extensions",
         process: container\Process{
-            args = container\bash("make -C /ext PG_CONFIG=/usr/local/db/bin/db-config install"),
+            args = container\wrap("make -C /ext PG_CONFIG=/usr/local/db/bin/db-config install", shell: bash),
             env = {"CC": "clang-19"},
             cwd = "/",
             user = root,
@@ -299,8 +305,9 @@ covers the mechanism.
 
 ## Persistent directories speed up the build and hide an input
 
-A persistent directory, such as the compiler cache above, is the one input the key cannot
-see. What an earlier process left in it can change what a later one writes, and the cache
+The contents of a persistent directory, such as the compiler cache above, are the one
+input the key cannot see. Its name and destination are in the key, and what is in it is
+not. What an earlier process left in it can change what a later one writes, and the cache
 treats the layer as if the directory were empty.
 
 Use it for content that checks itself, such as a compiler cache keyed by source hashes: a

@@ -986,3 +986,28 @@ describes what was built.
   `--container-api`, named in row 1 and in "How the first slice is built", are not built.
 - The config type became an inline struct, to stay under the conformance ceiling.
 - Open question 17 puts the choice between the two keys to the owner.
+
+### 2026-12-09: the owner's answers to the open questions
+
+The person answered these on 2026-12-09. The decision text above is unchanged. Where it
+and this section differ, this section holds.
+
+- Question 7: `container\wrap(line, shell:)` returns an argv, and `container\Shell{path,
+  dialect}` names the interpreter. Both fields are required and neither has a default.
+  `container\Dialect` has four values, `posix`, `bash`, `mksh` and `zsh`: the guard's
+  dialect names without `bats`. `posix` gives `[path, "-eu", "-c", line]`, because dash
+  and BusyBox ash are not assumed to support `pipefail`. `bash`, `mksh` and `zsh` give
+  `[path, "-euo", "pipefail", "-c", line]`. Any other interpreter is a plain argv.
+  `container\bash` is removed.
+- Question 6: a step whose process fails keeps its container and prints the container's
+  id. That step's next run removes the container before it starts.
+- Question 16: a persistent directory's path enters the key and its contents do not. The
+  directory stays out of the layer.
+- Question 10: times stay zeroed, option (a).
+- Question 15: the loop waits for ADR 0073, option (a).
+- Questions 9, 12 and 13 keep option (a).
+- Question 17: the key stays `user.container.api`.
+- Layer inspection calls what it shows "hidden bytes" and has no TUI in the first slice.
+  Where a person reaches it waits on ADR 0076's open question 1, which replaces row 12's
+  `container ls` and the describe nouns.
+- Questions 2 and 3, the module and the verb names, stay open.

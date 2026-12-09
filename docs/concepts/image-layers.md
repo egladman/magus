@@ -82,9 +82,9 @@ Any input above changing gives a new key. The ones that surprise people:
 
 The clock, the host, the container tool's name, and the contents of a persistent
 directory. The last is the one to be careful with: a persistent directory is not in a
-layer and not in a key, so what an earlier process left in it can change what a later one
-writes and the cache cannot tell. Use it for content a tool validates itself, such as a
-compiler cache.
+layer, and only its name and destination are in the key, so what an earlier process left
+in it can change what a later one writes and the cache cannot tell. Use it for content a
+tool validates itself, such as a compiler cache.
 
 A layer that used the network read something the key cannot see. It is stored under its
 text, and it runs again under the `update` charm.
@@ -148,6 +148,7 @@ magus keeps the words the OCI specifications use.
 | process                    | the one program a container runs: `args`, `env`, `cwd`, `user`| the runtime specification's `process`                            |
 | mount                      | a read-only host directory a process sees                     | the runtime specification's `mounts`                             |
 | persistent directory       | a named directory kept between processes                      | it says what it is                                               |
+| shell, dialect             | what `container\wrap` runs a line in, and its flag set        | plain words; the dialect names are the guard's                   |
 | network, `none`, `egress`  | what a process can reach                                      | plain words, two values                                          |
 | key, cache entry           | what a kept layer is stored under                             | the [cache](cache.md)'s own                                      |
 
