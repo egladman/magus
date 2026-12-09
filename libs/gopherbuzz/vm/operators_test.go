@@ -473,6 +473,185 @@ func (s *sizedSuite) TestUint16MatchesGo() { differential[uint16](s, KindUint16)
 func (s *sizedSuite) TestUint32MatchesGo() { differential[uint32](s, KindUint32) }
 func (s *sizedSuite) TestUint64MatchesGo() { differential[uint64](s, KindUint64) }
 
+// rawProbe builds `x = a; y = b; z = x op y; return z` over k. byConst reads
+// y's constant in place of its local. A comparison returns whether it holds,
+// through OpJumpFalse. The chunk comes back promoted.
+func rawProbe(k SizedKind, op SizedOp, a, b uint64, byConst bool) *Chunk {
+	c := &Chunk{LocalCount: 3}
+	ka, kb := c.AddConst(SizedValue(k, a)), c.AddConst(SizedValue(k, b))
+	c.Emit(OpLoadConst, ka, 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpLoadConst, kb, 0)
+	c.Emit(OpSetLocal, 1, 0)
+	c.Emit(OpGetLocal, 0, 0)
+	if byConst {
+		c.Emit(OpLoadConst, kb, 0)
+	} else {
+		c.Emit(OpGetLocal, 1, 0)
+	}
+	c.Emit(SizedOpCode(k), int32(op), 0)
+	if op >= SizedEqual {
+		exit := c.EmitJump(OpJumpFalse)
+		c.Emit(OpLoadConst, c.AddConst(True), 0)
+		c.Emit(OpReturn, 0, 0)
+		c.PatchJump(exit)
+		c.Emit(OpLoadConst, c.AddConst(False), 0)
+	} else {
+		c.Emit(OpSetLocal, 2, 0)
+		c.Emit(OpGetLocal, 2, 0)
+	}
+	c.Emit(OpReturn, 0, 0)
+	PromoteRawLocals(c)
+	return c
+}
+
+// rawEdges adds the most negative int64, whose division by -1 traps an x86
+// divide, to the edges.
+var rawEdges = append(slices.Clone(sizedEdges), 1<<63)
+
+// rawJITRights are the right operands a native run is also probed at. Each
+// compile maps executable memory, so the full square would take a minute.
+var rawJITRights = []uint64{0, 1, 2, 127, 128, 1 << 31, 1 << 63, math.MaxUint64, math.MaxUint64 - 127}
+
+// rawDifferential holds every fused raw op over every pair of edges as type k
+// to Go's answer for T. It runs each interpreted, and natively where a JIT
+// backend is compiled in.
+func rawDifferential[T goInteger](s *sizedSuite, k SizedKind) {
+	was := JITEnabled()
+	defer SetJIT(was)
+	for op := SizedAdd; op <= SizedGreaterEqual; op++ {
+		if op == SizedNeg || op == SizedNot {
+			continue
+		}
+		for _, x := range rawEdges {
+			for _, y := range rawEdges {
+				want, ok := goSized(op, T(x), T(y))
+				modes := []bool{false}
+				if slices.Contains(rawJITRights, y) {
+					modes = append(modes, true)
+				}
+				for _, byConst := range []bool{false, true} {
+					c := rawProbe(k, op, x, y, byConst)
+					s.Require().GreaterOrEqual(c.Code[4].Op, OpRawBinLL, "%s %s was not fused raw", k, sizedOpSymbols[op])
+					for _, jit := range modes {
+						SetJIT(jit)
+						got, err := NewVM(context.Background()).Run(c, NewEnv())
+						switch {
+						case !ok && err == nil:
+							s.Failf("Go panics", "%s %s %d %d const=%v jit=%v: got %s", k, sizedOpSymbols[op], T(x), T(y), byConst, jit, got)
+							return
+						case ok && (err != nil || got.String() != want):
+							s.Failf("differs from Go", "%s %s %d %d const=%v jit=%v: Go %s, got %s %v", k, sizedOpSymbols[op], T(x), T(y), byConst, jit, want, got, err)
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func (s *sizedSuite) TestRawInt8MatchesGo()   { rawDifferential[int8](s, KindInt8) }
+func (s *sizedSuite) TestRawInt16MatchesGo()  { rawDifferential[int16](s, KindInt16) }
+func (s *sizedSuite) TestRawInt32MatchesGo()  { rawDifferential[int32](s, KindInt32) }
+func (s *sizedSuite) TestRawInt64MatchesGo()  { rawDifferential[int64](s, KindInt64) }
+func (s *sizedSuite) TestRawUint8MatchesGo()  { rawDifferential[uint8](s, KindUint8) }
+func (s *sizedSuite) TestRawUint16MatchesGo() { rawDifferential[uint16](s, KindUint16) }
+func (s *sizedSuite) TestRawUint32MatchesGo() { rawDifferential[uint32](s, KindUint32) }
+func (s *sizedSuite) TestRawUint64MatchesGo() { rawDifferential[uint64](s, KindUint64) }
+
+// rawOps lists c's raw opcodes in order, so a test can say what was promoted.
+func rawOps(c *Chunk) []string {
+	var out []string
+	for _, ins := range c.Code {
+		if ins.Op >= OpRawConst {
+			out = append(out, ins.Op.Name())
+		}
+	}
+	return out
+}
+
+func (s *sizedSuite) TestPromotionLeavesUntypedChunksAlone() {
+	c := &Chunk{LocalCount: 1}
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(KindInt64, 1)), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpReturn, 0, 0)
+	before := slices.Clone(c.Code)
+	PromoteRawLocals(c)
+	s.Equal(before, c.Code, "no typed op, so nothing to gain")
+}
+
+// sumLocals builds `x = 1; y = 2; <edit>; z = x + y; return z` over int64.
+func sumLocals(edit func(c *Chunk)) *Chunk {
+	c := &Chunk{LocalCount: 3}
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(KindInt64, 1)), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(KindInt64, 2)), 0)
+	c.Emit(OpSetLocal, 1, 0)
+	edit(c)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpInt64, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 2, 0)
+	c.Emit(OpGetLocal, 2, 0)
+	c.Emit(OpReturn, 0, 0)
+	PromoteRawLocals(c)
+	return c
+}
+
+func (s *sizedSuite) TestPromotionRefusesAnUnprovenLocal() {
+	s.Equal([]string{"RawConst", "RawConst", "RawBinLL", "RawBox"}, rawOps(sumLocals(func(*Chunk) {})))
+
+	mixed := sumLocals(func(c *Chunk) {
+		c.Emit(OpLoadConst, 0, 0)
+		c.Emit(OpLoadConst, 0, 0)
+		c.Emit(OpInt64, int32(SizedAdd), 0)
+		c.Emit(OpSetLocal, 1, 0)
+	})
+	s.Equal([]string{"RawConst", "RawBox"}, rawOps(mixed), "y takes a value off the stack, so y and z stay tagged")
+
+	captured := sumLocals(func(c *Chunk) { c.Funs = []*Chunk{{UpvalInfos: []UpvalInfo{{IsLocal: true, Index: 0}}}} })
+	s.Equal([]string{"RawConst", "RawBox"}, rawOps(captured), "a closure captures x, so x and z stay tagged")
+
+	param := sumLocals(func(c *Chunk) { c.Params = []string{"x"} })
+	s.Equal([]string{"RawConst", "RawBox"}, rawOps(param), "x is a parameter, so x and z stay tagged")
+
+	got, err := NewVM(context.Background()).Run(mixed, NewEnv())
+	s.Require().NoError(err)
+	s.Equal("3", got.String(), "z still adds through the typed opcode")
+}
+
+func (s *sizedSuite) TestPromotionRefusesAReadBeforeTheStore() {
+	c := &Chunk{LocalCount: 1}
+	one := c.AddConst(SizedValue(KindInt32, 1))
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpPop, 0, 0)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpLoadConst, one, 0)
+	c.Emit(OpInt32, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpReturn, 0, 0)
+	PromoteRawLocals(c)
+	s.Empty(rawOps(c), "the first read would see stale raw bits, not null")
+}
+
+func (s *sizedSuite) TestPromotionKeepsAJumpIntoAWindow() {
+	c := &Chunk{LocalCount: 1}
+	one := c.AddConst(SizedValue(KindInt64, 1))
+	c.Emit(OpLoadConst, one, 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpLoadConst, one, 0)
+	c.Emit(OpInt64, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpJump, 3, 0)
+	c.Emit(OpReturnNull, 0, 0)
+	PromoteRawLocals(c)
+	s.Empty(rawOps(c), "a jump lands inside x's only typed store, so x stays tagged")
+}
+
 func (s *sizedSuite) TestMixedKindsAreRefused() {
 	_, err := runOp(Instr{Op: OpAdd}, SizedValue(KindInt64, 1), IntValue(1))
 	s.ErrorContains(err, `cannot apply "+" to int64 and int`)

@@ -182,6 +182,9 @@ type VM struct {
 	// while a nested interpreter runs. The native's return drops both.
 	scratch []Value
 	spans   [][]Value
+	// raw holds raw locals' untagged bits, slot for slot beside stack, so no
+	// walk that reads stack as Values ever meets them. See PromoteRawLocals.
+	raw []uint64
 }
 
 // iterSlot pools one iterState for a single stack slot: the interned Value pushed

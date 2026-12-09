@@ -223,7 +223,27 @@ const (
 	OpUint16
 	OpUint32
 	OpUint64
+
+	// Raw local opcodes. A raw local keeps a sized integer as 64 wrapped bits
+	// in the VM's raw window, beside its stack slot. No op on it checks a fit
+	// or boxes. PromoteRawLocals emits them. They reach execCold, and the JIT
+	// compiles them. The fused forms absorb three OpNops, as OpCmpLC does.
+	OpRawConst // raw[A] = Consts[B]; one absorbed OpNop
+	OpRawBox   // push raw[A] as SizedKind B: the only escape
+	OpRawBinLL // raw[A] = raw[B&0xFFFF] op raw[C]; rawSpec in B>>16
+	OpRawBinLC // raw[A] = raw[B&0xFFFF] op Consts[C]; rawSpec in B>>16
+	OpRawCmpLL // unless raw[A] op raw[B], jump; rawSpec in C
+	OpRawCmpLC // unless raw[A] op Consts[B], jump; rawSpec in C
 )
+
+// rawSpec packs a raw opcode's SizedOp under its SizedKind: op | kind<<8.
+type rawSpec int32
+
+func newRawSpec(k SizedKind, op SizedOp) rawSpec { return rawSpec(op) | rawSpec(k)<<8 }
+
+func (s rawSpec) kind() SizedKind { return SizedKind(s >> 8 & 0xFF) }
+
+func (s rawSpec) op() SizedOp { return SizedOp(s & 0xFF) }
 
 // SizedOp is a typed integer opcode's operation, its A operand. A unary op
 // reads one operand; a shift's count may be an int or any sized integer.

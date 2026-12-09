@@ -1499,6 +1499,8 @@ func (vm *VM) execCold(ins Instr) error {
 	switch op {
 	case OpInt8, OpInt16, OpInt32, OpInt64, OpUint8, OpUint16, OpUint32, OpUint64:
 		return vm.execSized(SizedKind(op-OpInt8)+KindInt8, SizedOp(ins.A))
+	case OpRawConst, OpRawBox, OpRawBinLL, OpRawBinLC, OpRawCmpLL, OpRawCmpLC:
+		return vm.execRaw(ins)
 	case OpBNot:
 		sp := len(vm.stack)
 		v := vm.stack[sp-1]
@@ -1768,6 +1770,20 @@ func shiftCount(v Value) (uint64, error) {
 // sizedApply computes op over a and b, values of type k carried as 64 bits,
 // and boxes a wide result under o.
 func sizedApply(k SizedKind, op SizedOp, a, b uint64, o *Owner) (Value, error) {
+	r, err := sizedRaw(k, op, a, b)
+	if err != nil {
+		return Null, err
+	}
+	if op >= SizedEqual {
+		return BoolValue(r != 0), nil
+	}
+	return sizedValue(k, r, o), nil
+}
+
+// sizedRaw computes op over a and b, values of type k as 64 bits. It wraps an
+// arithmetic result to k's width and gives a comparison as 1 or 0. A shift
+// count in b is not negative.
+func sizedRaw(k SizedKind, op SizedOp, a, b uint64) (uint64, error) {
 	var r uint64
 	switch op {
 	case SizedAdd:
@@ -1779,9 +1795,9 @@ func sizedApply(k SizedKind, op SizedOp, a, b uint64, o *Owner) (Value, error) {
 	case SizedDiv, SizedMod:
 		if b == 0 {
 			if op == SizedDiv {
-				return Null, fmt.Errorf("buzz: integer division by zero")
+				return 0, fmt.Errorf("buzz: integer division by zero")
 			}
-			return Null, fmt.Errorf("buzz: integer modulo by zero")
+			return 0, fmt.Errorf("buzz: integer modulo by zero")
 		}
 		r = sizedDivMod(k, op == SizedDiv, a, b)
 	case SizedNeg:
@@ -1801,19 +1817,324 @@ func sizedApply(k SizedKind, op SizedOp, a, b uint64, o *Owner) (Value, error) {
 	case SizedShr:
 		r = sizedShr(k, a, b)
 	case SizedEqual:
-		return BoolValue(a == b), nil
+		return boolBit(a == b), nil
 	case SizedNotEqual:
-		return BoolValue(a != b), nil
+		return boolBit(a != b), nil
 	case SizedLess:
-		return BoolValue(sizedLess(k, a, b)), nil
+		return boolBit(sizedLess(k, a, b)), nil
 	case SizedLessEqual:
-		return BoolValue(!sizedLess(k, b, a)), nil
+		return boolBit(!sizedLess(k, b, a)), nil
 	case SizedGreater:
-		return BoolValue(sizedLess(k, b, a)), nil
+		return boolBit(sizedLess(k, b, a)), nil
 	case SizedGreaterEqual:
-		return BoolValue(!sizedLess(k, a, b)), nil
+		return boolBit(!sizedLess(k, a, b)), nil
 	}
-	return sizedValue(k, k.wrap(r), o), nil
+	return k.wrap(r), nil
+}
+
+func boolBit(b bool) uint64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// rawLocals returns the top frame and its raw window, grown to cover every
+// local its chunk declares. The window sits at the frame's stack base, so a
+// callee's never overlaps its caller's.
+func (vm *VM) rawLocals() (*frame, []uint64) {
+	f := &vm.frames[len(vm.frames)-1]
+	end := f.base + f.chunk.LocalCount
+	if end > len(vm.raw) {
+		vm.raw = append(vm.raw, make([]uint64, end-len(vm.raw))...)
+	}
+	return f, vm.raw[f.base:end]
+}
+
+// execRaw runs a raw local opcode. Each reads the raw window rather than the
+// stack, so a value never takes a tag until OpRawBox gives it one.
+func (vm *VM) execRaw(ins Instr) error {
+	f, raw := vm.rawLocals()
+	consts := f.chunk.Consts
+	switch op := ins.Op; {
+	case op == OpRawConst:
+		_, raw[ins.A], _ = consts[ins.B].Sized()
+		f.ip++
+	case op == OpRawBox:
+		vm.push(sizedValue(SizedKind(ins.B), raw[ins.A], vm.owner))
+	case op == OpRawBinLL || op == OpRawBinLC:
+		spec := rawSpec(ins.B >> 16)
+		b := rawRight(ins.Op == OpRawBinLL, raw, consts, ins.C)
+		if op := spec.op(); (op == SizedShl || op == SizedShr) && spec.kind().signed() && int64(b) < 0 {
+			return fmt.Errorf("buzz: negative shift count %d", int64(b))
+		}
+		r, err := sizedRaw(spec.kind(), spec.op(), raw[ins.B&0xFFFF], b)
+		if err != nil {
+			return err
+		}
+		raw[ins.A] = r
+		f.ip += 3
+	case op == OpRawCmpLL || op == OpRawCmpLC:
+		spec := rawSpec(ins.C)
+		b := rawRight(ins.Op == OpRawCmpLL, raw, consts, ins.B)
+		target := int(f.chunk.Code[f.ip].A)
+		f.ip += 3
+		if r, _ := sizedRaw(spec.kind(), spec.op(), raw[ins.A], b); r == 0 {
+			if target < f.ip {
+				if err := vm.checkCancel(); err != nil {
+					return err
+				}
+			}
+			f.ip = target
+		}
+	}
+	return nil
+}
+
+// rawRight reads a fused raw op's right operand: raw slot n, or constant n.
+func rawRight(slot bool, raw []uint64, consts []Value, n int32) uint64 {
+	if slot {
+		return raw[n]
+	}
+	_, bits, _ := consts[n].Sized()
+	return bits
+}
+
+// rawWindow is a bytecode window PromoteRawLocals can fuse into one raw op. It
+// is a sized constant stored to a local, a typed op stored to a local, or a
+// typed comparison feeding OpJumpFalse.
+type rawWindow struct {
+	op      OpCode // OpRawConst, OpRawBinLL, OpRawBinLC, OpRawCmpLL or OpRawCmpLC
+	n       int    // instructions the window spans
+	at      int    // the window's first instruction
+	kind    SizedKind
+	sop     SizedOp
+	dst     int32 // the stored local, for OpRawConst and the bin forms
+	left    int32 // the left operand local
+	right   int32 // the right operand: a local, or a constant index
+	target  int32 // the comparison's jump target
+	operand []int32
+}
+
+// matchRawWindow reports the raw window starting at i, if one does. No branch
+// may land inside a window, or fusing it would skip the operands a jump there
+// expects to find evaluated.
+func matchRawWindow(c *Chunk, targets map[int]bool, i int) (rawWindow, bool) {
+	code := c.Code
+	constKind := func(idx int32) SizedKind {
+		if idx < 0 || int(idx) >= len(c.Consts) {
+			return 0
+		}
+		return c.Consts[idx].sizedKind()
+	}
+	if i+1 < len(code) && code[i].Op == OpLoadConst && code[i+1].Op == OpSetLocal && !targets[i+1] {
+		if k := constKind(code[i].A); k != 0 {
+			return rawWindow{op: OpRawConst, n: 2, at: i, kind: k, dst: code[i+1].A, right: code[i].A}, true
+		}
+	}
+	if i+3 >= len(code) || code[i].Op != OpGetLocal || targets[i+1] || targets[i+2] || targets[i+3] {
+		return rawWindow{}, false
+	}
+	typed := code[i+2].Op
+	if typed < OpInt8 || typed > OpUint64 {
+		return rawWindow{}, false
+	}
+	w := rawWindow{n: 4, at: i, kind: SizedKind(typed-OpInt8) + KindInt8, sop: SizedOp(code[i+2].A), left: code[i].A, right: code[i+1].A}
+	w.operand = []int32{w.left}
+	byLocal := code[i+1].Op == OpGetLocal
+	switch {
+	case byLocal:
+		w.operand = append(w.operand, w.right)
+	case code[i+1].Op != OpLoadConst || constKind(w.right) != w.kind:
+		return rawWindow{}, false
+	}
+	switch {
+	case code[i+3].Op == OpSetLocal && w.sop >= SizedAdd && w.sop <= SizedShr && w.sop != SizedNeg:
+		w.op, w.dst = OpRawBinLC, code[i+3].A
+		if byLocal {
+			w.op = OpRawBinLL
+		}
+	case code[i+3].Op == OpJumpFalse && w.sop >= SizedEqual && w.sop <= SizedGreaterEqual:
+		w.op, w.target = OpRawCmpLC, code[i+3].A
+		if byLocal {
+			w.op = OpRawCmpLL
+		}
+	default:
+		return rawWindow{}, false
+	}
+	return w, true
+}
+
+// PromoteRawLocals rewrites c and its nested chunks in place so each local
+// provably of one sized type lives raw. Run it after FusePeephole, before the
+// chunk is shared.
+//
+// Each store to such a local is a raw window over raw operands, and comes
+// before any read. No parameter, capture, cell or generic fused op names it.
+func PromoteRawLocals(c *Chunk) {
+	for _, fc := range c.Funs {
+		PromoteRawLocals(fc)
+	}
+	kinds := rawLocalKinds(c)
+	if kinds == nil {
+		return
+	}
+	targets := branchTargets(c.Code)
+	code := c.Code
+	for i := 0; i < len(code); i++ {
+		if w, ok := matchRawWindow(c, targets, i); ok && rawWindowFuses(w, kinds) {
+			code[i] = rawInstr(w)
+			for j := 1; j < w.n; j++ {
+				code[i+j] = Instr{Op: OpNop}
+			}
+			if w.op == OpRawCmpLL || w.op == OpRawCmpLC {
+				code[i+1].A = w.target
+			}
+			i += w.n - 1
+			continue
+		}
+		if s := code[i].A; code[i].Op == OpGetLocal && rawKind(kinds, s) != 0 {
+			code[i] = Instr{Op: OpRawBox, A: s, B: int32(kinds[s])}
+		}
+	}
+}
+
+// rawWindowFuses reports whether w's locals all live raw as w's kind.
+func rawWindowFuses(w rawWindow, kinds []SizedKind) bool {
+	if w.op == OpRawConst || w.op == OpRawBinLL || w.op == OpRawBinLC {
+		if rawKind(kinds, w.dst) != w.kind {
+			return false
+		}
+	}
+	for _, s := range w.operand {
+		if rawKind(kinds, s) != w.kind {
+			return false
+		}
+	}
+	return true
+}
+
+// rawKind is the kind local s lives raw as, or 0 for a tagged or unknown slot.
+func rawKind(kinds []SizedKind, s int32) SizedKind {
+	if s < 0 || int(s) >= len(kinds) {
+		return 0
+	}
+	return kinds[s]
+}
+
+func rawInstr(w rawWindow) Instr {
+	spec := newRawSpec(w.kind, w.sop)
+	switch op := w.op; {
+	case op == OpRawConst:
+		return Instr{Op: OpRawConst, A: w.dst, B: w.right}
+	case op == OpRawBinLL || op == OpRawBinLC:
+		return Instr{Op: w.op, A: w.dst, B: w.left | int32(spec)<<16, C: w.right}
+	}
+	return Instr{Op: w.op, A: w.left, B: w.right, C: int32(spec)}
+}
+
+// rawLocalKinds returns the kind each local of c lives raw as, 0 for a local
+// that stays tagged, or nil when none qualifies.
+func rawLocalKinds(c *Chunk) []SizedKind {
+	n := c.LocalCount
+	code := c.Code
+	if n == 0 || n >= 1<<16 || !slices.ContainsFunc(code, func(ins Instr) bool {
+		return ins.Op >= OpInt8 && ins.Op <= OpUint64
+	}) {
+		return nil
+	}
+	targets := branchTargets(code)
+	kinds := make([]SizedKind, n)
+	banned := make([]bool, n)
+	inRange := func(s int32) bool { return s >= 0 && int(s) < n }
+	ban := func(s int32) {
+		if inRange(s) {
+			banned[s] = true
+		}
+	}
+	for s := range min(len(c.Params), n) {
+		banned[s] = true
+	}
+	for _, fc := range c.Funs {
+		for _, u := range fc.UpvalInfos {
+			if u.IsLocal {
+				ban(u.Index)
+			}
+		}
+	}
+	var stores []rawWindow
+	storeEnds := map[int]bool{}
+	for i, ins := range code {
+		if w, ok := matchRawWindow(c, targets, i); ok {
+			if w.op == OpRawConst || w.op == OpRawBinLL || w.op == OpRawBinLC {
+				stores = append(stores, w)
+				storeEnds[w.at+w.n-1] = true
+			}
+		}
+		switch op := ins.Op; {
+		case op == OpSetLocal:
+			if !storeEnds[i] {
+				ban(ins.A)
+			}
+		case op == OpNewCell || op == OpGetLocalCell || op == OpSetLocalCell || op == OpCmpLC:
+			ban(ins.A)
+		case op == OpBinLL:
+			ban(ins.A)
+			ban(ins.B & 0xFFFF)
+			ban(ins.C - 1)
+		case op == OpBinLC:
+			ban(ins.A)
+			ban(ins.C - 1)
+		case op >= OpRawConst && op <= OpRawCmpLC:
+			return nil // already promoted
+		}
+	}
+	// firstStore is where each local is first stored. A read at or before it
+	// would see a raw slot's stale bits where the stack slot holds null.
+	firstStore := make([]int, n)
+	for s := range firstStore {
+		firstStore[s] = len(code)
+	}
+	for _, w := range stores {
+		if !inRange(w.dst) {
+			continue
+		}
+		firstStore[w.dst] = min(firstStore[w.dst], w.at+w.n-1)
+		if kinds[w.dst] != 0 && kinds[w.dst] != w.kind {
+			banned[w.dst] = true
+		}
+		kinds[w.dst] = w.kind
+	}
+	for i, ins := range code {
+		if ins.Op == OpGetLocal && inRange(ins.A) && firstStore[ins.A] >= i {
+			banned[ins.A] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, w := range stores {
+			if !inRange(w.dst) || banned[w.dst] {
+				continue
+			}
+			for _, o := range w.operand {
+				if !inRange(o) || banned[o] || kinds[o] != w.kind {
+					banned[w.dst], changed = true, true
+					break
+				}
+			}
+		}
+	}
+	promoted := false
+	for s := range kinds {
+		if banned[s] {
+			kinds[s] = 0
+		}
+		promoted = promoted || kinds[s] != 0
+	}
+	if !promoted {
+		return nil
+	}
+	return kinds
 }
 
 // sizedDivMod is Go's truncating `/` or `%`. b is not 0. The most negative

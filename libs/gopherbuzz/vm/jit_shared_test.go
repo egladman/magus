@@ -5,6 +5,7 @@ package vm
 import (
 	"context"
 	"runtime"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -476,6 +477,60 @@ func TestJITAcceptsBoundaryOperands(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, IntValue(41), got, "chunk result")
 		assert.Positive(t, JITRunCount(), "native entries")
+		assert.Zero(t, JITBadExitCount(), "bad exits")
+	})
+}
+
+// rawSumChunk builds `sum = start; i = 0; while (i < n) { sum = sum + i; i = i
+// + 1 } return sum` over k, promoted so both locals live raw.
+func rawSumChunk(k SizedKind, start, n uint64) *Chunk {
+	c := &Chunk{Name: "rawsum", LocalCount: 2}
+	op := SizedOpCode(k)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, start)), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, 0)), 0)
+	c.Emit(OpSetLocal, 1, 0)
+	top := c.Current()
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, n)), 0)
+	c.Emit(op, int32(SizedLess), 0)
+	exit := c.EmitJump(OpJumpFalse)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(op, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, 1)), 0)
+	c.Emit(op, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 1, 0)
+	c.Emit(OpJump, int32(top), 0)
+	c.PatchJump(exit)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpReturn, 0, 0)
+	PromoteRawLocals(c)
+	return c
+}
+
+// TestJITRunsRawLocalsNatively pins that a raw loop compiles whole: no deopt
+// while the sum fits inline, and one, at the final box, once it does not.
+func TestJITRunsRawLocalsNatively(t *testing.T) {
+	jitTest(t, func(t *testing.T) {
+		got, err := runChunk(t, rawSumChunk(KindInt64, 0, 1000))
+		require.NoError(t, err)
+		assert.Equal(t, "499500", got.String())
+		got, err = runChunk(t, rawSumChunk(KindInt32, 1<<31-400000, 1000))
+		require.NoError(t, err)
+		assert.Equal(t, SizedValue(KindInt32, 1<<31-400000+499500).String(), got.String(), "int32 wraps")
+		got, err = runChunk(t, rawSumChunk(KindUint8, 0, 255))
+		require.NoError(t, err)
+		assert.Equal(t, SizedValue(KindUint8, 254*255/2).String(), got.String(), "uint8 wraps")
+		assert.Positive(t, JITRunCount(), "native entries")
+		assert.Zero(t, JITDeoptCount(), "deopts on inline raw loops")
+
+		got, err = runChunk(t, rawSumChunk(KindInt64, 1<<50, 1000))
+		require.NoError(t, err)
+		assert.Equal(t, strconv.Itoa(1<<50+499500), got.String())
+		assert.Equal(t, int64(1), JITDeoptCount(), "only the final box leaves native code")
 		assert.Zero(t, JITBadExitCount(), "bad exits")
 	})
 }

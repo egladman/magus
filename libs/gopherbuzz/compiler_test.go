@@ -801,6 +801,7 @@ func countedLoop(k vmpackage.SizedKind, n uint64, acc vmpackage.Value, body func
 	c.PatchJump(exit)
 	c.Emit(vmpackage.OpGetLocal, 0, 0)
 	c.Emit(vmpackage.OpReturn, 0, 0)
+	vmpackage.PromoteRawLocals(c)
 	return c
 }
 

@@ -133,6 +133,7 @@ func CompileWith(prog *ast.Program, opts CompileOptions) (*vmpackage.Chunk, erro
 	c.chunk.LocalCount = int(c.nextSlot)
 	vmpackage.FoldConsts(c.chunk)
 	vmpackage.FusePeephole(c.chunk)
+	vmpackage.PromoteRawLocals(c.chunk)
 	return c.chunk, nil
 }
 
