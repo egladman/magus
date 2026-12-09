@@ -71,7 +71,7 @@ func (g *Graph) Conformance(o types.ConformanceOptions) types.Conformance {
 		} else {
 			for _, it := range items {
 				if itemPast(key.Metric, it, row.Value) {
-					it.Digest = digests[it.ID]
+					it.Digest = cmp.Or(digests[it.ID], it.Digest)
 					row.Violations = append(row.Violations, it)
 				}
 			}
@@ -1067,6 +1067,7 @@ func (x *conformanceIndex) fileSplitSamples(add conformanceAdd) {
 			}
 			add(types.ConformanceFileSplit, pop, "", types.ConformanceItem{ID: f.Source, Source: f.Source + ":1",
 				Measure: lines + rootLines, Own: lines, Home: root.Source, Unshared: e.Attrs[attrSplitCoupled] != "true",
+				Digest: path.Base(root.Source) + ">" + path.Base(f.Source),
 				Rename: conceptName(root.Source, e.Attrs[attrSplitSuffix])})
 		}
 	}

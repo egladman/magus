@@ -304,27 +304,29 @@ type AliasClash struct {
 	Ours      bool   `json:"ours"      yaml:"ours"`
 }
 
-// ConformanceItem is one file, symbol, package or clone group past its row's value. Source is
-// its path:line. Home is where it belongs, for a metric that names one: a
-// package directory, or for file-split the root file. Unshared marks a file-split sibling
-// that references nothing its root defines and defines nothing its root references. Rename
-// is the file a file-split sibling should be when its suffix after the root names more than
-// one concept: R_X_Y.go with no R_X.go is past its row whatever it measures, and names R_X.go.
-//
-// Digest is a symbol's KnowledgeSymbol.BodyDigest, so the item keeps its
-// identity when its file moves. A clone group's is its members' digests,
-// sorted and joined by commas. A file or package item has none. Imports
-// are an imported-packages item's imports, in directory order.
+// ConformanceItem is one file, symbol, package or clone group past its row's value.
 type ConformanceItem struct {
-	ID       string              `json:"id"                 yaml:"id"`
-	Source   string              `json:"source"             yaml:"source"`
-	Measure  int                 `json:"measure"            yaml:"measure"`
-	Own      int                 `json:"own,omitempty"      yaml:"own,omitempty"`
-	Home     string              `json:"home,omitempty"     yaml:"home,omitempty"`
-	Unshared bool                `json:"unshared,omitempty" yaml:"unshared,omitempty"`
-	Rename   string              `json:"rename,omitempty"   yaml:"rename,omitempty"`
-	Digest   string              `json:"digest,omitempty"   yaml:"digest,omitempty"`
-	Imports  []ConformanceImport `json:"imports,omitempty"  yaml:"imports,omitempty"`
+	ID string `json:"id"                 yaml:"id"`
+	// Source is the item's path:line.
+	Source  string `json:"source"             yaml:"source"`
+	Measure int    `json:"measure"            yaml:"measure"`
+	Own     int    `json:"own,omitempty"      yaml:"own,omitempty"`
+	// Home is where the item belongs, for a metric that names one: a package directory, or
+	// for file-split the root file.
+	Home string `json:"home,omitempty"     yaml:"home,omitempty"`
+	// Unshared marks a file-split sibling that references nothing its root defines and
+	// defines nothing its root references.
+	Unshared bool `json:"unshared,omitempty" yaml:"unshared,omitempty"`
+	// Rename is the file a file-split sibling should be when its suffix after the root names
+	// more than one concept. R_X_Y.go with no R_X.go is past its row whatever it measures,
+	// and names R_X.go.
+	Rename string `json:"rename,omitempty"   yaml:"rename,omitempty"`
+	// Digest keeps the item's identity when its file moves. It is a symbol's
+	// KnowledgeSymbol.BodyDigest, a clone group's member digests sorted and joined by
+	// commas, or a file-split sibling's root and own names. Any other item has none.
+	Digest string `json:"digest,omitempty"   yaml:"digest,omitempty"`
+	// Imports are an imported-packages item's imports, in directory order.
+	Imports []ConformanceImport `json:"imports,omitempty"  yaml:"imports,omitempty"`
 }
 
 // ConformanceImport is one package directory an imported-packages item
