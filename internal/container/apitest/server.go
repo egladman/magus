@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +17,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/egladman/magus/libs/codec/json"
 	containertypes "github.com/egladman/magus/types/container"
 )
 

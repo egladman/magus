@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +17,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egladman/magus/libs/codec/json"
 	containertypes "github.com/egladman/magus/types/container"
 )
 

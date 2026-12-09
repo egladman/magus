@@ -3,15 +3,15 @@ package container
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 
+	"github.com/egladman/magus/libs/codec/json"
 	containertypes "github.com/egladman/magus/types/container"
 	imagetypes "github.com/egladman/magus/types/image"
 )
 
 const keySalt = "container.layer/v1alpha1"
 
-// keyInputs is what Key hashes. encoding/json writes fields in declaration order
+// keyInputs is what Key hashes. The codec writes fields in declaration order
 // and map keys sorted, so this order is the documented one.
 type keyInputs struct {
 	Salt           string                 `json:"salt"`

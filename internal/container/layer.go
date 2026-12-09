@@ -113,7 +113,7 @@ func Layer(ctx context.Context, client *Client, store *Store, from, to string, c
 	if err != nil {
 		return image.Manifest{}, err
 	}
-	err = store.Put(Entry{
+	err = store.Put(ctx, Entry{
 		Key: key, Parent: digestToTypes(parent.digest), Call: call,
 		DiffID: digestToTypes(ran.diffID), Blob: digestToTypes(ran.desc.Digest), Size: ran.desc.Size,
 		Duration: ran.duration, Tool: ran.tool.Name, ToolVersion: ran.tool.Version,

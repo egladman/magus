@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/container/apitest"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	containertypes "github.com/egladman/magus/types/container"
 	imagetypes "github.com/egladman/magus/types/image"
 )
@@ -235,7 +236,7 @@ func (s *ContainerSuite) TestStoreLastLinePerKeyWins() {
 	second.Blob = digest("02")
 	other := Entry{Key: "j", Parent: digest("bb"), Call: s.call(), Blob: digest("03")}
 	for _, e := range []Entry{first, second, other} {
-		s.Require().NoError(store.Put(e))
+		s.Require().NoError(store.Put(s.T().Context(), e))
 	}
 
 	got, ok, err := store.Get("k")
@@ -270,5 +271,7 @@ func (s *ContainerSuite) TestStoreLastLinePerKeyWins() {
 
 	s.Require().NoError(os.WriteFile(store.Path(), []byte("not json\n"), 0o644))
 	_, _, err = store.Get("k")
-	s.Require().ErrorContains(err, "line 1")
+	var undecodable *codeclines.EntryError
+	s.Require().ErrorAs(err, &undecodable)
+	s.Equal(1, undecodable.Line)
 }

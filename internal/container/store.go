@@ -1,19 +1,15 @@
 package container
 
 import (
-	"bufio"
-	"encoding/json"
-	"errors"
+	"context"
 	"fmt"
-	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/egladman/magus/libs/codec/json"
+	codeclines "github.com/egladman/magus/libs/codec/json/lines"
 	containertypes "github.com/egladman/magus/types/container"
 	imagetypes "github.com/egladman/magus/types/image"
 )
@@ -113,21 +109,30 @@ func parseDigest(s string) (imagetypes.Digest, error) {
 }
 
 // Store is the process layers kept under a cache directory, in one append-only
-// JSON Lines file. The last line per key wins. It is safe for concurrent use
-// within one process; every read opens the file again, so a reopened Store sees
-// what an earlier one wrote.
+// JSON Lines file. The last line per key wins. An append holds the file's lock,
+// so writers in several processes are safe. Every read opens the file again, so
+// a reopened Store sees what an earlier one wrote.
 type Store struct {
-	path string
-	mu   sync.Mutex
+	lines codeclines.Store[Entry]
+	// err is why the lines store could not be built; every call returns it.
+	err error
 }
 
 // NewStore opens no file: it names container/layers.jsonl under cacheDir.
 func NewStore(cacheDir string) *Store {
-	return &Store{path: filepath.Join(cacheDir, "container", "layers.jsonl")}
+	lines, err := codeclines.NewStore(codeclines.Config[Entry]{
+		Path: filepath.Join(cacheDir, "container", "layers.jsonl"),
+		Perm: 0o644,
+		Key:  func(e Entry) string { return e.Key },
+	})
+	if err != nil {
+		err = fmt.Errorf("container: store: %w", err)
+	}
+	return &Store{lines: lines, err: err}
 }
 
 // Path is the layers.jsonl file the Store reads and appends to.
-func (s *Store) Path() string { return s.path }
+func (s *Store) Path() string { return s.lines.Path() }
 
 // Get answers the entry kept under key, and false on a miss. A file that does
 // not exist yet holds nothing.
@@ -144,28 +149,15 @@ func (s *Store) Get(key string) (Entry, bool, error) {
 	return Entry{}, false, nil
 }
 
-// Put appends e as one line, creating the file and its directory.
-func (s *Store) Put(e Entry) error {
-	line, err := json.Marshal(e)
+// Put appends e as one line, creating the file and its directory. ctx bounds
+// only the wait for the file's lock.
+func (s *Store) Put(ctx context.Context, e Entry) error {
+	if s.err != nil {
+		return s.err
+	}
+	err := s.lines.Update(ctx, func([]Entry) []Entry { return []Entry{e} })
 	if err != nil {
 		return fmt.Errorf("container: store put %s: %w", e.Key, err)
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return fmt.Errorf("container: store put: %w", err)
-	}
-	f, err := os.OpenFile(s.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return fmt.Errorf("container: store put: %w", err)
-	}
-	_, werr := f.Write(append(line, '\n'))
-	cerr := f.Close()
-	if werr != nil {
-		return fmt.Errorf("container: store put: %w", werr)
-	}
-	if cerr != nil {
-		return fmt.Errorf("container: store put: %w", cerr)
 	}
 	return nil
 }
@@ -197,46 +189,14 @@ func (s *Store) Nearest(args []string, parent imagetypes.Digest) (Entry, bool, e
 	return Entry{}, false, nil
 }
 
-// live reads the file and keeps each key's last line, in the order those last
-// lines were written.
+// live is each key's last line, in the order those last lines were written.
 func (s *Store) live() ([]Entry, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, err := os.Open(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	if s.err != nil {
+		return nil, s.err
 	}
+	entries, err := s.lines.Load()
 	if err != nil {
 		return nil, fmt.Errorf("container: store read: %w", err)
 	}
-	defer f.Close()
-	var all []Entry
-	r := bufio.NewReader(f)
-	for n := 1; ; n++ {
-		line, rerr := r.ReadBytes('\n')
-		if len(strings.TrimSpace(string(line))) > 0 {
-			var e Entry
-			if err := json.Unmarshal(line, &e); err != nil {
-				return nil, fmt.Errorf("container: %s line %d: %w", s.path, n, err)
-			}
-			all = append(all, e)
-		}
-		if errors.Is(rerr, io.EOF) {
-			break
-		}
-		if rerr != nil {
-			return nil, fmt.Errorf("container: store read: %w", rerr)
-		}
-	}
-	seen := map[string]bool{}
-	var kept []Entry
-	for i := len(all) - 1; i >= 0; i-- {
-		if seen[all[i].Key] {
-			continue
-		}
-		seen[all[i].Key] = true
-		kept = append(kept, all[i])
-	}
-	slices.Reverse(kept)
-	return kept, nil
+	return entries, nil
 }
