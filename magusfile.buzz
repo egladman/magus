@@ -2908,6 +2908,8 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // generate writes MAGUS.md and the *.lock fixtures this suite reads; without the
     // edge, coverage-render's parallel needs(generate, test) is MGS4008 at doctor time.
     ctx.needs(generate);
+    // The agent tests read installed host files, which a clean checkout lacks.
+    ctx.needs(harness_install);
     ctx.needs(advice_test, cli_test);
     // Integration also exercises the native codecs and generated shell completions.
     if (ctx.hasCharm("integration")) {
@@ -3302,6 +3304,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // naming each file and the command that merges it. It only reads: magus never writes
 // host config. The reads are what `magus describe harness` plans from.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(harness_install);
     ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "spells/harness/**/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
@@ -3311,6 +3314,24 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
         magus\log.info(report.merges);
         throw report.failure;
     }
+}
+
+// Installs every wired harness's host files into the checkout. A clean checkout, such as
+// the queue gate's, has none, and the tests and harness-drift read them.
+export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles([
+        ".claude/magus/tools/*", ".codex/magus/tools/*",
+        ".cursor/magus/tools/*", ".opencode/magus/tools/*",
+        ".opencode/magus/magus-opencode.wasm",
+        ".claude/settings.json", ".claude/agents/magus-scout.md",
+        ".codex/hooks.json", ".codex/agents/*.toml", ".codex/rules/magus.rules",
+        ".cursor/hooks.json", ".cursor/agents/*.md",
+        ".opencode/agents/*.md", ".opencode/plugins/magus.js",
+        ".opencode/magus/probe.ts", ".opencode/magus/wasm_exec.js",
+        "opencode.json", ".magus/harness/**",
+    ]);
+    final installed = hostconfig\installAndVerifyHooks(magus\CommandOptions{});
+    if (installed.error != null) { throw installed.error!.message; }
 }
 
 // golangci-lint over the root module through gen/custom-gcl/custom-gcl, which `install` links; the
