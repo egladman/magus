@@ -85,46 +85,6 @@ export object Tree {
     gid: int = 0,
 }
 
-export object Symlink {
-    path: str,
-    target: str,
-    uid: int = 0,
-    gid: int = 0,
-}
-
-export object Directory {
-    path: str,
-    mode: int,
-    uid: int = 0,
-    gid: int = 0,
-}
-
-export object Config {
-    user: str? = null,
-    workingDir: str? = null,
-    stopSignal: str? = null,
-    entrypoint: [str]? = null,
-    cmd: [str]? = null,
-    exposedPorts: [str]? = null,
-    volumes: [str]? = null,
-    env: {str: str} = {},
-    unsetEnv: [str] = [],
-    labels: {str: str} = {},
-}
-
-export object Spec {
-    base: str = "",
-    scratch: bool = false,
-    platform: Platform,
-    files: [File] = [],
-    trees: [Tree] = [],
-    symlinks: [Symlink] = [],
-    directories: [Directory] = [],
-    config: Config = Config{},
-    annotations: {str: str} = {},
-    created: str = "",
-}
-
 export object Digest {
     algorithm: str = "",
     encoded: str = "",
@@ -172,6 +132,55 @@ export object Layout {
     config: Descriptor? = null,
     layers: [Descriptor] = [],
     added: AddedLayer? = null,
+    created: str = "",
+}
+
+export object LayoutTree {
+    layout: Layout = Layout{},
+    source: str = "",
+    path: str = "",
+    include: [str] = [],
+    exclude: [str] = [],
+}
+
+export object Symlink {
+    path: str,
+    target: str,
+    uid: int = 0,
+    gid: int = 0,
+}
+
+export object Directory {
+    path: str,
+    mode: int,
+    uid: int = 0,
+    gid: int = 0,
+}
+
+export object Config {
+    user: str? = null,
+    workingDir: str? = null,
+    stopSignal: str? = null,
+    entrypoint: [str]? = null,
+    cmd: [str]? = null,
+    exposedPorts: [str]? = null,
+    volumes: [str]? = null,
+    env: {str: str} = {},
+    unsetEnv: [str] = [],
+    labels: {str: str} = {},
+}
+
+export object Spec {
+    base: str = "",
+    scratch: bool = false,
+    platform: Platform,
+    files: [File] = [],
+    trees: [Tree] = [],
+    layoutTrees: [LayoutTree] = [],
+    symlinks: [Symlink] = [],
+    directories: [Directory] = [],
+    config: Config = Config{},
+    annotations: {str: str} = {},
     created: str = "",
 }
 
