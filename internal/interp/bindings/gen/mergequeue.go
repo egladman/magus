@@ -26,7 +26,7 @@ func RegisterMergequeue(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return ffi.ResultError(err), nil
 		}
-		return ffi.ResultValue(ffi.ObjectSlice(ret0, ObjectQueueCandidateVerdict)), nil
+		return ffi.ResultValue(ffi.ObjectSlice(ret0, ObjectCandidateVerdict)), nil
 	}))
 	return m
 }

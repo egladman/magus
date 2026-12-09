@@ -350,27 +350,6 @@ func (r Result) Valid() bool {
 	return r == ResultPassed || r == ResultFailed || r == ResultUntested
 }
 
-// CandidateVerdict is a [Verdict] as mergequeue\validate hands it to Buzz. It is flat
-// because a nested QueueChange requires fields, so its mirror has no default.
-type CandidateVerdict struct {
-	Change          string   `json:"change"` // the change's id
-	Head            string   `json:"head"`
-	BaseCommit      string   `json:"base_commit,omitempty"`
-	CandidateCommit string   `json:"candidate_commit,omitempty"`
-	Decision        Decision `json:"decision"`
-	Code            Code     `json:"code,omitempty"`
-	Reason          string   `json:"reason,omitempty"`
-	Argv            []string `json:"argv,omitempty"`
-	ExitCode        *int     `json:"exit_code,omitempty"`
-	Result          Result   `json:"result,omitempty"`
-}
-
-// Candidate is v as a [CandidateVerdict].
-func (v Verdict) Candidate() CandidateVerdict {
-	return CandidateVerdict{Change: v.Change.ID, Head: v.Change.Head, BaseCommit: v.BaseCommit, CandidateCommit: v.CandidateCommit,
-		Decision: v.Decision, Code: v.Code, Reason: v.Reason, Argv: v.Argv, ExitCode: v.ExitCode, Result: v.Result}
-}
-
 // VerdictEnd is the last record of a verdict stream: Count verdicts came before it,
 // every one decided against BaseCommit. A stream without it is a validation that did
 // not finish, and an applier reads none of it.

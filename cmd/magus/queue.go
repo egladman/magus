@@ -618,7 +618,7 @@ func (r *queueValidation) run(ctx context.Context, e *queueEnv) error {
 // buzzQueueValidate is mergequeue\validate: the run `magus queue validate --stdin <
 // planFile -- magus run <target>` makes in dir, its verdicts returned rather than
 // printed. target is resolved first, so a typo fails before any candidate is built.
-func buzzQueueValidate(ctx context.Context, dir, planFile, target string) ([]types.Verdict, error) {
+func buzzQueueValidate(ctx context.Context, dir, planFile, target string) ([]magustypes.CandidateVerdict, error) {
 	if err := resolveQueueTarget(ctx, dir, target); err != nil {
 		return nil, err
 	}
@@ -630,7 +630,18 @@ func buzzQueueValidate(ctx context.Context, dir, planFile, target string) ([]typ
 	out := queue.NewVerdictStream(io.Discard)
 	run := &queueValidation{plan: pl, argv: []string{"magus", "run", target}, target: target, out: out, events: io.Discard}
 	err = run.run(ctx, e)
-	return out.Verdicts(), err
+	verdicts := out.Verdicts()
+	flat := make([]magustypes.CandidateVerdict, len(verdicts))
+	for i, v := range verdicts {
+		flat[i] = candidateVerdict(v)
+	}
+	return flat, err
+}
+
+// candidateVerdict is v as mergequeue\validate returns it, its change named by id.
+func candidateVerdict(v types.Verdict) magustypes.CandidateVerdict {
+	return magustypes.CandidateVerdict{Change: v.Change.ID, Head: v.Change.Head, BaseCommit: v.BaseCommit, CandidateCommit: v.CandidateCommit,
+		Decision: v.Decision.String(), Code: string(v.Code), Reason: v.Reason, Argv: v.Argv, ExitCode: v.ExitCode, Result: string(v.Result)}
 }
 
 // resolveQueueTarget refuses target unless some project in the workspace at dir runs

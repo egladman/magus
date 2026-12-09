@@ -92,15 +92,7 @@ func (s *VerdictStream) WritePlan(p types.Plan) error {
 
 // publish writes content to dir/name by rename, so a reader never sees it partial.
 func publish(dir, name string, content []byte) error {
-	tmp, err := os.CreateTemp(dir, fmt.Sprintf(".%s-", name))
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // a no-op once renamed into place
-	if err := writeSynced(tmp, content); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, name))
+	return file.WriteFileAtomic(filepath.Join(dir, name), content, 0o600)
 }
 
 // Record checks v and appends it, with the file at bundle published beside the stream
@@ -206,20 +198,6 @@ func ReadPlanFile(file string) (types.Plan, error) {
 		return types.Plan{}, fmt.Errorf("%s: %w", file, err)
 	}
 	return p, nil
-}
-
-// writeSynced writes b to f, syncs and closes it, so the rename that publishes it never
-// publishes an empty file after a crash.
-func writeSynced(f *os.File, b []byte) error {
-	if _, err := f.Write(b); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // stream is one verdict stream as read: its verdicts, and its end record once written.

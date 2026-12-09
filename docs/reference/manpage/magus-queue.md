@@ -26,8 +26,10 @@ It writes a mergequeue.plan/v1alpha1 document.
 
 validate runs the changes' code and needs read access only. Per partition it
 builds candidates base+A, base+A+B and so on onto each other, regenerates
-generated files on each, runs --gate on them, and writes a mergequeue.verdict/v1alpha1
-per change to --verdicts the moment that change is decided.
+generated files on each, and runs the argv after -- in each candidate's box, with no
+shell. It streams one verdict record per change, the moment that change is decided,
+to --verdicts or stdout, and ends the stream with a record that counts them. It exits
+0 when every candidate passed, 1 when one failed, and 3 when it could not judge one.
 
 apply holds the write credential and runs no change's code. It rebuilds each
 green change's candidate itself and merges it through the provider, with the
@@ -112,9 +114,6 @@ apply report what would merge and call nothing on the provider.
 **--facts** *command*
 : command and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers
 
-**--gate** *command*
-: command and its arguments, run with no shell in each candidate's checkout with the change's affected projects added ahead of its first \`--\`; exit 0 is green
-
 **--only** *change*
 : Validate this one change; the changes beneath it in its partition are merged under it but not gated
 
@@ -130,9 +129,6 @@ apply report what would merge and call nothing on the provider.
 **--[no-]remote-cache-read** (default: off)
 : Let hooks read magus's remote cache from GitHub Actions through a loopback proxy that forwards lookups with the runner's token and refuses writes. Hooks get a stand-in token. Refused without runner credentials or a trusted key
 
-**--setup** *command*
-: command and its arguments, run with no shell in each candidate's checkout and box before --gate, with nothing appended; repeatable, run in order, and a failing one fails the gate by name
-
 **--[no-]stdin** (default: off)
 : Read the mergequeue.plan/v1alpha1 document from stdin; required
 
@@ -142,8 +138,8 @@ apply report what would merge and call nothing on the provider.
 **--vcs** *backend* (default: git)
 : Version control backend of the checkout at --root
 
-**--verdicts** *directory*
-: directory the plan and the verdicts are written to, one entry per change; apply reads it as its \<source\>
+**--verdicts** *file*
+: file the verdict stream is written to, with the plan and each regenerated candidate's bundle beside it; apply reads its directory as its \<source\>. Without it the stream goes to stdout and the events to stderr
 
 ### queue gate options
 
@@ -156,11 +152,8 @@ apply report what would merge and call nothing on the provider.
 **--remote** *remote* (default: origin)
 : Name of the configured remote changes and the base are fetched from
 
-**--setup** *command*
-: command and its arguments, run with no shell in the box before \<command\>; repeatable, run in order, and a failing one fails the gate by name
-
 **--stdin-file** *file*
-: file handed to \<command\> on its stdin; setup commands read none
+: file handed to \<command\> on its stdin
 
 **--vcs** *backend* (default: git)
 : Version control backend of the checkout at --root
@@ -193,12 +186,6 @@ apply report what would merge and call nothing on the provider.
 
 **--remote** *remote* (default: origin)
 : Name of the configured remote changes and the base are fetched from
-
-**--reproduce-gate** *command*
-: The command validate's --gate is given, shown on each kick-back validation decided so its author can run it again; apply never runs it, and never takes it from a verdict
-
-**--reproduce-regenerate** *command*
-: The command validate's --regenerate is given, shown beside --reproduce-gate
 
 **--status-context** *string* (default: merge-queue)
 : Commit status the queue posts; branch protection requires it
@@ -253,10 +240,10 @@ apply report what would merge and call nothing on the provider.
 : Check approval, find stacks, drop what conflicts with the base, and partition by affected set
 
 **validate**
-: Build and gate a candidate per change, writing each verdict the moment it is decided (read access only)
+: Build a candidate per change and run \<command\> in each, writing each verdict the moment it is decided (read access only)
 
 **gate**
-: Run a command in a checkout of HEAD boxed and sandboxed exactly as validate runs --gate in a candidate
+: Run a command in a checkout of HEAD boxed and sandboxed exactly as validate runs its command in a candidate
 
 **apply**
 : Rebuild and merge the green verdicts \<source\> holds as they arrive (holds the write credential; runs no change's code)
@@ -299,7 +286,7 @@ magus queue plan --provider github --out plan.json < changes.json
 *Validate every candidate*
 
 ```sh
-magus queue validate --stdin --verdicts verdicts --gate 'magus run ci' < plan.json
+magus queue validate --stdin --verdicts verdicts/verdicts.jsonl -- magus run ci < plan.json
 ```
 
 *Gate HEAD in the box validate gives a candidate*

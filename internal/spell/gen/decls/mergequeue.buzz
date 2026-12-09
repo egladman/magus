@@ -14,7 +14,7 @@ export object CandidateVerdict {
     head: str = "",
     baseCommit: str = "",
     candidateCommit: str = "",
-    decision: int = 0,
+    decision: str = "",
     code: str = "",
     reason: str = "",
     argv: [str] = [],
