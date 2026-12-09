@@ -82,7 +82,7 @@ so far is a tag on `main`, and `release.yaml` enforces that.
 | `ci.yaml` references a local action thirty times as `uses: ./.github/actions/<name>`.                         | `.github/workflows/ci.yaml`                               |
 | Those actions carry Buzz that the run's own magus executes: 18 scripts, 5,202 lines.                          | `.github/actions/advice/`, `.github/actions/ci-outcome/`  |
 | CI builds magus from the commit under test and hands that binary to every later job.                          | `ci.yaml`, the `plan` job, `source-path: .`               |
-| The build recipe is inside the action, not read from the workspace.                                           | `.github/actions/setup-magus/action.yml`, `go build` step |
+| The build step is inside the action, not read from the workspace.                                             | `.github/actions/setup-magus/action.yml`, `go build` step |
 | A shard is one line with eight flags, a twelve-name `--env` list and a script path under `hack/`.             | `ci.yaml`, the `stage-0` and `stage-1` jobs               |
 | The generator drift check is a shell loop with `grep` and `awk` over two magus queries.                       | `ci.yaml`, the `generate` job                             |
 | A release must be tagged on `main`: `git merge-base --is-ancestor HEAD origin/main`.                          | `.github/workflows/release.yaml`, the `preflight` job     |
@@ -212,7 +212,7 @@ release/1.x: .github/workflows/ci.yaml        the stub: triggers, permissions, o
         v
 main: .github/workflows/ci-run.yaml           the job graph, the runner plumbing
         |  checkout (the caller's ref: release/1.x)
-        |  build the branch's magus, by the branch's own recipe
+        |  build the branch's magus, by the branch's own steps
         |  magus ci probe                     refuses a command this branch cannot take
         v
 release/1.x: magusfile.buzz, magus.yaml       what `ci`, `install` and each charm mean
@@ -398,7 +398,7 @@ The branch's, always. Never `main`'s.
 | the job graph, `needs`, the shard matrix read from plan outputs  | YAML                                                  | stays                                                             |
 | Actions cache restore and save, and their keys                   | YAML                                                  | stays; a key gains the branch name (row 16 of the table above)    |
 | the gate job's arithmetic over job results                       | shell, no magus                                       | stays                                                             |
-| the magus build recipe                                           | inside `setup-magus`                                  | moves to the branch's `checkout.fallback`                         |
+| the magus build step                                             | inside `setup-magus`                                  | moves to the branch's `checkout.fallback`                         |
 | the shard plan: three invocations and two Go templates over JSON | YAML                                                  | one manifest line that prints `name=value`; the step redirects it |
 | the generator drift check                                        | shell with `grep` and `awk` over two queries          | moves into magus; one manifest line                               |
 | a shard: `queue gate`, eight flags and a script under `hack/`    | YAML                                                  | one manifest line; the flags become the branch's configuration    |
