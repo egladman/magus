@@ -112,7 +112,7 @@ func IsWorkerArgv(argv []string) bool {
 
 // The hooks that run check-drift, and the flags its worker takes after its Argv.
 const (
-	DriftHookPostCommit = "post-commit"
+	driftHookPostCommit = "post-commit"
 	DriftHookPrePush    = "pre-push"
 
 	driftHookFlag   = "--hook="
@@ -156,7 +156,7 @@ func ParseDriftHook(args []string) (h DriftHook, ok bool) {
 		switch {
 		case strings.HasPrefix(arg, driftHookFlag):
 			h.Hook = strings.TrimPrefix(arg, driftHookFlag)
-			if h.Hook != DriftHookPostCommit && h.Hook != DriftHookPrePush {
+			if h.Hook != driftHookPostCommit && h.Hook != DriftHookPrePush {
 				return DriftHook{}, false
 			}
 		case strings.HasPrefix(arg, driftRemoteFlag):

@@ -23,5 +23,5 @@ func TestParseCheckDriftArgsReadsWhatTheJobSubmits(t *testing.T) {
 
 	plain, err := parseCheckDriftArgs(nil)
 	require.NoError(t, err)
-	assert.Equal(t, jobs.DriftHook{Hook: jobs.DriftHookPostCommit}, plain)
+	assert.Equal(t, jobs.DriftHook{Hook: "post-commit"}, plain)
 }
