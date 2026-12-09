@@ -152,7 +152,7 @@ magus keeps the words the OCI specifications use.
 | network, `none`, `egress`  | what a process can reach                                      | plain words, two values                                          |
 | key, cache entry           | what a kept layer is stored under                             | the [cache](cache.md)'s own                                      |
 
-## The Docker terms magus leaves out
+## The docker terms magus leaves out
 
 Each is absent for a reason, not an oversight. If you know these words from another tool,
 this is the translation.

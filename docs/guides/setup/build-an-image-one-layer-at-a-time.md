@@ -296,7 +296,7 @@ Two refusals to know:
 
 ### Why not delete the build tools in a later layer
 
-You can run `apt-get remove` in a fourth layer, and the image will not shrink. A layer
+You can run `apt-get remove` in a fourth layer, and the image does not shrink. A layer
 only adds a note that says "this path is deleted". The bytes stay in the layer that wrote
 them, and every pull downloads them. Placing chosen paths onto a small base is the way to
 a small image.
