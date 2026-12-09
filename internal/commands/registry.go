@@ -1188,6 +1188,17 @@ Signals:
 			},
 		},
 		serverBrokerCommand,
+		{
+			Name:               "check-drift",
+			Effect:             command.EffectRead,
+			UnstructuredOutput: true, // notices go to stderr and the desktop
+			Short:              "Notice stale generated output after a commit, and unread hunks in a push (the worker for `magus job run check-drift`)",
+			Flags: []command.Flag{
+				{Name: "hook", Kind: command.String, Default: "post-commit", Doc: "The hook this run is for: post-commit or pre-push"},
+				{Name: "remote", Kind: command.String, Doc: "The remote a push goes to"},
+				{Name: "push", Kind: command.StringList, Doc: "One ref a push sends, as `<remote object>:<local object>`; repeatable"},
+			},
+		},
 	},
 	Examples: []command.Example{
 		{Comment: "Start the server (auto-backgrounds)", Command: "magus server start"},

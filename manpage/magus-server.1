@@ -96,6 +96,18 @@ Append stdout and stderr to this file, reopening it on SIGHUP; a run that starts
 \fB\-\-[no\-]services\fR (default: off)
 Stop the broker's hosted services, leaving the broker running
 .RE
+.SS server check\-drift options
+.RS
+.TP
+\fB\-\-hook\fR \fIstring\fR (default: post\-commit)
+The hook this run is for: post\-commit or pre\-push
+.TP
+\fB\-\-push\fR \fI<remote object>:<local object>\fR
+One ref a push sends, as <remote object>:<local object>; repeatable
+.TP
+\fB\-\-remote\fR \fIstring\fR
+The remote a push goes to
+.RE
 .SH SUBCOMMANDS
 .RS
 .TP
@@ -113,6 +125,9 @@ Re\-read configuration without restarting: drop the server's open workspaces (ne
 .TP
 \fBbroker\fR
 The per\-user process holding this host's capacity and shared services (needs no server)
+.TP
+\fBcheck\-drift\fR
+Notice stale generated output after a commit, and unread hunks in a push (the worker for `magus job run check\-drift`)
 .RE
 .SH EXAMPLES
 \fIStart the server (auto\-backgrounds)\fR

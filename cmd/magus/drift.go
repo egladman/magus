@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	flaggen "github.com/egladman/magus/cmd/magus/gen"
 	"github.com/egladman/magus/internal/changeset"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
@@ -75,21 +76,12 @@ func serverCheckDrift(ctx context.Context, root string, args []string) error {
 	return nil
 }
 
-// parseCheckDriftArgs reads the worker's flags, the ones [job.DriftHook.Argv] writes. With
+// parseCheckDriftArgs reads the worker's flags, the ones [jobs.DriftHook.Argv] writes. With
 // none it is a commit's run, which is what a drift section an older magus installed calls.
 func parseCheckDriftArgs(args []string) (jobs.DriftHook, error) {
-	var h jobs.DriftHook
+	var f *flaggen.ServerCheckDriftFlags
 	_, err := commandParse("server "+jobs.NameCheckDrift, args, func(fs *flag.FlagSet) {
-		fs.StringVar(&h.Hook, "hook", jobs.DriftHookPostCommit, "The hook this run is for: post-commit or pre-push")
-		fs.StringVar(&h.Remote, "remote", "", "The remote a push goes to")
-		fs.Func("push", "One ref a push sends, as <remote object>:<local object>; repeatable", func(v string) error {
-			remote, local, found := strings.Cut(v, ":")
-			if !found {
-				return fmt.Errorf("want <remote object>:<local object>, got %q", v)
-			}
-			h.Pushes = append(h.Pushes, jobs.DriftPush{Remote: remote, Local: local})
-			return nil
-		})
+		f = flaggen.BindServerCheckDrift(fs)
 		fs.Usage = func() {
 			fmt.Fprintln(os.Stderr, "usage: magus server check-drift [--hook <name>] [--remote <name>] [--push <remote>:<local>]...")
 			fmt.Fprintln(os.Stderr, "")
@@ -98,7 +90,18 @@ func parseCheckDriftArgs(args []string) (jobs.DriftHook, error) {
 			fmt.Fprintf(os.Stderr, "`%s`; prefer that form.\n", hint.JobRun.With(jobs.NameCheckDrift))
 		}
 	})
-	return h, err
+	if err != nil {
+		return jobs.DriftHook{}, err
+	}
+	h := jobs.DriftHook{Hook: f.Hook, Remote: f.Remote}
+	for _, v := range f.Push {
+		remote, local, found := strings.Cut(v, ":")
+		if !found {
+			return jobs.DriftHook{}, fmt.Errorf("--push: want <remote object>:<local object>, got %q", v)
+		}
+		h.Pushes = append(h.Pushes, jobs.DriftPush{Remote: remote, Local: local})
+	}
+	return h, nil
 }
 
 // hookStdin is what git wrote the hook running this command, and nothing when a person typed
