@@ -1006,7 +1006,7 @@ proofread:
     internal/guard/architecture.go: {code-comment-budget: 4, code-comment-sentence: 3, comment-caps: 1}
     internal/guard/background.go: {code-comment-budget: 5, code-comment-sentence: 7}
     internal/guard/background_test.go: {code-comment-sentence: 4}
-    internal/guard/binding.go: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 1, comment-history: 1, doc-path: 2}
+    internal/guard/binding.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 1, comment-history: 1, doc-path: 2}
     internal/guard/bootstrap.go: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 2, comment-history: 1}
     internal/guard/bootstrap_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/guard/brief.go: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 1, comment-history: 1, provenance: 1}
@@ -1063,9 +1063,8 @@ proofread:
     internal/guard/grant.go: {code-comment-sentence: 1}
     internal/guard/grant_test.go: {code-comment-sentence: 1}
     internal/guard/graph.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
-    internal/guard/guard.go: {code-comment-budget: 78, code-comment-sentence: 129, comment-caps: 52, comment-history: 5, doc-path: 3}
+    internal/guard/guard.go: {code-comment-budget: 77, code-comment-sentence: 128, comment-caps: 52, comment-history: 5, doc-path: 3}
     internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 39, comment-caps: 1, comment-history: 2, doc-path: 3}
-    internal/guard/harness_guard.go: {code-comment-sentence: 1}
     internal/guard/heartbeat.go: {code-comment-budget: 2, code-comment-sentence: 1}
     internal/guard/heartbeat_test.go: {provenance: 1}
     internal/guard/heredoc.go: {code-comment-budget: 4, code-comment-sentence: 4}
@@ -1085,7 +1084,7 @@ proofread:
     internal/guard/interpreter_test.go: {code-comment-sentence: 2}
     internal/guard/lapse.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-history: 1}
     internal/guard/lapse_test.go: {code-comment-sentence: 3, comment-history: 1}
-    internal/guard/lease.go: {code-comment-budget: 88, code-comment-sentence: 125, comment-caps: 30, comment-first-person: 6, comment-history: 4, doc-path: 1, provenance: 1}
+    internal/guard/lease.go: {code-comment-budget: 86, code-comment-sentence: 122, comment-caps: 30, comment-first-person: 6, comment-history: 4, doc-path: 1, provenance: 1}
     internal/guard/lease_claim.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-first-person: 1}
     internal/guard/lease_test.go: {code-comment-budget: 23, code-comment-sentence: 77, comment-caps: 13, comment-history: 4, doc-path: 3}
     internal/guard/load_contract.go: {code-comment-budget: 2, code-comment-sentence: 2}
@@ -1151,7 +1150,7 @@ proofread:
     internal/guard/spawn_test.go: {code-comment-budget: 8, code-comment-sentence: 36, comment-caps: 3, comment-history: 2, doc-path: 1, provenance: 2}
     internal/guard/split_run.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 11}
     internal/guard/split_run_test.go: {code-comment-sentence: 2, comment-caps: 5}
-    internal/guard/stale_binary.go: {code-comment-budget: 7, code-comment-sentence: 4, doc-path: 1}
+    internal/guard/stale_binary.go: {code-comment-budget: 6, code-comment-sentence: 4, doc-path: 1}
     internal/guard/stale_binary_test.go: {code-comment-sentence: 12}
     internal/guard/stall.go: {code-comment-budget: 3, code-comment-sentence: 5}
     internal/guard/stall_test.go: {code-comment-sentence: 1}
@@ -2200,7 +2199,7 @@ proofread:
     spells/golang/spell.buzz: {code-comment-budget: 16, code-comment-sentence: 36, comment-caps: 25, comment-history: 4, provenance: 2}
     spells/harness/claude-code-mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
     spells/harness/claude-code/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
-    spells/harness/codex/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 11, doc-path: 1}
+    spells/harness/codex/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
     spells/harness/cursor/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 1, provenance: 1}
     spells/harness/opencode/runtime/lib/hook.buzz: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, provenance: 2}
     spells/harness/opencode/runtime/magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
