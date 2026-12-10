@@ -570,11 +570,12 @@ test "an applied resolution swaps the file and keeps its mode" {
     final dir = fs\tempDir("resolve-conflicts");
     final file = fs\join(dir, name: "run.sh");
     fs\writeFile(file, content: TWO_SIDED);
-    fs\chmod(file, mode: 0755);
+    // 493 is 0o755: Buzz has no octal literal, and a leading zero stays decimal.
+    fs\chmod(file, mode: 493);
     final settled = settle(parse(TWO_SIDED).value!, choices: {1: Choice{ side = "theirs" }, 2: Choice{ side = "theirs" }});
     assert\equal(writeKeepingMode(file, content: settled.value!).error, want: null, message: "written");
     assert\equal(fs\readFile(file), want: "package x\ntheirs one\nmiddle\ntheirs two\nend\n", message: "content");
-    assert\equal(fs\stat(file).mode, want: 0755, message: "mode");
+    assert\equal(fs\stat(file).mode, want: 493, message: "mode");
     assert\equal(fs\listDir(dir).len(), want: 1, message: "no temp file left behind");
     fs\removeAll(dir);
 }
