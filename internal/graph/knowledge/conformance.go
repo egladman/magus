@@ -702,7 +702,7 @@ func (x *conformanceIndex) exports() []conformanceExport {
 		if !x.main[ns] && !slices.Contains(strings.Split(dir, "/"), "internal") {
 			continue
 		}
-		item := types.ConformanceItem{ID: s.itemID, Source: s.node.Source, Measure: 1}
+		item := types.ConformanceItem{ID: s.itemID, Source: s.node.Source, Measure: 1, Digest: path.Base(s.itemID)}
 		enum, grouped := localConstType(s.node.Attrs[AttrSignature])
 		if x.g.usedOutside(s.id, dir) > 0 || reached[ns+s.local[0].Name] || grouped && enums[ns+enum] {
 			item.Measure = 0

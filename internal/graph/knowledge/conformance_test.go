@@ -198,10 +198,10 @@ func TestConformanceMeasuresEveryMetricAndPopulation(t *testing.T) {
 	assert.Equal(t, 1, testClones.N)
 	assert.Empty(t, testClones.Violations, "no value is configured for test clones")
 
-	assert.Equal(t, []types.ConformanceItem{{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1}},
+	assert.Equal(t, []types.ConformanceItem{{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1, Digest: "a.go#T"}},
 		findConformanceRow(t, out, types.ConformanceExportScope, types.ConformancePopSource, "").Violations,
 		"F is used from cmd/tool; T only from its own test")
-	assert.Equal(t, []types.ConformanceItem{{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1}},
+	assert.Equal(t, []types.ConformanceItem{{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1, Digest: "main.go#Run"}},
 		findConformanceRow(t, out, types.ConformanceExportScope, types.ConformancePopMain, "").Violations)
 }
 
@@ -225,8 +225,8 @@ func TestCloneGroupsSkipsPlatformTwins(t *testing.T) {
 
 func TestExportScope(t *testing.T) {
 	assert.Equal(t, []types.ConformanceItem{
-		{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1},
-		{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1},
+		{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1, Digest: "main.go#Run"},
+		{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1, Digest: "a.go#T"},
 	}, exportScope(lensFixture(), lensFixtureOptions()), "methods, the root package and test files are out of scope")
 }
 
@@ -787,6 +787,25 @@ func (s *ConformanceIdentitySuite) TestAnImportCarriesTheDigestsItReaches() {
 		{Dir: "types/agent", Digests: []string{"dSet"}},
 	}}}, findConformanceRow(s.T(), out, types.ConformanceImportedPackages, types.ConformancePopSource, "internal").Violations,
 		"a reference to M reaches Set, the declaration that owns it")
+}
+
+// The ceiling pairs base and head items by digest first. An export keeps its digest when
+// its package is renamed, and only its ID moves.
+func (s *ConformanceIdentitySuite) TestARenamedPackageKeepsAnExportsDigest() {
+	exported := func(dir string) []types.ConformanceItem {
+		file := dir + "/plan.go"
+		return exportScope(assembleLens([]types.KnowledgeSymbol{
+			conformancePkg("/"+dir, []string{file}),
+			conformanceSym("/"+dir, "Resolve().", file, 1, 2, 2, "", 0),
+		}), lensFixtureOptions())
+	}
+	base, head := exported("internal/job"), exported("internal/jobs")
+	s.Require().Len(base, 1)
+	s.Require().Len(head, 1)
+	s.Equal("internal/job/plan.go#Resolve", base[0].ID)
+	s.Equal("internal/jobs/plan.go#Resolve", head[0].ID)
+	s.Equal("plan.go#Resolve", base[0].Digest)
+	s.Equal(base[0].Digest, head[0].Digest)
 }
 
 func (s *ConformanceIdentitySuite) TestAnImportReachingNoDigestIsUnknown() {
