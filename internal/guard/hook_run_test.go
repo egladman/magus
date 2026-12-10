@@ -179,7 +179,8 @@ func TestHookCmd(t *testing.T) {
 
 	// The glue's notice head, as lib/hook.buzz prefixes it: a defer still renders its empty
 	// reply, after the notice line.
-	noticed := "template=" + `{{with index . "notice"}}__MAGUS_NOTICE__{{toJson (index $ "notice")}}` + "\n" + `{{end}}` + tpl[len("template="):]
+	noticed := `template={{with index . "notice"}}__MAGUS_NOTICE__{{toJson (index $ "notice")}}
+{{end}}` + tpl[len("template="):]
 	assert.Equal(t, "__MAGUS_NOTICE__\"session none, job none: `gh pr checks 183` may read your login keychain; the dialog will name gh\"\n",
 		run("gh pr checks 183", "-o", noticed))
 	assert.Empty(t, strings.TrimSpace(run("ls", "-o", noticed)))
