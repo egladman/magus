@@ -27,8 +27,8 @@ var (
 // gitRemoteVerbs are the git subcommands that authenticate to a remote.
 var gitRemoteVerbs = []string{"fetch", "pull", "push", "ls-remote", "clone"}
 
-// keychainChildOf is the child c runs when it may raise a keychain dialog.
-func keychainChildOf(c hint.Invocation) (keychainChild, bool) {
+// promptingChild is the child c runs when it may raise a keychain dialog.
+func promptingChild(c hint.Invocation) (keychainChild, bool) {
 	switch filepath.Base(c.Name) {
 	case "gh":
 		return childGH, true
@@ -66,7 +66,7 @@ func keychainNotice(command string, d Dialect, session, lease string) string {
 	cmds, _ := ParseCommandsDialect(command, d)
 	var shown, dialogs, reads []string
 	for _, c := range cmds {
-		child, ok := keychainChildOf(c)
+		child, ok := promptingChild(c)
 		if !ok {
 			continue
 		}
@@ -74,7 +74,7 @@ func keychainNotice(command string, d Dialect, session, lease string) string {
 			g := parseGit(c.Args)
 			c = hint.Invocation{Name: c.Name, Args: append([]string{g.sub}, g.rest...)}
 		}
-		shown = appendNew(shown, "`"+keychainShown(c)+"`")
+		shown = appendNew(shown, fmt.Sprintf("`%s`", keychainShown(c)))
 		dialogs = appendNew(dialogs, child.dialog)
 		reads = appendNew(reads, child.reads)
 	}

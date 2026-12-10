@@ -65,8 +65,9 @@ func (s *KeychainNoticeSuite) TestTheNoticeGoesToTheNoticeChannelOnly() {
 	input := bashCall(s.T(), "8f2c6a1e", "", "gh pr checks 183")
 	v := Judge(ctx, Dependencies{}, Request{Input: input, Host: "claude-code", Lease: "figures/flow"})
 
-	s.Equal(verdict.Defer, v.Decision, v.Context)
-	s.Empty(v.Reason)
-	s.Empty(v.Context)
-	s.Equal("session 8f2c6a1e, job figures/flow: `gh pr checks 183` may read your login keychain; the dialog will name gh", v.Notice)
+	v.APIVersion, v.Lease, v.LeaseFrom = "", "", ""
+	s.Equal(verdict.Judgment{
+		Decision: verdict.Defer,
+		Notice:   "session 8f2c6a1e, job figures/flow: `gh pr checks 183` may read your login keychain; the dialog will name gh",
+	}, v)
 }
