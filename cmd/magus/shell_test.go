@@ -694,7 +694,7 @@ func (s *staleConfigSuite) TestTheBootstrapItServesRuns() {
 		fmt.Sprintf("./magus buzz hack/dev/bootstrap-checkout.buzz -- -C %s", s.root),
 		"./magus buzz hack/dev/bootstrap-checkout.buzz",
 	} {
-		s.Contains(s.judge("touch notes.txt").Reason, "`"+line+"`", "the guard serves it")
+		s.Contains(s.judge("touch notes.txt").Reason, fmt.Sprintf("`%s`", line), "the guard serves it")
 		v := s.judge(line)
 		s.NotEqual(verdict.Deny, v.Decision, v.Reason)
 	}
