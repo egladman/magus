@@ -200,13 +200,22 @@ func remoteHead(ctx context.Context, driver types.VCSDriver, dir, branch string)
 	if err != nil {
 		return "", "", false
 	}
-	var tracking, ids []string
+	var names []string
 	for _, name := range state.RemoteBranches {
-		if _, b, _ := strings.Cut(name, "/"); b != branch {
-			continue
+		if _, b, _ := strings.Cut(name, "/"); b == branch {
+			names = append(names, name)
 		}
-		// A recorded upstream may have no ref under refs/remotes.
-		commit, err := driver.FindCommit(ctx, dir, "refs/remotes/"+name)
+	}
+	if len(names) == 0 {
+		return "", "", false
+	}
+	if unknown := shadowedRemote(ctx, driver, dir, branch, names); unknown != "" {
+		return "", unknown, true
+	}
+	var tracking, ids []string
+	for _, name := range names {
+		// A recorded upstream may have no tracking ref to resolve.
+		commit, err := driver.FindCommit(ctx, dir, name)
 		if err != nil {
 			continue
 		}
@@ -223,6 +232,22 @@ func remoteHead(ctx context.Context, driver types.VCSDriver, dir, branch string)
 		}
 	}
 	return ids[0], "", true
+}
+
+// shadowedRemote says why names cannot resolve to the remotes' commits. A local branch of
+// the same name wins the lookup, or the local branches are unread.
+func shadowedRemote(ctx context.Context, driver types.VCSDriver, dir, branch string, names []string) string {
+	heads, err := driver.BranchHeads(ctx, dir)
+	if err != nil {
+		return fmt.Sprintf("`--head %s` has a remote-tracking ref, but the local branches that could shadow it are unread: %v", branch, err)
+	}
+	for _, name := range names {
+		if local, shadows := heads[name]; shadows {
+			return fmt.Sprintf("`--head %s` is the remote-tracking ref %s, and a local branch also named %s, at %s, is what that name resolves to; rename or delete the local branch",
+				branch, name, name, shortID(local))
+		}
+	}
+	return ""
 }
 
 func shortID(id string) string { return id[:min(len(id), 12)] }

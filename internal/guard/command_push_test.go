@@ -279,6 +279,16 @@ func (s *PullRequestPushSuite) TestAHeadNoLocalBranchNamesIsJudgedAtItsRemote() 
 	s.Equal(s.head, got.Revision)
 }
 
+func (s *PullRequestPushSuite) TestALocalBranchNamedLikeTheTrackingRefIsUnknown() {
+	s.repo.Git("branch", "origin/topic")
+	later := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	s.repo.Git("update-ref", "refs/remotes/origin/topic", later)
+	got := s.read(Dependencies{}, "gh pr create --head topic --title x")
+	s.Require().NotNil(got)
+	s.Empty(got.Revision)
+	s.Contains(got.Unknown, "a local branch also named origin/topic, at "+s.head[:12])
+}
+
 func (s *PullRequestPushSuite) TestRemotesHoldingAHeadAtDifferentCommitsAreUnknown() {
 	s.repo.Git("branch", "topic")
 	s.repo.Git("update-ref", "refs/remotes/origin/topic", s.head)
