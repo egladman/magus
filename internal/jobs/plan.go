@@ -435,24 +435,10 @@ func prefixed(id string, ps types.JobProblems) types.JobProblems {
 	return ps
 }
 
-// ResolveSymbolPostconditions settles what row's symbol postconditions name before a door stores it, and
-// returns the row with the write path claims it added, sorted.
-//
-// A signature postcondition that declares no signature takes the one the symbol index holds, which
-// is how a stub the root wrote and indexed becomes the contract. One it cannot freeze is an
-// error, never a skip: no reader, a graph that could not be read, a symbol the index does
-// not define or defines more than once, or one it holds no signature for.
-//
-// A postcondition that changes, removes or reshapes an EXISTING symbol defined in exactly one file
-// the write paths do not cover claims that symbol's declaration, `<file>#<declaration>`,
-// since its holder has to write it. A postcondition that only asks a symbol to be present or
-// unreferenced claims nothing, a read-only row claims nothing, and so does a symbol whose
-// declaration line has no form a claim can name (a field, a value). Every door then holds
-// the claims to [PlaceDerivedClaims].
-//
-// A literal whole-file entry does not cover its file here. The fork
-// narrows that hold to the claims.
-func ResolveSymbolPostconditions(ctx context.Context, row job.Job, read SymbolReader) (job.Job, []string, error) {
+// resolveSymbolPostconditions freezes row's signature postconditions from read and returns the row
+// with the declaration claims it derived, sorted. A signature it cannot freeze is an error, never a
+// skip. Every door holds those claims to [PlaceDerivedClaims].
+func resolveSymbolPostconditions(ctx context.Context, row job.Job, read SymbolReader) (job.Job, []string, error) {
 	row = row.Clone()
 	var refused, claims []string
 	for i, postcondition := range row.Postconditions {
@@ -572,9 +558,8 @@ func declarationWord(signature string) string {
 	return ""
 }
 
-// resolveMerge wraps merge so the row it writes carries ResolveSymbolPostconditions' frozen
-// signatures and the derived claims store can place. A signature the stored row already
-// froze for the same postcondition is kept rather than read again, so a re-applied record does not
+// resolveMerge wraps merge so the row it writes carries frozen signatures and placeable derived
+// claims. A signature the stored row already froze is kept, so a re-applied record does not
 // re-freeze a shape its holder has since changed.
 func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, merge func(*job.Job), read SymbolReader) (func(*job.Job), error) {
 	probe := job.Job{ID: id}
@@ -586,7 +571,7 @@ func resolveMerge(ctx context.Context, store *Store, rows []job.Job, id string, 
 	merge(&probe)
 	probe.Postconditions = slices.DeleteFunc(slices.Clone(probe.Postconditions), func(g job.Postcondition) bool { return g.Derived })
 	keepFrozenSignatures(&probe, prev)
-	resolved, derived, err := ResolveSymbolPostconditions(ctx, probe, read)
+	resolved, derived, err := resolveSymbolPostconditions(ctx, probe, read)
 	if err != nil {
 		return nil, err
 	}
@@ -642,15 +627,11 @@ func derivedNotice(g types.Postcondition) string {
 		g.ID, c.Target, len(c.Args), c.Project, strings.Join(c.Args, " "))
 }
 
-// PlaceDerivedClaims holds the claims [ResolveSymbolPostconditions] derived to the one rule every
-// door that stores a job shares, and returns those it keeps. A derived claim names a
-// declaration that exists, so its word must name exactly one declaration of its file as
-// store's version control places them: none means the symbol index is behind the tree, and
-// several mean the claim would guard more than the postcondition asked for, and either is refused
-// (MGS3031). A file no diff driver places gets no claim, and a store with no tree to ask,
-// or whose version control is disabled, places none; version control that cannot answer
-// is an error. A claim written by hand is held to [ungradableClaimProblems] instead, which
-// accepts a word naming no declaration, since that one may not be written yet.
+// PlaceDerivedClaims holds the claims [resolveSymbolPostconditions] derived to the rule every
+// storing door shares, and returns those it keeps. Each must name exactly one declaration of its
+// file as store's version control places them; none or several is refused (MGS3031). A store with
+// no tree or disabled version control places none, and version control that cannot answer is an
+// error.
 func PlaceDerivedClaims(ctx context.Context, store *Store, derived []string) ([]string, error) {
 	if store == nil || store.root == "" || len(derived) == 0 {
 		return nil, nil

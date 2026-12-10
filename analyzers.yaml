@@ -1500,7 +1500,7 @@ proofread:
     internal/jobs/pause.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/jobs/phase.go: {code-comment-sentence: 1}
     internal/jobs/pin_test.go: {code-comment-sentence: 2}
-    internal/jobs/plan.go: {code-comment-budget: 10, code-comment-sentence: 20, comment-caps: 1}
+    internal/jobs/plan.go: {code-comment-budget: 7, code-comment-sentence: 13}
     internal/jobs/plan_test.go: {code-comment-budget: 1, code-comment-sentence: 8, comment-history: 2}
     internal/jobs/problems.go: {code-comment-sentence: 2}
     internal/jobs/problems_test.go: {code-comment-sentence: 1, comment-history: 1}

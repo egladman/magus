@@ -546,7 +546,7 @@ func symbolReader(facts map[string]SymbolFact) SymbolReader {
 	}
 }
 
-func TestResolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
+func TestresolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
 	t.Parallel()
 
 	read := symbolReader(map[string]SymbolFact{
@@ -562,15 +562,15 @@ func TestResolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
 		return job.Job{ID: "j", ReadOnly: true, Postconditions: []job.Postcondition{g}}
 	}
 
-	frozen, claims, err := ResolveSymbolPostconditions(t.Context(), row(postcondition("Api", "")), read)
+	frozen, claims, err := resolveSymbolPostconditions(t.Context(), row(postcondition("Api", "")), read)
 	require.NoError(t, err)
 	assert.Empty(t, claims)
 	assert.Equal(t, "func Api(ctx context.Context) error", frozen.Postconditions[0].Signature, "an empty signature records the indexed one")
 
-	declared, _, err := ResolveSymbolPostconditions(t.Context(), row(postcondition("Api", "func Api() error")), read)
+	declared, _, err := resolveSymbolPostconditions(t.Context(), row(postcondition("Api", "func Api() error")), read)
 	require.NoError(t, err)
 	assert.Equal(t, "func Api() error", declared.Postconditions[0].Signature, "a declared signature is the contract as written")
-	_, _, err = ResolveSymbolPostconditions(t.Context(), row(postcondition("New", "func New()")), nil)
+	_, _, err = resolveSymbolPostconditions(t.Context(), row(postcondition("New", "func New()")), nil)
 	require.NoError(t, err, "a declared signature needs no graph, even for a symbol not written yet")
 
 	for _, tc := range []struct {
@@ -586,7 +586,7 @@ func TestResolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, _, err := ResolveSymbolPostconditions(t.Context(), row(postcondition(tc.symbol, "")), tc.read)
+			_, _, err := resolveSymbolPostconditions(t.Context(), row(postcondition(tc.symbol, "")), tc.read)
 			require.Error(t, err, "a signature that cannot be frozen is refused, never skipped")
 			assert.Contains(t, err.Error(), `postcondition "shape"`)
 			assert.Contains(t, err.Error(), tc.want)
@@ -594,7 +594,7 @@ func TestResolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
 	}
 }
 
-func TestResolveSymbolPostconditionsDerivesClaims(t *testing.T) {
+func TestresolveSymbolPostconditionsDerivesClaims(t *testing.T) {
 	t.Parallel()
 
 	read := symbolReader(map[string]SymbolFact{
@@ -620,7 +620,7 @@ func TestResolveSymbolPostconditionsDerivesClaims(t *testing.T) {
 		{ID: "check", Check: fixtureCheck(types.LeaseCheck{Target: "test", Project: "."})},
 	}}
 
-	resolved, claims, err := ResolveSymbolPostconditions(t.Context(), row, read)
+	resolved, claims, err := resolveSymbolPostconditions(t.Context(), row, read)
 	require.NoError(t, err)
 	want := []string{"api.go#func Api", "store.go#Store) Update", "types/job.go#Postcondition) Resolve", "types/job.go#type Postcondition", "whole.go#func Whole"}
 	assert.Equal(t, want, claims, "a literal whole-file entry is narrowed to the claim, a directory is not")
@@ -629,11 +629,11 @@ func TestResolveSymbolPostconditionsDerivesClaims(t *testing.T) {
 
 	readOnly := row
 	readOnly.ReadOnly = true
-	_, claims, err = ResolveSymbolPostconditions(t.Context(), readOnly, read)
+	_, claims, err = resolveSymbolPostconditions(t.Context(), readOnly, read)
 	require.NoError(t, err)
 	assert.Empty(t, claims, "a read-only row claims nothing")
 
-	_, claims, err = ResolveSymbolPostconditions(t.Context(), row, nil)
+	_, claims, err = resolveSymbolPostconditions(t.Context(), row, nil)
 	require.NoError(t, err, "only a signature postcondition needs a graph")
 	assert.Empty(t, claims)
 }
@@ -1466,7 +1466,7 @@ type resolveSymbolPostconditionsNarrowsSuite struct {
 	read SymbolReader
 }
 
-func TestResolveSymbolPostconditionsNarrows(t *testing.T) {
+func TestresolveSymbolPostconditionsNarrows(t *testing.T) {
 	suite.Run(t, new(resolveSymbolPostconditionsNarrowsSuite))
 }
 
@@ -1480,7 +1480,7 @@ func (s *resolveSymbolPostconditionsNarrowsSuite) resolve(paths ...string) []str
 	row := job.Job{ID: "j", Paths: job.Paths{Write: paths}, Postconditions: []job.Postcondition{
 		{ID: "moved", Kind: job.PostconditionKindSymbol, Expect: job.ExpectChanged, Symbols: []string{"A"}},
 	}}
-	_, claims, err := ResolveSymbolPostconditions(s.T().Context(), row, s.read)
+	_, claims, err := resolveSymbolPostconditions(s.T().Context(), row, s.read)
 	s.Require().NoError(err)
 	return claims
 }
