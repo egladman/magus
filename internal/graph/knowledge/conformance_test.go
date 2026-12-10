@@ -799,13 +799,8 @@ func (s *ConformanceIdentitySuite) TestARenamedPackageKeepsAnExportsDigest() {
 			conformanceSym("/"+dir, "Resolve().", file, 1, 2, 2, "", 0),
 		}), lensFixtureOptions())
 	}
-	base, head := exported("internal/job"), exported("internal/jobs")
-	s.Require().Len(base, 1)
-	s.Require().Len(head, 1)
-	s.Equal("internal/job/plan.go#Resolve", base[0].ID)
-	s.Equal("internal/jobs/plan.go#Resolve", head[0].ID)
-	s.Equal("plan.go#Resolve", base[0].Digest)
-	s.Equal(base[0].Digest, head[0].Digest)
+	s.Equal([]types.ConformanceItem{{ID: "internal/job/plan.go#Resolve", Source: "internal/job/plan.go:1", Measure: 1, Digest: "plan.go#Resolve"}}, exported("internal/job"))
+	s.Equal([]types.ConformanceItem{{ID: "internal/jobs/plan.go#Resolve", Source: "internal/jobs/plan.go:1", Measure: 1, Digest: "plan.go#Resolve"}}, exported("internal/jobs"))
 }
 
 func (s *ConformanceIdentitySuite) TestAnImportReachingNoDigestIsUnknown() {
