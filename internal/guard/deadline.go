@@ -860,11 +860,11 @@ func lapseReason(call judgedCall, l ruleLapse, dryRun bool) string {
 func dryRunLine(call judgedCall) string {
 	switch {
 	case call.path != "":
-		return "magus shell --dry-run --path " + shellQuoted(call.path)
+		return "magus --dry-run shell --path " + shellQuoted(call.path)
 	case call.command != "":
-		return "magus shell --dry-run " + shellQuoted(call.command)
+		return "magus --dry-run shell " + shellQuoted(call.command)
 	}
-	return "magus shell --dry-run, with the same call on stdin"
+	return "magus --dry-run shell, with the same call on stdin"
 }
 
 // shellQuoted is s as one POSIX shell word. Only a NUL byte fails syntax.Quote, and that

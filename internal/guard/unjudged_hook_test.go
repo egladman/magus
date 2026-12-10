@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 )
 
@@ -68,12 +69,43 @@ func (s *UnjudgedHookSuite) TestACheckoutOfMagusRepairsFromSource() {
 	s.NotContains(lines, "magus self update")
 }
 
-func (s *UnjudgedHookSuite) TestACheckoutHoldingABinaryAlsoRelinks() {
+// Over a ./magus the guard refuses every go build and the fallback, so only the
+// checkout.bootstrap hook is printed, both spellings of it.
+func (s *UnjudgedHookSuite) TestACheckoutHoldingABinaryRepairsThroughItsHook() {
+	const hook = "hack/dev/bootstrap-checkout.buzz"
+	root := s.sourceRoot(hook)
+	s.write(root, "magus", "")
+
+	s.Equal([]string{jobs.CheckoutBootstrap(hook, root), "./magus buzz " + hook}, repairLines(root))
+}
+
+func (s *UnjudgedHookSuite) TestACheckoutHoldingABinaryWithNoHookInstallsARelease() {
 	root := s.sourceRoot("")
 	s.write(root, "magus", "")
 
-	s.Contains(repairLines(root), ward.RelinkAt(""))
-	s.Contains(repairLines(root), ward.RelinkAt(root))
+	s.Equal([]string{"magus self update"}, repairLines(root))
+}
+
+// requireRepairLinesPass judges every repair line of a checkout declaring a hook and a
+// fallback, holding a ./magus when withBinary, as the loaded guard would.
+func (s *UnjudgedHookSuite) requireRepairLinesPass(withBinary bool) {
+	root := s.sourceRoot("")
+	s.write(root, "magus.yaml", "checkout:\n  bootstrap: hack/dev/bootstrap-checkout.buzz\n  fallback:\n    - GOEXPERIMENT=jsonv2 go -C {checkout} run -trimpath ./cmd/magus run go-build --no-cache .\n")
+	if withBinary {
+		s.write(root, "magus", "")
+	}
+	ctx := WithLocation(s.T().Context(), s.T().TempDir(), root, "")
+	for _, line := range repairLines(root) {
+		s.Empty(judgeOwnBuild(ctx, root, line).Deny, line)
+	}
+}
+
+func (s *UnjudgedHookSuite) TestEveryRepairLinePassesTheGuardWithNoBinary() {
+	s.requireRepairLinesPass(false)
+}
+
+func (s *UnjudgedHookSuite) TestEveryRepairLinePassesTheGuardOverABinary() {
+	s.requireRepairLinesPass(true)
 }
 
 // A key this binary predates loads no policy, yet the declared fallback still repairs.

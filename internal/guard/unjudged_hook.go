@@ -14,6 +14,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
@@ -193,22 +194,22 @@ func ExportRepairLines(root string) error {
 	return errors.Join(os.Setenv(repairRootEnv, root), os.Setenv(repairLinesEnv, strings.Join(repairLines(root), "\n")))
 }
 
-// repairLines are the shell lines that get root a magus able to judge it again, each to
-// run alone on its line. They come from what root declares about how its magus is
-// obtained: a checkout of magus's own module builds it from source (the relink over an
-// existing ./magus, the bootstrap, then the checkout.bootstrap hook magus.yaml names),
-// and any other workspace installs a release, pinned when required_version bounds it.
-// Each source line appears bare and aimed at root, the two spellings the guard names.
+// repairLines are the lines, each run alone, that get root a magus able to judge it,
+// limited to those the guard accepts in root's state. Over a ./magus it refuses every go
+// build and fallback, leaving the checkout.bootstrap hook.
 func repairLines(root string) []string {
 	if root == "" || !ownSourceRoot(root) {
 		return append([]string{config.ReleaseCommand(config.RequiredVersionAt(root))}, fallbackLines(root)...)
 	}
-	var lines []string
+	hook := config.CheckoutHookAt(root)
 	if hasMagusBinary(root) {
-		lines = append(lines, ward.RelinkAt(root), ward.RelinkAt(""))
+		if hook == "" {
+			return []string{config.ReleaseCommand(config.RequiredVersionAt(root))}
+		}
+		return []string{jobs.CheckoutBootstrap(hook, root), config.ReadyCheckoutCommand(hook)}
 	}
-	lines = append(lines, config.SourceCommand(root, "", "", true), ward.BootstrapCommand)
-	if hook := config.CheckoutHookAt(root); hook != "" {
+	lines := []string{config.SourceCommand(root, "", "", true), ward.BootstrapCommand}
+	if hook != "" {
 		lines = append(lines, config.ReadyCheckoutCommand(hook))
 	}
 	return append(lines, fallbackLines(root)...)
