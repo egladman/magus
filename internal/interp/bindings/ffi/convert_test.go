@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/egladman/magus/types/daemon"
+	"math"
 	"testing"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -271,4 +272,16 @@ func TestAnyValNamedBasicKinds(t *testing.T) {
 
 	// A shape the boundary cannot represent still yields null rather than guessing.
 	assert.True(t, AnyVal(struct{ X int }{1}).IsNull())
+}
+
+// A 64-bit run checks the pass-through; test-386 and test-arm check the default.
+// That default is as silent as the one a wrong-typed argument gets.
+func TestIntPastTheBuildsIntYieldsTheDefault(t *testing.T) {
+	wide := int64(1) << 40
+	got := Int([]vm.Value{vm.IntValue(wide)}, 0, -1)
+	if wide <= int64(math.MaxInt) {
+		assert.Equal(t, wide, int64(got))
+	} else {
+		assert.Equal(t, -1, got)
+	}
 }

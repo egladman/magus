@@ -118,6 +118,20 @@ func (s *stdSuite) TestAssembleUnderADryRunReturnsTheLayoutAndWritesNothing() {
 	s.NoDirExists(dest)
 }
 
+func (s *stdSuite) TestAssembleCarriesLayoutTrees() {
+	built, err := ImageAssemble(s.T().Context(), s.appSpec(), filepath.Join(s.T().TempDir(), "built"))
+	s.Require().NoError(err)
+	got, err := ImageAssemble(s.T().Context(), image.Spec{Scratch: true, Platform: linuxAMD64,
+		LayoutTrees: []image.LayoutTree{{Layout: image.Layout{Path: built.Path}, Source: "/usr/bin", Path: "/srv"}}},
+		filepath.Join(s.T().TempDir(), "out"))
+	s.Require().NoError(err)
+	s.Require().NotNil(got.Added)
+	s.Equal([]image.Entry{
+		{Path: "/srv", Kind: image.EntryKindDirectory, Mode: "0755", ModTime: "1970-01-01T00:00:00Z", Origin: "parent"},
+		{Path: "/srv/app", Kind: image.EntryKindFile, Mode: "0755", UID: 65532, GID: 65532, Size: 6, ModTime: "1970-01-01T00:00:00Z", Origin: "layoutTrees[0] app"},
+	}, got.Added.Entries)
+}
+
 func (s *stdSuite) TestAssembleReceiptCarriesTheEntriesLayoutListed() {
 	spec := s.appSpec()
 	listed, err := ImageLayout(s.T().Context(), spec)

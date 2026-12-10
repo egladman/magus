@@ -2601,6 +2601,118 @@ func TestCheck_MatchImportedEnumFieldOfUnwrappedOptional(t *testing.T) {
 	assert.Empty(t, sess.Diagnostics("import \"px\";\n\nfun say(failed: px\\Err?) > str {\n    if (failed -> e) {\n        return match (e.kind) {\n            px\\Kind.exited -> \"exited\",\n            px\\Kind.signaled -> \"signaled\",\n        };\n    }\n    return \"none\";\n}\n"))
 }
 
+// sizedSuite checks programs over the sized integers `ints` exports.
+type sizedSuite struct{ suite.Suite }
+
+func TestSizedSuite(t *testing.T) { suite.Run(t, new(sizedSuite)) }
+
+// compile compiles src on a session that provides ints.
+func (s *sizedSuite) compile(src string) (*vmpackage.Chunk, error) {
+	sess := NewSession(context.Background())
+	provideInts(sess)
+	return sess.Compile(src)
+}
+
+func (s *sizedSuite) refused(src, substr string) {
+	s.T().Helper()
+	_, err := s.compile(src)
+	s.Require().Error(err)
+	s.Contains(err.Error(), substr)
+}
+
+func (s *sizedSuite) TestADeclaredNameConflictsWithAnExport() {
+	s.refused("import \"ints\";\nobject int64 { n: int = 1 }\n", `type "int64" is declared here and also exported`)
+}
+
+func (s *sizedSuite) TestNamesAreFreeWithoutTheImport() {
+	sess := NewSession(context.Background())
+	provideInts(sess)
+	err := sess.Exec(context.Background(), "object int64 { n: int = 1 }\nfinal v = int64{};\nfinal __r = v is int64;\n")
+	s.Require().NoError(err, "an upstream program keeps every name")
+	s.Equal("true", sess.GetGlobal("__r").String(), "is matches the declared object")
+	s.refused("final x: int64 = 1;\n", "int64")
+}
+
+func (s *sizedSuite) TestQualifiedNamesResolve() {
+	_, err := s.compile("import \"ints\";\nfinal x: ints\\int64 = 1;\nfinal y: int64 = x;\n")
+	s.NoError(err)
+}
+
+func (s *sizedSuite) TestNoImplicitIntWidening() {
+	s.refused("import \"ints\";\nfinal n = 1;\nfinal x: int64 = n;\n", "convert it with `x as int64` (checked) or int64(x) (wrapping)")
+}
+
+func (s *sizedSuite) TestFoldOverflowIsAnError() {
+	s.refused("import \"ints\";\nfinal x: int8 = 100 + 100;\n", "constant 200 overflows int8")
+	s.refused("import \"ints\";\nfinal x: uint8 = -1;\n", "constant -1 overflows uint8")
+	s.refused("import \"ints\";\nfinal x: int32 = 1 / 0;\n", "division by zero")
+	_, err := s.compile("import \"ints\";\nfinal x: int8 = -128;\nfinal y: uint64 = 0xFFFF_FFFF_FFFF_FFFF;\n")
+	s.NoError(err, "each type's whole range is writable")
+}
+
+func (s *sizedSuite) TestAnUnmarkedWideLiteralStaysAnError() {
+	s.refused("final x = 140737488355328;\n", "int overflow")
+}
+
+func (s *sizedSuite) TestWrappingConversionTakesIntegersOnly() {
+	s.refused("import \"ints\";\nfinal x = int64(1.5);\n", "convert a double with `x as int64`")
+	s.refused("import \"ints\";\nfinal x = int64(\"1\");\n", "cannot convert str to int64")
+}
+
+func (s *sizedSuite) TestAnUncheckedProgramIsRefused() {
+	prog, err := ParseEmbedded("import \"ints\";\nfinal x = 1;\n")
+	s.Require().NoError(err)
+	_, err = CompileWith(prog, CompileOptions{})
+	s.ErrorContains(err, "must be type-checked")
+}
+
+// TestAFailedCheckedCastIsCaught converts a raw local that does not fit, in a
+// called function, interpreted and native. The native run deopts on the check.
+func (s *sizedSuite) TestAFailedCheckedCastIsCaught() {
+	was := vmpackage.JITEnabled()
+	defer vmpackage.SetJIT(was)
+	const narrow = "import \"ints\";\nfun narrow() > uint8 {\n    final w: int64 = 300;\n    final r = w as uint8;\n    return r;\n}\n"
+	for _, jit := range []bool{false, true} {
+		vmpackage.SetJIT(jit)
+		sess := NewSession(context.Background())
+		provideInts(sess)
+		err := sess.Exec(context.Background(), narrow+"fun caught() > str {\n    try {\n        return \"kept {narrow()}\";\n    } catch (e) {\n        return \"caught {e}\";\n    }\n}\nfinal __r = caught();\n")
+		s.Require().NoError(err, "jit=%v", jit)
+		s.Equal("caught buzz: int64 300 does not fit uint8", sess.GetGlobal("__r").String(), "jit=%v", jit)
+
+		sess = NewSession(context.Background())
+		provideInts(sess)
+		err = sess.Exec(context.Background(), narrow+"final __r = narrow();\n")
+		s.ErrorContains(err, "int64 300 does not fit uint8", "with no handler the run fails, jit=%v", jit)
+	}
+}
+
+func (s *sizedSuite) TestAWideLiteralOnTheLeftTakesTheSizedType() {
+	sess := NewSession(context.Background())
+	provideInts(sess)
+	err := sess.Exec(context.Background(), "import \"ints\";\nfinal x: int64 = 1;\nfinal __r = 140737488355328 + x;\n")
+	s.Require().NoError(err)
+	s.Equal("140737488355329", sess.GetGlobal("__r").String())
+	s.refused("import \"ints\";\nfinal n = 1;\nfinal __r = 140737488355328 + n;\n", "int overflow")
+}
+
+func (s *sizedSuite) TestAForInitKeepsItsAnnotation() {
+	sess := NewSession(context.Background())
+	provideInts(sess)
+	err := sess.Exec(context.Background(), "import \"ints\";\nfun sum(n: int64) > int64 {\n    var s: int64 = 0;\n    for (var i: int64 = 0; i < n; i = i + 1) {\n        s = s + i;\n    }\n    return s;\n}\nfinal __r = sum(5);\n")
+	s.Require().NoError(err)
+	s.Equal("10", sess.GetGlobal("__r").String())
+}
+
+func (s *sizedSuite) TestAConversionArgumentIsTypedOnItsOwn() {
+	sess := NewSession(context.Background())
+	provideInts(sess)
+	err := sess.Exec(context.Background(), "import \"ints\";\nfinal n = 3;\nfinal __r: int32 = int32(n * 100000000);\n")
+	s.Require().NoError(err)
+	s.Equal("300000000", sess.GetGlobal("__r").String())
+	s.refused("import \"ints\";\nfinal x = uint8(300);\n", "constant 300 overflows uint8")
+}
+
 // upstreamRefusalsSuite holds programs upstream Buzz refuses at compile time.
 // Each test names the code upstream reports.
 type upstreamRefusalsSuite struct{ suite.Suite }

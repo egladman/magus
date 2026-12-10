@@ -64,6 +64,7 @@
 
 import "assert";
 import "os";
+import "proc";
 import "result";
 import "serialize";
 import "std";
@@ -76,6 +77,11 @@ final READ_REF = "GITHUB_TOKEN";
 final WRITE_REF = "MERGEQUEUE_TOKEN";
 // ARTIFACTS_REF is apply's own job token, which lives as long as the job.
 final ARTIFACTS_REF = "MERGEQUEUE_ARTIFACTS_TOKEN";
+// CLI_AUTH_ENV=gh lets a read with neither token use the GitHub CLI's credential.
+final CLI_AUTH_ENV = "MERGEQUEUE_GITHUB_AUTH";
+final CLI_FIX = "run gh auth login";
+// gh auth token answers at once or waits on a prompt nobody will see.
+final CLI_TIMEOUT_MS = 15000.0;
 // The label on a stack's top pull request that queues the stack, followed by one of
 // METHODS exactly.
 final QUEUE_LABEL = "merge-queue: ";
@@ -206,14 +212,58 @@ fun headers(ref: str) > {str: str} {
     };
 }
 
+// cliToken reads the GitHub CLI's credential for github.com, for a read op under
+// CLI_AUTH_ENV=gh. It refuses another API host, since the credential is github.com's.
+// Every failure names CLI_FIX: a read never goes out without a token.
+fun cliToken(op: str) > result\Result::<str> {
+    if (apiBase() != DEFAULT_API) {
+        return result\fail::<str>("github: {op}: CLI authentication requires a read from {DEFAULT_API}; unset {API_ENV} or set {READ_REF}");
+    }
+    final what = "github: {op}: cannot read the GitHub CLI credential for github.com";
+    try {
+        final _ = proc\which("gh");
+    } catch (_: any) {
+        return result\fail::<str>("{what}: gh is not on PATH; install the GitHub CLI, then {CLI_FIX}");
+    }
+    try {
+        final res = proc\exec("gh", args: ["auth", "token", "--hostname", "github.com"],
+            opts: proc\ExecOptions{ quiet = true, allowFailure = true, timeoutMs = CLI_TIMEOUT_MS });
+        if (!res.ok) {
+            return result\fail::<str>("{what}: gh auth token exited {res.code}: {res.stderr}; {CLI_FIX}");
+        }
+        final token = res.stdout.trim();
+        if (token == "" or token.indexOf(" ") != null or token.indexOf("\t") != null or token.indexOf("\n") != null or token.indexOf("\r") != null) {
+            return result\fail::<str>("{what}: gh auth token printed no token; {CLI_FIX}");
+        }
+        return result\ok::<str>(token);
+    } catch (err: any) {
+        final failed = result\caught::<str>(err, doing: what);
+        if (failed.error -> e) {
+            return result\fail::<str>("{e.message}; {CLI_FIX}");
+        }
+        return failed;
+    }
+}
+
 // reading and writing fail with the variable's name when the credential is missing, and
 // return the headers to call with.
 fun reading(op: str) > result\Result::<{str: str}> {
     try {
         final ref = readRef();
         if (getenv(ref) == "") {
+            if (getenv(CLI_AUTH_ENV) == "gh") {
+                final token = cliToken(op);
+                if (token.error -> err) {
+                    return result\Result::<{str: str}>{ error = err };
+                }
+                return result\ok::<{str: str}>({
+                    "Authorization": "Bearer " + token.value!,
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                });
+            }
             return result\fail::<{str: str}>("github: {op} needs {READ_REF} or {WRITE_REF}, and neither is set; "
-                + "with the GitHub CLI signed in, run the same command prefixed with {READ_REF}=\"$(gh auth token)\"");
+                + "with the GitHub CLI signed in, run the same command prefixed with {CLI_AUTH_ENV}=gh");
         }
         return result\ok::<{str: str}>(headers(ref));
     } catch (err: any) {

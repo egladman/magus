@@ -700,7 +700,7 @@ linters:
       #
       #   SARIF           - libs/proofread/cmd/proofread/format
       #   LSP             - internal/langservice/server.go
-      #   OCI, Docker     - libs/oci, libs/image, benchmarks/agent/internal/container
+      #   OCI, Docker     - libs/oci, libs/image, internal/container, benchmarks/agent/internal/container
       #   package.json    - internal/deps/node.go
       #   plugin and marketplace manifests - internal/agent/harness_plugin.go
       #   opencode        - internal/interp/bindings/opencode/runtime.go
@@ -715,7 +715,7 @@ linters:
       # and casesFrom in camelCase, and renaming them is a separate break.
       - path: ^(libs/proofread/cmd/proofread/format|internal/langservice/server|internal/deps/node|internal/agent/harness_plugin|internal/interp/bindings/opencode/runtime|internal/guard/spawn|internal/risk/golang/golang|libs/testpairing/testpairing|libs/gopherbuzz/buzzgen/config)(_test)?\.go$
         linters: [tagliatelle]
-      - path: ^(libs/oci|libs/image|libs/conventions|libs/train/embed/teacher|internal/handler/mcp|internal/rpcerr|benchmarks/agent)/
+      - path: ^(libs/oci|libs/image|internal/container|libs/conventions|libs/train/embed/teacher|internal/handler/mcp|internal/rpcerr|benchmarks/agent)/
         linters: [tagliatelle]
 
       # protoc-gen-go emits an init() into every .pb.go and the file is never hand-edited.

@@ -782,7 +782,7 @@ func TestArithmeticSemantics(t *testing.T) {
 		{"int + int stays int", `return 2 + 3;`, "5"},
 		{"int / int truncates toward zero", `return 7 / 2;`, "3"},
 		{"negative int / truncates toward zero", `return (0 - 7) / 2;`, "-3"},
-		{"int % takes dividend sign", `return (0 - 7) % 3;`, "-1"},
+		{"int % takes divisor sign", `return (0 - 7) % 3;`, "2"},
 		{"int % positive", `return 7 % 3;`, "1"},
 		{"float + float", `return 1.5 + 2.25;`, "3.75"},
 		{"int + float promotes", `return 1 + 0.5;`, "1.5"},
@@ -1003,6 +1003,264 @@ while (i < 1000000) {
 			b.Fatal(err)
 		}
 	}
+}
+
+// sizedSumSource is BenchmarkLoopSum in Buzz over int64, at top level where
+// the JIT can take it. Exporting the sum keeps the chunk interpreted.
+const sizedSumSource = `import "ints";
+PRELUDE
+var s: int64 = 0;
+var i: int64 = 0;
+while (i < 1000000) {
+    BODY
+    i = i + 1;
+}
+RESULT
+`
+
+const exportSum = "export final __r = s;"
+
+// addPrelude routes each add through a call, which keeps the chunk interpreted.
+const addPrelude = `fun add(a: int64, b: int64) > int64 {
+    return a + b;
+}`
+
+// compileSizedSum compiles sizedSumSource on a checked session that promotes
+// top-level locals to slots, as BenchmarkLoopSum's compile does.
+func compileSizedSum(tb testing.TB, prelude, body, result string) (*Session, *vmpackage.Chunk) {
+	tb.Helper()
+	sess := newSession(_benchCtx)
+	sess.SetPromoteTopLevel(true)
+	provideInts(sess)
+	src := strings.NewReplacer("PRELUDE", prelude, "BODY", body, "RESULT", result).Replace(sizedSumSource)
+	chunk, err := sess.Compile(src)
+	require.NoError(tb, err)
+	return sess, chunk
+}
+
+// liveOps names c's instructions, the absorbed OpNops left out.
+func liveOps(c *vmpackage.Chunk) []string {
+	var ops []string
+	for _, ins := range c.Code {
+		if ins.Op != vmpackage.OpNop {
+			ops = append(ops, ins.Op.Name())
+		}
+	}
+	return ops
+}
+
+func TestSizedSourceLoopLivesRawAndRunsNative(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "", "s = s + i;", "")
+	assert.Equal(t, []string{"RawConst", "RawConst", "RawCmpLC", "RawBinLL", "RawBinLC", "Jump", "ReturnNull"}, liveOps(chunk),
+		"every int64 local lives raw and no typed opcode is left")
+	runs, deopts := vmpackage.JITRunCount(), vmpackage.JITDeoptCount()
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	if vmpackage.JITAvailable() && vmpackage.JITEnabled() {
+		assert.Greater(t, vmpackage.JITRunCount(), runs, "the loop ran native")
+		assert.Equal(t, deopts, vmpackage.JITDeoptCount(), "and never left it")
+	}
+	sess, chunk = compileSizedSum(t, "", "s = s + i;", exportSum)
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "499999500000", sess.GetGlobal("__r").String())
+}
+
+func TestSizedSourceLowersNestedOperations(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "", "s = s + i * 3 - (i & 1);", exportSum)
+	assert.NotContains(t, liveOps(chunk), "Int64", "a nested operation left a typed opcode behind")
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "1499998000000", sess.GetGlobal("__r").String())
+}
+
+func TestSizedSourceConversionEntersTheRawWindow(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "final step = 1;", "s = s + int64(step) * i;", exportSum)
+	assert.Contains(t, liveOps(chunk), "RawConv", "an int converts straight into a raw local")
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "499999500000", sess.GetGlobal("__r").String())
+}
+
+// BenchmarkLoopSumSource runs sizedSumSource beside BenchmarkLoopSum's loop:
+// native, interpreted, and with each add crossing a call.
+func BenchmarkLoopSumSource(b *testing.B) {
+	run := func(b *testing.B, prelude, body string, jit bool) {
+		was := vmpackage.JITEnabled()
+		vmpackage.SetJIT(jit)
+		defer vmpackage.SetJIT(was)
+		sess, chunk := compileSizedSum(b, prelude, body, "")
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			if err := sess.ExecChunk(_benchCtx, chunk); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+	b.Run("int64", func(b *testing.B) { run(b, "", "s = s + i;", true) })
+	b.Run("int64-nojit", func(b *testing.B) { run(b, "", "s = s + i;", false) })
+	b.Run("int64-call", func(b *testing.B) { run(b, addPrelude, "s = add(s, i);", true) })
+}
+
+// countedLoop runs body n times in opcodes typed over k, or generic ones for
+// k 0. Local 1 counts; local 0 starts as acc.
+func countedLoop(k vmpackage.SizedKind, n uint64, acc vmpackage.Value, body func(c *vmpackage.Chunk)) *vmpackage.Chunk {
+	c := &vmpackage.Chunk{LocalCount: 2}
+	num := func(x uint64) int32 {
+		if k == 0 {
+			return c.AddConst(vmpackage.IntValue(int64(x)))
+		}
+		return c.AddConst(vmpackage.SizedValue(k, x))
+	}
+	binop := func(generic vmpackage.OpCode, sized vmpackage.SizedOp) {
+		if k == 0 {
+			c.Emit(generic, 0, 0)
+			return
+		}
+		c.Emit(vmpackage.SizedOpCode(k), int32(sized), 0)
+	}
+	c.Emit(vmpackage.OpLoadConst, c.AddConst(acc), 0)
+	c.Emit(vmpackage.OpSetLocal, 0, 0)
+	c.Emit(vmpackage.OpLoadConst, num(0), 0)
+	c.Emit(vmpackage.OpSetLocal, 1, 0)
+	top := c.Current()
+	c.Emit(vmpackage.OpGetLocal, 1, 0)
+	c.Emit(vmpackage.OpLoadConst, num(n), 0)
+	binop(vmpackage.OpLess, vmpackage.SizedLess)
+	exit := c.EmitJump(vmpackage.OpJumpFalse)
+	body(c)
+	c.Emit(vmpackage.OpGetLocal, 1, 0)
+	c.Emit(vmpackage.OpLoadConst, num(1), 0)
+	binop(vmpackage.OpAdd, vmpackage.SizedAdd)
+	c.Emit(vmpackage.OpSetLocal, 1, 0)
+	c.Emit(vmpackage.OpJump, int32(top), 0)
+	c.PatchJump(exit)
+	c.Emit(vmpackage.OpGetLocal, 0, 0)
+	c.Emit(vmpackage.OpReturn, 0, 0)
+	vmpackage.PromoteRawLocals(c)
+	return c
+}
+
+// sumLoop is BenchmarkLoopSum's loop over k, with sum starting at start.
+func sumLoop(k vmpackage.SizedKind, start, n uint64) *vmpackage.Chunk {
+	return countedLoop(k, n, vmpackage.SizedValue(k, start), func(c *vmpackage.Chunk) {
+		c.Emit(vmpackage.OpGetLocal, 0, 0)
+		c.Emit(vmpackage.OpGetLocal, 1, 0)
+		c.Emit(vmpackage.SizedOpCode(k), int32(vmpackage.SizedAdd), 0)
+		c.Emit(vmpackage.OpSetLocal, 0, 0)
+	})
+}
+
+// runChunk runs chunk b.N times on a VM whose owner frees what each run drops.
+// It fails unless the run returns want.
+func runChunk(b *testing.B, chunk *vmpackage.Chunk, want string) {
+	b.Helper()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		owner := vmpackage.NewCollectingOwner()
+		machine := vmpackage.NewVM(_benchCtx)
+		machine.SetOwner(owner)
+		got, err := machine.Run(chunk, vmpackage.NewEnv())
+		if err != nil {
+			b.Fatal(err)
+		}
+		if got.String() != want {
+			b.Fatalf("got %s, want %s", got, want)
+		}
+		owner.Release()
+	}
+}
+
+// BenchmarkLoopSumInt64 is BenchmarkLoopSum over int64, every value inline.
+func BenchmarkLoopSumInt64(b *testing.B) {
+	runChunk(b, sumLoop(vmpackage.KindInt64, 0, 1000000), "499999500000")
+}
+
+// BenchmarkLoopSumInt64Boxed starts the sum at 2^50, past the inline payload,
+// so on the nanbox build every sum takes a heap slot the collector frees.
+func BenchmarkLoopSumInt64Boxed(b *testing.B) {
+	runChunk(b, sumLoop(vmpackage.KindInt64, 1<<50, 1000000), strconv.FormatInt(1<<50+499999500000, 10))
+}
+
+// BenchmarkLoopSumInt32 is BenchmarkLoopSum over int32, wrapping as Go does.
+func BenchmarkLoopSumInt32(b *testing.B) {
+	var want int32
+	for i := range int32(1000000) {
+		want += i
+	}
+	runChunk(b, sumLoop(vmpackage.KindInt32, 0, 1000000), strconv.FormatInt(int64(want), 10))
+}
+
+// BenchmarkHashUint64 folds every i into an FNV-1a hash over uint64. The hash
+// stays past 2^48, so on the nanbox build each xor and multiply boxes.
+func BenchmarkHashUint64(b *testing.B) {
+	const n, basis, prime = 100000, 14695981039346656037, 1099511628211
+	want := uint64(basis)
+	for i := range uint64(n) {
+		want = (want ^ i) * prime
+	}
+	op := vmpackage.SizedOpCode(vmpackage.KindUint64)
+	chunk := countedLoop(vmpackage.KindUint64, n, vmpackage.SizedValue(vmpackage.KindUint64, basis), func(c *vmpackage.Chunk) {
+		c.Emit(vmpackage.OpGetLocal, 0, 0)
+		c.Emit(vmpackage.OpGetLocal, 1, 0)
+		c.Emit(op, int32(vmpackage.SizedXor), 0)
+		c.Emit(vmpackage.OpLoadConst, c.AddConst(vmpackage.SizedValue(vmpackage.KindUint64, prime)), 0)
+		c.Emit(op, int32(vmpackage.SizedMul), 0)
+		c.Emit(vmpackage.OpSetLocal, 0, 0)
+	})
+	runChunk(b, chunk, strconv.FormatUint(want, 10))
+}
+
+// BenchmarkFloatToInt converts i * 0.5 for each i, with `as`: to int through
+// the checked FloatToInt, and to int64 through the sized conversion.
+func BenchmarkFloatToInt(b *testing.B) {
+	for _, target := range []string{"int", "int64"} {
+		b.Run(target, func(b *testing.B) {
+			chunk := countedLoop(0, 1000000, vmpackage.IntValue(0), func(c *vmpackage.Chunk) {
+				c.Emit(vmpackage.OpGetLocal, 1, 0)
+				c.Emit(vmpackage.OpLoadConst, c.AddConst(vmpackage.FloatValue(0.5)), 0)
+				c.Emit(vmpackage.OpMul, 0, 0)
+				if target == "int64" {
+					c.Emit(vmpackage.OpSizedConv, int32(vmpackage.KindInt64), int32(vmpackage.ConvChecked))
+				} else {
+					c.Emit(vmpackage.OpAs, c.AddConst(vmpackage.StringValue(target)), 0)
+				}
+				c.Emit(vmpackage.OpSetLocal, 0, 0)
+			})
+			runChunk(b, chunk, "499999")
+		})
+	}
+}
+
+// BenchmarkHostCallInt passes each i to a host function and back, the int
+// crossing every host binding makes: as an int, and as an int64.
+func BenchmarkHostCallInt(b *testing.B) {
+	echoInt := vmpackage.DirectValue("echo", func(_ context.Context, args []vmpackage.Value) (vmpackage.Value, error) {
+		n, ok := vmpackage.GoInt(args[0].AsInt())
+		if !ok {
+			return vmpackage.Null, fmt.Errorf("%d does not fit a Go int", args[0].AsInt())
+		}
+		return vmpackage.IntValue(int64(n)), nil
+	})
+	echoInt64 := vmpackage.DirectValue("echo", func(_ context.Context, args []vmpackage.Value) (vmpackage.Value, error) {
+		k, bits, ok := args[0].Sized()
+		if !ok || k != vmpackage.KindInt64 {
+			return vmpackage.Null, fmt.Errorf("%s is not an int64", args[0].Kind())
+		}
+		return vmpackage.SizedValue(vmpackage.KindInt64, uint64(int64(bits))), nil
+	})
+	call := func(fn vmpackage.Value) func(c *vmpackage.Chunk) {
+		return func(c *vmpackage.Chunk) {
+			c.Emit(vmpackage.OpLoadConst, c.AddConst(fn), 0)
+			c.Emit(vmpackage.OpGetLocal, 1, 0)
+			c.Emit(vmpackage.OpCall, 1, 0)
+			c.Emit(vmpackage.OpSetLocal, 0, 0)
+		}
+	}
+	b.Run("int", func(b *testing.B) {
+		runChunk(b, countedLoop(0, 100000, vmpackage.IntValue(0), call(echoInt)), "99999")
+	})
+	b.Run("int64", func(b *testing.B) {
+		runChunk(b, countedLoop(vmpackage.KindInt64, 100000, vmpackage.SizedValue(vmpackage.KindInt64, 0), call(echoInt64)), "99999")
+	})
 }
 
 // BenchmarkLoopSumFloat is BenchmarkLoopSum with double operands — it exercises

@@ -434,10 +434,6 @@ const (
 	FlagQueueApplyRegenerate = "regenerate"
 	// queue apply: --remote
 	FlagQueueApplyRemote = "remote"
-	// queue apply: --reproduce-gate
-	FlagQueueApplyReproduceGate = "reproduce-gate"
-	// queue apply: --reproduce-regenerate
-	FlagQueueApplyReproduceRegenerate = "reproduce-regenerate"
 	// queue apply: --status-context
 	FlagQueueApplyStatusContext = "status-context"
 	// queue apply: --target
@@ -464,6 +460,8 @@ const (
 	FlagQueueGateEnv = "env"
 	// queue gate: --remote
 	FlagQueueGateRemote = "remote"
+	// queue gate: --stdin-file
+	FlagQueueGateStdinFile = "stdin-file"
 	// queue gate: --vcs
 	FlagQueueGateVCS = "vcs"
 	// queue ls: --base
@@ -514,8 +512,6 @@ const (
 	FlagQueueValidateEnv = "env"
 	// queue validate: --facts
 	FlagQueueValidateFacts = "facts"
-	// queue validate: --gate
-	FlagQueueValidateGate = "gate"
 	// queue validate: --only
 	FlagQueueValidateOnly = "only"
 	// queue validate: --parallel
@@ -1904,7 +1900,6 @@ func BindQueuePlan(fs *flag.FlagSet) *QueuePlanFlags {
 // QueueValidateFlags are the flags declared for `magus queue validate`.
 type QueueValidateFlags struct {
 	Stdin           bool   // --[no-]stdin
-	Gate            string // --gate
 	Regenerate      string // --regenerate
 	Verdicts        string // --verdicts
 	Only            string // --only
@@ -1922,9 +1917,8 @@ func BindQueueValidate(fs *flag.FlagSet) *QueueValidateFlags {
 	var f QueueValidateFlags
 	fs.BoolVar(&f.Stdin, FlagQueueValidateStdin, false, "Read the mergequeue.plan/v1alpha1 document from stdin; required")
 	command.NegatedBoolVar(fs, &f.Stdin, FlagQueueValidateStdin)
-	fs.StringVar(&f.Gate, FlagQueueValidateGate, "", "`command` and its arguments, run with no shell in each candidate's checkout with the change's affected projects added ahead of its first `--`; exit 0 is green")
 	fs.StringVar(&f.Regenerate, FlagQueueValidateRegenerate, "", "`command` and its arguments, run with no shell in a candidate with the change's affected projects added ahead of its first `--` and the generated files to rewrite listed on stdin")
-	fs.StringVar(&f.Verdicts, FlagQueueValidateVerdicts, "", "`directory` the plan and the verdicts are written to, one entry per change; apply reads it as its <source>")
+	fs.StringVar(&f.Verdicts, FlagQueueValidateVerdicts, "", "`file` the verdict stream is written to, with the plan and each regenerated candidate's bundle beside it; apply reads its directory as its <source>. Without it the stream goes to stdout and the events to stderr")
 	fs.StringVar(&f.Only, FlagQueueValidateOnly, "", "Validate this one `change`; the changes beneath it in its partition are merged under it but not gated")
 	fs.IntVar(&f.Parallel, FlagQueueValidateParallel, 0, "Candidates built or gated at once across every partition; 0 is one per CPU")
 	fs.StringVar(&f.Env, FlagQueueValidateEnv, "", "Comma-separated `names` of variables passed from this environment to the gate's own magus, as queue gate does")
@@ -1939,10 +1933,11 @@ func BindQueueValidate(fs *flag.FlagSet) *QueueValidateFlags {
 
 // QueueGateFlags are the flags declared for `magus queue gate`.
 type QueueGateFlags struct {
-	Cache  string // --cache
-	Env    string // --env
-	Remote string // --remote
-	VCS    string // --vcs
+	Cache     string // --cache
+	Env       string // --env
+	StdinFile string // --stdin-file
+	Remote    string // --remote
+	VCS       string // --vcs
 }
 
 // BindQueueGate registers `magus queue gate`'s flags on fs and returns the destination.
@@ -1950,6 +1945,7 @@ func BindQueueGate(fs *flag.FlagSet) *QueueGateFlags {
 	var f QueueGateFlags
 	fs.StringVar(&f.Cache, FlagQueueGateCache, "", "`directory` the command's magus keeps its local cache tier and its spells' caches in, outside the box; empty keeps them in the box, as validate does")
 	fs.StringVar(&f.Env, FlagQueueGateEnv, "", "Comma-separated `names` of variables passed from this environment to the command's own magus")
+	fs.StringVar(&f.StdinFile, FlagQueueGateStdinFile, "", "`file` handed to <command> on its stdin")
 	fs.StringVar(&f.Remote, FlagQueueGateRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueueGateVCS, "git", "Version control `backend` of the checkout at --root")
 	return &f
@@ -1957,21 +1953,19 @@ func BindQueueGate(fs *flag.FlagSet) *QueueGateFlags {
 
 // QueueApplyFlags are the flags declared for `magus queue apply`.
 type QueueApplyFlags struct {
-	Provider            string        // --provider
-	Base                string        // --base
-	Workflow            string        // --workflow
-	StatusContext       string        // --status-context
-	Once                bool          // --[no-]once
-	Interval            time.Duration // --interval
-	Committer           string        // --committer
-	App                 string        // --app
-	Regenerate          string        // --regenerate
-	ReproduceGate       string        // --reproduce-gate
-	ReproduceRegenerate string        // --reproduce-regenerate
-	Facts               string        // --facts
-	Target              string        // --target
-	Remote              string        // --remote
-	VCS                 string        // --vcs
+	Provider      string        // --provider
+	Base          string        // --base
+	Workflow      string        // --workflow
+	StatusContext string        // --status-context
+	Once          bool          // --[no-]once
+	Interval      time.Duration // --interval
+	Committer     string        // --committer
+	App           string        // --app
+	Regenerate    string        // --regenerate
+	Facts         string        // --facts
+	Target        string        // --target
+	Remote        string        // --remote
+	VCS           string        // --vcs
 }
 
 // BindQueueApply registers `magus queue apply`'s flags on fs and returns the destination.
@@ -1987,8 +1981,6 @@ func BindQueueApply(fs *flag.FlagSet) *QueueApplyFlags {
 	fs.StringVar(&f.Committer, FlagQueueApplyCommitter, "", "\"Name <email>\" committing each update commit, overriding the provider's committer; with neither, a change needing one waits and apply stops")
 	fs.StringVar(&f.App, FlagQueueApplyApp, "", "`app` whose credential the provider writes with, as the provider names it (github: a GitHub App's slug[:App ID], required). apply refuses to start when the base requires --status-context from another integration (MGS3019)")
 	fs.StringVar(&f.Regenerate, FlagQueueApplyRegenerate, "", "The base's regeneration `command`, run with no shell or credential: projects go ahead of its first `--`, files to rewrite on stdin. It runs only where the build tool proves the change misses its code; elsewhere apply checks the rest.")
-	fs.StringVar(&f.ReproduceGate, FlagQueueApplyReproduceGate, "", "The `command` validate's --gate is given, shown on each kick-back validation decided so its author can run it again; apply never runs it, and never takes it from a verdict")
-	fs.StringVar(&f.ReproduceRegenerate, FlagQueueApplyReproduceRegenerate, "", "The `command` validate's --regenerate is given, shown beside --reproduce-gate")
 	fs.StringVar(&f.Facts, FlagQueueApplyFacts, "", "`command` and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers")
 	fs.StringVar(&f.Target, FlagQueueApplyTarget, "ci", "magus `target` the affected set is computed for; not with --facts")
 	fs.StringVar(&f.Remote, FlagQueueApplyRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")

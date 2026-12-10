@@ -5,6 +5,7 @@ package vm
 import (
 	"context"
 	"runtime"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -477,6 +478,97 @@ func TestJITAcceptsBoundaryOperands(t *testing.T) {
 		assert.Equal(t, IntValue(41), got, "chunk result")
 		assert.Positive(t, JITRunCount(), "native entries")
 		assert.Zero(t, JITBadExitCount(), "bad exits")
+	})
+}
+
+// rawSumChunk builds `sum = start; i = 0; while (i < n) { sum = sum + i; i = i
+// + 1 } return sum` over k, promoted so both locals live raw.
+func rawSumChunk(k SizedKind, start, n uint64) *Chunk {
+	c := &Chunk{Name: "rawsum", LocalCount: 2}
+	op := SizedOpCode(k)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, start)), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, 0)), 0)
+	c.Emit(OpSetLocal, 1, 0)
+	top := c.Current()
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, n)), 0)
+	c.Emit(op, int32(SizedLess), 0)
+	exit := c.EmitJump(OpJumpFalse)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(op, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 0, 0)
+	c.Emit(OpGetLocal, 1, 0)
+	c.Emit(OpLoadConst, c.AddConst(SizedValue(k, 1)), 0)
+	c.Emit(op, int32(SizedAdd), 0)
+	c.Emit(OpSetLocal, 1, 0)
+	c.Emit(OpJump, int32(top), 0)
+	c.PatchJump(exit)
+	c.Emit(OpGetLocal, 0, 0)
+	c.Emit(OpReturn, 0, 0)
+	PromoteRawLocals(c)
+	return c
+}
+
+// TestJITRunsRawLocalsNatively pins that a raw loop compiles whole: no deopt
+// while the sum fits inline, and one, at the final box, once it does not.
+func TestJITRunsRawLocalsNatively(t *testing.T) {
+	jitTest(t, func(t *testing.T) {
+		got, err := runChunk(t, rawSumChunk(KindInt64, 0, 1000))
+		require.NoError(t, err)
+		assert.Equal(t, "499500", got.String())
+		got, err = runChunk(t, rawSumChunk(KindInt32, 1<<31-400000, 1000))
+		require.NoError(t, err)
+		assert.Equal(t, SizedValue(KindInt32, 1<<31-400000+499500).String(), got.String(), "int32 wraps")
+		got, err = runChunk(t, rawSumChunk(KindUint8, 0, 255))
+		require.NoError(t, err)
+		assert.Equal(t, SizedValue(KindUint8, 254*255/2).String(), got.String(), "uint8 wraps")
+		assert.Positive(t, JITRunCount(), "native entries")
+		assert.Zero(t, JITDeoptCount(), "deopts on inline raw loops")
+
+		got, err = runChunk(t, rawSumChunk(KindInt64, 1<<50, 1000))
+		require.NoError(t, err)
+		assert.Equal(t, strconv.Itoa(1<<50+499500), got.String())
+		assert.Equal(t, int64(1), JITDeoptCount(), "only the final box leaves native code")
+		assert.Zero(t, JITBadExitCount(), "bad exits")
+	})
+}
+
+// modChunk builds `x = a; x = x % b; return x`, JIT eligible like addChunk.
+func modChunk(a, b int64) *Chunk {
+	c := &Chunk{Name: "mod", LocalCount: 1}
+	ka, kb := c.AddConst(IntValue(a)), c.AddConst(IntValue(b))
+	c.Code = []Instr{
+		{Op: OpLoadConst, A: ka},
+		{Op: OpSetLocal, A: 0},
+		{Op: OpGetLocal, A: 0},
+		{Op: OpLoadConst, A: kb},
+		{Op: OpMod},
+		{Op: OpSetLocal, A: 0},
+		{Op: OpGetLocal, A: 0},
+		{Op: OpReturn},
+	}
+	return c
+}
+
+// TestJITModFloorsLikeTheInterpreter proves the native int `%` takes the
+// divisor's sign, as floorMod and upstream's @mod do, on this machine's
+// backend only. It does not cover the other architecture's backend.
+func TestJITModFloorsLikeTheInterpreter(t *testing.T) {
+	jitTest(t, func(t *testing.T) {
+		mod := func(a, b int64) Value {
+			got, err := runChunk(t, modChunk(a, b))
+			require.NoError(t, err)
+			return got
+		}
+		assert.Equal(t, IntValue(2), mod(-7, 3))
+		assert.Equal(t, IntValue(-2), mod(7, -3))
+		assert.Equal(t, IntValue(-1), mod(-7, -3))
+		assert.Equal(t, IntValue(1), mod(7, 3))
+		assert.Equal(t, IntValue(0), mod(-6, 3))
+		assert.Positive(t, JITRunCount(), "native entries")
+		assert.Zero(t, JITDeoptCount(), "deopts on nonzero int divisors")
 	})
 }
 

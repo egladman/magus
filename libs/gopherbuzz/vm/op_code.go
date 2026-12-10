@@ -211,6 +211,97 @@ const (
 	OpShl  // <<
 	OpShr  // >>
 	OpBNot // ~ (unary)
+
+	// Typed integer opcodes, one per sized type in SizedKind order. The opcode
+	// gives the width and signedness, so no operand is decoded to learn them.
+	// A is the SizedOp. Like the bitwise family they reach execCold.
+	OpInt8
+	OpInt16
+	OpInt32
+	OpInt64
+	OpUint8
+	OpUint16
+	OpUint32
+	OpUint64
+
+	// Raw local opcodes. A raw local keeps a sized integer as 64 wrapped bits
+	// in the VM's raw window, beside its stack slot. No op on it checks a fit
+	// or boxes. PromoteRawLocals emits them. They reach execCold, and the JIT
+	// compiles them. The fused forms absorb three OpNops, as OpCmpLC does.
+	OpRawConst // raw[A] = Consts[B]; one absorbed OpNop
+	OpRawBox   // push raw[A] as SizedKind B: the only escape
+	OpRawBinLL // raw[A] = raw[B&0xFFFF] op raw[C]; rawSpec in B>>16
+	OpRawBinLC // raw[A] = raw[B&0xFFFF] op Consts[C]; rawSpec in B>>16
+	OpRawCmpLL // unless raw[A] op raw[B], jump; rawSpec in C
+	OpRawCmpLC // unless raw[A] op Consts[B], jump; rawSpec in C
+	OpRawConv  // raw[A] = local B converted; convSpec in C; two OpNops
+
+	// Sized type opcodes the compiler emits on the checker's marks. They
+	// reach execCold, so Exec's switch is unchanged by them.
+	OpSizedCheck // fail unless the top value is of SizedKind A
+	OpSizedIs    // pop v, push v is SizedKind A; B=1 also takes null
+	OpSizedConv  // convert the top value to SizedKind A by ConvMode B
+)
+
+// ConvMode is how OpSizedConv converts, its B operand.
+type ConvMode int32
+
+const (
+	// ConvChecked is `x as T`: the same number, or an error.
+	ConvChecked ConvMode = iota
+	// ConvWrap is `T(x)`: Go's conversion of an integer, truncated to T's
+	// width with its sign reinterpreted. It never fails.
+	ConvWrap
+	// ConvOptional is `x as? T`: x when it is a T, else null.
+	ConvOptional
+)
+
+// convSpec packs OpRawConv's target kind, source kind and mode:
+// dst | src<<8 | mode<<16. A source kind of 0 says local B is a tagged slot.
+type convSpec int32
+
+func newConvSpec(dst, src SizedKind, mode ConvMode) convSpec {
+	return convSpec(dst) | convSpec(src)<<8 | convSpec(mode)<<16
+}
+
+func (s convSpec) kind() SizedKind { return SizedKind(s & 0xFF) }
+
+func (s convSpec) source() SizedKind { return SizedKind(s >> 8 & 0xFF) }
+
+func (s convSpec) mode() ConvMode { return ConvMode(s >> 16 & 0xFF) }
+
+// rawSpec packs a raw opcode's SizedOp under its SizedKind: op | kind<<8.
+type rawSpec int32
+
+func newRawSpec(k SizedKind, op SizedOp) rawSpec { return rawSpec(op) | rawSpec(k)<<8 }
+
+func (s rawSpec) kind() SizedKind { return SizedKind(s >> 8 & 0xFF) }
+
+func (s rawSpec) op() SizedOp { return SizedOp(s & 0xFF) }
+
+// SizedOp is a typed integer opcode's operation, its A operand. A unary op
+// reads one operand; a shift's count may be an int or any sized integer.
+type SizedOp int32
+
+const (
+	SizedAdd SizedOp = iota
+	SizedSub
+	SizedMul
+	SizedDiv
+	SizedMod
+	SizedNeg
+	SizedAnd
+	SizedOr
+	SizedXor
+	SizedShl
+	SizedShr
+	SizedNot
+	SizedEqual
+	SizedNotEqual
+	SizedLess
+	SizedLessEqual
+	SizedGreater
+	SizedGreaterEqual
 )
 
 // OpCheckType operand A: the primitive type to assert. Exported so the compiler

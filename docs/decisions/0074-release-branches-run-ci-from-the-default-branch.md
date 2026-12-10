@@ -82,7 +82,7 @@ so far is a tag on `main`, and `release.yaml` enforces that.
 | `ci.yaml` references a local action thirty times as `uses: ./.github/actions/<name>`.                         | `.github/workflows/ci.yaml`                               |
 | Those actions carry Buzz that the run's own magus executes: 18 scripts, 5,202 lines.                          | `.github/actions/advice/`, `.github/actions/ci-outcome/`  |
 | CI builds magus from the commit under test and hands that binary to every later job.                          | `ci.yaml`, the `plan` job, `source-path: .`               |
-| The build step is inside the action, not read from the workspace.                                             | `.github/actions/setup-magus/action.yml`, `go build` step |
+| The build steps are inside the action, not read from the workspace.                                           | `.github/actions/setup-magus/action.yml`, `go build` step |
 | A shard is one line with eight flags, a twelve-name `--env` list and a script path under `hack/`.             | `ci.yaml`, the `stage-0` and `stage-1` jobs               |
 | The generator drift check is a shell loop with `grep` and `awk` over two magus queries.                       | `ci.yaml`, the `generate` job                             |
 | A release must be tagged on `main`: `git merge-base --is-ancestor HEAD origin/main`.                          | `.github/workflows/release.yaml`, the `preflight` job     |
@@ -95,7 +95,7 @@ so far is a tag on `main`, and `release.yaml` enforces that.
 If a release branch were cut from `main` today, it would carry all 3,661 lines and its
 own copy of every action, and costs 2 and 3 would begin on the first backport.
 
-One change is in flight. Job `gate-setup-steps` removes `hack/ci/run-with-harnesses.buzz`
+One change is in flight. Job `gate-setup-steps` removes hack/ci/run-with-harnesses.buzz
 and has CI spell out two named steps, one that installs the agent harnesses and one
 that installs project dependencies, plus `magus queue gate --setup` (**brief**; its
 checkout is another job's and was not read). That follows the owner's rule that a
@@ -212,7 +212,7 @@ release/1.x: .github/workflows/ci.yaml        the stub: triggers, permissions, o
         v
 main: .github/workflows/ci-run.yaml           the job graph, the runner plumbing
         |  checkout (the caller's ref: release/1.x)
-        |  build the branch's magus, by the branch's own steps
+        |  build the branch's magus, by the branch's own build
         |  magus ci probe                     refuses a command this branch cannot take
         v
 release/1.x: magusfile.buzz, magus.yaml       what `ci`, `install` and each charm mean
@@ -398,7 +398,7 @@ The branch's, always. Never `main`'s.
 | the job graph, `needs`, the shard matrix read from plan outputs  | YAML                                                  | stays                                                             |
 | Actions cache restore and save, and their keys                   | YAML                                                  | stays; a key gains the branch name (row 16 of the table above)    |
 | the gate job's arithmetic over job results                       | shell, no magus                                       | stays                                                             |
-| the magus build step                                             | inside `setup-magus`                                  | moves to the branch's `checkout.fallback`                         |
+| the magus build steps                                            | inside `setup-magus`                                  | moves to the branch's `checkout.fallback`                         |
 | the shard plan: three invocations and two Go templates over JSON | YAML                                                  | one manifest line that prints `name=value`; the step redirects it |
 | the generator drift check                                        | shell with `grep` and `awk` over two queries          | moves into magus; one manifest line                               |
 | a shard: `queue gate`, eight flags and a script under `hack/`    | YAML                                                  | one manifest line; the flags become the branch's configuration    |
@@ -670,3 +670,26 @@ branch's magus, so that is the binary to test.
   exercised by a push to that branch.
 
 ## Amendments
+
+### 2026-12-08: two things a one-branch reader is told
+
+Ruled by the owner on 2026-12-08.
+
+- The cut writes a four-line header comment at the top of each stub. It names the branch, the file
+  on the default ref that holds the jobs, the command that prints it, and what writes the stub.
+- `magus describe file`, asked about a path this tree does not carry, says when the default ref
+  carries it: the field `present_on`, and the hint "absent here, present on `<ref>`: this checkout
+  does not carry it; read it with `git show <ref>:<path>`". The default ref is the one the VCS
+  reports for the repository. It reads nothing when the path exists.
+
+No other reader-facing text is added. A line saying CI changed on the default ref was considered
+and left out.
+
+Two open questions close by the same ruling: the list of live release refs lives in the default
+ref's configuration, and the stub passes `secrets: inherit`.
+
+Wherever this record says `main`, read "the default ref": the scripts write the stub's `@<ref>` from
+`vcs.base_ref`, and no script, message or template holds the name as a literal.
+
+`docs/concepts/targets/ci.md` changes with this amendment: "The workflow drifts out from under a
+release branch" and "Sharing CI logic across branches" now describe this decision.

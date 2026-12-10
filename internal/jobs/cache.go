@@ -14,17 +14,18 @@ import (
 // missingCommitsFile holds [reached] answers beside jobs.jsonl. An answer
 // depends only on its two commits, so none goes stale. The last line per pair
 // is its entry. Its name keeps a commit-copy answer from being read as one.
-const missingCommitsFile = "reached.jsonl"
+const missingCommitsFile = "reached-from.jsonl"
 
 // missingAnswer is one line of missingCommitsFile: Missing of Tip's commits
 // Head lacks, 0 when Head holds Tip's content.
 type missingAnswer struct {
-	Head    string `json:"head"`
-	Tip     string `json:"tip"`
-	Missing int    `json:"missing"`
+	Head       string `json:"head"`
+	Tip        string `json:"tip"`
+	Missing    int    `json:"missing"`
+	Checkpoint string `json:"checkpoint,omitempty"`
 }
 
-type missingKey struct{ head, tip string }
+type missingKey struct{ head, tip, checkpoint string }
 
 // missingCache is missingCommitsFile as one read found it, plus what that
 // read learned. A file that cannot be read or written only costs the answers.
@@ -50,20 +51,24 @@ func readMissingCache(root string) *missingCache {
 	for _, line := range read.Lines {
 		var a missingAnswer
 		if json.Unmarshal(line.Text, &a) == nil && a.Head != "" && a.Tip != "" {
-			c.known[missingKey{a.Head, a.Tip}] = a.Missing
+			c.known[missingKey{a.Head, a.Tip, a.Checkpoint}] = a.Missing
 		}
 	}
 	return c
 }
 
 func (c *missingCache) get(head, tip string) (int, bool) {
-	n, ok := c.known[missingKey{head, tip}]
+	n, ok := c.known[missingKey{head: head, tip: tip}]
 	return n, ok
 }
 
 func (c *missingCache) put(head, tip string, missing int) {
-	c.known[missingKey{head, tip}] = missing
-	c.learned = append(c.learned, missingAnswer{Head: head, Tip: tip, Missing: missing})
+	c.record(missingKey{head: head, tip: tip}, missing)
+}
+
+func (c *missingCache) record(key missingKey, missing int) {
+	c.known[key] = missing
+	c.learned = append(c.learned, missingAnswer{Head: key.head, Tip: key.tip, Checkpoint: key.checkpoint, Missing: missing})
 }
 
 // write appends what this read learned. A compaction keeps only the answers
@@ -85,10 +90,12 @@ func (c *missingCache) write(revs ...string) error {
 	var kept []missingAnswer
 	for k, n := range c.known {
 		if slices.Contains(revs, k.head) || slices.Contains(revs, k.tip) {
-			kept = append(kept, missingAnswer{Head: k.head, Tip: k.tip, Missing: n})
+			kept = append(kept, missingAnswer{Head: k.head, Tip: k.tip, Checkpoint: k.checkpoint, Missing: n})
 		}
 	}
-	slices.SortFunc(kept, func(a, b missingAnswer) int { return cmp.Or(cmp.Compare(a.Head, b.Head), cmp.Compare(a.Tip, b.Tip)) })
+	slices.SortFunc(kept, func(a, b missingAnswer) int {
+		return cmp.Or(cmp.Compare(a.Head, b.Head), cmp.Compare(a.Tip, b.Tip), cmp.Compare(a.Checkpoint, b.Checkpoint))
+	})
 	all := make([][]byte, 0, len(kept))
 	for _, a := range kept {
 		if line, err := json.Marshal(a); err == nil {

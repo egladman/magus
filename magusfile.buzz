@@ -431,23 +431,10 @@ export fun opencode_runtime_generate(ctx: magus\Context, args: [str]) > void !> 
 
 // Places the development binary and its harnesses as one readiness operation.
 export fun go_build(ctx: magus\Context, args: [str]) > void !> any {
-    // installAndVerifyHooks writes every harness's host files, not only the tool rows,
-    // so each host's hooks, agents, rules and plugin files are declared here too.
-    ctx.writesFiles([
-        ".claude/magus/tools/*", ".codex/magus/tools/*",
-        ".cursor/magus/tools/*", ".opencode/magus/tools/*",
-        ".opencode/magus/magus-opencode.wasm",
-        ".claude/settings.json", ".claude/agents/magus-scout.md",
-        ".codex/hooks.json", ".codex/agents/*.toml", ".codex/rules/magus.rules",
-        ".cursor/hooks.json", ".cursor/agents/*.md",
-        ".opencode/agents/*.md", ".opencode/plugins/magus.js",
-        ".opencode/magus/probe.ts", ".opencode/magus/wasm_exec.js",
-        "opencode.json",
-    ]);
+    // harness_install owns the host files the hooks install writes.
+    ctx.needs(harness_install);
     final linked = link_magus(ctx, binary: "magus");
     if (linked.error != null) { throw linked.error!; }
-    final installed = hostconfig\installAndVerifyHooks(magus\CommandOptions{binary = "./magus"});
-    if (installed.error != null) { throw installed.error!.message; }
 }
 
 // Compiles magus at bin/magus, the product path go-build declares. A leased
@@ -1314,7 +1301,8 @@ export fun skills_generate(ctx: magus\Context, args: [str]) > void !> any {
         ".opencode/skills/magus-run*/**",
         ".opencode/skills/magus-sdk*/**",
         ".opencode/skills/magus-vcs-hygiene*/**",
-        ".opencode/skills/magus-workspace-rules*/**"]);
+        ".opencode/skills/magus-workspace-rules*/**",
+        ".opencode/skills/gopherbuzz-self-improve*/**"]);
     _ = magus\cmd("agent", args: ["install", ".claude/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".agents/skills", "--force"], opts: magus\CommandOptions{quiet = true});
     _ = magus\cmd("agent", args: ["install", ".opencode/skills", "--force"], opts: magus\CommandOptions{quiet = true});
@@ -2908,6 +2896,8 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // generate writes MAGUS.md and the *.lock fixtures this suite reads; without the
     // edge, coverage-render's parallel needs(generate, test) is MGS4008 at doctor time.
     ctx.needs(generate);
+    // The agent tests read installed host files, which a clean checkout lacks.
+    ctx.needs(harness_install);
     ctx.needs(advice_test, cli_test);
     // Integration also exercises the native codecs and generated shell completions.
     if (ctx.hasCharm("integration")) {
@@ -3166,23 +3156,12 @@ export fun build(ctx: magus\Context, args: [str])  > void {
         ctx.needs(go_build);
     }
 }
-// Downloads the root module, links gen/custom-gcl/custom-gcl (the golangci-lint carrying
-// this repo's own linters) and parses the shared analyzer scripts. It is the one writer of
-// that binary: every lint only runs it, and refuses naming this target when it is stale.
+// Downloads the root module and parses the shared analyzer scripts. The custom
+// golangci-lint is linked by libs/proofread's custom_gcl.
 export fun install(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\custom_gcl);
     go["go-mod-download"](ctx);
-    // golangci\LINTER_SOURCES, copied: readsFiles takes only a literal.
-    ctx.readsFiles(["go.mod", "go.sum", "libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
-                    "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
-                    "libs/conventions/go.mod", "libs/conventions/go.sum",
-                    "libs/conventions/**/*.go",
-                    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
-                    "libs/proofread/internal/wordclass/gen/model.gz",
-                    "magusfiles/quality/prose-lint.buzz", "hack/lint/*.mjs"]);
-    // Declared as this target's outputs. linkFresh, not a cache hit, keeps them current.
-    ctx.writesFiles(["gen/custom-gcl/custom-gcl", "gen/custom-gcl/inputs"]);
-    final fresh = golangci\linkFresh();
-    if (fresh.error -> e) { throw e.message; }
+    ctx.readsFiles(["go.mod", "go.sum", "magusfiles/quality/prose-lint.buzz", "hack/lint/*.mjs"]);
     final analyzed = golangci\checkAnalyzers();
     if (analyzed.error -> e) { throw e.message; }
 }
@@ -3206,6 +3185,8 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
         safetyscissors\format, secrets\format, codec\format, proofreadlib\proofread_build, conformance_base, textsearch\install);
+    // Reads the host files that harness-install writes.
+    ctx.needs(harness_install);
     ctx.readsFiles(["hack/lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz",
                     "spells/**/*.buzz", "internal/queue/provider/*.buzz", "hack/**/*.buzz",
                     "hack/README.md",
@@ -3302,6 +3283,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
 // naming each file and the command that merges it. It only reads: magus never writes
 // host config. The reads are what `magus describe harness` plans from.
 export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(harness_install);
     ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "spells/harness/**/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
@@ -3311,6 +3293,24 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
         magus\log.info(report.merges);
         throw report.failure;
     }
+}
+
+// Installs every wired harness's host files into the checkout. A clean checkout, such as
+// the queue gate's, has none, and the tests and harness-drift read them.
+export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles([
+        ".claude/magus/tools/*", ".codex/magus/tools/*",
+        ".cursor/magus/tools/*", ".opencode/magus/tools/*",
+        ".opencode/magus/magus-opencode.wasm",
+        ".claude/settings.json", ".claude/agents/magus-scout.md",
+        ".codex/hooks.json", ".codex/agents/*.toml", ".codex/rules/magus.rules",
+        ".cursor/hooks.json", ".cursor/agents/*.md",
+        ".opencode/agents/*.md", ".opencode/plugins/magus.js",
+        ".opencode/magus/probe.ts", ".opencode/magus/wasm_exec.js",
+        "opencode.json", ".magus/harness/**",
+    ]);
+    final installed = hostconfig\installAndVerifyHooks(magus\CommandOptions{});
+    if (installed.error != null) { throw installed.error!.message; }
 }
 
 // golangci-lint over the root module through gen/custom-gcl/custom-gcl, which `install` links; the
@@ -3716,6 +3716,8 @@ export fun conventions_test(ctx: magus\Context, args: [str]) > void !> any {
     // The formatters rewrite the Go files this reads (MGS4008).
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format);
+    // Reads the host files that harness-install writes.
+    ctx.needs(harness_install);
     ctx.readsFiles(["**/*.go", "**/*.buzz", "**/*.md", "**/*.sh", "**/*.ts", "**/*.js", "**/*.mjs",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
     final names = ["TestNoEnvironmentSniffing", "TestEveryDiagnosticCodeHasARaiseSite",

@@ -41,11 +41,13 @@ func TestExcludedModules(t *testing.T) {
 		"os", "fs", "vcs", "archive", "http", // process / filesystem / network
 		"net", "proc", "term", // same three categories, added later
 		"image",       // writes layouts to disk and pushes to a registry
+		"container",   // runs a process through the container API
 		"buzz",        // reads a Buzz file from disk
 		"lcov",        // reads a coverage file from disk
 		"pipe",        // reads and writes the process's own stdio
 		"diskwatch",   // samples free disk space into a per-user store
 		"reclaimdisk", // removes worktrees and trims the Go build cache
+		"mergequeue",  // builds candidates and runs targets in a sandboxed box
 		// The terminal UI library draws on a terminal, which a browser lacks.
 		"termkit", "layout", "notify", "pick", "progress", "screen",
 		"recorder", "splice", // registered only in native builds

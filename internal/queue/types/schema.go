@@ -219,6 +219,10 @@ type Plan struct {
 	// Closed are the listing's closed changes still showing a queue label, for an applier
 	// to clear.
 	Closed []ClosedChange `json:"closed,omitempty"`
+	// NativeQueue names the provider when it builds candidates in a merge queue of its
+	// own ([Capabilities.BuildsCandidates]). Validation refuses such a plan: the
+	// provider's candidate is the one to check, with plain `magus run ci`.
+	NativeQueue string `json:"native_queue,omitempty"`
 }
 
 // Check reports whether p is a plan the queue can validate and apply: a valid base and
@@ -266,8 +270,8 @@ func (p Plan) Check() error {
 		switch {
 		case v.Decision == DecisionMerge:
 			return fmt.Errorf("planning decides merge for %s, which only validation decides", v.Change.Label())
-		case v.Gate != "":
-			return fmt.Errorf("planning's verdict on %s names a gate, which only validation runs", v.Change.Label())
+		case len(v.Argv) > 0 || v.Result != "":
+			return fmt.Errorf("planning's verdict on %s names a command or a result, which only validation has", v.Change.Label())
 		}
 		if err := v.Check(); err != nil {
 			return err
@@ -321,15 +325,42 @@ type Verdict struct {
 	// validated commits alone, 2 on top of one unvalidated candidate, and so on.
 	Depth      int   `json:"depth,omitempty"`
 	DurationMS int64 `json:"duration_ms,omitempty"` // gate wall time
-	// Gate and Regenerate are the hook command lines validation ran, recorded so a
-	// kick-back can say how to run them again; planning's verdicts carry neither.
-	Gate       string `json:"gate,omitempty"`
-	Regenerate string `json:"regenerate,omitempty"`
+	// Argv is the command validation ran on the candidate, the units included, exactly
+	// as it was executed; empty when nothing ran. ExitCode is its status, nil when it
+	// did not run. A job running the change's code wrote both: they are a claim.
+	Argv     []string `json:"argv,omitempty"`
+	ExitCode *int     `json:"exit_code,omitempty"`
+	// Result is what running Argv on the candidate said; validation sets it on every
+	// verdict it writes, and planning's verdicts carry none.
+	Result Result `json:"result,omitempty"`
+}
+
+// Result is what checking a candidate said, apart from what the queue decided for its
+// change. A failed candidate can wait rather than be kicked when the red is not its own.
+type Result string
+
+const (
+	ResultPassed   Result = "passed"   // Argv exited 0, or the change reaches no unit
+	ResultFailed   Result = "failed"   // Argv exited non-zero, or the candidate did not build
+	ResultUntested Result = "untested" // decided without running anything on a candidate
+)
+
+// Valid reports whether r is one of the three results.
+func (r Result) Valid() bool {
+	return r == ResultPassed || r == ResultFailed || r == ResultUntested
+}
+
+// VerdictEnd is the last record of a verdict stream: Count verdicts came before it,
+// every one decided against BaseCommit. A stream without it is a validation that did
+// not finish, and an applier reads none of it.
+type VerdictEnd struct {
+	BaseCommit string `json:"base_commit"`
+	Count      int    `json:"count"`
 }
 
 // Check reports whether v is a verdict an applier can act on: a valid change, commit ids
-// where it names commits, a regeneration only beside a gate, a code of its decision's
-// class on every wait and kick, and what a merge needs rebuilt on a merge.
+// where it names commits, a known result, an exit code only beside a command, a code of
+// its decision's class on every wait and kick, and what a merge needs rebuilt on a merge.
 func (v Verdict) Check() error {
 	if err := v.Change.Check(); err != nil {
 		return err
@@ -339,8 +370,13 @@ func (v Verdict) Check() error {
 			return fmt.Errorf("verdict on %s: %s %q is not a commit id", v.Change.Label(), id.name, id.v)
 		}
 	}
-	if v.Regenerate != "" && v.Gate == "" {
-		return fmt.Errorf("verdict on %s names a regeneration but no gate", v.Change.Label())
+	switch {
+	case v.Result != "" && !v.Result.Valid():
+		return fmt.Errorf("verdict on %s: result %q, want passed, failed or untested", v.Change.Label(), v.Result)
+	case v.ExitCode != nil && len(v.Argv) == 0:
+		return fmt.Errorf("verdict on %s names an exit code but no command", v.Change.Label())
+	case v.Decision == DecisionMerge && v.Result != ResultPassed:
+		return fmt.Errorf("merge verdict on %s carries result %q, want passed", v.Change.Label(), v.Result)
 	}
 	if v.After != "" {
 		if err := CheckID(v.After); err != nil {

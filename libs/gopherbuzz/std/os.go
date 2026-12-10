@@ -102,7 +102,11 @@ func osTempFilename(_ context.Context, args []vm.Value) (vm.Value, error) {
 func osExit(_ context.Context, args []vm.Value) (vm.Value, error) {
 	code := 0
 	if len(args) >= 1 && args[0].IsInt() {
-		code = int(args[0].AsInt())
+		n, ok := vm.GoInt(args[0].AsInt())
+		if !ok {
+			return vm.Null, fmt.Errorf("os.exit: code %d does not fit this build's int", args[0].AsInt())
+		}
+		code = n
 	}
 	os.Exit(code)
 	return vm.Null, nil // unreachable

@@ -75,11 +75,11 @@ func ruledAs(decision verdict.Decision, rule string) verdict.Judgment {
 	return verdict.Judgment{Decision: decision, Rule: rule}
 }
 
-// unworded is v without the fields a rule test leaves to other assertions: the reason and
-// context prose, which the test checks by substring, and the lease attribution, which follows
-// the environment the test ran in.
+// unworded is v without the fields a rule test leaves to other assertions. The prose is
+// checked by substring, the lease attribution follows the environment, and the person's
+// notice is pinned by KeychainNoticeSuite.
 func unworded(v verdict.Judgment) verdict.Judgment {
-	v.Reason, v.Context, v.Lease, v.LeaseFrom = "", "", "", ""
+	v.Reason, v.Context, v.Lease, v.LeaseFrom, v.Notice = "", "", "", "", ""
 	return v
 }
 

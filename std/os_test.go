@@ -543,6 +543,19 @@ func TestExecAllowFailureNamesTheSignal(t *testing.T) {
 	assert.Contains(t, res.Stderr, "signal: killed")
 }
 
+// A context with no secrets resolver fails capture before any result exists, and the
+// zero result carries code 0. The caller must read the cause, not an empty ok, with or
+// without allowFailure.
+func TestExecUnstartedRaisesTheCause(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		res, err := ProcExec(context.Background(), "printf", []string{"hello"}, "", types.ExecOptions{AllowFailure: allow})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `proc\exec printf:`)
+		assert.Contains(t, err.Error(), "no resolver")
+		assert.Equal(t, types.ExecResult{}, res)
+	}
+}
+
 // quiet is read in runResult, the one path proc.exec, proc.shell, and vcs.cmd share, so
 // the three cannot drift into offering different option sets. Capture stays on
 // regardless: a quiet call is still consuming the value, just not echoing it.

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"path/filepath"
 
 	digest "github.com/opencontainers/go-digest"
 	specs "github.com/opencontainers/image-spec/specs-go"
@@ -30,7 +32,16 @@ func Assemble(ctx context.Context, spec Spec, dest string) (Manifest, error) {
 		}
 		base = &b
 	}
-	entries, err := layerEntries(ctx, spec)
+	var sp *spool
+	if len(spec.LayoutTrees) > 0 {
+		dir, err := spoolDir(dest)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("image.assemble: %w", err)
+		}
+		defer os.RemoveAll(dir)
+		sp = &spool{dir: dir}
+	}
+	entries, err := layerEntries(ctx, spec, sp)
 	if err != nil {
 		return Manifest{}, err
 	}
@@ -178,17 +189,22 @@ func addLayer(ctx context.Context, st *staging, entries []entry) (Layer, error) 
 		return Layer{}, err
 	}
 	added := Layer{Descriptor: desc, DiffID: blob.diffID, Entries: listEntries(entries)}
-	for _, e := range entries {
-		switch e.kind {
-		case EntryFile:
-			added.Files++
-		case EntrySymlink:
-			added.Symlinks++
-		case EntryDirectory:
-			added.Directories++
-		}
-	}
+	countEntries(&added, entries)
 	return added, nil
+}
+
+// spoolDir is a directory beside dest for the bytes a layoutTree places. It sits where
+// the staging directory will, so it needs no write the assemble does not already make.
+func spoolDir(dest string) (string, error) {
+	dest = filepath.Clean(dest)
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(dest), fmt.Sprintf(".%s.spool-*", filepath.Base(dest)))
+	if err != nil {
+		return "", fmt.Errorf("spool directory: %w", err)
+	}
+	return dir, nil
 }
 
 func writeManifest(st *staging, spec Spec, baseConfig *ocispec.Image, baseConfigRaw []byte, diffID digest.Digest, layers []ocispec.Descriptor, annotations map[string]string, added *Layer) (Manifest, error) {

@@ -7,6 +7,7 @@ import "project/../proofread" as proofreadlib;
 import "magus/spell/go";
 // Imported for dprint only. Listing it in spells would claim **/*.md, which the root lints.
 import "magus/spell/markdown";
+import "magus/spell/podman";
 import "../../spells/golang/gomod" as gomod;
 
 import "os";
@@ -14,6 +15,7 @@ import "proc";
 import "fs";
 import "flags";
 import "vcs";
+import "result";
 import "env";
 
 magus\project({
@@ -66,7 +68,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     markdown["dprint"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\proofread_build);
+    ctx.needs(proofreadlib\proofread_build, proofreadlib\custom_gcl);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "testdata/*.txt",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
@@ -88,8 +90,9 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (native.len() > 0) { go["go-vet"](ctx, {"args": native}); }
 }
 // The tree-wide conventions over this module, through the custom golangci-lint.
-// `magus run install .` builds that binary; until then this refuses.
+// libs/proofread's custom_gcl builds that binary first.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\custom_gcl);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
                     "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/gopherbuzz", ctx.hasCharm("rw"));
@@ -112,6 +115,220 @@ export fun buzzbench_test(ctx: magus\Context, args: [str]) > void {
         "benchmarks/comparison/go.mod", "benchmarks/comparison/go.sum",
         "../diagnostics/**/*.go", "../diagnostics/go.mod"]);
     go["go-test"](ctx.withCwd("benchmarks/comparison"));
+}
+
+// The benchmarks the 64-bit integer work must not slow down, as one -bench pattern.
+final gate_benchmarks = "^Benchmark(LoopSum|Fib|ThreeReg|LoopSumFloat|ForeachMap|Call|Upstream|SessionsParallel|Buzzgen)$";
+
+final qemu_user_image = "localhost/gopherbuzz-qemu-user:bookworm";
+
+// Builds the local image that carries qemu-user; podman's layer cache makes a rebuild a
+// no-op. The podman machine must be running: this calls the podman spell's ops directly.
+fun ensure_qemu_image(ctx: magus\Context) > result\Result::<bool> {
+    try {
+        final dir = fs\tempDir("gopherbuzz-qemu-user");
+        fs\writeFile(fs\join(dir, name: "Containerfile"), content: "FROM docker.io/library/debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends qemu-user && rm -rf /var/lib/apt/lists/*\n");
+        _ = podman["podman-build"](ctx, {"args": ["-t", qemu_user_image, dir]});
+        fs\removeAll(dir);
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "building {qemu_user_image}");
+    }
+}
+
+// Compiles each package's test binary for linux/goarch into dir, cgo off. Maps each
+// binary to the package directory it must run in: tests open testdata by relative path.
+fun cross_compile_tests(dir: str, goarch: str, goarm: str, pkgs: [str]) > result\Result::<{str: str}> {
+    final env = mut {"GOOS": "linux", "GOARCH": goarch, "CGO_ENABLED": "0"};
+    if (goarm != "") { env["GOARM"] = goarm; }
+    final binaries = mut {<str: str>};
+    try {
+        os\withEnv(env, callback: fun () > void !> any {
+            final module = fs\dirname(proc\exec("go", args: ["env", "GOMOD"], opts: proc\ExecOptions{quiet = true}).stdout.trim());
+            final listArgs = mut ["list", "-f", `{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}`];
+            foreach (p in pkgs) { listArgs.append(p); }
+            final listed = proc\exec("go", args: listArgs, opts: proc\ExecOptions{quiet = true}).stdout;
+            foreach (line in listed.split("\n")) {
+                final pkgdir = line.trim();
+                if (pkgdir == "") { continue; }
+                var name = "root";
+                if (pkgdir != module) { name = pkgdir.sub(module.len() + 1).replace("/", with: "_"); }
+                name = name + ".test";
+                _ = proc\exec("go", args: ["test", "-c", "-o", fs\join(dir, name: name), pkgdir]);
+                binaries[name] = pkgdir;
+            }
+        });
+    } catch (err: any) {
+        return result\caught::<{str: str}>(err, doing: "compiling linux/{goarch}{goarm} test binaries");
+    }
+    return result\ok::<{str: str}>(binaries);
+}
+
+// Runs one linux test binary from bindir in a container of its own platform, the
+// checkout writable, as native runs write beside the sources. The host module cache
+// is mounted for tests that build.
+fun run_under_qemu(ctx: magus\Context, bindir: str, name: str, pkgdir: str, qemu: str, cpu: str, testArgs: [str]) > result\Result::<proc\ExecResult> {
+    try {
+        final checkout = fs\dirname(fs\dirname(proc\exec("go", args: ["env", "GOMOD"], opts: proc\ExecOptions{quiet = true}).stdout.trim()));
+        var platform = "linux/386";
+        if (qemu == "qemu-arm") {
+            platform = "linux/arm/v7";
+            if (cpu == "arm926") { platform = "linux/arm/v5"; }
+            if (cpu == "arm1176") { platform = "linux/arm/v6"; }
+        }
+        final modcache = proc\exec("go", args: ["env", "GOMODCACHE"], opts: proc\ExecOptions{quiet = true}).stdout.trim();
+        final podmanArgs = mut ["--platform", platform, "-v", "{bindir}:/bins:ro", "-v", "{checkout}:{checkout}", "-v", "{modcache}:/go/pkg/mod:ro", "-w", pkgdir,
+            "-e", "GOTOOLCHAIN=local", "docker.io/library/golang:1.26-bookworm"];
+        podmanArgs.append("/bins/{name}");
+        foreach (a in testArgs) { podmanArgs.append(a); }
+        final run: proc\ExecResult = podman["podman-run"](ctx, {"allowFailure": true, "args": podmanArgs});
+        return result\ok::<proc\ExecResult>(run);
+    } catch (err: any) {
+        return result\caught::<proc\ExecResult>(err, doing: "running {name} under {qemu}");
+    }
+}
+
+// Runs every test package of this module as linux/goarch under qemu-user and fails
+// naming each package that failed. It keeps going past a failure so one run reports
+// all of them.
+fun test_on_linux(ctx: magus\Context, goarch: str, goarm: str, qemu: str, cpu: str) > result\Result::<bool> {
+    final image = ensure_qemu_image(ctx);
+    if (image.error -> e) { return result\fail::<bool>(e.message); }
+    var bindir = "";
+    try {
+        bindir = fs\tempDir("gopherbuzz-{goarch}{goarm}");
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "making a directory for the test binaries");
+    }
+    final compiled = cross_compile_tests(bindir, goarch: goarch, goarm: goarm, pkgs: ["./..."]);
+    if (compiled.error -> e) { return result\fail::<bool>(e.message); }
+    final binaries = compiled.value!;
+    final failed = mut [<str>];
+    final names = binaries.keys().cloneMutable();
+    names.sort(fun (left: str, right: str) > bool => left < right);
+    foreach (name in names) {
+        final ran = run_under_qemu(ctx, bindir: bindir, name: name, pkgdir: binaries[name]!, qemu: qemu, cpu: cpu, testArgs: ["-test.timeout", "60m"]);
+        if (ran.error -> e) { return result\fail::<bool>(e.message); }
+        final r = ran.value!;
+        if (r.ok) {
+            magus\log.info("{goarch}{goarm} {name}: ok");
+        } else {
+            magus\log.info("{goarch}{goarm} {name}: FAIL (exit {r.code})");
+            failed.append(name);
+        }
+    }
+    try {
+        fs\removeAll(bindir);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "removing {bindir}");
+    }
+    if (failed.len() > 0) {
+        return result\fail::<bool>("{goarch}{goarm}: {failed.len()} of {names.len()} test binaries failed: {failed.join(", ")}");
+    }
+    return result\ok::<bool>(true);
+}
+
+// Holds the podman machine for the targets that run containers. The machine is a
+// start service: a running one is adopted and left running, so this never stops it.
+export fun podman_machine(ctx: magus\Context, args: [str]) > void !> any {
+    _ = podman["machine"](ctx, {});
+}
+
+// Runs the suite as GOARCH=386. Natively on linux/amd64; anywhere else, including
+// darwin, which has no 386 port, under qemu-i386 in podman, and it logs which.
+export fun test_386(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(podman_machine);
+    final host = os\platform();
+    if (host[0] == "linux" and host[1] == "amd64") {
+        os\withEnv({"GOARCH": "386", "CGO_ENABLED": "0"}, callback: fun () > void !> any {
+            _ = proc\exec("go", args: ["test", "./..."]);
+        });
+        return;
+    }
+    magus\log.info("test_386: {host[0]}/{host[1]} cannot run 386 binaries; running them under qemu-i386 in podman");
+    final ran = test_on_linux(ctx, goarch: "386", goarm: "", qemu: "qemu-i386", cpu: "");
+    if (ran.error -> e) { throw e.message; }
+}
+
+// Runs the suite as GOARCH=arm at arm levels 5, 6 and 7 under qemu-arm in podman,
+// each on a core of that level. -- 5 (or 6, 7) runs one level.
+export fun test_arm(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(podman_machine);
+    final cpus = {"5": "arm926", "6": "arm1176", "7": "cortex-a7"};
+    final levels = if (args.len() > 0) args else ["5", "6", "7"];
+    final failed = mut [<str>];
+    foreach (level in levels) {
+        if (cpus[level] == null) {
+            throw "test_arm: arm level {level} is not one of 5, 6, 7";
+        }
+        final ran = test_on_linux(ctx, goarch: "arm", goarm: level, qemu: "qemu-arm", cpu: cpus[level]!);
+        if (ran.error -> e) { failed.append(e.message); }
+    }
+    if (failed.len() > 0) {
+        throw failed.join("\n");
+    }
+}
+
+// Records -count=10 runs of gate_benchmarks into benchmarks/baselines/<label>/, one
+// benchstat input per platform, headed by the commit it measured. Platforms: host;
+// amd64, which Rosetta translates on Apple silicon; 386, under qemu-i386 in podman.
+// An emulated file says so in its header. --label defaults to the short commit.
+export fun bench_baseline(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(podman_machine);
+    final parsed = flags\parse(args, switches: [<str>], valued: ["--label"]);
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() == 0) {
+        throw "bench_baseline: name one or more platforms of host, amd64, 386, and optionally --label <dir>";
+    }
+    final commitResult = vcs\commit();
+    if (commitResult.error -> failed) { throw failed.message; }
+    final commit = commitResult.value!;
+    final dir = fs\join("benchmarks/baselines", name: parsed.values["--label"] ?? commit.short);
+    ctx.writesFiles(["benchmarks/baselines/**"]);
+    fs\mkdirAll(dir);
+    final pkgs = [".", "./benchmarks/upstream", "./benchmarks/buzzgen"];
+    final benchArgs = ["-test.run", "^$", "-test.bench", gate_benchmarks, "-test.count", "10", "-test.benchmem", "-test.timeout", "60m"];
+    final host = os\platform();
+    foreach (platform in parsed.positionals) {
+        var report = "commit: {commit.id}\n";
+        var file = "";
+        if (platform == "host" or platform == "amd64") {
+            final goarch = if (platform == "host") host[1] else "amd64";
+            if (goarch != host[1]) {
+                report = report + "emulation: {goarch} binary translated on a {host[1]} host\n";
+            }
+            os\withEnv({"GOARCH": goarch}, callback: fun () > void !> any {
+                final goArgs = mut ["test", "-run", "^$", "-bench", gate_benchmarks, "-count", "10", "-benchmem", "-timeout", "60m"];
+                foreach (p in pkgs) { goArgs.append(p); }
+                report = report + proc\exec("go", args: goArgs).stdout;
+            });
+            file = "{host[0]}-{goarch}.txt";
+        } else if (platform == "386") {
+            report = report + "emulation: qemu-i386 user mode on a {host[1]} host\n";
+            final image = ensure_qemu_image(ctx);
+            if (image.error -> e) { throw e.message; }
+            final bindir = fs\tempDir("gopherbuzz-bench-386");
+            final compiled = cross_compile_tests(bindir, goarch: "386", goarm: "", pkgs: pkgs);
+            if (compiled.error -> e) { throw e.message; }
+            final binaries = compiled.value!;
+            final names = binaries.keys().cloneMutable();
+            names.sort(fun (left: str, right: str) > bool => left < right);
+            foreach (name in names) {
+                final ran = run_under_qemu(ctx, bindir: bindir, name: name, pkgdir: binaries[name]!, qemu: "qemu-i386", cpu: "", testArgs: benchArgs);
+                if (ran.error -> e) { throw e.message; }
+                final r = ran.value!;
+                if (!r.ok) {
+                    throw "bench_baseline: 386 {name} exited {r.code}";
+                }
+                report = report + r.stdout;
+            }
+            fs\removeAll(bindir);
+            file = "linux-386-qemu.txt";
+        } else {
+            throw "bench_baseline: unknown platform {platform}; use host, amd64 or 386";
+        }
+        fs\writeFile(fs\join(dir, name: file), content: report);
+        magus\log.info("bench_baseline: wrote {fs\join(dir, name: file)}");
+    }
 }
 
 // Lowers the Go workloads under benchmarks/buzzgen to Buzz modules, with buzzgen.

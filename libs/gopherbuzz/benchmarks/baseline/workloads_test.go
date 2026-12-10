@@ -83,6 +83,23 @@ func TestAgree(t *testing.T) {
 	}
 }
 
+// TestNextSeed pins the sequence to the 64-bit formula the workloads began
+// with, which overflows a 32-bit int.
+func TestNextSeed(t *testing.T) {
+	first := []int{595905506, 1558712219, 1360467068, 1055914179, 1656456622, 1558971822}
+	seed, wide := 12345, int64(12345)
+	for i := range 100000 {
+		seed = nextSeed(seed)
+		wide = (wide*48271 + 11) % 2147483647
+		if int64(seed) != wide {
+			t.Fatalf("step %d: got %d, want %d", i, seed, wide)
+		}
+		if i < len(first) && seed != first[i] {
+			t.Fatalf("step %d: got %d, want %d", i, seed, first[i])
+		}
+	}
+}
+
 // TestRenderTwice checks that a second call leaves the first result alone:
 // the Buzz side grows its page in place while it builds one.
 func TestRenderTwice(t *testing.T) {

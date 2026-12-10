@@ -83,7 +83,11 @@ var defaultClient = &http.Client{Timeout: 60 * time.Second}
 // It returns false, and no error, when the run completed without uploading one or,
 // without Follow, has not uploaded one yet.
 func (f *ArtifactFollower) Plan(ctx context.Context) (types.Plan, bool, error) {
-	return awaitPlan(ctx, filepath.Join(f.Path, PlanFile), f.Interval, f.sync)
+	p, ok, err := awaitPlan(ctx, filepath.Join(f.Path, PlanFile), f.Interval, f.sync)
+	if ok {
+		f.dir.base = p.BaseCommit
+	}
+	return p, ok, err
 }
 
 // Poll unpacks what the run uploaded since the last call and returns the verdicts among
@@ -93,11 +97,7 @@ func (f *ArtifactFollower) Poll(ctx context.Context) (types.VerdictBatch, error)
 	if err != nil {
 		return types.VerdictBatch{}, err
 	}
-	if complete {
-		if err := f.dir.MarkDone(); err != nil {
-			return types.VerdictBatch{}, err
-		}
-	}
+	f.dir.closed = complete
 	batch, err := f.dir.Poll(ctx)
 	if err != nil {
 		return types.VerdictBatch{}, err
@@ -113,7 +113,7 @@ func (f *ArtifactFollower) sync(ctx context.Context) (bool, error) {
 	if f.Lister == nil || f.Source == "" || f.Path == "" || f.Branch == "" || f.Definition == "" {
 		return false, errors.New("artifact follower needs a lister, a source, a path, a branch and a definition")
 	}
-	f.dir.Path, f.dir.Follow = f.Path, true
+	f.dir.Path, f.dir.Follow, f.dir.run = f.Path, true, true
 	list, err := f.Lister.ListArtifacts(ctx, f.Source)
 	if err != nil {
 		return false, fmt.Errorf("run %s: %w", f.Source, err)

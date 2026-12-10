@@ -288,9 +288,9 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*jobs.Store, error) 
 	return jobs.NewStore(loc), nil
 }
 
-// reportForkFacts prints what a top-level fork leaves waiting. It never stops
-// the fork: policy decides that, on magus\workspace().forkFacts().
-func reportForkFacts(ctx context.Context, store *jobs.Store, root string) {
+// reportForkObservations prints what a top-level fork leaves waiting. It never stops
+// the fork: policy decides that, on magus\workspace().forkObservations().
+func reportForkObservations(ctx context.Context, store *jobs.Store, root string) {
 	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		slog.InfoContext(ctx, "the work waiting off the base could not be counted", attr.Error(err), attr.Notice("note"))
@@ -302,14 +302,14 @@ func reportForkFacts(ctx context.Context, store *jobs.Store, root string) {
 		last, dirErr = cache.NewOutputStore(dir).LastFullTest()
 	}
 	open, openErr := queue.OpenChanges(root)
-	facts := jobs.ForkFacts(ctx, root, rows, last, open)
+	observations := jobs.ForkObservations(ctx, root, rows, last, open)
 	if openErr != nil {
-		facts.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
+		observations.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
 	}
 	if dirErr != nil {
-		facts.TestUnknown = fmt.Sprintf("the output store could not be read: %s", dirErr)
+		observations.TestUnknown = fmt.Sprintf("the output store could not be read: %s", dirErr)
 	}
-	slog.InfoContext(ctx, jobs.ForkFactsLine(facts), attr.Notice("note"))
+	slog.InfoContext(ctx, jobs.ForkObservationsLine(observations), attr.Notice("note"))
 }
 
 // lsJobs is `magus ls jobs`: every live job this repository carries, whoever holds it.
@@ -475,15 +475,15 @@ func describeJob(ctx context.Context, root string, args []string) error {
 	// A read: the symbol postconditions, their delta, the deletion candidates and the graph evidence
 	// take the graph as built, and none while a symbol index is stale (see evidence.Graph).
 	graph := newJobGraph(root, false)
-	facts := evidence.LeaseBoundary(ctx, root, store, row, leases, graph, jobEvidenceEnv())
+	observations := evidence.LeaseBoundary(ctx, root, store, row, leases, graph, jobEvidenceEnv())
 	waiting.Stop()
-	facts.Evidence, facts.GraphCold = evidence.LeaseGraphEvidence(ctx, graph, row.Paths.Write)
+	observations.Evidence, observations.GraphCold = evidence.LeaseGraphEvidence(ctx, graph, row.Paths.Write)
 	tries, err := store.Attempts(ctx)
 	if err != nil {
 		return err
 	}
-	facts.Attempts = jobtypes.NewAttempts(tries)[row.ID]
-	brief := jobs.NewTerms(row, facts)
+	observations.Attempts = jobtypes.NewAttempts(tries)[row.ID]
+	brief := jobs.NewTerms(row, observations)
 
 	status, err := jobs.GradeGates(ctx, store, row.ID, jobObserver(root, graphsByTree(root, graph, false)))
 	if err != nil {
@@ -835,7 +835,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	releaseSeat()
 	judgedLive := jobs.NoteForkJudgedAsUpdate(ctx, store, row.ID)
 	if row.Parent == "" && len(row.Integrates) == 0 && len(validation.Problems) == 0 {
-		reportForkFacts(ctx, store, root)
+		reportForkObservations(ctx, store, root)
 	}
 	if globalCfg.DryRun {
 		return forkDryRun(opts, validation)

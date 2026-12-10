@@ -264,7 +264,8 @@ func TestCommandRuleStrengthensOnly(t *testing.T) {
 		ctx, _ := spawnFixture(t)
 		probe := &commandRuleProbe{answer: verdict.Verdict{Decision: verdict.Advise, Reason: "Batch-poll instead."}}
 		v := Judge(ctx, Dependencies{CommandRule: probe.rule()}, Request{Input: "gh pr checks 1", Host: "claude-code"})
-		assert.Equal(t, verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Advise, Context: "Batch-poll instead.", Rule: workspaceCommandRule}, v)
+		assert.Contains(t, v.Notice, "`gh pr checks 1`", "the keychain notice rides beside the advice")
+		assert.Equal(t, verdict.Judgment{APIVersion: v.APIVersion, Decision: verdict.Advise, Context: "Batch-poll instead.", Rule: workspaceCommandRule, Notice: v.Notice}, v)
 	})
 	t.Run("an allow changes nothing", func(t *testing.T) {
 		ctx, _ := spawnFixture(t)

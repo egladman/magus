@@ -9,6 +9,13 @@ tags: [glossary, core-model]
 
 The interpreter a magusfile runs on; magus embeds the Buzz engine.
 
+## Elsewhere
+
+The Docker Engine API is a container tool's HTTP API and has no relation to this engine.
+[ADR 0075](../decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md) uses
+that name only as the API's proper name, and calls what answers at `user.container.socket` the
+[container API](container-api.md).
+
 ## Example
 
 `magus buzz --check` runs a magusfile through the engine's parser and type checker without
@@ -42,4 +49,5 @@ In the code (`magus refs <name>` lists every site):
 ## See also
 
 - [Buzz](buzz.md)
+- [Container API](container-api.md)
 - [Engines](../concepts/engines.md)

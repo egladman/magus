@@ -1037,6 +1037,29 @@ func BenchmarkSessionImportedTypes(b *testing.B) {
 	}
 }
 
+// BenchmarkSessionsParallelInt64Boxed runs a boxed int64 sum in a collecting
+// session on every -cpu goroutine at once. ns/op against -cpu 1 shows what the
+// process-wide heap lock costs a box.
+func BenchmarkSessionsParallelInt64Boxed(b *testing.B) {
+	ctx := context.Background()
+	b.ReportAllocs()
+	b.RunParallel(func(pb *testing.PB) {
+		chunk := sumLoop(vm.KindInt64, 1<<50, 10000)
+		s := NewSession(ctx, WithEmbedded(), WithCollection())
+		defer func() {
+			if err := s.Close(); err != nil {
+				b.Error(err)
+			}
+		}()
+		for pb.Next() {
+			if err := s.ExecChunk(ctx, chunk); err != nil {
+				b.Error(err)
+				return
+			}
+		}
+	})
+}
+
 // BenchmarkSessionsParallel runs sessions on every -cpu goroutine at once, so
 // ns/op against -cpu 1 shows what the process-wide heap lock costs. Load opens
 // and closes a session per iteration; Run keeps one session per goroutine and

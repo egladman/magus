@@ -884,8 +884,8 @@ export object Workspace {
         return magus__Workspace__clearJobs(this);
     }
 
-    fun forkFacts() > JobForkFacts !> any {
-        return magus__Workspace__forkFacts(this);
+    fun forkObservations() > JobForkObservations !> any {
+        return magus__Workspace__forkObservations(this);
     }
 
     fun unmerged() > JobUnmergedReport !> any {
@@ -1069,7 +1069,7 @@ export object FinishedBranch {
     change: str = "",
 }
 
-export object JobForkFacts {
+export object JobForkObservations {
     finishedBranches: [FinishedBranch] = [],
     branchesUnknown: str = "",
     unreadRows: [str] = [],
@@ -2813,7 +2813,7 @@ export object SlotClaim {
 extern fun magus__Workspace__jobs(recv: Workspace) > JobList !> any;
 extern fun magus__Workspace__putJob(recv: Workspace, id: str, opts: {str: any} = {<str: any>}) > Job !> any;
 extern fun magus__Workspace__clearJobs(recv: Workspace) > int !> any;
-extern fun magus__Workspace__forkFacts(recv: Workspace) > JobForkFacts !> any;
+extern fun magus__Workspace__forkObservations(recv: Workspace) > JobForkObservations !> any;
 extern fun magus__Workspace__unmerged(recv: Workspace) > JobUnmergedReport !> any;
 extern fun magus__Workspace__unverified(recv: Workspace, revision: str) > UnverifiedReport !> any;
 extern fun magus__Workspace__tierOutcomes(recv: Workspace) > ModelTiers !> any;
@@ -2906,7 +2906,7 @@ export extern fun session(opts: magus\feedback\ReadOptions? = null) > Session !>
 export extern fun slotPolicy(policy: fun (m: SlotMeasures) > SlotClaim !> any) > void;
 /// Return the project path containing dir, or null when dir is inside no project. Served in-process from the workspace on the context - no subprocess.
 export extern fun where(dir: str) > str !> any;
-/// The workspace this call reads, as a Workspace whose methods are the job store, the run-outcome reads, the skills, disk reclaim and drift diagnosis. dir names the checkout whose branch forkFacts and unmerged read; empty is the workspace root. Raises MGS1022 outside a workspace.
+/// The workspace this call reads, as a Workspace whose methods are the job store, the run-outcome reads, the skills, disk reclaim and drift diagnosis. dir names the checkout whose branch forkObservations and unmerged read; empty is the workspace root. Raises MGS1022 outside a workspace.
 export extern fun workspace(dir: str = "") > Workspace !> any;
 /// Select the workspace provider, given an imported spell handle. Declared at the top level of the root magusfile.
 export extern fun workspaceProvider(spell: {str: any}) > void;

@@ -24,14 +24,15 @@ const jitArchDefault = true
 
 // register aliases used by the emitter.
 const (
-	rAX = x86.REG_AX
-	rCX = x86.REG_CX
-	rDX = x86.REG_DX
-	rBX = x86.REG_BX
-	rR8 = x86.REG_R8 // &stack[base]
-	rR9 = x86.REG_R9 // qnanMask
-	rX0 = x86.REG_X0
-	rX1 = x86.REG_X1
+	rAX  = x86.REG_AX
+	rCX  = x86.REG_CX
+	rDX  = x86.REG_DX
+	rBX  = x86.REG_BX
+	rR8  = x86.REG_R8  // &stack[base]
+	rR9  = x86.REG_R9  // qnanMask
+	rR10 = x86.REG_R10 // &raw[base], for a chunk with raw locals
+	rX0  = x86.REG_X0
+	rX1  = x86.REG_X1
 )
 
 // compileJIT emits native code for the whole chunk, or returns nil if it is not
@@ -310,6 +311,17 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 			nul(x86.ACQO)
 			src1(x86.AIDIVQ, rCX)
 			rr(x86.AMOVQ, rDX, rAX)
+			// The division truncates; floor as floorMod does by adding the
+			// divisor to a nonzero remainder whose sign differs from it.
+			floored := np()
+			floored.As = obj.ANOP
+			cmpImm(rAX, 0)
+			br(x86.AJEQ, floored)
+			rr(x86.AXORQ, rCX, rDX)
+			cmpImm(rDX, 0)
+			br(x86.AJGE, floored)
+			rr(x86.AADDQ, rCX, rAX)
+			add(floored)
 			boxInt(rAX)
 		default: // comparison
 			rr(x86.ACMPQ, rAX, rCX) // From=left To=right ⇒ left < right via SETLT
@@ -355,6 +367,87 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 		ri(x86.AANDQ, 255, rAX)
 		br(x86.AJEQ, cancelFor(target)) // ZF ⇒ (cancelN & 255)==0
 	}
+	// emitRawArith computes spec over raw AX and CX into AX, wrapped to width.
+	// A zero divisor or negative shift count deopts so the interpreter raises it.
+	emitRawArith := func(spec rawSpec, ip int) {
+		k := spec.kind()
+		switch op := spec.op(); op {
+		case SizedAdd:
+			rr(x86.AADDQ, rCX, rAX)
+		case SizedSub:
+			rr(x86.ASUBQ, rCX, rAX)
+		case SizedMul:
+			rr(x86.AIMULQ, rCX, rAX)
+		case SizedAnd:
+			rr(x86.AANDQ, rCX, rAX)
+		case SizedOr:
+			rr(x86.AORQ, rCX, rAX)
+		case SizedXor:
+			rr(x86.AXORQ, rCX, rAX)
+		case SizedDiv, SizedMod:
+			cmpImm(rCX, 0)
+			br(x86.AJEQ, deoptFor(ip))
+			done := np()
+			done.As = obj.ANOP
+			if k.signed() {
+				// A signed divide traps on the most negative value over -1; Go gives
+				// the value itself and a zero remainder.
+				divide := np()
+				divide.As = obj.ANOP
+				cmpImm(rCX, -1)
+				br(x86.AJNE, divide)
+				if op == SizedDiv {
+					dst1(x86.ANEGQ, rAX)
+				} else {
+					ri(x86.AMOVQ, 0, rAX)
+				}
+				br(obj.AJMP, done)
+				add(divide)
+				nul(x86.ACQO)
+				src1(x86.AIDIVQ, rCX)
+			} else {
+				rr(x86.AXORQ, rDX, rDX)
+				src1(x86.ADIVQ, rCX)
+			}
+			if op == SizedMod {
+				rr(x86.AMOVQ, rDX, rAX)
+			}
+			add(done)
+		case SizedShl, SizedShr:
+			if k.signed() {
+				cmpImm(rCX, 0)
+				br(x86.AJLT, deoptFor(ip))
+			}
+			// A register shift takes its count mod 64, where Go's saturates.
+			shift, done := np(), np()
+			shift.As, done.As = obj.ANOP, obj.ANOP
+			cmpImm(rCX, 64)
+			br(x86.AJCS, shift)
+			if op == SizedShr && k.signed() {
+				ri(x86.AMOVQ, 63, rCX)
+				br(obj.AJMP, shift)
+			} else {
+				ri(x86.AMOVQ, 0, rAX)
+				br(obj.AJMP, done)
+			}
+			add(shift)
+			as := x86.ASHLQ
+			if op == SizedShr {
+				as = x86.ASHRQ
+				if k.signed() {
+					as = x86.ASARQ
+				}
+			}
+			rr(as, rCX, rAX)
+			add(done)
+		case SizedNeg, SizedNot, SizedEqual, SizedNotEqual, SizedLess, SizedLessEqual,
+			SizedGreater, SizedGreaterEqual:
+			// depths admits no fused raw form of these.
+		}
+		if as := rawWrapAs(k); as != obj.AXXX {
+			rr(as, rAX, rAX)
+		}
+	}
 	storeFalseBranch := func(target int) func(int16) {
 		return func(reg int16) {
 			ri(x86.AMOVQ, jitFalseBits, rDX)
@@ -369,6 +462,11 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 	ld(rAX, rBX, offBase)
 	ri(x86.ASHLQ, 3, rAX)
 	rr(x86.AADDQ, rAX, rR8)
+	raw := usesRaw(code)
+	if raw {
+		ld(rR10, rBX, offRawData)
+		rr(x86.AADDQ, rAX, rR10)
+	}
 	ri(x86.AMOVQ, jitQNaNMask, rR9)
 
 	// Re-entry dispatch: jump to the back-edge target named by ctx.resumeIP. On
@@ -379,6 +477,9 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 			if int(code[ip].A) <= ip {
 				backEdge[int(code[ip].A)] = true
 			}
+		}
+		if op := code[ip].Op; (op == OpRawCmpLL || op == OpRawCmpLC) && int(code[ip+1].A) <= ip {
+			backEdge[int(code[ip+1].A)] = true
 		}
 	}
 	if len(backEdge) > 0 {
@@ -508,6 +609,97 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 				br(x86.AJEQ, label[ins.A]) // false ⇒ forward jump
 			}
 
+		case OpRawConst:
+			ri(x86.AMOVQ, rawConstBits(chunk, ins.B), rAX)
+			st(rR10, slotOff(ins.A), rAX)
+
+		case OpRawBox:
+			k := SizedKind(ins.B)
+			ld(rAX, rR10, slotOff(ins.A))
+			switch k {
+			case KindInt64:
+				// Past the inline payload the value needs a heap box, which only
+				// the interpreter can make.
+				rr(x86.AMOVQ, rAX, rDX)
+				ri(x86.ASHLQ, 16, rDX)
+				ri(x86.ASARQ, 16, rDX)
+				rr(x86.ACMPQ, rDX, rAX)
+				br(x86.AJNE, deoptFor(ip))
+				ri(x86.ASHLQ, 16, rAX)
+				ri(x86.ASHRQ, 16, rAX)
+			case KindUint64:
+				rr(x86.AMOVQ, rAX, rDX)
+				ri(x86.ASHRQ, 48, rDX)
+				cmpImm(rDX, 0)
+				br(x86.AJNE, deoptFor(ip))
+			case KindInt8, KindInt16, KindInt32, KindUint8, KindUint16, KindUint32:
+				rr(x86.AMOVL, rAX, rAX)
+			}
+			ri(x86.AMOVQ, jitRawBoxHeader(k), rDX)
+			rr(x86.AORQ, rDX, rAX)
+			st(rR8, opOff(d), rAX)
+
+		case OpRawBinLL, OpRawBinLC:
+			ld(rAX, rR10, slotOff(ins.B&0xFFFF))
+			if ins.Op == OpRawBinLL {
+				ld(rCX, rR10, slotOff(ins.C))
+			} else {
+				ri(x86.AMOVQ, rawConstBits(chunk, ins.C), rCX)
+			}
+			emitRawArith(rawSpec(ins.B>>16), ip)
+			st(rR10, slotOff(ins.A), rAX)
+
+		case OpRawConv:
+			spec := convSpec(ins.C)
+			k, src := spec.kind(), spec.source()
+			if src != 0 {
+				ld(rAX, rR10, slotOff(ins.B))
+			} else {
+				// A tagged source must be an int; anything else is the interpreter's.
+				ld(rAX, rR8, slotOff(ins.B))
+				rr(x86.AMOVQ, rAX, rDX)
+				ri(x86.ASHRQ, 48, rDX)
+				cmpImm(rDX, jitIntHi16)
+				br(x86.AJNE, deoptFor(ip))
+				decodeInt(rAX)
+			}
+			wrap := rawWrapAs(k)
+			switch {
+			case spec.mode() == ConvChecked:
+				// A value that does not fit deopts, and the interpreter throws.
+				if wrap != obj.AXXX {
+					rr(wrap, rAX, rCX)
+					rr(x86.ACMPQ, rAX, rCX)
+					br(x86.AJNE, deoptFor(ip))
+				}
+				if (src == 0 || src.signed()) != k.signed() {
+					rr(x86.ATESTQ, rAX, rAX)
+					br(x86.AJMI, deoptFor(ip))
+				}
+			case wrap != obj.AXXX:
+				rr(wrap, rAX, rAX)
+			}
+			st(rR10, slotOff(ins.A), rAX)
+
+		case OpRawCmpLL, OpRawCmpLC:
+			spec := rawSpec(ins.C)
+			target := int(code[ip+1].A)
+			ld(rAX, rR10, slotOff(ins.A))
+			if ins.Op == OpRawCmpLL {
+				ld(rCX, rR10, slotOff(ins.B))
+			} else {
+				ri(x86.AMOVQ, rawConstBits(chunk, ins.B), rCX)
+			}
+			rr(x86.ACMPQ, rAX, rCX) // flags as for left < right
+			onTrue, onFalse := rawBranches(spec)
+			if target <= ip {
+				br(onTrue, label[ip+1])
+				emitPoll(target)
+				br(obj.AJMP, label[target])
+			} else {
+				br(onFalse, label[target])
+			}
+
 		case OpReturnNull:
 			ri(x86.AMOVQ, jitNullBits, rAX)
 			st(rBX, offRetVal, rAX)
@@ -567,5 +759,62 @@ func compileJIT(chunk *Chunk) *compiledJIT {
 	}
 	// entryDepth is the SAME array the deopt stubs above took their heights from,
 	// so jitRun can check each exit against it. See compiledJIT.entryDepth.
-	return &compiledJIT{code: mem, entry: &mem[0], maxDepth: maxDepth, entryDepth: entry}
+	return &compiledJIT{code: mem, entry: &mem[0], maxDepth: maxDepth, entryDepth: entry, raw: raw}
+}
+
+// rawBranches returns the jumps taken when spec's comparison holds and when it
+// fails, after left is compared against right.
+func rawBranches(spec rawSpec) (onTrue, onFalse obj.As) {
+	signed := spec.kind().signed()
+	switch spec.op() {
+	case SizedLess:
+		if signed {
+			return x86.AJLT, x86.AJGE
+		}
+		return x86.AJCS, x86.AJCC
+	case SizedLessEqual:
+		if signed {
+			return x86.AJLE, x86.AJGT
+		}
+		return x86.AJLS, x86.AJHI
+	case SizedGreater:
+		if signed {
+			return x86.AJGT, x86.AJLE
+		}
+		return x86.AJHI, x86.AJLS
+	case SizedGreaterEqual:
+		if signed {
+			return x86.AJGE, x86.AJLT
+		}
+		return x86.AJCC, x86.AJCS
+	case SizedNotEqual:
+		return x86.AJNE, x86.AJEQ
+	case SizedEqual:
+		return x86.AJEQ, x86.AJNE
+	case SizedAdd, SizedSub, SizedMul, SizedDiv, SizedMod, SizedNeg,
+		SizedAnd, SizedOr, SizedXor, SizedShl, SizedShr, SizedNot:
+		// depths admits only comparisons here.
+	}
+	return x86.AJEQ, x86.AJNE
+}
+
+// rawWrapAs is the move that narrows a register to kind k and extends it back,
+// as k.wrap does, or AXXX for a 64-bit kind.
+func rawWrapAs(k SizedKind) obj.As {
+	switch k {
+	case KindInt8:
+		return x86.AMOVBQSX
+	case KindInt16:
+		return x86.AMOVWQSX
+	case KindInt32:
+		return x86.AMOVLQSX
+	case KindUint8:
+		return x86.AMOVBQZX
+	case KindUint16:
+		return x86.AMOVWQZX
+	case KindUint32:
+		return x86.AMOVL
+	case KindInt64, KindUint64:
+	}
+	return obj.AXXX
 }

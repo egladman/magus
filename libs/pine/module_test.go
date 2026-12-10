@@ -22,6 +22,9 @@ var formSource string
 //go:embed demo/capture.buzz
 var captureSource string
 
+//go:embed testdata/loader.buzz
+var loaderSource string
+
 var backPhoto = File{ID: 7, Name: "back.jpg", Size: 100, MIME: "image/jpeg"}
 
 type ProgramSuite struct {
@@ -195,4 +198,98 @@ func (s *ProgramSuite) TestCaptureShowsAFailedUploadAndRetriesIt() {
 	s.Len(s.rec.Uploads(), 2)
 	s.Contains(s.rec.HTML("app"), `<p role="status">Uploading `)
 	s.Empty(s.rec.Errors())
+}
+
+var frontPhoto = File{ID: 9, Name: "front.jpg", Size: 200, MIME: "image/jpeg"}
+
+func (s *ProgramSuite) mountLoaded() {
+	s.rec.Handle("GET /v1/items/1", Response{Status: 200, Body: `{"name":"coat"}`})
+	s.mount(loaderSource)
+}
+
+func (s *ProgramSuite) press(press KeyPress) bool {
+	used, err := s.rec.PressKey("app", press)
+	s.Require().NoError(err)
+	return used
+}
+
+func (s *ProgramSuite) TestLoaderStartSendsItsLoadOnceTheViewIsUp() {
+	s.mount(loaderSource)
+
+	s.Equal([]Request{{Method: "GET", URL: "/v1/items/1"}}, s.rec.Requests())
+	s.Contains(s.rec.HTML("app"), `<p role="status">Loading.</p>`)
+
+	s.Require().NoError(s.rec.Respond(0, Response{Status: 200, Body: `{"name":"coat"}`}))
+
+	html := s.rec.HTML("app")
+	s.Contains(html, `value="coat"`)
+	s.Contains(html, `<p role="status">Loaded 200.</p>`)
+	s.Require().ErrorContains(s.rec.Respond(0, Response{}), "request 0 is not waiting")
+}
+
+func (s *ProgramSuite) TestLoaderAnErrorStatusIsDoneNotFailed() {
+	s.rec.Handle("GET /v1/items/1", Response{Status: 500, Body: "oops"})
+	s.mount(loaderSource)
+
+	s.Contains(s.rec.HTML("app"), `<p role="status">Bad answer: `)
+}
+
+func (s *ProgramSuite) TestLoaderNoResponseIsFailed() {
+	s.mount(loaderSource)
+
+	s.Require().NoError(s.rec.Respond(0, Response{Err: errors.New("the request could not reach the server")}))
+
+	s.Contains(s.rec.HTML("app"), `<p role="status">Offline: the request could not reach the server</p>`)
+}
+
+func (s *ProgramSuite) TestLoaderEnterSavesWithItsQueryAndJSON() {
+	s.mountLoaded()
+	s.Require().NoError(s.rec.Dispatch("app", "input[0]", "input", Event{Value: "jacket"}))
+
+	s.True(s.press(KeyPress{Key: "Enter"}))
+
+	s.Equal(Request{
+		Method: "PATCH",
+		URL:    "/v1/items/1?request_id=r1",
+		Body:   Body{Kind: BodyJSON, Text: `{"name":"jacket"}`},
+	}, s.rec.Requests()[1])
+	s.Require().NoError(s.rec.Respond(1, Response{Status: 200, Body: "{}"}))
+	s.Contains(s.rec.HTML("app"), `<p role="status">Saved 200.</p>`)
+}
+
+func (s *ProgramSuite) TestLoaderKeysWaitWhileThePersonTypes() {
+	s.mountLoaded()
+
+	s.False(s.press(KeyPress{Key: "s", Typing: true}))
+	s.False(s.press(KeyPress{Key: "s", Modified: true}))
+	s.False(s.press(KeyPress{Key: "q"}))
+	s.Contains(s.rec.HTML("app"), "Skipped 0.")
+
+	s.True(s.press(KeyPress{Key: "s"}))
+	s.Contains(s.rec.HTML("app"), "Skipped 1.")
+}
+
+func (s *ProgramSuite) TestLoaderInputKeydownCarriesTheKey() {
+	s.mountLoaded()
+	s.Require().NoError(s.rec.Dispatch("app", "input[0]", "input", Event{Value: "jacket"}))
+
+	s.Require().NoError(s.rec.Dispatch("app", "input[0]", "keydown", Event{Key: "Escape"}))
+
+	s.Contains(s.rec.HTML("app"), `value="coat"`)
+}
+
+func (s *ProgramSuite) TestLoaderSendsAPhotoAsTheWholeBody() {
+	s.mountLoaded()
+
+	s.Require().NoError(s.rec.Dispatch("app", "input[1]", "change", Event{Files: []File{frontPhoto}}))
+
+	s.Equal(Request{
+		Method: "POST",
+		URL:    "/v1/items/1/photos?shot=front",
+		Body:   Body{Kind: BodyFile, FileID: 9},
+	}, s.rec.Requests()[1])
+	s.Require().NoError(s.rec.Progress(1, 40, 100))
+	s.Contains(s.rec.HTML("app"), `<p role="status">Sending 40 of 100.</p>`)
+	s.Require().NoError(s.rec.Respond(1, Response{Status: 201}))
+	s.Contains(s.rec.HTML("app"), `<p role="status">Sent.</p>`)
 }

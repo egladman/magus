@@ -196,3 +196,77 @@ func (t Tree) symlink(root, p, rel, dest string) (entry, error) {
 	}
 	return entry{}, fmt.Errorf("symlink source (symlinks=%s)", t.Symlinks)
 }
+
+// expand places every entry below t.Source in the root filesystem of t.Layout's
+// manifest for p. Each keeps its mode, owner, link and extended attributes. sp keeps the
+// bytes of the files it places; nil lists them only.
+func (t LayoutTree) expand(ctx context.Context, p Platform, sp *spool, origin string) ([]entry, error) {
+	prefix := strings.TrimSuffix(t.Source, "/") + "/"
+	var keep *spool
+	if sp != nil {
+		keep = &spool{dir: sp.dir, want: func(e IndexEntry) bool { return strings.HasPrefix(e.Path, prefix) }}
+	}
+	idx, err := platformIndex(ctx, t.Layout, p, keep)
+	if err != nil {
+		return nil, err
+	}
+	if t.Source != "/" {
+		src, ok := idx.Lookup(t.Source)
+		if !ok {
+			return nil, fmt.Errorf("the root filesystem of %s holds no %s", t.Layout.Path, t.Source)
+		}
+		if src.Kind != EntryDirectory {
+			return nil, fmt.Errorf("%s is a %s, not a directory", t.Source, src.Kind)
+		}
+	}
+	var out []entry
+	for e := range idx.Walk(t.Source) {
+		if e.Path == t.Source {
+			continue
+		}
+		rel := strings.TrimPrefix(e.Path, prefix)
+		in, err := t.places(rel)
+		if err != nil {
+			return nil, err
+		}
+		if !in {
+			continue
+		}
+		placed := entry{path: path.Join(t.Path, rel), kind: e.Kind, target: e.Target, mode: e.Mode, uid: e.UID, gid: e.GID, xattrs: e.Xattrs, origin: fmt.Sprintf("%s %s", origin, rel)}
+		if e.Kind == EntryFile {
+			placed.size, placed.source = e.Size, keep.path(e.Digest)
+			if linked(idx, e) {
+				if !strings.HasPrefix(e.HardLink, prefix) {
+					return nil, fmt.Errorf("hard link %s targets %s, outside source %s", e.Path, e.HardLink, t.Source)
+				}
+				placed.hardlink = path.Join(t.Path, strings.TrimPrefix(e.HardLink, prefix))
+			}
+		}
+		out = append(out, placed)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("places nothing: %s holds no entry that include %q and exclude %q leave", t.Source, t.Include, t.Exclude)
+	}
+	return out, nil
+}
+
+// linked reports whether e still shares its inode with the path it names. A later layer
+// that replaced that path broke the link, and e is then a file of its own.
+func linked(idx Index, e IndexEntry) bool {
+	if e.HardLink == "" {
+		return false
+	}
+	first, ok := idx.Lookup(e.HardLink)
+	return ok && first.HardLink == "" && first.Digest == e.Digest
+}
+
+func (t LayoutTree) places(rel string) (bool, error) {
+	if len(t.Include) > 0 {
+		in, err := anyMatch(t.Include, rel)
+		if err != nil || !in {
+			return false, err
+		}
+	}
+	out, err := anyMatch(t.Exclude, rel)
+	return !out, err
+}

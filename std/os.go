@@ -419,20 +419,18 @@ func runResult(ctx context.Context, name string, args []string, dir, label, cmd 
 	if ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) {
 		return types.ExecResult{}, fmt.Errorf("%s %s: killed after its %vms timeoutMs", label, cmd, opts.TimeoutMs)
 	}
-	if res.Code != 0 && !opts.AllowFailure {
-		if !res.Started {
-			// Process never started. Common footgun: proc.exec runs a single program
-			// with no shell, so a command line ("a | b", "cd x", "$VAR") fails to
-			// start as a literal program name. Nudge toward proc.shell, but only on
-			// the not-found failure of a shell-shaped command (proc.exec stays the
-			// right, faster default for a plain program).
-			if label == `proc\exec` && looksLikeShellCommand(cmd) {
-				interactive.Hint(ctx, fmt.Sprintf(
-					"%q looks like a shell command line, but proc\\exec runs a single program directly with no shell; "+
-						"use proc\\shell for pipes, redirection, globs, && / ||, or variable expansion", cmd))
-			}
-			return types.ExecResult{}, fmt.Errorf("%s %s: %w", label, cmd, err)
+	// Exec returns a zero result for a failure before the start, so code 0 here is
+	// not success. A skipped step has no error and falls through.
+	if !res.Started && err != nil {
+		// proc.exec runs no shell, so a command line fails as a literal program name.
+		if res.Code != 0 && label == `proc\exec` && looksLikeShellCommand(cmd) {
+			interactive.Hint(ctx, fmt.Sprintf(
+				"%q looks like a shell command line, but proc\\exec runs a single program directly with no shell; "+
+					"use proc\\shell for pipes, redirection, globs, && / ||, or variable expansion", cmd))
 		}
+		return types.ExecResult{}, fmt.Errorf("%s %s: %w", label, cmd, err)
+	}
+	if res.Code != 0 && !opts.AllowFailure {
 		// ExitCode() is -1 for a process killed by a SIGNAL, never a real status, so
 		// "exit -1" is the one message here that tells a reader nothing. Go already put
 		// the reason in err ("signal: killed", or the cancellation) and this used to

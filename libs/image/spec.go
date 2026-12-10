@@ -25,6 +25,7 @@ type Spec struct {
 	// The new layer's entries. An empty set adds no layer: a config-only change.
 	Files       []File
 	Trees       []Tree
+	LayoutTrees []LayoutTree
 	Symlinks    []Symlink
 	Directories []Directory
 
@@ -59,6 +60,17 @@ type Tree struct {
 	ModePolicy       ModePolicy
 	Symlinks         SymlinkPolicy
 	UID, GID         int
+}
+
+// LayoutTree places the entries below Source in another layout's root filesystem at Path,
+// keeping the mode, owner and link each already has. An image's modes are portable, so
+// there is no mode policy; 0000 and setuid are kept. Include and Exclude match as Tree's
+// do. A hard link to a path outside Source is refused.
+type LayoutTree struct {
+	Layout           Layout
+	Source           string // absolute path in Layout's root filesystem
+	Path             string // "/" places the entries at the root
+	Include, Exclude []string
 }
 
 // Symlink places one symbolic link at Path pointing at Target.
@@ -184,6 +196,11 @@ func (s Spec) validatePlacements() error {
 			return fmt.Errorf("trees[%d]: %w", i, err)
 		}
 	}
+	for i, t := range s.LayoutTrees {
+		if err := t.validate(); err != nil {
+			return fmt.Errorf("layoutTrees[%d]: %w", i, err)
+		}
+	}
 	for i, l := range s.Symlinks {
 		if err := checkImagePath(l.Path); err != nil {
 			return fmt.Errorf("symlinks[%d]: %w", i, err)
@@ -230,6 +247,28 @@ func (t Tree) validate() error {
 		}
 	}
 	return checkOwner(t.UID, t.GID)
+}
+
+func (t LayoutTree) validate() error {
+	if t.Layout.Path == "" {
+		return fmt.Errorf("layout has no path")
+	}
+	if t.Source != "/" {
+		if err := checkImagePath(t.Source); err != nil {
+			return err
+		}
+	}
+	if t.Path != "/" {
+		if err := checkImagePath(t.Path); err != nil {
+			return err
+		}
+	}
+	for _, p := range slices.Concat(t.Include, t.Exclude) {
+		if !doublestar.ValidatePattern(p) {
+			return fmt.Errorf("pattern %q is not a valid doublestar glob", p)
+		}
+	}
+	return nil
 }
 
 var portPattern = regexp.MustCompile(`^[0-9]{1,5}(/(tcp|udp|sctp))?$`)

@@ -661,7 +661,7 @@ func auditFiles(t *testing.T, root string) []auditFile {
 	}
 	for _, path := range all {
 		if !reached[path] {
-			out = append(out, auditFile{path: path, src: auditRead(t, path), mode: auditModule, dirs: []string{filepath.Dir(path), root}})
+			out = append(out, auditFile{path: path, src: auditRead(t, path), mode: auditModule, dirs: auditAncestors(root, path)})
 		}
 	}
 	for module, src := range auditBundles {
@@ -700,6 +700,16 @@ func auditProjectDirs(root, path string) []string {
 		return []string{dir}
 	}
 	return []string{dir, root}
+}
+
+// auditAncestors lists the directories a generated module's imports resolve
+// against: its own and each one above it, up to root.
+func auditAncestors(root, path string) []string {
+	var dirs []string
+	for dir := filepath.Dir(path); len(dir) > len(root); dir = filepath.Dir(dir) {
+		dirs = append(dirs, dir)
+	}
+	return append(dirs, root)
 }
 
 var auditImportLine = regexp.MustCompile(`(?m)^\s*import\s+"([^"]+)"`)

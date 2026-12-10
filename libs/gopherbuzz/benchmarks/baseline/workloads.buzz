@@ -13,7 +13,7 @@ export fun makeDiags(n: int) > [Diag] {
     final rows = mut [<Diag>];
     var seed = 12345;
     foreach (_i in 0..n) {
-        seed = (seed * 48271 + 11) % 2147483647;
+        seed = nextSeed(seed);
         rows.append(Diag{
             file = files[seed % 4],
             line = (seed / 4) % 5000 + 1,
@@ -23,6 +23,16 @@ export fun makeDiags(n: int) > [Diag] {
         });
     }
     return rows;
+}
+
+// Schrage's method, as nextSeed does in Go: no intermediate leaves 32 bits.
+fun nextSeed(seed: int) > int {
+    final next = 48271 * (seed % 44488) - 3399 * (seed / 44488);
+    final wrapped = if (next < 0) next + 2147483647 else next;
+    if (wrapped >= 2147483636) {
+        return wrapped - 2147483636;
+    }
+    return wrapped + 11;
 }
 
 export fun render(diags: [Diag]) > str {

@@ -62,6 +62,10 @@ type GateResult struct {
 	Green   bool
 	Summary string // one line naming what failed, for the kick-back report
 	Fault   Fault  // set on a red the machine may have caused
+	// Argv is the command run, units included, and ExitCode its status; both zero when
+	// the gate ran nothing.
+	Argv     []string
+	ExitCode *int
 }
 
 // Fault is a machine condition a red gate ran under. Such a red says nothing

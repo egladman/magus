@@ -153,6 +153,38 @@ A point-in-time view of live state (the pool's occupancy or a tick of exported m
 
 The recent history the daemon replays to a dashboard on connect, so its charts start populated instead of empty. It is served from a bounded ring buffer of the last few hundred samples. [Backfill in full](glossary/backfill.md).
 
+### Layer
+
+One changeset in an OCI image: files placed by `image\assemble`, or what one container process changed. [Layer in full](glossary/layer.md).
+
+### Layout
+
+An OCI image layout on disk: the directory every `image` and `container` call takes and returns. [Layout in full](glossary/layout.md).
+
+### Root filesystem
+
+A layout's layers applied in order: the image config's `rootfs`. [Root filesystem in full](glossary/root-filesystem.md).
+
+### Whiteout
+
+A layer entry that deletes a path, or every child of a directory when it is an opaque whiteout. [Whiteout in full](glossary/whiteout.md).
+
+### Container
+
+A running instance of an image, started by the container API for one process. [Container in full](glossary/container.md).
+
+### Container API
+
+What answers at the socket named in `user.container.socket`: the container tool's HTTP API, which magus is told about and never detects. [Container API in full](glossary/container-api.md).
+
+### Persistent directory
+
+A named directory kept between container processes, for a compiler cache or a package download directory. It is never part of a layer and never part of a key. [Persistent directory in full](glossary/persistent-directory.md).
+
+### Retained image
+
+A disposable image the container API holds for a layout, so the next process starts without loading the layout again. [Retained image in full](glossary/retained-image.md).
+
 ## Telemetry and health
 
 ### Latency

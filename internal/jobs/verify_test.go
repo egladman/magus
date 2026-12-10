@@ -1372,23 +1372,23 @@ func (s *narrowedRunSuite) TestRunOverThePostconditionsArgsMissingAChangedFileIs
 // A changed file another verified run read is no file the check left out.
 func (s *narrowedRunSuite) TestAFileAnotherVerifiedRunReadPassesTheCheck() {
 	check := types.LeaseCheck{Target: "format", Project: ".", Args: []string{"spells/x.buzz"}}
-	row := s.row("internal/job/landings.go", "spells/x.buzz")
+	row := s.row("internal/job/merge.go", "spells/x.buzz")
 	row.Check, row.Validation = fixtureCheck(check), CheckCommand(check)
-	seen := s.seen("spells/x.buzz", "internal/job/landings.go")
+	seen := s.seen("spells/x.buzz", "internal/job/merge.go")
 	seen.TestSelection = goCheckSelection
 	seen.namedFiles = map[string]bool{"spells/x.buzz": true}
-	row.Paths.Write = []string{"internal/job/landings.go", "spells/x.buzz"}
+	row.Paths.Write = []string{"internal/job/merge.go", "spells/x.buzz"}
 	rep := passingResult()
-	rep.ChangedPaths = []string{"spells/x.buzz", "internal/job/landings.go"}
+	rep.ChangedPaths = []string{"spells/x.buzz", "internal/job/merge.go"}
 	rep.Validation.Command = row.Validation
 	rep.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
 	ran := job.CapturedRun{Found: true, Target: "format", Project: ".", ExtraArgs: []string{"spells/x.buzz"}}
-	lint := job.CapturedRun{Found: true, Target: "lint", Project: ".", Ref: "out2", ExtraArgs: []string{"internal/job/landings.go", "spells/x.buzz"}}
+	lint := job.CapturedRun{Found: true, Target: "lint", Project: ".", Ref: "out2", ExtraArgs: []string{"internal/job/merge.go", "spells/x.buzz"}}
 
 	v := VerifyGates(row, rep, ran, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)
 
 	s.True(v.Verified, "%v", v.Violations)
-	s.Contains(strings.Join(v.Notes, "\n"), `without the changed files internal/job/landings.go, which postcondition(s) lint read`)
+	s.Contains(strings.Join(v.Notes, "\n"), `without the changed files internal/job/merge.go, which postcondition(s) lint read`)
 
 	lint.ExtraArgs = []string{"spells/x.buzz"}
 	v = VerifyGates(row, rep, ran, []job.PostconditionAttempt{{PostconditionID: "lint", Attempt: lint}}, nil, seen)

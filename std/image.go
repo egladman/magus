@@ -462,6 +462,9 @@ func imageReads(s image.Spec) []string {
 	for _, t := range s.Trees {
 		out = append(out, t.Source)
 	}
+	for _, t := range s.LayoutTrees {
+		out = append(out, t.Layout.Path)
+	}
 	return out
 }
 
@@ -501,6 +504,17 @@ func imageSpec(ctx context.Context, in imagetypes.Spec) (image.Spec, error) {
 			Source: resolvePath(ctx, t.Source), Path: t.Path, Include: t.Include, Exclude: t.Exclude,
 			ModePolicy: image.ModePolicy(t.ModePolicy), Symlinks: image.SymlinkPolicy(t.Symlinks), UID: t.UID, GID: t.GID,
 		})
+	}
+	for i, t := range in.LayoutTrees {
+		l := image.Layout{Path: resolvePath(ctx, t.Layout.Path)}
+		if t.Layout.Descriptor.Digest.String() != "" {
+			d, err := descriptorFromTypes(t.Layout.Descriptor)
+			if err != nil {
+				return image.Spec{}, fmt.Errorf("layoutTrees[%d] layout: %w", i, err)
+			}
+			l.Descriptor = d
+		}
+		s.LayoutTrees = append(s.LayoutTrees, image.LayoutTree{Layout: l, Source: t.Source, Path: t.Path, Include: t.Include, Exclude: t.Exclude})
 	}
 	for _, l := range in.Symlinks {
 		s.Symlinks = append(s.Symlinks, image.Symlink{Path: l.Path, Target: l.Target, UID: l.UID, GID: l.GID})
@@ -619,6 +633,7 @@ func listedToTypes(entries []image.Entry) *imagetypes.AddedLayer {
 			out.Symlinks++
 		case image.EntryDirectory:
 			out.Directories++
+		case image.EntryWhiteout, image.EntryOpaque: // only a process layer writes one
 		}
 	}
 	return out

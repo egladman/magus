@@ -12,7 +12,9 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 
+	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/internal/spell"
 )
 
 // The records a script's ops take and return, generated from the boundary registry, leaf
@@ -109,6 +111,22 @@ var hostModule = buzz.Module{
 		s.SetNativeModule("mergequeue", m)
 		s.SetModuleDecls("mergequeue", hostDecls)
 		s.SetModuleDecls(typesModule, typesSource())
+		return nil
+	},
+}
+
+// procModule is the std proc module spells import, which the github provider reads
+// the GitHub CLI's credential through.
+var procModule = buzz.Module{
+	Name:   "proc",
+	Labels: []string{"host"},
+	Bind: func(s *buzz.Session, env buzz.ModuleEnv) error {
+		decls, ok := spell.ModuleDecls("proc")
+		if !ok {
+			return fmt.Errorf("queue provider: the proc module carries no generated declarations")
+		}
+		s.SetNativeModule("proc", bindgen.RegisterProc(env.Ctx, s))
+		s.SetModuleDecls("proc", decls)
 		return nil
 	},
 }

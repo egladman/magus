@@ -18,13 +18,14 @@ import (
 // jitCtx is the fixed ABI struct passed to generated code (in DI on amd64, R0 on
 // arm64). Field offsets are baked into the emitters as off* below — keep in sync.
 type jitCtx struct {
-	stackData *Value // 0  — &vm.stack[0]; slot i is at base+i
-	base      int64  // 8  — frame.base (element index)
-	sp        int64  // 16 — out: stack length to restore on deopt
-	resumeIP  int64  // 24 — in: entry ip (0 first time); out: resume/re-entry ip
-	retVal    uint64 // 32 — out: return value bits when done
-	status    int64  // 40 — out: see jitStatus*
-	cancelN   int64  // 48 — in/out: back-edge counter (persists across re-entries)
+	stackData *Value  // 0  — &vm.stack[0]; slot i is at base+i
+	base      int64   // 8  — frame.base (element index)
+	sp        int64   // 16 — out: stack length to restore on deopt
+	resumeIP  int64   // 24 — in: entry ip (0 first time); out: resume/re-entry ip
+	retVal    uint64  // 32 — out: return value bits when done
+	status    int64   // 40 — out: see jitStatus*
+	cancelN   int64   // 48 — in/out: back-edge counter (persists across re-entries)
+	rawData   *uint64 // 56 — &vm.raw[0] when the chunk has raw locals
 }
 
 const (
@@ -35,6 +36,7 @@ const (
 	offRetVal    = 32
 	offStatus    = 40
 	offCancelN   = 48
+	offRawData   = 56
 )
 
 // jitStatus* values written by generated code into jitCtx.status on exit.
@@ -56,7 +58,30 @@ const (
 	jitFalseBits = int64(qnanMask | (nanboxBool << coarseShift))                  // False
 	jitNullBits  = int64(qnanMask | (nanboxNull << coarseShift))                  // Null
 	jitQNaNMask  = int64(qnanMask)                                                // qnanMask
+
+	jitInt64Header  = int64(qnanMask | (nanboxInt64 << coarseShift))  // inline int64 tag header
+	jitUint64Header = int64(qnanMask | (nanboxUint64 << coarseShift)) // inline uint64 tag header
+	jitSmallHeader  = int64(qnanMask | (nanboxSmall << coarseShift))  // small sized tag; kind<<32 joins it
 )
+
+// jitRawBoxHeader is the tag header OpRawBox puts over kind k's payload.
+func jitRawBoxHeader(k SizedKind) int64 {
+	switch k {
+	case KindInt64:
+		return jitInt64Header
+	case KindUint64:
+		return jitUint64Header
+	case KindInt8, KindInt16, KindInt32, KindUint8, KindUint16, KindUint32:
+		return jitSmallHeader | int64(k)<<32
+	}
+	return 0
+}
+
+// rawConstBits is the sized constant idx's bits as a raw slot holds them.
+func rawConstBits(chunk *Chunk, idx int32) int64 {
+	_, bits, _ := chunk.Consts[idx].Sized()
+	return int64(bits)
+}
 
 //go:noescape
 func jitEntry(code *byte, ctx *jitCtx)
@@ -81,6 +106,37 @@ type compiledJIT struct {
 	// and here we are not at one — another VM sharing this chunk may be executing
 	// these very pages. Atomic for the same reason.
 	disabled atomic.Bool
+	// raw says the chunk holds raw local opcodes, so a run passes the raw window.
+	raw bool
+}
+
+// usesRaw reports whether code holds a raw local opcode.
+func usesRaw(code []Instr) bool {
+	for _, ins := range code {
+		if ins.Op >= OpRawConst && ins.Op <= OpRawConv {
+			return true
+		}
+	}
+	return false
+}
+
+// rawJITOK reports whether a backend compiles spec natively over right. right
+// is a raw fused op's right operand: a constant when isConst is set, else a slot.
+// A negative constant shift count is a runtime error, left to the interpreter.
+func rawJITOK(chunk *Chunk, spec rawSpec, isConst bool, right int32) bool {
+	k := spec.kind()
+	if k < KindInt8 || k > KindUint64 {
+		return false
+	}
+	if isConst {
+		if right < 0 || int(right) >= len(chunk.Consts) || chunk.Consts[right].sizedKind() != k {
+			return false
+		}
+		if op := spec.op(); (op == SizedShl || op == SizedShr) && k.signed() && rawConstBits(chunk, right) < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 var (
@@ -181,6 +237,15 @@ func (vm *VM) jitRun() (Value, bool, error) {
 		snap = make([]Value, lc)
 	}
 	copy(snap, vm.stack[f.base:f.base+lc])
+	// Generated code writes raw locals in place too, so they join the snapshot,
+	// and the window must exist before entry: native code cannot grow it.
+	var rawSnapArr [16]uint64
+	var rawSnap, raw []uint64
+	if jc.raw {
+		_, raw = vm.rawLocals()
+		rawSnap = rawSnapArr[:0]
+		rawSnap = append(rawSnap, raw...)
+	}
 	// Invariant: stackData below aliases &vm.stack[0] for the whole native run.
 	// It stays valid only because generated code never reallocates vm.stack — the
 	// no-call eligibility filter (depths rejects OpCall) plus this pre-reservation
@@ -191,6 +256,9 @@ func (vm *VM) jitRun() (Value, bool, error) {
 		base:      int64(f.base),
 		sp:        int64(f.base + lc),
 		retVal:    uint64(Null),
+	}
+	if jc.raw {
+		ctx.rawData = &vm.raw[0]
 	}
 	for {
 		jitRuns.Add(1)
@@ -238,6 +306,7 @@ func (vm *VM) jitRun() (Value, bool, error) {
 		}
 		jc.disabled.Store(true)
 		copy(vm.stack[f.base:f.base+lc], snap)
+		copy(raw, rawSnap)
 		vm.stack = vm.stack[:f.base+lc]
 		f.ip = 0
 		v, err := vm.Exec()
@@ -478,6 +547,43 @@ func depths(chunk *Chunk) (entry []int, maxDepth int, ok bool) {
 		case OpReturnNull:
 		case OpReturn:
 			d--
+		case OpRawConst:
+			if !slotOK(ins.A) || ins.B < 0 || int(ins.B) >= len(chunk.Consts) ||
+				chunk.Consts[ins.B].sizedKind() == 0 || !absorbedNops(ip, 1) {
+				return nil, 0, false
+			}
+		case OpRawBox:
+			if !slotOK(ins.A) || ins.B < int32(KindInt8) || ins.B > int32(KindUint64) {
+				return nil, 0, false
+			}
+			d++
+		case OpRawBinLL, OpRawBinLC:
+			spec := rawSpec(ins.B >> 16)
+			byConst := ins.Op == OpRawBinLC
+			if op := spec.op(); op < SizedAdd || op > SizedShr || op == SizedNeg {
+				return nil, 0, false
+			}
+			if !slotOK(ins.A) || !slotOK(ins.B&0xFFFF) || (!byConst && !slotOK(ins.C)) ||
+				!rawJITOK(chunk, spec, byConst, ins.C) || !absorbedNops(ip, 3) {
+				return nil, 0, false
+			}
+		case OpRawCmpLL, OpRawCmpLC:
+			spec := rawSpec(ins.C)
+			byConst := ins.Op == OpRawCmpLC
+			if op := spec.op(); op < SizedEqual || op > SizedGreaterEqual {
+				return nil, 0, false
+			}
+			if !slotOK(ins.A) || (!byConst && !slotOK(ins.B)) || !rawJITOK(chunk, spec, byConst, ins.B) ||
+				!absorbedNops(ip, 3) || !targetOK(code[ip+1].A) {
+				return nil, 0, false
+			}
+		case OpRawConv:
+			spec := convSpec(ins.C)
+			k, src, mode := spec.kind(), spec.source(), spec.mode()
+			if k < KindInt8 || k > KindUint64 || src > KindUint64 || (mode != ConvChecked && mode != ConvWrap) ||
+				!slotOK(ins.A) || !slotOK(ins.B) || !absorbedNops(ip, 2) {
+				return nil, 0, false
+			}
 		default:
 			return nil, 0, false
 		}

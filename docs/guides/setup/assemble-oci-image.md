@@ -23,7 +23,11 @@ aliases: [setup/assemble-oci-image]
 
 The `image` module writes [OCI Image Layouts](https://github.com/opencontainers/image-spec/blob/main/image-layout.md):
 a directory holding one Image Manifest or Image Index, its config and its layers. It
-places files a target already wrote; it never runs a program inside an image.
+places files a target already wrote and runs nothing. A program that must run at build
+time, such as a compiler or a package manager, runs through `container\layer`, which
+writes one layer of what the program changed. [Build an image one layer at a time](build-an-image-one-layer-at-a-time.md)
+walks through it, and [Image layers](../../concepts/image-layers.md) explains both kinds
+of layer.
 
 The Buzz reference is [`image`](../../reference/buzz/image.md), the decision record
 [ADR 0018](../../decisions/0018-magus-assembles-oci-images.md), and the worked examples
@@ -48,14 +52,50 @@ build_arm64 ──> image_arm64 ─┘
   parallel; fibers would not, since a host call blocks its fiber's thread.
 - **A push is a `skip_cache` target**: it reads a credential and writes to a registry.
 
-A tool that would edit the image filesystem (`useradd`, `update-ca-certificates`) is
-replaced by a target that writes its output: `/etc/passwd` is a file Buzz writes. A
-package manager inside the image (`apt`) is out of scope; keep a container engine for
-that.
+A tool that would edit the image filesystem (`useradd`, `update-ca-certificates`) can be
+replaced by a target that writes its output: `/etc/passwd` is a file Buzz writes. A tool
+whose result is not a file you can write, such as a package manager, runs in a process
+layer. That needs a container API named in `user.container.socket`; see
+[Name a container API](name-a-container-api.md). The `image` module itself never needs one.
 
-## Multi-stage
+## Place from another layout with `LayoutTree`
 
-Two shapes, both without core changes:
+An image that compiles software holds the compilers, headers and package indexes the
+build needed. The image to ship holds a small base and the few directories the build
+produced. `image\LayoutTree` is the placement that copies from one to the other: it reads
+a directory out of another layout's files and places it in the new image.
+
+```buzz
+image\assemble(image\Spec{
+    base = "out/image/runtime",
+    platform = platform,
+    layoutTrees = [image\LayoutTree{ layout = built, source = "/usr/local/db", path = "/usr/local/db" }],
+    config = config,
+}, layout: "out/image/database");
+```
+
+- `layout` is a layout you already have, usually the result of a `container\layer` call.
+  `source` is an absolute path in that layout's files, and `path` is where the entries go
+  in the new image. `"/"` as `path` places them at the root.
+- Each entry keeps the mode, owner and link it had. A `Tree` takes a `modePolicy`, since a
+  host directory's modes belong to the host. An image's modes are already portable, so a
+  `LayoutTree` has none. Mode 0000 and the setuid bit are kept.
+- Nothing is extracted to your disk, so a case-insensitive macOS volume and your own user
+  never touch the result.
+- A hard link whose target lies outside `source` is refused, naming both paths.
+- `include` and `exclude` filter as they do for a `Tree`.
+
+This one placement covers both things people squash images for. Placing chosen paths onto
+a slim base gives a small image. Placing `/` onto `scratch` gives one layer holding the
+whole root filesystem, with no whiteouts and none of the build's history. `assemble` still
+adds one layer and writes no whiteout. No call merges layers in place.
+
+The walkthrough is
+[Build an image one layer at a time](build-an-image-one-layer-at-a-time.md#step-5-ship-a-small-image).
+
+### A stage that runs on the host
+
+A compile that does not need a container is still a target, and an image target needs it:
 
 - **Stages in one project.** The image target `ctx.needs` the stage and lists the stage's
   **sources** in `readsFiles`, never the stage's output. In one project, listing another
@@ -172,14 +212,36 @@ the platform manifests and `Layout.Manifest(ctx, platform)` reads one.
 
 ## What this cannot express
 
-| Not here                               | Instead                                                                             |
-| -------------------------------------- | ----------------------------------------------------------------------------------- |
-| Running a program inside the image     | A target runs the tool on the host, or on a Linux runner for cgo and native addons. |
-| A package manager inside the image     | A container engine, or a pinned base that already holds the packages.               |
-| Cache or SSH mounts for in-image steps | There are no in-image steps. Caches and SSH agents belong to targets.               |
-| Windows images                         | Not yet: platforms are linux/amd64 (variant v1, v2 or v3) and linux/arm64.          |
+`image\assemble` runs nothing, so a program at build time goes to `container\layer`. These
+are what neither call does:
+
+| Not here                                     | Instead                                                                                                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A writable host mount for a build            | A mount is read-only. Place the sources as a layer with `image\assemble`, or write into the image.                                                                         |
+| Cache or SSH mounts as such                  | A persistent directory keeps a cache between processes. An SSH agent or secret is not passed into a process, and a secret a program writes into a file stays in the layer. |
+| Running a finished image                     | Not decided: `container\layer` makes layers, and a container it starts lasts for one program.                                                                              |
+| A device node or named pipe in a layer       | Refused, naming the path.                                                                                                                                                  |
+| A layout the container API runs by emulation | Refused. Pull a base for the architecture the container API runs.                                                                                                          |
+| Parsing a Dockerfile                         | A Buzz script. [ADR 0018](../../decisions/0018-magus-assembles-oci-images.md) refuses to read one.                                                                         |
+| Windows images                               | Not yet: platforms are linux/amd64 (variant v1, v2 or v3) and linux/arm64.                                                                                                 |
+
+### Not built yet
+
+[ADR 0075](../../decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md)
+plans these, and none works today:
+
+- `magus container try`, `keep` and `drop`, to run one process and look at what it
+  changed before keeping it as a layer.
+- `magus container ls` and `promote`, to list a layout's layers and print the script that
+  rebuilds it.
+- The prompt commands (`.try`, `.keep`, `.drop`, `.ls`, `.back`), which wait on
+  [ADR 0073](../../decisions/0073-buzz-debugging-is-one-stop-loop.md).
+- A `layer` record in the journal.
 
 ## Related
 
+- [Build an image one layer at a time](build-an-image-one-layer-at-a-time.md)
+- [Name a container API](name-a-container-api.md)
+- [Image layers](../../concepts/image-layers.md)
 - [Run magus from a container image](container-image.md)
 - [ADR 0018](../../decisions/0018-magus-assembles-oci-images.md)

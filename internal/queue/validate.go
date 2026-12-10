@@ -34,38 +34,45 @@ type Validator struct {
 	// candidate. Nil leaves them as merged, which is only right when nothing generates
 	// them.
 	Regenerate types.RegenerateFunc
-	// Reproduce is the hook command lines the gate and Regenerate run, recorded on
-	// every verdict so a kick-back can say how to run them again. Zero records none.
-	Reproduce types.Reproduction
-	Events    *Events
+	Events     *Events
 
 	vcs     types.BuildVCS
 	clone   Clone
 	gate    types.Gate
-	dir     *VerdictDir
+	out     *VerdictStream
 	facts   types.BuildFacts
 	scratch string
 }
 
 // NewValidator builds candidates in cl with v under scratch, gates them with gate, and
-// records each verdict in dir the moment it is decided, so an Applier can start on it
-// while later candidates still run. scratch must be absolute and outside cl.Root, where
-// a checkout would be discovered as a second copy of the repository.
-func NewValidator(v types.BuildVCS, cl Clone, gate types.Gate, dir *VerdictDir, f types.BuildFacts, scratch string) (*Validator, error) {
+// records each verdict in out the moment it is decided, so an Applier can start on it
+// once the stream ends. scratch must be absolute and outside cl.Root, where a checkout
+// would be discovered as a second copy of the repository.
+func NewValidator(v types.BuildVCS, cl Clone, gate types.Gate, out *VerdictStream, f types.BuildFacts, scratch string) (*Validator, error) {
 	switch {
-	case v == nil || gate == nil || dir == nil || f == nil:
-		return nil, errors.New("validator needs a VCS, a gate, a verdict directory and build facts")
+	case v == nil || gate == nil || out == nil || f == nil:
+		return nil, errors.New("validator needs a VCS, a gate, a verdict stream and build facts")
 	case cl.check() != nil:
 		return nil, cl.check()
 	case !filepath.IsAbs(scratch):
 		return nil, fmt.Errorf("scratch directory %q is not absolute", scratch)
 	}
-	return &Validator{vcs: v, clone: cl, gate: gate, dir: dir, facts: f, scratch: scratch}, nil
+	return &Validator{vcs: v, clone: cl, gate: gate, out: out, facts: f, scratch: scratch}, nil
 }
 
-// Run validates plan's admitted changes, or only v.Only. Partitions run side by side,
-// and an error in one stops that partition alone: the verdicts the others reach are
-// still sound, and what no verdict reached waits for the next run.
+// nativeQueueError refuses a plan whose provider builds candidates in a merge queue of
+// its own. magus builds none there; plain `magus run ci` checks the provider's
+// candidate.
+type nativeQueueError struct{ Provider string }
+
+func (e *nativeQueueError) Error() string {
+	return fmt.Sprintf("provider %q builds candidates in its own merge queue, so magus builds none: run the check on its candidate with plain `magus run ci`", e.Provider)
+}
+
+// Run validates plan's admitted changes, or only v.Only, and ends the stream once every
+// verdict is recorded. Partitions run side by side. An error stops its partition alone,
+// except an [unjudgedError], which stops every one. Either way the stream gets no end
+// record, so apply reads none of it and every change waits for the next run.
 func (v *Validator) Run(ctx context.Context, plan types.Plan) error {
 	if v.Parallel < 0 {
 		return fmt.Errorf("parallel %d must not be negative", v.Parallel)
@@ -73,6 +80,18 @@ func (v *Validator) Run(ctx context.Context, plan types.Plan) error {
 	if err := plan.Check(); err != nil {
 		return err
 	}
+	if plan.NativeQueue != "" {
+		return &nativeQueueError{Provider: plan.NativeQueue}
+	}
+	if err := v.run(ctx, plan); err != nil {
+		return err
+	}
+	return v.out.End(plan.BaseCommit)
+}
+
+func (v *Validator) run(ctx context.Context, plan types.Plan) error {
+	ctx, abort := context.WithCancelCause(ctx)
+	defer abort(nil)
 	n := v.Parallel
 	if n == 0 {
 		n = runtime.NumCPU()
@@ -94,9 +113,18 @@ func (v *Validator) Run(ctx context.Context, plan types.Plan) error {
 	var wg sync.WaitGroup
 	errs := make([]error, len(plan.Partitions))
 	for gi, g := range plan.Partitions {
-		wg.Go(func() { errs[gi] = r.pipeline(ctx, gi, g) })
+		wg.Go(func() {
+			errs[gi] = r.pipeline(ctx, gi, g)
+			if unjudged := (*unjudgedError)(nil); errors.As(errs[gi], &unjudged) {
+				abort(unjudged)
+			}
+		})
 	}
 	wg.Wait()
+	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
+		// The other partitions stopped on the abort; their errors only echo it.
+		return cause
+	}
 	return errors.Join(errs...)
 }
 
@@ -166,6 +194,8 @@ type outcome struct {
 	refused *types.RefusedError // building the candidate refused the change rather than a red gate
 	err     error
 	took    time.Duration
+	argv    []string
+	code    *int
 }
 
 // stackHold is the wait of a change stacked on one that is not green this run.
@@ -447,7 +477,7 @@ func (r *validation) start(ctx context.Context, group int, f *flight) {
 		defer r.release()
 		start := time.Now()
 		res, err := r.validate(fctx, f.cand, f.change)
-		f.done <- outcome{green: res.Green, summary: res.Summary, fault: res.Fault, err: err, took: time.Since(start)}
+		f.done <- outcome{green: res.Green, summary: res.Summary, fault: res.Fault, err: err, took: time.Since(start), argv: res.Argv, code: res.ExitCode}
 	}()
 }
 
@@ -531,8 +561,9 @@ func (r *validation) baseWait(ctx context.Context, f *flight, out outcome) (base
 // candidate was built onto as well.
 func (r *validation) verdict(ctx context.Context, f *flight, out outcome, attributable bool) (types.Decision, error) {
 	v := types.Verdict{Change: f.change, After: f.after, Onto: f.onto, CandidateCommit: f.cand.Commit, Method: f.change.Method,
-		Depth: f.depth, DurationMS: out.took.Milliseconds()}
+		Depth: f.depth, DurationMS: out.took.Milliseconds(), Argv: out.argv, ExitCode: out.code, Result: types.ResultPassed}
 	if !out.green {
+		v.Result = types.ResultFailed
 		what := "the gate failed"
 		v.Code = types.CodeKickRed
 		if out.refused != nil {
@@ -592,7 +623,7 @@ func (r *validation) redOnBase(ctx context.Context, f *flight, out *outcome) (st
 	if hold.fault == types.FaultNone {
 		return hold.stackHold, true, nil
 	}
-	n, err := r.dir.FaultWaits(f.change)
+	n, err := r.out.FaultWaits(f.change)
 	if err != nil {
 		return stackHold{}, false, fmt.Errorf("count the machine-fault waits of %s: %w", f.change.Label(), err)
 	}
@@ -615,7 +646,7 @@ func (r *validation) bundle(ctx context.Context, f *flight) (string, func(), err
 		return "", nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
-	file := filepath.Join(dir, CandidateBundle)
+	file := filepath.Join(dir, f.change.ID+bundleSuffix)
 	if err := r.vcs.Bundle(ctx, r.clone.Root, file, magustypes.BundleRange{Base: f.merged, Head: f.cand.Commit}); err != nil {
 		cleanup()
 		return "", nil, err
@@ -642,16 +673,19 @@ func (r *validation) decide(v types.Verdict) error { return r.decideWithBundle(v
 
 // decideWithBundle is decide, recording bundle beside the verdict; "" records none.
 func (r *validation) decideWithBundle(v types.Verdict, bundle string) error {
-	v.BaseCommit, v.Gate, v.Regenerate = r.plan.BaseCommit, r.Reproduce.Gate, r.Reproduce.Regenerate
+	v.BaseCommit = r.plan.BaseCommit
+	if v.Result == "" {
+		v.Result = types.ResultUntested
+	}
 	if err := v.Check(); err != nil {
 		return err
 	}
 	r.Events.Emit(Event{Kind: EventDecided, Change: v.Change.ID, Decision: v.Decision, Code: v.Code, Reason: v.Reason,
 		Commit: v.CandidateCommit, Depth: v.Depth, DurationMS: v.DurationMS})
-	if err := r.dir.RecordWithBundle(v, bundle); err != nil {
+	if err := r.out.Record(v, bundle); err != nil {
 		return fmt.Errorf("record the verdict on %s: %w", v.Change.Label(), err)
 	}
-	if err := r.dir.NoteFaultWait(context.Background(), v.Change, v.Code == types.CodeWaitMachineFault); err != nil {
+	if err := r.out.NoteFaultWait(context.Background(), v.Change, v.Code == types.CodeWaitMachineFault); err != nil {
 		return fmt.Errorf("count the machine-fault waits of %s: %w", v.Change.Label(), err)
 	}
 	return nil

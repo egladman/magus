@@ -4,9 +4,13 @@ import "go/ast"
 
 func errorsFamily() family {
 	return family{
-		name:    "errors",
-		gaps:    []Gap{gapAddress},
-		calls:   errorCalls(),
+		name:  "errors",
+		gaps:  []Gap{gapAddress},
+		calls: errorCalls(),
+		members: CallTable{
+			// One value in support, so errors.Is finds it by identity.
+			"database/sql.ErrNoRows": {Expr: supportName + `\errNoRows`, Support: "errors"},
+		},
 		support: errorsSupport,
 	}
 }
@@ -47,6 +51,8 @@ export fun newError(message: str) > Error {
 export fun wrap(message: str, wrapped: [any?]) > Error {
     return Error{ message = message, wrapped = wrapped };
 }
+
+export final errNoRows = newError("sql: no rows in result set");
 
 // text is err.Error(). A thrown str is its own text.
 export fun text(err: any?) > str {

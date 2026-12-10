@@ -34,14 +34,19 @@ func String(args []vm.Value, n int) string {
 	return ""
 }
 
-// Int reads arg n as an int (accepting int or float), def if absent.
+// Int reads arg n as an int (accepting int or float), def if absent. An int
+// this build's Go int cannot hold, possible only on 32-bit, yields def as a
+// wrong-typed argument does.
 func Int(args []vm.Value, n, def int) int {
 	if n >= len(args) {
 		return def
 	}
 	switch v := args[n]; {
 	case v.IsInt():
-		return int(v.AsInt())
+		if i, ok := vm.GoInt(v.AsInt()); ok {
+			return i
+		}
+		return def
 	case v.IsFloat():
 		return int(v.AsFloat())
 	default:

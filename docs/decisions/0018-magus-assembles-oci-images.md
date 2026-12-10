@@ -457,3 +457,29 @@ a later decision and changes nothing here.
   kept rather than dropped; a whiteout name is refused rather than placed.
 - [One vocabulary](../glossary/one-vocabulary-rule.md): blob, referrer, subject,
   `ref.name` and `Get`/`Push` are the specs' words.
+
+### 2026-12-09: a `container` module runs one process and writes one layer
+
+[ADR 0075](0075-a-process-run-in-a-container-writes-one-image-layer.md) (status
+`proposed`) adds a Buzz module named `container`, and it reopens the lines below. Nothing
+in it is built: the ADR's row table marks every row `planned` or `proposed`. The decision
+text above is unchanged.
+
+- "This is not dockerfile support" stays true of Dockerfiles: no parser, no instruction
+  mapping, no build context. "no `RUN`, no `withExec`, no container execution, no package
+  installation" now holds for the `image` module alone. "magus still runs no container,
+  adds no container API to Buzz" is superseded: the `container` module runs one.
+  "neither reads nor detects a runtime" changes to "reads `container.api` and detects
+  nothing".
+- "One new Layer per `assembleLayout`" and "No whiteouts and no deletion" stand for
+  `assemble`. A process layer may hold whiteouts, hard links, extended attributes and
+  any mode, and `libs/image` reads them.
+- Under "What this API cannot express", the first three items become "an `image` call
+  cannot; `container\layer` can". The fourth stands.
+- The determinism claim covers placed layers. A process layer is recorded.
+- The 2026-10-26 non-goals "in-image `RUN` / package install" and "Spec scaffolding
+  generators" narrow: the first to the `image` module, the second to everything except
+  `magus container promote`.
+- The 2026-10-27 sentence "No program runs inside an image, and the module has no `run`"
+  stands for `image`. "Running a finished image is a later decision" stands.
+- Open question D6 is answered in part by `magus container ls` and the `layer` record.

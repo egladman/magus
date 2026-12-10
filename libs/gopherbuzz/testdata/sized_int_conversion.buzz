@@ -1,0 +1,14 @@
+// @expect: true
+// gopherbuzz: `x as T` keeps the number or throws; `T(x)` is Go's wrapping
+// conversion and never throws.
+import "ints";
+
+
+final wide: int64 = 300;
+final wrapped = uint8(wide);
+final kept = wide as int16;
+final back = wrapped as int;
+final fromDouble = 3.9 as int32;
+final neg: int8 = -1;
+final reinterpreted = uint8(neg);
+final __r = wrapped == 44 and kept == 300 and back == 44 and fromDouble == 3 and reinterpreted == 255 and uint64(neg) == 18446744073709551615;

@@ -268,6 +268,23 @@ func WriteHarnessVerificationText(w io.Writer, typed HarnessVerification) error 
 			_, err = fmt.Fprintln(w)
 		}
 	}
+	for _, part := range []struct {
+		name  string
+		check HarnessCheck
+	}{
+		{name: "tools", check: typed.Tool},
+		{name: "agents", check: typed.Agent},
+	} {
+		if err == nil && part.check.Status != "" {
+			_, err = fmt.Fprintf(w, "%s %s %s", part.check.Status, typed.ID, part.name)
+			if err == nil && part.check.Reason != "" {
+				_, err = fmt.Fprintf(w, " (%s)", part.check.Reason)
+			}
+			if err == nil {
+				_, err = fmt.Fprintln(w)
+			}
+		}
+	}
 	if err == nil && typed.Setting.Status != "" {
 		_, err = fmt.Fprintf(w, "%s %s settings", typed.Setting.Status, typed.ID)
 		if err == nil && typed.Setting.Reason != "" {
@@ -319,6 +336,10 @@ func VerificationFailure(result HarnessVerification) error {
 		return fmt.Errorf("magus agent harness verify: %s (%s)", result.Status, result.Reason)
 	case result.Prompt.Failing():
 		return fmt.Errorf("magus agent harness verify: %s approval prompt for %s (%s)", result.Prompt.Status, result.ID, result.Prompt.Reason)
+	case result.Tool.Failing():
+		return fmt.Errorf("magus agent harness verify: %s tools for %s (%s)", result.Tool.Status, result.ID, result.Tool.Reason)
+	case result.Agent.Failing():
+		return fmt.Errorf("magus agent harness verify: %s agents for %s (%s)", result.Agent.Status, result.ID, result.Agent.Reason)
 	case result.Setting.Failing():
 		return fmt.Errorf("magus agent harness verify: %s settings for %s (%s)", result.Setting.Status, result.ID, result.Setting.Reason)
 	case result.Plugin.Failing():

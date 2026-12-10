@@ -21,6 +21,7 @@ import (
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
+	containertypes "github.com/egladman/magus/types/container"
 	"github.com/egladman/magus/types/daemon"
 )
 
@@ -92,6 +93,7 @@ var boundaryRoots = []boundaryRoot{
 	{Type: reflect.TypeFor[types.TimeLayout]()},
 	{Type: reflect.TypeFor[types.PlatformStyle]()},
 	{Type: reflect.TypeFor[types.TermStyle]()},
+	{Type: reflect.TypeFor[containertypes.Network]()},
 }
 
 // boundaryRoot is one declared root and the directions it crosses in.

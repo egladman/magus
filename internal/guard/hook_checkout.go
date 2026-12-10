@@ -292,21 +292,8 @@ func evalOrClean(p string) string {
 // not the binary at running; "" otherwise. A directory not created yet is judged by the
 // nearest one that exists.
 func CheckoutBinary(dir, running string) string {
-	for dir != "" {
-		if _, err := os.Stat(dir); err == nil {
-			break
-		}
-		if parent := filepath.Dir(dir); parent != dir {
-			dir = parent
-			continue
-		}
-		return ""
-	}
-	if dir == "" {
-		return ""
-	}
-	root, err := workspace.FindRoot(dir)
-	if err != nil {
+	root := existingRoot(dir)
+	if root == "" {
 		return ""
 	}
 	own := filepath.Join(root, "magus")
@@ -318,6 +305,52 @@ func CheckoutBinary(dir, running string) string {
 		return ""
 	}
 	return own
+}
+
+// existingRoot is the root of the workspace dir lies in, judged by its nearest existing
+// ancestor, or "" when none holds one.
+func existingRoot(dir string) string {
+	for dir != "" {
+		if _, err := os.Stat(dir); err == nil {
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+	if dir == "" {
+		return ""
+	}
+	root, err := workspace.FindRoot(dir)
+	if err != nil {
+		return ""
+	}
+	return root
+}
+
+// ownCallCheckout is the checkout a call lands in when its own ./magus is running and the
+// session's cwd is another workspace, "" otherwise. The hook starts in the session's cwd,
+// which says nothing about where a cd moved the line.
+func ownCallCheckout(input, running string) string {
+	root := existingRoot(hookCallDir(input))
+	if root == "" {
+		return ""
+	}
+	var ev hookEvent
+	if json.Unmarshal([]byte(input), &ev) != nil || !filepath.IsAbs(ev.Cwd) {
+		return ""
+	}
+	if session := existingRoot(ev.Cwd); session != "" && samePath(session, root) {
+		return ""
+	}
+	own, errOwn := os.Stat(filepath.Join(root, "magus"))
+	mine, errMine := os.Stat(running)
+	if errOwn != nil || errMine != nil || !os.SameFile(own, mine) {
+		return ""
+	}
+	return root
 }
 
 // delegateToCheckout hands a hook call to the ./magus of the checkout it lands

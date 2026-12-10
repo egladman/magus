@@ -66,6 +66,8 @@ type CapabilitiesDoc struct {
 	QueueLabel        string       `json:"queue_label,omitempty"`
 	Committer         *personDoc   `json:"committer,omitempty"`
 	Setup             *types.Setup `json:"setup,omitempty"`
+	// Never omitted: a reader deciding whether to run `magus queue validate` reads it.
+	BuildsCandidates bool `json:"builds_candidates"`
 }
 
 type personDoc struct {
@@ -80,7 +82,8 @@ func WriteCapabilities(w io.Writer, base string, c types.Capabilities) error {
 		return fmt.Errorf("%s: %w", types.SchemaCapabilities, err)
 	}
 	doc := CapabilitiesDoc{Schema: types.SchemaCapabilities, Base: base, StackMerge: c.StackMerge,
-		LinearStacks: c.LinearStacks, Methods: c.Methods, RequiredApprovals: c.RequiredApprovals, QueueLabel: c.QueueLabel}
+		LinearStacks: c.LinearStacks, Methods: c.Methods, RequiredApprovals: c.RequiredApprovals, QueueLabel: c.QueueLabel,
+		BuildsCandidates: c.BuildsCandidates}
 	if c.Setup != nil {
 		s := *c.Setup
 		// [] rather than null for a reader iterating them.

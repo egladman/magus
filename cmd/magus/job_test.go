@@ -1329,25 +1329,25 @@ func (s *jobApplyFailureSuite) TestARecordFileThatWillNotOpenFailsWithItsChain()
 	s.Equal(exit.Failure, exit.Code(err))
 }
 
-type forkFactsReportSuite struct {
+type forkObservationsReportSuite struct {
 	suite.Suite
 	logged bytes.Buffer
 }
 
-func TestForkFactsReport(t *testing.T) { suite.Run(t, new(forkFactsReportSuite)) }
+func TestForkObservationsReport(t *testing.T) { suite.Run(t, new(forkObservationsReportSuite)) }
 
-func (s *forkFactsReportSuite) SetupTest() {
+func (s *forkObservationsReportSuite) SetupTest() {
 	s.logged.Reset()
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&s.logged, nil)))
 	s.T().Cleanup(func() { slog.SetDefault(prev) })
 }
 
-func (s *forkFactsReportSuite) TestAConfigThatWillNotLoadIsNamedInsteadOfAnEmptyStore() {
+func (s *forkObservationsReportSuite) TestAConfigThatWillNotLoadIsNamedInsteadOfAnEmptyStore() {
 	root := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{ not yaml\n"}).Root()
 	store := jobs.NewStore(jobs.Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: root})
 
-	reportForkFacts(s.T().Context(), store, root)
+	reportForkObservations(s.T().Context(), store, root)
 
 	s.Contains(s.logged.String(), "the output store could not be read")
 	s.NotContains(s.logged.String(), "holds no passed full test")

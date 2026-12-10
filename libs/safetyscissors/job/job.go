@@ -627,10 +627,10 @@ type UnmergedReport struct {
 	Unknown string     `json:"unknown,omitempty" yaml:"unknown,omitempty"`
 }
 
-// ForkFacts is what a fork leaves waiting: the places finished work waits in off the
+// ForkObservations is what a fork leaves waiting: the places finished work waits in off the
 // base, and commits since the last full test. Repo policy decides what they stop.
 // BranchesUnknown and TestUnknown say why a side went unread.
-type ForkFacts struct {
+type ForkObservations struct {
 	// FinishedBranches holds one entry per finished row whose work waits. Rows
 	// sharing a Change are one place; every other row is a place of its own.
 	FinishedBranches []FinishedBranch `json:"finished_branches,omitempty" yaml:"finished_branches,omitempty"`

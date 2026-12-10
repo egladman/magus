@@ -252,6 +252,9 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	}
 	for i := range sig.Params().Len() {
 		p := sig.Params().At(i)
+		if isContext(p.Type()) {
+			continue
+		}
 		bt, err := LowerParamType(p.Type(), f.typeOptions())
 		if err != nil {
 			return "", fmt.Errorf("parameter %s: %w", p.Name(), err)
@@ -635,6 +638,9 @@ func (f *fn) assign(s *ast.AssignStmt) error {
 		if err != nil {
 			return err
 		}
+		if name := f.intSupport(op, f.exprType(s.Lhs[0]), s.Rhs[0]); name != "" {
+			return f.compoundCall(s.Lhs[0], name, rhs)
+		}
 		return f.compound(s.Lhs[0], op, rhs)
 	}
 	if len(s.Lhs) != len(s.Rhs) {
@@ -665,6 +671,9 @@ func (f *fn) assign(s *ast.AssignStmt) error {
 func (f *fn) assignOne(lhs, rhs ast.Expr, define bool) error {
 	if id, ok := lhs.(*ast.Ident); ok && id.Name == "_" {
 		return f.discard(rhs)
+	}
+	if isContext(f.exprType(lhs)) && f.passesContext(rhs) {
+		return nil
 	}
 	if call, ok := ast.Unparen(rhs).(*ast.CallExpr); ok {
 		if isBuiltin(f.info, call, "append") {
@@ -709,17 +718,9 @@ func (f *fn) store(lhs ast.Expr, val string, define bool) error {
 }
 
 func (f *fn) compound(lhs ast.Expr, op, rhs string) error {
-	target, err := f.target(lhs)
+	target, cur, err := f.compoundTarget(lhs)
 	if err != nil {
 		return err
-	}
-	cur := target
-	if ix, ok := ast.Unparen(lhs).(*ast.IndexExpr); ok {
-		if _, isMap := f.exprType(ix.X).Underlying().(*types.Map); isMap {
-			if cur, err = f.expr(lhs); err != nil {
-				return err
-			}
-		}
 	}
 	switch op {
 	case "+", "-", "*", "/", "%":
@@ -730,6 +731,33 @@ func (f *fn) compound(lhs ast.Expr, op, rhs string) error {
 	}
 	f.line("%s = %s %s %s;", target, paren(cur), op, paren(rhs))
 	return nil
+}
+
+// compoundCall assigns lhs the integers support function name of lhs and rhs.
+func (f *fn) compoundCall(lhs ast.Expr, name, rhs string) error {
+	target, cur, err := f.compoundTarget(lhs)
+	if err != nil {
+		return err
+	}
+	f.line("%s = %s;", target, supportCall(name, cur, rhs))
+	return nil
+}
+
+// compoundTarget is what a compound assignment to lhs writes and what it
+// reads: a map entry is read as an expression.
+func (f *fn) compoundTarget(lhs ast.Expr) (target, cur string, err error) {
+	if target, err = f.target(lhs); err != nil {
+		return "", "", err
+	}
+	cur = target
+	if ix, ok := ast.Unparen(lhs).(*ast.IndexExpr); ok {
+		if _, isMap := f.exprType(ix.X).Underlying().(*types.Map); isMap {
+			if cur, err = f.expr(lhs); err != nil {
+				return "", "", err
+			}
+		}
+	}
+	return target, cur, nil
 }
 
 // target lowers an expression assigned to.
@@ -1313,10 +1341,13 @@ func (f *fn) forStmt(s *ast.ForStmt) error {
 			if err != nil {
 				return err
 			}
+			op := strings.TrimSuffix(p.Tok.String(), "=")
 			if p.Tok == token.ASSIGN {
 				post = fmt.Sprintf("%s = %s", target, rhs)
+			} else if name := f.intSupport(op, f.exprType(p.Lhs[0]), p.Rhs[0]); name != "" {
+				post = fmt.Sprintf("%s = %s", target, supportCall(name, target, rhs))
 			} else {
-				post = fmt.Sprintf("%s = %s %s %s", target, target, strings.TrimSuffix(p.Tok.String(), "="), paren(rhs))
+				post = fmt.Sprintf("%s = %s %s %s", target, target, op, paren(rhs))
 			}
 		default:
 			return f.forPostKind(s)

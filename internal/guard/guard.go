@@ -1733,7 +1733,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		appendHookActivity(ctx, location, input, who, tool, actingLease, preauth, verdictRef, policyDigest, record, ruleRecord, deps.judging(callDir))
 		clearHolderStopped(ctx, location, who)
 	}
-	return judgment
+	return withKeychainNotice(judgment, req, tool == hookToolCommand && mcpTool == "", input, effectiveDialect(deps.ShellDialect), who.Session)
 }
 
 // judgeSource is the magus that judged a hook call and the directory it judged the call in,

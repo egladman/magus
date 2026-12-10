@@ -510,14 +510,14 @@ func TestJudgeWithinNamesTheHostCallThatHeldALapse(t *testing.T) {
 	req := Request{Input: "touch notes.txt", Host: "claude-code", Session: "s1"}
 
 	v := JudgeWithin(ctx, Dependencies{}, req, func(ctx context.Context) verdict.Judgment {
-		end := judgmentPhases(ctx).beginCall("job.forkFacts")
+		end := judgmentPhases(ctx).beginCall("job.forkObservations")
 		defer end()
 		<-release
 		return verdict.Judgment{Decision: verdict.Defer}
 	})
 
 	assert.Equal(t, verdict.Deny, v.Decision)
-	assert.Contains(t, v.Reason, "its slowest host call, job.forkFacts, took ")
+	assert.Contains(t, v.Reason, "its slowest host call, job.forkObservations, took ")
 	assert.Contains(t, v.Reason, " and was still running.")
 }
 
@@ -570,13 +570,13 @@ func TestLapseReasonSuite(t *testing.T) { suite.Run(t, new(LapseReasonSuite)) }
 
 func (s *LapseReasonSuite) lapse() ruleLapse {
 	return ruleLapse{budget: time.Second, said: lapseWording{"the rule", "answer"}, stopped: "its inspect phase",
-		slowest: timedCall{name: "job.forkFacts", took: 300 * time.Millisecond, of: time.Second}}
+		slowest: timedCall{name: "job.forkObservations", took: 300 * time.Millisecond, of: time.Second}}
 }
 
 func (s *LapseReasonSuite) TestACommandNamesItsDryRun() {
 	reason := lapseReason(judgedCall{what: "this command", command: "git push origin it's"}, s.lapse(), false)
 	s.Equal("Not judged: magus did not finish judging this command: the rule did not answer within 1s, "+
-		"stopping its inspect phase; its slowest host call, job.forkFacts, took 300ms. "+
+		"stopping its inspect phase; its slowest host call, job.forkObservations, took 300ms. "+
 		"Nothing ran, and this is no verdict on the call. "+
 		"Finish the same judgment off the hook, bounded at 2m0s, then retry the call:\n"+
 		`  magus shell --dry-run "git push origin it's"`, reason)
@@ -603,14 +603,14 @@ func (s *LapseReasonSuite) TestADryRunSaysToReportIt() {
 func TestDenyLapseNamesTheHostCallThatHeldARuleLapse(t *testing.T) {
 	now := time.Now()
 	log := &phaseLog{start: now.Add(-time.Second)}
-	log.calls = append(log.calls, &openedCall{name: "job.forkFacts", start: now.Add(-900 * time.Millisecond)})
+	log.calls = append(log.calls, &openedCall{name: "job.forkObservations", start: now.Add(-900 * time.Millisecond)})
 	asked := &rulesAnswer{log: log, lapse: &ruleLapse{side: decidedByApproved, budget: 0,
 		said: lapseWording{"resolving the approved magus\\guard.command rule", "finish"}}}
 
 	require.True(t, denyLapse(asked, judgedCall{what: "this command", changes: true}))
 
 	assert.Equal(t, verdict.Deny, asked.answer.Decision)
-	assert.Contains(t, asked.answer.Reason, "its slowest host call, job.forkFacts, took ")
+	assert.Contains(t, asked.answer.Reason, "its slowest host call, job.forkObservations, took ")
 	assert.Contains(t, asked.answer.Reason, " and was still running.")
 }
 

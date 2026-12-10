@@ -50,6 +50,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "CIAnnotation", Zero: types.CIAnnotation{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCIAnnotation(v.(types.CIAnnotation)) }},
 	{Name: "CIGroup", Zero: types.CIGroup{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCIGroup(v.(types.CIGroup)) }},
 	{Name: "CIGroupEnd", Zero: types.CIGroupEnd{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCIGroupEnd(v.(types.CIGroupEnd)) }},
+	{Name: "CandidateVerdict", Zero: types.CandidateVerdict{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCandidateVerdict(v.(types.CandidateVerdict)) }},
 	{Name: "Case", Zero: types.Case{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectCase(v.(types.Case)) }},
 	{Name: "ChainStep", Zero: types.ChainStep{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChainStep(v.(types.ChainStep)) }},
 	{Name: "Change", Zero: types.Change{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectChange(v.(types.Change), enums) }},
@@ -223,7 +224,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "JobDeferred", Zero: job.Deferred{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobDeferred(v.(job.Deferred)) }},
 	{Name: "JobDenial", Zero: job.Denial{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobDenial(v.(job.Denial)) }},
 	{Name: "JobEntry", Zero: job.Entry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobEntry(v.(job.Entry), enums) }},
-	{Name: "JobForkFacts", Zero: job.ForkFacts{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobForkFacts(v.(job.ForkFacts)) }},
+	{Name: "JobForkObservations", Zero: job.ForkObservations{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobForkObservations(v.(job.ForkObservations)) }},
 	{Name: "JobIntegration", Zero: job.Integration{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobIntegration(v.(job.Integration)) }},
 	{Name: "JobList", Zero: types.JobList{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobList(v.(types.JobList), enums) }},
 	{Name: "JobModelTier", Zero: tier.Assignment{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {

@@ -249,15 +249,15 @@ final DISCOVERY_TOOLS = ["tool_search", "search_tool_bm25"];
 // cannot judge (unjudged-step).
 export fun mgs_listTools() > HarnessTools {
     final rows = mut [HarnessTool{name = "apply_patch", capability = ToolCapability.writes}];
-    foreach (name in ["spawn_agent", "collaborationspawn_agent"]) {
+    foreach (name in ["spawn_agent", "collaborationspawn_agent", "mcp__codex_app__create_thread"]) {
         rows.append(HarnessTool{name = name, capability = ToolCapability.spawns});
     }
-    foreach (name in ["send_input", "resume_agent", "followup_task", "collaborationfollowup_task"]) {
+    foreach (name in ["send_input", "resume_agent", "followup_task", "collaborationfollowup_task", "mcp__codex_app__send_message_to_thread"]) {
         rows.append(HarnessTool{name = name, capability = ToolCapability.continues});
     }
     // A mailbox message never starts a turn, even when the recipient is idle.
     foreach (name in ["send_message", "collaborationsend_message", "list_agents", "collaborationlist_agents",
-                      "wait_agent", "close_agent", "update_plan", "view_image", "web_search"]) {
+                      "wait_agent", "collaborationwait_agent", "close_agent", "update_plan", "view_image", "web_search", "mcp__codex_app__update_running_summary"]) {
         rows.append(HarnessTool{name = name, capability = ToolCapability.inert});
     }
     return HarnessTools{dir = TOOLS_DIR, tools = rows};
@@ -558,10 +558,14 @@ test "Codex tools distinguish dispatch from continuation" {
     assert\equal(capability["collaborationspawn_agent"] ?? "(no row)", want: "spawns", message: "new work");
     assert\equal(capability["send_input"] ?? "(no row)", want: "continues", message: "existing work");
     assert\equal(capability["resume_agent"] ?? "(no row)", want: "continues", message: "existing work");
-    foreach (name in ["followup_task", "collaborationfollowup_task"]) {
+    assert\equal(capability["mcp__codex_app__create_thread"] ?? "(no row)", want: "spawns", message: "new thread");
+    foreach (name in ["followup_task", "collaborationfollowup_task", "mcp__codex_app__send_message_to_thread"]) {
         assert\equal(capability[name] ?? "(no row)", want: "continues", message: name);
     }
     foreach (name in ["send_message", "collaborationsend_message", "list_agents", "collaborationlist_agents"]) {
         assert\equal(capability[name] ?? "(no row)", want: "inert", message: name);
     }
+    assert\equal(capability["wait_agent"] ?? "(no row)", want: "inert", message: "wait_agent is inert");
+    assert\equal(capability["collaborationwait_agent"] ?? "(no row)", want: "inert", message: "collaborationwait_agent is inert");
+    assert\equal(capability["mcp__codex_app__update_running_summary"] ?? "(no row)", want: "inert", message: "running summary update is inert");
 }

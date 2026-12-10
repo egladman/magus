@@ -12,7 +12,7 @@ import (
 var dated = time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 
 func green(id string) Verdict {
-	return Verdict{BaseCommit: base, Change: change(id), Decision: DecisionMerge, Onto: base, CandidateCommit: head("c" + id), Method: MethodSquash}
+	return Verdict{BaseCommit: base, Change: change(id), Decision: DecisionMerge, Onto: base, CandidateCommit: head("c" + id), Method: MethodSquash, Result: ResultPassed}
 }
 
 // Two changes at one head each read as stacked on the other, which sent planning into
@@ -97,16 +97,20 @@ func TestDecisionTextRefusesUnknown(t *testing.T) {
 	require.EqualError(t, err, "queue decision 9 is not merge, kick, wait or merged")
 }
 
-func TestHookLinesBelongToValidationsVerdicts(t *testing.T) {
+func TestCommandAndResultBelongToValidationsVerdicts(t *testing.T) {
 	v := green("1")
-	v.Regenerate = "magus run generate:rw"
-	require.ErrorContains(t, v.Check(), "names a regeneration but no gate")
-	v.Gate = "magus run ci --no-default-charms"
+	v.ExitCode = new(0)
+	require.ErrorContains(t, v.Check(), "names an exit code but no command")
+	v.Argv = []string{"magus", "run", "ci", "--all"}
 	require.NoError(t, v.Check())
+	v.Result = ResultFailed
+	require.ErrorContains(t, v.Check(), `merge verdict on #1 carries result "failed", want passed`)
+	v.Result = "green"
+	require.ErrorContains(t, v.Check(), `result "green", want passed, failed or untested`)
 
-	kicked := Verdict{Change: change("1"), Decision: DecisionKick, Code: CodeKickConflict, Report: "conflicts", Gate: "true"}
+	kicked := Verdict{Change: change("1"), Decision: DecisionKick, Code: CodeKickConflict, Report: "conflicts", Argv: []string{"true"}}
 	plan := Plan{Base: "main", BaseCommit: base, Depth: 1, Verdicts: []Verdict{kicked}}
-	require.ErrorContains(t, plan.Check(), "planning's verdict on #1 names a gate, which only validation runs")
+	require.ErrorContains(t, plan.Check(), "planning's verdict on #1 names a command or a result, which only validation has")
 }
 
 func TestPlanCheckRefusesAChangeAheadOfWhatItIsStackedOnADuplicateAndAPlanningMerge(t *testing.T) {

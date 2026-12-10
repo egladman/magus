@@ -195,18 +195,57 @@ export fun remedy(unread: [str]) > [str] {
     return lines;
 }
 
+// readerRemedy keeps grouped lint where offered and uses a declared reader otherwise.
+fun readerRemedy(checkable: [UnverifiedFile]) > [str] {
+    final lintPaths = mut [<str>];
+    final goPaths = mut [<str>];
+    final readers = mut [<str>];
+    foreach (f in checkable) {
+        var lint = f.commands.len() == 0;
+        var reader = "";
+        foreach (c in f.commands) {
+            if (c.startsWith("magus run lint . -- ") or c.startsWith("./magus run lint . -- ")) {
+                lint = true;
+            }
+            final words = c.split(" ");
+            if (words.len() < 4 or (words[0] != "magus" and words[0] != "./magus") or words[1] != "run" or words[2] == "ci" or words[2].startsWith("ci:")) {
+                continue;
+            }
+            if (reader == "" or (reader.indexOf("generate") != null and c.indexOf("generate") == null)) {
+                reader = c;
+            }
+        }
+        if (lint) {
+            lintPaths.append(f.path);
+        } else if (reader != "" and readers.indexOf(reader) == null) {
+            readers.append(reader);
+        }
+        if (f.path.endsWith(".go")) {
+            goPaths.append(f.path);
+        }
+    }
+    final lines = mut [<str>];
+    if (lintPaths.len() > 0) {
+        lines.append("./magus run lint . -- " + lintPaths.join(" "));
+    }
+    foreach (c in readers) {
+        lines.append(c);
+    }
+    final tests = remedy(goPaths);
+    for (var i = 1; i < tests.len(); i = i + 1) {
+        lines.append(tests[i]);
+    }
+    return lines;
+}
+
 fun unverifiedDenial(p: CommandPush, report: UnverifiedReport, checkable: [UnverifiedFile], unclaimed: [UnverifiedFile]) > str {
     final n = checkable.len();
     final lines = mut ["{published(p)} changes {files(n)} that no passing run has read as committed; refused: run the command on each line before you push"];
-    final unread = mut [<str>];
-    foreach (f in report.unverified) {
-        unread.append(f.path);
-    }
-    final commands = remedy(unread);
+    final commands = readerRemedy(checkable);
     foreach (c in commands) {
         lines.append("  `{c}`");
     }
-    if (commands.len() > 1) {
+    if (commands.join("\n").indexOf("<Name>") != null) {
         lines.append("<Name> is a pattern for the tests that cover the change.");
     }
     var i = 0;
@@ -238,6 +277,27 @@ fun stub(report: UnverifiedReport, asked: mut [str]) > fun (dir: str, revision: 
 
 final pushed = CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" };
 
+
+test "declared readers replace lint outside its inputs" {
+    final report = UnverifiedReport{ revision = pushed.revision, unverified = [
+        UnverifiedFile{ path = "libs/train/embed/gen/sources.jsonl", declared = true, commands = ["magus run generate libs/train"] },
+        UnverifiedFile{ path = "magusfile.buzz", declared = true, commands = ["magus run ci .", "magus run harness-drift ."] },
+        UnverifiedFile{ path = "LICENSE" },
+    ] };
+    final v = decidePush(pushed, read: stub(report, asked: mut [<str>]));
+    std\assert(v.reason.indexOf("`magus run generate libs/train`") != null, message: v.reason);
+    std\assert(v.reason.indexOf("`magus run harness-drift .`") != null, message: v.reason);
+    std\assert(v.reason.indexOf("run lint") == null and v.reason.indexOf("run ci") == null, message: v.reason);
+}
+
+test "a narrow reader precedes a generator when lint is absent" {
+    final lines = readerRemedy([
+        UnverifiedFile{ path = "config.yaml", declared = true, commands = ["magus run generate .", "magus run check ."] },
+        UnverifiedFile{ path = "other.yaml", declared = true, commands = ["magus run check ."] },
+    ]);
+    std\assert(lines.len() == 1 and lines[0] == "magus run check .", message: lines.join("\n"));
+}
+
 test "a line that publishes nothing is allowed without a read" {
     final asked = mut [<str>];
     std\assert(decidePush(null, read: stub(UnverifiedReport{}, asked: asked)).decision == magus\GuardDecision.defer, message: "no push");
@@ -254,12 +314,12 @@ test "a push whose changed files a passing run read is allowed" {
 test "a push with an unread file is refused naming it and the commands that read it" {
     final asked = mut [<str>];
     final report = UnverifiedReport{ revision = pushed.revision, base = "origin/main", changed = ["a.go", "b.md"],
-        unverified = [UnverifiedFile{ path = "a.go", declared = true, commands = ["magus run go-test . -- -run 'A'"] }, UnverifiedFile{ path = "b.md" }] };
+        unverified = [UnverifiedFile{ path = "a.go", declared = true, commands = ["magus run go-test . -- -run 'A'", "magus run lint . -- a.go"] }, UnverifiedFile{ path = "b.md" }] };
     final v = decidePush(pushed, read: stub(report, asked: asked));
     std\assert(v.decision == magus\GuardDecision.deny, message: v.decision.value);
     std\assert(verdict\checked(v, label: "an unread file").decision == v.decision, message: "a deny keeps the verdict shape");
     std\assert(v.reason.split("\n")[0] == "pushing 0123456789ab changes 1 file that no passing run has read as committed; refused: run the command on each line before you push", message: v.reason);
-    std\assert(v.reason.split("\n")[1] == "  `./magus run lint . -- a.go b.md`", message: v.reason);
+    std\assert(v.reason.split("\n")[1] == "  `./magus run lint . -- a.go`", message: v.reason);
     std\assert(v.reason.split("\n")[2] == "  `./magus run go-test . -s -- -run '<Name>' .`", message: v.reason);
     std\assert(v.reason.indexOf("  unread: a.go") != null, message: v.reason);
     std\assert(v.reason.indexOf("recorded in this checkout (`/w`)") != null, message: v.reason);

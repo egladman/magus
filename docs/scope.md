@@ -121,8 +121,10 @@ what ran against what you declared. An install, switch, or resolve verb under
 `tools:` is the creep, and it arrives with a good argument attached.
 
 magus does not require a second toolchain to build your projects. No container
-runtime, no language runtime to provision, no separate binary. The daemon carries
-an asterisk; see below.
+runtime, no language runtime to provision, no separate binary. The `container` module
+and `magus container` need a container API, named in `user.container.socket`. A workspace that
+imports neither never needs one ([ADR 0075](decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md)).
+The daemon carries an asterisk; see below.
 
 magus does not recommend installing itself through a package manager belonging to
 a toolchain it manages. Install a build tool with npm and you need a Node runtime
@@ -204,6 +206,10 @@ you need every step to run in a fixed environment, magus does not offer that at
 any setting, and a container-native runner is the better tool. What magus offers
 instead is a precise description of the environment plus a build that fails when
 what ran falls outside what you declared.
+
+`container\layer` builds image layers and is not isolation for targets. A target still
+runs on the host, and the sentence above stands: magus offers a fixed environment at no
+setting ([ADR 0075](decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md)).
 
 ## The knobs
 

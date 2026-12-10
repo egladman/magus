@@ -910,17 +910,16 @@ func TestVendoredHostSchemasMatchTheirRecordedDigest(t *testing.T) {
 // temp-file rename or takes an flock itself instead of calling internal/file. It only
 // shrinks: TestStoreMechanicsLiveInInternalFile fails on an entry whose site is gone.
 var storeMechanicsAllowed = map[string]string{
-	"internal/cache/artifact.go:copyBlob":                    "streams a blob into the CAS, hashing as it copies",
-	"internal/cache/snapshot.go:Cache.snapshotOne":           "streams a blob into the CAS, hashing as it copies",
-	"internal/maintenance/build_lock.go:acquireGraphBuild":   "a graph build lock waits on the build it names and is held across a whole build",
-	"internal/maintenance/build_lock.go:tryGraphBuild":       "a graph build lock is held across a whole build, and a refused try names the holder",
-	"internal/interp/replay/log.go:claim":                    "a record's one-writer lock is held across the whole recorded run, and a refused claim names the holder",
-	"internal/interp/replay/interrupted.go:writerAlive":      "probes a record's writer lock without holding it",
-	"internal/queue/verdicts.go:VerdictDir.WritePlan":        "publishes a directory, not a file",
-	"internal/queue/verdicts.go:VerdictDir.RecordWithBundle": "publishes a directory, not a file",
-	"lock.go:projectLocker.acquire":                          "a project lock waits unbounded with a heartbeat: its holder is a build",
-	"lock.go:lockIsHeld":                                     "probes a project lock without holding it",
-	"pipe.go:projectLocker.publishHolds":                     "a project lock waits unbounded with a heartbeat: its holder is a build",
+	"internal/cache/artifact.go:copyBlob":                  "streams a blob into the CAS, hashing as it copies",
+	"internal/cache/snapshot.go:Cache.snapshotOne":         "streams a blob into the CAS, hashing as it copies",
+	"internal/container/layer.go:writeBlob":                "streams a layer blob into the layer cache, hashing as it copies",
+	"internal/maintenance/build_lock.go:acquireGraphBuild": "a graph build lock waits on the build it names and is held across a whole build",
+	"internal/maintenance/build_lock.go:tryGraphBuild":     "a graph build lock is held across a whole build, and a refused try names the holder",
+	"internal/interp/replay/log.go:claim":                  "a record's one-writer lock is held across the whole recorded run, and a refused claim names the holder",
+	"internal/interp/replay/interrupted.go:writerAlive":    "probes a record's writer lock without holding it",
+	"lock.go:projectLocker.acquire":                        "a project lock waits unbounded with a heartbeat: its holder is a build",
+	"lock.go:lockIsHeld":                                   "probes a project lock without holding it",
+	"pipe.go:projectLocker.publishHolds":                   "a project lock waits unbounded with a heartbeat: its holder is a build",
 }
 
 // storeMechanicsSkipDirs are trees the rule does not govern. libs/, and any other directory

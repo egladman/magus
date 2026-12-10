@@ -21,6 +21,8 @@ charm.set
 charm.setFunc
 charm.test
 charm.testFunc
+container.layer
+container.wrap
 crypto.base64DecodeBytes
 crypto.base64EncodeBytes
 crypto.hmacSha256
@@ -131,6 +133,7 @@ math.trunc
 merge.deep
 merge.json
 merge.shallow
+mergequeue.validate
 net.freePort
 net.isPortOpen
 net.waitForPort

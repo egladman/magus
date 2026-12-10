@@ -33,6 +33,9 @@ type Judgment struct {
 	// NextSteps is a deny's remedy, served only when it passes the guard for the acting
 	// lease, and pre-authorized for the calls after it. Reason renders it too.
 	NextSteps []NextStep `json:"next_steps,omitempty"`
+	// Notice is a line for the person alone, never the model: a host shows it where only the
+	// person reads, or drops it. It never changes Decision, and any decision may carry it.
+	Notice string `json:"notice,omitempty"`
 }
 
 // NextStep is one remedy on a deny: a complete command to run, a stable id to count it

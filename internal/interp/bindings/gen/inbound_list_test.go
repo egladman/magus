@@ -19,6 +19,7 @@ import (
 	"github.com/egladman/magus/libs/termkit/screen"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
+	containertypes "github.com/egladman/magus/types/container"
 	difftypes "github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/types/feedback"
 	imagetypes "github.com/egladman/magus/types/image"
@@ -27,6 +28,7 @@ import (
 
 var inboundTypes = []inboundType{
 	{Name: "Ack", Zero: types.Ack{}, Encode: func(v any) vm.Value { return ObjectAck(v.(types.Ack)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeAck(v) }},
+	{Name: "AddedLayer", Zero: imagetypes.AddedLayer{}, Encode: func(v any) vm.Value { return ObjectImageAddedLayer(v.(imagetypes.AddedLayer), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageAddedLayer(v) }},
 	{Name: "AgentFile", Zero: types.AgentFile{}, Encode: func(v any) vm.Value { return ObjectAgentFile(v.(types.AgentFile)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeAgentFile(v) }},
 	{Name: "BaseBranch", Zero: types.BaseBranch{}, Encode: func(v any) vm.Value { return ObjectBaseBranch(v.(types.BaseBranch)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeBaseBranch(v) }},
 	{Name: "BaseCommit", Zero: types.BaseCommit{}, Encode: func(v any) vm.Value { return ObjectBaseCommit(v.(types.BaseCommit)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeBaseCommit(v) }},
@@ -58,6 +60,7 @@ var inboundTypes = []inboundType{
 	{Name: "EditSpan", Zero: types.EditSpan{}, Encode: func(v any) vm.Value { return ObjectEditSpan(v.(types.EditSpan)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEditSpan(v) }},
 	{Name: "EditedFile", Zero: types.EditedFile{}, Encode: func(v any) vm.Value { return ObjectEditedFile(v.(types.EditedFile), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEditedFile(v) }},
 	{Name: "Encoding", Zero: spells.Encoding{}, Encode: func(v any) vm.Value { return ObjectEncoding(v.(spells.Encoding)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEncoding(v) }},
+	{Name: "Entry", Zero: imagetypes.Entry{}, Encode: func(v any) vm.Value { return ObjectImageEntry(v.(imagetypes.Entry), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageEntry(v) }},
 	{Name: "Escape", Zero: spells.Escape{}, Encode: func(v any) vm.Value { return ObjectEscape(v.(spells.Escape)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEscape(v) }},
 	{Name: "ExecOptions", Zero: types.ExecOptions{}, Encode: func(v any) vm.Value { return ObjectExecOptions(v.(types.ExecOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeExecOptions(v) }},
 	{Name: "File", Zero: imagetypes.File{}, Encode: func(v any) vm.Value { return ObjectImageFile(v.(imagetypes.File)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageFile(v) }},
@@ -96,6 +99,8 @@ var inboundTypes = []inboundType{
 	{Name: "JobWorktree", Zero: job.Worktree{}, Encode: func(v any) vm.Value { return ObjectJobWorktree(v.(job.Worktree)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeJobWorktree(v) }},
 	{Name: "KnowledgeSymbolGap", Zero: types.KnowledgeSymbolGap{}, Encode: func(v any) vm.Value { return ObjectKnowledgeSymbolGap(v.(types.KnowledgeSymbolGap), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeSymbolGap(v) }},
 	{Name: "Language", Zero: spells.Language{}, Encode: func(v any) vm.Value { return ObjectLanguage(v.(spells.Language)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeLanguage(v) }},
+	{Name: "Layout", Zero: imagetypes.Layout{}, Encode: func(v any) vm.Value { return ObjectImageLayout(v.(imagetypes.Layout), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageLayout(v) }},
+	{Name: "LayoutTree", Zero: imagetypes.LayoutTree{}, Encode: func(v any) vm.Value { return ObjectImageLayoutTree(v.(imagetypes.LayoutTree), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageLayoutTree(v) }},
 	{Name: "LeaseCheck", Zero: types.LeaseCheck{}, Encode: func(v any) vm.Value { return ObjectLeaseCheck(v.(types.LeaseCheck)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeLeaseCheck(v) }},
 	{Name: "Lifecycle", Zero: spells.Lifecycle{}, Encode: func(v any) vm.Value { return ObjectLifecycle(v.(spells.Lifecycle)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeLifecycle(v) }},
 	{Name: "Limits", Zero: types.Limits{}, Encode: func(v any) vm.Value { return ObjectLimits(v.(types.Limits)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeLimits(v) }},
@@ -191,6 +196,11 @@ var inboundTypes = []inboundType{
 	{Name: "VersionKey", Zero: spells.VersionKey{}, Encode: func(v any) vm.Value { return ObjectVersionKey(v.(spells.VersionKey), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeVersionKey(v) }},
 	{Name: "Workspace", Zero: types.MagusWorkspace{}, Encode: func(v any) vm.Value { return ObjectMagusWorkspace(v.(types.MagusWorkspace), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeMagusWorkspace(v) }},
 	{Name: "archive\\Options", Zero: types.ArchiveOptions{}, Encode: func(v any) vm.Value { return ObjectArchiveOptions(v.(types.ArchiveOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeArchiveOptions(v) }},
+	{Name: "container\\Mount", Zero: containertypes.Mount{}, Encode: func(v any) vm.Value { return ObjectContainerMount(v.(containertypes.Mount)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerMount(v) }},
+	{Name: "container\\PersistentDir", Zero: containertypes.PersistentDir{}, Encode: func(v any) vm.Value { return ObjectContainerPersistentDir(v.(containertypes.PersistentDir)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerPersistentDir(v) }},
+	{Name: "container\\Process", Zero: containertypes.Process{}, Encode: func(v any) vm.Value { return ObjectContainerProcess(v.(containertypes.Process)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerProcess(v) }},
+	{Name: "container\\Shell", Zero: containertypes.Shell{}, Encode: func(v any) vm.Value { return ObjectContainerShell(v.(containertypes.Shell), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerShell(v) }},
+	{Name: "container\\User", Zero: containertypes.User{}, Encode: func(v any) vm.Value { return ObjectContainerUser(v.(containertypes.User)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeContainerUser(v) }},
 	{Name: "http\\Options", Zero: types.HTTPOptions{}, Encode: func(v any) vm.Value { return ObjectHTTPOptions(v.(types.HTTPOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPOptions(v) }},
 	{Name: "http\\Retry", Zero: types.HTTPRetry{}, Encode: func(v any) vm.Value { return ObjectHTTPRetry(v.(types.HTTPRetry)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPRetry(v) }},
 	{Name: "http\\ServerOptions", Zero: types.HTTPServerOptions{}, Encode: func(v any) vm.Value { return ObjectHTTPServerOptions(v.(types.HTTPServerOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeHTTPServerOptions(v) }},
@@ -209,7 +219,9 @@ var inboundTypes = []inboundType{
 }
 
 var enumCases = map[reflect.Type][]string{
+	reflect.TypeFor[containertypes.Dialect]():     {"", "posix", "bash", "mksh", "zsh"},
 	reflect.TypeFor[imagetypes.Architecture]():    {"", "amd64", "arm64"},
+	reflect.TypeFor[imagetypes.EntryKind]():       {"", "file", "symlink", "directory"},
 	reflect.TypeFor[imagetypes.ModePolicy]():      {"", "fixed", "executable-bit"},
 	reflect.TypeFor[imagetypes.OS]():              {"", "linux"},
 	reflect.TypeFor[imagetypes.SymlinkPolicy]():   {"", "refuse", "keep", "follow"},

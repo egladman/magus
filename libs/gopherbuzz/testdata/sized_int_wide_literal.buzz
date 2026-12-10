@@ -1,0 +1,22 @@
+// @expect: true
+// gopherbuzz: a literal takes a sized operand's type from either side. A
+// literal past an int's 48 bits may sit on the left. A for-loop's annotated
+// init keeps its type, and a conversion types a non-constant argument alone.
+import "ints";
+
+fun sum(n: int64) > int64 {
+    var s: int64 = 0;
+    for (var i: int64 = 0; i < n; i = i + 1) {
+        s = s + i;
+    }
+    return s;
+}
+
+final x: int64 = 1;
+final top: uint64 = 2;
+final left = 140737488355328 + x;
+final right = x + 140737488355328;
+final compared = 18446744073709551615 > top;
+final n = 3;
+final scaled: int32 = int32(n * 100000000);
+final __r = left == right and left is int64 and "{left}" == "140737488355329" and compared and sum(5) == 10 and scaled == 300000000;

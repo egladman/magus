@@ -200,3 +200,20 @@ func TestUnknownMethodCarriesItsLine(t *testing.T) {
 	assert.EqualError(t, run(invokeChunk(m, "cb", true)), "buzz: null is not callable")
 	assert.EqualError(t, run(invokeChunk(NewMap(), "cb", true)), "buzz: probe.buzz:3: unknown method cb on map")
 }
+
+// TestIsAndAsMatchDeclaredProtocols pins upstream's ObjObjectInstance.is: an
+// object answers true for every protocol it declares, and only those.
+func TestIsAndAsMatchDeclaredProtocols(t *testing.T) {
+	m := NewVM(context.Background())
+	a := m.allocObject(&objectInst{Def: &objectDefObj{Name: "A", Conforms: []string{"Namer", "Sizer"}}})
+	b := m.allocObject(&objectInst{Def: &objectDefObj{Name: "B", Conforms: []string{"Namer"}}})
+
+	assert.True(t, m.buzzIsType(a, "A"))
+	assert.True(t, m.buzzIsType(a, "Namer"))
+	assert.True(t, m.buzzIsType(a, "Sizer"))
+	assert.False(t, m.buzzIsType(a, "B"))
+	assert.True(t, m.buzzIsType(b, "Namer"))
+	assert.False(t, m.buzzIsType(b, "Sizer"))
+	assert.False(t, m.buzzIsType(Null, "Sizer"))
+	assert.False(t, m.buzzIsType(NewMap(), "Sizer"))
+}
