@@ -443,6 +443,41 @@ func (s *PolicySnapshotSuite) TestADeferredWriteThatFailsIsRecordedAsDegraded() 
 	s.Equal(types.DegradedFix(types.PolicySnapshotUnavailable), recs[i].Fix)
 }
 
+func (s *PolicySnapshotSuite) TestAnUnresolvedPolicyIsNamedNotTheCache() {
+	var logged strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	s.T().Cleanup(func() { slog.SetDefault(prev) })
+	run, _ := types.WithDegradedRun(s.T().Context())
+	ctx, finish := WithPolicySnapshotWrite(run)
+	cacheDir := s.T().TempDir()
+	pendingSnapshotWrite(ctx).noteCacheDir(cacheDir)
+	pendingSnapshotWrite(ctx).set(func(context.Context) error {
+		return policyUnresolved{what: "the committed guard policy could not be resolved", err: errors.New("approved magusfile: boom")}
+	})
+
+	s.Require().NoError(finish(ctx, time.Second))
+	s.Contains(logged.String(), "the committed guard policy could not be resolved")
+	s.Contains(logged.String(), "approved magusfile: boom")
+	s.NotContains(logged.String(), "cache")
+	s.NotContains(logged.String(), string(types.PolicySnapshotUnavailable))
+	raw, err := os.ReadFile(filepath.Join(cacheDir, "degraded.jsonl"))
+	if err == nil {
+		s.NotContains(string(raw), "boom", "no cache record carries the policy failure")
+	}
+}
+
+func (s *PolicySnapshotSuite) TestAnUnresolvedApprovedSideKeepsNoSnapshot() {
+	s.repo.Commit("broken", map[string]string{"magusfile.buzz": "this does not parse\n"})
+	s.repo.WriteTree(map[string]string{"magusfile.buzz": snapshotRules})
+	rules, err := s.original(s.T().Context(), s.repo.Root(), types.VCSOptions{})
+	s.Require().NoError(err)
+	_, err = newSnapshotBody(s.T().Context(), rules)
+	var unresolved policyUnresolved
+	s.Require().ErrorAs(err, &unresolved)
+	s.Equal("the committed guard policy could not be resolved", unresolved.what)
+}
+
 func (s *PolicySnapshotSuite) TestADegradedJudgmentWithNoCacheDirectorySaysSo() {
 	run, _ := types.WithDegradedRun(s.T().Context())
 	ctx, finish := WithPolicySnapshotWrite(run)

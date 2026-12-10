@@ -72,6 +72,9 @@ type rulesAnswer struct {
 	unloaded bool
 	// raised are the sides whose rule ran and returned an error.
 	raised []recorder.RuleFailure
+	// unresolved is why the approved side's rule could not be resolved, nil when it
+	// resolved or ran out of time, for denyUnresolved.
+	unresolved error
 	// loadFailure is why the working tree did not load, for denyUnloaded to tell a binary
 	// older than the tree from a typo.
 	loadFailure error
@@ -201,6 +204,7 @@ func askWorkspaceRules(ctx context.Context, seam functionSeam, deps Dependencies
 					failed: lapseWording{"resolving the rule", "finish"},
 				})
 			case err != nil:
+				out.unresolved = err
 				out.failures = append(out.failures, recorder.RuleFailure{Side: decidedByApproved, Error: "the rule could not be resolved: " + err.Error()})
 			}
 		}
@@ -243,12 +247,9 @@ func (a rulesAnswer) approvedAnswered() bool {
 	return slices.Contains(a.answered, decidedByApproved)
 }
 
-// denyShort turns a into a deny when its judgment fell short of what call needs: a phase
-// ran out of time (denyLapse), no side of the policy loaded (denyUnloaded), or a rule
-// raised (denyRaised). A commit of a tree that does not load is denied
-// too (denyUnloadableCommit). call is built only then, so the pass
-// path pays nothing for it.
-// Reports whether it denied; each deny names the failures itself.
+// denyShort denies a call whose judgment fell short: a lapse, no side loaded, an
+// unresolved approved side or a raised rule. A commit of a tree that does not load is
+// denied too. Reports whether it denied.
 func (a *rulesAnswer) denyShort(ctx context.Context, call func() judgedCall, at location) bool {
 	call = sync.OnceValue(call)
 	switch {
@@ -258,6 +259,8 @@ func (a *rulesAnswer) denyShort(ctx context.Context, call func() judgedCall, at 
 		if denyUnloaded(ctx, a, call(), at) {
 			return true
 		}
+	case a.unresolved != nil && denyUnresolved(ctx, a, call(), at):
+		return true
 	case len(a.raised) > 0:
 		return denyRaised(a, call())
 	}
@@ -278,6 +281,40 @@ func denyRaised(asked *rulesAnswer, call judgedCall) bool {
 	asked.answer = verdict.Verdict{Decision: verdict.Deny, Reason: raisedDenial(verb, call.seam, asked.raised).full()}
 	asked.rule, asked.by = denyRulePolicyUnloaded, decidedByBuiltin
 	return true
+}
+
+// denyUnresolved denies a call that changes state while the approved side could not be
+// resolved, and reports whether it did. The working tree alone would judge the commit the
+// committed policy holds. Reads and the fix still run.
+func denyUnresolved(ctx context.Context, asked *rulesAnswer, call judgedCall, at location) bool {
+	if asked.unresolved == nil || asked.answer.Decision == verdict.Deny || !call.changes || call.guardSource {
+		return false
+	}
+	fix := binaryRemedy(ctx, ownSourceRoot(at.workspace), at.workspace, call.lease, call.builds)
+	asked.answer = verdict.Verdict{Decision: verdict.Deny, Reason: unresolvedDenial(call, asked.unresolved, fix).full()}
+	asked.rule, asked.by = denyRulePolicyUnloaded, decidedByBuiltin
+	asked.next = fix.next(ctx, asked.rule)
+	return true
+}
+
+// unresolvedDenial is the deny while the committed guard policy does not load with this
+// binary. It is resolved again on every call, so an error that passes holds no later call.
+func unresolvedDenial(call judgedCall, err error, fix binaryFix) denial {
+	if call.seam == seamCommand && call.verb == "" {
+		call.what = cmp.Or(commitVerb(call.command, call.dialect), call.what)
+	}
+	var why strings.Builder
+	fmt.Fprintf(&why, "%s changes state, and the committed guard policy that would judge it could not be resolved:\n  %s: %s", call.what, decidedByApproved, err)
+	why.WriteString("\nThe working tree's policy cannot loosen what the committed one holds, so commits, pushes and every other call that changes state wait for it. " +
+		"The guard resolves the committed policy again on every call, so an error that passes holds no later call. " +
+		"Reads, `git status`, edits to the policy's own sources, writes outside any workspace and the checkout.bootstrap script still run.")
+	if fix.why != "" {
+		why.WriteString("\n" + fix.why)
+	}
+	return denial{
+		Say: fmt.Sprintf("%s waits until the committed guard policy loads with this binary; %s.", call.what, fix.say),
+		Why: why.String(),
+	}
 }
 
 // commitVerb names, in backticks, the first program on the line that records a commit,

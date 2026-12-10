@@ -470,6 +470,69 @@ func (s *JudgedShortSuite) TestARuleThatRaisesPassesAReadWithTheNote() {
 	s.Contains(v.Context, "the rule raised: boom")
 }
 
+// errApprovedUnresolved is a committed policy naming a type the judging binary lacks,
+// while the working tree loads.
+var errApprovedUnresolved = errors.New(`approved magusfile: magusfile.buzz:3:1: [BZZ1002] undefined type "CommandInvocation"`)
+
+func approvedUnresolvedDeps() Dependencies {
+	return Dependencies{
+		ApprovedCommandRule: func(context.Context) (workspace.CommandRule, error) { return nil, errApprovedUnresolved },
+		ApprovedWriteRule:   func(context.Context) (workspace.WriteRule, error) { return nil, errApprovedUnresolved },
+	}
+}
+
+const unresolvedSay = " waits until the committed guard policy loads with this binary; "
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorDeniesACommit() {
+	v, cacheDir := s.judgeRecorded(approvedUnresolvedDeps(), "git commit -m 'trim a fragment'")
+	stored := s.stored(cacheDir, v)
+	s.Contains(stored, "`git commit`"+unresolvedSay)
+	s.Contains(stored, "checkout.bootstrap")
+	s.Contains(stored, "\n  approved: "+errApprovedUnresolved.Error())
+}
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorDeniesAPush() {
+	v, cacheDir := s.judgeRecorded(approvedUnresolvedDeps(), "git push origin HEAD:topic")
+	s.Contains(s.stored(cacheDir, v), "`git push`"+unresolvedSay)
+}
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorDeniesAStateChange() {
+	v, cacheDir := s.judgeRecorded(approvedUnresolvedDeps(), "touch NOTES.md")
+	s.Contains(s.stored(cacheDir, v), "this command"+unresolvedSay)
+}
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorPassesAReadWithTheNote() {
+	v, _ := s.judgeRecorded(approvedUnresolvedDeps(), "ls -la")
+	s.Equal(verdictWithRule(verdict.Advise, string(advisoryCommandRuleFailed)), unworded(v))
+	s.Contains(v.Context, "the rule could not be resolved")
+}
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorDeniesAWrite() {
+	ctx, root, cacheDir := writeFixture(s.T())
+	recordLoadedPolicy(s.T(), cacheDir)
+	v := Judge(ctx, approvedUnresolvedDeps(), Request{Input: filepath.Join(root, "CHANGELOG.md"), IsPath: true, Host: "claude-code", Session: "s1"})
+	s.Contains(s.stored(cacheDir, v), "this file write"+unresolvedSay)
+}
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorPassesAPolicySourceEdit() {
+	asked := rulesAnswer{unresolved: errApprovedUnresolved}
+	call := judgedCall{seam: seamWrite, changes: true, guardSource: true, what: "this file write"}
+	s.False(denyUnresolved(s.T().Context(), &asked, call, location{}))
+	s.NotEqual(verdict.Deny, asked.answer.Decision)
+}
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorKeepsARulesOwnDeny() {
+	asked := rulesAnswer{unresolved: errApprovedUnresolved, answer: verdict.Verdict{Decision: verdict.Deny, Reason: "the rule's own"}}
+	s.False(denyUnresolved(s.T().Context(), &asked, judgedCall{changes: true, what: "this command"}, location{}))
+	s.Equal("the rule's own", asked.answer.Reason)
+}
+
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorSaysTheNextCallResolvesAgain() {
+	d := unresolvedDenial(judgedCall{what: "this command"}, errApprovedUnresolved, binaryFix{say: "ready it"})
+	s.Contains(d.Why, "resolves the committed policy again on every call")
+	s.True(strings.HasSuffix(d.Say, "; ready it."), d.Say)
+}
+
 func (s *JudgedShortSuite) TestALoadFailureWithNoRecordDeniesAGatedVerb() {
 	ctx, _ := spawnFixture(s.T())
 	v := Judge(ctx, unloadedDeps(), Request{Input: "gh pr merge 412 --admin", Host: "claude-code", Session: "s1"})
