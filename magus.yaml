@@ -207,6 +207,7 @@ knowledge:
             # the project spell registry and share sessions.OrDash with the other tables,
             # which takes internal/spell from 14 to 16.
             internal/spell: 17
+            std: 64
       export-scope:
         source: { percentile: 0, anchor: 0 }
         main: { percentile: 0, anchor: 0 }
