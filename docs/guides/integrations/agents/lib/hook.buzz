@@ -328,9 +328,33 @@ final UNLOADED_HEAD = `{{with index . "rule"}}{{if and (eq . "stale-binary") (eq
 // What a binary older than its magus.yaml prints as it exits unjudged.
 final LOAD_FAILURES = ["MGS1040", "MGS1021", "this magus does not know", "invalid config"];
 
-// unloadedTemplate is response with the mark unloadedWhy reads put ahead of it.
+// A verdict's notice is for the person alone. NOTICE_HEAD prints it on a marked
+// line ahead of the reply, and noticed moves it into the reply's systemMessage.
+// A binary older than the notice prints no such line.
+final NOTICE_MARK = "__MAGUS_NOTICE__";
+final NOTICE_HEAD = `{{with index . "notice"}}__MAGUS_NOTICE__{{toJson (index $ "notice")}}` + "\n" + `{{end}}`;
+
+// unloadedTemplate is response with the marks unloadedWhy and noticed read put
+// ahead of it.
 export fun unloadedTemplate(response: str) > str {
-    return UNLOADED_HEAD + response;
+    return UNLOADED_HEAD + NOTICE_HEAD + response;
+}
+
+// noticed is attempt with its marked notice line, if any, joined to the reply
+// the person reads. The verdict in the reply is left as it was.
+export fun noticed(attempt: proc\ExecResult?) > proc\ExecResult? {
+    if (attempt == null or !attempt!.stdout.startsWith(NOTICE_MARK)) { return attempt; }
+    final printed = attempt!.stdout.sub(NOTICE_MARK.len(), len: attempt!.stdout.len() - NOTICE_MARK.len());
+    final cut = printed.indexOf("\n") ?? printed.len();
+    final text = ((json\parse(printed.sub(0, len: cut)) catch null) as? str) ?? "";
+    var rest = "";
+    if (cut < printed.len()) { rest = printed.sub(cut + 1, len: printed.len() - cut - 1); }
+    return proc\ExecResult{
+        stdout = withNotice(trimTrailingNewlines(rest), text: text),
+        stderr = attempt!.stderr,
+        code = attempt!.code,
+        ok = attempt!.ok,
+    };
 }
 
 // unloadedWhy says why attempt's binary could not load the tree, "" when its
@@ -405,7 +429,7 @@ export fun judgeFirstLoaded(candidates: [str], ask: fun (bin: str) > proc\ExecRe
     foreach (candidate in candidates) {
         final attempt = ask(candidate);
         final why = unloadedWhy(attempt);
-        if (why == "") { return Judged{ result = attempt, by = candidate, trail = trail }; }
+        if (why == "") { return Judged{ result = noticed(attempt), by = candidate, trail = trail }; }
         final verb = if (trail.len() == 0) "tried" else "fell to";
         trail.append("{verb} {candidate}, which could not load this tree: {why}");
     }
@@ -609,6 +633,19 @@ test "a notice joins the reply the person reads" {
     std\assert(dig(denied, dotPath: "systemMessage") == "n\nm", message: "the notice leads");
     std\assert(withNotice("plain", text: "n") == "plain", message: "a reply that is not JSON is left whole");
     std\assert(withNotice(`{"a":1}`, text: "") == `{"a":1}`, message: "no notice, no change");
+}
+
+test "a verdict's notice moves into the reply the person reads" {
+    final marked = proc\ExecResult{ stdout = NOTICE_MARK + `"n"` + "\n" + `{"decision":"block"}` + "\n", code = 2 };
+    final reply = json\parse(noticed(marked)!.stdout) catch null;
+    std\assert(dig(reply, dotPath: "systemMessage") == "n", message: noticed(marked)!.stdout);
+    std\assert(dig(reply, dotPath: "decision") == "block", message: "the verdict stays");
+    std\assert(noticed(marked)!.code == 2, message: "the exit code stays");
+    final deferred = proc\ExecResult{ stdout = NOTICE_MARK + `"n"` + "\n" };
+    std\assert(noticed(deferred)!.stdout == `{"systemMessage":"n"}`, message: noticed(deferred)!.stdout);
+    final plain = proc\ExecResult{ stdout = `{"a":1}` };
+    std\assert(noticed(plain)!.stdout == `{"a":1}`, message: "an unmarked reply is left whole");
+    std\assert(noticed(null) == null, message: "no attempt, nothing to join");
 }
 
 test "a worktree under another checkout never climbs into it" {

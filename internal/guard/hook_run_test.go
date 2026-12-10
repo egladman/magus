@@ -177,6 +177,13 @@ func TestHookCmd(t *testing.T) {
 	assert.Contains(t, run("git stash", "-o", tpl), `"permissionDecision":"deny"`)
 	assert.Empty(t, strings.TrimSpace(run("ls", "-o", tpl)))
 
+	// The glue's notice head, as lib/hook.buzz prefixes it: a defer still renders its empty
+	// reply, after the notice line.
+	noticed := "template=" + `{{with index . "notice"}}__MAGUS_NOTICE__{{toJson (index $ "notice")}}` + "\n" + `{{end}}` + tpl[len("template="):]
+	assert.Equal(t, "__MAGUS_NOTICE__\"session none, job none: `gh pr checks 183` may read your login keychain; the dialog will name gh\"\n",
+		run("gh pr checks 183", "-o", noticed))
+	assert.Empty(t, strings.TrimSpace(run("ls", "-o", noticed)))
+
 	// -o name is the bare decision word.
 	assert.Equal(t, "deny\n", run("git stash", "-o", "name"))
 
