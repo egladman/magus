@@ -3,6 +3,8 @@ package guard
 import (
 	"bytes"
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	flaggen "github.com/egladman/magus/cmd/magus/gen"
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/contract"
@@ -695,4 +698,99 @@ func (s *JudgedBySuite) TestAnAdviseNamesItsJudge() {
 func (s *JudgedBySuite) TestAPassCarriesNoText() {
 	got := judgedBy(verdict.Judgment{Decision: verdict.Defer}, "Judged by /c/magus.")
 	s.Equal(verdict.Judgment{Decision: verdict.Defer}, got)
+}
+
+// HookCwdSuite judges hook calls from a session whose cwd is one checkout and
+// whose call lands in another, each with its own ./magus.
+type HookCwdSuite struct {
+	suite.Suite
+	session, job string
+	env          HookEnv
+	roots        []string
+}
+
+func TestHookCwdSuite(t *testing.T) {
+	suite.Run(t, new(HookCwdSuite))
+}
+
+func (s *HookCwdSuite) SetupTest() {
+	s.session = testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n"}).Root()
+	s.job = testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n"}).Root()
+	for _, root := range []string{s.session, s.job} {
+		s.Require().NoError(os.WriteFile(filepath.Join(root, "magus"), []byte("#!/bin/sh\n"), 0o755))
+	}
+	s.roots = nil
+	s.env = testHookEnv()
+	s.env.FindRoot = func(dir string) (string, error) {
+		s.roots = append(s.roots, dir)
+		return "", errors.New("no workspace rules in this test")
+	}
+	s.runAs(filepath.Join(s.session, "magus"))
+}
+
+// runAs makes bin the running binary.
+func (s *HookCwdSuite) runAs(bin string) {
+	self := func() (string, error) { return bin, nil }
+	s.env.BinaryPath, s.env.HookBinaryPath = self, self
+}
+
+// handedBy marks the call as one the session's ./magus handed to the running binary.
+func (s *HookCwdSuite) handedBy() {
+	s.T().Setenv(delegatedEnv, filepath.Join(s.session, "magus"))
+}
+
+// run judges input as the host's pre-tool hook does.
+func (s *HookCwdSuite) run(input string) {
+	fset := flag.NewFlagSet("shell", flag.ContinueOnError)
+	sf := flaggen.BindShell(fset)
+	s.Require().NoError(fset.Parse(nil))
+	call := HookCall{Flags: *sf, Argv: []string{"shell"}}
+	var out bytes.Buffer
+	_ = s.env.RunHook(withSecrets(context.Background()), call, strings.NewReader(input), &out, &bytes.Buffer{})
+}
+
+func (s *HookCwdSuite) line(command string) string {
+	return fmt.Sprintf(`{"cwd":%q,"tool_name":"Bash","tool_input":{"command":%q}}`, s.session, command)
+}
+
+func (s *HookCwdSuite) TestAHandedLineThatCdsIntoTheCheckoutIsJudgedByIt() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	s.run(s.line(fmt.Sprintf("cd %s && ./magus job exec j", s.job)))
+	s.Contains(s.roots, s.job)
+	s.NotContains(s.roots, "")
+}
+
+func (s *HookCwdSuite) TestAHandedSpliceRunInTheCheckoutIsJudgedByIt() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	s.run(s.line(fmt.Sprintf("export BAGGAGE=magus.lease=j && cd %s && ./magus buzz /tmp/edit.buzz", s.job)))
+	s.Contains(s.roots, s.job)
+	s.NotContains(s.roots, "")
+}
+
+func (s *HookCwdSuite) TestAHandedWriteIntoTheCheckoutIsJudgedByIt() {
+	s.runAs(filepath.Join(s.job, "magus"))
+	s.handedBy()
+	s.run(fmt.Sprintf(`{"cwd":%q,"tool_name":"Write","tool_input":{"file_path":%q}}`, s.session, filepath.Join(s.job, "x.go")))
+	s.Contains(s.roots, s.job)
+	s.NotContains(s.roots, "")
+}
+
+func (s *HookCwdSuite) TestALineIntoACheckoutRunningItsSameBinaryIsJudgedByIt() {
+	s.Require().NoError(os.Remove(filepath.Join(s.job, "magus")))
+	s.Require().NoError(os.Link(filepath.Join(s.session, "magus"), filepath.Join(s.job, "magus")))
+	s.run(s.line(fmt.Sprintf("cd %s && gh pr create --title x", s.job)))
+	s.Contains(s.roots, s.job)
+}
+
+func (s *HookCwdSuite) TestALineThatStaysInTheSessionIsJudgedWhereItRuns() {
+	s.run(s.line("git status"))
+	s.NotContains(s.roots, s.job)
+	s.Contains(s.roots, "")
+}
+
+func (s *HookCwdSuite) TestALineIntoACheckoutWithAnotherBinaryIsNotJudgedByIt() {
+	s.run(s.line(fmt.Sprintf("cd %s && ./magus run lint .", s.job)))
+	s.NotContains(s.roots, s.job)
 }
