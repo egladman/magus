@@ -54,11 +54,11 @@ magus buzz -s magus-session-load-claude-code.buzz
 
 ```go
 type transcriptRecord struct {
-	Type      string `json:"type"`
-	Timestamp string `json:"timestamp"`
-	Message   struct {
-		Content json.RawMessage `json:"content"`
-	} `json:"message"`
+    Type      string `json:"type"`
+    Timestamp string `json:"timestamp"`
+    Message   struct {
+        Content json.RawMessage `json:"content"`
+    } `json:"message"`
 }
 ```
 
