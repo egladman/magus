@@ -1381,7 +1381,7 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 						assert.True(t, slices.ContainsFunc(install.Sources, func(g types.Glob) bool { return g.Match(path) }), "install cache misses %s", path)
 					}
 				}
-				installCalls := analyzerLintCalls(t, p, map[types.TargetRef]bool{{Project: ".", Target: "install"}: true})
+				installCalls := analyzerInstallCalls(t, m, p)
 				assert.Contains(t, installCalls, "magusfiles/quality/run-golangci/linkFresh", "install must link the custom binary")
 				assert.Contains(t, installCalls, "magusfiles/quality/run-golangci/checkAnalyzers", "install must check the shared analyzer scripts")
 				return // The root also runs workspace-wide rules.
@@ -1426,6 +1426,20 @@ func TestProjectAnalyzerCoverage(t *testing.T) {
 	}
 }
 
+var customGcl = types.TargetRef{Project: "libs/proofread", Target: "custom-gcl"}
+
+// Install reaches linkFresh through its dependency on libs/proofread custom-gcl.
+func analyzerInstallCalls(t *testing.T, m *Magus, p *types.Project) []string {
+	t.Helper()
+	deps := analyzerDependencies(m, p, "install")
+	assert.True(t, deps[customGcl], "install must depend on the custom binary's linker")
+	var calls []string
+	for ref := range deps {
+		calls = append(calls, analyzerLintCalls(t, m.Get(ref.Project), map[types.TargetRef]bool{ref: true})...)
+	}
+	return calls
+}
+
 func analyzerDependencies(m *Magus, p *types.Project, target string) map[types.TargetRef]bool {
 	seen := map[types.TargetRef]bool{}
 	var visit func(*types.Project, string)
@@ -1455,7 +1469,14 @@ func analyzerDependencies(m *Magus, p *types.Project, target string) map[types.T
 func assertLintBuildsNothing(t *testing.T, p *types.Project, deps map[types.TargetRef]bool) {
 	t.Helper()
 	assert.False(t, deps[types.TargetRef{Project: ".", Target: "install"}], "lint reaches the root install; it must only run the installed binary")
-	calls := analyzerLintCalls(t, p, deps)
+	// libs/proofread is the one writer of the binary, so its own lint is ordered after the linker.
+	own := map[types.TargetRef]bool{}
+	for ref := range deps {
+		if ref != customGcl {
+			own[ref] = true
+		}
+	}
+	calls := analyzerLintCalls(t, p, own)
 	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/linkFresh", "lint must refuse a stale binary, never link one")
 	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/checkAnalyzers", "install checks the shared analyzer scripts")
 }
