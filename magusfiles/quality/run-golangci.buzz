@@ -351,9 +351,14 @@ export fun issuesIn(report: str, root: str, files: [str]) > result\Result::<[str
     }
 }
 
-// config is .golangci.yml composed over the go spell's default, written under .magus.
+// config is .golangci.yml composed over the go spell's default, in a fresh temporary
+// directory: lints run in parallel, and only magus writes under .magus.
 fun config(root: str) > result\Result::<str> {
-    return gcl\composed(root + "/.golangci.yml", into: root + "/.magus/golangci");
+    try {
+        return gcl\composed(root + "/.golangci.yml", into: fs\tempDir("golangci-"));
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "make a directory for the golangci-lint config");
+    }
 }
 
 // reportArgs is the argument list issuesAt runs. The text writer goes to stderr and the stats

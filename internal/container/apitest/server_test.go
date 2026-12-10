@@ -51,9 +51,9 @@ func (s *ServerSuite) TestLayersApplyWhiteouts() {
 	}}
 	var layer bytes.Buffer
 	upper := &Tree{Nodes: map[string]Node{
-		"/a/.wh.x":      {Kind: NodeFile, Mode: 0o644},
+		"/a/.wh.x":        {Kind: NodeFile, Mode: 0o644},
 		"/b/.wh..wh..opq": {Kind: NodeFile, Mode: 0o644},
-		"/b/z":          {Kind: NodeFile, Mode: 0o644, Data: []byte("z")},
+		"/b/z":            {Kind: NodeFile, Mode: 0o644, Data: []byte("z")},
 	}}
 	s.Require().NoError(upper.writeTar(&layer))
 	got := base.Clone()
