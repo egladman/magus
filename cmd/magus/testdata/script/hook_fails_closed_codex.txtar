@@ -61,7 +61,7 @@ stdout '^exit 2$'
 stderr '127 means no magus was found'
 env PATH=$SAVED_PATH
 
-# --- a checkout of magus, which builds its own ./magus -----------------------------
+# --- a checkout that declares how it builds its own ./magus ------------------------
 
 cd $WORK/source
 mkdir .magus/harness
@@ -71,8 +71,10 @@ cp $WORK/source-unreadable.yaml magus.yaml
 stdin $WORK/touch.json
 exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
 stdout '^exit 2$'
-stderr 'GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache \.'
-! stderr 'self update'
+stderr '`magus self update` or `GOEXPERIMENT=jsonv2 go run -trimpath \./cmd/magus run go-build --no-cache \.`$'
+stdin $WORK/self-update.json
+exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
+stdout '^exit 0$'
 stdin $WORK/bootstrap.json
 exec sh -c 'sh "$0"; echo "exit $?"' $WORK/pre.sh
 stdout '^exit 0$'
@@ -99,6 +101,9 @@ go 1.25
 -- source/magus.yaml --
 {}
 -- source-unreadable.yaml --
+checkout:
+  fallback:
+    - GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .
 knowledge:
   conformance:
     checks:
