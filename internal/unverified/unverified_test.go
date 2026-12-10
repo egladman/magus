@@ -489,6 +489,33 @@ func (s *ReadSuite) TestOpenCountsAFileScopedRunOverAFileThePushingTreeLacks() {
 	s.Empty(got.Unverified, "the run named a path the pushed commit holds")
 }
 
+// A run at the commit that created a file counts for a later commit that left it as is.
+// The pushing checkout's branch never held the file.
+func (s *ReadSuite) TestOpenCountsARunAtAnEarlierRevisionOverAFileThePushingTreeLacks() {
+	created := s.repo.Commit("create", map[string]string{"pkg/new.go": "package pkg\n"})
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("lint", created, func(d *cache.Coverage) { d.ExtraArgs = []string{"pkg/new.go"} })
+	s.record("lint", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"a.go"} })
+	store := s.T().TempDir()
+	var body []byte
+	for _, d := range s.lines {
+		line, err := json.Marshal(d)
+		s.Require().NoError(err)
+		body = append(append(body, line...), '\n')
+	}
+	s.Require().NoError(os.WriteFile(filepath.Join(store, cache.CoverageFile), body, 0o644))
+	pushing := filepath.Join(s.T().TempDir(), "pushing")
+	s.repo.Git("worktree", "add", "-q", "--detach", pushing, s.base)
+
+	got := Open(s.T().Context(), Checkout{
+		Dir: pushing, Workspace: pushing, StoreDir: store, VCS: types.VCSOptions{BaseRef: s.base},
+		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(s.ws), nil },
+	}, head)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go", "pkg/new.go"}, got.Changed)
+	s.Empty(got.Unverified)
+}
+
 func (s *ReadSuite) TestAnUnreadableCoverageStoreIsUnknown() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	in := s.input(s.base, head)
