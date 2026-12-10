@@ -262,6 +262,54 @@ func (s *PullRequestPushSuite) TestAShortHeadInAClusterNamesItsRevision() {
 	s.Equal(s.head, got.Revision)
 }
 
+func (s *PullRequestPushSuite) TestAHeadIsJudgedAtTheCommitItsRemoteHolds() {
+	s.repo.Git("branch", "topic")
+	pushed := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	s.repo.Git("update-ref", "refs/remotes/origin/topic", pushed)
+	got := s.read(Dependencies{}, "gh pr create --head topic --title x")
+	s.Require().NotNil(got)
+	s.Equal(types.CommandPush{Tool: "gh", Dir: s.repo.Root(), Source: "topic", Revision: pushed, OpensPullRequest: true}, *got)
+}
+
+func (s *PullRequestPushSuite) TestAHeadNoLocalBranchNamesIsJudgedAtItsRemote() {
+	s.repo.Git("update-ref", "refs/remotes/origin/topic", s.head)
+	got := s.read(Dependencies{}, "gh pr create --head topic --title x")
+	s.Require().NotNil(got)
+	s.Empty(got.Unknown)
+	s.Equal(s.head, got.Revision)
+}
+
+func (s *PullRequestPushSuite) TestRemotesHoldingAHeadAtDifferentCommitsAreUnknown() {
+	s.repo.Git("branch", "topic")
+	s.repo.Git("update-ref", "refs/remotes/origin/topic", s.head)
+	later := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	s.repo.Git("update-ref", "refs/remotes/upstream/topic", later)
+	got := s.read(Dependencies{}, "gh pr create --head topic --title x")
+	s.Require().NotNil(got)
+	s.Empty(got.Revision)
+	s.Contains(got.Unknown, "origin/topic at "+s.head[:12])
+	s.Contains(got.Unknown, "upstream/topic at "+later[:12])
+}
+
+func (s *PullRequestPushSuite) TestWithoutAHeadTheCurrentRevisionIsJudged() {
+	branch := s.repo.Git("branch", "--show-current")
+	s.repo.Git("update-ref", "refs/remotes/origin/"+branch, s.head)
+	later := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	got := s.read(Dependencies{}, "gh pr create --title x")
+	s.Require().NotNil(got)
+	s.Equal(later, got.Revision)
+}
+
+func (s *PullRequestPushSuite) TestAPushBeforeThePullRequestIsJudgedAtWhatItPushes() {
+	s.repo.Git("branch", "topic")
+	s.repo.Git("update-ref", "refs/remotes/origin/topic", s.head)
+	later := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	s.repo.Git("branch", "-f", "topic", later)
+	got := s.read(Dependencies{}, "git push origin topic && gh pr create --head topic --title x")
+	s.Require().NotNil(got)
+	s.Equal(later, got.Revision)
+}
+
 func (s *PushLineShapeSuite) TestAScriptPushWithAnUnsetWordIsUnknown() {
 	got := s.read(Dependencies{}, `sh -c 'git push $ARGS'`)
 	s.Require().NotNil(got)
