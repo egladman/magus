@@ -34,7 +34,7 @@ CI step exactly as they refused an agent:
   refused. go-build's stamp runs `magus buzz -e` with the go spell's `mgs_getScopes`
   (`hack/policy/stale.buzz`), and its `go list` child was refused, so the branch could
   not build itself.
-- CI run 46740337076 failed `doctor` on `hack/ci/run-with-harnesses.buzz` with the same
+- CI run 46740337076 failed `doctor` on hack/ci/run-with-harnesses.buzz, since removed, with the same
   refusal, and `advice` with 13 failed advisors.
 - `ForAuthoringChild` requires landlock. Every host without it, macOS included, refuses
   the child with MGS2012 even when a policy is present (the sandbox module's
