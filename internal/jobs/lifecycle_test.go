@@ -329,6 +329,40 @@ func (s *exitEvidenceSuite) TestCheckRefNamingAnotherCommandIsRefused() {
 	s.ErrorContains(err, `postcondition "check" cites output ref "out9"`)
 }
 
+// exitOverCreated exits a row whose derived lint postcondition was forked over a.go alone,
+// before the job created web/new.ts, citing a lint run forwarding args.
+func (s *exitEvidenceSuite) exitOverCreated(args ...string) error {
+	row := s.row()
+	row.Paths.Write = []string{"a.go", "web/new.ts"}
+	lint := job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: ".", Args: []string{"a.go"}})}.Resolve()
+	row.Postconditions = []job.Postcondition{lint}
+	loc := declared(s.T(), row)
+	for _, f := range []string{"a.go", "web/new.ts"} {
+		full := filepath.Join(loc.Root, filepath.FromSlash(f))
+		s.Require().NoError(os.MkdirAll(filepath.Dir(full), 0o755))
+		s.Require().NoError(os.WriteFile(full, []byte("x\n"), 0o644))
+	}
+	result := passingResult()
+	result.ChangedPaths = []string{"a.go", "web/new.ts"}
+	result.Validation = job.ResultValidation{Command: row.Validation, Owed: OwedNoSeat}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out1"}}
+	resolve := func(_ context.Context, ref string) (job.CapturedRun, error) {
+		return job.CapturedRun{Found: true, Ref: ref, Project: ".", Target: "lint", ExtraArgs: args, TimestampMs: 9_999_999_999_999}, nil
+	}
+	_, err := Exit(s.T().Context(), boundStore(loc, row.ID).InWorkspace(goCheckWorkspace(".")), row.ID, &result, resolve)
+	return err
+}
+
+func (s *exitEvidenceSuite) TestALintRunLeavingOutACreatedFileNamesTheCommandThatLintsIt() {
+	err := s.exitOverCreated("a.go")
+
+	s.ErrorContains(err, "lint . -- a.go web/new.ts`")
+}
+
+func (s *exitEvidenceSuite) TestALintRunOverACreatedFileIsTheDerivedCheck() {
+	s.NoError(s.exitOverCreated("a.go", "web/new.ts"))
+}
+
 // exitUnderDefaults is exit in a workspace setting default_charms: [rw].
 func (s *exitEvidenceSuite) exitUnderDefaults(row job.Job, attempt job.CapturedRun) (job.Job, error) {
 	result := passingResult()
