@@ -228,9 +228,9 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 			s.images[name] = img.tree
 			s.imageIDs[name] = img.id
 		}
-		lines = append(lines, map[string]string{"stream": "Loaded image ID: " + img.id + "\n"})
+		lines = append(lines, map[string]string{"stream": fmt.Sprintf("Loaded image ID: %s\n", img.id)})
 		for _, name := range img.names[1:] {
-			lines = append(lines, map[string]string{"stream": "Loaded image: " + name + "\n"})
+			lines = append(lines, map[string]string{"stream": fmt.Sprintf("Loaded image: %s\n", name)})
 		}
 	}
 	s.mu.Unlock()
