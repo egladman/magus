@@ -135,6 +135,14 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 	ci.MapSet("provider", function("magus.ci.provider", retNull))
 	m.MapSet("ci", ci)
 
+	// magus.spell.file reads a registered spell's own files, and the playground has no
+	// spell on disk, so it raises rather than answer empty.
+	spell := vm.NewMap()
+	spell.MapSet("file", function("magus.spell.file", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
+		return vm.Null, errors.New(`magus\spell.file: the playground has no spell files to read`)
+	}))
+	m.MapSet("spell", spell)
+
 	// magus.guard / magus.harness: additive bash rules and harness-spell selection
 	// at magusfile top level. Stubbed no-ops like cache.remote.
 	guard := vm.NewMap()
