@@ -342,6 +342,12 @@ export fun unloadedTemplate(response: str) > str {
     return UNLOADED_HEAD + NOTICE_HEAD + response;
 }
 
+// unloadedOnly is unloadedTemplate without the notice mark, for a reply to an approval
+// request: the call's PreToolUse reply already showed the person the notice.
+export fun unloadedOnly(response: str) > str {
+    return UNLOADED_HEAD + response;
+}
+
 // noticed is attempt with its marked notice line, if any, joined to the reply
 // the person reads. The verdict in the reply is left as it was.
 export fun noticed(attempt: proc\ExecResult?) > proc\ExecResult? {
