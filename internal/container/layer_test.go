@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/container/apitest"
+	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/image"
 	containertypes "github.com/egladman/magus/types/container"
 )
@@ -125,6 +127,34 @@ func (s *LayerSuite) TestAMissRunsTheProcessAndAHitStartsNone() {
 	s.Contains(out, "container\\layer: hit ")
 	s.Len(s.srv.Created(), 1)
 	s.Equal(first.Descriptor.Digest, second.Descriptor.Digest, "a hit writes the same layout")
+}
+
+func (s *LayerSuite) TestALoadMovesNoNameAnImageAlreadyHolds() {
+	ctx := s.T().Context()
+	mine, err := apitest.LayoutTar("base:1", &apitest.Tree{Nodes: map[string]apitest.Node{
+		"/mine": {Kind: apitest.NodeFile, Mode: 0o644, Data: []byte("mine")},
+	}})
+	s.Require().NoError(err)
+	mineID, err := s.client.Load(ctx, bytes.NewReader(mine))
+	s.Require().NoError(err)
+
+	path := filepath.Join(s.base, "index.json")
+	raw, err := os.ReadFile(path)
+	s.Require().NoError(err)
+	var idx ocispec.Index
+	s.Require().NoError(json.Unmarshal(raw, &idx))
+	for i := range idx.Manifests {
+		idx.Manifests[i].Annotations = map[string]string{ocispec.AnnotationRefName: "base:1"}
+	}
+	raw, err = json.Marshal(idx)
+	s.Require().NoError(err)
+	s.Require().NoError(os.WriteFile(path, raw, 0o644))
+
+	s.srv.OnProcess(s.build(0))
+	_, _, err = s.layer("built", s.call(containertypes.NetworkNone), LayerOptions{})
+	s.Require().NoError(err)
+	s.Require().NoError(s.client.RemoveImage(ctx, "base:1"), "the run left the name base:1 in place")
+	s.True(notFound(s.client.RemoveImage(ctx, mineID)), "and base:1 still named the image loaded before the run")
 }
 
 func (s *LayerSuite) TestAMountChangedWhileTheProcessRanIsRefused() {

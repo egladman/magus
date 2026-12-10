@@ -521,6 +521,8 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 // tarLayout writes the regular files of the layout at dir as one tar, sorted by path.
+// Its index.json loses every ref.name, so the image loads untagged and moves no name
+// an image the user already has holds.
 func tarLayout(dir string, w io.Writer) error {
 	var files []string
 	err := filepath.WalkDir(dir, func(p string, de fs.DirEntry, err error) error {
@@ -549,6 +551,9 @@ func tarFile(tw *tar.Writer, dir, p string) error {
 	if err != nil {
 		return err
 	}
+	if filepath.ToSlash(rel) == "index.json" {
+		return tarUntaggedIndex(tw, p)
+	}
 	f, err := os.Open(p)
 	if err != nil {
 		return err
@@ -563,6 +568,30 @@ func tarFile(tw *tar.Writer, dir, p string) error {
 		return err
 	}
 	_, err = io.Copy(tw, f)
+	return err
+}
+
+func tarUntaggedIndex(tw *tar.Writer, p string) error {
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	var idx ocispec.Index
+	if err := json.Unmarshal(raw, &idx); err != nil {
+		return fmt.Errorf("container: load: %s: %w", p, err)
+	}
+	for i := range idx.Manifests {
+		delete(idx.Manifests[i].Annotations, ocispec.AnnotationRefName)
+	}
+	out, err := json.Marshal(idx)
+	if err != nil {
+		return err
+	}
+	hdr := &tar.Header{Name: "index.json", Mode: 0o644, Size: int64(len(out)), Typeflag: tar.TypeReg, ModTime: time.Unix(0, 0)}
+	if err := tw.WriteHeader(hdr); err != nil {
+		return err
+	}
+	_, err = tw.Write(out)
 	return err
 }
 

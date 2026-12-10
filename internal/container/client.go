@@ -165,16 +165,17 @@ func (c *Client) Version(ctx context.Context) (Version, error) {
 	return Version{Name: raw.Platform.Name, Version: raw.Version, APIVersion: raw.APIVersion, OS: raw.OS, Architecture: raw.Arch}, nil
 }
 
-// Load sends an image tar, as a layout writes it, to the container API. It returns
-// the image ID the API reports, else the reference it reports. An error the API
-// reports inside its 200 answer is returned.
+// Load sends an image tar, as a layout writes it, to the container API, and returns
+// the image ID the API reports. An answer naming no ID is refused: removing by a
+// name would delete whatever image holds that name.
 func (c *Client) Load(ctx context.Context, image io.Reader) (string, error) {
 	resp, err := c.versioned(ctx, "load", http.MethodPost, "/images/load", url.Values{"quiet": {"1"}}, image, "application/x-tar")
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
-	var id, ref string
+	var id string
+	var names []string
 	dec := json.NewDecoder(resp.Body)
 	for {
 		var line struct {
@@ -192,17 +193,17 @@ func (c *Client) Load(ctx context.Context, image io.Reader) (string, error) {
 		msg := strings.TrimSpace(line.Stream)
 		if v, ok := strings.CutPrefix(msg, "Loaded image ID: "); ok && id == "" {
 			id = v
-		} else if v, ok := strings.CutPrefix(msg, "Loaded image: "); ok && ref == "" {
-			ref = v
+		} else if v, ok := strings.CutPrefix(msg, "Loaded image: "); ok {
+			names = append(names, v)
 		}
 	}
 	switch {
 	case id != "":
 		return id, nil
-	case ref != "":
-		return ref, nil
+	case len(names) > 0:
+		return "", fmt.Errorf("container: load: the container API named the loaded image %s but reported no image ID", strings.Join(names, ", "))
 	default:
-		return "", errors.New("container: load: the container API named no loaded image")
+		return "", errors.New("container: load: the container API reported no loaded image")
 	}
 }
 
