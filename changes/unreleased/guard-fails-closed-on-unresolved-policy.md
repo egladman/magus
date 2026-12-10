@@ -1,6 +1,6 @@
 ### Fixed
 
 - **The guard holds state-changing calls when the committed policy does not resolve.** A
-  commit, push, write or spawn waits, naming the error and the `checkout.bootstrap`
-  repair. Reads and policy edits still run. A snapshot left unwritten for that reason
-  names the failure, not the cache.
+  commit, push, cherry-pick, write or spawn waits. The denial names the error, the
+  repairs an agent still has, and that a new policy fix is a person's commit. A snapshot
+  left unwritten for that reason names the failure, not the cache.

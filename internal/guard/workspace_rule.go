@@ -284,11 +284,23 @@ func denyRaised(asked *rulesAnswer, call judgedCall) bool {
 }
 
 // denyUnresolved denies a call that changes state while the approved side could not be
-// resolved, and reports whether it did. The working tree alone would judge the commit the
-// committed policy holds. Reads and the fix still run.
+// resolved, and reports whether it did. A cherry-pick of commits is held too, since it
+// moves the approved side to a tree written elsewhere.
 func denyUnresolved(ctx context.Context, asked *rulesAnswer, call judgedCall, at location) bool {
-	if asked.unresolved == nil || asked.answer.Decision == verdict.Deny || !call.changes || call.guardSource {
+	changes := call.changes || call.seam == seamCommand && picksCommits(call.command, call.dialect)
+	if asked.unresolved == nil || asked.answer.Decision == verdict.Deny || !changes || call.guardSource {
 		return false
+	}
+	if call.lease != "" {
+		skew, err := judgedContract(ctx, at, call.lease, at.workspace)
+		if err == nil && currentTreeAtOtherAuthority(at.workspace, skew) {
+			if endsRow(call.command, call.dialect, call.lease) {
+				return false
+			}
+			asked.answer = verdict.Verdict{Decision: verdict.Deny, Reason: authorityRecovery(ctx, at, call.lease, skew.Revision).full()}
+			asked.rule, asked.by, asked.next = denyRuleStaleBinary, decidedByBuiltin, nil
+			return true
+		}
 	}
 	fix := binaryRemedy(ctx, ownSourceRoot(at.workspace), at.workspace, call.lease, call.builds)
 	asked.answer = verdict.Verdict{Decision: verdict.Deny, Reason: unresolvedDenial(call, asked.unresolved, fix).full()}
@@ -305,9 +317,12 @@ func unresolvedDenial(call judgedCall, err error, fix binaryFix) denial {
 	}
 	var why strings.Builder
 	fmt.Fprintf(&why, "%s changes state, and the committed guard policy that would judge it could not be resolved:\n  %s: %s", call.what, decidedByApproved, err)
-	why.WriteString("\nThe working tree's policy cannot loosen what the committed one holds, so commits, pushes and every other call that changes state wait for it. " +
-		"The guard resolves the committed policy again on every call, so an error that passes holds no later call. " +
-		"Reads, `git status`, edits to the policy's own sources, writes outside any workspace and the checkout.bootstrap script still run.")
+	why.WriteString("\nThe working tree's policy cannot loosen what the committed one holds, so commits, pushes, cherry-picks of commits and every other call that changes state wait for it. " +
+		"The guard resolves the committed policy again on every call, so an error that passes holds no later call." +
+		"\nAn agent still has these repairs: the checkout.bootstrap script, when this binary is older than the committed policy; " +
+		"`git revert` or `git reset --keep` of the unpushed commit that broke it; `git reset --keep` to a job's checkpoint; " +
+		"and `--abort` of a stopped cherry-pick, merge or rebase. Reads, `git status`, edits to the policy's own sources and writes outside any workspace also run." +
+		"\nA new fix to a committed policy is a person's commit: committing it moves the approved side, so the guard holds it for an agent.")
 	if fix.why != "" {
 		why.WriteString("\n" + fix.why)
 	}

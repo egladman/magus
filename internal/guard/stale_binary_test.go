@@ -1299,6 +1299,23 @@ func (s *LoadRecoverySuite) TestARevertOfAnUnpushedCommitPasses() {
 	}
 }
 
+func (s *LoadRecoverySuite) TestAnUnresolvedPolicyKeepsTheAgentRepairRoutesOpen() {
+	s.deps = approvedUnresolvedDeps()
+	head := s.git("rev-parse", "HEAD")
+	for _, line := range []string{"git revert --no-edit " + head[:9], "git reset --keep " + s.checkpoint[:9], "git cherry-pick --abort", "git merge --abort"} {
+		v := s.judge(line)
+		s.NotEqual(verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+	}
+}
+
+func (s *LoadRecoverySuite) TestAnUnresolvedPolicyHoldsACherryPickOfAnyCommit() {
+	s.deps = approvedUnresolvedDeps()
+	for _, line := range []string{"git cherry-pick " + s.checkpoint[:9], "git cherry-pick -x " + s.checkpoint[:9], "git cherry-pick --continue", "git cherry-pick --skip"} {
+		v := s.judge(line)
+		s.Equal(verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+	}
+}
+
 func (s *LoadRecoverySuite) TestARevertOfAPushedCommitIsDenied() {
 	s.push()
 	s.Equal(verdict.Deny, s.judge("git revert "+s.git("rev-parse", "HEAD")).Decision)

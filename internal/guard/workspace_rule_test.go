@@ -533,6 +533,36 @@ func (s *JudgedShortSuite) TestAnApprovedResolveErrorSaysTheNextCallResolvesAgai
 	s.True(strings.HasSuffix(d.Say, "; ready it."), d.Say)
 }
 
+func (s *JudgedShortSuite) TestAnApprovedResolveErrorNamesTheAgentRepairsAndThePersonsCommit() {
+	d := unresolvedDenial(judgedCall{what: "this command"}, errApprovedUnresolved, binaryFix{say: "ready it"})
+	s.Contains(d.Why, "`git revert` or `git reset --keep` of the unpushed commit that broke it")
+	s.Contains(d.Why, "`--abort` of a stopped cherry-pick, merge or rebase")
+	s.Contains(d.Why, "A new fix to a committed policy is a person's commit")
+}
+
+func (s *AuthorityContractSuite) TestAnUnresolvedApprovedSideServesHumanAuthorityRecovery() {
+	moved := s.commit("another contract")
+	carryOwnContract(s.T(), s.root)
+	asked := rulesAnswer{unresolved: errApprovedUnresolved}
+	call := judgedCall{seam: seamCommand, changes: true, lease: "worker", what: "this command"}
+	s.True(denyUnresolved(s.T().Context(), &asked, call, s.at(moved)))
+	s.Equal(denyRuleStaleBinary, asked.rule)
+	s.Contains(asked.answer.Reason, "./magus job advance worker")
+	s.Contains(asked.answer.Reason, "end it with `./magus job exit worker`")
+	s.Empty(asked.next)
+}
+
+func (s *AuthorityContractSuite) TestAnUnresolvedApprovedSideLetsTheHolderEndItsRow() {
+	moved := s.commit("another contract")
+	carryOwnContract(s.T(), s.root)
+	for _, line := range []string{"./magus job exit worker --stdin < result.json", "./magus job wait worker"} {
+		asked := rulesAnswer{unresolved: errApprovedUnresolved}
+		call := judgedCall{seam: seamCommand, changes: true, lease: "worker", command: line, dialect: DialectBash}
+		s.False(denyUnresolved(s.T().Context(), &asked, call, s.at(moved)), line)
+		s.NotEqual(verdict.Deny, asked.answer.Decision, line)
+	}
+}
+
 func (s *JudgedShortSuite) TestALoadFailureWithNoRecordDeniesAGatedVerb() {
 	ctx, _ := spawnFixture(s.T())
 	v := Judge(ctx, unloadedDeps(), Request{Input: "gh pr merge 412 --admin", Host: "claude-code", Session: "s1"})
