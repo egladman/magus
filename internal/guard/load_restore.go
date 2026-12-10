@@ -154,6 +154,19 @@ func loadRestore(call judgedCall, loadFailure error, at location) string {
 	return fmt.Sprintf("%s puts back %s, %s. It runs although the guard policy does not load, because restoring that file is how the tree loads again.", call.what, strings.Join(rels, ", "), why)
 }
 
+// policyRepair reports whether call repairs a workspace that does not load: a write to a
+// policy source, or a call loadRestore passes. Splice and spawning both wait for that
+// load, so agent-authoring and orchestrator-groundwork stand down for it.
+func policyRepair(deps Dependencies, call judgedCall, at location) bool {
+	if deps.LoadFailure == nil || at.workspace == "" {
+		return false
+	}
+	if call.seam == seamWrite && isGuardSource(deps, at, call.path) {
+		return true
+	}
+	return loadRestore(call, deps.LoadFailure, at) != ""
+}
+
 // namesFile reports whether text cites rel as a location,
 // `rel:` or `<root>/rel:`. A path that only ends in rel does
 // not count, so a restore reaches no file the error never named.

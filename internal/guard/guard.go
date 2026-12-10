@@ -1287,7 +1287,8 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		pending.speak(markers, &judgment, whys)
 		// The workspace's magus\guard.write rule, last because it may only add.
 		judgment, ruleRecord = gradeWorkspaceWrite(ctx, deps, judgment, input, write, actingLease, who, stateAt)
-		if req.Form != "" && location.workspace != "" && judgment.Decision != verdict.Deny && !outsideAnyWorkspace(input, location) {
+		if req.Form != "" && location.workspace != "" && judgment.Decision != verdict.Deny && !outsideAnyWorkspace(input, location) &&
+			!policyRepair(deps, judgedCall{seam: seamWrite, what: "this file write", path: input}, stateAt) {
 			refuse(denyRuleAgentAuthoring, "Use the Magus splice tool to create or replace workspace content. For a template, pass emit's rendered text to splice.")
 		}
 		gradeRemainingPatchFiles(ctx, deps, req, who, callDir, actingLease, env.Patch, &judgment)
@@ -1384,7 +1385,8 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				refuse(denyRuleHookWiringWrite, reason)
 			}
 		}
-		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool && (preauth != "" || !leaseGradesVCS(ctx, deps, actingLease, input, shellD)) {
+		if judgment.Decision != verdict.Deny && location.workspace != "" && req.Form != "" && mcpTool == "" && !readOnlyTool && (preauth != "" || !leaseGradesVCS(ctx, deps, actingLease, input, shellD)) &&
+			!policyRepair(deps, judgedCall{seam: seamCommand, what: "this command", command: input, dialect: shellD}, stateAt) {
 			if reason := agentAuthoringCommand(input, shellD, location, callDir); reason != "" {
 				refuse(denyRuleAgentAuthoring, reason)
 			}
@@ -1733,7 +1735,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		appendHookActivity(ctx, location, input, who, tool, actingLease, preauth, verdictRef, policyDigest, record, ruleRecord, deps.judging(callDir))
 		clearHolderStopped(ctx, location, who)
 	}
-	return withKeychainNotice(judgment, req, tool == hookToolCommand && mcpTool == "", input, effectiveDialect(deps.ShellDialect), who.Session)
+	return judgment
 }
 
 // judgeSource is the magus that judged a hook call and the directory it judged the call in,

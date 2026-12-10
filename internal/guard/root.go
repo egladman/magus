@@ -326,6 +326,10 @@ func gradeMainCommand(ctx context.Context, deps Dependencies, judged verdict.Jud
 	if call.work != "" && (readsOutputRef(in.command) || recoversOwnCheckout(in.command, at.workspace) || refreshesCheckout(ctx, in.command, at, generatedIn(ctx, deps))) {
 		call.work = ""
 	}
+	// No worker is spawned while the policy does not load, so its repair is the root's.
+	if call.work != "" && policyRepair(deps, judgedCall{seam: seamCommand, what: "this command", command: in.command, dialect: in.dialect}, at) {
+		call.work = ""
+	}
 	if call.work != "" {
 		call.spawnBroken = spawnBroken(deps, who.Host)
 		call.policyNote = runPolicyNote(in.command, at)
@@ -371,7 +375,8 @@ func readsOutputRef(line string) bool {
 // orchestrator-groundwork. A write midway through a merge, a cherry-pick or a rebase is
 // advised, never refused: it may resolve a conflict. A notes path is never judged.
 func gradeMainWrite(ctx context.Context, deps Dependencies, judged verdict.Judgment, path string, lease string, who hookAttribution, at location) verdict.Judgment {
-	if judged.Decision == verdict.Deny || lease != "" || at.cacheDir == "" || notesPath(path, at) {
+	if judged.Decision == verdict.Deny || lease != "" || at.cacheDir == "" || notesPath(path, at) ||
+		policyRepair(deps, judgedCall{seam: seamWrite, what: "this file write", path: path}, at) {
 		return judged
 	}
 	thread, from := callerThread(who, lease)

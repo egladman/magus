@@ -645,10 +645,15 @@ export fun survey(base: str, now: double, keepRecent: double, measure: bool, inc
         final held = mut {<str: str>};
         final removable = mut [<str>];
         foreach (t in trees) {
-            final seen = observe(t, main: main, base: base, baseOk: baseOk, deadline: deadline);
-            if (seen.error -> e) { return result\Result::<Survey>{ error = e }; }
-            final it = classify(seen.value!, main: main, own: root, owned: owns(t.path, roots: roots), leases: leases, pids: pids, now: now, keepRecent: keepRecent, shown: displayPath(t.path, main: main));
             if (t.branch != "" and t.branch != "(detached)") { held[t.branch] = t.path; }
+            final seen = observe(t, main: main, base: base, baseOk: baseOk, deadline: deadline);
+            if (seen.error -> e) {
+                if (deadline > 0.0) { return result\Result::<Survey>{ error = e }; }
+                items.append(Item{ kind = "worktree", name = displayPath(t.path, main: main), class = "keep", path = t.path, branch = t.branch,
+                    keys = ["unreadable"], reasons = ["could not inspect {t.path}: {e.message}"] });
+                continue;
+            }
+            final it = classify(seen.value!, main: main, own: root, owned: owns(t.path, roots: roots), leases: leases, pids: pids, now: now, keepRecent: keepRecent, shown: displayPath(t.path, main: main));
             if (it.class == "removable") {
                 removable.append(t.path);
                 if (measure) {

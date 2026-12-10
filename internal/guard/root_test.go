@@ -411,6 +411,24 @@ func TestGradeMainWrite(t *testing.T) {
 	assert.Equal(t, verdict.Defer, grade("", "internal/a.go", "", nil).Decision)
 }
 
+// Job fork and spawn wait for a policy that does not load. So a proven orchestrator writes
+// the file its load error names itself; every other write stays groundwork.
+func TestGradeMainWritePassesAPolicyRepair(t *testing.T) {
+	deps := strictDeps(t)
+	deps.LoadFailure = errMissingImport
+	grade := func(path string) verdict.Judgment {
+		at := handedOutFixture(t, jobtypes.Job{ID: "a1", State: jobtypes.StateRunning})
+		who := hookAttribution{Host: "claude-code", Session: "s"}
+		who.Transcript = reportedMainTranscript(t, who.Session)
+		who = who.withTranscriptCaller(true)
+		writeCostState(hint.NewGate(at.cacheDir, who.factsKey()), costState{Forked: []string{"a1"}})
+		return gradeMainWrite(t.Context(), deps, verdict.Judgment{Decision: verdict.Defer}, filepath.Join(at.workspace, path), "", who, at)
+	}
+
+	assert.Equal(t, verdict.Defer, grade("hack/policy/guard.buzz").Decision)
+	assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRuleOrchestratorGroundwork)}, judgedAs(grade("internal/a.go")))
+}
+
 // handedOutFixture is orchestratorFixture over a job store holding rows.
 func handedOutFixture(t *testing.T, rows ...jobtypes.Job) location {
 	t.Helper()

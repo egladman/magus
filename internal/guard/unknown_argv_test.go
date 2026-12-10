@@ -105,6 +105,64 @@ func (s *UnknownMagusArgvSuite) TestWordsPastTheDoubleDashAreNotRead() {
 	s.passes("magus run go-test . -- bogus --bogus")
 }
 
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvTakesAKnownCall() {
+	cause, ok := UnacceptedArgv([]string{"run", "test", ".", "--timeout", "5m"})
+	s.True(ok, cause)
+	s.Empty(cause)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvNamesAnUnknownVerbAndTheNearest() {
+	cause, ok := UnacceptedArgv([]string{"affcted", "ci"})
+	s.False(ok)
+	s.Equal("no command `affcted`; the nearest is `magus affected`", cause)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvNamesAnUnknownFlagAndItsCommand() {
+	cause, ok := UnacceptedArgv([]string{"run", "test", ".", "--setup"})
+	s.False(ok)
+	s.Equal("no flag `--setup` on `magus run`", cause)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvRefusesADurationThatDoesNotParse() {
+	cause, ok := UnacceptedArgv([]string{"run", "test", ".", "--timeout", "soon"})
+	s.False(ok)
+	s.Equal("flag `--timeout` does not take 'soon'", cause)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvRefusesAnIntThatDoesNotParse() {
+	cause, ok := UnacceptedArgv([]string{"run", "test", ".", "--depth=deep"})
+	s.False(ok)
+	s.Equal("flag `--depth` does not take 'deep'", cause)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvRefusesABoolValueThatIsNotABool() {
+	cause, ok := UnacceptedArgv([]string{"self", "update", "--check=required"})
+	s.False(ok)
+	s.Equal("flag `--check` does not take 'required'", cause)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvRefusesAValueFlagWithNoValue() {
+	cause, ok := UnacceptedArgv([]string{"run", "test", ".", "--timeout"})
+	s.False(ok)
+	s.Equal("flag `--timeout` needs a value", cause)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvTakesABareNumberOnADurationWithAUnit() {
+	_, ok := UnacceptedArgv([]string{"run", "test", ".", "--timeout", "5"})
+	s.True(ok)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvDoesNotReadPastTheDoubleDash() {
+	_, ok := UnacceptedArgv([]string{"run", "go-test", ".", "--", "--timeout", "soon"})
+	s.True(ok)
+}
+
+func (s *UnknownMagusArgvSuite) TestUnacceptedArgvChecksAGlobalFlagTheTreeDeclares() {
+	cause, ok := UnacceptedArgv([]string{"run", "test", ".", "--concurrency", "many"})
+	s.False(ok)
+	s.Equal("flag `--concurrency` does not take 'many'", cause)
+}
+
 func (s *UnknownMagusArgvSuite) TestSilentShortFlagAfterTheTargetPasses() {
 	s.passes("magus run go-test . -s")
 }

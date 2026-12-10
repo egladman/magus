@@ -162,3 +162,39 @@ func TestBootstrapRunsWhileAnImportDoesNotResolve(t *testing.T) {
 	v := judgeUnloaded(ctx, unloadedDependencies(errMissingImport), ward.BootstrapCommand)
 	assert.NotEqual(t, verdict.Deny, v.Decision, v.Reason)
 }
+
+// Splice cannot open a workspace that does not load. So a hook-form agent may restore or
+// write the file the load error names, and nothing else.
+func TestAHookRepairsAPolicyThatDoesNotLoad(t *testing.T) {
+	ctx, cacheDir := spawnFixture(t)
+	root := ownCheckout(t, ctx, true)
+	declareGuardRule(t, root)
+	deps := unloadedDependencies(errMissingImport)
+	policy := filepath.Join(root, "hack", "policy", "guard.buzz")
+
+	for host, form := range map[string]string{"claude-code": "buzz", "codex": "sh"} {
+		restore := Judge(ctx, deps, Request{Input: "git restore --source=HEAD -- hack/policy/guard.buzz", Host: host, Form: form, Session: "restore"})
+		assert.Equal(t, verdict.Advise, restore.Decision, restore.Reason)
+		assert.Contains(t, restore.Context, "puts back hack/policy/guard.buzz", host)
+
+		write := Judge(ctx, deps, Request{Input: policy, IsPath: true, Host: host, Form: form, Session: "write"})
+		assert.Equal(t, verdict.Advise, write.Decision, write.Reason)
+		assert.Contains(t, write.Context, "puts back hack/policy/guard.buzz", host)
+
+		other := Judge(ctx, deps, Request{Input: filepath.Join(root, "main.go"), IsPath: true, Host: host, Form: form, Session: "other"})
+		shortDeny(t, cacheDir, other, denyRuleStaleBinary, staleOwnSay(root))
+
+		notes := Judge(ctx, deps, Request{Input: "git restore notes.txt", Host: host, Form: form, Session: "notes"})
+		assert.Equal(t, verdict.Deny, notes.Decision, host)
+	}
+}
+
+// While the policy loads, a hook-form write to a policy source still goes through splice.
+func TestAPolicySourceWriteNeedsSpliceWhileThePolicyLoads(t *testing.T) {
+	ctx, _ := spawnFixture(t)
+	root := ownCheckout(t, ctx, true)
+	declareGuardRule(t, root)
+
+	write := Judge(ctx, Dependencies{}, Request{Input: filepath.Join(root, "hack", "policy", "guard.buzz"), IsPath: true, Host: "claude-code", Form: "buzz", Session: "loaded"})
+	assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRuleAgentAuthoring)}, judgedAs(write), write.Reason)
+}
