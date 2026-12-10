@@ -335,8 +335,10 @@ final NOTICE_MARK = "__MAGUS_NOTICE__";
 final NOTICE_HEAD = `{{with index . "notice"}}__MAGUS_NOTICE__{{toJson (index $ "notice")}}` + "\n" + `{{end}}`;
 
 // unloadedTemplate is response with the marks unloadedWhy and noticed read put
-// ahead of it.
+// ahead of it. A host that suppresses advice gets no notice mark either: a
+// systemMessage is a key it may not parse.
 export fun unloadedTemplate(response: str) > str {
+    if (envOr("__MAGUS_NO_ADVISE", fallback: "") != "") { return UNLOADED_HEAD + response; }
     return UNLOADED_HEAD + NOTICE_HEAD + response;
 }
 
