@@ -26,7 +26,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     go["go-mod-tidy"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\proofread_build);
+    ctx.needs(proofreadlib\proofread_build, proofreadlib\custom_gcl);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../../.gitattributes", "../../../.markdownlintignore", "../../../magus.yaml", "../../../magusfiles/quality/prose-lint.buzz", "../../../hack/lint/*.buzz", "../../../hack/lint/*.mjs", "../../../hack/policy/*.buzz", "../../../hack/policy/gen/proofread-decisions.json", "../../../libs/proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
@@ -46,8 +46,9 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 // The tree-wide conventions over this module, through .magus/custom-gcl.
-// `magus run install .` builds that binary; until then this refuses.
+// libs/proofread's custom_gcl builds that binary first.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\custom_gcl);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../../.gitattributes", "../../../.markdownlintignore", "../../../magus.yaml", "../../../magusfiles/quality/prose-lint.buzz", "../../../hack/lint/*.buzz", "../../../hack/lint/*.mjs", "../../../hack/policy/*.buzz", "../../../hack/policy/gen/proofread-decisions.json", "../../../libs/proofread/proofread.buzz",
                     "../../../.golangci.yml", "../../../libs/testpairing/.custom-gcl.yml", "../../../libs/testpairing/go.mod", "../../../libs/testpairing/go.sum", "../../../libs/testpairing/**/*.go", "../../../libs/conventions/go.mod", "../../../libs/conventions/go.sum", "../../../libs/conventions/**/*.go", "../../../libs/proofread/go.mod", "../../../libs/proofread/go.sum", "../../../libs/proofread/**/*.go", "../../../libs/proofread/internal/wordclass/gen/model.gz", "../../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/proofread/train", ctx.hasCharm("rw"));
