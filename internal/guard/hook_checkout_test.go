@@ -725,12 +725,9 @@ func TestUnpinnedRemedySuite(t *testing.T) {
 func (s *UnpinnedRemedySuite) SetupTest() {
 	t := s.T()
 	testkit.Isolate(t)
-	s.repo = testkit.NewRepository(t, map[string]string{
-		"magus.yaml": "checkout:\n  bootstrap: " + testCheckoutHook + "\n",
-		".gitignore": "/magus\n.magus/\n",
-		"a.txt":      "a\n",
-	})
+	s.repo = testkit.NewRepository(t, map[string]string{".gitignore": "/magus\n.magus/\n", "a.txt": "a\n"})
 	s.checkout = s.repo.Root()
+	declareCheckoutHook(t, s.checkout)
 	servesScript(t, s.checkout, testCheckoutHook, "build ./magus in a checkout", recoverSituation+" -- -C {checkout} --recover")
 	head := s.repo.Commit("the bootstrap script", nil)
 	s.session = s.repo.AddWorktree("session").Root()

@@ -197,8 +197,8 @@ func heldRefusal(ctx context.Context, own, session string, self types.MagusBuild
 	}
 	// Over changes an advance records a commit-plus-digest authority, not HEAD.
 	if dirty, known := holdsChanges(ctx, checkout); dirty || !known {
-		return held + "; the checkout may hold changes no commit records, and an advance would record them too, " +
-			"so a person commits or restores them before the root advances the authority to the checkout's HEAD"
+		return fmt.Sprintf("%s; the checkout may hold changes no commit records, and an advance would record them too, "+
+			"so a person commits or restores them before the root advances the authority to the checkout's HEAD", held)
 	}
 	argv := slices.Concat([]string{filepath.Join(session, "magus"), "--root", checkout, "job", "advance"}, behind)
 	if line, ok := quoteArgv(argv); ok {
