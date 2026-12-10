@@ -119,6 +119,9 @@ saying it, delete it here.
   ([design](docs/design/principles/magus-is-its-own-first-consumer.md)). Before writing
   Go under `internal/`, `cmd/`, `libs/` or `std/`, ask whether it holds in a repository
   that is not magus. If not, it goes in `hack/` or behind a declaration Go reads.
+- Core holds no agent host or model provider format. A host's transcript is read
+  by its adapter. The agent record joins to the job, never the other way
+  ([design](docs/design/principles/a-session-belongs-to-no-agent.md)).
 - New generated output goes in a `gen/` dir. A method set is written by hand
   (`types/enums.go`).
 - A type a magusfile or script reads lives in `types/`, not behind an alias.
