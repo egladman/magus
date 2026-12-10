@@ -882,7 +882,7 @@ func claimRefusal(actor job.Actor, id, rule string) error {
 	if actor.Bound() {
 		return job.NewRefusedError(id, actor, rule, "ask whoever forked the job to claim it")
 	}
-	return fmt.Errorf("job: %s: %s", id, rule)
+	return fmt.Errorf("jobs: %s: %s", id, rule)
 }
 
 // claimCeilingProblems judges a fork's own max_claims against jobs.max_claims. With no

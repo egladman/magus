@@ -118,7 +118,7 @@ func (s *Store) retainWindow() (time.Duration, error) {
 		err = config.Validate(cfg)
 	}
 	if err != nil {
-		return 0, fmt.Errorf("job: read jobs.retain to drop jobs that are over: %w", err)
+		return 0, fmt.Errorf("jobs: read jobs.retain to drop jobs that are over: %w", err)
 	}
 	return cfg.Jobs.Retain, nil
 }

@@ -1484,7 +1484,7 @@ func verifySubjectGate(gate job.Postcondition, seen Observed) job.VerificationSt
 // recorded.
 func WaitIntegration(ctx context.Context, store *Store, id string, rep job.Result, resolve AttemptResolver, checkout string, symbols SymbolReader) (job.Integration, error) {
 	if resolve == nil {
-		return job.Integration{}, fmt.Errorf("job: no output resolver reads %s's runs", checkout)
+		return job.Integration{}, fmt.Errorf("jobs: no output resolver reads %s's runs", checkout)
 	}
 	rows, err := store.List(ctx, job.IncludingEnded())
 	if err != nil {
@@ -1492,11 +1492,11 @@ func WaitIntegration(ctx context.Context, store *Store, id string, rep job.Resul
 	}
 	i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == id })
 	if i < 0 {
-		return job.Integration{}, fmt.Errorf("job: there is no job %q", id)
+		return job.Integration{}, fmt.Errorf("jobs: there is no job %q", id)
 	}
 	row := rows[i]
 	if rep.Job != "" && rep.Job != id {
-		return job.Integration{}, fmt.Errorf("job: the evidence is filed under job %q and this one is %q", rep.Job, id)
+		return job.Integration{}, fmt.Errorf("jobs: the evidence is filed under job %q and this one is %q", rep.Job, id)
 	}
 	var checks, held []job.Postcondition
 	for _, gate := range row.EffectivePostconditions() {
@@ -1508,7 +1508,7 @@ func WaitIntegration(ctx context.Context, store *Store, id string, rep job.Resul
 		}
 	}
 	if len(checks) == 0 && len(held) == 0 {
-		return job.Integration{}, fmt.Errorf("job: %s declares no check, no check postcondition and no symbol postcondition another tree can hold,"+
+		return job.Integration{}, fmt.Errorf("jobs: %s declares no check, no check postcondition and no symbol postcondition another tree can hold,"+
 			" so nothing in another tree can grade it", id)
 	}
 	refs := map[string]string{}
@@ -1517,7 +1517,7 @@ func WaitIntegration(ctx context.Context, store *Store, id string, rep job.Resul
 	}
 	for _, evidence := range rep.VerificationEvidence {
 		if !slices.ContainsFunc(checks, func(g job.Postcondition) bool { return g.ID == evidence.GateID }) {
-			return job.Integration{}, fmt.Errorf("job: the evidence names postcondition %q, and %s holds no check postcondition by that id", evidence.GateID, id)
+			return job.Integration{}, fmt.Errorf("jobs: the evidence names postcondition %q, and %s holds no check postcondition by that id", evidence.GateID, id)
 		}
 		refs[evidence.GateID] = strings.TrimSpace(evidence.OutputRef)
 	}
@@ -1545,7 +1545,7 @@ func WaitIntegration(ctx context.Context, store *Store, id string, rep job.Resul
 	}
 	stored, err := store.Mutate(ctx, id, job.AsObservation, func(cur *job.Job, exists bool, now int64) error {
 		if !exists {
-			return fmt.Errorf("job: there is no job %q", id)
+			return fmt.Errorf("jobs: there is no job %q", id)
 		}
 		grade.At = now
 		cur.Integration = &grade

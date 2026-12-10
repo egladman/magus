@@ -639,7 +639,7 @@ func WriteFork(ctx context.Context, store *Store, plan ForkPlan, amend func(*job
 		return job.Job{}, err
 	}
 	if moved := plan.read.movedIn(readPlan(rows), plan.id); moved != "" {
-		return job.Job{}, fmt.Errorf("job: %s changed after %s was validated, so the plan it was judged against no longer stands: fork it again", moved, plan.id)
+		return job.Job{}, fmt.Errorf("jobs: %s changed after %s was validated, so the plan it was judged against no longer stands: fork it again", moved, plan.id)
 	}
 	merge := plan.merge
 	if amend != nil {
@@ -1026,7 +1026,7 @@ func postconditionCheckField(row job.Job, postcondition job.Postcondition) strin
 // [ResolveSymbolPostconditions] and [PlaceDerivedClaims]) as a problem, under the code the failure
 // carries, else JobPostconditionInvalid.
 func resolveProblem(err error) types.JobProblem {
-	p := types.JobProblem{Code: types.JobPostconditionInvalid, Field: "postconditions", Message: strings.TrimPrefix(err.Error(), "job: "),
+	p := types.JobProblem{Code: types.JobPostconditionInvalid, Field: "postconditions", Message: strings.TrimPrefix(strings.TrimPrefix(err.Error(), "jobs: "), "job: "),
 		Hint: fmt.Sprintf("declare each signature postcondition's signature, or write the symbol, run `%s` and fork again", hint.GraphBuild)}
 	var coded *types.DiagnosticError
 	if errors.As(err, &coded) {

@@ -43,11 +43,11 @@ func (s *Store) committedRevision(ctx context.Context) string {
 func (s *Store) AdvanceAuthority(ctx context.Context, id string) (job.Job, error) {
 	head := s.committedRevision(ctx)
 	if head == "" {
-		return job.Job{}, fmt.Errorf("job: %s's authority cannot advance: the version control at %q names no committed revision", id, s.root)
+		return job.Job{}, fmt.Errorf("jobs: %s's authority cannot advance: the version control at %q names no committed revision", id, s.root)
 	}
 	return s.Mutate(ctx, id, job.AsAdvance, func(cur *job.Job, exists bool, _ int64) error {
 		if !exists {
-			return fmt.Errorf("job: %s is not declared, so it has no authority to advance", id)
+			return fmt.Errorf("jobs: %s is not declared, so it has no authority to advance", id)
 		}
 		cur.Authority = head
 		return nil

@@ -50,7 +50,7 @@ func DecodeResult(r io.Reader) (job.Result, error) {
 	}
 	var rep job.Result
 	if err := codecjson.UnmarshalStrict(raw, &rep); err != nil {
-		return job.Result{}, fmt.Errorf("job: the input is not a %s result: %w", job.ResultAPIVersion, err)
+		return job.Result{}, fmt.Errorf("jobs: the input is not a %s result: %w", job.ResultAPIVersion, err)
 	}
 	return rep, nil
 }
@@ -179,7 +179,7 @@ func recordInvalid(field string, err error) types.JobProblems {
 	return types.JobProblems{{
 		Code:    types.JobRecordInvalid,
 		Field:   field,
-		Message: strings.TrimPrefix(err.Error(), "job: "),
+		Message: strings.TrimPrefix(strings.TrimPrefix(err.Error(), "jobs: "), "job: "),
 		Hint:    fmt.Sprintf("send one JSON job; `%s` prints its fields", hint.JobFork.With("--schema")),
 	}}
 }
@@ -324,7 +324,7 @@ func DecodeDeclarations(r io.Reader) ([]job.Declaration, []DefaultedAccept, erro
 	switch {
 	case strings.HasPrefix(trimmed, "["):
 		if err := codecjson.Unmarshal([]byte(trimmed), &parts); err != nil {
-			return nil, nil, fmt.Errorf("job: the records are not a JSON array of jobs: %w", err)
+			return nil, nil, fmt.Errorf("jobs: the records are not a JSON array of jobs: %w", err)
 		}
 	case codecjson.Valid([]byte(trimmed)):
 		parts = []codecjson.RawMessage{codecjson.RawMessage(trimmed)}
@@ -369,7 +369,7 @@ func DecodeDeclarations(r io.Reader) ([]job.Declaration, []DefaultedAccept, erro
 func readInput(r io.Reader, what string) ([]byte, error) {
 	raw, err := io.ReadAll(io.LimitReader(r, maxInputBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("job: read the %s: %w", what, err)
+		return nil, fmt.Errorf("jobs: read the %s: %w", what, err)
 	}
 	if len(raw) > maxInputBytes {
 		return nil, &invalidInput{what: what, reason: fmt.Sprintf("is larger than %d bytes, which no %s is", maxInputBytes, what)}
@@ -387,7 +387,7 @@ type invalidInput struct {
 }
 
 func (e *invalidInput) Error() string {
-	return fmt.Sprintf("job: the %s %s", e.what, e.reason)
+	return fmt.Sprintf("jobs: the %s %s", e.what, e.reason)
 }
 
 // asRecordInvalid is err as a JobRecordInvalid problem when it is an *invalidInput, and err
@@ -407,7 +407,7 @@ type missingVersion struct {
 }
 
 func (e *missingVersion) Error() string {
-	return fmt.Sprintf("job: the %s carries no api_version, and this magus reads only %s", e.what, e.supported)
+	return fmt.Sprintf("jobs: the %s carries no api_version, and this magus reads only %s", e.what, e.supported)
 }
 
 // checkVersion reads the envelope that decides whether the rest can be read at all.
@@ -417,7 +417,7 @@ func (e *missingVersion) Error() string {
 func checkVersion(raw []byte, what string, ledger types.FormatLedger) error {
 	var envelope types.Schema
 	if err := codecjson.Unmarshal(raw, &envelope); err != nil {
-		return fmt.Errorf("job: the %s is not JSON: %w", what, err)
+		return fmt.Errorf("jobs: the %s is not JSON: %w", what, err)
 	}
 	supported := ledger.Version
 	if envelope.Version == "" {
@@ -427,7 +427,7 @@ func checkVersion(raw []byte, what string, ledger types.FormatLedger) error {
 		return err
 	}
 	if lacks := envelope.Unmet(ledger.Features()); lacks != nil {
-		return fmt.Errorf("job: the %s requires %s, which this magus (%s) lacks, update magus",
+		return fmt.Errorf("jobs: the %s requires %s, which this magus (%s) lacks, update magus",
 			what, quoteAll(lacks), supported)
 	}
 	return nil

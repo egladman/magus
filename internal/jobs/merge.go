@@ -91,7 +91,7 @@ func DecodePut(params map[string]any) (job.Put, error) {
 		default:
 			c, perr := parse(v)
 			if perr != nil {
-				err = errors.Join(err, fmt.Errorf("job: %s: %w", key, perr))
+				err = errors.Join(err, fmt.Errorf("jobs: %s: %w", key, perr))
 				return
 			}
 			stored, perr := rawCheck(c)
@@ -106,7 +106,7 @@ func DecodePut(params map[string]any) (job.Put, error) {
 	_, hasLine := params["validation"]
 	switch {
 	case hasCheck && hasLine:
-		err = errors.Join(err, errors.New("job: a put carries `check` or a rendered `validation` line, not both"))
+		err = errors.Join(err, errors.New("jobs: a put carries `check` or a rendered `validation` line, not both"))
 	case hasCheck:
 		check("check", parseLeaseCheck)
 	case hasLine:
@@ -124,7 +124,7 @@ func DecodePut(params map[string]any) (job.Put, error) {
 		if b, ok := v.(bool); ok {
 			put.ReadOnly = &b
 		} else {
-			err = errors.Join(err, errors.New("job: read_only must be a boolean"))
+			err = errors.Join(err, errors.New("jobs: read_only must be a boolean"))
 		}
 	}
 	if n, ok, e := mergeCount(params, "max_attempts"); e != nil {
@@ -148,7 +148,7 @@ func DecodePut(params map[string]any) (job.Put, error) {
 			f := float64(w)
 			put.Weight = &f
 		default:
-			err = errors.Join(err, errors.New("job: weight must be a number"))
+			err = errors.Join(err, errors.New("jobs: weight must be a number"))
 		}
 	}
 	if _, perr := PutMerge(put); perr != nil {
@@ -181,7 +181,7 @@ func PutMerge(p job.Put) (func(*job.Job), error) {
 		case *spec == job.Agent{}:
 			set = append(set, func(u *job.Job) { u.Agent = nil })
 		case spec.Validate() != nil:
-			err = errors.Join(err, fmt.Errorf("job: %w", spec.Validate()))
+			err = errors.Join(err, fmt.Errorf("jobs: %w", spec.Validate()))
 		default:
 			set = append(set, func(u *job.Job) { u.Agent = spec.Clone() })
 		}
@@ -196,7 +196,7 @@ func PutMerge(p job.Put) (func(*job.Job), error) {
 	}
 	if p.BriefFormat != nil {
 		if f := *p.BriefFormat; f != "" && !f.Valid() {
-			err = errors.Join(err, fmt.Errorf("job: brief_format %q is not one of %s, or empty for magus.yaml's agents.brief_format",
+			err = errors.Join(err, fmt.Errorf("jobs: brief_format %q is not one of %s, or empty for magus.yaml's agents.brief_format",
 				f, strings.Join(f.Values(), ", ")))
 		} else {
 			set = append(set, func(u *job.Job) { u.BriefFormat = f })
@@ -241,7 +241,7 @@ func PutMerge(p job.Put) (func(*job.Job), error) {
 		case p.Check.IsZero():
 			set = append(set, func(u *job.Job) { u.Check, u.Validation = job.Check{}, "" })
 		case e != nil:
-			err = errors.Join(err, fmt.Errorf("job: check: %w", e))
+			err = errors.Join(err, fmt.Errorf("jobs: check: %w", e))
 		default:
 			stored, e := rawCheck(c)
 			if e != nil {
@@ -254,7 +254,7 @@ func PutMerge(p job.Put) (func(*job.Job), error) {
 	}
 	if p.State != nil {
 		if s := *p.State; !job.ValidState(s) {
-			err = errors.Join(err, fmt.Errorf("job: state must be one of %s", job.StateVocabulary()))
+			err = errors.Join(err, fmt.Errorf("jobs: state must be one of %s", job.StateVocabulary()))
 		} else {
 			set = append(set, func(u *job.Job) { u.State = s })
 		}
@@ -277,7 +277,7 @@ func PutMerge(p job.Put) (func(*job.Job), error) {
 	if p.Enter != nil {
 		rel, perr := job.EntryPath(*p.Enter)
 		for _, key := range declaredKeys(p) {
-			perr = errors.Join(perr, fmt.Errorf("job: a put carrying enter enters a job and declares nothing, so %s does not belong beside it", key))
+			perr = errors.Join(perr, fmt.Errorf("jobs: a put carrying enter enters a job and declares nothing, so %s does not belong beside it", key))
 		}
 		if perr != nil {
 			err = errors.Join(err, perr)
@@ -291,21 +291,21 @@ func PutMerge(p job.Put) (func(*job.Job), error) {
 	}
 	if p.MaxAttempts != nil {
 		if n := *p.MaxAttempts; n < 0 {
-			err = errors.Join(err, errors.New("job: max_attempts must be a whole number of at least 0"))
+			err = errors.Join(err, errors.New("jobs: max_attempts must be a whole number of at least 0"))
 		} else {
 			set = append(set, func(u *job.Job) { u.MaxAttempts = n })
 		}
 	}
 	if p.MaxClaims != nil {
 		if n := *p.MaxClaims; n < 0 {
-			err = errors.Join(err, errors.New("job: max_claims must be a whole number of at least 0"))
+			err = errors.Join(err, errors.New("jobs: max_claims must be a whole number of at least 0"))
 		} else {
 			set = append(set, func(u *job.Job) { u.MaxClaims = n })
 		}
 	}
 	if p.Weight != nil {
 		if w := *p.Weight; !job.ValidWeight(w) {
-			err = errors.Join(err, fmt.Errorf("job: weight %v is outside (0,1]", w))
+			err = errors.Join(err, fmt.Errorf("jobs: weight %v is outside (0,1]", w))
 		} else {
 			set = append(set, func(u *job.Job) { u.Weight = w })
 		}
@@ -327,7 +327,7 @@ func deliverySetters(p job.Put) ([]func(*job.Job), error) {
 	if p.Delivery != nil {
 		d := strings.TrimSpace(*p.Delivery)
 		if d != "" && !slices.Contains(job.Deliveries(), d) {
-			return nil, fmt.Errorf("job: delivery %q is not one of %s, or empty to clear it", d, strings.Join(job.Deliveries(), ", "))
+			return nil, fmt.Errorf("jobs: delivery %q is not one of %s, or empty to clear it", d, strings.Join(job.Deliveries(), ", "))
 		}
 		set = append(set, func(u *job.Job) { u.Delivery = d })
 	}
@@ -374,14 +374,14 @@ var mergeFields = []string{
 // like one that was taken into account, and the tool then reports the row as written.
 func unknownParams(params map[string]any) error {
 	if dir, ok := params["checkout"]; ok {
-		return fmt.Errorf("job: a put names checkout %v, which only a fork makes, `%s` makes it", dir, hint.JobFork.With("<job>", "--checkout", fmt.Sprint(dir)))
+		return fmt.Errorf("jobs: a put names checkout %v, which only a fork makes, `%s` makes it", dir, hint.JobFork.With("<job>", "--checkout", fmt.Sprint(dir)))
 	}
 	if branches, ok := params["integrates"]; ok {
-		return fmt.Errorf("job: a put names integrates %v, which only a fork takes, since the fork computes the job's write paths from those branches: `%s` with a record naming them",
+		return fmt.Errorf("jobs: a put names integrates %v, which only a fork takes, since the fork computes the job's write paths from those branches: `%s` with a record naming them",
 			branches, hint.JobFork.With("--stdin"))
 	}
 	if _, ok := params["claim"]; ok {
-		return fmt.Errorf("job: a put names claim, which only `%s` proves", hint.JobApply.With("-f", "<record>"))
+		return fmt.Errorf("jobs: a put names claim, which only `%s` proves", hint.JobApply.With("-f", "<record>"))
 	}
 	var unknown []string
 	for key := range params {
@@ -394,7 +394,7 @@ func unknownParams(params map[string]any) error {
 		return nil
 	}
 	slices.Sort(unknown)
-	return fmt.Errorf("job: no field of a job row is named %s, a put carries %s",
+	return fmt.Errorf("jobs: no field of a job row is named %s, a put carries %s",
 		strings.Join(unknown, ", "), strings.Join(mergeFields, ", "))
 }
 
@@ -409,7 +409,7 @@ func mergeString(params map[string]any, key string) (string, bool, error) {
 	}
 	s, ok := v.(string)
 	if !ok {
-		return "", false, fmt.Errorf("job: %s must be a string", key)
+		return "", false, fmt.Errorf("jobs: %s must be a string", key)
 	}
 	return s, true, nil
 }
@@ -422,7 +422,7 @@ func mergeCount(params map[string]any, key string) (int, bool, error) {
 	if !present {
 		return 0, false, nil
 	}
-	bad := fmt.Errorf("job: %s must be a whole number of at least 0", key)
+	bad := fmt.Errorf("jobs: %s must be a whole number of at least 0", key)
 	var n int
 	switch t := v.(type) {
 	case int:
@@ -458,7 +458,7 @@ func mergeList(params map[string]any, key string) ([]string, bool, error) {
 	if !present {
 		return nil, false, nil
 	}
-	badType := fmt.Errorf("job: %s must be an array of strings or a space-separated string", key)
+	badType := fmt.Errorf("jobs: %s must be an array of strings or a space-separated string", key)
 	switch t := v.(type) {
 	case string:
 		return strings.Fields(t), true, nil
@@ -493,19 +493,19 @@ func decodePutPaths(params map[string]any) (job.PathsPut, error) {
 	if s, ok := v.(string); ok {
 		var m map[string]any
 		if err := json.Unmarshal([]byte(s), &m); err != nil {
-			return put, fmt.Errorf("job: paths must be an object of %s: %w", strings.Join(putPathKeys, ", "), err)
+			return put, fmt.Errorf("jobs: paths must be an object of %s: %w", strings.Join(putPathKeys, ", "), err)
 		}
 		v = m
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return put, fmt.Errorf("job: paths must be an object of %s", strings.Join(putPathKeys, ", "))
+		return put, fmt.Errorf("jobs: paths must be an object of %s", strings.Join(putPathKeys, ", "))
 	}
 	named := make(map[string]any, len(m))
 	var err error
 	for key, value := range m {
 		if !slices.Contains(putPathKeys, key) {
-			err = errors.Join(err, fmt.Errorf("job: a put's paths carry %s, not %s", strings.Join(putPathKeys, ", "), key))
+			err = errors.Join(err, fmt.Errorf("jobs: a put's paths carry %s, not %s", strings.Join(putPathKeys, ", "), key))
 		}
 		named["paths."+key] = value
 	}
@@ -544,7 +544,7 @@ func decodeAgent(params map[string]any) (job.Agent, bool, error) {
 		err = json.UnmarshalStrict(body, &spec)
 	}
 	if err != nil {
-		return job.Agent{}, false, fmt.Errorf("job: agent must be an object of model {id, tier}, instructions and worker {type, reason}: %w", err)
+		return job.Agent{}, false, fmt.Errorf("jobs: agent must be an object of model {id, tier}, instructions and worker {type, reason}: %w", err)
 	}
 	return spec, true, nil
 }
@@ -562,11 +562,11 @@ func decodeObjects[T any](params map[string]any, key, what string) ([]T, bool, e
 		body, err = []byte(s), nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("job: %s must be an array of %s: %w", key, what, err)
+		return nil, false, fmt.Errorf("jobs: %s must be an array of %s: %w", key, what, err)
 	}
 	var objects []T
 	if err := json.Unmarshal(body, &objects); err != nil {
-		return nil, false, fmt.Errorf("job: %s must be an array of %s: %w", key, what, err)
+		return nil, false, fmt.Errorf("jobs: %s must be an array of %s: %w", key, what, err)
 	}
 	return objects, true, nil
 }

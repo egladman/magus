@@ -40,10 +40,10 @@ type graded struct {
 // ref typed may name a step, which the step's next run would answer for instead.
 func (ev graded) withWaiterEvidence(ctx context.Context, store *Store, row job.Job, refs map[string]string, resolve AttemptResolver, seen Observed) (graded, *job.Integration, error) {
 	if resolve == nil {
-		return graded{}, nil, errors.New("job: no output resolver reads the runs recorded in this checkout")
+		return graded{}, nil, errors.New("jobs: no output resolver reads the runs recorded in this checkout")
 	}
 	if store.root == "" {
-		return graded{}, nil, errors.New("job: waiter evidence names runs recorded in a checkout, and this store has none")
+		return graded{}, nil, errors.New("jobs: waiter evidence names runs recorded in a checkout, and this store has none")
 	}
 	postconditions := row.EffectivePostconditions()
 	ids := slices.Sorted(maps.Keys(refs))
@@ -54,14 +54,14 @@ func (ev graded) withWaiterEvidence(ctx context.Context, store *Store, row job.J
 			for j, g := range postconditions {
 				held[j] = g.ID
 			}
-			return graded{}, nil, fmt.Errorf("job: %s holds no postcondition %q to take evidence for (it holds %s)", row.ID, postconditionID, strings.Join(held, ", "))
+			return graded{}, nil, fmt.Errorf("jobs: %s holds no postcondition %q to take evidence for (it holds %s)", row.ID, postconditionID, strings.Join(held, ", "))
 		}
 		if postconditions[i].Kind != job.PostconditionKindCheck {
-			return graded{}, nil, fmt.Errorf("job: postcondition %q is a %s postcondition, and only a check postcondition is graded from a run", postconditionID, postconditions[i].Kind)
+			return graded{}, nil, fmt.Errorf("jobs: postcondition %q is a %s postcondition, and only a check postcondition is graded from a run", postconditionID, postconditions[i].Kind)
 		}
 		ownRef, ownAttempt := ev.postconditionRun(postconditionID)
 		if verifyGate(row, postconditions[i], ownRef, ownAttempt, seen).Verified {
-			return graded{}, nil, fmt.Errorf("job: postcondition %q already passes on the holder's own evidence, so there is no verdict for another run to replace", postconditionID)
+			return graded{}, nil, fmt.Errorf("jobs: postcondition %q already passes on the holder's own evidence, so there is no verdict for another run to replace", postconditionID)
 		}
 	}
 
@@ -80,7 +80,7 @@ func (ev graded) withWaiterEvidence(ctx context.Context, store *Store, row job.J
 			return graded{}, nil, err
 		}
 		if !found.Found {
-			return graded{}, nil, fmt.Errorf("job: postcondition %q output ref %q names no run this checkout recorded", postconditionID, ref)
+			return graded{}, nil, fmt.Errorf("jobs: postcondition %q output ref %q names no run this checkout recorded", postconditionID, ref)
 		}
 		ref = cmp.Or(found.AttemptID, ref)
 		out.setPostconditionRun(postconditionID, ref, found)
@@ -89,7 +89,7 @@ func (ev graded) withWaiterEvidence(ctx context.Context, store *Store, row job.J
 	}
 
 	if !seen.ChangedKnown {
-		return graded{}, nil, errors.New("job: the job's diff could not be read, so nothing names the files a run here has to share with the holder's checkout")
+		return graded{}, nil, errors.New("jobs: the job's diff could not be read, so nothing names the files a run here has to share with the holder's checkout")
 	}
 	changed := slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(seen.Changed), ev.result.ChangedPaths...))))
 	if err := sameChangedPaths(ctx, row.CheckoutRoot, here, changed, runs, seen.CurrentRun); err != nil {
@@ -175,10 +175,10 @@ func gradedTake(taken job.Integration, status job.Status, at int64) *job.Integra
 //     through the directory it lands in.
 func sameChangedPaths(ctx context.Context, holder, here string, changed []string, runs []job.CapturedRun, current CurrentRun) error {
 	if holder == "" {
-		return errors.New("job: the job records no checkout for its holder, so nothing shows this one holds the work the holder changed")
+		return errors.New("jobs: the job records no checkout for its holder, so nothing shows this one holds the work the holder changed")
 	}
 	if info, err := os.Stat(holder); err != nil || !info.IsDir() {
-		return fmt.Errorf("job: the holder's checkout %s is not there to compare against", holder)
+		return fmt.Errorf("jobs: the holder's checkout %s is not there to compare against", holder)
 	}
 	var differ, local []string
 	for _, c := range changed {
@@ -191,7 +191,7 @@ func sameChangedPaths(ctx context.Context, holder, here string, changed []string
 		local = append(local, p)
 	}
 	if len(differ) > 0 {
-		return fmt.Errorf("job: a run here proves the holder's work only if the changed paths read the same in both checkouts,"+
+		return fmt.Errorf("jobs: a run here proves the holder's work only if the changed paths read the same in both checkouts,"+
 			" and %d differ between %s and %s: %s", len(differ), holder, here, listPaths(differ))
 	}
 	for _, run := range runs {
@@ -209,7 +209,7 @@ func sameChangedPaths(ctx context.Context, holder, here string, changed []string
 // read now; see [sameChangedPaths] for the witnesses.
 func readAsNow(ctx context.Context, here string, paths []string, run job.CapturedRun) error {
 	if why := unreadSince(ctx, here, paths, run); why != "" {
-		return fmt.Errorf("job: a run here proves the holder's work only if %s", why)
+		return fmt.Errorf("jobs: a run here proves the holder's work only if %s", why)
 	}
 	return nil
 }

@@ -248,7 +248,7 @@ func (s *putAgentSuite) TestASectionAsAJSONStringIsRead() {
 
 func (s *putAgentSuite) TestAnUnknownMemberIsRefused() {
 	_, err := DecodePut(map[string]any{"agent": map[string]any{"criteria": "x", "worker": map[string]any{"type": "resumed"}}})
-	s.ErrorContains(err, "job: agent must be an object")
+	s.ErrorContains(err, "jobs: agent must be an object")
 }
 
 func (s *putAgentSuite) TestASectionNamingNoWorkerIsRefused() {

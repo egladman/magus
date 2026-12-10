@@ -207,15 +207,15 @@ func (s *Store) record(c Caller) string {
 // Whether c may take id is the guard's judgment; this only records it.
 func (s *Store) Bind(c Caller, id string) error {
 	if !job.ValidID(id) {
-		return fmt.Errorf("job: %q is not a lease id (letters, digits and -_./: only)", id)
+		return fmt.Errorf("jobs: %q is not a lease id (letters, digits and -_./: only)", id)
 	}
 	path := s.record(c)
 	if path == "" {
-		return fmt.Errorf("job: bind: %w", cmp.Or(s.err, errors.New("no state dir or cache dir to key the binding by")))
+		return fmt.Errorf("jobs: bind: %w", cmp.Or(s.err, errors.New("no state dir or cache dir to key the binding by")))
 	}
 	// Replaced whole: the caller's own hooks may be reading it already.
 	if err := file.ReplaceFile(path, []byte(id+"\n"), 0o600); err != nil {
-		return fmt.Errorf("job: bind: %w", err)
+		return fmt.Errorf("jobs: bind: %w", err)
 	}
 	return nil
 }

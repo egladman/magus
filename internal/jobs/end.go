@@ -66,7 +66,7 @@ func (s *Store) confirmAside(ctx context.Context, p workPlace, reason string) er
 	}
 	dir, err := sessions.Dir(s.root)
 	if err != nil {
-		return fmt.Errorf("job: setting %s aside forgets work only a person may drop, and the attention queue that asks one cannot be placed: %w", p.Job, err)
+		return fmt.Errorf("jobs: setting %s aside forgets work only a person may drop, and the attention queue that asks one cannot be placed: %w", p.Job, err)
 	}
 	open := sessions.AttentionOpen{
 		Outcome:  string(types.OutcomePermission),
@@ -80,7 +80,7 @@ func (s *Store) confirmAside(ctx context.Context, p workPlace, reason string) er
 	id := sessions.RequestID(asideSource, open)
 	fold, err := session.ReadAll(ctx, dir)
 	if err != nil {
-		return fmt.Errorf("job: setting %s aside needs a person's confirmation, which cannot be read: %w", p.Job, err)
+		return fmt.Errorf("jobs: setting %s aside needs a person's confirmation, which cannot be read: %w", p.Job, err)
 	}
 	if slices.ContainsFunc(sessions.Attention(fold), func(r sessions.AttentionRequest) bool { return r.ID == id && r.Disposed }) {
 		return nil
@@ -90,14 +90,14 @@ func (s *Store) confirmAside(ctx context.Context, p workPlace, reason string) er
 	}
 	start := session.InvocationStart{Origin: recorder.LocalOrigin(ctx), Workspace: s.root}
 	if _, _, err := sessions.OpenRequest(ctx, dir, asideSource, open, start); err != nil {
-		return fmt.Errorf("job: setting %s aside needs a person's confirmation, and the request for one cannot be filed: %w", p.Job, err)
+		return fmt.Errorf("jobs: setting %s aside needs a person's confirmation, and the request for one cannot be filed: %w", p.Job, err)
 	}
 	if s.Actor().Bound() || s.personAtTerminal == nil || !s.personAtTerminal() {
-		return fmt.Errorf("job: %s's work at %s reads %s, so setting it aside forgets it: a person runs the same apply (`%s`), which disposes attention request %s and an agent may not",
+		return fmt.Errorf("jobs: %s's work at %s reads %s, so setting it aside forgets it: a person runs the same apply (`%s`), which disposes attention request %s and an agent may not",
 			p.Job, where, p.Place, hint.JobApply.With("--stdin"), id)
 	}
 	if _, err := sessions.DisposeRequest(ctx, dir, id, reason, start); err != nil {
-		return fmt.Errorf("job: setting %s aside could not dispose attention request %s: %w", p.Job, id, err)
+		return fmt.Errorf("jobs: setting %s aside could not dispose attention request %s: %w", p.Job, id, err)
 	}
 	return nil
 }
@@ -221,7 +221,7 @@ func refuseLiveDescendants(ctx context.Context, rows []job.Job, id string, resul
 		descs[i] = describeDescendant(ctx, r)
 	}
 	if result {
-		return fmt.Errorf("job: %s's result is refused: %d job(s) below it are still working: %s: collect each with `%s` or end it with `%s`, then file the result",
+		return fmt.Errorf("jobs: %s's result is refused: %d job(s) below it are still working: %s: collect each with `%s` or end it with `%s`, then file the result",
 			id, len(descs), joinDescendants(descs), hint.JobWait.With("<id>"), hint.JobExit.With("<id>"))
 	}
 	return unnamedError(id, descs)
@@ -234,7 +234,7 @@ func unnamedError(id string, descs []descendant) error {
 	for _, d := range descs {
 		ids = append(ids, d.row.ID)
 	}
-	return fmt.Errorf("job: ending %s would end %d live job(s) below it: %s: name each to end it too: `%s`",
+	return fmt.Errorf("jobs: ending %s would end %d live job(s) below it: %s: name each to end it too: `%s`",
 		id, len(descs), joinDescendants(descs), hint.JobExit.With(ids...))
 }
 
@@ -335,7 +335,7 @@ func (s *Store) confirmEnd(ctx context.Context, ids []string, holding []descenda
 	slices.Sort(held)
 	dir, err := sessions.Dir(s.root)
 	if err != nil {
-		return fmt.Errorf("job: ending %s takes down work only a person may discard, and the attention queue that asks one cannot be placed: %w", strings.Join(ending, " "), err)
+		return fmt.Errorf("jobs: ending %s takes down work only a person may discard, and the attention queue that asks one cannot be placed: %w", strings.Join(ending, " "), err)
 	}
 	open := sessions.AttentionOpen{
 		Outcome:  string(types.OutcomePermission),
@@ -350,17 +350,17 @@ func (s *Store) confirmEnd(ctx context.Context, ids []string, holding []descenda
 	id := sessions.RequestID(endSource, open)
 	fold, err := session.ReadAll(ctx, dir)
 	if err != nil {
-		return fmt.Errorf("job: ending %s needs a person's confirmation, which cannot be read: %w", open.Where, err)
+		return fmt.Errorf("jobs: ending %s needs a person's confirmation, which cannot be read: %w", open.Where, err)
 	}
 	if slices.ContainsFunc(sessions.Attention(fold), func(r sessions.AttentionRequest) bool { return r.ID == id && r.Disposed }) {
 		return nil
 	}
 	if !s.dryRun {
 		if _, _, err := sessions.OpenRequest(ctx, dir, endSource, open, session.InvocationStart{Origin: recorder.LocalOrigin(ctx), Workspace: s.root}); err != nil {
-			return fmt.Errorf("job: ending %s needs a person's confirmation, and the request for one cannot be filed: %w", open.Where, err)
+			return fmt.Errorf("jobs: ending %s needs a person's confirmation, and the request for one cannot be filed: %w", open.Where, err)
 		}
 	}
-	return fmt.Errorf("job: ending %s takes down work only a person may discard: %s: a person disposes attention request %s (`%s`), which an agent may not, then the same end proceeds",
+	return fmt.Errorf("jobs: ending %s takes down work only a person may discard: %s: a person disposes attention request %s (`%s`), which an agent may not, then the same end proceeds",
 		open.Where, joinDescendants(holding), id, hint.SessionDispose.With(id))
 }
 
@@ -403,7 +403,7 @@ func (s *Store) refuseTreeEndings(ctx context.Context, rows []job.Job, out []End
 			ids = append(ids, endingRoot(rows, out, d.row), d.row.ID)
 		}
 		slices.Sort(ids)
-		return fmt.Errorf("job: prune would end %d live job(s) only because an ancestor it ends does: %s: name each to end it too: `magus job prune %s`",
+		return fmt.Errorf("jobs: prune would end %d live job(s) only because an ancestor it ends does: %s: name each to end it too: `magus job prune %s`",
 			len(unstated), joinDescendants(unstated), strings.Join(slices.Compact(ids), " "))
 	}
 	if len(holding) == 0 {

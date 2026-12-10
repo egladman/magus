@@ -45,10 +45,10 @@ func TestPauseRefusesNoReasonAndAPastBound(t *testing.T) {
 	seed(t, s, job.Job{ID: "w", State: job.StateRunning, Registered: 1})
 
 	_, err := s.Pause(t.Context(), " ", 0, "w")
-	assert.EqualError(t, err, "job: a pause names its reason, which the holder and the person resuming it read")
+	assert.EqualError(t, err, "jobs: a pause names its reason, which the holder and the person resuming it read")
 
 	_, err = s.Pause(t.Context(), "busy", time.Now().Add(-time.Minute).Unix(), "w")
-	assert.EqualError(t, err, "job: w: the pause's bound is already past, so it would lapse as it was written")
+	assert.EqualError(t, err, "jobs: w: the pause's bound is already past, so it would lapse as it was written")
 }
 
 func TestPausedLineNamesWhoPausedItAndWhy(t *testing.T) {

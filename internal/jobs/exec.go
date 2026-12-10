@@ -22,7 +22,7 @@ import (
 // bare strings so a door can tell a worker's mistake from a store failure; the wrapped
 // messages carry the id and the next step. ErrHeldElsewhere holds until the row changes,
 // so a caller may stop retrying on it, unlike a cancelled context or lock contention.
-var ErrHeldElsewhere = errors.New("job: another checkout holds the job")
+var ErrHeldElsewhere = errors.New("jobs: another checkout holds the job")
 
 // heldError is ErrHeldElsewhere with the message that names the holder, which reads
 // whole without the sentinel's own text.
@@ -308,7 +308,7 @@ func execRefusal(row *job.Job, here string, facts execFacts) error {
 	// A session resuming that work in the same checkout takes it back.
 	resumed := row.EndedWithSession() && (row.CheckoutRoot == "" || row.CheckoutRoot == here)
 	if row.State.Terminal() && !resumed {
-		return fmt.Errorf("job: %s already ended %s, so there is nothing left to take,"+
+		return fmt.Errorf("jobs: %s already ended %s, so there is nothing left to take,"+
 			" `%s` lists the live ones", row.ID, row.State, hint.LsJobs)
 	}
 	if err := WrongCheckout(*row, here); err != nil {

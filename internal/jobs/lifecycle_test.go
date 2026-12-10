@@ -658,7 +658,7 @@ func TestWaitRefusesAHolderOutsideItsDescendants(t *testing.T) {
 			rows := lineage(lineageRow("root/worker/child", "root/worker"))
 			loc := declared(t, rows...)
 			_, err := waitAs(t, loc, "root/worker", target)
-			require.EqualError(t, err, "job: this checkout holds the lease on root/worker and a holder does not verify its own work")
+			require.EqualError(t, err, "jobs: this checkout holds the lease on root/worker and a holder does not verify its own work")
 
 			want := map[string]job.State{}
 			for _, row := range rows {
@@ -984,7 +984,7 @@ func TestExitResolvesARefFromTheJobsCheckout(t *testing.T) {
 	loc := declared(t)
 	plant(t, NewStore(loc), row)
 	_, err := Exit(t.Context(), NewStore(loc), row.ID, &result, here)
-	require.EqualError(t, err, `job: the result's output ref "a1b2c3d4" names no run this checkout recorded`)
+	require.EqualError(t, err, `jobs: the result's output ref "a1b2c3d4" names no run this checkout recorded`)
 
 	var asked []string
 	loc.Outputs = func(root string) AttemptResolver {

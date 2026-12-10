@@ -1022,7 +1022,7 @@ func (s *CheckoutHookSuite) TestAWorkspaceDeclaringNoneHasNone() {
 func (s *CheckoutHookSuite) TestAHookOutsideTheWorkspaceIsAnError() {
 	s.writeConfig("checkout:\n  bootstrap: ../elsewhere.buzz\n")
 	_, err := CheckoutHook(s.root)
-	s.Require().EqualError(err, fmt.Sprintf("job: checkout.bootstrap %q in %s leaves the workspace", "../elsewhere.buzz", s.root))
+	s.Require().EqualError(err, fmt.Sprintf("jobs: checkout.bootstrap %q in %s leaves the workspace", "../elsewhere.buzz", s.root))
 }
 
 func (s *CheckoutHookSuite) TestTheCommandNamesTheHook() {

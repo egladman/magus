@@ -483,7 +483,7 @@ func ResolveSymbolPostconditions(ctx context.Context, row job.Job, read SymbolRe
 		}
 	}
 	if len(refused) > 0 {
-		return job.Job{}, nil, fmt.Errorf("job: %s", strings.Join(refused, "; "))
+		return job.Job{}, nil, fmt.Errorf("jobs: %s", strings.Join(refused, "; "))
 	}
 	slices.Sort(claims)
 	row.Paths.Write = append(row.Paths.Write, claims...)

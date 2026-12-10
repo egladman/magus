@@ -147,23 +147,23 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 		return update(func(row *job.Job) { row.State = job.StateNoReturn })
 	}
 	if resolve == nil {
-		return job.Job{}, errors.New("job: no output resolver files a result's validation evidence")
+		return job.Job{}, errors.New("jobs: no output resolver files a result's validation evidence")
 	}
 	if !rows[i].ReadOnly && emptyResult(*result) {
-		return job.Job{}, fmt.Errorf("job: %s writes, and its result names no changed path, evidence or risk, so it records nothing: File this shape: %s",
+		return job.Job{}, fmt.Errorf("jobs: %s writes, and its result names no changed path, evidence or risk, so it records nothing: File this shape: %s",
 			id, resultShape(rows[i]))
 	}
 	if !rows[i].ReadOnly {
 		tree := WorkTree(store.root, rows[i])
 		dirty, unread := uncommitted(ctx, tree, rows[i])
 		if unread != "" {
-			return job.Job{}, fmt.Errorf("job: %s's result is refused: %s", id, unread)
+			return job.Job{}, fmt.Errorf("jobs: %s's result is refused: %s", id, unread)
 		}
 		if len(dirty) > 0 {
 			if rows[i].Delivery == job.DeliveryFindings {
-				return job.Job{}, fmt.Errorf("job: discard the prototype changes in %s (%s), then file the findings again", tree, listPaths(dirty))
+				return job.Job{}, fmt.Errorf("jobs: discard the prototype changes in %s (%s), then file the findings again", tree, listPaths(dirty))
 			}
-			return job.Job{}, fmt.Errorf("job: %s's checkout %s: %d path(s) in it hold uncommitted work (%s), so commit them, then file the result again",
+			return job.Job{}, fmt.Errorf("jobs: %s's checkout %s: %d path(s) in it hold uncommitted work (%s), so commit them, then file the result again",
 				id, tree, len(dirty), listPaths(dirty))
 		}
 	}
@@ -210,7 +210,7 @@ func refuseNonHolder(row job.Job) error {
 	if row.State != job.StateDeclared {
 		return nil
 	}
-	return fmt.Errorf("job: %s is not held here, so it takes no result: take it first with `%s`, in the checkout that will do its work",
+	return fmt.Errorf("jobs: %s is not held here, so it takes no result: take it first with `%s`, in the checkout that will do its work",
 		row.ID, hint.JobExec.With(row.ID))
 }
 
@@ -244,7 +244,7 @@ func refuseWrongRun(row job.Job, primary job.CapturedRun, gates []job.Postcondit
 		if ranOver(postconditions[i].Check, attempt, defaults, files, named, selection) {
 			return nil
 		}
-		return fmt.Errorf("job: postcondition %q cites output ref %q, which records `%s`, and its check runs `%s`%s: cite a run of that check, or file it as owed with no output_ref",
+		return fmt.Errorf("jobs: postcondition %q cites output ref %q, which records `%s`, and its check runs `%s`%s: cite a run of that check, or file it as owed with no output_ref",
 			id, attempt.Ref, recordedCommand(attempt), CheckCommand(resolveCheck(postconditions[i].Check, defaults)), leftOut(postconditions[i].Check, attempt, files, named, selection))
 	}
 	if primary.Found {
@@ -292,7 +292,7 @@ func (e *alreadyEndedError) Error() string {
 // observe reads store's footprint cache and fills it, unless store is a dry run's.
 func Wait(ctx context.Context, store *Store, id string, result *job.Result, resolve AttemptResolver, observe Observer, evidence map[string]string) (job.Status, error) {
 	if len(evidence) > 0 && result != nil {
-		return job.Status{}, errors.New("job: waiter evidence starts from the result filed with the job, and a supplied result is not that")
+		return job.Status{}, errors.New("jobs: waiter evidence starts from the result filed with the job, and a supplied result is not that")
 	}
 	ctx = withFootprintCache(ctx, store.footprintCache())
 	jobs, err := store.List(ctx, job.Swept(), job.IncludingEnded())
@@ -301,11 +301,11 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	}
 	actor := store.Actor()
 	if !actor.Verifies(jobs, id) {
-		return job.Status{}, fmt.Errorf("job: this checkout holds the lease on %s and a holder does not verify its own work", actor.Lease)
+		return job.Status{}, fmt.Errorf("jobs: this checkout holds the lease on %s and a holder does not verify its own work", actor.Lease)
 	}
 	i := slices.IndexFunc(jobs, func(row job.Job) bool { return row.ID == id })
 	if i < 0 {
-		return job.Status{}, fmt.Errorf("job: there is no job %q", id)
+		return job.Status{}, fmt.Errorf("jobs: there is no job %q", id)
 	}
 
 	tries, err := store.Attempts(ctx)
@@ -318,7 +318,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	var prior int
 	if result == nil {
 		if filed == nil {
-			return job.Status{}, fmt.Errorf("job: %s has filed no result", id)
+			return job.Status{}, fmt.Errorf("jobs: %s has filed no result", id)
 		}
 		ev, prior = evidenceAt(jobs[i], filed)
 	} else {
@@ -356,7 +356,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	var status job.Status
 	_, err = store.Mutate(ctx, id, job.AsVerdict, func(row *job.Job, exists bool, now int64) error {
 		if !exists {
-			return fmt.Errorf("job: there is no job %q", id)
+			return fmt.Errorf("jobs: there is no job %q", id)
 		}
 		held := inheritPostconditions(*row, jobs)
 		status = VerifyGates(held, ev.result, ev.attempt, ev.postconditionAttempts, jobs, seen)
@@ -715,28 +715,28 @@ func sameHead(ctx context.Context, left, right string) bool {
 // checkouts resolve searched, for the refusal.
 func resolveResultAttempts(ctx context.Context, result job.Result, resolve AttemptResolver, where string) (job.CapturedRun, []job.PostconditionAttempt, error) {
 	if resolve == nil {
-		return job.CapturedRun{}, nil, errors.New("job: no output resolver files a result's evidence")
+		return job.CapturedRun{}, nil, errors.New("jobs: no output resolver files a result's evidence")
 	}
 	var primary job.CapturedRun
 	if err := refuseOwedReason(result); err != nil {
 		return job.CapturedRun{}, nil, err
 	}
 	if result.Validation.Owed != "" && result.Validation.Unrun != "" {
-		return job.CapturedRun{}, nil, errors.New("job: the result files its check as both owed and unrun: a check the machine would not seat is owed, and one the environment kept from running is unrun, so name one")
+		return job.CapturedRun{}, nil, errors.New("jobs: the result files its check as both owed and unrun: a check the machine would not seat is owed, and one the environment kept from running is unrun, so name one")
 	}
 	if ref := result.Validation.OutputRef; ref != "" {
 		if result.Validation.Owed != "" {
-			return job.CapturedRun{}, nil, fmt.Errorf("job: the result files its check as owed and cites output ref %q, and an owed run has no ref, so name one or the other", ref)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: the result files its check as owed and cites output ref %q, and an owed run has no ref, so name one or the other", ref)
 		}
 		if result.Validation.Unrun != "" {
-			return job.CapturedRun{}, nil, fmt.Errorf("job: the result files its check as unrun and cites output ref %q: a run that failed is cited by its ref alone, so name one or the other", ref)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: the result files its check as unrun and cites output ref %q: a run that failed is cited by its ref alone, so name one or the other", ref)
 		}
 		attempt, err := resolve(ctx, ref)
 		if err != nil {
 			return job.CapturedRun{}, nil, err
 		}
 		if !attempt.Found {
-			return job.CapturedRun{}, nil, fmt.Errorf("job: the result's output ref %q names no run %s recorded", ref, where)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: the result's output ref %q names no run %s recorded", ref, where)
 		}
 		primary = attempt
 	}
@@ -745,18 +745,18 @@ func resolveResultAttempts(ctx context.Context, result job.Result, resolve Attem
 	for _, evidence := range result.VerificationEvidence {
 		switch {
 		case evidence.GateID == "":
-			return job.CapturedRun{}, nil, errors.New("job: each verification_evidence entry requires gate_id")
+			return job.CapturedRun{}, nil, errors.New("jobs: each verification_evidence entry requires gate_id")
 		case evidence.Owed != "" && evidence.Unrun != "":
-			return job.CapturedRun{}, nil, fmt.Errorf("job: postcondition %q is filed as both owed and unrun, so name one", evidence.GateID)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: postcondition %q is filed as both owed and unrun, so name one", evidence.GateID)
 		case evidence.Owed != "" && evidence.OutputRef != "":
-			return job.CapturedRun{}, nil, fmt.Errorf("job: postcondition %q is filed as owed and cites output ref %q, and an owed run has no ref, so name one or the other", evidence.GateID, evidence.OutputRef)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: postcondition %q is filed as owed and cites output ref %q, and an owed run has no ref, so name one or the other", evidence.GateID, evidence.OutputRef)
 		case evidence.Unrun != "" && evidence.OutputRef != "":
-			return job.CapturedRun{}, nil, fmt.Errorf("job: postcondition %q is filed as unrun and cites output ref %q: a run that failed is cited by its ref alone, so name one or the other", evidence.GateID, evidence.OutputRef)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: postcondition %q is filed as unrun and cites output ref %q: a run that failed is cited by its ref alone, so name one or the other", evidence.GateID, evidence.OutputRef)
 		case evidence.Owed == "" && evidence.Unrun == "" && evidence.OutputRef == "":
-			return job.CapturedRun{}, nil, fmt.Errorf("job: postcondition %q names none of output_ref, owed or unrun, so it files nothing", evidence.GateID)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: postcondition %q names none of output_ref, owed or unrun, so it files nothing", evidence.GateID)
 		}
 		if seen[evidence.GateID] {
-			return job.CapturedRun{}, nil, fmt.Errorf("job: the result carries duplicate evidence for postcondition %q", evidence.GateID)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: the result carries duplicate evidence for postcondition %q", evidence.GateID)
 		}
 		seen[evidence.GateID] = true
 		if evidence.Owed != "" || evidence.Unrun != "" {
@@ -767,7 +767,7 @@ func resolveResultAttempts(ctx context.Context, result job.Result, resolve Attem
 			return job.CapturedRun{}, nil, err
 		}
 		if !attempt.Found {
-			return job.CapturedRun{}, nil, fmt.Errorf("job: postcondition %q output ref %q names no run %s recorded", evidence.GateID, evidence.OutputRef, where)
+			return job.CapturedRun{}, nil, fmt.Errorf("jobs: postcondition %q output ref %q names no run %s recorded", evidence.GateID, evidence.OutputRef, where)
 		}
 		gates = append(gates, job.PostconditionAttempt{PostconditionID: evidence.GateID, Attempt: attempt})
 	}
@@ -784,7 +784,7 @@ func refuseOwedReason(result job.Result) error {
 	}
 	for _, postcondition := range slices.Sorted(maps.Keys(owed)) {
 		if reason := owed[postcondition]; reason != "" && reason != OwedNoSeat && reason != owedRemoteCI {
-			return fmt.Errorf("job: postcondition %q is filed as owed because %q, and the reasons a run is owed are %q and %q:"+
+			return fmt.Errorf("jobs: postcondition %q is filed as owed because %q, and the reasons a run is owed are %q and %q:"+
 				" a check the environment kept from running is filed as unrun with that cause, which fails the job,"+
 				" the integrator regenerates an output outside the write paths, so that files nothing,"+
 				" your orchestrator drops a postcondition that is not this job's or adds a deviation,"+
@@ -857,7 +857,7 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 	}
 	i := slices.IndexFunc(jobs, func(row job.Job) bool { return row.ID == id })
 	if i < 0 {
-		return job.Status{}, fmt.Errorf("job: there is no job %q", id)
+		return job.Status{}, fmt.Errorf("jobs: there is no job %q", id)
 	}
 	row := inheritPostconditions(jobs[i], jobs)
 
@@ -1195,7 +1195,7 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 	}
 	for _, id := range named {
 		if !slices.ContainsFunc(f.Jobs, func(r job.Job) bool { return r.ID == id }) {
-			return nil, fmt.Errorf("job: there is no job %q to prune: `%s` lists them", id, hint.LsJobs)
+			return nil, fmt.Errorf("jobs: there is no job %q to prune: `%s` lists them", id, hint.LsJobs)
 		}
 	}
 	// Probed outside the file lock, as the sweep does: the probe runs the VCS.
@@ -1239,7 +1239,7 @@ func (s *Store) Prune(ctx context.Context, opts PruneOptions, named ...string) (
 		}
 		for _, row := range fresh {
 			if !slices.ContainsFunc(taken, func(r job.Job) bool { return r.ID == row.ID }) {
-				return fmt.Errorf("job: %s joined a tree this prune ends after it was read, so nothing was ended: prune again to see it", row.ID)
+				return fmt.Errorf("jobs: %s joined a tree this prune ends after it was read, so nothing was ended: prune again to see it", row.ID)
 			}
 		}
 		for _, e := range out {
@@ -1319,7 +1319,7 @@ func endsEachNamed(out []Ending, named []string) error {
 	if len(left) == 0 {
 		return nil
 	}
-	return fmt.Errorf("job: prune would not end %s: nothing shows nobody is working it, so nothing was ended (`magus job prune --dry-run` lists what it ends)",
+	return fmt.Errorf("jobs: prune would not end %s: nothing shows nobody is working it, so nothing was ended (`magus job prune --dry-run` lists what it ends)",
 		strings.Join(left, ", "))
 }
 
@@ -1387,7 +1387,7 @@ func (s *Store) resolveStaleAfter() (time.Duration, error) {
 	}
 	cfg, err := config.LoadWorkspaceOnly(s.root)
 	if err != nil {
-		return 0, fmt.Errorf("job: read jobs.stale_after to end untaken jobs: %w", err)
+		return 0, fmt.Errorf("jobs: read jobs.stale_after to end untaken jobs: %w", err)
 	}
 	return cfg.Jobs.StaleAfter, nil
 }

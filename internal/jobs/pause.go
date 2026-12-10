@@ -21,12 +21,12 @@ import (
 // its own pause.
 func (s *Store) Pause(ctx context.Context, reason string, until int64, ids ...string) ([]job.Job, error) {
 	if strings.TrimSpace(reason) == "" {
-		return nil, errors.New("job: a pause names its reason, which the holder and the person resuming it read")
+		return nil, errors.New("jobs: a pause names its reason, which the holder and the person resuming it read")
 	}
 	by := recorder.StampOrigin(ctx, job.Origin{})
 	return s.setPaused(ctx, ids, func(cur *job.Job, now int64) error {
 		if until != 0 && until <= now {
-			return fmt.Errorf("job: %s: the pause's bound is already past, so it would lapse as it was written", cur.ID)
+			return fmt.Errorf("jobs: %s: the pause's bound is already past, so it would lapse as it was written", cur.ID)
 		}
 		if cur.Paused == 0 {
 			cur.Paused = now
@@ -56,7 +56,7 @@ func (s *Store) setPaused(ctx context.Context, ids []string, change func(cur *jo
 			case !exists:
 				return fmt.Errorf("%w: %q, `%s` lists the declared ids", job.ErrUnknownJob, id, hint.LsJobs)
 			case cur.State.Terminal():
-				return fmt.Errorf("job: %s already ended %s, so there is nothing to pause or resume", id, cur.State)
+				return fmt.Errorf("jobs: %s already ended %s, so there is nothing to pause or resume", id, cur.State)
 			}
 			return change(cur, now)
 		})

@@ -204,7 +204,7 @@ func modelRowTier(set *tier.Set, models []model.Row, id string) (tier.Tier, bool
 // matrix, then the default. An id nothing maps is refused, never defaulted.
 func resolveModelTier(ctx context.Context, set *tier.Set, models []model.Row, matrix func(context.Context, types.ModelTierRequest) (*tier.Assignment, error), req types.ModelTierRequest, row job.Job) (tier.Assignment, error) {
 	if set == nil {
-		return tier.Assignment{}, errors.New("job: no model tiers to assign from")
+		return tier.Assignment{}, errors.New("jobs: no model tiers to assign from")
 	}
 	requested := row.Agent.RequestedModel()
 	declared, host, ok, err := declaredModelTier(set, models, requested)
@@ -215,7 +215,7 @@ func resolveModelTier(ctx context.Context, set *tier.Set, models []model.Row, ma
 	case ok && host == "":
 		skills, err := set.Skills(declared)
 		if err != nil {
-			return tier.Assignment{}, fmt.Errorf("job: %s: %w", row.ID, err)
+			return tier.Assignment{}, fmt.Errorf("jobs: %s: %w", row.ID, err)
 		}
 		return tier.Assignment{
 			Name:   declared.Name(),
@@ -228,7 +228,7 @@ func resolveModelTier(ctx context.Context, set *tier.Set, models []model.Row, ma
 	case ok:
 		skills, err := set.Skills(declared)
 		if err != nil {
-			return tier.Assignment{}, fmt.Errorf("job: %s: %w", row.ID, err)
+			return tier.Assignment{}, fmt.Errorf("jobs: %s: %w", row.ID, err)
 		}
 		return tier.Assignment{
 			Name:   declared.Name(),
@@ -242,7 +242,7 @@ func resolveModelTier(ctx context.Context, set *tier.Set, models []model.Row, ma
 	if matrix != nil {
 		answer, err := matrix(ctx, req)
 		if err != nil {
-			return tier.Assignment{}, fmt.Errorf("job: choosing the model tier of %s: %w", row.ID, err)
+			return tier.Assignment{}, fmt.Errorf("jobs: choosing the model tier of %s: %w", row.ID, err)
 		}
 		if answer != nil {
 			return checkMatrixAnswer(set, row.ID, *answer)
@@ -251,7 +251,7 @@ func resolveModelTier(ctx context.Context, set *tier.Set, models []model.Row, ma
 	def := set.Default()
 	skills, err := set.Skills(def)
 	if err != nil {
-		return tier.Assignment{}, fmt.Errorf("job: %s: %w", row.ID, err)
+		return tier.Assignment{}, fmt.Errorf("jobs: %s: %w", row.ID, err)
 	}
 	return tier.Assignment{
 		Name:   def.Name(),
@@ -336,7 +336,7 @@ func aboveParent(set *tier.Set, rule func(parent, child tier.Tier) error, row jo
 		return tierPair{}, nil
 	}
 	if rule == nil {
-		return tierPair{}, fmt.Errorf("job: %s and its parent %s both carry a model tier, and this store was opened with no spawn rule to judge them", row.ID, row.Parent)
+		return tierPair{}, fmt.Errorf("jobs: %s and its parent %s both carry a model tier, and this store was opened with no spawn rule to judge them", row.ID, row.Parent)
 	}
 	return tierPair{parentRow: plan[i], parent: parent, child: child, above: spawnRefusal(rule(parent, child))}, nil
 }
@@ -364,16 +364,16 @@ func refuseAboveParent(ctx context.Context, set *tier.Set, rule func(parent, chi
 		return err
 	}
 	if ceiling == nil {
-		return fmt.Errorf("job: %s ranks above its parent %s, and this store was opened with no %s setting to judge it", row.ID, row.Parent, spawnAboveParentTier)
+		return fmt.Errorf("jobs: %s ranks above its parent %s, and this store was opened with no %s setting to judge it", row.ID, row.Parent, spawnAboveParentTier)
 	}
 	s, err := ceiling(ctx)
 	if err != nil {
-		return fmt.Errorf("job: %s ranks above its parent %s: %w", row.ID, row.Parent, err)
+		return fmt.Errorf("jobs: %s ranks above its parent %s: %w", row.ID, row.Parent, err)
 	}
 	if s.Decision != builtin.Deny {
 		return nil
 	}
-	err = fmt.Errorf("job: %s would run at model tier %s, and its parent %s was forked at %s,"+
+	err = fmt.Errorf("jobs: %s would run at model tier %s, and its parent %s was forked at %s,"+
 		" and this workspace sets %s to deny, so fork it at %s or lower (`--model %s`): %w",
 		row.ID, row.ModelTier, row.Parent, pair.parentRow.ModelTier, spawnAboveParentTier, pair.parent.Name(), pair.parent.Name(), pair.above)
 	return types.NonRetryable(err, job.RetryAfterPerson, "a person forks the higher-tier row or sets the rule to advise")
@@ -448,16 +448,16 @@ func declaredTier(set *tier.Set, record *tier.Assignment) (tier.Tier, bool) {
 func checkMatrixAnswer(set *tier.Set, id string, answer tier.Assignment) (tier.Assignment, error) {
 	named, err := set.Parse(answer.Name)
 	if err != nil {
-		return tier.Assignment{}, fmt.Errorf("job: the model tier matrix chose for %s: %w", id, err)
+		return tier.Assignment{}, fmt.Errorf("jobs: the model tier matrix chose for %s: %w", id, err)
 	}
 	if answer.Rank != named.Rank() {
-		return tier.Assignment{}, fmt.Errorf("job: the model tier matrix chose %s for %s at rank %d, and the declaration ranks it %d", answer.Name, id, answer.Rank, named.Rank())
+		return tier.Assignment{}, fmt.Errorf("jobs: the model tier matrix chose %s for %s at rank %d, and the declaration ranks it %d", answer.Name, id, answer.Rank, named.Rank())
 	}
 	if answer.Skills == "" || !answer.Skills.Valid() {
-		return tier.Assignment{}, fmt.Errorf("job: the model tier matrix chose skills %q for %s, and the variants are %s", answer.Skills, id, strings.Join(answer.Skills.Values(), ", "))
+		return tier.Assignment{}, fmt.Errorf("jobs: the model tier matrix chose skills %q for %s, and the variants are %s", answer.Skills, id, strings.Join(answer.Skills.Values(), ", "))
 	}
 	if answer.Reason == "" {
-		return tier.Assignment{}, fmt.Errorf("job: the model tier matrix gave no reason for %s, and every assignment records why", id)
+		return tier.Assignment{}, fmt.Errorf("jobs: the model tier matrix gave no reason for %s, and every assignment records why", id)
 	}
 	if answer.Source != tier.SourceUserMatrix {
 		answer.Source = tier.SourceMatrix
@@ -475,11 +475,11 @@ func checkMatrixAnswer(set *tier.Set, id string, answer tier.Assignment) (tier.A
 func refuseModelTierLimits(rows []job.Job, assigned tier.Assignment, set *tier.Set) error {
 	named, err := set.Parse(assigned.Name)
 	if err != nil {
-		return fmt.Errorf("job: %w", err)
+		return fmt.Errorf("jobs: %w", err)
 	}
 	bounds, err := set.Bounds(named)
 	if err != nil {
-		return fmt.Errorf("job: %w", err)
+		return fmt.Errorf("jobs: %w", err)
 	}
 	limit := bounds.MaxLive
 	if limit <= 0 {
@@ -492,7 +492,7 @@ func refuseModelTierLimits(rows []job.Job, assigned tier.Assignment, set *tier.S
 		}
 	}
 	if live > limit {
-		return fmt.Errorf("job: this would make %d live jobs at model tier %s, and its MaxLive bound declared at %s allows %d,"+
+		return fmt.Errorf("jobs: this would make %d live jobs at model tier %s, and its MaxLive bound declared at %s allows %d,"+
 			" end one with `%s` first or fork at another tier", live, assigned.Name, set.Site(), limit, hint.JobExit.With("<job>"))
 	}
 	return nil

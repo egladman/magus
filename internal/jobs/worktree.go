@@ -73,7 +73,7 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 			followed, err := s.followCheckpoint(ctx, id, held, checkpoint, false)
 			return followed, false, err
 		case held.Made:
-			return job.Worktree{}, false, fmt.Errorf("job: %s already owns the checkout %s, which its fork made and magus removes once the job ends, so fork it with `--checkout %s` or let it end first",
+			return job.Worktree{}, false, fmt.Errorf("jobs: %s already owns the checkout %s, which its fork made and magus removes once the job ends, so fork it with `--checkout %s` or let it end first",
 				id, held.Root, held.Root)
 		}
 	}
@@ -87,7 +87,7 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 	}
 	revision, digest := types.ParseCheckpointToken(checkpoint)
 	if digest != "" {
-		return job.Worktree{}, false, fmt.Errorf("job: %s's checkpoint %s carries uncommitted changes, which a new checkout made at %s would not hold: commit them, then fork at the commit",
+		return job.Worktree{}, false, fmt.Errorf("jobs: %s's checkpoint %s carries uncommitted changes, which a new checkout made at %s would not hold: commit them, then fork at the commit",
 			id, checkpoint, revision)
 	}
 	if revision == "" {
@@ -105,14 +105,14 @@ func (s *Store) ForkWorktree(ctx context.Context, id, dir, checkpoint, binary st
 	}
 	drv, why := resolveDriver(ctx, source)
 	if drv == nil {
-		return job.Worktree{}, false, fmt.Errorf("job: %s names a checkout, and %s", id, why)
+		return job.Worktree{}, false, fmt.Errorf("jobs: %s names a checkout, and %s", id, why)
 	}
 	base, err := drv.FindCommit(ctx, source, revision)
 	if err != nil {
-		return job.Worktree{}, false, fmt.Errorf("job: %s's checkout starts at %s, which %s cannot find: %w", id, revision, drv.Name(), err)
+		return job.Worktree{}, false, fmt.Errorf("jobs: %s's checkout starts at %s, which %s cannot find: %w", id, revision, drv.Name(), err)
 	}
 	if err := drv.CreateCheckout(ctx, source, dir, base.ID, id); err != nil {
-		return job.Worktree{}, false, fmt.Errorf("job: %s's checkout at %s: %w", id, dir, err)
+		return job.Worktree{}, false, fmt.Errorf("jobs: %s's checkout at %s: %w", id, dir, err)
 	}
 	wt = job.Worktree{Root: dir, Source: source, Base: base.ID, Created: time.Now().Unix(), Made: true}
 	if binary != "" && !BuildsItsOwnMagus(dir) && !builtAt(ctx, binary, base.ID) {
@@ -160,15 +160,15 @@ func (s *Store) followCheckpoint(ctx context.Context, id string, wt job.Worktree
 	}
 	drv, why := resolveDriver(ctx, wt.Source)
 	if drv == nil {
-		return wt, fmt.Errorf("job: %s names the checkpoint %s for the checkout %s, and %s", id, revision, wt.Root, why)
+		return wt, fmt.Errorf("jobs: %s names the checkpoint %s for the checkout %s, and %s", id, revision, wt.Root, why)
 	}
 	target, err := drv.FindCommit(ctx, wt.Source, revision)
 	if err != nil {
-		return wt, fmt.Errorf("job: %s's checkpoint %s is a commit %s cannot find: %w", id, revision, drv.Name(), err)
+		return wt, fmt.Errorf("jobs: %s's checkpoint %s is a commit %s cannot find: %w", id, revision, drv.Name(), err)
 	}
 	head, err := drv.FindCommit(ctx, wt.Root, "")
 	if err != nil {
-		return wt, fmt.Errorf("job: the head of %s, the checkout of %s, cannot be read: %w", wt.Root, id, err)
+		return wt, fmt.Errorf("jobs: the head of %s, the checkout of %s, cannot be read: %w", wt.Root, id, err)
 	}
 	if target.ID == wt.Base {
 		return wt, nil
@@ -178,25 +178,25 @@ func (s *Store) followCheckpoint(ctx context.Context, id string, wt job.Worktree
 		return wt, nil
 	}
 	if digest != "" {
-		return wt, fmt.Errorf("job: %s's checkpoint %s carries uncommitted changes, which %s cannot move to: commit them, then fork at the commit", id, checkpoint, wt.Root)
+		return wt, fmt.Errorf("jobs: %s's checkpoint %s carries uncommitted changes, which %s cannot move to: commit them, then fork at the commit", id, checkpoint, wt.Root)
 	}
 	if err := refuseUncommitted(ctx, drv, id, wt.Root, head.ID, target.ID); err != nil {
 		return wt, err
 	}
 	contained, err := drv.IsAncestor(ctx, wt.Root, target.ID, head.ID)
 	if err != nil {
-		return wt, fmt.Errorf("job: whether %.12s holds %.12s, the checkpoint of %s, cannot be read: %w", head.ID, target.ID, id, err)
+		return wt, fmt.Errorf("jobs: whether %.12s holds %.12s, the checkpoint of %s, cannot be read: %w", head.ID, target.ID, id, err)
 	}
 	if contained {
 		if adopting {
 			return wt, nil
 		}
-		return wt, fmt.Errorf("job: %s's checkout %s stays at %.12s: its checkpoint %.12s is behind that head, so moving there would leave commits behind: fork at a descendant of the head, or end the job so its next fork makes a new checkout",
+		return wt, fmt.Errorf("jobs: %s's checkout %s stays at %.12s: its checkpoint %.12s is behind that head, so moving there would leave commits behind: fork at a descendant of the head, or end the job so its next fork makes a new checkout",
 			id, wt.Root, head.ID, target.ID)
 	}
 	// Only the driver knows its head: jj's is usually the parent of an empty @.
 	if err := drv.FastForward(ctx, wt.Root, target.ID); err != nil {
-		return wt, fmt.Errorf("job: %s's checkout %s stays at %.12s, not its checkpoint %.12s, so fork at a descendant of the head, or end the job so its next fork makes a new checkout: %w",
+		return wt, fmt.Errorf("jobs: %s's checkout %s stays at %.12s, not its checkpoint %.12s, so fork at a descendant of the head, or end the job so its next fork makes a new checkout: %w",
 			id, wt.Root, head.ID, target.ID, err)
 	}
 	wt.Base = target.ID
@@ -208,11 +208,11 @@ func (s *Store) followCheckpoint(ctx context.Context, id string, wt job.Worktree
 func refuseUncommitted(ctx context.Context, drv types.VCSDriver, id, root, head, target string) error {
 	dirty, err := drv.DirtyFiles(ctx, root, nil)
 	if err != nil {
-		return fmt.Errorf("job: the status of %s, the checkout of %s, cannot be read: %w", root, id, err)
+		return fmt.Errorf("jobs: the status of %s, the checkout of %s, cannot be read: %w", root, id, err)
 	}
 	dirty = slices.DeleteFunc(dirty, func(p string) bool { return p == binaryName })
 	if len(dirty) > 0 {
-		return fmt.Errorf("job: %s's checkout %s stays at %.12s, not its checkpoint %.12s: %d path(s) in it hold uncommitted work (%s), so commit or drop them, then fork again",
+		return fmt.Errorf("jobs: %s's checkout %s stays at %.12s, not its checkpoint %.12s: %d path(s) in it hold uncommitted work (%s), so commit or drop them, then fork again",
 			id, root, head, target, len(dirty), listPaths(dirty))
 	}
 	return nil
@@ -410,16 +410,16 @@ func (s *Store) adoptCheckout(ctx context.Context, id, dir string) (job.Worktree
 	}
 	drv, why := resolveDriver(ctx, source)
 	if drv == nil {
-		return job.Worktree{}, fmt.Errorf("job: %s names the checkout %s, and %s", id, dir, why)
+		return job.Worktree{}, fmt.Errorf("jobs: %s names the checkout %s, and %s", id, dir, why)
 	}
 	registered, err := drv.RegisteredCheckouts(ctx, source)
 	if err != nil {
-		return job.Worktree{}, fmt.Errorf("job: %s names the checkout %s, and the checkouts %s registers cannot be read: %w", id, dir, drv.Name(), err)
+		return job.Worktree{}, fmt.Errorf("jobs: %s names the checkout %s, and the checkouts %s registers cannot be read: %w", id, dir, drv.Name(), err)
 	}
 	i := slices.IndexFunc(registered, func(c types.RegisteredCheckout) bool { return !c.Primary && samePath(c.Root, dir) })
 	p := slices.IndexFunc(registered, func(c types.RegisteredCheckout) bool { return c.Primary })
 	if i < 0 || p < 0 {
-		return job.Worktree{}, fmt.Errorf("job: %s names %s as its checkout, which exists and is not a linked checkout of this repository: name a directory that does not exist yet, which the fork makes, or a linked checkout to adopt",
+		return job.Worktree{}, fmt.Errorf("jobs: %s names %s as its checkout, which exists and is not a linked checkout of this repository: name a directory that does not exist yet, which the fork makes, or a linked checkout to adopt",
 			id, dir)
 	}
 	wt := job.Worktree{Root: dir, Source: registered[p].Root, Base: registered[i].Head, Created: time.Now().Unix()}
@@ -567,7 +567,7 @@ func ChangedBuildInputs(ctx context.Context, drv types.VCSDriver, root string, p
 	for _, side := range [][2]string{{from, to}, {to, from}} {
 		files, err := drv.RangeFiles(ctx, root, side[0], side[1], nil)
 		if err != nil {
-			return nil, fmt.Errorf("job: the paths %s changed since %s: %w", side[1], side[0], err)
+			return nil, fmt.Errorf("jobs: the paths %s changed since %s: %w", side[1], side[0], err)
 		}
 		changed = append(changed, files...)
 	}
@@ -586,7 +586,7 @@ func ChangedBuildInputs(ctx context.Context, drv types.VCSDriver, root string, p
 func relinkScopes(ctx context.Context, projects []*types.Project, root string) ([]string, error) {
 	p := relinkingProject(projects)
 	if p == nil {
-		return nil, fmt.Errorf("job: no target in %s relinks ./%s, so the build inputs of ./%s are unknown", root, binaryName, binaryName)
+		return nil, fmt.Errorf("jobs: no target in %s relinks ./%s, so the build inputs of ./%s are unknown", root, binaryName, binaryName)
 	}
 	dir := filepath.Join(root, filepath.FromSlash(p.Path))
 	var scopes []string
@@ -608,7 +608,7 @@ func relinkScopes(ctx context.Context, projects []*types.Project, root string) (
 		scopes = append(scopes, found...)
 	}
 	if !declared {
-		return nil, fmt.Errorf("job: no spell bound to project %s, which relinks ./%s, declares mgs_getScopes, so the build inputs of ./%s are unknown",
+		return nil, fmt.Errorf("jobs: no spell bound to project %s, which relinks ./%s, declares mgs_getScopes, so the build inputs of ./%s are unknown",
 			p.Path, binaryName, binaryName)
 	}
 	slices.Sort(scopes)
@@ -635,7 +635,7 @@ func runScopes(ctx context.Context, spell string, c spells.Command, dir string) 
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("job: the %s spell's mgs_getScopes, `%s %s` in %s, says %q: %w",
+		return "", fmt.Errorf("jobs: the %s spell's mgs_getScopes, `%s %s` in %s, says %q: %w",
 			spell, c.Bin, strings.Join(argv, " "), dir, strings.TrimSpace(stderr.String()), err)
 	}
 	return string(out), nil
@@ -662,7 +662,7 @@ func parseScopes(spell, listed, root, dir string) ([]string, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		if !doublestar.ValidatePattern(rel) {
-			return nil, fmt.Errorf("job: the %s spell's mgs_getScopes printed %q, which is not a glob", spell, glob)
+			return nil, fmt.Errorf("jobs: the %s spell's mgs_getScopes printed %q, which is not a glob", spell, glob)
 		}
 		if excluded {
 			rel = "!" + rel
@@ -707,14 +707,14 @@ const NoCheckoutHook = "no checkout.bootstrap declared"
 func CheckoutHook(root string) (string, error) {
 	cfg, err := config.LoadWorkspaceOnly(root)
 	if err != nil {
-		return "", fmt.Errorf("job: read checkout.bootstrap in %s: %w", root, err)
+		return "", fmt.Errorf("jobs: read checkout.bootstrap in %s: %w", root, err)
 	}
 	hook := cfg.Checkout.Bootstrap
 	if hook == "" {
 		return "", nil
 	}
 	if !filepath.IsLocal(filepath.FromSlash(hook)) {
-		return "", fmt.Errorf("job: checkout.bootstrap %q in %s leaves the workspace", hook, root)
+		return "", fmt.Errorf("jobs: checkout.bootstrap %q in %s leaves the workspace", hook, root)
 	}
 	return path.Clean(filepath.ToSlash(hook)), nil
 }
@@ -746,7 +746,7 @@ func (s *Store) LandingBootstrap(ctx context.Context, exe, checkpoint string) (s
 	}
 	build := types.MagusBuildFromContext(ctx)
 	if build.Commit == "" || build.Commit == "unknown" {
-		return "", fmt.Errorf("job: %s records no commit it was built from, so whether it judges the job's checkpoint cannot be told", exe)
+		return "", fmt.Errorf("jobs: %s records no commit it was built from, so whether it judges the job's checkpoint cannot be told", exe)
 	}
 	revision, _ := types.ParseCheckpointToken(checkpoint)
 	if revision == "" {
@@ -762,19 +762,19 @@ func (s *Store) LandingBootstrap(ctx context.Context, exe, checkpoint string) (s
 	}
 	drv, why := resolveDriver(ctx, root)
 	if drv == nil {
-		return "", fmt.Errorf("job: %s", why)
+		return "", fmt.Errorf("jobs: %s", why)
 	}
 	built, err := drv.FindCommit(ctx, root, build.Commit)
 	if err != nil {
-		return "", fmt.Errorf("job: %s was built at %s, which %s cannot find: %w", exe, build.Commit, drv.Name(), err)
+		return "", fmt.Errorf("jobs: %s was built at %s, which %s cannot find: %w", exe, build.Commit, drv.Name(), err)
 	}
 	base, err := drv.FindCommit(ctx, root, revision)
 	if err != nil {
-		return "", fmt.Errorf("job: the checkpoint %s is a commit %s cannot find: %w", revision, drv.Name(), err)
+		return "", fmt.Errorf("jobs: the checkpoint %s is a commit %s cannot find: %w", revision, drv.Name(), err)
 	}
 	ws, missing := s.loadedWorkspace()
 	if missing != "" {
-		return "", fmt.Errorf("job: the build inputs of ./%s are unknown, since %s", binaryName, missing)
+		return "", fmt.Errorf("jobs: the build inputs of ./%s are unknown, since %s", binaryName, missing)
 	}
 	inputs, err := ChangedBuildInputs(ctx, drv, root, ws.Projects, built.ID, base.ID)
 	if err != nil || len(inputs) == 0 {
@@ -924,7 +924,7 @@ func ShortRevision(id string) string {
 func (s *Store) DiscardWorktree(ctx context.Context, wt job.Worktree) error {
 	drv, why := resolveDriver(ctx, wt.Source)
 	if drv == nil {
-		return fmt.Errorf("job: the checkout %s stays, since %s", wt.Root, why)
+		return fmt.Errorf("jobs: the checkout %s stays, since %s", wt.Root, why)
 	}
 	return drv.DiscardCheckout(ctx, wt.Source, wt.Root, wt.Base)
 }
@@ -949,7 +949,7 @@ func BinaryDigest(bin string) (string, error) {
 	defer f.Close()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
-		return "", fmt.Errorf("job: hash %s: %w", bin, err)
+		return "", fmt.Errorf("jobs: hash %s: %w", bin, err)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
@@ -1089,7 +1089,7 @@ func (s *Store) PinBinary(ctx context.Context, id string) ([]job.Job, error) {
 	}
 	wt := rows[i].Worktree
 	if !wt.Standing() {
-		return nil, fmt.Errorf("job: %s owns no standing checkout, so it has no binary to pin", id)
+		return nil, fmt.Errorf("jobs: %s owns no standing checkout, so it has no binary to pin", id)
 	}
 	bin := filepath.Join(wt.Root, binaryName)
 	digest, err := BinaryDigest(bin)

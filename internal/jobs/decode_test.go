@@ -113,7 +113,7 @@ func TestDecodeRefusesAnUnmetRequirement(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := decodeDeclaration(declaration(`"requires":["never-implemented"]`, `"id":"adj/store"`))
-	assert.Equal(t, fmt.Sprintf(`job: the job requires "never-implemented", which this magus (%s) lacks, update magus`,
+	assert.Equal(t, fmt.Sprintf(`jobs: the job requires "never-implemented", which this magus (%s) lacks, update magus`,
 		job.APIVersion), err.Error())
 
 	row, _, err := decodeDeclaration(declaration(`"requires":["claim-declarations"]`, `"id":"adj/store"`))
@@ -307,7 +307,7 @@ func TestReadInputTypesTheRecordsDefect(t *testing.T) {
 	}
 
 	_, err := readInput(iotest.ErrReader(errors.New("pipe closed")), "job")
-	require.ErrorContains(t, err, "job: read the job: pipe closed")
+	require.ErrorContains(t, err, "jobs: read the job: pipe closed")
 	var invalid *invalidInput
 	assert.NotErrorAs(t, err, &invalid)
 

@@ -182,7 +182,7 @@ func (s *Store) historyPath() (string, error) {
 		err = configgen.ApplyEnv(&cfg, os.Getenv)
 	}
 	if err != nil {
-		return "", fmt.Errorf("job: read history_path for the recorded job outcomes: %w", err)
+		return "", fmt.Errorf("jobs: read history_path for the recorded job outcomes: %w", err)
 	}
 	return cfg.HistoryPath, nil
 }
@@ -260,7 +260,7 @@ func (e endings) record(ctx context.Context, ended int64) error {
 		}
 		return nil
 	}); err != nil {
-		return fmt.Errorf("job: record the outcome of %s: %w", strings.Join(ids, ", "), err)
+		return fmt.Errorf("jobs: record the outcome of %s: %w", strings.Join(ids, ", "), err)
 	}
 	return nil
 }
@@ -335,14 +335,14 @@ func (s *Store) jobHistory(ctx context.Context) ([]types.JobOutcome, error) {
 	}
 	var h forecast.History
 	if err := h.Load(ctx, path); err != nil {
-		return nil, fmt.Errorf("job: %w", err)
+		return nil, fmt.Errorf("jobs: %w", err)
 	}
 	return h.Jobs, nil
 }
 
 // errNoSuchJob is how an observation's apply declines a row that is not there without
 // inventing a lease nobody declared.
-var errNoSuchJob = errors.New("job: no such lease")
+var errNoSuchJob = errors.New("jobs: no such lease")
 
 // RecordRework counts one more rework round on job id: its holder handed back and was sent
 // more work. An observation, like [job.Store.RecordUnattributedWrite]: the guard noting what a
@@ -351,7 +351,7 @@ var errNoSuchJob = errors.New("job: no such lease")
 func (s *Store) RecordRework(ctx context.Context, id string) error {
 	_, err := s.Mutate(ctx, id, job.AsObservation, func(cur *job.Job, exists bool, _ int64) error {
 		if !exists {
-			return fmt.Errorf("job: no such lease %q: %w", id, errNoSuchJob)
+			return fmt.Errorf("jobs: no such lease %q: %w", id, errNoSuchJob)
 		}
 		cur.ReworkRounds++
 		return nil

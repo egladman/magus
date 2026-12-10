@@ -220,7 +220,7 @@ func NewStore(loc Location) *Store {
 // working directory.
 func (s *Store) open() *Store {
 	if s.path == "" && s.err == nil {
-		s.Store = job.Unopened(errors.New("job: this store names no file: open it with NewStore"))
+		s.Store = job.Unopened(errors.New("jobs: this store names no file: open it with NewStore"))
 		return s
 	}
 	if s.err != nil {
@@ -309,11 +309,11 @@ func (s *Store) now() time.Time {
 // jobsPath places the jobs file: <XDG state>/magus/jobs/<repo>/jobs.jsonl.
 func jobsPath(loc Location) (string, error) {
 	if loc.StateBase == "" {
-		return "", errors.New("job: no user state dir: the caller passes Location.StateBase")
+		return "", errors.New("jobs: no user state dir: the caller passes Location.StateBase")
 	}
 	dir, err := vcs.StateDir(loc.StateBase, "jobs", loc.Root)
 	if err != nil {
-		return "", fmt.Errorf("job: %w", err)
+		return "", fmt.Errorf("jobs: %w", err)
 	}
 	return filepath.Join(dir, jobsFileName), nil
 }
@@ -361,7 +361,7 @@ func diagnose(err error) error {
 			legacy.Path, shellQuote(legacy.Document), shellQuote(legacy.Document), file.StoreDiagnostic(legacy.Err))
 	}
 	if refused, ok := errors.AsType[*job.GrantRefusedError](err); ok {
-		return fmt.Errorf("job: a grant is a person's keystroke, and this process acts under lease %q: a person types `%s job grant` at their own terminal", refused.Lease, hint.BinaryName())
+		return fmt.Errorf("jobs: a grant is a person's keystroke, and this process acts under lease %q: a person types `%s job grant` at their own terminal", refused.Lease, hint.BinaryName())
 	}
 	if errors.Is(err, job.ErrUnknownJob) {
 		return fmt.Errorf("%w: `%s` lists the declared ids", err, hint.LsJobs)
@@ -441,10 +441,10 @@ func (s *Store) holderTrail(checkoutRoot string) (string, error) {
 		}
 	}
 	if s.activityBase == nil {
-		return "", fmt.Errorf("job: nothing resolves the activity log of the checkout at %s", checkoutRoot)
+		return "", fmt.Errorf("jobs: nothing resolves the activity log of the checkout at %s", checkoutRoot)
 	}
 	if _, err := os.Stat(checkoutRoot); err != nil {
-		return "", fmt.Errorf("job: the checkout holding the activity log is gone: %w", err)
+		return "", fmt.Errorf("jobs: the checkout holding the activity log is gone: %w", err)
 	}
 	return s.activityBase(checkoutRoot)
 }
@@ -495,7 +495,7 @@ func (s *Store) writeHook(ctx context.Context, e *job.WriteEvent) error {
 		}
 		here, _ := filepath.Abs(s.root)
 		if kept := endCheckout(ctx, e.Rows, here, *row, *row.Worktree, nil); kept != "" {
-			return fmt.Errorf("job: %s owns the checkout %s, which stays, so the row stays with it: %s",
+			return fmt.Errorf("jobs: %s owns the checkout %s, which stays, so the row stays with it: %s",
 				e.ID, row.Worktree.Root, kept)
 		}
 		*row = row.Clone()
@@ -550,7 +550,7 @@ func (s *Store) pruneFootprints(rows []job.Job) {
 func (s *Store) migrate(ctx context.Context, storePath string, _ apiversion.APIVersion, lines []codeclines.Entry) error {
 	read, err := codeclines.Read(storePath)
 	if err != nil {
-		return fmt.Errorf("job: %w", err)
+		return fmt.Errorf("jobs: %w", err)
 	}
 	header, headed := storeHeader(read.Lines)
 	last := headerWriter(header)
@@ -662,7 +662,7 @@ func runningWriter(ctx context.Context) storeWriter {
 func stampHeader(e migrate.Entry, w storeWriter) (migrate.Entry, error) {
 	raw, err := json.Marshal(w)
 	if err != nil {
-		return nil, fmt.Errorf("job: stamping the writer: %w", err)
+		return nil, fmt.Errorf("jobs: stamping the writer: %w", err)
 	}
 	e[writerMember] = raw
 	return e, nil
@@ -697,7 +697,7 @@ func (s *Store) beforeWrite(ctx context.Context, f *job.Rows, now time.Time) err
 	}
 	raw, err := json.Marshal(runningWriter(ctx))
 	if err != nil {
-		return fmt.Errorf("job: stamping the writer: %w", err)
+		return fmt.Errorf("jobs: stamping the writer: %w", err)
 	}
 	*f = f.WithMember(writerMember, raw)
 	// compat: see migrate.Store.Count.
@@ -735,7 +735,7 @@ type staleWriterError struct {
 }
 
 func (e *staleWriterError) Error() string {
-	return fmt.Sprintf("job: job store %s was not written, because this magus is stale against %s: %v", e.Path, cmp.Or(e.Root, "the working directory"), e.Err)
+	return fmt.Sprintf("jobs: job store %s was not written, because this magus is stale against %s: %v", e.Path, cmp.Or(e.Root, "the working directory"), e.Err)
 }
 
 func (e *staleWriterError) Unwrap() error { return e.Err }
@@ -751,7 +751,7 @@ type headerlessStoreError struct {
 }
 
 func (e *headerlessStoreError) Error() string {
-	return fmt.Sprintf("job: job store %s has no header line, and line %d is an enveloped row, which only a store at %s or later holds:"+
+	return fmt.Sprintf("jobs: job store %s has no header line, and line %d is an enveloped row, which only a store at %s or later holds:"+
 		" its header was lost, and replaying every migration from the first over these rows would guess at what wrote them, so nothing was read or written:"+
 		" move it aside with `mv %s %s.damaged` and fork the jobs again",
 		e.Path, e.Line, envelopedAt(), shellQuote(e.Path), shellQuote(e.Path))
@@ -808,12 +808,12 @@ func (e *offBaseMigrationError) Error() string {
 		self += ", read from Go's VCS stamp because it carries no magus version stamp"
 	}
 	if e.Foreign {
-		return fmt.Sprintf("job: job store %s is at %s, and this magus (%s) writes %s, but %s:"+
+		return fmt.Sprintf("jobs: job store %s is at %s, and this magus (%s) writes %s, but %s:"+
 			" a binary this workspace's history did not build migrates only on a clean magus version stamp, so nothing was read or written%s:"+
 			" install a magus release, build magus in a clean checkout of the workspace whose history this store holds, or run this binary under its own XDG_STATE_HOME",
 			e.Path, e.Found, self, e.Known, e.Why, e.Last.named())
 	}
-	return fmt.Sprintf("job: job store %s is at %s, and this magus (%s) writes %s, but %s:"+
+	return fmt.Sprintf("jobs: job store %s is at %s, and this magus (%s) writes %s, but %s:"+
 		" every checkout and branch shares the store, and once migrated every magus built on %s refuses it as newer, so nothing was read or written%s:"+
 		" rebuild magus from %s, or run this binary under its own XDG_STATE_HOME",
 		e.Path, e.Found, self, e.Known, e.Why, base, e.Last.named(), base)

@@ -58,7 +58,7 @@ func (s *Store) stored(ctx context.Context, id string) (job.Job, error) {
 }
 
 // errNarrowedAlready is apply's sentinel for a call that adds nothing.
-var errNarrowedAlready = errors.New("job: hold already narrowed")
+var errNarrowedAlready = errors.New("jobs: hold already narrowed")
 
 // NarrowHold narrows live job id's whole-file hold on file to claims.
 // It adds `file#<word>` for each declaration in touched id does not claim
@@ -68,11 +68,11 @@ var errNarrowedAlready = errors.New("job: hold already narrowed")
 // places, a non-live row, and a declaration another live row claims.
 func NarrowHold(ctx context.Context, store *Store, id, file string, touched []string, takenBy string) (job.Job, []string, error) {
 	if store == nil || store.root == "" {
-		return job.Job{}, nil, errors.New("job: no workspace to narrow a hold in")
+		return job.Job{}, nil, errors.New("jobs: no workspace to narrow a hold in")
 	}
 	file = path.Clean(strings.TrimSpace(file))
 	if strings.ContainsAny(file, globMeta) {
-		return job.Job{}, nil, fmt.Errorf("job: %s is a pattern, and a declaration lives in one file", file)
+		return job.Job{}, nil, fmt.Errorf("jobs: %s is a pattern, and a declaration lives in one file", file)
 	}
 	driver, drivers, err := claimDrivers(ctx, store.root, []string{file})
 	if err != nil {
@@ -92,9 +92,9 @@ func NarrowHold(ctx context.Context, store *Store, id, file string, touched []st
 		case !exists:
 			return fmt.Errorf("%q: %w", id, job.ErrUnknownJob)
 		case !Editing(*cur):
-			return fmt.Errorf("job: %s is %s and holds nothing to narrow", id, cur.State)
+			return fmt.Errorf("jobs: %s is %s and holds nothing to narrow", id, cur.State)
 		case !wholeFileHeld(*cur, file):
-			return fmt.Errorf("job: no whole-file write path of %s covers %s, so there is no hold on it to narrow", id, file)
+			return fmt.Errorf("jobs: no whole-file write path of %s covers %s, so there is no hold on it to narrow", id, file)
 		}
 		var err error
 		added, err = claimTouched(*cur, rows, id, file, touched, all)
@@ -251,7 +251,7 @@ func ReleaseRequestDisposed(ctx context.Context, root string, req sessions.Atten
 	}
 	base, err := xdg.StateDir()
 	if err != nil {
-		return fmt.Errorf("job: resolve the user state dir: %w", err)
+		return fmt.Errorf("jobs: resolve the user state dir: %w", err)
 	}
 	return NewStore(Location{Root: root, StateBase: base}).CloseReleaseRequest(ctx, req.ID)
 }
@@ -267,7 +267,7 @@ func claimTouched(cur job.Job, rows []job.Job, id, file string, touched, all []s
 			continue
 		}
 		if owner, claim, taken := claimedByOther(rows, id, file, d); taken {
-			return nil, fmt.Errorf("job: %s#%s is lease %s's claim, so %s cannot add %s", file, claim, owner, id, d)
+			return nil, fmt.Errorf("jobs: %s#%s is lease %s's claim, so %s cannot add %s", file, claim, owner, id, d)
 		}
 		word := claimWord(d, all)
 		held = append(held, word)
