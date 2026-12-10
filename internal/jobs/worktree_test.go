@@ -1355,15 +1355,16 @@ func (s *BinaryPinSuite) TestACheckoutARowWorksInIsHeldThoughNothingIsPinned() {
 
 // A row reading in the checkout with no worktree there has nothing PinBinary pins.
 func (s *BinaryPinSuite) TestAHolderWithNoStandingWorktreeIsNamedNoPin() {
-	_, err := s.store.Update(s.T().Context(), "w1", func(cur *job.Job) {
-		cur.ReadOnly, cur.CheckoutRoot = true, s.row.Worktree.Root
-		cur.Worktree.Removed = 1
+	_, err := s.store.Update(s.T().Context(), "w1", func(cur *job.Job) { cur.State = job.StatePass })
+	s.Require().NoError(err)
+	_, err = s.store.Update(s.T().Context(), "scout", func(cur *job.Job) {
+		*cur = job.Job{ID: "scout", State: job.StateRunning, ReadOnly: true, CheckoutRoot: s.row.Worktree.Root}
 	})
 	s.Require().NoError(err)
 	u := s.unpinned(s.bin)
-	s.Contains(u.Why, "job w1 works in its checkout")
+	s.Contains(u.Why, "job scout works in its checkout")
 	s.NotContains(u.Why, "job pin")
-	_, err = s.store.PinBinary(s.T().Context(), "w1")
+	_, err = s.store.PinBinary(s.T().Context(), "scout")
 	s.Require().Error(err, "the pin the refusal leaves out would fail")
 }
 
