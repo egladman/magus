@@ -312,7 +312,7 @@ func TestReadInputTypesTheRecordsDefect(t *testing.T) {
 	assert.NotErrorAs(t, err, &invalid)
 
 	_, err = DecodeResult(strings.NewReader(""))
-	require.EqualError(t, err, "job: the result is empty")
+	require.EqualError(t, err, "jobs: the result is empty")
 }
 
 // A declaration REPLACES: an omitted field is cleared, which is what a person typing the
