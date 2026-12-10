@@ -118,7 +118,7 @@ func TestGateWaiverLetsThatCommitAloneThrough(t *testing.T) {
 
 	v = waivedPush(t, "abc1234", func(ctx context.Context, store *jobs.Store) {
 		waive(ctx, store)
-		_, err := revokeGateWaiver(ctx, store, waived)
+		_, err := appendGateWaiver(ctx, store, gateWaiver{Commit: waived, Revoked: true})
 		require.NoError(t, err)
 	})
 	assert.Equal(t, verdict.Judgment{Decision: verdict.Deny, Rule: string(denyRulePushUnverified)}, judgedAs(v), "a revoked waiver covers nothing")

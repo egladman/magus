@@ -79,7 +79,7 @@ func GrantForCommit(ctx context.Context, out io.Writer, dir, rev string, rest []
 		return err
 	}
 	if opts.Revoke {
-		if _, err := revokeGateWaiver(ctx, store, commit); err != nil {
+		if _, err := appendGateWaiver(ctx, store, gateWaiver{Commit: commit, Revoked: true}); err != nil {
 			return fmt.Errorf("magus job grant: %w", err)
 		}
 		fmt.Fprintf(out, "revoked the waiver of %s: a push of it meets the gate again\n", commit)

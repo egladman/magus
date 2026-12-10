@@ -149,12 +149,6 @@ func waiveGate(ctx context.Context, store *jobs.Store, commit, reason string) (g
 	return appendGateWaiver(ctx, store, gateWaiver{Commit: commit, Reason: reason})
 }
 
-// revokeGateWaiver ends commit's waiver, recording who ended it. Revoking a waiver that is
-// not there still writes the line.
-func revokeGateWaiver(ctx context.Context, store *jobs.Store, commit string) (gateWaiver, error) {
-	return appendGateWaiver(ctx, store, gateWaiver{Commit: commit, Revoked: true})
-}
-
 func appendGateWaiver(ctx context.Context, store *jobs.Store, w gateWaiver) (gateWaiver, error) {
 	if actor := store.Actor(); actor.Bound() {
 		return gateWaiver{}, fmt.Errorf("guard: a waiver is a person's keystroke, and this process acts under lease %q: a person types `%s job grant --commit` at their own terminal", actor.Lease, hint.BinaryName())
