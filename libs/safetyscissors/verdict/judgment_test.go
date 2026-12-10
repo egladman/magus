@@ -31,12 +31,13 @@ func (s *JudgmentSuite) TestWireShapeKeepsEveryKeyInOrder() {
 			Why:   "because",
 			Reads: true,
 		}},
+		Notice: "for the person",
 	}
 	got, err := json.Marshal(full)
 	s.Require().NoError(err)
 	s.Equal(`{"api_version":"safetyscissors.verdict/v1alpha2","decision":"deny","reason":"no <b>","context":"fyi","rule":"some-rule",`+
 		`"lease":"job-a","lease_from":"flag","next_steps":[{"id":"deny-remedy-some-rule","run":"magus run test . && echo done",`+
-		`"argv":["magus","run","test","."],"why":"because","reads":true}]}`, string(got))
+		`"argv":["magus","run","test","."],"why":"because","reads":true}],"notice":"for the person"}`, string(got))
 
 	var back Judgment
 	s.Require().NoError(json.Unmarshal(got, &back))
@@ -47,6 +48,24 @@ func (s *JudgmentSuite) TestADeferNamesOnlyItsDecision() {
 	deferred, err := json.Marshal(Judgment{APIVersion: APIVersion, Decision: Defer})
 	s.Require().NoError(err)
 	s.Equal(`{"api_version":"safetyscissors.verdict/v1alpha1","decision":"defer"}`, string(deferred))
+}
+
+// A glue older than the notice reads the envelope it always did: the notice comes last and
+// leaves the decision a defer.
+func (s *JudgmentSuite) TestANoticeRidesADeferUnchanged() {
+	noticed, err := json.Marshal(Judgment{APIVersion: APIVersion, Decision: Defer, Notice: "n"})
+	s.Require().NoError(err)
+	s.Equal(`{"api_version":"safetyscissors.verdict/v1alpha1","decision":"defer","notice":"n"}`, string(noticed))
+
+	var older struct {
+		Decision Decision `json:"decision"`
+		Reason   string   `json:"reason"`
+		Context  string   `json:"context"`
+	}
+	s.Require().NoError(json.Unmarshal(noticed, &older))
+	s.Equal(Defer, older.Decision)
+	s.Empty(older.Reason)
+	s.Empty(older.Context)
 }
 
 // The retired names are refused on the way in, so an envelope from an older build fails
