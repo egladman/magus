@@ -1299,8 +1299,15 @@ func (s *LoadRecoverySuite) TestARevertOfAnUnpushedCommitPasses() {
 	}
 }
 
-func (s *LoadRecoverySuite) TestAnUnresolvedPolicyKeepsTheAgentRepairRoutesOpen() {
+// unresolved makes the working tree load with this binary while the approved side fails
+// to resolve.
+func (s *LoadRecoverySuite) unresolved() {
+	carryOwnContract(s.T(), s.root)
 	s.deps = approvedUnresolvedDeps()
+}
+
+func (s *LoadRecoverySuite) TestAnUnresolvedPolicyKeepsTheAgentRepairRoutesOpen() {
+	s.unresolved()
 	head := s.git("rev-parse", "HEAD")
 	for _, line := range []string{"git revert --no-edit " + head[:9], "git reset --keep " + s.checkpoint[:9], "git cherry-pick --abort", "git merge --abort"} {
 		v := s.judge(line)
@@ -1309,10 +1316,11 @@ func (s *LoadRecoverySuite) TestAnUnresolvedPolicyKeepsTheAgentRepairRoutesOpen(
 }
 
 func (s *LoadRecoverySuite) TestAnUnresolvedPolicyHoldsACherryPickOfAnyCommit() {
-	s.deps = approvedUnresolvedDeps()
+	s.unresolved()
 	for _, line := range []string{"git cherry-pick " + s.checkpoint[:9], "git cherry-pick -x " + s.checkpoint[:9], "git cherry-pick --continue", "git cherry-pick --skip"} {
 		v := s.judge(line)
 		s.Equal(verdict.Deny, v.Decision, "%s: %s", line, v.Reason)
+		s.Contains(v.Reason, "this command"+unresolvedSay, line)
 	}
 }
 
