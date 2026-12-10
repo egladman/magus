@@ -1469,12 +1469,15 @@ func analyzerDependencies(m *Magus, p *types.Project, target string) map[types.T
 func assertLintBuildsNothing(t *testing.T, p *types.Project, deps map[types.TargetRef]bool) {
 	t.Helper()
 	assert.False(t, deps[types.TargetRef{Project: ".", Target: "install"}], "lint reaches the root install; it must only run the installed binary")
-	// libs/proofread is the one writer of the binary, so its own lint is ordered after the linker.
+	// libs/proofread is the one writer of the binary, so only its own lint may reach the linker.
 	own := map[types.TargetRef]bool{}
 	for ref := range deps {
-		if ref != customGcl {
+		if ref != customGcl || p.Path != customGcl.Project {
 			own[ref] = true
 		}
+	}
+	if p.Path != customGcl.Project {
+		assert.False(t, deps[customGcl], "lint reaches custom-gcl, the one linker of the binary")
 	}
 	calls := analyzerLintCalls(t, p, own)
 	assert.NotContains(t, calls, "magusfiles/quality/run-golangci/linkFresh", "lint must refuse a stale binary, never link one")
