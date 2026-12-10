@@ -192,36 +192,36 @@ in it can change what a later one writes, and the layer that results is cached a
 had not. It is for content a tool checks itself, such as a compiler cache keyed by
 source hashes. The reference page for `PersistentDir` says so.
 
-| #  | item                                                                                                                                                             | where                                             | State                                     |
-| -- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------- |
-| 1  | `container.api`, `MAGUS_CONTAINER_API`, `--container-api`; unset refuses naming the key                                                                          | `internal/config`                                 | planned (first slice)                     |
-| 2  | a client for the container API over a unix socket, on `net/http`, with no SDK                                                                                    | `internal/container`                              | planned (first slice)                     |
-| 3  | an in-process container API for tests, served on a unix socket; a process is a Go function over a file tree                                                      | `internal/container/apitest`                      | planned (first slice)                     |
-| 4  | a root filesystem index of a layout: each path's kind, mode, owner, size, link target and extended attributes, with whiteouts honored                            | `libs/image`                                      | planned (first slice)                     |
-| 5  | a process layer written from an exported root filesystem and a change list, against the index: hard links, extended attributes, any mode, whiteouts, opaque directories | `libs/image`                                | planned (first slice)                     |
-| 6  | one history entry per process layer: the argv and the names of its env, never a value                                                                            | `libs/image`                                      | planned (first slice)                     |
-| 7  | the process key, and cache entries in `container/layers.jsonl` beside their blobs                                                                                | `internal/container`                              | planned (first slice)                     |
-| 8  | `container\layer`: load the layout, run, export, write the layer, re-hash the mounts; an `egress` layer runs again under the `update` charm                      | `internal/container`, the `std` package           | planned (first slice)                     |
-| 9  | `image\LayoutTree`: place paths from another layout's root filesystem                                                                                            | `libs/image`, `types/image`                       | planned (first slice)                     |
-| 10 | a spike against one real container API, before row 8 is called done: the checks listed under "What the spike checks"                                             | a script under `hack`                             | planned                                   |
-| 11 | `magus doctor` says `container.api` is unset and prints the documented socket path of each tool as text                                                          | `internal/doctor`                                 | planned (first slice)                     |
-| 12 | `magus container try`, `keep`, `drop`, `ls`, `promote` over a layout directory edited in place under a lock                                                      | `internal/commands`, `internal/container`         | planned (second slice)                    |
-| 13 | a `layer` journal record for every layer written or reused, with its digest, hit or miss, and the reason                                                         | `libs/safetyscissors/journal`, `internal/recorder` | planned (second slice)                    |
-| 14 | at the trace log level, one log record per request to the container API                                                                                          | `internal/container`                              | planned (second slice)                    |
-| 15 | `magus container ping`: connect and print what answered                                                                                                          | `internal/commands`                               | planned (second slice)                    |
-| 16 | guides, reference pages, glossary entries and one page per refusal code                                                                                          | `docs`                                            | planned (second slice)                    |
-| 17 | a std module registers dot-commands with the prompt; `.try`, `.keep`, `.drop`, `.ls` and `.back` in the REPL and in pry                                          | `internal/interp/repl.go`, the `std` package      | proposed (after ADR 0073 rows 7, 9 and 16) |
-| 18 | `--step` pauses before a container process                                                                                                                       | `internal/interp/step_gate.go`                    | proposed (after ADR 0073 row 9)           |
-| 19 | a retained image in the container API, so the next process starts without a load                                                                                 | `internal/container`                              | proposed (after row 10)                   |
-| 20 | `.shell <argv>`: an interactive shell in a container, whose changes are discarded                                                                                | `internal/container`                              | proposed                                  |
-| 21 | device nodes and fifos in a process layer                                                                                                                        | `libs/image`                                      | proposed                                  |
-| 22 | a layout whose platform the container API emulates, allowed by a `container.emulate` list                                                                        | `internal/config`                                 | proposed                                  |
-| 23 | a `Secret` in a process's environment, and a secret file                                                                                                         | the `std` package                                 | proposed                                  |
-| 24 | the same tests against Docker Desktop, colima, podman machine and OrbStack                                                                                       | a test kind charm                                 | proposed                                  |
-| 25 | `magus clean` removes the containers, persistent directories and retained images magus labeled, and skips a waiting try                                          | `magus clean`                                     | proposed                                  |
-| 26 | the console's run view lists `layer` records                                                                                                                     | `console`                                         | proposed                                  |
-| 27 | a stop after a failed container process                                                                                                                          | left to ADR 0073 row 20                           | not built                                 |
-| 28 | sharing process layers between machines through a registry                                                                                                       | none                                              | not built                                 |
+| #  | item                                                                                                                                                                    | where                                              | State                                      |
+| -- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
+| 1  | `container.api`, `MAGUS_CONTAINER_API`, `--container-api`; unset refuses naming the key                                                                                 | `internal/config`                                  | planned (first slice)                      |
+| 2  | a client for the container API over a unix socket, on `net/http`, with no SDK                                                                                           | `internal/container`                               | planned (first slice)                      |
+| 3  | an in-process container API for tests, served on a unix socket; a process is a Go function over a file tree                                                             | `internal/container/apitest`                       | planned (first slice)                      |
+| 4  | a root filesystem index of a layout: each path's kind, mode, owner, size, link target and extended attributes, with whiteouts honored                                   | `libs/image`                                       | planned (first slice)                      |
+| 5  | a process layer written from an exported root filesystem and a change list, against the index: hard links, extended attributes, any mode, whiteouts, opaque directories | `libs/image`                                       | planned (first slice)                      |
+| 6  | one history entry per process layer: the argv and the names of its env, never a value                                                                                   | `libs/image`                                       | planned (first slice)                      |
+| 7  | the process key, and cache entries in `container/layers.jsonl` beside their blobs                                                                                       | `internal/container`                               | planned (first slice)                      |
+| 8  | `container\layer`: load the layout, run, export, write the layer, re-hash the mounts; an `egress` layer runs again under the `update` charm                             | `internal/container`, the `std` package            | planned (first slice)                      |
+| 9  | `image\LayoutTree`: place paths from another layout's root filesystem                                                                                                   | `libs/image`, `types/image`                        | planned (first slice)                      |
+| 10 | a spike against one real container API, before row 8 is called done: the checks listed under "What the spike checks"                                                    | a script under `hack`                              | planned                                    |
+| 11 | `magus doctor` says `container.api` is unset and prints the documented socket path of each tool as text                                                                 | `internal/doctor`                                  | planned (first slice)                      |
+| 12 | `magus container try`, `keep`, `drop`, `ls`, `promote` over a layout directory edited in place under a lock                                                             | `internal/commands`, `internal/container`          | planned (second slice)                     |
+| 13 | a `layer` journal record for every layer written or reused, with its digest, hit or miss, and the reason                                                                | `libs/safetyscissors/journal`, `internal/recorder` | planned (second slice)                     |
+| 14 | at the trace log level, one log record per request to the container API                                                                                                 | `internal/container`                               | planned (second slice)                     |
+| 15 | `magus container ping`: connect and print what answered                                                                                                                 | `internal/commands`                                | planned (second slice)                     |
+| 16 | guides, reference pages, glossary entries and one page per refusal code                                                                                                 | `docs`                                             | planned (second slice)                     |
+| 17 | a std module registers dot-commands with the prompt; `.try`, `.keep`, `.drop`, `.ls` and `.back` in the REPL and in pry                                                 | `internal/interp/repl.go`, the `std` package       | proposed (after ADR 0073 rows 7, 9 and 16) |
+| 18 | `--step` pauses before a container process                                                                                                                              | `internal/interp/step_gate.go`                     | proposed (after ADR 0073 row 9)            |
+| 19 | a retained image in the container API, so the next process starts without a load                                                                                        | `internal/container`                               | proposed (after row 10)                    |
+| 20 | `.shell <argv>`: an interactive shell in a container, whose changes are discarded                                                                                       | `internal/container`                               | proposed                                   |
+| 21 | device nodes and fifos in a process layer                                                                                                                               | `libs/image`                                       | proposed                                   |
+| 22 | a layout whose platform the container API emulates, allowed by a `container.emulate` list                                                                               | `internal/config`                                  | proposed                                   |
+| 23 | a `Secret` in a process's environment, and a secret file                                                                                                                | the `std` package                                  | proposed                                   |
+| 24 | the same tests against Docker Desktop, colima, podman machine and OrbStack                                                                                              | a test kind charm                                  | proposed                                   |
+| 25 | `magus clean` removes the containers, persistent directories and retained images magus labeled, and skips a waiting try                                                 | `magus clean`                                      | proposed                                   |
+| 26 | the console's run view lists `layer` records                                                                                                                            | `console`                                          | proposed                                   |
+| 27 | a stop after a failed container process                                                                                                                                 | left to ADR 0073 row 20                            | not built                                  |
+| 28 | sharing process layers between machines through a registry                                                                                                              | none                                               | not built                                  |
 
 The first slice is rows 1 to 9 and 11. Every one is tested with no container API and
 depends on no unbuilt row of ADR 0073. Row 10 runs against one real container API and
@@ -265,11 +265,11 @@ refused, naming the path, until row 21. A placed layer keeps the rules ADR 0018 
 
 This was weighed against two other ways to read what a process did:
 
-| way                                                                             | faithful to                                                                                  | requests per layer                    | bytes read per layer                                      |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------- |
-| `changes`, then `archive` for each changed path                                 | names and bytes. Each call returns a whole subtree, and deletions come from the list alone   | one, plus one per changed path        | each changed subtree, unchanged files included            |
-| `changes`, then one `export`, against the index. Decided                        | every tar header the export carries, and deletions and opaque directories computed by magus  | two                                   | the whole root filesystem                                 |
-| save the container as an image, then export that image and re-encode its top layer | the container API's own whiteouts and opaque markers                                      | three: save, export, remove           | every layer of the image, with bytes a later layer hides |
+| way                                                                                | faithful to                                                                                 | requests per layer             | bytes read per layer                                     |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------- |
+| `changes`, then `archive` for each changed path                                    | names and bytes. Each call returns a whole subtree, and deletions come from the list alone  | one, plus one per changed path | each changed subtree, unchanged files included           |
+| `changes`, then one `export`, against the index. Decided                           | every tar header the export carries, and deletions and opaque directories computed by magus | two                            | the whole root filesystem                                |
+| save the container as an image, then export that image and re-encode its top layer | the container API's own whiteouts and opaque markers                                        | three: save, export, remove    | every layer of the image, with bytes a later layer hides |
 
 The middle row is the decision. Two requests whatever the process changed, one
 sequential read, and the deletion rule is magus's own, computed from an index the
@@ -333,17 +333,17 @@ common version: **Not verified**.
 
 The same test applies to every other value a tool could guess:
 
-| value               | where it comes from                                                                             | what magus refuses to do                                     |
-| ------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| socket              | `container.api`, required                                                                       | read `DOCKER_HOST` or a context; test a path                 |
-| platform            | the layout's own manifest, which `image\pull` was told (**read**: `ImagePull` takes `platform`) | use the host's or the container API's architecture           |
-| emulation           | refused: a layout whose platform the container API does not run natively is an error, until row 22 | emulate because the tool happens to allow it              |
-| network             | the `network` argument, required, `none` or `egress`                                            | default to either; publish a port; add a host name           |
-| mounts              | the `mounts` argument, empty unless written                                                     | mount the workspace, the home directory or the socket        |
-| persistent directories | the `persistentDirs` argument, empty unless written                                          | create one a call does not name                              |
-| user and cwd        | `Process.user` and `Process.cwd`, required                                                      | inherit them from the image config                           |
-| environment         | the layout's config `Env`, then `Process.env`                                                   | pass the host's environment; keep an entrypoint              |
-| shell               | `Process.args`; for a line typed at the command line, `--wrap bash` or `--wrap none`, required  | wrap a line in `/bin/sh -c`                                  |
+| value                  | where it comes from                                                                                | what magus refuses to do                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| socket                 | `container.api`, required                                                                          | read `DOCKER_HOST` or a context; test a path          |
+| platform               | the layout's own manifest, which `image\pull` was told (**read**: `ImagePull` takes `platform`)    | use the host's or the container API's architecture    |
+| emulation              | refused: a layout whose platform the container API does not run natively is an error, until row 22 | emulate because the tool happens to allow it          |
+| network                | the `network` argument, required, `none` or `egress`                                               | default to either; publish a port; add a host name    |
+| mounts                 | the `mounts` argument, empty unless written                                                        | mount the workspace, the home directory or the socket |
+| persistent directories | the `persistentDirs` argument, empty unless written                                                | create one a call does not name                       |
+| user and cwd           | `Process.user` and `Process.cwd`, required                                                         | inherit them from the image config                    |
+| environment            | the layout's config `Env`, then `Process.env`                                                      | pass the host's environment; keep an entrypoint       |
+| shell                  | `Process.args`; for a line typed at the command line, `--wrap bash` or `--wrap none`, required     | wrap a line in `/bin/sh -c`                           |
 
 A mount is created with the API's `Mounts` member, never `Binds`, so a source the tool
 does not share fails at create instead of arriving as an empty directory, as ADR 0003
@@ -512,13 +512,13 @@ Row 17, after ADR 0073 rows 7, 9 and 16:
 
 The words keep the one meaning ADR 0073 gave each:
 
-| word               | meaning in ADR 0073                              | meaning here                                                                            |
-| ------------------ | ------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| stop               | a run halts at a line or at a command; pry opens | the same, and this record adds none                                                     |
-| `--step`           | pause before each subprocess                     | the same. With row 18 a container process is a subprocess the gate pauses before        |
-| `--break`          | a line stop                                      | unchanged                                                                               |
-| the trace log level | `-vvv`, and nothing else turns tracing on       | the same. With row 14 it logs each request to the container API                         |
-| profile            | totals over a named region                       | unchanged. A process's duration is in its journal record                                |
+| word                | meaning in ADR 0073                              | meaning here                                                                     |
+| ------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| stop                | a run halts at a line or at a command; pry opens | the same, and this record adds none                                              |
+| `--step`            | pause before each subprocess                     | the same. With row 18 a container process is a subprocess the gate pauses before |
+| `--break`           | a line stop                                      | unchanged                                                                        |
+| the trace log level | `-vvv`, and nothing else turns tracing on        | the same. With row 14 it logs each request to the container API                  |
+| profile             | totals over a named region                       | unchanged. A process's duration is in its journal record                         |
 
 A process that makes a layer is never called a step. It is a process, and what it makes
 is a layer.
@@ -565,54 +565,54 @@ line, as ADR 0051 requires.
 
 magus keeps the words the OCI specs use and does not carry over a container tool's.
 
-| word exposed                    | meaning here                                                         | why this word                                                                                                        |
-| ------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| layer                           | one changeset in an image: placed files, or what one process changed | image-spec's word, kept by ADR 0018. `container\layer` is named for what it returns, as `image\layout` is            |
-| layout                          | an OCI image layout on disk                                          | kept by ADR 0018; it is what every call takes and returns                                                            |
-| base                            | the layout an image starts from                                      | kept by ADR 0018                                                                                                     |
-| root filesystem                 | a layout's layers applied in order                                   | the image config's `rootfs`                                                                                          |
-| whiteout, opaque whiteout       | a layer entry that deletes a path, or every child of a directory     | image-spec's words; `ls` shows each as deleted paths                                                                 |
-| history, `created_by`           | the config's record of what made each layer                          | image-spec's words                                                                                                   |
-| container                       | a running instance of an image                                       | ADR 0018 reserved it for this: "a Container is a running instance"                                                   |
-| container API                   | what answers at `container.api`                                      | the key's own name, from ADR 0003                                                                                    |
-| process, `args`, `env`, `cwd`, `user` | the one program a container runs                               | runtime-spec's `process` object, with its `user` as `uid` and `gid`                                                  |
-| mount                           | a read-only host directory a process sees                            | runtime-spec's `mounts`, with its `source` and `destination`                                                         |
-| persistent directory            | a named directory kept between processes                             | it says what it is. No other sense in the glossary                                                                   |
-| network, `none`, `egress`       | what a process can reach                                             | plain words; two values                                                                                              |
-| try, keep, drop                 | run a process; make its changes a layer; discard them                | plain verbs with no other sense in the glossary                                                                      |
-| promote                         | print the Buzz that rebuilds a layout                                | the owner's word for the act                                                                                         |
-| retained image                  | a disposable image the container API holds for a layout (row 19)     | it is retained, and the layout is the image                                                                          |
-| key, cache entry                | what a kept layer is stored under                                    | [Cache](../glossary/cache.md), unchanged                                                                             |
-| `--wrap`                        | how a typed line becomes an argv                                     | it says what happens to the line: wrapped in bash, or not wrapped                                                    |
-| REPL, pry                       | the Buzz prompt, and the same prompt at a stop                       | ADR 0073's, unchanged                                                                                                |
-| stop, `--step`                  | a run halts and pry opens; pause before each subprocess              | ADR 0073's, unchanged                                                                                                |
-| the trace log level             | the log level `-vvv` sets                                            | ADR 0073's phrase, always in full                                                                                    |
-| journal, `layer` record         | the record of what ran, and one line of it per layer                 | ADR 0051's, with one more kind                                                                                       |
+| word exposed                          | meaning here                                                         | why this word                                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| layer                                 | one changeset in an image: placed files, or what one process changed | image-spec's word, kept by ADR 0018. `container\layer` is named for what it returns, as `image\layout` is |
+| layout                                | an OCI image layout on disk                                          | kept by ADR 0018; it is what every call takes and returns                                                 |
+| base                                  | the layout an image starts from                                      | kept by ADR 0018                                                                                          |
+| root filesystem                       | a layout's layers applied in order                                   | the image config's `rootfs`                                                                               |
+| whiteout, opaque whiteout             | a layer entry that deletes a path, or every child of a directory     | image-spec's words; `ls` shows each as deleted paths                                                      |
+| history, `created_by`                 | the config's record of what made each layer                          | image-spec's words                                                                                        |
+| container                             | a running instance of an image                                       | ADR 0018 reserved it for this: "a Container is a running instance"                                        |
+| container API                         | what answers at `container.api`                                      | the key's own name, from ADR 0003                                                                         |
+| process, `args`, `env`, `cwd`, `user` | the one program a container runs                                     | runtime-spec's `process` object, with its `user` as `uid` and `gid`                                       |
+| mount                                 | a read-only host directory a process sees                            | runtime-spec's `mounts`, with its `source` and `destination`                                              |
+| persistent directory                  | a named directory kept between processes                             | it says what it is. No other sense in the glossary                                                        |
+| network, `none`, `egress`             | what a process can reach                                             | plain words; two values                                                                                   |
+| try, keep, drop                       | run a process; make its changes a layer; discard them                | plain verbs with no other sense in the glossary                                                           |
+| promote                               | print the Buzz that rebuilds a layout                                | the owner's word for the act                                                                              |
+| retained image                        | a disposable image the container API holds for a layout (row 19)     | it is retained, and the layout is the image                                                               |
+| key, cache entry                      | what a kept layer is stored under                                    | [Cache](../glossary/cache.md), unchanged                                                                  |
+| `--wrap`                              | how a typed line becomes an argv                                     | it says what happens to the line: wrapped in bash, or not wrapped                                         |
+| REPL, pry                             | the Buzz prompt, and the same prompt at a stop                       | ADR 0073's, unchanged                                                                                     |
+| stop, `--step`                        | a run halts and pry opens; pause before each subprocess              | ADR 0073's, unchanged                                                                                     |
+| the trace log level                   | the log level `-vvv` sets                                            | ADR 0073's phrase, always in full                                                                         |
+| journal, `layer` record               | the record of what ran, and one line of it per layer                 | ADR 0051's, with one more kind                                                                            |
 
-| word omitted                                          | why                                                                                                                                                 |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dockerfile, instruction, `RUN`, `FROM`, `COPY`, `ADD` | refused by ADR 0018, and still refused: magus parses none and maps none                                                                             |
-| stage, multi-stage                                    | a stage is a magus target (ADR 0018). `LayoutTree` names what the copy between stages does                                                          |
-| build context                                         | there is none: a process sees its mounts, and a placement names its source                                                                          |
-| squash, flatten                                       | three tools give "squash" three scopes, and "flatten" is in no spec. The act is a placement from a root filesystem                                  |
-| commit                                                | in container tools it means saving a container as an image with no recipe. `keep` always has the call's arguments. It also reads as a VCS commit    |
-| `exec`                                                | `docker exec` runs a second process in a running container, which this never does. The journal's `exec` kind keeps its own sense                    |
-| runtime                                               | in the runtime-spec it is the program that starts a container, such as runc. magus talks to an API                                                  |
-| volume                                                | `image\Config.volumes` is the image config's field (**read**: `types/image/image.go`). A second sense in the next module is one too many            |
-| working copy                                          | a VCS term in magus's own `vcs` module                                                                                                              |
-| layer cache                                           | ADR 0018 refused the layer as a cache metaphor. The cache is magus's, and a kept layer is one entry in it                                           |
-| cache mount, bind mount                               | BuildKit's and Docker's terms. The two things are a persistent directory and a mount                                                                |
-| step, as a noun for a process or a layer              | `--step` pauses before a subprocess and `.step` leaves a stop by one line (ADR 0073). The unit here is a process                                    |
-| line, as a flag                                       | a line stop is `--break FILE:LINE` (ADR 0073). The flag here is `--wrap`                                                                            |
-| trace, alone                                          | [Trace](../glossary/trace.md) is the glossary's. Here it is always "the trace log level"                                                            |
-| breakpoint on a layer, debug mode, build log          | a stop is at a line or a command, tracing is the log level, and the log is the journal                                                              |
-| image REPL, build shell                               | there is one prompt. `.shell` is a shell in a container, and it is never where a layer is made                                                      |
-| run                                                   | a [Run](../glossary/run.md) is one target executing, and `RUN` is the Dockerfile's                                                                  |
-| session                                               | a [Session](../glossary/session.md) is an agent host's conversation. The loop's state is the layout                                                 |
-| snapshot                                              | a [Snapshot](../glossary/snapshot.md) is one reading of live state                                                                                  |
-| engine                                                | the [Engine](../glossary/engine.md) is the Buzz interpreter. "Docker Engine API" appears only as that API's proper name                             |
-| spec, manifest                                        | no new record takes either name: [Spec](../glossary/spec.md) and [Manifest](../glossary/manifest.md) already carry two senses each                  |
-| module, recipe, pipeline, builder                     | [Module](../glossary/module.md) is a Buzz module; the other three name nothing here                                                                 |
+| word omitted                                          | why                                                                                                                                              |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dockerfile, instruction, `RUN`, `FROM`, `COPY`, `ADD` | refused by ADR 0018, and still refused: magus parses none and maps none                                                                          |
+| stage, multi-stage                                    | a stage is a magus target (ADR 0018). `LayoutTree` names what the copy between stages does                                                       |
+| build context                                         | there is none: a process sees its mounts, and a placement names its source                                                                       |
+| squash, flatten                                       | three tools give "squash" three scopes, and "flatten" is in no spec. The act is a placement from a root filesystem                               |
+| commit                                                | in container tools it means saving a container as an image with no recipe. `keep` always has the call's arguments. It also reads as a VCS commit |
+| `exec`                                                | `docker exec` runs a second process in a running container, which this never does. The journal's `exec` kind keeps its own sense                 |
+| runtime                                               | in the runtime-spec it is the program that starts a container, such as runc. magus talks to an API                                               |
+| volume                                                | `image\Config.volumes` is the image config's field (**read**: `types/image/image.go`). A second sense in the next module is one too many         |
+| working copy                                          | a VCS term in magus's own `vcs` module                                                                                                           |
+| layer cache                                           | ADR 0018 refused the layer as a cache metaphor. The cache is magus's, and a kept layer is one entry in it                                        |
+| cache mount, bind mount                               | BuildKit's and Docker's terms. The two things are a persistent directory and a mount                                                             |
+| step, as a noun for a process or a layer              | `--step` pauses before a subprocess and `.step` leaves a stop by one line (ADR 0073). The unit here is a process                                 |
+| line, as a flag                                       | a line stop is `--break FILE:LINE` (ADR 0073). The flag here is `--wrap`                                                                         |
+| trace, alone                                          | [Trace](../glossary/trace.md) is the glossary's. Here it is always "the trace log level"                                                         |
+| breakpoint on a layer, debug mode, build log          | a stop is at a line or a command, tracing is the log level, and the log is the journal                                                           |
+| image REPL, build shell                               | there is one prompt. `.shell` is a shell in a container, and it is never where a layer is made                                                   |
+| run                                                   | a [Run](../glossary/run.md) is one target executing, and `RUN` is the Dockerfile's                                                               |
+| session                                               | a [Session](../glossary/session.md) is an agent host's conversation. The loop's state is the layout                                              |
+| snapshot                                              | a [Snapshot](../glossary/snapshot.md) is one reading of live state                                                                               |
+| engine                                                | the [Engine](../glossary/engine.md) is the Buzz interpreter. "Docker Engine API" appears only as that API's proper name                          |
+| spec, manifest                                        | no new record takes either name: [Spec](../glossary/spec.md) and [Manifest](../glossary/manifest.md) already carry two senses each               |
+| module, recipe, pipeline, builder                     | [Module](../glossary/module.md) is a Buzz module; the other three name nothing here                                                              |
 
 ### What changes in the pages this reopens
 
@@ -1011,3 +1011,14 @@ and this section differ, this section holds.
   Where a person reaches it waits on ADR 0076's open question 1, which replaces row 12's
   `container ls` and the describe nouns.
 - Questions 2 and 3, the module and the verb names, stay open.
+
+### 2026-12-09: the key is `user.container.socket`, and the module leaves the magus binary
+
+- The socket key is renamed `user.container.socket`, replacing Question 17's answer.
+  What a person types is a socket path, and `api` did not say so.
+- An image is loaded with no `ref.name`, so the load moves no name an image already on
+  the machine holds. A load answer that reports no image ID is refused, and nothing is
+  removed by name.
+- ADR 0076 decided its open question 1: a library's commands ship beside magus.
+  `container\layer` and its socket key move out of the magus binary into that second
+  program. The rows that build `container\layer` inside magus stand until it exists.

@@ -2,7 +2,7 @@
 title: "ADR 0076: a library under libs is a nested module that imports nothing of magus outside libs"
 order: 76
 description: >-
-  What a library magus assembles owes a program that imports it without magus. Every library under libs/ that holds Go is a nested Go module that imports nothing of the magus module outside libs/, starting with libs/image and libs/oci. testkit is the one named exception. A generic library's code and behavior name no magus concept, and a check holds that. No executable is found on PATH, in a user directory or by scanning. Image layer inspection gets no describe nouns. A library that only means something inside magus lives at libs/magus/<name>. How a library's commands ship with magus and alone is not decided. Whether hack/ should exist is ADR 0077's question. Nothing is built.
+  What a library magus assembles owes a program that imports it without magus. Every library under libs/ that holds Go is a nested Go module that imports nothing of the magus module outside libs/, starting with libs/image and libs/oci. testkit is the one named exception. A generic library's code and behavior name no magus concept, and a check holds that. No executable is found on PATH, in a user directory or by scanning. Image layer inspection gets no describe nouns. A library that only means something inside magus lives at libs/magus/<name>. A library's commands ship beside magus, as a second program magus starts, never inside the magus binary, and container\layer moves out with its socket key. Whether hack/ should exist is ADR 0077's question. Nothing is built.
 tags: [adr, decision, libraries, modules, cli, clikit, scope, images, oci, hack]
 status: proposed
 date: 2026-12-09
@@ -99,24 +99,24 @@ row can be argued.
 
 Decided by the person on 2026-12-09. A row marked _planned_ is decided and not built.
 
-| Item                                                                                                                                                                                 | Enforcement                                                        | State     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | --------- |
-| Every library under `libs/` that holds Go is a nested Go module. It imports nothing of the magus module outside `libs/`: no `internal/`, `cmd/`, `std/`, `types/`, no root package | its `go.mod`: the compiler refuses `internal/`                     | planned   |
-| `libs/image` and `libs/oci` become nested modules first                                                                                                                              | the same                                                           | planned   |
-| `internal/file`, `internal/cache/reflink` and `internal/httpx` are moved under `libs/` or copied into the library, each copy with one line saying why                                | the same                                                           | planned   |
-| The rule covers all of `libs/`. `diagram`, `pine` and `result` follow, one change each                                                                                               | the same                                                           | planned   |
-| `libs/testkit` is the one exception. It is test support for magus, so it imports `internal/` and stays in the root module                                                            | the check below names it, and names no other                       | planned   |
-| A generic library's code and behavior name no magus concept: no identifier, string, environment variable, program name or path that says magus. Comments are not counted            | a `hack/lint` analyzer with a per-library count that may only fall | planned   |
-| A generic library's Buzz sources import no `magus` module, apart from its own `magusfile.buzz`                                                                                       | `hack/lint/library-imports-stay-inside.buzz`, extended             | planned   |
-| A generic library builds and runs one example from a module outside this repository, with no `replace` and no workspace file                                                         | the release target, which already installs outside the repository  | planned   |
-| `libs/cmdline`, `libs/coldread`, `libs/diag` and `libs/figure` are deleted. They hold only a stale `coverage.out` and `.magus` caches                                                | review                                                             | planned   |
-| No executable is found on `PATH`, in a user directory or by scanning a directory, under either ship model                                                                            | ADR 0024, Lookup; review                                           | planned   |
-| Image layer inspection adds no `describe layout` and no `describe layer`. The fold lives in `libs/image`                                                                             | review                                                             | planned   |
-| The Buzz door is the library's binding in the std `image` module. No command tree and no sibling binary registers a module                                                           | `buzzgen`, ADR 0058                                                | planned   |
-| How a library's commands ship with magus and alone                                                                                                                                   | open question 1                                                    | not built |
+| Item                                                                                                                                                                                                                                                         | Enforcement                                                        | State     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | --------- |
+| Every library under `libs/` that holds Go is a nested Go module. It imports nothing of the magus module outside `libs/`: no `internal/`, `cmd/`, `std/`, `types/`, no root package                                                                           | its `go.mod`: the compiler refuses `internal/`                     | planned   |
+| `libs/image` and `libs/oci` become nested modules first                                                                                                                                                                                                      | the same                                                           | planned   |
+| `internal/file`, `internal/cache/reflink` and `internal/httpx` are moved under `libs/` or copied into the library, each copy with one line saying why                                                                                                        | the same                                                           | planned   |
+| The rule covers all of `libs/`. `diagram`, `pine` and `result` follow, one change each                                                                                                                                                                       | the same                                                           | planned   |
+| `libs/testkit` is the one exception. It is test support for magus, so it imports `internal/` and stays in the root module                                                                                                                                    | the check below names it, and names no other                       | planned   |
+| A generic library's code and behavior name no magus concept: no identifier, string, environment variable, program name or path that says magus. Comments are not counted                                                                                     | a `hack/lint` analyzer with a per-library count that may only fall | planned   |
+| A generic library's Buzz sources import no `magus` module, apart from its own `magusfile.buzz`                                                                                                                                                               | `hack/lint/library-imports-stay-inside.buzz`, extended             | planned   |
+| A generic library builds and runs one example from a module outside this repository, with no `replace` and no workspace file                                                                                                                                 | the release target, which already installs outside the repository  | planned   |
+| `libs/cmdline`, `libs/coldread`, `libs/diag` and `libs/figure` are deleted. They hold only a stale `coverage.out` and `.magus` caches                                                                                                                        | review                                                             | planned   |
+| No executable is found on `PATH`, in a user directory or by scanning a directory, under either ship model                                                                                                                                                    | ADR 0024, Lookup; review                                           | planned   |
+| Image layer inspection adds no `describe layout` and no `describe layer`. The fold lives in `libs/image`                                                                                                                                                     | review                                                             | planned   |
+| The Buzz door is the library's binding in the std `image` module. No command tree and no sibling binary registers a module                                                                                                                                   | `buzzgen`, ADR 0058                                                | planned   |
+| How a library's commands ship with magus and alone                                                                                                                                                                                                           | beside, decided                                                    | planned   |
 | A library that only means something inside magus lives at `libs/magus/<name>`: `diagram`, `analyzer`, `testkit` and the planned `guardrule`. This amends ADR 0062's `libs/analyzer` and `libs/guardrule` to `libs/magus/analyzer` and `libs/magus/guardrule` | the checks below read the path; a dated amendment on ADR 0062      | planned   |
-| Whether `hack/` exists, and where `conventions` and `train` go                                                                                                                       | [ADR 0077](0077-hack-is-emptied-before-it-is-judged.md)            | not built |
-| Which command door image inspection takes                                                                                                                                            | waits on open question 1                                           | not built |
+| Whether `hack/` exists, and where `conventions` and `train` go                                                                                                                                                                                               | [ADR 0077](0077-hack-is-emptied-before-it-is-judged.md)            | not built |
+| Which command door image inspection takes                                                                                                                                                                                                                    | waits on open question 1                                           | not built |
 
 ### What "does not favor magus" checks
 
@@ -267,6 +267,16 @@ Neither one shortens `magus -h`. Both add one name.
 What would help decide: whether a feature is coming that magus should not contain at
 all, as ADR 0024 argues for the merge queue. If so, the code for Beside gets written
 anyway and the image commands could use it. If not, Inside costs less.
+
+**Decided 2026-12-09: beside.** A library's commands never go into the magus binary.
+They ship as a second program next to `magus`, which `magus <noun>` starts, as
+`docker buildx` does, with no search of `PATH` or a user directory.
+
+- `container\layer` and its socket key move out of the magus binary into that program.
+- Help and man pages say which commands ship inside magus and which start the second
+  program. That needs clikit pieces nobody has designed yet.
+- The second program's design, how a Buzz script reaches it, and those clikit pieces
+  are a job of their own. Until it lands, `container\layer` stays where it is.
 
 ### 2. Should `hack/` exist?
 
