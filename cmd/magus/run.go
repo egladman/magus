@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/interp"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/pipe"
 	"github.com/egladman/magus/internal/proc"
@@ -461,7 +461,7 @@ func runTarget(ctx context.Context, root string, _ runConfig, args []string) err
 		loc, placeErr := jobPlace(m.Root())
 		lease, outside, readErr := "", []string(nil), placeErr
 		if placeErr == nil {
-			lease, outside, readErr = job.LeaseRewrites(ctx, loc, targetName, m.ResolveProjects(targets))
+			lease, outside, readErr = jobs.LeaseRewrites(ctx, loc, targetName, m.ResolveProjects(targets))
 		}
 		switch {
 		case readErr != nil:

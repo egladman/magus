@@ -550,8 +550,8 @@ func (s *CallsSuite) TestLeaseFromEnv_DropsAnInvalidIDWithANote() {
 	assert.NotContains(t, logged, "not a lease id", "the value failed the charset that makes a lease safe to log unredacted")
 }
 
-// The producer resolved the lease through job.LeaseQuery, so the trail records what it was
-// handed and never consults BAGGAGE itself: a second reading here would be a second order.
+// The producer resolved the lease through jobs.LeaseQuery, so the trail records what it was
+// handed. It never consults BAGGAGE itself, which would be a second order.
 func (s *CallsSuite) TestAppendAgentCommand_RecordsOnlyTheSuppliedLease() {
 	t := s.T()
 	t.Setenv(EnvBaggage, BaggageLease+"=fleet/from-env")

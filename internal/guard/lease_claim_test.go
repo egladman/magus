@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/stretchr/testify/assert"
@@ -32,7 +32,7 @@ func leaseClaimFixture(t *testing.T) (context.Context, string, jobtypes.Job) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
 		require.NoError(t, os.WriteFile(p, []byte("package x\n"), 0o644))
 	}
-	held := job.NewStore(job.Location{
+	held := jobs.NewStore(jobs.Location{
 		CacheDir: hookLocation(ctx, Dependencies{}).cacheDir, StateBase: fixture.StateBase(t), Root: root,
 		Actor: &jobtypes.Actor{Lease: row.ID},
 	})

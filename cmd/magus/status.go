@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/broker"
 	flaggen "github.com/egladman/magus/cmd/magus/gen"
 	"github.com/egladman/magus/internal/guard"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/server"
 	"github.com/egladman/magus/internal/workspace"
@@ -149,7 +149,7 @@ func loadSilentLeases(ctx context.Context, now time.Time) ([]guard.SilentLease, 
 		return nil, err
 	}
 	loc.DryRun = true
-	rows, err := job.NewStore(loc).List(ctx, jobtypes.IncludingEnded())
+	rows, err := jobs.NewStore(loc).List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return nil, err
 	}

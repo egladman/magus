@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -64,7 +64,7 @@ func unknownRowDenial(deps Dependencies, row jobtypes.Job) denial {
 	members := row.Unknown
 	binary := cmp.Or(deps.Binary, "this magus")
 	version := cmp.Or(deps.BinaryVersion, "an unknown version")
-	checkout := job.WorkingCheckout(row.CheckoutRoot, row)
+	checkout := jobs.WorkingCheckout(row.CheckoutRoot, row)
 	if checkout == "" {
 		return denial{
 			Say: fmt.Sprintf("magus workspace: %s (%s) cannot read %s on job %s's row and it has no checkout; stop and report an unresolved risk.",
@@ -80,19 +80,19 @@ func unknownRowDenial(deps Dependencies, row jobtypes.Job) denial {
 			Say: fmt.Sprintf("magus workspace: %s (%s) cannot read %s on job %s's row; ask the root to place a ./magus that reads it.",
 				binary, version, strings.Join(members, ", "), row.ID),
 			Why: fmt.Sprintf("A member this build does not know may widen or narrow what the row permits, and judging as if it were absent would be a guess. "+
-				"This checkout has "+job.NoCheckoutHook+", so it cannot build its own ./magus, and a placement and `git merge --ff-only <commit>` are the ways in. "+
+				"This checkout has "+jobs.NoCheckoutHook+", so it cannot build its own ./magus, and a placement and `git merge --ff-only <commit>` are the ways in. "+
 				"The root rebuilds the ./magus the host hook runs (`%s`), then restarts the daemon (`./magus server stop`, then `./magus server start`).",
 				ward.BootstrapCommand),
 		}
 	}
 	return denial{
 		Say: fmt.Sprintf("magus workspace: %s (%s) cannot read %s on job %s's row; build this checkout's ./magus, alone on its line: `%s`.",
-			binary, version, strings.Join(members, ", "), row.ID, job.CheckoutBootstrap(hook, checkout)),
+			binary, version, strings.Join(members, ", "), row.ID, jobs.CheckoutBootstrap(hook, checkout)),
 		Why: fmt.Sprintf("A member this build does not know may widen or narrow what the row permits, and judging as if it were absent would be a guess. "+
 			"The hook hands a call to a checkout's own ./magus when it was built at HEAD, after HEAD, or after the hook's binary. "+
 			"The holder of the job whose checkout this is builds one, alone on its line: `%s`. "+
 			"A placement and `git merge --ff-only <commit>` still run too. "+
 			"The root rebuilds the ./magus the host hook runs (`%s`), then restarts the daemon (`./magus server stop`, then `./magus server start`).",
-			job.CheckoutBootstrap(hook, "<checkout>"), ward.BootstrapCommand),
+			jobs.CheckoutBootstrap(hook, "<checkout>"), ward.BootstrapCommand),
 	}
 }

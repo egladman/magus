@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -24,7 +24,7 @@ import (
 // verdict judging again would reach.
 type ForkGrader struct {
 	rules    *rulesByRoot
-	verdicts *job.KeptVerdicts
+	verdicts *jobs.KeptVerdicts
 }
 
 // NewForkGrader is a ForkGrader loading rules through load, whose kept workspaces start with held,
@@ -36,14 +36,14 @@ func NewForkGrader(held types.WorkspaceRepository, load RulesLoader) *ForkGrader
 	}
 	return &ForkGrader{
 		rules:    &rulesByRoot{load: load, loaded: map[string]gradingRules{}, opens: opens},
-		verdicts: job.NewKeptVerdicts(),
+		verdicts: jobs.NewKeptVerdicts(),
 	}
 }
 
 // Grade is the job.CheckGrader of the fork.
-func (f *ForkGrader) Grade(ctx context.Context, root string, row jobtypes.Job) job.CheckVerdict {
+func (f *ForkGrader) Grade(ctx context.Context, root string, row jobtypes.Job) jobs.CheckVerdict {
 	rules := f.rules.current(ctx, root)
-	return f.verdicts.Grade(gradeKey(root, rules, row), func() job.CheckVerdict {
+	return f.verdicts.Grade(gradeKey(root, rules, row), func() jobs.CheckVerdict {
 		return gradeCheck(ctx, rules.judging(f.rules.opens), root, row)
 	})
 }
@@ -66,7 +66,7 @@ func gradeKey(root string, rules gradingRules, row jobtypes.Job) string {
 	for _, s := range rules.sources {
 		fmt.Fprintf(&b, "\x00%s\x00%s", s.Path, s.ContentID)
 	}
-	dir := job.WorkingCheckout(root, row)
+	dir := jobs.WorkingCheckout(root, row)
 	_, statErr := os.Stat(dir)
 	b.WriteString("\x00" + dir)
 	if statErr == nil {

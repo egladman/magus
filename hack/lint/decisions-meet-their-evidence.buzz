@@ -12,7 +12,7 @@ import "proc";
 import "std";
 import "encoding/json";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 import "hack/policy/proofread" as decisions;
 import "libs/proofread/proofread" as proofread;
 

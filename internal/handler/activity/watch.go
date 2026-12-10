@@ -8,7 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	jobstore "github.com/egladman/magus/internal/job"
+	jobstore "github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	activityv1 "github.com/egladman/magus/proto/gen/go/magus/activity/v1alpha1"

@@ -22,7 +22,7 @@ import (
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings"
 	"github.com/egladman/magus/internal/interp/replay"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -372,7 +372,7 @@ func scriptCheckHolder(rows []jobtypes.Job, root, script string) (string, error)
 	holder := ""
 	for _, row := range rows {
 		there, err := resolvedDir(row.CheckoutRoot)
-		if err != nil || there != here || !job.Editing(row) {
+		if err != nil || there != here || !jobs.Editing(row) {
 			continue
 		}
 		checks, err := postconditionChecksScript(row, script)
@@ -396,7 +396,7 @@ func postconditionChecksScript(row jobtypes.Job, script string) (bool, error) {
 		if g.Check.IsZero() {
 			continue
 		}
-		check, err := job.PostconditionCheck(g)
+		check, err := jobs.PostconditionCheck(g)
 		if err != nil {
 			return false, fmt.Errorf("job %s postcondition %s: %w", row.ID, g.ID, err)
 		}

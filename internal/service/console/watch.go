@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/egladman/magus/internal/file/watch"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -43,7 +43,7 @@ func isGraphRelevant(paths []string) bool {
 // stream already depended on is served from here rather than from a second read loop.
 type JobFeed struct {
 	mu   sync.Mutex
-	subs map[chan job.FeedEvent]struct{}
+	subs map[chan jobs.FeedEvent]struct{}
 	root string
 	rows func() []jobtypes.Job
 	// invalidate carries the graph-relevance signal the console's SSE stream reads. Capacity
@@ -59,7 +59,7 @@ type JobFeed struct {
 // The goroutine exits when ctx is cancelled or the watcher closes its channel, and closes
 // every subscriber on the way out so a reader sees the end rather than blocking on it.
 func NewJobFeed(ctx context.Context, w *watch.Watcher, root string, rows func() []jobtypes.Job) *JobFeed {
-	f := &JobFeed{subs: map[chan job.FeedEvent]struct{}{}, root: root, rows: rows, invalidate: make(chan struct{}, 1)}
+	f := &JobFeed{subs: map[chan jobs.FeedEvent]struct{}{}, root: root, rows: rows, invalidate: make(chan struct{}, 1)}
 	go func() {
 		defer f.closeAll()
 		events := w.Events()
@@ -82,8 +82,8 @@ func NewJobFeed(ctx context.Context, w *watch.Watcher, root string, rows func() 
 // feed ends. The buffer absorbs a burst (a branch switch touches thousands of files); past
 // it, events are DROPPED rather than blocking the watcher, because one stalled browser tab
 // must not stop every other reader from seeing anything.
-func (f *JobFeed) Subscribe(ctx context.Context) <-chan job.FeedEvent {
-	ch := make(chan job.FeedEvent, jobFeedBuffer)
+func (f *JobFeed) Subscribe(ctx context.Context) <-chan jobs.FeedEvent {
+	ch := make(chan jobs.FeedEvent, jobFeedBuffer)
 	f.mu.Lock()
 	f.subs[ch] = struct{}{}
 	f.mu.Unlock()
@@ -132,7 +132,7 @@ func (f *JobFeed) publish(batch watch.Batch) {
 	if len(rel) == 0 {
 		return
 	}
-	events := job.FileEvents(rows, ts, rel)
+	events := jobs.FileEvents(rows, ts, rel)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for ch := range f.subs {

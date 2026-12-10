@@ -622,6 +622,12 @@ const (
 	FlagServerBrokerIdleExit = "idle-exit"
 	// server broker: --log
 	FlagServerBrokerLog = "log"
+	// server check-drift: --hook
+	FlagServerCheckDriftHook = "hook"
+	// server check-drift: --push
+	FlagServerCheckDriftPush = "push"
+	// server check-drift: --remote
+	FlagServerCheckDriftRemote = "remote"
 	// server reload: --socket
 	FlagServerReloadSocket = "socket"
 	// server start: --foreground
@@ -2101,6 +2107,22 @@ func BindServerBrokerStop(fs *flag.FlagSet) *ServerBrokerStopFlags {
 	var f ServerBrokerStopFlags
 	fs.BoolVar(&f.Services, FlagServerBrokerStopServices, false, "Stop the broker's hosted services, leaving the broker running")
 	command.NegatedBoolVar(fs, &f.Services, FlagServerBrokerStopServices)
+	return &f
+}
+
+// ServerCheckDriftFlags are the flags declared for `magus server check-drift`.
+type ServerCheckDriftFlags struct {
+	Hook   string   // --hook
+	Remote string   // --remote
+	Push   []string // --push
+}
+
+// BindServerCheckDrift registers `magus server check-drift`'s flags on fs and returns the destination.
+func BindServerCheckDrift(fs *flag.FlagSet) *ServerCheckDriftFlags {
+	var f ServerCheckDriftFlags
+	fs.StringVar(&f.Hook, FlagServerCheckDriftHook, "post-commit", "The hook this run is for: post-commit or pre-push")
+	fs.StringVar(&f.Remote, FlagServerCheckDriftRemote, "", "The remote a push goes to")
+	command.StringListVar(fs, &f.Push, FlagServerCheckDriftPush, "One ref a push sends, as `<remote object>:<local object>`; repeatable")
 	return &f
 }
 

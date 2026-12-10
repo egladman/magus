@@ -2984,6 +2984,12 @@ export object harness {
     static extern fun verify(id: str, opts: CommandOptions? = null) > ExecResult !> any;
 }
 
+// Reads of a loaded spell's own files. An embedded spell has no path on disk, so a module reaches a file it ships, such as a default config, only through here.
+export object spell {
+    /// The text of the file at path inside the spell loaded as spell, e.g. magus\spell.file("go", path: "golangci.yml"). Raises when no such spell is loaded, when path leaves the spell's directory, and when the file is missing.
+    static extern fun file(spell: str, path: str) > str !> any;
+}
+
 // Secret provider selection, and the credentials read through it.
 export object secret {
     /// Open a loopback base URL carrying the credential a grant names, for a CHILD PROCESS to be pointed at instead of the real API. magus attaches the credential upstream, so the child never holds it.

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
@@ -103,8 +103,8 @@ func TestOtherLeasesPaths(t *testing.T) {
 func TestHeldForOtherLeasesReadsTheCallersEnvironmentLease(t *testing.T) {
 	testkit.Isolate(t)
 	root := testkit.NewRepository(t, nil).Root()
-	loc := job.Location{StateBase: fixture.StateBase(t), CacheDir: t.TempDir(), Root: root}
-	store := job.NewStore(loc)
+	loc := jobs.Location{StateBase: fixture.StateBase(t), CacheDir: t.TempDir(), Root: root}
+	store := jobs.NewStore(loc)
 	for _, row := range []jobtypes.Job{
 		{ID: "mine", State: jobtypes.StateRunning, CheckoutRoot: root, Paths: jobtypes.Paths{Write: []string{"api/**"}}},
 		{ID: "sibling", State: jobtypes.StateRunning, CheckoutRoot: root, Paths: jobtypes.Paths{Write: []string{"web/**"}}},
@@ -114,7 +114,7 @@ func TestHeldForOtherLeasesReadsTheCallersEnvironmentLease(t *testing.T) {
 	}
 	t.Setenv(recorder.EnvBaggage, recorder.BaggageLease+"=mine")
 
-	held, err := heldForOtherLeases(context.Background(), func(string) (job.Location, error) { return loc, nil }, root, []string{"api/a.go", "web/b.ts"})
+	held, err := heldForOtherLeases(context.Background(), func(string) (jobs.Location, error) { return loc, nil }, root, []string{"api/a.go", "web/b.ts"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"web/b.ts": "sibling"}, held)
 }

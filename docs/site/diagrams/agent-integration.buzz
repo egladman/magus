@@ -8,7 +8,7 @@ export fun agentIntegrationDiagram() > result\Result::<diagram\Diagram> {
     try {
         final install = magus\graph().dir("internal/agent");
         final guard = magus\graph().dir("internal/guard");
-        final jobs = magus\graph().dir("internal/job");
+        final jobs = magus\graph().dir("internal/jobs");
         final hint = magus\graph().dir("internal/hint");
         final tools = magus\graph().dir("internal/handler/mcp");
         final nested: [magus\Dir] = magus\graph().dirs("internal/handler/mcp/**");

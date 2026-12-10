@@ -11,7 +11,7 @@ import "magus";
 import "result";
 import "encoding/yaml";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final POLICY = "analyzers.yaml";
 final SECTION = "naming-conformance";

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/sys/mem"
@@ -695,19 +695,19 @@ func (g *machineGate) ask(ctx context.Context, c budget.Claim, parked func(budge
 	return g.admit.Claim(ctx, c, parked)
 }
 
-// jobWeight is the weight of the job a run on ctx acts under, found as job.RunLease finds it.
+// jobWeight is the weight of the job a run on ctx acts under, found as jobs.RunLease finds it.
 // It is 0 when the run acts under no job or the job store cannot be read.
 func jobWeight(ctx context.Context, cacheDir string) float64 {
 	stateBase, err := xdg.StateDir()
 	if err != nil {
 		return 0
 	}
-	loc := job.Location{CacheDir: cacheDir, StateBase: stateBase, DryRun: true}
-	lease, _ := job.RunLease(ctx, loc)
+	loc := jobs.Location{CacheDir: cacheDir, StateBase: stateBase, DryRun: true}
+	lease, _ := jobs.RunLease(ctx, loc)
 	if lease == "" {
 		return 0
 	}
-	rows, err := job.NewStore(loc).List(ctx)
+	rows, err := jobs.NewStore(loc).List(ctx)
 	if err != nil {
 		return 0
 	}
@@ -960,7 +960,7 @@ func machineBusyError(c budget.Claim, v budget.Verdict, now time.Time, lease str
 // owedFiling tells a caller under a job lease how to file a refused check.
 func owedFiling(lease string) string {
 	return fmt.Sprintf("file this check as owed, not as a ref, with `%s --stdin` and owed %q on its gate evidence",
-		hint.JobExit.With(lease), job.OwedNoSeat)
+		hint.JobExit.With(lease), jobs.OwedNoSeat)
 }
 
 // LeasedPressureNext is what a job does after MGS3053. An integration cannot
@@ -986,7 +986,7 @@ func memoryPressureError(c budget.Claim, reason, lease string) error {
 // the user state dir cannot be read (no checkout record then, so the claim alone answers).
 func claimLease(ctx context.Context) string {
 	stateBase, _ := xdg.StateDir()
-	lease, _ := job.RunLease(ctx, job.Location{StateBase: stateBase, DryRun: true})
+	lease, _ := jobs.RunLease(ctx, jobs.Location{StateBase: stateBase, DryRun: true})
 	return lease
 }
 

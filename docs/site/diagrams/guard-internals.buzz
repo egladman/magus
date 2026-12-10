@@ -11,7 +11,7 @@ export fun guardInternalsDiagram() > result\Result::<diagram\Diagram> {
         final workspace = magus\graph().dir("internal/workspace");
         final config = magus\graph().dir("internal/config");
         final interp = magus\graph().dir("internal/interp");
-        final jobs = magus\graph().dir("internal/job");
+        final jobs = magus\graph().dir("internal/jobs");
         final sessions = magus\graph().dir("internal/sessions");
         final recorder = magus\graph().dir("internal/recorder");
         final hint = magus\graph().dir("internal/hint");

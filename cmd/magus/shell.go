@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/selfupdate"
 	"github.com/egladman/magus/internal/workspace"
@@ -230,7 +230,7 @@ func hookEnv() guard.HookEnv {
 		Trace: func(ctx context.Context, phase string) func() {
 			return observability.TraceFromContext(ctx).Phase(phase)
 		},
-		OpenJobs: func(ctx context.Context, root string) (*job.Store, error) {
+		OpenJobs: func(ctx context.Context, root string) (*jobs.Store, error) {
 			return openJobs(ctx, root, jobOpen{DryRun: true})
 		},
 		StaleIndexes: staleIndexes,

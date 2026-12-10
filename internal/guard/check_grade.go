@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/egladman/magus/internal/interp"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -25,7 +25,7 @@ import (
 // own is magus.Magus.CheckGrader, which magus\workspace().putJob grades with. `magus job
 // fork` grades with a [ForkGrader] instead, which judges alike and keeps what it opened
 // for the rest of the fork.
-func NewCheckGrader(load RulesLoader) job.CheckGrader {
+func NewCheckGrader(load RulesLoader) jobs.CheckGrader {
 	return (&rulesByRoot{load: load, loaded: map[string]gradingRules{}, opens: nil}).grade
 }
 
@@ -43,7 +43,7 @@ type rulesByRoot struct {
 	opens *OpenedWorkspaces
 }
 
-func (r *rulesByRoot) grade(ctx context.Context, root string, row jobtypes.Job) job.CheckVerdict {
+func (r *rulesByRoot) grade(ctx context.Context, root string, row jobtypes.Job) jobs.CheckVerdict {
 	return gradeCheck(ctx, r.current(ctx, root).judging(r.opens), root, row)
 }
 
@@ -103,27 +103,21 @@ func (g gradingRules) unchanged() bool {
 	return true
 }
 
-// gradeCheck judges row's check as the guard would judge its holder typing it where it is
-// taken ([job.WorkingCheckout]), the row standing in for a lease not stored yet.
-//
-// Only a deny of the check itself refuses. A deny that holds just as well for the
-// compiling check describes the binary or the workspace (a stale hook binary) and not the
-// command, so it is not graded and the verdict's NotGraded says why: a refusal has to
-// come from a verdict on the check. Rules that would not load defer the grade instead
-// (Deferred): a binary built at the checkout may load them, so the fork keeps its row.
-// A deny from a judgment that ran out of time defers too.
-func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtypes.Job) job.CheckVerdict {
+// gradeCheck judges row's check as typed in [jobs.WorkingCheckout]. Only a deny of the
+// check itself refuses; a deny the compiling check shares sets NotGraded. Unloadable rules
+// and timed-out judgments defer the grade to a later binary.
+func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtypes.Job) jobs.CheckVerdict {
 	check, err := readCheck(row.Check)
 	if err != nil {
-		return job.CheckVerdict{NotGraded: fmt.Sprintf("job %s's check could not be read: %v", row.ID, err)}
+		return jobs.CheckVerdict{NotGraded: fmt.Sprintf("job %s's check could not be read: %v", row.ID, err)}
 	}
 	if deps.LoadFailure != nil {
 		why := fmt.Sprintf("the workspace's rules did not load: %s", deps.LoadFailure)
-		slog.WarnContext(ctx, fmt.Sprintf("check `%s` was not graded, so nothing says its worker may run it; the checkout's own binary may load the rules this one cannot: %s", job.CheckCommand(check), why),
+		slog.WarnContext(ctx, fmt.Sprintf("check `%s` was not graded, so nothing says its worker may run it; the checkout's own binary may load the rules this one cannot: %s", jobs.CheckCommand(check), why),
 			attr.Unchecked())
-		return job.CheckVerdict{Deferred: why}
+		return jobs.CheckVerdict{Deferred: why}
 	}
-	dir := job.WorkingCheckout(root, row)
+	dir := jobs.WorkingCheckout(root, row)
 	if row.Worktree.Standing() {
 		// Until the fork makes the checkout, root stands in. A re-fork already has
 		// CheckoutRoot set and a new directory just as bare.
@@ -145,24 +139,24 @@ func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtype
 			Dir:        dir,
 		})
 	}
-	deferLapse := func(v verdict.Judgment) job.CheckVerdict {
+	deferLapse := func(v verdict.Judgment) jobs.CheckVerdict {
 		first, _, _ := strings.Cut(strings.TrimSpace(v.Reason), "\n")
 		why := fmt.Sprintf("the guard ran out of time grading it: %s", first)
-		slog.WarnContext(ctx, fmt.Sprintf("check `%s` was not graded, so nothing says its worker may run it: %s", job.CheckCommand(check), why), attr.Unchecked())
-		return job.CheckVerdict{Deferred: why}
+		slog.WarnContext(ctx, fmt.Sprintf("check `%s` was not graded, so nothing says its worker may run it: %s", jobs.CheckCommand(check), why), attr.Unchecked())
+		return jobs.CheckVerdict{Deferred: why}
 	}
 	declared, lapsed := judge(row, check)
 	if declared.Decision != verdict.Deny {
-		return job.CheckVerdict{}
+		return jobs.CheckVerdict{}
 	}
 	if lapsed {
 		return deferLapse(declared)
 	}
 	baseline := row
-	compiling := job.CompilingCheck()
+	compiling := jobs.CompilingCheck()
 	stored, err := jobtypes.NewCheck(compiling)
 	if err != nil {
-		return job.CheckVerdict{NotGraded: fmt.Sprintf("the compiling check could not be written to grade against: %v", err)}
+		return jobs.CheckVerdict{NotGraded: fmt.Sprintf("the compiling check could not be written to grade against: %v", err)}
 	}
 	baseline.Check = stored
 	baselineVerdict, lapsed := judge(baseline, compiling)
@@ -171,9 +165,9 @@ func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtype
 	}
 	if baselineVerdict.Decision == verdict.Deny {
 		first, _, _ := strings.Cut(strings.TrimSpace(baselineVerdict.Reason), "\n")
-		return job.CheckVerdict{NotGraded: fmt.Sprintf("the guard denies this worker `%s` as well, so the deny describes the binary or the workspace and not the check: %s", job.CheckCommand(compiling), first)}
+		return jobs.CheckVerdict{NotGraded: fmt.Sprintf("the guard denies this worker `%s` as well, so the deny describes the binary or the workspace and not the check: %s", jobs.CheckCommand(compiling), first)}
 	}
-	return job.CheckVerdict{Denied: true, Rule: declared.Rule, Reason: declared.Reason}
+	return jobs.CheckVerdict{Denied: true, Rule: declared.Rule, Reason: declared.Reason}
 }
 
 // sourcesOnDisk names each file by the id of the bytes it holds now.
@@ -198,7 +192,7 @@ const ownBinaryPrefix = "./"
 // A script check has no such flag and is rendered as stored.
 func workerCheckLine(c types.LeaseCheck) string {
 	if c.Script != "" {
-		return job.CheckCommand(c)
+		return jobs.CheckCommand(c)
 	}
 	return WorkerCheckCommand(c)
 }

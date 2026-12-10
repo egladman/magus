@@ -11,7 +11,7 @@ import "libs/analyzer/adapter" as adapter;
 import "libs/analyzer/runner" as runner;
 import "libs/analyzer/stubs-never-reach-main" as stubs;
 import "hack/lint/run" as lintrun;
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 import "hack/lint/banned-words" as bannedwords;
 import "hack/lint/buzz-glue-is-wired-as-plain-argv" as buzzglue;
 import "hack/lint/buzz-sources-pass-the-static-check" as buzzcheck;
@@ -30,24 +30,25 @@ import "hack/lint/diagram-modules-type-check-strictly" as diagramcheck;
 import "hack/lint/generate-drift-throw-names-the-engine-drift-code" as generatedrift;
 import "hack/lint/generators-declare-what-they-read" as generatorsread;
 import "hack/lint/gate-pages-say-what-they-do-not-measure" as gatemeasures;
-import "hack/lint/generated-go-packages-name-their-owner" as generatedpackages;
+import "libs/analyzer/generated-go-packages-name-their-owner" as generatedpackages;
+import "libs/analyzer/generated-code-lives-in-gen" as generatedcode;
 import "hack/lint/hack-scripts-parse-argv-with-flags" as scriptflags;
 import "hack/lint/hack-scripts-start-with-a-verb" as hackverbs;
 import "hack/lint/landing-rotator-slots-match-headline-count" as landing;
 import "hack/lint/lint-findings-carry-a-message-and-a-fix" as findingshape;
 import "hack/lint/local-skills-reach-every-host" as localskills;
-import "hack/lint/lockfiles-are-sorted" as lockfiles;
+import "libs/analyzer/lockfiles-are-sorted" as lockfiles;
 import "hack/lint/library-imports-stay-inside" as libraryimports;
 import "hack/lint/core-reads-no-analyzer-policy" as corepolicy;
 import "hack/lint/magusfile-modules-have-no-main" as magusfilemodules;
-import "hack/lint/magusfiles-hold-no-tests" as magusfiletests;
-import "hack/lint/markdown-carries-no-mermaid" as nomermaid;
+import "libs/analyzer/magusfiles-hold-no-tests" as magusfiletests;
+import "libs/analyzer/markdown-carries-no-mermaid" as nomermaid;
 import "hack/lint/markdown-proofread" as markdownproofread;
 import "hack/lint/measured-claims-cite-their-run" as measuredclaims;
 import "hack/lint/no-hand-bound-flags" as handboundflags;
 import "hack/lint/no-throw" as nothrow;
-import "hack/lint/package-install-targets-never-replay" as installs;
-import "hack/lint/package-manifests-carry-no-scripts" as manifestscripts;
+import "libs/analyzer/package-install-targets-never-replay" as installs;
+import "libs/analyzer/package-manifests-carry-no-scripts" as manifestscripts;
 import "hack/lint/proofread-case-moves-name-their-origin" as casemoves;
 import "hack/lint/prompts-stay-interactive" as promptsinteractive;
 import "hack/lint/provider-io-is-buzz" as providerio;
@@ -99,24 +100,25 @@ fun rule(name: str, tier: analyzer\Tier, reads: [str], check: fun (files: [Path]
 // rules is every hack/lint rule that runs.
 fun rules() > [analyzer\Analyzer] {
     return [
-        rule("lockfiles-are-sorted", tier: MECHANICAL, reads: lockfiles\reads(), check: lockfiles\check),
+        lockfiles\lockfiles(),
         rule("trusted-jobs-restore-no-actions-cache", tier: MECHANICAL, reads: trustedcache\reads(), check: trustedcache\check),
         rule("cd-runs-agree-across-workflows", tier: MECHANICAL, reads: cdruns\reads(), check: cdruns\check),
         rule("setup-magus-mints-the-queue-app-token-only-as-an-output", tier: MECHANICAL, reads: queuetoken\reads(), check: queuetoken\check),
         rule("published-magus-is-built-first-and-verified-by-digest", tier: MECHANICAL, reads: publishedmagus\reads(), check: publishedmagus\check),
-        rule("package-install-targets-never-replay", tier: MECHANICAL, reads: installs\reads(), check: installs\check),
-        rule("package-manifests-carry-no-scripts", tier: MECHANICAL, reads: manifestscripts\reads(), check: manifestscripts\check),
+        installs\installs(),
+        manifestscripts\manifests(),
         rule("whole-tree-targets-key-on-the-go-tree", tier: MECHANICAL, reads: wholetree\reads(), check: wholetree\check),
         rule("generators-declare-what-they-read", tier: MECHANICAL, reads: generatorsread\reads(), check: generatorsread\check),
         rule("root-project-declares-the-configs-its-tools-read", tier: MECHANICAL, reads: rootconfigs\reads(), check: rootconfigs\check),
         rule("skills-generate-declares-every-shipped-skill", tier: MECHANICAL, reads: skills\reads(), check: skills\check),
         rule("local-skills-reach-every-host", tier: MECHANICAL, reads: localskills\reads(), check: localskills\check),
         rule("generate-drift-throw-names-the-engine-drift-code", tier: MECHANICAL, reads: generatedrift\reads(), check: generatedrift\check),
-        rule("generated-go-packages-name-their-owner", tier: MECHANICAL, reads: generatedpackages\reads(), check: generatedpackages\check),
+        generatedpackages\generatedpackages(),
+        generatedcode\generatedcode(),
         rule("landing-rotator-slots-match-headline-count", tier: MECHANICAL, reads: landing\reads(), check: landing\check),
         rule("buzz-glue-is-wired-as-plain-argv", tier: MECHANICAL, reads: buzzglue\reads(), check: buzzglue\check),
-        rule("magusfiles-hold-no-tests", tier: MECHANICAL, reads: magusfiletests\reads(), check: magusfiletests\check),
-        rule("markdown-carries-no-mermaid", tier: MECHANICAL, reads: nomermaid\reads(), check: nomermaid\check),
+        magusfiletests\magusfiles(["**/magusfile.buzz", "docs/tour/*.buzz"]),
+        nomermaid\nomermaid(["**/*.md", "console/**/*.md", "docs/**/*.md"]),
         rule("markdown-proofread", tier: MECHANICAL, reads: markdownproofread\reads(), check: markdownproofread\check),
         rule("banned-words", tier: MECHANICAL, reads: bannedwords\reads(), check: bannedwords\check),
         rule("no-hand-bound-flags", tier: MECHANICAL, reads: handboundflags\reads(), check: handboundflags\check),

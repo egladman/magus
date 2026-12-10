@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -27,10 +27,10 @@ const SchemaSnapshot = "mergequeue.snapshot/v1alpha1"
 // answers without the network. `magus queue ls` writes it, having paid for the call,
 // and `magus queue plan` adds its plan to it.
 type Snapshot struct {
-	Schema  string            `json:"schema"`
-	Fetched job.InflightFetch `json:"fetched"`
-	Changes types.Changes     `json:"changes"`
-	Plan    *types.Plan       `json:"plan,omitempty"`
+	Schema  string             `json:"schema"`
+	Fetched jobs.InflightFetch `json:"fetched"`
+	Changes types.Changes      `json:"changes"`
+	Plan    *types.Plan        `json:"plan,omitempty"`
 }
 
 // snapshotDir is the repository's queue state: every worktree and clone of it reads the
@@ -159,27 +159,27 @@ func RecordPlan(root string, p types.Plan) error {
 
 // JoinInflight joins list to the newest snapshot of the repository at root, as me sees
 // it. It reads the snapshot and each job checkout's branch, and never the network.
-func JoinInflight(ctx context.Context, root string, list jobtypes.List, me job.Identity) (job.InflightList, error) {
+func JoinInflight(ctx context.Context, root string, list jobtypes.List, me jobs.Identity) (jobs.InflightList, error) {
 	s, ok, err := NewestSnapshot(root)
 	if err != nil {
-		return job.InflightList{List: list}, err
+		return jobs.InflightList{List: list}, err
 	}
 	if !ok {
-		return job.Inflight(list, job.InflightInput{Me: me}), nil
+		return jobs.Inflight(list, jobs.InflightInput{Me: me}), nil
 	}
-	return job.Inflight(list, job.InflightInput{
+	return jobs.Inflight(list, jobs.InflightInput{
 		Fetch: &s.Fetched, Changes: s.Changes, Plan: s.Plan, Branches: checkoutBranches(ctx, list.Jobs), Me: me,
 	}), nil
 }
 
 // OpenChanges is the newest snapshot's change list for a placement read
 // ([job.Placements]), with a nil Fetch when no read was ever kept.
-func OpenChanges(root string) (job.OpenChanges, error) {
+func OpenChanges(root string) (jobs.OpenChanges, error) {
 	s, ok, err := NewestSnapshot(root)
 	if err != nil || !ok {
-		return job.OpenChanges{}, err
+		return jobs.OpenChanges{}, err
 	}
-	return job.OpenChanges{Fetch: &s.Fetched, Changes: s.Changes}, nil
+	return jobs.OpenChanges{Fetch: &s.Fetched, Changes: s.Changes}, nil
 }
 
 // checkoutBranches reads the branch each distinct job checkout is on. A checkout that is

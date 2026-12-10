@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	codecjson "github.com/egladman/magus/libs/codec/json"
@@ -186,7 +186,7 @@ func TestGradeLeasedWriteIdleFleet(t *testing.T) {
 			require.NoError(t, err)
 			body = append(append(body, line...), '\n')
 		}
-		path, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: ctx.Value(locationKey{}).(location).cacheDir, Root: root}).Path()
+		path, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: ctx.Value(locationKey{}).(location).cacheDir, Root: root}).Path()
 		require.NoError(t, err)
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(t, os.WriteFile(path, body, 0o644))
@@ -620,13 +620,13 @@ func TestGuardDeniesAuthoringANote(t *testing.T) {
 
 // fleetLedger reopens the ledger the guard just graded against, resolved exactly the way the guard
 // resolves it, so these assertions read the same store the code under test wrote.
-func fleetLedger(t *testing.T, ctx context.Context) *job.Store {
+func fleetLedger(t *testing.T, ctx context.Context) *jobs.Store {
 	t.Helper()
 	loc := hookLocation(ctx, Dependencies{})
-	return job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: loc.cacheDir, Root: loc.workspace})
+	return jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: loc.cacheDir, Root: loc.workspace})
 }
 
-func unattributedWrites(t *testing.T, store *job.Store, id string) []jobtypes.UnattributedWrite {
+func unattributedWrites(t *testing.T, store *jobs.Store, id string) []jobtypes.UnattributedWrite {
 	t.Helper()
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
@@ -1200,7 +1200,7 @@ func TestEnterAdmitsAnOrchestratorIntoALiveJobsWritePath(t *testing.T) {
 
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
-	entries := job.Entries(rows, "orch/worker")
+	entries := jobs.Entries(rows, "orch/worker")
 	require.Len(t, entries, 1)
 	assert.NotZero(t, entries[0].Consumed)
 	assert.Equal(t, verdict.Deny, gradeLeasedWrite(ctx, Dependencies{}, "orch", target).Decision, "the entry is single-use")
@@ -1252,13 +1252,13 @@ func TestEnterRefuses(t *testing.T) {
 
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
-	assert.Len(t, job.Entries(rows, "orch/worker"), jobtypes.MaxJobEntries)
+	assert.Len(t, jobs.Entries(rows, "orch/worker"), jobtypes.MaxJobEntries)
 }
 
 // storeAt is the job store the fixture's context pins.
-func storeAt(ctx context.Context) *job.Store {
+func storeAt(ctx context.Context) *jobs.Store {
 	at := hookLocation(ctx, Dependencies{})
-	return job.NewStore(at.jobs())
+	return jobs.NewStore(at.jobs())
 }
 
 // vcsOffSwitchWorkspace puts the test in a workspace workspace.FindRoot resolves, the way
@@ -1435,7 +1435,7 @@ func TestGradeLeasedWriteToAPathAWideningAddedInTheLeasesCheckout(t *testing.T) 
 			widen := jobtypes.Declaration{Schema: jobtypes.Schema{Version: jobtypes.APIVersion}, ID: "w", Agent: jobtypes.Instructed("widen me"),
 				Checkpoint: "rev-a", Paths: jobtypes.Paths{Write: []string{"std/*.go", "cmd/*.go"}},
 				Postconditions: []jobtypes.Postcondition{{ID: "done", Kind: jobtypes.PostconditionKindPaths, Expect: jobtypes.ExpectChanged, Paths: []string{"cmd/*.go"}}}}
-			_, err = job.Apply(ctx, store, []jobtypes.Declaration{widen}, config.Jobs{}, nil, nil, false)
+			_, err = jobs.Apply(ctx, store, []jobtypes.Declaration{widen}, config.Jobs{}, nil, nil, false)
 			require.NoError(t, err)
 
 			added := gradeLeasedWrite(ctx, Dependencies{}, "w", filepath.Join(own, "cmd", "main.go"))
@@ -1465,7 +1465,7 @@ func TestGradeLeasedWriteInTheCheckoutTheLeasesForkMade(t *testing.T) {
 				Checkpoint: "rev-a", ReportedBase: "rev-a", BaseVerdict: jobtypes.BaseMatch, Registered: 1,
 				CheckoutRoot: session, Worktree: &jobtypes.Worktree{Root: own, Source: session}}
 			// Only a fork writes the worktree record, so the rows are pinned rather than stored.
-			ctx := job.WithSnapshot(ctx, job.Snapshot{Rows: []jobtypes.Job{row}})
+			ctx := jobs.WithSnapshot(ctx, jobs.Snapshot{Rows: []jobtypes.Job{row}})
 
 			assert.Empty(t, gradeLeasedWrite(ctx, Dependencies{}, "w", filepath.Join(own, "std", "module.go")).Decision,
 				"a write the lease's paths cover, in the checkout its fork made")
@@ -1493,7 +1493,7 @@ func TestJudgeGradesWriteAndEditInTheCheckoutTheLeasesForkMade(t *testing.T) {
 	row := jobtypes.Job{ID: "w", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StateRunning,
 		Checkpoint: "rev-a", ReportedBase: "rev-a", BaseVerdict: jobtypes.BaseMatch, Registered: 1, Authority: "rev-a",
 		CheckoutRoot: session, Worktree: &jobtypes.Worktree{Root: own, Source: session}}
-	ctx = job.WithSnapshot(ctx, job.Snapshot{Rows: []jobtypes.Job{row}})
+	ctx = jobs.WithSnapshot(ctx, jobs.Snapshot{Rows: []jobtypes.Job{row}})
 	judge := func(tool string, input map[string]any) verdict.Judgment {
 		return Judge(ctx, Dependencies{}, Request{Host: "claude-code", Lease: "w", Input: hookJSON(t, map[string]any{
 			"session_id": "8f2c6a1e", "hook_event_name": "PreToolUse", "tool_name": tool, "cwd": session,
@@ -1561,7 +1561,7 @@ func TestASoftPathItsHolderWroteIsOwned(t *testing.T) {
 	root := holder.Root()
 	row := jobtypes.Job{ID: "holder", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{rel}, Soft: []string{rel}},
 		Checkpoint: holder.Head(), CheckoutRoot: root, Registered: 1, Validated: 1}
-	_, err := job.NewStore(job.Location{CacheDir: cacheDir, StateBase: fixture.StateBase(t), Root: root}).
+	_, err := jobs.NewStore(jobs.Location{CacheDir: cacheDir, StateBase: fixture.StateBase(t), Root: root}).
 		Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	require.NoError(t, err)
 	ctx := context.WithValue(t.Context(), locationKey{}, location{cacheDir: cacheDir, workspace: root})
@@ -1636,7 +1636,7 @@ func (s *UnboundWriteInJobCheckoutSuite) pin(state jobtypes.State) {
 	row := jobtypes.Job{ID: "w", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: state,
 		Checkpoint: "rev-a", ReportedBase: "rev-a", BaseVerdict: jobtypes.BaseMatch, Registered: 1,
 		CheckoutRoot: s.own, Worktree: &jobtypes.Worktree{Root: s.own, Source: s.session}}
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{row}}))
+	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Rows: []jobtypes.Job{row}}))
 }
 
 // write is an editor Write of path by agent, or by the root session when
@@ -1787,8 +1787,8 @@ func atLayer(at location) func(context.Context) context.Context {
 	return func(ctx context.Context) context.Context { return context.WithValue(ctx, locationKey{}, at) }
 }
 
-func snapshotLayer(snap job.Snapshot) func(context.Context) context.Context {
-	return func(ctx context.Context) context.Context { return job.WithSnapshot(ctx, snap) }
+func snapshotLayer(snap jobs.Snapshot) func(context.Context) context.Context {
+	return func(ctx context.Context) context.Context { return jobs.WithSnapshot(ctx, snap) }
 }
 
 func fleetLayers(t *testing.T, leases ...jobtypes.Job) (ctxLayers, string) {

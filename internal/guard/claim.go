@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -37,7 +37,7 @@ func gradeClaimedDeclarations(ctx context.Context, workspace string, me jobtypes
 	if len(others) == 0 {
 		return writeGrade{}
 	}
-	mine := job.ClaimedDeclarations(me, rel)
+	mine := jobs.ClaimedDeclarations(me, rel)
 	if mine == nil {
 		// me covers rel whole, or not at all: the path verdict already said which.
 		return writeGrade{}
@@ -85,10 +85,9 @@ func otherClaimants(me jobtypes.Job, owners []jobtypes.Job, rel string) []jobtyp
 	return others
 }
 
-// gradeNarrowedHold grows me's claims on rel by the declarations this write
-// changes, when the store narrowed me's hold on rel or a pattern alone holds it
-// (see job.NarrowHold). Each growth is advised. A change to a declaration
-// another lease claims is denied; a write magus cannot place narrows nothing.
+// gradeNarrowedHold grows the lease's claims on rel by the declarations this write changes.
+// It acts when the store narrowed its hold on rel or only a pattern holds rel ([jobs.NarrowHold]).
+// Growth into another lease's declaration is denied, other growth advised.
 func gradeNarrowedHold(ctx context.Context, at location, checkout string, me jobtypes.Job, owners []jobtypes.Job, rel string, fields writeFields) writeGrade {
 	narrowed := jobtypes.Narrowed(me, rel)
 	if !narrowed && !coveredOnlyByPattern(me, rel) {
@@ -126,7 +125,7 @@ func growNarrowedHold(ctx context.Context, at location, checkout string, me jobt
 	}
 	loc := at.jobs()
 	loc.Root = checkout
-	row, added, err := job.NarrowHold(ctx, job.NewStore(loc), me.ID, rel, touched, "")
+	row, added, err := jobs.NarrowHold(ctx, jobs.NewStore(loc), me.ID, rel, touched, "")
 	switch {
 	case err != nil && narrowed:
 		return writeGrade{Decision: verdict.Advise,

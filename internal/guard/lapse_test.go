@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/guard/builtin"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json/lines"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -249,7 +249,7 @@ func (s *LapseCheckoutSuite) SetupTest() {
 	s.own = s.T().TempDir()
 	row := jobtypes.Job{ID: "w", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StateRunning, Registered: 1,
 		CheckoutRoot: s.own, Worktree: &jobtypes.Worktree{Root: s.own, Source: s.session}}
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{row}}))
+	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Rows: []jobtypes.Job{row}}))
 }
 
 // lapsedWrite lapses an editor Write of path by agent, or by the root
@@ -306,7 +306,7 @@ func (s *LapseCheckoutSuite) TestABoundWorkerFromTheSessionCheckout() {
 
 func (s *LapseCheckoutSuite) TestACheckoutWhoseJobEnded() {
 	row := jobtypes.Job{ID: "a", Paths: jobtypes.Paths{Write: []string{"std/*.go"}}, State: jobtypes.StatePass, Registered: 1, CheckoutRoot: s.own}
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: []jobtypes.Job{row}}))
+	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Rows: []jobtypes.Job{row}}))
 	s.refusedEveryTime(func() verdict.Judgment { return s.lapsedCommand("a1b2c3", s.own, "make build") })
 }
 

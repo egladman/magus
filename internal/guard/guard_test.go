@@ -35,7 +35,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/interp"
 	_ "github.com/egladman/magus/internal/interp/bindings"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -490,7 +490,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 			if tc.binary {
 				placeBinary(t, hookLocation(ctx, Dependencies{}).workspace)
 			}
-			store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: hookLocation(ctx, Dependencies{}).workspace})
+			store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: hookLocation(ctx, Dependencies{}).workspace})
 			for _, row := range tc.jobs {
 				if row.State == jobtypes.StateRunning && row.CheckoutRoot == "" {
 					row.CheckoutRoot = hookLocation(ctx, Dependencies{}).workspace
@@ -1396,7 +1396,7 @@ func BenchmarkWithJobStoreRows(b *testing.B) {
 	require.NoError(b, err)
 	cacheDir := b.TempDir()
 	at := location{cacheDir: cacheDir, workspace: root, dir: root}
-	store := job.NewStore(at.jobs())
+	store := jobs.NewStore(at.jobs())
 	states := []jobtypes.State{jobtypes.StatePass, jobtypes.StatePass, jobtypes.StateFail, jobtypes.StateNoReturn, jobtypes.StateDeclared}
 	for i := range 300 {
 		row := jobtypes.Job{
@@ -1418,7 +1418,7 @@ func TestJobStoreRowsAreReadFreshEachCall(t *testing.T) {
 	testkit.Isolate(t)
 	root, cacheDir := t.TempDir(), t.TempDir()
 	at := location{cacheDir: cacheDir, workspace: root, dir: root}
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root})
 	put := func(row jobtypes.Job) {
 		t.Helper()
 		_, err := store.Update(withSecrets(t.Context()), row.ID, func(cur *jobtypes.Job) { *cur = row })
@@ -1426,7 +1426,7 @@ func TestJobStoreRowsAreReadFreshEachCall(t *testing.T) {
 	}
 	rowsOf := func() []string {
 		t.Helper()
-		snap, ok := job.SnapshotFromContext(withJobStoreRows(withSecrets(t.Context()), at))
+		snap, ok := jobs.SnapshotFromContext(withJobStoreRows(withSecrets(t.Context()), at))
 		require.True(t, ok)
 		require.NoError(t, snap.Err)
 		var ids []string
@@ -2204,7 +2204,7 @@ func TestJobRowsReadIsBoundedByTheDeadline(t *testing.T) {
 	ctx, cacheDir := spawnFixture(t)
 	waitForLapsedWork(t)
 	at := hookLocation(ctx, Dependencies{})
-	path, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: at.workspace}).Path()
+	path, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: at.workspace}).Path()
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, exec.CommandContext(ctx, mkfifo, path).Run())
@@ -2224,7 +2224,7 @@ func TestJobRowsReadIsBoundedByTheDeadline(t *testing.T) {
 	start := time.Now()
 	pinned := withJobStoreRows(ctx, at)
 	assert.Less(t, time.Since(start), time.Second, "bounded by the deadline less the reserve")
-	snap, ok := job.SnapshotFromContext(pinned)
+	snap, ok := jobs.SnapshotFromContext(pinned)
 	require.True(t, ok)
 	require.ErrorIs(t, snap.Err, context.DeadlineExceeded)
 	phase, ok := judgmentPhases(ctx).lapsedPhase(phaseJobRows)
@@ -2232,7 +2232,7 @@ func TestJobRowsReadIsBoundedByTheDeadline(t *testing.T) {
 	assert.Positive(t, phase.BudgetMs)
 
 	start = time.Now()
-	snap, _ = job.SnapshotFromContext(withJobStoreRows(ctx, at))
+	snap, _ = jobs.SnapshotFromContext(withJobStoreRows(ctx, at))
 	assert.Less(t, time.Since(start), 50*time.Millisecond, "a second read answers at once")
 	assert.ErrorIs(t, snap.Err, context.DeadlineExceeded)
 

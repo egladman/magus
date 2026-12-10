@@ -8,7 +8,7 @@ namespace measuredclaims;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 final FIGURE = std\pattern("\\d+(\\.\\d+)?\\s?(ms|us|ns|s|min|h|x|KiB|MiB|GiB|KB|MB|GB)\\b|\\d+(\\.\\d+)?%");
 final COMPARISON = std\pattern("(?i)\\b(down from|up from|before and|faster|slower|fewer|\\d+x)\\b");

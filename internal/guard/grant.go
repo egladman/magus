@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/codec/json/lines"
@@ -53,7 +53,7 @@ func grantedRules(ctx context.Context, deps Dependencies, at location, standing 
 	if !standing.declared || !standing.state.Live() {
 		return deps, nil
 	}
-	store := job.NewStore(at.jobs())
+	store := jobs.NewStore(at.jobs())
 	grants, err := store.Grants(ctx)
 	if err != nil {
 		return deps, nil
@@ -126,7 +126,7 @@ func denyPersonsVerb(command string, d Dialect, noun, verb, why string) denial {
 // one set of waivers.
 const gateWaiversFileName = "gate-waivers.jsonl"
 
-func gateWaivers(store *job.Store) (file.JSONL[gateWaiver], error) {
+func gateWaivers(store *jobs.Store) (file.JSONL[gateWaiver], error) {
 	jobs, err := store.Path()
 	if err != nil {
 		return file.JSONL[gateWaiver]{}, err
@@ -142,20 +142,14 @@ func gateWaivers(store *job.Store) (file.JSONL[gateWaiver], error) {
 // waiveGate waives the push gate for commit, a full revision id, and no other
 // commit. A later waiver of it replaces this one. It refuses an empty reason
 // and a process carrying a lease.
-func waiveGate(ctx context.Context, store *job.Store, commit, reason string) (gateWaiver, error) {
+func waiveGate(ctx context.Context, store *jobs.Store, commit, reason string) (gateWaiver, error) {
 	if strings.TrimSpace(reason) == "" {
 		return gateWaiver{}, fmt.Errorf("guard: a waiver says why the gate was skipped: pass --reason")
 	}
 	return appendGateWaiver(ctx, store, gateWaiver{Commit: commit, Reason: reason})
 }
 
-// revokeGateWaiver ends commit's waiver, recording who ended it. Revoking a waiver that is
-// not there still writes the line.
-func revokeGateWaiver(ctx context.Context, store *job.Store, commit string) (gateWaiver, error) {
-	return appendGateWaiver(ctx, store, gateWaiver{Commit: commit, Revoked: true})
-}
-
-func appendGateWaiver(ctx context.Context, store *job.Store, w gateWaiver) (gateWaiver, error) {
+func appendGateWaiver(ctx context.Context, store *jobs.Store, w gateWaiver) (gateWaiver, error) {
 	if actor := store.Actor(); actor.Bound() {
 		return gateWaiver{}, fmt.Errorf("guard: a waiver is a person's keystroke, and this process acts under lease %q: a person types `%s job grant --commit` at their own terminal", actor.Lease, hint.BinaryName())
 	}
@@ -170,7 +164,7 @@ func appendGateWaiver(ctx context.Context, store *job.Store, w gateWaiver) (gate
 // gateWaiverAt is the waiver covering commit in the workspace at, if one does. A waivers
 // file that cannot be read covers nothing, so the push gate keeps refusing.
 func gateWaiverAt(at location, commit string) (gateWaiver, bool) {
-	log, err := gateWaivers(job.NewStore(at.jobs()))
+	log, err := gateWaivers(jobs.NewStore(at.jobs()))
 	if err != nil {
 		return gateWaiver{}, false
 	}

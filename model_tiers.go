@@ -9,7 +9,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/guard"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -21,7 +21,7 @@ type ModelRecord = model.Row
 
 // CheckGrader judges a job row's check the way the guard will judge its holder running
 // it, as [Magus.CheckGrader] returns it.
-type CheckGrader = job.CheckGrader
+type CheckGrader = jobs.CheckGrader
 
 // ModelTiers returns what the root magusfile declared with magus\modelTiers.
 // Else it returns the shipped declaration, and nil when it turned them off.

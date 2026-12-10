@@ -51,8 +51,14 @@ func TestExcludedModules(t *testing.T) {
 		// The terminal UI library draws on a terminal, which a browser lacks.
 		"termkit", "layout", "notify", "pick", "progress", "screen",
 		"recorder", "splice", // registered only in native builds
-		// A Buzz module dry.PlaygroundSourceModules does not list.
+		// Buzz modules dry.PlaygroundSourceModules does not list.
 		"modeltiers",
+		"magus/analyzer/adapter", "magus/analyzer/analyzer", "magus/analyzer/finding",
+		"magus/analyzer/generated-code-lives-in-gen", "magus/analyzer/generated-go-packages-name-their-owner",
+		"magus/analyzer/golangci", "magus/analyzer/lockfiles-are-sorted", "magus/analyzer/magusfiles-hold-no-tests",
+		"magus/analyzer/markdown-carries-no-mermaid", "magus/analyzer/package-install-targets-never-replay",
+		"magus/analyzer/package-manifests-carry-no-scripts", "magus/analyzer/policy", "magus/analyzer/runner",
+		"magus/analyzer/stubs-never-reach-main", "magus/analyzer/support",
 	}, got, "only the process/filesystem/network modules and unvetted Buzz modules should be excluded")
 
 	// magus is available here (it is in the set), so it must never be reported as

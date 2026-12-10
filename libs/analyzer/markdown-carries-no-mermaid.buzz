@@ -1,0 +1,56 @@
+// markdown-carries-no-mermaid refuses a mermaid fence in markdown. A workspace that draws
+// its diagrams with magus/diagram renders no mermaid, so a fence would show as a block of
+// source.
+//
+// Tier 1, mechanical: the fix is a diagram, a table or a list.
+namespace nomermaid;
+
+import "assert";
+import "magus/lint";
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
+
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "markdown-carries-no-mermaid";
+
+// nomermaid is the analyzer over reads, by default every markdown file.
+export fun nomermaid(reads: [str] = ["**/*.md"]) > analyzer\Analyzer {
+    return adapter\rule(NAME, tier: analyzer\Tier.mechanical, fix: "Replace the fence with a magus/diagram drawing, a table or a list.",
+        source: "libs/analyzer/markdown-carries-no-mermaid.buzz", reads: reads, check: check);
+}
+
+export fun check(files: [Path]) > [Finding] !> any {
+    final found = mut [<Finding>];
+    foreach (f in files) {
+        var n = 0;
+        final readResult = support\read(f);
+        if (readResult.error != null) {
+            throw readResult.error!.message;
+        }
+        foreach (line in readResult.value!.split("\n")) {
+            n = n + 1;
+            final t = line.trim();
+            if (t.startsWith("```mermaid") or t.startsWith("~~~mermaid")) {
+                found.append(Finding{ path = f.value, line = n,
+                    message = "a mermaid fence; nothing in this repository renders mermaid",
+                    hint = "Draw it with magus/diagram (see the magus-diagram skill), or describe it as a table or list." });
+            }
+        }
+    }
+    return found;
+}
+
+test "a mermaid fence is reported at its line" {
+    final got = check(support\fixture({"docs/a.md": "# A\n\n```mermaid\ngraph LR\n```\n", "b.md": "  ~~~mermaid\n~~~\n"}).value!);
+    assert\equal(got.len(), want: 2, message: "two fences");
+    final lines = mut {<str: int>};
+    foreach (f in got) { lines[f.path] = f.line; }
+    assert\equal(lines["docs/a.md"], want: 3, message: "backtick fence line");
+    assert\equal(lines["b.md"], want: 1, message: "tilde fence line");
+}
+
+test "other fences and prose naming mermaid pass" {
+    final got = check(support\fixture({"a.md": "Mermaid is gone.\n\n```buzz\nimport \"std\";\n```\n"}).value!);
+    assert\equal(got.len(), want: 0, message: "clean");
+}

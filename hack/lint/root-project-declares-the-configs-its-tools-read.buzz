@@ -11,7 +11,7 @@ import "assert";
 import "path";
 import "result";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // CONFIGS are the paths that change what a root target DOES while matching no spell
 // source glob, each with the tool that reads it. The runner reports one the tree no

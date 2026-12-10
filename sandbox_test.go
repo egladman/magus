@@ -18,7 +18,7 @@ import (
 
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/interp"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -73,7 +73,7 @@ func TestApplySandboxNarrowsToTheLeaseOnTheContext(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv(recorder.EnvBaggage, "")
 	m := openSandboxed(t, types.SandboxModeBestEffort)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.ws.Root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.ws.Root})
 	for _, id := range []string{"fleet/client", "fleet/daemon"} {
 		_, err := store.Update(t.Context(), id, func(cur *jobtypes.Job) {
 			*cur = jobtypes.Job{ID: id, Parent: "fleet/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"pkg/**"}}}
@@ -236,7 +236,7 @@ func TestSpliceApplyThroughBuzzLease(t *testing.T) {
 	const lease = "splice/writer"
 	const allowed = "pkg/allowed.txt"
 	require.NoError(t, os.Mkdir(filepath.Join(root, "pkg"), 0o755))
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: root})
 	_, err = store.Update(t.Context(), lease, func(cur *jobtypes.Job) {
 		*cur = jobtypes.Job{ID: lease, Parent: "splice/root", State: jobtypes.StateRunning, Authority: repo.Head(), CheckoutRoot: root, Registered: 1, Paths: jobtypes.Paths{Write: []string{allowed}}}
 	})

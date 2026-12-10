@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -940,7 +940,7 @@ func baseBranch(ctx context.Context, root string) (string, bool) {
 // its checkout as spelled, so it is resolved before it compares.
 func heldAt(rows []jobtypes.Job, root string) bool {
 	return slices.ContainsFunc(rows, func(row jobtypes.Job) bool {
-		return row.CheckoutRoot != "" && canonicalPath(row.CheckoutRoot) == root && len(job.HeldIn([]jobtypes.Job{row}, row.CheckoutRoot)) > 0
+		return row.CheckoutRoot != "" && canonicalPath(row.CheckoutRoot) == root && len(jobs.HeldIn([]jobtypes.Job{row}, row.CheckoutRoot)) > 0
 	})
 }
 
@@ -990,6 +990,6 @@ func recoversOwnCheckout(line, root string) bool {
 	args := cmds[0].Args
 	words := magusSubcommandWords(args)
 	dash := slices.Index(args, "--")
-	return len(words) == 2 && words[0] == "buzz" && job.RunsCheckoutHook(words[1], checkoutHook(root)) &&
+	return len(words) == 2 && words[0] == "buzz" && jobs.RunsCheckoutHook(words[1], checkoutHook(root)) &&
 		dash >= 0 && slices.Equal(args[dash+1:], []string{"--recover"})
 }

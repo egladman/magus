@@ -7,14 +7,14 @@ import (
 
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/internal/job/evidence"
+	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/jobs/evidence"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
 // jobClaimEnv is what applying a claim record asks of the command line.
-func jobClaimEnv() job.ClaimEnv {
-	return job.ClaimEnv{
+func jobClaimEnv() jobs.ClaimEnv {
+	return jobs.ClaimEnv{
 		Config:    globalCfg,
 		Workspace: jobWorkspace,
 		Callers: func(ctx context.Context, root, name string) ([]jobtypes.ClaimRequest, error) {
@@ -32,8 +32,8 @@ func jobClaimEnv() job.ClaimEnv {
 
 // applyClaim applies the one claim record records holds and prints the proofs.
 func applyClaim(ctx context.Context, root string, records []jobtypes.Declaration) error {
-	open := func() (*job.Store, error) { return openJobs(ctx, root, jobOpen{DryRun: globalCfg.DryRun}) }
-	stored, added, err := job.ApplyClaim(ctx, root, records, open, globalCfg.DryRun, jobClaimEnv())
+	open := func() (*jobs.Store, error) { return openJobs(ctx, root, jobOpen{DryRun: globalCfg.DryRun}) }
+	stored, added, err := jobs.ApplyClaim(ctx, root, records, open, globalCfg.DryRun, jobClaimEnv())
 	if err != nil {
 		return err
 	}

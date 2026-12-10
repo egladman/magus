@@ -11,7 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
@@ -128,7 +128,7 @@ func sameCheckout(row, ended jobtypes.Job) bool {
 	if there == "" && ended.Worktree.Standing() {
 		there = ended.Worktree.Root
 	}
-	return there == "" || job.WrongCheckout(row, there) == nil
+	return there == "" || jobs.WrongCheckout(row, there) == nil
 }
 
 // spawnTitleRole is the role of a `<parent>/<role> <job>` spawn title, "" for any other shape.

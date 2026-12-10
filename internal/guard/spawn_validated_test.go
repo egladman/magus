@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
@@ -19,7 +19,7 @@ func TestSpawnUnvalidatedRefusesARowNothingChecked(t *testing.T) {
 		t.Helper()
 		ctx, _ := fleetFixture(t, row)
 		at := hookLocation(ctx, Dependencies{})
-		store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+		store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 		_, err := store.Update(ctx, row.ID, func(u *jobtypes.Job) { u.Validated = validated })
 		require.NoError(t, err)
 		return Judge(ctx, Dependencies{}, Request{Input: hookJSON(t, map[string]any{

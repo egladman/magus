@@ -7,7 +7,7 @@
   "diagram": "agent-integration",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:beae2e9fc6d03eed188a5a5f1a342ff2ee5ff3291a925e9be6ca899cd0d64018",
+  "stamp": "sha256:bb13c88c5e27586f5f21d597ff0df53379548ca42aa91dfbcf87251051eb4db9",
   "undrilled": [
     "MCP tools"
   ]

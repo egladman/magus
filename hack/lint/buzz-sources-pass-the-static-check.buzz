@@ -18,7 +18,7 @@ import "fs";
 import "magus";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // DIAGNOSTIC matches one line --check prints: an optional code, the file as passed, its
 // position and the message. Unanchored, because a raised magus\cmd prefixes the first one.

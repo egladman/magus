@@ -6,7 +6,7 @@ CacheKeyVersion: constant a caller compares against or pins
 CacheStats: value type a Run or query result returns to the caller
 CatalogFingerprint: "helper or hook the CLI, std or a test double needs from the root package"
 CharmsForCI: "helper or hook the CLI, std or a test double needs from the root package"
-CheckGrader: "Magus.CheckGrader returns it; the alias names internal/job's grader so no caller outside the module meets an internal type"
+CheckGrader: "Magus.CheckGrader returns it; the alias names internal/jobs's grader so no caller outside the module meets an internal type"
 ChoiceConflictError: "Open returns it when two magusfiles name different spells for one workspace-wide choice, and a caller matches it with errors.As"
 ChoiceConflictError.Error: the error method of the conflict Open returns
 CleanedOutputs: value type a Run or query result returns to the caller

@@ -11,7 +11,7 @@ import "magus/lint";
 // Aliased, as a plain file import merges the library's Finding over magus/lint's.
 import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/runner" as runner;
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // FOOTPRINT names the check: conventions keys on exactly what the rules read.
 export final FOOTPRINT = "conventions-keys-on-what-the-rules-read";

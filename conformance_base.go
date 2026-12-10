@@ -46,7 +46,7 @@ const projectNewAtHead = "its project is new at head, so the base holds no measu
 // empty and reads as a base of zero.
 // It replaces the magus build in the key: a gate measures under one
 // binary and lint reads under the checkout's own.
-const baseMeasureVersion = "magus.base-measure/v1alpha1"
+const baseMeasureVersion = "magus.base-measure/v1alpha2"
 
 // ConformanceBase is the kept measure of the merge base of base and HEAD, with the files changed
 // since it: a touched file only an external indexer reads, or inside a project the base lacks,

@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -26,7 +26,7 @@ import (
 func plantUnknownMember(t *testing.T, ctx context.Context, id, member string) {
 	t.Helper()
 	at := ctx.Value(locationKey{}).(location)
-	store := job.NewStore(job.Location{CacheDir: at.cacheDir, StateBase: fixture.StateBase(t), Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{CacheDir: at.cacheDir, StateBase: fixture.StateBase(t), Root: at.workspace})
 	rows, err := store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	require.True(t, slices.ContainsFunc(rows, func(r jobtypes.Job) bool { return r.ID == id }), "%s is seeded", id)
@@ -220,7 +220,7 @@ func (s *RowUnknownReadOnlyCallerSuite) TestARowWithACheckoutStillNamesItsBootst
 	declareCheckoutHook(s.T(), row.CheckoutRoot)
 	got := unknownRowDenial(s.deps, withUnknown(row, "widens_paths"))
 	s.Require().True(got.refused())
-	s.Contains(got.Say, job.CheckoutBootstrap(testCheckoutHook, row.CheckoutRoot))
+	s.Contains(got.Say, jobs.CheckoutBootstrap(testCheckoutHook, row.CheckoutRoot))
 }
 
 func (s *RowUnknownReadOnlyCallerSuite) TestACheckoutDeclaringNoHookAsksForAPlacement() {

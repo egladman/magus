@@ -198,10 +198,10 @@ func TestConformanceMeasuresEveryMetricAndPopulation(t *testing.T) {
 	assert.Equal(t, 1, testClones.N)
 	assert.Empty(t, testClones.Violations, "no value is configured for test clones")
 
-	assert.Equal(t, []types.ConformanceItem{{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1}},
+	assert.Equal(t, []types.ConformanceItem{{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1, Digest: "a.go#T"}},
 		findConformanceRow(t, out, types.ConformanceExportScope, types.ConformancePopSource, "").Violations,
 		"F is used from cmd/tool; T only from its own test")
-	assert.Equal(t, []types.ConformanceItem{{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1}},
+	assert.Equal(t, []types.ConformanceItem{{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1, Digest: "main.go#Run"}},
 		findConformanceRow(t, out, types.ConformanceExportScope, types.ConformancePopMain, "").Violations)
 }
 
@@ -225,8 +225,8 @@ func TestCloneGroupsSkipsPlatformTwins(t *testing.T) {
 
 func TestExportScope(t *testing.T) {
 	assert.Equal(t, []types.ConformanceItem{
-		{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1},
-		{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1},
+		{ID: "cmd/tool/main.go#Run", Source: "cmd/tool/main.go:32", Measure: 1, Digest: "main.go#Run"},
+		{ID: "internal/a/a.go#T", Source: "internal/a/a.go:14", Measure: 1, Digest: "a.go#T"},
 	}, exportScope(lensFixture(), lensFixtureOptions()), "methods, the root package and test files are out of scope")
 }
 
@@ -616,8 +616,8 @@ func TestConformanceFileSplit(t *testing.T) {
 	assert.Equal(t, types.ConformanceDistribution{
 		Key: row.Key, N: 2, Value: 1500,
 		Violations: []types.ConformanceItem{
-			{ID: "internal/r/r_tasks.go", Source: "internal/r/r_tasks.go:1", Measure: 1100, Own: 500, Home: "internal/r/r.go", Unshared: true},
-			{ID: "internal/r/r_cache.go", Source: "internal/r/r_cache.go:1", Measure: 900, Own: 300, Home: "internal/r/r.go"},
+			{ID: "internal/r/r_tasks.go", Source: "internal/r/r_tasks.go:1", Measure: 1100, Own: 500, Home: "internal/r/r.go", Unshared: true, Digest: "r.go>r_tasks.go"},
+			{ID: "internal/r/r_cache.go", Source: "internal/r/r_cache.go:1", Measure: 900, Own: 300, Home: "internal/r/r.go", Digest: "r.go>r_cache.go"},
 		},
 	}, row, "only the concept siblings, both of which would fit in r.go; a floor proposes nothing")
 
@@ -665,9 +665,9 @@ func TestConformanceFileSplitNamesOneConcept(t *testing.T) {
 	row.N, row.P50, row.P90, row.P95, row.P99, row.Live, row.Value, row.Propose = 0, 0, 0, 0, 0, 0, 0, 0
 	assert.Equal(t, types.ConformanceDistribution{Key: key, Violations: []types.ConformanceItem{
 		{ID: "internal/a/job_claim_callers.go", Source: "internal/a/job_claim_callers.go:1", Measure: 3000, Own: 100,
-			Home: "internal/a/job.go", Rename: "internal/a/job_claim.go"},
+			Home: "internal/a/job.go", Rename: "internal/a/job_claim.go", Digest: "job.go>job_claim_callers.go"},
 		{ID: "internal/b/job_claim_callers.go", Source: "internal/b/job_claim_callers.go:1", Measure: 300, Own: 100,
-			Home: "internal/b/job_claim.go"},
+			Home: "internal/b/job_claim.go", Digest: "job_claim.go>job_claim_callers.go"},
 	}}, row, "a root past 1500 passes a split by size, never a name splitting two concepts off it"+
 		"; beside job_claim.go, job_claim_callers.go splits job_claim.go and would fit in it"+
 		"; the test and the linux build are never findings")
@@ -781,12 +781,26 @@ func (s *ConformanceIdentitySuite) TestAViolationCarriesItsBodyDigest() {
 
 func (s *ConformanceIdentitySuite) TestAnImportCarriesTheDigestsItReaches() {
 	out := assembleLens(packageSplitSymbols(true, "dM")).Conformance(splitOptions())
-	s.Equal([]types.ConformanceItem{{ID: "internal/w", Source: "internal/w", Measure: 3, Imports: []types.ConformanceImport{
+	s.Equal([]types.ConformanceItem{{ID: "internal/w", Source: "internal/w", Measure: 3, Digest: "imports:lib,types,types/agent", Imports: []types.ConformanceImport{
 		{Dir: "lib", Digests: []string{"dL"}},
 		{Dir: "types", Digests: []string{"dKeep"}},
 		{Dir: "types/agent", Digests: []string{"dSet"}},
 	}}}, findConformanceRow(s.T(), out, types.ConformanceImportedPackages, types.ConformancePopSource, "internal").Violations,
 		"a reference to M reaches Set, the declaration that owns it")
+}
+
+// The ceiling pairs base and head items by digest first. An export keeps its digest when
+// its package is renamed, and only its ID moves.
+func (s *ConformanceIdentitySuite) TestARenamedPackageKeepsAnExportsDigest() {
+	exported := func(dir string) []types.ConformanceItem {
+		file := dir + "/plan.go"
+		return exportScope(assembleLens([]types.KnowledgeSymbol{
+			conformancePkg("/"+dir, []string{file}),
+			conformanceSym("/"+dir, "Resolve().", file, 1, 2, 2, "", 0),
+		}), lensFixtureOptions())
+	}
+	s.Equal([]types.ConformanceItem{{ID: "internal/job/plan.go#Resolve", Source: "internal/job/plan.go:1", Measure: 1, Digest: "plan.go#Resolve"}}, exported("internal/job"))
+	s.Equal([]types.ConformanceItem{{ID: "internal/jobs/plan.go#Resolve", Source: "internal/jobs/plan.go:1", Measure: 1, Digest: "plan.go#Resolve"}}, exported("internal/jobs"))
 }
 
 func (s *ConformanceIdentitySuite) TestAnImportReachingNoDigestIsUnknown() {

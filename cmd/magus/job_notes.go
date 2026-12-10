@@ -10,7 +10,7 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/agent"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
@@ -30,7 +30,7 @@ func forkDryRun(opts output.Options, v types.JobValidation) error {
 			err = emitNames(os.Stdout, []string{v.Job.ID})
 		}
 	case outputText:
-		job.RenderValidation(os.Stdout, v, true)
+		jobs.RenderValidation(os.Stdout, v, true)
 		fmt.Println("dry run: nothing written; rerun without --dry-run to fork it")
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 		err = emitFormatted(opts, v)
@@ -56,12 +56,12 @@ func warnWorkspaceUnloaded(ctx context.Context, err error) {
 // fork lists among the checks that could not run rather than failing on: the note states a
 // fact and must never be the reason a fork fails, nor read as a clean bill when it was
 // never computed.
-func forkOverrun(ctx context.Context, root string, row jobtypes.Job) (*job.ForegroundOverrun, error) {
+func forkOverrun(ctx context.Context, root string, row jobtypes.Job) (*jobs.ForegroundOverrun, error) {
 	m, err := loadMagus(ctx, root)
 	if err != nil {
 		return nil, err
 	}
-	return job.CheckOverrun(ctx, m.Root(), row, hostForegroundMax(ctx, m)), nil
+	return jobs.CheckOverrun(ctx, m.Root(), row, hostForegroundMax(ctx, m)), nil
 }
 
 // hostForegroundMax is the shortest foreground maximum among the harnesses m wires. The

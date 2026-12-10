@@ -1,0 +1,67 @@
+// magusfiles-hold-no-tests refuses a `test "..." {` block in a magusfile, or in any file
+// its globs name. A magusfile is glue; tests belong to the modules, spells and policy
+// libraries it imports.
+//
+// Tier 1, mechanical: the fix moves the test into the module it covers.
+namespace magusfiles;
+
+import "assert";
+import "path";
+import "std";
+import "magus/lint";
+import "analyzer" as analyzer;
+import "adapter" as adapter;
+import "support" as support;
+
+// TEST_BLOCK matches a test block's opening line, e.g. `test "name" {`.
+final TEST_BLOCK = std\pattern(`^test\s+"[^"]*"\s*\{`);
+
+// NAME is the analyzer's name, which a workspace's analyzers.yaml keys.
+export final NAME = "magusfiles-hold-no-tests";
+
+// magusfiles is the analyzer over globs, by default reads().
+export fun magusfiles(globs: [str]? = null) > analyzer\Analyzer {
+    return adapter\rule(NAME, tier: analyzer\Tier.mechanical, fix: "Move the test into the module it covers.",
+        source: "libs/analyzer/magusfiles-hold-no-tests.buzz", reads: globs ?? reads(), check: check);
+}
+
+export fun reads() > [str] {
+    return ["**/magusfile.buzz"];
+}
+
+export fun check(files: [Path]) > [Finding] !> any {
+    final found = mut [<Finding>];
+    foreach (f in files) {
+        var n = 0;
+        final readResult = support\read(f);
+        if (readResult.error != null) {
+            throw readResult.error!.message;
+        }
+        foreach (line in readResult.value!.split("\n")) {
+            n = n + 1;
+            if (TEST_BLOCK.match(line.trim()) != null) {
+                found.append(Finding{ path = f.value, line = n,
+                    message = "magusfile carries a test block, but a magusfile is glue, not logic to pin",
+                    hint = "Move the assertion into a Buzz module, spell or policy library this magusfile imports, and test it there." });
+            }
+        }
+    }
+    return found;
+}
+
+test "a magusfile with a test block is reported at its line" {
+    final got = check(support\fixture({"magusfile.buzz": "magus\\project(\{});\n\ntest \"x\" \{\n    std\\assert(true);\n}\n"}).value!);
+    assert\equal(got.len(), want: 1, message: "one finding");
+    assert\equal(got[0].line, want: 3, message: "line of the test block");
+}
+
+test "a magusfile without a test block passes" {
+    assert\equal(check(support\fixture({"magusfile.buzz": "magus\\project(\{});\n"}).value!).len(), want: 0, message: "clean");
+}
+
+test "reads() matches every magusfile, not a library module" {
+    final globs = reads();
+    assert\equal(path\matchesAny(globs, path: "magusfile.buzz"), want: true, message: "root magusfile");
+    assert\equal(path\matchesAny(globs, path: "libs/gopherbuzz/magusfile.buzz"), want: true, message: "nested magusfile");
+    assert\equal(path\matchesAny(globs, path: "internal/foo/foo.buzz"), want: false, message: "library module ignored");
+}

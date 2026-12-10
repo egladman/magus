@@ -15,7 +15,7 @@ export fun vcsDiagram() > result\Result::<diagram\Diagram> {
             magus\graph().dir("internal/recorder"),
         ];
         final runs = [
-            magus\graph().dir("internal/job"),
+            magus\graph().dir("internal/jobs"),
             magus\graph().dir("internal/cache"),
             magus\graph().dir("internal/queue"),
         ];

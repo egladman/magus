@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/fixture"
 	_ "github.com/egladman/magus/internal/interp/bindings"
 	_ "github.com/egladman/magus/internal/interp/engine/buzz"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/codec/json"
@@ -1197,7 +1197,7 @@ func TestSpawnRuleCountsARowsOwnCheckoutAsIsolation(t *testing.T) {
 		jobtypes.Job{ID: "scout", ReadOnly: true, State: jobtypes.StateDeclared, Validated: 1},
 		jobtypes.Job{ID: "other", ReadOnly: true, State: jobtypes.StateDeclared, Validated: 1})
 	at, _ := ctx.Value(locationKey{}).(location)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 	_, err := store.RecordWorktree(ctx, "scout", jobtypes.Worktree{Root: t.TempDir(), Source: at.workspace})
 	require.NoError(t, err)
 
@@ -1242,7 +1242,7 @@ func callsOfKind(t *testing.T, base string, kind journal.CallKind) []journal.Cal
 func bindCaller(t *testing.T, ctx context.Context, who hookAttribution, id string) {
 	t.Helper()
 	at := hookLocation(ctx, Dependencies{})
-	require.NoError(t, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).Bind(who.caller(), id))
+	require.NoError(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).Bind(who.caller(), id))
 }
 
 // execHere records id as taken in the fixture's checkout, as `magus job exec` does. The
@@ -1251,7 +1251,7 @@ func execHere(t *testing.T, ctx context.Context, id string) {
 	t.Helper()
 	at := hookLocation(ctx, Dependencies{})
 	commitCheckout(t, at.workspace)
-	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).Exec(ctx, id)
+	_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).Exec(ctx, id)
 	require.NoError(t, err)
 }
 
@@ -1492,9 +1492,9 @@ func TestSubagentStopRecordsOnlyReportedUsage(t *testing.T) {
 func TestSpawnRuleSeesTheGuardsJobRows(t *testing.T) {
 	row := jobtypes.Job{ID: "guard-facts", Agent: jobtypes.Instructed("the seam"), Paths: jobtypes.Paths{Write: []string{"internal/guard/**"}}, State: jobtypes.StateRunning, Registered: 1}
 	ctx, _ := fleetFixture(t, row)
-	var seen []job.Snapshot
+	var seen []jobs.Snapshot
 	rule := func(ctx context.Context, _ types.SpawnRequest, _ hint.Gate) (verdict.Verdict, error) {
-		snap, ok := job.SnapshotFromContext(ctx)
+		snap, ok := jobs.SnapshotFromContext(ctx)
 		require.True(t, ok, "the rule runs under the guard's rows")
 		seen = append(seen, snap)
 		return verdict.Verdict{}, nil
@@ -1567,7 +1567,7 @@ func TestSpawnTitleAttributesTheChildToItsJob(t *testing.T) {
 			write := hookJSON(t, map[string]any{"session_id": "8f2c6a1e", "agent_id": "a1b2c3", "agent_type": "general-purpose", "cwd": cwd, "permission_mode": "default", "hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": edit})
 			v := Judge(ctx, deps, Request{Input: write, Host: "claude-code", Lease: tc.lease})
 
-			rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+			rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 			require.NoError(t, err)
 			require.Len(t, rows, 1)
 			assert.Equal(t, want, outcome{
@@ -1627,7 +1627,7 @@ func TestAWorkerInItsOwnWorktreeIsGradedUnderItsJob(t *testing.T) {
 	assert.Equal(t, graded{verdict.Defer, "guard-facts", jobtypes.LeaseSourceAgent}, graded{inside.Decision, inside.Lease, jobtypes.LeaseSource(inside.LeaseFrom)})
 	assert.Equal(t, graded{verdict.Deny, "guard-facts", jobtypes.LeaseSourceAgent}, graded{outside.Decision, outside.Lease, jobtypes.LeaseSource(outside.LeaseFrom)})
 
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: workerCache, Root: workerRoot}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: workerCache, Root: workerRoot}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	rev, _ := types.ParseCheckpointToken(rows[0].ReportedBase)
@@ -1654,7 +1654,7 @@ func TestRegisterAgentBaseRecordsTheCallersCheckout(t *testing.T) {
 	require.True(t, registerAgentBase(t.Context(), deps, worker, row.ID))
 	assert.False(t, registerAgentBase(t.Context(), deps, worker, row.ID), "a job registers once")
 
-	rows, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: worker.cacheDir, Root: workerRoot}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	rows, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: worker.cacheDir, Root: workerRoot}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	abs, err := filepath.Abs(workerRoot)
@@ -1714,7 +1714,7 @@ func TestRegisterAgentBaseFollowsADivergedCheckout(t *testing.T) {
 			for _, role := range []string{checkpoint, created, other} {
 				revs[role] = commitCheckout(t, root)
 			}
-			store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+			store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 			_, err := store.Update(ctx, row.ID, func(u *jobtypes.Job) { u.Checkpoint = revs[checkpoint] })
 			require.NoError(t, err)
 			fixtureGit(t, root, "checkout", "-q", revs[tc.reported])
@@ -1748,7 +1748,7 @@ func TestRegisterAgentBaseLeavesAnExitedRowExited(t *testing.T) {
 	ctx, root := fleetFixture(t, row)
 	at := hookLocation(ctx, Dependencies{})
 	checkpoint, created, committed := commitCheckout(t, root), commitCheckout(t, root), commitCheckout(t, root)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 	_, err := store.Update(ctx, row.ID, func(u *jobtypes.Job) { u.Checkpoint = checkpoint })
 	require.NoError(t, err)
 	fixtureGit(t, root, "checkout", "-q", created)
@@ -1836,7 +1836,7 @@ func refusalRemembered(t *testing.T, ctx context.Context, at location, id string
 // store's lock.
 func withLapsedLock(t *testing.T, ctx context.Context, at location, fn func(lapsed context.Context)) {
 	t.Helper()
-	path, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).Path()
+	path, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).Path()
 	require.NoError(t, err)
 	lapsed, cancel := context.WithCancel(ctx)
 	cancel()
@@ -1901,7 +1901,7 @@ func TestASpawnAttributesOnlyAJobItsSpawnerCanHandOut(t *testing.T) {
 	spawn("worker/forger victim-job", "forged")
 	rec, ok := readSpawnedAgent(facts, "forged")
 	require.True(t, ok)
-	assert.Empty(t, job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).Bound(job.Caller{Host: "claude-code", Session: "worker-session", Agent: "forged"}),
+	assert.Empty(t, jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).Bound(jobs.Caller{Host: "claude-code", Session: "worker-session", Agent: "forged"}),
 		"a leased spawner cannot hand out a job outside its own tree")
 	assert.Equal(t, "victim-job", rec.UntrustedJob, "the claim is kept for a reader")
 	assert.Empty(t, graded("forged").Lease, "no record answers for the forged child, and it never reads its spawner's")
@@ -2007,7 +2007,7 @@ func TestASubagentsExecNeverBindsItsParent(t *testing.T) {
 	took := Judge(ctx, Dependencies{}, Request{Input: bashCall(t, session, "a1b2c3", "./magus job exec "+research.ID), Host: "claude-code"})
 	require.Equal(t, graded{}, gradedAs(took), "the child held nothing when it took the job")
 	commitCheckout(t, root)
-	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).Exec(ctx, research.ID)
+	_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root}).Exec(ctx, research.ID)
 	require.NoError(t, err, "the CLI half of the exec")
 
 	child := Judge(ctx, Dependencies{}, Request{Input: bashCall(t, session, "a1b2c3", "ls"), Host: "claude-code"})
@@ -2022,7 +2022,7 @@ func TestASubagentsExecNeverBindsItsParent(t *testing.T) {
 		"git merge linux-platform-design":                                    {},
 	}, got, "the parent sharing the child's session and checkout acts under nothing")
 
-	lease, from := job.ActingLease(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}, "")
+	lease, from := jobs.ActingLease(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir}, "")
 	assert.Equal(t, graded{}, graded{Lease: lease, From: from}, "a process that is not a hook, the sandbox's run included, reads no binding either")
 }
 
@@ -2083,7 +2083,7 @@ func TestExecAfterAnEndedJobRebinds(t *testing.T) {
 				want = graded{Lease: held.ID, From: jobtypes.LeaseSourceAgent}
 			}
 			assert.Equal(t, want, gradedAs(v))
-			assert.Equal(t, job.Binding{Job: next.ID}, boundJob(who, hookLocation(ctx, Dependencies{})))
+			assert.Equal(t, jobs.Binding{Job: next.ID}, boundJob(who, hookLocation(ctx, Dependencies{})))
 		})
 	}
 }
@@ -2105,7 +2105,7 @@ func TestExecUnderARunningJobIsRefused(t *testing.T) {
 			assert.Equal(t, graded{Denied: true, Lease: held.ID, From: jobtypes.LeaseSourceAgent}, judge("magus job exec other-job"))
 			assert.Equal(t, graded{Denied: true, Lease: held.ID, From: jobtypes.LeaseSourceAgent}, judge("client op=register id=other-job"))
 			assert.Equal(t, graded{Lease: held.ID, From: jobtypes.LeaseSourceAgent}, judge("magus job exec held-job"))
-			assert.Equal(t, job.Binding{Job: held.ID}, boundJob(who, hookLocation(ctx, Dependencies{})), "a refused exec rebinds nothing")
+			assert.Equal(t, jobs.Binding{Job: held.ID}, boundJob(who, hookLocation(ctx, Dependencies{})), "a refused exec rebinds nothing")
 		})
 	}
 }
@@ -2118,7 +2118,7 @@ func TestAttributedWorkersExecIsIdempotent(t *testing.T) {
 	Judge(ctx, Dependencies{}, Request{Input: finishedSpawn(t, "orchestrator/integrator guard-facts", "", "", "", "a1b2c3"), Host: "claude-code"})
 	who := hookAttribution{Host: "claude-code", Session: "8f2c6a1e", Agent: "a1b2c3"}
 	at := hookLocation(ctx, Dependencies{})
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 	jobs, err := store.Path()
 	require.NoError(t, err)
 	records := func() []string {
@@ -2322,22 +2322,22 @@ func TestAnExitedBindingYieldsToABaggageClaim(t *testing.T) {
 		held  jobtypes.State
 		claim string
 		want  graded
-		bound job.Binding
+		bound jobs.Binding
 	}{
 		{"an exited job and a claim on a running one", jobtypes.StateExited, "next-job",
-			graded{Lease: "next-job", From: jobtypes.LeaseSourceEnv}, job.Binding{}},
+			graded{Lease: "next-job", From: jobtypes.LeaseSourceEnv}, jobs.Binding{}},
 		{"an exited job and a claim on a declared one", jobtypes.StateExited, "fresh-job",
-			graded{Lease: "fresh-job", From: jobtypes.LeaseSourceEnv}, job.Binding{}},
+			graded{Lease: "fresh-job", From: jobtypes.LeaseSourceEnv}, jobs.Binding{}},
 		{"an exited job and no claim", jobtypes.StateExited, "",
-			graded{Lease: "held-job", From: jobtypes.LeaseSourceAgent}, job.Binding{Job: "held-job"}},
+			graded{Lease: "held-job", From: jobtypes.LeaseSourceAgent}, jobs.Binding{Job: "held-job"}},
 		{"an exited job and a claim on itself", jobtypes.StateExited, "held-job",
-			graded{Lease: "held-job", From: jobtypes.LeaseSourceAgent}, job.Binding{Job: "held-job"}},
+			graded{Lease: "held-job", From: jobtypes.LeaseSourceAgent}, jobs.Binding{Job: "held-job"}},
 		{"an exited job and a claim on another exited one", jobtypes.StateExited, "done-job",
-			graded{Lease: "held-job", From: jobtypes.LeaseSourceContested}, job.Binding{Job: "held-job"}},
+			graded{Lease: "held-job", From: jobtypes.LeaseSourceContested}, jobs.Binding{Job: "held-job"}},
 		{"an exited job and a claim on no job", jobtypes.StateExited, "absent-job",
-			graded{Lease: "held-job", From: jobtypes.LeaseSourceContested}, job.Binding{Job: "held-job"}},
+			graded{Lease: "held-job", From: jobtypes.LeaseSourceContested}, jobs.Binding{Job: "held-job"}},
 		{"a running job outranks the claim", jobtypes.StateRunning, "next-job",
-			graded{Lease: "held-job", From: jobtypes.LeaseSourceContested}, job.Binding{Job: "held-job"}},
+			graded{Lease: "held-job", From: jobtypes.LeaseSourceContested}, jobs.Binding{Job: "held-job"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, _ := fleetFixture(t, row("held-job", tc.held), row("next-job", jobtypes.StateRunning),
@@ -2443,7 +2443,7 @@ func (s *SpawnUnisolatedSuite) spawn(row jobtypes.Job, isolated bool, own func(r
 	t := s.T()
 	ctx, root := fleetFixture(t, row)
 	at := hookLocation(ctx, Dependencies{})
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 	_, err := store.Update(ctx, row.ID, func(u *jobtypes.Job) { u.Validated = 1 })
 	require.NoError(t, err)
 	if own != nil {

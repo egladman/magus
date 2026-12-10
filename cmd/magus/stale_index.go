@@ -10,7 +10,7 @@ import (
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/maintenance"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/workspace"
@@ -127,6 +127,6 @@ func indexCause(ctx context.Context, root string) types.KnowledgeIndexCause {
 		GraphBuild:  hint.GraphBuild.String(),
 		ServerStart: hint.ServerStart.String(),
 		ServerStop:  hint.ServerStop.String(),
-		JobRunSync:  hint.JobRun.With(job.NameSyncGraph),
+		JobRunSync:  hint.JobRun.With(jobs.NameSyncGraph),
 	})
 }

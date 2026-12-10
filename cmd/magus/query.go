@@ -27,7 +27,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/interp/replay"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/maintenance"
 	"github.com/egladman/magus/internal/observability"
@@ -276,7 +276,7 @@ func emitQueryMatches(opts output.Options, out types.KnowledgeQueryOutput, next 
 	if opts.Format == outputName {
 		return emitItemNames(os.Stdout, out.Matches, func(m types.KnowledgeMatch) string { return m.ID })
 	}
-	return emitFormatted(opts, job.QueryWithNext{KnowledgeQueryOutput: out, Next: next})
+	return emitFormatted(opts, jobs.QueryWithNext{KnowledgeQueryOutput: out, Next: next})
 }
 
 func explainCommand(ctx context.Context, root string, args []string) error {
@@ -362,7 +362,7 @@ func emitExplainCard(ctx context.Context, root, input string, opts output.Option
 
 	switch opts.Format {
 	case outputJSON, outputYAML, outputJSONL, outputTemplate:
-		record := job.ExplainWithNext{KnowledgeExplainOutput: out, Next: next, AgentSessions: sessionContact(root, out.Node), Source: section}
+		record := jobs.ExplainWithNext{KnowledgeExplainOutput: out, Next: next, AgentSessions: sessionContact(root, out.Node), Source: section}
 		return emitExplainRecord(opts, record, section)
 	case outputName:
 		return emitNames(os.Stdout, []string{out.Node.ID})
@@ -387,7 +387,7 @@ func reportExplainMiss(ctx context.Context, input string, res knowledge.ExplainR
 	return knowledge.ExitForVerdict(res.Answer.Verdict)
 }
 
-func emitExplainRecord(opts output.Options, record job.ExplainWithNext, section *types.KnowledgeDefinitionSite) error {
+func emitExplainRecord(opts output.Options, record jobs.ExplainWithNext, section *types.KnowledgeDefinitionSite) error {
 	if err := emitFormatted(opts, record); err != nil {
 		return err
 	}

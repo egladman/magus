@@ -99,7 +99,11 @@ func write(outDir string, log io.Writer) error {
 	}
 	modules := loadModules()
 	for _, m := range modules {
-		if err := os.WriteFile(filepath.Join(outDir, m.Name+".md"), []byte(renderModule(m)), 0o644); err != nil {
+		page := filepath.Join(outDir, m.Name+".md")
+		if err := os.MkdirAll(filepath.Dir(page), 0o755); err != nil {
+			return fmt.Errorf("%s: %w", m.Name, err)
+		}
+		if err := os.WriteFile(page, []byte(renderModule(m)), 0o644); err != nil {
 			return fmt.Errorf("%s: %w", m.Name, err)
 		}
 	}

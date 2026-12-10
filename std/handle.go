@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -30,7 +30,7 @@ import (
 func MagusWorkspaceOpen(ctx context.Context, dir string) (types.MagusWorkspace, error) {
 	ws := types.WorkspaceFromContext(ctx)
 	if ws == nil {
-		if job.HasSnapshot(ctx) {
+		if jobs.HasSnapshot(ctx) {
 			return types.MagusWorkspace{Dir: dir}, nil
 		}
 		return types.MagusWorkspace{}, errorNoWorkspace("workspace")
@@ -468,7 +468,7 @@ func MagusWorkspaceJobs(ctx context.Context, _ types.MagusWorkspace) (types.JobL
 // MagusWorkspacePutJob answers Workspace.putJob.
 // It reads the workspace on ctx and raises MGS1022 outside one.
 func MagusWorkspacePutJob(ctx context.Context, _ types.MagusWorkspace, id string, opts map[string]any) (types.Job, error) {
-	put, err := job.DecodePut(opts)
+	put, err := jobs.DecodePut(opts)
 	if err != nil {
 		return types.Job{}, err
 	}
@@ -598,7 +598,7 @@ func decodeJobResult(result map[string]any) (jobtypes.Result, error) {
 	if err != nil {
 		return jobtypes.Result{}, fmt.Errorf("magus\\Job: encode result: %w", err)
 	}
-	return job.DecodeResult(bytes.NewReader(raw))
+	return jobs.DecodeResult(bytes.NewReader(raw))
 }
 
 // MagusJobRegister is Job.register(): takes the job in this checkout.

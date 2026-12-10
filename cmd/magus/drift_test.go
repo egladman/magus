@@ -7,14 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 )
 
 // TestParseCheckDriftArgsReadsWhatTheJobSubmits pins that the worker reads back exactly the hook
 // the submitter wrote, and that a run with no flags, the one an older drift section starts, is a
 // commit's.
 func TestParseCheckDriftArgsReadsWhatTheJobSubmits(t *testing.T) {
-	want := job.DriftHook{Hook: job.DriftHookPrePush, Remote: "origin", Pushes: []job.DriftPush{
+	want := jobs.DriftHook{Hook: jobs.DriftHookPrePush, Remote: "origin", Pushes: []jobs.DriftPush{
 		{Remote: strings.Repeat("b", 40), Local: strings.Repeat("a", 40)},
 	}}
 	got, err := parseCheckDriftArgs(want.Argv()[2:])
@@ -23,5 +23,5 @@ func TestParseCheckDriftArgsReadsWhatTheJobSubmits(t *testing.T) {
 
 	plain, err := parseCheckDriftArgs(nil)
 	require.NoError(t, err)
-	assert.Equal(t, job.DriftHook{Hook: job.DriftHookPostCommit}, plain)
+	assert.Equal(t, jobs.DriftHook{Hook: "post-commit"}, plain)
 }

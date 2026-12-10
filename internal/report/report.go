@@ -8,7 +8,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -421,13 +421,13 @@ type NextServer func(next []types.NextStep) []types.NextStep
 // it unjournaled would give the most-served breadcrumb in the tree a denominator of
 // zero in `magus session hints`, and leave it the one suggestion the guard cannot
 // pre-authorize.
-func ServedIn(ctx context.Context, loc job.Location) NextServer {
+func ServedIn(ctx context.Context, loc jobs.Location) NextServer {
 	cacheDir := loc.CacheDir
 	return func(next []types.NextStep) []types.NextStep {
 		role, writePaths := hint.RoleUnbound, []string(nil)
-		if id, _ := job.ActingLease(loc, recorder.LeaseFromEnv()); id != "" {
+		if id, _ := jobs.ActingLease(loc, recorder.LeaseFromEnv()); id != "" {
 			role = hint.RoleWorker
-			if rows, err := job.NewStore(loc).List(ctx, jobtypes.IncludingEnded()); err == nil {
+			if rows, err := jobs.NewStore(loc).List(ctx, jobtypes.IncludingEnded()); err == nil {
 				role, writePaths = hint.LeaseRole(rows, id)
 			}
 		}

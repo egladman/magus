@@ -176,7 +176,7 @@ magus\project({
         "internal/render/testdata/hosts/**/*.json",
         // Per directory, not **/testdata/**: some testdata files are generate outputs.
         "internal/hint/testdata/*",
-        "internal/job/testdata/*",
+        "internal/jobs/testdata/*",
         "benchmarks/agent/internal/bench/testdata/*",
         // Embedded in the textrank package, and no other glob matches it.
         "internal/textrank/weights.json",
@@ -890,7 +890,7 @@ export fun man_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go",
         "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
-        "internal/spell/gen/decls/**/*.buzz", "internal/job/gen/*.json"]);
+        "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
     ctx.writesFiles(["manpage/*.1", "internal/commands/testdata/api.lock"]);
     fs\mkdirAll("manpage");
     _ = proc\exec("go", ["run", "./cmd/magus-manpage", "-format", "roff", "-out", "manpage"]);
@@ -906,7 +906,7 @@ export fun go_api_generate(ctx: magus\Context, args: [str]) > void !> any {
               config_generate, mocks_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
-        "internal/spell/gen/decls/**/*.buzz", "internal/job/gen/*.json"]);
+        "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
     ctx.writesFiles(["internal/commands/testdata/api-go.lock"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "goapi", "-out", "internal/commands/testdata/api-go.lock"]);
 }
@@ -1161,7 +1161,7 @@ export fun buzz_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate, spells_generate, job_generate, langservice_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
-        "internal/spell/gen/decls/**/*.buzz", "internal/job/gen/*.json"]);
+        "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
     ctx.writesFiles(["internal/interp/bindings/gen/*.go",
         "!internal/interp/bindings/gen/*_test.go",
         "!internal/interp/bindings/gen/boundary_*.go"]);
@@ -1186,13 +1186,13 @@ export fun magusfile_api_generate(ctx: magus\Context, args: [str]) > void !> any
 export fun langservice_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(job_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
-        "internal/job/gen/*.json", "internal/spell/gen/decls/**/*.buzz", "internal/spell/gen/types/*.buzz",
-        "std/lib/*.buzz", "libs/diagram/diagram.buzz", "libs/result/result.buzz", "internal/job/modeltiers.buzz", "internal/disk/*.buzz"]);
+        "internal/jobs/gen/*.json", "internal/spell/gen/decls/**/*.buzz", "internal/spell/gen/types/*.buzz",
+        "std/lib/*.buzz", "libs/diagram/diagram.buzz", "libs/result/result.buzz", "internal/jobs/modeltiers.buzz", "internal/disk/*.buzz"]);
     ctx.writesFiles(["internal/langservice/manifest_data.go"]);
     _ = proc\exec("go", ["generate", "./internal/langservice"]);
 }
 
-// Regenerates the published job schemas (internal/job/gen/*.schema.json) from the
+// Regenerates the published job schemas (internal/jobs/gen/*.schema.json) from the
 // structs that decode a job declaration and a holder's result.
 export fun job_generate(ctx: magus\Context, args: [str]) > void !> any {
     // spells_generate first: magus-utils compiles internal/spell, whose embedded trees it rewrites.
@@ -1200,8 +1200,8 @@ export fun job_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz"]);
-    ctx.writesFiles(["internal/job/gen/*.json"]);
-    _ = proc\exec("go", ["run", "./cmd/magus-utils", "jobschema", "-out", "internal/job/gen"]);
+    ctx.writesFiles(["internal/jobs/gen/*.json"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-utils", "jobschema", "-out", "internal/jobs/gen"]);
 }
 
 // Regenerates the Buzz value-type mirrors (internal/spell/gen/types) and the
@@ -1226,7 +1226,7 @@ export fun mocks_generate(ctx: magus\Context, args: [str]) > void !> any {
               buzz_generate, config_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".mockery.yaml",
         "hack/dev/modules/mockassert.buzz", "internal/spell/gen/types/*.buzz",
-        "internal/spell/gen/decls/**/*.buzz", "internal/job/gen/*.json",
+        "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json",
         "internal/interp/bindings/gen/*.go", "internal/config/gen/*.go"]);
     ctx.writesFiles(["**/gen/*test/*.go", "**/mocks_test.go"]);
     _ = proc\exec("go", ["tool", "mockery"]);
@@ -1313,7 +1313,7 @@ export fun config_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate, spells_generate, job_generate, langservice_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
-        "internal/spell/gen/decls/**/*.buzz", "internal/job/gen/*.json"]);
+        "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
     ctx.writesFiles(["cmd/magus/gen/*.go", "internal/config/gen/settings/*.go", "internal/config/gen/*.go",
                 "cmd/magus/completions/*"]);
     _ = proc\exec("go", ["generate", "./cmd/magus/..."]);
@@ -1568,7 +1568,7 @@ export fun termcast_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate, spells_generate, job_generate, langservice_generate,
               config_generate, mocks_generate, buzz_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
-        "tapes/*.capture", "internal/job/gen/*.json"]);
+        "tapes/*.capture", "internal/jobs/gen/*.json"]);
     // Globbed so a hit restores both palettes, not only the dark half.
     ctx.writesFiles(["assets/gen/core-loop*.svg", "assets/gen/showcase*.svg"]);
     _ = proc\exec("go", ["run", "./cmd/magus-termcast"]);
@@ -1580,7 +1580,7 @@ export fun termshots_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate, spells_generate, job_generate, langservice_generate,
               config_generate, mocks_generate, buzz_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
-        "internal/job/gen/*.json"]);
+        "internal/jobs/gen/*.json"]);
     ctx.writesFiles(["assets/gen/terminal-*.svg"]);
     _ = proc\exec("go", ["run", "./cmd/magus-termcast", "shots"]);
 }
@@ -2916,7 +2916,7 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
                     "internal/agent/skills/**", "internal/agent/agents-section.md",
                     "docs/reference/codes/**/*.md",
                     "docs/guides/jobs.md", "docs/guides/jobs/*.md",
-                    "internal/hint/testdata/*", "internal/job/testdata/*",
+                    "internal/hint/testdata/*", "internal/jobs/testdata/*",
                     "internal/queue/testdata/**",
                     "benchmarks/agent/internal/bench/testdata/*",
                     "internal/selfupdate/release-keys.json"]);
@@ -2962,7 +2962,7 @@ export fun cli_test(ctx: magus\Context, args: [str]) > void !> any {
                     "internal/agent/skills/**", "internal/agent/agents-section.md",
                     "docs/reference/codes/**/*.md",
                     "docs/guides/jobs.md", "docs/guides/jobs/*.md",
-                    "internal/hint/testdata/*", "internal/job/testdata/*",
+                    "internal/hint/testdata/*", "internal/jobs/testdata/*",
                     "internal/queue/testdata/**",
                     "benchmarks/agent/internal/bench/testdata/*",
                     "internal/selfupdate/release-keys.json"]);
@@ -3317,7 +3317,8 @@ export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
 // stock binary the go spell would run cannot read .golangci.yml.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",
-                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "analyzers.yaml"]);
+                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "spells/golang/golangci.yml",
+                    "analyzers.yaml"]);
     final fixed = golangci\run(".", if (ctx.hasCharm("rw")) ["--fix"] else []);
     if (fixed.error != null) { throw fixed.error!.message; }
 }
@@ -3374,7 +3375,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
     // Restated because readsFiles replaces the footprint; see `test`.
     ctx.readsFiles(["**/*.go", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
-                    "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml",
+                    "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "spells/golang/golangci.yml",
                     "**/*.md", ".markdownlintignore",
                     "**/*.sh", "**/*.bash", ".shellcheckrc",
                     ".github/workflows/*.yaml",

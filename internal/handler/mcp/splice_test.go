@@ -11,7 +11,7 @@ import (
 	"github.com/egladman/magus/internal/auth"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/codec/json"
@@ -175,7 +175,7 @@ func testSpliceCallerPolicy(t *testing.T, mode string) {
 	t.Cleanup(func() { _ = m.Close() })
 	path := filepath.Join(m.Root(), "file.txt")
 	require.NoError(t, os.WriteFile(path, []byte("before\n"), 0o644))
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: m.CacheDir(), Root: m.Root()})
 	const lease = "fleet/client"
 	_, err = store.Update(t.Context(), lease, func(row *jobtypes.Job) {
 		*row = jobtypes.Job{ID: lease, Parent: "fleet/root", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"file.txt"}}}

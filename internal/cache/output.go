@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -514,17 +514,17 @@ func (s *OutputStore) ListDescriptors() ([]OutputDescriptor, error) {
 // with no forwarded args and nothing uncommitted, so its revision is what it
 // tested. It reads this checkout's store only. An empty result means the store
 // holds none.
-func (s *OutputStore) LastFullTest() (job.FullTest, error) {
+func (s *OutputStore) LastFullTest() (jobs.FullTest, error) {
 	descs, err := s.ListDescriptors()
 	if err != nil {
-		return job.FullTest{}, err
+		return jobs.FullTest{}, err
 	}
 	for _, d := range descs {
 		if bareTarget(d.Target) == "test" && d.Project == "." && !d.Failed && !d.Dirty && d.Spell == "" && len(d.ExtraArgs) == 0 && d.Revision != "" {
-			return job.FullTest{Ref: d.Ref, Revision: d.Revision}, nil
+			return jobs.FullTest{Ref: d.Ref, Revision: d.Revision}, nil
 		}
 	}
-	return job.FullTest{}, nil
+	return jobs.FullTest{}, nil
 }
 
 // bareTarget strips the charm suffix reproTarget appends ("build:rw" -> "build"), so a

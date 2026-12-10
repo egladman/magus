@@ -10,7 +10,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/contract"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -27,7 +27,7 @@ func pinnedCheckout(at location, row jobtypes.Job) (root string, ok bool) {
 	if err != nil || !sameFile(running, w.Binary) {
 		return "", false
 	}
-	digest, err := job.NewStore(at.jobs()).CachedBinaryDigest(w.Binary)
+	digest, err := jobs.NewStore(at.jobs()).CachedBinaryDigest(w.Binary)
 	if err != nil || digest != w.BinaryDigest {
 		return "", false
 	}
@@ -85,7 +85,7 @@ func placementFix(ctx context.Context, root string, row jobtypes.Job, moved bool
 		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to a release, which the session that forked it installs with `%s`",
 			config.ReleaseCommand(config.RequiredVersionAt(target)))
 	}
-	line := job.CheckoutBootstrap(hook, target)
+	line := jobs.CheckoutBootstrap(hook, target)
 	if exe, err := os.Executable(); err == nil {
 		line = shellWord(exe) + strings.TrimPrefix(line, "./magus")
 	}

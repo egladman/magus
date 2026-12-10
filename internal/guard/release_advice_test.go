@@ -15,7 +15,7 @@ import (
 
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -25,7 +25,7 @@ import (
 func fileReleaseRequest(t *testing.T, ctx context.Context, holder string) string {
 	t.Helper()
 	id := "att-" + holder
-	filed, err := job.NewStore(hookLocation(ctx, Dependencies{}).jobs()).FileReleaseRequest(ctx, holder, jobtypes.ReleaseRequest{
+	filed, err := jobs.NewStore(hookLocation(ctx, Dependencies{}).jobs()).FileReleaseRequest(ctx, holder, jobtypes.ReleaseRequest{
 		ID:      id,
 		File:    "internal/ledger/store.go",
 		Wanted:  []string{"internal/ledger/store.go"},
@@ -65,7 +65,7 @@ func TestReleaseRequestedAdvisesTheHolderOnce(t *testing.T) {
 	t.Run("a disposed request is silent", func(t *testing.T) {
 		ctx, _ := fleetFixture(t, fixture.FleetLeases()...)
 		id := fileReleaseRequest(t, ctx, "lease-a")
-		require.NoError(t, job.NewStore(hookLocation(ctx, Dependencies{}).jobs()).CloseReleaseRequest(ctx, id))
+		require.NoError(t, jobs.NewStore(hookLocation(ctx, Dependencies{}).jobs()).CloseReleaseRequest(ctx, id))
 		assert.NotEqual(t, string(advisoryReleaseRequested), call(ctx, "holder", "lease-a").Rule)
 	})
 

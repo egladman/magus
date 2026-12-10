@@ -9,7 +9,7 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -23,7 +23,7 @@ import (
 // spliceTool plans and applies edits through the Buzz splice implementation.
 type spliceTool struct {
 	workspace *magus.Magus
-	jobs      *job.Store
+	jobs      *jobs.Store
 }
 
 type spliceResponse struct {

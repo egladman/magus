@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/types"
 )
@@ -18,7 +18,7 @@ import (
 // is sent, or the remote's default branch against it for a ref the remote does not have yet. Git
 // only, since only git's hook names the objects. A range that cannot be read, or has nothing
 // unread, adds no notice.
-func PushedUnread(ctx context.Context, res types.VCSResolution, root, cacheDir, remote string, pushes []job.DriftPush) []UnreadNotice {
+func PushedUnread(ctx context.Context, res types.VCSResolution, root, cacheDir, remote string, pushes []jobs.DriftPush) []UnreadNotice {
 	rr, ok := res.VCS.(types.RangeReporter)
 	if !ok || res.Name != "git" || len(pushes) == 0 {
 		return nil
@@ -29,7 +29,7 @@ func PushedUnread(ctx context.Context, res types.VCSResolution, root, cacheDir, 
 	viewed, verr := NewStore(cacheDir).LoadViewed()
 	var notices []UnreadNotice
 	for _, p := range pushes {
-		base, label := p.Remote, job.ShortRevision(p.Remote)
+		base, label := p.Remote, jobs.ShortRevision(p.Remote)
 		if strings.Trim(p.Remote, "0") == "" {
 			base = remote + "/HEAD"
 			label = base
@@ -39,7 +39,7 @@ func PushedUnread(ctx context.Context, res types.VCSResolution, root, cacheDir, 
 			slog.With(attr.Component("check-drift")).DebugContext(ctx, "pushed range unreadable", slog.String("base", base), attr.Error(err))
 			continue
 		}
-		if n, ok := unreadRangeNotice(fmt.Sprintf("%s...%s", label, job.ShortRevision(p.Local)), patch, viewed, verr); ok {
+		if n, ok := unreadRangeNotice(fmt.Sprintf("%s...%s", label, jobs.ShortRevision(p.Local)), patch, viewed, verr); ok {
 			notices = append(notices, n)
 		}
 	}
@@ -52,12 +52,12 @@ func PushedUnread(ctx context.Context, res types.VCSResolution, root, cacheDir, 
 // object> <remote ref> <remote object>` line each; a deletion sends nothing and adds no range.
 // With no hook named, it is the plain worker command.
 func CheckDriftJobArgv(hookArgs []string, stdin io.Reader) []string {
-	entry, _ := job.Lookup(job.NameCheckDrift)
+	entry, _ := jobs.Lookup(jobs.NameCheckDrift)
 	if len(hookArgs) == 0 {
 		return entry.Argv
 	}
-	h := job.DriftHook{Hook: hookArgs[0]}
-	if h.Hook != job.DriftHookPrePush {
+	h := jobs.DriftHook{Hook: hookArgs[0]}
+	if h.Hook != jobs.DriftHookPrePush {
 		return h.Argv()
 	}
 	if len(hookArgs) > 1 {
@@ -69,11 +69,11 @@ func CheckDriftJobArgv(hookArgs []string, stdin io.Reader) []string {
 		if len(f) != 4 || strings.Trim(f[1], "0") == "" {
 			continue
 		}
-		h.Pushes = append(h.Pushes, job.DriftPush{Remote: f[3], Local: f[1]})
+		h.Pushes = append(h.Pushes, jobs.DriftPush{Remote: f[3], Local: f[1]})
 	}
 	// A push to a bare URL names the URL where the remote goes, and the server admits no URL. A
 	// new ref's range then reads against the review's own remote.
-	if _, ok := job.ParseDriftHook(h.Argv()[len(entry.Argv):]); !ok {
+	if _, ok := jobs.ParseDriftHook(h.Argv()[len(entry.Argv):]); !ok {
 		h.Remote = ""
 	}
 	return h.Argv()

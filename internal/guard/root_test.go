@@ -22,7 +22,7 @@ import (
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -454,7 +454,7 @@ func TestOrchestrationFollowsTheLiveRows(t *testing.T) {
 	assert.Empty(t, readCostState(facts).Forks)
 	assert.Equal(t, []string{"own"}, readCostState(facts).Held, "it runs the row's check as its holder")
 	releaseOnEnd(at, who, "./magus job exit own --stdin")
-	_, err := job.NewStore(at.jobs()).Update(t.Context(), "own", func(cur *jobtypes.Job) { cur.State = jobtypes.StateExited })
+	_, err := jobs.NewStore(at.jobs()).Update(t.Context(), "own", func(cur *jobtypes.Job) { cur.State = jobtypes.StateExited })
 	require.NoError(t, err)
 	assert.Empty(t, role(at), "its own row exec'd then exited leaves the session orchestrating nothing")
 }
@@ -835,7 +835,7 @@ func tierFixture(t *testing.T, set *tier.Set, rows ...jobtypes.Job) context.Cont
 	matrix := func(context.Context, types.ModelTierRequest) (*tier.Assignment, error) {
 		return &tier.Assignment{Name: "economy", Rank: 0, Skills: tier.SkillVariantFull, Reason: "two files", Site: "hack/tiers.buzz:12"}, nil
 	}
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, ModelTiers: set, ModelTierMatrix: matrix, SpawnRule: tierWithin})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: root, ModelTiers: set, ModelTierMatrix: matrix, SpawnRule: tierWithin})
 	for _, row := range rows {
 		row.Validated = 1
 		_, err := store.Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
@@ -1026,7 +1026,7 @@ func (s *RefreshesOwnCheckoutSuite) SetupTest() {
 }
 
 func (s *RefreshesOwnCheckoutSuite) refreshes(line string) bool {
-	return refreshesCheckout(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: s.rows}), line, s.at, nil)
+	return refreshesCheckout(jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{Rows: s.rows}), line, s.at, nil)
 }
 
 func (s *RefreshesOwnCheckoutSuite) TestAFastForwardToTheTipIsRootWork() {
@@ -1107,7 +1107,7 @@ func (s *RefreshesMainCheckoutSuite) refreshes(line string) bool {
 	generated := func(root string, rel []string) bool {
 		return root == s.main && !slices.ContainsFunc(rel, func(p string) bool { return !slices.Contains(s.generated, p) })
 	}
-	return refreshesCheckout(job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: s.rows}), line, s.at, generated)
+	return refreshesCheckout(jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{Rows: s.rows}), line, s.at, generated)
 }
 
 func (s *RefreshesMainCheckoutSuite) git(args string) string {
@@ -1278,7 +1278,7 @@ func fixtureCheck(t *testing.T, target string) jobtypes.Check {
 }
 
 func (s *IntegrationResultSuite) refreshes(line string) bool {
-	ctx := job.WithSnapshot(s.T().Context(), job.Snapshot{Rows: s.rows, Err: s.err})
+	ctx := jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{Rows: s.rows, Err: s.err})
 	return refreshesCheckout(ctx, line, s.at, nil)
 }
 

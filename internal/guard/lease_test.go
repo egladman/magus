@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/ward"
@@ -461,9 +461,9 @@ func integratorFixture(t *testing.T, row jobtypes.Job, title string) (context.Co
 	at, ok := ctx.Value(locationKey{}).(location)
 	require.True(t, ok)
 	row.CheckoutRoot = cmp.Or(row.CheckoutRoot, root)
-	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: root}).Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
+	_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: root}).Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	require.NoError(t, err)
-	caller := job.Caller{Host: "claude-code", Session: "s1", Agent: "a1"}
+	caller := jobs.Caller{Host: "claude-code", Session: "s1", Agent: "a1"}
 	facts := hint.NewGate(at.cacheDir, FactsKey(caller.Host, caller.Session))
 	writeSpawnedAgent(facts, caller.Agent, spawnedAgent{Description: title})
 	return ctx, Dependencies{caller: caller, facts: facts}
@@ -536,7 +536,7 @@ func TestACheckoutHolderGatesInItsOwnCheckout(t *testing.T) {
 	recordCheckout := func(ctx context.Context) {
 		at, ok := ctx.Value(locationKey{}).(location)
 		require.True(t, ok)
-		store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+		store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 		_, err := store.RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: at.workspace})
 		require.NoError(t, err)
 	}
@@ -571,7 +571,7 @@ func TestACheckoutHolderGatesWhereTheCallRuns(t *testing.T) {
 	ctx, deps := integratorFixture(t, row, "root/feat "+row.ID)
 	at, ok := ctx.Value(locationKey{}).(location)
 	require.True(t, ok)
-	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: held})
+	_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: held})
 	require.NoError(t, err)
 
 	for _, command := range []string{
@@ -615,7 +615,7 @@ func heldRowFixture(t *testing.T, held, worktreeRoot, role string) (context.Cont
 	if worktreeRoot != "" {
 		at, ok := ctx.Value(locationKey{}).(location)
 		require.True(t, ok)
-		_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: worktreeRoot})
+		_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: worktreeRoot})
 		require.NoError(t, err)
 	}
 	return ctx, deps, row
@@ -670,7 +670,7 @@ func TestDenyLeaseCheckoutStaysQuiet(t *testing.T) {
 		ctx, deps, row := heldRowFixture(t, held, "", "feat")
 		at, ok := ctx.Value(locationKey{}).(location)
 		require.True(t, ok)
-		_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: at.workspace})
+		_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).RecordWorktree(t.Context(), row.ID, jobtypes.Worktree{Root: at.workspace})
 		require.NoError(t, err)
 		assert.Empty(t, denyLeaseCheckout(ctx, deps, row.ID, "./magus run go-test ."))
 	})
@@ -693,12 +693,12 @@ func untakenRowFixture(t *testing.T, wt jobtypes.Worktree) (context.Context, Dep
 	row := narrowLease()
 	row.Validation = ""
 	row.Check = rawCheck("go-test", ".")
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: root})
 	_, err := store.Update(t.Context(), row.ID, func(cur *jobtypes.Job) { *cur = row })
 	require.NoError(t, err)
 	_, err = store.RecordWorktree(t.Context(), row.ID, wt)
 	require.NoError(t, err)
-	caller := job.Caller{Host: "claude-code", Session: "s1", Agent: "a1"}
+	caller := jobs.Caller{Host: "claude-code", Session: "s1", Agent: "a1"}
 	facts := hint.NewGate(at.cacheDir, FactsKey(caller.Host, caller.Session))
 	writeSpawnedAgent(facts, caller.Agent, spawnedAgent{Description: "root/feat " + row.ID})
 	return ctx, Dependencies{caller: caller, facts: facts}, row
@@ -1697,7 +1697,7 @@ func TestDenyLeaseScopedVCSLetsAHolderRemoveItsOwnCheckout(t *testing.T) {
 	worker.Worktree = &jobtypes.Worktree{Root: own}
 	ctx, _ := fleetFixture(t, worker)
 	// Only a fork writes the worktree record, so the store seeds the row without it.
-	ctx = job.WithSnapshot(ctx, job.Snapshot{Rows: []jobtypes.Job{worker}})
+	ctx = jobs.WithSnapshot(ctx, jobs.Snapshot{Rows: []jobtypes.Job{worker}})
 
 	assert.Empty(t, denyLeaseScopedVCS(ctx, Dependencies{}, worker.ID, "git worktree remove "+own))
 	assert.NotEmpty(t, denyLeaseScopedVCS(ctx, Dependencies{}, worker.ID, "git worktree remove "+filepath.Join(t.TempDir(), "foreign")),
@@ -1709,7 +1709,7 @@ func TestDenyLeaseScopedVCSLetsAHolderRemoveItsOwnCheckout(t *testing.T) {
 func TestDenyLeaseScopedVCSStaysQuiet(t *testing.T) {
 	rootLease := narrowLease()
 	ctx, _ := fleetFixture(t, rootLease)
-	root := Dependencies{caller: job.Caller{Host: "claude-code", Session: "s1"}}
+	root := Dependencies{caller: jobs.Caller{Host: "claude-code", Session: "s1"}}
 	assert.Empty(t, denyLeaseScopedVCS(ctx, root, "", "git push"))
 	assert.Empty(t, denyLeaseScopedVCS(ctx, root, rootLease.ID, "git push"), "a parentless lease the root session holds is the orchestrator's own")
 	assert.Empty(t, denyLeaseScopedVCS(ctx, root, "harness/absent", "git push"))
@@ -1720,7 +1720,7 @@ func TestDenyLeaseScopedVCSStaysQuiet(t *testing.T) {
 func TestDenyLeaseScopedVCSGradesWorkersByHolder(t *testing.T) {
 	parentless := narrowLease()
 	ctx, _ := fleetFixture(t, parentless)
-	for holder, caller := range map[string]job.Caller{
+	for holder, caller := range map[string]jobs.Caller{
 		"a subagent":            {Host: "claude-code", Session: "s1", Agent: "a1b2c3"},
 		"an identity-less hook": {},
 	} {
@@ -1946,7 +1946,7 @@ func TestDenyLeaseScopedVCSKeepsARefMoveInItsCheckout(t *testing.T) {
 	worker.CheckoutRoot = wt
 	worker.Worktree = &jobtypes.Worktree{Root: wt}
 	ctx, _ := fleetFixture(t, worker)
-	ctx = job.WithSnapshot(ctx, job.Snapshot{Rows: []jobtypes.Job{worker}})
+	ctx = jobs.WithSnapshot(ctx, jobs.Snapshot{Rows: []jobtypes.Job{worker}})
 	from := func(dir string) Dependencies { return Dependencies{callDir: dir} }
 	for command, remedy := range map[string]string{
 		"git switch -c topic":                           fmt.Sprintf("git -C %s switch -c topic", wt),
@@ -2724,7 +2724,7 @@ func TestATombstonedBindingIsRefusedUntilItRebinds(t *testing.T) {
 	who := hookAttribution{Host: "claude-code", Session: "8f2c6a1e", Agent: "a1b2c3"}
 	bindCaller(t, ctx, who, held.ID)
 	require.NoError(t, os.RemoveAll(gone))
-	_, err := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	_, err := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace}).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	b := boundJob(who, at)
 	require.Equal(t, []any{held.ID, true}, []any{b.Job, b.Gone}, "the sweep tombstoned the binding")
@@ -2756,7 +2756,7 @@ func TestATombstonedBindingIsRefusedUntilItRebinds(t *testing.T) {
 	assert.Equal(t, outcome{Decision: verdict.Advise, Rule: string(advisoryLeaseTerminal), Lease: held.ID}, judge(bashCall(t, who.Session, who.Agent, "ls")), "a reader")
 
 	assert.NotEqual(t, verdict.Deny, judge(bashCall(t, who.Session, who.Agent, "magus job exec "+next.ID)).Decision, "the remedy")
-	assert.Equal(t, job.Binding{Job: next.ID}, boundJob(who, at), "the exec rebinds over the tombstone")
+	assert.Equal(t, jobs.Binding{Job: next.ID}, boundJob(who, at), "the exec rebinds over the tombstone")
 	assert.Equal(t, outcome{Decision: verdict.Defer, Rule: "", Lease: next.ID}, judge(bashCall(t, who.Session, who.Agent, "ls")))
 }
 
@@ -2786,13 +2786,13 @@ func TestAWideningApplyKeepsTheHoldersBinding(t *testing.T) {
 			widen := jobtypes.Declaration{Schema: jobtypes.Schema{Version: jobtypes.APIVersion}, ID: "held-job", Agent: jobtypes.Instructed("widen me"),
 				Checkpoint: "rev-a", Paths: jobtypes.Paths{Write: []string{"std/*.go", "cmd/*.go"}},
 				Postconditions: []jobtypes.Postcondition{{ID: "done", Kind: jobtypes.PostconditionKindPaths, Expect: jobtypes.ExpectChanged, Paths: []string{"cmd/*.go"}}}}
-			_, err = job.Apply(ctx, store, []jobtypes.Declaration{widen}, config.Jobs{}, nil, nil, false)
+			_, err = jobs.Apply(ctx, store, []jobtypes.Declaration{widen}, config.Jobs{}, nil, nil, false)
 			require.NoError(t, err)
 			_, err = store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 			require.NoError(t, err)
 
 			at := hookLocation(ctx, Dependencies{})
-			assert.Equal(t, job.Binding{Job: "held-job"}, boundJob(who, at), "the widening keeps the binding")
+			assert.Equal(t, jobs.Binding{Job: "held-job"}, boundJob(who, at), "the widening keeps the binding")
 			edit := map[string]any{"file_path": filepath.Join(own, "cmd", "main.go"), "old_string": "a", "new_string": "b"}
 			write := hookJSON(t, map[string]any{"session_id": who.Session, "agent_id": who.Agent, "agent_type": "general-purpose", "cwd": own,
 				"hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": edit})
@@ -2812,7 +2812,7 @@ func TestATombstonedBindingAllowsTheFixItNames(t *testing.T) {
 	who := hookAttribution{Host: "claude-code", Session: "8f2c6a1e", Agent: "a1b2c3"}
 	bindCaller(t, ctx, who, held.ID)
 	require.NoError(t, os.RemoveAll(gone))
-	_, err := job.NewStore(at.jobs()).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
+	_, err := jobs.NewStore(at.jobs()).List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
 	require.NoError(t, err)
 	b := boundJob(who, at)
 	require.Equal(t, []any{held.ID, true}, []any{b.Job, b.Gone}, "the sweep tombstoned the binding")
@@ -2850,7 +2850,7 @@ func TestABindingToARemovedRowIsATombstone(t *testing.T) {
 	at := hookLocation(ctx, Dependencies{})
 	who := hookAttribution{Host: "claude-code", Session: "8f2c6a1e", Agent: "a1b2c3"}
 	bindCaller(t, ctx, who, held.ID)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: at.cacheDir, Root: at.workspace})
 	_, err := store.Delete(t.Context(), held.ID, true)
 	require.NoError(t, err)
 	_, err = store.List(t.Context(), jobtypes.IncludingEnded(), jobtypes.Swept())
@@ -2981,7 +2981,7 @@ func TestDenyLeaseScopedRebindLetsAHolderEnterBeneathIt(t *testing.T) {
 		assert.Contains(t, denyLeaseScopedRebind(ctx, Dependencies{}, me, command).Say, "enter a job not forked beneath", "%q", command)
 	}
 
-	_, err := job.DecodePut(map[string]any{"op": "fork", "id": child.ID, "enter": "cmd/magus/x/a.go", "paths": map[string]any{"write": "**"}})
+	_, err := jobs.DecodePut(map[string]any{"op": "fork", "id": child.ID, "enter": "cmd/magus/x/a.go", "paths": map[string]any{"write": "**"}})
 	assert.ErrorContains(t, err, "paths.write does not belong beside it", "an entry carries nothing else for the store to apply")
 }
 
@@ -3043,7 +3043,7 @@ func TestJobToolRebindLetsAWritePathBeGivenBack(t *testing.T) {
 
 // childFleet is a lease with a child already forked beneath it, beside another row, and a
 // store that writes as the lease: the checkout a worker took its own job in.
-func childFleet(t *testing.T, readOnly bool) (context.Context, jobtypes.Job, *job.Store) {
+func childFleet(t *testing.T, readOnly bool) (context.Context, jobtypes.Job, *jobs.Store) {
 	t.Helper()
 	me := narrowLease()
 	me.ReadOnly = readOnly
@@ -3054,9 +3054,9 @@ func childFleet(t *testing.T, readOnly bool) (context.Context, jobtypes.Job, *jo
 	other := jobtypes.Job{ID: "harness/other", Paths: jobtypes.Paths{Write: []string{"docs/**"}}, State: jobtypes.StateRunning}
 	ctx, root := fleetFixture(t, me, scout, other)
 	location, _ := ctx.Value(locationKey{}).(location)
-	unbound := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: location.cacheDir, Root: root, Actor: &jobtypes.Actor{}})
-	require.NoError(t, unbound.Bind(job.Caller{}, me.ID))
-	bound := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: location.cacheDir, Root: root, Actor: &jobtypes.Actor{Lease: me.ID}})
+	unbound := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: location.cacheDir, Root: root, Actor: &jobtypes.Actor{}})
+	require.NoError(t, unbound.Bind(jobs.Caller{}, me.ID))
+	bound := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: location.cacheDir, Root: root, Actor: &jobtypes.Actor{Lease: me.ID}})
 	return ctx, me, bound
 }
 
@@ -4244,7 +4244,7 @@ func (s *workerCheckReadsSuite) judged(row jobtypes.Job, deps Dependencies, comm
 func (s *workerCheckReadsSuite) judgedInCheckout(row jobtypes.Job, deps Dependencies, command string) denial {
 	ctx, _ := fleetFixture(s.T(), row)
 	at, _ := ctx.Value(locationKey{}).(location)
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: at.cacheDir, Root: at.workspace})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: at.cacheDir, Root: at.workspace})
 	_, err := store.RecordWorktree(ctx, row.ID, jobtypes.Worktree{Root: at.workspace, Source: s.T().TempDir()})
 	require.NoError(s.T(), err)
 	deps.lease = row.ID
@@ -4987,7 +4987,7 @@ func (s *leaseAuthoritySuite) TestAForkInARepositoryRecordsOne() {
 
 func (s *leaseAuthoritySuite) TestJudgeRefusesWorkUnderARowWithNoAuthority() {
 	ctx, who, held := s.unauthorized()
-	ctx = job.WithSnapshot(ctx, job.Snapshot{Rows: []jobtypes.Job{held}})
+	ctx = jobs.WithSnapshot(ctx, jobs.Snapshot{Rows: []jobtypes.Job{held}})
 	work := Judge(ctx, Dependencies{}, Request{Input: bashCall(s.T(), who.Session, who.Agent, "./build.sh"), Host: who.Host})
 	s.Equal(string(denyRuleLeaseAuthority), work.Rule, work.Reason)
 	read := Judge(ctx, Dependencies{}, Request{Input: bashCall(s.T(), who.Session, who.Agent, "sed -n 1,5p x"), Host: who.Host})

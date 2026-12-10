@@ -18,7 +18,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/ward"
 	"github.com/egladman/magus/types"
 )
@@ -448,7 +448,7 @@ func rankOwnBuild(ctx context.Context, v ShellVerdict, oc *ownBuildOutcome) Shel
 func checkoutBootstrapDir(cmds []hint.Invocation, cwd, hook string) (string, bool) {
 	for _, c := range cmds {
 		words := magusSubcommandWords(c.Args)
-		if c.Name != "magus" || len(words) < 2 || words[0] != "buzz" || !job.RunsCheckoutHook(words[1], hook) {
+		if c.Name != "magus" || len(words) < 2 || words[0] != "buzz" || !jobs.RunsCheckoutHook(words[1], hook) {
 			continue
 		}
 		var rest []string
@@ -476,7 +476,7 @@ func checkoutBootstrapDir(cmds []hint.Invocation, cwd, hook string) (string, boo
 // checkoutHook is the checkout.bootstrap the workspace at root declares. A
 // magus.yaml that does not load declares none here: the load rules say why.
 func checkoutHook(root string) string {
-	hook, err := job.CheckoutHook(root)
+	hook, err := jobs.CheckoutHook(root)
 	if err != nil {
 		return ""
 	}

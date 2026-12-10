@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -158,7 +158,7 @@ func TestLeaseCoversWrite(t *testing.T) {
 	testkit.Isolate(t)
 	base, root := t.TempDir(), t.TempDir()
 	location := location{cacheDir: base, workspace: root}
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: base, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: base, Root: root})
 	row := jobtypes.Job{
 		ID:    "unit-a",
 		State: jobtypes.StateRunning,

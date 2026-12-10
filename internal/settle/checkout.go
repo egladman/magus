@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/types"
@@ -48,12 +48,12 @@ func PreserveBeforeRemoval(ctx context.Context, dir string, res types.VCSResolut
 
 // NewReviewCheckout is a review checkout of the workspace at root that runs
 // exe, the running magus, and puts checkouts under $XDG_CACHE_HOME/magus/tmp.
-func NewReviewCheckout(root, exe, version string, drv types.VCSDriver) (job.ReviewCheckout, error) {
+func NewReviewCheckout(root, exe, version string, drv types.VCSDriver) (jobs.ReviewCheckout, error) {
 	cache, err := xdg.CacheDir()
 	if err != nil {
-		return job.ReviewCheckout{}, fmt.Errorf("vcs checkout: no cache directory for the checkout: %w", err)
+		return jobs.ReviewCheckout{}, fmt.Errorf("vcs checkout: no cache directory for the checkout: %w", err)
 	}
-	return job.ReviewCheckout{
+	return jobs.ReviewCheckout{
 		Root:     root,
 		Base:     filepath.Join(cache, "magus", "tmp"),
 		Driver:   drv,
@@ -75,14 +75,14 @@ func installProjectsIn(version string) func(ctx context.Context, dir string) ([]
 		if err != nil {
 			return nil, fmt.Errorf("load the checked-out workspace: %w", err)
 		}
-		return job.InstallTargets(ws.All()), nil
+		return jobs.InstallTargets(ws.All()), nil
 	}
 }
 
 // PrintCheckout is the text reading of rec: the path, what readied it, and
 // how to remove it.
-func PrintCheckout(w io.Writer, rec job.ReviewCheckoutRecord) {
-	fmt.Fprintf(w, "checked out %s at %s (%s)\n", job.ShortRevision(rec.Revision), rec.Path, rec.VCS)
+func PrintCheckout(w io.Writer, rec jobs.ReviewCheckoutRecord) {
+	fmt.Fprintf(w, "checked out %s at %s (%s)\n", jobs.ShortRevision(rec.Revision), rec.Path, rec.VCS)
 	b := rec.Bootstrap
 	if !b.Ran {
 		fmt.Fprintf(w, "bootstrap: %s\n", b.HookNote)

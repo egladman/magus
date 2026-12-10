@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
@@ -234,7 +234,7 @@ func TestRecordOutputStampsTheActingLease(t *testing.T) {
 
 	stateBase, err := xdg.StateDir()
 	require.NoError(t, err)
-	require.NoError(t, job.NewStore(job.Location{StateBase: stateBase, CacheDir: cdir}).Bind(job.Caller{}, "wave/bound"))
+	require.NoError(t, jobs.NewStore(jobs.Location{StateBase: stateBase, CacheDir: cdir}).Bind(jobs.Caller{}, "wave/bound"))
 	assert.Equal(t, "wave/bound", record().Lease, "the checkout's binding outranks the claim")
 	assert.Equal(t, "wave/bound", recordIn(adopted).Lease, "the checkout's binding outranks the client's claim")
 }
@@ -546,7 +546,7 @@ func TestLastFullTestIsTheNewestPassedRootTest(t *testing.T) {
 	s := NewOutputStore(t.TempDir())
 	last, err := s.LastFullTest()
 	require.NoError(t, err)
-	assert.Equal(t, job.FullTest{}, last, "an empty store has no full test")
+	assert.Equal(t, jobs.FullTest{}, last, "an empty store has no full test")
 
 	want := mustPersist(t, s, "full", []byte("ok\n"), OutputDescriptor{Project: ".", Target: "test:rw", TimestampMs: 100, Revision: "abc"})
 	mustPersist(t, s, "old", []byte("ok\n"), OutputDescriptor{Project: ".", Target: "test", TimestampMs: 50, Revision: "older"})
@@ -557,7 +557,7 @@ func TestLastFullTestIsTheNewestPassedRootTest(t *testing.T) {
 
 	last, err = s.LastFullTest()
 	require.NoError(t, err)
-	assert.Equal(t, job.FullTest{Ref: want, Revision: "abc"}, last)
+	assert.Equal(t, jobs.FullTest{Ref: want, Revision: "abc"}, last)
 }
 
 type LastFullTestSuite struct {
@@ -575,7 +575,7 @@ func (s *LastFullTestSuite) TestARunOnADirtyTreeIsNotAFullTestOfItsRevision() {
 
 	last, err := store.LastFullTest()
 	s.Require().NoError(err)
-	s.Equal(job.FullTest{Ref: clean, Revision: "abc"}, last)
+	s.Equal(jobs.FullTest{Ref: clean, Revision: "abc"}, last)
 }
 
 // TestListDescriptorsEmpty: a store with nothing persisted returns nil, so the browser shows an
@@ -1452,7 +1452,7 @@ func (s *LastFullTestSuite) TestAnUnreadableStoreIsNotAnEmptyStore() {
 	s.Require().NoError(os.WriteFile(store.outputsDir(), []byte("not a directory"), 0o600))
 	last, err := store.LastFullTest()
 	s.Require().Error(err)
-	s.Equal(job.FullTest{}, last)
+	s.Equal(jobs.FullTest{}, last)
 }
 
 func (s *LastFullTestSuite) TestACorruptDescriptorDoesNotProveNoFullTestExists() {
@@ -1462,7 +1462,7 @@ func (s *LastFullTestSuite) TestACorruptDescriptorDoesNotProveNoFullTestExists()
 	s.Require().NoError(os.WriteFile(filepath.Join(dir, "broken"+descExt), []byte("not json"), 0o600))
 	last, err := store.LastFullTest()
 	s.Require().Error(err)
-	s.Equal(job.FullTest{}, last)
+	s.Equal(jobs.FullTest{}, last)
 }
 
 func (s *LastFullTestSuite) TestACorruptStoreDoesNotReturnPartialHistory() {

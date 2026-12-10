@@ -18,6 +18,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/command"
 )
 
@@ -373,6 +374,7 @@ func TestServerDispatcherChildrenAreDeclared(t *testing.T) {
 		hint.ServerStatus.Leaf(),
 		hint.ServerReload.Leaf(),
 		hint.ServerBroker.Leaf(),
+		jobs.NameCheckDrift, // declared for its flags; routed by its maintenance name
 	}
 	slices.Sort(got)
 

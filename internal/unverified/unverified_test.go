@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/testkit"
@@ -128,7 +128,7 @@ func (s *ReadSuite) TestAReadTimesEachStepOnTheCallClock() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	s.record("test", head, nil)
 	var timed []string
-	ctx := job.WithCallClock(s.T().Context(), func(name string) func() {
+	ctx := jobs.WithCallClock(s.T().Context(), func(name string) func() {
 		return func() { timed = append(timed, name) }
 	})
 
@@ -141,7 +141,7 @@ func (s *ReadSuite) TestAReadOfAnEditTimesTheContentIDs() {
 	head := s.repo.Commit("change", map[string]string{"a.go": body})
 	s.record("test", head, edited(map[string]string{"a.go": body}))
 	var timed []string
-	ctx := job.WithCallClock(s.T().Context(), func(name string) func() {
+	ctx := jobs.WithCallClock(s.T().Context(), func(name string) func() {
 		return func() { timed = append(timed, name) }
 	})
 

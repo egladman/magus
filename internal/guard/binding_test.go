@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/workspace"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -25,7 +25,7 @@ type ExitedHolderBindingSuite struct {
 	root   string
 	at     location
 	who    hookAttribution
-	store  *job.Store
+	store  *jobs.Store
 }
 
 func TestExitedHolderBindingSuite(t *testing.T) {
@@ -41,7 +41,7 @@ func (s *ExitedHolderBindingSuite) SetupTest() {
 	s.layers, s.root = fleetLayers(s.T(), held, next)
 	s.at = hookLocation(s.testContext(), Dependencies{})
 	s.who = hookAttribution{Host: "claude-code", Session: "8f2c6a1e", Agent: "a1b2c3"}
-	s.store = job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.at.cacheDir, Root: s.at.workspace})
+	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.at.cacheDir, Root: s.at.workspace})
 	bindCaller(s.T(), s.testContext(), s.who, heldJob)
 }
 
@@ -71,7 +71,7 @@ func (s *ExitedHolderBindingSuite) TestAnExecTheStoreRefusedBindsNobody() {
 	root := s.who
 	root.Agent = ""
 	bindCaller(s.T(), s.testContext(), root, "next-job")
-	s.Equal(job.Binding{}, boundJob(root, s.at))
+	s.Equal(jobs.Binding{}, boundJob(root, s.at))
 	v := s.judge("./magus job fork other-job --instructions 'the other one'", true)
 	s.NotEqual(string(denyRuleLeaseRebind), v.Rule, v.Reason)
 }
@@ -80,12 +80,12 @@ func (s *ExitedHolderBindingSuite) TestASpawnedChildKeepsADeclaredRow() {
 	child := s.who
 	child.Agent = "d4e5f6"
 	bindCaller(s.T(), s.testContext(), child, "next-job")
-	s.Equal(job.Binding{Job: "next-job"}, boundJob(child, s.at))
+	s.Equal(jobs.Binding{Job: "next-job"}, boundJob(child, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestOwnExitKeepsTheBinding() {
 	s.exitOwnJob()
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestOwnClientExitKeepsTheBinding() {
@@ -95,83 +95,83 @@ func (s *ExitedHolderBindingSuite) TestOwnClientExitKeepsTheBinding() {
 	v := Judge(s.testContext(), Dependencies{}, Request{Input: input, Host: s.who.Host})
 	s.Require().NotEqual(verdict.Deny, v.Decision, v.Reason)
 	s.setState(jobtypes.StateExited)
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestPassedWaitReleasesTheBinding() {
 	s.Require().NotEqual(verdict.Deny, s.judge("./magus job wait held-job", true).Decision)
 	s.setState(jobtypes.StatePass)
 	s.NotEqual(verdict.Deny, s.judge("sed -n 1,5p x", false).Decision)
-	s.Equal(job.Binding{}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestFailedWaitReleasesTheBinding() {
 	s.Require().NotEqual(verdict.Deny, s.judge("./magus job wait held-job", true).Decision)
 	s.setState(jobtypes.StateFail)
 	s.NotEqual(verdict.Deny, s.judge("sed -n 1,5p x", false).Decision)
-	s.Equal(job.Binding{}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestRejectedWaitKeepsTheBinding() {
 	s.Require().NotEqual(verdict.Deny, s.judge("./magus job wait held-job", true).Decision)
 	s.setState(jobtypes.StateExited)
 	s.NotEqual(verdict.Deny, s.judge("sed -n 1,5p x", false).Decision)
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestRmReleasesTheBinding() {
 	s.Require().NotEqual(verdict.Deny, s.judge("magus job rm held-job --force", false).Decision)
 	_, err := s.store.Delete(s.testContext(), heldJob, true)
 	s.Require().NoError(err)
-	s.Equal(job.Binding{}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{}, boundJob(s.who, s.at))
 }
 
 // The 10-29 trail lost the lease at a `job exit --schema` read, which only
 // prints the schema.
 func (s *ExitedHolderBindingSuite) TestExitSchemaReadKeepsTheBinding() {
 	s.Require().NotEqual(verdict.Deny, s.judge("./magus job exit held-job --schema", false).Decision)
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestBareExitSchemaReadKeepsTheBinding() {
 	releaseOnEnd(s.at, s.who, "./magus job exit --schema")
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestWaitHelpKeepsTheBinding() {
 	releaseOnEnd(s.at, s.who, "./magus job wait held-job --help")
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestRmDryRunKeepsTheBinding() {
 	releaseOnEnd(s.at, s.who, "./magus job rm held-job --force --dry-run")
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestGlobalDryRunWaitKeepsTheBinding() {
 	releaseOnEnd(s.at, s.who, "./magus --dry-run job wait held-job")
-	s.Equal(job.Binding{Job: heldJob}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestExecOfANewJobAfterOwnExitRebinds() {
 	s.exitOwnJob()
 	v := s.judge("./magus job exec next-job", false)
 	s.Require().NotEqual(verdict.Deny, v.Decision, v.Reason)
-	s.Equal(job.Binding{Job: "next-job"}, boundJob(s.who, s.at))
+	s.Equal(jobs.Binding{Job: "next-job"}, boundJob(s.who, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestRootSessionsOwnExitReleasesTheBinding() {
 	root := hookAttribution{Host: s.who.Host, Session: s.who.Session}
 	bindCaller(s.T(), s.testContext(), root, heldJob)
 	releaseOnEnd(s.at, root, "./magus job exit held-job --stdin")
-	s.Equal(job.Binding{}, boundJob(root, s.at))
+	s.Equal(jobs.Binding{}, boundJob(root, s.at))
 }
 
 func (s *ExitedHolderBindingSuite) TestRootSessionsExitSchemaKeepsTheBinding() {
 	root := hookAttribution{Host: s.who.Host, Session: s.who.Session}
 	bindCaller(s.T(), s.testContext(), root, heldJob)
 	releaseOnEnd(s.at, root, "./magus job exit held-job --schema")
-	s.Equal(job.Binding{Job: heldJob}, boundJob(root, s.at))
+	s.Equal(jobs.Binding{Job: heldJob}, boundJob(root, s.at))
 }
 
 // BindOnExecSuite pins that a binding follows an exec the store would take.
@@ -180,7 +180,7 @@ type BindOnExecSuite struct {
 	layers ctxLayers
 	at     location
 	who    hookAttribution
-	store  *job.Store
+	store  *jobs.Store
 	here   string
 }
 
@@ -208,56 +208,56 @@ func (s *BindOnExecSuite) SetupTest() {
 		{ID: "ended-elsewhere", State: jobtypes.StateNoReturn, EndReason: ended, CheckoutRoot: elsewhere, Registered: 1},
 	}
 	s.layers, _ = fleetLayers(s.T())
-	s.layers = append(s.layers, snapshotLayer(job.Snapshot{Rows: rows}))
+	s.layers = append(s.layers, snapshotLayer(jobs.Snapshot{Rows: rows}))
 	s.at = hookLocation(s.testContext(), Dependencies{})
 	s.who = hookAttribution{Host: "claude-code", Session: "8f2c6a1e"}
-	s.store = job.NewStore(job.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.at.cacheDir, Root: s.at.workspace})
+	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(s.T()), CacheDir: s.at.cacheDir, Root: s.at.workspace})
 }
 
-func (s *BindOnExecSuite) bind(id string) job.Binding {
+func (s *BindOnExecSuite) bind(id string) jobs.Binding {
 	bindOnExec(s.testContext(), s.at, s.who, fmt.Sprintf("cd %s && ./magus job exec %s", s.here, id))
 	return s.store.Binding(s.who.caller())
 }
 
 func (s *BindOnExecSuite) TestARowOwnedElsewhereDoesNotBind() {
-	s.Equal(job.Binding{}, s.bind("owned-elsewhere"))
+	s.Equal(jobs.Binding{}, s.bind("owned-elsewhere"))
 }
 
 func (s *BindOnExecSuite) TestARowHeldElsewhereDoesNotBind() {
-	s.Equal(job.Binding{}, s.bind("held-elsewhere"))
+	s.Equal(jobs.Binding{}, s.bind("held-elsewhere"))
 }
 
 func (s *BindOnExecSuite) TestAPassedRowDoesNotBind() {
-	s.Equal(job.Binding{}, s.bind("passed"))
+	s.Equal(jobs.Binding{}, s.bind("passed"))
 }
 
 func (s *BindOnExecSuite) TestAPausedRowDoesNotBind() {
-	s.Equal(job.Binding{}, s.bind("paused"))
+	s.Equal(jobs.Binding{}, s.bind("paused"))
 }
 
 func (s *BindOnExecSuite) TestARowEndedWithItsSessionElsewhereDoesNotBind() {
-	s.Equal(job.Binding{}, s.bind("ended-elsewhere"))
+	s.Equal(jobs.Binding{}, s.bind("ended-elsewhere"))
 }
 
 func (s *BindOnExecSuite) TestARowInACheckoutWithNoRevisionDoesNotBind() {
 	bare := s.T().TempDir()
 	s.Require().NoError(os.WriteFile(filepath.Join(bare, "magus.yaml"), []byte("{}\n"), 0o644))
 	bindOnExec(s.testContext(), s.at, s.who, fmt.Sprintf("cd %s && ./magus job exec free", bare))
-	s.Equal(job.Binding{}, s.store.Binding(s.who.caller()))
+	s.Equal(jobs.Binding{}, s.store.Binding(s.who.caller()))
 }
 
 func (s *BindOnExecSuite) TestAFreeRowBinds() {
-	s.Equal(job.Binding{Job: "free"}, s.bind("free"))
+	s.Equal(jobs.Binding{Job: "free"}, s.bind("free"))
 }
 
 // Decision 250: a stop keeps the row running, so its holder retakes it.
 func (s *BindOnExecSuite) TestAStoppedRowRetakenHereBinds() {
-	s.Equal(job.Binding{Job: "stopped-here"}, s.bind("stopped-here"))
+	s.Equal(jobs.Binding{Job: "stopped-here"}, s.bind("stopped-here"))
 }
 
 // Exec takes the row back, though it reads terminal until the line runs.
 func (s *BindOnExecSuite) TestARowEndedWithItsSessionHereBinds() {
-	s.Equal(job.Binding{Job: "ended-here"}, s.bind("ended-here"))
+	s.Equal(jobs.Binding{Job: "ended-here"}, s.bind("ended-here"))
 }
 
 // The cost decision 127 accepted: still bound, the exited holder's fork

@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/buildinfo"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/recorder"
@@ -298,7 +298,7 @@ func processLease(rootOverride string) string {
 			attr.Component("broker"), attr.Error(err))
 		return claim
 	}
-	lease, _ := job.ActingLease(loc, claim)
+	lease, _ := jobs.ActingLease(loc, claim)
 	return lease
 }
 

@@ -37,8 +37,8 @@ import (
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp/bindings"
-	"github.com/egladman/magus/internal/job"
-	"github.com/egladman/magus/internal/job/evidence"
+	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/jobs/evidence"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/proc/spawn"
@@ -170,7 +170,7 @@ func pointAtConsole(ctx context.Context, id string, asked bool) {
 		link = console.Link(console.LinkOpts{Host: host, App: console.JobApp})
 	}
 	slog.LogAttrs(ctx, slog.LevelInfo, link, attr.Notice("console"), attr.Next(console.OpenCommand(link)))
-	if skew := job.ConsoleSkew(serverVersion, version); skew != "" {
+	if skew := jobs.ConsoleSkew(serverVersion, version); skew != "" {
 		slog.WarnContext(ctx, skew, attr.Notice("warning"),
 			attr.Next(fmt.Sprintf("%s && %s", hint.ServerStop, hint.ServerStart)))
 	}
@@ -213,16 +213,16 @@ type jobOpen struct {
 
 // jobPlace places the job store and the checkout record of the workspace at root: its
 // cache dir and the user state dir.
-func jobPlace(root string) (job.Location, error) {
+func jobPlace(root string) (jobs.Location, error) {
 	cacheDir, err := magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
 	if err != nil {
-		return job.Location{}, err
+		return jobs.Location{}, err
 	}
 	stateBase, err := xdg.StateDir()
 	if err != nil {
-		return job.Location{}, fmt.Errorf("resolve the user state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
+		return jobs.Location{}, fmt.Errorf("resolve the user state dir, set XDG_STATE_HOME to a writable absolute path: %w", err)
 	}
-	return job.Location{CacheDir: cacheDir, StateBase: stateBase, Root: root, Skew: contract.RefuseSkew}, nil
+	return jobs.Location{CacheDir: cacheDir, StateBase: stateBase, Root: root, Skew: contract.RefuseSkew}, nil
 }
 
 // openJobs opens the job store of the workspace at root. With o.ModelTiers a workspace
@@ -230,7 +230,7 @@ func jobPlace(root string) (job.Location, error) {
 // be declared: it assigns no tier and checks no tier limit, and says so on stderr with
 // the load error, since a tier declaration that failed to load must not read as one that
 // declared nothing. A root of "" is no workspace at all, and assigns nothing.
-func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
+func openJobs(ctx context.Context, root string, o jobOpen) (*jobs.Store, error) {
 	loc, err := jobPlace(root)
 	if err != nil {
 		return nil, err
@@ -263,7 +263,7 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 		if err != nil {
 			slog.WarnContext(ctx, "the workspace did not load, so no model tier was assigned and no tier limit was checked; a row written now carries no tier until its model changes",
 				attr.Unchecked(), attr.Error(err))
-			return job.NewStore(loc), nil
+			return jobs.NewStore(loc), nil
 		}
 		user, err := config.LoadWithRoot("", root)
 		if err != nil {
@@ -274,7 +274,7 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 		if user.User.ModelTierMatrix != "" {
 			userMatrix = bindings.UserModelTierMatrix(user.User.ModelTierMatrix, m.ModelTiers)
 		}
-		loc.ModelTierMatrix = job.ComposeModelTierMatrix(m.ModelTierMatrix(), userMatrix)
+		loc.ModelTierMatrix = jobs.ComposeModelTierMatrix(m.ModelTierMatrix(), userMatrix)
 		loc.SpawnRule = viewInternals(m).CheckSpawn
 		loc.SpawnCeiling = viewInternals(m).SpawnCeiling
 		loc.Owners = func(ctx context.Context, files []string) ([]string, error) {
@@ -285,31 +285,31 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*job.Store, error) {
 			return res.Seed, nil
 		}
 	}
-	return job.NewStore(loc), nil
+	return jobs.NewStore(loc), nil
 }
 
 // reportForkObservations prints what a top-level fork leaves waiting. It never stops
 // the fork: policy decides that, on magus\workspace().forkObservations().
-func reportForkObservations(ctx context.Context, store *job.Store, root string) {
+func reportForkObservations(ctx context.Context, store *jobs.Store, root string) {
 	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		slog.InfoContext(ctx, "the work waiting off the base could not be counted", attr.Error(err), attr.Notice("note"))
 		return
 	}
-	var last job.FullTest
+	var last jobs.FullTest
 	dir, dirErr := magus.ResolveCacheDir(root, cliOptions()...)
 	if dirErr == nil {
 		last, dirErr = cache.NewOutputStore(dir).LastFullTest()
 	}
 	open, openErr := queue.OpenChanges(root)
-	observations := job.ForkObservations(ctx, root, rows, last, open)
+	observations := jobs.ForkObservations(ctx, root, rows, last, open)
 	if openErr != nil {
 		observations.ChangesUnread = fmt.Sprintf("the change list could not be read: %v", openErr)
 	}
 	if dirErr != nil {
 		observations.TestUnknown = fmt.Sprintf("the output store could not be read: %s", dirErr)
 	}
-	slog.InfoContext(ctx, job.ForkObservationsLine(observations), attr.Notice("note"))
+	slog.InfoContext(ctx, jobs.ForkObservationsLine(observations), attr.Notice("note"))
 }
 
 // lsJobs is `magus ls jobs`: every live job this repository carries, whoever holds it.
@@ -359,7 +359,7 @@ func lsJobs(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	list.Overlaps = job.ContendedOverlaps(list.Jobs, list.Overlaps, sync.OnceValues(func() ([]*types.Project, string) {
+	list.Overlaps = jobs.ContendedOverlaps(list.Jobs, list.Overlaps, sync.OnceValues(func() ([]*types.Project, string) {
 		ws := jobWorkspace(ctx, root)
 		return ws.Projects, ws.Unavailable
 	}))
@@ -375,7 +375,7 @@ func lsJobs(root string, args []string) error {
 	joined.Unmerged = unmergedReport(ctx, resolveRootOrEmpty(root), joined.Jobs, jobtypes.NewAttempts(joined.Attempts), opts.Format)
 	if !all {
 		var ended int
-		joined.List, ended = job.WithoutEnded(joined.List)
+		joined.List, ended = jobs.WithoutEnded(joined.List)
 		if ended > 0 {
 			slog.InfoContext(ctx, fmt.Sprintf("%d ended %s left out; `%s` lists them", ended, plural.Word(ended, "job", "jobs"), hint.LsJobs.With("--all")),
 				attr.Notice("jobs-ended"))
@@ -393,7 +393,7 @@ func lsJobs(root string, args []string) error {
 		}
 		return emitNames(os.Stdout, ids)
 	case outputText:
-		job.PrintTree(os.Stdout, joined.List)
+		jobs.PrintTree(os.Stdout, joined.List)
 		fmt.Fprintln(os.Stdout)
 		for _, line := range joined.Unmerged.Lines() {
 			fmt.Fprintln(os.Stdout, line)
@@ -404,12 +404,12 @@ func lsJobs(root string, args []string) error {
 		for _, risk := range joined.Unmerged.Risks {
 			fmt.Fprintf(os.Stdout, "  %s: %q\n", risk.Job, risk.Item)
 		}
-		job.PrintInflight(os.Stdout, joined, all)
+		jobs.PrintInflight(os.Stdout, joined, all)
 		pointAtConsole(context.Background(), "", false)
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
-	joined.Changes = job.InflightScope(joined.Changes, all)
+	joined.Changes = jobs.InflightScope(joined.Changes, all)
 	return emitFormatted(opts, joined)
 }
 
@@ -456,7 +456,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	leases = job.HardenWritten(ctx, store, leases)
+	leases = jobs.HardenWritten(ctx, store, leases)
 	i := slices.IndexFunc(leases, func(lease jobtypes.Job) bool { return lease.ID == pos[0] })
 	if i < 0 {
 		return fmt.Errorf("magus describe job: there is no job %q (run `%s` to see them)", pos[0], hint.LsJobs)
@@ -483,9 +483,9 @@ func describeJob(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	observations.Attempts = jobtypes.NewAttempts(tries)[row.ID]
-	brief := job.NewTerms(row, observations)
+	brief := jobs.NewTerms(row, observations)
 
-	status, err := job.GradeGates(ctx, store, row.ID, jobObserver(root, graphsByTree(root, graph, false)))
+	status, err := jobs.GradeGates(ctx, store, row.ID, jobObserver(root, graphsByTree(root, graph, false)))
 	if err != nil {
 		return exit.Usagef("magus describe job: %s", err)
 	}
@@ -502,28 +502,28 @@ func describeJob(ctx context.Context, root string, args []string) error {
 		return emitNames(os.Stdout, []string{row.ID})
 	case outputText:
 		fmt.Print(brief.String())
-		job.PrintWorktree(os.Stdout, row, false)
-		job.RenderGates(os.Stdout, status)
-		job.RenderPostconditionCommands(os.Stdout, row)
+		jobs.PrintWorktree(os.Stdout, row, false)
+		jobs.RenderGates(os.Stdout, status)
+		jobs.RenderPostconditionCommands(os.Stdout, row)
 		if running := guard.JobBackgroundCommands(root, row, time.Now()); running != "" {
 			fmt.Printf("background commands its session still runs\n%s\n", running)
 		}
-		job.PrintEntries(os.Stdout, row.Entries)
+		jobs.PrintEntries(os.Stdout, row.Entries)
 		joined, _, err := joinInflight(ctx, root, store, jobtypes.List{Jobs: leases})
 		if err != nil {
 			return err
 		}
-		job.PrintChange(os.Stdout, joined.Changes, row.ID)
+		jobs.PrintChange(os.Stdout, joined.Changes, row.ID)
 		pointAtHolder(ctx, root, store, row.ID)
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
-	return emitFormatted(opts, job.DescribeOutput{Terms: brief, Postconditions: status})
+	return emitFormatted(opts, jobs.DescribeOutput{Terms: brief, Postconditions: status})
 }
 
 // pointAtHolder prints what the holder of job id is doing, then points at the job's
 // console page. A row that is not live prints no holder line.
-func pointAtHolder(ctx context.Context, root string, store *job.Store, id string) {
+func pointAtHolder(ctx context.Context, root string, store *jobs.Store, id string) {
 	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		fmt.Printf("holder: unknown, since the job list did not read: %v\n", err)
@@ -682,7 +682,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if spec.Schema {
-		return emitSchema(job.DeclarationSchema)
+		return emitSchema(jobs.DeclarationSchema)
 	}
 
 	if spec.Checkout != "" {
@@ -705,8 +705,8 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			return exit.Usagef("magus job fork: --stdin takes the job from the record, so %s would be ignored: put it in the record (`%s` prints its fields)",
 				strings.Join(dropped, ", "), hint.JobFork.With("--schema"))
 		}
-		var defaulted []job.DefaultedAccept
-		if row, defaulted, err = job.DecodeStdinDeclaration(os.Stdin); err != nil {
+		var defaulted []jobs.DefaultedAccept
+		if row, defaulted, err = jobs.DecodeStdinDeclaration(os.Stdin); err != nil {
 			return exit.Usagef("magus job fork: %s (`%s` prints the schema it must satisfy)", err, hint.JobFork.With("--schema"))
 		}
 		noteDefaultedAccepts(ctx, defaulted)
@@ -738,16 +738,16 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	jobWS := jobWorkspace(ctx, root)
 	store = store.InWorkspace(jobWS).WithGrader(guard.NewForkGrader(forkHeldWorkspace(ctx, root, jobWS), loadGuardDependencies).Grade)
 	if fromFlags {
-		if row, err = job.FlagDeclaration(pos[0], *spec, store.ModelRequest); err != nil {
+		if row, err = jobs.FlagDeclaration(pos[0], *spec, store.ModelRequest); err != nil {
 			return err
 		}
-		if err := job.ValidateDeclaration(row); err != nil {
+		if err := jobs.ValidateDeclaration(row); err != nil {
 			return exit.Usagef("magus job fork: %s", err)
 		}
 	}
 	if retry {
 		flagged := row
-		if row, err = job.RetriedDeclaration(ctx, store, row); err != nil {
+		if row, err = jobs.RetriedDeclaration(ctx, store, row); err != nil {
 			return err
 		}
 		// --checkpoint moves where the stored job starts from; it is no spec to re-declare.
@@ -755,7 +755,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			row.Checkpoint = flagged.Checkpoint
 		}
 	}
-	if row, err = job.StackedHead(ctx, root, row, configuredVCS()); err != nil {
+	if row, err = jobs.StackedHead(ctx, root, row, configuredVCS()); err != nil {
 		return exit.Usagef("magus job fork: %w", err)
 	}
 	if len(row.Integrates) > 0 {
@@ -773,12 +773,12 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			// gained since would read as a branch's change.
 			from = ""
 		}
-		paths, base, err := job.IntegrationWritePaths(ctx, at, from, row.Integrates)
+		paths, base, err := jobs.IntegrationWritePaths(ctx, at, from, row.Integrates)
 		if err != nil {
 			return exit.Usagef("magus job fork: integrates: %s", err)
 		}
 		if len(paths) == 0 {
-			if paths, err = job.UnfinishedIntegration(ctx, store, row, jobObserver(root, graphsByTree(root, newJobGraph(root, false), false))); err != nil {
+			if paths, err = jobs.UnfinishedIntegration(ctx, store, row, jobObserver(root, graphsByTree(root, newJobGraph(root, false), false))); err != nil {
 				return err
 			}
 			if len(paths) == 0 {
@@ -790,19 +790,19 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		case row.Checkpoint == "":
 			slog.InfoContext(ctx, fmt.Sprintf("the record names no checkpoint, so the branches were compared with the revision %s of %s, and the job starts there", base, at), attr.Notice("note"))
 			row.Checkpoint = base
-		case from == "" && !job.CheckpointNames(row.Checkpoint, base):
+		case from == "" && !jobs.CheckpointNames(row.Checkpoint, base):
 			slog.InfoContext(ctx, fmt.Sprintf("checkout %s stands at %s, so the branches were compared with that revision instead of the checkpoint %s, and the job starts there", at, base, row.Checkpoint), attr.Notice("note"))
 			row.Checkpoint = base
 		}
-		row.Paths.Write, row.Paths.Soft = job.IntegrationOutputs(jobWS, paths)
+		row.Paths.Write, row.Paths.Soft = jobs.IntegrationOutputs(jobWS, paths)
 		if jobWS.Unavailable != "" {
 			slog.InfoContext(ctx, fmt.Sprintf("the workspace did not load (%s), so the job holds only the files its branches changed, and no declared output", jobWS.Unavailable), attr.Notice("note"))
 		}
 	}
-	if row, err = job.ForkCheckout(ctx, store, root, row); err != nil {
+	if row, err = jobs.ForkCheckout(ctx, store, root, row); err != nil {
 		return err
 	}
-	// Claimed after job.ForkCheckout and released before the worktree is provisioned: a build
+	// Claimed after jobs.ForkCheckout and released before the worktree is provisioned. A build
 	// there claims its own seat, and a step behind its own process's claim may never seat.
 	seated, err := admitForkValidation(ctx, processBrokerClient(), root)
 	if err != nil {
@@ -826,14 +826,14 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	// nothing behind.
 	slog.InfoContext(ctx, fmt.Sprintf("judging %s's postconditions; a postcondition naming a symbol loads the symbol graph", row.ID), attr.Notice("note"))
 	judging := time.Now()
-	forkPlan, err := job.PlanFork(ctx, store, row.ID, job.JudgedMerge(row, globalCfg.Jobs.DefaultTimeout), globalCfg.Jobs, reader, globalCfg.DryRun)
+	forkPlan, err := jobs.PlanFork(ctx, store, row.ID, jobs.JudgedMerge(row, globalCfg.Jobs.DefaultTimeout), globalCfg.Jobs, reader, globalCfg.DryRun)
 	if err != nil {
 		return err
 	}
 	validation := forkPlan.Validation
 	slog.InfoContext(ctx, fmt.Sprintf("judged %s's postconditions in %s", row.ID, cache.FormatDuration(time.Since(judging))), attr.Notice("note"))
 	releaseSeat()
-	judgedLive := job.NoteForkJudgedAsUpdate(ctx, store, row.ID)
+	judgedLive := jobs.NoteForkJudgedAsUpdate(ctx, store, row.ID)
 	if row.Parent == "" && len(row.Integrates) == 0 && len(validation.Problems) == 0 {
 		reportForkObservations(ctx, store, root)
 	}
@@ -841,7 +841,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		return forkDryRun(opts, validation)
 	}
 	if len(validation.Problems) > 0 {
-		return job.RefuseFork(validation)
+		return jobs.RefuseFork(validation)
 	}
 	var (
 		worktree jobtypes.Worktree
@@ -851,26 +851,26 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	if row.Checkout != "" {
 		exe, _ := os.Executable()
 		cache.KickDiskTick(exe, root, globalCfg.Disk.SampleEvery)
-		if err := job.RefuseForkOnFullDisk(ctx, diskProbe, exe, root, row.Checkout, int64(globalCfg.Disk.CriticalFreeMB)<<20); err != nil {
+		if err := jobs.RefuseForkOnFullDisk(ctx, diskProbe, exe, root, row.Checkout, int64(globalCfg.Disk.CriticalFreeMB)<<20); err != nil {
 			return err
 		}
-		mirrored := job.MirroredBinary(exe, root)
-		priorHead := job.CheckoutHead(ctx, row.Checkout)
+		mirrored := jobs.MirroredBinary(exe, root)
+		priorHead := jobs.CheckoutHead(ctx, row.Checkout)
 		if worktree, made, err = store.ForkWorktree(ctx, row.ID, row.Checkout, row.Checkpoint, mirrored); err != nil {
 			return err
 		}
 		if err := checkoutReadsRow(worktree.Root); err != nil {
-			return job.FailedProvision(ctx, store, worktree, made, err)
+			return jobs.FailedProvision(ctx, store, worktree, made, err)
 		}
 		followed := !made && priorHead != "" && priorHead != worktree.Base
 		stale := !made && !readsTree(ctx, worktree.Binary, worktree.Root)
 		// Only a binary this fork placed is pinned: one an adopted
 		// checkout already holds may be anyone's build.
 		placed := made && worktree.Binary != ""
-		if mirrored != "" && (followed || stale || made && worktree.Binary == "") && job.BuildsItsOwnMagus(worktree.Root) {
-			reused, err := job.ProvisionCheckout(ctx, store, jobWS, diskProbe, mirrored, root, declaredJob(row), worktree)
+		if mirrored != "" && (followed || stale || made && worktree.Binary == "") && jobs.BuildsItsOwnMagus(worktree.Root) {
+			reused, err := jobs.ProvisionCheckout(ctx, store, jobWS, diskProbe, mirrored, root, declaredJob(row), worktree)
 			if err != nil {
-				return job.FailedProvision(ctx, store, worktree, made, err)
+				return jobs.FailedProvision(ctx, store, worktree, made, err)
 			}
 			worktree.Binary, built, placed = filepath.Join(worktree.Root, "magus"), !reused, true
 		}
@@ -879,12 +879,12 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			placed = false
 		}
 		if placed {
-			if worktree.BinaryDigest, err = job.BinaryDigest(worktree.Binary); err != nil {
-				return job.FailedProvision(ctx, store, worktree, made, fmt.Errorf("pinning %s: %w", worktree.Binary, err))
+			if worktree.BinaryDigest, err = jobs.BinaryDigest(worktree.Binary); err != nil {
+				return jobs.FailedProvision(ctx, store, worktree, made, fmt.Errorf("pinning %s: %w", worktree.Binary, err))
 			}
 		}
 		// The job starts from what its checkout holds, not from the forker's tree.
-		start := job.StartCheckpoint(ctx, row.Checkpoint, worktree)
+		start := jobs.StartCheckpoint(ctx, row.Checkpoint, worktree)
 		amend = func(u *jobtypes.Job) {
 			// The validated merge expanded the declared checkpoint already.
 			if start != row.Checkpoint {
@@ -893,7 +893,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 			u.Worktree = &worktree
 		}
 	}
-	stored, err := job.WriteFork(ctx, store, forkPlan, amend, globalCfg.Jobs)
+	stored, err := jobs.WriteFork(ctx, store, forkPlan, amend, globalCfg.Jobs)
 	switch {
 	case err != nil && made:
 		err = errors.Join(err, store.DiscardWorktree(ctx, worktree))
@@ -907,7 +907,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	case errors.As(err, &refused):
 		return err
 	case err != nil:
-		job.NoteForkRowEnded(ctx, store, row.ID, judgedLive)
+		jobs.NoteForkRowEnded(ctx, store, row.ID, judgedLive)
 		return exit.Usagef("magus job fork: %w", err)
 	}
 	var asked jobtypes.Job
@@ -925,7 +925,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	}
 	var narrowedLines []string
 	for _, file := range slices.Sorted(maps.Keys(wholeHeld)) {
-		narrowed, _, err := job.NarrowHold(ctx, store, stored.ID, file, wholeHeld[file], "")
+		narrowed, _, err := jobs.NarrowHold(ctx, store, stored.ID, file, wholeHeld[file], "")
 		if err != nil {
 			slog.InfoContext(ctx, fmt.Sprintf("%s stays whole", file), attr.Notice("note"), attr.Error(err))
 			continue
@@ -946,7 +946,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	var overrun *job.ForegroundOverrun
+	var overrun *jobs.ForegroundOverrun
 	if !stored.ReadOnly && len(stored.Paths.Write) > 0 {
 		overrun, err = forkOverrun(ctx, root, stored)
 		switch {
@@ -966,20 +966,20 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		if stored.ModelTier != nil {
 			fmt.Printf("model tier: %s\n", stored.ModelTier)
 		}
-		job.PrintWorktree(os.Stdout, stored, built)
+		jobs.PrintWorktree(os.Stdout, stored, built)
 		if stored.Worktree == nil {
-			job.PrintLandingBootstrap(ctx, os.Stdout, store, stored)
+			jobs.PrintLandingBootstrap(ctx, os.Stdout, store, stored)
 		}
-		job.PrintClaimNotes(os.Stdout, slices.Concat(job.ForkNotes(ctx, store, plan, stored), job.IntegrationOverlaps(plan, stored), job.ReleasedUnderPattern(stored)))
+		jobs.PrintClaimNotes(os.Stdout, slices.Concat(jobs.ForkNotes(ctx, store, plan, stored), jobs.IntegrationOverlaps(plan, stored), jobs.ReleasedUnderPattern(stored)))
 		for _, line := range narrowedLines {
 			fmt.Println(line)
 		}
 		if len(derived) > 0 {
 			fmt.Printf("its symbol postconditions claimed %d declaration(s) its write paths did not cover: -o json lists each\n", len(derived))
 		}
-		job.RenderDeletionCandidates(os.Stdout, deletions, deletionsLeftOut)
-		job.RenderReferencedOutside(os.Stdout, referenced, referencedGap)
-		job.RenderForegroundOverrun(os.Stdout, overrun)
+		jobs.RenderDeletionCandidates(os.Stdout, deletions, deletionsLeftOut)
+		jobs.RenderReferencedOutside(os.Stdout, referenced, referencedGap)
+		jobs.RenderForegroundOverrun(os.Stdout, overrun)
 		// The forker waits for the budget so the holder never does.
 		// A seatless row has no holder to hold back.
 		if globalCfg.Broker.Resolved() != types.BrokerOff && !stored.HoldsNoBuildSeat() {
@@ -993,15 +993,15 @@ func jobFork(ctx context.Context, root string, args []string) error {
 		return nil
 	case outputJSON, outputJSONL, outputName, outputTemplate, outputYAML:
 	}
-	return emitFormatted(opts, job.ForkReport{
-		ForkOutput: job.ForkOutput{
+	return emitFormatted(opts, jobs.ForkReport{
+		ForkOutput: jobs.ForkOutput{
 			Job:                  stored,
 			DeletionCandidates:   deletions,
 			DeletionsLeftOut:     deletionsLeftOut,
 			ReferencedOutside:    referenced,
 			ReferencedOutsideGap: referencedGap,
 			ForegroundOverrun:    overrun,
-			ClaimNotes:           slices.Concat(job.ForkNotes(ctx, store, plan, stored), job.IntegrationOverlaps(plan, stored), job.ReleasedUnderPattern(stored)),
+			ClaimNotes:           slices.Concat(jobs.ForkNotes(ctx, store, plan, stored), jobs.IntegrationOverlaps(plan, stored), jobs.ReleasedUnderPattern(stored)),
 		},
 		DerivedClaims: derived,
 	})
@@ -1012,7 +1012,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 var forkSpecFlags = []string{"instructions", "new-worker", "timeout", "parent", "checkpoint", "write-paths", "deny-paths", "read-paths", "depends-on", "check", "model", "brief-format", "delivery", "read-only"}
 
 // jobEnter records an entry into job id's path rel, the --stdin record's other shape.
-func jobEnter(ctx context.Context, store *job.Store, id, rel string) error {
+func jobEnter(ctx context.Context, store *jobs.Store, id, rel string) error {
 	stored, err := store.Enter(ctx, id, rel)
 	if err != nil {
 		return exit.Usagef("magus job fork: %s", err)
@@ -1025,7 +1025,7 @@ func jobEnter(ctx context.Context, store *job.Store, id, rel string) error {
 	case outputName:
 		return emitNames(os.Stdout, []string{stored.ID})
 	case outputText:
-		fmt.Println(job.EntryAdvice(stored, rel))
+		fmt.Println(jobs.EntryAdvice(stored, rel))
 		pointAtConsole(ctx, stored.ID, false)
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
@@ -1043,16 +1043,16 @@ func declaredJob(row jobtypes.Declaration) jobtypes.Job {
 // execPlacement readies a checkout exec adopts as a fork readies one it moved.
 // The hook and workspace come from the forking checkout: the adopted one may
 // hold no ./magus to read them with.
-func execPlacement(store *job.Store) job.Placement {
+func execPlacement(store *jobs.Store) jobs.Placement {
 	exe, _ := os.Executable()
-	return job.Placement{
+	return jobs.Placement{
 		Exe: exe,
 		Provision: func(ctx context.Context, row jobtypes.Job, wt jobtypes.Worktree) (bool, error) {
 			forker := row.ForkedIn
 			if forker == "" {
 				forker = wt.Source
 			}
-			return job.ProvisionCheckout(ctx, store, jobWorkspace(ctx, forker), diskProbe, exe, forker, row, wt)
+			return jobs.ProvisionCheckout(ctx, store, jobWorkspace(ctx, forker), diskProbe, exe, forker, row, wt)
 		},
 	}
 }
@@ -1142,7 +1142,7 @@ func jobExec(ctx context.Context, root string, args []string) error {
 	if err := refusePaused(ctx, store, pos[0]); err != nil {
 		return err
 	}
-	stored, err := store.Exec(ctx, pos[0], job.Placing(execPlacement(store)))
+	stored, err := store.Exec(ctx, pos[0], jobs.Placing(execPlacement(store)))
 	if err != nil {
 		return fmt.Errorf("magus job exec: %w", err)
 	}
@@ -1155,7 +1155,7 @@ func jobExec(ctx context.Context, root string, args []string) error {
 	case outputName:
 		return emitNames(os.Stdout, []string{stored.ID})
 	case outputText:
-		fmt.Println(job.TakeAdvice(ctx, stored, configuredVCS()))
+		fmt.Println(jobs.TakeAdvice(ctx, stored, configuredVCS()))
 		fmt.Printf("took %s in %s; read the spec with `%s`\n", stored.ID, root, hint.DescribeJob.With(stored.ID))
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
@@ -1191,9 +1191,9 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 	lease := caller.Lease
 	if root != "" {
 		if loc, err := jobPlace(root); err == nil {
-			lease, _ = job.ActingLease(loc, caller.Lease)
+			lease, _ = jobs.ActingLease(loc, caller.Lease)
 			if lease != "" {
-				if err := refusePaused(ctx, job.NewStore(loc), lease); err != nil {
+				if err := refusePaused(ctx, jobs.NewStore(loc), lease); err != nil {
 					return err
 				}
 			}
@@ -1237,7 +1237,7 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 		return ctx.Err()
 	case <-timer.C:
 		stopGroup(h.PGID, exited)
-		job.NoteEnded(ctx, root, lease, broker.EndedMessage(h, h.DeadlineReason()))
+		jobs.NoteEnded(ctx, root, lease, broker.EndedMessage(h, h.DeadlineReason()))
 		slog.ErrorContext(ctx, fmt.Sprintf("`%s` ran past its %s timeout, so its process group was stopped", h.Command, timeout),
 			attr.Notice(""), attr.Component("magus job exec"))
 		return types.ExitError{Code: 124}
@@ -1345,7 +1345,7 @@ func jobExit(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if schema {
-		return emitSchema(job.ResultSchema)
+		return emitSchema(jobs.ResultSchema)
 	}
 	switch {
 	case len(pos) == 0:
@@ -1374,14 +1374,14 @@ func jobExit(ctx context.Context, root string, args []string) error {
 		return abandonJobs(ctx, store, pos)
 	}
 
-	result, err := job.DecodeResult(os.Stdin)
+	result, err := jobs.DecodeResult(os.Stdin)
 	if err != nil {
-		return exit.Usagef("magus job exit: %s\nFile this shape:\n%s", err, job.FiledShape(ctx, store, pos[0]))
+		return exit.Usagef("magus job exit: %s\nFile this shape:\n%s", err, jobs.FiledShape(ctx, store, pos[0]))
 	}
 	// Exit owns the portable evidence snapshot for every declared gate. Keeping the
 	// CLI as a decoder/renderer avoids a second lifecycle that silently files only
 	// the historical primary check.
-	stored, err := job.Exit(ctx, store.InWorkspace(jobWorkspace(ctx, root)), pos[0], &result, storedAttempts(root))
+	stored, err := jobs.Exit(ctx, store.InWorkspace(jobWorkspace(ctx, root)), pos[0], &result, storedAttempts(root))
 	if err != nil {
 		return exit.Usagef("magus job exit: %s", err)
 	}
@@ -1401,15 +1401,15 @@ func jobExit(ctx context.Context, root string, args []string) error {
 		} else {
 			fmt.Printf("exited %s, recorded %s, with its result filed. Whoever forked it verifies with `%s`\n",
 				stored.ID, stored.State, hint.JobWait.With(stored.ID))
-			slog.InfoContext(ctx, job.ExitedBindingNote, attr.Notice("note"))
+			slog.InfoContext(ctx, jobs.ExitedBindingNote, attr.Notice("note"))
 		}
-		job.RenderFiled(os.Stdout, stored)
+		jobs.RenderFiled(os.Stdout, stored)
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 		err = emitFormatted(opts, stored)
 	}
 	// A row the result ended (a read-only one nothing else grades) gives its checkout back now.
 	if err == nil && stored.State.Terminal() {
-		err = job.EndCheckouts(ctx, out, store, writtenInCheckout, globalCfg.DryRun, true, stored.ID)
+		err = jobs.EndCheckouts(ctx, out, store, writtenInCheckout, globalCfg.DryRun, true, stored.ID)
 	}
 	return err
 }
@@ -1417,8 +1417,8 @@ func jobExit(ctx context.Context, root string, args []string) error {
 // abandonJobs ends every named job as no_return (see [job.Abandon]), printing one line per
 // job with the end_reason the store recorded for it. A job that cannot be ended does not
 // stop the rest: each is tried, and the command fails afterwards naming every refusal.
-func abandonJobs(ctx context.Context, store *job.Store, ids []string) error {
-	ended, already, refused := job.Abandon(ctx, store, ids)
+func abandonJobs(ctx context.Context, store *jobs.Store, ids []string) error {
+	ended, already, refused := jobs.Abandon(ctx, store, ids)
 	endedIDs := make([]string, len(ended))
 	for i, stored := range ended {
 		endedIDs[i] = stored.ID
@@ -1427,7 +1427,7 @@ func abandonJobs(ctx context.Context, store *job.Store, ids []string) error {
 	for _, over := range already {
 		fmt.Println(over.Error())
 	}
-	removed := job.EndCheckouts(ctx, os.Stdout, store, writtenInCheckout, globalCfg.DryRun, true, endedIDs...)
+	removed := jobs.EndCheckouts(ctx, os.Stdout, store, writtenInCheckout, globalCfg.DryRun, true, endedIDs...)
 	if len(refused) > 0 {
 		reasons := make([]string, len(refused))
 		for i, err := range refused {
@@ -1533,7 +1533,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if schema {
-		return emitSchema(job.ResultSchema)
+		return emitSchema(jobs.ResultSchema)
 	}
 	if len(pos) != 1 {
 		return exit.Usagef("magus job wait: requires exactly one job")
@@ -1556,7 +1556,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 
 	var result *jobtypes.Result
 	if stdin {
-		decoded, derr := job.DecodeResult(os.Stdin)
+		decoded, derr := jobs.DecodeResult(os.Stdin)
 		if derr != nil {
 			return exit.Usagef("magus job wait: %s (`%s` prints the schema it must satisfy)", derr, hint.JobWait.With("--schema"))
 		}
@@ -1571,14 +1571,14 @@ func jobWait(ctx context.Context, root string, args []string) error {
 	if len(evidence) > 0 && (stdin || integration) {
 		return exit.Usagef("magus job wait: --evidence starts from the result filed with the job, so it takes neither --stdin nor --integration")
 	}
-	status, err := job.Wait(ctx, store, pos[0], result, storedAttempts(root), jobObserver(root, graphsByTree(root, newJobGraph(root, true), true)), evidence)
+	status, err := jobs.Wait(ctx, store, pos[0], result, storedAttempts(root), jobObserver(root, graphsByTree(root, newJobGraph(root, true), true)), evidence)
 	if err != nil {
 		// An ended job that filed nothing still owns its checkout, and its waiter is the one
 		// caller left to remove it.
 		return errors.Join(exit.Usagef("magus job wait: %s", err), endWorktrees(ctx, os.Stdout, store))
 	}
 	if rows, err := store.List(ctx, jobtypes.IncludingEnded()); err == nil {
-		status.Entries = job.Entries(rows, status.Job)
+		status.Entries = jobs.Entries(rows, status.Job)
 	}
 
 	opts, err := outputOptionsOrDefault()
@@ -1591,7 +1591,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 	case outputName:
 		err = emitNames(os.Stdout, []string{status.Job})
 	case outputText:
-		job.PrintStatus(os.Stdout, status)
+		jobs.PrintStatus(os.Stdout, status)
 		pointAtHolder(ctx, root, store, status.Job)
 		told = os.Stdout
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
@@ -1606,7 +1606,7 @@ func jobWait(ctx context.Context, root string, args []string) error {
 
 // jobWaitIntegration is `job wait --integration`: the job's check postconditions graded against
 // runs recorded in this checkout, with the same exit statuses as a wait.
-func jobWaitIntegration(ctx context.Context, store *job.Store, root, id string, result jobtypes.Result) error {
+func jobWaitIntegration(ctx context.Context, store *jobs.Store, root, id string, result jobtypes.Result) error {
 	if root == "" {
 		return errors.New("magus job wait: --integration grades runs recorded in a checkout, and there is no workspace here: run from inside one or pass --root <path>")
 	}
@@ -1628,7 +1628,7 @@ func jobWaitIntegration(ctx context.Context, store *job.Store, root, id string, 
 		return exit.Usagef("magus job wait: %s owes %d regeneration(s) a merge left: %s; run `%s`, commit what it stages, then wait again",
 			checkout, len(owed), strings.Join(runs, ", "), hint.VCSResolve.With())
 	}
-	grade, err := job.WaitIntegration(ctx, store, id, result, storedAttempts(root), checkout, evidence.JobSymbolReader(root, true, jobEvidenceEnv()))
+	grade, err := jobs.WaitIntegration(ctx, store, id, result, storedAttempts(root), checkout, evidence.JobSymbolReader(root, true, jobEvidenceEnv()))
 	if err != nil {
 		return exit.Usagef("magus job wait: %s", err)
 	}
@@ -1645,7 +1645,7 @@ func jobWaitIntegration(ctx context.Context, store *job.Store, root, id string, 
 			verdict = "passes"
 		}
 		fmt.Printf("integration: %s %s in %s; its state is unchanged\n", id, verdict, checkout)
-		job.RenderGates(os.Stdout, jobtypes.Status{Job: id, Gates: grade.Gates})
+		jobs.RenderGates(os.Stdout, jobtypes.Status{Job: id, Gates: grade.Gates})
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 		err = emitFormatted(opts, grade)
 	}
@@ -1723,8 +1723,8 @@ func jobWatch(ctx context.Context, root string, args []string) error {
 		return live
 	}
 	changes := jobWatchFiles(ctx, out, root, plan)
-	cursor := job.CursorAt(job.Ascending(recentTrail(ctx, cacheDir)))
-	runs := job.NewRunCursor()
+	cursor := jobs.CursorAt(jobs.Ascending(recentTrail(ctx, cacheDir)))
+	runs := jobs.NewRunCursor()
 	runs.Prime(rows)
 
 	tick := time.NewTicker(time.Second)
@@ -1742,17 +1742,17 @@ func jobWatch(ctx context.Context, root string, args []string) error {
 			// their job declared it, somebody wrote it, and which of them did is precisely
 			// what nothing can say. Filtering on Job alone hid it.
 			if e.Job == id || slices.Contains(e.Contested, id) {
-				job.PrintFeedLine(out, e)
+				jobs.PrintFeedLine(out, e)
 			}
 		case <-tick.C:
-			for _, e := range job.ToolEvents(cursor.Next(job.Ascending(recentTrail(ctx, cacheDir)))) {
+			for _, e := range jobs.ToolEvents(cursor.Next(jobs.Ascending(recentTrail(ctx, cacheDir)))) {
 				if e.Job == id {
-					job.PrintFeedLine(out, e)
+					jobs.PrintFeedLine(out, e)
 				}
 			}
 			for _, e := range runs.Next(plan()) {
 				if e.Job == id {
-					job.PrintFeedLine(out, e)
+					jobs.PrintFeedLine(out, e)
 				}
 			}
 		}
@@ -1762,7 +1762,7 @@ func jobWatch(ctx context.Context, root string, args []string) error {
 // jobWatchFiles starts this checkout's own file watcher and returns the attributed changes.
 // A watcher that will not start is REPORTED and then done without: the other two sources
 // still answer, and a silently missing third is how a feed comes to show a quiet tree.
-func jobWatchFiles(ctx context.Context, out io.Writer, root string, plan func() []jobtypes.Job) <-chan job.FeedEvent {
+func jobWatchFiles(ctx context.Context, out io.Writer, root string, plan func() []jobtypes.Job) <-chan jobs.FeedEvent {
 	w, err := watch.New(ctx, watch.WithRoot(root), watch.WithIgnore(watch.BuiltinIgnore))
 	if err != nil {
 		fmt.Fprintf(out, "note: no file watcher here (%s), so this shows tool calls and runs only\n", err)
@@ -1799,20 +1799,20 @@ const jobWatchWindow = 2000
 
 // noteDefaultedAccepts says, one line each, which check postconditions defaulted to accept a
 // witnessed run because the record named no accept.
-func noteDefaultedAccepts(ctx context.Context, defaulted []job.DefaultedAccept) {
+func noteDefaultedAccepts(ctx context.Context, defaulted []jobs.DefaultedAccept) {
 	for _, d := range defaulted {
 		slog.InfoContext(ctx, d.String(), attr.Notice("note"))
 	}
 }
 
 // refusePaused refuses work under job id while a person has it paused.
-func refusePaused(ctx context.Context, store *job.Store, id string) error {
+func refusePaused(ctx context.Context, store *jobs.Store, id string) error {
 	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return fmt.Errorf("magus job exec: read whether %s is paused: %w", id, err)
 	}
 	if i := slices.IndexFunc(rows, func(r jobtypes.Job) bool { return r.ID == id }); i >= 0 && rows[i].PausedAt(time.Now().Unix()) {
-		return types.ExitError{Code: cache.ExitCodeMachineBusy, Err: fmt.Errorf("magus job exec: %s", job.PausedLine(rows[i]))}
+		return types.ExitError{Code: cache.ExitCodeMachineBusy, Err: fmt.Errorf("magus job exec: %s", jobs.PausedLine(rows[i]))}
 	}
 	return nil
 }
@@ -1839,7 +1839,7 @@ func jobPause(ctx context.Context, root, verb string, args []string) error {
 	if len(ids) == 0 {
 		return exit.Usagef("magus job %s: requires at least one job (`%s` lists them)", verb, hint.LsJobs)
 	}
-	lapse, err := job.ParsePauseUntil(until, time.Now())
+	lapse, err := jobs.ParsePauseUntil(until, time.Now())
 	if err != nil {
 		return exit.Usagef("magus job pause: %v", err)
 	}
@@ -1964,18 +1964,18 @@ func jobApply(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	addPaths, err := job.ClaimPaths(flaggen.FlagJobApplyAddWritePath, flags.AddWritePath)
+	addPaths, err := jobs.ClaimPaths(flaggen.FlagJobApplyAddWritePath, flags.AddWritePath)
 	if err != nil {
 		return err
 	}
-	releasePaths, err := job.ClaimPaths(flaggen.FlagJobApplyReleaseWritePath, flags.ReleaseWritePath)
+	releasePaths, err := jobs.ClaimPaths(flaggen.FlagJobApplyReleaseWritePath, flags.ReleaseWritePath)
 	if err != nil {
 		return err
 	}
 	editing := len(addPaths) > 0 || len(releasePaths) > 0
 	var (
 		records []jobtypes.Declaration
-		store   *job.Store
+		store   *jobs.Store
 	)
 	root = resolveRootOrEmpty(root)
 	switch {
@@ -2004,8 +2004,8 @@ func jobApply(ctx context.Context, root string, args []string) error {
 			defer f.Close()
 			in = f
 		}
-		var defaulted []job.DefaultedAccept
-		if records, defaulted, err = job.DecodeDeclarations(in); err != nil {
+		var defaulted []jobs.DefaultedAccept
+		if records, defaulted, err = jobs.DecodeDeclarations(in); err != nil {
 			return exit.Usagef("magus job apply: %s (`%s` prints the schema each record must satisfy)", err, hint.JobFork.With("--schema"))
 		}
 		noteDefaultedAccepts(ctx, defaulted)
@@ -2019,9 +2019,9 @@ func jobApply(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	if editing {
-		edited, err := job.WidenedDeclaration(ctx, store, pos[0], addPaths)
+		edited, err := jobs.WidenedDeclaration(ctx, store, pos[0], addPaths)
 		if err == nil {
-			edited, err = job.NarrowedDeclaration(edited, pos[0], releasePaths)
+			edited, err = jobs.NarrowedDeclaration(edited, pos[0], releasePaths)
 		}
 		if err != nil {
 			return fmt.Errorf("magus job apply: %w", err)
@@ -2057,7 +2057,7 @@ func jobApply(ctx context.Context, root string, args []string) error {
 	}
 	graph := newJobGraph(root, true)
 	for i := range records {
-		if records[i], err = job.StackedHead(ctx, root, records[i], configuredVCS()); err != nil {
+		if records[i], err = jobs.StackedHead(ctx, root, records[i], configuredVCS()); err != nil {
 			return fmt.Errorf("magus job apply: %w", err)
 		}
 		var notes []string
@@ -2066,19 +2066,19 @@ func jobApply(ctx context.Context, root string, args []string) error {
 			slog.InfoContext(ctx, fmt.Sprintf("%s: %s", records[i].ID, n), attr.Notice("note"))
 		}
 	}
-	applied, err := job.Apply(ctx, store, records, globalCfg.Jobs, evidence.GraphSymbolReader(graph.Load), checkpoint, globalCfg.DryRun)
+	applied, err := jobs.Apply(ctx, store, records, globalCfg.Jobs, evidence.GraphSymbolReader(graph.Load), checkpoint, globalCfg.DryRun)
 	if err != nil {
 		ids := make([]string, len(records))
 		for i, rec := range records {
 			ids[i] = rec.ID
 		}
-		validations, ok := job.ApplyValidations(err, ids)
+		validations, ok := jobs.ApplyValidations(err, ids)
 		if !ok {
 			return fmt.Errorf("magus job apply: %w", err)
 		}
-		return job.RefuseApply(validations, err)
+		return jobs.RefuseApply(validations, err)
 	}
-	if jobWS.Unavailable != "" && slices.ContainsFunc(applied, func(a job.Applied) bool { return !a.Next.ReadOnly && len(a.Next.Paths.Write) > 0 }) {
+	if jobWS.Unavailable != "" && slices.ContainsFunc(applied, func(a jobs.Applied) bool { return !a.Next.ReadOnly && len(a.Next.Paths.Write) > 0 }) {
 		warnWorkspaceUnloaded(ctx, errors.New(jobWS.Unavailable))
 	}
 
@@ -2095,23 +2095,23 @@ func jobApply(ctx context.Context, root string, args []string) error {
 	}
 	claims := applyClaimNotes(ctx, store, applied)
 	if opts.Format == outputText {
-		job.PrintApply(os.Stdout, applied, claims, globalCfg.DryRun)
+		jobs.PrintApply(os.Stdout, applied, claims, globalCfg.DryRun)
 		if len(applied) == 1 && !globalCfg.DryRun {
 			pointAtConsole(ctx, applied[0].Next.ID, false)
 		}
 		return nil
 	}
-	report := job.ApplyReport{DryRun: globalCfg.DryRun}
+	report := jobs.ApplyReport{DryRun: globalCfg.DryRun}
 	for _, a := range applied {
-		report.Jobs = append(report.Jobs, job.ApplyEntry{Job: a.Next, Created: a.Created, Changed: a.Changed, ClaimNotes: claims[a.Next.ID], SetAside: a.SetAside()})
+		report.Jobs = append(report.Jobs, jobs.ApplyEntry{Job: a.Next, Created: a.Created, Changed: a.Changed, ClaimNotes: claims[a.Next.ID], SetAside: a.SetAside()})
 	}
 	return emitFormatted(opts, report)
 }
 
-// applyClaimNotes is job.ForkNotes for each applied row, keyed by job id, against the plan
-// as the apply leaves it, so two rows of one apply note each other. A dry run's rows are
-// read as they would be written.
-func applyClaimNotes(ctx context.Context, store *job.Store, applied []job.Applied) map[string][]string {
+// applyClaimNotes is jobs.ForkNotes for each applied row, keyed by job id. Notes are read
+// against the plan the apply leaves, so two rows of one apply note each other. A dry run's
+// rows are read as they would be written.
+func applyClaimNotes(ctx context.Context, store *jobs.Store, applied []jobs.Applied) map[string][]string {
 	rows, err := store.List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return nil
@@ -2125,8 +2125,8 @@ func applyClaimNotes(ctx context.Context, store *job.Store, applied []job.Applie
 	}
 	out := map[string][]string{}
 	for _, a := range applied {
-		notes := job.ForkNotes(ctx, store, rows, a.Next)
-		if notes = append(notes, job.ReleasedUnderPattern(a.Next)...); len(notes) > 0 {
+		notes := jobs.ForkNotes(ctx, store, rows, a.Next)
+		if notes = append(notes, jobs.ReleasedUnderPattern(a.Next)...); len(notes) > 0 {
 			out[a.Next.ID] = notes
 		}
 	}
@@ -2173,7 +2173,7 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	ended, err := store.Prune(ctx, job.PruneOptions{All: all, DryRun: globalCfg.DryRun}, pos...)
+	ended, err := store.Prune(ctx, jobs.PruneOptions{All: all, DryRun: globalCfg.DryRun}, pos...)
 	if err != nil {
 		return fmt.Errorf("magus job prune: %w", err)
 	}
@@ -2190,19 +2190,19 @@ func jobPrune(ctx context.Context, root string, args []string) error {
 	case outputName:
 		return emitNames(os.Stdout, endedIDs)
 	case outputText:
-		job.PrintPruned(os.Stdout, ended, globalCfg.DryRun)
+		jobs.PrintPruned(os.Stdout, ended, globalCfg.DryRun)
 		return endWorktrees(ctx, os.Stdout, store, endedIDs...)
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}
 	if ended == nil {
-		ended = []job.Ending{}
+		ended = []jobs.Ending{}
 	}
-	return emitFormatted(opts, job.PruneReport{Ended: ended, DryRun: globalCfg.DryRun})
+	return emitFormatted(opts, jobs.PruneReport{Ended: ended, DryRun: globalCfg.DryRun})
 }
 
 // outputsIn resolves a ref against the output store of the checkout at root. That
 // checkout's own magus.yaml places its cache dir, and loadMagus cannot open a second root.
-func outputsIn(root string) job.AttemptResolver {
+func outputsIn(root string) jobs.AttemptResolver {
 	return func(_ context.Context, ref string) (jobtypes.CapturedRun, error) {
 		if strings.TrimSpace(ref) == "" {
 			return jobtypes.CapturedRun{}, nil
@@ -2222,7 +2222,7 @@ func unmergedReport(ctx context.Context, root string, rows []jobtypes.Job, tries
 		return nil
 	}
 	open, openErr := queue.OpenChanges(root)
-	report := job.UnmergedAgainst(ctx, root, rows, tries, open)
+	report := jobs.UnmergedAgainst(ctx, root, rows, tries, open)
 	if openErr != nil {
 		report.Unknown = strings.TrimPrefix(fmt.Sprintf("%s; the change list could not be read: %v", report.Unknown, openErr), "; ")
 	}
@@ -2244,10 +2244,10 @@ func attemptIn(cacheDir, ref string) (jobtypes.CapturedRun, error) {
 
 // joinInflight joins list to the queue snapshot as the caller sees it: the job it acts
 // under, and the forge login this process has already learned.
-func joinInflight(ctx context.Context, root string, store *job.Store, list jobtypes.List) (job.InflightList, job.Identity, error) {
-	me := job.Identity{Lease: store.Actor().Lease, Login: bindings.ReviewViewer()}
+func joinInflight(ctx context.Context, root string, store *jobs.Store, list jobtypes.List) (jobs.InflightList, jobs.Identity, error) {
+	me := jobs.Identity{Lease: store.Actor().Lease, Login: bindings.ReviewViewer()}
 	if root == "" {
-		return job.InflightList{List: list}, me, nil
+		return jobs.InflightList{List: list}, me, nil
 	}
 	joined, err := queue.JoinInflight(ctx, root, list, me)
 	return joined, me, err
@@ -2277,7 +2277,7 @@ func readsTree(ctx context.Context, bin, root string) bool {
 	if errors.Is(err, contract.ErrNotCarried) {
 		return bin != ""
 	}
-	return err == nil && job.BinaryContract(ctx, bin) == tree
+	return err == nil && jobs.BinaryContract(ctx, bin) == tree
 }
 
 // storedAttempts resolves a ref against the output store of THIS checkout, root, alone:
@@ -2292,7 +2292,7 @@ func readsTree(ctx context.Context, bin, root string) bool {
 //
 // The DESCRIPTOR, not the bytes. Verification reads the run's identity and its exit status,
 // both of which are metadata, and a captured log is as large as the target was noisy.
-func storedAttempts(root string) job.AttemptResolver {
+func storedAttempts(root string) jobs.AttemptResolver {
 	return func(_ context.Context, ref string) (jobtypes.CapturedRun, error) {
 		if strings.TrimSpace(ref) == "" {
 			return jobtypes.CapturedRun{}, nil
@@ -2311,13 +2311,13 @@ func configuredVCS() types.VCSOptions {
 }
 
 // jobWorkspace is the workspace at root as a job record's validation reads it, loaded once.
-func jobWorkspace(ctx context.Context, root string) job.Workspace {
-	var loaded job.LoadedWorkspace
+func jobWorkspace(ctx context.Context, root string) jobs.Workspace {
+	var loaded jobs.LoadedWorkspace
 	m, err := loadMagus(ctx, root)
 	if err == nil {
 		loaded = m
 	}
-	return job.NewWorkspace(ctx, root, loaded, err, func(err error) string {
+	return jobs.NewWorkspace(ctx, root, loaded, err, func(err error) string {
 		running, pathErr := selfupdate.RunningBinary()
 		if pathErr != nil {
 			return err.Error()
@@ -2329,11 +2329,11 @@ func jobWorkspace(ctx context.Context, root string) job.Workspace {
 // workspaceLoadFailure is err's text, naming root's own ./magus when running, a binary
 // too old for root, is not that one.
 func workspaceLoadFailure(err error, root, running string) string {
-	return job.LoadFailureText(err, guard.CheckoutBinary(root, running))
+	return jobs.LoadFailureText(err, guard.CheckoutBinary(root, running))
 }
 
 // diskProbe is the cache package's disk probes, which internal/job cannot import.
-var diskProbe = job.Disk{
+var diskProbe = jobs.Disk{
 	Below: cache.DiskBelow,
 	FullCause: func(output, dir string) string {
 		return cache.DiskFullCause(output, dir, cache.DiskFullFloorBytes)
@@ -2346,7 +2346,7 @@ var diskProbe = job.Disk{
 func writtenInCheckout(ctx context.Context, checkout string, paths []string) ([]string, error) {
 	ws, err := magus.Inspect(ctx, checkout, append(cliOptions(), workspace.WithLoadedConfig(globalCfg), magus.WithVersion(version))...)
 	if err != nil {
-		return nil, job.UnloadableMagusfile(err)
+		return nil, jobs.UnloadableMagusfile(err)
 	}
 	files, err := ws.ClassifyFiles(ctx, paths)
 	if err != nil {
@@ -2377,7 +2377,7 @@ func writtenInCheckout(ctx context.Context, checkout string, paths []string) ([]
 	return out, nil
 }
 
-// endWorktrees is [job.EndCheckouts] for every ended job.
-func endWorktrees(ctx context.Context, out io.Writer, store *job.Store, ended ...string) error {
-	return job.EndCheckouts(ctx, out, store, writtenInCheckout, globalCfg.DryRun, false, ended...)
+// endWorktrees is [jobs.EndCheckouts] for every ended job.
+func endWorktrees(ctx context.Context, out io.Writer, store *jobs.Store, ended ...string) error {
+	return jobs.EndCheckouts(ctx, out, store, writtenInCheckout, globalCfg.DryRun, false, ended...)
 }

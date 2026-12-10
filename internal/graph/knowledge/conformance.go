@@ -71,7 +71,7 @@ func (g *Graph) Conformance(o types.ConformanceOptions) types.Conformance {
 		} else {
 			for _, it := range items {
 				if itemPast(key.Metric, it, row.Value) {
-					it.Digest = digests[it.ID]
+					it.Digest = cmp.Or(digests[it.ID], it.Digest)
 					row.Violations = append(row.Violations, it)
 				}
 			}
@@ -490,6 +490,7 @@ func (x *conformanceIndex) importedPackageSamples(add conformanceAdd) {
 			}
 			item.Imports = append(item.Imports, imp)
 		}
+		item.Digest = "imports:" + strings.Join(slices.Sorted(maps.Keys(tos)), ",")
 		add(types.ConformanceImportedPackages, pop, scope, item)
 	}
 }
@@ -701,7 +702,7 @@ func (x *conformanceIndex) exports() []conformanceExport {
 		if !x.main[ns] && !slices.Contains(strings.Split(dir, "/"), "internal") {
 			continue
 		}
-		item := types.ConformanceItem{ID: s.itemID, Source: s.node.Source, Measure: 1}
+		item := types.ConformanceItem{ID: s.itemID, Source: s.node.Source, Measure: 1, Digest: path.Base(s.itemID)}
 		enum, grouped := localConstType(s.node.Attrs[AttrSignature])
 		if x.g.usedOutside(s.id, dir) > 0 || reached[ns+s.local[0].Name] || grouped && enums[ns+enum] {
 			item.Measure = 0
@@ -1067,6 +1068,7 @@ func (x *conformanceIndex) fileSplitSamples(add conformanceAdd) {
 			}
 			add(types.ConformanceFileSplit, pop, "", types.ConformanceItem{ID: f.Source, Source: f.Source + ":1",
 				Measure: lines + rootLines, Own: lines, Home: root.Source, Unshared: e.Attrs[attrSplitCoupled] != "true",
+				Digest: fmt.Sprintf("%s>%s", path.Base(root.Source), path.Base(f.Source)),
 				Rename: conceptName(root.Source, e.Attrs[attrSplitSuffix])})
 		}
 	}

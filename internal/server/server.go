@@ -40,7 +40,7 @@ import (
 	"github.com/egladman/magus/internal/handler/viewer"
 	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/internal/interp/bindings"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/rpcerr"
@@ -218,7 +218,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("server: resolve the user state dir that holds the job store: %w", err)
 		}
-		opts.Jobs = job.NewStore(job.Location{CacheDir: opts.Magus.CacheDir(), StateBase: stateBase, Root: opts.Magus.Root(), Grader: opts.Magus.CheckGrader(), Skew: contract.RefuseSkew})
+		opts.Jobs = jobs.NewStore(jobs.Location{CacheDir: opts.Magus.CacheDir(), StateBase: stateBase, Root: opts.Magus.Root(), Grader: opts.Magus.CheckGrader(), Skew: contract.RefuseSkew})
 	}
 
 	// Build the MCP handler (validates opts and wires session tracking). No

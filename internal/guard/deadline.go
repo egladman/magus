@@ -19,7 +19,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/agent"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
@@ -370,7 +370,7 @@ func JudgeWithin(ctx context.Context, base Dependencies, req Request, judge func
 			log.record(p)
 		}
 	}
-	ctx = job.WithCallClock(context.WithValue(ctx, phaseLogKey{}, log), log.beginCall)
+	ctx = jobs.WithCallClock(context.WithValue(ctx, phaseLogKey{}, log), log.beginCall)
 	deadline, _ := ctx.Deadline()
 	done := make(chan verdict.Judgment, 1)
 	go func() { done <- judge(ctx) }()
@@ -571,7 +571,7 @@ type openedCall struct {
 	ended bool
 }
 
-// beginCall times one call from now and returns its end: a job.CallClock.
+// beginCall times one call from now and returns its end: a jobs.CallClock.
 func (l *phaseLog) beginCall(name string) (end func()) {
 	if l == nil {
 		return func() {}

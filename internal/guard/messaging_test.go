@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/stretchr/testify/suite"
@@ -82,7 +82,7 @@ const (
 // A started session has no spawn record: the row it took is found by its binding.
 func (s *MessageNeverRefusedSuite) TestASessionHoldingAnExitedRowIsResolvedByItsBinding() {
 	s.f.putJob(s.T(), jobtypes.StateExited)
-	s.Require().NoError(s.f.store.Bind(job.Caller{Host: "claude-code", Session: harnessSession}, "guard-facts"))
+	s.Require().NoError(s.f.store.Bind(jobs.Caller{Host: "claude-code", Session: harnessSession}, "guard-facts"))
 
 	v := s.send(harnessSession, "session", "Widen and fix the review comments.", "")
 
@@ -94,7 +94,7 @@ func (s *MessageNeverRefusedSuite) TestASessionHoldingAnExitedRowIsResolvedByIts
 // resolves to no row rather than to a guessed one.
 func (s *MessageNeverRefusedSuite) TestAnAppSessionIDWithNoRecordedMappingResolvesNoRow() {
 	s.f.putJob(s.T(), jobtypes.StateExited)
-	s.Require().NoError(s.f.store.Bind(job.Caller{Host: "claude-code", Session: harnessSession}, "guard-facts"))
+	s.Require().NoError(s.f.store.Bind(jobs.Caller{Host: "claude-code", Session: harnessSession}, "guard-facts"))
 
 	v := s.send(appSession, "session", "Widen and fix the review comments.", "")
 

@@ -22,7 +22,7 @@ import (
 	"github.com/egladman/magus/broker"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/rpcerr"
@@ -339,7 +339,7 @@ func TestEvictAllOnEmptyRegistry(t *testing.T) {
 // naming the log the run produced.
 func TestCompleteJobRowKeepsWhatOnlySubmitCouldRecord(t *testing.T) {
 	dir := t.TempDir()
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: dir, Root: dir})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: dir, Root: dir})
 
 	ctx := recorder.ContextWithEntryPoint(t.Context(), jobtypes.EntryPointServer)
 	_, err := store.Update(ctx, "sync-graph", func(row *jobtypes.Job) {
@@ -379,7 +379,7 @@ func TestCompleteJobRowKeepsWhatOnlySubmitCouldRecord(t *testing.T) {
 // has no row of its own to complete.
 func TestCompleteJobRowIgnoresAnAdoptedRun(t *testing.T) {
 	dir := t.TempDir()
-	store := job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: dir, Root: dir})
+	store := jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: dir, Root: dir})
 
 	completeJobRow(t.Context(), store, []string{"run", "test", "."}, time.Second, nil)
 

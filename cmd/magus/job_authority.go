@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 )
@@ -35,7 +35,7 @@ func jobPinOrAdvance(ctx context.Context, root, verb string, args []string) erro
 	if err != nil {
 		return err
 	}
-	rows, err := job.PinOrAdvance(ctx, store, verb, ids)
+	rows, err := jobs.PinOrAdvance(ctx, store, verb, ids)
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func jobPinOrAdvance(ctx context.Context, root, verb string, args []string) erro
 	case outputName:
 		return emitNames(os.Stdout, ids)
 	case outputText:
-		job.PrintPinned(os.Stdout, verb, rows)
+		jobs.PrintPinned(os.Stdout, verb, rows)
 		return nil
 	case outputJSON, outputJSONL, outputTemplate, outputYAML:
 	}

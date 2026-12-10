@@ -42,23 +42,11 @@ const refHexLen = 16
 // per append: a hook process has nowhere to keep a count.
 const maxEvents = 10000
 
-// AgentCommand is the normalized, host-independent observation an agent hook contributes to the
-// trail. Command and Path are mutually exclusive in the supplied hooks: the former is a shell-tool
-// invocation, the latter a file-edit invocation. Host integrations may omit identity fields when
-// their hook event does not expose them; the event is then unattributed rather than pretending
-// to know more than the host supplied.
-// Transcript is the host's own record of the session this observation came from, as an
-// absolute path on the machine that produced it. It is a POINTER, never content: the trail
-// stays a record of paths and timings, and a reader who wants what was actually said opens
-// the transcript themselves. That division is what lets the trail carry a whole session's
-// reach cheaply while the expensive, sensitive detail stays where the host already put it.
-//
-// It travels beside Session rather than replacing it: the id is what groups the events, and
-// the path is what a reader follows to see the rest. A host that exposes no transcript sends
-// none, exactly as with the other identity fields.
-//
-// Lease is the lease the producer resolved for this observation through job.LeaseQuery,
-// with LeaseFrom naming its source; empty when nothing answered.
+// AgentCommand is the observation an agent hook contributes to the trail. Command (a
+// shell call) and Path (a file edit) are mutually exclusive. A host may omit identity
+// fields its hook does not expose. Transcript is the host's session record path, a
+// pointer and never content. Lease is the producer's jobs.LeaseQuery answer, and
+// LeaseFrom its source.
 type AgentCommand struct {
 	Workspace string
 	// EntryPoint is where the observation entered magus; empty records a hook.
@@ -272,13 +260,9 @@ func AppendAgentCommand(ctx context.Context, base string, command AgentCommand) 
 	request := WritePayload(ctx, base, "agent", requestBody)
 	response := WritePayload(ctx, base, "agent", responseBody)
 
-	// The lease is the one the producer resolved through job.LeaseQuery, recorded as given:
-	// reading BAGGAGE here as well would be a second resolution order. One that fails
-	// job.ValidID is dropped with its source, since no join beats a wrong one.
-	//
-	// The prompt-marker contract is deliberately NOT run here. An observation carries a command
-	// line and a guard's reason, not a lease prompt, and a "lease:" line inside either is
-	// quoted prose rather than an orchestrator's assertion.
+	// The lease is the producer's jobs.LeaseQuery answer, never re-read from BAGGAGE. One
+	// failing job.ValidID is dropped with its source. A lease line in an observation is
+	// quoted prose.
 	lease, leaseFrom := command.Lease, command.LeaseFrom
 	if !job.ValidID(lease) {
 		lease, leaseFrom = "", ""
@@ -504,13 +488,10 @@ func AppendAgentSpawn(ctx context.Context, base string, spawn AgentSpawn) {
 	})
 }
 
-// LeaseFromEnv returns the lease this process is ACTING as, or "" when it claims
-// none: the magus.lease member of the W3C BAGGAGE channel. See [SpawnFromEnv], which
-// reads the rest of what that environment claimed.
-//
-// It is the worker's own claim about itself, unlike a prompt's lease line (see
-// leaseFromContext), which is the orchestrator's assertion about a spawn it is making.
-// Grading ranks it last, below every record; see job.LeaseQuery.Resolve.
+// LeaseFromEnv returns the lease this process is acting as, or "" when it claims none:
+// the magus.lease member of the W3C BAGGAGE channel. See [SpawnFromEnv] for the rest of
+// that claim. It is the worker's claim about itself, unlike a prompt's lease line, and
+// grading ranks it below every record (jobs.LeaseQuery.Resolve).
 func LeaseFromEnv() string { return SpawnFromEnv().Lease }
 
 // leaseScanBytes bounds the head of the handed context the marker may appear in. The marker

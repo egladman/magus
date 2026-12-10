@@ -49,14 +49,9 @@ func withCallerLease(ctx context.Context, lease string) context.Context {
 	return context.WithValue(ctx, callerKey{}, lease)
 }
 
-// callerActor is who a tool call is made by, as the transport it arrived on says.
-//
-// Over stdio the caller is the process the host launched in its own checkout, with its own
-// environment, so it is this process: ok is false and the door acts as the CLI does, through
-// job.ActingActor. Over HTTP the server is shared and its own lease is nobody's caller: the
-// actor is the lease the request stamped, or job.Actor.Unstamped when it stamped none. A
-// credential that is neither stdio nor absent means HTTP even if the stamp is missing, so a
-// route that skipped the context func fails closed rather than lending the server's lease.
+// callerActor is who made a tool call. Over stdio it is this process: ok is false and the
+// door acts through jobs.ActingActor. Over HTTP it is the stamped lease, else
+// job.Actor.Unstamped, and any non-stdio credential means HTTP.
 func callerActor(ctx context.Context) (actor job.Actor, ok bool) {
 	if lease, stamped := ctx.Value(callerKey{}).(string); stamped {
 		if lease == "" {

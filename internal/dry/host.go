@@ -100,6 +100,19 @@ func function(name string, f func(context.Context, []vm.Value) (vm.Value, error)
 	return vm.DirectValue(name, f)
 }
 
+// namespace is a module member holding one function, such as magus.cache's remote.
+func namespace(member string, fn vm.Value) vm.Value {
+	ns := vm.NewMap()
+	ns.MapSet(member, fn)
+	return ns
+}
+
+// noSpellFiles answers magus\spell.file, which reads a registered spell's own files. The
+// playground has no spell on disk, so it raises rather than answer empty.
+func noSpellFiles(context.Context, []vm.Value) (vm.Value, error) {
+	return vm.Null, errors.New(`magus\spell.file: the playground has no spell files to read`)
+}
+
 // buildMagus builds the tracing `magus` module. It MUST cover the same members
 // the real bindings register (internal/interp/bindings: MagusModuleKeys);
 // a magusfile referencing a member this host omits would fail to evaluate. The guard
@@ -123,17 +136,14 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 
 	// magus.cache.<...>: a namespace in the real module (cache.remote, ...); stub as
 	// a no-op so cache.remote(github) at magusfile top level doesn't blow up.
-	cache := vm.NewMap()
-	cache.MapSet("remote", function("magus.cache.remote", retNull))
-	m.MapSet("cache", cache)
+	m.MapSet("cache", namespace("remote", function("magus.cache.remote", retNull)))
 
 	// magus.ci.<...>: selects the CI provider spell in the real module.
 	// Stubbed no-op for the same reason as cache.remote: a magusfile calls
 	// it at top level, and the dry playground evaluates that without a VM
 	// able to resolve a spell.
-	ci := vm.NewMap()
-	ci.MapSet("provider", function("magus.ci.provider", retNull))
-	m.MapSet("ci", ci)
+	m.MapSet("ci", namespace("provider", function("magus.ci.provider", retNull)))
+	m.MapSet("spell", namespace("file", function("magus.spell.file", noSpellFiles)))
 
 	// magus.guard / magus.harness: additive bash rules and harness-spell selection
 	// at magusfile top level. Stubbed no-ops like cache.remote.

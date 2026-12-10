@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 )
 
@@ -22,7 +22,7 @@ func recordRework(ctx context.Context, at location, facts hint.Gate, host, addre
 		return
 	}
 	if row, ok := handedBackRow(ctx, at, facts, host, addressed); ok {
-		_ = job.NewStore(at.jobs()).RecordRework(ctx, row.ID)
+		_ = jobs.NewStore(at.jobs()).RecordRework(ctx, row.ID)
 	}
 }
 
@@ -53,7 +53,7 @@ func continuedJob(ctx context.Context, at location, facts hint.Gate, host, addre
 		}
 		return spawnTitleRow(rows, rec.Description)
 	}
-	b := job.NewStore(at.jobs()).Binding(job.Caller{Host: host, Session: addressed})
+	b := jobs.NewStore(at.jobs()).Binding(jobs.Caller{Host: host, Session: addressed})
 	i := slices.IndexFunc(rows, func(r jobtypes.Job) bool { return r.ID == b.Job })
 	if b.Job == "" || b.Gone || i < 0 {
 		return jobtypes.Job{}, false

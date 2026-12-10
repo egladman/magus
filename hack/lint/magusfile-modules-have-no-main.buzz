@@ -7,7 +7,8 @@ namespace magusfilemodules;
 import "assert";
 import "std";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
+import "hack/lint/layout" as layout;
 
 
 final MAIN = std\pattern(`^(export\s+)?fun\s+main\s*\(`);
@@ -36,11 +37,11 @@ export fun check(files: [Path]) > [Finding] !> any {
             throw readResult.error!.message;
         }
         final line = mainLine(readResult.value!);
-        if (support\importedModule(f.value) and line > 0) {
+        if (layout\importedModule(f.value) and line > 0) {
             found.append(Finding{ path = f.value, line = line,
                 message = "{f.value} declares main, but a module a magusfile imports is never run",
-                hint = "Move it to the directory of whoever runs it ({support\SCRIPT_DIRS.join(", ")}), or drop main." });
-        } else if (support\scriptDir(f.value) != "" and line == 0) {
+                hint = "Move it to the directory of whoever runs it ({layout\SCRIPT_DIRS.join(", ")}), or drop main." });
+        } else if (layout\scriptDir(f.value) != "" and line == 0) {
             found.append(Finding{ path = f.value, line = 1,
                 message = "{f.value} declares no main, so nothing runs it",
                 hint = "Place an imported helper beside its consumer's modules, or give it a main that calls its work." });

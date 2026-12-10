@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/stretchr/testify/assert"
@@ -72,7 +72,7 @@ func TestDeadHolderNeedsSilenceAndNoBackgroundCommand(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	checkout := t.TempDir()
 	at := location{workspace: t.TempDir(), cacheDir: t.TempDir()}
-	store := job.NewStore(at.jobs())
+	store := jobs.NewStore(at.jobs())
 	ctx := context.Background()
 	now := time.Unix(1_800_000_000, 0)
 	old := now.Add(-45 * time.Minute)
@@ -94,7 +94,7 @@ func TestDeadHolderNeedsSilenceAndNoBackgroundCommand(t *testing.T) {
 
 	got, ok := deadHolder(store, at, row("dead", 1), now)
 	require.True(t, ok)
-	assert.Equal(t, job.DeadHolder{Row: row("dead", 1), Since: old.Unix(),
+	assert.Equal(t, jobs.DeadHolder{Row: row("dead", 1), Since: old.Unix(),
 		Why: "its session s-dead made no judged call for 45m0s, past 30m0s, and runs no background command"}, got)
 
 	for _, id := range []string{"background", "blind", "recent", "unstamped"} {
@@ -110,7 +110,7 @@ func TestDeadHolderNeedsSilenceAndNoBackgroundCommand(t *testing.T) {
 func TestDeadHolderReadsAStaleStop(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	at := location{workspace: t.TempDir(), cacheDir: t.TempDir()}
-	store := job.NewStore(at.jobs())
+	store := jobs.NewStore(at.jobs())
 	now := time.Unix(1_800_000_000, 0)
 	stopped := func(ago time.Duration) jobtypes.Job {
 		return jobtypes.Job{ID: "w", State: jobtypes.StateRunning, Registered: 1, HolderStopped: now.Add(-ago).Unix()}
@@ -118,7 +118,7 @@ func TestDeadHolderReadsAStaleStop(t *testing.T) {
 
 	got, ok := deadHolder(store, at, stopped(45*time.Minute), now)
 	require.True(t, ok)
-	assert.Equal(t, job.DeadHolder{Row: stopped(45 * time.Minute), Since: now.Add(-45 * time.Minute).Unix(),
+	assert.Equal(t, jobs.DeadHolder{Row: stopped(45 * time.Minute), Since: now.Add(-45 * time.Minute).Unix(),
 		Why: "its holder stopped 45m0s ago, past 30m0s, and nobody continued it"}, got)
 
 	_, ok = deadHolder(store, at, stopped(5*time.Minute), now)

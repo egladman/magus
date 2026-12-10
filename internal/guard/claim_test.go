@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/stretchr/testify/assert"
@@ -174,7 +174,7 @@ func narrowSeeded(ctx context.Context, t *testing.T, root, id, file string) {
 	t.Helper()
 	loc := hookLocation(ctx, Dependencies{}).jobs()
 	loc.Root = root
-	_, _, err := job.NarrowHold(ctx, job.NewStore(loc), id, file, nil, "")
+	_, _, err := jobs.NarrowHold(ctx, jobs.NewStore(loc), id, file, nil, "")
 	require.NoError(t, err)
 }
 

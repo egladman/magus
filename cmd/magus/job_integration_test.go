@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/egladman/magus/internal/fixture"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/stretchr/testify/suite"
 )
@@ -19,7 +19,7 @@ import (
 type IntegrationStandingCheckoutSuite struct {
 	suite.Suite
 	root, standing, checkoutHead string
-	store                        *job.Store
+	store                        *jobs.Store
 }
 
 func TestIntegrationStandingCheckoutSuite(t *testing.T) {
@@ -31,7 +31,7 @@ func (s *IntegrationStandingCheckoutSuite) SetupTest() {
 	resetOpenedWorkspaces(t)
 	repo, cacheDir := execRepositoryFixture(t)
 	s.root = repo.Root()
-	s.store = job.NewStore(job.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: s.root})
+	s.store = jobs.NewStore(jobs.Location{StateBase: fixture.StateBase(t), CacheDir: cacheDir, Root: s.root})
 	old := repo.Head()
 	repo.Commit("land the earlier work", map[string]string{"landed.txt": "landed\n"})
 	s.standing = filepath.Join(t.TempDir(), "integrator")

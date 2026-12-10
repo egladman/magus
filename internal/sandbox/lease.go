@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
@@ -49,11 +49,11 @@ import (
 //
 // products are workspace-relative product paths. A writable lease may write
 // them beside its write paths, as run.go grants them to the step.
-func NarrowToLease(ctx context.Context, policy *Policy, loc job.Location, leaseID string, from jobtypes.LeaseSource, products ...string) (*Policy, error) {
+func NarrowToLease(ctx context.Context, policy *Policy, loc jobs.Location, leaseID string, from jobtypes.LeaseSource, products ...string) (*Policy, error) {
 	if policy == nil || loc.Root == "" || leaseID == "" {
 		return policy, nil
 	}
-	rows, err := job.NewStore(loc).List(ctx, jobtypes.IncludingEnded())
+	rows, err := jobs.NewStore(loc).List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", types.FormatDiagnostic(types.AllowlistUnresolved,
 			fmt.Sprintf("lease %s: job store unreadable, so its write boundary is unknown", leaseID)), err)

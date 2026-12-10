@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/egladman/magus/internal/handler"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/rpcerr"
 	"github.com/egladman/magus/internal/sessions"
@@ -145,7 +145,7 @@ func (h *Handler) dispose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.recordDisposition(r.Context(), req)
-	if err := job.ReleaseRequestDisposed(r.Context(), h.root, req); err != nil {
+	if err := jobs.ReleaseRequestDisposed(r.Context(), h.root, req); err != nil {
 		slog.WarnContext(r.Context(), "a disposed release request stays on its holder's row", "request", req.ID, "error", err)
 	}
 	// The disposed request as the store now reads it, matching what `magus session dispose

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
@@ -34,7 +34,7 @@ func (s *GradeCheckSuite) SetupTest() {
 func (s *GradeCheckSuite) TestAWorkspaceThatDidNotLoadDefersTheGrade() {
 	verdict := gradeCheck(s.T().Context(), Dependencies{LoadFailure: errors.New("magusfile.buzz:3: expected ';'")}, s.T().TempDir(), s.row)
 
-	s.Equal(job.CheckVerdict{Deferred: "the workspace's rules did not load: magusfile.buzz:3: expected ';'"}, verdict)
+	s.Equal(jobs.CheckVerdict{Deferred: "the workspace's rules did not load: magusfile.buzz:3: expected ';'"}, verdict)
 }
 
 func (s *GradeCheckSuite) TestARealDenyStillRefuses() {
@@ -67,7 +67,7 @@ func (s *GradeCheckSuite) TestAReforkIsGradedFromRootUntilItsCheckoutExists() {
 
 	verdict := gradeCheck(s.T().Context(), Dependencies{CommandRule: rule}, root, s.row)
 
-	s.Equal(job.CheckVerdict{}, verdict)
+	s.Equal(jobs.CheckVerdict{}, verdict)
 	s.NotEmpty(dirs)
 	for _, d := range dirs {
 		s.Equal(root, d)

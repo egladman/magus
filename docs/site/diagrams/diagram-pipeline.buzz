@@ -9,7 +9,7 @@ export fun diagramPipelineDiagram() > result\Result::<diagram\Diagram> {
         final module = magus\graph().dir("libs/diagram");
         final host = magus\graph().dir("std");
         final server = magus\graph().dir("internal/handler/diagram");
-        final jobs = magus\graph().dir("internal/job");
+        final jobs = magus\graph().dir("internal/jobs");
         final source = diagram\external("Diagram source", sub: "records, sets, actors", tag: "buzz", look: diagram\Look.plain);
         final files = diagram\external("SVGs + receipts", sub: "diagrams-generate", look: diagram\Look.store);
         final site = diagram\external("Site render", sub: "inlines the page copy", look: diagram\Look.plain);
@@ -65,7 +65,7 @@ export fun diagramPipelineDiagram() > result\Result::<diagram\Diagram> {
             .except([magus\graph().dir("libs/codec")],
                 why: "the file lock and the JSON encoding records carry; no diagram passes through it")
             .except([magus\graph().dir("libs/safetyscissors")],
-                why: "the job, lease and sandbox SDK; the job plan diagram draws through internal/job")
+                why: "the job, lease and sandbox SDK; the job plan diagram draws through internal/jobs")
             .except([magus\graph().dir("libs/secrets")],
                 why: "the secret store; no diagram passes through it")
             .except([magus\graph().dir("libs/xdg")],
@@ -78,6 +78,8 @@ export fun diagramPipelineDiagram() > result\Result::<diagram\Diagram> {
                 why: "the registry client; no diagram passes through it")
             .except([magus\graph().dir("libs/result")],
                 why: "the Buzz Result type embedded by go-build; no diagram passes through it")
+            .except([magus\graph().dir("libs/analyzer")],
+                why: "the embedded analyzer catalog; no diagram passes through it")
             .except([magus\graph().dir("libs/pine")],
                 why: "browser UIs written in Buzz; no diagram passes through it")
             .except([magus\graph().dir("libs/termkit")],

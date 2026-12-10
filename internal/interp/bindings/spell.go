@@ -67,6 +67,11 @@ var ensureSpellsRegistered = sync.OnceFunc(func() {
 		if spec.Opaque {
 			opts = append(opts, spells.WithOpaque())
 		}
+		if dir, ok := spell.ShippedDir(spec.Name); ok {
+			if assets, err := fs.Sub(spells.Shipped(), dir); err == nil {
+				opts = append(opts, spells.WithAssets(assets))
+			}
+		}
 		if spec.Language != "" {
 			opts = append(opts, spells.WithLanguage(spec.Language))
 		}

@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/handler"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/rpcerr"
@@ -168,7 +168,7 @@ func (h *RunHandler) answer(w http.ResponseWriter, r *http.Request, req diffRunR
 	// deliberately does not guess. A replay is not a stale answer: the cache key covers the
 	// target's sources, so a hit means THIS tree state passed. What can go stale is the reader's
 	// view moving on after the verdict, which as_of covers.
-	ev, ok, err := recorder.LastJob(ctx, h.cacheDir, job.ActionString(argv))
+	ev, ok, err := recorder.LastJob(ctx, h.cacheDir, jobs.ActionString(argv))
 	if err != nil {
 		h.Fail(w, r, "read the activity log for the last run", err)
 		return

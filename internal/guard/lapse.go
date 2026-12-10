@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/codec/json/lines"
@@ -59,7 +59,7 @@ func lapsedRules(ctx context.Context, base Dependencies, log *phaseLog, req Requ
 		return deps.grade(ShellVerdict{Deny: g.Say, Why: g.Why, Rule: denyRule{Name: denyRuleGrantIsAPersons}})
 	}
 	// The job store is what the judgment stalled on, so the waiter rules read none.
-	ctx = job.WithSnapshot(ctx, job.Snapshot{Err: context.DeadlineExceeded})
+	ctx = jobs.WithSnapshot(ctx, jobs.Snapshot{Err: context.DeadlineExceeded})
 	facts := hint.NewGate(cacheDir, who.factsKey())
 	now := time.Now()
 	d := effectiveDialect(deps.ShellDialect)

@@ -9,7 +9,7 @@ export fun guardPathDiagram() > result\Result::<diagram\Diagram> {
         final shell = magus\graph().dir("cmd/magus");
         final guard = magus\graph().dir("internal/guard");
         final catalog = magus\graph().dir("internal/guard/builtin");
-        final jobs = magus\graph().dir("internal/job");
+        final jobs = magus\graph().dir("internal/jobs");
         final sessions = magus\graph().dir("internal/sessions");
         final recorder = magus\graph().dir("internal/recorder");
         final hook = diagram\external("Host hook", sub: "PreToolUse, stdin JSON", tag: "settings");

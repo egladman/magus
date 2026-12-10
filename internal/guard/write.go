@@ -20,7 +20,7 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/notes"
 	"github.com/egladman/magus/internal/recorder"
@@ -345,8 +345,8 @@ func gradeLeasedEdit(ctx context.Context, deps Dependencies, actingLease, writeP
 	}) {
 		loc := location.jobs()
 		loc.Root, loc.DryRun = checkout, isDryRun(ctx)
-		store := job.NewStore(loc)
-		leases = hardenCovering(leases, rel, func(rows []jobtypes.Job) []jobtypes.Job { return job.HardenWritten(ctx, store, rows) })
+		store := jobs.NewStore(loc)
+		leases = hardenCovering(leases, rel, func(rows []jobtypes.Job) []jobtypes.Job { return jobs.HardenWritten(ctx, store, rows) })
 		live = jobtypes.PathHolders(leases)
 	}
 	if len(live) == 0 && !enrolled {
@@ -360,7 +360,7 @@ func gradeLeasedEdit(ctx context.Context, deps Dependencies, actingLease, writeP
 }
 
 // checkoutProjects loads checkout's projects once, on first ask, or says why it could not.
-func checkoutProjects(ctx context.Context, deps Dependencies, checkout string) job.Projects {
+func checkoutProjects(ctx context.Context, deps Dependencies, checkout string) jobs.Projects {
 	return sync.OnceValues(func() ([]*types.Project, string) {
 		repo, err := deps.inspect(ctx, checkout)
 		switch {
@@ -404,7 +404,7 @@ func gradeEnrolledEdit(ctx context.Context, deps Dependencies, e ownedEdit) writ
 	// A dead holder owns nothing against me: its path is the auto-claim's to grant.
 	dead := deadOwners(location, e.owners, rel, me.ID, time.Now())
 	owners := slices.DeleteFunc(e.owners, func(u jobtypes.Job) bool {
-		return slices.ContainsFunc(dead, func(d job.DeadHolder) bool { return d.Row.ID == u.ID })
+		return slices.ContainsFunc(dead, func(d jobs.DeadHolder) bool { return d.Row.ID == u.ID })
 	})
 	enter := func(owner jobtypes.Job) (writeGrade, bool) {
 		return gradeEntry(ctx, deps, location, owner, rel)
@@ -460,7 +460,7 @@ func gradeUnattributedEdit(ctx context.Context, deps Dependencies, location loca
 		// Best-effort by construction: a failure here is swallowed, because this whole function
 		// fails open and a store that would not accept a note must not cost somebody a save.
 		if !isDryRun(ctx) {
-			_ = job.NewStore(location.jobs()).RecordUnattributedWrite(ctx, owner.ID, rel)
+			_ = jobs.NewStore(location.jobs()).RecordUnattributedWrite(ctx, owner.ID, rel)
 		}
 		// Held once per session per lease: the second write into the same lease's paths
 		// repeats a fact the writer already has, while a different lease is a new one.
@@ -562,7 +562,7 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, en
 	}
 	// A deny naming one declaration of rel is gradeDeniedDeclarations' to judge: at this,
 	// the path, level it would deny every edit to the file.
-	decl, denied, err := declarationCovering(job.WholeFileDenies(me.Paths.Deny, rel), rel)
+	decl, denied, err := declarationCovering(jobs.WholeFileDenies(me.Paths.Deny, rel), rel)
 	if err != nil {
 		return adviseMalformedDeclaration(fmt.Errorf("lease %s: %w", me.ID, err))
 	}
@@ -592,7 +592,7 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, en
 			return writeGrade{}
 		}
 		checkpoint, _ := types.ParseCheckpointToken(me.Checkpoint)
-		if revision := liveRevision(); !job.SameRevision(revision, checkpoint) {
+		if revision := liveRevision(); !jobs.SameRevision(revision, checkpoint) {
 			return writeGrade{Decision: verdict.Advise,
 				Context: fmt.Sprintf("magus workspace: lease %s landed on %s, not its checkpoint %s; re-checkpoint and re-exec, or reconcile with the orchestrator before writing more.",
 					me.ID, cmp.Or(revision, me.ReportedBase), me.Checkpoint),
@@ -708,7 +708,7 @@ func revokedCovering(me jobtypes.Job, rel string) (jobtypes.Release, bool) {
 // verdict, this one does too, and for a deny that verdict is the whole file: a write magus
 // cannot place may change the declaration, so it is denied.
 func gradeDeniedDeclarations(ctx context.Context, checkout string, me jobtypes.Job, rel string, fields writeFields) writeGrade {
-	denied := job.DeniedDeclarations(me.Paths.Deny, rel)
+	denied := jobs.DeniedDeclarations(me.Paths.Deny, rel)
 	if len(denied) == 0 {
 		return writeGrade{}
 	}
@@ -808,7 +808,7 @@ func gradeEntry(ctx context.Context, deps Dependencies, at location, owner jobty
 		}
 	}
 	if !isDryRun(ctx) {
-		if err := job.NewStore(at.jobs()).ConsumeEntry(ctx, owner.ID, rel); err != nil {
+		if err := jobs.NewStore(at.jobs()).ConsumeEntry(ctx, owner.ID, rel); err != nil {
 			// The row read above can be stale: the lease may have ended, or another write
 			// spent the entry, before this one recorded its use.
 			return writeGrade{Decision: verdict.Deny, Reason: denial{
@@ -850,7 +850,7 @@ func holderLastCall(ctx context.Context, deps Dependencies, at location, owner j
 // enteredBefore is the newest entry on me covering rel, consumed or not.
 func enteredBefore(me jobtypes.Job, rel string) (jobtypes.Entry, bool) {
 	for _, e := range slices.Backward(me.Entries) {
-		if job.Covers(e.Path, rel) {
+		if jobs.Covers(e.Path, rel) {
 			return e, true
 		}
 	}
@@ -874,17 +874,16 @@ func owningLeases(rows, live []jobtypes.Job) []jobtypes.Job {
 	})
 }
 
-// contendingOwners is owners without each whose hold on rel [job.HeldApart] frees for a
-// writer in checkout, and the notes saying which holds stayed because the check could not
-// run.
-func contendingOwners(owners []jobtypes.Job, rel, checkout string, projects job.Projects) ([]jobtypes.Job, []string) {
+// contendingOwners is owners without each whose hold on rel [jobs.HeldApart] frees for a
+// writer in checkout. The notes say which holds stayed because the check could not run.
+func contendingOwners(owners []jobtypes.Job, rel, checkout string, projects jobs.Projects) ([]jobtypes.Job, []string) {
 	var unchecked []string
 	kept := slices.DeleteFunc(slices.Clone(owners), func(u jobtypes.Job) bool {
 		decl, ok, _ := declarationCovering(u.HardPaths(), rel)
 		if !ok {
 			return false
 		}
-		apart, why := job.HeldApart(checkout, u, projects, rel, decl)
+		apart, why := jobs.HeldApart(checkout, u, projects, rel, decl)
 		if why != "" {
 			unchecked = append(unchecked, why)
 		}

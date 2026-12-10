@@ -13,7 +13,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/settle"
 	"github.com/egladman/magus/libs/termkit"
@@ -257,7 +257,7 @@ func installHooks(ctx context.Context, installer any, name, root string) error {
 	}
 	if h, ok := installer.(types.DriftHookInstaller); ok {
 		steps = append(steps, install{"drift", "a commit that leaves generated output stale is now noticed", func() ([]string, error) {
-			return h.InstallDriftHook(ctx, root, hint.JobRun.With(job.NameCheckDrift))
+			return h.InstallDriftHook(ctx, root, hint.JobRun.With(jobs.NameCheckDrift))
 		}})
 	}
 	for _, s := range steps {

@@ -13,7 +13,7 @@ export fun doctorDiagram() > result\Result::<diagram\Diagram> {
         final audit = magus\graph().dir("internal/serviceaudit");
         final agent = magus\graph().dir("internal/agent");
         final records = [
-            magus\graph().dir("internal/job"),
+            magus\graph().dir("internal/jobs"),
             magus\graph().dir("internal/sessions"),
             magus\graph().dir("internal/recorder"),
         ];

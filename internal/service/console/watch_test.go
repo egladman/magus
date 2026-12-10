@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/file/watch"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 )
@@ -47,9 +47,9 @@ func TestJobFeedAttributesAChangeToTheWritePathThatCoversIt(t *testing.T) {
 			if e.Action != "internal/trail/trail.go" {
 				continue // the watcher may report the directory alongside the file
 			}
-			require.Equal(t, job.FeedEvent{
+			require.Equal(t, jobs.FeedEvent{
 				Ts:        e.Ts,
-				Kind:      job.FeedFile,
+				Kind:      jobs.FeedFile,
 				Job:       "pwa/job-watch",
 				WritePath: "internal/trail", // the reader is told WHICH declaration answered
 				Action:    "internal/trail/trail.go",
@@ -152,13 +152,13 @@ func TestJobFeedExitsOnContextCancel(t *testing.T) {
 func TestJobFeedServesInvalidationAndSubscribersFromTheSameBatch(t *testing.T) {
 	rows := []jobtypes.Job{{ID: "pwa/job-watch", State: jobtypes.StateRunning, Paths: jobtypes.Paths{Write: []string{"internal/trail"}}}}
 	f := &JobFeed{
-		subs:       map[chan job.FeedEvent]struct{}{},
+		subs:       map[chan jobs.FeedEvent]struct{}{},
 		root:       "/repo",
 		rows:       func() []jobtypes.Job { return rows },
 		invalidate: make(chan struct{}, 1),
 	}
-	first := make(chan job.FeedEvent, 8)
-	second := make(chan job.FeedEvent, 8)
+	first := make(chan jobs.FeedEvent, 8)
+	second := make(chan jobs.FeedEvent, 8)
 	f.subs[first] = struct{}{}
 	f.subs[second] = struct{}{}
 
@@ -169,7 +169,7 @@ func TestJobFeedServesInvalidationAndSubscribersFromTheSameBatch(t *testing.T) {
 	default:
 		t.Fatal("a batch touching a .buzz file must still signal graph invalidation")
 	}
-	for name, ch := range map[string]chan job.FeedEvent{"first": first, "second": second} {
+	for name, ch := range map[string]chan jobs.FeedEvent{"first": first, "second": second} {
 		var paths []string
 		for len(ch) > 0 {
 			paths = append(paths, (<-ch).Action)
@@ -195,12 +195,12 @@ func TestJobFeedServesInvalidationAndSubscribersFromTheSameBatch(t *testing.T) {
 // could honestly cover a file from another tree.
 func TestJobFeedSkipsPathsOutsideTheRoot(t *testing.T) {
 	f := &JobFeed{
-		subs:       map[chan job.FeedEvent]struct{}{},
+		subs:       map[chan jobs.FeedEvent]struct{}{},
 		root:       "/repo",
 		rows:       func() []jobtypes.Job { return nil },
 		invalidate: make(chan struct{}, 1),
 	}
-	only := make(chan job.FeedEvent, 4)
+	only := make(chan jobs.FeedEvent, 4)
 	f.subs[only] = struct{}{}
 
 	f.publish(watch.Batch{At: time.UnixMilli(9), Paths: []string{"/elsewhere/trail.go"}})

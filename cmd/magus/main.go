@@ -33,7 +33,7 @@ import (
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/interp/mcpclient"
 	"github.com/egladman/magus/internal/interp/transform"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/log/quiet"
 	"github.com/egladman/magus/internal/observability"
@@ -1070,7 +1070,7 @@ func dispatchAdopted(ctx context.Context, root string, rc runConfig, args []stri
 // dispatch half that makes `graph build`, `clean --cache`, and the rotate workers actually run
 // as jobs; without it they returned ErrNotAdoptable and the submitted job was a silent no-op.
 func dispatchJob(ctx context.Context, root string, rc runConfig, args []string) error {
-	if !job.IsWorkerArgv(args) && !commands.IsDeclaredRun(ctx, args, declaredTargets(ctx)) {
+	if !jobs.IsWorkerArgv(args) && !commands.IsDeclaredRun(ctx, args, declaredTargets(ctx)) {
 		return fmt.Errorf("%w: %q is not a registered job worker", proc.ErrNotAdoptable, strings.Join(args, " "))
 	}
 	return dispatchSub(ctx, root, rc, args[0], args[1:])

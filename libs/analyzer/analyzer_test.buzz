@@ -246,6 +246,17 @@ test "the adapter hands a rule its files as paths and its hints as fixes" {
         want: ["old a.lock h", "old b.lock Generic."], message: "stamped by the runner, hint as fix");
 }
 
+test "a configured rule is handed the root project's settings" {
+    final a = adapter\configured("cfg", tier: analyzer\Tier.mechanical, fix: "Generic.", source: "hack/lint/cfg.buzz", reads: ["*.lock"],
+        check: fun (files: [Path], settings: {str: any}) > [Finding] !> any
+            => [Finding{ path = files[0].value, rule = "cfg", message = "{files.len()} {settings["word"] ?? "none"}", hint = "" }]);
+    final tree = runner\Tree{ files = ["a.lock", "b.lock"], projects = ["."],
+        policies = {".": {"cfg": policy\Policy{ settings = {"word": "w"} }}} };
+    final got = runner\run([a], tree: tree).value!.found;
+    assert\equal(got.map(fun (i: int, f: finding\Finding) > str => "{f.message} {f.fix}"),
+        want: ["2 w Generic."], message: "settings handed through, and the analyzer's fix when the finding has none");
+}
+
 fun at(path: str, item: str = "") > finding\Finding {
     return finding\Finding{ analyzer = "a", path = path, item = item, message = "m" };
 }

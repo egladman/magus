@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -119,11 +119,11 @@ func selectLsFiles(paths []lsFilesPath, f LsFilesFilter, version string) (list t
 func lsFilesKeeps(p lsFilesPath, f LsFilesFilter, hit map[string]bool) bool {
 	covered := len(f.Patterns) == 0
 	for _, pat := range f.Patterns {
-		if job.Covers(pat, p.Path) {
+		if jobs.Covers(pat, p.Path) {
 			hit[pat], covered = true, true
 		}
 	}
-	if !covered || slices.ContainsFunc(f.Exclude, func(pat string) bool { return job.Covers(pat, p.Path) }) {
+	if !covered || slices.ContainsFunc(f.Exclude, func(pat string) bool { return jobs.Covers(pat, p.Path) }) {
 		return false
 	}
 	if len(f.Projects) == 0 {
@@ -156,7 +156,7 @@ func LsFilesRefusal(driver types.VCSDriver, include map[string]bool) error {
 func keepsUntracked(driver types.VCSDriver) bool { return driver.Name() != "jj" }
 
 // lsFilesFacts gathers what the selection reads about each dirty path.
-func lsFilesFacts(ctx context.Context, ws types.WorkspaceRepository, res types.VCSResolution, root string, dirty []string, place func(root string) (job.Location, error)) ([]lsFilesPath, error) {
+func lsFilesFacts(ctx context.Context, ws types.WorkspaceRepository, res types.VCSResolution, root string, dirty []string, place func(root string) (jobs.Location, error)) ([]lsFilesPath, error) {
 	if len(dirty) == 0 {
 		return nil, nil
 	}
@@ -278,7 +278,7 @@ func workspaceRelPaths(root string, paths []string) ([]string, error) {
 // ListFiles lists the dirty paths a commit of this change wants: every path the VCS reports
 // dirty, narrowed and grouped by f. A pattern or project that covered nothing, and each group
 // left out, is reported through slog.
-func ListFiles(ctx context.Context, ws types.WorkspaceRepository, res types.VCSResolution, root string, f LsFilesFilter, place func(root string) (job.Location, error), version string) (types.LsFiles, error) {
+func ListFiles(ctx context.Context, ws types.WorkspaceRepository, res types.VCSResolution, root string, f LsFilesFilter, place func(root string) (jobs.Location, error), version string) (types.LsFiles, error) {
 	dirty, err := res.VCS.DirtyFiles(ctx, root, nil)
 	if err != nil {
 		return types.LsFiles{}, fmt.Errorf("vcs ls-files: list dirty files: %w", err)

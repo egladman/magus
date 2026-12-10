@@ -9,7 +9,7 @@ export fun sandboxDiagram() > result\Result::<diagram\Diagram> {
         final sandbox = magus\graph().dir("internal/sandbox");
         final env = magus\graph().dir("internal/sandbox/env");
         final fs = magus\graph().dir("libs/safetyscissors/sandbox/filesystem");
-        final jobs = magus\graph().dir("internal/job");
+        final jobs = magus\graph().dir("internal/jobs");
         final recorder = magus\graph().dir("internal/recorder");
         final interp = magus\graph().dir("internal/interp");
         final spawn = magus\graph().dir("internal/proc/spawn");

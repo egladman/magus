@@ -21,7 +21,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	configgen "github.com/egladman/magus/internal/config/gen"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/libs/clikit/command"
 	codecjson "github.com/egladman/magus/libs/codec/json"
@@ -713,7 +713,7 @@ func denyUngradedRewrite(ctx context.Context, deps Dependencies, actingLease, co
 	}
 	at := hookLocation(ctx, deps)
 	// A checkout record outranks any claim, so it grades the process already.
-	if record, _ := job.ActingLease(at.jobs(), ""); record != "" {
+	if record, _ := jobs.ActingLease(at.jobs(), ""); record != "" {
 		return denial{}
 	}
 	if cmp.Or(lineBaggageLease(f), recorder.LeaseFromEnv()) == actingLease {
@@ -764,7 +764,7 @@ func rewritesThroughGrader(c locatedCall, heredoc, hook, placement string) bool 
 		return buzzGradedWriterRe.MatchString(script)
 	}
 	file, ok := buzzScriptFile(args)
-	if !ok || file == placement || job.RunsCheckoutHook(file, hook) {
+	if !ok || file == placement || jobs.RunsCheckoutHook(file, hook) {
 		return false
 	}
 	if dir, placed := magusCallDir(c); placed && !filepath.IsAbs(file) {
@@ -797,7 +797,7 @@ func judgeEdit(ctx context.Context, deps Dependencies, root, rel string, before,
 		return ungraded(fmt.Sprintf("magus workspace: the lease store did not read (%v), so this edit is refused.", err),
 			"An unread store hides the leases that would grade the edit.")
 	}
-	lease, from := job.RunLease(ctx, at.jobs())
+	lease, from := jobs.RunLease(ctx, at.jobs())
 	v := Judge(ctx, deps, Request{Input: string(envelope), DryRun: dryRun, Lease: lease})
 	if lease != "" && v.Lease == lease {
 		v.LeaseFrom = string(from)

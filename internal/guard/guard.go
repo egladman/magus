@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/guard/steps"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/sys/pid"
@@ -223,7 +223,7 @@ type Dependencies struct {
 	callDirUnread bool
 	// caller is who makes the judged call, which decides whether a lease acts as a worker.
 	// Judge fills it; zero is an identity-less caller.
-	caller job.Caller
+	caller jobs.Caller
 	// callerType is the caller's subagent type as its own call named it, "" when it named
 	// none. Judge fills it.
 	callerType string
@@ -655,7 +655,7 @@ type Request struct {
 	// since the short form cites a stored verdict. A spawn or continuation is refused, as
 	// judging one records it.
 	DryRun bool
-	// Lease is an explicit --lease; empty resolves through job.LeaseQuery.Resolve.
+	// Lease is an explicit --lease; empty resolves through jobs.LeaseQuery.Resolve.
 	Lease string
 	// Authority is the revision a caller with no row is judged from (ADR
 	// 0045). CI passes its target branch's, so a pull request cannot
@@ -903,7 +903,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			v, handed := gradeHandedStop(withJobStoreRows(ctx, at), deps, req, v, who, at, lease)
 			if !req.DryRun && !req.Observe {
 				recordHandedReply(hint.NewGate(at.cacheDir, who.factsKey()), who.Agent, handed)
-				if _, err := endStoppedSession(ctx, job.NewStore(at.jobs()), who.caller(), input, req.HostResumesOnBackgroundFrom, v); err != nil {
+				if _, err := endStoppedSession(ctx, jobs.NewStore(at.jobs()), who.caller(), input, req.HostResumesOnBackgroundFrom, v); err != nil {
 					v.Context = fmt.Sprintf("%smagus workspace: the job store did not end the job this session held: %s", strings.TrimPrefix(v.Context+"\n", "\n"), err)
 				}
 			}
@@ -984,7 +984,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	bound := boundJob(who, location)
 	binding := bindingUnlessEnded(ctx, location, bound)
 	if persists && binding.Job == "" && bound.Job != "" && !bound.Gone {
-		job.NewStore(location.jobs()).Release(who.caller(), bound.Job)
+		jobs.NewStore(location.jobs()).Release(who.caller(), bound.Job)
 	}
 	actingLease, leaseFrom := resolveLease(who, req.Lease, binding.Job)
 	if persists && hasInput && !isPath && mcpTool == "" && unjudged == "" && !env.Enters {
@@ -2505,9 +2505,9 @@ type location struct {
 // jobs places the job store and checkout record of the checkout at. A user state dir that
 // will not resolve is left empty: the store reports it, and the checkout reads as having
 // no record.
-func (at location) jobs() job.Location {
+func (at location) jobs() jobs.Location {
 	stateBase, _ := xdg.StateDir()
-	return job.Location{CacheDir: at.cacheDir, StateBase: stateBase, Root: at.workspace, Skew: contract.RefuseSkew}
+	return jobs.Location{CacheDir: at.cacheDir, StateBase: stateBase, Root: at.workspace, Skew: contract.RefuseSkew}
 }
 
 type locationKey struct{}
@@ -2532,7 +2532,7 @@ type locationKey struct{}
 // A caller that already swept the store, as a fork grading its check has, pins its rows
 // rather than have the judgment decode and sweep the same file again.
 func withJobStoreRows(ctx context.Context, at location) context.Context {
-	if job.HasSnapshot(ctx) {
+	if jobs.HasSnapshot(ctx) {
 		return ctx
 	}
 	return rereadJobStoreRows(ctx, at)
@@ -2546,14 +2546,14 @@ func rereadJobStoreRows(ctx context.Context, at location) context.Context {
 	}
 	log := judgmentPhases(ctx)
 	if log.lapsed(phaseJobRows) {
-		return job.WithSnapshot(ctx, job.Snapshot{Err: context.DeadlineExceeded})
+		return jobs.WithSnapshot(ctx, jobs.Snapshot{Err: context.DeadlineExceeded})
 	}
 	log.begin(phaseJobRows)
 	budget := phaseBudget(ctx)
 	wait, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	start := time.Now()
-	reader, store := at.rows, (*job.Store)(nil)
+	reader, store := at.rows, (*jobs.Store)(nil)
 	if reader == nil {
 		store = at.store(isDryRun(ctx))
 		reader = store
@@ -2569,14 +2569,14 @@ func rereadJobStoreRows(ctx context.Context, at location) context.Context {
 	if err == nil && store != nil {
 		tries, err = store.HeldAttempts(ctx, rows, time.Now().Unix())
 	}
-	return job.WithSnapshot(ctx, job.Snapshot{Rows: rows, Attempts: tries, Err: err})
+	return jobs.WithSnapshot(ctx, jobs.Snapshot{Rows: rows, Attempts: tries, Err: err})
 }
 
 // store is the job store of at's checkout, a dry view for a dry run.
-func (at location) store(dryRun bool) *job.Store {
+func (at location) store(dryRun bool) *jobs.Store {
 	loc := at.jobs()
 	loc.DryRun = dryRun
-	return job.NewStore(loc)
+	return jobs.NewStore(loc)
 }
 
 // withOutputStore lets magus\output in a workspace rule read the output store of the
@@ -2594,7 +2594,7 @@ func withOutputStore(ctx context.Context, at location) context.Context {
 // against rows it never saw. With no snapshot pinned at all (no cache dir to read one from)
 // the row is the only one the rules see.
 func withPendingRow(ctx context.Context, row jobtypes.Job) context.Context {
-	snap, _ := job.SnapshotFromContext(ctx)
+	snap, _ := jobs.SnapshotFromContext(ctx)
 	if snap.Err != nil {
 		return ctx
 	}
@@ -2603,7 +2603,7 @@ func withPendingRow(ctx context.Context, row jobtypes.Job) context.Context {
 	}
 	rows := slices.DeleteFunc(slices.Clone(snap.Rows), func(r jobtypes.Job) bool { return r.ID == row.ID })
 	ctx = context.WithValue(ctx, pendingRowKey{}, row.ID)
-	return job.WithSnapshot(ctx, job.Snapshot{Rows: append(rows, row.Clone()), Attempts: snap.Attempts})
+	return jobs.WithSnapshot(ctx, jobs.Snapshot{Rows: append(rows, row.Clone()), Attempts: snap.Attempts})
 }
 
 type pendingRowKey struct{}
@@ -2617,13 +2617,13 @@ func pendingRowID(ctx context.Context) string {
 // leaseRows reports the pinned job store, reading it when nothing pinned one. A test that
 // calls a single rule gets its own read, which is what every rule used to do.
 func leaseRows(ctx context.Context, at location) ([]jobtypes.Job, error) {
-	if pinned, ok := job.SnapshotFromContext(ctx); ok {
+	if pinned, ok := jobs.SnapshotFromContext(ctx); ok {
 		return pinned.Rows, pinned.Err
 	}
 	if at.rows != nil {
 		return at.rows.List(ctx, jobtypes.IncludingEnded())
 	}
-	return job.NewStore(at.jobs()).List(ctx, jobtypes.IncludingEnded())
+	return jobs.NewStore(at.jobs()).List(ctx, jobtypes.IncludingEnded())
 }
 
 // hardenCovering is harden, which keeps its rows' order, over rows narrowed to the soft
@@ -2745,7 +2745,7 @@ func removeOrphanedCopies() {
 // withRegisteredBase is registerAgentBase for a check: the row is registered in the pinned
 // snapshot only. Its base verdict stays unset, so a diverged base is not reported.
 func withRegisteredBase(ctx context.Context, deps Dependencies, at location, agentJob string) context.Context {
-	snap, ok := job.SnapshotFromContext(ctx)
+	snap, ok := jobs.SnapshotFromContext(ctx)
 	if !ok || snap.Err != nil {
 		return ctx
 	}
@@ -2753,10 +2753,10 @@ func withRegisteredBase(ctx context.Context, deps Dependencies, at location, age
 	if i < 0 || !snap.Rows[i].State.Live() || (snap.Rows[i].Registered != 0 && !baseSuperseded(ctx, deps, at, snap.Rows[i])) {
 		return ctx
 	}
-	if here, err := filepath.Abs(at.workspace); err != nil || job.WrongCheckout(snap.Rows[i], here) != nil {
+	if here, err := filepath.Abs(at.workspace); err != nil || jobs.WrongCheckout(snap.Rows[i], here) != nil {
 		return ctx
 	}
-	base, err := job.NewStore(at.jobs()).CheckoutToken(ctx)
+	base, err := jobs.NewStore(at.jobs()).CheckoutToken(ctx)
 	if err != nil {
 		return ctx
 	}
@@ -2766,7 +2766,7 @@ func withRegisteredBase(ctx context.Context, deps Dependencies, at location, age
 	if abs, err := filepath.Abs(at.workspace); err == nil && at.workspace != "" {
 		row.CheckoutRoot = abs
 	}
-	return job.WithSnapshot(ctx, snap)
+	return jobs.WithSnapshot(ctx, snap)
 }
 
 // WithLocation pins the cache directory, workspace root and calling directory this hook

@@ -101,6 +101,17 @@ Signals:
 **--[no-]services** (default: off)
 : Stop the broker's hosted services, leaving the broker running
 
+### server check-drift options
+
+**--hook** *string* (default: post-commit)
+: The hook this run is for: post-commit or pre-push
+
+**--push** *\<remote object\>:\<local object\>*
+: One ref a push sends, as \<remote object\>:\<local object\>; repeatable
+
+**--remote** *string*
+: The remote a push goes to
+
 ## Subcommands
 
 **start**
@@ -117,6 +128,9 @@ Signals:
 
 **broker**
 : The per-user process holding this host's capacity and shared services (needs no server)
+
+**check-drift**
+: Notice stale generated output after a commit, and unread hunks in a push (the worker for \`magus job run check-drift\`)
 
 ## Examples
 

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -45,16 +45,16 @@ func stagePaths(ctx context.Context, root string, driver types.VCSDriver, paths 
 // with the live lease it belongs to: the ones another lease's write paths cover in this
 // checkout. Two holders sharing a checkout share its dirty tree, and staging the other's
 // uncommitted sources would land them under this caller's commit.
-func heldForOtherLeases(ctx context.Context, place func(root string) (job.Location, error), root string, paths []string) (map[string]string, error) {
+func heldForOtherLeases(ctx context.Context, place func(root string) (jobs.Location, error), root string, paths []string) (map[string]string, error) {
 	loc, err := place(root)
 	if err != nil {
 		return nil, fmt.Errorf("place the job store to read which leases share this checkout: %w", err)
 	}
-	rows, err := job.NewStore(loc).List(ctx, jobtypes.IncludingEnded())
+	rows, err := jobs.NewStore(loc).List(ctx, jobtypes.IncludingEnded())
 	if err != nil {
 		return nil, fmt.Errorf("read the job store for the paths other leases in this checkout write: %w", err)
 	}
-	lease, _ := job.RunLease(ctx, loc)
+	lease, _ := jobs.RunLease(ctx, loc)
 	return otherLeasesPaths(rows, root, lease, paths), nil
 }
 
@@ -67,7 +67,7 @@ func otherLeasesPaths(rows []jobtypes.Job, root, lease string, paths []string) m
 	})
 	held := map[string]string{}
 	for _, p := range paths {
-		owner, ok := job.AttributeWrite(here, p)
+		owner, ok := jobs.AttributeWrite(here, p)
 		switch {
 		case ok && owner.Job != lease:
 			held[p] = owner.Job

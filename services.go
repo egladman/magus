@@ -10,7 +10,7 @@ import (
 	"github.com/egladman/magus/broker"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/interactive"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/service"
@@ -45,7 +45,7 @@ func (m *Magus) wireBroker() ([]cache.Option, error) {
 		return nil, nil
 	}
 	if m.broker == nil {
-		lease, _ := job.ActingLease(m.jobPlace(), recorder.LeaseFromEnv())
+		lease, _ := jobs.ActingLease(m.jobPlace(), recorder.LeaseFromEnv())
 		m.broker = broker.NewClient(broker.DefaultAddr(), broker.WithIdentity(m.commandLine, m.version), broker.WithLease(lease))
 		m.ownsBroker = true
 	}

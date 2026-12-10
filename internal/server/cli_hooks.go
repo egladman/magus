@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -51,7 +51,7 @@ func RefreshVCSHooks(ctx context.Context) {
 			"refreshed %s refresh hook(s) [%s]")
 	}
 	if drift {
-		refreshVCSHook(ctx, res.VCS, res.Name, root, types.VCSDriver.InstallDriftHook, hint.JobRun.With(job.NameCheckDrift),
+		refreshVCSHook(ctx, res.VCS, res.Name, root, types.VCSDriver.InstallDriftHook, hint.JobRun.With(jobs.NameCheckDrift),
 			"could not refresh VCS drift-notice hook",
 			"refreshed %s drift-notice hook(s) [%s]")
 	}

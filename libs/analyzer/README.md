@@ -1,8 +1,9 @@
 # analyzer
 
 The record every analyzer is declared with, the finding it reports, the runner that
-applies a workspace's plan, and the reader for each project's `analyzers.yaml`. None of it
-is in the magus binary: a workspace imports it.
+applies a workspace's plan, and the reader for each project's `analyzers.yaml`. The magus
+binary serves each file as `magus/analyzer/<file>`, so any workspace imports it with
+no checkout of magus. A magus checkout imports it from disk as `libs/analyzer/<file>`.
 
 | file | holds |
 | --- | --- |
@@ -10,7 +11,8 @@ is in the magus binary: a workspace imports it.
 | `finding.buzz` | `Finding` and `render` |
 | `runner.buzz` | `lint`, the walk, selection by path or name, and the firings a run records |
 | `policy.buzz` | `parse` and `read` for `analyzers.yaml`, and `owner` |
-| `adapter.buzz` | `rule`, which declares a rule written to the `magus/lint` shape |
+| `adapter.buzz` | `rule`, which declares a rule written to the `magus/lint` shape, and `configured`, which also hands it its settings |
+| `support.buzz` | reading a handed-in file, line lookup, shared workspace reads and test fixtures |
 
 ## A workspace's plan
 
@@ -57,5 +59,65 @@ an analyzer its `settings`; each analyzer still reads its own `baseline` and `ex
 
 ## Catalog
 
-The library ships no analyzer yet. This repository's rules live in `hack/lint` and run
-through the adapter.
+Each rule below is one file. It exports its `NAME` and a constructor that returns the
+`Analyzer`. A constructor's globs default to the rule's own reads; pass a list to widen them.
+
+| file | constructor | flags | settings |
+| --- | --- | --- | --- |
+| `lockfiles-are-sorted.buzz` | `lockfiles(reads)` | a lockfile whose entries are out of order | `encoder-ordered`: lockfiles an encoder orders, each with its reason |
+| `markdown-carries-no-mermaid.buzz` | `nomermaid(reads)` | a Mermaid fence in Markdown | |
+| `magusfiles-hold-no-tests.buzz` | `magusfiles(globs)` | a `test` block in a magusfile | |
+| `package-manifests-carry-no-scripts.buzz` | `manifests()` | a `scripts` block in a `package.json` | |
+| `package-install-targets-never-replay.buzz` | `installs()` | an install target the cache can replay | |
+| `generated-go-packages-name-their-owner.buzz` | `generatedpackages()` | a generated Go package named `gen` | |
+| `generated-code-lives-in-gen.buzz` | `generatedcode()` | generated code outside a `gen/` directory, or hand-written code in one | `exempt`: path to reason; a stale entry fails |
+| `stubs-never-reach-main.buzz` | `stubs(spells)` | a stub that reaches the main branch | |
+
+This repository's remaining rules live in `hack/lint` and run through the adapter.
+
+## Adopting the catalog
+
+A workspace adopts a rule by importing it from the binary. It copies nothing. One file is
+the whole plan:
+
+```buzz
+// analyzers.buzz
+import "os";
+import "magus/analyzer/analyzer" as analyzer;
+import "magus/analyzer/runner" as runner;
+import "magus/analyzer/lockfiles-are-sorted" as lockfiles;
+import "magus/analyzer/markdown-carries-no-mermaid" as nomermaid;
+import "magus/analyzer/generated-code-lives-in-gen" as generatedcode;
+
+fun main(args: [str]) > void !> any {
+    final plan = analyzer\Plan{
+        use = [lockfiles\lockfiles(), nomermaid\nomermaid(), generatedcode\generatedcode()],
+        walk = analyzer\Walk{},
+    };
+    final code = runner\lint(args, plan: plan);
+    if (code.error -> e) {
+        throw e.message;
+    }
+    os\exit(code.value!);
+}
+```
+
+Its settings go in the workspace's own `analyzers.yaml`:
+
+```yaml
+lockfiles-are-sorted:
+  settings:
+    encoder-ordered:
+      proto/buf.lock: buf writes it in its own order
+```
+
+`cmd/magus/testdata/script/analyzer_catalog.txtar` runs this shape and seeds one
+violation of each rule.
+
+## The go spell's golangci-lint default
+
+`spells/golang/golangci.yml` holds the stock linters, their settings and the reason
+each is on. `composed` in `spells/golang/golangci.buzz` lays a workspace's
+`.golangci.yml` over it and writes the result under `.magus`. A map merges key by key.
+`linters.enable` adds linters, `linters.disable` removes them, and `exclusions.rules`
+appends. A workspace without a `.golangci.yml` passes `""` and lints with the default.

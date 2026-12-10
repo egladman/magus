@@ -19,7 +19,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/guard/builtin"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/sandbox"
@@ -466,8 +466,8 @@ func (f *ledgerWorkspace) CacheDir() string { return f.cacheDir }
 func (f *ledgerWorkspace) Root() string     { return f.root }
 
 // CheckGrader lets every check run, as a workspace whose guard denies nothing would.
-func (f *ledgerWorkspace) CheckGrader() job.CheckGrader {
-	return func(context.Context, string, jobtypes.Job) job.CheckVerdict { return job.CheckVerdict{} }
+func (f *ledgerWorkspace) CheckGrader() jobs.CheckGrader {
+	return func(context.Context, string, jobtypes.Job) jobs.CheckVerdict { return jobs.CheckVerdict{} }
 }
 
 // Not parallel: the job store resolves the per-repository state directory, and
@@ -505,25 +505,25 @@ func TestJobListAnswersFromAPinnedSnapshot(t *testing.T) {
 	}
 	cases := []struct {
 		name    string
-		snap    job.Snapshot
+		snap    jobs.Snapshot
 		want    jobtypes.List
 		wantErr string
 	}{
 		{
 			name: "the guard's rows",
-			snap: job.Snapshot{Rows: []jobtypes.Job{pinned}},
+			snap: jobs.Snapshot{Rows: []jobtypes.Job{pinned}},
 			want: listed([]jobtypes.Job{pinned}),
 		},
-		{name: "an empty store", snap: job.Snapshot{}, want: listed(nil)},
+		{name: "an empty store", snap: jobs.Snapshot{}, want: listed(nil)},
 		{
 			name:    "a store the guard could not read",
-			snap:    job.Snapshot{Err: errors.New("jobs.json: unexpected end of JSON input")},
+			snap:    jobs.Snapshot{Err: errors.New("jobs.json: unexpected end of JSON input")},
 			wantErr: "unexpected end of JSON input",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := job.WithSnapshot(ws, tc.snap)
+			ctx := jobs.WithSnapshot(ws, tc.snap)
 			got, err := MagusListJob(ctx)
 			if tc.wantErr != "" {
 				assert.ErrorContains(t, err, tc.wantErr)
@@ -534,7 +534,7 @@ func TestJobListAnswersFromAPinnedSnapshot(t *testing.T) {
 		})
 	}
 
-	ctx := job.WithSnapshot(ws, job.Snapshot{Rows: []jobtypes.Job{pinned}})
+	ctx := jobs.WithSnapshot(ws, jobs.Snapshot{Rows: []jobtypes.Job{pinned}})
 	_, err = MagusPutJob(ctx, pinned.ID, jobtypes.Put{State: new(jobtypes.StatePass)})
 	assert.ErrorContains(t, err, "read-only")
 	_, _, err = MagusRegisterJob(ctx, pinned.ID)
@@ -548,7 +548,7 @@ func TestJobListAnswersFromAPinnedSnapshot(t *testing.T) {
 }
 
 // magus\workspace().jobs() measures overlaps as `magus ls jobs` does.
-// So its footprints are exactly job.MeasureOverlaps over the same rows.
+// So its footprints are exactly jobs.MeasureOverlaps over the same rows.
 func TestJobListMeasuresOverlapFootprints(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not on PATH")
@@ -575,7 +575,7 @@ func TestJobListMeasuresOverlapFootprints(t *testing.T) {
 	require.Len(t, report.Overlaps, 1)
 	require.NotNil(t, report.Overlaps[0].Footprint, "the typed call measures footprints like `magus ls jobs`")
 	assert.Equal(t, jobtypes.FootprintShared, report.Overlaps[0].Footprint.Verdict, report.Overlaps[0].Footprint.Reason)
-	assert.Equal(t, job.MeasureOverlaps(ctx, root, report.Jobs, jobtypes.NewList(report.Jobs).Overlaps), report.Overlaps)
+	assert.Equal(t, jobs.MeasureOverlaps(ctx, root, report.Jobs, jobtypes.NewList(report.Jobs).Overlaps), report.Overlaps)
 }
 
 // TestLedgerNeedsAWorkspace mirrors TestInsightNeedsAWorkspace: there is no `magus
@@ -598,7 +598,7 @@ func TestJobUnmergedAnswersFromThePinnedRows(t *testing.T) {
 
 	row := jobtypes.Job{ID: "r", State: jobtypes.StatePass, ReadOnly: true}
 	tries := []jobtypes.Attempt{{Job: "r", N: 1, Status: jobtypes.AttemptStatus{Result: &jobtypes.Result{FollowUps: []string{"later"}}}}}
-	ctx := job.WithSnapshot(t.Context(), job.Snapshot{Rows: []jobtypes.Job{row}, Attempts: tries})
+	ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{Rows: []jobtypes.Job{row}, Attempts: tries})
 
 	got, err := MagusUnmergedJob(ctx, t.TempDir())
 
@@ -610,7 +610,7 @@ func TestJobUnmergedAnswersFromThePinnedRows(t *testing.T) {
 func TestJobUnmergedRaisesAPinnedReadError(t *testing.T) {
 	t.Parallel()
 
-	ctx := job.WithSnapshot(t.Context(), job.Snapshot{Err: errors.New("unreadable")})
+	ctx := jobs.WithSnapshot(t.Context(), jobs.Snapshot{Err: errors.New("unreadable")})
 
 	_, err := MagusUnmergedJob(ctx, t.TempDir())
 
@@ -631,7 +631,7 @@ func TestLedgerNeedsACacheDir(t *testing.T) {
 // decodedPut decodes a magus\workspace().putJob opts map as the binding does.
 func decodedPut(t *testing.T, opts map[string]any) jobtypes.Put {
 	t.Helper()
-	put, err := job.DecodePut(opts)
+	put, err := jobs.DecodePut(opts)
 	require.NoError(t, err)
 	return put
 }
@@ -658,8 +658,8 @@ func TestPutLedgerMergesRatherThanReplaces(t *testing.T) {
 }
 
 // TestPutLedgerRejectsAnUnknownState proves a mistyped state is reported, not
-// silently ignored; internal/job.PutMerge is what enforces this, and this pins that
-// the Go door does not swallow its error.
+// silently ignored. jobs.PutMerge enforces this; the test pins that the Go door
+// does not swallow its error.
 func TestPutLedgerRejectsAnUnknownState(t *testing.T) {
 	testkit.Isolate(t)
 
@@ -705,7 +705,7 @@ func TestJobStorePrefersTheCheckoutsBindingOverTheCapturedClaim(t *testing.T) {
 	workspace := &ledgerWorkspace{cacheDir: t.TempDir(), root: t.TempDir()}
 	stateBase, err := xdg.StateDir()
 	require.NoError(t, err)
-	require.NoError(t, job.NewStore(job.Location{StateBase: stateBase, CacheDir: workspace.cacheDir}).Bind(job.Caller{}, "fleet/bound"))
+	require.NoError(t, jobs.NewStore(jobs.Location{StateBase: stateBase, CacheDir: workspace.cacheDir}).Bind(jobs.Caller{}, "fleet/bound"))
 	ctx := leased(t, types.WithWorkspace(t.Context(), workspace), "fleet/captured")
 
 	store, err := jobStoreFromContext(ctx, "job.put")
@@ -727,7 +727,7 @@ func TestLedgerBindingAndStoreAgree(t *testing.T) {
 	_, err := MagusPutJob(ctx, "u1", jobtypes.Put{Agent: jobtypes.Instructed("shared row"), ReadOnly: new(true)})
 	require.NoError(t, err)
 
-	store := job.NewStore(job.Location{StateBase: stateBase, CacheDir: cacheDir, Root: root})
+	store := jobs.NewStore(jobs.Location{StateBase: stateBase, CacheDir: cacheDir, Root: root})
 	leases, err := store.List(t.Context())
 	require.NoError(t, err)
 	require.Len(t, leases, 1)
@@ -918,7 +918,7 @@ func TestOutputReadsTheCheckoutsStore(t *testing.T) {
 
 	_, err = MagusOutput(ctx, "build")
 	require.ErrorContains(t, err, "not an output ref")
-	_, err = MagusOutput(job.WithSnapshot(ctx, job.Snapshot{}), "out0000000000")
+	_, err = MagusOutput(jobs.WithSnapshot(ctx, jobs.Snapshot{}), "out0000000000")
 	require.ErrorIs(t, err, types.OutputRefMissing)
 }
 
@@ -951,10 +951,10 @@ func (s *stdSuite) TestOutputReadsARunAVerifiedRowRecorded() {
 			{PostconditionID: "check", Attempt: run}, {PostconditionID: "lint", Attempt: dirty},
 		}},
 	}
-	pinned := func(snap job.Snapshot) context.Context {
-		return job.WithSnapshot(types.WithOutputCacheDir(withSecrets(s.T().Context()), s.T().TempDir()), snap)
+	pinned := func(snap jobs.Snapshot) context.Context {
+		return jobs.WithSnapshot(types.WithOutputCacheDir(withSecrets(s.T().Context()), s.T().TempDir()), snap)
 	}
-	ctx := pinned(job.Snapshot{Rows: rows})
+	ctx := pinned(jobs.Snapshot{Rows: rows})
 
 	got, err := MagusOutput(ctx, run.Ref)
 	s.Require().NoError(err)
@@ -968,27 +968,27 @@ func (s *stdSuite) TestOutputReadsARunAVerifiedRowRecorded() {
 		s.Require().ErrorIsf(err, types.OutputRefMissing, "%s is no verified row's passing run", ref)
 	}
 
-	_, err = MagusOutput(pinned(job.Snapshot{Err: errors.New("locked")}), run.Ref)
+	_, err = MagusOutput(pinned(jobs.Snapshot{Err: errors.New("locked")}), run.Ref)
 	s.Require().ErrorContains(err, "job rows that could record it are unread: locked")
 	s.NotErrorIs(err, types.OutputRefMissing, "unread rows say nothing about the run")
 }
 
 // With no store, "no passed full test" claims a read nobody made.
 func (s *stdSuite) TestForkObservationsRefusesPinnedRowsWithNoPinnedStore() {
-	ctx := job.WithSnapshot(s.T().Context(), job.Snapshot{})
+	ctx := jobs.WithSnapshot(s.T().Context(), jobs.Snapshot{})
 	_, err := MagusForkObservationsJob(ctx, s.T().TempDir())
 	s.Require().ErrorIs(err, types.MagusfileOnlyMember)
 }
 
 func (s *stdSuite) TestForkObservationsRefusesAWorkspaceWithNoCacheDirectory() {
-	ctx := job.WithSnapshot(types.WithWorkspace(s.T().Context(), checkoutWorkspace{}), job.Snapshot{})
+	ctx := jobs.WithSnapshot(types.WithWorkspace(s.T().Context(), checkoutWorkspace{}), jobs.Snapshot{})
 	_, err := MagusForkObservationsJob(ctx, s.T().TempDir())
 	s.Require().ErrorContains(err, "this workspace has no cache directory")
 }
 
 func (s *stdSuite) TestForkObservationsReadsThePinnedStore() {
 	cacheDir := s.T().TempDir()
-	ctx := job.WithSnapshot(types.WithOutputCacheDir(withSecrets(s.T().Context()), cacheDir), job.Snapshot{})
+	ctx := jobs.WithSnapshot(types.WithOutputCacheDir(withSecrets(s.T().Context()), cacheDir), jobs.Snapshot{})
 	desc, err := cache.NewOutputStore(cacheDir).Persist(ctx, strings.Repeat("ef", 32),
 		[]byte("ok\n"), cache.OutputDescriptor{Project: ".", Target: "test", Revision: "abc"})
 	s.Require().NoError(err)
@@ -1050,10 +1050,10 @@ func TestTypedMagusSubcommandsNameRealMembers(t *testing.T) {
 // the root Magus's CheckGrader does.
 type gradedWorkspace struct {
 	*ledgerWorkspace
-	grader job.CheckGrader
+	grader jobs.CheckGrader
 }
 
-func (g *gradedWorkspace) CheckGrader() job.CheckGrader { return g.grader }
+func (g *gradedWorkspace) CheckGrader() jobs.CheckGrader { return g.grader }
 
 // magus\workspace().putJob forks by merge, and the multi-agent skill uses it.
 // So it is held to the guard's verdict on the check, as `magus job fork` is.
@@ -1061,14 +1061,14 @@ func (g *gradedWorkspace) CheckGrader() job.CheckGrader { return g.grader }
 func TestMagusPutJobGradesTheCheckLikeFork(t *testing.T) {
 	testkit.Isolate(t)
 	var roots []string
-	grader := func(_ context.Context, root string, row jobtypes.Job) job.CheckVerdict {
+	grader := func(_ context.Context, root string, row jobtypes.Job) jobs.CheckVerdict {
 		roots = append(roots, root)
 		view, err := types.NewJob(row)
 		require.NoError(t, err)
 		if view.Check.Target != "go-build" {
-			return job.CheckVerdict{}
+			return jobs.CheckVerdict{}
 		}
-		return job.CheckVerdict{Denied: true, Rule: "worker-builds-magus", Reason: "a worker does not build magus"}
+		return jobs.CheckVerdict{Denied: true, Rule: "worker-builds-magus", Reason: "a worker does not build magus"}
 	}
 
 	root := t.TempDir()
@@ -1126,7 +1126,7 @@ func TestMagusJobSchemaIsTheDeclarationSchema(t *testing.T) {
 	require.NoError(t, err)
 
 	var want map[string]any
-	require.NoError(t, json.Unmarshal([]byte(job.DeclarationSchema), &want))
+	require.NoError(t, json.Unmarshal([]byte(jobs.DeclarationSchema), &want))
 	assert.Equal(t, want, got)
 	assert.Contains(t, got, "properties")
 }

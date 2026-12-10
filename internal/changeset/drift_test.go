@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -255,7 +255,7 @@ func TestPushedUnreadReadsExactlyThePushedRange(t *testing.T) {
 	writeAndCommit(t, repo, "b.txt", "b\n", "third, made while the push ran")
 	zero := strings.Repeat("0", 40)
 
-	got := PushedUnread(context.Background(), res, dir, cache, "origin", []job.DriftPush{
+	got := PushedUnread(context.Background(), res, dir, cache, "origin", []jobs.DriftPush{
 		{Remote: held, Local: sent},
 		{Remote: zero, Local: sent},
 		{Remote: strings.Repeat("e", 40), Local: sent},
@@ -304,7 +304,7 @@ refs/heads/new %s refs/heads/new %s
 		t.Run(tc.name, func(t *testing.T) {
 			got := CheckDriftJobArgv(tc.args, strings.NewReader(tc.stdin))
 			assert.Equal(t, tc.want, got)
-			assert.True(t, job.IsWorkerArgv(got), "the server must admit %v", got)
+			assert.True(t, jobs.IsWorkerArgv(got), "the server must admit %v", got)
 		})
 	}
 }
@@ -322,6 +322,6 @@ func TestIsWorkerArgvRefusesCheckDriftArgumentsItDidNotWrite(t *testing.T) {
 		{"--hook=pre-push", "--push=" + a},
 		{"--hook=pre-push", "--other"},
 	} {
-		assert.False(t, job.IsWorkerArgv(append([]string{"server", "check-drift"}, rest...)), "%v", rest)
+		assert.False(t, jobs.IsWorkerArgv(append([]string{"server", "check-drift"}, rest...)), "%v", rest)
 	}
 }

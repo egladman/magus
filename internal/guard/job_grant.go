@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/clikit/exit"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -21,7 +21,7 @@ const PushUnverifiedRule = "push-unverified"
 
 // GrantJobRule records the grant of rule to job id and tells out. emit, when not nil,
 // writes the grant as the structured record instead of the sentence.
-func GrantJobRule(ctx context.Context, store *job.Store, out io.Writer, emit func(jobtypes.Grant) error, id, rule string, lasting time.Duration) error {
+func GrantJobRule(ctx context.Context, store *jobs.Store, out io.Writer, emit func(jobtypes.Grant) error, id, rule string, lasting time.Duration) error {
 	var until int64
 	if lasting > 0 {
 		until = time.Now().Add(lasting).Unix()
@@ -51,7 +51,7 @@ type GrantForCommitOptions struct {
 // GrantForCommit is `magus job grant --commit`, a person's waiver of the push gate for one
 // commit, or its revocation. dir is the workspace root, empty outside one; open opens the
 // job store there once the arguments check out.
-func GrantForCommit(ctx context.Context, out io.Writer, dir, rev string, rest []string, opts GrantForCommitOptions, open func(context.Context, string) (*job.Store, error)) error {
+func GrantForCommit(ctx context.Context, out io.Writer, dir, rev string, rest []string, opts GrantForCommitOptions, open func(context.Context, string) (*jobs.Store, error)) error {
 	if len(rest) != 1 {
 		return exit.Usagef("magus job grant: --commit takes one rule, %s", PushUnverifiedRule)
 	}
@@ -79,7 +79,7 @@ func GrantForCommit(ctx context.Context, out io.Writer, dir, rev string, rest []
 		return err
 	}
 	if opts.Revoke {
-		if _, err := revokeGateWaiver(ctx, store, commit); err != nil {
+		if _, err := appendGateWaiver(ctx, store, gateWaiver{Commit: commit, Revoked: true}); err != nil {
 			return fmt.Errorf("magus job grant: %w", err)
 		}
 		fmt.Fprintf(out, "revoked the waiver of %s: a push of it meets the gate again\n", commit)

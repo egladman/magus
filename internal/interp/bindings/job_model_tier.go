@@ -12,7 +12,7 @@ import (
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings/ffi"
 	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/parsecache"
 	"github.com/egladman/magus/internal/workspace"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -436,7 +436,7 @@ func buzzModelTierMatrix(sess *buzz.Session, tiers *model.TierState, matrix vm.V
 func callModelTierMatrix(ctx context.Context, sess *buzz.Session, set *tier.Set, choose vm.Value, req types.ModelTierRequest, site string, source tier.Source) (choice *tier.Assignment, err error) {
 	// The fork runs the matrix inside the store's own write, so a read of the store
 	// would wait on itself: every magus\job member raises under a failed snapshot.
-	ctx = job.WithSnapshot(ctx, job.Snapshot{Err: errors.New(
+	ctx = jobs.WithSnapshot(ctx, jobs.Snapshot{Err: errors.New(
 		`magus\job: the job store is read-only inside magus\modelTier: decide from the request and its history`)})
 	defer func() {
 		if r := recover(); r != nil {

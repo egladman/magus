@@ -17,7 +17,7 @@ import "fs";
 import "result";
 import "serialize";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 export fun reads() > [str] {
     return [".github/workflows/*.yaml"];

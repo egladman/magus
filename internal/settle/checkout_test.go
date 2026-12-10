@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -26,9 +26,9 @@ func TestPrintCheckoutSuite(t *testing.T) {
 
 func (s *PrintCheckoutSuite) TestTheTextNamesThePathWhatRanAndTheRemoval() {
 	var out bytes.Buffer
-	PrintCheckout(&out, job.ReviewCheckoutRecord{
+	PrintCheckout(&out, jobs.ReviewCheckoutRecord{
 		Path: "/c/checkout-0123456789ab", Revision: "0123456789abcdef", VCS: "git",
-		Bootstrap: job.ReviewBootstrap{Ran: true, Install: []string{".", "console"}, Harnesses: true, HookNote: job.NoCheckoutHook},
+		Bootstrap: jobs.ReviewBootstrap{Ran: true, Install: []string{".", "console"}, Harnesses: true, HookNote: jobs.NoCheckoutHook},
 		Remove:    "magus vcs checkout --remove /c/checkout-0123456789ab",
 	})
 	s.Equal("checked out 0123456789ab at /c/checkout-0123456789ab (git)\n"+
@@ -41,9 +41,9 @@ func (s *PrintCheckoutSuite) TestTheTextNamesThePathWhatRanAndTheRemoval() {
 
 func (s *PrintCheckoutSuite) TestTheTextNamesTheHookThatRan() {
 	var out bytes.Buffer
-	PrintCheckout(&out, job.ReviewCheckoutRecord{
+	PrintCheckout(&out, jobs.ReviewCheckoutRecord{
 		Path: "/c/x", Revision: "abc", VCS: "git",
-		Bootstrap: job.ReviewBootstrap{Ran: true, Install: []string{}, Harnesses: true, Hook: "hack/b.buzz"},
+		Bootstrap: jobs.ReviewBootstrap{Ran: true, Install: []string{}, Harnesses: true, Hook: "hack/b.buzz"},
 		Remove:    "magus vcs checkout --remove /c/x",
 	})
 	s.Equal("checked out abc at /c/x (git)\n"+
@@ -56,9 +56,9 @@ func (s *PrintCheckoutSuite) TestTheTextNamesTheHookThatRan() {
 
 func (s *PrintCheckoutSuite) TestTheTextOfASkippedBootstrapSaysSo() {
 	var out bytes.Buffer
-	PrintCheckout(&out, job.ReviewCheckoutRecord{
+	PrintCheckout(&out, jobs.ReviewCheckoutRecord{
 		Path: "/c/x", Revision: "abc", VCS: "git",
-		Bootstrap: job.ReviewBootstrap{Install: []string{}, HookNote: "--no-bootstrap: nothing ran in the checkout"},
+		Bootstrap: jobs.ReviewBootstrap{Install: []string{}, HookNote: "--no-bootstrap: nothing ran in the checkout"},
 		Remove:    "magus vcs checkout --remove /c/x",
 	})
 	s.Equal("checked out abc at /c/x (git)\n"+

@@ -16,7 +16,7 @@ import "fs";
 import "result";
 import "encoding/json";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 import "hack/lint/cli-help-follows-proofread-rules" as clihelp;
 import "hack/policy/proofread" as decisions;
 import "libs/proofread/proofread" as proofread;

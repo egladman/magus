@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/ci/forecast"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
@@ -57,7 +57,7 @@ func (r *runner) checkModelTierFit(ctx context.Context, _ []*types.Project) chec
 		return historyUnreadableCheck(name, err)
 	}
 
-	records := job.ModelTierRecords(h.Jobs, set)
+	records := jobs.ModelTierRecords(h.Jobs, set)
 	var judged int
 	var details []string
 	for _, rec := range records {

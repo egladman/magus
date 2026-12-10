@@ -18,7 +18,7 @@ import "encoding/json";
 import "encoding/yaml";
 import "magus";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 import "hack/policy/comments" as commentpolicy;
 import "hack/policy/proofread" as decisions;
 import "libs/proofread/proofread" as proofread;

@@ -12,7 +12,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
@@ -21,7 +21,7 @@ import (
 // maxCommands is how many `magus run` lines a file names.
 const maxCommands = 3
 
-// The steps of a read, as a [job.CallClock] on ctx times them.
+// The steps of a read, as a [jobs.CallClock] on ctx times them.
 const (
 	callResolve   = "unverified.resolve"
 	callRange     = "unverified.range"
@@ -55,7 +55,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: in.Revision, Base: in.Base, Unknown: fmt.Sprintf("%s: %v", step, err)}
 	}
 	step := fmt.Sprintf("the files `%s` changed since its merge base with `%s` are unread", short, in.Base)
-	end := job.TimeCall(ctx, callRange)
+	end := jobs.TimeCall(ctx, callRange)
 	changed, err := in.Driver.RangeFiles(ctx, in.Root, in.Base, in.Revision, nil)
 	end()
 	if err != nil || ctx.Err() != nil {
@@ -68,21 +68,21 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 		return report
 	}
 	step = "the workspace's declarations are unread, so no target's inputs are known"
-	end = job.TimeCall(ctx, callOpen)
+	end = jobs.TimeCall(ctx, callOpen)
 	declared, err := in.Declared(ctx)
 	end()
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
 	step = "the coverage store is unread"
-	end = job.TimeCall(ctx, callRuns)
+	end = jobs.TimeCall(ctx, callRuns)
 	runs, err := in.Runs()
 	end()
 	if err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
 	slices.SortStableFunc(runs, func(a, b cache.Coverage) int { return cmp.Compare(b.TimestampMs, a.TimestampMs) })
-	end = job.TimeCall(ctx, callIndex)
+	end = jobs.TimeCall(ctx, callIndex)
 	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision)
 	end()
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
@@ -123,7 +123,7 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 	unknown := func(why string) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: revision, Unknown: why}
 	}
-	end := job.TimeCall(ctx, callResolve)
+	end := jobs.TimeCall(ctx, callResolve)
 	res, err := vcs.Resolve(ctx, c.Dir, "", c.VCS)
 	if err != nil || res.VCS == nil {
 		end()
@@ -572,7 +572,7 @@ func (ev *evidence) readRevisions(ctx context.Context, files []string) error {
 			edited = append(edited, file)
 		}
 	}
-	end := job.TimeCall(ctx, callRevisions)
+	end := jobs.TimeCall(ctx, callRevisions)
 	differing, err := vcs.DifferingPathsByRevision(ctx, ev.driver, ev.root, ev.commit, compared)
 	end()
 	if err != nil {
@@ -595,7 +595,7 @@ func (ev *evidence) readContentIDs(ctx context.Context, files []string) error {
 	if len(files) == 0 || !ok {
 		return nil
 	}
-	defer job.TimeCall(ctx, callIDs)()
+	defer jobs.TimeCall(ctx, callIDs)()
 	ids, err := identifier.ContentIDsAt(ctx, ev.root, ev.commit, files)
 	if err != nil {
 		return err

@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/testkit/e2e"
 )
@@ -296,7 +296,7 @@ func (s *hostSuite) TestChildContinued() {
 		return strings.Contains(r.Request.Command, continueProbe+"-"+continueAnswer) && r.Lease == jobID
 	}), "no call carrying the answer under lease %s: the child was not continued, or lost its binding", jobID)
 	row := played.w.jobRow(s.T(), jobID)
-	s.Truef(job.Editing(row), "row %s stopped being open: state %s, ended %q", jobID, row.State, row.EndReason)
+	s.Truef(jobs.Editing(row), "row %s stopped being open: state %s, ended %q", jobID, row.State, row.EndReason)
 }
 
 // ask runs a person-only command under one of the host's modes, in a

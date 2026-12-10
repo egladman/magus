@@ -28,7 +28,7 @@ import (
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/internal/interactive"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
@@ -1194,7 +1194,7 @@ func failedNeedReads(attempt string, needs []types.FailedNeed) string {
 func (c *Cache) actingLease(ctx context.Context) string {
 	// No user state dir means no checkout record, so the claim answers, as the sandbox's does.
 	stateBase, _ := xdg.StateDir()
-	lease, _ := job.RunLease(ctx, job.Location{CacheDir: c.dir, StateBase: stateBase})
+	lease, _ := jobs.RunLease(ctx, jobs.Location{CacheDir: c.dir, StateBase: stateBase})
 	return lease
 }
 

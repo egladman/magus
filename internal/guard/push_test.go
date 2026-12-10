@@ -13,7 +13,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/gen/typestest"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/sessions"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -1029,7 +1029,7 @@ func (s *NarrowPushSuite) TestARefusalNamesTheProducingTargetForAnOutput() {
 
 func (s *NarrowPushSuite) TestTheWaiverStillAdmits() {
 	const waived = "abc1234def567890abc1234def567890abc12345"
-	v := waivedPush(s.T(), "abc1234", func(ctx context.Context, store *job.Store) {
+	v := waivedPush(s.T(), "abc1234", func(ctx context.Context, store *jobs.Store) {
 		_, err := waiveGate(ctx, store, waived, "CI gates the release branch")
 		s.Require().NoError(err)
 	})

@@ -6,7 +6,7 @@ import "assert";
 import "std";
 import "magus";
 import "magus/lint";
-import "hack/lint/support" as support;
+import "libs/analyzer/support" as support;
 
 // FAMILIES are the precedents this repository holds itself to. dep-direction and imported-packages
 // stay advice: depguard and importceiling enforce the layering by declaration. ctx-first and

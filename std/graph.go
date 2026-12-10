@@ -17,7 +17,7 @@ import (
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/graph/workspacegraph"
-	"github.com/egladman/magus/internal/job"
+	"github.com/egladman/magus/internal/jobs"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
@@ -618,7 +618,7 @@ func rowOutput(ctx context.Context, ref string) (types.OutputRecord, error) {
 
 // outputRows are the job rows a guard pinned, or else the workspace store's.
 func outputRows(ctx context.Context) ([]jobtypes.Job, error) {
-	if snap, pinned := job.SnapshotFromContext(ctx); pinned {
+	if snap, pinned := jobs.SnapshotFromContext(ctx); pinned {
 		return snap.Rows, snap.Err
 	}
 	store, err := jobStoreFromContext(ctx, "output")
