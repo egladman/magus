@@ -1003,6 +1003,19 @@ func (s *WorkerRebaseSuite) TestAnInteractiveOrExecRebaseIsNotLeaseGraded() {
 	s.False(s.graded(s.worker.ID, "git rebase --update-refs origin/main"))
 }
 
+func (s *WorkerRebaseSuite) TestAMergeOfTheBaseAndItsContinueAreLeaseGraded() {
+	s.True(s.graded(s.worker.ID, "git merge --no-edit origin/main"))
+	s.True(s.graded(s.worker.ID, "git merge --no-ff -m sync origin/main"))
+	s.True(s.graded(s.worker.ID, "git merge --continue"))
+}
+
+func (s *WorkerRebaseSuite) TestAStrategyOrOctopusMergeIsNotLeaseGraded() {
+	s.False(s.graded(s.worker.ID, "git merge -s ours origin/main"))
+	s.False(s.graded(s.worker.ID, "git merge -X theirs origin/main"))
+	s.False(s.graded(s.worker.ID, "git merge origin/main done-a"))
+	s.False(s.graded("", "git merge --no-edit origin/main"))
+}
+
 func (s *WorkerRebaseSuite) TestADeadLeaseIsNotLeaseGraded() {
 	s.False(s.graded("", "git rebase origin/main"))
 	s.False(s.graded("no-such-job", "git rebase origin/main"))
