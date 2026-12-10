@@ -546,7 +546,7 @@ func symbolReader(facts map[string]SymbolFact) SymbolReader {
 	}
 }
 
-func TestresolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
+func TestResolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
 	t.Parallel()
 
 	read := symbolReader(map[string]SymbolFact{
@@ -594,7 +594,7 @@ func TestresolveSymbolPostconditionsFreezesSignatures(t *testing.T) {
 	}
 }
 
-func TestresolveSymbolPostconditionsDerivesClaims(t *testing.T) {
+func TestResolveSymbolPostconditionsDerivesClaims(t *testing.T) {
 	t.Parallel()
 
 	read := symbolReader(map[string]SymbolFact{
@@ -1466,7 +1466,7 @@ type resolveSymbolPostconditionsNarrowsSuite struct {
 	read SymbolReader
 }
 
-func TestresolveSymbolPostconditionsNarrows(t *testing.T) {
+func TestResolveSymbolPostconditionsNarrows(t *testing.T) {
 	suite.Run(t, new(resolveSymbolPostconditionsNarrowsSuite))
 }
 
