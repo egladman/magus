@@ -768,7 +768,7 @@ func (s *UnpinnedRemedySuite) printed() (string, []string) {
 	exe, err := os.Executable()
 	s.Require().NoError(err)
 	deny := staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true}, unloadStale, nil, false, s.checkout)
-	text := strings.ReplaceAll(why+"\n"+deny.Say, shellWord(exe), "magus")
+	text := strings.ReplaceAll(strings.Join([]string{why, deny.Say}, "\n"), shellWord(exe), "magus")
 	return text, commandSpans(text)
 }
 
