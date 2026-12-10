@@ -429,6 +429,9 @@ github.com/egladman/magus/std.CharmTest func(_ context.Context, argv []string, a
 github.com/egladman/magus/std.CharmTestFunc func(ctx context.Context, argv []string, fn func(ctx context.Context, s string) (bool, error)) (github.com/egladman/magus/spells.Charm, error)
 github.com/egladman/magus/std.CheckRead func(ctx context.Context, path string) error
 github.com/egladman/magus/std.CheckWrite func(ctx context.Context, path string) error
+github.com/egladman/magus/std.Container var Module
+github.com/egladman/magus/std.ContainerLayer func(ctx context.Context, from string, to string, process github.com/egladman/magus/types/container.Process, network string, mounts []github.com/egladman/magus/types/container.Mount, persistentDirs []github.com/egladman/magus/types/container.PersistentDir) (github.com/egladman/magus/types/image.Layout, error)
+github.com/egladman/magus/std.ContainerWrap func(_ context.Context, line string, shell github.com/egladman/magus/types/container.Shell) ([]string, error)
 github.com/egladman/magus/std.Crypto var Module
 github.com/egladman/magus/std.CryptoBase64DecodeBytes func(_ context.Context, s string) ([]byte, error)
 github.com/egladman/magus/std.CryptoBase64EncodeBytes func(_ context.Context, data []byte) (string, error)

@@ -17,6 +17,7 @@ var Modules = ffi.Set{
 	"base64":     {Register: RegisterBase64, Capabilities: ffi.Capabilities(ffi.WASM), Path: "encoding/base64"},
 	"buzz":       {Register: RegisterBuzz},
 	"charm":      {Register: RegisterCharm, Capabilities: ffi.Capabilities(ffi.WASM)},
+	"container":  {Register: RegisterContainer},
 	"crypto":     {Register: RegisterCrypto, Capabilities: ffi.Capabilities(ffi.WASM)},
 	"csv":        {Register: RegisterCsv, Capabilities: ffi.Capabilities(ffi.WASM), Path: "encoding/csv"},
 	"diff":       {Register: RegisterDiff, Capabilities: ffi.Capabilities(ffi.WASM)},

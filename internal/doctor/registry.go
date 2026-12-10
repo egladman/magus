@@ -53,6 +53,12 @@ var allChecks = []checkDef{
 		run:      func(ctx context.Context, r *runner, _ []*types.Project) check.Check { return r.checkStaleSockets(ctx) },
 	},
 	{
+		Name:     "container-api",
+		Doc:      "whether user.container.socket is set, and the documented socket locations of each container tool when it is not",
+		Evidence: check.EvidenceDeclared,
+		run:      func(_ context.Context, r *runner, _ []*types.Project) check.Check { return r.checkContainerAPI() },
+	},
+	{
 		Name:     "tokens",
 		Doc:      "the operator token and the stored tokens: whether each loads, and which are expiring",
 		Evidence: check.EvidenceMeasured,

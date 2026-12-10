@@ -976,6 +976,7 @@ var boundaryPackages = []boundaryPackage{
 	{path: "github.com/egladman/magus/types/vcs", alias: "vcstypes", prefix: "VCS"},
 	{path: "github.com/egladman/magus/types/release", alias: "releasetypes", prefix: "Release"},
 	{path: "github.com/egladman/magus/types/image", alias: "imagetypes", prefix: "Image"},
+	{path: "github.com/egladman/magus/types/container", alias: "containertypes", prefix: "Container"},
 	{path: "github.com/egladman/magus/types/daemon", alias: "daemon", prefix: "Status"},
 	{path: "github.com/egladman/magus/types/feedback", alias: "feedback", prefix: "Feedback"},
 	{path: "github.com/egladman/magus/libs/safetyscissors/journal/stream", alias: "stream", prefix: "Stream"},

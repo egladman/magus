@@ -16,6 +16,10 @@ Bazel's action cache and Gradle's build cache are the same idea: work keyed by a
 inputs. An HTTP cache keys a response by URL and headers instead. A magus cache entry is
 keyed by the inputs a target declares, so an undeclared input is a bug the sandbox reports.
 
+A container tool's builder caches by image layer. magus does not call its cache a layer
+cache: a kept container [layer](layer.md) is one entry here, keyed by what the process
+could read ([ADR 0075](../decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md#a-kept-layer-is-a-cache-entry)).
+
 ## Example
 
 A second run of an unchanged target replays from the cache instead of running.
@@ -49,5 +53,6 @@ In the code (`magus refs <name>` lists every site):
 ## See also
 
 - [Cache model](../concepts/cache.md)
+- [Persistent directory](persistent-directory.md)
 - [Remote cache](remote-cache.md)
 - [Sandbox](sandbox.md)

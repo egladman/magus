@@ -119,6 +119,16 @@ packages:
       DiscoveredProject: {config: {required: [path, role]}}
       External: {config: {cases: {"reads-external": reads, "mutates-external": mutates}}}
       ProvidedProject: {config: {name: Project}}
+  github.com/egladman/magus/types/container:
+    config: {module: container}
+    types:
+      Dialect: {config: {zeroCase: unset}}
+      Mount: {config: {required: [source, destination]}}
+      Network: {config: {zeroCase: unset}}
+      PersistentDir: {config: {required: [name, destination]}}
+      Process: {config: {required: [args, cwd, user]}}
+      Shell: {config: {required: [path, dialect]}}
+      User: {config: {required: [uid, gid]}}
   github.com/egladman/magus/types/image:
     config: {module: ""}
     types:

@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/check"
+	containertypes "github.com/egladman/magus/types/container"
 	"github.com/egladman/magus/types/daemon"
 	difftypes "github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/types/feedback"
@@ -144,76 +145,6 @@ func ObjectCharm(v spells.Charm, enums ffi.EnumCases) vm.Value {
 	return out
 }
 
-func ObjectFlagParse(v types.FlagParse) vm.Value {
-	out := vm.NewMap()
-	mappedValues := vm.NewMap()
-	for keyValues, itemValues := range v.Values {
-		mappedValues.MapSet(keyValues, vm.StringValue(itemValues))
-	}
-	out.MapSet("values", mappedValues)
-	mappedLists := vm.NewMap()
-	for keyLists, itemLists := range v.Lists {
-		itemsListsValue := make([]vm.Value, len(itemLists))
-		for indexListsValue := range itemLists {
-			itemsListsValue[indexListsValue] = vm.StringValue(itemLists[indexListsValue])
-		}
-		mappedLists.MapSet(keyLists, vm.ListValue(itemsListsValue))
-	}
-	out.MapSet("lists", mappedLists)
-	itemsPositionals := make([]vm.Value, len(v.Positionals))
-	for indexPositionals := range v.Positionals {
-		itemsPositionals[indexPositionals] = vm.StringValue(v.Positionals[indexPositionals])
-	}
-	out.MapSet("positionals", vm.ListValue(itemsPositionals))
-	itemsUnknown := make([]vm.Value, len(v.Unknown))
-	for indexUnknown := range v.Unknown {
-		itemsUnknown[indexUnknown] = vm.StringValue(v.Unknown[indexUnknown])
-	}
-	out.MapSet("unknown", vm.ListValue(itemsUnknown))
-	return out
-}
-
-func ObjectFileInfo(v types.FileInfo) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("size", vm.IntValue(int64(v.Size)))
-	out.MapSet("mtime", vm.FloatValue(float64(v.Mtime)))
-	out.MapSet("mode", vm.IntValue(int64(v.Mode)))
-	out.MapSet("is_dir", vm.BoolValue(v.IsDir))
-	return out
-}
-
-func ObjectDiskUsage(v types.DiskUsage) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
-	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
-	return out
-}
-
-func ObjectTrimReport(v types.TrimReport) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("dir", vm.StringValue(v.Dir))
-	out.MapSet("beforeBytes", vm.IntValue(int64(v.BeforeBytes)))
-	out.MapSet("afterBytes", vm.IntValue(int64(v.AfterBytes)))
-	out.MapSet("removedFiles", vm.IntValue(int64(v.RemovedFiles)))
-	out.MapSet("removedBytes", vm.IntValue(int64(v.RemovedBytes)))
-	out.MapSet("cutoffMs", vm.FloatValue(float64(v.CutoffMs)))
-	out.MapSet("stopped", vm.StringValue(v.Stopped))
-	return out
-}
-
-func ObjectHTTPResponse(v types.HTTPResponse) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("status", vm.IntValue(int64(v.Status)))
-	out.MapSet("body", vm.StringValue(v.Body))
-	mappedHeaders := vm.NewMap()
-	for keyHeaders, itemHeaders := range v.Headers {
-		mappedHeaders.MapSet(keyHeaders, vm.StringValue(itemHeaders))
-	}
-	out.MapSet("headers", mappedHeaders)
-	return out
-}
-
 func ObjectImageDigest(v imagetypes.Digest, enums ffi.EnumCases) vm.Value {
 	return enums.Instance("Digest", []string{"algorithm", "encoded"}, []vm.Value{vm.StringValue(v.Algorithm), vm.StringValue(v.Encoded)})
 }
@@ -310,6 +241,76 @@ func ObjectImageLayout(v imagetypes.Layout, enums ffi.EnumCases) vm.Value {
 	}
 	out.MapSet("added", optAdded)
 	out.MapSet("created", vm.StringValue(v.Created))
+	return out
+}
+
+func ObjectFlagParse(v types.FlagParse) vm.Value {
+	out := vm.NewMap()
+	mappedValues := vm.NewMap()
+	for keyValues, itemValues := range v.Values {
+		mappedValues.MapSet(keyValues, vm.StringValue(itemValues))
+	}
+	out.MapSet("values", mappedValues)
+	mappedLists := vm.NewMap()
+	for keyLists, itemLists := range v.Lists {
+		itemsListsValue := make([]vm.Value, len(itemLists))
+		for indexListsValue := range itemLists {
+			itemsListsValue[indexListsValue] = vm.StringValue(itemLists[indexListsValue])
+		}
+		mappedLists.MapSet(keyLists, vm.ListValue(itemsListsValue))
+	}
+	out.MapSet("lists", mappedLists)
+	itemsPositionals := make([]vm.Value, len(v.Positionals))
+	for indexPositionals := range v.Positionals {
+		itemsPositionals[indexPositionals] = vm.StringValue(v.Positionals[indexPositionals])
+	}
+	out.MapSet("positionals", vm.ListValue(itemsPositionals))
+	itemsUnknown := make([]vm.Value, len(v.Unknown))
+	for indexUnknown := range v.Unknown {
+		itemsUnknown[indexUnknown] = vm.StringValue(v.Unknown[indexUnknown])
+	}
+	out.MapSet("unknown", vm.ListValue(itemsUnknown))
+	return out
+}
+
+func ObjectFileInfo(v types.FileInfo) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("size", vm.IntValue(int64(v.Size)))
+	out.MapSet("mtime", vm.FloatValue(float64(v.Mtime)))
+	out.MapSet("mode", vm.IntValue(int64(v.Mode)))
+	out.MapSet("is_dir", vm.BoolValue(v.IsDir))
+	return out
+}
+
+func ObjectDiskUsage(v types.DiskUsage) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("totalBytes", vm.IntValue(int64(v.TotalBytes)))
+	out.MapSet("freeBytes", vm.IntValue(int64(v.FreeBytes)))
+	return out
+}
+
+func ObjectTrimReport(v types.TrimReport) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("dir", vm.StringValue(v.Dir))
+	out.MapSet("beforeBytes", vm.IntValue(int64(v.BeforeBytes)))
+	out.MapSet("afterBytes", vm.IntValue(int64(v.AfterBytes)))
+	out.MapSet("removedFiles", vm.IntValue(int64(v.RemovedFiles)))
+	out.MapSet("removedBytes", vm.IntValue(int64(v.RemovedBytes)))
+	out.MapSet("cutoffMs", vm.FloatValue(float64(v.CutoffMs)))
+	out.MapSet("stopped", vm.StringValue(v.Stopped))
+	return out
+}
+
+func ObjectHTTPResponse(v types.HTTPResponse) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("status", vm.IntValue(int64(v.Status)))
+	out.MapSet("body", vm.StringValue(v.Body))
+	mappedHeaders := vm.NewMap()
+	for keyHeaders, itemHeaders := range v.Headers {
+		mappedHeaders.MapSet(keyHeaders, vm.StringValue(itemHeaders))
+	}
+	out.MapSet("headers", mappedHeaders)
 	return out
 }
 
@@ -6397,6 +6398,24 @@ func ObjectLanguage(v spells.Language) vm.Value {
 	return out
 }
 
+func ObjectImageLayoutTree(v imagetypes.LayoutTree, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("layout", ObjectImageLayout(v.Layout, enums))
+	out.MapSet("source", vm.StringValue(v.Source))
+	out.MapSet("path", vm.StringValue(v.Path))
+	itemsInclude := make([]vm.Value, len(v.Include))
+	for indexInclude := range v.Include {
+		itemsInclude[indexInclude] = vm.StringValue(v.Include[indexInclude])
+	}
+	out.MapSet("include", vm.ListValue(itemsInclude))
+	itemsExclude := make([]vm.Value, len(v.Exclude))
+	for indexExclude := range v.Exclude {
+		itemsExclude[indexExclude] = vm.StringValue(v.Exclude[indexExclude])
+	}
+	out.MapSet("exclude", vm.ListValue(itemsExclude))
+	return out
+}
+
 func ObjectReleaseCycle(v spells.ReleaseCycle) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("cycle", vm.StringValue(v.Cycle))
@@ -7062,6 +7081,11 @@ func ObjectImageSpec(v imagetypes.Spec, enums ffi.EnumCases) vm.Value {
 		itemsTrees[indexTrees] = ObjectImageTree(v.Trees[indexTrees], enums)
 	}
 	out.MapSet("trees", vm.ListValue(itemsTrees))
+	itemsLayoutTrees := make([]vm.Value, len(v.LayoutTrees))
+	for indexLayoutTrees := range v.LayoutTrees {
+		itemsLayoutTrees[indexLayoutTrees] = ObjectImageLayoutTree(v.LayoutTrees[indexLayoutTrees], enums)
+	}
+	out.MapSet("layoutTrees", vm.ListValue(itemsLayoutTrees))
 	itemsSymlinks := make([]vm.Value, len(v.Symlinks))
 	for indexSymlinks := range v.Symlinks {
 		itemsSymlinks[indexSymlinks] = ObjectImageSymlink(v.Symlinks[indexSymlinks])
@@ -7140,6 +7164,51 @@ func ObjectArchiveOptions(v types.ArchiveOptions) vm.Value {
 	}
 	out.MapSet("level", optLevel)
 	out.MapSet("followSymlinks", vm.BoolValue(v.FollowSymlinks))
+	return out
+}
+
+func ObjectContainerMount(v containertypes.Mount) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("source", vm.StringValue(v.Source))
+	out.MapSet("destination", vm.StringValue(v.Destination))
+	return out
+}
+
+func ObjectContainerPersistentDir(v containertypes.PersistentDir) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("name", vm.StringValue(v.Name))
+	out.MapSet("destination", vm.StringValue(v.Destination))
+	return out
+}
+
+func ObjectContainerUser(v containertypes.User) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("uid", vm.IntValue(int64(v.UID)))
+	out.MapSet("gid", vm.IntValue(int64(v.GID)))
+	return out
+}
+
+func ObjectContainerProcess(v containertypes.Process) vm.Value {
+	out := vm.NewMap()
+	itemsArgs := make([]vm.Value, len(v.Args))
+	for indexArgs := range v.Args {
+		itemsArgs[indexArgs] = vm.StringValue(v.Args[indexArgs])
+	}
+	out.MapSet("args", vm.ListValue(itemsArgs))
+	mappedEnv := vm.NewMap()
+	for keyEnv, itemEnv := range v.Env {
+		mappedEnv.MapSet(keyEnv, vm.StringValue(itemEnv))
+	}
+	out.MapSet("env", mappedEnv)
+	out.MapSet("cwd", vm.StringValue(v.Cwd))
+	out.MapSet("user", ObjectContainerUser(v.User))
+	return out
+}
+
+func ObjectContainerShell(v containertypes.Shell, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("dialect", enums.Case("Dialect", string(v.Dialect)))
 	return out
 }
 

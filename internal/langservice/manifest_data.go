@@ -58,6 +58,14 @@ var modules = []Module{
 		},
 	},
 	{
+		Name: "container",
+		Doc:  "Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.socket names; nothing is detected.",
+		Methods: []Method{
+			{Name: "layer", Doc: "Run process in a container made from the layout at layout, and write a layout at to holding one more layer. The layer is kept only when the process exits 0 and no mount changed while it ran. A kept layer is a cache entry under a key of layout's manifest digest, the process, network, mounts and persistent directories: a hit starts no process, and an egress process runs again only under the update charm. Mounts are read-only workspace directories named relative to the workspace root. A persistent directory is kept between processes and stays out of the layer; its path enters the key and its contents do not.", Sig: "container\\layer(layout: str, to: str, process: Process, network: Network, mounts: [Mount] = [<Mount>], persistentDirs: [PersistentDir] = [<PersistentDir>]) > Layout !> any"},
+			{Name: "wrap", Doc: "The argv that runs line in shell with strict flags. posix gives [path, \"-eu\", \"-c\", line]; bash, mksh and zsh give [path, \"-euo\", \"pipefail\", \"-c\", line]. posix gets -eu alone because dash and busybox ash support for pipefail is not assumed. Both shell fields are required; any other interpreter is a plain argv in process.args. The flags are in the argv, so they are in the layer's history entry too.", Sig: "container\\wrap(line: str, shell: Shell) > [str] !> any"},
+		},
+	},
+	{
 		Name: "crypto",
 		Doc:  "Content digests (SHA-256/512; SHA-1 and MD5 for legacy-checksum interop) and Ed25519 signing.",
 		Methods: []Method{

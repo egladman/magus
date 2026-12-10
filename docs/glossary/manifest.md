@@ -16,7 +16,9 @@ in the manifest's scripts.
 
 In container tooling a manifest is the OCI image manifest: the list of layer and config
 descriptors that make up an image. A web app manifest describes an installable web app.
-magus uses the word only for a package's own declaration file.
+magus uses the word only for a package's own declaration file. A process layer from a
+container writes no new record named manifest, because [Spec](spec.md) and this term already
+carry two senses each ([ADR 0075](../decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md)).
 
 ## Example
 

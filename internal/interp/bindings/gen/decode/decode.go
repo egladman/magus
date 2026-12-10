@@ -28,6 +28,7 @@ import (
 	"github.com/egladman/magus/libs/termkit/screen"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
+	containertypes "github.com/egladman/magus/types/container"
 	difftypes "github.com/egladman/magus/types/diff"
 	"github.com/egladman/magus/types/feedback"
 	imagetypes "github.com/egladman/magus/types/image"
@@ -56,6 +57,73 @@ func decodeAck(v vm.Value, path string) (types.Ack, error) {
 			out.OK = bOK
 		default:
 			return out, unknownMember(path, "Ack", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeImageAddedLayer decodes a Buzz AddedLayer, an object instance or a map, into a imagetypes.AddedLayer.
+func DecodeImageAddedLayer(v vm.Value) (imagetypes.AddedLayer, error) {
+	return decodeImageAddedLayer(v, "addedLayer")
+}
+
+func decodeImageAddedLayer(v vm.Value, path string) (imagetypes.AddedLayer, error) {
+	var out imagetypes.AddedLayer
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "AddedLayer", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "descriptor":
+			xDescriptor, err := decodeImageDescriptor(item, path+".descriptor")
+			if err != nil {
+				return out, err
+			}
+			out.Descriptor = xDescriptor
+		case "diffID":
+			xDiffID, err := decodeImageDigest(item, path+".diffID")
+			if err != nil {
+				return out, err
+			}
+			out.DiffID = xDiffID
+		case "entries":
+			listEntries, err := decodeList(item, path+".entries", "[Entry]")
+			if err != nil {
+				return out, err
+			}
+			if len(listEntries) > 0 {
+				itemsEntries := make([]imagetypes.Entry, len(listEntries))
+				for indexEntries, itemEntries := range listEntries {
+					xEntriesItem, err := decodeImageEntry(itemEntries, fmt.Sprintf("%s[%d]", path+".entries", indexEntries))
+					if err != nil {
+						return out, err
+					}
+					itemsEntries[indexEntries] = xEntriesItem
+				}
+				out.Entries = itemsEntries
+			}
+		case "files":
+			nFiles, err := decodeInt(item, path+".files")
+			if err != nil {
+				return out, err
+			}
+			out.Files = int(nFiles)
+		case "symlinks":
+			nSymlinks, err := decodeInt(item, path+".symlinks")
+			if err != nil {
+				return out, err
+			}
+			out.Symlinks = int(nSymlinks)
+		case "directories":
+			nDirectories, err := decodeInt(item, path+".directories")
+			if err != nil {
+				return out, err
+			}
+			out.Directories = int(nDirectories)
+		default:
+			return out, unknownMember(path, "AddedLayer", key)
 		}
 	}
 	return out, nil
@@ -1773,6 +1841,81 @@ func decodeEncoding(v vm.Value, path string) (spells.Encoding, error) {
 			out.Control = sControl
 		default:
 			return out, unknownMember(path, "Encoding", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeImageEntry decodes a Buzz Entry, an object instance or a map, into a imagetypes.Entry.
+func DecodeImageEntry(v vm.Value) (imagetypes.Entry, error) {
+	return decodeImageEntry(v, "entry")
+}
+
+func decodeImageEntry(v vm.Value, path string) (imagetypes.Entry, error) {
+	var out imagetypes.Entry
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Entry", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "kind":
+			sKind, err := decodeEnum(item, path+".kind", "EntryKind", enumEntryKindValues)
+			if err != nil {
+				return out, err
+			}
+			out.Kind = imagetypes.EntryKind(sKind)
+		case "mode":
+			sMode, err := decodeString(item, path+".mode")
+			if err != nil {
+				return out, err
+			}
+			out.Mode = sMode
+		case "uid":
+			nUID, err := decodeInt(item, path+".uid")
+			if err != nil {
+				return out, err
+			}
+			out.UID = int(nUID)
+		case "gid":
+			nGID, err := decodeInt(item, path+".gid")
+			if err != nil {
+				return out, err
+			}
+			out.GID = int(nGID)
+		case "size":
+			nSize, err := decodeInt(item, path+".size")
+			if err != nil {
+				return out, err
+			}
+			out.Size = int(nSize)
+		case "target":
+			sTarget, err := decodeString(item, path+".target")
+			if err != nil {
+				return out, err
+			}
+			out.Target = sTarget
+		case "modTime":
+			sModTime, err := decodeString(item, path+".modTime")
+			if err != nil {
+				return out, err
+			}
+			out.ModTime = sModTime
+		case "origin":
+			sOrigin, err := decodeString(item, path+".origin")
+			if err != nil {
+				return out, err
+			}
+			out.Origin = sOrigin
+		default:
+			return out, unknownMember(path, "Entry", key)
 		}
 	}
 	return out, nil
@@ -4271,6 +4414,158 @@ func decodeLanguage(v vm.Value, path string) (spells.Language, error) {
 			}
 		default:
 			return out, unknownMember(path, "Language", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeImageLayout decodes a Buzz Layout, an object instance or a map, into a imagetypes.Layout.
+func DecodeImageLayout(v vm.Value) (imagetypes.Layout, error) {
+	return decodeImageLayout(v, "layout")
+}
+
+func decodeImageLayout(v vm.Value, path string) (imagetypes.Layout, error) {
+	var out imagetypes.Layout
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Layout", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "descriptor":
+			xDescriptor, err := decodeImageDescriptor(item, path+".descriptor")
+			if err != nil {
+				return out, err
+			}
+			out.Descriptor = xDescriptor
+		case "referrers":
+			listReferrers, err := decodeList(item, path+".referrers", "[Descriptor]")
+			if err != nil {
+				return out, err
+			}
+			if len(listReferrers) > 0 {
+				itemsReferrers := make([]imagetypes.Descriptor, len(listReferrers))
+				for indexReferrers, itemReferrers := range listReferrers {
+					xReferrersItem, err := decodeImageDescriptor(itemReferrers, fmt.Sprintf("%s[%d]", path+".referrers", indexReferrers))
+					if err != nil {
+						return out, err
+					}
+					itemsReferrers[indexReferrers] = xReferrersItem
+				}
+				out.Referrers = itemsReferrers
+			}
+		case "platform":
+			if !item.IsNull() {
+				var optPlatform imagetypes.Platform
+				xPlatform, err := decodeImagePlatform(item, path+".platform")
+				if err != nil {
+					return out, err
+				}
+				optPlatform = xPlatform
+				out.Platform = &optPlatform
+			}
+		case "config":
+			if !item.IsNull() {
+				var optConfig imagetypes.Descriptor
+				xConfig, err := decodeImageDescriptor(item, path+".config")
+				if err != nil {
+					return out, err
+				}
+				optConfig = xConfig
+				out.Config = &optConfig
+			}
+		case "layers":
+			listLayers, err := decodeList(item, path+".layers", "[Descriptor]")
+			if err != nil {
+				return out, err
+			}
+			if len(listLayers) > 0 {
+				itemsLayers := make([]imagetypes.Descriptor, len(listLayers))
+				for indexLayers, itemLayers := range listLayers {
+					xLayersItem, err := decodeImageDescriptor(itemLayers, fmt.Sprintf("%s[%d]", path+".layers", indexLayers))
+					if err != nil {
+						return out, err
+					}
+					itemsLayers[indexLayers] = xLayersItem
+				}
+				out.Layers = itemsLayers
+			}
+		case "added":
+			if !item.IsNull() {
+				var optAdded imagetypes.AddedLayer
+				xAdded, err := decodeImageAddedLayer(item, path+".added")
+				if err != nil {
+					return out, err
+				}
+				optAdded = xAdded
+				out.Added = &optAdded
+			}
+		case "created":
+			sCreated, err := decodeString(item, path+".created")
+			if err != nil {
+				return out, err
+			}
+			out.Created = sCreated
+		default:
+			return out, unknownMember(path, "Layout", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeImageLayoutTree decodes a Buzz LayoutTree, an object instance or a map, into a imagetypes.LayoutTree.
+func DecodeImageLayoutTree(v vm.Value) (imagetypes.LayoutTree, error) {
+	return decodeImageLayoutTree(v, "layoutTree")
+}
+
+func decodeImageLayoutTree(v vm.Value, path string) (imagetypes.LayoutTree, error) {
+	var out imagetypes.LayoutTree
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "LayoutTree", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "layout":
+			xLayout, err := decodeImageLayout(item, path+".layout")
+			if err != nil {
+				return out, err
+			}
+			out.Layout = xLayout
+		case "source":
+			sSource, err := decodeString(item, path+".source")
+			if err != nil {
+				return out, err
+			}
+			out.Source = sSource
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "include":
+			strsInclude, err := decodeStringList(item, path+".include")
+			if err != nil {
+				return out, err
+			}
+			out.Include = strsInclude
+		case "exclude":
+			strsExclude, err := decodeStringList(item, path+".exclude")
+			if err != nil {
+				return out, err
+			}
+			out.Exclude = strsExclude
+		default:
+			return out, unknownMember(path, "LayoutTree", key)
 		}
 	}
 	return out, nil
@@ -8404,6 +8699,22 @@ func decodeImageSpec(v vm.Value, path string) (imagetypes.Spec, error) {
 				}
 				out.Trees = itemsTrees
 			}
+		case "layoutTrees":
+			listLayoutTrees, err := decodeList(item, path+".layoutTrees", "[LayoutTree]")
+			if err != nil {
+				return out, err
+			}
+			if len(listLayoutTrees) > 0 {
+				itemsLayoutTrees := make([]imagetypes.LayoutTree, len(listLayoutTrees))
+				for indexLayoutTrees, itemLayoutTrees := range listLayoutTrees {
+					xLayoutTreesItem, err := decodeImageLayoutTree(itemLayoutTrees, fmt.Sprintf("%s[%d]", path+".layoutTrees", indexLayoutTrees))
+					if err != nil {
+						return out, err
+					}
+					itemsLayoutTrees[indexLayoutTrees] = xLayoutTreesItem
+				}
+				out.LayoutTrees = itemsLayoutTrees
+			}
 		case "symlinks":
 			listSymlinks, err := decodeList(item, path+".symlinks", "[Symlink]")
 			if err != nil {
@@ -9312,6 +9623,251 @@ func decodeArchiveOptions(v vm.Value, path string) (types.ArchiveOptions, error)
 		default:
 			return out, unknownMember(path, "Options", key)
 		}
+	}
+	return out, nil
+}
+
+// DecodeContainerMount decodes a Buzz Mount, an object instance or a map, into a containertypes.Mount.
+func DecodeContainerMount(v vm.Value) (containertypes.Mount, error) {
+	return decodeContainerMount(v, "mount")
+}
+
+func decodeContainerMount(v vm.Value, path string) (containertypes.Mount, error) {
+	var out containertypes.Mount
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Mount", v)
+	}
+	hasSource := false
+	hasDestination := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "source":
+			hasSource = true
+			sSource, err := decodeString(item, path+".source")
+			if err != nil {
+				return out, err
+			}
+			out.Source = sSource
+		case "destination":
+			hasDestination = true
+			sDestination, err := decodeString(item, path+".destination")
+			if err != nil {
+				return out, err
+			}
+			out.Destination = sDestination
+		default:
+			return out, unknownMember(path, "Mount", key)
+		}
+	}
+	if !hasSource {
+		return out, missingMember(path, "Mount", "source")
+	}
+	if !hasDestination {
+		return out, missingMember(path, "Mount", "destination")
+	}
+	return out, nil
+}
+
+// DecodeContainerPersistentDir decodes a Buzz PersistentDir, an object instance or a map, into a containertypes.PersistentDir.
+func DecodeContainerPersistentDir(v vm.Value) (containertypes.PersistentDir, error) {
+	return decodeContainerPersistentDir(v, "persistentDir")
+}
+
+func decodeContainerPersistentDir(v vm.Value, path string) (containertypes.PersistentDir, error) {
+	var out containertypes.PersistentDir
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "PersistentDir", v)
+	}
+	hasName := false
+	hasDestination := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "name":
+			hasName = true
+			sName, err := decodeString(item, path+".name")
+			if err != nil {
+				return out, err
+			}
+			out.Name = sName
+		case "destination":
+			hasDestination = true
+			sDestination, err := decodeString(item, path+".destination")
+			if err != nil {
+				return out, err
+			}
+			out.Destination = sDestination
+		default:
+			return out, unknownMember(path, "PersistentDir", key)
+		}
+	}
+	if !hasName {
+		return out, missingMember(path, "PersistentDir", "name")
+	}
+	if !hasDestination {
+		return out, missingMember(path, "PersistentDir", "destination")
+	}
+	return out, nil
+}
+
+// DecodeContainerProcess decodes a Buzz Process, an object instance or a map, into a containertypes.Process.
+func DecodeContainerProcess(v vm.Value) (containertypes.Process, error) {
+	return decodeContainerProcess(v, "process")
+}
+
+func decodeContainerProcess(v vm.Value, path string) (containertypes.Process, error) {
+	var out containertypes.Process
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Process", v)
+	}
+	hasArgs := false
+	hasCwd := false
+	hasUser := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "args":
+			hasArgs = true
+			strsArgs, err := decodeStringList(item, path+".args")
+			if err != nil {
+				return out, err
+			}
+			out.Args = strsArgs
+		case "env":
+			entriesEnv, err := decodeMap(item, path+".env", "{str: str}")
+			if err != nil {
+				return out, err
+			}
+			if keys := entriesEnv.MapKeys(); len(keys) > 0 {
+				mappedEnv := make(map[string]string, len(keys))
+				for _, keyEnv := range keys {
+					elemEnv, _ := entriesEnv.MapGet(keyEnv)
+					var valueEnv string
+					sEnvValue, err := decodeString(elemEnv, fmt.Sprintf("%s[%q]", path+".env", keyEnv))
+					if err != nil {
+						return out, err
+					}
+					valueEnv = sEnvValue
+					mappedEnv[keyEnv] = valueEnv
+				}
+				out.Env = mappedEnv
+			}
+		case "cwd":
+			hasCwd = true
+			sCwd, err := decodeString(item, path+".cwd")
+			if err != nil {
+				return out, err
+			}
+			out.Cwd = sCwd
+		case "user":
+			hasUser = true
+			xUser, err := decodeContainerUser(item, path+".user")
+			if err != nil {
+				return out, err
+			}
+			out.User = xUser
+		default:
+			return out, unknownMember(path, "Process", key)
+		}
+	}
+	if !hasArgs {
+		return out, missingMember(path, "Process", "args")
+	}
+	if !hasCwd {
+		return out, missingMember(path, "Process", "cwd")
+	}
+	if !hasUser {
+		return out, missingMember(path, "Process", "user")
+	}
+	return out, nil
+}
+
+// DecodeContainerShell decodes a Buzz Shell, an object instance or a map, into a containertypes.Shell.
+func DecodeContainerShell(v vm.Value) (containertypes.Shell, error) {
+	return decodeContainerShell(v, "shell")
+}
+
+func decodeContainerShell(v vm.Value, path string) (containertypes.Shell, error) {
+	var out containertypes.Shell
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Shell", v)
+	}
+	hasPath := false
+	hasDialect := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "path":
+			hasPath = true
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		case "dialect":
+			hasDialect = true
+			sDialect, err := decodeEnum(item, path+".dialect", "Dialect", enumDialectValues)
+			if err != nil {
+				return out, err
+			}
+			out.Dialect = containertypes.Dialect(sDialect)
+		default:
+			return out, unknownMember(path, "Shell", key)
+		}
+	}
+	if !hasPath {
+		return out, missingMember(path, "Shell", "path")
+	}
+	if !hasDialect {
+		return out, missingMember(path, "Shell", "dialect")
+	}
+	return out, nil
+}
+
+// DecodeContainerUser decodes a Buzz User, an object instance or a map, into a containertypes.User.
+func DecodeContainerUser(v vm.Value) (containertypes.User, error) {
+	return decodeContainerUser(v, "user")
+}
+
+func decodeContainerUser(v vm.Value, path string) (containertypes.User, error) {
+	var out containertypes.User
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "User", v)
+	}
+	hasUid := false
+	hasGid := false
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "uid":
+			hasUid = true
+			nUID, err := decodeInt(item, path+".uid")
+			if err != nil {
+				return out, err
+			}
+			out.UID = int(nUID)
+		case "gid":
+			hasGid = true
+			nGID, err := decodeInt(item, path+".gid")
+			if err != nil {
+				return out, err
+			}
+			out.GID = int(nGID)
+		default:
+			return out, unknownMember(path, "User", key)
+		}
+	}
+	if !hasUid {
+		return out, missingMember(path, "User", "uid")
+	}
+	if !hasGid {
+		return out, missingMember(path, "User", "gid")
 	}
 	return out, nil
 }
@@ -10610,8 +11166,10 @@ var enumChangeKindValues = []string{"", "create", "replace", "remove", "move", "
 var enumClaimKindValues = []string{"", "refs", "test", "output", "released", "dead"}
 var enumCoverageFormatValues = []string{"", "lcov", "go-coverprofile"}
 var enumDiagnosticOriginValues = []string{"", "builtin", "workspace"}
+var enumDialectValues = []string{"", "posix", "bash", "mksh", "zsh"}
 var enumDiscoveryRoleValues = []string{"", "project", "member"}
 var enumEdgeDirectionValues = []string{"", "out", "in"}
+var enumEntryKindValues = []string{"", "file", "symlink", "directory"}
 var enumEntryPointValues = []string{"", "cli", "hook", "mcp", "rpc", "server"}
 var enumExternalValues = []string{"", "reads-external", "mutates-external"}
 var enumFileModeValues = []string{"", "regular", "executable"}
