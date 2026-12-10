@@ -61,12 +61,17 @@ func (s *UnjudgedHookSuite) TestAWorkspaceWithNoRootGetsTheReleaseToo() {
 	s.Equal([]string{"magus self update"}, repairLines(""))
 }
 
-func (s *UnjudgedHookSuite) TestACheckoutOfMagusRepairsFromSource() {
-	lines := repairLines(s.sourceRoot("hack/dev/bootstrap-checkout.buzz"))
-	s.Contains(lines, ward.BootstrapCommand)
-	s.Contains(lines, "./magus buzz hack/dev/bootstrap-checkout.buzz")
-	s.NotContains(lines, ward.RelinkAt(""), "no ./magus to relink")
-	s.NotContains(lines, "magus self update")
+// A checkout of magus gets no line a consumer declaring the same would not: its source
+// build is its declared checkout.fallback.
+func (s *UnjudgedHookSuite) TestACheckoutOfMagusRepairsAsItDeclares() {
+	root := s.sourceRoot("")
+	s.write(root, "magus.yaml", fmt.Sprintf("checkout:\n  bootstrap: hack/dev/bootstrap-checkout.buzz\n  fallback:\n    - %s\n", testFallback))
+
+	s.Equal([]string{
+		"magus self update",
+		"./magus buzz hack/dev/bootstrap-checkout.buzz",
+		strings.ReplaceAll(testFallback, "{checkout}", root),
+	}, repairLines(root))
 }
 
 // Over a ./magus the guard refuses every go build and the fallback, so only the
@@ -86,11 +91,15 @@ func (s *UnjudgedHookSuite) TestACheckoutHoldingABinaryWithNoHookInstallsAReleas
 	s.Equal([]string{"magus self update"}, repairLines(root))
 }
 
-// requireRepairLinesPass judges every repair line of a checkout declaring a hook and a
-// fallback, holding a ./magus when withBinary, as the loaded guard would.
-func (s *UnjudgedHookSuite) requireRepairLinesPass(withBinary bool) {
-	root := s.sourceRoot("")
-	s.write(root, "magus.yaml", "checkout:\n  bootstrap: hack/dev/bootstrap-checkout.buzz\n  fallback:\n    - GOEXPERIMENT=jsonv2 go -C {checkout} run -trimpath ./cmd/magus run go-build --no-cache .\n")
+// testFallback is the checkout.fallback the repair-line tests declare.
+const testFallback = "GOEXPERIMENT=jsonv2 go -C {checkout} run -trimpath ./cmd/magus run go-build --no-cache ."
+
+// requireRepairLinesPass judges each repair line of a checkout of module that declares a
+// hook and a fallback, as the loaded guard would. It holds a ./magus when withBinary.
+func (s *UnjudgedHookSuite) requireRepairLinesPass(module string, withBinary bool) {
+	root := s.T().TempDir()
+	s.write(root, "go.mod", fmt.Sprintf("module %s\n", module))
+	s.write(root, "magus.yaml", fmt.Sprintf("checkout:\n  bootstrap: hack/dev/bootstrap-checkout.buzz\n  fallback:\n    - %s\n", testFallback))
 	if withBinary {
 		s.write(root, "magus", "")
 	}
@@ -101,11 +110,28 @@ func (s *UnjudgedHookSuite) requireRepairLinesPass(withBinary bool) {
 }
 
 func (s *UnjudgedHookSuite) TestEveryRepairLinePassesTheGuardWithNoBinary() {
-	s.requireRepairLinesPass(false)
+	s.requireRepairLinesPass(ownModule, false)
 }
 
 func (s *UnjudgedHookSuite) TestEveryRepairLinePassesTheGuardOverABinary() {
-	s.requireRepairLinesPass(true)
+	s.requireRepairLinesPass(ownModule, true)
+}
+
+func (s *UnjudgedHookSuite) TestEveryConsumerRepairLinePassesTheGuardWithNoBinary() {
+	s.requireRepairLinesPass("example.com/tool", false)
+}
+
+func (s *UnjudgedHookSuite) TestEveryConsumerRepairLinePassesTheGuardOverABinary() {
+	s.requireRepairLinesPass("example.com/tool", true)
+}
+
+// A consumer holding a ./magus is not served the fallback the guard refuses there.
+func (s *UnjudgedHookSuite) TestAConsumerHoldingABinaryGetsNoFallback() {
+	root := s.T().TempDir()
+	s.write(root, "magus.yaml", fmt.Sprintf("checkout:\n  fallback:\n    - %s\n", testFallback))
+	s.write(root, "magus", "")
+
+	s.Equal([]string{"magus self update"}, repairLines(root))
 }
 
 // A key this binary predates loads no policy, yet the declared fallback still repairs.
@@ -124,7 +150,7 @@ func (s *UnjudgedHookSuite) TestAnOrdinaryCallIsRefusedNamingCauseAndRepair() {
 	s.Equal(unjudgedRefused, answer)
 	s.Equal(2, answer.ExitCode())
 	s.Contains(reason, "magus guard could not judge this call, so it is refused: config: magus.yaml: unknown key")
-	s.Contains(reason, fmt.Sprintf("`%s`", ward.BootstrapCommand))
+	s.Contains(reason, "`magus self update`")
 }
 
 func (s *UnjudgedHookSuite) TestTheRepairChainedToAnythingIsRefused() {
