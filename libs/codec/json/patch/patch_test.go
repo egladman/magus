@@ -6,27 +6,27 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-type PatchSuite struct {
+type Suite struct {
 	suite.Suite
 }
 
-func TestPatchSuite(t *testing.T) {
-	suite.Run(t, new(PatchSuite))
+func TestSuite(t *testing.T) {
+	suite.Run(t, new(Suite))
 }
 
-func (s *PatchSuite) TestStubsReportNotBuilt() {
+func (s *Suite) TestStubsReportNotBuilt() {
 	_, err := Apply(nil, nil)
 	s.ErrorIs(err, ErrNotBuilt)
 	_, err = ParsePointer("/a")
 	s.ErrorIs(err, ErrNotBuilt)
 }
 
-func (s *PatchSuite) TestOpKindValid() {
+func (s *Suite) TestOpKindValid() {
 	s.True(OpAdd.Valid())
 	s.False(OpNone.Valid())
 	s.Equal([]string{"add", "remove", "replace", "move", "copy", "test"}, OpNone.Values())
 }
 
-func (s *PatchSuite) TestPointerString() {
+func (s *Suite) TestPointerString() {
 	s.Equal("/a~1b/c~0", Pointer{"a/b", "c~"}.String())
 }
