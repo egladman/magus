@@ -72,7 +72,6 @@ clikitmain:
     cmd/magus/detach.go: 1
     cmd/magus/diff.go: 1
     cmd/magus/doctor.go: 2
-    cmd/magus/drift.go: 3
     cmd/magus/globals.go: 12
     cmd/magus/helpers.go: 1
     cmd/magus/init.go: 2
