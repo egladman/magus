@@ -127,6 +127,11 @@ func BinaryCheckout(bin string) string {
 // checkout takes own by [unheldRefusal] and a held one by [heldRefusal]. It skips
 // the sweep.
 func (e HookEnv) UnpinnedBinary(ctx context.Context, own, session string) string {
+	return e.unpinnedRefusal(ctx, own, session, buildinfo.Self())
+}
+
+// unpinnedRefusal is UnpinnedBinary judged as the build self.
+func (e HookEnv) unpinnedRefusal(ctx context.Context, own, session string, self types.MagusBuild) string {
 	store, err := e.OpenJobs(ctx, session)
 	if err != nil {
 		return fmt.Sprintf("the job store of %s, which pins every binary this hands a call to, did not open: %v", session, err)
@@ -140,9 +145,9 @@ func (e HookEnv) UnpinnedBinary(ctx context.Context, own, session string) string
 	case pin.Why == "":
 		return ""
 	case pin.Unheld:
-		refused = unheldRefusal(ctx, own, session, buildinfo.Self())
+		refused = unheldRefusal(ctx, own, session, self)
 	case len(pin.Holders) > 0:
-		refused = heldRefusal(ctx, own, session, buildinfo.Self(), pin.Holders)
+		refused = heldRefusal(ctx, own, session, self, pin.Holders)
 	default:
 		return pin.Why
 	}
@@ -176,7 +181,7 @@ func heldRefusal(ctx context.Context, own, session string, self types.MagusBuild
 		if r.Authority == "" {
 			return fmt.Sprintf("job %s carries no authority, so no commit there is the root's", r.ID)
 		}
-		if _, err := gitNames(ctx, checkout, "merge-base", "--is-ancestor", stamp.Commit, r.Authority); err != nil {
+		if _, err := gitNames(ctx, checkout, "merge-base", "--is-ancestor", stamp.Commit, authorityRevision(r.Authority)); err != nil {
 			behind = append(behind, r.ID)
 		}
 	}
@@ -189,6 +194,11 @@ func heldRefusal(ctx context.Context, own, session string, self types.MagusBuild
 			return fmt.Sprintf("%s, nor does the checkout's HEAD; rebuild it at HEAD with `%s`", held, line)
 		}
 		return held + ", nor does the checkout's HEAD"
+	}
+	// Over changes an advance records a commit-plus-digest authority, not HEAD.
+	if dirty, known := holdsChanges(ctx, checkout); dirty || !known {
+		return held + "; the checkout may hold changes no commit records, and an advance would record them too, " +
+			"so a person commits or restores them before the root advances the authority to the checkout's HEAD"
 	}
 	argv := slices.Concat([]string{filepath.Join(session, "magus"), "--root", checkout, "job", "advance"}, behind)
 	if line, ok := quoteArgv(argv); ok {
