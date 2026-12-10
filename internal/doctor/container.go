@@ -6,7 +6,7 @@ import (
 
 const (
 	containerTableHeader = "documented socket locations, listed as text and never tested:"
-	containerSetHint     = "set one in your user config: user.container.api: unix://<path>"
+	containerSetHint     = "set one in your user config: user.container.socket: unix://<path>"
 )
 
 // containerSocketTable is each tool's documented socket location, as text only. Nothing
@@ -19,14 +19,14 @@ var containerSocketTable = []string{
 	"Lima: ~/.lima/<instance>/sock/, one directory per instance",
 }
 
-// checkContainerAPI reports user.container.api. Set, it names the value and connects to
+// checkContainerAPI reports user.container.socket. Set, it names the value and connects to
 // nothing. Unset, it advises and prints containerSocketTable.
 func (r *runner) checkContainerAPI() check.Check {
 	const name = "container-api"
-	if api := r.opts.cfg.User.Container.API; api != "" {
-		return check.Check{Name: name, Status: check.OK, Message: "user.container.api is " + api + " (not connected to)"}
+	if api := r.opts.cfg.User.Container.Socket; api != "" {
+		return check.Check{Name: name, Status: check.OK, Message: "user.container.socket is " + api + " (not connected to)"}
 	}
 	details := append([]string{containerTableHeader}, containerSocketTable...)
 	details = append(details, containerSetHint)
-	return check.Check{Name: name, Status: check.Advice, Message: "user.container.api is unset", Details: details}
+	return check.Check{Name: name, Status: check.Advice, Message: "user.container.socket is unset", Details: details}
 }

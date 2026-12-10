@@ -50,7 +50,7 @@ func (s *stdSuite) TestContainerWrapRefusesAnEmptyPathOrAnUnsetDialect() {
 
 func (s *stdSuite) TestContainerAPIIsAUnixSocketTheUserNamed() {
 	_, err := parseContainerAPI("", "/home/me/.config/magus/magus.yaml")
-	s.Require().ErrorContains(err, "user.container.api is unset: name the container API's socket in /home/me/.config/magus/magus.yaml")
+	s.Require().ErrorContains(err, "user.container.socket is unset: name the container API's socket in /home/me/.config/magus/magus.yaml")
 	_, err = parseContainerAPI("tcp://127.0.0.1:2375", "f")
 	s.Require().ErrorContains(err, "is not a unix:// URL")
 	_, err = parseContainerAPI("unix://docker.sock", "f")
@@ -78,7 +78,7 @@ func (s *stdSuite) TestContainerLayerRunsThroughTheNamedAPI() {
 	s.T().Setenv("XDG_CONFIG_HOME", xdgHome)
 	s.Require().NoError(os.MkdirAll(filepath.Join(xdgHome, "magus"), 0o755))
 	s.Require().NoError(os.WriteFile(filepath.Join(xdgHome, "magus", "magus.yaml"),
-		[]byte("user:\n  container:\n    api: unix://"+srv.Socket()+"\n"), 0o644))
+		[]byte("user:\n  container:\n    socket: unix://"+srv.Socket()+"\n"), 0o644))
 
 	root := s.T().TempDir()
 	s.Require().NoError(os.MkdirAll(filepath.Join(root, "src"), 0o755))

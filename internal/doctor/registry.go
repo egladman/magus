@@ -54,7 +54,7 @@ var allChecks = []checkDef{
 	},
 	{
 		Name:     "container-api",
-		Doc:      "whether user.container.api is set, and the documented socket locations of each container tool when it is not",
+		Doc:      "whether user.container.socket is set, and the documented socket locations of each container tool when it is not",
 		Evidence: check.EvidenceDeclared,
 		run:      func(_ context.Context, r *runner, _ []*types.Project) check.Check { return r.checkContainerAPI() },
 	},

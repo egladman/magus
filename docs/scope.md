@@ -122,7 +122,7 @@ what ran against what you declared. An install, switch, or resolve verb under
 
 magus does not require a second toolchain to build your projects. No container
 runtime, no language runtime to provision, no separate binary. The `container` module
-and `magus container` need a container API, named in `container.api`. A workspace that
+and `magus container` need a container API, named in `user.container.socket`. A workspace that
 imports neither never needs one ([ADR 0075](decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md)).
 The daemon carries an asterisk; see below.
 

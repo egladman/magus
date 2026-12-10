@@ -8,7 +8,7 @@ tags: [container, module, stdlib, magusfile]
 
 # container
 
-Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.api names; nothing is detected.
+Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.socket names; nothing is detected.
 
 > **Naming convention:** import the module under its bare name (`import "container"`), reach members with a backslash, and call methods in `camelCase`: `container\someMethod`.
 

@@ -1,13 +1,13 @@
 ---
 title: Container API
 order: 25
-description: "What answers at the socket named in `container.api`: the container tool's HTTP API, which magus is told about and never detects."
+description: "What answers at the socket named in `user.container.socket`: the container tool's HTTP API, which magus is told about and never detects."
 tags: [glossary, execution-and-caching]
 ---
 
 # Container API
 
-What answers at the socket named in `container.api`: the container tool's HTTP API, which
+What answers at the socket named in `user.container.socket`: the container tool's HTTP API, which
 magus is told about and never detects. The word is the key's own name, from
 [ADR 0003](../decisions/0003-running-an-invocation-on-another-operating-system.md).
 

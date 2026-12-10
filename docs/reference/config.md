@@ -242,7 +242,7 @@ magus resolves configuration from these layers, highest precedence first: a CLI 
 
 | Config key                              | Environment variable | Flag          | Type                               |
 | --------------------------------------- | -------------------- | ------------- | ---------------------------------- |
-| `user.container.api`                    | _(file only)_        | _(file only)_ | string                             |
+| `user.container.socket`                 | _(file only)_        | _(file only)_ | string                             |
 | `user.guard_policy`                     | _(file only)_        | _(file only)_ | string                             |
 | `user.knowledge_workspaces.<name>.name` | _(file only)_        | _(file only)_ | string                             |
 | `user.knowledge_workspaces.<name>.path` | _(file only)_        | _(file only)_ | string                             |

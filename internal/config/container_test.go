@@ -30,15 +30,15 @@ func (s *ContainerSuite) write(dir, body string) string {
 }
 
 func (s *ContainerSuite) TestWorkspaceMaySetNoContainerAPI() {
-	file := s.write(s.root, "user:\n  container:\n    api: unix:///var/run/docker.sock\n")
+	file := s.write(s.root, "user:\n  container:\n    socket: unix:///var/run/docker.sock\n")
 	_, err := LoadWithRoot("", s.root)
 	s.Require().ErrorContains(err, file+":2 sets user.container")
 	s.Require().ErrorContains(err, "$XDG_CONFIG_HOME/magus/magus.yaml")
 }
 
 func (s *ContainerSuite) TestTheUserConfigSetsTheContainerAPI() {
-	s.write(s.user, "user:\n  container:\n    api: unix:///var/run/docker.sock\n")
+	s.write(s.user, "user:\n  container:\n    socket: unix:///var/run/docker.sock\n")
 	cfg, err := LoadWithRoot("", s.root)
 	s.Require().NoError(err)
-	s.Equal("unix:///var/run/docker.sock", cfg.User.Container.API)
+	s.Equal("unix:///var/run/docker.sock", cfg.User.Container.Socket)
 }

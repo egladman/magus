@@ -35,10 +35,10 @@ it.
 
 ## Two kinds of layer
 
-| kind          | made by                      | holds                                    | run a program |
-| ------------- | ---------------------------- | ---------------------------------------- | ------------- |
-| placed layer  | `image\assemble`             | files and directories you name           | no            |
-| process layer | `container\layer`            | what one program added, changed, deleted | yes           |
+| kind          | made by           | holds                                    | run a program |
+| ------------- | ----------------- | ---------------------------------------- | ------------- |
+| placed layer  | `image\assemble`  | files and directories you name           | no            |
+| process layer | `container\layer` | what one program added, changed, deleted | yes           |
 
 A placed layer says: put this file here. magus reads the files from your disk and writes
 them into a layer. It needs no container and no network, and equal inputs give
@@ -135,41 +135,41 @@ A layout holds at most 125 layers. The next call is refused, and the error names
 
 magus keeps the words the OCI specifications use.
 
-| term                       | meaning                                                       | why this word                                                    |
-| -------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------- |
-| layer                      | one set of changes in an image: placed files, or a process's  | the image specification's word                                   |
-| layout                     | an OCI image layout, a directory on disk holding an image     | what every call takes and returns                                |
-| base                       | the layout an image starts from                               | kept from the `image` module                                     |
-| root filesystem            | a layout's layers applied in order                            | the image config's `rootfs`                                      |
-| whiteout, opaque whiteout  | a layer entry that deletes a path, or all of a directory's    | the image specification's words                                  |
-| history, `created_by`      | the config's record of what made each layer                   | the image specification's words                                  |
-| container                  | a running instance of an image                                | what it is                                                       |
-| container API              | what answers at `user.container.api`                          | the key's own name                                               |
-| process                    | the one program a container runs: `args`, `env`, `cwd`, `user`| the runtime specification's `process`                            |
-| mount                      | a read-only host directory a process sees                     | the runtime specification's `mounts`                             |
-| persistent directory       | a named directory kept between processes                      | it says what it is                                               |
-| shell, dialect             | what `container\wrap` runs a line in, and its flag set        | plain words; the dialect names are the guard's                   |
-| network, `none`, `egress`  | what a process can reach                                      | plain words, two values                                          |
-| key, cache entry           | what a kept layer is stored under                             | the [cache](cache.md)'s own                                      |
+| term                      | meaning                                                        | why this word                                  |
+| ------------------------- | -------------------------------------------------------------- | ---------------------------------------------- |
+| layer                     | one set of changes in an image: placed files, or a process's   | the image specification's word                 |
+| layout                    | an OCI image layout, a directory on disk holding an image      | what every call takes and returns              |
+| base                      | the layout an image starts from                                | kept from the `image` module                   |
+| root filesystem           | a layout's layers applied in order                             | the image config's `rootfs`                    |
+| whiteout, opaque whiteout | a layer entry that deletes a path, or all of a directory's     | the image specification's words                |
+| history, `created_by`     | the config's record of what made each layer                    | the image specification's words                |
+| container                 | a running instance of an image                                 | what it is                                     |
+| container API             | what answers at `user.container.socket`                        | the key's own name                             |
+| process                   | the one program a container runs: `args`, `env`, `cwd`, `user` | the runtime specification's `process`          |
+| mount                     | a read-only host directory a process sees                      | the runtime specification's `mounts`           |
+| persistent directory      | a named directory kept between processes                       | it says what it is                             |
+| shell, dialect            | what `container\wrap` runs a line in, and its flag set         | plain words; the dialect names are the guard's |
+| network, `none`, `egress` | what a process can reach                                       | plain words, two values                        |
+| key, cache entry          | what a kept layer is stored under                              | the [cache](cache.md)'s own                    |
 
 ## The docker terms magus leaves out
 
 Each is absent for a reason, not an oversight. If you know these words from another tool,
 this is the translation.
 
-| Docker term                               | in magus                                                               | why                                                                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Dockerfile, `FROM`, `RUN`, `COPY`, `ADD`  | a Buzz script: `image\pull`, `container\layer`, `image\assemble`       | magus parses no Dockerfile and maps no instruction to a call                                                |
-| stage, multi-stage                        | a magus target, and `image\LayoutTree` for the copy between them       | a stage is a unit of work, which is what a target is. The copy needed its own name                          |
-| build context                             | none: a process sees its `mounts`, a placement names its `source`      | there is no implicit directory sent to the builder                                                          |
-| squash, flatten                           | place a root filesystem with `image\LayoutTree`                        | three tools give "squash" three scopes. Placing `/` onto `scratch` makes one layer, with none of the history |
-| commit                                    | the layer `container\layer` writes                                     | in container tools it saves a container with no recipe. A magus layer always has its call                   |
-| `exec`                                    | not used for a layer                                                   | `docker exec` runs a second program in a running container. magus never does                                |
-| runtime                                   | container API                                                          | in the runtime specification it is the program that starts containers. magus talks to an API                |
-| volume                                    | persistent directory, or the config's `volumes` field                  | the image config already uses the word                                                                      |
-| bind mount, cache mount                   | mount, persistent directory                                            | two different things, named apart                                                                           |
-| layer cache                               | the key and its cache entry                                            | magus's cache is the cache. A layer is one entry in it, never the metaphor for it                           |
-| step                                      | process, layer                                                         | `--step` pauses before a subprocess. The unit here is one process                                           |
+| Docker term                              | in magus                                                          | why                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Dockerfile, `FROM`, `RUN`, `COPY`, `ADD` | a Buzz script: `image\pull`, `container\layer`, `image\assemble`  | magus parses no Dockerfile and maps no instruction to a call                                                 |
+| stage, multi-stage                       | a magus target, and `image\LayoutTree` for the copy between them  | a stage is a unit of work, which is what a target is. The copy needed its own name                           |
+| build context                            | none: a process sees its `mounts`, a placement names its `source` | there is no implicit directory sent to the builder                                                           |
+| squash, flatten                          | place a root filesystem with `image\LayoutTree`                   | three tools give "squash" three scopes. Placing `/` onto `scratch` makes one layer, with none of the history |
+| commit                                   | the layer `container\layer` writes                                | in container tools it saves a container with no recipe. A magus layer always has its call                    |
+| `exec`                                   | not used for a layer                                              | `docker exec` runs a second program in a running container. magus never does                                 |
+| runtime                                  | container API                                                     | in the runtime specification it is the program that starts containers. magus talks to an API                 |
+| volume                                   | persistent directory, or the config's `volumes` field             | the image config already uses the word                                                                       |
+| bind mount, cache mount                  | mount, persistent directory                                       | two different things, named apart                                                                            |
+| layer cache                              | the key and its cache entry                                       | magus's cache is the cache. A layer is one entry in it, never the metaphor for it                            |
+| step                                     | process, layer                                                    | `--step` pauses before a subprocess. The unit here is one process                                            |
 
 ## Related
 

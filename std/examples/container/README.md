@@ -2,7 +2,7 @@
 
 Each file is a magusfile for a small project that writes image layers by running a
 process in a container. Each `container\layer` call adds one layer, and each call is
-its own target. The container API is the one `user.container.api` names in your user
+its own target. The container API is the one `user.container.socket` names in your user
 config.
 
 | Example                                              | Shows                                                                                 |

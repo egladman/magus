@@ -1,6 +1,6 @@
 ---
 title: Name a container API
-description: Tell magus which container tool to talk to by setting user.container.api to its socket, for Docker Desktop, colima, podman machine, OrbStack and Lima on macOS. Covers what magus doctor prints, why nothing is detected, mounts and persistent directories, the platform refusal, and pruning.
+description: Tell magus which container tool to talk to by setting user.container.socket to its socket, for Docker Desktop, colima, podman machine, OrbStack and Lima on macOS. Covers what magus doctor prints, why nothing is detected, mounts and persistent directories, the platform refusal, and pruning.
 tags: [container, container api, socket, macos, docker desktop, colima, podman, orbstack, lima, doctor, config]
 ---
 
@@ -38,7 +38,7 @@ to talk to a service on the same machine. You name it in one line of your user c
    ```yaml
    user:
      container:
-       api: unix:///Users/<you>/.colima/default/docker.sock
+       socket: unix:///Users/<you>/.colima/default/docker.sock
    ```
 
    Three slashes after `unix:` are right: the first two end the scheme and the third
@@ -54,13 +54,13 @@ your machine, so it does not belong in a file your team shares.
 
 ## Where each tool listens
 
-| tool            | socket                                                                                                    | notes                                                                                                                   |
-| --------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Docker Desktop  | `/var/run/docker.sock`                                                                                    | Exists only while Settings, Advanced, "Allow the default Docker socket to be used" is on.                               |
-| colima          | `~/.colima/default/docker.sock`                                                                           | Releases before v0.4.0 used `~/.colima/docker.sock`. `colima status` prints the path your version uses.                 |
-| podman machine  | the path `podman machine inspect` prints, such as `~/.local/share/containers/podman/machine/podman.sock` | Podman serves Docker's API through a compatibility layer, which is the one magus speaks.                                |
-| OrbStack        | `/var/run/docker.sock`                                                                                    | OrbStack links that path only when you gave it admin access.                                                            |
-| Lima            | a socket under `~/.lima/<instance>/sock/`                                                                 | One directory per instance. List it with `ls` to see the file name your instance uses.                                  |
+| tool           | socket                                                                                                   | notes                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Docker Desktop | `/var/run/docker.sock`                                                                                   | Exists only while Settings, Advanced, "Allow the default Docker socket to be used" is on.               |
+| colima         | `~/.colima/default/docker.sock`                                                                          | Releases before v0.4.0 used `~/.colima/docker.sock`. `colima status` prints the path your version uses. |
+| podman machine | the path `podman machine inspect` prints, such as `~/.local/share/containers/podman/machine/podman.sock` | Podman serves Docker's API through a compatibility layer, which is the one magus speaks.                |
+| OrbStack       | `/var/run/docker.sock`                                                                                   | OrbStack links that path only when you gave it admin access.                                            |
+| Lima           | a socket under `~/.lima/<instance>/sock/`                                                                | One directory per instance. List it with `ls` to see the file name your instance uses.                  |
 
 Write `~` out as your home directory in the config. The tool's own commands help: the
 Docker command line prints the endpoint of each of its contexts with `docker context ls`,
@@ -74,20 +74,20 @@ channel and has no socket.
 With the key unset:
 
 ```text
-container-api: user.container.api is unset
+container-api: user.container.socket is unset
   documented socket locations, listed as text and never tested:
   Docker Desktop: /var/run/docker.sock, present only while 'Allow the default Docker socket to be used' is on
   colima: ~/.colima/default/docker.sock (releases before v0.4.0: ~/.colima/docker.sock)
   podman machine: the path 'podman machine inspect' prints, such as ~/.local/share/containers/podman/machine/podman.sock
   OrbStack: /var/run/docker.sock, linked only with admin access
   Lima: ~/.lima/<instance>/sock/, one directory per instance
-  set one in your user config: user.container.api: unix://<path>
+  set one in your user config: user.container.socket: unix://<path>
 ```
 
 It is advice, not a failure. With the key set:
 
 ```text
-container-api: user.container.api is unix:///Users/<you>/.colima/default/docker.sock (not connected to)
+container-api: user.container.socket is unix:///Users/<you>/.colima/default/docker.sock (not connected to)
 ```
 
 "Not connected to" is literal. `doctor` never opens the socket, never checks the file
@@ -108,7 +108,7 @@ then the usual paths. magus reads none of them, on purpose.
 - The cost is one line, written once per machine.
 
 So an unset key is refused by name: every call that needs the container API fails and
-names `user.container.api` and the config file path to edit.
+names `user.container.socket` and the config file path to edit.
 
 ## What a process sees
 
@@ -148,13 +148,13 @@ A persistent directory is named, kept between processes, and lives on the Linux 
 the virtual machine, which is where the tools put fast storage. Use it for a compiler
 cache or a package download directory.
 
-| | mount | persistent directory |
-| --- | --- | --- |
-| lives | in your checkout | in the container tool's machine |
-| the process may | read | read and write |
-| in the layer | never | never |
-| in the cache key | its contents | its name and destination only |
-| risk | slow on macOS | can change a result without changing the key |
+|                  | mount            | persistent directory                         |
+| ---------------- | ---------------- | -------------------------------------------- |
+| lives            | in your checkout | in the container tool's machine              |
+| the process may  | read             | read and write                               |
+| in the layer     | never            | never                                        |
+| in the cache key | its contents     | its name and destination only                |
+| risk             | slow on macOS    | can change a result without changing the key |
 
 The last row is the one to remember. A mount's contents are hashed, so a change rebuilds
 the layer. A persistent directory's contents are not, so a stale one is invisible. Use it

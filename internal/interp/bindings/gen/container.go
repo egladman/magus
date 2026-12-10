@@ -15,7 +15,7 @@ import (
 )
 
 // RegisterContainer builds the "container" module map and returns it.
-// Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.api names; nothing is detected.
+// Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.socket names; nothing is detected.
 func RegisterContainer(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = ctx
 	_ = sess

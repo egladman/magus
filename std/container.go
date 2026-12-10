@@ -19,10 +19,10 @@ import (
 )
 
 // Container is the Buzz container module. It runs one process over an image layout
-// through the container API user.container.api names, and writes one more layer.
+// through the container API user.container.socket names, and writes one more layer.
 var Container = Module{
 	Name: "container",
-	Doc:  "Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.api names; nothing is detected.",
+	Doc:  "Run one process in a container made from an image layout, and write a new layout holding one more layer: the paths that process changed. The container API is the one user.container.socket names; nothing is detected.",
 	Methods: []Method{
 		{
 			Name: "layer",
@@ -132,7 +132,7 @@ func containerLayer(ctx context.Context, site containerSite, from, to string, ca
 	return manifestToTypes(m), nil
 }
 
-// containerSocket reads user.container.api and answers its socket path. Unset, it
+// containerSocket reads user.container.socket and answers its socket path. Unset, it
 // refuses naming the key and the user config file: magus tests no socket path.
 func containerSocket(root string) (string, error) {
 	cfg, err := config.LoadWithRoot("", root)
@@ -140,21 +140,21 @@ func containerSocket(root string) (string, error) {
 	if err != nil && !errors.As(err, &unknown) {
 		return "", fmt.Errorf("container\\layer: %w", err)
 	}
-	return parseContainerAPI(cfg.User.Container.API, userConfigFile())
+	return parseContainerAPI(cfg.User.Container.Socket, userConfigFile())
 }
 
 // parseContainerAPI answers the socket path of a unix:// URL. file names the config
 // file in a refusal.
 func parseContainerAPI(api, file string) (string, error) {
 	if api == "" {
-		return "", fmt.Errorf("container\\layer: user.container.api is unset: name the container API's socket in %s, such as user.container.api: unix:///var/run/docker.sock, and `magus doctor` lists where each tool documents it", file)
+		return "", fmt.Errorf("container\\layer: user.container.socket is unset: name the container API's socket in %s, such as user.container.socket: unix:///var/run/docker.sock, and `magus doctor` lists where each tool documents it", file)
 	}
 	socket, ok := strings.CutPrefix(api, "unix://")
 	if !ok {
-		return "", fmt.Errorf("container\\layer: user.container.api %q is not a unix:// URL: magus speaks to a container API over a local socket only", api)
+		return "", fmt.Errorf("container\\layer: user.container.socket %q is not a unix:// URL: magus speaks to a container API over a local socket only", api)
 	}
 	if !filepath.IsAbs(socket) {
-		return "", fmt.Errorf("container\\layer: user.container.api %q does not name an absolute socket path", api)
+		return "", fmt.Errorf("container\\layer: user.container.socket %q does not name an absolute socket path", api)
 	}
 	return socket, nil
 }

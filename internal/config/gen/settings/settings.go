@@ -1174,8 +1174,8 @@ var Settings = []configuration.Setting{
 		Doc:      "The absolute path of a Buzz module whose guard rules only add to the workspace's. Only `magus shell` reads it",
 	},
 	{
-		GoPath:   "User.Container.API",
-		YamlPath: "user.container.api",
+		GoPath:   "User.Container.Socket",
+		YamlPath: "user.container.socket",
 		Kind:     command.String,
 	},
 }

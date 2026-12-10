@@ -55,7 +55,7 @@ build_arm64 ──> image_arm64 ─┘
 A tool that would edit the image filesystem (`useradd`, `update-ca-certificates`) can be
 replaced by a target that writes its output: `/etc/passwd` is a file Buzz writes. A tool
 whose result is not a file you can write, such as a package manager, runs in a process
-layer. That needs a container API named in `user.container.api`; see
+layer. That needs a container API named in `user.container.socket`; see
 [Name a container API](name-a-container-api.md). The `image` module itself never needs one.
 
 ## Place from another layout with `LayoutTree`
@@ -215,15 +215,15 @@ the platform manifests and `Layout.Manifest(ctx, platform)` reads one.
 `image\assemble` runs nothing, so a program at build time goes to `container\layer`. These
 are what neither call does:
 
-| Not here                                      | Instead                                                                                                                                                         |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A writable host mount for a build             | A mount is read-only. Place the sources as a layer with `image\assemble`, or write into the image.                                                              |
-| Cache or SSH mounts as such                   | A persistent directory keeps a cache between processes. An SSH agent or secret is not passed into a process, and a secret a program writes into a file stays in the layer. |
-| Running a finished image                      | Not decided: `container\layer` makes layers, and a container it starts lasts for one program.                                                                  |
-| A device node or named pipe in a layer        | Refused, naming the path.                                                                                                                                       |
-| A layout the container API runs by emulation  | Refused. Pull a base for the architecture the container API runs.                                                                                              |
-| Parsing a Dockerfile                          | A Buzz script. [ADR 0018](../../decisions/0018-magus-assembles-oci-images.md) refuses to read one.                                                              |
-| Windows images                                | Not yet: platforms are linux/amd64 (variant v1, v2 or v3) and linux/arm64.                                                                                      |
+| Not here                                     | Instead                                                                                                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A writable host mount for a build            | A mount is read-only. Place the sources as a layer with `image\assemble`, or write into the image.                                                                         |
+| Cache or SSH mounts as such                  | A persistent directory keeps a cache between processes. An SSH agent or secret is not passed into a process, and a secret a program writes into a file stays in the layer. |
+| Running a finished image                     | Not decided: `container\layer` makes layers, and a container it starts lasts for one program.                                                                              |
+| A device node or named pipe in a layer       | Refused, naming the path.                                                                                                                                                  |
+| A layout the container API runs by emulation | Refused. Pull a base for the architecture the container API runs.                                                                                                          |
+| Parsing a Dockerfile                         | A Buzz script. [ADR 0018](../../decisions/0018-magus-assembles-oci-images.md) refuses to read one.                                                                         |
+| Windows images                               | Not yet: platforms are linux/amd64 (variant v1, v2 or v3) and linux/arm64.                                                                                                 |
 
 ### Not built yet
 

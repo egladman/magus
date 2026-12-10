@@ -13,7 +13,7 @@ The interpreter a magusfile runs on; magus embeds the Buzz engine.
 
 The Docker Engine API is a container tool's HTTP API and has no relation to this engine.
 [ADR 0075](../decisions/0075-a-process-run-in-a-container-writes-one-image-layer.md) uses
-that name only as the API's proper name, and calls what answers at `container.api` the
+that name only as the API's proper name, and calls what answers at `user.container.socket` the
 [container API](container-api.md).
 
 ## Example

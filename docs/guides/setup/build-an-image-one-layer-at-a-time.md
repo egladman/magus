@@ -172,16 +172,16 @@ target runs, and the layer cache decides which of its layers run again.
 ## Step 3: layer two, compile the database
 
 ```buzz
-    final database = container\layer(toolchain, to: "out/image/database",
-        process: container\Process{
-            args = container\wrap("cd /src && ./configure --prefix=/usr/local/db --with-llvm && make -j8 && make install", shell: bash),
-            env = {"CC": "clang-19", "CXX": "clang++-19"},
-            cwd = "/",
-            user = root,
-        },
-        network: container\Network.none,
-        mounts: [container\Mount{ source = "vendor/db", destination = "/src" }],
-        persistentDirs: [container\PersistentDir{ name = "ccache", destination = "/root/.cache/ccache" }]);
+final database = container\layer(toolchain, to: "out/image/database",
+    process: container\Process{
+        args = container\wrap("cd /src && ./configure --prefix=/usr/local/db --with-llvm && make -j8 && make install", shell: bash),
+        env = {"CC": "clang-19", "CXX": "clang++-19"},
+        cwd = "/",
+        user = root,
+    },
+    network: container\Network.none,
+    mounts: [container\Mount{ source = "vendor/db", destination = "/src" }],
+    persistentDirs: [container\PersistentDir{ name = "ccache", destination = "/root/.cache/ccache" }]);
 ```
 
 Three things are new:
@@ -213,13 +213,13 @@ layer 2 miss <key>: input differs (mounts:/src)
 `mounts:/src` is the key input that changed. The values you can meet after `input
 differs`:
 
-| shown                    | what changed                                        |
-| ------------------------ | --------------------------------------------------- |
-| `args`                   | the program or its arguments                        |
-| `env`                    | an environment variable's name or value             |
-| `cwd`, `user`, `network` | that field                                          |
-| `mounts:<destination>`   | the files under that mount                          |
-| `parent`                 | a layer below missed, so this one cannot match      |
+| shown                    | what changed                                   |
+| ------------------------ | ---------------------------------------------- |
+| `args`                   | the program or its arguments                   |
+| `env`                    | an environment variable's name or value        |
+| `cwd`, `user`, `network` | that field                                     |
+| `mounts:<destination>`   | the files under that mount                     |
+| `parent`                 | a layer below missed, so this one cannot match |
 
 `parent` is the one to understand. Layers stack, so if layer 1 is rebuilt, layer 2 started
 from different bytes and rebuilds as well. Its line says `parent`, and layer 1's line says
@@ -231,16 +231,16 @@ A miss gives one of four reasons: `no entry` (never built), `input differs`,
 ## Step 4: layer three, the extensions
 
 ```buzz
-    final extensions = container\layer(database, to: "out/image/extensions",
-        process: container\Process{
-            args = container\wrap("make -C /ext PG_CONFIG=/usr/local/db/bin/db-config install", shell: bash),
-            env = {"CC": "clang-19"},
-            cwd = "/",
-            user = root,
-        },
-        network: container\Network.none,
-        mounts: [container\Mount{ source = "vendor/ext", destination = "/ext" }],
-        persistentDirs: [container\PersistentDir{ name = "ccache", destination = "/root/.cache/ccache" }]);
+final extensions = container\layer(database, to: "out/image/extensions",
+    process: container\Process{
+        args = container\wrap("make -C /ext PG_CONFIG=/usr/local/db/bin/db-config install", shell: bash),
+        env = {"CC": "clang-19"},
+        cwd = "/",
+        user = root,
+    },
+    network: container\Network.none,
+    mounts: [container\Mount{ source = "vendor/ext", destination = "/ext" }],
+    persistentDirs: [container\PersistentDir{ name = "ccache", destination = "/root/.cache/ccache" }]);
 ```
 
 This is why layers are worth having. An extension that needs a different flag changes
@@ -254,14 +254,14 @@ Put slow, stable work low in the stack and the thing you are still adjusting at 
 
 ### What breaks, and how to read it
 
-| you see                                                          | cause and fix                                                                                                                                                                  |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `container: network is required: name none or egress`            | The call has no `network:` argument. Name one.                                                                                                                                 |
-| `Temporary failure resolving` in a process's output, then a failure | The layer says `none` and runs a package manager or `git clone`. Make it `egress`, or mount what it fetches.                                                              |
-| a miss on a layer you did not touch, `input differs (parent)`    | A layer below it missed. Read the lowest miss in the output.                                                                                                                   |
-| a hit that serves stale packages                                 | An `egress` layer is served from the cache. Run the target under the `update` charm.                                                                                           |
-| a compile that passes on your machine and fails here             | The program sees only the image, its mounts and its persistent directories. A file it needs from your checkout must be a `mounts` entry.                                       |
-| the same sources give different results                          | A persistent directory held something stale. Delete it and rebuild.                                                                                                            |
+| you see                                                             | cause and fix                                                                                                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `container: network is required: name none or egress`               | The call has no `network:` argument. Name one.                                                                                           |
+| `Temporary failure resolving` in a process's output, then a failure | The layer says `none` and runs a package manager or `git clone`. Make it `egress`, or mount what it fetches.                             |
+| a miss on a layer you did not touch, `input differs (parent)`       | A layer below it missed. Read the lowest miss in the output.                                                                             |
+| a hit that serves stale packages                                    | An `egress` layer is served from the cache. Run the target under the `update` charm.                                                     |
+| a compile that passes on your machine and fails here                | The program sees only the image, its mounts and its persistent directories. A file it needs from your checkout must be a `mounts` entry. |
+| the same sources give different results                             | A persistent directory held something stale. Delete it and rebuild.                                                                      |
 
 ## Step 5: ship a small image
 

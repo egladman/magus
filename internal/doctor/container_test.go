@@ -23,7 +23,7 @@ func (s *containerAPISuite) TestDoctorContainerOpensNothing() {
 	s.T().Setenv("DOCKER_HOST", "unix:///nonexistent/never-read.sock")
 	got := s.run(config.Config{})
 	s.Equal(check.Advice, got.Status)
-	s.Equal("user.container.api is unset", got.Message)
+	s.Equal("user.container.socket is unset", got.Message)
 	want := append([]string{containerTableHeader}, containerSocketTable...)
 	s.Equal(append(want, containerSetHint), got.Details)
 	for _, d := range got.Details {
@@ -33,9 +33,9 @@ func (s *containerAPISuite) TestDoctorContainerOpensNothing() {
 
 func (s *containerAPISuite) TestASetKeyIsReportedAndNotConnectedTo() {
 	var cfg config.Config
-	cfg.User.Container.API = "unix:///nonexistent/engine.sock"
+	cfg.User.Container.Socket = "unix:///nonexistent/engine.sock"
 	got := s.run(cfg)
 	s.Equal(check.OK, got.Status)
-	s.Equal("user.container.api is unix:///nonexistent/engine.sock (not connected to)", got.Message)
+	s.Equal("user.container.socket is unix:///nonexistent/engine.sock (not connected to)", got.Message)
 	s.Empty(got.Details)
 }
