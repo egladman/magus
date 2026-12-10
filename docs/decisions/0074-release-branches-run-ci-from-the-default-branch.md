@@ -95,7 +95,7 @@ so far is a tag on `main`, and `release.yaml` enforces that.
 If a release branch were cut from `main` today, it would carry all 3,661 lines and its
 own copy of every action, and costs 2 and 3 would begin on the first backport.
 
-One change is in flight. Job `gate-setup-steps` removes `hack/ci/run-with-harnesses.buzz`
+One change is in flight. Job `gate-setup-steps` removes hack/ci/run-with-harnesses.buzz
 and has CI spell out two named steps, one that installs the agent harnesses and one
 that installs project dependencies, plus `magus queue gate --setup` (**brief**; its
 checkout is another job's and was not read). That follows the owner's rule that a
