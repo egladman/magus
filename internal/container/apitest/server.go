@@ -111,11 +111,11 @@ func New(t testing.TB) *Server {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) }) // a leftover temp dir fails no test
 	s := &Server{
-		socket: filepath.Join(dir, "api.sock"),
+		socket:   filepath.Join(dir, "api.sock"),
 		images:   map[string]*Tree{},
 		imageIDs: map[string]string{},
-		boxes:  map[string]*box{},
-		names:  map[string]string{},
+		boxes:    map[string]*box{},
+		names:    map[string]string{},
 	}
 	ln, err := net.Listen("unix", s.socket)
 	if err != nil {
