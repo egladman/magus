@@ -13,4 +13,5 @@ export object QueueCapabilities {
     queueLabel: str = "",
     committer: Person = Person{},
     setup: QueueSetup? = null,
+    buildsCandidates: bool = false,
 }

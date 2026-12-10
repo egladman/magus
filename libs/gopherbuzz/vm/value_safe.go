@@ -45,7 +45,7 @@ var (
 
 // IntValue returns a Buzz integer Value holding n wrapped to 48 bits, the
 // width of upstream's int and of the nanbox payload.
-func IntValue(n int64) Value { return Value{t: tagInt, n: uint64(n<<16>>16)} }
+func IntValue(n int64) Value { return Value{t: tagInt, n: uint64(n << 16 >> 16)} }
 
 // wideValue returns bits as an int64 Value, or as a uint64 one when unsigned is
 // set. This build carries all 64 bits in n, so nothing is boxed.

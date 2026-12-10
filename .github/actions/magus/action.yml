@@ -72,15 +72,19 @@ runs:
         # shell metacharacters would execute if templated into the run line.
         INPUT_COMMAND: ${{ inputs.command }}
       # Passing the command through the environment rather than templating it into the
-      # run line is what makes this safe, and it is sufficient on its own - an unquoted
-      # expansion word-splits, it does not interpret `;` or `|` as operators, so
-      # `version; echo PWNED` reaches magus as three arguments and is refused by argument
-      # parsing. A shell-metacharacter reject used to sit here and could only ever have
-      # rejected commands that were already safe.
-      #
-      # Word-split is intentional: INPUT_COMMAND is a space-separated argv.
-      # shellcheck disable=SC2086
-      run: magus $INPUT_COMMAND
+      # run line is what makes this safe. xargs splits INPUT_COMMAND into words by sh
+      # quoting rules, so `--stdin-file 'a plan.json'` reaches magus as two
+      # arguments, and expands nothing: no variable, glob or substitution, and `;` or `|`
+      # is a word magus refuses, never an operator. Splitting through a file, not a pipe
+      # into the loop, lets pipefail stop the step on an unmatched quote rather than run
+      # a truncated command. bash 3.2 has no `mapfile -d`, hence the read loop.
+      run: |
+        words="$RUNNER_TEMP/magus-words-$$"
+        printf '%s\n' "$INPUT_COMMAND" | xargs printf '%s\0' > "$words"
+        argv=()
+        while IFS= read -r -d '' word; do argv+=("$word"); done < "$words"
+        rm -f "$words"
+        magus "${argv[@]}"
 
     # The write half of the history round trip; setup-magus does the read half. A shard
     # that ran is a shard with timings worth keeping, so this is keyed on `shard` being

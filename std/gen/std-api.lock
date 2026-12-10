@@ -133,6 +133,7 @@ math.trunc
 merge.deep
 merge.json
 merge.shallow
+mergequeue.validate
 net.freePort
 net.isPortOpen
 net.waitForPort

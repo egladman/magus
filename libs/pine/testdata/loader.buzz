@@ -1,0 +1,106 @@
+import "pine";
+import "serialize";
+
+enum Tag { loaded, saved, offline, save, skip, typed, keyed, picked, sent, step }
+
+object Msg {
+    tag: Tag,
+}
+
+object Model {
+    name: str = "",
+    draft: str = "",
+    status: str = "Loading.",
+    skipped: int = 0,
+    sent: int = 0,
+}
+
+fun init(flags: {str: str}) > Model {
+    return mut Model{};
+}
+
+fun start(model: Model) > [pine\Effect::<Msg>] {
+    return [pine\send::<Msg>(pine\Request{ url = "/v1/items/1" }, done: Msg{ tag = .loaded }, failed: Msg{ tag = .offline })];
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
+    match (msg.tag) {
+        .loaded -> {
+            if (event.response -> resp) {
+                final doc = resp.json();
+                if (doc.error -> err) {
+                    model.status = "Bad answer: {err.message}";
+                } else {
+                    model.name = doc.value!.map()?["name"]?.stringValue() ?? "";
+                    model.draft = model.name;
+                    model.status = "Loaded {resp.status}.";
+                }
+            }
+        },
+        .offline -> {
+            model.status = "Offline: {event.error?.message ?? ""}";
+        },
+        .typed -> {
+            model.draft = event.value;
+        },
+        .keyed -> {
+            if (event.key == "Escape") {
+                model.draft = model.name;
+            }
+        },
+        .save -> {
+            final body = serialize\jsonEncode({"name": model.draft});
+            final req = pine\Request{ method = .patch, url = "/v1/items/1", query = {"request_id": "r1"}, body = pine\json(body) };
+            return [pine\send::<Msg>(req, done: Msg{ tag = .saved }, failed: Msg{ tag = .offline })];
+        },
+        .saved -> {
+            if (event.response -> resp) {
+                model.name = model.draft;
+                model.status = "Saved {resp.status}.";
+            }
+        },
+        .skip -> {
+            model.skipped = model.skipped + 1;
+        },
+        .picked -> {
+            final req = pine\Request{ method = .post, url = "/v1/items/1/photos", query = {"shot": "front"}, body = pine\file(event.files[0]) };
+            return [pine\withProgress::<Msg>(pine\send::<Msg>(req, done: Msg{ tag = .sent }, failed: Msg{ tag = .offline }), progress: Msg{ tag = .step })];
+        },
+        .step -> {
+            model.status = "Sending {event.loaded} of {event.total}.";
+        },
+        .sent -> {
+            model.sent = model.sent + 1;
+            model.status = "Sent.";
+        },
+    }
+    return [];
+}
+
+fun view(model: Model) > pine\Node::<Msg> {
+    final field = pine\on::<Msg>(
+        pine\textInput::<Msg>("Name", attrs: [], value: model.draft, input: Msg{ tag = .typed }),
+        event: pine\On.keydown,
+        msg: Msg{ tag = .keyed },
+    );
+    return pine\div::<Msg>([], children: [
+        field,
+        pine\fileInput::<Msg>("Photo", attrs: [], accept: "image/*", capture: pine\Capture.environment, picked: Msg{ tag = .picked }),
+        pine\status::<Msg>([pine\text::<Msg>(model.status)]),
+        pine\text::<Msg>("Skipped {model.skipped}."),
+    ]);
+}
+
+fun keys(model: Model) > [pine\Key::<Msg>] {
+    return [pine\key::<Msg>("Enter", msg: Msg{ tag = .save }), pine\key::<Msg>("s", msg: Msg{ tag = .skip })];
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = pine\mount::<Model, Msg>(
+        "app",
+        program: pine\Program::<Model, Msg>{ init = init, start = start, update = update, view = view, keys = keys },
+    );
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

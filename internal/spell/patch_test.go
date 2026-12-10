@@ -497,7 +497,7 @@ var goldenBuiltins = map[string]spells.Descriptor{
 			"podman-build":    {Command: spells.Command{Bin: "podman", Args: []string{"build"}, Hints: goldenPodmanHints}},
 			"podman-push":     {Command: spells.Command{Bin: "podman", Args: []string{"push"}, External: spells.ExternalMutates, Hints: goldenPodmanHints}},
 			"podman-manifest": {Command: spells.Command{Bin: "podman", Args: []string{"manifest"}, Hints: goldenPodmanHints}},
-			"podman-run":      {Command: spells.Command{Bin: "podman", Args: []string{"run", "--rm"}, Hints: goldenPodmanHints}},
+			"podman-run":      {Command: spells.Command{Bin: "podman", Args: []string{"run", "--rm"}, Capture: true, Hints: goldenPodmanHints}},
 			"machine": {Kind: "service", Command: spells.Command{Bin: "podman", Args: []string{"machine", "start"}}, Service: &spells.Service{
 				Start:     spells.Command{Bin: "podman", Args: []string{"machine", "start"}},
 				Readiness: spells.Command{Bin: "podman", Args: []string{"info"}},

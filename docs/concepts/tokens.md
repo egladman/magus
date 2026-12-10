@@ -209,7 +209,10 @@ does is enforce every layer it can prove: a record in `tokens.d` cannot grant mo
 than a mint could, a token never mints one wider than itself, an open stream ends
 when its token does, the operator token never leaves loopback, and every mint is
 recorded. On Linux, landlock keeps a target from reading the operator file;
-elsewhere nothing does, and `magus doctor` says so.
+elsewhere nothing does, and `magus doctor` says so. Before an agent runs `gh`,
+`security`, `op` or a git fetch or push, the person alone sees which session and
+job asked; that notice helps them recognize a legitimate keychain prompt and
+authenticates nothing.
 
 ## What the trail records
 

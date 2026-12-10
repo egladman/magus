@@ -112,8 +112,10 @@ func planBytes(t *testing.T, ids ...string) []byte {
 func verdictFiles(t *testing.T, id string) map[string][]byte {
 	t.Helper()
 	var buf bytes.Buffer
-	require.NoError(t, writeVerdict(&buf, waiting(id)))
-	return map[string][]byte{VerdictFile: buf.Bytes()}
+	s := NewVerdictStream(&buf)
+	require.NoError(t, s.Record(waiting(id), ""))
+	require.NoError(t, s.End(base))
+	return map[string][]byte{"verdicts.jsonl": buf.Bytes()}
 }
 
 func TestArtifactFollowerUnpacksArtifactsAcrossPollsAndIsDoneOnceTheRunCompletes(t *testing.T) {
@@ -357,7 +359,7 @@ func TestAnArtifactPastItsBoundsIsRejected(t *testing.T) {
 		many[fmt.Sprint(i)] = nil
 	}
 	big := bytes.Repeat([]byte{0}, maxUnpackedBytes+1)
-	r.lists(false, r.artifact(VerdictArtifactPrefix+"1", many), r.artifact(VerdictArtifactPrefix+"2", map[string][]byte{VerdictFile: big}))
+	r.lists(false, r.artifact(VerdictArtifactPrefix+"1", many), r.artifact(VerdictArtifactPrefix+"2", map[string][]byte{"verdicts.jsonl": big}))
 	batch, err := f.Poll(context.Background())
 	require.NoError(t, err)
 	require.Len(t, batch.Rejected, 2)

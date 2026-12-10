@@ -551,6 +551,9 @@ var auditBundled = []string{
 	// that package's tests run capture.buzz there. gen holds copies.
 	filepath.Join("libs", "pine", "demo"),
 	filepath.Join("libs", "pine", "gen"),
+	// The workload gen files import paths rooted at libs/gopherbuzz, which
+	// the audit has no per-project root to resolve; its benchmarks run them.
+	filepath.Join("libs", "gopherbuzz", "benchmarks", "buzzgen", "workloads"),
 }
 
 type bindingsSuite struct {

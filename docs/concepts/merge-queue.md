@@ -291,9 +291,9 @@ generated file, a candidate tree or a review proof from a verdict.
 - **A kick-back shows the author's bytes as text.** Its words are apply's, from facts it
   checked against the plan; what the verdict said is shown in a fence longer than any
   run of backticks in it, capped at 4 KiB, and every file name is a code span, quoted
-  when it holds a line break or another character that is not printable. The lines that
-  reproduce the run come from apply's own `--reproduce-gate` and
-  `--reproduce-regenerate`, never from the verdict.
+  when it holds a line break or another character that is not printable. A kick-back
+  shows no command line: the argv a verdict records was written by a job running the
+  change's code.
 - **Generated means declared.** A file is generated when some target declares it as its
   output (`magus describe file` says `output`), read from main's declarations. A
   `linguist-generated` attribute alone makes nothing generated: a vendored tree so marked
@@ -362,35 +362,74 @@ How the provider's own credential is scoped is a separate question, answered und
 
 Every subcommand writes JSONL events (`mergequeue.event/v1alpha1`) on stdout. Hook output and
 errors go to stderr. A usage mistake exits 2; a queue that ran and failed exits 1.
+`validate` without `--verdicts` writes its verdict stream on stdout instead, and its
+events go to stderr.
 
 | Subcommand | Reads                                          | Writes                                                                       | Rights                       |
 | ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------- |
 | `describe` | the provider                                   | setup steps, or a `mergequeue.capabilities/v1alpha1` document with `-o json` | read                         |
 | `ls`       | the provider                                   | a `mergequeue.changes/v1alpha1` document                                     | read                         |
 | `plan`     | changes (stdin or `--changes`)                 | a `mergequeue.plan/v1alpha1` file                                            | read                         |
-| `validate` | the plan (stdin, with `--stdin`)               | the plan and one `mergequeue.verdict/v1alpha1` per change                    | read; runs the changes' code |
+| `validate` | the plan (stdin, with `--stdin`)               | a verdict stream: one `mergequeue.verdict/v1alpha1` per change, then an end  | read; runs the changes' code |
 | `apply`    | a source: the plan, then verdicts as they come | merges through the provider                                                  | write; runs no change's code |
 
 ```sh
 magus queue ls --provider github --base main > changes.json
 magus queue plan --changes changes.json --provider github --out plan.json
-magus queue validate --stdin --verdicts verdicts \
-  --gate 'magus run ci --no-default-charms' \
-  --regenerate 'magus run generate:rw' < plan.json
+magus queue validate --stdin --verdicts verdicts/verdicts.jsonl \
+  --regenerate 'magus run generate:rw' -- magus run ci --no-default-charms < plan.json
 magus queue apply --provider github --base main \
-  --regenerate 'magus --sandbox=best-effort run generate:rw' \
-  --reproduce-gate 'magus run ci --no-default-charms' \
-  --reproduce-regenerate 'magus run generate:rw' verdicts
+  --regenerate 'magus --sandbox=best-effort run generate:rw' verdicts
 ```
 
-`--reproduce-gate` and `--reproduce-regenerate` repeat validation's `--gate` and
-`--regenerate` for apply, which never runs them: a kick-back validation decided shows
-them as the way to run it again. A verdict records its own, but apply never shows a line
-a job running the change's code wrote. Without them a kick-back shows no reproduction.
+### validate runs one argv
 
-A hook line needs no cache variable: the queue gives every hook its candidate's own home
-(see [the trust model](#trust-model)), so the line is one a person can paste and run as it
-stands; each verdict records the lines validation ran.
+Everything after `--` is the check, run as given with no shell in each stacked
+candidate's box, the change's affected projects added before the argv's own `--`. Its
+stdin is `/dev/null`, and each candidate's output reaches stderr in one piece once it
+ends, so parallel candidates never interleave. Setup is the check's own: a target that
+needs installed dependencies declares them, as `ci` does. `--only <id>` reproduces one
+change, building the chain beneath it.
+
+| Exit | Meaning                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------ |
+| 0    | every candidate passed                                                                           |
+| 1    | a candidate failed; its verdict is recorded                                                      |
+| 2    | a usage mistake                                                                                  |
+| 3    | the queue could not judge: the check exited 126 or 127, a signal ended it, or the machine failed |
+
+A check that could not run (126, 127, a program that does not start) or that a signal
+ended says nothing about the change. It never condemns a candidate: validation stops,
+writes no end record, and every change waits for the next run. A signal validate itself
+receives (SIGINT, SIGTERM, SIGHUP) goes to each running check's process group, and
+validate then exits by the same signal.
+
+A provider that builds candidates in a merge queue of its own reports
+`builds_candidates` in its capabilities; the plan names it, and validate refuses the
+plan by name. The provider's candidate is the one to check, with plain `magus run ci`.
+
+A Buzz script calls the same Go function as the CLI, with `magus run <target>` as the
+check. The target is resolved before any box starts, so a typo comes back as a
+diagnostic ([MGS1006](../reference/codes/magusfile/MGS1006.md)):
+
+```buzz
+import "mergequeue";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final res = mergequeue\validate("plan.json", target: "ci");
+    if (res.error -> err) {
+        throw err.message;
+    }
+    foreach (v in res.value!) {
+        std\print("{v.change} {v.result}");
+    }
+}
+```
+
+The queue gives every check its candidate's own home (see
+[the trust model](#trust-model)), so the argv is one a person can paste and run as it
+stands; each verdict records the argv validation ran.
 
 The checkout the queue works in is the one at magus's global `--root` (`-C`), before the
 subcommand as with git, and every relative path resolves against it. magus's other global
@@ -420,7 +459,7 @@ CPUs when zero, for `plan` and `validate` alike.
 
 | Source      | What it reads                                                       |
 | ----------- | ------------------------------------------------------------------- |
-| `<dir>`     | the directory `validate --verdicts` writes                          |
+| `<dir>`     | the streams `validate --verdicts` writes in it or one level down    |
 | `run:<run>` | the artifacts of a validation run, `<run>` as the provider names it |
 
 The GitHub provider names a run `<owner>/<name>/runs/<id>`. When the text before the
@@ -428,8 +467,11 @@ first `:` reads as a URL scheme of two or more characters, the source is a schem
 scheme other than `run` is a usage error. Write `./x:y` for a directory whose name would
 read as one; a one-letter scheme is a Windows drive, so `C:\queue` is a directory.
 
-`apply` follows its source until the source is complete: a directory once `.done`
-appears in it, a run once it has completed. `--once` applies what the source holds now
+`apply` follows its source until the source is complete: a directory once every stream
+in it carries its end record, a run once it has completed. A complete source holding no
+verdict on any change the plan admitted is refused, as is a stream with no end record,
+one whose count disagrees with its records, or one decided against another base commit.
+A change no verdict reached counts as not passed and waits. `--once` applies what the source holds now
 and stops, leaving the rest queued; `--interval` sets how often a follow reads the source
 and is refused with `--once`. Each update commit the queue pushes is committed by the
 committer the provider's `describe` names; `--committer "Name <email>"` overrides it,
@@ -563,7 +605,8 @@ part of the run.
 
 ## Hooks on each candidate
 
-A hook is a command and its arguments, not a shell line. `--gate`, `--regenerate` and
+A hook is a command and its arguments, not a shell line. Validate's gate is the argv after
+`--`, run as it stands. `--regenerate` and
 `--facts` are read once, when the flags are, as sh words: quotes and backslashes group
 and escape, and nothing else is shell. A variable, a command substitution, a pipe, `;`,
 `&&`, a redirection, a glob, a comment or a leading `NAME=value` is refused with
@@ -576,7 +619,7 @@ run <target> [project...]` takes projects:
 
 | Hook                    | Arguments                                                         | Stdin                          |
 | ----------------------- | ----------------------------------------------------------------- | ------------------------------ |
-| `validate --gate`       | the change's affected projects                                    | nothing                        |
+| `validate -- <command>` | the change's affected projects                                    | `/dev/null`                    |
 | `validate --regenerate` | the change's affected projects                                    | the generated paths to rewrite |
 | `apply --regenerate`    | the projects that generate those paths, or every one if unbounded | the generated paths to rewrite |
 | `--facts`               | the fact asked for: `affected`, `outputs`, `generation` or `all`  | what that fact takes           |
@@ -589,7 +632,7 @@ to gate and validates green. So `magus run ci --no-default-charms` runs as `magu
 
 No `--` separates the projects from the hook's own words, since `magus run` reads what
 follows `--` as the tool's arguments rather than projects. A project path can begin
-with `-` (a change can add a directory named `--gate=x`), so planning kicks back a
+with `-` (a change can add a directory named `--all=x`), so planning kicks back a
 change whose affected set holds one with `KICK_REFUSED`, and a hook is never run with
 one. Paths on stdin are one per line, and git allows a line break (or a carriage
 return) in a path, which would read as two: such a path is never written. A
@@ -597,20 +640,25 @@ regeneration asked to rewrite one refuses the change, `affected` reads a change
 touching one as unbounded, so it gates every project, and `outputs` leaves one
 unclassified, which makes it source.
 
-The gate is green on exit 0, and anything else its processes do is red: another exit
-status, a death by signal, or exit 75 (`EX_TEMPFAIL`, which magus returns when a lock or
-the machine budget is busy) three times running. Its projects are the top change's, so
+A candidate's checkout is fresh and holds nothing installed in the queue's own. The
+gate's target installs what it needs, the way this repository's `ci` needs its install
+targets, so nothing runs before the gate.
+
+The gate is green on exit 0. Another exit status is red, and so is exit 75
+(`EX_TEMPFAIL`, which magus returns when a lock or the machine budget is busy) three
+times running. A gate that could not judge the candidate gives no verdict and stops
+validation, which exits 3: exit 126 or 127, a program that would not start, or a death
+by signal. Its projects are the top change's, so
 it runs only what that change adds. When a candidate whose every change beneath is
 validated is red, the queue gates the commit it was built onto with the same command
 and the same projects, once a run for every change that asks. Red there, the change waits
 with `WAIT_BASE_RED`, keeps its place and is told nothing; green, it is kicked back with
-`KICK_RED`. When either gate ran on a full disk, was killed by SIGKILL, or kept exiting
+`KICK_RED`. When either gate ran on a full disk or kept exiting
 75 (a temporary failure: no memory seat, MGS3053, or a held lock), the change waits with
 `WAIT_MACHINE_FAULT` instead, even when the base is green: the machine failed, not main.
 A disk is full only when the output says "no space left on device" and the checkout's
 disk has less than `disk.critical_free_mb` free (MGS3052); with that setting at 0 no red
-is a disk fault. A timeout or any other signal, a segfault say, is the change's red.
-Run it again. The wait is counted in `fault-waits.jsonl` in the verdicts directory, so
+is a disk fault. The wait is counted in `fault-waits.jsonl` in the verdicts directory, so
 it holds across runs that share the directory. After three waits in a row the next run
 kicks the change back with `KICK_RED`, naming the fault. The gate's output lines on stderr are tagged with the commit and the change
 (`[4b1c0e9a2f31 #482]`), or with `base` for a commit gated as it stands. Each candidate
@@ -632,6 +680,8 @@ warms what the next gate in a box of the same `--cache` builds with, and `export
 candidate replays or builds with another's. `--env <names>` passes the
 named variables to the command's own magus (a CI provider, a remote cache's
 credentials), which its children never see; a variable the box sets is refused.
+`--stdin-file <file>` hands a file the job holds outside the box, such as a saved shard
+plan, to the command on its stdin.
 
 A generated-file conflict takes the change's side and `--regenerate` rewrites it, with
 the generated paths on stdin; without a hook, a file either side deleted stays deleted.
@@ -800,12 +850,12 @@ longer reachable".
 
 ## Verdicts: `mergequeue.verdict/v1alpha1`
 
-`validate --verdicts <dir>` first writes the plan there as `plan.json`, then one
-directory per decided change, named by its id, holding `verdict.json`. Each appears by
-rename the moment its change is decided, so a reader never sees a partial one, and each
-is checked when written as well as when read. `.done` beside them says the run finished,
-and a full run writes it even when it stopped early. Validating a different plan into a
-directory that already holds one is an error.
+Validate writes one JSON Lines stream: a verdict record per candidate, the moment its
+change is decided, then an end record. `--verdicts <file>` puts it in a file, with the
+plan beside it as `plan.json` and a regenerated candidate as `<id>.bundle`; without the
+flag it goes to stdout. Each line is written whole and synced, so a reader following the
+file never sees half of one, and each record is checked when written as well as when
+read.
 
 ```json
 {
@@ -818,9 +868,19 @@ directory that already holds one is an error.
   "candidate_commit": "77aa...",
   "method": "squash",
   "depth": 2,
-  "duration_ms": 41230
+  "duration_ms": 41230,
+  "argv": ["magus", "run", "ci", "libs/lexer"],
+  "exit_code": 0,
+  "result": "passed"
 }
+{"schema": "mergequeue.verdict/v1alpha1", "end": {"base_commit": "9f2e...", "count": 1}}
 ```
+
+`argv` is the command run on the candidate, its projects included, exactly as executed,
+and `exit_code` its status; both are absent when nothing ran. `result` is `passed`,
+`failed`, or `untested` for a change decided without running anything. The end record
+counts the verdicts before it. Apply reads a stream only once it has ended, and refuses
+one whose count or base commit is wrong.
 
 `decision` is `merge`, `kick` (with a `report` for the author), `wait` (with a
 `reason`), or `merged` for a change whose head is already on the base; every `kick` and
@@ -1138,9 +1198,7 @@ left out, it reads as the call's merge. `kick_back`'s `report` is Markdown in th
 queue's own words, every file name in it a code span. `claim` is what the verdict said
 went wrong, at most 4 KiB, and `paths` and `with` may come from a verdict too, whose
 writer ran the change's code: a provider shows these as text only, never as markup.
-`source` is the validation run apply followed, empty for a directory, and `reproduce` is
-set only when validation decided the kick and apply was given `--reproduce-gate`: the
-hook lines that validate the change again. A `mark` is `queued`, `kicked_back`,
+`source` is the validation run apply followed, empty for a directory. A `mark` is `queued`, `kicked_back`,
 `needs_regeneration`, or empty for none. `list_changes`' `unqueued` changes carry the mark
 the change shows now. Apply marks `queued` every change the plan
 admitted when it starts, clears that mark from an unqueued change still showing it,
@@ -1156,7 +1214,7 @@ regenerates them in the candidate and gates the result. Apply kicks it back, wit
 of the change's code (`--facts generation`) and validation left no `candidate.bundle`
 beside the verdict.
 
-Scripts see Buzz's standard library and a `mergequeue` module whose
+Scripts see Buzz's standard library, magus's `proc` module and a `mergequeue` module whose
 `request(method, url: .., body: .., headers: ..)` returns `{status, body}`; a response
 over 32 MiB is an error, never a shorter answer. Its `codeSpan(text)` and
 `codeBlock(text)` return Markdown showing `text` as it is: a code span, Go-quoted when
@@ -1171,8 +1229,11 @@ labeler.
 For local reads on github.com, sign in with `gh auth login` and run
 `MERGEQUEUE_GITHUB_AUTH=gh ./magus queue ls --provider github --base main`.
 The built-in provider uses the GitHub CLI only when both token variables are empty.
-It keeps the credential out of Buzz, refuses other API hosts and does not follow
-redirects with the credential. Writes still require `MERGEQUEUE_TOKEN`.
+The provider script runs `gh auth token --hostname github.com` for each read op through
+the `proc` module spells import, and refuses it when `GITHUB_API_URL` names another host.
+A missing `gh`, a failed `gh auth token` or an empty token fails the op with an error
+that ends `run gh auth login`; no read goes out without a token. Writes still require
+`MERGEQUEUE_TOKEN`.
 
 Merge intent is GitHub's native auto-merge, or a `merge-queue: <method>` label applied by
 someone who holds write access, on a pull request outside any stack or on a stack's top
@@ -1185,9 +1246,8 @@ read, or a labeler whose permission cannot be looked up, leaves that pull reques
 stack unqueued and nothing else. Kicking a
 change back posts a new comment, never an edit of an old one: the report, the claim in a
 fence, for `KICK_REGENERATION` the label it now carries and that the base is to be
-merged in and the files regenerated, a link to the validation run, collapsed blocks for
-reproducing it (`gh run download` of the plan, then `magus queue validate --only` with
-apply's reproduce lines) and for the files and commits (the first 50 of each, as code
+merged in and the files regenerated, a link to the validation run, a collapsed block
+for the files and commits (the first 50 of each, as code
 spans), the `gh pr merge <n> --auto --<method>` that queues it again (for a stack, the
 label on its top), and last a line holding an HTML comment with one JSON object of its
 code and files, in which every `-`, `<`, `>`, `!`, `&` and `@` is a JSON escape so no

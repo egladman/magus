@@ -1,0 +1,10 @@
+// @expect: true
+// An upstream program may name its own type int64. Without `import "ints"`
+// the name is free, and `is` and `as?` match the declared object.
+object int64 {
+    n: int = 1,
+}
+
+final v = int64{};
+final same = v as? int64;
+final __r = v is int64 and same != null and !(1 is int64);

@@ -21,6 +21,20 @@ type Diag struct {
 	Message  string
 }
 
+// nextSeed is (seed*48271 + 11) % 2147483647 by Schrage's method, so no
+// intermediate leaves 32 bits where int is 32 wide.
+func nextSeed(seed int) int {
+	const m, a, q, r = 2147483647, 48271, 44488, 3399
+	next := a*(seed%q) - r*(seed/q)
+	if next < 0 {
+		next += m
+	}
+	if next >= m-11 {
+		return next - (m - 11)
+	}
+	return next + 11
+}
+
 // MakeDiags returns n diagnostics from a fixed seed, as makeDiags does in Buzz.
 func MakeDiags(n int) []Diag {
 	files := []string{"internal/server/items.go", "internal/server/photos.go", "cmd/app/main.go", "internal/inventory/sale.go"}
@@ -29,7 +43,7 @@ func MakeDiags(n int) []Diag {
 	rows := make([]Diag, 0, n)
 	seed := 12345
 	for range n {
-		seed = (seed*48271 + 11) % 2147483647
+		seed = nextSeed(seed)
 		rows = append(rows, Diag{
 			File:     files[seed%4],
 			Line:     (seed/4)%5000 + 1,

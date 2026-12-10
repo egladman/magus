@@ -161,6 +161,7 @@
 {"group":"file:changes/unreleased/graph-read-perf.md","path":"changes/unreleased/graph-read-perf.md"}
 {"group":"file:changes/unreleased/graph-reads-survive-shard-errors.md","path":"changes/unreleased/graph-reads-survive-shard-errors.md"}
 {"group":"file:changes/unreleased/guard-bytecode-outside-workspace-side-effect-rules.md","path":"changes/unreleased/guard-bytecode-outside-workspace-side-effect-rules.md"}
+{"group":"file:changes/unreleased/guard-cwd-fix.md","path":"changes/unreleased/guard-cwd-fix.md"}
 {"group":"file:changes/unreleased/guard-deadline-spares-policy-edits.md","path":"changes/unreleased/guard-deadline-spares-policy-edits.md"}
 {"group":"file:changes/unreleased/guard-denies-agent-hook-wiring-edits.md","path":"changes/unreleased/guard-denies-agent-hook-wiring-edits.md"}
 {"group":"file:changes/unreleased/guard-denies-every-channel-bound-lease.md","path":"changes/unreleased/guard-denies-every-channel-bound-lease.md"}
@@ -706,6 +707,8 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/concurrency.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/console-app.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/console.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/container-api.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/container.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/daemon.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/diagnostic-code.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/dispose.md"}
@@ -719,6 +722,8 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/job.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/knowledge-graph.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/latency.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/layer.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/layout.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/lease-id.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/lease.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/live-link.md"}
@@ -734,11 +739,14 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/ownership.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/pane.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/percentile.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/persistent-directory.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/pool-mode.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/pool.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/project.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/queued.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/remote-cache.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/retained-image.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/root-filesystem.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/run.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/sandbox.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/scope-test.md"}
@@ -757,6 +765,7 @@
 {"group":"dir:docs/glossary","path":"docs/glossary/trend.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/volatility.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/ward.md"}
+{"group":"dir:docs/glossary","path":"docs/glossary/whiteout.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/window.md"}
 {"group":"dir:docs/glossary","path":"docs/glossary/workspace.md"}
 {"group":"dir:docs/guides/integrations/agents/claude-code/mod/types","path":"docs/guides/integrations/agents/claude-code/mod/types/index.d.ts"}
@@ -766,11 +775,13 @@
 {"group":"dir:docs/guides/integrations/agents/lib","path":"docs/guides/integrations/agents/lib/hook.buzz"}
 {"group":"dir:docs/guides/integrations/agents/lib","path":"docs/guides/integrations/agents/lib/session.buzz"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/assemble-oci-image.md"}
+{"group":"dir:docs/guides/setup","path":"docs/guides/setup/build-an-image-one-layer-at-a-time.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/build-from-source.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/container-image.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/linux.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/macos.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/mise.md"}
+{"group":"dir:docs/guides/setup","path":"docs/guides/setup/name-a-container-api.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/shell-setup.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/uninstall.md"}
 {"group":"dir:docs/guides/setup","path":"docs/guides/setup/verify.md"}
@@ -1246,6 +1257,8 @@
 {"group":"dir:internal/guard","path":"internal/guard/job_grant.go"}
 {"group":"dir:internal/guard","path":"internal/guard/job_grant_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/judge_binary.go"}
+{"group":"dir:internal/guard","path":"internal/guard/key_chain_notice.go"}
+{"group":"dir:internal/guard","path":"internal/guard/key_chain_notice_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lapse.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lapse_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/lease.go"}
@@ -1812,7 +1825,6 @@
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/gapbuffer/gen/gapbuffer.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/lines","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/lines/lines.go"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/tokenizer","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/bent/tokenizer/tokenizer.go"}
-{"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/corpus/corpus.go"}
 {"group":"dir:libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen","path":"libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/lines/gen/lines.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/closure.buzz"}
 {"group":"dir:libs/gopherbuzz/benchmarks/upstream/programs","path":"libs/gopherbuzz/benchmarks/upstream/programs/fib.buzz"}
@@ -1922,6 +1934,12 @@
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/fetch_safe.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/fetch_unsafe.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_386.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_386_test.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_64.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_64_test.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_arm.go"}
+{"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_layout_arm_test.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_log.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_log_test.go"}
 {"group":"dir:libs/gopherbuzz/vm","path":"libs/gopherbuzz/vm/ffi_mem.go"}

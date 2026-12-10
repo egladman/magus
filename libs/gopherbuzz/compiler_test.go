@@ -15,6 +15,245 @@ import (
 	vmpackage "github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
+const accumulateSource = `
+fun pad() > str {
+    return "0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz";
+}
+
+export fun interp(n: int) > str {
+    var acc = "";
+    foreach (i in 0..n) {
+        acc = "{acc}{pad()}{i}\n";
+    }
+    return acc;
+}
+
+export fun plus(n: int) > str {
+    var acc = "";
+    foreach (i in 0..n) {
+        acc = acc + "{pad()}{i}\n";
+    }
+    return acc;
+}
+
+export fun plusLiteral(n: int) > str {
+    var acc = "";
+    foreach (_i in 0..n) {
+        acc = acc + "0123456789abcdefghijklmnopqrstuvwxyz";
+    }
+    return acc;
+}
+
+export fun copied(n: int) > str {
+    var acc = "";
+    foreach (i in 0..n) {
+        acc = "{acc}{pad()}{i}\n";
+    }
+    final size = acc.len();
+    return if (size >= 0) acc else "";
+}
+
+export fun extend(seed: str, n: int) > str {
+    var acc = seed;
+    foreach (_i in 0..n) {
+        acc = "{acc}xy";
+    }
+    return acc;
+}
+
+export fun snapshot(n: int, at: int) > str {
+    var acc = "";
+    var kept = "";
+    foreach (i in 0..n) {
+        acc = "{acc}{pad()}";
+        if (i == at) {
+            kept = acc;
+        }
+    }
+    return kept;
+}
+
+export fun two(n: int) > str {
+    var left = "";
+    var right = "";
+    foreach (i in 0..n) {
+        left = "{left}{pad()}{i}";
+        right = "{right}{i}{pad()}";
+    }
+    return left + right;
+}
+
+export fun nested(depth: int) > str {
+    var acc = "";
+    foreach (_i in 0..40) {
+        acc = "{acc}{pad()}";
+    }
+    if (depth > 0) {
+        acc = "{acc}{nested(depth - 1)}";
+    }
+    return acc;
+}
+
+export fun caught(n: int) > str {
+    var acc = "";
+    foreach (i in 0..n) {
+        try {
+            acc = "{acc}{pad()}{fail(i)}";
+        } catch (_err: str) {
+            acc = "{acc}!";
+        }
+    }
+    return acc;
+}
+
+fun fail(i: int) > str !> str {
+    if (i % 2 == 1) {
+        throw "odd";
+    }
+    return "";
+}
+`
+
+const accumulatePad = "0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz"
+
+type AccumulateSuite struct {
+	suite.Suite
+	ctx  context.Context
+	sess *Session
+}
+
+func TestAccumulate(t *testing.T) { suite.Run(t, new(AccumulateSuite)) }
+
+func (s *AccumulateSuite) SetupTest() {
+	s.ctx = context.Background()
+	s.sess = NewSession(s.ctx, WithCollection())
+	s.Require().NoError(s.sess.Exec(s.ctx, accumulateSource))
+}
+
+func (s *AccumulateSuite) call(name string, args ...vmpackage.Value) vmpackage.Value {
+	v, err := s.sess.CallValue(s.ctx, s.sess.GetGlobal(name), args)
+	s.Require().NoError(err)
+	return v
+}
+
+// keep calls name and pins the result, as a host does for a value it holds.
+func (s *AccumulateSuite) keep(name string, args ...vmpackage.Value) vmpackage.Value {
+	v := s.call(name, args...)
+	pin := s.sess.Pin(v)
+	s.T().Cleanup(pin.Release)
+	return v
+}
+
+func lined(n int) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString(accumulatePad)
+		b.WriteString(strconv.Itoa(i))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func (s *AccumulateSuite) TestInterpolationBuildsEveryLine() {
+	for _, n := range []int{0, 1, 13, 14, 15, 400} {
+		s.Equal(lined(n), s.call("interp", vmpackage.IntValue(int64(n))).AsString(), "n=%d", n)
+	}
+}
+
+func (s *AccumulateSuite) TestPlusBuildsEveryLine() {
+	for _, n := range []int{0, 1, 13, 14, 15, 400} {
+		s.Equal(lined(n), s.call("plus", vmpackage.IntValue(int64(n))).AsString(), "n=%d", n)
+	}
+	s.Equal(strings.Repeat(accumulatePad[:36], 300), s.call("plusLiteral", vmpackage.IntValue(300)).AsString())
+}
+
+func (s *AccumulateSuite) TestSecondCallBuildsTheSameString() {
+	first := s.keep("interp", vmpackage.IntValue(400))
+	second := s.keep("interp", vmpackage.IntValue(400))
+	s.Equal(lined(400), first.AsString())
+	s.Equal(lined(400), second.AsString())
+}
+
+func (s *AccumulateSuite) TestOtherReadTakesTheCopyingPath() {
+	s.Equal(lined(400), s.call("copied", vmpackage.IntValue(400)).AsString())
+}
+
+func (s *AccumulateSuite) TestSeedIsNotGrownInPlace() {
+	seed := s.keep("interp", vmpackage.IntValue(400))
+	want := lined(400)
+	first := s.keep("extend", seed, vmpackage.IntValue(3))
+	second := s.keep("extend", seed, vmpackage.IntValue(2))
+	s.Equal(want, seed.AsString())
+	s.Equal(want+"xyxyxy", first.AsString())
+	s.Equal(want+"xyxy", second.AsString())
+}
+
+func (s *AccumulateSuite) TestResultIsNotGrownByALaterCall() {
+	first := s.keep("extend", vmpackage.StringValue("ab"), vmpackage.IntValue(1000))
+	again := s.keep("extend", first, vmpackage.IntValue(1))
+	s.Equal("ab"+strings.Repeat("xy", 1000), first.AsString())
+	s.Equal("ab"+strings.Repeat("xy", 1001), again.AsString())
+}
+
+func (s *AccumulateSuite) TestSnapshotKeepsItsLength() {
+	got := s.call("snapshot", vmpackage.IntValue(100), vmpackage.IntValue(40)).AsString()
+	s.Equal(strings.Repeat(accumulatePad, 41), got)
+}
+
+func (s *AccumulateSuite) TestTwoAccumulatorsStayApart() {
+	var left, right strings.Builder
+	for i := range 200 {
+		n := strconv.Itoa(i)
+		left.WriteString(accumulatePad + n)
+		right.WriteString(n + accumulatePad)
+	}
+	s.Equal(left.String()+right.String(), s.call("two", vmpackage.IntValue(200)).AsString())
+}
+
+func (s *AccumulateSuite) TestRecursionKeepsEachActivationsString() {
+	got := s.call("nested", vmpackage.IntValue(3)).AsString()
+	s.Equal(strings.Repeat(accumulatePad, 160), got)
+}
+
+func (s *AccumulateSuite) TestThrowInAPartLeavesTheString() {
+	var want strings.Builder
+	for i := range 60 {
+		if i%2 == 1 {
+			want.WriteString("!")
+		} else {
+			want.WriteString(accumulatePad)
+		}
+	}
+	s.Equal(want.String(), s.call("caught", vmpackage.IntValue(60)).AsString())
+}
+
+// BenchmarkStringAccumulate builds one long str in a function. Under proved
+// nothing else reads the local, so it grows in place. Under copied a second
+// read makes every step a new str over the shared buffer.
+func BenchmarkStringAccumulate(b *testing.B) {
+	ctx := context.Background()
+	sess := NewSession(ctx, WithCollection())
+	if err := sess.Exec(ctx, accumulateSource); err != nil {
+		b.Fatal(err)
+	}
+	for _, size := range []struct {
+		name  string
+		lines int64
+	}{{"1e3", 1000}, {"1e4", 10000}} {
+		for _, fn := range []struct{ name, fun string }{{"proved", "interp"}, {"copied", "copied"}} {
+			b.Run(size.name+"/"+fn.name, func(b *testing.B) {
+				b.ReportAllocs()
+				args := []vmpackage.Value{vmpackage.IntValue(size.lines)}
+				for b.Loop() {
+					if _, err := sess.CallValue(ctx, sess.GetGlobal(fn.fun), args); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
 // BenchmarkCompileImportedTypes compiles a module of many small functions in a
 // session that has flat-imported a large types bundle, as a magusfile does.
 func BenchmarkCompileImportedTypes(b *testing.B) {
@@ -766,6 +1005,100 @@ while (i < 1000000) {
 	}
 }
 
+// sizedSumSource is BenchmarkLoopSum in Buzz over int64, at top level where
+// the JIT can take it. Exporting the sum keeps the chunk interpreted.
+const sizedSumSource = `import "ints";
+PRELUDE
+var s: int64 = 0;
+var i: int64 = 0;
+while (i < 1000000) {
+    BODY
+    i = i + 1;
+}
+RESULT
+`
+
+const exportSum = "export final __r = s;"
+
+// addPrelude routes each add through a call, which keeps the chunk interpreted.
+const addPrelude = `fun add(a: int64, b: int64) > int64 {
+    return a + b;
+}`
+
+// compileSizedSum compiles sizedSumSource on a checked session that promotes
+// top-level locals to slots, as BenchmarkLoopSum's compile does.
+func compileSizedSum(tb testing.TB, prelude, body, result string) (*Session, *vmpackage.Chunk) {
+	tb.Helper()
+	sess := newSession(_benchCtx)
+	sess.SetPromoteTopLevel(true)
+	provideInts(sess)
+	src := strings.NewReplacer("PRELUDE", prelude, "BODY", body, "RESULT", result).Replace(sizedSumSource)
+	chunk, err := sess.Compile(src)
+	require.NoError(tb, err)
+	return sess, chunk
+}
+
+// liveOps names c's instructions, the absorbed OpNops left out.
+func liveOps(c *vmpackage.Chunk) []string {
+	var ops []string
+	for _, ins := range c.Code {
+		if ins.Op != vmpackage.OpNop {
+			ops = append(ops, ins.Op.Name())
+		}
+	}
+	return ops
+}
+
+func TestSizedSourceLoopLivesRawAndRunsNative(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "", "s = s + i;", "")
+	assert.Equal(t, []string{"RawConst", "RawConst", "RawCmpLC", "RawBinLL", "RawBinLC", "Jump", "ReturnNull"}, liveOps(chunk),
+		"every int64 local lives raw and no typed opcode is left")
+	runs, deopts := vmpackage.JITRunCount(), vmpackage.JITDeoptCount()
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	if vmpackage.JITAvailable() && vmpackage.JITEnabled() {
+		assert.Greater(t, vmpackage.JITRunCount(), runs, "the loop ran native")
+		assert.Equal(t, deopts, vmpackage.JITDeoptCount(), "and never left it")
+	}
+	sess, chunk = compileSizedSum(t, "", "s = s + i;", exportSum)
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "499999500000", sess.GetGlobal("__r").String())
+}
+
+func TestSizedSourceLowersNestedOperations(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "", "s = s + i * 3 - (i & 1);", exportSum)
+	assert.NotContains(t, liveOps(chunk), "Int64", "a nested operation left a typed opcode behind")
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "1499998000000", sess.GetGlobal("__r").String())
+}
+
+func TestSizedSourceConversionEntersTheRawWindow(t *testing.T) {
+	sess, chunk := compileSizedSum(t, "final step = 1;", "s = s + int64(step) * i;", exportSum)
+	assert.Contains(t, liveOps(chunk), "RawConv", "an int converts straight into a raw local")
+	require.NoError(t, sess.ExecChunk(_benchCtx, chunk))
+	assert.Equal(t, "499999500000", sess.GetGlobal("__r").String())
+}
+
+// BenchmarkLoopSumSource runs sizedSumSource beside BenchmarkLoopSum's loop:
+// native, interpreted, and with each add crossing a call.
+func BenchmarkLoopSumSource(b *testing.B) {
+	run := func(b *testing.B, prelude, body string, jit bool) {
+		was := vmpackage.JITEnabled()
+		vmpackage.SetJIT(jit)
+		defer vmpackage.SetJIT(was)
+		sess, chunk := compileSizedSum(b, prelude, body, "")
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			if err := sess.ExecChunk(_benchCtx, chunk); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+	b.Run("int64", func(b *testing.B) { run(b, "", "s = s + i;", true) })
+	b.Run("int64-nojit", func(b *testing.B) { run(b, "", "s = s + i;", false) })
+	b.Run("int64-call", func(b *testing.B) { run(b, addPrelude, "s = add(s, i);", true) })
+}
+
 // countedLoop runs body n times in opcodes typed over k, or generic ones for
 // k 0. Local 1 counts; local 0 starts as acc.
 func countedLoop(k vmpackage.SizedKind, n uint64, acc vmpackage.Value, body func(c *vmpackage.Chunk)) *vmpackage.Chunk {
@@ -885,7 +1218,11 @@ func BenchmarkFloatToInt(b *testing.B) {
 				c.Emit(vmpackage.OpGetLocal, 1, 0)
 				c.Emit(vmpackage.OpLoadConst, c.AddConst(vmpackage.FloatValue(0.5)), 0)
 				c.Emit(vmpackage.OpMul, 0, 0)
-				c.Emit(vmpackage.OpAs, c.AddConst(vmpackage.StringValue(target)), 0)
+				if target == "int64" {
+					c.Emit(vmpackage.OpSizedConv, int32(vmpackage.KindInt64), int32(vmpackage.ConvChecked))
+				} else {
+					c.Emit(vmpackage.OpAs, c.AddConst(vmpackage.StringValue(target)), 0)
+				}
 				c.Emit(vmpackage.OpSetLocal, 0, 0)
 			})
 			runChunk(b, chunk, "499999")

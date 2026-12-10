@@ -68,18 +68,13 @@ cherry-pick grows to carry workflow and infrastructure changes nobody wanted in 
 maintenance release. The release now contains CI plumbing that was never reviewed
 as part of it.
 
-**magus:** reduce the workflow to one contract and it has nothing left to drift.
-
-```yaml
-- run: magus affected ci
-```
-
-Everything that varies moves into the magusfile, which is versioned with the code
-it builds, and should be. A `v2` branch legitimately builds differently from
-`v4`: different toolchain, different steps, possibly different projects. Each
-branch describes its own build, and no branch needs another's. The contract is
-one line: every branch exports a `ci` target. What it composes is that branch's
-business.
+**magus:** take the workflow off the branch. A release ref keeps two stub workflows that call
+the default ref's, so there is one workflow and it cannot drift from itself
+([ADR 0074](../../decisions/0074-release-branches-run-ci-from-the-default-branch.md)). What can
+still differ is what a command means, and that lives in the magusfile, versioned with the code it
+builds. A `v2` branch legitimately builds differently from `v4`: different toolchain, different
+steps, possibly different projects. The workflow lists every command it issues, and
+`magus self accepts` refuses, at the first step, one a release ref's magus does not accept (MGS1083).
 
 ### The gate goes green having run nothing
 
@@ -245,19 +240,20 @@ shared between branches, this should not be.
 
 ### Sharing CI logic across branches, and what it costs
 
-A related pattern: have a release branch check out `main` for its CI logic, so
-workflow fixes never need backporting. It does deliver that, and with thin
-workflows you rarely need it.
+A release ref can run the default ref's workflows instead of carrying its own; that is what
+ADR 0074 decides for this repository. A fix to a workflow is then made once, and a backport is a
+cherry-pick of code alone.
 
-Know the trade before adopting it. You lose the ability to reproduce what a
-release passed: re-running `v2`'s pipeline a year later runs today's
-logic, not the logic that approved it, which is exactly the property an audit or
-a regression hunt wants. It also makes the pinned version ambiguous, since the
-branch's magusfile may target a magus the shared workflow no longer installs.
+It costs three things:
 
-It is also the harder pattern to read: nothing in the branch says where its CI
-logic lives, so anyone (or any agent) reading only that branch cannot tell. If
-you adopt it, say so in the branch's `AGENTS.md` or `MAGUS.md`.
+- Re-running all jobs months later runs today's workflows, not the ones that approved the release.
+  Each job's summary names the commit it ran under.
+- Nothing in the branch's tree is the workflow. The stubs say where it is, and
+  `magus describe file` on a path the branch does not carry says which ref does.
+- A command the default ref issues must be one every live release ref's magus accepts. A pull request that
+  changes the workflows is run against each release ref before it merges.
+
+The magus version is never shared. The branch's own magus runs, built or pinned from the branch.
 
 ## Shared cache trust
 

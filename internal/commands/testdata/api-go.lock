@@ -706,6 +706,8 @@ github.com/egladman/magus/std.Merge var Module
 github.com/egladman/magus/std.MergeDeep func(_ context.Context, base any, overlay any) (any, error)
 github.com/egladman/magus/std.MergeJSON func(_ context.Context, base string, overlay string) (string, error)
 github.com/egladman/magus/std.MergeShallow func(_ context.Context, base any, overlay any) (any, error)
+github.com/egladman/magus/std.Mergequeue var Module
+github.com/egladman/magus/std.MergequeueValidate func(ctx context.Context, planFile string, target string) ([]github.com/egladman/magus/types.CandidateVerdict, error)
 github.com/egladman/magus/std.Method type struct
 github.com/egladman/magus/std.Method.ArgTag method func(i int) TypeTag
 github.com/egladman/magus/std.Method.Args field []Arg
@@ -798,6 +800,7 @@ github.com/egladman/magus/std.Protocol type struct
 github.com/egladman/magus/std.Protocol.Doc field string
 github.com/egladman/magus/std.Protocol.Methods field []Method
 github.com/egladman/magus/std.Protocol.Name field string
+github.com/egladman/magus/std.QueueValidate var func(ctx context.Context, dir string, planFile string, target string) ([]github.com/egladman/magus/types.CandidateVerdict, error)
 github.com/egladman/magus/std.RefuseVCS func(label string, argv []string, dir string) error
 github.com/egladman/magus/std.RegisterVCSLeaseGate func(gate VCSLeaseGate) (previous VCSLeaseGate)
 github.com/egladman/magus/std.Ret type struct
@@ -1239,6 +1242,17 @@ github.com/egladman/magus/types.CacheBackend.Name imethod func() string
 github.com/egladman/magus/types.CacheBackend.PutArtifact imethod func(ctx context.Context, namespace string, key string, r io.Reader) error
 github.com/egladman/magus/types.CacheableExternalOp const DiagnosticCode = "MGS1033"
 github.com/egladman/magus/types.CacheableSecretRead const DiagnosticCode = "MGS1026"
+github.com/egladman/magus/types.CandidateVerdict type struct
+github.com/egladman/magus/types.CandidateVerdict.Argv field []string "json:\"argv,omitempty\""
+github.com/egladman/magus/types.CandidateVerdict.BaseCommit field string "json:\"base_commit,omitempty\""
+github.com/egladman/magus/types.CandidateVerdict.CandidateCommit field string "json:\"candidate_commit,omitempty\""
+github.com/egladman/magus/types.CandidateVerdict.Change field string "json:\"change\""
+github.com/egladman/magus/types.CandidateVerdict.Code field string "json:\"code,omitempty\""
+github.com/egladman/magus/types.CandidateVerdict.Decision field string "json:\"decision\""
+github.com/egladman/magus/types.CandidateVerdict.ExitCode field *int "json:\"exit_code,omitempty\""
+github.com/egladman/magus/types.CandidateVerdict.Head field string "json:\"head\""
+github.com/egladman/magus/types.CandidateVerdict.Reason field string "json:\"reason,omitempty\""
+github.com/egladman/magus/types.CandidateVerdict.Result field string "json:\"result,omitempty\""
 github.com/egladman/magus/types.CapAncestryReporter const VCSCapability = "AncestryReporter"
 github.com/egladman/magus/types.CapBisector const VCSCapability = "Bisector"
 github.com/egladman/magus/types.CapBranchChangeReporter const VCSCapability = "BranchChangeReporter"

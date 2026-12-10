@@ -68,7 +68,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     markdown["dprint"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\proofread_build);
+    ctx.needs(proofreadlib\proofread_build, proofreadlib\custom_gcl);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "testdata/*.txt",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
@@ -90,8 +90,9 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (native.len() > 0) { go["go-vet"](ctx, {"args": native}); }
 }
 // The tree-wide conventions over this module, through the custom golangci-lint.
-// `magus run install .` builds that binary; until then this refuses.
+// libs/proofread's custom_gcl builds that binary first.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\custom_gcl);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
                     "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/gopherbuzz", ctx.hasCharm("rw"));

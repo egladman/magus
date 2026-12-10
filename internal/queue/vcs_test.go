@@ -57,7 +57,7 @@ func waiting(id string) types.Verdict {
 
 func green(id string) types.Verdict {
 	return types.Verdict{BaseCommit: base, Change: change(id, "a"), Decision: types.DecisionMerge, Onto: base, CandidateCommit: head("c" + id),
-		Method: types.MethodSquash, Depth: 1}
+		Method: types.MethodSquash, Depth: 1, Result: types.ResultPassed}
 }
 
 // ids names the changes of each partition.

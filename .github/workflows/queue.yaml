@@ -185,11 +185,15 @@ jobs:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}:${{ runner.temp }}:/home/runner/.cache/magus/checkouts
         run: magus buzz hack/ci/merge-queue.buzz -- validate --change "$CHANGE"
 
-      # The directory's contents become the artifact's root: verdict.json, and
-      # candidate.bundle when the regeneration committed anything.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      # The directory's contents become the artifact's root: verdicts.jsonl, and
+      # <change>.bundle when the regeneration committed anything. A red candidate still
+      # passes the step, as validate exits 1 with its verdict recorded. Uploaded always: a
+      # stream a dead validation left without its end record is one apply refuses, so the
+      # change waits for the next run instead of the follower waiting for the run's end.
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mergequeue-verdict-${{ matrix.change }}
           path: ${{ runner.temp }}/queue/verdicts/${{ matrix.change }}
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 1

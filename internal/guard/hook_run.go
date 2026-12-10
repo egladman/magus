@@ -73,10 +73,7 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 		}
 		judge, judgeRoot = declined.note, e.unloadableCheckout(ctx, declined.root)
 	}
-	if by := delegatedBy(ctx); by != "" {
-		self, _ := e.BinaryPath()
-		judge = fmt.Sprintf("Judged by %s, this checkout's own ./magus, which %s handed the call to.", self, by)
-	}
+	judge, judgeRoot = e.judgeAt(ctx, input, judge, judgeRoot)
 	// An environment or magus.yaml this magus cannot read loads no policy, so nothing
 	// judges the call: only the workspace's repair passes, as the glue's startup answers.
 	envRefusal, _ := ctx.Value(envRefusalKey{}).(error)
@@ -193,6 +190,22 @@ func (e HookEnv) RunHook(ctx context.Context, call HookCall, in io.Reader, out, 
 			attr.Error(err), attr.Component("magus shell"))
 	}
 	return exitErr
+}
+
+// judgeAt is the note naming the binary that judges, and the checkout it judges in, from
+// the note and root a declined hand-off left.
+func (e HookEnv) judgeAt(ctx context.Context, input, note, root string) (string, string) {
+	if by := delegatedBy(ctx); by != "" {
+		self, _ := e.BinaryPath()
+		note = fmt.Sprintf("Judged by %s, this checkout's own ./magus, which %s handed the call to.", self, by)
+	}
+	if root != "" {
+		return note, root
+	}
+	if self, err := e.HookBinaryPath(); err == nil {
+		root = ownCallCheckout(input, self)
+	}
+	return note, root
 }
 
 // snapshotBudget is what a hook may spend on a snapshot write its judgment

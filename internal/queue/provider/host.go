@@ -12,7 +12,9 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 
+	bindgen "github.com/egladman/magus/internal/interp/bindings/gen"
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/internal/spell"
 )
 
 // The records a script's ops take and return, generated from the boundary registry, leaf
@@ -113,6 +115,22 @@ var hostModule = buzz.Module{
 	},
 }
 
+// procModule is the std proc module spells import, which the github provider reads
+// the GitHub CLI's credential through.
+var procModule = buzz.Module{
+	Name:   "proc",
+	Labels: []string{"host"},
+	Bind: func(s *buzz.Session, env buzz.ModuleEnv) error {
+		decls, ok := spell.ModuleDecls("proc")
+		if !ok {
+			return fmt.Errorf("queue provider: the proc module carries no generated declarations")
+		}
+		s.SetNativeModule("proc", bindgen.RegisterProc(env.Ctx, s))
+		s.SetModuleDecls("proc", decls)
+		return nil
+	},
+}
+
 // literal binds render, which shows untrusted text literally in Markdown, as a native.
 func literal(name string, render func(string) string) func(context.Context, []vm.Value) (vm.Value, error) {
 	return func(_ context.Context, args []vm.Value) (vm.Value, error) {
@@ -142,7 +160,7 @@ func request(ctx context.Context, args []vm.Value) (vm.Value, error) {
 			}
 		}
 	}
-	res, err := sendRequest(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return vm.Null, fmt.Errorf("mergequeue.request: %s %s: %w", req.Method, req.URL.Redacted(), err)
 	}

@@ -1,0 +1,6 @@
+// @error: constant 256 overflows uint8
+// gopherbuzz: a literal past its sized type's range is a compile error, as
+// in Go.
+import "ints";
+
+final __r: uint8 = 256;

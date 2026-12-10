@@ -47,6 +47,7 @@ func TestExcludedModules(t *testing.T) {
 		"pipe",        // reads and writes the process's own stdio
 		"diskwatch",   // samples free disk space into a per-user store
 		"reclaimdisk", // removes worktrees and trims the Go build cache
+		"mergequeue",  // builds candidates and runs targets in a sandboxed box
 		// The terminal UI library draws on a terminal, which a browser lacks.
 		"termkit", "layout", "notify", "pick", "progress", "screen",
 		"recorder", "splice", // registered only in native builds

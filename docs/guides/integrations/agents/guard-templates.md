@@ -741,7 +741,7 @@ fun main(args: [str]) > void {
     if (!rawEvent) {
         payload = hook\rawField(event, dotPath: eventPath) + "\n";
     }
-    final marked = hook\unloadedTemplate(response);
+    final marked = if (eventName == "PermissionRequest") hook\unloadedOnly(response) else hook\unloadedTemplate(response);
 
     // Attribution is BEST EFFORT; the verdict is not.
     //

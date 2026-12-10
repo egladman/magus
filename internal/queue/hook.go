@@ -1,19 +1,10 @@
 package queue
 
-// This file runs the queue's hooks, each a command and its arguments with no shell
-// between: the gate and the regeneration on each candidate, and the build tool's facts.
-//
-// Whatever a hook's process tree does is the change's: a normal non-zero exit, a death by
-// signal (an OOM kill included) and a temporary failure that outlasts its retries are
-// all a red gate or a refused regeneration. Only what the queue can prove is the
-// machine's (the hook could not be started, or the queue itself was cancelled) is an
-// error, which stops a partition; anything else would let a change stall its partition
-// on every run by dying the right way.
-//
-// A red gate may carry a [types.Fault], evidence the machine caused it. The
-// verdict then waits for a retry a bounded number of times.
+// The queue's hooks, run with no shell. A hook's failure is the change's unless the
+// queue proves it the machine's. A gate dying by signal, 126 or 127 judges nothing.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -223,6 +214,18 @@ func (c hookCommand) Run(ctx context.Context) (spawn.ExecResult, error) {
 		// The box's off, handed the way the queue would hand its own policy, which it replaces.
 		ctx = spawn.WithBrokerPolicy(ctx, magustypes.BrokerOff)
 	}
+	argv := c.argv()
+	return spawn.Exec(ctx, argv[0], argv[1:], spawn.ExecOptions{
+		Dir:         c.Dir,
+		Env:         c.Env,
+		Stdin:       c.Stdin,
+		Capture:     c.Capture,
+		CancelGrace: interruptGrace,
+	})
+}
+
+// argv is the program and every argument c runs, executed as given with no shell.
+func (c hookCommand) argv() []string {
 	// A `--` ends the line's own options and starts what it forwards, and the units are
 	// operands of the line itself: after it, `magus run ci -- --x` forwarded them to
 	// every step and selected no project.
@@ -232,13 +235,7 @@ func (c hookCommand) Run(ctx context.Context) (spawn.ExecResult, error) {
 	} else {
 		words = slices.Concat(words, c.Args)
 	}
-	return spawn.Exec(ctx, c.Command[0], words, spawn.ExecOptions{
-		Dir:         c.Dir,
-		Env:         c.Env,
-		Stdin:       c.Stdin,
-		Capture:     c.Capture,
-		CancelGrace: interruptGrace,
-	})
+	return append([]string{c.Command[0]}, words...)
 }
 
 // policy is the base's sandbox for a hook in c.Dir, its mode raised to at least
@@ -437,9 +434,10 @@ func pathLines(paths []string) (lines string, refused []string) {
 // change, unless fault names a machine condition it ran under. code is the
 // status the hook exited with, 0 when it exited with none.
 type changeFailure struct {
-	why   string
-	code  int
-	fault types.Fault
+	why      string
+	code     int
+	fault    types.Fault
+	signaled bool // a signal ended it
 }
 
 func (f changeFailure) Error() string { return f.why }
@@ -484,7 +482,7 @@ func runHook(ctx context.Context, c hookCommand) (spawn.ExecResult, error) {
 		code := exit.ExitCode()
 		switch {
 		case code < 0:
-			failed := changeFailure{why: fmt.Sprintf("was killed (%s)", exit.String())}
+			failed := changeFailure{why: fmt.Sprintf("was killed (%s)", exit.String()), signaled: true}
 			if sigkilled(exit) {
 				failed.fault = types.FaultKilled
 			}
@@ -608,24 +606,25 @@ func (e HookEnv) Pass(names []string) (HookEnv, error) {
 // brokerOffInBox is said once per queue run: [boxEnv] turns the broker off in every box.
 const brokerOffInBox = "host capacity is not arbitrated in a gate: the broker is off inside each candidate's box"
 
-// gate runs cmd with args appended in cand's checkout and box under e, its output to
-// stdout and stderr: the one way a candidate is gated, whoever gates it. A
-// changeFailure is the checkout's red; any other error is the machine's.
-func (e HookEnv) gate(ctx context.Context, cmd Command, args []string, cand types.Candidate, stdout, stderr io.Writer) error {
+// gate runs cmd with args appended in cand's box and returns the argv it executed. An
+// empty stdin is /dev/null, never this process's own. A changeFailure is the
+// checkout's red; any other error is the machine's.
+func (e HookEnv) gate(ctx context.Context, cmd Command, args []string, stdin string, cand types.Candidate, stdout, stderr io.Writer) ([]string, error) {
 	env, err := e.assignments(cand.Home, cand.TempDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = runHook(ctx, hookCommand{Command: cmd, Args: args, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
-		Home: cand.Home, TempDir: cand.TempDir, Cache: e.Cache, Env: env, Stdout: stdout, Stderr: stderr})
-	return err
+	h := hookCommand{Command: cmd, Args: args, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
+		Home: cand.Home, TempDir: cand.TempDir, Cache: e.Cache, Env: env, Stdin: stdin, Stdout: stdout, Stderr: stderr}
+	_, err = runHook(ctx, h)
+	return h.argv(), err
 }
 
-// GateCommit checks commit out of the repository at root into a box under scratch, as
-// validation checks out every candidate, runs cmd in it under env as validation runs its
-// gate, and removes the box. [HookFailed] reports the error of a red gate; any other
-// error is the machine's.
-func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit string, cmd Command, env HookEnv, stdout, stderr io.Writer) (err error) {
+// GateCommit checks commit out of the repository at root into a box under scratch and
+// runs cmd there, as validation gates a candidate. stdin goes to cmd, and the box is
+// removed after. [HookFailed] reports the error of a red gate; any other error is the
+// machine's.
+func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit string, cmd Command, stdin string, env HookEnv, stdout, stderr io.Writer) (err error) {
 	if len(cmd) == 0 {
 		return errors.New("empty gate command")
 	}
@@ -639,14 +638,48 @@ func GateCommit(ctx context.Context, v types.BuildVCS, root, scratch, commit str
 		}
 	}()
 	slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue"))
-	return env.gate(ctx, cmd, nil, cand, stdout, stderr)
+	_, err = env.gate(ctx, cmd, nil, stdin, cand, stdout, stderr)
+	return err
 }
 
-// CommandGate is a [types.Gate] running cmd in a checkout with the units appended as
-// arguments and env added to its environment. Exit status 0 is green; anything else the
-// hook's processes do is red. Its output goes to log, each line tagged with the commit
-// gated and its change, or "base" for a commit gated as it stands; a nil log discards
-// it.
+// unjudgedError is a gate run that says nothing about its change. Its command was not
+// found or not executable (126, 127), or a signal ended it. Validation stops rather
+// than condemn the candidate.
+type unjudgedError struct {
+	Commit string
+	Argv   []string
+	Why    string
+}
+
+func (e *unjudgedError) Error() string {
+	return fmt.Sprintf("the gate on `%s` could not judge it: `%s` %s", short(e.Commit), strings.Join(e.Argv, " "), e.Why)
+}
+
+// unjudged reports whether failed is a run of the gate that says nothing about the
+// checkout, and why.
+func unjudged(failed changeFailure) (string, bool) {
+	switch {
+	case failed.signaled:
+		return failed.why, true
+	case failed.code == 126:
+		return "exited 126: the command is not executable", true
+	case failed.code == 127:
+		return "exited 127: the command was not found", true
+	}
+	return "", false
+}
+
+// notStarted reports whether err is the gate's program failing to start. With no shell
+// to exit 127 or 126, a missing or unexecutable program fails here.
+func notStarted(err error) bool {
+	var start *fs.PathError
+	return errors.Is(err, exec.ErrNotFound) || errors.As(err, &start) && start.Op == "fork/exec"
+}
+
+// CommandGate is a [types.Gate] running cmd with the units appended in each candidate's
+// box, its stdin /dev/null. Exit 0 is green and any other status red, except an
+// [unjudgedError]. Each run's output reaches log in one piece once the run ends, so
+// parallel runs never interleave. Each line is tagged with the commit and its change.
 func CommandGate(cmd Command, env HookEnv, log *HookLog) commandGate {
 	return commandGate{cmd: cmd, env: env, log: log, saidBrokerOff: &sync.Once{}}
 }
@@ -658,24 +691,33 @@ type commandGate struct {
 	saidBrokerOff *sync.Once
 }
 
-func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units []string) (types.GateResult, error) {
+func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units []string) (res types.GateResult, err error) {
 	g.saidBrokerOff.Do(func() { slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue")) })
 	of := "base"
 	if cand.Change != "" {
 		of = "#" + cand.Change
 	}
-	out := g.log.Prefixed(fmt.Sprintf("[%s %s] ", short(cand.Commit), of))
-	defer out.Close()
+	out, err := g.log.Captured(fmt.Sprintf("[%s %s] ", short(cand.Commit), of))
+	if err != nil {
+		return types.GateResult{}, err
+	}
+	defer func() { err = errors.Join(err, out.Close()) }()
 	tail := &outputTail{w: out, max: gateTailBytes}
-	err := g.env.gate(ctx, g.cmd, units, cand, tail, tail)
+	argv, err := g.env.gate(ctx, g.cmd, units, "", cand, tail, tail)
 	var failed changeFailure
 	switch {
 	case errors.As(err, &failed):
-		return types.GateResult{Summary: "the gate " + failed.why, Fault: gateFault(failed, tail.String(), cand.Dir, g.env.CriticalFree)}, nil
+		if why, ok := unjudged(failed); ok {
+			return types.GateResult{}, &unjudgedError{Commit: cand.Commit, Argv: argv, Why: why}
+		}
+		return types.GateResult{Summary: "the gate " + failed.why, Fault: gateFault(failed, tail.String(), cand.Dir, g.env.CriticalFree),
+			Argv: argv, ExitCode: new(failed.code)}, nil
+	case notStarted(err):
+		return types.GateResult{}, &unjudgedError{Commit: cand.Commit, Argv: argv, Why: "could not start: " + err.Error()}
 	case err != nil:
 		return types.GateResult{}, fmt.Errorf("gate on `%s`: %w", short(cand.Commit), err)
 	}
-	return types.GateResult{Green: true}, nil
+	return types.GateResult{Green: true, Argv: argv, ExitCode: new(0)}, nil
 }
 
 // gateFault is the machine fault a red gate ran under. A full disk needs the
@@ -975,6 +1017,61 @@ func (l *HookLog) Prefixed(prefix string) io.WriteCloser {
 		return nopCloser{io.Discard}
 	}
 	return &prefixed{log: l, prefix: prefix}
+}
+
+// Captured returns a writer holding everything written to it until Close, which writes
+// it to the log in one piece, each line tagged with prefix. Hooks running side by side
+// each capture this way, so one candidate's output never interleaves another's. The
+// capture spools to a file under the temporary directory, since a gate's output can
+// outgrow memory.
+func (l *HookLog) Captured(prefix string) (io.WriteCloser, error) {
+	if l == nil {
+		return nopCloser{io.Discard}, nil
+	}
+	f, err := os.CreateTemp("", "mergequeue-hook-*.log")
+	if err != nil {
+		return nil, fmt.Errorf("spool hook output: %w", err)
+	}
+	return &captured{log: l, prefix: prefix, f: f}, nil
+}
+
+type captured struct {
+	log    *HookLog
+	prefix string
+	mu     sync.Mutex // stdout and stderr write concurrently
+	f      *os.File
+}
+
+func (c *captured) Write(b []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.Write(b)
+}
+
+func (c *captured) Close() (err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	defer func() { err = errors.Join(err, c.f.Close(), os.Remove(c.f.Name())) }()
+	if _, err := c.f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	c.log.mu.Lock()
+	defer c.log.mu.Unlock()
+	r := bufio.NewReader(c.f)
+	for {
+		line, err := r.ReadBytes('\n')
+		if len(line) > 0 {
+			if _, werr := fmt.Fprintf(c.log.w, "%s%s\n", c.prefix, bytes.TrimSuffix(line, []byte("\n"))); werr != nil {
+				return werr
+			}
+		}
+		switch {
+		case errors.Is(err, io.EOF):
+			return nil
+		case err != nil:
+			return err
+		}
+	}
 }
 
 type nopCloser struct{ io.Writer }

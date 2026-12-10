@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egladman/magus/internal/commands"
@@ -59,23 +60,52 @@ func unknownMagusArgv(deps Dependencies, work []hint.Invocation) (ShellVerdict, 
 	return ShellVerdict{}, false
 }
 
+// unacceptedArgv reports why this binary's command tree refuses args, a magus
+// command line without the leading magus word. ok is true when the tree takes it.
+//
+// Values are checked by kind only. Custom and OptionalBool flags pass unchecked.
+func unacceptedArgv(args []string) (cause string, ok bool) {
+	path, chain, bad, refused := walkArgv(args)
+	if refused {
+		switch {
+		case bad.flag:
+			return fmt.Sprintf("no flag `%s` on `%s`", bad.typed, strings.Join(append([]string{"magus"}, path...), " ")), false
+		case bad.nearest != "":
+			return fmt.Sprintf("no command `%s`; the nearest is `magus %s`", bad.typed, bad.nearest), false
+		}
+		return fmt.Sprintf("no command `%s`", bad.typed), false
+	}
+	if len(chain) == 0 {
+		return "", true
+	}
+	if cause, bad := badFlagValue(args, chain); bad {
+		return cause, false
+	}
+	return "", true
+}
+
 // resolveUnknownArgv resolves args against commands.Root. Words past `--`
 // belong to the tool a target runs, so they are not read.
 func resolveUnknownArgv(args []string) (unknownArgv, bool) {
+	_, _, bad, ok := walkArgv(args)
+	return bad, ok
+}
+
+// walkArgv is resolveUnknownArgv that also returns the words it resolved and
+// the commands they name. Both are empty for a line with no words or a help call.
+func walkArgv(args []string) (path []string, chain []command.Command, bad unknownArgv, refused bool) {
 	words := magusSubcommandWords(args)
 	if len(words) == 0 || words[0] == commands.Help.Name {
-		return unknownArgv{}, false
+		return nil, nil, unknownArgv{}, false
 	}
 	level := commands.Root.Spec.Children
-	var path []string
-	var chain []command.Command
 	for _, w := range words {
 		i := slices.IndexFunc(level, func(c command.Command) bool { return c.Name == w })
 		if i < 0 {
 			if len(chain) > 0 && !closedGroupUsage.MatchString(chain[len(chain)-1].Usage) {
 				break
 			}
-			return unknownArgv{typed: strings.Join(append(slices.Clone(path), w), " "), nearest: nearestCommand(w, path, level)}, true
+			return path, chain, unknownArgv{typed: strings.Join(append(slices.Clone(path), w), " "), nearest: nearestCommand(w, path, level)}, true
 		}
 		chain = append(chain, level[i])
 		path = append(path, w)
@@ -86,9 +116,9 @@ func resolveUnknownArgv(args []string) (unknownArgv, bool) {
 	}
 	name, ok := unboundFlag(args, chain)
 	if !ok {
-		return unknownArgv{}, false
+		return path, chain, unknownArgv{}, false
 	}
-	return unknownArgv{typed: "--" + name, nearest: strings.Join(path, " "), flag: true}, true
+	return path, chain, unknownArgv{typed: "--" + name, nearest: strings.Join(path, " "), flag: true}, true
 }
 
 // listVerbs are the words that ask to enumerate.
@@ -172,4 +202,61 @@ func unboundFlag(args []string, chain []command.Command) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// badFlagValue returns the first flag in args whose value its kind does not
+// take. It reads flags as unboundFlag does and assumes that check passed.
+func badFlagValue(args []string, chain []command.Command) (string, bool) {
+	bound := map[string]command.Flag{}
+	for _, c := range slices.Concat([]command.Command{commands.Root.Spec.Command}, chain) {
+		for _, f := range c.Flags {
+			bound[f.Name] = f
+		}
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return "", false
+		}
+		if len(a) < 2 || a[0] != '-' {
+			continue
+		}
+		name, value, joined := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		f, own := bound[name]
+		if !own {
+			if takes, global := MagusFlagTakesValue(name); global && takes && !joined {
+				i++
+			}
+			continue
+		}
+		takes := f.Kind != command.Bool && f.Kind != command.Custom
+		if takes && !joined {
+			if i+1 >= len(args) {
+				return fmt.Sprintf("flag `--%s` needs a value", name), true
+			}
+			i++
+			value = args[i]
+		}
+		if (takes || joined) && !validFlagValue(f, value) {
+			return fmt.Sprintf("flag `--%s` does not take '%s'", name, value), true
+		}
+	}
+	return "", false
+}
+
+// validFlagValue is false only when value does not parse as f's kind.
+func validFlagValue(f command.Flag, value string) bool {
+	var err error
+	switch f.Kind {
+	case command.Bool:
+		_, err = strconv.ParseBool(value)
+	case command.Int:
+		_, err = strconv.Atoi(value)
+	case command.Float:
+		_, err = strconv.ParseFloat(value, 64)
+	case command.Duration:
+		_, err = command.ParseDuration(value, f.Unit)
+	case command.Custom, command.OptionalBool, command.String, command.StringList, command.StringMap, command.Text:
+	}
+	return err == nil
 }

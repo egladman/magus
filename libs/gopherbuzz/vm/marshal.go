@@ -8,99 +8,14 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 )
 
-// BytecodeVersion is the current bytecode format version; UnmarshalChunk rejects
-// blobs with a different version. Increment it when opcode numbering
-// (op_code.go), Chunk/Instr/UpvalInfo layout (chunk.go), serializable Value
-// constants, or AST node types (ast.go) change. The decoder rejects mismatched
-// blobs rather than
-// mis-executing stale bytecode. The version stays
-// a number because it follows upstream Buzz.
+// BytecodeVersion is the bytecode format version; UnmarshalChunk rejects a
+// blob of any other. Bump it whenever an older reader would misread a newer
+// blob: an opcode, constant kind or AST field added, renumbered or reordered.
 //
-// v2 adds the per-chunk Exports list, so a session-compiled (SharedGlobals)
-// module recovered from bytecode re-declares its exported names — without it a
-// bytecode-loaded spell module would expose none of its mgs_ contract.
-//
-// v3 adds the OpBinLC superinstruction (FusePeephole). A v2 binary would
-// hit it as an unknown opcode, so the version guard must reject v3 blobs.
-//
-// v4 adds OpCheckType (compiler-inserted any→typed-slot assertions). Same
-// reasoning: an older binary lacks the opcode, so reject v4 blobs.
-//
-// v5 adds OpGetField/OpSetField (inline-cached this.field access). Same reasoning.
-//
-// v6 encodes the compiler's static int-type proof in OpGetLocal.B and in bit 31
-// of OpBinLC/OpBinLL.B. An older VM reads a bit-31-set B as
-// sub-opcode 0x80|op, which no case matches — it falls to applyBinop (correct
-// but slow). Version guard prevents a stale VM from taking the implicit speed hit.
-//
-// v7 adds Instr.C (4 bytes, compile-time destination register). An older VM would
-// read C's bytes as the next instruction's Op/A fields, silently mis-executing.
-//
-// v10 gives OpIs.B a meaning: 1 marks a nullable annotation (`x is int?`), and A
-// now holds a compile-time-reduced base name rather than the raw identifier. An
-// older VM ignores B, so `null is int?` would answer false instead of true: a
-// wrong answer rather than a crash, which is exactly the case the version guard
-// exists to catch.
-//
-// v11 adds the bitwise opcodes OpBAnd/OpBOr/OpBXor/OpShl/OpShr/OpBNot. An older
-// VM has no case and no default handler for them, so it would abort with
-// "unknown opcode" partway through a chunk, after any side effects already
-// executed. The guard turns that into a clean load-time rejection.
-//
-// v12 adds static object fields: ObjectDecl serializes a second ObjField block,
-// and OpNewObject's C operand now carries a static-field count whose (name,
-// value) pairs the compiler pushes ahead of the instruction. An older VM reads
-// neither, so it would strand those pairs on the stack and run the rest of the
-// chunk against a misaligned one.
-//
-// v13 widens three node encodings, each of which desynchronizes a reader of the
-// other version from the point of the change onward:
-//   - ForStmt's init and post clauses are u32-counted node lists instead of
-//     single nodes, so a for-loop can carry several comma-separated clauses.
-//   - EnumDecl gains a backing-type string and a node list of case values, and
-//     the enum-def CONSTANT gains a counted run of resolved case values, so
-//     `enum<str>` and `case = 1` reach the VM at all.
-//   - MemberExpr and IndexExpr gain their optional-chaining flags (`a?.b`,
-//     `a?[i]`, and the previously unserialized checked subscript `a[?i]`).
-//
-// v14 widens two more, with the same desynchronizing effect:
-//   - TryStmt carries a counted list of catch CLAUSES (each with its binding
-//     name, declared error type, and body) instead of one name plus one block.
-//   - WhileStmt, ForStmt, ForEachStmt, BreakStmt and ContinueStmt each carry a
-//     loop label string, so `break outer` reaches the loop it names.
-//
-// v15 adds the OutStmt and BlockExpr node tags for `from { ... out v; }`. An
-// older decoder has no case for either tag and rejects the node outright.
-//
-// v16 adds the IfExpr node tag for the inline if (`if (c) a else b`). Same
-// reasoning as v15: an unknown tag is not decodable.
-//
-// v17 adds MapExpr's Anon flag, which separates the anonymous-object form
-// `.{ f = v }` from a real map literal. It is read before the entry count, so
-// the two versions disagree about where the count starts.
-//
-// v18 adds MapExpr's ObjectName, the object a resolved anonymous literal builds.
-//
-// v19 adds the OpMatchTest opcode and the MatchExpr node tag for `match (v) { ... }`.
-// Both halves need the guard: an older VM has no case for the opcode and would abort
-// mid-chunk with "unknown opcode" after earlier side effects already ran, and it has
-// no decoder for the node tag, which desynchronizes the reader from that point on.
-//
-// v21 serializes a type-value constant (`<T>`, `typeof x`) as its canonical spelling.
-// Nothing could marshal one before -- Marshal failed outright -- so no v20 blob can
-// contain the new const tag; the guard matters in the other direction, since a v20 VM
-// has no case for tag 8 and would reject the const it cannot read.
-//
-// v20 adds OpNewCell/OpGetLocalCell/OpSetLocalCell, and changes what OpGetUpvalue
-// and OpSetUpvalue mean: every upvalue is now a *cellObj holding the variable, so a
-// closure captures by reference. An older VM has no case for the three new opcodes
-// and would abort mid-chunk, and would read a v20 upvalue as if the cell itself were
-// the value. A newer VM reading v19 bytecode would deref a raw value as a cell.
-//
-// v22 adds FunDecl's IsExtern flag, read before the body, and an extern object method
-// encodes no body. OpNewObject's B now counts only the methods that emit a closure. A
-// v21 reader would take the flag for the body's tag and desynchronize.
-const BytecodeVersion uint16 = 22
+// v23 adds the sized integer constant kind, the sized opcodes OpRawConv,
+// OpSizedCheck, OpSizedIs and OpSizedConv, and the checker's sized marks on
+// AST nodes.
+const BytecodeVersion uint16 = 23
 
 var (
 	// bcMagic prefixes the bytecode (.bo) blob; bdbMagic the debug-info (.bdb)
@@ -314,9 +229,16 @@ const (
 	constTagObjDecl = 6
 	constTagPat     = 7
 	constTagType    = 8
+	constTagSized   = 9
 )
 
 func (e *enc) constVal(v Value) error {
+	if k, bits, ok := v.Sized(); ok {
+		e.u8(constTagSized)
+		e.u8(uint8(k))
+		e.u64(bits)
+		return nil
+	}
 	switch v.tag() {
 	case tagNull:
 		e.u8(constTagNull)
@@ -424,6 +346,7 @@ func (e *enc) node(n ast.Node) error {
 		e.u8(nodeIntLit)
 		e.pos(p)
 		e.u64(uint64(v.Val))
+		e.u8(uint8(v.Sized))
 	case *ast.FloatLit:
 		e.u8(nodeFloatLit)
 		e.pos(p)
@@ -447,6 +370,7 @@ func (e *enc) node(n ast.Node) error {
 		e.u8(nodeBinaryExpr)
 		e.pos(p)
 		e.string(v.Op)
+		e.u8(uint8(v.Sized))
 		if err := e.node(v.Left); err != nil {
 			return err
 		}
@@ -455,10 +379,12 @@ func (e *enc) node(n ast.Node) error {
 		e.u8(nodeUnaryExpr)
 		e.pos(p)
 		e.string(v.Op)
+		e.u8(uint8(v.Sized))
 		return e.node(v.Operand)
 	case *ast.CallExpr:
 		e.u8(nodeCallExpr)
 		e.pos(p)
+		e.u8(uint8(v.Convert))
 		if err := e.node(v.Callee); err != nil {
 			return err
 		}
@@ -546,11 +472,13 @@ func (e *enc) node(n ast.Node) error {
 		e.u8(nodeIsExpr)
 		e.pos(p)
 		e.string(v.TypeName)
+		e.u8(uint8(v.Sized))
 		return e.node(v.Expr)
 	case *ast.AsExpr:
 		e.u8(nodeAsExpr)
 		e.pos(p)
 		e.string(v.TypeName)
+		e.u8(uint8(v.Sized))
 		return e.node(v.Expr)
 	case *ast.BlockStmt:
 		e.u8(nodeBlockStmt)
@@ -571,6 +499,7 @@ func (e *enc) node(n ast.Node) error {
 		e.boolean(v.IsConst)
 		e.string(v.Name)
 		e.string(v.TypeAnnot)
+		e.u8(uint8(v.Sized))
 		return e.node(v.Value)
 	case *ast.AssignStmt:
 		e.u8(nodeAssignStmt)
@@ -909,6 +838,18 @@ func (d *dec) strings() ([]string, error) {
 }
 
 // nodeList decodes a u32-counted run of nodes.
+// sizedMark reads a node's sized kind mark, 0 for none.
+func (d *dec) sizedMark() (ast.SizedKind, error) {
+	k, err := d.u8()
+	if err != nil {
+		return 0, err
+	}
+	if k > uint8(KindUint64) {
+		return 0, fmt.Errorf("unknown sized integer kind %d", k)
+	}
+	return ast.SizedKind(k), nil
+}
+
 func (d *dec) nodeList() ([]ast.Node, error) {
 	n, err := d.u32()
 	if err != nil {
@@ -1169,6 +1110,19 @@ func (d *dec) constVal() (Value, error) {
 			return Null, err
 		}
 		return TypeValue(s), nil
+	case constTagSized:
+		k, err := d.u8()
+		if err != nil {
+			return Null, err
+		}
+		bits, err := d.u64()
+		if err != nil {
+			return Null, err
+		}
+		if kind := SizedKind(k); kind >= KindInt8 && kind <= KindUint64 {
+			return SizedValue(kind, bits), nil
+		}
+		return Null, fmt.Errorf("unknown sized integer kind %d", k)
 	default:
 		return Null, fmt.Errorf("unknown const tag %d", tag)
 	}
@@ -1204,7 +1158,11 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ast.IntLit{Pos: p, Val: int64(n)}, nil
+		k, err := d.sizedMark()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.IntLit{Pos: p, Val: int64(n), Sized: k}, nil
 	case nodeFloatLit:
 		n, err := d.u64()
 		if err != nil {
@@ -1236,6 +1194,10 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
+		k, err := d.sizedMark()
+		if err != nil {
+			return nil, err
+		}
 		left, err := d.node()
 		if err != nil {
 			return nil, err
@@ -1244,9 +1206,13 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ast.BinaryExpr{Pos: p, Op: op, Left: left, Right: right}, nil
+		return &ast.BinaryExpr{Pos: p, Op: op, Left: left, Right: right, Sized: k}, nil
 	case nodeUnaryExpr:
 		op, err := d.string()
+		if err != nil {
+			return nil, err
+		}
+		k, err := d.sizedMark()
 		if err != nil {
 			return nil, err
 		}
@@ -1254,8 +1220,12 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ast.UnaryExpr{Pos: p, Op: op, Operand: operand}, nil
+		return &ast.UnaryExpr{Pos: p, Op: op, Operand: operand, Sized: k}, nil
 	case nodeCallExpr:
+		k, err := d.sizedMark()
+		if err != nil {
+			return nil, err
+		}
 		callee, err := d.node()
 		if err != nil {
 			return nil, err
@@ -1273,7 +1243,7 @@ func (d *dec) node() (ast.Node, error) {
 				return nil, err
 			}
 		}
-		return &ast.CallExpr{Pos: p, Callee: callee, Args: args}, nil
+		return &ast.CallExpr{Pos: p, Callee: callee, Args: args, Convert: k}, nil
 	case nodeMemberExpr:
 		name, err := d.string()
 		if err != nil {
@@ -1469,21 +1439,29 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
+		k, err := d.sizedMark()
+		if err != nil {
+			return nil, err
+		}
 		expr, err := d.node()
 		if err != nil {
 			return nil, err
 		}
-		return &ast.IsExpr{Pos: p, TypeName: typeName, Expr: expr}, nil
+		return &ast.IsExpr{Pos: p, TypeName: typeName, Expr: expr, Sized: k}, nil
 	case nodeAsExpr:
 		typeName, err := d.string()
 		if err != nil {
 			return nil, err
 		}
+		k, err := d.sizedMark()
+		if err != nil {
+			return nil, err
+		}
 		expr, err := d.node()
 		if err != nil {
 			return nil, err
 		}
-		return &ast.AsExpr{Pos: p, TypeName: typeName, Expr: expr}, nil
+		return &ast.AsExpr{Pos: p, TypeName: typeName, Expr: expr, Sized: k}, nil
 	case nodeBlockStmt:
 		n, err := d.u32()
 		if err != nil {
@@ -1518,11 +1496,15 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
+		k, err := d.sizedMark()
+		if err != nil {
+			return nil, err
+		}
 		val, err := d.node()
 		if err != nil {
 			return nil, err
 		}
-		return &ast.DeclStmt{Pos: p, IsConst: isConst, Name: name, TypeAnnot: typeAnnot, Value: val}, nil
+		return &ast.DeclStmt{Pos: p, IsConst: isConst, Name: name, TypeAnnot: typeAnnot, Value: val, Sized: k}, nil
 	case nodeAssignStmt:
 		target, err := d.node()
 		if err != nil {

@@ -1467,9 +1467,10 @@ func (p *parser) parseDeclNoSemi() (*ast.DeclStmt, error) {
 	if err != nil {
 		return nil, err
 	}
+	var typeAnnot string
 	if p.check(token.Colon) {
 		p.advance()
-		if err := p.skipType(); err != nil {
+		if typeAnnot, err = p.readType(); err != nil {
 			return nil, err
 		}
 	}
@@ -1480,7 +1481,7 @@ func (p *parser) parseDeclNoSemi() (*ast.DeclStmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ast.DeclStmt{Pos: ast.Pos{Line: t.Line, Col: t.Col}, IsConst: isConst, Name: nameTok.Val, Value: val}, nil
+	return &ast.DeclStmt{Pos: ast.Pos{Line: t.Line, Col: t.Col}, IsConst: isConst, Name: nameTok.Val, TypeAnnot: typeAnnot, Value: val}, nil
 }
 
 // parseAssignTail parses an expression and, if followed by '=', an assignment —
@@ -2715,7 +2716,9 @@ func (p *parser) parseArgList(statementForm bool) ([]ast.Node, []string, error) 
 
 // parseIntLit reads an int token's spelling as upstream's Scanner does: 0x is
 // hex, 0b is binary, anything else decimal, so a leading 0 is never octal.
-// A value past upstream's i48 is strconv.ErrRange. The token holds no sign.
+// The token holds no sign. A magnitude up to 2^64-1 parses, held as its bits:
+// the checker types the literal, and refuses one past 48 bits unless a sized
+// type takes it. Past 64 bits is strconv.ErrRange.
 func parseIntLit(raw string) (int64, error) {
 	digits, base := strings.ReplaceAll(raw, "_", ""), 10
 	if rest, ok := strings.CutPrefix(digits, "0x"); ok {
@@ -2723,7 +2726,8 @@ func parseIntLit(raw string) (int64, error) {
 	} else if rest, ok := strings.CutPrefix(digits, "0b"); ok {
 		digits, base = rest, 2
 	}
-	return strconv.ParseInt(digits, base, 48)
+	n, err := strconv.ParseUint(digits, base, 64)
+	return int64(n), err
 }
 
 func (p *parser) parsePrimary() (ast.Node, error) {
@@ -2775,7 +2779,7 @@ func (p *parser) parsePrimary() (ast.Node, error) {
 		p.advance()
 		n, err := parseIntLit(t.Val)
 		if errors.Is(err, strconv.ErrRange) {
-			return nil, fmt.Errorf("buzz: line %d:%d: int overflow: %s does not fit a 48-bit int", t.Line, t.Col, t.Val)
+			return nil, fmt.Errorf("buzz: line %d:%d: int overflow: %s does not fit 64 bits", t.Line, t.Col, t.Val)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("buzz: line %d:%d: invalid int %q", t.Line, t.Col, t.Val)

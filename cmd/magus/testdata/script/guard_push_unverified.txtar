@@ -24,7 +24,7 @@ exec git commit -q -am 'change a'
 stdin push-a.json
 ! exec magus shell
 stdout '^deny .*\[workspace:push-unverified\]: pushing [0-9a-f]{12} changes 1 file that no passing run has read as committed; refused: run the command on each line before you push'
-stdout '  `\./magus run lint \. -- src/a\.txt`'
+stdout '^  `magus run check \.`$'
 
 # (b) A run of a target that declares no inputs reads nothing, even over `.`.
 exec magus run build . -- .

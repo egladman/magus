@@ -198,6 +198,31 @@ These names and messages changed with the hook, as deliberate breaks:
   `expected ';' after statement`, as upstream's E74 refuses it. `final a = r"x";` used
   to read as `final a = r` followed by the statement `"x"`.
 
+### Sized integers
+
+`import "ints";` names Go's sized integers: `int8`, `int16`, `int32`, `int64`,
+`uint8`, `uint16`, `uint32` and `uint64`, bare or as `ints\int64`. The module is
+gopherbuzz's alone, so an upstream program never imports it, and its compiled
+bytes do not change.
+
+- The names exist only after the import. A program that does not import `ints` may
+  declare its own `object int64`, and `v is int64` matches that object. A program
+  that imports `ints` and declares one of the eight names is a compile error.
+- Each type holds its whole range, and arithmetic wraps at its width as Go's does.
+  Two sized types never mix, and an `int` never widens into one: convert it.
+- `x as T` is checked: it keeps the number or throws, and truncates a double toward
+  zero first. `T(x)` is Go's conversion: it wraps an integer to T's width and never
+  throws. It takes no double.
+- A literal takes the sized type its context expects (an annotation, a parameter, a
+  return, the other operand), so `final big: uint64 = 0xFFFF_FFFF_FFFF_FFFF` is
+  writable. A constant expression folds in that type, and one that overflows is a
+  compile error, as in Go. Elsewhere a literal is an `int` and must fit its 48 bits.
+- The checker marks each sized node, and the compiler emits typed opcodes from the
+  marks. A program that imports `ints` must be checked before it compiles.
+- A local of one sized type lives raw, untagged, and a call-free top-level loop
+  over such locals compiles to native code. A nested operation is stored to a
+  fresh local first, so each statement is one raw instruction.
+
 ### One difference upstream does not enforce
 
 A file may hold several `namespace` statements. Upstream keeps the last one it

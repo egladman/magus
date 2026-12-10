@@ -6438,6 +6438,12 @@ func decodeQueueCapabilities(v vm.Value, path string) (queuetypes.Capabilities, 
 				optSetup = xSetup
 				out.Setup = &optSetup
 			}
+		case "buildsCandidates":
+			bBuildsCandidates, err := decodeBool(item, path+".buildsCandidates")
+			if err != nil {
+				return out, err
+			}
+			out.BuildsCandidates = bBuildsCandidates
 		default:
 			return out, unknownMember(path, "QueueCapabilities", key)
 		}

@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/sample"
+	"github.com/egladman/magus/libs/gopherbuzz/benchmarks/buzzgen/workloads/natural/synth"
 )
 
 // Index holds the offset each line starts at.
@@ -72,8 +72,8 @@ type Input struct {
 }
 
 func Prepare() *Input {
-	text := sample.Source(1500, 9)
-	r := sample.NewRand(13)
+	text := synth.Source(1500, 9)
+	r := synth.NewRand(13)
 	offsets := make([]int, 0, 4000)
 	for i := 0; i < 4000; i++ {
 		offsets = append(offsets, (r.Next(65536)*31+r.Next(4096))%len(text))

@@ -14,9 +14,14 @@ type Recorder struct {
 	roots     map[string]*recorded
 	flags     map[string]map[string]string
 	listeners map[*recorded]map[string]func(string, Event)
+	keys      map[*recorded]func(KeyPress) bool
 	files     map[int]bool
 	pending   map[int]func(UploadState)
 	uploads   []UploadRequest
+	requests  []Request
+	answers   map[int]func(Response)
+	routes    map[string]Response
+	steps     map[int]func(loaded, total int)
 	errs      []error
 	ops       []string
 }
@@ -39,9 +44,19 @@ func NewRecorder() *Recorder {
 		roots:     map[string]*recorded{},
 		flags:     map[string]map[string]string{},
 		listeners: map[*recorded]map[string]func(string, Event){},
+		keys:      map[*recorded]func(KeyPress) bool{},
 		files:     map[int]bool{},
 		pending:   map[int]func(UploadState){},
+		answers:   map[int]func(Response){},
+		routes:    map[string]Response{},
+		steps:     map[int]func(loaded, total int){},
 	}
+}
+
+// Handle answers every later request matching pattern with resp at once.
+// pattern is "METHOD /path", matched against the URL without its query.
+func (r *Recorder) Handle(pattern string, resp Response) {
+	r.routes[pattern] = resp
 }
 
 // AddRoot puts an empty div with this id on the page. flags are its data-
@@ -74,6 +89,50 @@ func (r *Recorder) HTML(rootID string) string {
 
 // Uploads lists every upload started, oldest first.
 func (r *Recorder) Uploads() []UploadRequest { return slices.Clone(r.uploads) }
+
+// Requests lists every request sent, oldest first. A request's index here
+// is how Respond names it; one a Handle route answered is listed too.
+func (r *Recorder) Requests() []Request { return slices.Clone(r.requests) }
+
+// Respond ends request index with resp, as the network would. It fails when
+// that request has no answer pending.
+func (r *Recorder) Respond(index int, resp Response) error {
+	report, ok := r.answers[index]
+	if !ok {
+		return fmt.Errorf("pine: request %d is not waiting for a response", index)
+	}
+	delete(r.answers, index)
+	delete(r.steps, index)
+	report(resp)
+	return nil
+}
+
+// Progress reports an upload step for request index, as the network would.
+// It fails when that request is not waiting or no progress message asked
+// for steps.
+func (r *Recorder) Progress(index, loaded, total int) error {
+	step, ok := r.steps[index]
+	if !ok {
+		return fmt.Errorf("pine: request %d takes no progress", index)
+	}
+	step(loaded, total)
+	return nil
+}
+
+// PressKey presses a key no element answered, as a keydown reaching the
+// page would. It reports whether the program used the press, and fails
+// when nothing is mounted on the root.
+func (r *Recorder) PressKey(rootID string, press KeyPress) (bool, error) {
+	root, ok := r.roots[rootID]
+	if !ok {
+		return false, fmt.Errorf("pine: no root %q", rootID)
+	}
+	fn := r.keys[root]
+	if fn == nil {
+		return false, fmt.Errorf("pine: nothing listens for keys on %q", rootID)
+	}
+	return fn(press), nil
+}
 
 // Errors lists what the runtime reported, oldest first.
 func (r *Recorder) Errors() []error { return slices.Clone(r.errs) }
@@ -148,6 +207,24 @@ func (r *Recorder) Listen(root *recorded, event string, fn func(key string, ev E
 		r.listeners[root] = map[string]func(string, Event){}
 	}
 	r.listeners[root][event] = fn
+}
+
+func (r *Recorder) ListenKeys(root *recorded, fn func(press KeyPress) bool) {
+	r.keys[root] = fn
+}
+
+func (r *Recorder) Send(req Request, progress func(loaded, total int), report func(Response)) {
+	r.requests = append(r.requests, req)
+	path, _, _ := strings.Cut(req.URL, "?")
+	if resp, ok := r.routes[fmt.Sprintf("%s %s", req.Method, path)]; ok {
+		report(resp)
+		return
+	}
+	index := len(r.requests) - 1
+	r.answers[index] = report
+	if progress != nil {
+		r.steps[index] = progress
+	}
 }
 
 func (r *Recorder) PreviewURL(fileID int) (string, error) {

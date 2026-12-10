@@ -14,9 +14,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/egladman/magus"
 	flaggen "github.com/egladman/magus/cmd/magus/gen"
 	"github.com/egladman/magus/internal/config"
 	jobstore "github.com/egladman/magus/internal/job"
@@ -31,6 +33,7 @@ import (
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/libs/xdg"
 	"github.com/egladman/magus/spells"
+	"github.com/egladman/magus/std"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -108,8 +111,8 @@ func queueUsage(w io.Writer) {
 	fmt.Fprintln(w, "  describe  ask the provider what it supports and what wiring the queue up still takes; prints the steps, or a mergequeue.capabilities/v1alpha1 document with -o json")
 	fmt.Fprintln(w, "  ls        ask the provider for the changes carrying merge intent; prints a mergequeue.changes/v1alpha1 document")
 	fmt.Fprintln(w, "  plan      check approval, find stacks, drop what conflicts with the base, partition by affected set")
-	fmt.Fprintln(w, "  validate  build and gate a candidate per change, writing each verdict as it is decided (read access only)")
-	fmt.Fprintln(w, "  gate      run a command in a checkout of HEAD boxed and sandboxed as validate runs --gate")
+	fmt.Fprintln(w, "  validate  build a candidate per change and run the command after -- in each, writing each verdict as it is decided (read access only)")
+	fmt.Fprintln(w, "  gate      run a command in a checkout of HEAD boxed and sandboxed as validate runs its command")
 	fmt.Fprintln(w, "  apply     rebuild and merge the green verdicts <source> holds (holds the write credential; runs no change's code)")
 	fmt.Fprintln(w, "  reviews   say whether each approval on a change carries over the change since it; --dismiss dismisses the rest")
 	fmt.Fprintln(w, "")
@@ -364,7 +367,7 @@ func queuePlan(ctx context.Context, e *queueEnv, args []string) error {
 	if planner.CarryPolicy, err = e.carryPolicy(); err != nil {
 		return err
 	}
-	planner.Depth, planner.Parallel, planner.Events = f.Depth, f.Parallel, queue.NewEvents(e.stdout)
+	planner.Depth, planner.Parallel, planner.Events, planner.Provider = f.Depth, f.Parallel, queue.NewEvents(e.stdout), f.Provider
 	pl, err := planner.Run(ctx, in)
 	if err != nil {
 		return err
@@ -471,25 +474,50 @@ func queueScratch(purpose string) (string, func(), error) {
 	return dir, func() { _ = os.RemoveAll(dir) }, nil
 }
 
+// validateUnjudged is validate's exit status when it could not judge every change, as
+// when a gate died by a signal. A failed candidate is 1 and a usage error 2.
+const validateUnjudged = 3
+
+func init() { //nolint:gochecknoinits // std cannot import cmd/magus's validation, which imports std
+	std.QueueValidate = buzzQueueValidate
+}
+
+// queueValidation is one run of `magus queue validate`: the CLI's flags, or
+// mergequeue\validate's plan and target with every other setting at its default.
+type queueValidation struct {
+	plan types.Plan
+	// stdin, when set, holds the plan, read once every setting is checked.
+	stdin io.Reader
+	// argv is the gate: run in each candidate's box with the units appended.
+	argv []string
+	// target is the one the affected sets are computed for.
+	target, facts   string
+	targetGiven     bool
+	remote, vcs     string
+	only            string
+	parallel        int
+	env             string // comma-separated names passed to the gate's own magus
+	remoteCacheRead bool
+	regenerate      queue.Command
+	// verdicts is the stream's file, made once every setting is checked; out, when
+	// set, is the stream instead.
+	verdicts string
+	out      *queue.VerdictStream
+	events   io.Writer
+}
+
 // queueValidate takes no --provider: it runs the changes' code, so it never talks to
 // one.
-func queueValidate(ctx context.Context, e *queueEnv, args []string) (err error) {
-	f, _, fs, err := queueParse(e, "validate", "magus queue validate --stdin --gate <command> --verdicts <dir> [flags] < plan.json", args, flaggen.BindQueueValidate)
+func queueValidate(ctx context.Context, e *queueEnv, args []string) error {
+	f, argv, fs, err := queueParse(e, "validate", "magus queue validate --stdin [flags] -- <command> [args...] < plan.json", args, flaggen.BindQueueValidate, "command...")
 	if err != nil {
 		return err
 	}
 	if !f.Stdin {
 		return exit.Usagef("magus queue validate: --stdin is required; the plan is read from stdin (< plan.json)")
 	}
-	if err := queue.Required("validate", [2]string{"gate", f.Gate}, [2]string{"verdicts", f.Verdicts}); err != nil {
-		return err
-	}
 	if f.Parallel < 0 {
 		return exit.Usagef("magus queue validate: --parallel must not be negative")
-	}
-	gate, err := queue.ParseCommand("--gate", f.Gate)
-	if err != nil {
-		return err
 	}
 	var regenerate queue.Command
 	if f.Regenerate != "" {
@@ -497,43 +525,78 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) (err error) 
 			return err
 		}
 	}
+	run := &queueValidation{stdin: e.stdin, argv: argv, target: f.Target, targetGiven: flagGiven(fs, flaggen.FlagQueueValidateTarget), facts: f.Facts,
+		remote: f.Remote, vcs: f.VCS, only: f.Only, parallel: f.Parallel, env: f.Env, remoteCacheRead: f.RemoteCacheRead,
+		regenerate: regenerate, events: e.stdout}
+	if f.Verdicts != "" {
+		run.verdicts = e.path(f.Verdicts)
+	} else {
+		// The verdicts own stdout; the events go beside the gates' output.
+		run.out, run.events = queue.NewVerdictStream(e.stdout), e.stderr
+	}
+	sig, err := queue.Relayed(ctx, func(ctx context.Context) error { return run.run(ctx, e) })
+	out := run.out
+	if out == nil {
+		// Refused before the stream was made.
+		out = queue.NewVerdictStream(io.Discard)
+	}
+	err = errors.Join(err, out.Close())
+	if sig != nil {
+		queue.Reraise(sig)
+		return magustypes.ExitError{Code: validateUnjudged, Err: fmt.Errorf("stopped by %v", sig)}
+	}
+	if err != nil {
+		if exit.Code(err) == exit.Usage {
+			return err
+		}
+		return magustypes.ExitError{Code: validateUnjudged, Err: err}
+	}
+	if failed := out.Failed(); failed > 0 {
+		return magustypes.ExitError{Code: exit.Failure, Err: fmt.Errorf("%d of %d candidates failed `%s`", failed, len(out.Verdicts()), strings.Join(argv, " "))}
+	}
+	return nil
+}
+
+// run validates r.plan in the checkout e names, recording each verdict in r.out and
+// ending it.
+func (r *queueValidation) run(ctx context.Context, e *queueEnv) error {
 	log := queue.NewHookLog(e.stderr)
 	// The sandbox is the base's, like the trust set: a candidate's magus.yaml widens
 	// neither.
 	hookEnv := queue.HookEnv{Sandbox: globalCfg.Sandbox, CriticalFree: int64(globalCfg.Disk.CriticalFreeMB) << 20}
-	if f.RemoteCacheRead {
+	var err error
+	if r.remoteCacheRead {
 		var proxy *queue.CacheReadProxy
 		if proxy, hookEnv.Fixed, err = queueCacheRead(globalCfg.Cache.Remote, log); err != nil {
 			return err
 		}
 		defer func() { _ = proxy.Close() }()
 	}
-	drv, cl, err := e.open(ctx, f.Remote, f.VCS)
+	if r.stdin != nil {
+		if r.plan, err = queue.ReadPlan(r.stdin); err != nil {
+			return fmt.Errorf("stdin: %w", err)
+		}
+	}
+	drv, cl, err := e.open(ctx, r.remote, r.vcs)
 	if err != nil {
 		return err
 	}
-	bf, grants, closeFacts, err := e.openFacts(ctx, "validate", flagGiven(fs, flaggen.FlagQueueValidateTarget), f.Facts, f.Target)
+	bf, grants, closeFacts, err := e.openFacts(ctx, "validate", r.targetGiven, r.facts, r.target)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = closeFacts() }()
 	hookEnv.Spells = grants
-	if hookEnv, err = queue.PassEnv(hookEnv, f.Env, "validate"); err != nil {
+	if hookEnv, err = queue.PassEnv(hookEnv, r.env, "validate"); err != nil {
 		return err
 	}
-	dir := &queue.VerdictDir{Path: e.path(f.Verdicts)}
-	// A single-change run is one of several filling out; whoever gathers them marks it.
-	// A full run marks it however it ends: what it recorded is final, and apply
-	// following the directory would otherwise wait forever.
-	if f.Only == "" {
-		defer func() { err = errors.Join(err, dir.MarkDone()) }()
-	}
-	pl, err := queue.ReadPlan(e.stdin)
-	if err != nil {
-		return fmt.Errorf("magus queue validate: stdin: %w", err)
+	if r.out == nil {
+		if r.out, err = queue.CreateVerdictStream(r.verdicts); err != nil {
+			return err
+		}
 	}
 	// Before any verdict, so apply following the directory can check each one.
-	if err := dir.WritePlan(pl); err != nil {
+	if err := r.out.WritePlan(r.plan); err != nil {
 		return err
 	}
 	scratch, cleanup, err := queueScratch("merge-queue")
@@ -541,16 +604,69 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) (err error) 
 		return err
 	}
 	defer cleanup()
-	v, err := queue.NewValidator(drv, cl, queue.CommandGate(gate, hookEnv, log), dir, bf, scratch)
+	v, err := queue.NewValidator(drv, cl, queue.CommandGate(r.argv, hookEnv, log), r.out, bf, scratch)
 	if err != nil {
 		return err
 	}
-	v.Only, v.Parallel, v.Events = f.Only, f.Parallel, queue.NewEvents(e.stdout)
-	v.Reproduce = types.Reproduction{Gate: f.Gate, Regenerate: f.Regenerate}
-	if regenerate != nil {
-		v.Regenerate = queue.CommandRegenerate(regenerate, hookEnv, log)
+	v.Only, v.Parallel, v.Events = r.only, r.parallel, queue.NewEvents(r.events)
+	if r.regenerate != nil {
+		v.Regenerate = queue.CommandRegenerate(r.regenerate, hookEnv, log)
 	}
-	return v.Run(ctx, pl)
+	return v.Run(ctx, r.plan)
+}
+
+// buzzQueueValidate is mergequeue\validate: the run `magus queue validate --stdin <
+// planFile -- magus run <target>` makes in dir, its verdicts returned rather than
+// printed. target is resolved first, so a typo fails before any candidate is built.
+func buzzQueueValidate(ctx context.Context, dir, planFile, target string) ([]magustypes.CandidateVerdict, error) {
+	if err := resolveQueueTarget(ctx, dir, target); err != nil {
+		return nil, err
+	}
+	pl, err := queue.ReadPlanFile(planFile)
+	if err != nil {
+		return nil, err
+	}
+	e := &queueEnv{dir: dir, stdin: strings.NewReader(""), stdout: io.Discard, stderr: os.Stderr}
+	out := queue.NewVerdictStream(io.Discard)
+	run := &queueValidation{plan: pl, argv: []string{"magus", "run", target}, target: target, out: out, events: io.Discard}
+	err = run.run(ctx, e)
+	verdicts := out.Verdicts()
+	flat := make([]magustypes.CandidateVerdict, len(verdicts))
+	for i, v := range verdicts {
+		flat[i] = candidateVerdict(v)
+	}
+	return flat, err
+}
+
+// candidateVerdict is v as mergequeue\validate returns it, its change named by id.
+func candidateVerdict(v types.Verdict) magustypes.CandidateVerdict {
+	return magustypes.CandidateVerdict{Change: v.Change.ID, Head: v.Change.Head, BaseCommit: v.BaseCommit, CandidateCommit: v.CandidateCommit,
+		Decision: v.Decision.String(), Code: string(v.Code), Reason: v.Reason, Argv: v.Argv, ExitCode: v.ExitCode, Result: string(v.Result)}
+}
+
+// resolveQueueTarget refuses target unless some project in the workspace at dir runs
+// it: a spell's target, a magusfile's, or one a target policy names.
+func resolveQueueTarget(ctx context.Context, dir, target string) (err error) {
+	m, err := magus.Open(ctx, dir, magus.WithEnv(os.Environ()), magus.WithStderr(os.Stderr))
+	if err != nil {
+		return fmt.Errorf("open the magus workspace at %s: %w", dir, err)
+	}
+	defer func() { err = errors.Join(err, m.Close()) }()
+	entries, err := m.ListTargets(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range entries {
+		if t.Name == target {
+			return nil
+		}
+	}
+	for _, p := range m.All() {
+		if slices.Contains(p.MagusfileTargets, target) {
+			return nil
+		}
+	}
+	return magustypes.DiagnosticErrorf(magustypes.UnknownTarget, "no project in %s has target %q; run `magus describe targets` to list them", dir, target)
 }
 
 // queueCacheRead starts the proxy --remote-cache-read asks for and returns what every
@@ -588,6 +704,14 @@ func queueGate(ctx context.Context, e *queueEnv, args []string) error {
 	if err != nil {
 		return err
 	}
+	var stdin string
+	if f.StdinFile != "" {
+		raw, err := os.ReadFile(e.path(f.StdinFile))
+		if err != nil {
+			return exit.Usagef("magus queue gate: --stdin-file: %v", err)
+		}
+		stdin = string(raw)
+	}
 	drv, _, err := e.open(ctx, f.Remote, f.VCS)
 	if err != nil {
 		return err
@@ -613,7 +737,7 @@ func queueGate(ctx context.Context, e *queueEnv, args []string) error {
 		return err
 	}
 	defer cleanup()
-	err = queue.GateCommit(ctx, drv, e.dir, scratch, head.ID, operands, env, e.stdout, e.stderr)
+	err = queue.GateCommit(ctx, drv, e.dir, scratch, head.ID, operands, stdin, env, e.stdout, e.stderr)
 	if why, code, ok := queue.HookFailed(err); ok {
 		slog.ErrorContext(ctx, fmt.Sprintf("the gate on %s %s", head.Short, why), attr.Notice(""), attr.Component("magus queue gate"))
 		return magustypes.ExitError{Code: code}
@@ -652,18 +776,6 @@ func queueApply(ctx context.Context, e *queueEnv, args []string) error {
 	var regenerate queue.Command
 	if f.Regenerate != "" {
 		if regenerate, err = queue.ParseCommand("--regenerate", f.Regenerate); err != nil {
-			return err
-		}
-	}
-	if f.ReproduceRegenerate != "" && f.ReproduceGate == "" {
-		return exit.Usagef("magus queue apply: --reproduce-regenerate needs --reproduce-gate")
-	}
-	// Shown, never run; parsed so a kick-back never shows a line validate would refuse.
-	for _, hook := range [][2]string{{"--reproduce-gate", f.ReproduceGate}, {"--reproduce-regenerate", f.ReproduceRegenerate}} {
-		if hook[1] == "" {
-			continue
-		}
-		if _, err := queue.ParseCommand(hook[0], hook[1]); err != nil {
 			return err
 		}
 	}
@@ -728,7 +840,6 @@ func queueApply(ctx context.Context, e *queueEnv, args []string) error {
 	}
 	a.Base, a.RemoteURL = f.Base, remoteURL
 	a.StatusContext, a.App, a.Interval, a.DryRun, a.Committer, a.Source, a.Events = f.StatusContext, f.App, f.Interval, globalCfg.DryRun, who, src.Run, events
-	a.Reproduce = types.Reproduction{Gate: f.ReproduceGate, Regenerate: f.ReproduceRegenerate}
 	if a.CarryPolicy, err = e.carryPolicy(); err != nil {
 		return err
 	}

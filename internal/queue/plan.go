@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,7 +27,10 @@ type Planner struct {
 	// [CarryApproval]). The zero policy carries a rebase alone. Read it from the base's
 	// declarations, never a change's, which could widen its own.
 	CarryPolicy types.CarryPolicy
-	Events      *Events
+	// Provider is the provider's name as given, which a plan records as its
+	// [types.Plan.NativeQueue] when the provider builds candidates itself.
+	Provider string
+	Events   *Events
 
 	vcs      types.ReadVCS
 	clone    Clone
@@ -84,6 +88,9 @@ func (p *Planner) Run(ctx context.Context, in types.Changes) (types.Plan, error)
 	}
 	plan := types.Plan{Schema: types.SchemaPlan, Base: in.Base, RemoteURL: in.RemoteURL, BaseCommit: tip, CommitDate: date, Depth: max(1, p.Depth),
 		Merged: in.Merged, Unqueued: in.Unqueued, Closed: in.Closed}
+	if r.caps.BuildsCandidates {
+		plan.NativeQueue = cmp.Or(p.Provider, "the provider")
+	}
 	if len(in.Changes) == 0 {
 		p.Events.Emit(Event{Kind: EventNotice, Reason: "no change carries merge intent against " + in.Base})
 		return plan, nil

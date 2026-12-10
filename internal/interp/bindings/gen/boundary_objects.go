@@ -3249,6 +3249,29 @@ func ObjectMarkdownSection(v types.MarkdownSection) vm.Value {
 	return out
 }
 
+func ObjectCandidateVerdict(v types.CandidateVerdict) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("change", vm.StringValue(v.Change))
+	out.MapSet("head", vm.StringValue(v.Head))
+	out.MapSet("baseCommit", vm.StringValue(v.BaseCommit))
+	out.MapSet("candidateCommit", vm.StringValue(v.CandidateCommit))
+	out.MapSet("decision", vm.StringValue(v.Decision))
+	out.MapSet("code", vm.StringValue(v.Code))
+	out.MapSet("reason", vm.StringValue(v.Reason))
+	itemsArgv := make([]vm.Value, len(v.Argv))
+	for indexArgv := range v.Argv {
+		itemsArgv[indexArgv] = vm.StringValue(v.Argv[indexArgv])
+	}
+	out.MapSet("argv", vm.ListValue(itemsArgv))
+	optExitCode := vm.Null
+	if v.ExitCode != nil {
+		optExitCode = vm.IntValue(int64((*v.ExitCode)))
+	}
+	out.MapSet("exitCode", optExitCode)
+	out.MapSet("result", vm.StringValue(v.Result))
+	return out
+}
+
 func ObjectResultOfBool(v types.Result[bool]) vm.Value {
 	out := vm.NewMap()
 	if v.Error != nil {
@@ -6740,6 +6763,7 @@ func ObjectQueueCapabilities(v queuetypes.Capabilities) vm.Value {
 		optSetup = ObjectQueueSetup((*v.Setup))
 	}
 	out.MapSet("setup", optSetup)
+	out.MapSet("buildsCandidates", vm.BoolValue(v.BuildsCandidates))
 	return out
 }
 

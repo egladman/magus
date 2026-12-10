@@ -1,0 +1,41 @@
+// @expect: true
+// gopherbuzz: a checked `x as T` that cannot keep the number throws an
+// ordinary error, which try/catch catches like any other.
+import "ints";
+
+fun narrow(x: int64) > uint8 {
+    final r = x as uint8;
+    return r;
+}
+
+fun caught(x: int64) > str {
+    try {
+        final n = narrow(x);
+        return "kept {n}";
+    } catch (e) {
+        return "caught {e}";
+    }
+}
+
+fun toInt(x: uint64) > str {
+    try {
+        final n = x as int;
+        return "kept {n}";
+    } catch (e) {
+        return "caught {e}";
+    }
+}
+
+fun fromDouble(d: double) > str {
+    try {
+        final n = d as int8;
+        return "kept {n}";
+    } catch (e) {
+        return "caught {e}";
+    }
+}
+
+final __r = caught(300) == "caught buzz: int64 300 does not fit uint8"
+    and caught(200) == "kept 200"
+    and toInt(18446744073709551615) == "caught buzz: uint64 18446744073709551615 does not fit a 48-bit int"
+    and fromDouble(128.5) == "caught buzz: 128.5 does not fit int8";
