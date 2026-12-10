@@ -18,6 +18,7 @@ Query: `magus query project=libs/proofread`
 | `ci`                 | The anchor `magus affected ci` keys off.                                                                                               |
 | `index-generate`     | Renders MAGUS.md, this project's target catalog.                                                                                       |
 | `build`              |                                                                                                                                        |
+| `custom-gcl`         | Links gen/custom-gcl/custom-gcl, the golangci-lint carrying this repo's own linters.                                                   |
 | `proofread-build`    | Links proofread, so the pull request guard and the writing checks never wait on the compiler.                                          |
 | `test`               | Runs the suite; the root merges coverage.out into its coverage badge.                                                                  |
 | `security`           | Fails on a vulnerable symbol this module calls.                                                                                        |

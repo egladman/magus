@@ -76,7 +76,7 @@ export fun format(ctx: magus\Context, args: [str]) > void {
     markdown["dprint"](ctx);
 }
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofread_build);
+    ctx.needs(proofread_build, custom_gcl);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../../libs/proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
@@ -95,13 +95,32 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     }
 }
 // The tree-wide conventions over this module, through the custom golangci-lint.
-// `magus run install .` builds that binary; until then this refuses.
+// custom_gcl builds that binary first.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(custom_gcl);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.buzz", "../../hack/lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../../libs/proofread/proofread.buzz",
                     "../../.golangci.yml", "../../libs/testpairing/.custom-gcl.yml", "../../libs/testpairing/go.mod", "../../libs/testpairing/go.sum", "../../libs/testpairing/**/*.go", "../../libs/conventions/go.mod", "../../libs/conventions/go.sum", "../../libs/conventions/**/*.go", "../../libs/proofread/go.mod", "../../libs/proofread/go.sum", "../../libs/proofread/**/*.go", "../../libs/proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/proofread", ctx.hasCharm("rw"));
 }
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx, {"args": ["./..."]}); }
+// Links gen/custom-gcl/custom-gcl, the golangci-lint carrying this repo's own linters. It is
+// the one writer of that binary: every lint only runs it, and refuses naming this target when
+// it is stale. It lives here because every lib imports this project and it imports none, so
+// ordering each lib's lint after it forms no cycle.
+export fun custom_gcl(ctx: magus\Context, args: [str]) > void !> any {
+    // golangci\LINTER_SOURCES, copied: readsFiles takes only a literal.
+    ctx.readsFiles(["../../go.mod", "../../go.sum", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod",
+                    "../testpairing/go.sum", "../testpairing/**/*.go",
+                    "../conventions/go.mod", "../conventions/go.sum",
+                    "../conventions/**/*.go",
+                    "go.mod", "go.sum", "**/*.go",
+                    "internal/wordclass/gen/model.gz",
+                    "../../magusfiles/quality/prose-lint.buzz", "../../hack/lint/*.mjs"]);
+    // Declared as this target's outputs. linkFresh, not a cache hit, keeps them current.
+    ctx.writesFiles(["../../gen/custom-gcl/custom-gcl", "../../gen/custom-gcl/inputs"]);
+    final fresh = golangci\linkFresh();
+    if (fresh.error -> e) { throw e.message; }
+}
 // Links proofread, so the pull request guard and the writing checks never wait on the compiler.
 // The guard denies a pull request until this has run, and again once the sources move on.
 export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {

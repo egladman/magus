@@ -3156,23 +3156,12 @@ export fun build(ctx: magus\Context, args: [str])  > void {
         ctx.needs(go_build);
     }
 }
-// Downloads the root module, links gen/custom-gcl/custom-gcl (the golangci-lint carrying
-// this repo's own linters) and parses the shared analyzer scripts. It is the one writer of
-// that binary: every lint only runs it, and refuses naming this target when it is stale.
+// Downloads the root module and parses the shared analyzer scripts. The custom
+// golangci-lint is linked by libs/proofread's custom_gcl.
 export fun install(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\custom_gcl);
     go["go-mod-download"](ctx);
-    // golangci\LINTER_SOURCES, copied: readsFiles takes only a literal.
-    ctx.readsFiles(["go.mod", "go.sum", "libs/testpairing/.custom-gcl.yml", "libs/testpairing/go.mod",
-                    "libs/testpairing/go.sum", "libs/testpairing/**/*.go",
-                    "libs/conventions/go.mod", "libs/conventions/go.sum",
-                    "libs/conventions/**/*.go",
-                    "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
-                    "libs/proofread/internal/wordclass/gen/model.gz",
-                    "magusfiles/quality/prose-lint.buzz", "hack/lint/*.mjs"]);
-    // Declared as this target's outputs. linkFresh, not a cache hit, keeps them current.
-    ctx.writesFiles(["gen/custom-gcl/custom-gcl", "gen/custom-gcl/inputs"]);
-    final fresh = golangci\linkFresh();
-    if (fresh.error -> e) { throw e.message; }
+    ctx.readsFiles(["go.mod", "go.sum", "magusfiles/quality/prose-lint.buzz", "hack/lint/*.mjs"]);
     final analyzed = golangci\checkAnalyzers();
     if (analyzed.error -> e) { throw e.message; }
 }
