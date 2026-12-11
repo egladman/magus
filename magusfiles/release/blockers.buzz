@@ -4,7 +4,6 @@ import "proc";
 import "fs";
 import "semver";
 import "result";
-import "std";
 import "assert";
 import "./docs/lib/adr" as adr;
 
@@ -46,31 +45,41 @@ export fun judgeDrafts(version: str, texts: {str: str}) > Blocker {
         + "accepted, rejected or superseded (ADR NNNN), or cut a release candidate instead." };
 }
 
-fun draftDecisions(version: str) > Blocker !> any {
-    final texts: mut {str: str} = mut {};
-    if (version != "" and semver\isStable(version)) {
-        foreach (page in fs\glob(DECISIONS)) { texts[page.value] = fs\readFile(page.value); }
+fun draftDecisions(version: str) > result\Result::<Blocker> {
+    try {
+        final texts: mut {str: str} = mut {};
+        if (version != "" and semver\isStable(version)) {
+            foreach (page in fs\glob(DECISIONS)) { texts[page.value] = fs\readFile(page.value); }
+        }
+        return result\ok::<Blocker>(judgeDrafts(version, texts: texts));
+    } catch (err: any) {
+        return result\fail::<Blocker>("reading the decision records: {err}");
     }
-    return judgeDrafts(version, texts: texts);
 }
 
-fun devShims() > Blocker !> any {
-    final shims = proc\exec("go", args: ["run", "./cmd/magus-utils", "dev-shims"], dir: ".",
-        opts: proc\ExecOptions{ quiet = true, allowFailure = true });
-    if (shims.ok) { return Blocker{ name = "development-only shims", ok = true, detail = shims.stdout.trim() }; }
-    return Blocker{ name = "development-only shims", ok = false, detail = shims.stderr.trim() };
+fun devShims() > result\Result::<Blocker> {
+    try {
+        final shims = proc\exec("go", args: ["run", "./cmd/magus-utils", "dev-shims"], dir: ".",
+            opts: proc\ExecOptions{ quiet = true, allowFailure = true });
+        if (shims.ok) {
+            return result\ok::<Blocker>(Blocker{ name = "development-only shims", ok = true, detail = shims.stdout.trim() });
+        }
+        return result\ok::<Blocker>(Blocker{ name = "development-only shims", ok = false, detail = shims.stderr.trim() });
+    } catch (err: any) {
+        return result\fail::<Blocker>("running dev-shims: {err}");
+    }
 }
 
 // blockers asks every question a release must answer; version is the tag it would cut, or "".
 export fun blockers(version: str) > result\Result::<[Blocker]> {
-    try {
-        final found = mut [<Blocker>];
-        found.append(devShims());
-        found.append(draftDecisions(version));
-        return result\ok::<[Blocker]>(found);
-    } catch (err: any) {
-        return result\fail::<[Blocker]>("release blockers: {err}");
-    }
+    final found = mut [<Blocker>];
+    final shims = devShims();
+    if (shims.error -> shimsFailed) { return result\fail::<[Blocker]>(shimsFailed.message); }
+    found.append(shims.value!);
+    final drafts = draftDecisions(version);
+    if (drafts.error -> draftsFailed) { return result\fail::<[Blocker]>(draftsFailed.message); }
+    found.append(drafts.value!);
+    return result\ok::<[Blocker]>(found);
 }
 
 final PAGE = "---\ntitle: \"ADR 0042: x\"\norder: 42\ndescription: X.\ntags: [adr]\nstatus: STATUS\ndate: 2026-12-11\n---\n\n# ADR 0042: x\n";
