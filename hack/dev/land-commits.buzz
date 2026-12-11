@@ -1,4 +1,4 @@
-// Cost: a fetch, the pr-title, pr-description and pr-changelog targets, a push and a pull request.
+// Cost: a fetch, the pr-title, pr-description, pr-changelog and pr-decisions targets, a push and a pull request.
 //
 // Lands commits as a pull request on a new branch from origin/main. It
 // cherry-picks them, readies the checkout, runs the hygiene checks, pushes and
@@ -67,12 +67,13 @@ export fun isCommitList(source: str) > bool {
     return source != "";
 }
 
-// checkArgvs are the three hygiene checks CI runs on a pull request, as `magus` arguments.
+// checkArgvs are the four hygiene checks CI runs on a pull request, as `magus` arguments.
 export fun checkArgvs(title: str, body: str) > [[str]] {
     return [
         ["run", "pr-title", ".", "--", title],
         ["run", "pr-description", ".", "--", "--title={title}", "--body={body}"],
         ["run", "pr-changelog", ".", "--", title],
+        ["run", "pr-decisions", "."],
     ];
 }
 
@@ -372,6 +373,7 @@ test "the checks, push and pull request are built as argv with the title and bod
     assert\equal(checks[0], want: ["run", "pr-title", ".", "--", "add the thing"], message: "title");
     assert\equal(checks[1], want: ["run", "pr-description", ".", "--", "--title=add the thing", "--body=why it is"], message: "description");
     assert\equal(checks[2], want: ["run", "pr-changelog", ".", "--", "add the thing"], message: "changelog");
+    assert\equal(checks[3], want: ["run", "pr-decisions", "."], message: "decisions");
     assert\equal(pushArgv("topic"), want: ["push", "-u", "origin", "topic"], message: "push");
     assert\equal(createArgv("topic", title: "t", bodyFile: "b.md"), want: ["pr", "create", "--base", "main", "--head", "topic", "--title", "t", "--body-file", "b.md"], message: "create");
 }
