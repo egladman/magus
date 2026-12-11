@@ -1,42 +1,19 @@
-// This repository's driver for babysitting a batch of pull requests through the magus merge
-// queue, so an orchestrator spends judgment only where a pull request needs it. It is
-// this repository's glue, not part of magus:
+// This repository's driver for babysitting pull requests through the magus merge queue.
 //
 //	magus buzz hack/ci/pull-requests.buzz -- status [--all | --author <login>] [--pr <n>]...
-//	    one JSON line per pull request: its state (running, green, red-inherited or red),
-//	    its stage, the action it needs and the model that does it (none when this script
-//	    or nobody acts), and for a green one the merge command a person
-//	    runs
 //	magus buzz hack/ci/pull-requests.buzz -- apply [--author <login>] [--pr <n>]... [--method <m>]
-//	    take the actions that change no code: queue a green stack by the label on its top,
-//	    and rerun a red run once per head when the failure is outside the change's files.
-//	    It never enables auto-merge, which a person does: for a green pull request that
-//	    is not in a stack it prints the command (for_person) and runs nothing
-//	magus buzz hack/ci/pull-requests.buzz -- dashboard [--all] [--base <b>] --out <file> (--issue <n> | --preview) [--console-base <url>]
-//	    the queue as one markdown page: an alert with the queue's state, a table per
-//	    section with what needs a person first, and a link that draws
-//	    the queue in the console (--console-base, the hosted one by
-//	    default). --issue replaces that issue's body with it, and
-//	    --preview writes only the file. `magus queue ls` needs GITHUB_TOKEN
+//	magus buzz hack/ci/pull-requests.buzz -- dashboard [--all] [--base <b>] --out <file> (--issue <n> | --preview)
 //
-// red-inherited means every failing check, and every Go test its log reports failing, also
-// fails on main's latest completed CI run, and nothing else does: the change broke nothing
-// main had not. Proving it reads main's run once per status, and only when a finished red
-// needs it.
-//
-// On a terminal, status and apply with no selector offer the open pull requests to mark
-// (the caller's own start marked), a dashboard with neither --issue nor --preview asks which,
-// and apply and a dashboard that edits an issue confirm once first. Unattended nothing asks.
-//
-// With no selector the selection is the authenticated user's open pull requests. Every
-// decision is a pure function tested at the bottom; the gh and git calls are not. Apply
-// and act never admin-merge, force-push or edit a branch: code changes are an agent's, and
-// the orchestrator pushes them.
+// status prints one JSON record per pull request. apply queues a green stack, reruns a
+// red outside the change once per head, and forks a fix row per record with a tier.
+// dashboard renders the queue as one markdown page. Nothing here admin-merges,
+// force-pushes or enables auto-merge.
 namespace pullrequests;
 
 import "flags";
 import "fs";
 import "magus";
+import "magus/modeltiers" as modeltiers;
 import "os";
 import "proc";
 import "result";
@@ -82,11 +59,26 @@ final SETUP_STEPS = ["Set up job", "Run actions/checkout@", "Run actions/setup-"
 final METHODS = ["squash", "merge", "rebase"];
 
 // SENSITIVE holds the paths where a mistake is a security or queue-integrity bug, so a
-// change touching one never goes to a mechanical model.
+// change touching one never goes to the bounded tier.
 final SENSITIVE = ["internal/queue/", "internal/guard/", ".github/", "internal/auth/", "internal/sandbox/",
     "libs/secrets/", "internal/handler/token/", "internal/selfupdate/", "spells/cosign/",
     "spells/onepassword/", "spells/system-keychain/", "judge.go",
     "hack/ci/merge-queue.buzz", "hack/policy/"];
+
+// tierName is a tier as a job row names it. The match is exhaustive, so a tier the
+// workspace adds fails the check here.
+fun tierName(level: modeltiers\ModelTier) > str {
+    return match (level) {
+        .routine -> "routine",
+        .bounded -> "bounded",
+        .design -> "design",
+        .frontier -> "frontier",
+    };
+}
+
+// A record's tier: BOUNDED for mechanical work, DESIGN for the rest, "" when no agent acts.
+final BOUNDED = tierName(modeltiers\ModelTier.bounded);
+final DESIGN = tierName(modeltiers\ModelTier.design);
 
 object Check {
     name: str,
@@ -221,9 +213,12 @@ object Record {
     stage: str = "",
     reason: str,
     action: str,
-    model: str,
+    tier: str,
     evidence: Evidence,
     verdict: Verdict? = null,
+    // The head commit: a fix row starts there.
+    oid: str = "",
+    files: [str] = [<str>],
     // The command a person runs to merge it, "" unless its checks allow one.
     merge: str = "",
 }
@@ -864,18 +859,18 @@ export fun listShaped(content: str) > bool {
     return hunks > 0 and !inside;
 }
 
-// conflictModel is who resolves a base merge: sonnet only when regeneration or keeping
+// conflictTier is the tier that resolves a base merge: bounded only when regeneration or keeping
 // both sides settles every conflict and nothing sensitive is involved.
-export fun conflictModel(conflicts: [Conflict], sensitive: [str]) > str {
+export fun conflictTier(conflicts: [Conflict], sensitive: [str]) > str {
     if (conflicts.len() == 0 or sensitive.len() > 0) {
-        return "opus";
+        return DESIGN;
     }
     foreach (c in conflicts) {
         if (sensitivePaths([c.path]).len() > 0 or !(c.generated or c.listShaped)) {
-            return "opus";
+            return DESIGN;
         }
     }
-    return "sonnet";
+    return BOUNDED;
 }
 
 // DRIFT_PHRASE is the wording every generate gate's throw shares even where a sibling
@@ -1036,9 +1031,9 @@ fun newEvidence(p: Pull, conflicts: [str], parent: int?, top: int?, rerun: [str]
 }
 
 // newRecord is the action for p; classify adds its state, stage and merge command.
-fun newRecord(p: Pull, action: str, model: str, reason: str, evidence: Evidence) > Record {
+fun newRecord(p: Pull, action: str, tier: str, reason: str, evidence: Evidence) > Record {
     return Record{ pr = p.number, head = p.head, base = p.base, state = "", reason = reason,
-        action = action, model = model, evidence = evidence };
+        action = action, tier = tier, evidence = evidence };
 }
 
 fun redRecord(p: Pull, facts: Facts, sensitive: [str]) > Record {
@@ -1088,38 +1083,32 @@ fun redRecord(p: Pull, facts: Facts, sensitive: [str]) > Record {
     // An unexplained failure beside an explained one is taken to follow it, the way the
     // `ci gate` aggregate fails when a shard does. Alone, nothing says where it is.
     if (!explained) {
-        return newRecord(p, action: "fix", model: "opus", reason: "red ({failed}), and no annotation names a file", evidence: plain);
+        return newRecord(p, action: "fix", tier: DESIGN, reason: "red ({failed}), and no annotation names a file", evidence: plain);
     }
     if (rerunnable and runs.len() > 0) {
         // GitHub refuses to rerun a run that is still going, so wait for it to finish.
         foreach (c in p.checks) {
             if (c.conclusion == "PENDING" and runs.indexOf(c.run) != null) {
-                return newRecord(p, action: "none", model: "none",
+                return newRecord(p, action: "none", tier: "",
                     reason: "red ({failed}) outside the files the change touched; its run is still going", evidence: plain);
             }
         }
         foreach (run in runs) {
             if ((facts.attempts[run] ?? 1) > 1) {
-                return newRecord(p, action: "fix", model: "opus",
+                return newRecord(p, action: "fix", tier: DESIGN,
                     reason: "red again ({failed}) after this head was rerun once", evidence: plain);
             }
         }
-        return newRecord(p, action: "rerun", model: "none",
+        return newRecord(p, action: "rerun", tier: "",
             reason: "red ({failed}) outside the files the change touched",
             evidence: newEvidence(p, conflicts: [<str>], parent: null, top: null, rerun: runs, sensitive: sensitive, drifted: [<str>]));
     }
     if (source or rerunnable) {
-        return newRecord(p, action: "fix", model: "opus", reason: "red ({failed}) in the change's own source", evidence: plain);
+        return newRecord(p, action: "fix", tier: DESIGN, reason: "red ({failed}) in the change's own source", evidence: plain);
     }
-    // Every failing check is the drift gate's own throw, or an unexplained one that
-    // follows it the same way `ci gate` follows a shard above: an aggregate carries no
-    // annotation of its own, so it is never the thing that disqualifies a drift verdict.
-    // A red this shape has exactly one cause: files that need regenerating and
-    // committing. SENSITIVE exists to keep a hand-edit in guarded code off a mechanical
-    // model, and this red carries no hand-edit at all - the fix touches only what the
-    // drift names, so a sensitive path elsewhere in the PR is not this failure's doing
-    // and does not escalate it. A failing check that carries its OWN non-drift
-    // annotation (a real test or lint failure) is a hand-edit's failure, and stays opus.
+    // A drift-only red has one cause: files to regenerate. It carries no hand-edit,
+    // so a sensitive path elsewhere does not escalate it; a check with its own
+    // non-drift annotation does.
     final hasDrift = classes.indexOf("drift") != null;
     var driftOnly = hasDrift;
     foreach (cls in classes) {
@@ -1128,18 +1117,18 @@ fun redRecord(p: Pull, facts: Facts, sensitive: [str]) > Record {
         }
     }
     if (hasDrift and !driftOnly) {
-        return newRecord(p, action: "fix", model: "opus",
+        return newRecord(p, action: "fix", tier: DESIGN,
             reason: "red ({failed}): a drift throw beside a failing check that is not drift", evidence: plain);
     }
     if (driftOnly) {
-        return newRecord(p, action: "fix", model: "sonnet",
+        return newRecord(p, action: "fix", tier: BOUNDED,
             reason: "generated files drifted: {drifted.join(", ")}; regenerate and commit them",
             evidence: newEvidence(p, conflicts: [<str>], parent: null, top: null, rerun: [<str>], sensitive: sensitive, drifted: drifted));
     }
     // What is left is hygiene and formatting, maybe beside a transient run.
     final mechanical = classes.indexOf("mechanical") != null;
     if (mechanical and sensitive.len() > 0) {
-        return newRecord(p, action: "fix", model: "opus", reason: "red ({failed}) in a change to {sensitive[0]}", evidence: plain);
+        return newRecord(p, action: "fix", tier: DESIGN, reason: "red ({failed}) in a change to {sensitive[0]}", evidence: plain);
     }
     var reason = "red ({failed}): formatting or generated output drifted";
     if (hygiene) {
@@ -1150,7 +1139,7 @@ fun redRecord(p: Pull, facts: Facts, sensitive: [str]) > Record {
             reason = "{HYGIENE} failed on a conventional title: the changelog fragment";
         }
     }
-    return newRecord(p, action: "fix", model: "sonnet", reason: reason, evidence: plain);
+    return newRecord(p, action: "fix", tier: BOUNDED, reason: reason, evidence: plain);
 }
 
 fun kickRecord(p: Pull, facts: Facts, sensitive: [str]) > Record {
@@ -1159,16 +1148,16 @@ fun kickRecord(p: Pull, facts: Facts, sensitive: [str]) > Record {
     // in and they are regenerated, the merge leaves them as the branch has them and the
     // queue takes it again. The regeneration runs the change's own generator code.
     if (p.labels.indexOf(NEEDS_REGENERATION) != null or (p.kick != null and p.kick!.code == "KICK_REGENERATION")) {
-        return newRecord(p, action: "merge-base", model: "opus",
+        return newRecord(p, action: "merge-base", tier: DESIGN,
             reason: "KICK_REGENERATION: merging it needs generated files its own code regenerates; merge main in, regenerate them, and queue it again", evidence: plain);
     }
     if (p.kick == null) {
-        return newRecord(p, action: "fix", model: "opus",
+        return newRecord(p, action: "fix", tier: DESIGN,
             reason: "labeled {KICKED}, and no kick-back comment carries its facts", evidence: plain);
     }
     final kick = p.kick!;
     if (kick.code == "KICK_CONFLICT") {
-        return newRecord(p, action: "merge-base", model: "opus",
+        return newRecord(p, action: "merge-base", tier: DESIGN,
             reason: "the queue found a conflict outside generated files", evidence: plain);
     }
     if (kick.code == "KICK_RED" or kick.code == "KICK_REFUSED") {
@@ -1179,12 +1168,12 @@ fun kickRecord(p: Pull, facts: Facts, sensitive: [str]) > Record {
             }
         }
         if (generated and sensitive.len() == 0 and sensitivePaths(kick.paths).len() == 0) {
-            return newRecord(p, action: "fix", model: "sonnet",
+            return newRecord(p, action: "fix", tier: BOUNDED,
                 reason: "{kick.code}: only generated outputs are at issue; regenerate them", evidence: plain);
         }
-        return newRecord(p, action: "fix", model: "opus", reason: "{kick.code} on the queue's candidate", evidence: plain);
+        return newRecord(p, action: "fix", tier: DESIGN, reason: "{kick.code} on the queue's candidate", evidence: plain);
     }
-    return newRecord(p, action: "fix", model: "opus",
+    return newRecord(p, action: "fix", tier: DESIGN,
         reason: "kicked back with code \"{kick.code}\", which this script does not know", evidence: plain);
 }
 
@@ -1194,7 +1183,7 @@ final MERGE_READY_STAGES = ["behind", "queued", "needs-queue"];
 
 // classify decides one pull request: its state and stage, what to do and who does it, and
 // the merge command a person runs when its checks are green.
-// Anything it cannot place goes to opus; model none is only for what this script or
+// Anything it cannot place goes to design; no tier is only for what this script or
 // nobody does.
 export fun classify(p: Pull, open: [Pull], facts: Facts) > Record {
     final stage = mergeStage(p, open: open);
@@ -1206,25 +1195,25 @@ export fun classify(p: Pull, open: [Pull], facts: Facts) > Record {
         merge = requeueCommand(p);
     }
     return Record{ pr = r.pr, head = r.head, base = r.base, state = verdict.state, stage = stage, reason = r.reason,
-        action = r.action, model = r.model, evidence = r.evidence, verdict = verdict, merge = merge };
+        action = r.action, tier = r.tier, evidence = r.evidence, verdict = verdict, merge = merge, oid = p.oid, files = p.files };
 }
 
 fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdict) > Record {
     final sensitive = sensitivePaths(p.files);
     final plain = newEvidence(p, conflicts: [<str>], parent: null, top: null, rerun: [<str>], sensitive: sensitive, drifted: [<str>]);
     if (stage == "merged") {
-        return newRecord(p, action: "none", model: "none", reason: "merged", evidence: Evidence{});
+        return newRecord(p, action: "none", tier: "", reason: "merged", evidence: Evidence{});
     }
     if (stage == "closed") {
-        return newRecord(p, action: "none", model: "none",
+        return newRecord(p, action: "none", tier: "",
             reason: "closed without merging; reopen it or leave it out of the selection", evidence: Evidence{});
     }
     if (stage == "draft") {
-        return newRecord(p, action: "none", model: "none", reason: "a draft; take it out of draft to merge it", evidence: plain);
+        return newRecord(p, action: "none", tier: "", reason: "a draft; take it out of draft to merge it", evidence: plain);
     }
     if (stage == "waiting-below") {
         final parent = stackParent(p, open: open)!;
-        return newRecord(p, action: "none", model: "none",
+        return newRecord(p, action: "none", tier: "",
             reason: "stacked on #{parent.number}, which has not merged",
             evidence: newEvidence(p, conflicts: [<str>], parent: parent.number, top: null, rerun: [<str>], sensitive: sensitive, drifted: [<str>]));
     }
@@ -1236,21 +1225,21 @@ fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdi
         if (facts.squashed -> squashed) {
             final e = newEvidence(p, conflicts: paths, parent: null, top: null, rerun: [<str>], sensitive: sensitive, drifted: [<str>]);
             final line = "magus buzz hack/dev/rebase-branches-onto-base.buzz -- --branches {branchesFrom(p, open: open).join(",")} --base origin/{p.base} --push";
-            return newRecord(p, action: "rebase-branches-onto-base", model: "sonnet",
+            return newRecord(p, action: "rebase-branches-onto-base", tier: BOUNDED,
                 reason: "carries #{squashed.pr}, which squash-merged into {p.base}; rebase its own commits onto {p.base}",
                 evidence: Evidence{ failing = e.failing, pending = e.pending, conflicts = paths, sensitive = sensitive,
                     squashed = squashed.pr, rebase = line });
         }
-        final model = conflictModel(facts.conflicts, sensitive: sensitive);
+        final tier = conflictTier(facts.conflicts, sensitive: sensitive);
         var reason = "conflicts with {p.base} in source";
         if (paths.len() == 0) {
             reason = "GitHub says it conflicts with {p.base}; a local merge of origin/{p.base} named no path";
-        } else if (model == "sonnet") {
+        } else if (tier == BOUNDED) {
             reason = "conflicts with {p.base} only in generated outputs or import and list lines";
         } else if (sensitive.len() > 0) {
             reason = "conflicts with {p.base} in a change to {sensitive[0]}";
         }
-        return newRecord(p, action: "merge-base", model: model, reason: reason,
+        return newRecord(p, action: "merge-base", tier: tier, reason: reason,
             evidence: newEvidence(p, conflicts: paths, parent: null, top: null, rerun: [<str>], sensitive: sensitive, drifted: [<str>]));
     }
     if (stage == "kicked-back") {
@@ -1260,15 +1249,15 @@ fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdi
         return redRecord(p, facts: facts, sensitive: sensitive);
     }
     if (verdict.state == "red-inherited") {
-        return newRecord(p, action: "none", model: "none",
+        return newRecord(p, action: "none", tier: "",
             reason: "every failing check and test also fails on main's run {verdict.mainRun}; nothing here to fix", evidence: plain);
     }
-    var mechanical = "sonnet";
+    var mechanical = BOUNDED;
     if (sensitive.len() > 0) {
-        mechanical = "opus";
+        mechanical = DESIGN;
     }
     if (stage == "behind") {
-        return newRecord(p, action: "merge-base", model: mechanical,
+        return newRecord(p, action: "merge-base", tier: mechanical,
             reason: "behind {p.base} with no conflict", evidence: plain);
     }
     if (stage == "queued") {
@@ -1276,10 +1265,10 @@ fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdi
         if (p.queueStatus != "") {
             reason = "queued; its {QUEUE_STATUS} status is {p.queueStatus}";
         }
-        return newRecord(p, action: "none", model: "none", reason: reason, evidence: plain);
+        return newRecord(p, action: "none", tier: "", reason: reason, evidence: plain);
     }
     if (p.fork) {
-        return newRecord(p, action: "fix", model: "opus",
+        return newRecord(p, action: "fix", tier: DESIGN,
             reason: "from a fork, which the queue refuses; a person decides how it reaches main", evidence: plain);
     }
     if (verdict.state == "running") {
@@ -1287,22 +1276,22 @@ fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdi
         if (plain.pending.len() > 0) {
             reason = "checks still running: {plain.pending.join(", ")}";
         }
-        return newRecord(p, action: "none", model: "none", reason: reason, evidence: plain);
+        return newRecord(p, action: "none", tier: "", reason: reason, evidence: plain);
     }
     if (p.mergeable != "MERGEABLE") {
-        return newRecord(p, action: "none", model: "none",
+        return newRecord(p, action: "none", tier: "",
             reason: "GitHub has not said whether it merges cleanly ({p.mergeable})", evidence: plain);
     }
     final tops = stackTops(p, open: open, depth: 0);
     if (tops.len() > 1) {
-        return newRecord(p, action: "fix", model: "opus",
+        return newRecord(p, action: "fix", tier: DESIGN,
             reason: "the stack on it branches; a person picks which top carries the queue label", evidence: plain);
     }
     var top: int? = null;
     if (tops.len() == 1) {
         top = tops[0];
     }
-    return newRecord(p, action: "queue", model: "none", reason: "green on a current base",
+    return newRecord(p, action: "queue", tier: "", reason: "green on a current base",
         evidence: newEvidence(p, conflicts: [<str>], parent: null, top: top, rerun: [<str>], sensitive: sensitive, drifted: [<str>]));
 }
 
@@ -1323,9 +1312,9 @@ export fun render(r: Record) > str {
     if (r.evidence.drifted.len() > 0) { e["drifted_paths"] = r.evidence.drifted; }
     if (r.evidence.squashed != null) { e["squashed_base"] = r.evidence.squashed!; }
     if (r.evidence.rebase != "") { e["rebase"] = r.evidence.rebase; }
-    // Sensitive paths explain a model, so a record with none leaves them out; a few name
-    // the reason, and the agent reads the full diff anyway.
-    if (r.model != "none" and r.evidence.sensitive.len() > 0) {
+    // Sensitive paths explain a tier, so a record with none leaves them out. A few name
+    // the reason; the agent reads the full diff anyway.
+    if (r.tier != "" and r.evidence.sensitive.len() > 0) {
         var shown = r.evidence.sensitive;
         if (shown.len() > 5) {
             shown = shown.sub(0, len: 5);
@@ -1361,7 +1350,7 @@ export fun render(r: Record) > str {
     doc["stage"] = r.stage;
     doc["reason"] = r.reason;
     doc["action"] = r.action;
-    doc["model"] = r.model;
+    doc["tier"] = r.tier;
     if (r.merge != "") {
         doc["merge"] = r.merge;
     }
@@ -1393,6 +1382,97 @@ export fun personCommands(r: Record, method: str) > [[str]] {
         cmds.append(["gh", "pr", "merge", "{r.pr}", "--auto", "--" + method]);
     }
     return cmds;
+}
+
+// Fix is the job row apply forks for one record. With no decl, live or forPerson says why
+// it forks none.
+export object Fix {
+    id: str,
+    tier: str = "",
+    decl: {str: any}? = null,
+    live: str = "",
+    forPerson: str = "",
+}
+
+export fun headShort(oid: str) > str {
+    if (oid.len() > 7) {
+        return oid.sub(0, len: 7);
+    }
+    return oid;
+}
+
+// fixWrites is what a fix for r may write. A base merge writes its conflicts, a
+// kick-back or a drift the paths it names, and any other fix the change's files.
+export fun fixWrites(r: Record, paths: [str]) > [str] {
+    if (r.action == "merge-base") {
+        return r.evidence.conflicts;
+    }
+    if (r.evidence.kickPaths.len() > 0) {
+        return r.evidence.kickPaths;
+    }
+    if (r.evidence.drifted.len() > 0) {
+        return r.evidence.drifted;
+    }
+    return paths;
+}
+
+// fixCheck is the one narrow check a fix row runs, never ci.
+export fun fixCheck(r: Record, writes: [str], project: str) > {str: any} {
+    final check = mut {<str: any>};
+    var buzzOnly = writes.len() > 0;
+    foreach (path in writes) {
+        if (!path.endsWith(".buzz")) {
+            buzzOnly = false;
+        }
+    }
+    if (buzzOnly) {
+        check["target"] = "buzz-test";
+        check["project"] = ".";
+    } else if (r.tier == BOUNDED) {
+        check["target"] = "lint";
+        check["project"] = project;
+    } else {
+        check["target"] = "test";
+        check["project"] = project;
+    }
+    return check;
+}
+
+// fixRow is the `magus job fork --stdin` record for r: a new worker at r's tier. Its
+// checkout is new, outside the workspace, at the pull request's head. paths are the
+// change's files, project owns the writes, and live holds the ids of unended rows.
+export fun fixRow(r: Record, paths: [str], checkout: str, project: str, live: [str]) > Fix {
+    final id = "pr/{r.pr}/{r.action}-{headShort(r.oid)}";
+    foreach (row in live) {
+        if (row.startsWith("pr/{r.pr}/")) {
+            return Fix{ id = id, live = row };
+        }
+    }
+    final writes = fixWrites(r, paths: paths);
+    if (writes.len() == 0) {
+        return Fix{ id = id, forPerson = "#{r.pr} needs {r.action}, and nothing names the paths it writes; fork its row by hand: {r.reason}" };
+    }
+    final model = mut {<str: any>};
+    model["tier"] = r.tier;
+    final worker = mut {<str: any>};
+    worker["type"] = "new";
+    worker["reason"] = "a fix for head {headShort(r.oid)} of #{r.pr}";
+    final agent = mut {<str: any>};
+    agent["instructions"] = "{r.action} #{r.pr} ({r.head}): {r.reason}\nevidence: {render(r)}\n"
+        + "Commit here and stop; never push, queue or rerun.";
+    agent["model"] = model;
+    agent["worker"] = worker;
+    final write = mut {<str: any>};
+    write["write"] = writes;
+    final decl = mut {<str: any>};
+    decl["api_version"] = "safetyscissors.job/v1alpha1";
+    decl["id"] = id;
+    decl["checkpoint"] = r.oid;
+    decl["checkout"] = checkout;
+    decl["agent"] = agent;
+    decl["paths"] = write;
+    decl["check"] = fixCheck(r, writes: writes, project: project);
+    return Fix{ id = id, tier = r.tier, decl = decl };
 }
 
 export fun selected(open: [Pull], prs: [int], author: str) > [Pull] {
@@ -1896,6 +1976,14 @@ fun apply(sel: Selector) > result\Result::<bool> {
     if (read.error -> err) {
         return result\Result::<bool>{ error = err };
     }
+    final liveRead = liveRows();
+    if (liveRead.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
+    final rootRead = vcs\root();
+    if (rootRead.error -> err) {
+        return result\Result::<bool>{ error = err };
+    }
     foreach (r in read.value!) {
         foreach (cmd in applyCommands(r, method: sel.method)) {
             final ran = capture(cmd[0], args: cmd.sub(1));
@@ -1907,8 +1995,87 @@ fun apply(sel: Selector) > result\Result::<bool> {
         foreach (cmd in personCommands(r, method: sel.method)) {
             std\print(encode({"pr": r.pr, "action": r.action, "for_person": cmd}));
         }
+        if (r.tier != "") {
+            final forked = forkFix(r, root: rootRead.value!, live: liveRead.value!);
+            if (forked.error -> err) {
+                return result\Result::<bool>{ error = err };
+            }
+        }
     }
     return result\ok::<bool>(true);
+}
+
+// liveRows are the ids of the rows that have not ended.
+fun liveRows() > result\Result::<[str]> {
+    try {
+        final ids = mut [<str>];
+        final list: magus\JobList = magus\workspace().jobs();
+        foreach (j in list.jobs) {
+            final state = j.state.value;
+            if (state == "declared" or state == "running" or state == "exited") {
+                ids.append(j.id);
+            }
+        }
+        return result\ok::<[str]>(ids);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "pull-requests: list the job rows");
+    }
+}
+
+// owningProject is the project that owns every path, "." when they span several.
+fun owningProject(paths: [str]) > str !> any {
+    var owner = "";
+    foreach (f in magus\describe.file(paths).files) {
+        if (owner == "") {
+            owner = f.project;
+        } else if (owner != f.project) {
+            return ".";
+        }
+    }
+    if (owner == "") {
+        return ".";
+    }
+    return owner;
+}
+
+// forkFix forks r's fix row, its checkout beside root's, and prints it so the host spawns
+// its worker at the row's tier. The head is fetched first: the fork checks it out.
+fun forkFix(r: Record, root: str, live: [str]) > result\Result::<bool> {
+    try {
+        final writes = fixWrites(r, paths: r.files);
+        var project = ".";
+        if (writes.len() > 0) {
+            project = owningProject(writes);
+        }
+        final checkout = "{root}-jobs/pr-{r.pr}-{r.action}-{headShort(r.oid)}";
+        final fix = fixRow(r, paths: r.files, checkout: checkout, project: project, live: live);
+        if (fix.live != "") {
+            std\print(encode({"pr": r.pr, "action": r.action, "live": fix.live}));
+            return result\ok::<bool>(true);
+        }
+        if (fix.decl == null) {
+            std\print(encode({"pr": r.pr, "action": r.action, "for_person": fix.forPerson}));
+            return result\ok::<bool>(true);
+        }
+        final fetchedResult = vcs\cmd(["fetch", "--no-tags", "--quiet", "origin", "refs/pull/{r.pr}/head"],
+            opts: vcs\CommandOptions{ quiet = true, allowFailure = true });
+        if (fetchedResult.error -> failed) {
+            return result\fail::<bool>(failed.message);
+        }
+        final fetched = fetchedResult.value!;
+        if (!fetched.ok) {
+            return result\fail::<bool>("pull-requests: git fetch the head of #{r.pr}: exit {fetched.code}: {fetched.stderr}");
+        }
+        final forked = magus\cmd("job", args: ["fork", "--stdin"],
+            opts: magus\CommandOptions{ stdin = encode(fix.decl!), quiet = true, allowFailure = true });
+        if (!forked.ok) {
+            return result\fail::<bool>("pull-requests: magus job fork {fix.id}: {forked.stderr.trim()}");
+        }
+        std\print(encode({"pr": r.pr, "row": fix.id, "tier": fix.tier, "checkout": checkout}));
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "pull-requests: fork the fix row for #{r.pr}");
+    }
 }
 
 // The dashboard is one markdown page of every open pull request's place in the
@@ -3094,18 +3261,18 @@ test "a conflict is list-shaped only when every conflicting line is an entry" {
     assert\equal(listShaped("<<<<<<< a\nimport x\n"), want: false, message: "an unterminated hunk");
 }
 
-test "a base merge goes to sonnet only when regeneration or keeping both sides settles it" {
-    assert\equal(conflictModel([Conflict{ path = "MAGUS.md", generated = true }, Conflict{ path = "go.go", listShaped = true }], sensitive: [<str>]), want: "sonnet", message: "mechanical");
-    assert\equal(conflictModel([Conflict{ path = "go.go" }], sensitive: [<str>]), want: "opus", message: "source");
-    assert\equal(conflictModel([Conflict{ path = "internal/queue/types/gen/mocks/gate.go", generated = true }], sensitive: [<str>]), want: "opus", message: "a sensitive path");
-    assert\equal(conflictModel([Conflict{ path = "MAGUS.md", generated = true }], sensitive: ["internal/guard/dir.go"]), want: "opus", message: "a sensitive change");
-    assert\equal(conflictModel([<Conflict>], sensitive: [<str>]), want: "opus", message: "paths unknown");
+test "a base merge goes to bounded only when regeneration or keeping both sides settles it" {
+    assert\equal(conflictTier([Conflict{ path = "MAGUS.md", generated = true }, Conflict{ path = "go.go", listShaped = true }], sensitive: [<str>]), want: "bounded", message: "mechanical");
+    assert\equal(conflictTier([Conflict{ path = "go.go" }], sensitive: [<str>]), want: "design", message: "source");
+    assert\equal(conflictTier([Conflict{ path = "internal/queue/types/gen/mocks/gate.go", generated = true }], sensitive: [<str>]), want: "design", message: "a sensitive path");
+    assert\equal(conflictTier([Conflict{ path = "MAGUS.md", generated = true }], sensitive: ["internal/guard/dir.go"]), want: "design", message: "a sensitive change");
+    assert\equal(conflictTier([<Conflict>], sensitive: [<str>]), want: "design", message: "paths unknown");
 }
 
-test "a conflicting record carries its paths and model" {
+test "a conflicting record carries its paths and tier" {
     final p = Pull{ number = 5, head = "h", mergeable = "CONFLICTING", files = ["internal/cache/key.go"] };
     final r = classify(p, open: [p], facts: Facts{ conflicts = [Conflict{ path = "MAGUS.md", generated = true }] });
-    assert\equal([r.stage, r.action, r.model], want: ["conflicting", "merge-base", "sonnet"], message: "generated only");
+    assert\equal([r.stage, r.action, r.tier], want: ["conflicting", "merge-base", "bounded"], message: "generated only");
     assert\equal(r.evidence.conflicts, want: ["MAGUS.md"], message: "paths");
 }
 
@@ -3114,7 +3281,7 @@ test "a pull request still carrying a squash-merged base is rebased onto it, wit
     final above = Pull{ number = 610, head = "guard-more", base = "guard-gaps" };
     final facts = Facts{ conflicts = [Conflict{ path = "internal/x.go" }], squashed = rebaseonto\Squashed{ pr = 606, head = "4a9ab82cf" } };
     final r = classify(p, open: [p, above], facts: facts);
-    assert\equal([r.stage, r.action, r.model], want: ["conflicting", "rebase-branches-onto-base", "sonnet"], message: "routed");
+    assert\equal([r.stage, r.action, r.tier], want: ["conflicting", "rebase-branches-onto-base", "bounded"], message: "routed");
     assert\equal(r.reason, want: "carries #606, which squash-merged into main; rebase its own commits onto main", message: "reason");
     final line = "magus buzz hack/dev/rebase-branches-onto-base.buzz -- --branches guard-gaps,guard-more --base origin/main --push";
     assert\equal([r.evidence.squashed ?? 0, r.evidence.rebase], want: [606, line], message: "evidence");
@@ -3147,10 +3314,8 @@ test "parseAnnotations keeps a drift gate's own throw despite its generic path" 
     assert\equal(driftPaths(notes[0].message), want: ["MAGUS.md"], message: "the trailing file list");
 }
 
-// PR #330: `magus plan` threw MGS4006 with no path GitHub could attribute to a file, so
-// this read "no annotation names a file" and went to opus before the message itself was
-// read. This is the fix: the message names MAGUS.md, and regenerating and committing it
-// is mechanical work.
+// `magus plan` threw MGS4006 with no path GitHub could attribute to a file. The
+// message names the drifted file, so regenerating and committing it is mechanical work.
 test "PR 330's exact MGS4006 throw is mechanical: regenerate and commit the path it names" {
     final message = "generate failed in magus: buzz: uncaught error: MGS4006: generate: "
         + "regeneration changed generated files, and they are already written in this tree; "
@@ -3159,7 +3324,7 @@ test "PR 330's exact MGS4006 throw is mechanical: regenerate and commit the path
     final p = Pull{ number = 330, files = ["MAGUS.md"], checks = [red("magus plan", conclusion: "FAILURE", job: "7")] };
     final facts = Facts{ annotations = {"7": [Annotation{ path = ".", message = message }]} };
     final r = classify(p, open: [p], facts: facts);
-    assert\equal([r.state, r.action, r.model], want: ["red", "fix", "sonnet"], message: r.reason);
+    assert\equal([r.state, r.action, r.tier], want: ["red", "fix", "bounded"], message: r.reason);
     assert\equal(r.reason, want: "generated files drifted: MAGUS.md; regenerate and commit them", message: "reason names the path");
     assert\equal(r.evidence.drifted, want: ["MAGUS.md"], message: "drifted_paths");
 }
@@ -3169,7 +3334,7 @@ test "PR 330's exact MGS4006 throw is mechanical: regenerate and commit the path
 // follow the drift verdict, the same as it follows any other explained failure. The PR
 // also touches internal/queue source files for real reasons unrelated to this red;
 // that sensitive touch is not this failure's doing, so it does not escalate it.
-test "the live PR 330 shape: a drift throw plus ci gate's bare aggregate is still sonnet" {
+test "the live PR 330 shape: a drift throw plus ci gate's bare aggregate is still bounded" {
     final message = "generate failed in magus: buzz: uncaught error: MGS4006: generate: "
         + "regeneration changed generated files, and they are already written in this tree; "
         + "review and commit them. Drift in another project needs `magus affected generate:rw` "
@@ -3180,11 +3345,11 @@ test "the live PR 330 shape: a drift throw plus ci gate's bare aggregate is stil
     // job "8" has no entry: ci gate carries no annotation of its own.
     final facts = Facts{ annotations = {"7": [Annotation{ path = ".", message = message }]} };
     final r = classify(p, open: [p], facts: facts);
-    assert\equal([r.state, r.action, r.model], want: ["red", "fix", "sonnet"], message: r.reason);
+    assert\equal([r.state, r.action, r.tier], want: ["red", "fix", "bounded"], message: r.reason);
     assert\equal(r.evidence.drifted, want: ["MAGUS.md"], message: "drifted_paths");
 }
 
-test "a drift throw beside a real failing check still needs opus" {
+test "a drift throw beside a real failing check still needs design" {
     final drift = red("magus plan", conclusion: "FAILURE", job: "7");
     final broken = red("go test", conclusion: "FAILURE", job: "8");
     final facts = Facts{ annotations = {
@@ -3193,22 +3358,18 @@ test "a drift throw beside a real failing check still needs opus" {
     } };
     final p = Pull{ number = 4, files = ["internal/cache/key.go"], checks = [drift, broken] };
     final r = classify(p, open: [p], facts: facts);
-    assert\equal([r.state, r.action, r.model], want: ["red", "fix", "opus"], message: r.reason);
+    assert\equal([r.state, r.action, r.tier], want: ["red", "fix", "design"], message: r.reason);
 }
 
-// Decision: a red where every failing check is drift (or a bare aggregate) stays
-// mechanical no matter which sensitive paths the PR touches, even a path the drift
-// message never names. The fix is regenerating and committing what the drift names;
-// nothing about internal/queue's own hand-written logic is implicated by that failure,
-// so SENSITIVE has nothing to escalate. It escalates only when a failing check carries
-// its OWN non-drift annotation - see "a drift throw beside a real failing check still
-// needs opus" above, where the second check's own annotation is what forces opus.
+// A red where every failing check is drift, or a bare aggregate, stays bounded
+// whatever sensitive paths the change touches. The fix only regenerates what the
+// drift names. A failing check with its own non-drift annotation escalates it.
 test "drift under internal/queue stays mechanical even when the drift names a different path" {
     final message = "MGS4006: generate: regeneration changed generated files; first: MAGUS.md";
     final p = Pull{ number = 9, files = ["internal/queue/apply.go"], checks = [red("magus plan", conclusion: "FAILURE", job: "7")] };
     final facts = Facts{ annotations = {"7": [Annotation{ path = ".", message = message }]} };
     final r = classify(p, open: [p], facts: facts);
-    assert\equal([r.state, r.action, r.model], want: ["red", "fix", "sonnet"], message: r.reason);
+    assert\equal([r.state, r.action, r.tier], want: ["red", "fix", "bounded"], message: r.reason);
     assert\equal(r.evidence.sensitive, want: ["internal/queue/apply.go"], message: "the sensitive path is still recorded as evidence");
     assert\equal(r.evidence.drifted, want: ["MAGUS.md"], message: "the drift's own paths, regardless of the sensitive touch");
 }
@@ -3218,29 +3379,29 @@ test "a red record says whether to rerun, and who fixes it" {
     final at = fun (path: str, message: str) > {str: [Annotation]} => {"7": [Annotation{ path = path, message = message }]};
     final shard = red("magus shard 0: .", conclusion: "FAILURE", job: "7");
     final gate = red("ci gate", conclusion: "FAILURE", job: "8");
-    final expect = fun(checks: [Check], facts: Facts, action: str, model: str) > void {
+    final expect = fun(checks: [Check], facts: Facts, action: str, tier: str) > void {
         final p = Pull{ number = 4, files = files, checks = checks };
         final r = classify(p, open: [p], facts: facts);
-        assert\equal([r.state, r.action, r.model], want: ["red", action, model], message: r.reason);
+        assert\equal([r.state, r.action, r.tier], want: ["red", action, tier], message: r.reason);
     };
-    expect([red("t", conclusion: "CANCELLED", job: "7")], facts: Facts{}, action: "rerun", model: "none");
-    expect([red("t", conclusion: "TIMED_OUT", job: "7")], facts: Facts{ attempts = {"11": 2} }, action: "fix", model: "opus");
-    expect([shard, gate], facts: Facts{ annotations = at("types/other.go", message: "x_test.go:3: want 1") }, action: "rerun", model: "none");
-    expect([shard, gate], facts: Facts{ annotations = at("internal/cache/key.go", message: "want 1, got 2") }, action: "fix", model: "opus");
-    expect([shard, gate], facts: Facts{ annotations = at("internal/cache/key.go", message: "File is not properly formatted (gofmt)") }, action: "fix", model: "sonnet");
-    expect([shard, gate], facts: Facts{}, action: "fix", model: "opus");
-    expect([shard], facts: Facts{ failedSteps = {"7": ["Run jdx/mise-action@7e36c90d9ab29c415a2384db3006f3ec8a8cc654"]} }, action: "rerun", model: "none");
-    expect([shard], facts: Facts{ failedSteps = {"7": ["Run jdx/mise-action@7e36c90", "Run CI for shard"]} }, action: "fix", model: "opus");
-    expect([shard], facts: Facts{ failedSteps = {"7": ["Set up job"]}, attempts = {"11": 2} }, action: "fix", model: "opus");
+    expect([red("t", conclusion: "CANCELLED", job: "7")], facts: Facts{}, action: "rerun", tier: "");
+    expect([red("t", conclusion: "TIMED_OUT", job: "7")], facts: Facts{ attempts = {"11": 2} }, action: "fix", tier: DESIGN);
+    expect([shard, gate], facts: Facts{ annotations = at("types/other.go", message: "x_test.go:3: want 1") }, action: "rerun", tier: "");
+    expect([shard, gate], facts: Facts{ annotations = at("internal/cache/key.go", message: "want 1, got 2") }, action: "fix", tier: DESIGN);
+    expect([shard, gate], facts: Facts{ annotations = at("internal/cache/key.go", message: "File is not properly formatted (gofmt)") }, action: "fix", tier: BOUNDED);
+    expect([shard, gate], facts: Facts{}, action: "fix", tier: DESIGN);
+    expect([shard], facts: Facts{ failedSteps = {"7": ["Run jdx/mise-action@7e36c90d9ab29c415a2384db3006f3ec8a8cc654"]} }, action: "rerun", tier: "");
+    expect([shard], facts: Facts{ failedSteps = {"7": ["Run jdx/mise-action@7e36c90", "Run CI for shard"]} }, action: "fix", tier: DESIGN);
+    expect([shard], facts: Facts{ failedSteps = {"7": ["Set up job"]}, attempts = {"11": 2} }, action: "fix", tier: DESIGN);
     final going = Pull{ number = 4, files = files, checks = [shard, red("magus shard 1: docs", conclusion: "PENDING", job: "12")] };
     final waiting = classify(going, open: [going], facts: Facts{ failedSteps = {"7": ["Set up job"]} });
-    assert\equal([waiting.state, waiting.action, waiting.model], want: ["running", "none", "none"], message: "a red beside a running check waits for it");
-    expect([red(HYGIENE, conclusion: "FAILURE", job: "9"), red("t", conclusion: "CANCELLED", job: "7")], facts: Facts{}, action: "fix", model: "sonnet");
+    assert\equal([waiting.state, waiting.action, waiting.tier], want: ["running", "none", ""], message: "a red beside a running check waits for it");
+    expect([red(HYGIENE, conclusion: "FAILURE", job: "9"), red("t", conclusion: "CANCELLED", job: "7")], facts: Facts{}, action: "fix", tier: BOUNDED);
     final rerun = classify(Pull{ number = 4, checks = [red("t", conclusion: "CANCELLED", job: "7")] }, open: [<Pull>], facts: Facts{});
     assert\equal(rerun.evidence.rerun, want: ["11"], message: "the run to rerun");
     final guard = Pull{ number = 4, files = ["internal/guard/dir.go"], checks = [shard] };
-    assert\equal(classify(guard, open: [guard], facts: Facts{ annotations = at("internal/guard/dir.go", message: "File is not properly formatted (gofmt)") }).model,
-        want: "opus", message: "formatting a guard change is still opus");
+    assert\equal(classify(guard, open: [guard], facts: Facts{ annotations = at("internal/guard/dir.go", message: "File is not properly formatted (gofmt)") }).tier,
+        want: "design", message: "formatting a guard change is still design");
 }
 
 test "a failed hygiene check names the title or the changelog fragment" {
@@ -3250,20 +3411,20 @@ test "a failed hygiene check names the title or the changelog fragment" {
     assert\equal(classify(good, open: [good], facts: Facts{}).reason.indexOf("changelog fragment") != null, want: true, message: "fragment");
 }
 
-test "a kick-back is fixed by the model its code and paths call for" {
+test "a kick-back is fixed by the tier its code and paths call for" {
     final kicked = fun (code: str, paths: [str]) > Pull => Pull{ number = 6, labels = [KICKED], kick = Kick{ code = code, paths = paths, url = "u" } };
-    final expect = fun(p: Pull, facts: Facts, action: str, model: str) > void {
+    final expect = fun(p: Pull, facts: Facts, action: str, tier: str) > void {
         final r = classify(p, open: [p], facts: facts);
-        assert\equal([r.stage, r.action, r.model], want: ["kicked-back", action, model], message: r.reason);
+        assert\equal([r.stage, r.action, r.tier], want: ["kicked-back", action, tier], message: r.reason);
     };
-    expect(kicked("KICK_CONFLICT", paths: ["a.go"]), facts: Facts{}, action: "merge-base", model: "opus");
-    expect(kicked("KICK_RED", paths: ["a.go"]), facts: Facts{}, action: "fix", model: "opus");
-    expect(kicked("KICK_REFUSED", paths: ["MAGUS.md"]), facts: Facts{ generated = ["MAGUS.md"] }, action: "fix", model: "sonnet");
-    expect(kicked("KICK_REFUSED", paths: [<str>]), facts: Facts{}, action: "fix", model: "opus");
-    expect(kicked("KICK_NEW", paths: [<str>]), facts: Facts{}, action: "fix", model: "opus");
-    expect(Pull{ number = 6, labels = [KICKED] }, facts: Facts{}, action: "fix", model: "opus");
-    expect(kicked("KICK_REGENERATION", paths: ["MAGUS.md"]), facts: Facts{ generated = ["MAGUS.md"] }, action: "merge-base", model: "opus");
-    expect(Pull{ number = 6, labels = [NEEDS_REGENERATION] }, facts: Facts{}, action: "merge-base", model: "opus");
+    expect(kicked("KICK_CONFLICT", paths: ["a.go"]), facts: Facts{}, action: "merge-base", tier: DESIGN);
+    expect(kicked("KICK_RED", paths: ["a.go"]), facts: Facts{}, action: "fix", tier: DESIGN);
+    expect(kicked("KICK_REFUSED", paths: ["MAGUS.md"]), facts: Facts{ generated = ["MAGUS.md"] }, action: "fix", tier: BOUNDED);
+    expect(kicked("KICK_REFUSED", paths: [<str>]), facts: Facts{}, action: "fix", tier: DESIGN);
+    expect(kicked("KICK_NEW", paths: [<str>]), facts: Facts{}, action: "fix", tier: DESIGN);
+    expect(Pull{ number = 6, labels = [KICKED] }, facts: Facts{}, action: "fix", tier: DESIGN);
+    expect(kicked("KICK_REGENERATION", paths: ["MAGUS.md"]), facts: Facts{ generated = ["MAGUS.md"] }, action: "merge-base", tier: DESIGN);
+    expect(Pull{ number = 6, labels = [NEEDS_REGENERATION] }, facts: Facts{}, action: "merge-base", tier: DESIGN);
     final r = classify(kicked("KICK_RED", paths: ["a.go"]), open: [<Pull>], facts: Facts{});
     assert\equal([r.evidence.kick, r.evidence.kickUrl], want: ["KICK_RED", "u"], message: "the kick in evidence");
 }
@@ -3271,7 +3432,7 @@ test "a kick-back is fixed by the model its code and paths call for" {
 test "a green pull request is queued, a stack by the label on its top" {
     final lone = Pull{ number = 1, head = "a", checks = [green("t")] };
     final r = classify(lone, open: [lone], facts: Facts{});
-    assert\equal([r.state, r.stage, r.action, r.model], want: ["green", "needs-queue", "queue", "none"], message: "lone");
+    assert\equal([r.state, r.stage, r.action, r.tier], want: ["green", "needs-queue", "queue", ""], message: "lone");
     assert\equal(applyCommands(r, method: "squash").len(), want: 0, message: "apply does not enable auto-merge");
     assert\equal(personCommands(r, method: "squash"), want: [["gh", "pr", "merge", "1", "--auto", "--squash"]], message: "auto-merge, for the person");
 
@@ -3284,34 +3445,75 @@ test "a green pull request is queued, a stack by the label on its top" {
     assert\equal(classify(mid, open: [lone, mid, top], facts: Facts{}).evidence.parent, want: 1, message: "the middle waits on the bottom");
 
     final fork = Pull{ number = 4, head = "d", base = "a" };
-    assert\equal(classify(lone, open: [lone, mid, fork], facts: Facts{}).model, want: "opus", message: "a branching stack");
+    assert\equal(classify(lone, open: [lone, mid, fork], facts: Facts{}).tier, want: "design", message: "a branching stack");
     final pending = Pull{ number = 1, checks = [Check{ name = "t", conclusion = "PENDING" }] };
     assert\equal(classify(pending, open: [pending], facts: Facts{}).action, want: "none", message: "checks running");
     final unknown = Pull{ number = 1, mergeable = "UNKNOWN" };
     assert\equal(classify(unknown, open: [unknown], facts: Facts{}).action, want: "none", message: "mergeability not computed");
     final foreign = Pull{ number = 1, fork = true };
-    assert\equal(classify(foreign, open: [foreign], facts: Facts{}).model, want: "opus", message: "a fork");
+    assert\equal(classify(foreign, open: [foreign], facts: Facts{}).tier, want: "design", message: "a fork");
 }
 
 test "apply only queues and reruns" {
-    final rerun = Record{ pr = 1, head = "h", base = "main", state = "red", reason = "", action = "rerun", model = "none",
+    final rerun = Record{ pr = 1, head = "h", base = "main", state = "red", reason = "", action = "rerun", tier = "",
         evidence = Evidence{ rerun = ["11", "12"] } };
     assert\equal(applyCommands(rerun, method: "squash"), want: [["gh", "run", "rerun", "11", "--failed"], ["gh", "run", "rerun", "12", "--failed"]], message: "reruns");
     foreach (action in ["none", "fix", "merge-base"]) {
-        final r = Record{ pr = 1, head = "h", base = "main", state = "red", reason = "", action = action, model = "opus", evidence = Evidence{} };
+        final r = Record{ pr = 1, head = "h", base = "main", state = "red", reason = "", action = action, tier = DESIGN, evidence = Evidence{} };
         assert\equal(applyCommands(r, method: "squash").len(), want: 0, message: action);
     }
+}
+
+fun fixRecord(action: str, tier: str, evidence: Evidence) > Record {
+    return Record{ pr = 7, head = "b", base = "main", state = "red", reason = "red (t)", action = action, tier = tier,
+        evidence = evidence, oid = "0123456789abcdef" };
+}
+
+test "a fix row is named for its pull request, action and head, and asks for a tier" {
+    final fix = fixRow(fixRecord("fix", tier: DESIGN, evidence: Evidence{}), paths: ["a.go"], checkout: "/w/magus-jobs/pr-7", project: ".", live: [<str>]);
+    assert\equal([fix.id, fix.tier], want: ["pr/7/fix-0123456", "design"], message: "id and tier");
+    final decl = encode(fix.decl!);
+    foreach (part in [`"model":{"tier":"design"}`, `"checkpoint":"0123456789abcdef"`, `"checkout":"/w/magus-jobs/pr-7"`,
+        `"paths":{"write":["a.go"]}`, `"type":"new"`, "never push, queue or rerun"]) {
+        assert\equal(decl.indexOf(part) != null, want: true, message: "{part} in {decl}");
+    }
+    assert\equal(decl.indexOf("deviations") == null and decl.indexOf("claude") == null, want: true, message: "no deviation and no model name");
+}
+
+test "a fix row writes what its action names" {
+    final files = ["a.go", "b.go"];
+    assert\equal(fixWrites(fixRecord("merge-base", tier: DESIGN, evidence: Evidence{ conflicts = ["a.go"] }), paths: files), want: ["a.go"], message: "conflicts");
+    assert\equal(fixWrites(fixRecord("fix", tier: BOUNDED, evidence: Evidence{ kickPaths = ["MAGUS.md"] }), paths: files), want: ["MAGUS.md"], message: "a kick-back's paths");
+    assert\equal(fixWrites(fixRecord("fix", tier: BOUNDED, evidence: Evidence{ drifted = ["x.md"] }), paths: files), want: ["x.md"], message: "drifted paths");
+    assert\equal(fixWrites(fixRecord("fix", tier: DESIGN, evidence: Evidence{}), paths: files), want: files, message: "the change's files");
+}
+
+test "a fix row runs one narrow check" {
+    final target = fun (tier: str, writes: [str]) > str => encode(fixCheck(fixRecord("fix", tier: tier, evidence: Evidence{}), writes: writes, project: "docs"));
+    assert\equal(target(DESIGN, writes: ["hack/a.buzz"]).indexOf(`"buzz-test"`) != null, want: true, message: "only Buzz");
+    assert\equal(target(BOUNDED, writes: ["docs/a.md"]).indexOf(`"lint"`) != null, want: true, message: "mechanical");
+    assert\equal(target(DESIGN, writes: ["docs/a.go"]).indexOf(`"test"`) != null, want: true, message: "source");
+    assert\equal(target(DESIGN, writes: ["docs/a.go"]).indexOf(`"docs"`) != null, want: true, message: "the owning project");
+}
+
+test "no fix row without paths to write, or beside a live one" {
+    final empty = fixRow(fixRecord("merge-base", tier: BOUNDED, evidence: Evidence{}), paths: ["a.go"], checkout: "/w/c", project: ".", live: [<str>]);
+    assert\equal(empty.decl == null and empty.forPerson != "", want: true, message: "no paths");
+    final live = fixRow(fixRecord("fix", tier: DESIGN, evidence: Evidence{}), paths: ["a.go"], checkout: "/w/c", project: ".", live: ["pr/7/merge-base-aaaaaaa"]);
+    assert\equal([live.decl == null, live.live == "pr/7/merge-base-aaaaaaa"], want: [true, true], message: "a live row");
+    final other = fixRow(fixRecord("fix", tier: DESIGN, evidence: Evidence{}), paths: ["a.go"], checkout: "/w/c", project: ".", live: ["pr/70/fix-aaaaaaa"]);
+    assert\equal(other.decl != null, want: true, message: "another pull request's row");
 }
 
 test "no step apply runs enables auto-merge" {
     final lone = Pull{ number = 1, head = "a", checks = [green("t")] };
     final mid = Pull{ number = 2, head = "b", base = "a" };
     final top = Pull{ number = 3, head = "c", base = "b" };
-    final rerun = Record{ pr = 1, head = "h", base = "main", state = "red", reason = "", action = "rerun", model = "none",
+    final rerun = Record{ pr = 1, head = "h", base = "main", state = "red", reason = "", action = "rerun", tier = "",
         evidence = Evidence{ rerun = ["11"] } };
     final records = mut [classify(lone, open: [lone], facts: Facts{}), classify(lone, open: [lone, mid, top], facts: Facts{}), rerun];
     foreach (action in ["none", "fix", "merge-base", "queue"]) {
-        records.append(Record{ pr = 1, head = "h", base = "main", state = "green", reason = "", action = action, model = "none", evidence = Evidence{} });
+        records.append(Record{ pr = 1, head = "h", base = "main", state = "green", reason = "", action = action, tier = "", evidence = Evidence{} });
     }
     foreach (r in records) {
         foreach (cmd in applyCommands(r, method: "squash")) {
@@ -3320,7 +3522,7 @@ test "no step apply runs enables auto-merge" {
     }
 }
 
-test "model none goes only with no action or one apply takes" {
+test "no tier goes only with no action or one apply takes" {
     final ps = [
         Pull{ number = 1, mergeable = "CONFLICTING" },
         Pull{ number = 2, labels = [KICKED] },
@@ -3331,7 +3533,7 @@ test "model none goes only with no action or one apply takes" {
     ];
     foreach (p in ps) {
         final r = classify(p, open: ps, facts: Facts{});
-        if (r.model == "none") {
+        if (r.tier == "") {
             assert\equal(["none", "queue", "rerun"].indexOf(r.action) != null, want: true, message: "#{p.number} {r.action}");
         } else {
             assert\equal(r.action != "none" and r.action != "queue" and r.action != "rerun", want: true, message: "#{p.number} {r.action}");
@@ -3342,7 +3544,7 @@ test "model none goes only with no action or one apply takes" {
 test "a status line carries the record and only the evidence it has" {
     final p = Pull{ number = 9, head = "h", mergeable = "CONFLICTING" };
     final r = classify(p, open: [p], facts: Facts{ conflicts = [Conflict{ path = "a.go" }] });
-    final want = `{"pr":9,"head":"h","base":"main","state":"running","stage":"conflicting","reason":"conflicts with main in source","action":"merge-base","model":"opus","evidence":{"conflicts":["a.go"]}}`;
+    final want = `{"pr":9,"head":"h","base":"main","state":"running","stage":"conflicting","reason":"conflicts with main in source","action":"merge-base","tier":"design","evidence":{"conflicts":["a.go"]}}`;
     assert\equal(render(r), want: want, message: "one line");
 }
 
@@ -3488,7 +3690,7 @@ test "only a green pull request on a merge-ready stage carries a merge command" 
     _ = expect(Pull{ number = 3, checks = [green("t")], autoMerge = true }, facts: Facts{}, state: "green", merge: true);
 
     final inherited = expect(Pull{ number = 4, checks = [failed("magus shard 0: .")] }, facts: inheritedFacts, state: "red-inherited", merge: false);
-    assert\equal([inherited.action, inherited.model], want: ["none", "none"], message: "nothing for an agent to fix");
+    assert\equal([inherited.action, inherited.tier], want: ["none", ""], message: "nothing for an agent to fix");
     assert\equal(applyCommands(inherited, method: "squash").len(), want: 0, message: "apply neither queues nor reruns it");
 
     _ = expect(Pull{ number = 5, checks = [failed("magus shard 0: .")] }, facts: Facts{}, state: "red", merge: false);
