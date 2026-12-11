@@ -1,6 +1,8 @@
 package guard
 
 import (
+	"fmt"
+
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
@@ -56,7 +58,7 @@ func (s *StopRuleSuite) TestOneBlockRunningAShellScriptIsRefusedAndNamesBuzz() {
 		"bash hack/dev/bootstrap.sh --fast",
 		"/private/tmp/scratchpad/rebase.sh",
 	} {
-		v := s.judge(Dependencies{}, s.reply("Run it:\n\n```bash\n"+block+"\n```\n", false))
+		v := s.judge(Dependencies{}, s.reply(fmt.Sprintf("Run it:\n\n```bash\n%s\n```\n", block), false))
 		s.Equal(string(denyRuleReplyBlocks), v.Rule, block)
 		s.Contains(v.Reason, "a shell script to run", block)
 		s.Contains(v.Reason, "`magus buzz <script> [-- args]`", block)
