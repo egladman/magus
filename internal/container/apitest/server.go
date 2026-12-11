@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -100,25 +99,17 @@ type box struct {
 	status  int
 }
 
-// socketLimit is the longest unix socket path macOS binds: sun_path holds 104
-// bytes with the closing NUL. Linux holds 108, so a path that fits here fits there.
-const socketLimit = 103
-
 // New serves on a fresh socket until t ends. The socket sits in a short
-// directory under os.TempDir, or under /tmp when os.TempDir is too deep for
-// socketLimit. t.TempDir names the test, so it is always too deep.
+// directory under os.TempDir. t.TempDir names the test, so it is always too deep.
 func New(t testing.TB) *Server {
 	t.Helper()
-	socket, err := shortSocket(os.TempDir(), "/tmp")
+	dir, err := newSocketDir(os.TempDir())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	if !strings.HasPrefix(socket, os.TempDir()) {
-		t.Logf("apitest: %s is too deep for a unix socket; serving at %s", os.TempDir(), socket)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(socket)) }) // a leftover temp dir fails no test
+	t.Cleanup(dir.Close)
 	s := &Server{
-		socket:   socket,
+		socket:   dir.socket,
 		images:   map[string]*Tree{},
 		imageIDs: map[string]string{},
 		boxes:    map[string]*box{},
@@ -144,27 +135,6 @@ func New(t testing.TB) *Server {
 
 // Socket is the absolute path the server listens on.
 func (s *Server) Socket() string { return s.socket }
-
-// shortSocket makes a directory under the first of roots where api.sock fits
-// socketLimit and answers that socket path. It fails naming every path it
-// tried when none fits, so a deep root fails here and not as a bind error.
-func shortSocket(roots ...string) (string, error) {
-	var tried []string
-	for _, root := range roots {
-		dir, err := os.MkdirTemp(root, "apit")
-		if err != nil {
-			tried = append(tried, err.Error())
-			continue
-		}
-		socket := filepath.Join(dir, "api.sock")
-		if len(socket) <= socketLimit {
-			return socket, nil
-		}
-		_ = os.Remove(dir) // a leftover empty dir fails no test
-		tried = append(tried, fmt.Sprintf("%s is %d bytes", socket, len(socket)))
-	}
-	return "", fmt.Errorf("apitest: no unix socket path fits %d bytes: %s", socketLimit, strings.Join(tried, "; "))
-}
 
 // OnProcess makes fn the process every container this server starts runs: a Go
 // function over the container's root filesystem that returns the exit status.

@@ -3330,6 +3330,8 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
 // Format, generate, harness-drift and the wasm build judge the whole tree, so only bare lint
 // runs them.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    // Every branch runs gen/custom-gcl/custom-gcl, and only custom_gcl links it.
+    ctx.needs(proofreadlib\custom_gcl);
     if (args.len() > 0) {
         // The child's conformance ceiling rule reads the base's measure and never makes one.
         ctx.needs(proofreadlib\proofread_build, conformance_base);
