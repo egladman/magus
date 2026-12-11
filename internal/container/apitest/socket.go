@@ -47,7 +47,7 @@ func newSocketDir(root string) (*socketDir, error) {
 // Close releases the alias and removes the directory.
 func (d *socketDir) Close() {
 	if d.held != nil {
-		_ = d.held.Close()
+		_ = d.held.Close() // a read-only directory fd has nothing to flush
 	}
 	_ = os.RemoveAll(d.dir) // a leftover temp dir fails no test
 }
