@@ -498,7 +498,7 @@ func writeBlob(ctx context.Context, store *Store, fill func(io.Writer) (image.La
 	return layer, final, nil
 }
 
-// loadLayout streams the layout at dir to the container API as one tar, and answers how
+// loadLayout streams the layout at dir to the container API as one tar. It answers how
 // many bytes it sent and what the API named the image.
 func loadLayout(ctx context.Context, client *Client, dir string) (int64, string, error) {
 	pr, pw := io.Pipe()
