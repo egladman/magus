@@ -83,7 +83,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	}
 	slices.SortStableFunc(runs, func(a, b cache.Coverage) int { return cmp.Compare(b.TimestampMs, a.TimestampMs) })
 	end = jobs.TimeCall(ctx, callIndex)
-	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision)
+	ev := newEvidence(in.Driver, realPath(in.Root), realPath(in.Workspace), declared, runs, in.Revision, changed)
 	end()
 	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
 	if err := ev.readRevisions(ctx, changed); err != nil || ctx.Err() != nil {
@@ -213,10 +213,19 @@ type evidence struct {
 	footprints []runFootprint
 	declared   []declaredTarget
 	sets       GlobSets
+	// committed holds each workspace path commit changed and every directory above one. A
+	// file commit created may be absent from this tree. Another checkout's run may name it.
+	committed map[string]bool
 }
 
-func newEvidence(driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string) *evidence {
-	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}}
+func newEvidence(driver types.VCSDriver, root, workspace string, ws types.TargetPolicyIndex, runs []cache.Coverage, commit string, changed []string) *evidence {
+	ev := &evidence{driver: driver, root: root, workspace: workspace, ws: ws, runs: runs, commit: commit, ids: map[string]string{}, committed: map[string]bool{}}
+	for _, file := range changed {
+		rel, inside := WorkspacePath(root, workspace, file)
+		for ; inside && rel != "." && !ev.committed[rel]; rel = path.Dir(rel) {
+			ev.committed[rel] = true
+		}
+	}
 	ev.index()
 	return ev
 }
@@ -504,7 +513,7 @@ func (ev *evidence) namedPaths(d cache.Coverage) scope {
 		}
 		arg = strings.TrimSuffix(arg, "/...")
 		for _, c := range []string{path.Join(d.Project, arg), path.Clean(arg)} {
-			if filepath.IsLocal(filepath.FromSlash(c)) && spelledAsIs(ev.workspace, c) {
+			if filepath.IsLocal(filepath.FromSlash(c)) && (ev.committed[c] || spelledAsIs(ev.workspace, c)) {
 				sc.named = append(sc.named, c)
 				sc.scoped = true
 				break

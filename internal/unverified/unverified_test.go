@@ -468,6 +468,54 @@ func (s *ReadSuite) TestOpenCountsARunAnotherCheckoutOfTheRepositoryRecorded() {
 	s.Empty(got.Unverified, "a run of the same content in another checkout counts")
 }
 
+// The pushing checkout's tree is at the base, so the created file is not on its disk. The
+// job's checkout ran lint over it at the pushed commit.
+func (s *ReadSuite) TestOpenCountsAFileScopedRunOverAFileThePushingTreeLacks() {
+	head := s.repo.Commit("create", map[string]string{"pkg/new.go": "package pkg\n"})
+	store := s.T().TempDir()
+	line, err := json.Marshal(cache.Coverage{Ref: "out1", Project: ".", Target: "lint", Revision: head, TimestampMs: time.Now().UnixMilli(), ExtraArgs: []string{"pkg/new.go"}})
+	s.Require().NoError(err)
+	s.Require().NoError(os.WriteFile(filepath.Join(store, cache.CoverageFile), append(line, '\n'), 0o644))
+	pushing := filepath.Join(s.T().TempDir(), "pushing")
+	s.repo.Git("worktree", "add", "-q", "--detach", pushing, s.base)
+	s.Require().NoFileExists(filepath.Join(pushing, "pkg", "new.go"))
+
+	got := Open(s.T().Context(), Checkout{
+		Dir: pushing, Workspace: pushing, StoreDir: store, VCS: types.VCSOptions{BaseRef: s.base},
+		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(s.ws), nil },
+	}, head)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"pkg/new.go"}, got.Changed)
+	s.Empty(got.Unverified, "the run named a path the pushed commit holds")
+}
+
+// A run at the commit that created a file counts for a later commit that left it as is.
+// The pushing checkout's branch never held the file.
+func (s *ReadSuite) TestOpenCountsARunAtAnEarlierRevisionOverAFileThePushingTreeLacks() {
+	created := s.repo.Commit("create", map[string]string{"pkg/new.go": "package pkg\n"})
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.record("lint", created, func(d *cache.Coverage) { d.ExtraArgs = []string{"pkg/new.go"} })
+	s.record("lint", head, func(d *cache.Coverage) { d.ExtraArgs = []string{"a.go"} })
+	store := s.T().TempDir()
+	var body []byte
+	for _, d := range s.lines {
+		line, err := json.Marshal(d)
+		s.Require().NoError(err)
+		body = append(append(body, line...), '\n')
+	}
+	s.Require().NoError(os.WriteFile(filepath.Join(store, cache.CoverageFile), body, 0o644))
+	pushing := filepath.Join(s.T().TempDir(), "pushing")
+	s.repo.Git("worktree", "add", "-q", "--detach", pushing, s.base)
+
+	got := Open(s.T().Context(), Checkout{
+		Dir: pushing, Workspace: pushing, StoreDir: store, VCS: types.VCSOptions{BaseRef: s.base},
+		Declared: func(context.Context) (types.TargetPolicyIndex, error) { return types.IndexTargetPolicies(s.ws), nil },
+	}, head)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go", "pkg/new.go"}, got.Changed)
+	s.Empty(got.Unverified)
+}
+
 func (s *ReadSuite) TestAnUnreadableCoverageStoreIsUnknown() {
 	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
 	in := s.input(s.base, head)
@@ -635,7 +683,7 @@ func BenchmarkEvidenceWeighsALargePush(b *testing.B) {
 	ctx := b.Context()
 	declared := types.IndexTargetPolicies(ws)
 	for b.Loop() {
-		ev := newEvidence(driver, dir, dir, declared, runs, "c1")
+		ev := newEvidence(driver, dir, dir, declared, runs, "c1", files)
 		if err := ev.readRevisions(ctx, files); err != nil {
 			b.Fatal(err)
 		}
