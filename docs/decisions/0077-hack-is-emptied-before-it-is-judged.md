@@ -180,8 +180,8 @@ They were counted and not read.
 
 ### 2026-12-11: hack/ stays for what is run locally, and the workspace layout is decided
 
-This amendment reopens the record and answers open questions 1, 3, 4 and 5. Open
-question 2 stays open. The text above stays as it was written.
+This amendment reopens the record and answers open questions 1, 4 and 5. Open
+questions 2 and 3 stay open. The text above stays as it was written.
 
 The person asked for a layout of the whole workspace instead of a verdict on `hack/`
 alone. A design round read the loader on 2026-12-11; nothing was run:
@@ -210,7 +210,7 @@ Decided by the person on 2026-12-11. A row marked _planned_ is decided and not b
 | Imported code that is neither a guard rule nor an analyzer rule lives in one directory, `magusfiles/shared`                                                                               | an analyzer rule: no file under `magusfiles/` declares `main`                                                  | planned |
 | `magusfiles/` imports nothing from `hack/`                                                                                                                                                 | an analyzer rule over import statements                                                                        | planned |
 | Directory names are singular, as Go package names are                                                                                                                                      | an analyzer rule over `hack/` and `magusfiles/` only; names a tool fixes (`testdata`, `gen`) are exempt        | planned |
-| `hack/` holds `checkout/`, `branch/`, `pull-request/`, `symbol/`, `review/`, `dependency/`, `cleanup/`, `hindsight/`, `bench/` and `capture/`, and the two clause directories below      | the `hack/README.md` rule above                                                                                | planned |
+| Each `hack/` directory is the singular noun its files act on. A file name is a verb phrase that never repeats its directory's noun, singular or plural (`symbol/rename`, not `symbol/rename-symbol`; `branch/split`, not `branch/split-into-branches`). The two clause directories below are the declared exception. The exact directory and file names are settled in the stage that moves the files      | an analyzer rule for each of the two rules                                                                                | planned |
 | `hack/needs-a-person` holds the scripts that need a person's approval, named `to-<verb>-<object>`; `hack/runs-elsewhere` holds the scripts that run on another system, named `on-<where>` | the clause rule below                                                                                          | planned |
 | A directory may opt in to the clause pattern, where the directory and file name read as one sentence, through a row in `analyzers.yaml`                                                   | an analyzer rule: each file starts with a word the row declares, and no file outside starts with one           | planned |
 | The three finished one-time scripts are deleted, as decided above                                                                                                                          | review                                                                                                         | planned |
@@ -218,9 +218,7 @@ Decided by the person on 2026-12-11. A row marked _planned_ is decided and not b
 
 The original Decision rows change as follows:
 
-- The two rows that move scripts into libraries are replaced: the scripts stay in
-  `hack/`, sorted into the directories above.
-- `hack/docs/` becomes `hack/capture` instead of moving into the `docs` project.
+- `hack/docs/` stays in `hack/` under its current name instead of moving into the `docs` project; this record does not rename it.
 - `hack/bench/` stays as `hack/bench/` instead of moving into `benchmarks/`.
 - The `AGENTS.md` line that sends repository-only code to `hack/` now names the layout
   above.
@@ -231,9 +229,9 @@ The open questions above are answered:
 1. Kept, under the layout above. What decides a file's home is what runs or reaches it,
    not whether it names this repository.
 2. Not answered here.
-3. No script folds into a library, so there is nothing to fold.
+3. Not answered here.
 4. `land-commits` does not split. It moves whole into `hack/branch`.
-5. `retro/` becomes `hack/hindsight`, `remote/` becomes `hack/runs-elsewhere`, and
+5. `retro/` moves into `hack/` under a directory name settled in the stage that moves it, `remote/` becomes `hack/runs-elsewhere`, and
    each file of `ci/` goes under `.github/actions/` when a workflow runs it or under
    `magusfiles/` when a target reaches it.
 
@@ -253,20 +251,20 @@ Principles checked for this amendment:
 - [Delete before you add](../design/principles/delete-before-you-add.md): relied on. The
   three deletions stand, and imported code gets one directory instead of two.
 
-Alternatives the person weighed:
+Alternatives considered:
 
 - Two directories for imported code, `procedure/` for code a target body calls and
   `table/` for data a declaration or rule reads, as the design round drew it. It lost to
-  the person's pick of one `magusfiles/shared`: both kinds are imported, declare no
+  one `magusfiles/shared`: both kinds are imported, declare no
   `main` and fall under the same analyzer rules. It reopens if a rule needs to tell code
   from data.
 - A singular-name rule over the whole tree: `libs/`, `docs/`, `spells/`, `changes/`,
-  `releases/` and `magusfiles/` itself. It lost to the person's pick of `hack/` and
+  `releases/` and `magusfiles/` itself. It lost to a rule limited to `hack/` and
   `magusfiles/` only; two of the other names are fixed by magus's core, so the rule
   would start with exemptions. It reopens if those names become a workspace's choice.
 - Nine other pairs of names for the two clause directories, such as `needs-approval/`
-  with `needs-another-system/`, or `with-approval/` with `elsewhere/`. They lost to the
-  person's pick, `needs-a-person/` and `runs-elsewhere/`; `runs-elsewhere/` keeps the
+  with `needs-another-system/`, or `with-approval/` with `elsewhere/`. They lost to
+  `needs-a-person/` and `runs-elsewhere/`; `runs-elsewhere/` keeps the
   `on-<where>` names the verb-first rule already requires of `hack/remote/`. A pair
   reopens if the clause rule finds a file neither name completes.
 - Dissolving `hack/` into `magusfiles/`. It lost because no target reaches a script a

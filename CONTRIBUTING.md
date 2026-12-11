@@ -442,6 +442,9 @@ A file sits by what reaches it
   directory opts in to that pattern with a row in `analyzers.yaml`.
 - Buzz a workflow runs goes under `.github/actions/`, never in `hack/`.
 - Directory names under `hack/` and `magusfiles/` are singular, as Go package names are.
+  A file under `hack/` is a verb phrase that never repeats its directory's noun, singular
+  or plural: `symbol/rename`, not `symbol/rename-symbol`. The two clause directories are
+  the exception.
 
 The layout is built in stages, each one change with main green after it, so the paths
 named elsewhere on this page, such as `hack/policy/` and `hack/lint/`, hold until the
