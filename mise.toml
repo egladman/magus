@@ -18,7 +18,7 @@ _.path = ["{{config_root}}"]
 pipx.uvx = true
 
 [tools]
-go = "1.26.11"
+go = "1.26.12"
 uv = "0.13.8"
 # mlx-lm trains the local models (libs/train); MLX runs only on Apple silicon.
 "pipx:mlx-lm" = { version = "0.32.2", os = ["macos"] }
