@@ -145,8 +145,8 @@ func measureBuzz(command string, d Dialect, at location, dir string) buzzMeasure
 }
 
 // agentBuzzPrograms are the line's inline Buzz programs, then the scripts it runs with
-// `magus buzz` that no commit reviewed: one outside the workspace's repository, or one
-// untracked or changed in its own checkout.
+// `magus buzz` that no commit reviewed. That is one outside the workspace's repository,
+// or one untracked or changed in its own checkout.
 func agentBuzzPrograms(command string, d Dialect, start string, at location) []string {
 	programs := inlineBuzzPrograms(command, d)
 	for _, run := range scriptRuns(command, d) {
