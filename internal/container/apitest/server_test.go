@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -43,16 +44,27 @@ func (s *ServerSuite) deepRoot() string {
 	return root
 }
 
-func (s *ServerSuite) TestADeepRootFallsThroughToTheNextRoot() {
-	socket, err := shortSocket(s.deepRoot(), "/tmp")
+func (s *ServerSuite) TestADeepRootServesThroughAnFdAliasOnLinux() {
+	if runtime.GOOS != "linux" {
+		s.T().Skip("only Linux names a directory through /proc/self/fd")
+	}
+	root := s.deepRoot()
+	dir, err := newSocketDir(root)
 	s.Require().NoError(err)
-	s.T().Cleanup(func() { _ = os.RemoveAll(filepath.Dir(socket)) })
-	s.LessOrEqual(len(socket), socketLimit)
-	s.True(strings.HasPrefix(socket, "/tmp/"), socket)
+	s.T().Cleanup(dir.Close)
+	s.LessOrEqual(len(dir.socket), socketLimit)
+	ln, err := net.Listen("unix", dir.socket)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = ln.Close() })
+	s.FileExists(filepath.Join(dir.dir, "api.sock"))
+	s.True(strings.HasPrefix(dir.dir, root), dir.dir)
 }
 
-func (s *ServerSuite) TestOnlyDeepRootsFailNamingTheLimit() {
-	_, err := shortSocket(s.deepRoot())
+func (s *ServerSuite) TestADeepRootFailsNamingTheLimitOffLinux() {
+	if runtime.GOOS == "linux" {
+		s.T().Skip("Linux serves a deep root through an fd alias")
+	}
+	_, err := newSocketDir(s.deepRoot())
 	s.ErrorContains(err, "no unix socket path fits 103 bytes")
 }
 
