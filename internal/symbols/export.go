@@ -47,7 +47,10 @@ func packIndex(shards []Shard) *Index {
 				Symbols:          make([]*scip.SymbolInformation, 0, len(d.Symbols)),
 			}
 			for _, o := range d.Occurrences {
-				occ := &scip.Occurrence{Symbol: o.Symbol, SymbolRoles: o.Roles, EnclosingRange: o.Enclosing}
+				occ := &scip.Occurrence{Symbol: o.Symbol, SymbolRoles: o.Roles}
+				if len(o.Enclosing) == 3 || len(o.Enclosing) == 4 {
+					occ.SetEnclosingSourceRange(scip.NewRangeUnchecked(o.Enclosing))
+				}
 				if len(o.Range) == 3 || len(o.Range) == 4 {
 					occ.SetSourceRange(scip.NewRangeUnchecked(o.Range))
 				}
