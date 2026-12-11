@@ -8,7 +8,7 @@ metadata:
 # Babysitting pull requests
 
 `hack/ci/pull-requests.buzz` decides; the orchestrator acts on what it prints. Never
-derive a state, an action or a model from `gh` yourself. When a record looks wrong,
+derive a state, an action or a tier from `gh` yourself. When a record looks wrong,
 fix the pure function that produced it and its test, then run it again.
 
 ## The loop
@@ -26,7 +26,7 @@ fix the pure function that produced it and its test, then run it again.
 
    With no selector it reads your own open pull requests; `--all` reads
    everyone's. It prints one JSON record per pull request: `state`, `stage`,
-   `reason`, `action`, `model`, `evidence`, and sometimes `merge`.
+   `reason`, `action`, `tier`, `evidence`, and sometimes `merge`.
 
    `state` is what the checks on the head say:
 
@@ -80,7 +80,11 @@ fix the pure function that produced it and its test, then run it again.
    ```
 
    It queues a `green` stack by the label on its top and reruns a `red` that is not
-   the change's, once per head. It prints each command it ran.
+   the change's, once per head. It prints each command it ran. For each record with
+   a `tier` it forks a fix row, in a checkout of its own at the pull request's head,
+   and prints `{pr,row,tier,checkout}`. A record whose fix names no path to write
+   gets a `for_person` line instead, and a pull request with a live `pr/<n>/` row
+   gets none.
 
    - For a `green` standalone pull request it prints a command under `for_person`.
      Use the method label from step 2 when authorized to supply intent.
@@ -107,7 +111,7 @@ fix the pure function that produced it and its test, then run it again.
         It merges the base into each independently. Add `--stack` when each branch
         sits on the one before. Both scripts take local branches origin lacks.
       - When either stops at a source conflict, it names the files and the
-        checkout; hand those to an agent of the record's model as below.
+        checkout; hand those to a worker at the record's tier as below.
    4. `./magus buzz hack/dev/bootstrap-verification.buzz`, then
       `./magus affected ci`, which waits for the build budget itself, gates the result once; on failure it
       closes with each failed target's ref and cause. Fix from those, never rerun.
@@ -115,21 +119,18 @@ fix the pure function that produced it and its test, then run it again.
       --title <text> --body-file <file>` opens a pull request for commits that have
       none, after CI's hygiene checks pass locally.
 
-   For every record the chain cannot finish whose `model` is `sonnet` or `opus`, spawn one agent of
-   that model:
-   - in its own worktree cut from the pull request's branch (`head`), never in
-     your checkout;
-   - with the record's `action`, `reason` and `evidence` as its brief;
-   - told to commit there and stop: it never pushes, queues or reruns.
+   For each row `apply` printed, spawn the worker on that row at the row's tier.
+   The row already holds its checkout, its write paths, its check and its brief:
+   the record's `action`, `reason` and `evidence`, and to commit there and stop.
+   It never pushes, queues or reruns. Then run `./magus job wait <row>`.
 
-   An opus agent may fan out sonnet agents for mechanical parts of its work (a
-   regeneration, an import block), each in its own worktree.
+   A `design` worker may fork `bounded` rows for mechanical parts of its work (a
+   regeneration, an import block), each in its own checkout.
 
 5. When an agent reports, check its branch with a narrow test of what it changed.
    Then you, and only you, push it. Use step 2 for any new merge intent.
 
-6. Check again in about 20 minutes (the
-   queue's validation time), or with its pull request monitor. Repeat from 1.
+6. Repeat from 1 when the host's pull request monitor reports the next event.
    - A record with `action: none` needs no agent. It is queued, waiting on the pull
      request below it, `running`, or `red-inherited` and waiting for main.
    - A `draft` or `closed` stage never merges on its own. Tell the person and drop
