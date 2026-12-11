@@ -111,11 +111,11 @@ func New(t testing.TB) *Server {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) }) // a leftover temp dir fails no test
 	s := &Server{
-		socket: filepath.Join(dir, "api.sock"),
+		socket:   filepath.Join(dir, "api.sock"),
 		images:   map[string]*Tree{},
 		imageIDs: map[string]string{},
-		boxes:  map[string]*box{},
-		names:  map[string]string{},
+		boxes:    map[string]*box{},
+		names:    map[string]string{},
 	}
 	ln, err := net.Listen("unix", s.socket)
 	if err != nil {
@@ -228,9 +228,9 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 			s.images[name] = img.tree
 			s.imageIDs[name] = img.id
 		}
-		lines = append(lines, map[string]string{"stream": "Loaded image ID: " + img.id + "\n"})
+		lines = append(lines, map[string]string{"stream": fmt.Sprintf("Loaded image ID: %s\n", img.id)})
 		for _, name := range img.names[1:] {
-			lines = append(lines, map[string]string{"stream": "Loaded image: " + name + "\n"})
+			lines = append(lines, map[string]string{"stream": fmt.Sprintf("Loaded image: %s\n", name)})
 		}
 	}
 	s.mu.Unlock()
