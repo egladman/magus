@@ -180,6 +180,7 @@ Build targets, scripts and guard policies import these modules.
 | `hack/dev/modules/bootstrap-timing.buzz` | the warm-cache bound of each bootstrap step and the line a slow one prints; it reports, never refuses |
 | `magusfiles/quality/buzz-coverage.buzz` | the `magus buzz -t` runs `buzz-test` makes, one per module, and the LCOV tracefile their fragments join into |
 | `hack/dev/modules/branch-stack.buzz` | the typed BranchStack record split-into-branches emits and merge-job-branches reads, with its strict reader, writer and layer ordering |
+| `magusfiles/release/blockers.buzz` | the questions a release answers before a tag burns its version: development-only shims and draft decision records |
 | `magusfiles/release/changelog.buzz` | the changelog fragments' one grammar and renderer |
 | `magusfiles/release/commits.buzz` | the conventional-commit rule the pull request title check and the commit hook share |
 | `magusfiles/quality/conformance-ceiling.buzz` | the conformance ceiling policy: which metrics a changed file may not hold more violations of than it held at the base revision |

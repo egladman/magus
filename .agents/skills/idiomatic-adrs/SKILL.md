@@ -62,7 +62,7 @@ Link each principle the decision relies on or departs from, with one sentence on
 ## Keep it true
 
 - A draft record is edited in place until it ships in a stable release. After that, amend,
-  do not rewrite: a correction is a dated H3 under Amendments, and the original text stays
+  do not rewrite. A correction is a dated H3 under Amendments, and the original text stays
   so a reader sees what changed and why. Only a superseded (ADR NNNN) status changes it
   otherwise. A stable release refuses while any record is draft.
 - Flip the State in the same commit that lands the code. When you touch code an ADR
