@@ -11,11 +11,15 @@
 //   A host session folder is not a run. `magus server status` reads the lock.
 // host-cursor-rules (deny, writes only): a .mdc file under a .cursor/rules directory.
 //   This repository delivers Cursor guidance through hooks and skills.
+// host-shell-script (deny, writes only): a path ending .sh, .bash, .zsh or .ksh, the
+//   scratch directory included, unless the workspace has committed it and declares it a
+//   source. A script here is Buzz, run with `magus buzz`.
 namespace agentpolicy\host;
 
 import "std";
 import "fs";
 import "magus";
+import "vcs";
 import "./hack/policy/binaries" as binaries;
 import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;
@@ -31,6 +35,10 @@ final terminalsDenial = "a directory named terminals is a host session folder, n
 final cursorRulesDenial = "this repository delivers Cursor guidance through hooks and skills, not .cursor/rules/*.mdc files.\n"
     + "A rule file is invisible to `magus harness verify` and vanishes when .cursor/ is treated as disposable host state. "
     + "See docs/guides/integrations/agents/cursor.md.";
+
+final shellScriptDenial = "a script in this workspace is Buzz, not shell; write it as a .buzz file and hand over `magus buzz <script> [-- args]`\n"
+    + "A Buzz script is type-checked before it runs (`magus buzz --check`), where a shell script shows its mistakes only when it runs. "
+    + "The magus-buzz-from-shell skill ports one. A shell script the workspace has committed and declares as a source stays editable.";
 
 // captureBytes is the largest task capture decideHost scans for refs; a bigger one gets
 // the generic denial. A workspace rule that outlives its 3 second budget is skipped, which
@@ -164,6 +172,12 @@ fun invocationIds(matches: [[str]]) > [str] {
 // writePath is the denial for a write whose path is a capture or sits in a
 // terminals directory or is a Cursor rule file, "" when the path is ordinary source.
 export fun writePath(path: str) > str {
+    return writePathWith(path, kept: keptScript);
+}
+
+// writePathWith is writePath with the question of whether a shell script is kept passed
+// in, so the tests need no workspace. kept answers "" for a kept script, else why not.
+fun writePathWith(path: str, kept: fun (path: str) > str) > str {
     if (isCapture(path)) {
         return captureDenial;
     }
@@ -173,7 +187,49 @@ export fun writePath(path: str) > str {
     if (hasComponent(path, name: "terminals")) {
         return terminalsDenial;
     }
+    if (isShellScript(path)) {
+        final why = kept(path);
+        if (why != "") {
+            return shellScriptDenial + "\nThis one is not kept: " + why + ".";
+        }
+    }
     return "";
+}
+
+// isShellScript reads the extension alone: a shebang needs the write's content, which
+// guard.buzz's judgeWrite does not pass here.
+fun isShellScript(path: str) > bool {
+    final lower = path.lower();
+    foreach (ext in [".sh", ".bash", ".zsh", ".ksh"]) {
+        if (lower.endsWith(ext)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// keptScript is "" when path is on disk, a declared source and in the version control's
+// history, else why not. A question that fails says so, and the write is refused.
+fun keptScript(path: str) > str {
+    try {
+        final described = magus\describe.file([path]).files;
+        if (described.len() == 0 or !described[0].exists) {
+            return "it is not on disk in this workspace";
+        }
+        if (described[0].role != "source") {
+            return "the workspace declares it {described[0].role}, not a source";
+        }
+        final history = vcs\history(limit: 1, paths: [path], firstParent: false);
+        if (history.error -> failed) {
+            return "the version control could not say whether it is committed: {failed.message}";
+        }
+        if (history.value!.len() == 0) {
+            return "no commit holds it";
+        }
+        return "";
+    } catch (e: any) {
+        return "magus could not describe it: {e}";
+    }
 }
 
 // capturePath is the first capture or log directory a program is aimed at, "" when it
@@ -526,6 +582,29 @@ test "a write into a terminals directory or a run log is denied; source is not" 
     std\assert(shaped(".magus/logs/abc.log").indexOf("magus query output") != null, message: "a log");
     std\assert(shaped("internal/guard/shell.go") == "", message: "source");
     std\assert(shaped("internal/term.go") == "", message: "a name that only starts the same way");
+}
+
+test "writing a shell script is denied naming Buzz, unless the workspace keeps it" {
+    final unkept = fun (path: str) > str {
+        return "no commit holds it";
+    };
+    final kept = fun (path: str) > str {
+        return "";
+    };
+    foreach (path in ["/private/tmp/claude-501/s/1/scratchpad/land.sh", "hack/dev/new.sh", "tools/x.BASH", "/w/run.zsh"]) {
+        final denial = writePathWith(path, kept: unkept);
+        verdict\assertVerdict(denial, label: path);
+        std\assert(denial.split("\n")[0].indexOf("`magus buzz <script> [-- args]`") != null, message: denial);
+        std\assert(denial.indexOf("no commit holds it") != null, message: "says why it is not kept: " + denial);
+    }
+    std\assert(writePathWith("benchmarks/agent/arms/full/probe.sh", kept: kept) == "", message: "a kept script stays editable");
+    std\assert(writePathWith("hack/dev/land.buzz", kept: unkept) == "", message: "Buzz");
+    std\assert(writePathWith("docs/shell.md", kept: unkept) == "", message: "not a script");
+}
+
+test "a committed, declared shell script is kept; a new one is not" {
+    std\assert(keptScript("benchmarks/agent/arms/full/probe.sh") == "", message: keptScript("benchmarks/agent/arms/full/probe.sh"));
+    std\assert(keptScript("hack/dev/not-there.sh").indexOf("not on disk") != null, message: keptScript("hack/dev/not-there.sh"));
 }
 
 test "a Cursor rule file is denied, pointing at the Cursor guide; other .cursor files and other .mdc files are not" {

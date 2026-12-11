@@ -50,6 +50,26 @@ func (s *StopRuleSuite) TestOneBlockJoiningStepsPasses() {
 	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
 }
 
+func (s *StopRuleSuite) TestOneBlockRunningAShellScriptIsRefusedAndNamesBuzz() {
+	for _, block := range []string{
+		"sh /private/tmp/claude-501/s/1/scratchpad/land.sh",
+		"bash hack/dev/bootstrap.sh --fast",
+		"/private/tmp/scratchpad/rebase.sh",
+	} {
+		v := s.judge(Dependencies{}, s.reply("Run it:\n\n```bash\n"+block+"\n```\n", false))
+		s.Equal(string(denyRuleReplyBlocks), v.Rule, block)
+		s.Contains(v.Reason, "a shell script to run", block)
+		s.Contains(v.Reason, "`magus buzz <script> [-- args]`", block)
+		s.NotContains(v.Reason, "also pass", block)
+	}
+}
+
+func (s *StopRuleSuite) TestOneBlockOfSeveralCommandsIsRefused() {
+	v := s.judge(Dependencies{}, s.reply("```bash\ngit fetch origin\ngit status\n```\n", false))
+	s.Equal(string(denyRuleReplyBlocks), v.Rule, v.Reason)
+	s.Contains(v.Reason, "a shell script of 2 commands")
+}
+
 func (s *StopRuleSuite) TestOneBlockRunningAScriptWithArgsPasses() {
 	v := s.judge(Dependencies{}, s.reply("```bash\n./magus buzz hack/dev/bootstrap-worktree.buzz -- --job j\n```\n", false))
 	s.NotEqual(string(denyRuleReplyBlocks), v.Rule, v.Reason)
