@@ -64,7 +64,7 @@ func readPush(ctx context.Context, deps Dependencies, found foundPush) *types.Co
 		push.Unknown = fmt.Sprintf("this line runs `%s` before it pushes, so the revision it publishes exists only once the line runs", found.moved)
 	default:
 		push.Dir = site.dir
-		resolvePush(ctx, deps, push, found.call)
+		resolvePush(ctx, deps, push, found)
 	}
 	return push
 }
@@ -113,10 +113,12 @@ func substitutedPublish(in commandRuleInput) (hint.Invocation, bool) {
 }
 
 // foundPush is a publishing call on the line, with the first command before it that
-// changes the revision it publishes.
+// changes the revision it publishes. pushedBefore marks a push earlier on the line, which
+// moves the tracking refs read beforehand.
 type foundPush struct {
-	call  locatedCall
-	moved string
+	call         locatedCall
+	moved        string
+	pushedBefore bool
 }
 
 // publishingCalls are the calls on the line that publish, in the order the shell runs them.
@@ -129,10 +131,12 @@ func publishingCalls(in commandRuleInput, start string) []foundPush {
 	}
 	var pushes []foundPush
 	moved := ""
+	pushed := false
 	for _, c := range calls {
 		switch {
 		case publishes(c.inv):
-			pushes = append(pushes, foundPush{call: c, moved: moved})
+			pushes = append(pushes, foundPush{call: c, moved: moved, pushedBefore: pushed})
+			pushed = pushed || !isPRCreate(c.inv)
 		case moved == "":
 			moved = moverSpelling(c.inv)
 		}
@@ -150,7 +154,8 @@ func manyPushes(pushes []foundPush) string {
 
 // resolvePush fills push's Source and Revision from the call, or Unknown with the reason
 // neither can be read.
-func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush, call locatedCall) {
+func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush, found foundPush) {
+	call := found.call
 	if hasUnreadWord(call) {
 		push.Unknown = fmt.Sprintf("`%s` has a word that is not literal, so what it publishes is known only when the line runs", publishSpelling(call.inv))
 		return
@@ -166,6 +171,12 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 		push.Unknown = fmt.Sprintf("no version control answers in `%s`: %s", push.Dir, cmp.Or(errorMessage(err), "version control is disabled"))
 		return
 	}
+	if source != "" && isPRCreate(call.inv) && !found.pushedBefore {
+		if id, unknown, held := remoteHead(ctx, res.VCS, push.Dir, source); held {
+			push.Revision, push.Unknown = id, unknown
+			return
+		}
+	}
 	commit, err := res.VCS.FindCommit(ctx, push.Dir, source)
 	switch {
 	case err != nil && source == "":
@@ -176,6 +187,70 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 		push.Revision = commit.ID
 	}
 }
+
+// remoteHead is the commit the remote-tracking refs hold for branch, where gh pr create
+// --head opens review without pushing. No fetch runs, so a ref may lag the remote.
+// unknown names remotes that disagree.
+func remoteHead(ctx context.Context, driver types.VCSDriver, dir, branch string) (id, unknown string, held bool) {
+	reporter, ok := driver.(types.CheckoutStateReporter)
+	if !ok {
+		return "", "", false
+	}
+	state, err := reporter.CheckoutState(ctx, dir)
+	if err != nil {
+		return "", "", false
+	}
+	var names []string
+	for _, name := range state.RemoteBranches {
+		if _, b, _ := strings.Cut(name, "/"); b == branch {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return "", "", false
+	}
+	if unknown := shadowedRemote(ctx, driver, dir, branch, names); unknown != "" {
+		return "", unknown, true
+	}
+	var tracking, ids []string
+	for _, name := range names {
+		// A recorded upstream may have no tracking ref to resolve.
+		commit, err := driver.FindCommit(ctx, dir, name)
+		if err != nil {
+			continue
+		}
+		tracking = append(tracking, name)
+		ids = append(ids, commit.ID)
+	}
+	if len(ids) == 0 {
+		return "", "", false
+	}
+	for i, other := range ids[1:] {
+		if other != ids[0] {
+			return "", fmt.Sprintf("`--head %s` names a branch the remotes hold at different commits, %s at %s and %s at %s, so which one the pull request opens on is unread",
+				branch, tracking[0], shortID(ids[0]), tracking[i+1], shortID(other)), true
+		}
+	}
+	return ids[0], "", true
+}
+
+// shadowedRemote says why names cannot resolve to the remotes' commits. A local branch of
+// the same name wins the lookup, or the local branches are unread.
+func shadowedRemote(ctx context.Context, driver types.VCSDriver, dir, branch string, names []string) string {
+	heads, err := driver.BranchHeads(ctx, dir)
+	if err != nil {
+		return fmt.Sprintf("`--head %s` has a remote-tracking ref, but the local branches that could shadow it are unread: %v", branch, err)
+	}
+	for _, name := range names {
+		if local, shadows := heads[name]; shadows {
+			return fmt.Sprintf("`--head %s` is the remote-tracking ref %s, and a local branch also named %s, at %s, is what that name resolves to; rename or delete the local branch",
+				branch, name, name, shortID(local))
+		}
+	}
+	return ""
+}
+
+func shortID(id string) string { return id[:min(len(id), 12)] }
 
 func errorMessage(err error) string {
 	if err == nil {
