@@ -1,6 +1,6 @@
 module buzzbench
 
-go 1.26
+go 1.27
 
 require (
 	github.com/d5/tengo/v2 v2.17.0

@@ -1,6 +1,6 @@
 module github.com/egladman/magus/libs/conventions
 
-go 1.26
+go 1.27
 
 require (
 	github.com/egladman/magus/libs/proofread v0.1.0
