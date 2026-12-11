@@ -80,11 +80,12 @@ fix the pure function that produced it and its test, then run it again.
    ```
 
    It queues a `green` stack by the label on its top and reruns a `red` that is not
-   the change's, once per head. It prints each command it ran. For each record with
-   a `tier` it forks a fix row, in a checkout of its own at the pull request's head,
-   and prints `{pr,row,tier,checkout}`. A record whose fix names no path to write
-   gets a `for_person` line instead, and a pull request with a live `pr/<n>/` row
-   gets none.
+   the change's, once per head. It prints each command it ran.
+
+   - For each record with a `tier` it forks a fix row in a checkout of its own at
+     the pull request's head, and prints `{pr,row,tier,checkout}`.
+   - A record whose fix names no path to write gets a `for_person` line instead.
+   - A pull request with a live `pr/<n>/` row gets no new row.
 
    - For a `green` standalone pull request it prints a command under `for_person`.
      Use the method label from step 2 when authorized to supply intent.
@@ -120,8 +121,8 @@ fix the pure function that produced it and its test, then run it again.
       none, after CI's hygiene checks pass locally.
 
    For each row `apply` printed, spawn the worker on that row at the row's tier.
-   The row already holds its checkout, its write paths, its check and its brief:
-   the record's `action`, `reason` and `evidence`, and to commit there and stop.
+   The row already holds its checkout, its write paths, its check and its brief.
+   The brief is the record's `action`, `reason` and `evidence`, and to commit there and stop.
    It never pushes, queues or reruns. Then run `./magus job wait <row>`.
 
    A `design` worker may fork `bounded` rows for mechanical parts of its work (a
