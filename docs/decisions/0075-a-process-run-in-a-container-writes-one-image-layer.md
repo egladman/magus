@@ -57,7 +57,7 @@ toolchain. The package install takes minutes and the compile takes longer.
 
 | tool            | what it does                                                                                | what it leaves out                                                                                | source                                                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `docker commit` | writes a container's changes as an image                                                    | the command: the result has no recipe                                                             | [docs](https://docs.docker.com/reference/cli/docker/container/commit/)                                                  |
+| `docker commit` | writes a container's changes as an image                                                    | the command: the result has no record of its steps                                                | [docs](https://docs.docker.com/reference/cli/docker/container/commit/)                                                  |
 | buildah         | `from`, `run`, `commit` as plain commands, so a shell script is the build file              | a cache: the script reruns everything. It runs on Linux only                                      | [tutorial](https://github.com/containers/buildah/blob/main/docs/tutorials/01-intro.md)                                  |
 | BuildKit        | keys each step by its definition and inputs                                                 | an answer to "why did this miss". `docker buildx debug` is experimental and throws its edits away | [solver](https://github.com/moby/buildkit/blob/master/docs/dev/solver.md)                                               |
 | Earthly         | `RUN --interactive-keep` keeps what a person typed in a shell                               | the text of what they typed, so the layer cannot be rebuilt                                       | [Earthfile reference](https://github.com/earthly/earthly/blob/docs-0.8/docs/earthfile/earthfile.md)                     |
@@ -595,7 +595,7 @@ magus keeps the words the OCI specs use and does not carry over a container tool
 | stage, multi-stage                                    | a stage is a magus target (ADR 0018). `LayoutTree` names what the copy between stages does                                                       |
 | build context                                         | there is none: a process sees its mounts, and a placement names its source                                                                       |
 | squash, flatten                                       | three tools give "squash" three scopes, and "flatten" is in no spec. The act is a placement from a root filesystem                               |
-| commit                                                | in container tools it means saving a container as an image with no recipe. `keep` always has the call's arguments. It also reads as a VCS commit |
+| commit                                                | in container tools it saves a container as an image without its steps. `keep` always has the call's arguments. It also reads as a VCS commit    |
 | `exec`                                                | `docker exec` runs a second process in a running container, which this never does. The journal's `exec` kind keeps its own sense                 |
 | runtime                                               | in the runtime-spec it is the program that starts a container, such as runc. magus talks to an API                                               |
 | volume                                                | `image\Config.volumes` is the image config's field (**read**: `types/image/image.go`). A second sense in the next module is one too many         |
@@ -612,7 +612,7 @@ magus keeps the words the OCI specs use and does not carry over a container tool
 | snapshot                                              | a [Snapshot](../glossary/snapshot.md) is one reading of live state                                                                               |
 | engine                                                | the [Engine](../glossary/engine.md) is the Buzz interpreter. "Docker Engine API" appears only as that API's proper name                          |
 | spec, manifest                                        | no new record takes either name: [Spec](../glossary/spec.md) and [Manifest](../glossary/manifest.md) already carry two senses each               |
-| module, recipe, pipeline, builder                     | [Module](../glossary/module.md) is a Buzz module; the other three name nothing here                                                              |
+| module, pipeline, builder                             | [Module](../glossary/module.md) is a Buzz module; the other two name nothing here                                                                |
 
 ### What changes in the pages this reopens
 
