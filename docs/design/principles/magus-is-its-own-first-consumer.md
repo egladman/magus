@@ -19,17 +19,24 @@ Three layers each own one kind of knowledge:
   Everything in it must hold in any repository that uses magus, including one
   with no Go at all. It measures, records, compares and refuses on what a
   workspace declares.
-- **This repository's workspace** is `hack/`, the root magusfile and
-  `magus.yaml`. It is where magus decides how magus itself is developed: which
-  calls this repository refuses, how its checkouts are readied, how its own
-  binary is rebuilt.
+- **This repository's workspace** is `magus.yaml`, `analyzers.yaml`, the
+  magusfiles and `hack/`. It is where magus decides how magus itself is
+  developed: which calls this repository refuses, how its checkouts are
+  readied, how its own binary is rebuilt. A file sits by what reaches it.
+  What a target imports or runs goes under `magusfiles/`: guard rules in
+  `magusfiles/guard`, analyzer rules in `magusfiles/analyzer`, other
+  imported code in `magusfiles/shared`. What a person or an agent runs
+  locally goes in `hack/`. Buzz a workflow runs goes under `.github/actions/`.
+  The layout is built in stages, so today one root `magusfile.buzz` and
+  `hack/` still hold most of it
+  ([ADR 0077](../../decisions/0077-hack-is-emptied-before-it-is-judged.md)).
 - **Spells** hold the knowledge of one language or toolchain.
 
 magus's own repository gets no privilege a consumer couldn't have. When
 developing magus needs something the product lacks, there are two places it
 can go. It becomes a general extension point that any workspace may fill, and
 this repository fills it through a declaration like any other. Or it stays in
-`hack/` as this repository's policy. It never becomes a branch in Go that
+this repository's workspace as its policy. It never becomes a branch in Go that
 asks whether the tree is magus.
 
 Before a line goes into Go under `internal/`, `cmd/`, `libs/` or `std/`, ask:
@@ -38,8 +45,9 @@ Before a line goes into Go under `internal/`, `cmd/`, `libs/` or `std/`, ask:
    If not, it is not product code.
 2. Does it name a path, target, tool or environment variable of this
    repository (`hack/`, `go-build`, `./cmd/magus`, `GOEXPERIMENT`, a script's
-   flags)? Then it is this repository's policy. It goes in `hack/` or behind a
-   declaration that Go reads.
+   flags)? Then it is this repository's policy. It goes in this repository's
+   workspace, under `magusfiles/` or in `hack/` by what reaches it, or behind
+   a declaration that Go reads.
 3. Is it the knowledge of one language or toolchain? Then it is a spell.
 
 The same questions apply to a verb or a flag. One that only this repository's
