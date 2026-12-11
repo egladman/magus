@@ -116,7 +116,7 @@ export fun buzzbench_test(ctx: magus\Context, args: [str]) > void {
         "../diagnostics/**/*.go", "../diagnostics/go.mod"]);
     final comparison = ctx.withCwd("benchmarks/comparison");
     if (ctx.hasCharm("update")) {
-        ctx.writesFiles(["benchmarks/comparison/go.mod", "benchmarks/comparison/go.sum"]);
+        ctx.writesFiles(["benchmarks/comparison/go.mod", "benchmarks/comparison/go.sum"], editsExistingSource: true);
         go["go-mod-tidy"](comparison);
     }
     go["go-test"](comparison);
