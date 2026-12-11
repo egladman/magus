@@ -114,8 +114,6 @@ func (t *Tree) writeTar(w io.Writer) error {
 			case NodeFile:
 				hdr.Typeflag = tar.TypeReg
 				hdr.Size = int64(len(n.Data))
-			default:
-				return fmt.Errorf("apitest: %s has the unknown kind %q", p, n.Kind)
 			}
 			if len(n.Xattrs) > 0 {
 				hdr.PAXRecords = map[string]string{}

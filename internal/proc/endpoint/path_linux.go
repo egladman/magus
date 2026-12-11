@@ -16,11 +16,10 @@ import (
 // maxSocketPath is the size of sockaddr_un's sun_path on linux, its NUL included.
 const maxSocketPath = 108
 
-// unixName is the name to bind or dial path by, and done releases what that name
-// holds. A path that fits sun_path is its own name. A longer one is reached through
-// its directory, held open: /proc/self/fd/<fd>/<base> resolves to that directory, so
-// the socket is made at path itself, and removing or finding it by path works as
-// usual. done must run once the bind or connect has returned.
+// unixName is the name to use for path; done releases it.
+// A path that fits sun_path is its own name.
+// A longer path goes through its directory as /proc/self/fd/<fd>/<base>.
+// done runs after the bind or connect.
 func unixName(path string) (string, func(), error) {
 	if len(path) < maxSocketPath {
 		return path, func() {}, nil
@@ -75,8 +74,8 @@ func boundAt(ln *net.UnixListener, path string) (bool, error) {
 	return bound && dev == uint64(want.Dev) && uint64(ino) == want.Ino, nil //nolint:unconvert // Dev is uint32 on linux/mips
 }
 
-// diagVFS is the device and inode of the file the unix socket with sockfs inode sock
-// is bound to; bound is false for a socket bound to no file.
+// diagVFS is the device and inode of the file bound to the unix socket with sockfs
+// inode sock. Bound is false for a socket bound to no file.
 func diagVFS(sock uint32) (dev uint64, ino uint32, bound bool, err error) {
 	s, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, unix.NETLINK_SOCK_DIAG)
 	if err != nil {
