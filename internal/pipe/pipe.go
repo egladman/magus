@@ -268,12 +268,35 @@ func readerArgv(ctx context.Context, out *os.File) (pid int, argv []string, ok b
 	if err != nil {
 		return 0, nil, false
 	}
-	ancestors := ancestorPIDs(ctx, self)
-	ok = pollPeers(ctx, p.Readers, p.ReaderExec, func(peer int) bool { return peer == self || ancestors[peer] }, func(reader int, readerArgv []string) bool {
+	ancestors, minted := ancestorPIDs(ctx, self), mintedPIDs(ctx)
+	shellExec := ancestorShells(p.ReaderExec, ancestors, minted)
+	skip := func(peer int) bool { return peer == self || minted[peer] }
+	ok = pollPeers(ctx, p.Readers, shellExec, skip, func(reader int, readerArgv []string) bool {
 		pid, argv = reader, readerArgv
 		return true
 	})
 	return pid, argv, ok
+}
+
+// ancestorShells counts a running ancestor holding the read end as a reader yet to
+// fork. A shell holds it until it has forked the next stage. One sampled at rest
+// captures the output itself, and so does a magus ancestor.
+func ancestorShells(exec func(pid int) ([]string, pipepeer.ExecState), ancestors, minted map[int]bool) func(pid int) ([]string, pipepeer.ExecState) {
+	settled := map[int]bool{}
+	return func(pid int) ([]string, pipepeer.ExecState) {
+		if !ancestors[pid] {
+			return exec(pid)
+		}
+		if settled[pid] || minted[pid] || pipepeer.SameExecutable(pid) {
+			settled[pid] = true
+			return nil, pipepeer.ExecOther
+		}
+		if a, err := pipepeer.Sample(pid); err != nil || !a.Runnable {
+			settled[pid] = true
+			return nil, pipepeer.ExecOther
+		}
+		return nil, pipepeer.ExecPending
+	}
 }
 
 // AwaitReaderProof holds this process, a stage writing out, until every magus reading out
@@ -626,6 +649,16 @@ func ancestorPIDs(ctx context.Context, self int) map[int]bool {
 		out[parent] = true
 		p = parent
 	}
+	for n := range mintedPIDs(ctx) {
+		out[n] = true
+	}
+	return out
+}
+
+// mintedPIDs is the processes that minted this invocation's recorded ancestry: magus
+// invocations, never a shell.
+func mintedPIDs(ctx context.Context) map[int]bool {
+	out := map[int]bool{}
 	for _, ref := range types.InvocationAncestorsFromContext(ctx) {
 		head, _, _ := strings.Cut(ref, ":")
 		if n, err := strconv.Atoi(head); err == nil {

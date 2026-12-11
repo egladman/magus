@@ -61,6 +61,12 @@ func TestHelperPipeStage(t *testing.T) {
 		}
 		os.Exit(0)
 	}
+	// PROVE_OUT makes this stage a writer that proves its reader and writes the verdict there.
+	if out := env("PROVE_OUT"); out != "" {
+		_ = os.WriteFile(env("READY"), []byte("1"), 0o644)
+		_ = os.WriteFile(out, []byte(strconv.FormatBool(ReadByMagus(context.Background(), os.Stdout))), 0o644)
+		os.Exit(0)
+	}
 	awaitFork := func() {}
 	if release := env("FORK_UNTIL"); release != "" {
 		fork := exec.Command(os.Args[0])
@@ -266,6 +272,33 @@ func TestReadByMagus(t *testing.T) {
 	defer file.Close()
 	if ReadByMagus(ctx, file) || ReadByMagus(ctx, nil) {
 		t.Errorf("ReadByMagus proved a reader of a file")
+	}
+}
+
+// TestReadByMagusWaitsForTheShellToForkTheReader: a shell forks the stages of a pipe one
+// at a time and holds the read end between the forks. A writer proving its reader in that
+// gap waits for the stage the shell forks next. The shell spins until the writer has
+// started proving, so the gap does not depend on how loaded the machine is.
+func TestReadByMagusWaitsForTheShellToForkTheReader(t *testing.T) {
+	dir := t.TempDir()
+	ready, out := filepath.Join(dir, "ready"), filepath.Join(dir, "out")
+	script := `exec 3< <(PIPETEST_READY="$1" PIPETEST_PROVE_OUT="$2" exec "$0" -test.run='^TestHelperPipeStage$')
+while [ ! -e "$1" ]; do :; done
+i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done
+PIPETEST_HOLD_MS=3000 "$0" -test.run='^TestHelperPipeStage$' <&3 3<&- &
+exec 3<&-
+wait`
+	shell := exec.Command("bash", "-c", script, os.Args[0], ready, out)
+	shell.Env = append(os.Environ(), "PIPETEST_HELPER=1", spawn.AncestorsEnvVar+"=")
+	shell.Stderr = os.Stderr
+	startStage(t, shell)
+	waitForFile(t, out, 10*time.Second)
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "true" {
+		t.Fatalf("ReadByMagus = %s; the shell forked a stage of this executable to read the pipe", got)
 	}
 }
 
