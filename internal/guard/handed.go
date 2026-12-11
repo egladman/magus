@@ -136,11 +136,11 @@ func replyBlocksRefusal(ctx context.Context, deps Dependencies, root string, h h
 	switch {
 	case len(h.blocks) > 1:
 		counted = fmt.Sprintf("this reply hands the person %d shell blocks to run one after another", len(h.blocks))
-	case len(h.blocks) == 1 && h.pending:
-		counted = "this reply hands the person a shell block, and so did this session's last stop, with no message from the person between them: that is 2 steps handed one at a time"
 	case len(h.blocks) == 1 && handedShellScript(h.blocks[0].Text) != "":
 		counted = "this reply hands the person " + handedShellScript(h.blocks[0].Text)
 		joined = ""
+	case len(h.blocks) == 1 && h.pending:
+		counted = "this reply hands the person a shell block, and so did this session's last stop, with no message from the person between them: that is 2 steps handed one at a time"
 	default:
 		return "", false
 	}
