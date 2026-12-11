@@ -44,10 +44,10 @@ func nodeEqual(a, b Node) bool {
 		a.Target == b.Target && bytes.Equal(a.Data, b.Data) && maps.Equal(a.Xattrs, b.Xattrs)
 }
 
-// changesFrom lists t against orig the way the container API does. Each ancestor
+// changes lists t against orig the way the container API does. Each ancestor
 // directory of a changed path is listed as modified. A deleted tree is listed as
 // its topmost path alone.
-func (t *Tree) changesFrom(orig *Tree) []change {
+func (t *Tree) changes(orig *Tree) []change {
 	kinds := map[string]int{}
 	for p, n := range t.Nodes {
 		o, ok := orig.Nodes[p]

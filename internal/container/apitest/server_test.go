@@ -99,5 +99,5 @@ func (s *ServerSuite) TestLayersApplyWhiteouts() {
 	s.Contains(got.Nodes, "/b/z")
 	s.Contains(base.Nodes, "/a/x", "Clone keeps the image apart from the container")
 	s.Equal([]change{{"/a", changeModified}, {"/a/x", changeDeleted}, {"/b", changeModified}, {"/b/y", changeDeleted}, {"/b/z", changeAdded}},
-		got.changesFrom(base))
+		got.changes(base))
 }
