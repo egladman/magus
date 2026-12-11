@@ -114,7 +114,12 @@ export fun buzzbench_test(ctx: magus\Context, args: [str]) > void {
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum",
         "benchmarks/comparison/go.mod", "benchmarks/comparison/go.sum",
         "../diagnostics/**/*.go", "../diagnostics/go.mod"]);
-    go["go-test"](ctx.withCwd("benchmarks/comparison"));
+    final comparison = ctx.withCwd("benchmarks/comparison");
+    if (ctx.hasCharm("update")) {
+        ctx.writesFiles(["benchmarks/comparison/go.mod", "benchmarks/comparison/go.sum"]);
+        go["go-mod-tidy"](comparison);
+    }
+    go["go-test"](comparison);
 }
 
 // The benchmarks the 64-bit integer work must not slow down, as one -bench pattern.
