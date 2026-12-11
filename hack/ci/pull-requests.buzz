@@ -2023,19 +2023,23 @@ fun liveRows() > result\Result::<[str]> {
 }
 
 // owningProject is the project that owns every path, "." when they span several.
-fun owningProject(paths: [str]) > str !> any {
-    var owner = "";
-    foreach (f in magus\describe.file(paths).files) {
-        if (owner == "") {
-            owner = f.project;
-        } else if (owner != f.project) {
-            return ".";
+fun owningProject(paths: [str]) > result\Result::<str> {
+    try {
+        var owner = "";
+        foreach (f in magus\describe.file(paths).files) {
+            if (owner == "") {
+                owner = f.project;
+            } else if (owner != f.project) {
+                return result\ok::<str>(".");
+            }
         }
+        if (owner == "") {
+            return result\ok::<str>(".");
+        }
+        return result\ok::<str>(owner);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "pull-requests: find the project owning {paths.join(", ")}");
     }
-    if (owner == "") {
-        return ".";
-    }
-    return owner;
 }
 
 // forkFix forks r's fix row, its checkout beside root's, and prints it so the host spawns
@@ -2045,7 +2049,11 @@ fun forkFix(r: Record, root: str, live: [str]) > result\Result::<bool> {
         final writes = fixWrites(r, paths: r.files);
         var project = ".";
         if (writes.len() > 0) {
-            project = owningProject(writes);
+            final owned = owningProject(writes);
+            if (owned.error -> err) {
+                return result\Result::<bool>{ error = err };
+            }
+            project = owned.value!;
         }
         final checkout = "{root}-jobs/pr-{r.pr}-{r.action}-{headShort(r.oid)}";
         final fix = fixRow(r, paths: r.files, checkout: checkout, project: project, live: live);
