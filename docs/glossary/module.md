@@ -36,7 +36,7 @@ fun main(args: [str]) > void !> any {
 In the docs:
 
 - [2026-11-26: an artifact may be a module library](../decisions/0002-remote-spells-are-imported-by-registry-path.md#2026-11-26-an-artifact-may-be-a-module-library)
-- [D. Implement spec assembly in Go only, with no Buzz module](../decisions/0018-magus-assembles-oci-images.md#d-implement-spec-assembly-in-go-only-with-no-buzz-module)
+- [2026-12-09: a container module and magus container use the container API](../decisions/0003-running-an-invocation-on-another-operating-system.md#2026-12-09-a-container-module-and-magus-container-use-the-container-api)
 - [Release one module](../guides/releasing.md#release-one-module)
 - [The assert module](../guides/testing.md#the-assert-module)
 - [Magusfile Module Reference](../reference/buzz/index.md#magusfile-module-reference)
@@ -45,10 +45,10 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `langservice.Module` (Go)
+- `analyzer.Module` (Go)
 - `std.Module` (Go)
 - `buzzgen.Module` (Go)
 - `gopherbuzz.Module` (Go)
-- `scipbuzz.module` (Go)
 
 <!-- END GLOSSARY USAGE -->
 
