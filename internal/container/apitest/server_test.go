@@ -5,6 +5,9 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -29,7 +32,28 @@ func (s *ServerSuite) status(srv *Server, method, path string) int {
 }
 
 func (s *ServerSuite) TestSocketPathFitsMacOSLimit() {
-	s.Less(len(New(s.T()).Socket()), 104)
+	s.LessOrEqual(len(New(s.T()).Socket()), socketLimit)
+}
+
+// deepRoot is a directory whose socket path passes socketLimit, like a CI
+// runner's temporary root under its checkout.
+func (s *ServerSuite) deepRoot() string {
+	root := filepath.Join(s.T().TempDir(), strings.Repeat("d", socketLimit))
+	s.Require().NoError(os.Mkdir(root, 0o700))
+	return root
+}
+
+func (s *ServerSuite) TestADeepRootFallsThroughToTheNextRoot() {
+	socket, err := shortSocket(s.deepRoot(), "/tmp")
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = os.RemoveAll(filepath.Dir(socket)) })
+	s.LessOrEqual(len(socket), socketLimit)
+	s.True(strings.HasPrefix(socket, "/tmp/"), socket)
+}
+
+func (s *ServerSuite) TestOnlyDeepRootsFailNamingTheLimit() {
+	_, err := shortSocket(s.deepRoot())
+	s.ErrorContains(err, "no unix socket path fits 103 bytes")
 }
 
 func (s *ServerSuite) TestRequestsNeedTheReportedVersion() {

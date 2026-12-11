@@ -1082,8 +1082,7 @@ proofread:
     internal/guard/grant_test.go: {code-comment-sentence: 1}
     internal/guard/graph.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
     internal/guard/guard.go: {code-comment-budget: 77, code-comment-sentence: 128, comment-caps: 52, comment-history: 5, doc-path: 3}
-    internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 39, comment-caps: 1, comment-history: 2, doc-path: 3}
-    internal/guard/harness_guard.go: {code-comment-sentence: 1}
+    internal/guard/guard_test.go: {code-comment-budget: 23, code-comment-sentence: 38, comment-caps: 1, comment-history: 2, doc-path: 3}
     internal/guard/heartbeat.go: {code-comment-budget: 2, code-comment-sentence: 1}
     internal/guard/heartbeat_test.go: {provenance: 1}
     internal/guard/heredoc.go: {code-comment-budget: 4, code-comment-sentence: 4}
@@ -1472,7 +1471,7 @@ proofread:
     internal/jobs/decode_test.go: {code-comment-budget: 7, code-comment-sentence: 9, comment-caps: 6}
     internal/jobs/end.go: {code-comment-budget: 4, code-comment-sentence: 11}
     internal/jobs/end_test.go: {code-comment-sentence: 2}
-    internal/jobs/evidence/boundary.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 8}
+    internal/jobs/evidence/boundary.go: {code-comment-budget: 4, code-comment-sentence: 8, comment-caps: 6}
     internal/jobs/evidence/boundary_test.go: {code-comment-sentence: 1, comment-history: 1}
     internal/jobs/evidence/env.go: {code-comment-sentence: 1}
     internal/jobs/evidence/gate.go: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 4, provenance: 1}
@@ -1481,7 +1480,7 @@ proofread:
     internal/jobs/evidence/graph_test.go: {code-comment-sentence: 3}
     internal/jobs/evidence/observe.go: {code-comment-budget: 2, code-comment-sentence: 3}
     internal/jobs/evidence/observe_test.go: {code-comment-sentence: 1}
-    internal/jobs/evidence/symbols.go: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 3}
+    internal/jobs/evidence/symbols.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 3}
     internal/jobs/evidence/symbols_test.go: {code-comment-sentence: 2}
     internal/jobs/exec.go: {code-comment-budget: 7, code-comment-sentence: 13, comment-caps: 9, doc-path: 1}
     internal/jobs/exec_test.go: {code-comment-budget: 1, code-comment-sentence: 12, comment-caps: 4, provenance: 1}
@@ -1517,7 +1516,7 @@ proofread:
     internal/jobs/pause.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/jobs/phase.go: {code-comment-sentence: 1}
     internal/jobs/pin_test.go: {code-comment-sentence: 2}
-    internal/jobs/plan.go: {code-comment-budget: 10, code-comment-sentence: 20, comment-caps: 1}
+    internal/jobs/plan.go: {code-comment-budget: 7, code-comment-sentence: 13}
     internal/jobs/plan_test.go: {code-comment-budget: 1, code-comment-sentence: 8, comment-history: 2}
     internal/jobs/problems.go: {code-comment-sentence: 2}
     internal/jobs/problems_test.go: {code-comment-sentence: 1, comment-history: 1}
@@ -2096,7 +2095,6 @@ proofread:
     libs/image/assemble.go: {code-comment-budget: 2, code-comment-sentence: 2, doc-path: 2}
     libs/image/config.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2, doc-path: 1}
     libs/image/index.go: {code-comment-budget: 1}
-    libs/image/layer.go: {code-comment-budget: 2, code-comment-sentence: 2}
     libs/image/layout.go: {code-comment-budget: 3, code-comment-sentence: 3, doc-path: 1}
     libs/image/layout_test.go: {code-comment-sentence: 1, comment-caps: 3, doc-path: 4}
     libs/image/platform.go: {code-comment-budget: 1, code-comment-sentence: 2}
