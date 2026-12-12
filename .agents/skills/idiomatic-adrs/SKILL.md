@@ -61,8 +61,10 @@ Link each principle the decision relies on or departs from, with one sentence on
 
 ## Keep it true
 
-- Amend, do not rewrite. A correction is a dated H3 under Amendments, and the original
-  text stays so a reader sees what changed and why.
+- A draft record is edited in place until it ships in a stable release. After that, amend,
+  do not rewrite. A correction is a dated H3 under Amendments, and the original text stays
+  so a reader sees what changed and why. Only a superseded (ADR NNNN) status changes it
+  otherwise. A stable release refuses while any record is draft.
 - Flip the State in the same commit that lands the code. When you touch code an ADR
   describes, re-read its State rows and fix the ones that rotted.
 - Prove a State by the artifact: the path exists, the command runs, the test passes.

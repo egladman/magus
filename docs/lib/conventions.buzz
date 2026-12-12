@@ -766,12 +766,12 @@ test "order and page_type share the slot after title, in that order" {
 }
 
 test "status, date and supersedes follow tags on an ADR and are refused on any other page" {
-    final fm = "---\ntitle: \"ADR 0009: x\"\norder: 9\ndescription: X.\ntags: [adr]\nstatus: proposed\ndate: 2026-10-07\n---\n\n";
+    final fm = "---\ntitle: \"ADR 0009: x\"\norder: 9\ndescription: X.\ntags: [adr]\nstatus: draft\ndate: 2026-10-07\n---\n\n";
     final adr = fm + "# ADR 0009: x\n";
     assert\equal(rulesOf(lintMarkdown("docs/decisions/0009-x.md", md: adr)).indexOf("front-matter"), want: null, message: "an ADR may carry them");
-    final other = "---\ntitle: X\ndescription: X.\ntags: [x]\nstatus: proposed\n---\n\n# X\n";
+    final other = "---\ntitle: X\ndescription: X.\ntags: [x]\nstatus: draft\n---\n\n# X\n";
     assert\equal(rulesOf(lintMarkdown("docs/x.md", md: other)), want: "front-matter", message: "another page may not");
-    final early = "---\ntitle: \"ADR 0009: x\"\norder: 9\nstatus: proposed\ndescription: X.\ntags: [adr]\ndate: 2026-10-07\n---\n\n# ADR 0009: x\n";
+    final early = "---\ntitle: \"ADR 0009: x\"\norder: 9\nstatus: draft\ndescription: X.\ntags: [adr]\ndate: 2026-10-07\n---\n\n# ADR 0009: x\n";
     var named = false;
     foreach (f in lintMarkdown("docs/decisions/0009-x.md", md: early)) {
         if (f.message.indexOf("`description` follows `status`") != null) { named = true; }

@@ -1,0 +1,109 @@
+namespace blockers;
+
+import "proc";
+import "fs";
+import "semver";
+import "result";
+import "assert";
+import "./docs/lib/adr" as adr;
+
+// Blocker is one question a release must answer before a tag burns its version.
+export object Blocker {
+    name: str,
+    ok: bool,
+    detail: str,
+}
+
+final DECISIONS = "docs/decisions/[0-9]*.md";
+
+// draftsIn names each page whose status still awaits a decision, in path order.
+export fun draftsIn(texts: {str: str}) > [str] {
+    final paths = texts.keys().cloneMutable();
+    paths.sort(fun (left: str, right: str) > bool => left < right);
+    final found = mut [<str>];
+    foreach (path in paths) {
+        final status = adr\status(texts[path] ?? "");
+        final word = status.split(" ")[0];
+        if (adr\isDraft(status)) { found.append("{path} ({word})"); }
+    }
+    return found;
+}
+
+// judgeDrafts is the draft-records blocker for a version and the decision pages it would ship.
+export fun judgeDrafts(version: str, texts: {str: str}) > Blocker {
+    final name = "draft decision records";
+    if (version == "" or semver\isStable(version) == false) {
+        return Blocker{ name = name, ok = true,
+            detail = "drafts were not judged: `{version}` is not a stable release" };
+    }
+    final drafts = draftsIn(texts);
+    if (drafts.len() == 0) {
+        return Blocker{ name = name, ok = true, detail = "no decision record is draft" };
+    }
+    return Blocker{ name = name, ok = false, detail = "{drafts.len()} decision record(s) are still draft: "
+        + drafts.join(", ") + ". A stable release ships only decided records. Set each one's status to "
+        + "accepted, rejected or superseded (ADR NNNN), or cut a release candidate instead." };
+}
+
+fun draftDecisions(version: str) > result\Result::<Blocker> {
+    try {
+        final texts: mut {str: str} = mut {};
+        if (version != "" and semver\isStable(version)) {
+            foreach (page in fs\glob(DECISIONS)) { texts[page.value] = fs\readFile(page.value); }
+        }
+        return result\ok::<Blocker>(judgeDrafts(version, texts: texts));
+    } catch (err: any) {
+        return result\fail::<Blocker>("reading the decision records: {err}");
+    }
+}
+
+fun devShims() > result\Result::<Blocker> {
+    try {
+        final shims = proc\exec("go", args: ["run", "./cmd/magus-utils", "dev-shims"], dir: ".",
+            opts: proc\ExecOptions{ quiet = true, allowFailure = true });
+        if (shims.ok) {
+            return result\ok::<Blocker>(Blocker{ name = "development-only shims", ok = true, detail = shims.stdout.trim() });
+        }
+        return result\ok::<Blocker>(Blocker{ name = "development-only shims", ok = false, detail = shims.stderr.trim() });
+    } catch (err: any) {
+        return result\fail::<Blocker>("running dev-shims: {err}");
+    }
+}
+
+// blockers asks every question a release must answer; version is the tag it would cut, or "".
+export fun blockers(version: str) > result\Result::<[Blocker]> {
+    final found = mut [<Blocker>];
+    final shims = devShims();
+    if (shims.error -> shimsFailed) { return result\fail::<[Blocker]>(shimsFailed.message); }
+    found.append(shims.value!);
+    final drafts = draftDecisions(version);
+    if (drafts.error -> draftsFailed) { return result\fail::<[Blocker]>(draftsFailed.message); }
+    found.append(drafts.value!);
+    return result\ok::<[Blocker]>(found);
+}
+
+final PAGE = "---\ntitle: \"ADR 0042: x\"\norder: 42\ndescription: X.\ntags: [adr]\nstatus: STATUS\ndate: 2026-12-11\n---\n\n# ADR 0042: x\n";
+
+fun pageWith(status: str) > {str: str} {
+    return {"docs/decisions/0042-x.md": PAGE.replace("STATUS", with: status)};
+}
+
+test "a draft or proposed record fails a stable version and is named" {
+    final draft = judgeDrafts("v0.5.0", texts: pageWith("draft"));
+    assert\equal(draft.ok, want: false, message: "draft refuses");
+    assert\equal(draft.detail.startsWith("1 decision record(s) are still draft: docs/decisions/0042-x.md (draft)."), want: true, message: "names the page");
+    assert\equal(judgeDrafts("v0.5.0", texts: pageWith("proposed (old)")).ok, want: false, message: "proposed refuses");
+}
+
+test "an accepted, rejected or superseded record passes a stable version" {
+    assert\equal(judgeDrafts("v0.5.0", texts: pageWith("accepted")).ok, want: true, message: "accepted");
+    assert\equal(judgeDrafts("v0.5.0", texts: pageWith("rejected")).ok, want: true, message: "rejected");
+    assert\equal(judgeDrafts("v0.5.0", texts: pageWith("superseded (ADR 0081)")).ok, want: true, message: "superseded");
+}
+
+test "a release candidate and an empty version are not judged for drafts" {
+    final rc = judgeDrafts("v0.5.0-rc.4", texts: pageWith("draft"));
+    assert\equal(rc.ok, want: true, message: "rc passes");
+    assert\equal(rc.detail.startsWith("drafts were not judged"), want: true, message: "says so");
+    assert\equal(judgeDrafts("", texts: pageWith("draft")).detail.startsWith("drafts were not judged"), want: true, message: "empty version");
+}
