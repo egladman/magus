@@ -1915,6 +1915,18 @@ func (s *BrokenLoadSuite) TestACommittedRuleOnAnotherSeamStaysDenied() {
 	s.Equal(verdict.Deny, s.hook("git push origin HEAD:topic").Decision)
 }
 
+// The committed side loads here, yet holds no write rule to judge the edit.
+func (s *BrokenLoadSuite) TestACommittedCommandRuleAloneRefusesSpliceBesideItsOwnBinary() {
+	const command = "\nmagus\\guard.command(fun (req: CommandRequest) > GuardVerdict { return magus\\guard.defer(); });\n"
+	s.ownBinary()
+	s.repo.Commit("command rule only", map[string]string{"magusfile.buzz": brokenLoadMagusfile + command})
+	s.hook("ls")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+strings.Replace(command, "{ return", "{ nope(); return", 1))
+
+	s.Contains(s.splice("magusfile.buzz", "nope(); ", ""), "policy-unloaded")
+	s.Error(s.loads())
+}
+
 // Removing an uncommitted rule is in effect at once, so the record follows it.
 func (s *BrokenLoadSuite) TestTheRecordFollowsAnUncommittedRule() {
 	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})

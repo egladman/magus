@@ -435,7 +435,7 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 		asked.rule = denyRulePolicyUnloaded
 		d = denial{
 			Say: fmt.Sprintf("splice cannot repair a guard policy that may hold an uncommitted rule; a person fixes this: %s", loadFix(asked.loadFailure, at.workspace)),
-			Why: fmt.Sprintf("Splice repairs a policy whose committed side loads, or one that declared no rule both there and when it last loaded here:\n  %s",
+			Why: fmt.Sprintf("Splice repairs a policy when a committed write rule loads to judge the edit, or when the policy declared no rule both in the commit and when it last loaded here:\n  %s",
 				strings.Join(failureLines(asked.failures), "\n  ")),
 		}
 	case broken:

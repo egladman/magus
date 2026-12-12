@@ -96,6 +96,17 @@ func (s *EditGraderSuite) TestAGuardRecordOutsideTheWorkspaceIsRefused() {
 	s.ErrorContains(s.grader.Judge().Grade(s.T().Context(), path, nil, nil), "[cache-dir-write]")
 }
 
+// A committed side that loads with no write rule is refused too, so the rationale names
+// the rule that is missing.
+func (s *EditGraderSuite) TestARefusedRepairNamesTheWriteRuleItNeeds() {
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "magus"), []byte("#!/bin/sh\n"), 0o755))
+	asked := rulesAnswer{unloaded: true, loadFailure: s.load}
+	ctx := context.WithValue(s.T().Context(), loadRepairKey{}, true)
+	s.True(denyUnloaded(ctx, &asked, judgedCall{seam: seamWrite, changes: true, guardSource: true}, location{workspace: s.root}))
+	s.Equal(denyRulePolicyUnloaded, asked.rule)
+	s.Contains(asked.answer.Reason, "when a committed write rule loads to judge the edit")
+}
+
 func (s *EditGraderSuite) TestAFileTheLoadReadsPasses() { s.NoError(s.grade("policy/helper.buzz")) }
 
 func (s *EditGraderSuite) TestAnyOtherFileIsRefused() {

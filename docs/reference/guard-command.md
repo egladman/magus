@@ -214,6 +214,8 @@ while the tree loads.
   here, they stay denied, whether or not the checkout has its own `./magus`. Every other
   call that changes state waits for the fix, because some built-in rules need the workspace
   open.
+- When the committed magusfile loads and declares rules but no write rule, nothing committed
+  can judge the edit. Splice refuses the fix, and a person makes it.
 - The record names the workspace that loaded. Another workspace's load does not count, and
   neither does a record in a cache directory outside the workspace.
 - The hook refuses that `magus buzz` line when its own program starts a process. It reads
