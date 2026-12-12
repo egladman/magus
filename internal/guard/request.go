@@ -145,8 +145,8 @@ func measureBuzz(command string, d Dialect, at location, dir string) buzzMeasure
 }
 
 // agentBuzzPrograms are the line's inline Buzz programs, then the scripts it runs with
-// `magus buzz` that no commit reviewed. That is one outside the workspace, or one inside
-// it that is untracked or changed since its checkout's last commit.
+// `magus buzz` that no commit reviewed. That is one outside the workspace's repository,
+// or one untracked or changed in its own checkout.
 func agentBuzzPrograms(command string, d Dialect, start string, at location) []string {
 	programs := inlineBuzzPrograms(command, d)
 	for _, run := range scriptRuns(command, d) {
@@ -157,7 +157,7 @@ func agentBuzzPrograms(command string, d Dialect, start string, at location) []s
 			}
 			file = filepath.Join(start, file)
 		}
-		if _, inside := workspaceRelative(at.workspace, file); inside && at.reviewed != nil && at.reviewed(file) {
+		if inWorkspaceRepository(at.workspace, file) && at.reviewed != nil && at.reviewed(file) {
 			continue
 		}
 		body, ok := readScript(file)
@@ -169,6 +169,24 @@ func agentBuzzPrograms(command string, d Dialect, start string, at location) []s
 		}
 	}
 	return programs
+}
+
+// inWorkspaceRepository reports whether file lies in workspace or in another checkout of
+// its repository, such as a job's linked worktree. The hook's location stays the session's
+// checkout while the line runs the job's script. Another repository reviewed nothing here.
+func inWorkspaceRepository(workspace, file string) bool {
+	if _, inside := workspaceRelative(workspace, file); inside {
+		return true
+	}
+	if workspace == "" {
+		return false
+	}
+	_, here, ok := gitCheckout(workspace)
+	if !ok {
+		return false
+	}
+	_, there, ok := gitCheckout(filepath.Dir(file))
+	return ok && there == here
 }
 
 // placeBuzzWrites places each literal destination: an absolute one as it is, a relative

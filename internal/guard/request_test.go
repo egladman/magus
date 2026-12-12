@@ -254,6 +254,25 @@ func (s *BuzzMeasureSuite) TestACommittedWorkspaceScriptIsNotRead() {
 		measureBuzz("magus buzz edit.buzz", DialectBash, at, root).writes, "an edit since the commit is unreviewed")
 }
 
+// A job runs in a linked worktree while the hook's location stays the session's checkout.
+func (s *BuzzMeasureSuite) TestACommittedScriptInAnotherCheckoutIsNotRead() {
+	repo := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n", "edit.buzz": `fs\writeFile("note.txt", "x");`})
+	root, err := filepath.EvalSymlinks(repo.Root())
+	s.Require().NoError(err)
+	job := repo.AddWorktree("job").Root()
+	at := hookLocation(WithLocation(s.T().Context(), s.T().TempDir(), root, root), Dependencies{})
+	script := "magus buzz " + filepath.Join(job, "edit.buzz")
+	s.Empty(measureBuzz(script, DialectBash, at, root).writes, "the commit is where it was reviewed")
+
+	s.Require().NoError(os.WriteFile(filepath.Join(job, "edit.buzz"), []byte(`fs\writeFile("other.txt", "x");`), 0o644))
+	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(root, "other.txt")}},
+		measureBuzz(script, DialectBash, at, root).writes, "an edit since the commit is unreviewed")
+
+	other := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n", "edit.buzz": `fs\writeFile("note.txt", "x");`})
+	s.NotEmpty(measureBuzz("magus buzz "+filepath.Join(other.Root(), "edit.buzz"), DialectBash, at, root).writes,
+		"another repository's commit reviewed nothing for this one")
+}
+
 func (s *BuzzMeasureSuite) TestAnAliasedFsWriterIsRead() {
 	s.Equal([]types.CommandWrite{{Call: `fs\writeFile`, Path: filepath.Join(s.root, "a.txt")}},
 		placeBuzzWrites(readBuzzProgram(`import "fs" as files; files\writeFile("a.txt", content: "x");`).writes, s.root))
