@@ -181,6 +181,9 @@ func Exit(ctx context.Context, store *Store, id string, result *job.Result, reso
 	if err := refuseWrongRun(graded, attempt, postconditionAttempts, workspaceDefaultCharms(tree), changed, store.testSelection()); err != nil {
 		return job.Job{}, err
 	}
+	if err := refuseFailedRunWithoutFollowUp(*result, attempt, postconditionAttempts); err != nil {
+		return job.Job{}, err
+	}
 	return update(func(row *job.Job) {
 		prev := row.Clone()
 		rejection = row.Rejection
@@ -223,6 +226,32 @@ func workspaceDefaultCharms(tree string) []string {
 		return nil
 	}
 	return cfg.DefaultCharms
+}
+
+// refuseFailedRunWithoutFollowUp refuses a result that cites a failed run and files no
+// follow_ups, so a failure cannot leave with nothing recording what is left. Evidence filed
+// as unrun cites no ref and is not read.
+func refuseFailedRunWithoutFollowUp(result job.Result, primary job.CapturedRun, gates []job.PostconditionAttempt) error {
+	if len(result.FollowUps) > 0 {
+		return nil
+	}
+	var failed []string
+	if primary.Found && primary.Failed {
+		failed = append(failed, result.Validation.OutputRef)
+	}
+	for _, gate := range gates {
+		if !gate.Attempt.Failed {
+			continue
+		}
+		if i := slices.IndexFunc(result.VerificationEvidence, func(e job.VerificationEvidence) bool { return e.GateID == gate.PostconditionID }); i >= 0 {
+			failed = append(failed, result.VerificationEvidence[i].OutputRef)
+		}
+	}
+	if len(failed) == 0 {
+		return nil
+	}
+	return fmt.Errorf("jobs: the result cites a failed run (output ref %s) and files no follow_ups: add one naming what is left and that ref, for example \"follow_ups\": [\"<what still fails>, output ref %s\"]",
+		strings.Join(failed, ", "), failed[0])
 }
 
 // refuseWrongRun refuses evidence of another command than its postcondition's check,
