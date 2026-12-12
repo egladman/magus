@@ -94,6 +94,10 @@ saying it, delete it here.
   instructions in `.agents/loops/`.
 - Before a push, run one passing narrow run over each changed file and nothing wider.
   GitHub Actions runs `ci` on the pull request.
+- Merging the base into a branch reruns no test locally: GitHub Actions runs them on
+  that commit. `magus job wait` decides this from parents and trees, never the message.
+  A derived check owes no run when the job changed no source in its project.
+  A declared check stays owed, and so does a file edited in the merge.
 - Never run `magus run ci <project>` or `magus affected ci` locally. The one exception
   is `magus affected ci` when a change moves packages, renames, or edits a magusfile.
   A job's check is a narrow target over what it writes, never `ci`.

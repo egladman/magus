@@ -108,9 +108,9 @@ fix the pure function that produced it and its test, then run it again.
         sits on the one before. Both scripts take local branches origin lacks.
       - When either stops at a source conflict, it names the files and the
         checkout; hand those to an agent of the record's model as below.
-   4. `./magus buzz hack/dev/bootstrap-verification.buzz`, then
-      `./magus affected ci`, which waits for the build budget itself, gates the result once; on failure it
-      closes with each failed target's ref and cause. Fix from those, never rerun.
+   4. `./magus buzz hack/dev/bootstrap-verification.buzz`. A branch that only merged
+      its base needs no local run: GitHub runs its checks on that commit. After a
+      conflict or a fix, run one narrow target over each file you edited.
    5. `./magus buzz hack/dev/land-commits.buzz -- --branch <name> --from <ref>
       --title <text> --body-file <file>` opens a pull request for commits that have
       none, after CI's hygiene checks pass locally.
