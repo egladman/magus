@@ -405,43 +405,24 @@ func TestWriteTargetGraphMarkdownRenderDeterministic(t *testing.T) {
 	assert.Equal(t, first.String(), second.String(), "WriteTargetGraphMarkdown output is not deterministic")
 }
 
-// TestMagnitude pins the bucketing MAGUS.md's Size column depends on. The column exists
-// to convey rough size without churning: an exact count moved on every node added
-// anywhere, which buried real changes in the diff. Leading-digit rounding absorbs nine
-// increments out of ten while keeping 273 distinguishable from 136; a bare order of
-// magnitude would collapse both to "100+" and under-state the larger.
-func TestMagnitude(t *testing.T) {
-	for _, c := range []struct {
-		in   int
-		want string
-	}{
-		{0, "0"}, {9, "9"}, // under ten prints exactly
-		{10, "10+"}, {57, "50+"}, {59, "50+"}, {92, "90+"}, {99, "90+"},
-		{136, "100+"}, {273, "200+"}, {999, "900+"},
-		{1000, "1000+"}, {2461, "2000+"},
-	} {
-		assert.Equalf(t, c.want, magnitude(c.in), "magnitude(%d)", c.in)
+// TestWriteTargetGraphMarkdownRoutingIgnoresKindCounts pins that the committed, drift-gated
+// index never moves because the workspace gained a file.
+func TestWriteTargetGraphMarkdownRoutingIgnoresKindCounts(t *testing.T) {
+	out := types.TargetGraphOutput{Projects: []types.TargetGraphProject{{
+		Path: ".", Engine: "buzz", Nodes: []types.TargetGraphNode{{Name: "build"}},
+	}}}
+	render := func(docs int, fromBinary bool) string {
+		routing := &types.KnowledgeRouting{
+			APIVersion: types.KnowledgeAPIVersion,
+			Kinds: []types.KnowledgeRoutingKind{
+				{Kind: "doc", Count: docs, Anchors: []string{"docs/a.md"}},
+				{Kind: "diagnostic", Count: docs, FromBinary: fromBinary},
+			},
+		}
+		var b bytes.Buffer
+		require.NoError(t, WriteTargetGraphMarkdown(&b, out, routing, nil, "", nil))
+		return b.String()
 	}
-}
-
-// The acceptance test for the committed index: a kind magus supplies renders the same
-// size whatever binary rendered it. Two binaries differing only in how many diagnostic
-// codes they register produced indexes that disagreed, and MGS4005 then refused to stage
-// the convergence as environmental drift, so the disagreement was permanent.
-func TestKindSizeWithholdsABinaryDependentCount(t *testing.T) {
-	release := types.KnowledgeRoutingKind{Kind: types.KindDiagnostic, Count: 79, FromBinary: true}
-	dev := types.KnowledgeRoutingKind{Kind: types.KindDiagnostic, Count: 84, FromBinary: true}
-	assert.Equal(t, kindSize(release), kindSize(dev),
-		"a count that moves with the binary must not reach a committed, drift-gated file")
-	assert.Equal(t, "built in", kindSize(dev))
-
-	// Crossing a magnitude boundary is what made the two disagree, so pin that the fix
-	// does not merely widen the bucket: 79 and 84 bucket to "70+" and "80+".
-	assert.NotEqual(t, magnitude(release.Count), magnitude(dev.Count))
-}
-
-// A workspace-derived kind keeps its size; withholding every count would cost the column
-// the thing it exists for.
-func TestKindSizeKeepsAWorkspaceCount(t *testing.T) {
-	assert.Equal(t, "200+", kindSize(types.KnowledgeRoutingKind{Kind: types.KindTarget, Count: 273}))
+	assert.Equal(t, render(2999, false), render(3000, false), "a kind's count must not reach the routing index")
+	assert.Equal(t, render(79, true), render(84, true), "a binary-supplied count must not reach it either")
 }

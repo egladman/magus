@@ -464,6 +464,10 @@ jobs:
           artifact-commit: ${{ github.sha }}
           restore-history: ${{ github.event_name == 'pull_request' }}
 
+      # Ahead of mise's shim, so go runs here as the merge queue runs it: directly.
+      - name: Restore the mise-pinned Go toolchain
+        run: echo "$(mise where go)/bin" >> "$GITHUB_PATH"
+
       - uses: ./.github/actions/setup-scip
 
       - name: Export the Actions cache service credentials
@@ -647,6 +651,10 @@ jobs:
           artifact-sha256: ${{ needs.plan.outputs.magus_sha256 }}
           artifact-commit: ${{ github.sha }}
           restore-history: ${{ github.event_name == 'pull_request' }}
+
+      # Ahead of mise's shim, so go runs here as the merge queue runs it: directly.
+      - name: Restore the mise-pinned Go toolchain
+        run: echo "$(mise where go)/bin" >> "$GITHUB_PATH"
 
       # Targets that read symbols freshen their declared indexes themselves. This only
       # supplies the pinned executables; it does not decide which targets need an index.

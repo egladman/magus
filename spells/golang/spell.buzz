@@ -87,23 +87,24 @@ export fun mgs_getTools() > {str: Tool} {
     };
 }
 
-// The toolchain's own directories, each where `go env` would put it. GOROOT is read and
-// run both as named and as the root of the go on PATH (<root>/bin/go beside
-// <root>/pkg/tool): a toolchain found only on PATH is where the build execs the compiler
-// from, and requiring pkg/tool tells it from a shim resolving elsewhere. GOCACHE is
-// executable because go run and go tool (Go 1.24+) cache the binaries they build there
-// and exec them from it, so go generate fails without it.
+// A test binary built with -trimpath knows no toolchain root, and a version manager's shim
+// sets one where the toolchain on PATH does not. Asking go gives every caller one answer.
+export fun mgs_getSuppliedEnv() > {str: Command} {
+    return {"GOROOT": Command{bin = "go", args = ["env", "GOROOT"]}};
+}
+
+// The toolchain's own directories, each where `go env` would put it.
 //
-// Every Go variable passes through, named one by one rather than as GO*, which also
-// matches GOOGLE_APPLICATION_CREDENTIALS; the list is `go help environment`'s. A
-// variable that shapes compilation and does not reach the compiler splits the build
-// cache: mise sets GOEXPERIMENT=jsonv2 in this repo, and a `go test` inheriting it
-// beside a sandboxed one that did not left two fingerprints of one package in one cache,
-// surfacing as a linker "fingerprint mismatch".
+// Every variable `go help environment` lists passes through unless mgs_getSuppliedEnv
+// sets it. GO* would also match GOOGLE_APPLICATION_CREDENTIALS. A variable that shapes
+// compilation but misses a sandboxed compiler leaves two fingerprints of one package in
+// one cache, and the linker refuses them.
 export fun mgs_getSandbox() > Sandbox {
     return Sandbox{
         allow = [
             SandboxAllow{env = "GOROOT", mode = SandboxAccess.rx},
+            // A toolchain found only on PATH execs its compiler from its own root.
+            // Requiring pkg/tool tells that root from a shim's.
             SandboxAllow{base = "binRoot", bin = "go", requires = "pkg/tool", mode = SandboxAccess.rx},
             // GOPATH defaults to ~/go, so both spellings are granted; with GOPATH unset
             // the first grants nothing.
@@ -116,6 +117,7 @@ export fun mgs_getSandbox() > Sandbox {
             // It sits under GOPATH whatever GOMODCACHE says.
             SandboxAllow{base = "$GOPATH", path = "pkg/sumdb", mode = SandboxAccess.rw},
             SandboxAllow{base = "home", path = "go/pkg/sumdb", mode = SandboxAccess.rw},
+            // go run and go tool exec the binaries they cache here.
             SandboxAllow{env = "GOCACHE", base = "userCache", path = "go-build", mode = SandboxAccess.rwx},
             SandboxAllow{env = "GOENV", base = "userConfig", path = "go/env", mode = SandboxAccess.ro},
             // golangci-lint keys findings by absolute path, so a cache shared across checkouts
@@ -123,7 +125,7 @@ export fun mgs_getSandbox() > Sandbox {
             SandboxAllow{env = "GOLANGCI_LINT_CACHE", base = "workspace", path = ".magus/golangci-lint", mode = SandboxAccess.rw},
         ],
         env = SandboxEnv{passthrough = [
-            "GOROOT", "GOPATH", "GOBIN", "GOCACHE", "GOMODCACHE", "GOENV", "GOFLAGS", "GOEXPERIMENT",
+            "GOPATH", "GOBIN", "GOCACHE", "GOMODCACHE", "GOENV", "GOFLAGS", "GOEXPERIMENT",
             "GOOS", "GOARCH", "GOAMD64", "GOARM", "GOARM64", "GO386", "GOPPC64", "GORISCV64", "GOWASM",
             "GOTOOLCHAIN", "GOPROXY", "GOPRIVATE", "GONOPROXY", "GONOSUMDB", "GOSUMDB", "GOINSECURE", "GOVCS",
             "GOWORK", "GOTMPDIR", "GODEBUG", "GOFIPS140", "GOCOVERDIR", "GOTELEMETRY", "GOTELEMETRYDIR",
@@ -246,7 +248,7 @@ final GO_PLATFORM_ENV = ["GOOS", "GOARCH", "GOARM", "GOAMD64", "GOFLAGS",
 // GO_TOOLCHAIN_ENV adds what GO_PLATFORM_ENV lacks for golangci-lint:
 // which toolchain loads packages. The linter records only its own.
 // Other ops key the version probe, so a box's GOTOOLCHAIN=local keys alike.
-final GO_TOOLCHAIN_ENV = ["GOROOT", "GOTOOLCHAIN"];
+final GO_TOOLCHAIN_ENV = ["GOTOOLCHAIN"];
 
 // -trimpath is a default: without it each checkout's absolute path is baked into the build ID, so checkouts of one source never share cache entries.
 fun goBuild(target: Target) > Command { return Command{bin = "go", args = ["build", "-trimpath", "-p=$MAGUS_SLOTS"], hints = GO_MOD_HINTS, envKeys = GO_PLATFORM_ENV, slotsEnv = ["GOMAXPROCS"]}; }

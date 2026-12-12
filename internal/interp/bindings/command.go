@@ -141,10 +141,9 @@ func runCommand(ctx context.Context, tgt spells.Op, opts commandOpts) (spawn.Exe
 	if err != nil {
 		return spawn.ExecResult{}, err
 	}
-	// A nested magus keeps the workspace's grants: landlock domains stack, so whatever
-	// this child is denied, every target the nested run starts is denied too.
-	if bin != refs["MAGUS"] && filepath.Base(bin) != "magus" {
-		ctx = sandbox.ScopeToSpell(ctx, opts.spell)
+	ctx, err = scopeOp(ctx, opts.spell, bin, refs["MAGUS"])
+	if err != nil {
+		return spawn.ExecResult{}, err
 	}
 	env, err := opEnv(ctx, tgt, opts)
 	if err != nil {
@@ -239,6 +238,21 @@ func runCommand(ctx context.Context, tgt spells.Op, opts commandOpts) (spawn.Exe
 		}
 	}
 	return res, err
+}
+
+// scopeOp gives ctx the variables the spell supplies, then the spell's sandbox policy,
+// whose grants can name one of them. self is the running magus's own path.
+func scopeOp(ctx context.Context, spell, bin, self string) (context.Context, error) {
+	ctx, err := spawn.SupplyEnv(ctx, spell)
+	if err != nil {
+		return ctx, err
+	}
+	// A nested magus keeps the workspace's grants: landlock domains stack, so whatever
+	// this child is denied, every target the nested run starts is denied too.
+	if bin == self || filepath.Base(bin) == "magus" {
+		return ctx, nil
+	}
+	return sandbox.ScopeToSpell(ctx, spell), nil
 }
 
 // runnerRefPattern matches a token that is one bare $NAME, whatever the name.
