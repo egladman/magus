@@ -9,7 +9,8 @@ name: Queue intent
 # queue.yaml's plan and validate jobs skipped.
 #
 # A pull request joins the queue when auto-merge is enabled on it, or when a "merge-queue:
-# <method>" label is on it or on its stack's top.
+# <method>" label is on it or on its stack's top. "merge-queue: first" moves one that
+# already joined, and queues nothing.
 
 on:
   # No branches filter: a stacked pull request targets the branch below it, not main.
@@ -33,7 +34,8 @@ jobs:
   # skipping them here only saves a run nobody's change can use. Each action counts only
   # for what it adds: a label only for a method's (the queue's own marks fire labeled
   # too), a review only once it approves, auto-merge only where no method label already
-  # queued the pull request. A synchronize counts wherever intent stands.
+  # queued the pull request. A synchronize counts wherever intent stands, and so does the
+  # "merge-queue: first" label, whose name is FIRST_LABEL in the github provider.
   intent:
     name: queue intent
     if: >-
@@ -45,7 +47,8 @@ jobs:
          !contains(github.event.pull_request.labels.*.name, 'merge-queue: rebase') &&
          !contains(github.event.pull_request.labels.*.name, 'merge-queue: merge')) ||
         ((github.event.action == 'synchronize' ||
-          (github.event.action == 'submitted' && github.event.review.state == 'approved')) &&
+          (github.event.action == 'submitted' && github.event.review.state == 'approved') ||
+          (github.event.action == 'labeled' && github.event.label.name == 'merge-queue: first')) &&
          ((github.event.pull_request.auto_merge != null && github.event.pull_request.base.ref == 'main') ||
           contains(github.event.pull_request.labels.*.name, 'merge-queue: squash') ||
           contains(github.event.pull_request.labels.*.name, 'merge-queue: rebase') ||

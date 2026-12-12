@@ -4944,6 +4944,7 @@ func ObjectQueueApprovalRequest(v queuetypes.ApprovalRequest) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -4987,6 +4988,7 @@ func ObjectQueueDismissReviewRequest(v queuetypes.DismissReviewRequest) vm.Value
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -5020,6 +5022,7 @@ func ObjectQueueKickBackRequest(v queuetypes.KickBackRequest) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -5087,6 +5090,7 @@ func ObjectQueueMarkRequest(v queuetypes.MarkRequest) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -5119,6 +5123,7 @@ func ObjectQueueMergeRequest(v queuetypes.MergeRequest) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -5151,6 +5156,7 @@ func ObjectQueueRequiredChecksRequest(v queuetypes.RequiredChecksRequest) vm.Val
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -5176,6 +5182,7 @@ func ObjectQueueRetargetRequest(v queuetypes.RetargetRequest) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -5201,6 +5208,7 @@ func ObjectQueueReviewsRequest(v queuetypes.ReviewsRequest) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -5225,6 +5233,7 @@ func ObjectQueueStatusRequest(v queuetypes.StatusRequest) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Change.Method)))
 	out.MapSet("parent", vm.StringValue(v.Change.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Change.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Change.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Change.Affected))
 	for indexAffected := range v.Change.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Change.Affected[indexAffected])
@@ -6780,6 +6789,7 @@ func ObjectQueueChange(v queuetypes.Change) vm.Value {
 	out.MapSet("method", vm.StringValue(string(v.Method)))
 	out.MapSet("parent", vm.StringValue(v.Parent))
 	out.MapSet("fork", vm.BoolValue(v.Fork))
+	out.MapSet("ahead", vm.StringValue(v.Ahead))
 	itemsAffected := make([]vm.Value, len(v.Affected))
 	for indexAffected := range v.Affected {
 		itemsAffected[indexAffected] = vm.StringValue(v.Affected[indexAffected])
