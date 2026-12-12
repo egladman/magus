@@ -911,3 +911,29 @@ func TestLoadKeepsTheKnownConfigAcrossTiers(t *testing.T) {
 	require.Equal(t, 3, cfg.Concurrency)
 	require.Len(t, ue.Keys, 1)
 }
+
+// A workspace config may not set the container API; the user config does.
+func TestWorkspaceMaySetNoContainerAPI(t *testing.T) {
+	_, root := containerConfigDirs(t)
+	file := filepath.Join(root, Filename)
+	require.NoError(t, os.WriteFile(file, []byte("user:\n  container:\n    socket: unix:///var/run/docker.sock\n"), 0o644))
+	_, err := LoadWithRoot("", root)
+	require.ErrorContains(t, err, file+":2 sets user.container")
+	require.ErrorContains(t, err, "$XDG_CONFIG_HOME/magus/magus.yaml")
+}
+
+func TestTheUserConfigSetsTheContainerAPI(t *testing.T) {
+	user, root := containerConfigDirs(t)
+	require.NoError(t, os.WriteFile(filepath.Join(user, Filename), []byte("user:\n  container:\n    socket: unix:///var/run/docker.sock\n"), 0o644))
+	cfg, err := LoadWithRoot("", root)
+	require.NoError(t, err)
+	require.Equal(t, "unix:///var/run/docker.sock", cfg.User.Container.Socket)
+}
+
+func containerConfigDirs(t *testing.T) (user, root string) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", home)
+	user = filepath.Join(home, "magus")
+	require.NoError(t, os.MkdirAll(user, 0o755))
+	return user, t.TempDir()
+}

@@ -44,7 +44,7 @@ func losslessOptions() jsonv2.Options {
 // every other value to v2.
 func unmarshalNumber(dec *jsontext.Decoder, v *any) error {
 	if dec.PeekKind() != '0' {
-		return jsonv2.SkipFunc
+		return errors.ErrUnsupported
 	}
 	val, err := dec.ReadValue()
 	if err != nil {

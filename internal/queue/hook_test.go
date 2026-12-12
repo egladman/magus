@@ -961,6 +961,8 @@ func TestAUnitAHookCouldReadAsAnOptionIsNeverAppended(t *testing.T) {
 		require.ErrorContains(t, err, "which a hook would read as an option", "%q", unit)
 		assert.NoFileExists(t, filepath.Join(dir, "ran"), "%q", unit)
 	}
+	_, err := CommandGate(Command{"true"}, HookEnv{}, nil).Validate(t.Context(), boxed(t, types.Candidate{Commit: "s", Dir: t.TempDir(), AllUnits: true}), []string{""})
+	require.ErrorContains(t, err, "is empty", "the build tool's answer may be an option, never nothing")
 }
 
 // Paths reach a hook's stdin one per line, and git allows a line break in a path, which
