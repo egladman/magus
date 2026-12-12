@@ -630,6 +630,18 @@ func vcsRecoveryLine(words []string) bool {
 	return false
 }
 
+// picksCommits reports a lone `git cherry-pick` that applies commits, which is any but
+// `--abort` or `--quit`. `--continue` and `--skip` go on to apply the rest of a series.
+func picksCommits(command string, d Dialect) bool {
+	call, ok := soleCall(withoutLeaseExport(command, d), d)
+	if !ok {
+		return false
+	}
+	words := literalWords(call.Args)
+	return len(words) >= 3 && path.Base(words[0]) == "git" && words[1] == "cherry-pick" &&
+		!slices.ContainsFunc(words[2:], func(w string) bool { return w == "--abort" || w == "--quit" })
+}
+
 // outsideAnyWorkspace reports a write that lands under no magus workspace: an agent's
 // memory, a scratchpad, a temp file. No guard policy judges such a path, so a policy that
 // does not load holds nothing back there.

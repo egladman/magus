@@ -523,11 +523,11 @@ func (s snapshotSite) write(ctx context.Context, rules *WorkspaceRules) error {
 func newSnapshotBody(ctx context.Context, rules *WorkspaceRules) (snapshotBody, error) {
 	approved, err := rules.approvedIfChanged(ctx)
 	if err != nil {
-		return snapshotBody{}, err
+		return snapshotBody{}, policyUnresolved{what: "the committed guard policy could not be resolved", err: err}
 	}
 	builtins, err := rules.effectiveBuiltins(ctx)
 	if err != nil {
-		return snapshotBody{}, err
+		return snapshotBody{}, policyUnresolved{what: "the guard's built-in rule settings could not be resolved", err: err}
 	}
 	policy := rules.Policy()
 	body := snapshotBody{
@@ -779,7 +779,24 @@ func keepSnapshot(ctx context.Context, site snapshotSite, rules *WorkspaceRules)
 
 const policySnapshotUnwritten = "the policy snapshot was not written, so the next judgment loads the policy too"
 
+// policyUnresolved is a snapshot that was not kept because the policy itself did not
+// resolve. The notice names that failure, since a writable cache would not help.
+type policyUnresolved struct {
+	what string
+	err  error
+}
+
+func (e policyUnresolved) Error() string { return fmt.Sprintf("%s: %v", e.what, e.err) }
+
+func (e policyUnresolved) Unwrap() error { return e.err }
+
 func noteSnapshotUnavailable(ctx context.Context, msg string, err error) {
+	var unresolved policyUnresolved
+	if errors.As(err, &unresolved) {
+		slog.WarnContext(ctx, unresolved.what+"; the next judgment resolves it again",
+			attr.Error(unresolved.err), attr.Component("magus guard"))
+		return
+	}
 	types.NoteDegraded(ctx, slog.Default(), types.PolicySnapshotUnavailable, msg,
 		attr.Error(err), attr.Component("magus guard"))
 }
