@@ -5,6 +5,7 @@ package pipepeer
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -196,24 +197,54 @@ func (p Pipe) ReadFDs(pid int) []int {
 	return fds
 }
 
-// Sample returns what pid is doing now, from /proc. A kernel built without the children
-// list reports every process as a parent, which only keeps a caller waiting longer.
+// Sample returns what pid is doing now, from /proc, over every thread it has. A kernel
+// built without the children list reports every process as a parent, which only keeps a
+// caller waiting longer.
 func Sample(pid int) (Activity, error) {
-	stat, err := os.ReadFile(procPath(pid, "stat"))
+	dir := procPath(pid, "task")
+	threads, err := os.ReadDir(dir)
 	if err != nil {
-		return Activity{}, fmt.Errorf("pipepeer: read stat of %d: %w", pid, err)
+		return Activity{}, fmt.Errorf("pipepeer: list threads of %d: %w", pid, err)
+	}
+	if len(threads) == 0 {
+		return Activity{}, fmt.Errorf("pipepeer: no threads listed for %d", pid)
+	}
+	var a Activity
+	for _, thread := range threads {
+		one, err := sampleThread(filepath.Join(dir, thread.Name()))
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
+			// A thread gone since the listing ran in order to exit.
+			a.Runnable = true
+			continue
+		}
+		if err != nil {
+			return Activity{}, fmt.Errorf("sample thread of %d: %w", pid, err)
+		}
+		a.Runnable = a.Runnable || one.Runnable
+		a.Parent = a.Parent || one.Parent
+		a.Switches += one.Switches
+	}
+	return a, nil
+}
+
+// sampleThread reads one thread's /proc directory. Each child is listed under the thread
+// that forked it.
+func sampleThread(dir string) (Activity, error) {
+	stat, err := os.ReadFile(filepath.Join(dir, "stat"))
+	if err != nil {
+		return Activity{}, err
 	}
 	i := bytes.LastIndexByte(stat, ')')
 	fields := strings.Fields(string(stat[i+1:]))
 	if i < 0 || len(fields) == 0 {
-		return Activity{}, fmt.Errorf("pipepeer: malformed stat for %d", pid)
+		return Activity{}, fmt.Errorf("malformed %s/stat", dir)
 	}
-	status, err := os.ReadFile(procPath(pid, "status"))
+	status, err := os.ReadFile(filepath.Join(dir, "status"))
 	if err != nil {
-		return Activity{}, fmt.Errorf("pipepeer: read status of %d: %w", pid, err)
+		return Activity{}, err
 	}
 	a := Activity{Runnable: fields[0] == "R" || fields[0] == "D"}
-	kids, err := os.ReadFile(procPath(pid, "task", strconv.Itoa(pid), "children"))
+	kids, err := os.ReadFile(filepath.Join(dir, "children"))
 	a.Parent = err != nil || len(bytes.TrimSpace(kids)) > 0
 	for line := range strings.SplitSeq(string(status), "\n") {
 		k, v, ok := strings.Cut(line, ":")

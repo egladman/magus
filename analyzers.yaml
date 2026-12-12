@@ -1589,7 +1589,7 @@ proofread:
     internal/parsecache/shared.go: {code-comment-sentence: 2, provenance: 1}
     internal/petname/petname.go: {code-comment-sentence: 3}
     internal/petname/petname_test.go: {code-comment-sentence: 3, comment-history: 1}
-    internal/pipe/pipe.go: {code-comment-budget: 18, code-comment-sentence: 30, comment-history: 1}
+    internal/pipe/pipe.go: {code-comment-budget: 17, code-comment-sentence: 30, comment-history: 1}
     internal/pipe/pipe_test.go: {code-comment-budget: 1, code-comment-sentence: 8, comment-caps: 3}
     internal/pipe/process.go: {code-comment-budget: 3, code-comment-sentence: 8}
     internal/pipe/relay_darwin.go: {code-comment-budget: 2, code-comment-sentence: 1}
