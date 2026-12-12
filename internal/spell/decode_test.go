@@ -1035,6 +1035,27 @@ func (s *scopesSuite) TestRefusesACommandNamingNoProgram() {
 	s.EqualError(err, `spell "golang": mgs_getScopes: bin is required, since magus runs the command with the package appended`)
 }
 
+type suppliedEnvSuite struct{ suite.Suite }
+
+func TestDecodeSuppliedEnv(t *testing.T) { suite.Run(t, new(suppliedEnvSuite)) }
+
+func (s *suppliedEnvSuite) TestCarriesTheCommands() {
+	env := map[string]spells.Command{"GOROOT": {Bin: "go", Args: []string{"env", "GOROOT"}}}
+	m, err := describe(Contract{Name: "golang", SuppliedEnv: env})
+	s.Require().NoError(err)
+	s.Equal(env, m.SuppliedEnv)
+}
+
+func (s *suppliedEnvSuite) TestRefusesANameNoVariableHas() {
+	_, err := describe(Contract{Name: "golang", SuppliedEnv: map[string]spells.Command{"GO=ROOT": {Bin: "go"}}})
+	s.ErrorContains(err, `mgs_getSuppliedEnv: "GO=ROOT" is not an environment variable name`)
+}
+
+func (s *suppliedEnvSuite) TestRefusesACommandNamingNoProgram() {
+	_, err := describe(Contract{Name: "golang", SuppliedEnv: map[string]spells.Command{"GOROOT": {}}})
+	s.EqualError(err, `spell "golang": mgs_getSuppliedEnv["GOROOT"]: bin is required, since magus runs the command for the value`)
+}
+
 // lexLanguage declares a whole syntax, which each case below breaks one way.
 func lexLanguage(edit func(*spells.Syntax)) Contract {
 	syn := spells.Syntax{

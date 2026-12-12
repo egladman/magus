@@ -49,6 +49,7 @@ type Spell struct {
 	coverage            *Coverage      // declared coverage profile; nil when the spell declares none
 	sandbox             *Sandbox       // declared host grants for its tools; nil when the spell declares none
 	scopes              *Command       // what a relinked build reads; nil when the spell declares none
+	suppliedEnv         map[string]Command
 	slotPolicy          *SlotPolicySource
 	serviceTargets      map[string]bool // target names backed by a service op (long-running; uncacheable)
 	opaque              bool
@@ -153,6 +154,25 @@ func (s *Spell) Sandbox() *Sandbox { return s.sandbox }
 // Scopes returns the command that prints the globs a build of a package reads,
 // the package appended to its args, or nil when the spell declares none.
 func (s *Spell) Scopes() *Command { return s.scopes }
+
+// SuppliedEnv returns each variable magus sets for this spell's ops, keyed by name, with
+// the command whose output is the value. Reading it runs nothing.
+func (s *Spell) SuppliedEnv() map[string]Command { return maps.Clone(s.suppliedEnv) }
+
+// CheckSuppliedEnv refuses two spells in bound that supply one variable, since one
+// project would then hold two answers for it.
+func CheckSuppliedEnv(bound []*Spell) error {
+	owner := map[string]string{}
+	for _, s := range bound {
+		for _, name := range slices.Sorted(maps.Keys(s.suppliedEnv)) {
+			if other, ok := owner[name]; ok && other != s.name {
+				return fmt.Errorf("spells %q and %q both supply %s, bind only one", other, s.name, name)
+			}
+			owner[name] = s.name
+		}
+	}
+	return nil
+}
 
 // SlotPolicy locates the slot policy the spell's mgs_getSlotPolicy returns; nil when the
 // spell declares none, so slot resolution asks the next layer.
@@ -418,6 +438,11 @@ func WithSandbox(sb *Sandbox) Option {
 // WithScopes sets the command that prints what a relinked build reads.
 func WithScopes(c *Command) Option {
 	return func(s *Spell) { s.scopes = c }
+}
+
+// WithSuppliedEnv sets the variables magus supplies to the spell's ops.
+func WithSuppliedEnv(env map[string]Command) Option {
+	return func(s *Spell) { s.suppliedEnv = env }
 }
 
 // WithSlotPolicy sets where the spell's slot policy is defined.

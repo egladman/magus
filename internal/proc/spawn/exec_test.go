@@ -442,6 +442,25 @@ func TestChildEnvHoldsTheSandboxFloor(t *testing.T) {
 	assert.Empty(t, envValue(env, SandboxEnvVar), "an unsandboxed run adds nothing")
 }
 
+// TestChildEnvReplacesWhatASpellSupplies: a supplied name loses every inherited value, one
+// supplied as "" is gone, and only a command's own override outranks it.
+func TestChildEnvReplacesWhatASpellSupplies(t *testing.T) {
+	t.Setenv("TOOL_ROOT", "/inherited")
+	t.Setenv("TOOL_HOME", "/inherited")
+	policy := &sandbox.Policy{BaseEnv: []string{"PATH=/usr/bin", "TOOL_ROOT=/passed", "TOOL_HOME=/passed"}}
+	ctx := WithSuppliedEnv(t.Context(), map[string]string{"TOOL_ROOT": "/supplied", "TOOL_HOME": ""})
+	for _, p := range []*sandbox.Policy{nil, policy} {
+		env, _ := childEnv(ctx, p, nil, firstExtraFD)
+		assert.Equal(t, "/supplied", envValue(env, "TOOL_ROOT"))
+		assert.False(t, hasEnvVar(env, "TOOL_HOME"))
+		assert.NotContains(t, env, "TOOL_ROOT=/inherited")
+		assert.NotContains(t, env, "TOOL_ROOT=/passed")
+
+		env, _ = childEnv(ctx, p, []string{"TOOL_ROOT=/call"}, firstExtraFD)
+		assert.Equal(t, "/call", envValue(env, "TOOL_ROOT"))
+	}
+}
+
 // A child is handed the broker policy its parent resolved, however the parent was given
 // it, and a target cannot hand it another.
 type BrokerHandDownSuite struct{ suite.Suite }

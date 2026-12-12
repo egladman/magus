@@ -46,6 +46,7 @@ func TestReadContract(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{
 		"mgs_getName":           "str",
+		"mgs_getSuppliedEnv":    "{str: Command}",
 		"mgs_listRequiredGlobs": "[Path]",
 		"mgs_listProvidedGlobs": "[Path]",
 		"mgs_listIgnoreDirs":    "[Path]",

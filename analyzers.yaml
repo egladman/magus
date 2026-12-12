@@ -2205,7 +2205,7 @@ proofread:
     spells/gitlab/ci/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1, doc-path: 1}
     spells/golang/golangci.buzz: {code-comment-sentence: 1}
     spells/golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    spells/golang/spell.buzz: {code-comment-budget: 16, code-comment-sentence: 36, comment-caps: 25, comment-history: 4, provenance: 2}
+    spells/golang/spell.buzz: {code-comment-budget: 15, code-comment-sentence: 33, comment-caps: 22, comment-history: 4, provenance: 2}
     spells/harness/claude-code-mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
     spells/harness/claude-code/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
     spells/harness/codex/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}

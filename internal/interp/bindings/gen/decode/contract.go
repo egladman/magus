@@ -45,6 +45,7 @@ var ContractFuncs = []ContractFunc{
 	{Name: "mgs_listManifests", Field: "Manifests", Returns: "[Manifest]", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractManifests(v) }},
 	{Name: "mgs_listScriptRunners", Field: "ScriptRunners", Returns: "[Command]", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractScriptRunners(v) }},
 	{Name: "mgs_getTools", Field: "Tools", Returns: "{str: Tool}", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractTools(v) }},
+	{Name: "mgs_getSuppliedEnv", Field: "SuppliedEnv", Returns: "{str: Command}", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractSuppliedEnv(v) }},
 	{Name: "mgs_getLanguage", Field: "Language", Returns: "Language", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractLanguage(v) }},
 	{Name: "mgs_getSymbolIndexer", Field: "SymbolIndexer", Returns: "SymbolIndexer", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractSymbolIndexer(v) }},
 	{Name: "mgs_getCoverage", Field: "Coverage", Returns: "Coverage", Required: false, Handler: false, Fun: false, Decode: func(v vm.Value) (any, error) { return decodeContractCoverage(v) }},
@@ -203,6 +204,29 @@ func decodeContractTools(v vm.Value) (map[string]spells.Tool, error) {
 			mappedTools[keyTools] = valueTools
 		}
 		out = mappedTools
+	}
+	return out, nil
+}
+
+func decodeContractSuppliedEnv(v vm.Value) (map[string]spells.Command, error) {
+	var out map[string]spells.Command
+	entriesSuppliedEnv, err := decodeMap(v, "mgs_getSuppliedEnv", "{str: Command}")
+	if err != nil {
+		return out, err
+	}
+	if keys := entriesSuppliedEnv.MapKeys(); len(keys) > 0 {
+		mappedSuppliedEnv := make(map[string]spells.Command, len(keys))
+		for _, keySuppliedEnv := range keys {
+			elemSuppliedEnv, _ := entriesSuppliedEnv.MapGet(keySuppliedEnv)
+			var valueSuppliedEnv spells.Command
+			xSuppliedEnvValue, err := decodeCommand(elemSuppliedEnv, fmt.Sprintf("%s[%q]", "mgs_getSuppliedEnv", keySuppliedEnv))
+			if err != nil {
+				return out, err
+			}
+			valueSuppliedEnv = xSuppliedEnvValue
+			mappedSuppliedEnv[keySuppliedEnv] = valueSuppliedEnv
+		}
+		out = mappedSuppliedEnv
 	}
 	return out, nil
 }

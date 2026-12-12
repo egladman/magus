@@ -185,6 +185,7 @@ Two layers run together:
 - [MGS3067](MGS3067.md): an agent runs a program whose workspace writes the guard cannot classify.
 - [MGS3068](MGS3068.md): an agent writes a workspace file outside splice.
 - [MGS3069](MGS3069.md): an agent writes to a path named through a shell variable.
+- [MGS3073](MGS3073.md): the command a spell supplies a variable from failed or printed nothing.
 
 MGS3061 to MGS3064 are degraded causes: the run lost a capability it normally has, and
 its results stay correct, so each is a warning.

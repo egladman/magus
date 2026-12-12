@@ -11,6 +11,7 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/interp"
+	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/libs/secrets"
@@ -997,6 +998,26 @@ func (s *bindingsSuite) TestGoPackagesIndexerRunsInProcess() {
 	s.Require().NoError(err)
 	s.Require().Len(stored.Documents, 1)
 	s.Equal("m.go", stored.Documents[0].RelativePath)
+}
+
+func (s *bindingsSuite) TestGoPackagesIndexerSeesWhatItsSpellSupplies() {
+	ctx, c, projDir := s.symbolIndexWorld()
+	s.Require().NoError(os.WriteFile(filepath.Join(projDir, "go.mod"), []byte("module example.com/m\n\ngo 1.22\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(projDir, "m.go"), []byte("package m\n\nfunc M() {}\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(projDir, "tagged.go"), []byte("//go:build supplied\n\npackage m\n\nfunc T() {}\n"), 0o644))
+	spec := symbolIndexerSpec(spells.Command{Bin: "go", Args: []string{"./..."}})
+	spec.SymbolIndexer.Format = spells.SymbolFormatGoPackages
+	ctx = spawn.WithEnvSupplier(ctx, func(ctx context.Context, spell string) (context.Context, error) {
+		s.Equal("fake", spell)
+		return spawn.WithSuppliedEnv(ctx, map[string]string{"GOFLAGS": "-tags=supplied"}), nil
+	})
+
+	_, err := dispatchOp(ctx, spec, spells.InvokeRequest{Target: spells.DefaultSymbolIndexOp, Dir: projDir})
+	s.Require().NoError(err)
+
+	stored, err := symbols.ReadIndex(symbols.IndexPath(c.Dir(), ".", spells.DefaultSymbolIndexOp), true)
+	s.Require().NoError(err)
+	s.Len(stored.Documents, 2, "the tagged file is indexed only under the supplied GOFLAGS")
 }
 
 // symbolIndexerSpec builds the descriptor a declared symbol indexer produces: the

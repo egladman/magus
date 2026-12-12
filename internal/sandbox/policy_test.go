@@ -347,6 +347,40 @@ func TestScopedPoliciesShareTheWithheldRecord(t *testing.T) {
 	assert.Same(t, p.withheld, PolicyFromContext(ForProvider(WithPolicy(t.Context(), p), "cache")).withheld)
 }
 
+type suppliedEnvSuite struct {
+	suite.Suite
+	inherited, supplied string
+	scoped              func(vars map[string]string) *Policy
+}
+
+func TestSuppliedEnvSuite(t *testing.T) { suite.Run(t, new(suppliedEnvSuite)) }
+
+func (s *suppliedEnvSuite) SetupTest() {
+	s.inherited, s.supplied = s.T().TempDir(), s.T().TempDir()
+	grant := spells.Sandbox{Allow: []spells.SandboxAllow{{Env: "TOOL_ROOT", Mode: spells.SandboxAccessRX}}}
+	p := BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), Environ: []string{"TOOL_ROOT=" + s.inherited}, Spells: map[string]spells.Sandbox{"tool": grant}})
+	step := WithStep(WithPolicy(s.T().Context(), p), []string{"tool"}, nil)
+	s.scoped = func(vars map[string]string) *Policy {
+		return PolicyFromContext(ScopeToSpell(WithSuppliedEnv(step, vars), "tool"))
+	}
+}
+
+func (s *suppliedEnvSuite) TestAGrantFollowsTheSuppliedValue() {
+	p := s.scoped(map[string]string{"TOOL_ROOT": s.supplied})
+	s.Require().NoError(p.CheckRead(s.T().Context(), filepath.Join(s.supplied, "f")))
+	s.Require().Error(p.CheckRead(s.T().Context(), filepath.Join(s.inherited, "f")))
+	s.Require().NoError(s.scoped(nil).CheckRead(s.T().Context(), filepath.Join(s.inherited, "f")), "the step's own policy is untouched")
+}
+
+func (s *suppliedEnvSuite) TestAnEmptyValueGrantsNothing() {
+	s.Error(s.scoped(map[string]string{"TOOL_ROOT": ""}).CheckRead(s.T().Context(), filepath.Join(s.inherited, "f")))
+}
+
+func (s *suppliedEnvSuite) TestOneAnswerBuildsOnePolicy() {
+	vars := map[string]string{"TOOL_ROOT": s.supplied}
+	s.Same(s.scoped(vars), s.scoped(vars))
+}
+
 // A nested magus runs targets; its domain must hold their grants.
 type NestedTargetsSuite struct {
 	suite.Suite

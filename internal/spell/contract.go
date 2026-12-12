@@ -35,6 +35,11 @@ type Contract struct {
 	// Every binary the spell's ops run, keyed by the bin name a Command names, each with
 	// the probe that reads its version into the cache key.
 	Tools map[string]spells.Tool `mgs:"mgs_getTools"`
+	// Each variable magus sets for the spell's ops, keyed by name, with the command whose
+	// output is the value. magus runs it in the project's directory, once per project,
+	// when an op of the spell runs. It replaces an inherited value. A command that fails
+	// or prints nothing fails the op.
+	SuppliedEnv map[string]spells.Command `mgs:"mgs_getSuppliedEnv"`
 	// The source language the spell adapts: its name, its file extensions and, when the
 	// spell can declare it honestly, its comment and string syntax. Its encodings are how emit
 	// writes a value into that source.

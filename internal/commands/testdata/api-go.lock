@@ -4311,6 +4311,7 @@ github.com/egladman/magus/types.StreamingUnsupported const DiagnosticCode = "MGS
 github.com/egladman/magus/types.Strings type struct
 github.com/egladman/magus/types.Strings.Items field []string
 github.com/egladman/magus/types.Stubbed func(ctx context.Context, op string) bool
+github.com/egladman/magus/types.SuppliedEnvFailed const DiagnosticCode = "MGS3073"
 github.com/egladman/magus/types.SymbolDecl type struct
 github.com/egladman/magus/types.SymbolDecl.Doc field string "json:\"doc\""
 github.com/egladman/magus/types.SymbolDecl.Kind field string "json:\"kind\""

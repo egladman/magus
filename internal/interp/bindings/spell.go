@@ -55,6 +55,7 @@ var ensureSpellsRegistered = sync.OnceFunc(func() {
 			spells.WithOps(spec.Ops),
 			spells.WithTools(spec.Tools),
 			spells.WithVersionProber(versionProber),
+			spells.WithSuppliedEnv(spec.SuppliedEnv),
 			spells.WithReadyChecker(toolReady),
 			spells.WithCommandRenderer(newCommandRenderer(spec.Ops)),
 			spells.WithCommandExplainer(newCommandExplainer(spec.Ops)),
@@ -558,7 +559,13 @@ func runGoPackagesIndex(ctx context.Context, spellName string, op spells.Op, pro
 	if len(patterns) == 0 {
 		patterns = []string{"."}
 	}
-	return runUnitIndexer(ctx, spellName, "Go", projectDir, indexPath, &goindex.Indexer{Dir: projectDir, Patterns: patterns, Builds: envs})
+	ctx, err := spawn.SupplyEnv(ctx, spellName)
+	if err != nil {
+		return err
+	}
+	return runUnitIndexer(ctx, spellName, "Go", projectDir, indexPath, &goindex.Indexer{
+		Dir: projectDir, Patterns: patterns, Builds: envs, Env: spawn.SuppliedEnviron(ctx),
+	})
 }
 
 // runFileIndex runs the in-process Buzz or shell indexer, which names symbols
@@ -878,7 +885,8 @@ func localSpellBaseOptions(m spells.Descriptor) []spells.Option {
 	if m.SlotPolicy != nil {
 		opts = append(opts, spells.WithSlotPolicy(m.SlotPolicy))
 	}
-	opts = append(opts, spells.WithOps(m.Ops), spells.WithTools(m.Tools), spells.WithVersionProber(versionProber), spells.WithReadyChecker(toolReady))
+	opts = append(opts, spells.WithOps(m.Ops), spells.WithTools(m.Tools), spells.WithVersionProber(versionProber), spells.WithReadyChecker(toolReady),
+		spells.WithSuppliedEnv(m.SuppliedEnv))
 	return opts
 }
 

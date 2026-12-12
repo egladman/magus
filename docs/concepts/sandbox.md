@@ -237,7 +237,7 @@ A run is not a hook and knows no agent host's session, so it reads the checkout'
 
 The child environment is not inherited; it is **rebuilt from an allowlist**. The default keeps only a small, non-secret baseline: `HOME`, `USER`, `PATH`, locale and terminal vars (`LANG`, `LC_*`, `TZ`, `TERM`, and per-platform additions like `SHELL`, `PWD`, `XDG_*`). `TMPDIR` is replaced with the private temp dir. Every other variable is dropped, which is what keeps `AWS_*`, `GITHUB_TOKEN`, `VAULT_*`, `NPM_TOKEN`, `ANTHROPIC_API_KEY`, and their kind out of subprocesses. When variables are dropped, [MGS2003](../reference/codes/sandbox/MGS2003.md) records the count as an informational notice: the build may well have succeeded; the message exists so a behavior change from a missing variable is traceable.
 
-A declaration opts specific variables back in through `env.passthrough`, at any of the [three layers](#declaring-what-a-tool-needs). The go spell passes every Go variable, which is why a sandboxed `go test` sees the same `GOFLAGS` and `GOEXPERIMENT` as an unsandboxed one; a workspace adds what no spell owns:
+A declaration opts specific variables back in through `env.passthrough`, at any of the [three layers](#declaring-what-a-tool-needs). The go spell passes every Go variable but `GOROOT`, which it [supplies from `go env`](spells.md#a-variable-from-a-command), which is why a sandboxed `go test` sees the same `GOFLAGS` and `GOEXPERIMENT` as an unsandboxed one; a workspace adds what no spell owns:
 
 ```yaml
 sandbox:
