@@ -1747,7 +1747,6 @@ func (s *BrokenLoadSuite) TestAConfigThatStopsTheLoadIsFixed() {
 	s.NoError(s.loads())
 }
 
-
 func (s *BrokenLoadSuite) TestAnEnabledSandboxStillRefusesTheScript() {
 	s.repo.Write("policy/helper.buzz", brokenLoadHelperTypo)
 	globalCfg.Sandbox.Mode = types.SandboxModeBestEffort
@@ -1815,7 +1814,6 @@ func (s *BrokenLoadSuite) TestAnyOtherCallOnABrokenRulelessTreeStaysDenied() {
 	s.NotEmpty(s.splice("GEN.md", "generated", "by hand"))
 	s.NotEmpty(s.splice("notes.txt", "after", "again"))
 }
-
 
 // ownBinary gives the workspace a ./magus that reads its tree, so a failed load is the
 // tree's own error.

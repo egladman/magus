@@ -89,7 +89,6 @@ func commitsHere(call judgedCall, at location) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-
 const unloadableCommitWhy = `The working tree's magusfile does not load:
   %s
 A commit carries that failure into the approved sources. Then no side of the guard policy loads, and every write waits for a binary that loads the tree. Splice still writes the files the load reads. If the error names a member this build does not provide, regenerate with ` + "`%s`" + `, then rebuild ./magus.`
