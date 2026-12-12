@@ -68,7 +68,7 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 			seen.ChangedRevision, seen.baseGuessed = checkpointRevision(base.revision), base.guessed
 			if !row.Integrating() {
 				seen.Landed, seen.LandedKnown, seen.LandedReason = landedSince(ctx, driver, tree, base.revision, row)
-				seen.Inherited, seen.InheritedReason = inheritedFromBase(ctx, driver, tree, base.revision, baseRef(ctx, root, driver), row)
+				seen.Inherited, seen.InheritedReason = inheritedFromBase(ctx, driver, tree, base.revision, baseRef(ctx, driver, root), row)
 			}
 		}
 		seen.Present, seen.PresentKnown = presentIn(tree, row)
@@ -172,7 +172,7 @@ func diffBase(ctx context.Context, driver types.VCSDriver, tree string, row job.
 
 // baseRef is the ref the workspace at root merges into. It reads the waiter's
 // configuration, not the job's, so a job cannot name its own base.
-func baseRef(ctx context.Context, root string, driver types.VCSDriver) string {
+func baseRef(ctx context.Context, driver types.VCSDriver, root string) string {
 	cfg, err := config.LoadWorkspaceOnly(root)
 	if err != nil {
 		return driver.Base()
