@@ -387,20 +387,20 @@ test "a branch holding exactly the commits to pick is a rerun's own" {
 
 test "a rerun switches to its branch and picks nothing" {
     final steps = plan(Landing{ branch = "topic", commits = ["abc1234"], title = "t", body = "b", bodyFile = "b.md", continuing = true });
-    assert\equal(steps.len(), want: 8, message: "steps");
+    assert\equal(steps.len(), want: 9, message: "steps");
     assert\equal(steps[0], want: "git switch topic", message: "switch");
     assert\equal(steps[1].startsWith("magus buzz"), want: true, message: "bootstrap-verification next");
 }
 
 test "the dry run lists every step in order and never enables auto-merge" {
     final steps = plan(Landing{ branch = "topic", commits = ["abc1234", "def5678"], title = "t", body = "b", bodyFile = "b.md" });
-    assert\equal(steps.len(), want: 10, message: "steps");
+    assert\equal(steps.len(), want: 11, message: "steps");
     assert\equal(steps[0], want: "git fetch origin main", message: "fetch");
     assert\equal(steps[1], want: "git switch -c topic origin/main", message: "switch");
     assert\equal(steps[2], want: "git cherry-pick abc1234 def5678", message: "pick");
     assert\equal(steps[3], want: "magus buzz hack/dev/bootstrap-verification.buzz", message: "bootstrap-verification before the checks");
-    assert\equal(steps[7], want: "push-unverified on topic", message: "the push rule right before the push");
-    assert\equal(steps[9].indexOf("--auto") == null, want: true, message: "no auto-merge");
+    assert\equal(steps[8], want: "push-unverified on topic", message: "the push rule right before the push");
+    assert\equal(steps[10].indexOf("--auto") == null, want: true, message: "no auto-merge");
 }
 
 test "a push-unverified refusal stops the landing with the rule's own reply; advice does not" {
