@@ -420,7 +420,7 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 		broken = false
 		d, asked.rule = unloadedDenial(ctx, call, asked.failures, own, recorded, at.workspace), denyRulePolicyUnloaded
 	case broken:
-		d, asked.rule = brokenPolicyDenial(call, failureLines(asked.failures)), denyRulePolicyUnloaded
+		d, asked.rule = brokenPolicyDenial(call, loadFix(asked.loadFailure, at.workspace), failureLines(asked.failures)), denyRulePolicyUnloaded
 	default:
 		return false
 	}
@@ -433,21 +433,17 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 	return true
 }
 
-// brokenPolicyDenial is the deny for a call that changes state while the workspace's guard
-// policy fails on an error of its own, which no other binary fixes: a typo, or a rule a
-// stricter checker now refuses. The built-in rules alone would pass the call unjudged.
-func brokenPolicyDenial(call judgedCall, failures []string) denial {
-	say := fmt.Sprintf("this workspace's guard policy does not load, so %s waits until it does; fix the error it names", call.what)
-	if len(failures) > 0 {
-		say += ": " + failures[0]
-	}
+// brokenPolicyDenial is the deny for a call that changes state while the guard policy
+// fails on its own error, which no other binary fixes. fix is what loadFix says to repair.
+func brokenPolicyDenial(call judgedCall, fix string, failures []string) denial {
+	say := fmt.Sprintf("this workspace's guard policy does not load, so %s waits until it does; fix this with splice: %s", call.what, fix)
 	var why strings.Builder
 	why.WriteString("The guard policy that judges this call failed to load:")
 	for _, f := range failures {
 		why.WriteString("\n  " + f)
 	}
 	why.WriteString("\nThe built-in rules alone are not the policy this workspace declared, so state-changing calls wait for it. " +
-		"Reads, `git status`, edits to the policy's own sources, writes outside any workspace, " +
+		"Reads, `git status`, edits to the files the policy load reads, writes outside any workspace, " +
 		"VCS recovery (`--abort` or `--continue`) and a rebuild of ./magus still run.")
 	return denial{Say: say, Why: why.String()}
 }
