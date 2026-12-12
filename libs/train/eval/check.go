@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"go/build"
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // CheckRow is one Buzz file's `magus buzz --check` result as it stands. Dialect is
@@ -98,4 +100,26 @@ func runCheck(magus, root string, paths []string, batch int, embedded bool) (map
 		}
 	}
 	return failed, nil
+}
+
+var goRootMu sync.Mutex
+
+// findGoRoot fills build.Default.GOROOT, the only place the source importer reads it. A
+// -trimpath binary starts with it empty unless the environment sets it.
+func findGoRoot() error {
+	goRootMu.Lock()
+	defer goRootMu.Unlock()
+	if build.Default.GOROOT != "" {
+		return nil
+	}
+	out, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		return fmt.Errorf("go env GOROOT: %w", err)
+	}
+	root := strings.TrimSpace(string(out))
+	if root == "" {
+		return errors.New("go env GOROOT: printed nothing")
+	}
+	build.Default.GOROOT = root
+	return nil
 }
