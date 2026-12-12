@@ -829,9 +829,9 @@ func positionals(args []string) []string {
 	return out
 }
 
-// leaseGradesVCS reports a lone git mv or accepted git rebase that lease-write and
-// lease-vcs grade for a live worker. Agent-authoring sees no lease, so it stands down.
-// It holds only for a plain call in the worker's own checkout.
+// leaseGradesVCS reports a lone git mv, accepted rebase, or merge workerMerge reads
+// that lease-write and lease-vcs grade for a live worker. Agent-authoring sees no lease,
+// so it stands down. It holds only for a plain call in the worker's checkout.
 func leaseGradesVCS(ctx context.Context, deps Dependencies, actingLease, command string, d Dialect) bool {
 	if actingLease == "" {
 		return false
@@ -849,7 +849,8 @@ func leaseGradesVCS(ctx context.Context, deps Dependencies, actingLease, command
 		return false
 	}
 	moves := movesNamedPaths(inv) && workerVCSOp(inv) == ""
-	if !moves && !isRebase(inv) {
+	_, merges := workerMerge(inv)
+	if !moves && !merges && !isRebase(inv) {
 		return false
 	}
 	cwd, ok := deps.workingDir()
