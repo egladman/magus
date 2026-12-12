@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/contract"
 	"github.com/egladman/magus/internal/fixture"
+	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/spell"
@@ -588,7 +590,7 @@ func (s *HeldRefusalSuite) SetupTest() {
 	s.repo = testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n"})
 	s.session = s.repo.AddWorktree("session").Root()
 	s.self = types.StampedBuild("v0.4.0", "1111111", "2026-11-01T00:00:00Z")
-	s.authority = s.repo.Commit("the root's", nil)
+	s.authority = s.repo.Commit("the root's", map[string]string{".gitignore": "/magus\n"})
 }
 
 // buildAt writes a ./magus into the checkout that reports a go-build stamp of commit.
@@ -674,6 +676,145 @@ func (s *HeldRefusalSuite) TestABuildThatAloneLoadsTheTreeStillNeedsTheAuthority
 func (s *HeldRefusalSuite) TestAnOlderBuildNeverTakesOver() {
 	s.self = types.StampedBuild("v0.5.0", "1111111", "2026-12-01T00:00:00Z")
 	s.Contains(s.refusal(s.buildAt("v0.4.0-3-gabc", s.authority, false)), "is not newer than the running")
+}
+
+// A fork from a tree holding changes records its commit plus a patch digest.
+func (s *HeldRefusalSuite) TestAnAuthorityWithAPatchDigestHoldsItsCommit() {
+	why := s.refusal(s.buildAt("v0.4.0-3-gabc", s.authority, false), jobtypes.Job{ID: "w1", Authority: s.authority + "+0123abcd"})
+	s.Empty(why)
+}
+
+func (s *HeldRefusalSuite) TestTheAdvancePassesAsTheUnleasedCallerItNames() {
+	ahead := s.repo.Commit("the worker's", nil)
+	why := s.refusal(s.buildAt("v0.4.0-4-gdef", ahead, false))
+	spans := commandSpans(why)
+	s.Require().Len(spans, 1, why)
+	at := magusRepoAt
+	at.workspace, at.dir = s.repo.Root(), s.repo.Root()
+	s.True(recoveryLine(s.T().Context(), spans[0], DialectBash, "", true, at), spans[0])
+	s.False(recoveryLine(s.T().Context(), spans[0], DialectBash, "w1", false, at), "a worker advances nothing")
+}
+
+func (s *HeldRefusalSuite) TestAModifiedTreeIsNamedNoAdvance() {
+	ahead := s.repo.Commit("the worker's", nil)
+	s.Require().NoError(os.WriteFile(filepath.Join(s.repo.Root(), "magus.yaml"), []byte("{} # edited\n"), 0o644))
+	why := s.refusal(s.buildAt("v0.4.0-4-gdef", ahead, false))
+	s.Contains(why, "which the authority of job w1 does not hold")
+	s.NotContains(why, "job advance")
+	s.Contains(why, "a person commits or restores them")
+}
+
+// UnpinnedRemedySuite pins the commands the hook prints for an unpinned
+// checkout. Each passes as the unleased caller, and applied they clear it.
+type UnpinnedRemedySuite struct {
+	suite.Suite
+	repo              *testkit.Repo
+	session, checkout string
+	own               string
+	loc               jobs.Location
+	env               HookEnv
+	self              types.MagusBuild
+}
+
+func TestUnpinnedRemedySuite(t *testing.T) {
+	suite.Run(t, new(UnpinnedRemedySuite))
+}
+
+// SetupTest builds the wedged state. The checkout holds a stray write and a
+// ./magus built from it, and a running read-only row reads there unplaced.
+func (s *UnpinnedRemedySuite) SetupTest() {
+	t := s.T()
+	testkit.Isolate(t)
+	s.repo = testkit.NewRepository(t, map[string]string{".gitignore": "/magus\n.magus/\n", "a.txt": "a\n"})
+	s.checkout = s.repo.Root()
+	declareCheckoutHook(t, s.checkout)
+	servesScript(t, s.checkout, testCheckoutHook, "build ./magus in a checkout", recoverSituation+" -- -C {checkout} --recover")
+	head := s.repo.Commit("the bootstrap script", nil)
+	s.session = s.repo.AddWorktree("session").Root()
+	s.self = types.StampedBuild("v0.4.0", "1111111", "2026-11-01T00:00:00Z")
+	rules, err := builtin.AdvanceRules()
+	s.Require().NoError(err)
+	s.loc = jobs.Location{StateBase: fixture.StateBase(t), CacheDir: t.TempDir(), Root: s.session, Actor: &jobtypes.Actor{}, Authorizer: rules}
+	s.env = testHookEnv()
+	s.env.OpenJobs = func(_ context.Context, root string) (*jobs.Store, error) {
+		loc := s.loc
+		loc.Root = root
+		return jobs.NewStore(loc), nil
+	}
+	s.Require().NoError(os.WriteFile(filepath.Join(s.checkout, "a.txt"), []byte("a stray write\n"), 0o644))
+	_, err = jobs.NewStore(s.loc).Update(t.Context(), "scout", func(cur *jobtypes.Job) {
+		*cur = jobtypes.Job{ID: "scout", State: jobtypes.StateRunning, ReadOnly: true, CheckoutRoot: s.checkout, Authority: head + "+0123abcd"}
+	})
+	s.Require().NoError(err)
+	s.own = s.build(head, true)
+}
+
+// build writes the checkout's ./magus as a go-build stamp of commit.
+func (s *UnpinnedRemedySuite) build(commit string, dirty bool) string {
+	own := filepath.Join(s.checkout, "magus")
+	body := fmt.Sprintf(`{"version":"v0.4.1","commit":%q,"dirty":%t,"build_date":"2026-11-20T00:00:00Z"}`, commit, dirty)
+	s.Require().NoError(os.WriteFile(own, []byte(fmt.Sprintf("#!/bin/sh\nprintf '%%s' '%s'\n", body)), 0o755))
+	return own
+}
+
+// printed is what the hook prints and the commands in it. That is why it
+// passes the checkout's ./magus over, then the fallback's deny. The fallback
+// is go test's binary, so its path reads as magus.
+func (s *UnpinnedRemedySuite) printed() (string, []string) {
+	why := s.env.unpinnedRefusal(s.T().Context(), s.own, s.session, s.self)
+	if why == "" {
+		return "", nil
+	}
+	exe, err := os.Executable()
+	s.Require().NoError(err)
+	deny := staleBinaryDenial(s.T().Context(), judgedCall{what: "this command", builds: true}, unloadStale, nil, false, s.checkout)
+	text := strings.ReplaceAll(strings.Join([]string{why, deny.Say}, "\n"), shellWord(exe), "magus")
+	return text, commandSpans(text)
+}
+
+// apply does what line does to this fixture, as text tells its reader to.
+func (s *UnpinnedRemedySuite) apply(text, line string) {
+	ctx := s.T().Context()
+	words := strings.Fields(line)
+	ops := magusSubcommandWords(words[1:])
+	switch {
+	case len(ops) >= 3 && ops[0] == "job" && ops[1] == "pin":
+		_, err := jobs.NewStore(s.loc).PinBinary(ctx, ops[2])
+		s.Require().NoError(err, line)
+	case len(ops) >= 3 && ops[0] == "job" && ops[1] == "advance":
+		loc := s.loc
+		loc.Root = s.checkout
+		_, err := jobs.NewStore(loc).AdvanceAuthority(ctx, ops[2])
+		s.Require().NoError(err, line)
+	case slices.Contains(words, "--recover"):
+		s.build(s.repo.Head(), true)
+	case len(ops) >= 2 && ops[0] == "buzz" && ops[1] == testCheckoutHook:
+		if strings.Contains(text, "commits or restores") {
+			s.repo.Git("checkout", "--", ".")
+		}
+		dirty, known := holdsChanges(ctx, s.checkout)
+		s.Require().True(known && !dirty, "the checkout.bootstrap script refuses a checkout holding changes: %s", line)
+		s.build(s.repo.Head(), false)
+	default:
+		s.Failf("no model of what this command does", "%s", line)
+	}
+}
+
+func (s *UnpinnedRemedySuite) TestEveryPrintedCommandPassesAndClearsTheState() {
+	text, lines := s.printed()
+	s.Require().NotEmpty(text, "the fixture leaves the checkout's ./magus unpinned")
+	s.Require().NotEmpty(lines, "the hook names a way out: %s", text)
+	at := magusRepoAt
+	at.workspace, at.dir = s.checkout, s.checkout
+	for _, line := range lines {
+		call := commandCall(s.T().Context(), commandRuleInput{command: line, dialect: DialectBash}, at)
+		s.False(call.changes, "the unleased caller is denied %q", line)
+	}
+	for _, line := range lines {
+		s.apply(text, line)
+	}
+	after, _ := s.printed()
+	s.Empty(after, "after %q the checkout's ./magus is still unpinned", lines)
 }
 
 // JudgedBySuite pins what a verdict says about the binary that judged it.

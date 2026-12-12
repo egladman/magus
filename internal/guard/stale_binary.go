@@ -537,9 +537,10 @@ func scoutRecord(args []string) bool {
 	return false
 }
 
-// recoveryLine reports a line that readies a binary for this tree, or backs out
-// of an interrupted pick, merge or rebase. builds says the caller builds this
-// checkout's binary; only it rebuilds, bootstraps or installs a release.
+// recoveryLine reports a line that readies a binary for this tree, backs out
+// of an interrupted pick, merge or rebase, or repairs a row unleased. builds
+// says the caller builds this checkout's binary; only it rebuilds, bootstraps
+// or installs.
 func recoveryLine(ctx context.Context, command string, d Dialect, lease string, builds bool, at location) bool {
 	command = withoutLeaseExport(command, d)
 	call, ok := soleCall(command, d)
@@ -548,6 +549,9 @@ func recoveryLine(ctx context.Context, command string, d Dialect, lease string, 
 	}
 	words := literalWords(call.Args)
 	if vcsRecoveryLine(words) && onlyEditorAssigns(call.Assigns) {
+		return true
+	}
+	if lease == "" && len(call.Assigns) == 0 && rowRepair(words) {
 		return true
 	}
 	if lease != "" && len(call.Assigns) == 0 && fastForward(hint.Invocation{Name: path.Base(words[0]), Args: words[1:]}) {
@@ -573,6 +577,17 @@ func recoveryLine(ctx context.Context, command string, d Dialect, lease string, 
 		}
 	}
 	return false
+}
+
+// rowRepair reports a `magus job pin` or `magus job advance` line, the lines an
+// unpinned checkout's refusal names. The job store's authorizer still decides
+// who may run them, so passing them here refuses nothing less.
+func rowRepair(words []string) bool {
+	if len(words) == 0 || path.Base(words[0]) != "magus" {
+		return false
+	}
+	ops := magusSubcommandWords(words[1:])
+	return len(ops) >= 3 && ops[0] == "job" && (ops[1] == "pin" || ops[1] == "advance")
 }
 
 // withoutLeaseExport is command past a leading `export BAGGAGE=...`, the prefix
@@ -978,6 +993,13 @@ func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) 
 	if !unleased || known && !dirty {
 		return fix
 	}
+	// A fallback judge takes a replacement only with a clean stamp, so a build
+	// from the changes would stay refused.
+	if !judgesAsOwn(root) {
+		fix.say += "; that script refuses a checkout holding changes, and a ./magus built from them would not judge in place of this one, " +
+			"so a person commits or restores any changes first"
+		return fix
+	}
 	argv, ok := recoverArgv(ctx, root)
 	if !ok {
 		if known {
@@ -987,6 +1009,17 @@ func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) 
 	}
 	fix.say = fmt.Sprintf("place a ./magus built from its working tree, changes and all, with `%s`", shellLine(argv))
 	return fix
+}
+
+// judgesAsOwn reports whether this process runs root's own ./magus.
+func judgesAsOwn(root string) bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	mine, errMine := os.Stat(exe)
+	own, errOwn := os.Stat(filepath.Join(root, "magus"))
+	return errMine == nil && errOwn == nil && os.SameFile(mine, own)
 }
 
 // movedCheckoutFix is the fix for row's checkout at root, whose contract moved off its
