@@ -1676,19 +1676,44 @@ func importFailed(importPath, file string, err error) error {
 	return bzz.Wrapf(UnresolvedImport, &moduleError{file: file, err: err}, "buzz: import %q: %v", importPath, err)
 }
 
-// parseDiagnostic locates err, a failure before type-checking, in the file it
-// happened in: the innermost module whose import failed, else the checked source.
-func parseDiagnostic(err error) Diagnostic {
-	var me *moduleError
-	var inner *moduleError
+// MissingImportError is an import that names no file.
+type MissingImportError struct {
+	// Path is the import as written.
+	Path string
+	// Places are the files that would have answered it, nearest importer first.
+	Places []string
+}
+
+func (e *MissingImportError) Error() string {
+	return fmt.Sprintf("buzz: import %q: module not found", e.Path)
+}
+
+// importPlaces are the files importPath names beside its importers and in the include dirs.
+func (s *Session) importPlaces(importPath string) []string {
+	var places []string
+	for _, dir := range slices.Backward(s.importingDirs) {
+		places = append(places, filepath.Join(dir, importPath+".buzz"))
+	}
+	for _, dir := range s.includeDirs {
+		places = append(places, filepath.Join(dir, importPath+".buzz"))
+	}
+	return places
+}
+
+// failedModule is the innermost module whose import failed in err, or nil.
+func failedModule(err error) *moduleError {
+	var inner, me *moduleError
 	for e := err; errors.As(e, &me); e = me.err {
 		inner = me
 	}
-	if inner != nil {
-		if d, ok := DiagnosticFromError(inner.err); ok {
-			d.File = inner.file
-			return d
-		}
+	return inner
+}
+
+// parseDiagnostic locates err, a failure before type-checking, in the file it
+// happened in: the innermost module whose import failed, else the checked source.
+func parseDiagnostic(err error) Diagnostic {
+	if d, ok := DiagnosticFromError(err); ok && d.File != "" {
+		return d
 	}
 	line, col, msg := splitBuzzPos(err.Error())
 	return Diagnostic{Line: line, Col: col, Msg: msg}
@@ -1785,11 +1810,14 @@ func (s *Session) Diagnostics(code string) []Diagnostic {
 	return out
 }
 
-// DiagnosticFromError locates err, an Exec or Compile failure, as a positioned Diagnostic, so an
-// embedder can report where a load stopped without parsing the rendered sentence. A type
-// error keeps its code; a parse error has none. ok is false when err carries no position.
-// File is left for the caller, which is the only one that knows it.
+// DiagnosticFromError locates err, an Exec or Compile failure. ok is false when it carries
+// no position. File is the imported module that failed, even then, and "" for the entry.
 func DiagnosticFromError(err error) (d Diagnostic, ok bool) {
+	if inner := failedModule(err); inner != nil {
+		d, ok = DiagnosticFromError(inner.err)
+		d.File = inner.file
+		return d, ok
+	}
 	var te typeError
 	if errors.As(err, &te) {
 		return Diagnostic{Line: te.Line, Col: te.Col, Code: te.Code, Msg: te.Msg, Severity: te.Severity}, true
@@ -2260,12 +2288,9 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 		path = s.findIncludeFile(resolvePath)
 	}
 	if path == "" {
-		// Nothing resolved this import: not an already-bound name, a synthetic
-		// or declaration module, the host module resolver, or a .buzz file on the
-		// search path. Binding nothing would let the unresolved name surface
-		// later as a disconnected "undefined" error, or silently no-op if it is
-		// never referenced, so fail here at the import that is actually wrong.
-		return ImportNotFound, bzz.Errorf(UnresolvedImport, "buzz: import %q: module not found", imp.Path)
+		// Binding nothing would surface later as an unrelated "undefined" error, or never.
+		missing := &MissingImportError{Path: imp.Path, Places: s.importPlaces(resolvePath)}
+		return ImportNotFound, bzz.Wrapf(UnresolvedImport, missing, "%v", missing)
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
