@@ -3,8 +3,10 @@
 // importer of this file fails to compile.
 namespace agentpolicy\helpers;
 
+import "std";
 import "fs";
 import "magus";
+import "./hack/policy/verdict" as verdict;
 
 // Program is one program a command runs, copied out of the request because a Buzz test
 // cannot build the host's CommandInvocation.
@@ -223,6 +225,91 @@ export object JobSummary {
     state: magus\JobState,
     // checkoutRoot is the checkout the row is bound to, "" when it is bound to none or unread.
     checkoutRoot: str = "",
+    // rejected is true once a wait recorded a rejection on the row.
+    rejected: bool = false,
+    // forkedIn is the checkout the row's fork ran in, "" when it is unread.
+    forkedIn: str = "",
+}
+
+// Unwaited is the rows a caller forked that exited with nobody grading them, or why the
+// job store could not be read.
+export object Unwaited {
+    rows: [str] = [],
+    unknown: str = "",
+}
+
+fun withoutTrailingSlash(path: str) > str {
+    if (path.len() > 1 and path.endsWith("/")) {
+        return path.sub(0, len: path.len() - 1);
+    }
+    return path;
+}
+
+// unwaitedRows is the ids of rows that lease forked in checkout and that exited with no
+// rejection, so no `job wait` has graded them. lease is "" for the root. A read-only row
+// with nothing to grade passes at exit, so it never reads exited here.
+export fun unwaitedRows(rows: [JobSummary], lease: str, checkout: str) > [str] {
+    final here = withoutTrailingSlash(checkout);
+    final ids = mut [<str>];
+    foreach (row in rows) {
+        if (row.state == magus\JobState.exited and !row.rejected and row.parent == lease and row.forkedIn != "" and withoutTrailingSlash(row.forkedIn) == here) {
+            ids.append(row.id);
+        }
+    }
+    return ids;
+}
+
+// unwaitedVerdict is the answer for doing (a fork or a push) over pending. An unread
+// store advises rather than refuses, so a broken read never wedges a caller. rule is the
+// rule id a denial carries, "" for none.
+export fun unwaitedVerdict(pending: Unwaited, doing: str, rule: str) > GuardVerdict {
+    if (pending.unknown != "") {
+        return magus\guard.advise("the job rows could not be read, so this {doing} passes without checking for exited rows nobody ran `job wait` on: {pending.unknown}");
+    }
+    if (pending.rows.len() == 0) {
+        return magus\guard.defer();
+    }
+    final shown = pending.rows.sub(0, len: if (pending.rows.len() > 3) 3 else pending.rows.len());
+    var more = "";
+    if (pending.rows.len() > shown.len()) {
+        more = "\n{pending.rows.len() - shown.len()} more: `./magus ls jobs` lists them";
+    }
+    final text = "{doing} refused: {pending.rows.len()} row(s) you forked exited and no `job wait` ran on them\n"
+        + "A finding in an exited row's result stays unread until its wait runs.\n"
+        + shown.map(fun (index: int, id: str) > str => "  ./magus job wait {id}").join("\n") + more + "\n"
+        + "Run each wait, read what it reports, then run this {doing} again.";
+    if (rule == "") {
+        return magus\guard.deny(text);
+    }
+    return magus\guard.deny(text, opts: {"rule": rule});
+}
+
+test "unwaited rows are the caller's own exited rows from this checkout, ungraded" {
+    final rows = [
+        JobSummary{ id = "a", state = magus\JobState.exited, parent = "", forkedIn = "/w/" },
+        JobSummary{ id = "rejected", state = magus\JobState.exited, forkedIn = "/w", rejected = true },
+        JobSummary{ id = "passed", state = magus\JobState.pass, forkedIn = "/w" },
+        JobSummary{ id = "running", state = magus\JobState.running, forkedIn = "/w" },
+        JobSummary{ id = "elsewhere", state = magus\JobState.exited, forkedIn = "/other" },
+        JobSummary{ id = "unread", state = magus\JobState.exited, forkedIn = "" },
+        JobSummary{ id = "child", state = magus\JobState.exited, parent = "lease", forkedIn = "/w" },
+    ];
+    std\assert(unwaitedRows(rows, lease: "", checkout: "/w").join(",") == "a", message: "the root's rows");
+    std\assert(unwaitedRows(rows, lease: "lease", checkout: "/w").join(",") == "child", message: "a worker's rows");
+}
+
+test "the verdict names at most three rows with the wait line that clears each" {
+    final v = unwaitedVerdict(Unwaited{ rows = ["a", "b", "c", "d"] }, doing: "push", rule: "push-unverified");
+    std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified", message: v.reason);
+    std\assert(v.reason.indexOf("./magus job wait a") != null and v.reason.indexOf("./magus job wait c") != null, message: v.reason);
+    std\assert(v.reason.indexOf("job wait d") == null and v.reason.indexOf("1 more") != null, message: v.reason);
+    verdict\assertVerdict(v.reason, label: "unwaited rows");
+    std\assert(unwaitedVerdict(Unwaited{}, doing: "push", rule: "").decision == magus\GuardDecision.defer, message: "none pending");
+}
+
+test "an unread store advises and names why" {
+    final v = unwaitedVerdict(Unwaited{ unknown = "store locked" }, doing: "fork", rule: "");
+    std\assert(v.decision == magus\GuardDecision.advise and v.reason.indexOf("store locked") != null, message: v.reason);
 }
 
 // jobState is the JobState case whose value is s, none for any other.
