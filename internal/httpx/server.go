@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/egladman/magus/libs/secrets"
@@ -22,6 +23,44 @@ type Server struct {
 	srv      *http.Server
 	mux      *http.ServeMux
 	patterns []string
+	unused   *unusedConns
+}
+
+// unusedConns holds the connections no request has arrived on. [http.Server.Shutdown]
+// waits over 5 seconds for one, which outlasts the bound Serve gives it.
+type unusedConns struct {
+	mu      sync.Mutex
+	closing bool
+	conns   map[net.Conn]struct{}
+}
+
+// track is an [http.Server.ConnState] hook. After close, it closes each new connection.
+func (u *unusedConns) track(c net.Conn, state http.ConnState) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	switch {
+	case state != http.StateNew:
+		delete(u.conns, c)
+	case u.closing:
+		_ = c.Close() // net/http sees the failed read and drops c either way
+	default:
+		if u.conns == nil {
+			u.conns = map[net.Conn]struct{}{}
+		}
+		u.conns[c] = struct{}{}
+	}
+}
+
+// close closes every tracked connection. A client still sending its first request header
+// is cut off; a request that reached a handler is not.
+func (u *unusedConns) close() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.closing = true
+	for c := range u.conns {
+		_ = c.Close() // net/http sees the failed read and drops c either way
+	}
+	clear(u.conns)
 }
 
 // NewServer binds a loopback listener on the given address's port (0 = first
@@ -49,10 +88,12 @@ func NewNetworkServer(addr netip.AddrPort) (*Server, error) {
 
 func newServer(ln net.Listener) *Server {
 	mux := http.NewServeMux()
+	unused := &unusedConns{}
 	return &Server{
-		ln:  ln,
-		mux: mux,
-		srv: &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second},
+		ln:     ln,
+		mux:    mux,
+		srv:    &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ConnState: unused.track},
+		unused: unused,
 	}
 }
 
@@ -70,7 +111,8 @@ func (s *Server) Patterns() []string {
 }
 
 // Serve runs the HTTP server until ctx is cancelled or the server fails. On
-// ctx.Done() it performs a graceful Shutdown with a 5s timeout. A clean
+// ctx.Done() it closes the connections no request has arrived on, then
+// performs a graceful Shutdown with a 5s timeout. A clean
 // shutdown (http.ErrServerClosed) is swallowed and reported as nil.
 func (s *Server) Serve(ctx context.Context) error {
 	// A request records to the activity trail, and redaction refuses a context with no
@@ -86,6 +128,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	case <-ctx.Done():
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		s.unused.close()
 		return s.srv.Shutdown(shutCtx)
 	case err := <-errCh:
 		if errors.Is(err, http.ErrServerClosed) {
