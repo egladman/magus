@@ -218,7 +218,7 @@ func Sample(pid int) (Activity, error) {
 			continue
 		}
 		if err != nil {
-			return Activity{}, fmt.Errorf("pipepeer: sample %d: %w", pid, err)
+			return Activity{}, fmt.Errorf("sample thread of %d: %w", pid, err)
 		}
 		a.Runnable = a.Runnable || one.Runnable
 		a.Parent = a.Parent || one.Parent
