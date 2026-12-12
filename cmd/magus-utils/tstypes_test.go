@@ -108,6 +108,10 @@ func TestTSTypesTypeCheck(t *testing.T) {
   "files": ["types.ts", "check.ts"]}`, filepath.ToSlash(filepath.Join(console, "node_modules", "@connectrpc", "connect")))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "tsconfig.json"), []byte(config), 0o600))
 
+	// testkit removes the runner's trust list, and tsc runs node, which may be a mise shim
+	// that has to read this checkout's tool pins.
+	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", filepath.Dir(console))
+	t.Setenv("MISE_SAFE", "1")
 	out, err := exec.CommandContext(t.Context(), tsc, "-p", dir).CombinedOutput()
 	require.NoError(t, err, "tsc:\n%s", out)
 }
