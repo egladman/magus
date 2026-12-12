@@ -1216,14 +1216,10 @@ func appendMissing(dst, add []string) []string {
 	return dst
 }
 
-// buildStep assembles the cache.Step for running target on p. Its key
-// carries the keys of the targets it needs (neededKeyInputs).
-func (m *Magus) buildStep(p *types.Project, target string) cache.Step {
-	step := m.baseStep(p)
-	step.Target = target
-	own := m.ownKeyInputs(p, target)
-	needed, resolved := m.neededKeyInputs(p, target)
-	// Gathered BEFORE the ownership boundary below narrows step.Outputs to one target's.
+// claimDeclaredWrites gives step what the undeclared-write check (MGS4011) skips: every
+// declared output, the nested projects' dirs and the paths a declaration other than
+// ctx.writesFiles claims. Run it before step.Outputs narrows to one target's.
+func (m *Magus) claimDeclaredWrites(step *cache.Step, p *types.Project) {
 	// Every project's outputs, not just this one's. The reason is the reason OwnedOutputs
 	// already spans every target rather than the running one (a chained target's writes land
 	// inside this step's window), and a workspace target does the same across projects: `ci` at
@@ -1264,6 +1260,16 @@ func (m *Magus) buildStep(p *types.Project, target string) cache.Step {
 	}
 	slices.Sort(step.WritePaths)
 	step.WritePaths = slices.Compact(step.WritePaths)
+}
+
+// buildStep assembles the cache.Step for running target on p. Its key
+// carries the keys of the targets it needs (neededKeyInputs).
+func (m *Magus) buildStep(p *types.Project, target string) cache.Step {
+	step := m.baseStep(p)
+	step.Target = target
+	own := m.ownKeyInputs(p, target)
+	needed, resolved := m.neededKeyInputs(p, target)
+	m.claimDeclaredWrites(&step, p)
 	// ctx.writesFiles completes the same ownership boundary for replay: once a target
 	// names its own artifacts, do not inherit every project or spell output into
 	// its snapshot. Otherwise an unrelated target can restore a stale tree merely

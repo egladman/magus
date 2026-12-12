@@ -168,6 +168,8 @@ func (m *Magus) installStep(p *types.Project, spellName, target string, choice s
 		IncludeOS:       true,
 		IncludeArch:     true,
 	}
+	step.OwnedOutputs = base.Outputs
+	m.claimDeclaredWrites(&step, p)
 	for _, in := range choice.Install.Inputs {
 		step.Sources = append(step.Sources, types.Glob{Pattern: in}.Root(p.Path))
 	}
