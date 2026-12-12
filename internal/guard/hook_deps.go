@@ -71,6 +71,9 @@ func (g EditGrader) Judge() std.EditJudge {
 	}
 }
 
+// loadRepairKey marks a write EditGrader found to be of a file the failed load reads.
+type loadRepairKey struct{}
+
 // grade is GradeEdit, held to the files the load reads while the workspace does not load.
 // Nothing can then say whether another file is a declared output.
 func (g EditGrader) grade(ctx context.Context, deps Dependencies, rel string, before, after []byte) (rule, reason string) {
@@ -84,7 +87,9 @@ func (g EditGrader) grade(ctx context.Context, deps Dependencies, rel string, be
 		return "", "its workspace is not open, so nothing says whether it is a declared output"
 	case load == nil && !errors.As(failure, &load) || !loadReads(load, filepath.Join(g.Root, filepath.FromSlash(rel))):
 		return "", fmt.Sprintf("this workspace does not load, so only the files its load reads can be written; fix this first, with splice: %s", loadFix(failure, g.Root))
-	case g.Workspace != nil:
+	}
+	ctx = context.WithValue(ctx, loadRepairKey{}, true)
+	if g.Workspace != nil {
 		return GradeEdit(ctx, deps, g.Workspace, rel, before, after, o)
 	}
 	v := judgeEdit(ctx, deps, g.Root, rel, before, after, o.DryRun)

@@ -208,6 +208,11 @@ while the tree loads.
   `./magus` there, the commit passes once the committed rules pass it.
 - The hook judges the `magus buzz` line first. It passes when the committed rules load. When
   they fail too, the line is denied as above, and a person makes the fix.
+- A workspace with no guard rules has no policy to miss. Splice and the `magus buzz` line
+  that runs it pass on the built-in rules when the committed magusfile loads and declares
+  none, and the last policy that loaded here declared none either. With no record of a load
+  here, they stay denied. Every other call that changes state waits for the fix, because
+  some built-in rules need the workspace open.
 - With the sandbox on, `magus buzz` refuses the whole script until the tree loads.
 - `magus.yaml` that does not parse stops every magus command before any script runs, so
   splice cannot fix it.

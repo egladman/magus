@@ -64,6 +64,9 @@ type rulesAnswer struct {
 	// pending differs from what the working tree loaded, the approved sources register
 	// none, or there is no approval authority.
 	approvedRuleless bool
+	// approvedDeclaresNone is the narrower answer: the approved magusfile was read and
+	// evaluated, and it registers nothing on any seam.
+	approvedDeclaresNone bool
 	// dryRun is whether the judgment grades a call ahead of time, which words a lapse.
 	dryRun bool
 	// unloaded is true when the working tree failed to load and the approved side yielded
@@ -185,6 +188,10 @@ func askWorkspaceRules(ctx context.Context, seam functionSeam, deps Dependencies
 			expired = errors.Is(resolveCtx.Err(), context.DeadlineExceeded)
 			cancel()
 			log.record(timedPhase(phaseApprovedResolve, time.Since(start), budget, expired && (err != nil || rule == nil)))
+		}
+		if errors.Is(err, errApprovedRuleless) {
+			err = nil
+			out.approvedDeclaresNone = !expired
 		}
 		out.approvedRuleless = err == nil && rule == nil && !expired
 		if err == nil && rule != nil {
@@ -385,6 +392,9 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 	if !asked.unloaded || asked.answer.Decision == verdict.Deny {
 		return false
 	}
+	if passesRuleless(ctx, asked, call, at) {
+		return false
+	}
 	own := ownSourceRoot(at.workspace)
 	recorded := recordedRule(at.cacheDir, call.seam)
 	unknown := !policyRecorded(at.cacheDir)
@@ -431,6 +441,31 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 	}
 	asked.by = decidedByBuiltin
 	return true
+}
+
+// passesRuleless passes the repair of a broken tree that hides no policy: neither the
+// approved magusfile nor the last one loaded declares a rule. Any other call waits, since
+// built-in rules that open the workspace are silent now.
+func passesRuleless(ctx context.Context, asked *rulesAnswer, call judgedCall, at location) bool {
+	// A dry run's at holds a copy of the session's state, without the policy record.
+	if live, ok := ctx.Value(locationKey{}).(location); ok {
+		at = live
+	}
+	if !asked.approvedDeclaresNone || !recordedRuleless(at.cacheDir) {
+		return false
+	}
+	if call.seam == seamWrite {
+		repair, _ := ctx.Value(loadRepairKey{}).(bool)
+		return repair
+	}
+	// EditGrader grades the script's own writes, but no process it starts.
+	if call.seam != seamCommand || len(measureBuzz(call.command, call.dialect, at, cmp.Or(at.dir, at.workspace)).spawns) > 0 {
+		return false
+	}
+	return lineWithin(call.command, call.dialect, func(args []string) bool {
+		words := magusSubcommandWords(args)
+		return magusReadOnly(args) || len(words) > 0 && words[0] == "buzz"
+	})
 }
 
 // brokenPolicyDenial is the deny for a call that changes state while the guard policy

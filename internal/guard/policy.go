@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -73,7 +74,9 @@ type PolicySource struct {
 // PolicyState is the effective workspace rule set as one hook call sees it.
 type PolicyState struct {
 	// Digest names the rule set; "" when the working tree declares no guard rule.
-	Digest      string
+	Digest string
+	// Ruleless is WorkspacePolicy.Ruleless.
+	Ruleless    bool
 	ShellRules  int
 	SpawnRule   bool
 	CommandRule bool
@@ -99,6 +102,8 @@ type policyMarker struct {
 	// StepRules are the kinds a step rule was registered for.
 	StepRules []string `json:"step_rules,omitempty"`
 	Pending   bool     `json:"pending"`
+	// Ruleless is PolicyState.Ruleless. A marker without it never says "no rules".
+	Ruleless bool `json:"ruleless,omitzero"`
 	// Files is PolicyState.Files, kept so a call whose own load ran out of time still knows
 	// which files the guard loads.
 	Files []string `json:"files,omitempty"`
@@ -146,9 +151,13 @@ func RecordPolicy(ctx context.Context, cacheDir, workspace string, now PolicySta
 	path := filepath.Join(cacheDir, policyMarkerFile)
 	prev, seen := readPolicyMarker(path)
 	switch {
-	case !seen && now.Digest == "":
+	case now.Digest == "" && (!seen || prev.Digest == "" && !prev.Pending):
+		if prev.Ruleless != now.Ruleless {
+			// No Files: policyPending reads a record without them as "any source".
+			writePolicyMarker(path, policyMarker{Ruleless: now.Ruleless})
+		}
 		return now.Digest
-	case seen && prev.Digest == now.Digest && (!recheck || !prev.Pending) && slices.Equal(prev.Files, now.Files):
+	case seen && prev.Digest == now.Digest && prev.Ruleless == now.Ruleless && (!recheck || !prev.Pending) && slices.Equal(prev.Files, now.Files):
 		return now.Digest
 	}
 	var sources []PolicySource
@@ -158,7 +167,7 @@ func RecordPolicy(ctx context.Context, cacheDir, workspace string, now PolicySta
 	pending := slices.ContainsFunc(sources, func(s PolicySource) bool { return s.Worktree != s.Approved })
 	action := classifyPolicy(prev, seen, now, pending)
 	next := policyMarker{Digest: now.Digest, ShellRules: now.ShellRules, SpawnRule: now.SpawnRule, CommandRule: now.CommandRule, WriteRule: now.WriteRule, StopRule: now.StopRule,
-		StepRules: now.StepRules, Pending: pending, Files: now.Files}
+		StepRules: now.StepRules, Pending: pending, Ruleless: now.Ruleless, Files: now.Files}
 	if action != "" {
 		body, _ := json.Marshal(policyEvent{APIVersion: policyAPIVersion, Action: action, Digest: now.Digest, Previous: prev.Digest, Sources: sources})
 		recorder.AppendCall(ctx, cacheDir, journal.Call{
@@ -222,6 +231,16 @@ func recordedRule(cacheDir string, seam functionSeam) bool {
 	return m.SpawnRule
 }
 
+// recordedRuleless reports whether the last policy this cache recorded declared no guard
+// rule. No record, or one that does not say, is false.
+func recordedRuleless(cacheDir string) bool {
+	if cacheDir == "" {
+		return false
+	}
+	m, ok := readPolicyMarker(filepath.Join(cacheDir, policyMarkerFile))
+	return ok && m.Ruleless
+}
+
 // readPolicyMarker is the last marker at path, false when there is none. A marker that cannot
 // be read is logged and read as none.
 func readPolicyMarker(path string) (policyMarker, bool) {
@@ -259,7 +278,7 @@ func writePolicyMarker(path string, m policyMarker) {
 		reportGuardRecord(err)
 		return
 	}
-	_ = log.Update(context.Background(), func(held []policyMarker) []policyMarker {
+	err = log.Update(context.Background(), func(held []policyMarker) []policyMarker {
 		// By encoding: a marker read back has nil where the one written had an empty list.
 		if old, err := json.Marshal(held); len(held) == 1 && err == nil {
 			if next, err := json.Marshal([]policyMarker{m}); err == nil && bytes.Equal(old, next) {
@@ -268,6 +287,16 @@ func writePolicyMarker(path string, m policyMarker) {
 		}
 		return []policyMarker{m}
 	})
+	if err == nil {
+		return
+	}
+	reportGuardRecord(err)
+	if !m.Ruleless {
+		// A ruleless record left standing would pass what m's rules judge.
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			reportGuardRecord(err)
+		}
+	}
 }
 
 // isGuardSource reports whether path is a file the guard's own policy load reads: the
@@ -354,6 +383,7 @@ type snapshotShellRule struct {
 type snapshotBody struct {
 	Sources      []snapshotSource           `json:"sources"`
 	Digest       string                     `json:"digest,omitempty"`
+	Ruleless     bool                       `json:"ruleless,omitzero"`
 	ShellRules   []snapshotShellRule        `json:"shell_rules,omitempty"`
 	ShellDialect string                     `json:"shell_dialect,omitempty"`
 	Builtins     map[string]builtin.Setting `json:"builtins"`
@@ -532,6 +562,7 @@ func newSnapshotBody(ctx context.Context, rules *WorkspaceRules) (snapshotBody, 
 	policy := rules.Policy()
 	body := snapshotBody{
 		Digest:   policy.Digest,
+		Ruleless: policy.Ruleless,
 		Builtins: builtins,
 		Worktree: registered(rules.registry, rules.steps),
 		Approved: approved.seams(),
@@ -583,7 +614,7 @@ func (s snapshotSite) dependencies(deps Dependencies, snap policySnapshot) Depen
 	s.lazyApprovedRules(&deps, body)
 	lineage := &WorkspaceRules{root: w.Root, opts: w.vcsOptions(), cacheDir: w.CacheDir, revision: w.Authority}
 	policy := WorkspacePolicy{
-		Digest: body.Digest, ShellRules: len(body.ShellRules),
+		Digest: body.Digest, Ruleless: body.Ruleless, ShellRules: len(body.ShellRules),
 		SpawnRule: body.Worktree.Spawn, CommandRule: body.Worktree.Command, WriteRule: body.Worktree.Write, StopRule: body.Worktree.Stop,
 		StepRules: body.Worktree.Steps,
 	}

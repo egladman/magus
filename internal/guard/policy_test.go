@@ -124,6 +124,46 @@ func TestRecordPolicyWritesOneEventPerChange(t *testing.T) {
 	assert.Equal(t, 1, calls, "a steady state with nothing pending reads no approved ids")
 }
 
+// A load with no rules is recorded as one, with no lineage event, and only until a rule loads.
+func TestRecordPolicyKeepsARulelessLoad(t *testing.T) {
+	base := t.TempDir()
+	ctx := withSecrets(t.Context())
+	assert.False(t, recordedRuleless(base), "no record")
+
+	RecordPolicy(ctx, base, "/w", PolicyState{Ruleless: true, Files: []string{"/w/magusfile.buzz"}}, false)
+	assert.True(t, recordedRuleless(base))
+	assert.Empty(t, policyActions(t, base))
+	m, ok := readPolicyMarker(filepath.Join(base, policyMarkerFile))
+	require.True(t, ok)
+	assert.Empty(t, m.Files)
+
+	RecordPolicy(ctx, base, "/w", PolicyState{Digest: "d1", CommandRule: true}, false)
+	assert.False(t, recordedRuleless(base))
+	RecordPolicy(ctx, base, "/w", PolicyState{Ruleless: true}, false)
+	assert.True(t, recordedRuleless(base))
+	RecordPolicy(ctx, base, "/w", PolicyState{}, false)
+	assert.False(t, recordedRuleless(base), "a load that declares a profile alone")
+}
+
+// A marker an older magus wrote says nothing of a ruleless load.
+func TestAnEmptyDigestAloneIsNotRuleless(t *testing.T) {
+	base := t.TempDir()
+	writePolicyMarker(filepath.Join(base, policyMarkerFile), policyMarker{})
+	assert.False(t, recordedRuleless(base))
+}
+
+// A ruleless record that could not be replaced would outlive the rule that loaded after it.
+func TestARulelessRecordThatCannotBeReplacedIsRemoved(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX modes that bind this user")
+	}
+	path := filepath.Join(t.TempDir(), policyMarkerFile)
+	writePolicyMarker(path, policyMarker{Ruleless: true})
+	require.NoError(t, os.Chmod(path, 0o400))
+	writePolicyMarker(path, policyMarker{Digest: "d1", CommandRule: true})
+	assert.False(t, recordedRuleless(filepath.Dir(path)))
+}
+
 // The lineage an uncommitted edit leaves: tightened when it adds, loosen_pending when it
 // removes, committed once the approved sources catch up, removed when nothing is left.
 func TestRecordPolicyClassifiesTheChange(t *testing.T) {

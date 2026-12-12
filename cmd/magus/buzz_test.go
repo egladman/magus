@@ -1536,6 +1536,8 @@ func (s *BuzzRunnerTestSuite) TestATestRunIsRecordedWithItsTestLines() {
 type BrokenLoadSuite struct {
 	suite.Suite
 	repo *testkit.Repo
+	// cacheDir keeps the hook's record of the policy from one call to the next.
+	cacheDir string
 }
 
 func TestBrokenLoadSuite(t *testing.T) { suite.Run(t, new(BrokenLoadSuite)) }
@@ -1585,6 +1587,7 @@ func (s *BrokenLoadSuite) SetupTest() {
 		"GEN.md":             "generated\n",
 	})
 	t.Chdir(s.repo.Root())
+	s.cacheDir = t.TempDir()
 }
 
 // splice runs one inline program that replaces old with new in path, and returns what the
@@ -1621,9 +1624,11 @@ func (s *BrokenLoadSuite) loads() error {
 	return err
 }
 
+// hook judges a host's command line as a process of its own does, with nothing open yet.
 func (s *BrokenLoadSuite) hook(line string) verdict.Judgment {
+	resetOpenedWorkspaces(s.T())
 	root := s.repo.Root()
-	ctx := guard.WithLocation(testkit.WithEnvResolver(s.T().Context()), s.T().TempDir(), root, root)
+	ctx := guard.WithLocation(testkit.WithEnvResolver(s.T().Context()), s.cacheDir, root, root)
 	return guard.Judge(ctx, guardDependencies(ctx, ""), guard.Request{Input: line, Host: "claude-code", Session: line})
 }
 
@@ -1699,6 +1704,109 @@ func (s *BrokenLoadSuite) TestTheHookPassesTheSpliceThatFixesTheLoad() {
 
 	v := s.hook("magus buzz -e '" + spliceProgram(spliceReplace("policy/helper.buzz", "return missing;", `return "GEN.md";`)) + "'")
 	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+}
+
+// ruleless commits a magusfile that declares no guard rule and breaks it.
+func (s *BrokenLoadSuite) ruleless(loadsFirst bool) {
+	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})
+	if loadsFirst {
+		// Both doors record the load, each in its own cache here.
+		s.hook("ls")
+		s.Empty(s.splice("notes.txt", "before", "after"))
+	}
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+"nope();\n")
+}
+
+// rulelessFix is the line that repairs what ruleless broke.
+func rulelessFix() string {
+	return fmt.Sprintf("magus buzz -e '%s'", spliceProgram(spliceReplace("magusfile.buzz", "nope();\n", "")))
+}
+
+func (s *BrokenLoadSuite) TestAWorkspaceWithNoRulesIsFixed() {
+	s.ruleless(true)
+	v := s.hook(rulelessFix())
+	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+
+	s.Empty(s.splice("magusfile.buzz", "nope();\n", ""))
+	s.NoError(s.loads())
+}
+
+// writes judges a host's edit of path.
+func (s *BrokenLoadSuite) writes(path string) verdict.Judgment {
+	resetOpenedWorkspaces(s.T())
+	root := s.repo.Root()
+	ctx := guard.WithLocation(testkit.WithEnvResolver(s.T().Context()), s.cacheDir, root, root)
+	return guard.Judge(ctx, guardDependencies(ctx, ""), guard.Request{Input: s.repo.Path(path), IsPath: true, Host: "claude-code", Session: path})
+}
+
+// Built-in rules read declared outputs, tiers and coverage from the open workspace, so
+// only the repair passes without it.
+func (s *BrokenLoadSuite) TestAnyOtherCallOnABrokenRulelessTreeStaysDenied() {
+	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})
+	s.Equal("generated-write", s.writes("GEN.md").Rule, "denied while the tree loads")
+
+	s.ruleless(true)
+	for _, path := range []string{"GEN.md", "notes.txt", "magusfile.buzz"} {
+		s.Equal(verdict.Deny, s.writes(path).Decision, path)
+	}
+	for _, line := range []string{
+		"touch notes.txt", "git push origin HEAD:topic", "gh pr merge 1",
+		rulelessFix() + " > GEN.md", rulelessFix() + " && touch notes.txt",
+		`magus buzz -e 'import "proc"; proc\exec("touch", args: ["notes.txt"]);'`,
+	} {
+		s.Equal(verdict.Deny, s.hook(line).Decision, line)
+	}
+	s.NotEmpty(s.splice("GEN.md", "generated", "by hand"))
+	s.NotEmpty(s.splice("notes.txt", "after", "again"))
+}
+
+
+func (s *BrokenLoadSuite) TestAFirstCallOnABrokenTreeStaysDenied() {
+	s.ruleless(false)
+	s.Equal(verdict.Deny, s.hook(rulelessFix()).Decision)
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision)
+	s.NotEmpty(s.splice("magusfile.buzz", "nope();\n", ""))
+}
+
+func (s *BrokenLoadSuite) TestACommitOfABrokenRulelessTreeStaysDenied() {
+	s.ruleless(true)
+	s.Equal(verdict.Deny, s.hook("git commit -am x").Decision)
+	s.Equal(verdict.Deny, s.hook("touch a && git commit -am x").Decision)
+}
+
+// A profile is a setting the break would drop, so it counts as a declaration.
+func (s *BrokenLoadSuite) TestABreakUnderAnUncommittedProfileStaysDenied() {
+	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})
+	s.hook("ls")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+"magus\\guard.profile(\"strict\");\n")
+	s.hook("ls")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+"magus\\guard.profile(nope());\n")
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision)
+}
+
+// Rules on one seam say nothing of the others, so those calls wait for the load.
+func (s *BrokenLoadSuite) TestACommittedRuleOnAnotherSeamStaysDenied() {
+	const write = "\nmagus\\guard.write(fun (req: WriteRequest) > GuardVerdict { return magus\\guard.defer(); });\n"
+	s.repo.Commit("write rule only", map[string]string{"magusfile.buzz": brokenLoadMagusfile + write})
+	s.hook("ls")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+strings.Replace(write, "{ return", "{ nope(); return", 1))
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision)
+	s.Equal(verdict.Deny, s.hook("git push origin HEAD:topic").Decision)
+}
+
+// Removing an uncommitted rule is in effect at once, so the record follows it.
+func (s *BrokenLoadSuite) TestTheRecordFollowsAnUncommittedRule() {
+	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})
+	s.hook("ls")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+strings.Replace(brokenLoadDeny, "    nope();\n", "", 1))
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision, "the rule denies while it loads")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+brokenLoadDeny)
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision, "breaking it frees nothing")
+
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile)
+	s.NotEqual(verdict.Deny, s.hook("touch notes.txt").Decision, "removing it does")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+"nope();\n")
+	s.NotEqual(verdict.Deny, s.hook(rulelessFix()).Decision)
 }
 
 // Breaking a rule nobody committed does not free the calls it denied.
