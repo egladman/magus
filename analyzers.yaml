@@ -2174,7 +2174,7 @@ proofread:
     register_test.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 4}
     risk.go: {code-comment-budget: 1, code-comment-sentence: 2}
     risk_test.go: {code-comment-sentence: 1}
-    run.go: {code-comment-budget: 117, code-comment-sentence: 159, comment-caps: 60, comment-first-person: 2, comment-history: 8, doc-path: 4, provenance: 2}
+    run.go: {code-comment-budget: 117, code-comment-sentence: 159, comment-caps: 59, comment-first-person: 2, comment-history: 8, doc-path: 4, provenance: 2}
     run_test.go: {code-comment-budget: 63, code-comment-sentence: 73, comment-caps: 22, comment-history: 11, doc-path: 5, provenance: 2}
     sandbox.go: {code-comment-budget: 5, code-comment-sentence: 9}
     sandbox_test.go: {code-comment-sentence: 1}
