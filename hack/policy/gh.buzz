@@ -54,6 +54,26 @@ final prWatchDenial = "watching a pull request's state costs a call per pass and
     + "request's CI monitor, which wakes the session on a failure, a conflict or a new comment. A "
     + "queued pull request's place is one `magus queue ls` away, asked once.";
 
+// The guard refuses a gh call whose writes it cannot classify (MGS3067). This rule runs
+// first and names the workspace's script for the job. A workspace without one gets the
+// guard's plain refusal.
+final scriptRationale = "The guard cannot classify what this gh call writes, and this workspace has a script that does the job.";
+
+final branchUpdateDenial = "this workspace brings the base into a branch with a script: `magus buzz hack/dev/merge-base-into-branches.buzz -- --branches <branch>`\n"
+    + scriptRationale + " It merges the base, regenerates generated conflicts and stops at the first source conflict; "
+    + "--push pushes each branch.";
+
+final rerunDenial = "this workspace reruns failed checks with a script: `magus buzz hack/ci/pull-requests.buzz -- apply --pr <n>`\n"
+    + scriptRationale + " It reruns a red run once per head, and only when the failure is outside the change's files.";
+
+final pullRequestStateDenial = "this workspace reads pull request state with a script: `magus buzz hack/ci/pull-requests.buzz -- status --pr <n>`\n"
+    + scriptRationale + " It prints one JSON line per pull request: its state, its stage and the action it needs. "
+    + "A single `gh pr view <n> --json state` is a read the guard allows.";
+
+final openPullRequestDenial = "this workspace opens a pull request with a script: `magus buzz hack/dev/land-commits.buzz -- --branch <name> --from <sha> --title <text>`\n"
+    + scriptRationale + " It cherry-picks the commits onto a branch from origin/main, runs the hygiene checks, pushes "
+    + "and opens the pull request; it takes --body-file <file> too.";
+
 // decideGitHub judges the line's gh calls, with the once-per-session gate passed in so the
 // tests below can count firings without a guard session. line is the shell line as sent,
 // which names a request body fed through a heredoc that no call's args carry.
@@ -71,6 +91,10 @@ export fun decideGitHub(programs: [helpers\Program], once: fun (key: str) > bool
         }
         if (call.repeats and readsPRState(call)) {
             return magus\guard.deny(prWatchDenial);
+        }
+        final scripted = scriptDenial(call);
+        if (scripted != "") {
+            return magus\guard.deny(scripted);
         }
     }
     foreach (call in calls) {
@@ -200,6 +224,59 @@ fun readsPRState(call: GhCall) > bool {
         return parts.len() == 5 and parts[0] == "repos" and parts[3] == "pulls" and (std\parseInt(parts[4]) ?? 0) > 0;
     }
     return false;
+}
+
+// scriptDenial is the denial naming this workspace's script for call, "" when no script
+// does its job. The jobs: update a branch from its base, rerun failed checks, and open or
+// read pull requests through the API.
+fun scriptDenial(call: GhCall) > str {
+    final endpoint = apiEndpoint(call);
+    if (runs(call, first: "pr", second: "update-branch") or endpoint.endsWith("/update-branch")) {
+        return branchUpdateDenial;
+    }
+    if (runs(call, first: "run", second: "rerun") or endpoint.endsWith("/rerun") or endpoint.endsWith("/rerun-failed-jobs")) {
+        return rerunDenial;
+    }
+    final parts = endpoint.split("/");
+    if (parts.len() < 4 or parts[0] != "repos" or parts[3] != "pulls") {
+        return "";
+    }
+    final method = apiMethod(call);
+    if (parts.len() == 4 and method == "POST") {
+        return openPullRequestDenial;
+    }
+    if (method == "GET" and (parts.len() == 4 or (parts.len() == 5 and (std\parseInt(parts[4]) ?? 0) > 0))) {
+        return pullRequestStateDenial;
+    }
+    return "";
+}
+
+// apiEndpoint is the path a `gh api` call names, without a leading slash or its query, ""
+// for any other call.
+fun apiEndpoint(call: GhCall) > str {
+    final ops = helpers\stripFlags(call.args, valueFlags: ghValueFlags);
+    if (ops.len() < 2 or ops[0] != "api") {
+        return "";
+    }
+    final endpoint = ops[1].split("?")[0];
+    if (endpoint.startsWith("/")) {
+        return endpoint.sub(1);
+    }
+    return endpoint;
+}
+
+// apiMethod is a `gh api` call's HTTP method, picked as gh picks it. A field or a body
+// without --method means POST.
+fun apiMethod(call: GhCall) > str {
+    if (helpers\flagValue(call.args, long: "--method", short: "-X") -> method) {
+        return method.upper();
+    }
+    foreach (flag in ["-f", "-F", "--field", "--raw-field", "--input"]) {
+        if (helpers\hasFlag(call.args, long: flag)) {
+            return "POST";
+        }
+    }
+    return "GET";
 }
 
 // enablesAutoMerge: `gh pr merge --auto` (or --auto=<value>), or a `gh api` call whose body
@@ -448,12 +525,51 @@ test "a pull request's state read again and again is denied, naming the monitor"
 test "one read of a pull request's state, and a loop over its content, stay silent" {
     foreach (argvs in [
         [["gh", "pr", "view", "300", "--json", "state,autoMergeRequest"]],
-        [["gh", "api", "repos/egladman/magus/pulls/300"]],
         [["loop:", "gh", "pr", "view", "300", "--json", "title,body"]],
         [["loop:", "gh", "api", "repos/egladman/magus/pulls/300/files"]],
     ]) {
         final v = judged(helpers\request(argvs), once: helpers\counter());
         std\assert(v.decision == magus\GuardDecision.defer, message: argvs[0].join(" "));
+    }
+}
+
+// assertNamesScript asserts that each of argvs is denied with script on the verdict line.
+fun assertNamesScript(argvs: [[str]], script: str) > void {
+    foreach (argv in argvs) {
+        final v = ask(argv);
+        std\assert(v.decision == magus\GuardDecision.deny, message: argv.join(" "));
+        std\assert(v.reason.split("\n")[0].indexOf("`magus buzz {script}") != null, message: v.reason);
+    }
+}
+
+test "a gh call this workspace has a script for is denied, naming the script" {
+    assertNamesScript([
+        ["gh", "pr", "update-branch", "1104"],
+        ["gh", "pr", "update-branch", "1104", "--rebase"],
+        ["gh", "api", "-X", "PUT", "repos/egladman/magus/pulls/1104/update-branch"],
+    ], script: "hack/dev/merge-base-into-branches.buzz");
+    assertNamesScript([
+        ["gh", "run", "rerun", "34069443069", "--failed"],
+        ["gh", "api", "-X", "POST", "repos/egladman/magus/actions/runs/34069443069/rerun-failed-jobs"],
+    ], script: "hack/ci/pull-requests.buzz -- apply");
+    assertNamesScript([
+        ["gh", "api", "repos/egladman/magus/pulls", "-f", "title=x", "-f", "head=topic", "-f", "base=main"],
+        ["gh", "api", "--method", "POST", "/repos/egladman/magus/pulls", "--input", "body.json"],
+    ], script: "hack/dev/land-commits.buzz");
+    assertNamesScript([
+        ["gh", "api", "repos/egladman/magus/pulls/300"],
+        ["gh", "api", "repos/egladman/magus/pulls?state=open", "--jq", ".[].number"],
+    ], script: "hack/ci/pull-requests.buzz -- status");
+}
+
+test "a pull request's content, and gh calls the guard classifies, name no script" {
+    foreach (argv in [
+        ["gh", "api", "repos/egladman/magus/pulls/300/files"],
+        ["gh", "api", "repos/egladman/magus/pulls/300/comments", "-f", "body=x"],
+        ["gh", "pr", "view", "300", "--json", "state"],
+        ["gh", "pr", "edit", "300", "--title", "t"],
+    ]) {
+        std\assert(ask(argv).decision == magus\GuardDecision.defer, message: argv.join(" "));
     }
 }
 

@@ -1,6 +1,8 @@
 package guard
 
 import (
+	"fmt"
+
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
 )
@@ -48,6 +50,26 @@ func (s *StopRuleSuite) TestTwoHandedBlocksAreRefusedAndNameOneScript() {
 func (s *StopRuleSuite) TestOneBlockJoiningStepsPasses() {
 	v := s.judge(Dependencies{}, s.reply("```bash\ngit status && git log -1\n```\n", false))
 	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+}
+
+func (s *StopRuleSuite) TestOneBlockRunningAShellScriptIsRefusedAndNamesBuzz() {
+	for _, block := range []string{
+		"sh /private/tmp/claude-501/s/1/scratchpad/land.sh",
+		"bash hack/dev/bootstrap.sh --fast",
+		"/private/tmp/scratchpad/rebase.sh",
+	} {
+		v := s.judge(Dependencies{}, s.reply(fmt.Sprintf("Run it:\n\n```bash\n%s\n```\n", block), false))
+		s.Equal(string(denyRuleReplyBlocks), v.Rule, block)
+		s.Contains(v.Reason, "a shell script to run", block)
+		s.Contains(v.Reason, "`magus buzz <script> [-- args]`", block)
+		s.NotContains(v.Reason, "also pass", block)
+	}
+}
+
+func (s *StopRuleSuite) TestOneBlockOfSeveralCommandsIsRefused() {
+	v := s.judge(Dependencies{}, s.reply("```bash\ngit fetch origin\ngit status\n```\n", false))
+	s.Equal(string(denyRuleReplyBlocks), v.Rule, v.Reason)
+	s.Contains(v.Reason, "a shell script of 2 commands")
 }
 
 func (s *StopRuleSuite) TestOneBlockRunningAScriptWithArgsPasses() {

@@ -128,12 +128,17 @@ func judgeHandedReply(ctx context.Context, deps Dependencies, root string, h han
 }
 
 // replyBlocksRefusal is the reply-blocks reason for h, false when h hands no sequence.
-// One block passes, `a && b` included, unless the root's last stop handed one too.
+// One block passes, `a && b` included. It does not when the root's last stop handed one
+// too, or when it is a shell script.
 func replyBlocksRefusal(ctx context.Context, deps Dependencies, root string, h handedReply) (string, bool) {
 	var counted string
+	joined := " The steps joined in one block (`a && b`) also pass."
 	switch {
 	case len(h.blocks) > 1:
 		counted = fmt.Sprintf("this reply hands the person %d shell blocks to run one after another", len(h.blocks))
+	case len(h.blocks) == 1 && handedShellScript(h.blocks[0].Text) != "":
+		counted = "this reply hands the person " + handedShellScript(h.blocks[0].Text)
+		joined = ""
 	case len(h.blocks) == 1 && h.pending:
 		counted = "this reply hands the person a shell block, and so did this session's last stop, with no message from the person between them: that is 2 steps handed one at a time"
 	default:
@@ -149,10 +154,34 @@ func replyBlocksRefusal(ctx context.Context, deps Dependencies, root string, h h
 		next = fmt.Sprintf("`%s`, this workspace's script to %s", served[0].Run, served[0].Why)
 	}
 	graded := deps.grade(ShellVerdict{
-		Deny: fmt.Sprintf("%s.\nHand the person one command: %s. The steps joined in one block (`a && b`) also pass.", counted, next),
+		Deny: fmt.Sprintf("%s.\nHand the person one command: %s.%s", counted, next, joined),
 		Rule: denyRule{Name: denyRuleReplyBlocks},
 	})
 	return graded.Deny, graded.Deny != ""
+}
+
+// handedShellScript names the shell script a handed block is, "" when the block is one
+// command. A script file's language comes from its shebang when it can be read, else
+// from its extension.
+func handedShellScript(text string) string {
+	f, err := parseFile(text, DialectBash)
+	if err != nil {
+		return ""
+	}
+	if len(f.Stmts) > 1 {
+		return fmt.Sprintf("a shell script of %d commands to run", len(f.Stmts))
+	}
+	for _, run := range scriptRuns(text, DialectBash) {
+		lang := run.lang
+		if lang == scriptNone {
+			body, _ := readScript(run.path)
+			lang = detectScriptLang(run.path, body)
+		}
+		if lang == scriptShell {
+			return fmt.Sprintf("`%s`, a shell script to run", elideCommand(text))
+		}
+	}
+	return ""
 }
 
 // recordHandedReply leaves the pending marker when the root's stop handed a block and
