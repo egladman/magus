@@ -315,7 +315,6 @@ proofread:
     cmd/magus-utils/public_api_test.go: {code-comment-sentence: 1}
     cmd/magus-utils/release.go: {code-comment-budget: 15, code-comment-sentence: 18, comment-caps: 9, comment-history: 2, doc-path: 1}
     cmd/magus-utils/release_test.go: {code-comment-budget: 3, code-comment-sentence: 15, comment-caps: 4, comment-history: 4}
-    cmd/magus-utils/tstypes_test.go: {code-comment-sentence: 1}
     cmd/magus-utils/types.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
     cmd/magus-utils/types_test.go: {code-comment-sentence: 2, comment-history: 1}
     cmd/magus/affected.go: {code-comment-budget: 20, code-comment-sentence: 22, comment-caps: 7, comment-first-person: 2, comment-history: 2}
