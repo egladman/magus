@@ -953,7 +953,7 @@ func Open(ctx context.Context, root string, opts ...Option) (*Magus, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfgOpts := []cache.Option{cache.WithLocalWrite(m.cfg.Cache.WriteEnabled()), cache.WithStoreDir(storeDir)}
+	cfgOpts := []cache.Option{cache.WithLocalWrite(m.cfg.Cache.WriteEnabled()), cache.WithStoreDir(storeDir), cache.WithClaims(m.claims())}
 	// Only a declared value is passed: undeclared, the cache decides from the signing
 	// key, while a declared true is a requirement it must be able to honor.
 	if v := m.cfg.Cache.Remote.Write.Enabled; v != nil {
@@ -2267,10 +2267,7 @@ func (m *Magus) baseStep(p *types.Project) cache.Step {
 	if p.Path != "." {
 		sources = append(sources, magusfileGlobs(".")...)
 	}
-	outputs := make([]types.Glob, 0, len(p.Outputs))
-	for _, o := range p.Outputs {
-		outputs = append(outputs, o.Root(p.Path))
-	}
+
 	// Union the non-source dirs every resolved spell declares (vendor, node_modules,
 	// __pycache__, ...) so the source walk prunes them per-project instead of the cache
 	// hardcoding language-specific names. Unioning ALL the project's spells (not just
@@ -2289,11 +2286,20 @@ func (m *Magus) baseStep(p *types.Project) cache.Step {
 		ProjectPath:     p.Path,
 		Sources:         sources,
 		IgnoreDirs:      ignoreDirs,
-		Outputs:         outputs,
+		Outputs:         baselineOutputs(p),
 		WorkspaceRoot:   m.ws.Root,
 		SpellDefVersion: spell.BuiltinsHash(),
 		Label:           types.ProjectDisplayName(p.Path, p.Name, p.Dir),
 	}
+}
+
+// baselineOutputs are the output globs p's config and bound spells declare, rooted at p.
+func baselineOutputs(p *types.Project) []types.Glob {
+	rooted := make([]types.Glob, 0, len(p.Outputs))
+	for _, glob := range p.Outputs {
+		rooted = append(rooted, glob.Root(p.Path))
+	}
+	return rooted
 }
 
 func magusfileGlobs(projectPath string) []types.Glob {

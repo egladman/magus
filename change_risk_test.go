@@ -628,6 +628,38 @@ func (s *ProfileFreshenSuite) TestAnEditedProfileIsNotCurrentAndRunsTheTargetAga
 	s.Len(got.files, 1, "the target ran again and wrote its profile back")
 }
 
+// An inspected workspace probes through a cache of its own. That cache must stop an output
+// glob at a nested project, as the recording run did.
+func (s *ProfileFreshenSuite) TestAnInspectedWorkspaceProbesWithItsClaims() {
+	w := testkit.NewWorkspace(s.T())
+	w.Magusfile(`import "magus";
+import "fs";
+export fun cover(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles(["**/cover.out"]);
+    fs\writeFile("cover.out", "mode: set\n");
+}
+`)
+	w.Write("lib/magusfile.buzz", "")
+	w.Write("lib/cover.out", "mode: set\n")
+	opened, err := Open(s.T().Context(), w.Root(), WithSpawnRule(tier.Ceiling))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = opened.Close() })
+	s.Require().NoError(opened.Run(s.T().Context(), []types.Target{{Path: ".", Name: "cover"}}))
+
+	inspected, err := Inspect(s.T().Context(), w.Root(), WithSpawnRule(tier.Ceiling))
+	s.Require().NoError(err)
+	m := inspected.(*Magus)
+	s.T().Cleanup(func() { _ = m.Close() })
+	step, err := m.targetStep(s.T().Context(), m.Get("."), "cover", nil, nil)
+	s.Require().NoError(err)
+	step.VerifyOutputs = true
+
+	current, err := m.freshnessCache(s.T().Context()).IsCached(s.T().Context(), step)
+
+	s.Require().NoError(err)
+	s.True(current, "lib/cover.out is the nested project's, so nothing moved")
+}
+
 func (s *ProfileFreshenSuite) TestAFailingTargetIsAReason() {
 	c := outSource()
 	c.target = "red"
