@@ -420,3 +420,39 @@ func (s *NestedTargetsSuite) TestNoTargetsLeavesThePolicyAsItIs() {
 	s.Same(p, p.WithNestedTargets(nil))
 	s.Same(p, p.ForNestedMagus())
 }
+
+type WithheldStateSuite struct {
+	suite.Suite
+	home string
+}
+
+func TestWithheldStateSuite(t *testing.T) { suite.Run(t, new(WithheldStateSuite)) }
+
+func (s *WithheldStateSuite) SetupTest() { s.home = s.T().TempDir() }
+
+func (s *WithheldStateSuite) policy(granted ...string) *Policy {
+	var target spells.Sandbox
+	for _, dir := range granted {
+		target.Allow = append(target.Allow, spells.SandboxAllow{Path: dir, Mode: spells.SandboxAccessRW})
+	}
+	return BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), Target: &target})
+}
+
+func (s *WithheldStateSuite) TestItFollowsTheChildsOwnEnvironment() {
+	state := s.T().TempDir()
+	p := s.policy()
+	s.Equal(filepath.Join(s.home, ".local", "state", "magus"), p.WithheldStateDir([]string{"HOME=" + s.home}))
+	s.Equal(filepath.Join(state, "magus"), p.WithheldStateDir([]string{"HOME=" + s.home, "XDG_STATE_HOME=" + state}))
+	s.Equal(filepath.Join(s.home, ".local", "state", "magus"),
+		p.WithheldStateDir([]string{"HOME=" + s.home, "XDG_STATE_HOME=relative"}), "xdg ignores a relative value")
+}
+
+func (s *WithheldStateSuite) TestAGrantedHomeWithholdsNothing() {
+	s.Empty(s.policy(s.home).WithheldStateDir([]string{"HOME=" + s.home}))
+}
+
+func (s *WithheldStateSuite) TestNothingIsWithheldWithoutAPolicyOrAHome() {
+	var none *Policy
+	s.Empty(none.WithheldStateDir([]string{"HOME=" + s.home}))
+	s.Empty(s.policy().WithheldStateDir(nil))
+}
