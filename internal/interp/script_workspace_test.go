@@ -19,10 +19,10 @@ func TestLoadErrorPlacesTheFailure(t *testing.T) {
 	root := t.TempDir()
 	file := filepath.Join(root, "magusfile.buzz")
 	require.NoError(t, os.WriteFile(file, nil, 0o644))
-	load := NewLoadError(&SourceLog{}, &ExecError{Path: file, Err: errors.New("buzz: line 3:1: undefined: nope")})
+	failed := &ExecError{Path: file, Err: errors.New("buzz: line 3:1: undefined: nope")}
+	load := NewLoadError(&SourceLog{}, failed)
 
-	assert.Equal(t, []string{file}, load.Files)
-	assert.Equal(t, 3, load.Line)
+	assert.Equal(t, &LoadError{Files: []string{file}, File: file, Line: 3, Msg: "undefined: nope", Err: failed}, load)
 	assert.Equal(t, "magusfile.buzz:3: undefined: nope", load.Where(root))
 
 	unplaced := NewLoadError(&SourceLog{}, errors.New("no VCS\nsee: docs"))

@@ -235,5 +235,6 @@ func recordRules(ctx context.Context, prov observability.SandboxRecorder, p *san
 func (m *Magus) editJudge() std.EditJudge {
 	return guard.EditGrader{
 		Root: m.Root(), CacheDir: m.CacheDir(), Dependencies: m.guardDependencies, Workspace: m,
+		TempBase: func(ctx context.Context) string { return sandbox.PolicyFromContext(ctx).TempBase() },
 	}.Judge()
 }

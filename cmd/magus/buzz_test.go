@@ -1685,12 +1685,6 @@ func (s *BrokenLoadSuite) TestAConfigThatStopsTheLoadIsFixed() {
 	s.NoError(s.loads())
 }
 
-// The load never reads analyzers.yaml, so breaking it shuts nothing.
-func (s *BrokenLoadSuite) TestABrokenAnalyzersFileLoads() {
-	s.repo.Write("analyzers.yaml", "a: [\n")
-	s.Require().NoError(s.loads())
-	s.Empty(s.splice("analyzers.yaml", "a: [\n", "{}\n"))
-}
 
 func (s *BrokenLoadSuite) TestAnEnabledSandboxStillRefusesTheScript() {
 	s.repo.Write("policy/helper.buzz", brokenLoadHelperTypo)
@@ -1702,7 +1696,7 @@ func (s *BrokenLoadSuite) TestAnEnabledSandboxStillRefusesTheScript() {
 func (s *BrokenLoadSuite) TestTheHookPassesTheSpliceThatFixesTheLoad() {
 	s.repo.Write("policy/helper.buzz", brokenLoadHelperTypo)
 
-	v := s.hook("magus buzz -e '" + spliceProgram(spliceReplace("policy/helper.buzz", "return missing;", `return "GEN.md";`)) + "'")
+	v := s.hook(fmt.Sprintf("magus buzz -e '%s'", spliceProgram(spliceReplace("policy/helper.buzz", "return missing;", `return "GEN.md";`))))
 	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
 }
 

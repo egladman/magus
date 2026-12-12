@@ -18,7 +18,7 @@ import (
 	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/internal/sandbox"
+
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -37,6 +37,8 @@ type EditGrader struct {
 	// not open, and LoadErr says why.
 	Workspace types.WorkspaceRepository
 	LoadErr   error
+	// TempBase is the temp dir of the sandbox policy on ctx, nil when no sandbox applies.
+	TempBase func(context.Context) string
 }
 
 // Judge is the grader as the fs writers consult it. The cache and temp dirs are not
@@ -110,7 +112,11 @@ func (g EditGrader) covered(ctx context.Context, path string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	for _, dir := range []string{g.CacheDir, os.TempDir(), sandbox.PolicyFromContext(ctx).TempBase()} {
+	ungraded := []string{g.CacheDir, os.TempDir()}
+	if g.TempBase != nil {
+		ungraded = append(ungraded, g.TempBase(ctx))
+	}
+	for _, dir := range ungraded {
 		if dir == "" {
 			continue
 		}
