@@ -65,9 +65,10 @@ func CheckpointObserver(root string, symbols SymbolReader) Observer {
 			seen.ChangedFrom = base.named
 		}
 		if seen.ChangedKnown {
-			seen.ChangedRevision = checkpointRevision(base.revision)
+			seen.ChangedRevision, seen.baseGuessed = checkpointRevision(base.revision), base.guessed
 			if !row.Integrating() {
 				seen.Landed, seen.LandedKnown, seen.LandedReason = landedSince(ctx, driver, tree, base.revision, row)
+				seen.Inherited, seen.InheritedReason = inheritedFromBase(ctx, driver, tree, base.revision, baseRef(ctx, root, driver), row)
 			}
 		}
 		seen.Present, seen.PresentKnown = presentIn(tree, row)
@@ -123,6 +124,8 @@ type diffFrom struct {
 	// named is revision as a reader is shown it, with where it came from when that is not
 	// the checkpoint, and why the merge base was not read when it was asked for and failed.
 	named string
+	// guessed says the merge base could not be read, so revision stands in for it.
+	guessed bool
 }
 
 // diffBase is the revision a holder's diff is read from: the merge base of the holder's
@@ -162,9 +165,108 @@ func diffBase(ctx context.Context, driver types.VCSDriver, tree string, row job.
 	}
 	unread := fmt.Sprintf("no merge base: %v", failed)
 	if reported := checkpointRevision(row.ReportedBase); reported != "" && !SameRevision(reported, checkpoint) {
-		return diffFrom{revision: reported, named: fmt.Sprintf("%s (the base its holder reported, not its checkpoint %s; %s)", reported, checkpoint, unread)}
+		return diffFrom{revision: reported, named: fmt.Sprintf("%s (the base its holder reported, not its checkpoint %s; %s)", reported, checkpoint, unread), guessed: true}
 	}
-	return diffFrom{revision: checkpoint, named: fmt.Sprintf("%s (its checkpoint; %s)", checkpoint, unread)}
+	return diffFrom{revision: checkpoint, named: fmt.Sprintf("%s (its checkpoint; %s)", checkpoint, unread), guessed: true}
+}
+
+// baseRef is the ref the workspace at root merges into. It reads the waiter's
+// configuration, not the job's, so a job cannot name its own base.
+func baseRef(ctx context.Context, root string, driver types.VCSDriver) string {
+	cfg, err := config.LoadWorkspaceOnly(root)
+	if err != nil {
+		return driver.Base()
+	}
+	res, err := vcs.Resolve(ctx, root, "", types.VCSOptions{Enabled: cfg.VCS.Enabled, Name: cfg.VCS.Name, BaseRef: cfg.VCS.BaseRef})
+	if err != nil {
+		return driver.Base()
+	}
+	return cmp.Or(res.Base, driver.Base())
+}
+
+// inheritedFromBase is the paths that differ from base only by merges of onto. A path
+// an own commit or an uncommitted edit touched is left out. The string says why a
+// merge could not be judged.
+func inheritedFromBase(ctx context.Context, driver types.VCSDriver, tree, base, onto string, row job.Job) ([]string, string) {
+	head, err := driver.FindCommit(ctx, tree, "")
+	if err != nil {
+		return nil, fmt.Sprintf("HEAD could not be read: %v", err)
+	}
+	commits, err := driver.RangeCommits(ctx, tree, base, head.ID, nil)
+	if err != nil {
+		return nil, fmt.Sprintf("the commits since %s could not be read: %v", base, err)
+	}
+	if !slices.ContainsFunc(commits, func(c types.Commit) bool { return len(c.Parents) > 1 }) {
+		return nil, ""
+	}
+	// A branch named after the job and parted from HEAD holds work this walk would miss.
+	if branch, err := driver.FindCommit(ctx, tree, row.ID); err == nil && branch.ID != head.ID {
+		return nil, fmt.Sprintf("branch %s stands at %s, not at HEAD %s", row.ID, branch.ID, head.ID)
+	}
+	byID := make(map[string]types.Commit, len(commits))
+	for _, c := range commits {
+		byID[c.ID] = c
+	}
+	own, err := driver.DirtyFiles(ctx, tree, nil)
+	if err != nil {
+		return nil, fmt.Sprintf("the uncommitted changes could not be read: %v", err)
+	}
+	for at := head.ID; !SameRevision(at, base); {
+		c, ok := byID[at]
+		if !ok || len(c.Parents) == 0 {
+			return nil, fmt.Sprintf("%s is not on the first-parent line of HEAD", base)
+		}
+		paths, err := committedOwn(ctx, driver, tree, onto, c)
+		if err != nil {
+			return nil, fmt.Sprintf("%s could not be judged: %v", c.ID, err)
+		}
+		own = append(own, paths...)
+		at = c.Parents[0]
+	}
+	all, err := driver.DiffTrees(ctx, tree, base, head.ID)
+	if err != nil {
+		return nil, fmt.Sprintf("the files changed since %s could not be read: %v", base, err)
+	}
+	return slices.DeleteFunc(all, func(p string) bool { return slices.Contains(own, p) }), ""
+}
+
+// committedOwn is the paths c itself changed against its first parent. A merge of onto
+// changed only those unlike both parents and unlike the merge magus recomputes from
+// them. c's message is never read.
+func committedOwn(ctx context.Context, driver types.VCSDriver, tree, onto string, c types.Commit) ([]string, error) {
+	first := c.Parents[0]
+	own, err := driver.DiffTrees(ctx, tree, first, c.ID)
+	if err != nil || len(c.Parents) != 2 || len(own) == 0 {
+		return own, err
+	}
+	second := c.Parents[1]
+	if carried, err := driver.IsAncestor(ctx, tree, second, onto); err != nil || !carried {
+		return own, err
+	}
+	// A base holding c reaches every parent of c, so it vouches for neither.
+	if holds, err := driver.IsAncestor(ctx, tree, c.ID, onto); err != nil || holds {
+		return own, err
+	}
+	// Text only: a custom merge driver would run the workspace's generators here.
+	plain, err := driver.MergeTrees(ctx, tree, types.TreeMerge{Ours: first, Theirs: second, TextOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	fromBase, err := driver.DiffTrees(ctx, tree, second, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	fromPlain, err := driver.DiffTrees(ctx, tree, plain.Tree, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	// A conflicted path's recomputed file holds markers, so matching it proves nothing.
+	for _, conflict := range plain.Conflicts {
+		fromPlain = append(fromPlain, conflict.Path)
+	}
+	return slices.DeleteFunc(own, func(p string) bool {
+		return !slices.Contains(fromBase, p) || !slices.Contains(fromPlain, p)
+	}), nil
 }
 
 // landedSince is what row's branch committed since base. A path counts only if

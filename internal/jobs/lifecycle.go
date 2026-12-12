@@ -345,6 +345,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 	seen.tries = attempts
 	seen.Stale = staleRuns(ctx, WorkTree(store.root, jobs[i]), seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(WorkTree(store.root, jobs[i]), seen, ev.result, store.generated)
+	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, jobs[i]), jobs[i], seen, ev.result, store.generated)
 	seen.namedFiles = namedFiles(WorkTree(store.root, jobs[i]), inheritPostconditions(jobs[i], jobs).EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
 
 	var taken *job.Integration
@@ -442,7 +443,7 @@ func staleRuns(ctx context.Context, tree string, seen Observed, result job.Resul
 	if tree == "" {
 		return nil
 	}
-	changed := localSources(slices.Concat(seen.Changed, result.ChangedPaths), generated)
+	changed := localSources(seen.own(slices.Concat(seen.Changed, result.ChangedPaths)), generated)
 	stale := map[string]string{}
 	for _, run := range runs {
 		if !run.Found || seen.CurrentRun.holds(ctx, tree, run) {
@@ -474,10 +475,23 @@ func rowFiles(tree string, seen Observed, result job.Result, generated func(stri
 	if seen.LandedKnown {
 		changed = seen.Landed
 	}
-	return slices.DeleteFunc(localSources(slices.Concat(changed, result.ChangedPaths), generated), func(p string) bool {
+	return slices.DeleteFunc(localSources(seen.own(slices.Concat(changed, result.ChangedPaths)), generated), func(p string) bool {
 		info, err := os.Lstat(filepath.Join(tree, filepath.FromSlash(p)))
 		return errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir()
 	})
+}
+
+// changedSources are the sources row itself changed, deletions included. False when the
+// change is unknown: none is claimed, or the diff is unread or starts from a guess.
+// A tree other than its holder's checkout is unknown too.
+func changedSources(tree string, row job.Job, seen Observed, result job.Result, generated func(string) bool) ([]string, bool) {
+	if !seen.ChangedKnown || seen.baseGuessed || row.Integrating() || len(result.ChangedPaths) == 0 {
+		return nil, false
+	}
+	if row.CheckoutRoot == "" || tree != row.CheckoutRoot {
+		return nil, false
+	}
+	return localSources(seen.own(slices.Concat(seen.Changed, seen.Landed, result.ChangedPaths)), generated), true
 }
 
 // generated reports whether p, a workspace-relative slash path, is one magus maintains
@@ -877,6 +891,7 @@ func GradeGates(ctx context.Context, store *Store, id string, observe Observer) 
 	seen.tries = job.NewAttempts(tries)
 	seen.Stale = staleRuns(ctx, WorkTree(store.root, row), seen, ev.result, store.generated, ev.runs()...)
 	seen.changedFiles = rowFiles(WorkTree(store.root, row), seen, ev.result, store.generated)
+	seen.sources, seen.sourcesKnown = changedSources(WorkTree(store.root, row), row, seen, ev.result, store.generated)
 	seen.namedFiles = namedFiles(WorkTree(store.root, row), row.EffectivePostconditions(), slices.Concat(seen.Changed, ev.result.ChangedPaths))
 	// Graded against a row whose state is cleared, so the "already verified" rule does not
 	// fire on a job that legitimately passed: this asks where the gates stand, and a job
