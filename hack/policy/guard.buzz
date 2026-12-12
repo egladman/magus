@@ -158,7 +158,24 @@ fun forkVerdict(req: CommandRequest, programs: [helpers\Program]) > GuardVerdict
     final facts = fun () > spawn\ForkCounts {
         return forkCounts(req.workspace);
     };
-    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit);
+    return spawn\decideForkLine(programs, line: req.command, read: read, observations: facts, limit: spawn\finishedBranchLimit, unwaited: unwaitedReader(req));
+}
+
+// unwaitedReader reads the job store when called, for the caller's exited rows no wait
+// graded. An unreadable store comes back as the reason, never as no rows.
+fun unwaitedReader(req: CommandRequest) > fun () > helpers\Unwaited {
+    return fun () > helpers\Unwaited {
+        var lease = "";
+        if (req.lease -> row) {
+            lease = row.id;
+        }
+        try {
+            final rows = jobSummaries(magus\workspace().jobs().jobs);
+            return helpers\Unwaited{ rows = helpers\unwaitedRows(rows, lease: lease, checkout: req.workspace) };
+        } catch (e) {
+            return helpers\Unwaited{ unknown = errorText(e) };
+        }
+    };
 }
 
 // forkCounts is magus\workspace().forkObservations() for the fork rule.
@@ -254,7 +271,7 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
         baseBranch: baseBranch, line: req.command, files: bodyFiles(texts, dir: req.dir),
         diff: pullRequests\pullRequestDiff(req.workspace), judge: pullRequests\judgeRunner(req.workspace), once: once,
         publishing: Publishing{ pusher = pusher, current = currentBranch(req), remote = requestRemote(req), topic = topic,
-            verified = fun () > GuardVerdict { return pushes\decidePush(req.push, read: pushes\readUnverified); } },
+            verified = fun () > GuardVerdict { return pushes\decideUnwaitedPush(req.push, pending: unwaitedReader(req), read: pushes\readUnverified); } },
         reads: host\readsFrom(req.workspace, dir: req.dir), workflow: pullRequests\ciWorkflowAt(req.workspace));
     return lastWord(req, programs: programs, decided: decided, forked: forked, once: once);
 }
@@ -601,9 +618,29 @@ fun spawnFacts(req: SpawnRequest) > spawn\Spawn {
 fun jobSummaries(jobs: [Job]) > [helpers\JobSummary] {
     final read = mut [<helpers\JobSummary>];
     foreach (row in jobs) {
-        read.append(helpers\JobSummary{ id = row.id, parent = row.parent, state = row.state, checkoutRoot = row.checkoutRoot });
+        read.append(helpers\JobSummary{ id = row.id, parent = row.parent, state = row.state, checkoutRoot = row.checkoutRoot, rejected = row.rejection != null, forkedIn = row.forkedIn });
     }
     return read;
+}
+
+test "the root's exited rows nobody waited on are the ones its own checkout forked" {
+    final rows = jobSummaries([
+        Job{ id = "done", state = magus\JobState.exited, forkedIn = "/w" },
+        Job{ id = "graded", state = magus\JobState.exited, forkedIn = "/w", rejection = JobRejection{} },
+        Job{ id = "kid", state = magus\JobState.exited, parent = "done", forkedIn = "/w" },
+        Job{ id = "away", state = magus\JobState.exited, forkedIn = "/elsewhere" },
+        Job{ id = "live", state = magus\JobState.running, forkedIn = "/w" },
+    ]);
+    std\assert(helpers\unwaitedRows(rows, lease: "", checkout: "/w").join(",") == "done", message: "the root's rows");
+    std\assert(helpers\unwaitedRows(rows, lease: "done", checkout: "/w").join(",") == "kid", message: "a worker's rows");
+}
+
+test "a push over an unwaited row is refused through the verified closure" {
+    final over = fun () > helpers\Unwaited { return helpers\Unwaited{ rows = ["hfix/a"] }; };
+    final v = decidePushAs(magus\AgentRole.root, title: "", lease: "", verified: fun () > GuardVerdict {
+        return pushes\decideUnwaitedPush(CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" }, pending: over, read: pushes\readUnverified);
+    });
+    std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified" and v.reason.indexOf("./magus job wait hfix/a") != null, message: v.reason);
 }
 
 test "Codex retries a hidden brief through task_name and Claude keeps description" {

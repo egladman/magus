@@ -9,9 +9,29 @@ import "std";
 import "magus";
 import "result";
 import "./hack/policy/verdict" as verdict;
+import "./hack/policy/helpers" as helpers;
 
 // named is how many unread files a reply lists by path.
 final named = 5;
+
+// decideUnwaitedPush is decidePush behind the rows the caller forked that exited with no
+// `job wait` run on them. A push over one refuses under push-unverified, so a finding in its
+// result cannot be skipped. pending runs only for a line that pushes. An unreadable store
+// advises: the push is judged as usual and the reply carries the note.
+export fun decideUnwaitedPush(push: CommandPush?, pending: fun () > helpers\Unwaited, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>) > GuardVerdict {
+    if (push == null) {
+        return magus\guard.defer();
+    }
+    final held = helpers\unwaitedVerdict(pending(), doing: "push", rule: "push-unverified");
+    if (held.decision == magus\GuardDecision.deny) {
+        return held;
+    }
+    final judged = decidePush(push, read: read);
+    if (judged.decision == magus\GuardDecision.defer) {
+        return held;
+    }
+    return judged;
+}
 
 // readUnverified is magus\workspace(dir).unverified(revision), its raise returned as a value.
 export fun readUnverified(dir: str, revision: str) > result\Result::<UnverifiedReport> {
@@ -296,6 +316,43 @@ test "a narrow reader precedes a generator when lint is absent" {
         UnverifiedFile{ path = "other.yaml", declared = true, commands = ["magus run check ."] },
     ]);
     std\assert(lines.len() == 1 and lines[0] == "magus run check .", message: lines.join("\n"));
+}
+
+fun rowsPending(rows: [str], unknown: str = "", asked: mut [str]) > fun () > helpers\Unwaited {
+    return fun () > helpers\Unwaited {
+        asked.append("read");
+        return helpers\Unwaited{ rows = rows, unknown = unknown };
+    };
+}
+
+test "a push over an exited row nobody waited on is refused before any read" {
+    final asked = mut [<str>];
+    final reads = mut [<str>];
+    final v = decideUnwaitedPush(pushed, pending: rowsPending(["hfix/a"], asked: asked), read: stub(UnverifiedReport{}, asked: reads));
+    std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified", message: v.reason);
+    std\assert(v.reason.indexOf("./magus job wait hfix/a") != null, message: v.reason);
+    std\assert(reads.len() == 0, message: "read {reads.len()} times");
+    verdict\assertVerdict(v.reason, label: "a push over unwaited rows");
+}
+
+test "a push with nothing pending is judged as before" {
+    final reads = mut [<str>];
+    final v = decideUnwaitedPush(pushed, pending: rowsPending([], asked: mut [<str>]), read: stub(UnverifiedReport{ revision = pushed.revision }, asked: reads));
+    std\assert(v.decision == magus\GuardDecision.defer and reads.len() == 1, message: v.reason);
+}
+
+test "an unreadable store advises and the push is still judged" {
+    final clean = decideUnwaitedPush(pushed, pending: rowsPending([], unknown: "store locked", asked: mut [<str>]), read: stub(UnverifiedReport{ revision = pushed.revision }, asked: mut [<str>]));
+    std\assert(clean.decision == magus\GuardDecision.advise and clean.reason.indexOf("store locked") != null, message: clean.reason);
+    final report = UnverifiedReport{ revision = pushed.revision, unverified = [UnverifiedFile{ path = "a.go", declared = true, commands = ["magus run go-test ."] }] };
+    final refused = decideUnwaitedPush(pushed, pending: rowsPending([], unknown: "store locked", asked: mut [<str>]), read: stub(report, asked: mut [<str>]));
+    std\assert(refused.decision == magus\GuardDecision.deny, message: refused.reason);
+}
+
+test "the rows are never read for a line that pushes nothing" {
+    final asked = mut [<str>];
+    final v = decideUnwaitedPush(null, pending: rowsPending(["a"], asked: asked), read: stub(UnverifiedReport{}, asked: mut [<str>]));
+    std\assert(v.decision == magus\GuardDecision.defer and asked.len() == 0, message: "read {asked.len()} times");
 }
 
 test "a line that publishes nothing is allowed without a read" {
