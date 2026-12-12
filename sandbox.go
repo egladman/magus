@@ -5,11 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/egladman/magus/internal/config"
@@ -234,77 +231,9 @@ func recordRules(ctx context.Context, prov observability.SandboxRecorder, p *san
 	})
 }
 
-// editJudge grades a Buzz fs write to an existing workspace file
-// with guard.GradeEdit, the grader `refs --rename` uses.
-// The cache and temp dirs are not graded.
-// In a target run a declared output passes: the run makes it.
+// editJudge grades a Buzz fs write as this workspace's hook would the same edit.
 func (m *Magus) editJudge() std.EditJudge {
-	root := canonical(m.Root())
-	rel := func(ctx context.Context, path string) (string, bool) {
-		real := filepath.Clean(path)
-		if real == "" || !within(root, real) {
-			return "", false
-		}
-		for _, dir := range []string{m.CacheDir(), os.TempDir(), sandbox.PolicyFromContext(ctx).TempBase()} {
-			// A temp dir holding the workspace would skip all of it.
-			if d := canonical(dir); d != "" && !within(d, root) && within(d, real) {
-				return "", false
-			}
-		}
-		r, err := filepath.Rel(root, real)
-		return filepath.ToSlash(r), err == nil
-	}
-	var once sync.Once
-	var deps guard.Dependencies
-	var depsErr error
-	return std.EditJudge{
-		Covers: func(ctx context.Context, path string) bool {
-			_, ok := rel(ctx, path)
-			return ok
-		},
-		Grade: func(ctx context.Context, path string, before, after []byte) error {
-			r, ok := rel(ctx, path)
-			if !ok {
-				return fmt.Errorf("fs write %s: refused: it left the workspace while being judged", path)
-			}
-			once.Do(func() { deps, depsErr = m.guardDependencies(ctx) })
-			if depsErr != nil {
-				return fmt.Errorf("fs write %s: refused: the guard rules that grade it did not load: %w", r, depsErr)
-			}
-			inRun := types.ActiveDispatchFromContext(ctx) != nil
-			rule, reason := guard.GradeEdit(ctx, deps, m, r, before, after, guard.EditGrade{
-				DryRun: std.IsEditPreview(ctx),
-				InRun:  inRun,
-			})
-			switch {
-			case reason == "":
-				return nil
-			case rule == "":
-				return fmt.Errorf("fs write %s: refused: %s", r, reason)
-			}
-			return fmt.Errorf("fs write %s: refused by the guard [%s]: %s", r, rule, reason)
-		},
-	}
-}
-
-// canonical is path absolute with symlinks resolved, "" when unresolvable.
-func canonical(path string) string {
-	if path == "" {
-		return ""
-	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return ""
-	}
-	abs, err := filepath.Abs(real)
-	if err != nil {
-		return ""
-	}
-	return abs
-}
-
-// within reports whether path is dir or lies under it.
-func within(dir, path string) bool {
-	r, err := filepath.Rel(dir, path)
-	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
+	return guard.EditGrader{
+		Root: m.Root(), CacheDir: m.CacheDir(), Dependencies: m.guardDependencies, Workspace: m,
+	}.Judge()
 }

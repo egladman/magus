@@ -191,9 +191,29 @@ The remedy depends on who is asking:
   session builds it in the root and places a copy in the worker's checkout with
   `hack/dev/bootstrap-worktree.buzz`, so the deny tells the worker to ask for that.
 
-A failure that is not a stale binary, such as a typo in a magusfile, still denies only the
-calls a previously loaded policy gated, under the `policy-unloaded` rule, and still names
-the failing line.
+A failure that is not a stale binary, such as a typo in a magusfile, denies the calls that
+change state under the `policy-unloaded` rule, and names the file and line to fix.
+
+### Fixing a tree that does not load
+
+Splice still works while the workspace does not load, from `magus buzz` and from the MCP
+`splice` tool. It writes only the files the failed load read, and the files a missing
+import would have been read from. Every other path is refused, and the refusal names the
+file and line to fix first. The same built-in, lease and committed rules grade the edit as
+while the tree loads.
+
+- Nothing can say which files are declared outputs until the load works. A generated
+  `.buzz` file the load reads can therefore be edited by hand. In a checkout whose own
+  `./magus` matches the tree, a commit stays refused until the tree loads. With no
+  `./magus` there, the commit passes once the committed rules pass it.
+- The hook judges the `magus buzz` line first. It passes when the committed rules load. When
+  they fail too, the line is denied as above, and a person makes the fix.
+- With the sandbox on, `magus buzz` refuses the whole script until the tree loads.
+- `magus.yaml` that does not parse stops every magus command before any script runs, so
+  splice cannot fix it.
+- A server that opened the workspace before the break knows its declared outputs. It
+  restricts splice only when the break stops the guard rules themselves from loading. A
+  server started on a broken tree answers every tool with the failure.
 
 Two cases still fail open. A magus too old to run `magus shell` at all never produces a
 verdict, so the host's hook reports its own error and the call goes ahead; `magus doctor`

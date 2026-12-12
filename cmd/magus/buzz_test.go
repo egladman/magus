@@ -36,6 +36,7 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
@@ -1528,6 +1529,195 @@ func (s *BuzzRunnerTestSuite) TestATestRunIsRecordedWithItsTestLines() {
 	s.Require().Error(s.records[1].Err)
 	s.Contains(string(s.records[1].Out), `FAIL  test "b.buzz"`)
 	s.Contains(string(s.records[1].Out), "0 passed, 1 failed, 0 skipped")
+}
+
+// BrokenLoadSuite edits a consumer's workspace that does not load: committed guard rules,
+// no hack/policy, no lease. Splice is the one way an agent writes it.
+type BrokenLoadSuite struct {
+	suite.Suite
+	repo *testkit.Repo
+}
+
+func TestBrokenLoadSuite(t *testing.T) { suite.Run(t, new(BrokenLoadSuite)) }
+
+const (
+	brokenLoadMagusfile = `import "magus";
+import "./policy/helper";
+
+magus\project({"outputs": [helper\output()]});
+`
+	// These pass every call.
+	brokenLoadRules = `
+magus\guard.command(fun (req: CommandRequest) > GuardVerdict { return magus\guard.defer(); });
+magus\guard.write(fun (req: WriteRequest) > GuardVerdict { return magus\guard.defer(); });
+`
+	// This denies every command; nope() breaks the load from inside it.
+	brokenLoadDeny = `
+magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
+    nope();
+    return magus\guard.deny("uncommitted rule");
+});
+`
+	brokenLoadHelper = `namespace helper;
+
+export fun output() > str {
+    return "GEN.md";
+}
+`
+	brokenLoadHelperTypo = `namespace helper;
+
+export fun output() > str {
+    return missing;
+}
+`
+)
+
+func (s *BrokenLoadSuite) SetupTest() {
+	t := s.T()
+	testkit.Isolate(t)
+	t.Cleanup(snapshotGlobals())
+	resetOpenedWorkspaces(t)
+	s.repo = testkit.NewRepository(t, map[string]string{
+		"magus.yaml":         "{}\n",
+		"magusfile.buzz":     brokenLoadMagusfile + brokenLoadRules,
+		"policy/helper.buzz": brokenLoadHelper,
+		"notes.txt":          "before\n",
+		"GEN.md":             "generated\n",
+	})
+	t.Chdir(s.repo.Root())
+}
+
+// splice runs one inline program that replaces old with new in path, and returns what the
+// apply answered: the refusal, or "" for a write.
+func (s *BrokenLoadSuite) splice(path, old, new string) string {
+	return s.run(spliceReplace(path, old, new))
+}
+
+func (s *BrokenLoadSuite) run(change string) string {
+	resetOpenedWorkspaces(s.T())
+	var err error
+	out := testkit.CaptureStdout(s.T(), func() {
+		err = buzzCommand(testkit.WithEnvResolver(s.T().Context()), "", []string{"-e", spliceProgram(change)})
+	})
+	s.Require().NoError(err)
+	return strings.TrimSpace(out)
+}
+
+func spliceReplace(path, old, new string) string {
+	return fmt.Sprintf("splice\\replace(`%s`, old: `%s`, new: `%s`)", path, old, new)
+}
+
+func spliceProgram(change string) string {
+	return fmt.Sprintf("import \"std\";\nimport \"splice\";\n"+
+		"final done = splice\\apply(splice\\plan([%s]));\n"+
+		"if (done.error != null) { std\\print(done.error!.message); }\n", change)
+}
+
+func (s *BrokenLoadSuite) loads() error {
+	m, err := magus.Open(testkit.WithEnvResolver(s.T().Context()), s.repo.Root(), magus.WithSpawnRule(tier.Ceiling))
+	if err == nil {
+		_ = m.Close()
+	}
+	return err
+}
+
+func (s *BrokenLoadSuite) hook(line string) verdict.Judgment {
+	root := s.repo.Root()
+	ctx := guard.WithLocation(testkit.WithEnvResolver(s.T().Context()), s.T().TempDir(), root, root)
+	return guard.Judge(ctx, guardDependencies(ctx, ""), guard.Request{Input: line, Host: "claude-code", Session: line})
+}
+
+func (s *BrokenLoadSuite) TestAnImportedFileIsFixed() {
+	s.repo.Write("policy/helper.buzz", brokenLoadHelperTypo)
+	s.Require().Error(s.loads())
+
+	s.Empty(s.splice("policy/helper.buzz", "return missing;", `return "GEN.md";`))
+	s.NoError(s.loads())
+}
+
+func (s *BrokenLoadSuite) TestTheMagusfileIsFixed() {
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+brokenLoadRules+"nope();\n")
+	s.Require().Error(s.loads())
+
+	s.Empty(s.splice("magusfile.buzz", "nope();\n", ""))
+	s.NoError(s.loads())
+}
+
+// A file the load never read stays refused, and so does a declared output.
+func (s *BrokenLoadSuite) TestAnyOtherFileIsRefusedNamingTheFix() {
+	s.repo.Write("policy/helper.buzz", brokenLoadHelperTypo)
+	const fix = "fix this first, with splice: policy/helper.buzz:4: undefined: missing"
+
+	s.Contains(s.splice("notes.txt", "before", "after"), fix)
+	s.Contains(s.splice("GEN.md", "generated", "by hand"), fix)
+	for path, want := range map[string]string{"notes.txt": "before\n", "GEN.md": "generated\n"} {
+		got, err := os.ReadFile(s.repo.Path(path))
+		s.Require().NoError(err)
+		s.Equal(want, string(got))
+	}
+}
+
+func (s *BrokenLoadSuite) TestADeclaredOutputIsRefusedWhileTheTreeLoads() {
+	s.Require().NoError(s.loads())
+	s.Contains(s.splice("GEN.md", "generated", "by hand"), "a declared output of")
+}
+
+// A missing import is repaired by creating the file it names.
+func (s *BrokenLoadSuite) TestAMissingImportIsCreated() {
+	s.Require().NoError(os.Remove(filepath.Join(s.repo.Root(), "policy", "helper.buzz")))
+	s.Require().Error(s.loads())
+
+	s.Empty(s.run(fmt.Sprintf("splice\\create(`policy/helper.buzz`, content: `%s`)", brokenLoadHelper)))
+	s.NoError(s.loads())
+}
+
+// magus.yaml that parses and still stops the load is repaired like any file it reads.
+func (s *BrokenLoadSuite) TestAConfigThatStopsTheLoadIsFixed() {
+	s.repo.Write("magus.yaml", "spells:\n  symbol_indexers: [nope]\n")
+	s.Require().Error(s.loads())
+
+	s.Empty(s.splice("magus.yaml", "spells:\n  symbol_indexers: [nope]\n", "{}\n"))
+	s.NoError(s.loads())
+}
+
+// The load never reads analyzers.yaml, so breaking it shuts nothing.
+func (s *BrokenLoadSuite) TestABrokenAnalyzersFileLoads() {
+	s.repo.Write("analyzers.yaml", "a: [\n")
+	s.Require().NoError(s.loads())
+	s.Empty(s.splice("analyzers.yaml", "a: [\n", "{}\n"))
+}
+
+func (s *BrokenLoadSuite) TestAnEnabledSandboxStillRefusesTheScript() {
+	s.repo.Write("policy/helper.buzz", brokenLoadHelperTypo)
+	globalCfg.Sandbox.Mode = types.SandboxModeBestEffort
+	_, err := openUnloadedWorkspace(s.repo.Root(), &interp.SourceLog{}, errors.New("broken"))
+	s.EqualError(err, "broken")
+}
+
+func (s *BrokenLoadSuite) TestTheHookPassesTheSpliceThatFixesTheLoad() {
+	s.repo.Write("policy/helper.buzz", brokenLoadHelperTypo)
+
+	v := s.hook("magus buzz -e '" + spliceProgram(spliceReplace("policy/helper.buzz", "return missing;", `return "GEN.md";`)) + "'")
+	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+}
+
+// Breaking a rule nobody committed does not free the calls it denied.
+func (s *BrokenLoadSuite) TestABreakInsideAnUncommittedRuleStaysDenied() {
+	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+strings.Replace(brokenLoadDeny, "    nope();\n", "", 1))
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision, "the rule denies while it loads")
+
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+brokenLoadDeny)
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision)
+	s.Equal(verdict.Deny, s.hook("git push origin HEAD:topic").Decision)
+}
+
+func (s *BrokenLoadSuite) TestABrokenMagusfileNeverCommittedStaysDenied() {
+	s.repo.Git("rm", "-q", "--cached", "magusfile.buzz")
+	s.repo.Git("commit", "-q", "-m", "untrack the magusfile")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+brokenLoadDeny)
+	s.Equal(verdict.Deny, s.hook("touch notes.txt").Decision)
+	s.Equal(verdict.Deny, s.hook("git push origin HEAD:topic").Decision)
 }
 
 func (s *BuzzRunnerTestSuite) TestARecordedRunWithNoRecorderFails() {

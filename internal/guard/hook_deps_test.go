@@ -2,11 +2,19 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/interp"
+	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/types"
 )
 
 // CheckoutJudgeDepsSuite judges from a hook whose working directory is a magus
@@ -35,6 +43,65 @@ func (s *CheckoutJudgeDepsSuite) SetupTest() {
 func (s *CheckoutJudgeDepsSuite) TestAnUndelegatedForeignJudgeLoadsNothing() {
 	deps := checkoutJudgeDeps(context.Background(), Dependencies{}, s.root, s.binary)
 	s.Error(deps.LoadFailure)
+}
+
+// EditGraderSuite grades writes to a workspace that did not open.
+type EditGraderSuite struct {
+	suite.Suite
+	root   string
+	load   *interp.LoadError
+	grader EditGrader
+}
+
+func TestEditGraderSuite(t *testing.T) { suite.Run(t, new(EditGraderSuite)) }
+
+func (s *EditGraderSuite) SetupTest() {
+	testkit.Isolate(s.T())
+	s.root = s.T().TempDir()
+	file := filepath.Join(s.root, "policy", "helper.buzz")
+	s.load = &interp.LoadError{Files: []string{file}, File: file, Line: 4, Msg: "undefined: missing", Err: errors.New("broken")}
+	s.grader = EditGrader{
+		Root: s.root, CacheDir: s.T().TempDir(), LoadErr: s.load,
+		Dependencies: func(context.Context) (Dependencies, error) { return Dependencies{}, nil },
+	}
+}
+
+func (s *EditGraderSuite) grade(rel string) error {
+	return s.grader.Judge().Grade(s.T().Context(), filepath.Join(canonicalPath(s.root), rel), []byte("a"), []byte("b"))
+}
+
+func (s *EditGraderSuite) TestAFileTheLoadReadsPasses() { s.NoError(s.grade("policy/helper.buzz")) }
+
+func (s *EditGraderSuite) TestAnyOtherFileIsRefused() {
+	s.EqualError(s.grade("notes.txt"), "fs write notes.txt: refused: this workspace does not load, so only the files its load reads can be written; fix this first, with splice: policy/helper.buzz:4: undefined: missing")
+}
+
+// An untyped failure lists no file, so it opens none.
+func (s *EditGraderSuite) TestAFailureThatListsNoFileRefusesEveryFile() {
+	s.grader.LoadErr = errors.New("broken")
+	s.ErrorContains(s.grade("policy/helper.buzz"), "fix this first, with splice: broken")
+}
+
+func (s *EditGraderSuite) TestNoWorkspaceAndNoFailureRefuses() {
+	s.grader.LoadErr = nil
+	s.ErrorContains(s.grade("policy/helper.buzz"), "its workspace is not open")
+}
+
+func (s *EditGraderSuite) TestRulesThatDoNotResolveRefuse() {
+	s.grader.Dependencies = func(context.Context) (Dependencies, error) { return Dependencies{}, errors.New("no rules") }
+	s.ErrorContains(s.grade("policy/helper.buzz"), "no rules")
+}
+
+// A write rule still judges the file that repairs the load.
+func (s *EditGraderSuite) TestTheWriteRuleJudgesTheRepair() {
+	s.grader.Dependencies = func(context.Context) (Dependencies, error) {
+		return Dependencies{ApprovedWriteRule: func(context.Context) (workspace.WriteRule, error) {
+			return func(context.Context, types.WriteRequest, hint.Gate) (verdict.Verdict, error) {
+				return verdict.Verdict{Decision: verdict.Deny, Reason: "not yours"}, nil
+			}, nil
+		}}, nil
+	}
+	s.ErrorContains(s.grade("policy/helper.buzz"), "not yours")
 }
 
 func (s *CheckoutJudgeDepsSuite) TestADelegateKeepsItsRules() {

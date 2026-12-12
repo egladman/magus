@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egladman/magus"
@@ -18,6 +19,7 @@ import (
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/sandbox/filesystem"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
@@ -118,6 +120,50 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 			require.NoFileExists(t, path)
 		}
 	}
+}
+
+// A server opened before the break grades each call by the rules on disk, and knows the
+// declared outputs it opened with.
+func TestSpliceOnAServerOpenedBeforeTheBreakWritesOnlyTheFix(t *testing.T) {
+	const (
+		loads  = "import \"magus\";\nmagus\\project({\"outputs\": [\"GEN.md\"]});\nmagus\\guard.write(fun (req: WriteRequest) > GuardVerdict { return magus\\guard.defer(); });\n"
+		broken = "import \"magus\";\nmagus\\project({\"outputs\": [\"GEN.md\"]});\nmagus\\guard.write(fun (req: WriteRequest) > GuardVerdict { nope(); return magus\\guard.defer(); });\n"
+	)
+	testkit.Isolate(t)
+	repo := testkit.NewRepository(t, map[string]string{"magus.yaml": "{}\n", "magusfile.buzz": loads, "notes.txt": "before\n", "GEN.md": "generated\n"})
+	m, err := magus.Open(testkit.WithEnvResolver(t.Context()), repo.Root(), magus.WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Close() })
+	tool := &spliceTool{workspace: m}
+	handler := authorize(declaredParams(descriptor(t, hint.ToolSplice), adapt(tool)))
+	ctx := recorder.ContextWithCredential(testkit.WithEnvResolver(t.Context()), auth.CredentialStdio())
+	apply := func(file, old, new string) string {
+		doc := fmt.Sprintf("## %s\n```old\n%s\n```\n```new\n%s\n```\n", file, old, new)
+		result, err := handler(ctx, callRequest(tool.Name(), map[string]any{"document": doc, "apply": true}))
+		require.NoError(t, err)
+		data, err := json.Marshal(result.StructuredContent)
+		require.NoError(t, err)
+		return string(data)
+	}
+
+	repo.Write("magusfile.buzz", broken)
+	const fix = "only the files its load reads can be written; fix this first, with splice: magusfile.buzz:3: undefined: nope"
+	assert.Contains(t, apply("notes.txt", "before", "after"), fix)
+	assert.Contains(t, apply("GEN.md", "generated", "by hand"), fix)
+	assert.Equal(t, "before\n", readSpliceFile(t, repo.Path("notes.txt")))
+
+	_, rule, _ := strings.Cut(strings.TrimSpace(broken), "]});\n")
+	apply("magusfile.buzz", rule, strings.Replace(rule, "nope(); ", "", 1))
+	assert.Equal(t, loads, readSpliceFile(t, repo.Path("magusfile.buzz")))
+	apply("notes.txt", "before", "after")
+	assert.Equal(t, "after\n", readSpliceFile(t, repo.Path("notes.txt")))
+
+	// A break outside the rules leaves them loaded, so this server grades as it did.
+	repo.Write("magusfile.buzz", loads+"nope();\n")
+	apply("notes.txt", "after", "again")
+	assert.Equal(t, "again\n", readSpliceFile(t, repo.Path("notes.txt")))
+	assert.Contains(t, apply("GEN.md", "generated", "by hand"), "a declared output of")
+	assert.Equal(t, "generated\n", readSpliceFile(t, repo.Path("GEN.md")))
 }
 
 func TestSplicePublicProtocolPlansAndApplies(t *testing.T) {
