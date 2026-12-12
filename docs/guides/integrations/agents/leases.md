@@ -106,7 +106,7 @@ and the one check it runs. It replaces any job with the same id.
 ```sh
 magus job fork <job> \
   --instructions 'move the store' \
-  --write-paths internal/job/store.go,internal/job/store_test.go \
+  --write-paths internal/jobs/store.go,internal/jobs/store_test.go \
   --check 'test internal/job'
 
 magus job fork --stdin < job.json   # the same job as a record
@@ -296,7 +296,7 @@ intersect, each side's own declarations kept apart, because they are rarely the
 same string and which job claimed which is the part a reader acts on. Derived on
 the read and stored nowhere, so it cannot go out of date with the rows. A path
 is compared by containment (a job owning `internal/job` overlaps one owning
-`internal/job/store.go`) and a glob is judged by the directories it names, which
+`internal/jobs/store.go`) and a glob is judged by the directories it names, which
 over-reports rather than misses a pair. A job in a terminal state is in no pair,
 because a finished or released job is not competing for anything. Two jobs
 claiming different declarations of one file are still listed, with

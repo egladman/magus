@@ -1614,10 +1614,6 @@ proofread:
     internal/proc/endpoint/endpoint.go: {code-comment-sentence: 1}
     internal/proc/endpoint/listen.go: {code-comment-budget: 1, code-comment-sentence: 2}
     internal/proc/endpoint/listen_test.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    internal/proc/endpoint/socketpath_darwin.go: {code-comment-sentence: 1}
-    internal/proc/endpoint/socketpath_darwin_test.go: {code-comment-sentence: 1}
-    internal/proc/endpoint/socketpath_linux.go: {code-comment-budget: 1, code-comment-sentence: 2}
-    internal/proc/endpoint/socketpath_linux_test.go: {code-comment-sentence: 1}
     internal/proc/errors.go: {code-comment-budget: 3, code-comment-sentence: 6, comment-caps: 2}
     internal/proc/errors_test.go: {code-comment-sentence: 1, comment-caps: 1}
     internal/proc/exchange.go: {code-comment-budget: 4, code-comment-sentence: 3, comment-caps: 1, comment-history: 1}

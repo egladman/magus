@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A socket path far past sun_path is bound and dialed through its directory, and the
-// socket is where the path says: the listener reports it, a byte crosses it, and
-// closing the listener removes it.
+// A socket path far past sun_path is bound and dialed through its directory.
+// The socket is where the path says: the listener reports it, a byte crosses it,
+// and closing the listener removes it.
 func TestAPathLongerThanSocketPathBindsAndDialsOnLinux(t *testing.T) {
 	dir := t.TempDir()
 	for len(dir) < 200 {
