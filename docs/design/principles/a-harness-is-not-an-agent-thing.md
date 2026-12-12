@@ -24,7 +24,9 @@ the harness more often and more strictly, because advice that only prints is
 routed around ([ADR 0013](../../decisions/0013-the-guard-denies.md)), but the
 harness itself is not about agents. That is why magus builds it as developer
 tooling first, and why nearly every rule the guard enforces is a rule a person
-would want too.
+would want too. The same holds for the record a session keeps: it belongs to
+no agent, and a host's format lives with that host
+([A session belongs to no agent](a-session-belongs-to-no-agent.md)).
 
 ## Enforced by
 
@@ -57,5 +59,6 @@ agent reads it and skips it, and nothing checks either of them.
 
 - [Determinism at chosen points](../judgment/determinism-at-chosen-points.md)
 - [Friction that carries meaning](friction-that-carries-meaning.md)
+- [A session belongs to no agent](a-session-belongs-to-no-agent.md)
 - [The model proposes, the harness executes](the-model-proposes-the-harness-executes.md)
 - [Glossary: harness](../../glossary/harness.md)
