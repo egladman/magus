@@ -26,6 +26,7 @@ import (
 	buzzengine "github.com/egladman/magus/internal/interp/engine/buzz"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/parsecache"
+	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/readlog"
 	"github.com/egladman/magus/internal/sandbox"
 	remotespell "github.com/egladman/magus/internal/spell/remote"
@@ -656,11 +657,10 @@ func warnBytecodeStore(ctx context.Context, said map[string]bool, code types.Dia
 		// Each write names a new temporary file in the same store.
 		key = msg + "\x00permission"
 	}
-	if command, _ := ctx.Value(bytecodeWarningsKey{}).(*sync.Map); command != nil {
-		if _, seen := command.LoadOrStore(key, true); seen {
-			return
-		}
-	} else if said != nil {
+	if saidForCommand(ctx, key) {
+		return
+	}
+	if said != nil && ctx.Value(bytecodeWarningsKey{}) == nil {
 		if said[key] {
 			return
 		}
@@ -674,8 +674,23 @@ func warnBytecodeStore(ctx context.Context, said map[string]bool, code types.Dia
 	log.WarnContext(ctx, msg, append(attrs, attr.Error(cause))...)
 }
 
+// saidForCommand reports whether key was already said under ctx's command, and marks it
+// said. With no command on ctx it is always false.
+func saidForCommand(ctx context.Context, key string) bool {
+	command, _ := ctx.Value(bytecodeWarningsKey{}).(*sync.Map)
+	if command == nil {
+		return false
+	}
+	_, seen := command.LoadOrStore(key, true)
+	return seen
+}
+
 func reportNoBytecodeStore(ctx context.Context, dir string, err error) {
-	if errors.Is(err, errForeignSourceReader) {
+	withheld := errors.Is(err, ErrStateWithheld)
+	if withheld && saidForCommand(ctx, ErrStateWithheld.Error()) {
+		return
+	}
+	if withheld || errors.Is(err, errForeignSourceReader) {
 		slog.With(attr.Component("interp")).DebugContext(ctx, "magusfile compiles on every load: no bytecode store", slog.String("dir", dir), attr.Error(err))
 		return
 	}
@@ -880,6 +895,10 @@ func (s PolicyStore) Verify(body []byte, seal string) bool {
 	return hmac.Equal([]byte(s.Seal(body)), []byte(seal))
 }
 
+// ErrStateWithheld is a process with no sealing key on purpose: the magus that started it
+// confined it away from the state directory and said so.
+var ErrStateWithheld = errors.New("the sandbox this magus runs in withholds the sealing key")
+
 // bytecodeSecret reads the key chunks are sealed with, creating it on first use.
 // It lives in the state dir, apart from the cache it protects.
 func bytecodeSecret() ([]byte, error) {
@@ -888,6 +907,9 @@ func bytecodeSecret() ([]byte, error) {
 		return nil, err
 	}
 	dir := filepath.Join(base, "magus")
+	if spawn.WithheldStateDir() == dir {
+		return nil, ErrStateWithheld
+	}
 	path := filepath.Join(dir, "buzz-bytecode.key")
 	read := func() ([]byte, error) {
 		secret, err := os.ReadFile(path)

@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/sessions"
@@ -461,6 +463,34 @@ func (s *PolicySnapshotSuite) TestADegradedJudgmentWithNoBudgetWritesNoRecordAnd
 	s.ErrorContains(finish(ctx, 0), "time budget was spent")
 	s.NoFileExists(filepath.Join(cacheDir, "degraded.jsonl"), "a spent budget writes nothing")
 	s.NoFileExists(filepath.Join(cacheDir, "degraded.jsonl.lock"), "a spent budget waits on no lock")
+}
+
+func (s *PolicySnapshotSuite) captureLog() *bytes.Buffer {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	s.T().Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+func (s *PolicySnapshotSuite) TestAWithheldStateDirectoryIsNotDegraded() {
+	s.T().Setenv(config.StateWithheldEnvVar, filepath.Join(os.Getenv("XDG_STATE_HOME"), "magus"))
+	logs := s.captureLog()
+
+	deps, rules := NewDependencies(s.T().Context(), s.wiring(s.repo))
+	s.NotNil(rules, "the judgment loads the policy")
+	s.Equal(verdict.Verdict{Decision: verdict.Deny, Reason: "committed"}, s.command(deps))
+	s.NotContains(logs.String(), "level=WARN", "a degraded cause always warns")
+	s.Contains(logs.String(), interp.ErrStateWithheld.Error())
+}
+
+func (s *PolicySnapshotSuite) TestAnUnusableStateDirectoryStillWarns() {
+	s.Require().NoError(os.WriteFile(filepath.Join(os.Getenv("XDG_STATE_HOME"), "magus"), nil, 0o600))
+	logs := s.captureLog()
+	ctx, _ := types.WithDegradedRun(s.T().Context())
+
+	NewDependencies(ctx, s.wiring(s.repo))
+	s.Contains(logs.String(), "[MGS3063]")
 }
 
 func (s *PolicySnapshotSuite) TestAnEditedPolicySourceMisses() {
