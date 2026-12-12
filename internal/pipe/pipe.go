@@ -290,6 +290,8 @@ func ancestorShells(exec func(pid int) ([]string, pipepeer.ExecState), ancestors
 		if minted[pid] || pipepeer.SameExecutable(pid) {
 			return nil, pipepeer.ExecOther
 		}
+		// Steps between samples go uncounted: a capturing program's timers would hold every
+		// run to execWait.
 		if a, err := pipepeer.Sample(pid); err != nil || a.Runnable {
 			delete(restingSince, pid)
 			return nil, pipepeer.ExecPending

@@ -28,8 +28,9 @@ type Activity struct {
 	Runnable bool
 	// Parent is set while it has a child.
 	Parent bool
-	// Switches counts what it has done so far, in context switches and system calls. A
-	// process that does nothing between two samples leaves it where it was.
+	// Switches counts what its threads have done, in context switches and system calls.
+	// It stays put while the process does nothing. An exiting thread can take its count
+	// along, so compare two samples for equality, never order.
 	Switches uint64
 }
 
