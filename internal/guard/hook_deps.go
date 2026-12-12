@@ -41,8 +41,9 @@ type EditGrader struct {
 	TempBase func(context.Context) string
 }
 
-// Judge is the grader as the fs writers consult it. The cache and temp dirs are not
-// graded. In a target run a declared output passes: the run makes it.
+// Judge is the grader as the fs writers consult it. The guard's own records are refused
+// whatever the tree's state. The rest of the cache dir and the temp dirs are not graded.
+// In a target run a declared output passes: the run makes it.
 func (g EditGrader) Judge() std.EditJudge {
 	var once sync.Once
 	var deps Dependencies
@@ -50,9 +51,12 @@ func (g EditGrader) Judge() std.EditJudge {
 	return std.EditJudge{
 		Covers: func(ctx context.Context, path string) bool {
 			_, ok := g.covered(ctx, path)
-			return ok
+			return ok || g.holdsRecord(path)
 		},
 		Grade: func(ctx context.Context, path string, before, after []byte) error {
+			if g.holdsRecord(path) {
+				return fmt.Errorf("fs write %s: refused by the guard [%s]: %s", path, denyRuleCacheDirWrite, cacheDirDenial(path))
+			}
 			rel, ok := g.covered(ctx, path)
 			if !ok {
 				return fmt.Errorf("fs write %s: refused: it left the workspace while being judged", path)
@@ -104,13 +108,64 @@ func (g EditGrader) grade(ctx context.Context, deps Dependencies, rel string, be
 	return v.Rule, fmt.Sprintf("cannot grade edit: unknown decision %q", v.Decision)
 }
 
+// guardRecords are the entries of a cache dir the guard writes and then judges by.
+var guardRecords = []string{policyMarkerFile, oldPolicyMarkerFile, settingsFile, oldSettingsFile, gateWaiversFileName, advisoryMarkerDirName, unfinishedDir}
+
+// holdsRecord reports whether path is a guard record, lies in one, or is a directory below
+// the workspace root that holds them. Case is ignored, since a filesystem may ignore it.
+func (g EditGrader) holdsRecord(path string) bool {
+	if g.CacheDir == "" {
+		return false
+	}
+	base, cacheDir := canonicalPath(g.Root), canonicalPath(g.CacheDir)
+	if _, ok := pathUnder(base, cacheDir); !ok {
+		base = filepath.Dir(cacheDir)
+	}
+	names, ok := namesBelow(base, filepath.Clean(path))
+	if !ok || len(names) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(guardRecords, func(record string) bool {
+		held, ok := namesBelow(base, filepath.Join(cacheDir, record))
+		n := min(len(held), len(names))
+		return ok && slices.EqualFunc(held[:n], names[:n], strings.EqualFold)
+	})
+}
+
+// namesBelow is the names that lead from dir to path. It compares dir as a file, so path
+// may spell it another way. ok is false when path lies elsewhere.
+func namesBelow(dir, path string) ([]string, bool) {
+	want, err := os.Stat(dir)
+	if err != nil {
+		return nil, false
+	}
+	var names []string
+	for at := path; ; at = filepath.Dir(at) {
+		if info, err := os.Stat(at); err == nil && os.SameFile(info, want) {
+			slices.Reverse(names)
+			return names, true
+		}
+		if filepath.Dir(at) == at {
+			return nil, false
+		}
+		names = append(names, filepath.Base(at))
+	}
+}
+
 // covered is path, its symlinks resolved, as a slash path in the workspace. ok is false
 // outside it and in the cache and temp dirs.
 func (g EditGrader) covered(ctx context.Context, path string) (string, bool) {
 	root, real := canonicalPath(g.Root), filepath.Clean(path)
 	rel, ok := pathUnder(root, real)
 	if !ok {
-		return "", false
+		names, below := namesBelow(root, real)
+		if !below {
+			return "", false
+		}
+		real = filepath.Join(append([]string{root}, names...)...)
+		if rel, ok = pathUnder(root, real); !ok {
+			return "", false
+		}
 	}
 	ungraded := []string{g.CacheDir, os.TempDir()}
 	if g.TempBase != nil {

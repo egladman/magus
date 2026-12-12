@@ -70,6 +70,32 @@ func (s *EditGraderSuite) grade(rel string) error {
 	return s.grader.Judge().Grade(s.T().Context(), filepath.Join(canonicalPath(s.root), rel), []byte("a"), []byte("b"))
 }
 
+// A record is refused before any rule or workspace is read, and so is the directory that
+// holds it. Its neighbors in the cache dir stay ungraded.
+func (s *EditGraderSuite) TestAGuardRecordIsRefused() {
+	s.grader.Root = canonicalPath(s.root)
+	s.grader.CacheDir = filepath.Join(s.grader.Root, "build", "cache")
+	judge := s.grader.Judge()
+	for _, rel := range []string{
+		"build/cache/guard-policy.jsonl", "build/cache/guard-policy.json", "build/cache/guard-settings.jsonl",
+		"build/cache/gate-waivers.jsonl", "build/cache/advisories/served-next.jsonl", "build/cache/guard-unfinished",
+		"BUILD/Cache/GUARD-policy.jsonl", "build/cache", "build",
+	} {
+		path := filepath.Join(s.grader.Root, filepath.FromSlash(rel))
+		s.True(judge.Covers(s.T().Context(), path), rel)
+		s.ErrorContains(judge.Grade(s.T().Context(), path, nil, nil), "[cache-dir-write]", rel)
+	}
+	for _, rel := range []string{"build/cache/img/base", "build/cache/guard-policy.jsonl.txt", ""} {
+		s.False(s.grader.holdsRecord(filepath.Join(s.grader.Root, filepath.FromSlash(rel))), rel)
+	}
+}
+
+func (s *EditGraderSuite) TestAGuardRecordOutsideTheWorkspaceIsRefused() {
+	path := filepath.Join(canonicalPath(s.grader.CacheDir), policyMarkerFile)
+	s.True(s.grader.Judge().Covers(s.T().Context(), path))
+	s.ErrorContains(s.grader.Judge().Grade(s.T().Context(), path, nil, nil), "[cache-dir-write]")
+}
+
 func (s *EditGraderSuite) TestAFileTheLoadReadsPasses() { s.NoError(s.grade("policy/helper.buzz")) }
 
 func (s *EditGraderSuite) TestAnyOtherFileIsRefused() {

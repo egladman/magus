@@ -483,7 +483,6 @@ func isLoadRepair(ctx context.Context) bool {
 	return repair
 }
 
-
 // brokenPolicyDenial is the deny for a call that changes state while the guard policy
 // fails on its own error, which no other binary fixes. fix is what loadFix says to repair.
 func brokenPolicyDenial(call judgedCall, fix string, failures []string) denial {

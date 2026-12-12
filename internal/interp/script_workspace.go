@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -190,8 +191,9 @@ func (c *lazyWorkspaceContext) editJudge() std.EditJudge {
 	}
 }
 
-// inDir reports whether path, made absolute, lies under dir. dir's symlinks are resolved,
-// since std resolves the path it grades.
+// inDir reports whether path, made absolute, lies under dir, by name or as the same
+// directory under another spelling. dir's symlinks are resolved, since std resolves the
+// path it grades.
 func inDir(dir, path string) bool {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved
@@ -200,8 +202,21 @@ func inDir(dir, path string) bool {
 	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(dir, abs)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	if rel, err := filepath.Rel(dir, abs); err == nil && filepath.IsLocal(rel) {
+		return true
+	}
+	want, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	for at := abs; ; at = filepath.Dir(at) {
+		if info, err := os.Stat(at); err == nil && os.SameFile(info, want) {
+			return true
+		}
+		if filepath.Dir(at) == at {
+			return false
+		}
+	}
 }
 
 // attach opens against the parent context, so the open cannot re-enter Value and
