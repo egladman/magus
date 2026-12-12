@@ -34,7 +34,7 @@ func buzzIndexSymbols(t *testing.T, docs map[string][]buzzOcc) []types.Knowledge
 	for rel, occs := range docs {
 		doc := &scip.Document{RelativePath: rel, Language: "buzz"}
 		for _, o := range occs {
-			occ := &scip.Occurrence{Symbol: o.moniker, Range: []int32{o.line, 0, 1}}
+			occ := &scip.Occurrence{Symbol: o.moniker, TypedRange: scip.NewRangeUnchecked([]int32{o.line, 0, 1}).AsTypedRange()}
 			if o.def {
 				occ.SymbolRoles = int32(scip.SymbolRole_Definition)
 				//nolint:staticcheck // real indexes set the packed field, which ingestion reads, not the oneof.
