@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"os"
 	"path/filepath"
@@ -1680,7 +1681,7 @@ func importFailed(importPath, file string, err error) error {
 type MissingImportError struct {
 	// Path is the import as written.
 	Path string
-	// Places are the files that would have answered it, nearest importer first.
+	// Places are the files that would have answered it, in search order.
 	Places []string
 }
 
@@ -1688,17 +1689,6 @@ func (e *MissingImportError) Error() string {
 	return fmt.Sprintf("buzz: import %q: module not found", e.Path)
 }
 
-// importPlaces are the files importPath names beside its importers and in the include dirs.
-func (s *Session) importPlaces(importPath string) []string {
-	var places []string
-	for _, dir := range slices.Backward(s.importingDirs) {
-		places = append(places, filepath.Join(dir, importPath+".buzz"))
-	}
-	for _, dir := range s.includeDirs {
-		places = append(places, filepath.Join(dir, importPath+".buzz"))
-	}
-	return places
-}
 
 // failedModule is the innermost module whose import failed in err, or nil.
 func failedModule(err error) *moduleError {
@@ -2289,7 +2279,7 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 	}
 	if path == "" {
 		// Binding nothing would surface later as an unrelated "undefined" error, or never.
-		missing := &MissingImportError{Path: imp.Path, Places: s.importPlaces(resolvePath)}
+		missing := &MissingImportError{Path: imp.Path, Places: slices.Collect(s.importPlaces(resolvePath))}
 		return ImportNotFound, bzz.Wrapf(UnresolvedImport, missing, "%v", missing)
 	}
 	abs, err := filepath.Abs(path)
@@ -3416,46 +3406,41 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 // name), then falls back to the plain includeDirs (-L / BUZZ_INCLUDE_PATH),
 // searching importPath.buzz (flat). This matches upstream resolution exactly.
 func (s *Session) findIncludeFile(importPath string) string {
-	// The directory of the file whose import this is, tried FIRST. Upstream resolves
-	// an import relative to the importing file, and only the entry file's directory
-	// was ever searched: a module in tests/utils importing a bare sibling name
-	// resolved against tests/behavior and was reported missing, which read as a
-	// circular-import failure but was plain path resolution.
-	//
-	// Innermost first, so a deep chain resolves against whichever file is actually
-	// doing the importing rather than the one that started the chain.
-	for i := len(s.importingDirs) - 1; i >= 0; i-- {
-		if p := filepath.Join(s.importingDirs[i], importPath+".buzz"); bzzExists(p) {
-			return p
-		}
-	}
-	// A path spelled ./ or ../ names a place beside the entry file, which a host puts
-	// first in includeDirs; upstream never reads it against the working directory, so
-	// the cwd-relative search paths must not answer it first.
-	if strings.HasPrefix(importPath, "./") || strings.HasPrefix(importPath, "../") {
-		if p := s.findInIncludeDirs(importPath); p != "" {
-			return p
-		}
-	}
-	for _, tmpl := range s.searchPaths {
-		p := expandSearchPath(tmpl, importPath)
-		if p == "" {
-			continue
-		}
+	for p := range s.importPlaces(importPath) {
 		if bzzExists(p) {
 			return p
 		}
 	}
-	return s.findInIncludeDirs(importPath)
+	return ""
 }
 
-func (s *Session) findInIncludeDirs(importPath string) string {
-	for _, dir := range s.includeDirs {
-		if p := filepath.Join(dir, importPath+".buzz"); bzzExists(p) {
-			return p
+// importPlaces are the files importPath names, in the order the search tries them.
+func (s *Session) importPlaces(importPath string) iter.Seq[string] {
+	dirs := slices.Clone(s.importingDirs)
+	// Upstream resolves against the importing file, so the innermost importer goes first.
+	slices.Reverse(dirs)
+	// A host puts the entry file's directory first in includeDirs. Upstream reads ./ and
+	// ../ there, never against the working directory.
+	if strings.HasPrefix(importPath, "./") || strings.HasPrefix(importPath, "../") {
+		dirs = append(dirs, s.includeDirs...)
+	}
+	return func(yield func(string) bool) {
+		for _, dir := range dirs {
+			if !yield(filepath.Join(dir, importPath+".buzz")) {
+				return
+			}
+		}
+		for _, tmpl := range s.searchPaths {
+			if p := expandSearchPath(tmpl, importPath); p != "" && !yield(p) {
+				return
+			}
+		}
+		for _, dir := range s.includeDirs {
+			if !yield(filepath.Join(dir, importPath+".buzz")) {
+				return
+			}
 		}
 	}
-	return ""
 }
 
 // expandSearchPath fills a search-path template: it expands environment
