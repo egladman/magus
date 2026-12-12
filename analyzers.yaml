@@ -1736,8 +1736,8 @@ proofread:
     internal/render/md/md_test.go: {code-comment-sentence: 2}
     internal/render/output.go: {code-comment-sentence: 2, comment-history: 1}
     internal/render/render_test.go: {code-comment-budget: 5, code-comment-sentence: 5}
-    internal/render/target_graph.go: {code-comment-budget: 11, code-comment-sentence: 17, comment-caps: 5, comment-history: 1, doc-path: 5}
-    internal/render/target_graph_test.go: {code-comment-budget: 6, code-comment-sentence: 14, comment-caps: 5, comment-history: 2, doc-path: 2}
+    internal/render/target_graph.go: {code-comment-budget: 8, code-comment-sentence: 11, comment-caps: 4, comment-history: 1, doc-path: 5}
+    internal/render/target_graph_test.go: {code-comment-budget: 5, code-comment-sentence: 11, comment-caps: 5, comment-history: 2, doc-path: 1}
     internal/report/envelope.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/report/history_dedup.go: {code-comment-sentence: 2}
     internal/report/notice.go: {code-comment-budget: 2, code-comment-sentence: 4}
