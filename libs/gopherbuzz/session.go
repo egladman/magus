@@ -1689,7 +1689,6 @@ func (e *MissingImportError) Error() string {
 	return fmt.Sprintf("buzz: import %q: module not found", e.Path)
 }
 
-
 // failedModule is the innermost module whose import failed in err, or nil.
 func failedModule(err error) *moduleError {
 	var inner, me *moduleError
