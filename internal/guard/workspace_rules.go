@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -400,8 +401,8 @@ func (s pendingSet) covers(p string) bool {
 	return slices.ContainsFunc(s.dirs, func(dir string) bool { return strings.HasPrefix(p, dir) })
 }
 
-// ReadFile returns the approved content of an absolute path inside the workspace, and an
-// error when the approved state has no such file.
+// ReadFile returns the approved content of an absolute path inside the workspace. The error
+// is one approvedLacks accepts when the approved state has no such file.
 func (h headPolicy) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	// The directory is resolved, not the file, so a file the working tree deleted still
 	// maps to its place in the repository. The driver reports the root resolved, and a temp
@@ -422,15 +423,28 @@ func (h headPolicy) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	relSlash := filepath.ToSlash(rel)
 	if content, ok, err := h.readBatch(ctx, repoRoot, relSlash); ok {
 		if err != nil {
-			return nil, err
+			return nil, h.missing(ctx, repoRoot, relSlash, err)
 		}
 		return []byte(content), nil
 	}
 	content, err := h.driver.ReadFileAt(ctx, repoRoot, h.revision, relSlash)
 	if err != nil {
-		return nil, err
+		return nil, h.missing(ctx, repoRoot, relSlash, err)
 	}
 	return []byte(content), nil
+}
+
+// missing is err, a failed read of rel, as a plain failure when err says the file is absent
+// and a listing holds it. A batch calls an unreadable object missing too.
+func (h headPolicy) missing(ctx context.Context, repoRoot, rel string, err error) error {
+	lister, ok := h.driver.(types.RevisionLister)
+	if !ok || !errors.Is(err, vcs.ErrObjectMissing) {
+		return err
+	}
+	if held, listErr := lister.ListFilesAt(ctx, repoRoot, h.revision, rel); listErr == nil && slices.Contains(held, rel) {
+		return fmt.Errorf("the approved state holds %s, but its read failed: %s", rel, err.Error())
+	}
+	return err
 }
 
 // readBatch serves rel from the authority's object batch. ok is false when this
@@ -759,17 +773,20 @@ func approvedRegistry(ctx context.Context, root string, approved headPolicy, pen
 	return reg, nil
 }
 
-// approvedMagusfiles is the root magusfile's files as approved holds them, in whichever
-// form it holds them. The working tree only proposes candidates, so neither deleting a file
-// nor adding the other form can hide one; a candidate approved lacks did not exist there.
+// approvedMagusfiles is the root magusfile's files as approved holds them, in either form.
+// The working tree only proposes candidates, so it can hide none. A candidate approved
+// lacks is skipped; any other failed read is the error.
 func approvedMagusfiles(root string, pending []string, read func(string) ([]byte, error), expand func() ([]string, error)) ([]string, error) {
 	candidates, err := interp.MagusfileCandidates(root)
 	if err != nil {
 		return nil, err
 	}
 	single := candidates[0]
-	if _, err := read(single); err == nil {
+	switch _, err := read(single); {
+	case err == nil:
 		return []string{single}, nil
+	case !approvedLacks(err):
+		return nil, err
 	}
 	if expand != nil {
 		pending, err = expand()
@@ -795,11 +812,20 @@ func approvedMagusfiles(root string, pending []string, read func(string) ([]byte
 		if f == single {
 			continue
 		}
-		if _, err := read(f); err == nil {
+		switch _, err := read(f); {
+		case err == nil:
 			files = append(files, f)
+		case !approvedLacks(err):
+			return nil, err
 		}
 	}
 	return files, nil
+}
+
+// approvedLacks reports whether err, a failed read of the approved state, says it holds no
+// such file.
+func approvedLacks(err error) bool {
+	return errors.Is(err, vcs.ErrObjectMissing) || errors.Is(err, fs.ErrNotExist)
 }
 
 // WorkspacePolicy is the effective set of workspace guard rules as one load sees it.
@@ -807,6 +833,9 @@ func approvedMagusfiles(root string, pending []string, read func(string) ([]byte
 type WorkspacePolicy struct {
 	// Digest names the rule set; "" when the working tree declares no guard rule.
 	Digest string
+	// Ruleless is whether the load registered nothing through magus\guard: no rule, no
+	// setting and no profile.
+	Ruleless bool
 	// Sources are the files the root magusfile's load read, which is where a spawn rule can
 	// come from, each named by the ContentID of the bytes read.
 	Sources     []interp.SourceFile
@@ -920,6 +949,9 @@ func LoadWorkspaceRules(ctx context.Context, root string, opts types.VCSOptions)
 	lctx = interp.WithSourceLog(lctx, log)
 	for _, src := range srcs {
 		if _, err := interp.Parse(lctx, src); err != nil {
+			if ctx.Err() == nil {
+				err = interp.NewLoadError(log, err)
+			}
 			return nil, fmt.Errorf("magusfile: %w", err)
 		}
 	}
@@ -990,7 +1022,27 @@ func (r *WorkspaceRules) DeclaredBuiltinSettings() map[string]string {
 
 // Policy describes the rules for the trail's lineage.
 func (r *WorkspaceRules) Policy() WorkspacePolicy {
-	return buildPolicy(r.registry.ShellRules(), r.SpawnRule() != nil, r.CommandRule() != nil, r.WriteRule() != nil, r.StopRule() != nil, r.StepKinds(), r.Builtins(), r.sources)
+	policy := buildPolicy(r.registry.ShellRules(), r.SpawnRule() != nil, r.CommandRule() != nil, r.WriteRule() != nil, r.StopRule() != nil, r.StepKinds(), r.Builtins(), r.sources)
+	policy.Ruleless = policy.Digest == "" && r.registry.Profile() == ""
+	return policy
+}
+
+// errApprovedRuleless is the approved side's answer when its magusfile was read and
+// evaluated and registers nothing through magus\guard. A nil rule alone also means no
+// approval authority, no approved magusfile, or a rule on another seam.
+var errApprovedRuleless = errors.New("the approved magusfile declares no guard rule")
+
+// approvedRule is the rule pick reads from the approved load, or errApprovedRuleless.
+func approvedRule[R any](ctx context.Context, registry func(context.Context) (*ruleLoad, error), pick func(*ruleLoad) R) (R, error) {
+	var none R
+	reg, err := registry(ctx)
+	if err != nil || reg == nil {
+		return none, err
+	}
+	if rules := (&WorkspaceRules{registry: reg.WorkspaceRegistry, steps: reg.steps}); rules.Policy().Ruleless {
+		return none, errApprovedRuleless
+	}
+	return pick(reg), nil
 }
 
 // policyState is Policy as the trail's lineage records it. The approved ids are left to a
@@ -1007,6 +1059,7 @@ func (r *WorkspaceRules) keptPolicyState(policy WorkspacePolicy) PolicyState {
 	return PolicyState{
 		Files:       files,
 		Digest:      policy.Digest,
+		Ruleless:    policy.Ruleless,
 		ShellRules:  policy.ShellRules,
 		SpawnRule:   policy.SpawnRule,
 		CommandRule: policy.CommandRule,
@@ -1341,25 +1394,13 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 	deps.Builtins, builtinsErr = w.approvedBuiltins(ctx, registry)
 	deps.LoadFailure = errors.Join(deps.LoadFailure, builtinsErr)
 	deps.ApprovedSpawnRule = func(ctx context.Context) (workspace.SpawnRule, error) {
-		reg, err := registry(ctx)
-		if err != nil || reg == nil {
-			return nil, err
-		}
-		return reg.SpawnRule(), nil
+		return approvedRule(ctx, registry, (*ruleLoad).SpawnRule)
 	}
 	deps.ApprovedCommandRule = func(ctx context.Context) (workspace.CommandRule, error) {
-		reg, err := registry(ctx)
-		if err != nil || reg == nil {
-			return nil, err
-		}
-		return reg.CommandRule(), nil
+		return approvedRule(ctx, registry, (*ruleLoad).CommandRule)
 	}
 	deps.ApprovedWriteRule = func(ctx context.Context) (workspace.WriteRule, error) {
-		reg, err := registry(ctx)
-		if err != nil || reg == nil {
-			return nil, err
-		}
-		return reg.WriteRule(), nil
+		return approvedRule(ctx, registry, (*ruleLoad).WriteRule)
 	}
 	deps.ApprovedStopRule = func(ctx context.Context) (workspace.StopRule, error) {
 		reg, err := registry(ctx)

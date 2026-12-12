@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"os"
 	"path/filepath"
@@ -1676,19 +1677,32 @@ func importFailed(importPath, file string, err error) error {
 	return bzz.Wrapf(UnresolvedImport, &moduleError{file: file, err: err}, "buzz: import %q: %v", importPath, err)
 }
 
-// parseDiagnostic locates err, a failure before type-checking, in the file it
-// happened in: the innermost module whose import failed, else the checked source.
-func parseDiagnostic(err error) Diagnostic {
-	var me *moduleError
-	var inner *moduleError
+// MissingImportError is an import that names no file.
+type MissingImportError struct {
+	// Path is the import as written.
+	Path string
+	// Places are the files that would have answered it, in search order.
+	Places []string
+}
+
+func (e *MissingImportError) Error() string {
+	return fmt.Sprintf("buzz: import %q: module not found", e.Path)
+}
+
+// failedModule is the innermost module whose import failed in err, or nil.
+func failedModule(err error) *moduleError {
+	var inner, me *moduleError
 	for e := err; errors.As(e, &me); e = me.err {
 		inner = me
 	}
-	if inner != nil {
-		if d, ok := DiagnosticFromError(inner.err); ok {
-			d.File = inner.file
-			return d
-		}
+	return inner
+}
+
+// parseDiagnostic locates err, a failure before type-checking, in the file it
+// happened in: the innermost module whose import failed, else the checked source.
+func parseDiagnostic(err error) Diagnostic {
+	if d, ok := DiagnosticFromError(err); ok && d.File != "" {
+		return d
 	}
 	line, col, msg := splitBuzzPos(err.Error())
 	return Diagnostic{Line: line, Col: col, Msg: msg}
@@ -1785,11 +1799,14 @@ func (s *Session) Diagnostics(code string) []Diagnostic {
 	return out
 }
 
-// DiagnosticFromError locates err, an Exec or Compile failure, as a positioned Diagnostic, so an
-// embedder can report where a load stopped without parsing the rendered sentence. A type
-// error keeps its code; a parse error has none. ok is false when err carries no position.
-// File is left for the caller, which is the only one that knows it.
+// DiagnosticFromError locates err, an Exec or Compile failure. ok is false when it carries
+// no position. File is the imported module that failed, even then, and "" for the entry.
 func DiagnosticFromError(err error) (d Diagnostic, ok bool) {
+	if inner := failedModule(err); inner != nil {
+		d, ok = DiagnosticFromError(inner.err)
+		d.File = inner.file
+		return d, ok
+	}
 	var te typeError
 	if errors.As(err, &te) {
 		return Diagnostic{Line: te.Line, Col: te.Col, Code: te.Code, Msg: te.Msg, Severity: te.Severity}, true
@@ -2260,12 +2277,9 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 		path = s.findIncludeFile(resolvePath)
 	}
 	if path == "" {
-		// Nothing resolved this import: not an already-bound name, a synthetic
-		// or declaration module, the host module resolver, or a .buzz file on the
-		// search path. Binding nothing would let the unresolved name surface
-		// later as a disconnected "undefined" error, or silently no-op if it is
-		// never referenced, so fail here at the import that is actually wrong.
-		return ImportNotFound, bzz.Errorf(UnresolvedImport, "buzz: import %q: module not found", imp.Path)
+		// Binding nothing would surface later as an unrelated "undefined" error, or never.
+		missing := &MissingImportError{Path: imp.Path, Places: slices.Collect(s.importPlaces(resolvePath))}
+		return ImportNotFound, bzz.Wrapf(UnresolvedImport, missing, "%v", missing)
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -3391,46 +3405,41 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 // name), then falls back to the plain includeDirs (-L / BUZZ_INCLUDE_PATH),
 // searching importPath.buzz (flat). This matches upstream resolution exactly.
 func (s *Session) findIncludeFile(importPath string) string {
-	// The directory of the file whose import this is, tried FIRST. Upstream resolves
-	// an import relative to the importing file, and only the entry file's directory
-	// was ever searched: a module in tests/utils importing a bare sibling name
-	// resolved against tests/behavior and was reported missing, which read as a
-	// circular-import failure but was plain path resolution.
-	//
-	// Innermost first, so a deep chain resolves against whichever file is actually
-	// doing the importing rather than the one that started the chain.
-	for i := len(s.importingDirs) - 1; i >= 0; i-- {
-		if p := filepath.Join(s.importingDirs[i], importPath+".buzz"); bzzExists(p) {
-			return p
-		}
-	}
-	// A path spelled ./ or ../ names a place beside the entry file, which a host puts
-	// first in includeDirs; upstream never reads it against the working directory, so
-	// the cwd-relative search paths must not answer it first.
-	if strings.HasPrefix(importPath, "./") || strings.HasPrefix(importPath, "../") {
-		if p := s.findInIncludeDirs(importPath); p != "" {
-			return p
-		}
-	}
-	for _, tmpl := range s.searchPaths {
-		p := expandSearchPath(tmpl, importPath)
-		if p == "" {
-			continue
-		}
+	for p := range s.importPlaces(importPath) {
 		if bzzExists(p) {
 			return p
 		}
 	}
-	return s.findInIncludeDirs(importPath)
+	return ""
 }
 
-func (s *Session) findInIncludeDirs(importPath string) string {
-	for _, dir := range s.includeDirs {
-		if p := filepath.Join(dir, importPath+".buzz"); bzzExists(p) {
-			return p
+// importPlaces are the files importPath names, in the order the search tries them.
+func (s *Session) importPlaces(importPath string) iter.Seq[string] {
+	dirs := slices.Clone(s.importingDirs)
+	// Upstream resolves against the importing file, so the innermost importer goes first.
+	slices.Reverse(dirs)
+	// A host puts the entry file's directory first in includeDirs. Upstream reads ./ and
+	// ../ there, never against the working directory.
+	if strings.HasPrefix(importPath, "./") || strings.HasPrefix(importPath, "../") {
+		dirs = append(dirs, s.includeDirs...)
+	}
+	return func(yield func(string) bool) {
+		for _, dir := range dirs {
+			if !yield(filepath.Join(dir, importPath+".buzz")) {
+				return
+			}
+		}
+		for _, tmpl := range s.searchPaths {
+			if p := expandSearchPath(tmpl, importPath); p != "" && !yield(p) {
+				return
+			}
+		}
+		for _, dir := range s.includeDirs {
+			if !yield(filepath.Join(dir, importPath+".buzz")) {
+				return
+			}
 		}
 	}
-	return ""
 }
 
 // expandSearchPath fills a search-path template: it expands environment
