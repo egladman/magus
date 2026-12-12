@@ -256,6 +256,9 @@ func vcsResolveCommand(ctx context.Context, root string, rc runConfig, args []st
 	}
 	if len(conflicts) == 0 {
 		if rf.Against != "" {
+			if err := settle.OwedAfterMerge(ctx, os.Stdout, m, res, interactive.DefinesTarget(ctx, m), settleRun(root, rc), globalCfg.DryRun); err != nil {
+				return err
+			}
 			fmt.Printf("vcs resolve: %s merged with no conflicts; %s\n", rf.Against, concludeMergeLine(res.VCS))
 			return nil
 		}

@@ -114,7 +114,9 @@ func Apply(ctx context.Context, out io.Writer, m *magus.Magus, driver types.VCSD
 	}
 	// The registration is derived from the declared outputs, so a conflict in the file
 	// holding it is settled by re-deriving. First point the file has no markers.
-	EnsureDriver(ctx, m)
+	if err := refreshDriver(ctx, out, m, driver, plan); err != nil {
+		return err
+	}
 
 	settled, err := plan.Paths(ctx, m, driver)
 	if err != nil {
@@ -136,6 +138,29 @@ func Apply(ctx context.Context, out io.Writer, m *magus.Magus, driver types.VCSD
 			strings.Join(dropped, ", "))
 	}
 	return UnresolvedError(plan)
+}
+
+// refreshDriver re-derives the merge driver registration and stages the .gitattributes
+// rewrite it makes, so the merge commit carries it. A file dirty before stays as it was.
+func refreshDriver(ctx context.Context, out io.Writer, m *magus.Magus, driver types.VCSDriver, plan Plan) error {
+	const attributes = ".gitattributes"
+	before, err := driver.DirtyFiles(ctx, m.Root(), []string{attributes})
+	if err != nil {
+		return fmt.Errorf("vcs resolve, %s: %w", treeState(plan, "regeneration completed"), err)
+	}
+	EnsureDriver(ctx, m)
+	after, err := driver.DirtyFiles(ctx, m.Root(), []string{attributes})
+	if err != nil {
+		return fmt.Errorf("vcs resolve, %s: %w", treeState(plan, "regeneration completed"), err)
+	}
+	if len(before) > 0 || len(after) == 0 {
+		return nil
+	}
+	if _, _, err := stagePaths(ctx, m.Root(), driver, after); err != nil {
+		return fmt.Errorf("vcs resolve, %s: %w", treeState(plan, "regeneration completed"), err)
+	}
+	fmt.Fprintf(out, "re-derived %s from the merged declarations and recorded it\n", attributes)
+	return nil
 }
 
 // CommittedMagusfiles returns the COMMITTED content of every conflicted .buzz file, keyed
@@ -252,6 +277,45 @@ func UnresolvedError(plan Plan) error {
 		return nil
 	}
 	return fmt.Errorf("%d conflict(s) still need you, resolve them, stage them, and continue", len(plan.Manual))
+}
+
+// OwedAfterMerge runs what a merge that stopped without a conflict still owes, then
+// stages the files that run rewrote so the merge commit carries them. The driver keeps one
+// side of a generated file and records the regeneration, so skipping it commits stale bytes.
+// A dry run runs nothing and names what it would.
+func OwedAfterMerge(ctx context.Context, out io.Writer, m *magus.Magus, res types.VCSResolution, defines func(path, target string) bool, run RunFunc, dryRun bool) error {
+	recorded, err := vcs.OwedRegenerations(ctx, m.Root())
+	if err != nil {
+		return fmt.Errorf("vcs resolve: %w", err)
+	}
+	if len(recorded) == 0 {
+		return nil
+	}
+	if dryRun {
+		var runs []string
+		for _, inv := range Invocations(nil, recorded, defines) {
+			runs = append(runs, hint.Run.With(inv...))
+		}
+		fmt.Fprintf(out, "vcs resolve: the merge owes %s; --dry-run runs nothing\n", strings.Join(runs, " && "))
+		return nil
+	}
+	if err := OwedByHand(ctx, out, m, res, defines, run); err != nil {
+		return err
+	}
+	var paths []string
+	for _, o := range recorded {
+		paths = append(paths, o.Paths...)
+	}
+	slices.Sort(paths)
+	staged, dropped, err := stagePaths(ctx, m.Root(), res.VCS, slices.Compact(paths))
+	if err != nil {
+		return fmt.Errorf("vcs resolve, regeneration completed: %w", err)
+	}
+	fmt.Fprintf(out, "recorded %d regenerated path(s) in the merge\n", len(staged))
+	if len(dropped) > 0 {
+		fmt.Fprintf(out, "not recorded (gone from disk and untracked): %s\n", strings.Join(dropped, ", "))
+	}
+	return nil
 }
 
 // OwedByHand is `magus vcs resolve` with nothing conflicted. It runs what the
