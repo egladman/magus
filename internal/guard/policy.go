@@ -780,6 +780,10 @@ func keepSnapshot(ctx context.Context, site snapshotSite, rules *WorkspaceRules)
 const policySnapshotUnwritten = "the policy snapshot was not written, so the next judgment loads the policy too"
 
 func noteSnapshotUnavailable(ctx context.Context, msg string, err error) {
+	if errors.Is(err, interp.ErrStateWithheld) {
+		slog.DebugContext(ctx, msg, attr.Error(err), attr.Component("magus guard"))
+		return
+	}
 	types.NoteDegraded(ctx, slog.Default(), types.PolicySnapshotUnavailable, msg,
 		attr.Error(err), attr.Component("magus guard"))
 }
