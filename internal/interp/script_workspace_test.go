@@ -2,13 +2,62 @@ package interp
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/std"
+	"github.com/egladman/magus/types"
 )
+
+func TestLoadErrorPlacesTheFailure(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "magusfile.buzz")
+	require.NoError(t, os.WriteFile(file, nil, 0o644))
+	load := NewLoadError(&SourceLog{}, &ExecError{Path: file, Err: errors.New("buzz: line 3:1: undefined: nope")})
+
+	assert.Equal(t, []string{file}, load.Files)
+	assert.Equal(t, 3, load.Line)
+	assert.Equal(t, "magusfile.buzz:3: undefined: nope", load.Where(root))
+
+	unplaced := NewLoadError(&SourceLog{}, errors.New("no VCS\nsee: docs"))
+	assert.Empty(t, unplaced.Files)
+	assert.Equal(t, "no VCS", unplaced.Where(root))
+}
+
+func TestLoadErrorListsWhereAMissingImportWouldBe(t *testing.T) {
+	missing := &buzz.MissingImportError{Path: "./policy/helper", Places: []string{"/w/policy/helper.buzz"}}
+	load := NewLoadError(&SourceLog{}, &ExecError{Path: "/w/magusfile.buzz", Err: missing})
+	assert.Equal(t, []string{"/w/magusfile.buzz", "/w/policy/helper.buzz"}, load.Files)
+}
+
+// A workspace that does not load still installs its edit judge, and attaches no repository.
+func TestLazyScriptWorkspaceThatDoesNotLoadKeepsItsJudge(t *testing.T) {
+	refused := errors.New("refused")
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magus.yaml"), nil, 0o644))
+	ctx := &lazyWorkspaceContext{
+		Context: context.Background(),
+		root:    root,
+		open: func(context.Context, string) (*ScriptWorkspace, error) {
+			return &ScriptWorkspace{LoadErr: errors.New("broken"), ApplySandbox: func(ctx context.Context) (context.Context, error) {
+				return std.WithEditJudge(ctx, std.EditJudge{
+					Covers: func(context.Context, string) bool { return true },
+					Grade:  func(context.Context, string, []byte, []byte) error { return refused },
+				}), nil
+			}}, nil
+		},
+	}
+	assert.Nil(t, types.WorkspaceFromContext(ctx))
+	judge, ok := std.EditJudgeFromContext(ctx)
+	require.True(t, ok)
+	assert.ErrorIs(t, judge.Grade(ctx, filepath.Join(root, "a.txt"), nil, []byte("x")), refused)
+}
 
 func TestLazyScriptWorkspaceLanguages(t *testing.T) {
 	for _, tc := range []struct {

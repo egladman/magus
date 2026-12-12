@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/libs/testkit"
 )
 
@@ -214,8 +215,15 @@ func TestHoldsConflictMarkers(t *testing.T) {
 	assert.False(t, holdsConflictMarkers(filepath.Join(root, "missing")))
 }
 
-// The load error names the first import of a chain; the conflicted file is its sibling.
-var errConflictedLoad = errors.New(`magusfile: exec magusfile.buzz: [BZZ2001] buzz: import "./hack/policy/guard": buzz: line 12:1: unexpected token '<<'`)
+// conflictedLoad is the failed load of root that stopped at a conflict marker in file.
+func conflictedLoad(root, file string) error {
+	stopped := filepath.Join(root, file)
+	return fmt.Errorf("magusfile: %w", &interp.LoadError{
+		Files: []string{stopped, filepath.Join(root, "hack/policy/guard.buzz"), filepath.Join(root, "magusfile.buzz")},
+		File:  stopped, Line: 12, Msg: "unexpected token '<<'",
+		Err: errors.New(`exec magusfile.buzz: [BZZ2001] buzz: import "./hack/policy/guard": buzz: line 12:1: unexpected token '<<'`),
+	})
+}
 
 func TestConflictedPolicyFiles(t *testing.T) {
 	root := t.TempDir()
@@ -224,12 +232,13 @@ func TestConflictedPolicyFiles(t *testing.T) {
 	placeFile(t, root, "hack/policy/pull_requests.buzz", conflictedGo)
 	placeFile(t, root, "internal/agent/catalog.go", conflictedGo)
 
-	assert.Equal(t, []string{"hack/policy/pull_requests.buzz"}, conflictedPolicyFiles(errConflictedLoad, root))
+	assert.Equal(t, []string{"hack/policy/pull_requests.buzz"}, conflictedPolicyFiles(conflictedLoad(root, "hack/policy/pull_requests.buzz"), root))
 	assert.Nil(t, conflictedPolicyFiles(nil, root), "nothing failed")
-	assert.Nil(t, conflictedPolicyFiles(errStaleLoad, t.TempDir()), "a load failure with no markers anywhere")
+	clean := t.TempDir()
+	assert.Nil(t, conflictedPolicyFiles(conflictedLoad(clean, "magusfile.buzz"), clean), "a load failure with no markers anywhere")
 
 	placeFile(t, root, "magusfile.buzz", conflictedGo)
-	assert.Equal(t, []string{"magusfile.buzz"}, conflictedPolicyFiles(errors.New("magusfile: exec magusfile.buzz: unexpected token"), root))
+	assert.Equal(t, []string{"magusfile.buzz"}, conflictedPolicyFiles(conflictedLoad(root, "magusfile.buzz"), root))
 }
 
 func TestConflictedPolicyLeadNamesTheFix(t *testing.T) {
@@ -256,11 +265,12 @@ func TestConflictedPolicySaysSoOnEveryCall(t *testing.T) {
 	placeFile(t, root, "hack/policy/pull_requests.buzz", conflictedGo)
 	ctx := WithLocation(t.Context(), cacheDir, root, root)
 	lead := conflictedPolicyLead(t.Context(), root, []string{"hack/policy/pull_requests.buzz"})
+	deps := unloadedDependencies(conflictedLoad(root, "hack/policy/pull_requests.buzz"))
 
-	first := Judge(ctx, unloadedDependencies(errConflictedLoad), Request{Input: "ls", Host: "claude-code", Session: "s1"})
+	first := Judge(ctx, deps, Request{Input: "ls", Host: "claude-code", Session: "s1"})
 	assert.Equal(t, verdict.Advise, first.Decision)
 	assert.True(t, strings.HasPrefix(first.Context, lead+"\n\nThe working tree's magus\\guard.command rule judged nothing: "), first.Context)
 
-	repeat := Judge(ctx, unloadedDependencies(errConflictedLoad), Request{Input: "ls", Host: "claude-code", Session: "s1"})
+	repeat := Judge(ctx, deps, Request{Input: "ls", Host: "claude-code", Session: "s1"})
 	assert.Equal(t, first.Context, repeat.Context)
 }

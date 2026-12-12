@@ -920,6 +920,9 @@ func LoadWorkspaceRules(ctx context.Context, root string, opts types.VCSOptions)
 	lctx = interp.WithSourceLog(lctx, log)
 	for _, src := range srcs {
 		if _, err := interp.Parse(lctx, src); err != nil {
+			if ctx.Err() == nil {
+				err = interp.NewLoadError(log, err)
+			}
 			return nil, fmt.Errorf("magusfile: %w", err)
 		}
 	}
