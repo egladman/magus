@@ -126,30 +126,36 @@ func TestRecordPolicyWritesOneEventPerChange(t *testing.T) {
 
 // A load with no rules is recorded as one, with no lineage event, and only until a rule loads.
 func TestRecordPolicyKeepsARulelessLoad(t *testing.T) {
-	base := t.TempDir()
+	root := t.TempDir()
+	base := filepath.Join(root, ".magus")
+	at := location{cacheDir: base, workspace: root}
 	ctx := withSecrets(t.Context())
-	assert.False(t, recordedRuleless(base), "no record")
+	assert.False(t, recordedRuleless(at), "no record")
 
-	RecordPolicy(ctx, base, "/w", PolicyState{Ruleless: true, Files: []string{"/w/magusfile.buzz"}}, false)
-	assert.True(t, recordedRuleless(base))
+	RecordPolicy(ctx, base, root, PolicyState{Ruleless: true, Files: []string{"/w/magusfile.buzz"}}, false)
+	assert.True(t, recordedRuleless(at))
 	assert.Empty(t, policyActions(t, base))
 	m, ok := readPolicyMarker(filepath.Join(base, policyMarkerFile))
 	require.True(t, ok)
 	assert.Empty(t, m.Files)
 
-	RecordPolicy(ctx, base, "/w", PolicyState{Digest: "d1", CommandRule: true}, false)
-	assert.False(t, recordedRuleless(base))
-	RecordPolicy(ctx, base, "/w", PolicyState{Ruleless: true}, false)
-	assert.True(t, recordedRuleless(base))
-	RecordPolicy(ctx, base, "/w", PolicyState{}, false)
-	assert.False(t, recordedRuleless(base), "a load that declares a profile alone")
+	RecordPolicy(ctx, base, root, PolicyState{Digest: "d1", CommandRule: true}, false)
+	assert.False(t, recordedRuleless(at))
+	RecordPolicy(ctx, base, root, PolicyState{Ruleless: true}, false)
+	assert.True(t, recordedRuleless(at))
+	RecordPolicy(ctx, base, root, PolicyState{}, false)
+	assert.False(t, recordedRuleless(at), "a load that declares a profile alone")
+
+	RecordPolicy(ctx, base, root, PolicyState{Ruleless: true}, false)
+	RecordPolicy(ctx, base, t.TempDir(), PolicyState{Ruleless: true}, false)
+	assert.False(t, recordedRuleless(at), "another workspace's load")
 }
 
 // A marker an older magus wrote says nothing of a ruleless load.
 func TestAnEmptyDigestAloneIsNotRuleless(t *testing.T) {
-	base := t.TempDir()
-	writePolicyMarker(filepath.Join(base, policyMarkerFile), policyMarker{})
-	assert.False(t, recordedRuleless(base))
+	root := t.TempDir()
+	writePolicyMarker(filepath.Join(root, policyMarkerFile), policyMarker{})
+	assert.False(t, recordedRuleless(location{cacheDir: root, workspace: root}))
 }
 
 // A ruleless record that could not be replaced would outlive the rule that loaded after it.
@@ -157,11 +163,12 @@ func TestARulelessRecordThatCannotBeReplacedIsRemoved(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs POSIX modes that bind this user")
 	}
-	path := filepath.Join(t.TempDir(), policyMarkerFile)
-	writePolicyMarker(path, policyMarker{Ruleless: true})
+	root := t.TempDir()
+	path := filepath.Join(root, policyMarkerFile)
+	writePolicyMarker(path, policyMarker{Ruleless: canonicalPath(root)})
 	require.NoError(t, os.Chmod(path, 0o400))
 	writePolicyMarker(path, policyMarker{Digest: "d1", CommandRule: true})
-	assert.False(t, recordedRuleless(filepath.Dir(path)))
+	assert.False(t, recordedRuleless(location{cacheDir: root, workspace: root}))
 }
 
 // The lineage an uncommitted edit leaves: tightened when it adds, loosen_pending when it

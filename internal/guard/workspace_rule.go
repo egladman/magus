@@ -401,7 +401,9 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 	cause := unloadCause(ctx, asked.loadFailure, at, call.lease)
 	guarded := call.changes
 	holds := guarded && cause != unloadNone
-	broken := guarded && cause == unloadNone && !call.guardSource
+	// passesRuleless has refused this repair, so being a policy source does not pass it.
+	repair := isLoadRepair(ctx)
+	broken := guarded && cause == unloadNone && (repair || !call.guardSource)
 	if holds || broken {
 		if why := loadRestore(call, asked.loadFailure, at); why != "" {
 			asked.answer = verdict.Verdict{Decision: verdict.Advise, Reason: why}
@@ -429,6 +431,13 @@ func denyUnloaded(ctx context.Context, asked *rulesAnswer, call judgedCall, at l
 	case call.verb != "" && (recorded || unknown):
 		broken = false
 		d, asked.rule = unloadedDenial(ctx, call, asked.failures, own, recorded, at.workspace), denyRulePolicyUnloaded
+	case broken && repair:
+		asked.rule = denyRulePolicyUnloaded
+		d = denial{
+			Say: fmt.Sprintf("splice cannot repair a guard policy that may hold an uncommitted rule; a person fixes this: %s", loadFix(asked.loadFailure, at.workspace)),
+			Why: fmt.Sprintf("Splice repairs a policy whose committed side loads, or one that declared no rule both there and when it last loaded here:\n  %s",
+				strings.Join(failureLines(asked.failures), "\n  ")),
+		}
 	case broken:
 		d, asked.rule = brokenPolicyDenial(call, loadFix(asked.loadFailure, at.workspace), failureLines(asked.failures)), denyRulePolicyUnloaded
 	default:
@@ -451,14 +460,14 @@ func passesRuleless(ctx context.Context, asked *rulesAnswer, call judgedCall, at
 	if live, ok := ctx.Value(locationKey{}).(location); ok {
 		at = live
 	}
-	if !asked.approvedDeclaresNone || !recordedRuleless(at.cacheDir) {
+	if !asked.approvedDeclaresNone || !recordedRuleless(at) {
 		return false
 	}
 	if call.seam == seamWrite {
-		repair, _ := ctx.Value(loadRepairKey{}).(bool)
-		return repair
+		return isLoadRepair(ctx)
 	}
-	// EditGrader grades the script's own writes, but no process it starts.
+	// EditGrader grades a script's writes, but no process it starts. Only programs no
+	// commit reviewed are read for one, and not the modules they import.
 	if call.seam != seamCommand || len(measureBuzz(call.command, call.dialect, at, cmp.Or(at.dir, at.workspace)).spawns) > 0 {
 		return false
 	}
@@ -467,6 +476,13 @@ func passesRuleless(ctx context.Context, asked *rulesAnswer, call judgedCall, at
 		return magusReadOnly(args) || len(words) > 0 && words[0] == "buzz"
 	})
 }
+
+// isLoadRepair reports a write EditGrader marked with loadRepairKey.
+func isLoadRepair(ctx context.Context) bool {
+	repair, _ := ctx.Value(loadRepairKey{}).(bool)
+	return repair
+}
+
 
 // brokenPolicyDenial is the deny for a call that changes state while the guard policy
 // fails on its own error, which no other binary fixes. fix is what loadFix says to repair.

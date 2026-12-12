@@ -211,8 +211,16 @@ while the tree loads.
 - A workspace with no guard rules has no policy to miss. Splice and the `magus buzz` line
   that runs it pass on the built-in rules when the committed magusfile loads and declares
   none, and the last policy that loaded here declared none either. With no record of a load
-  here, they stay denied. Every other call that changes state waits for the fix, because
-  some built-in rules need the workspace open.
+  here, they stay denied, whether or not the checkout has its own `./magus`. Every other
+  call that changes state waits for the fix, because some built-in rules need the workspace
+  open.
+- The record names the workspace that loaded. Another workspace's load does not count, and
+  neither does a record in a cache directory outside the workspace.
+- The hook refuses that `magus buzz` line when its own program starts a process. It reads
+  an inline program, and a script that is untracked or changed. It does not read a script
+  the last commit holds, or the modules a program imports, so either can start one.
+- A script's `fs` writes and splice never write the guard's own records in the cache
+  directory, whether or not the tree loads.
 - With the sandbox on, `magus buzz` refuses the whole script until the tree loads.
 - `magus.yaml` that does not parse stops every magus command before any script runs, so
   splice cannot fix it.

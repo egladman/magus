@@ -102,8 +102,9 @@ type policyMarker struct {
 	// StepRules are the kinds a step rule was registered for.
 	StepRules []string `json:"step_rules,omitempty"`
 	Pending   bool     `json:"pending"`
-	// Ruleless is PolicyState.Ruleless. A marker without it never says "no rules".
-	Ruleless bool `json:"ruleless,omitzero"`
+	// Ruleless is the root of the workspace whose load was PolicyState.Ruleless. Checkouts
+	// can share a cache dir, so a marker that names no root says nothing of any.
+	Ruleless string `json:"ruleless_root,omitzero"`
 	// Files is PolicyState.Files, kept so a call whose own load ran out of time still knows
 	// which files the guard loads.
 	Files []string `json:"files,omitempty"`
@@ -150,14 +151,18 @@ func RecordPolicy(ctx context.Context, cacheDir, workspace string, now PolicySta
 	}
 	path := filepath.Join(cacheDir, policyMarkerFile)
 	prev, seen := readPolicyMarker(path)
+	ruleless := ""
+	if now.Ruleless && workspace != "" {
+		ruleless = canonicalPath(workspace)
+	}
 	switch {
 	case now.Digest == "" && (!seen || prev.Digest == "" && !prev.Pending):
-		if prev.Ruleless != now.Ruleless {
+		if prev.Ruleless != ruleless {
 			// No Files: policyPending reads a record without them as "any source".
-			writePolicyMarker(path, policyMarker{Ruleless: now.Ruleless})
+			writePolicyMarker(path, policyMarker{Ruleless: ruleless})
 		}
 		return now.Digest
-	case seen && prev.Digest == now.Digest && prev.Ruleless == now.Ruleless && (!recheck || !prev.Pending) && slices.Equal(prev.Files, now.Files):
+	case seen && prev.Digest == now.Digest && prev.Ruleless == ruleless && (!recheck || !prev.Pending) && slices.Equal(prev.Files, now.Files):
 		return now.Digest
 	}
 	var sources []PolicySource
@@ -167,7 +172,7 @@ func RecordPolicy(ctx context.Context, cacheDir, workspace string, now PolicySta
 	pending := slices.ContainsFunc(sources, func(s PolicySource) bool { return s.Worktree != s.Approved })
 	action := classifyPolicy(prev, seen, now, pending)
 	next := policyMarker{Digest: now.Digest, ShellRules: now.ShellRules, SpawnRule: now.SpawnRule, CommandRule: now.CommandRule, WriteRule: now.WriteRule, StopRule: now.StopRule,
-		StepRules: now.StepRules, Pending: pending, Ruleless: now.Ruleless, Files: now.Files}
+		StepRules: now.StepRules, Pending: pending, Ruleless: ruleless, Files: now.Files}
 	if action != "" {
 		body, _ := json.Marshal(policyEvent{APIVersion: policyAPIVersion, Action: action, Digest: now.Digest, Previous: prev.Digest, Sources: sources})
 		recorder.AppendCall(ctx, cacheDir, journal.Call{
@@ -231,14 +236,19 @@ func recordedRule(cacheDir string, seam functionSeam) bool {
 	return m.SpawnRule
 }
 
-// recordedRuleless reports whether the last policy this cache recorded declared no guard
-// rule. No record, or one that does not say, is false.
-func recordedRuleless(cacheDir string) bool {
-	if cacheDir == "" {
+// recordedRuleless reports whether the last policy at's cache recorded is at's workspace
+// declaring no guard rule. A cache dir outside the workspace never says so, because a
+// script's writes there are not graded.
+func recordedRuleless(at location) bool {
+	if at.cacheDir == "" || at.workspace == "" {
 		return false
 	}
-	m, ok := readPolicyMarker(filepath.Join(cacheDir, policyMarkerFile))
-	return ok && m.Ruleless
+	root := canonicalPath(at.workspace)
+	if _, inside := pathUnder(root, canonicalPath(at.cacheDir)); !inside {
+		return false
+	}
+	m, ok := readPolicyMarker(filepath.Join(at.cacheDir, policyMarkerFile))
+	return ok && m.Ruleless == root
 }
 
 // readPolicyMarker is the last marker at path, false when there is none. A marker that cannot
@@ -291,7 +301,7 @@ func writePolicyMarker(path string, m policyMarker) {
 		return
 	}
 	reportGuardRecord(err)
-	if !m.Ruleless {
+	if m.Ruleless == "" {
 		// A ruleless record left standing would pass what m's rules judge.
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			reportGuardRecord(err)

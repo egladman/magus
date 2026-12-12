@@ -1587,7 +1587,69 @@ func (s *BrokenLoadSuite) SetupTest() {
 		"GEN.md":             "generated\n",
 	})
 	t.Chdir(s.repo.Root())
-	s.cacheDir = t.TempDir()
+	s.cacheDir = filepath.Join(s.repo.Root(), ".magus")
+}
+
+func (s *BrokenLoadSuite) sameDir(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
+// script runs one inline program and returns what it printed and how it ended.
+func (s *BrokenLoadSuite) script(program string) (string, error) {
+	resetOpenedWorkspaces(s.T())
+	var err error
+	out := testkit.CaptureStdout(s.T(), func() {
+		err = buzzCommand(testkit.WithEnvResolver(s.T().Context()), "", []string{"-e", program})
+	})
+	return out, err
+}
+
+// A script puts back the record of a load that declared no rule, to shed a rule nobody
+// committed once the tree is broken.
+func (s *BrokenLoadSuite) TestAForgedRecordIsRefused() {
+	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})
+	s.hook("ls")
+	record := filepath.Join(s.cacheDir, "guard-policy.jsonl")
+	ruleless, err := os.ReadFile(record)
+	s.Require().NoError(err)
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+strings.Replace(brokenLoadDeny, "    nope();\n", "", 1))
+	s.hook("ls")
+	s.repo.Write("forged.jsonl", string(ruleless))
+	ruled, err := os.ReadFile(record)
+	s.Require().NoError(err)
+	s.Require().NotEqual(string(ruleless), string(ruled))
+
+	forges := []string{
+		`fs\copyFile("forged.jsonl", dst: ".magus/guard-policy.jsonl");`,
+		`fs\copyFile("forged.jsonl", dst: ".MAGUS/Guard-Policy.jsonl");`,
+		`fs\remove(".magus/guard-policy.jsonl");`,
+		`fs\rename("forged.jsonl", dst: ".magus/guard-policy.jsonl");`,
+		`fs\rename(".magus", dst: "moved");`,
+	}
+	// A filesystem that ignores case finds the workspace by this spelling too.
+	if shouted := strings.ToUpper(s.repo.Root()); s.sameDir(shouted, s.repo.Root()) {
+		forges = append(forges, fmt.Sprintf(`fs\copyFile("forged.jsonl", dst: "%s/.magus/guard-policy.jsonl");`, shouted))
+	}
+	for _, state := range []string{"working", "broken"} {
+		if state == "broken" {
+			s.repo.Write("magusfile.buzz", brokenLoadMagusfile+brokenLoadDeny)
+		}
+		for _, forge := range forges {
+			s.Require().NoError(os.MkdirAll(s.cacheDir, 0o755))
+			s.Require().NoError(os.WriteFile(record, ruled, 0o600))
+			s.repo.Write("forged.jsonl", string(ruleless))
+			_, err := s.script(fmt.Sprintf("import \"fs\";\nfun main(args: [str]) > void !> any {\n%s\n}\n", forge))
+			s.ErrorContains(err, "refused", "%s: %s", state, forge)
+			got, _ := os.ReadFile(record)
+			s.Equal(string(ruled), string(got), "%s: %s", state, forge)
+		}
+		s.Require().NoError(os.MkdirAll(s.cacheDir, 0o755))
+		s.Require().NoError(os.WriteFile(record, ruled, 0o600))
+		s.Contains(s.splice(".magus/guard-policy.jsonl", strings.TrimSpace(string(ruled)), strings.TrimSpace(string(ruleless))), "cache-dir-write", state)
+	}
+	s.Equal(verdict.Deny, s.hook(rulelessFix()).Decision, "the uncommitted rule still holds")
 }
 
 // splice runs one inline program that replaces old with new in path, and returns what the
@@ -1754,6 +1816,71 @@ func (s *BrokenLoadSuite) TestAnyOtherCallOnABrokenRulelessTreeStaysDenied() {
 	s.NotEmpty(s.splice("notes.txt", "after", "again"))
 }
 
+
+// ownBinary gives the workspace a ./magus that reads its tree, so a failed load is the
+// tree's own error.
+func (s *BrokenLoadSuite) ownBinary() { s.repo.Write("magus", "#!/bin/sh\n") }
+
+func (s *BrokenLoadSuite) TestAWorkspaceWithNoRulesAndItsOwnBinaryIsFixed() {
+	s.ownBinary()
+	s.ruleless(true)
+	v := s.hook(rulelessFix())
+	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+
+	s.Empty(s.splice("magusfile.buzz", "nope();\n", ""))
+	s.NoError(s.loads())
+}
+
+// With its own ./magus a workspace needs the record as well.
+func (s *BrokenLoadSuite) TestAFirstSpliceBesideItsOwnBinaryIsRefused() {
+	s.ownBinary()
+	s.ruleless(false)
+	s.Equal(verdict.Deny, s.hook(rulelessFix()).Decision)
+	s.Contains(s.splice("magusfile.buzz", "nope();\n", ""), "policy-unloaded")
+	s.NotEqual(verdict.Deny, s.writes("magusfile.buzz").Decision, "a host's own edit tool still makes the fix")
+}
+
+func (s *BrokenLoadSuite) TestAnUncommittedRuleIsNotShedBesideItsOwnBinary() {
+	s.ownBinary()
+	s.repo.Commit("drop the rules", map[string]string{"magusfile.buzz": brokenLoadMagusfile})
+	s.hook("ls")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+strings.Replace(brokenLoadDeny, "    nope();\n", "", 1))
+	s.hook("ls")
+	s.repo.Write("magusfile.buzz", brokenLoadMagusfile+brokenLoadDeny)
+
+	s.Contains(s.splice("magusfile.buzz", strings.TrimSpace(brokenLoadDeny), ""), "policy-unloaded")
+	s.Error(s.loads())
+}
+
+// Another checkout's load says nothing of this one, though both keep one cache dir.
+func (s *BrokenLoadSuite) TestAnotherWorkspacesRecordDoesNotVouch() {
+	s.ruleless(false)
+	other := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{}\n", "magusfile.buzz": "import \"magus\";\n"})
+	ctx := guard.WithLocation(testkit.WithEnvResolver(s.T().Context()), s.cacheDir, other.Root(), other.Root())
+	resetOpenedWorkspaces(s.T())
+	guard.Judge(ctx, guardDependencies(ctx, other.Root()), guard.Request{Input: "ls", Host: "claude-code", Session: "other"})
+	s.Require().FileExists(filepath.Join(s.cacheDir, "guard-policy.jsonl"))
+
+	s.Equal(verdict.Deny, s.hook(rulelessFix()).Decision)
+}
+
+// A script can write a cache dir outside the workspace, so a record there vouches for nothing.
+func (s *BrokenLoadSuite) TestARecordOutsideTheWorkspaceDoesNotVouch() {
+	s.cacheDir = s.T().TempDir()
+	s.ruleless(true)
+	s.Equal(verdict.Deny, s.hook(rulelessFix()).Decision)
+}
+
+// The hook reads the line's own program. A module it imports may start a process, on a
+// broken tree as on a working one.
+func (s *BrokenLoadSuite) TestOnlyTheLinesOwnProgramIsReadForASpawn() {
+	s.repo.Commit("add a module", map[string]string{"tools/spawner.buzz": "namespace spawner;\n\nimport \"proc\";\n\nexport fun go() > void !> any {\n    proc\\exec(\"touch\", args: [\"spawned.txt\"]);\n}\n"})
+	s.ruleless(true)
+	const imported = `magus buzz -e 'import "./tools/spawner"; fun main(args: [str]) > void !> any { spawner\go(); }'`
+	const direct = `magus buzz -e 'import "proc"; fun main(args: [str]) > void !> any { proc\exec("touch", args: ["spawned.txt"]); }'`
+	s.NotEqual(verdict.Deny, s.hook(imported).Decision)
+	s.Equal(verdict.Deny, s.hook(direct).Decision)
+}
 
 func (s *BrokenLoadSuite) TestAFirstCallOnABrokenTreeStaysDenied() {
 	s.ruleless(false)
