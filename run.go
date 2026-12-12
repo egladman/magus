@@ -3421,7 +3421,7 @@ func (m *Magus) runTarget(ctx context.Context, p *types.Project, name string) er
 	for i, s := range p.ResolvedSpells {
 		scope[i] = s.Name()
 	}
-	ctx = sandbox.WithStep(ctx, scope, p.TargetPolicies[name].Sandbox)
+	ctx = withEnvSupplier(sandbox.WithStep(ctx, scope, p.TargetPolicies[name].Sandbox), p)
 	if err := m.checkEditedSourcesExist(p, name); err != nil {
 		return err
 	}

@@ -230,9 +230,17 @@ test "go-vet takes its package from the caller and keys on the compile selectors
 
 test "golangci-lint keys on the platform and the Go toolchain selectors" {
     final keys = command("golangci-lint").envKeys;
-    foreach (name in ["GOOS", "GOARCH", "GOROOT", "GOTOOLCHAIN", "GOEXPERIMENT", "GOFLAGS"]) {
+    foreach (name in ["GOOS", "GOARCH", "GOTOOLCHAIN", "GOEXPERIMENT", "GOFLAGS"]) {
         std\assert(keys.indexOf(name) != null, message: "{name} keys the lint op");
     }
+}
+
+test "GOROOT comes from go, never from the caller" {
+    final supplied = go\mgs_getSuppliedEnv();
+    std\assert(supplied.keys().join(" ") == "GOROOT", message: "the one variable supplied");
+    std\assert("{supplied["GOROOT"]!.bin} {supplied["GOROOT"]!.args.join(" ")}" == "go env GOROOT", message: "asks the toolchain");
+    std\assert(go\mgs_getSandbox().env.passthrough.indexOf("GOROOT") == null, message: "an inherited value does not pass through");
+    std\assert(command("golangci-lint").envKeys.indexOf("GOROOT") == null, message: "nor key the linter");
 }
 
 test "go-fmt formats a forwarded file alone" {

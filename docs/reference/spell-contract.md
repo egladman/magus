@@ -67,6 +67,14 @@ export fun mgs_getTools() > {str: Tool}
 
 Every binary the spell's ops run, keyed by the bin name a Command names, each with the probe that reads its version into the cache key.
 
+## mgs_getSuppliedEnv
+
+```buzz
+export fun mgs_getSuppliedEnv() > {str: Command}
+```
+
+Each variable magus sets for the spell's ops, keyed by name, with the command whose output is the value. magus runs it in the project's directory, once per project, when an op of the spell runs. It replaces an inherited value. A command that fails or prints nothing fails the op.
+
 ## mgs_getLanguage
 
 ```buzz
