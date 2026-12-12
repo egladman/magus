@@ -2,9 +2,9 @@
 title: "ADR 0077: hack is emptied before it is judged"
 order: 77
 description: >-
-  Whether this repository should have a hack/ directory, which the person suspects is a crutch. This record does not dissolve it and does not keep it. It empties it first: the scripts any workspace would want move into libraries, the finished one-time scripts are deleted, and the docs and bench scripts go to the projects that own them. Whether what remains is dissolved or kept under a written rule is decided on what remains, and stays an open question. The AGENTS.md line that sends repository-only code to hack/ stays for now. Nothing is built.
-tags: [adr, decision, hack, scripts, libraries, policy, scope]
-status: proposed
+  Whether this repository should have a hack/ directory, which the person suspects is a crutch. This record does not dissolve it and does not keep it. It empties it first: the scripts any workspace would want move into libraries, the finished one-time scripts are deleted, and the docs and bench scripts go to the projects that own them. Whether what remains is dissolved or kept under a written rule is decided on what remains, and stays an open question. The AGENTS.md line that sends repository-only code to hack/ stays for now. Nothing is built. Amended 2026-12-11: the person kept hack/ for what a person or an agent runs locally, sent every file a target reaches to magusfiles/ and every file a workflow runs to .github/actions/, and replaced the plan to empty hack/ into libraries with that layout, which is built in stages.
+tags: [adr, decision, hack, scripts, libraries, policy, scope, layout]
+status: accepted (amended 2026-12-11)
 date: 2026-12-09
 ---
 
@@ -175,3 +175,112 @@ this repository's pull request targets, which no other workspace has.
 ### 5. Do `retro/`, `remote/` and `ci/` hold anything another workspace would want?
 
 They were counted and not read.
+
+## Amendments
+
+### 2026-12-11: hack/ stays for what is run locally, and the workspace layout is decided
+
+This amendment reopens the record and answers open questions 1, 4 and 5. Open
+questions 2 and 3 stay open. The text above stays as it was written.
+
+The person asked for a layout of the whole workspace instead of a verdict on `hack/`
+alone. A design round read the loader on 2026-12-11; nothing was run:
+
+- magus globs every top-level `magusfiles/*.buzz`, sorts the paths, and loads each in
+  turn in one Buzz session per project (`internal/interp/source.go`, `FindAll`).
+- A root `magusfile.buzz` beside top-level `magusfiles/*.buzz` is refused, so splitting
+  the root magusfile is one change.
+- Every exported top-level function of a magusfile becomes a target
+  (`internal/interp/runtime.go`). Code two target files share cannot be an exported
+  function in either; it must be an imported file in a subdirectory.
+- `magus\project` appends targets across files, while `tools` replaces and `spells`
+  rebinds (`internal/workspace/registry.go`), so the project-wide keys belong in exactly
+  one file.
+
+Decided by the person on 2026-12-11. A row marked _planned_ is decided and not built.
+
+| Item                                                                                                                                                                                                                                                                                                                                                                                                  | Enforcement                                                                                                    | State   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------- |
+| `hack/` stays. It holds what a person or an agent runs locally                                                                                                                                                                                                                                                                                                                                        | an analyzer rule: every `hack/` directory is listed in `hack/README.md`                                        | planned |
+| Nothing a workflow runs lives in `hack/`. Buzz a workflow runs lives under `.github/actions/`                                                                                                                                                                                                                                                                                                         | an analyzer rule over `run:`, `uses:` and `paths:` in workflows and `action.yml` files                         | planned |
+| A file goes under `magusfiles/` only when a target reaches it, by importing it or running it                                                                                                                                                                                                                                                                                                          | an analyzer rule over the union of every project's load; a test file passes when its pair is reached           | planned |
+| The root `magusfile.buzz` splits into top-level `magusfiles/*.buzz` target files plus a `workspace.buzz` beside them, which declares no target and holds the project-wide keys                                                                                                                                                                                                                        | the loader refuses a root `magusfile.buzz` beside them; analyzer rules over what target files share and shadow | planned |
+| Guard rules, and what they share, live in `magusfiles/guard`                                                                                                                                                                                                                                                                                                                                          | review                                                                                                         | planned |
+| Analyzer rules live in `magusfiles/analyzer`, each file named as its `analyzers.yaml` key                                                                                                                                                                                                                                                                                                             | review                                                                                                         | planned |
+| Imported code that is neither a guard rule nor an analyzer rule lives in one directory, `magusfiles/shared`                                                                                                                                                                                                                                                                                           | an analyzer rule: no file under `magusfiles/` declares `main`                                                  | planned |
+| `magusfiles/` imports nothing from `hack/`                                                                                                                                                                                                                                                                                                                                                            | an analyzer rule over import statements                                                                        | planned |
+| Directory names are singular, as Go package names are                                                                                                                                                                                                                                                                                                                                                 | an analyzer rule over `hack/` and `magusfiles/` only; names a tool fixes (`testdata`, `gen`) are exempt        | planned |
+| Each `hack/` directory is the singular noun its files act on. A file name is a verb phrase that never repeats its directory's noun, singular or plural (`symbol/rename`, not `symbol/rename-symbol`; `branch/split`, not `branch/split-into-branches`). The two clause directories below are the declared exception. The exact directory and file names are settled in the stage that moves the files | an analyzer rule for each of the two rules                                                                     | planned |
+| `hack/needs-a-person` holds the scripts that need a person's approval, named `to-<verb>-<object>`; `hack/runs-elsewhere` holds the scripts that run on another system, named `on-<where>`                                                                                                                                                                                                             | the clause rule below                                                                                          | planned |
+| A directory may opt in to the clause pattern, where the directory and file name read as one sentence, through a row in `analyzers.yaml`                                                                                                                                                                                                                                                               | an analyzer rule: each file starts with a word the row declares, and no file outside starts with one           | planned |
+| The three finished one-time scripts are deleted, as decided above                                                                                                                                                                                                                                                                                                                                     | review                                                                                                         | planned |
+| The layout is built in stages. Each stage is one change, and main is green after each                                                                                                                                                                                                                                                                                                                 | review                                                                                                         | planned |
+
+The original Decision rows change as follows:
+
+- `hack/docs/` stays in `hack/` under its current name instead of moving into the `docs` project; this record does not rename it.
+- `hack/bench/` stays as `hack/bench/` instead of moving into `benchmarks/`.
+- The `AGENTS.md` line that sends repository-only code to `hack/` now names the layout
+  above.
+- The three deletions stand. This amendment does not change the ADR 0062 row.
+
+The open questions above are answered:
+
+1. Kept, under the layout above. What decides a file's home is what runs or reaches it,
+   not whether it names this repository.
+2. Not answered here.
+3. Not answered here.
+4. `land-commits` does not split. It moves whole into `hack/branch`.
+5. `retro/` moves into `hack/` under a directory name settled in the stage that moves it, `remote/` becomes `hack/runs-elsewhere`, and
+   each file of `ci/` goes under `.github/actions/` when a workflow runs it or under
+   `magusfiles/` when a target reaches it.
+
+Principles checked for this amendment:
+
+- [magus is its own first consumer](../design/principles/magus-is-its-own-first-consumer.md):
+  relied on. The layout is this repository's workspace, and Go learns none of it; the
+  loader already reads `magusfiles/` for any workspace.
+- [Capability is not a reason](../design/principles/capability-is-not-a-reason.md): the
+  strain recorded above is gone. The 29 scripts stay repository scripts, so magus ships
+  no new capability for them.
+- [A file a person edits is YAML](../design/principles/a-file-a-person-edits-is-yaml.md):
+  relied on. A directory opts in to the clause pattern through a row in `analyzers.yaml`.
+- [Enforcement, not pinky promises](../design/principles/enforcement-not-pinky-promises.md):
+  the departure recorded above closes as each analyzer rule is built. Until then the
+  layout holds by review.
+- [Delete before you add](../design/principles/delete-before-you-add.md): relied on. The
+  three deletions stand, and imported code gets one directory instead of two.
+
+Alternatives considered:
+
+- Two directories for imported code, `procedure/` for code a target body calls and
+  `table/` for data a declaration or rule reads, as the design round drew it. It lost to
+  one `magusfiles/shared`: both kinds are imported, declare no
+  `main` and fall under the same analyzer rules. It reopens if a rule needs to tell code
+  from data.
+- A singular-name rule over the whole tree: `libs/`, `docs/`, `spells/`, `changes/`,
+  `releases/` and `magusfiles/` itself. It lost to a rule limited to `hack/` and
+  `magusfiles/` only; two of the other names are fixed by magus's core, so the rule
+  would start with exemptions. It reopens if those names become a workspace's choice.
+- Nine other pairs of names for the two clause directories, such as `needs-approval/`
+  with `needs-another-system/`, or `with-approval/` with `elsewhere/`. They lost to
+  `needs-a-person/` and `runs-elsewhere/`; `runs-elsewhere/` keeps the
+  `on-<where>` names the verb-first rule already requires of `hack/remote/`. A pair
+  reopens if the clause rule finds a file neither name completes.
+- Dissolving `hack/` into `magusfiles/`. It lost because no target reaches a script a
+  person runs, so it would break the rule that every file under `magusfiles/` is reached.
+
+Consequences:
+
+- `AGENTS.md`, `CONTRIBUTING.md` and the two design pages that name this repository's
+  layout describe the target layout and say it is built in stages.
+- Paths that name `hack/` today, in the root magusfile, the workflows, `magus.yaml` and
+  product Go, keep working until the stage that moves what they name.
+- The analyzer rules start with today's violations as baseline rows, which may only fall.
+
+Still open:
+
+- Whether a target file can name a target that a file sorted after it declares is
+  unverified. If it cannot, the loader needs a two-pass load before the split.
+- Whether the guard hook pays to compile every target file on each call after the split
+  is unverified. If it does, the hook's load skips files that register no guard rule.

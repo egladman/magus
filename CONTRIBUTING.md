@@ -427,6 +427,30 @@ A rule that fails any of these is repository policy: write it in `hack/lint`,
 that proves itself on other trees can graduate into the binary later; the
 reverse never happens by default.
 
+### Where this repository's own files go
+
+A file sits by what reaches it
+([ADR 0077](https://github.com/egladman/magus/blob/main/docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)):
+
+- A file a target imports or runs goes under `magusfiles/`. The root magusfile splits
+  into top-level `magusfiles/*.buzz` target files plus a `workspace.buzz` beside them, which
+  declares no target. Guard rules go in `magusfiles/guard`, analyzer rules in
+  `magusfiles/analyzer`, and other imported code in `magusfiles/shared`.
+- A script a person or an agent runs locally goes in `hack/`, in a directory named for
+  its subject. Two directories read with their file names as one sentence:
+  `hack/needs-a-person/to-<verb>-<object>` and `hack/runs-elsewhere/on-<where>`. Another
+  directory opts in to that pattern with a row in `analyzers.yaml`.
+- Buzz a workflow runs goes under `.github/actions/`, never in `hack/`.
+- Directory names under `hack/` and `magusfiles/` are singular, as Go package names are.
+  A file under `hack/` is a verb phrase that never repeats its directory's noun, singular
+  or plural: `symbol/rename`, not `symbol/rename-symbol`. The two clause directories are
+  the exception.
+
+The layout is built in stages, each one change with main green after it, so the paths
+named elsewhere on this page, such as `hack/policy/` and `hack/lint/`, hold until the
+stage that moves them. Analyzer rules enforce the layout, starting from baseline rows
+that may only fall.
+
 Rules for a user's own workspace use the same homes with different owners.
 [Where guidance belongs](https://github.com/egladman/magus/blob/main/docs/guides/integrations/agents/skills.md#where-guidance-belongs)
 and the `magus-workspace-rules` skill cover that case.
