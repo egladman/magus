@@ -388,7 +388,7 @@ func TestApprovedCommandRuleTimeoutRefusesAChangeAndARead(t *testing.T) {
 
 	v, _ = judge(t, "ls")
 	assert.Equal(t, verdictWithRule("deny", workspaceCommandRule), unworded(v))
-	assert.Contains(t, v.Reason, "magus shell --dry-run ls")
+	assert.Contains(t, v.Reason, "magus --dry-run shell ls")
 }
 
 // A rule that runs past its share of the deadline is named with the budget it had.

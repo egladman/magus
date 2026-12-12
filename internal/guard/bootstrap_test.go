@@ -205,6 +205,72 @@ func TestRankOwnBuildPassesAConsumersDeclaredFallback(t *testing.T) {
 	assert.Contains(t, v.Context, "bootstrap allowed")
 }
 
+type DeclaredFallbackSuite struct {
+	suite.Suite
+	fresh string
+	line  string
+}
+
+func TestDeclaredFallbackSuite(t *testing.T) { suite.Run(t, new(DeclaredFallbackSuite)) }
+
+const declaredFallbackLine = "GOEXPERIMENT=jsonv2 go -C {checkout} run -trimpath ./cmd/magus run go-build --no-cache ."
+
+func (s *DeclaredFallbackSuite) SetupTest() {
+	w := testkit.NewWorkspace(s.T())
+	w.Write("a checkout/go.mod", "module example.com/tool\n\ngo 1.26\n")
+	s.fresh = filepath.Join(w.Root(), "a checkout")
+	declareFallback(s.T(), s.fresh, declaredFallbackLine)
+	s.line = strings.ReplaceAll(declaredFallbackLine, "{checkout}", fmt.Sprintf("'%s'", s.fresh))
+}
+
+func (s *DeclaredFallbackSuite) matches(command, cwd string) bool {
+	checkout, ok := declaredFallback(s.fresh, command, cwd)
+	return ok && checkout == s.fresh
+}
+
+func (s *DeclaredFallbackSuite) TestAQuotedCheckoutPathMatches() {
+	s.True(s.matches(s.line, s.T().TempDir()))
+	s.True(s.matches(strings.ReplaceAll(declaredFallbackLine, "{checkout}", fmt.Sprintf(`"%s"`, s.fresh)), s.T().TempDir()))
+}
+
+func (s *DeclaredFallbackSuite) TestACdIntoTheSameCheckoutMatches() {
+	s.True(s.matches(fmt.Sprintf("cd '%s' && %s", s.fresh, s.line), s.T().TempDir()))
+}
+
+// The cd is no second command: the line passes as the bootstrap, not refused as one
+// sharing its line.
+func (s *DeclaredFallbackSuite) TestACdIntoTheSameCheckoutPassesTheGuard() {
+	const line = "go build -o tool ./cmd/tool"
+	command := fmt.Sprintf("cd '%s' && %s", s.fresh, line)
+	ctx := WithLocation(s.T().Context(), s.T().TempDir(), s.fresh, "")
+	s.Require().NotEmpty(judgeOwnBuild(ctx, s.fresh, command).Deny, "undeclared, the go call is a raw tool")
+	declareFallback(s.T(), s.fresh, line)
+	v := judgeOwnBuild(ctx, s.fresh, command)
+	s.Empty(v.Deny)
+	s.Contains(v.Context, "bootstrap allowed")
+}
+
+func (s *DeclaredFallbackSuite) TestACdIntoAnotherDirectoryIsRefused() {
+	s.False(s.matches(fmt.Sprintf("cd %s && %s", s.T().TempDir(), s.line), s.fresh))
+}
+
+func (s *DeclaredFallbackSuite) TestAnotherCommandIsRefused() {
+	s.False(s.matches(fmt.Sprintf("GOEXPERIMENT=jsonv2 go -C '%s' build ./...", s.fresh), s.fresh))
+	s.False(s.matches(fmt.Sprintf("cd '%s' && go build ./...", s.fresh), s.fresh))
+}
+
+func (s *DeclaredFallbackSuite) TestAnAppendedCommandIsRefused() {
+	s.False(s.matches(s.line+" && rm -rf x", s.fresh))
+	s.False(s.matches(fmt.Sprintf("cd '%s' && %s && rm -rf x", s.fresh, s.line), s.fresh))
+	s.False(s.matches(fmt.Sprintf("cd '%s'; %s", s.fresh, s.line), s.fresh))
+	s.False(s.matches(s.line+" | tail -5", s.fresh))
+	s.False(s.matches(s.line+" > build.log", s.fresh))
+}
+
+func (s *DeclaredFallbackSuite) TestAnExpandedCheckoutIsRefused() {
+	s.False(s.matches(strings.ReplaceAll(declaredFallbackLine, "{checkout}", "\"$HOME\""), s.fresh))
+}
+
 // Judge reads the envelope's cwd, so a worker's fresh checkout is judged as the worker
 // sees it rather than as the hook process's directory.
 func TestJudgeAllowsTheBootstrapBuildAtTheEnvelopeCwd(t *testing.T) {
@@ -450,7 +516,7 @@ func (s *CheckoutBootstrapSuite) TestAnotherLeaseIsRefused() {
 }
 
 func (s *CheckoutBootstrapSuite) TestAnotherLeaseIsRefusedByTheScriptsAbsolutePath() {
-	command := fmt.Sprintf("./magus buzz %s -- --checkout %s", filepath.Join(s.root, testCheckoutHook), s.checkout)
+	command := fmt.Sprintf("./magus buzz %s -- -C %s", filepath.Join(s.root, testCheckoutHook), s.checkout)
 	s.refused(s.verdict(s.other.ID, s.root, command), s.other.ID)
 }
 

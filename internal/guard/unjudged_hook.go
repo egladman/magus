@@ -14,7 +14,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/ward"
+	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
 
@@ -193,22 +193,23 @@ func ExportRepairLines(root string) error {
 	return errors.Join(os.Setenv(repairRootEnv, root), os.Setenv(repairLinesEnv, strings.Join(repairLines(root), "\n")))
 }
 
-// repairLines are the shell lines that get root a magus able to judge it again, each to
-// run alone on its line. They come from what root declares about how its magus is
-// obtained: a checkout of magus's own module builds it from source (the relink over an
-// existing ./magus, the bootstrap, then the checkout.bootstrap hook magus.yaml names),
-// and any other workspace installs a release, pinned when required_version bounds it.
-// Each source line appears bare and aimed at root, the two spellings the guard names.
+// repairLines are the lines, each run alone, that get root a magus able to judge it, as
+// the guard accepts them in root's state. Over a ./magus it refuses every fallback, which
+// leaves the checkout.bootstrap hook, else a release.
 func repairLines(root string) []string {
-	if root == "" || !ownSourceRoot(root) {
-		return append([]string{config.ReleaseCommand(config.RequiredVersionAt(root))}, fallbackLines(root)...)
+	release := config.ReleaseCommand(config.RequiredVersionAt(root))
+	if root == "" {
+		return []string{release}
 	}
-	var lines []string
-	if hasMagusBinary(root) {
-		lines = append(lines, ward.RelinkAt(root), ward.RelinkAt(""))
+	hook := config.CheckoutHookAt(root)
+	switch {
+	case hasMagusBinary(root) && hook != "":
+		return []string{jobs.CheckoutBootstrap(hook, root), config.ReadyCheckoutCommand(hook)}
+	case hasMagusBinary(root):
+		return []string{release}
 	}
-	lines = append(lines, config.SourceCommand(root, "", "", true), ward.BootstrapCommand)
-	if hook := config.CheckoutHookAt(root); hook != "" {
+	lines := []string{release}
+	if hook != "" {
 		lines = append(lines, config.ReadyCheckoutCommand(hook))
 	}
 	return append(lines, fallbackLines(root)...)

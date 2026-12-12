@@ -1723,6 +1723,9 @@ go 1.25
 -- unloaded-ws/magus.yaml --
 a_section_from_a_newer_magus:
   enabled: true
+checkout:
+  fallback:
+    - GOEXPERIMENT=jsonv2 go -C {checkout} run -trimpath ./cmd/magus run go-build --no-cache .
 -- unloaded-ws/magusfile.buzz --
 import "magus";
 magus\guard.command(judge);
