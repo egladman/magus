@@ -28,6 +28,9 @@ func newPlan(groups ...[]types.Change) types.Plan {
 	return types.Plan{Schema: types.SchemaPlan, Base: "main", BaseCommit: base, CommitDate: when, Depth: 3, Partitions: groups}
 }
 
+// everyUnit is what the magus workspace answers, which the client package's tests pin.
+var everyUnit = []string{"--all"}
+
 // validating wires a Validator to d, answering each change's fetch.
 func validating(t *testing.T, d doubles, plan types.Plan) (*Validator, validationOut) {
 	t.Helper()
@@ -37,7 +40,7 @@ func validating(t *testing.T, d doubles, plan types.Plan) (*Validator, validatio
 			d.vcs.EXPECT().FetchCommit(mock.Anything, clone.Root, clone.Remote, c.Head).Return(nil).Maybe()
 		}
 	}
-	d.facts.EXPECT().AllUnits(mock.Anything).Return([]string{"/"}, nil).Maybe()
+	d.facts.EXPECT().AllUnits(mock.Anything).Return(everyUnit, nil).Maybe()
 	path := t.TempDir()
 	out := newStream(t, path, "verdicts.jsonl")
 	v, err := NewValidator(d.vcs, clone, d.gate, out, d.facts, t.TempDir())
@@ -58,6 +61,7 @@ type gated struct {
 	mu    sync.Mutex
 	runs  []string
 	units map[string][]string
+	all   []string // the ids gated on every unit
 }
 
 func (g *gated) count(id string) int {
@@ -88,6 +92,9 @@ func (d doubles) gates(result func(id string) types.GateResult) *gated {
 			g.mu.Lock()
 			g.runs = append(g.runs, run)
 			g.units[run] = units
+			if cand.AllUnits {
+				g.all = append(g.all, id)
+			}
 			g.mu.Unlock()
 			return result(id), nil
 		}).Maybe()
@@ -575,18 +582,20 @@ func TestAChangeWhoseSetIsNoProofIsGatedOnEveryUnit(t *testing.T) {
 	unbounded.UnboundedBy = "edits the declarations"
 	none := change("3")
 	none.Affected = []string{}
+	named := change("4", "b")
 	d.builds(building{touched: []string{"a/x.go"}})
-	g := d.gates(allGreen)
-	plan := newPlan([]types.Change{unknown}, []types.Change{unbounded}, []types.Change{none})
+	g := d.gates(failingGates("2", "4"))
+	plan := newPlan([]types.Change{unknown}, []types.Change{unbounded}, []types.Change{none}, []types.Change{named})
 	v, dir := validating(t, d, plan)
 	require.NoError(t, v.Run(t.Context(), plan))
 
-	assert.Equal(t, []string{"/"}, g.gatedUnits("1@"+candidateID(base, unknown.Head)))
-	assert.Equal(t, []string{"/"}, g.gatedUnits("2@"+candidateID(base, unbounded.Head)))
+	assert.Equal(t, everyUnit, g.gatedUnits("1@"+candidateID(base, unknown.Head)))
+	assert.Equal(t, everyUnit, g.gatedUnits("2@"+candidateID(base, unbounded.Head)))
 	assert.Zero(t, g.count("3"), "no unit, nothing to gate")
+	assert.ElementsMatch(t, []string{"1", "2", "base"}, g.all, "the base is gated on every unit for 2 and on b alone for 4")
 	got := recorded(t, dir)
-	for _, id := range []string{"1", "2", "3"} {
-		assert.Equal(t, types.DecisionMerge, got[id].Decision, id)
+	for id, want := range map[string]types.Decision{"1": types.DecisionMerge, "2": types.DecisionKick, "3": types.DecisionMerge, "4": types.DecisionKick} {
+		assert.Equal(t, want, got[id].Decision, id)
 	}
 }
 

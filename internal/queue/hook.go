@@ -162,7 +162,9 @@ func pattern(lit string, leads bool) string {
 type hookCommand struct {
 	Command Command
 	Args    []string
-	Dir     string
+	// AllUnits says Args is [types.BuildFacts.AllUnits]'s answer, which may be an option.
+	AllUnits bool
+	Dir      string
 	// Sandbox is the base's config the hook runs under, and Spells the grants of the
 	// spells it loaded; see [HookEnv].
 	Sandbox config.SandboxConfig
@@ -181,19 +183,18 @@ type hookCommand struct {
 	Capture bool
 }
 
-// Run runs c through magus's own process runner under c's sandbox policy, in a process
-// group of its own. A cancelled context sends the group SIGTERM, so a build tool it
-// started can stop cleanly, and kills it interruptGrace later. Whatever of the group
-// outlives the hook is killed before Run returns, so no process a hook started runs on
-// into the next hook or past the verdict it led to; a process that left the group
-// itself (setsid) escapes this, and only the machine's own boundary, a CI job's, ends
-// it. An argument [types.CheckUnit] refuses is an error, since Args follow Command's
-// own.
+// Run runs c under its sandbox policy in a process group of its own. Cancelling sends
+// the group SIGTERM, then kills it after interruptGrace. What outlives the hook is
+// killed before Run returns, unless it left the group (setsid). Args follow Command's
+// own, so one [types.CheckUnit] refuses is an error; under AllUnits only an empty one is.
 func (c hookCommand) Run(ctx context.Context) (spawn.ExecResult, error) {
 	if len(c.Command) == 0 {
 		return spawn.ExecResult{}, errors.New("empty command hook")
 	}
 	for _, a := range c.Args {
+		if c.AllUnits && a != "" {
+			continue
+		}
 		if err := types.CheckUnit(a); err != nil {
 			return spawn.ExecResult{}, fmt.Errorf("%s hook: %w", c.Command[0], err)
 		}
@@ -614,7 +615,7 @@ func (e HookEnv) gate(ctx context.Context, cmd Command, args []string, stdin str
 	if err != nil {
 		return nil, err
 	}
-	h := hookCommand{Command: cmd, Args: args, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
+	h := hookCommand{Command: cmd, Args: args, AllUnits: cand.AllUnits, Dir: cand.Dir, Sandbox: e.Sandbox, Spells: e.Spells,
 		Home: cand.Home, TempDir: cand.TempDir, Cache: e.Cache, Env: env, Stdin: stdin, Stdout: stdout, Stderr: stderr}
 	_, err = runHook(ctx, h)
 	return h.argv(), err
@@ -777,18 +778,19 @@ func CommandRegenerate(cmd Command, hookEnv HookEnv, log *HookLog) types.Regener
 		out := log.Prefixed(fmt.Sprintf("[regenerate #%s] ", r.Change.ID))
 		defer out.Close()
 		_, err = runHook(ctx, hookCommand{
-			Command: cmd,
-			Args:    r.Units,
-			Dir:     r.Dir,
-			Sandbox: hookEnv.Sandbox,
-			Spells:  hookEnv.Spells,
-			Home:    r.Home,
-			TempDir: r.TempDir,
-			Cache:   hookEnv.Cache,
-			Env:     env,
-			Stdin:   stdin,
-			Stdout:  out,
-			Stderr:  out,
+			Command:  cmd,
+			Args:     r.Units,
+			AllUnits: r.AllUnits,
+			Dir:      r.Dir,
+			Sandbox:  hookEnv.Sandbox,
+			Spells:   hookEnv.Spells,
+			Home:     r.Home,
+			TempDir:  r.TempDir,
+			Cache:    hookEnv.Cache,
+			Env:      env,
+			Stdin:    stdin,
+			Stdout:   out,
+			Stderr:   out,
 		})
 		var failed changeFailure
 		if errors.As(err, &failed) {
