@@ -50,7 +50,6 @@ import "image";
 import "./magusfiles/build/image" as images;
 import "./magusfiles/quality/badges" as badges;
 import "./magusfiles/quality/coverage" as cov;
-import "./magusfiles/quality/test-packages" as testpkgs;
 import "./magusfiles/quality/buzz-coverage" as buzzcov;
 
 // Aliased: an unaliased import flat-merges its exports here, where magus reads
@@ -282,13 +281,7 @@ magus\project({
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
         },
-        "go-test-a": {
-            "timeout": "60m",
-            "memory_mb": 10240,
-            "slots": 4,
-            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
-        },
-        "go-test-b": {
+        "race-test": {
             "timeout": "60m",
             "memory_mb": 10240,
             "slots": 4,
@@ -2989,7 +2982,7 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // A glob: a narrowed run writes only keyed profiles.
     ctx.writesFiles([".magus/coverage*.out"]);
     ctx.needs(buzz_test, proofreadlib\proofread_build);
-    final ran = raced_test(ctx, args: args, group: testpkgs\Group.all);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args));
     if (ran.error -> e) { throw e.message; }
     final settled = cov\settle(cov\Profiles{ whole = COVERAGE_PROFILE, cmd = CMD_MAGUS_PROFILE, hand = COVERAGE_HAND_PROFILE,
         every = ".magus/coverage*.out" }, args: args, gomod: fs\readFile("go.mod"));
@@ -3045,27 +3038,18 @@ fun test_inputs(ctx: magus\Context) > void {
     ctx.readsFiles(["MAGUS.md"]);
 }
 
-// Tests root Go packages preceding internal/interactive in import path order.
-export fun go_test_a(ctx: magus\Context, args: [str]) > void !> any {
+// Runs the race-enabled suite separately from the CLI and Buzz suites.
+export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(generate, harness_install, proofreadlib\proofread_build);
-    final ran = raced_test(ctx, args: args, group: testpkgs\Group.a);
+    final ran = raced_test(ctx, args: args, coverage: "-cover");
     if (ran.error -> e) { throw e.message; }
 }
 
-// Tests root Go packages from internal/interactive onward in import path order.
-export fun go_test_b(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, harness_install, proofreadlib\proofread_build);
-    final ran = raced_test(ctx, args: args, group: testpkgs\Group.b);
-    if (ran.error -> e) { throw e.message; }
-}
-
-fun raced_test(ctx: magus\Context, args: [str], group: testpkgs\Group) > result\Result::<bool> {
+fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::<bool> {
     try {
         test_inputs(ctx);
-        final raced = raced_packages(ctx, group: group);
+        final raced = raced_packages(ctx);
         if (raced.error -> e) { return result\Result::<bool>{ error = e }; }
-        // Only the aggregate publishes a profile. The CI groups keep coverage in the Go log.
-        final coverage = if (group == testpkgs\Group.all) "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args) else "-cover";
         go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
             {"args": ["-race", "-timeout=15m", "-covermode=atomic", coverage] + raced.value! + args});
         return result\ok::<bool>(true);
@@ -3074,20 +3058,28 @@ fun raced_test(ctx: magus\Context, args: [str], group: testpkgs\Group) > result\
     }
 }
 
-fun raced_packages(ctx: magus\Context, group: testpkgs\Group) > result\Result::<[str]> {
+fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
     try {
         final located = cov\modulePath(fs\readFile("go.mod"));
         if (located.error -> e) {
             return result\Result::<[str]>{ error = e };
         }
         final skip = located.value! + CMD_MAGUS_PKG.sub(1);
+        var raced = mut [<str>];
         // Some packages have only tagged files. List the same test kinds go-test compiles.
         final tags = mut [<str>];
         if (ctx.hasCharm("integration")) { tags.append("integration"); }
         if (ctx.hasCharm("e2e")) { tags.append("e2e"); }
         final selection = if (tags.len() == 0) [<str>] else ["-tags", tags.join(",")];
-        final listing = proc\exec("go", ["list"] + selection + ["./..."], ".", proc\ExecOptions{quiet = true}).stdout;
-        return testpkgs\selectGroup(listing, module: located.value!, cli: skip, group: group);
+        foreach (line in proc\exec("go", ["list"] + selection + ["./..."], ".", proc\ExecOptions{quiet = true}).stdout.split("\n")) {
+            final pkg = line.trim();
+            if (pkg != "" and pkg != skip) { raced.append(pkg); }
+        }
+        // An empty listing makes `go test` run the current directory alone, silently.
+        if (raced.len() < 2) {
+            return result\fail::<[str]>("test: `go list ./...` named " + "{raced.len()}" + " package(s) to race; expected the whole module");
+        }
+        return result\ok::<[str]>(raced);
     } catch (err: any) {
         return result\caught::<[str]>(err, doing: "test: list the packages to race");
     }
@@ -3618,7 +3610,7 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(build);
     if (ctx.hasCharm("gha")) {
         // Direct dependencies become separately schedulable units in the saved plan.
-        ctx.needs(lint, go_test_a, go_test_b, cli_test, advice_test, buzz_test);
+        ctx.needs(lint, race_test, cli_test, advice_test, buzz_test);
         if (ctx.hasCharm("integration")) { ctx.needs(compress_cgo_test, completion_test); }
     } else {
         ctx.needs(lint, test);

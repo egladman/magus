@@ -1,4 +1,5 @@
 ### Changed
 
-- **GitHub Actions can schedule the root Go tests across three runners.** The CLI
-  keeps its existing test flags, and two groups split the race-enabled packages.
+- **GitHub Actions can schedule the CLI, race-enabled and Buzz tests separately.**
+  The planner places each suite using the same target declarations it uses for
+  every language. Local test and coverage commands still run the full suite.
