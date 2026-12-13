@@ -66,6 +66,21 @@ func indexWorkspace(t testing.TB) *rebuildingWorkspace {
 	}
 }
 
+func TestGraphRouting(t *testing.T) {
+	ws := indexWorkspace(t)
+	ctx := types.WithEvalOnce(types.WithWorkspace(t.Context(), ws))
+	g, err := MagusGraphOpen(ctx, nil)
+	require.NoError(t, err)
+	r, err := MagusGraphRouting(ctx, g)
+	require.NoError(t, err)
+	require.Len(t, r.Projects, 1)
+	assert.Equal(t, "pkg/a", r.Projects[0].Path)
+	assert.Equal(t, 1, r.Projects[0].TargetCount)
+	g.Digest = "different"
+	_, err = MagusGraphRouting(ctx, g)
+	require.ErrorContains(t, err, "index moved")
+}
+
 func TestMagusSymbolIndexDigest(t *testing.T) {
 	t.Run("freshens indexes before reading the digest", func(t *testing.T) {
 		ws := indexWorkspace(t)

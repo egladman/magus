@@ -180,8 +180,8 @@ magus\project({
         "internal/hint/testdata/*",
         "internal/jobs/testdata/*",
         "benchmarks/agent/internal/bench/testdata/*",
-        // Embedded in the textrank package, and no other glob matches it.
-        "internal/textrank/weights.json",
+        // Embedded in the rank package, and no other glob matches it.
+        "internal/graph/knowledge/rank/weights.json",
         // The retrieval eval's judgments and its holdout ledger.
         "testdata/retrieval/*",
         // Embedded in the binary, and no other glob matches it.

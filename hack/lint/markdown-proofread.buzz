@@ -62,7 +62,7 @@ import "libs/proofread/proofread" as proofread;
 export fun reads() > [str] {
     return ["**/*.md", "console/**/*.md", "docs/**/*.md", ".gitattributes", ".markdownlintignore",
         "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
-        "libs/proofread/proofread.buzz"];
+        "libs/proofread/proofread.buzz", "libs/text/ambiguity/*.go"];
 }
 
 // HAND_WRITTEN are .markdownlintignore entries that are not generated: the changelog

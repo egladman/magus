@@ -82,6 +82,8 @@ magus__Graph__precedents
 magus__Graph__projectGraph
 magus__Graph__query
 magus__Graph__refs
+magus__Graph__related
+magus__Graph__routing
 magus__Graph__stats
 magus__Graph__symbols
 magus__Graph__unreferenced

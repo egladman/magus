@@ -12,7 +12,7 @@ import (
 // full copy only, its `{{else}}` arm in the short copy only, and `.Short` and
 // `.Is "name"` branch the same way. Only an agent reads the short copy, so it
 // is judged as [KindAgentCompact]; text only the full copy shows is held to the
-// Markdown rules and [RuleBareRule], which holds for every word of a skill.
+// Markdown rules and the wording checks, which hold for every word of a skill.
 
 // skillForm is one render of a skill body, with the source line each of its
 // lines starts on.
@@ -65,7 +65,7 @@ func judgeSkillSource(text string, s *KindSpec, o options) []Finding {
 	judged := append(judgeForm(forms[0], KindAgentCompact, o), judgeForm(forms[1], KindReference, o)...)
 
 	for _, f := range judgeForm(forms[1], KindAgentBrief, o) {
-		if f.Rule == RuleBareRule {
+		if f.Rule == RuleBareRule || f.Rule == RuleAmbiguousCI {
 			judged = append(judged, f)
 		}
 	}

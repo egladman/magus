@@ -3,8 +3,8 @@ title: magus-buzz-review
 generated_from: internal/agent/skills/magus-buzz-review/SKILL.md
 description: "Review Buzz code - a magusfile, a spell, or a standalone .buzz script - across three lenses run in parallel: idiom/style, skeptic/correctness, and upstream-Buzz conformance."
 tags: [agents, skills, magus-buzz-review]
-skill_full_bytes: 19183
-skill_short_bytes: 11532
+skill_full_bytes: 19185
+skill_short_bytes: 11534
 ---
 
 # magus-buzz-review
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `c5aa908cb504` |
+| `skill-content` | `662fe16be2e2` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -85,7 +85,7 @@ Strict mode applied to magusfile: not strict reading; wrong one.
 Standalone script: judge by invocation:
 - Bare `magus buzz <file>` (no `--embedded`): strict applies; top-level `if` is genuine defect.
 - Strict does not apply when run by `magus buzz --embedded <file>`, from inside another Buzz program (`magus\cmd("buzz", ...)`), or header comment names mode.
-- Unclear: check CI workflow or wrapper calling it before flagging strict-mode violation; contents alone never prove mode.
+- Unclear: check host workflow or wrapper calling it before flagging strict-mode violation; contents alone never prove mode.
 
 Once mode known, PROVE file parses under it; do not read for it.
 `magus buzz --check <file>` checks strict, `--check --embedded` other. Runs nothing, takes several paths, reports every diagnostic, not stopping at first.
@@ -244,7 +244,7 @@ guessing from its shape:
 - Strict mode does not apply when it runs by `magus buzz --embedded <file>`, from
   inside another Buzz program (`magus\cmd("buzz", ...)`), or its header comment names
   the mode.
-- Unclear: check the CI workflow or wrapper that calls it before flagging a
+- Unclear: check the host workflow or wrapper that calls it before flagging a
   strict-mode violation. A script that happens to have no
   top-level control flow and no unlabeled second argument is ALSO valid
   embedded Buzz, so its contents alone never prove which mode the author

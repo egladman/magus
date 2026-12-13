@@ -8,42 +8,8 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
+	"github.com/egladman/magus/libs/text/ambiguity"
 )
-
-func TestAsksAmbiguousCIWord(t *testing.T) {
-	t.Parallel()
-	for _, prompt := range []string{
-		"get ci passing",
-		"is ci red?",
-		"fix CI",
-		"why did ci fail",
-		"make sure ci is green before you push",
-	} {
-		assert.Truef(t, asksAmbiguousCIWord(prompt), "%q leaves the word ci ambiguous", prompt)
-	}
-}
-
-func TestAsksAmbiguousCIWordIgnoresClarified(t *testing.T) {
-	t.Parallel()
-	for _, prompt := range []string{
-		`we need to get "affected ci" passing`,
-		"run magus affected ci",
-		"the ci target is failing",
-		"github actions is red",
-		"check the GHA run",
-		"gitlab ci failed on main",
-		"is the host CI broken?",
-		"CI/CD is green",
-		"continuous integration failed",
-		"look at the PR checks",
-		"fix the flaky cache test",
-		"this is important: run the gate",
-	} {
-		assert.Falsef(t, asksAmbiguousCIWord(prompt), "%q is not an ambiguous ci word", prompt)
-	}
-	assert.True(t, clarifiesCIWord("run the gate"), "the gate is the magus target")
-	assert.True(t, clarifiesCIWord("github actions is red"), "github actions is the host CI/CD")
-}
 
 func TestAssumesCIWord(t *testing.T) {
 	t.Parallel()
@@ -98,8 +64,8 @@ func TestAmbiguousCIWordDeniesAssumingCall(t *testing.T) {
 
 func TestGitHubCIClearsTheWord(t *testing.T) {
 	t.Parallel()
-	assert.False(t, asksAmbiguousCIWord("check GitHub CI"))
-	assert.True(t, asksAmbiguousCIWord("check ci"))
+	assert.False(t, ambiguity.CI("check GitHub CI") >= 0)
+	assert.True(t, ambiguity.CI("check ci") >= 0)
 }
 
 func TestAmbiguousCIWordDenialNamesClearingPhrases(t *testing.T) {
@@ -131,16 +97,16 @@ func TestCIWordTypedOnly(t *testing.T) {
 }
 
 func (s *CIWordTypedOnlySuite) TestANameHoldingCIIsNotTheWord() {
-	s.False(asksAmbiguousCIWord("ci-1a-cache = local_53d93076 (needs the user)"))
-	s.False(asksAmbiguousCIWord("on feat/ci-1a-cache-477871"))
-	s.False(asksAmbiguousCIWord("read .github/ci.yml"))
-	s.False(asksAmbiguousCIWord("the job my-ci finished"))
+	s.False(ambiguity.CI("ci-1a-cache = local_53d93076 (needs the user)") >= 0)
+	s.False(ambiguity.CI("on feat/ci-1a-cache-477871") >= 0)
+	s.False(ambiguity.CI("read .github/ci.yml") >= 0)
+	s.False(ambiguity.CI("the job my-ci finished") >= 0)
 }
 
 func (s *CIWordTypedOnlySuite) TestTheBareWordStillArms() {
-	s.True(asksAmbiguousCIWord("is ci green."))
-	s.True(asksAmbiguousCIWord("`ci` failed"))
-	s.True(asksAmbiguousCIWord("ci, then push"))
+	s.True(ambiguity.CI("is ci green.") >= 0)
+	s.True(ambiguity.CI("`ci` failed") >= 0)
+	s.True(ambiguity.CI("ci, then push") >= 0)
 }
 
 func (s *CIWordTypedOnlySuite) TestAHostReminderNeverArms() {

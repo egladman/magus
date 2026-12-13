@@ -972,6 +972,9 @@ proofread:
     internal/graph/knowledge/query.go: {banner: 1, code-comment-budget: 20, code-comment-sentence: 29, comment-caps: 14}
     internal/graph/knowledge/query_test.go: {code-comment-budget: 5, code-comment-sentence: 15, comment-caps: 6, comment-history: 1}
     internal/graph/knowledge/query_text.go: {code-comment-sentence: 2}
+    internal/graph/knowledge/rank/bm25f.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    internal/graph/knowledge/rank/fuse.go: {code-comment-budget: 1}
+    internal/graph/knowledge/rank/weights.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/graph/knowledge/read_cache.go: {code-comment-budget: 2, code-comment-sentence: 6, comment-history: 1}
     internal/graph/knowledge/read_cache_test.go: {code-comment-sentence: 3, comment-history: 1}
     internal/graph/knowledge/refs_miss.go: {code-comment-budget: 2, code-comment-sentence: 4}
@@ -2049,9 +2052,6 @@ proofread:
     internal/textindex/presence.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 5, comment-history: 2}
     internal/textindex/presence_test.go: {code-comment-sentence: 7, comment-caps: 2}
     internal/textindex/reader.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    internal/textrank/bm25f.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    internal/textrank/fuse.go: {code-comment-budget: 1}
-    internal/textrank/weights.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/unverified/unverified.go: {code-comment-budget: 6, code-comment-sentence: 7}
     internal/ward/gorun.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
     internal/ward/reason.go: {code-comment-budget: 1, code-comment-sentence: 1}

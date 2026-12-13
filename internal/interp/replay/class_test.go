@@ -100,6 +100,8 @@ func (s *ClassSuite) TestSpliceCallsBeforeApplyReplay() {
 func (s *ClassSuite) TestOnlyReadsAreRepeatable() {
 	s.True(mayRepeat("fs.readFile"))
 	s.True(mayRepeat("fs.exists"))
+	s.True(mayRepeat("magus.magus__Graph__routing"))
+	s.True(mayRepeat("magus.magus__Graph__related"))
 	s.True(mayRepeat("vcs.status"))
 	s.True(mayRepeat("math.sqrt"), "a module of pure functions is repeatable whole")
 	s.True(mayRepeat("os.time"))

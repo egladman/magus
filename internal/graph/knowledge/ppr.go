@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/egladman/magus/internal/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/rank"
 	"github.com/egladman/magus/types"
 )
 
@@ -44,13 +44,13 @@ const pprSeedsPerScore = 3
 // A bad weight is an error: Restart outside (0,1), Iterations or MaxNodes under 1, a
 // negative Tolerance, no relation or an unknown one in Edges, a negative or infinite edge
 // or seed weight, and seeds of which none is a node or none that is placed weighs anything.
-func (g *Graph) PersonalizedPageRank(seeds map[string]float64, w textrank.PPRWeights) (PPRResult, error) {
+func (g *Graph) PersonalizedPageRank(seeds map[string]float64, w rank.PPRWeights) (PPRResult, error) {
 	return g.personalizedPageRank(seeds, w, nil)
 }
 
 // personalizedPageRank is PersonalizedPageRank over the graph less every node skip reports:
 // a skipped node is neither placed as a seed nor admitted to the walk. A nil skip skips none.
-func (g *Graph) personalizedPageRank(seeds map[string]float64, w textrank.PPRWeights, skip func(string) bool) (PPRResult, error) {
+func (g *Graph) personalizedPageRank(seeds map[string]float64, w rank.PPRWeights, skip func(string) bool) (PPRResult, error) {
 	if err := checkPPR(seeds, w); err != nil {
 		return PPRResult{}, err
 	}
@@ -90,7 +90,7 @@ func (g *Graph) personalizedPageRank(seeds map[string]float64, w textrank.PPRWei
 	return res, nil
 }
 
-func checkPPR(seeds map[string]float64, w textrank.PPRWeights) error {
+func checkPPR(seeds map[string]float64, w rank.PPRWeights) error {
 	switch {
 	case !(w.Restart > 0 && w.Restart < 1):
 		return fmt.Errorf("ppr.restart: must be between 0 and 1 exclusive, got %v", w.Restart)
@@ -265,7 +265,7 @@ func pprColumns(seeds map[string]float64, sub pprGraph) ([]pprColumn, error) {
 // sum to the combined score exactly and each one is that seed's contribution. A node with
 // no arcs returns its mass to the column's own seed, which keeps every column's total at
 // its seed's mass.
-func (sub pprGraph) iterate(cols []pprColumn, w textrank.PPRWeights) []float64 {
+func (sub pprGraph) iterate(cols []pprColumn, w rank.PPRWeights) []float64 {
 	n, k := len(sub.ids), len(cols)
 	p := make([]float64, n*k)
 	for c, col := range cols {
