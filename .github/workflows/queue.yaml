@@ -26,11 +26,12 @@ on:
   # queue-apply.yaml's dispatch job starts a validation here for a pull request's intent.
   workflow_dispatch:
 
-# One validation at a time; a newer event waits rather than cancelling a run whose
-# verdicts apply is already following.
+# A fresh main push supersedes validation against the old base. Same-tip dispatches
+# and reruns wait for the validation whose verdicts apply is already following.
 concurrency:
   group: queue-validate
-  cancel-in-progress: false
+  cancel-in-progress: >-
+    ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' }}
 
 permissions:
   contents: read
