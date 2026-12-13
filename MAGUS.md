@@ -7,13 +7,16 @@
 
 Default charms: rw (local runs write; CI strips them with `--no-default-charms`).
 
-A **target** is a named unit of work (build, test, lint, ...) declared as an `export fun` in a project's magusfile. This is a routing index: every target with a one-line summary, plus the commands that expand any one of them. It is extracted statically from the magusfile source, so it stays in lockstep with how the project actually builds.
+A **target** is a task such as `build` or `test` declared with `export fun` in a project's magusfile.
+
+Start with [Projects](#projects) to find your directory and its key targets.
 
 ## Contents
 
 - Route by question
 - Quick start
 - Query first
+- Projects
 - Project: magus
 - Project: libs/diagram
 - Project: libs/embed
@@ -25,25 +28,25 @@ A **target** is a named unit of work (build, test, lint, ...) declared as an `ex
 
 ## Route by question
 
-| To find out                | Run                            |
-| -------------------------- | ------------------------------ |
-| what exists / what relates | `magus query "<terms>"`        |
-| is this file generated     | `magus describe file <path>`   |
-| what a target runs         | `magus describe target <name>` |
-| what my change affected    | `magus affected ci`            |
-| a failing run's output     | `magus query output <ref>`     |
+| Task                               | Command                        |
+| ---------------------------------- | ------------------------------ |
+| Find entries and their connections | `magus query "<terms>"`        |
+| Check whether a file is generated  | `magus describe file <path>`   |
+| Inspect a target before running it | `magus describe target <name>` |
+| Run checks for affected projects   | `magus affected ci`            |
+| Read the log of a failed run       | `magus query output <ref>`     |
 
 ## Quick start
+
+Use `magus describe target <name>` to inspect a target's sources, outputs, spells, command and policy. Then run it from your project or pass its path.
 
 ```sh
 magus run <target>          # from inside the project directory
 magus run <target> <path>   # from anywhere in the workspace
-magus run <target>:<charm>  # change HOW it runs (e.g. lint:rw)
+magus run <target>:<charm>  # change how it runs, e.g. lint:rw
 ```
 
-Unfamiliar with a term? See the [Glossary](https://eli.gladman.cc/magus/glossary/).
-
-Need the detail this index leaves out? Run `magus describe target <name>` for a target's fully-evaluated dispatch plan (sources, outputs, spells, command, policy).
+See the [Glossary](https://eli.gladman.cc/magus/glossary/) for terms such as spell and charm.
 
 ## Query first
 
@@ -79,9 +82,13 @@ magus graph export -o json  # the whole graph
 | marker     | `magus query kind=marker`     | `magus:diagram server-share`, `magus:diagram server-http`, `magus:skills`                                                                                                        |
 | diagram    | `magus query kind=diagram`    | `One library draws every diagram, here and in the console`, `One pipeline, and the modules each host registers`, `One VCS interface answers git, Mercurial, Sapling and Jujutsu` |
 
+## Projects
+
+The workspace root is `.`. Follow a project link for its target list or find its table below.
+
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
 | --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
-| [.](MAGUS.md)                                                               |      75 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| .                                                                           |      75 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
 | [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                     |
@@ -95,7 +102,7 @@ magus graph export -o json  # the whole graph
 | [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                             |
 | libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                            |
-| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `custom-gcl`, `lint`, `proofread-build`          |
+| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `custom-gcl`, `lint`          |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                  |
 | [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                    |
 | [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                |

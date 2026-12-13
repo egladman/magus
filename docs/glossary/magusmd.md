@@ -1,15 +1,18 @@
 ---
 title: MAGUS.md
 order: 2
-description: "The committed routing index at a workspace root, regenerated from the knowledge graph: it lists every node and points at the exact query for a given question, so it is the entry point an agent reads first."
+description: A generated index of projects, targets and commands for exploring a workspace.
 tags: [glossary, insight-and-knowledge]
 ---
 
 # MAGUS.md
 
-The committed routing index at a workspace root, regenerated from the knowledge
-graph: it lists every node and points at the exact query for a given question,
-so it is the entry point an agent reads first.
+Start with the workspace's committed `MAGUS.md` to find a project, see its
+targets and choose a command. Projects can link to their own indexes.
+
+The file describes the last regeneration. For current answers, agents use
+`magus query` or its MCP equivalent. Read the file directly when those tools
+are unavailable or the question concerns the committed snapshot.
 
 ## Elsewhere
 
