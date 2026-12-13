@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"go/build"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -51,4 +52,30 @@ func (s *SpliceSuite) TestGoCheckerRefusesANewTypeErrorAndASyntaxError() {
 	s.False(g.CheckSplice("p.go", bad, orig))
 	broken, _ := Splice(goFile, 40, 60, "func (")
 	s.False(g.CheckSplice("p.go", broken, orig))
+}
+
+// withoutGoRoot leaves the process as a -trimpath binary starts with no Go root set.
+func (s *SpliceSuite) withoutGoRoot() {
+	root := build.Default.GOROOT
+	s.T().Cleanup(func() { build.Default.GOROOT = root })
+	build.Default.GOROOT = ""
+	s.T().Setenv("GOROOT", "")
+}
+
+func (s *SpliceSuite) TestGoCheckerFindsTheStandardLibraryWithNoGoRootSet() {
+	s.withoutGoRoot()
+	orig, parsed := NewGoChecker().Errors("p.go", goFile)
+	s.True(parsed)
+	s.Equal([]string{"undefined: helper"}, orig)
+}
+
+func (s *SpliceSuite) TestGoCheckerWithNoGoCommandPassesNothing() {
+	s.withoutGoRoot()
+	s.T().Setenv("PATH", s.T().TempDir())
+	g := NewGoChecker()
+	msgs, parsed := g.Errors("p.go", goFile)
+	s.False(parsed)
+	s.Require().Len(msgs, 1)
+	s.Contains(msgs[0], "go env GOROOT")
+	s.False(g.CheckSplice("p.go", goFile, msgs))
 }

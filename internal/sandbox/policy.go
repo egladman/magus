@@ -176,10 +176,64 @@ func (p *Policy) WithReadOnlyObjects() (*Policy, error) {
 	return &q, nil
 }
 
-// scopedPolicies memoizes the policies Scoped builds from one workspace policy.
+// scopedPolicies memoizes the policies Scoped builds from one workspace policy, and
+// apart from them the ones built once a spell supplied variables.
 type scopedPolicies struct {
 	mu       sync.Mutex
 	policies map[string]*Policy
+	supplied map[string]*scopedPolicies
+}
+
+// forSupplied is the memo for policies built with vars in place of the inherited values.
+func (s *scopedPolicies) forSupplied(vars map[string]string) *scopedPolicies {
+	var key strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		fmt.Fprintf(&key, "%s=%s\x00", name, vars[name])
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	memo, ok := s.supplied[key.String()]
+	if !ok {
+		memo = &scopedPolicies{policies: map[string]*Policy{}}
+		if s.supplied == nil {
+			s.supplied = map[string]*scopedPolicies{}
+		}
+		s.supplied[key.String()] = memo
+	}
+	return memo
+}
+
+// WithSuppliedEnv returns ctx with a policy whose grants read vars in place of the host's
+// values. A name mapped to "" reads as unset. ScopeToSpell builds the policy those grants
+// take effect in. Without a policy BuildPolicy built, ctx is returned as it is.
+func WithSuppliedEnv(ctx context.Context, vars map[string]string) context.Context {
+	p := PolicyFromContext(ctx)
+	if p == nil || p.opts == nil || len(vars) == 0 {
+		return ctx
+	}
+	supply := func(environ []string) []string {
+		out := slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
+			name, _, _ := strings.Cut(kv, "=")
+			_, supplied := vars[name]
+			return supplied
+		})
+		for _, name := range slices.Sorted(maps.Keys(vars)) {
+			if vars[name] != "" {
+				out = append(out, fmt.Sprintf("%s=%s", name, vars[name]))
+			}
+		}
+		return out
+	}
+	o := *p.opts
+	o.Environ = supply(o.Environ)
+	if o.Tools != nil {
+		tools := *o.Tools
+		tools.Environ = supply(tools.Environ)
+		o.Tools = &tools
+	}
+	q := *p
+	q.opts, q.scoped = &o, p.scoped.forSupplied(vars)
+	return WithPolicy(ctx, &q)
 }
 
 // stepScope is what runTarget records for the step it runs: the spells its project
