@@ -483,30 +483,24 @@ fun awaitJob(run: str, job: str) > result\Result::<bool> {
 // VERDICT_PREFIX starts each verdict artifact's name.
 final VERDICT_PREFIX = "mergequeue-verdict-";
 
-// verdictReady reads a run, then its artifacts. A completed run
-// uploads nothing more, so apply has all it will get.
-export fun verdictReady(view: str, artifacts: [serialize\Boxed]) > result\Result::<bool> {
+// verdictReady waits for terminal run status. Artifacts are read after the
+// barrier, so one matrix job cannot mint the write token early.
+export fun verdictReady(view: str) > result\Result::<bool> {
     try {
-        if (serialize\jsonDecode(view).q("status").stringValue() == "completed") {
-            return result\ok::<bool>(true);
-        }
-        foreach (a in artifacts) {
-            if (a.q("name").stringValue().startsWith(VERDICT_PREFIX)) {
-                return result\ok::<bool>(true);
-            }
-        }
-        return result\ok::<bool>(false);
+        // Failed and cancelled runs are terminal too. Apply inspects available
+        // verdicts and refuses candidates whose streams are incomplete.
+        return result\ok::<bool>(serialize\jsonDecode(view).q("status").stringValue() == "completed");
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "queue: read the run");
     }
 }
 
-// awaitVerdict polls on the job's own token until run uploads a
-// verdict or ends. Apply mints the app's token after it returns.
+// awaitVerdict polls with the job's own token until the validation run ends.
+// Failure and cancellation are terminal too; apply inspects available verdicts and
+// refuses candidates with incomplete streams. The app token is minted afterwards.
 fun awaitVerdict(run: str) > result\Result::<bool> {
     final cache = mut {<str: Polled>};
     while (true) {
-        var ready = false;
         final path = runPath(run);
         if (path.error -> err) {
             return result\Result::<bool>{ error = err };
@@ -516,23 +510,16 @@ fun awaitVerdict(run: str) > result\Result::<bool> {
             if (view.error != null) {
                 return result\Result::<bool>{ error = view.error };
             }
-            final artifacts = listing(path.value! + "/artifacts", key: "artifacts", cache: cache);
-            if (artifacts.error != null) {
-                return result\Result::<bool>{ error = artifacts.error };
-            }
-            final judged = verdictReady(view.value!, artifacts: artifacts.value!);
+            final judged = verdictReady(view.value!);
             if (judged.error != null) {
                 return result\Result::<bool>{ error = judged.error };
             }
-            ready = judged.value!;
-            if (!ready) {
-                os\sleep(POLL_MS);
+            if (judged.value!) {
+                return result\ok::<bool>(true);
             }
+            os\sleep(POLL_MS);
         } catch (err: any) {
             return result\caught::<bool>(err, doing: "queue: await-verdict: read run {run}");
-        }
-        if (ready) {
-            return result\ok::<bool>(true);
         }
     }
 }
@@ -1155,19 +1142,12 @@ test "weighed actions are read from every comparison, each once" {
     assert\equal(weighedActions("github.event_name == 'push'"), want: [<str>], message: "none");
 }
 
-test "apply mints its token once the run uploads a verdict or ends" {
+test "apply waits for validation completion despite an uploaded verdict" {
     final run = fun (status: str) > str => encode({"status": status});
-    final artifacts = fun (names: [str]) > [serialize\Boxed] {
-        final docs = mut [<{str: any}>];
-        foreach (n in names) {
-            docs.append({"name": n});
-        }
-        return listed("artifacts", docs: docs);
-    };
-    assert\equal(verdictReady(run("in_progress"), artifacts: artifacts([<str>])).value!, want: false, message: "nothing uploaded");
-    assert\equal(verdictReady(run("in_progress"), artifacts: artifacts(["mergequeue-plan"])).value!, want: false, message: "the plan alone");
-    assert\equal(verdictReady(run("in_progress"), artifacts: artifacts(["mergequeue-plan", "mergequeue-verdict-632"])).value!, want: true, message: "a verdict");
-    assert\equal(verdictReady(run("completed"), artifacts: artifacts([<str>])).value!, want: true, message: "a run that ended with none");
+    final verdict = "mergequeue-verdict-632";
+    assert\equal(verdict.startsWith(VERDICT_PREFIX), want: true, message: "model an uploaded verdict");
+    assert\equal(verdictReady(run("in_progress")).value!, want: false, message: "in progress despite a verdict artifact");
+    assert\equal(verdictReady(run("completed")).value!, want: true, message: "completed with no result");
 }
 
 test "a listing page without its list is an error, never an empty page" {

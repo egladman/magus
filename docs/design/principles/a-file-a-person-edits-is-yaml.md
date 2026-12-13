@@ -36,10 +36,13 @@ One file for every project would hide which rules apply where.
 - One top-level `zones` list: a path whose complexity a measurement licenses,
   with its `reason` (`spec`, `performance` or `security`), its `evidence` and
   its `budgets`.
-- A stale baseline entry fails, so the baseline shrinks as code is fixed. A
-  machine may lower a count to what its file holds, through
-  `hack/dev/prune-comment-baseline.buzz`, and never raises one; only a person
-  raises a count.
+- A stale baseline entry fails, so the baseline shrinks as code is fixed. The
+  comment counts under `proofread` are the exception: one above what its file
+  holds is printed and passes. Two changes that each lower a count correctly
+  can merge into a file that holds fewer, and neither is at fault.
+- A machine may lower a comment count to what its file holds, through
+  `hack/dev/prune-comment-baseline.buzz`, and never raises one. Only a person
+  raises a count. No target or workflow runs that script, so a person does.
 
 **Debt.** Person-edited JSON Lines found on 2026-11-18, owed a move to YAML:
 
