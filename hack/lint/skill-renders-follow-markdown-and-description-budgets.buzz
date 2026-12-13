@@ -6,7 +6,7 @@
 //   - markdownlint, under .markdownlint.json, over the full renders, the -full twins people
 //     read. The short renders are written for agents alone; markdown-proofread holds them to
 //     proofread's agent-compact kind.
-//   - proofread's skill-description-budget and skill-set-description-budget over the
+//   - proofread's description budgets and ambiguous-ci-word check over the
 //     frontmatter both renders carry, one block per skill with its two descriptions as the
 //     template's two arms, under this repository's decisions table (hack/policy/proofread.buzz).
 //     A finding the table decides `deny` fails; `advise` is the reader's to weigh.
@@ -38,7 +38,7 @@ export final CATALOG = "internal/agent/catalog.go";
 // it is read by path rather than handed in.
 final CONFIG = ".markdownlint.json";
 
-final RULES = "skill-description-budget,skill-set-description-budget";
+final RULES = "skill-description-budget,skill-set-description-budget,ambiguous-ci-word";
 
 final JUDGE = "{proofread\home}/{proofread\command}";
 
@@ -48,7 +48,7 @@ final JUDGE = "{proofread\home}/{proofread\command}";
 export fun reads() > [str] {
     return [CATALOG, "{SKILLS}/*/SKILL.md", "hack/policy/proofread.buzz", "libs/proofread/go.mod",
         "libs/proofread/go.sum", "libs/proofread/**/*.go", "libs/proofread/proofread.buzz",
-        ".markdownlint.json"];
+        "libs/text/ambiguity/*.go", ".markdownlint.json"];
 }
 
 // Pair is one skill's two descriptions as the renders carry them, still YAML-escaped.
@@ -83,10 +83,12 @@ export fun descriptionOf(text: str) > str? {
 // setText is pairs as one skill template: a frontmatter block per skill whose description's
 // full arm is the twin's and whose else arm is the short skill's, the shape proofread's
 // skill-template kind renders both ways. Block i's description sits on line 4i+3.
+// Keep the synthetic description unquoted. Only the first block is page
+// frontmatter. Quotes in later blocks would mask their prose as a mention.
 export fun setText(pairs: [Pair]) > str {
     final blocks = mut [<str>];
     foreach (p in pairs) {
-        blocks.append("---\nname: {p.name}\ndescription: \"\{\{if .Full}}{p.full}\{\{else}}{p.short}\{\{end}}\"\n---\n");
+        blocks.append("---\nname: {p.name}\ndescription: \{\{if .Full}}{p.full}\{\{else}}{p.short}\{\{end}}\n---\n");
     }
     return blocks.join("");
 }
@@ -113,7 +115,7 @@ export fun judgedFindings(rows: [any], pairs: [Pair], catalog: str) > [Finding] 
             line = support\findLine(catalog, needle: "\{name: \"{name}\"");
         }
         found.append(Finding{ path = CATALOG, line = line, message = "{which}: {said} [{rule}]", url = r["url"] ?? "",
-            hint = "Shorten the skill's description in " + CATALOG + "; the full twin's sentence is built there too." });
+            hint = if (rule == "ambiguous-ci-word") "Name the target or host in the catalog description." else "Shorten the skill's description in " + CATALOG + "; the full twin's sentence is built there too." });
     }
     return found;
 }
@@ -326,8 +328,8 @@ test "a render's description is read without its quotes, and a body line is not 
 test "the set is a template block per skill, each description on line 4i+3" {
     final text = setText([Pair{ name = "a", short = "Run.", full = "Read." }, Pair{ name = "b", short = "Go.", full = "Stop." }]);
     final lines = text.split("\n");
-    assert\equal(lines[2], want: "description: \"\{\{if .Full}}Read.\{\{else}}Run.\{\{end}}\"", message: text);
-    assert\equal(lines[6], want: "description: \"\{\{if .Full}}Stop.\{\{else}}Go.\{\{end}}\"", message: text);
+    assert\equal(lines[2], want: "description: \{\{if .Full}}Read.\{\{else}}Run.\{\{end}}", message: text);
+    assert\equal(lines[6], want: "description: \{\{if .Full}}Stop.\{\{else}}Go.\{\{end}}", message: text);
 }
 
 test "a deny lands on its skill's catalog entry, a set finding on the catalog, and an advise nowhere" {
