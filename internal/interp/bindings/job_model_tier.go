@@ -115,7 +115,7 @@ func declaredModelTierSet(ctx, callCtx context.Context, sess *buzz.Session, reg 
 // A fork calls the function once when the row names neither a tier nor a model; null
 // leaves the declared default to decide. The function is kept, not called, here, and only
 // by a parse-mode load.
-func registerModelTierMatrix(ctx context.Context, sess *buzz.Session, obs buzz.DirectObserver, magus vm.Value, parseMode bool) {
+func registerModelTierMatrix(ctx context.Context, rules *retainedRules, obs buzz.DirectObserver, magus vm.Value) {
 	registered := false
 	magus.MapSet("modelTier", directVal(obs, "magus.modelTier", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 		reg, err := modelTierCallSite(ctx, modelTierMember, "the tier a job is assigned")
@@ -131,18 +131,15 @@ func registerModelTierMatrix(ctx context.Context, sess *buzz.Session, obs buzz.D
 				"already registered in this magusfile, and a workspace has one matrix; fold the second one into the first")
 		}
 		registered = true
-		if !parseMode {
+		if rules == nil {
 			if reg.ModelTierMatrix() == nil {
 				return vm.Null, modelTierUnusable(modelTierMember,
 					"registered while a target runs and not when the workspace loaded; register it at the top of the root magusfile")
 			}
 			return vm.Null, nil
 		}
-		reg.SetModelTierMatrix(buzzModelTierMatrix(sess, model.TierStateFromContext(ctx), args[0], modelTierSite(ctx)))
-		// The fork calls it after this load has closed, so the session keeps it
-		// for its life.
-		sess.Pin(args[0])
-		reg.Keep(sess.Keep())
+		rules.keep(reg, args[0])
+		reg.SetModelTierMatrix(buzzModelTierMatrix(rules, model.TierStateFromContext(ctx), args[0], modelTierSite(ctx)))
 		return vm.Null, nil
 	}))
 }
@@ -415,7 +412,7 @@ func defaultModelTierSet(ctx context.Context, wired []string) (*tier.Set, error)
 
 // buzzModelTierMatrix checks the answer against the declaration in force when it is
 // called, since the modelTiers and modelTier calls may come in either order.
-func buzzModelTierMatrix(sess *buzz.Session, tiers *model.TierState, matrix vm.Value, site string) types.ModelTierMatrix {
+func buzzModelTierMatrix(rules *retainedRules, tiers *model.TierState, matrix vm.Value, site string) types.ModelTierMatrix {
 	return func(ctx context.Context, req types.ModelTierRequest) (*tier.Assignment, error) {
 		if tiers == nil {
 			return nil, fmt.Errorf("%s: the load that registered the matrix holds no model tiers", modelTierMember)
@@ -428,7 +425,12 @@ func buzzModelTierMatrix(sess *buzz.Session, tiers *model.TierState, matrix vm.V
 		case err != nil:
 			return nil, fmt.Errorf("%s: the default model tier declaration does not load: %w", modelTierMember, err)
 		}
-		return callModelTierMatrix(ctx, sess, set, matrix, req, site, tier.SourceMatrix)
+		ctx, err = rules.enter(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer rules.leave()
+		return callModelTierMatrix(ctx, rules.session, set, matrix, req, site, tier.SourceMatrix)
 	}
 }
 

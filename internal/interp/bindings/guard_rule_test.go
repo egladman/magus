@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/guard/steps"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp"
@@ -307,6 +310,94 @@ func (s *FunctionRuleLoadSuite) TestParseModeLoadRegistersAndKeepsItsSession() {
 	s.Equal("first", s.commandVerdict().Reason)
 	s.Require().NoError(s.reg.Close())
 	s.LessOrEqual(vm.ReadHeapStats().Objects, before+leakSlack, "closing the registry must release the kept session")
+}
+
+// Park one host callback. Other rules registered by its load must be able to
+// cancel while waiting, and a rule from another load must still finish.
+func (s *FunctionRuleLoadSuite) TestRetainedRulesShareOnlyTheirLoadsSession() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		reg := workspace.NewWorkspaceRegistry()
+		defer func() { _ = reg.Close() }()
+		reg.AddHarness("claude-code")
+		ctx := model.WithTierState(workspace.ContextWithRegistry(t.Context(), reg), &model.TierState{})
+		sess := buzz.NewSession(ctx, buzz.WithEmbedded())
+		defer func() { _ = sess.Close() }()
+		require.NoError(t, registerAllBuzz(ctx, sess, nil, nil, true))
+		require.NoError(t, sess.Exec(ctx, matrixDecl+modelTierMatrixSource))
+
+		entered, resume := make(chan context.Context), make(chan struct{})
+		park := vm.DirectValue("park", func(callCtx context.Context, _ []vm.Value) (vm.Value, error) {
+			entered <- callCtx
+			<-resume
+			return vm.NewMap(), nil
+		})
+		sess.SetGlobal("park", park)
+		require.NoError(t, sess.Exec(ctx, `import "magus";
+magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
+    park();
+    return magus\guard.defer();
+});`))
+		require.NoError(t, sess.Close())
+
+		other, err := loadCommandRule(t, commandRuleSource("independent"))
+		require.NoError(t, err)
+		done := make(chan error, 1)
+		go func() {
+			_, err := reg.CommandRule()(ctx, types.CommandRequest{}, hint.Gate{})
+			done <- err
+		}()
+		var inCall context.Context
+		select {
+		case inCall = <-entered:
+		case err := <-done:
+			t.Fatalf("command callback returned before entering: %v", err)
+		}
+		defer func() {
+			close(resume)
+			assert.NoError(t, <-done)
+		}()
+		got, err := other(ctx, types.CommandRequest{}, hint.Gate{})
+		require.NoError(t, err)
+		assert.Equal(t, "independent", got.Reason)
+
+		wait, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		_, err = reg.ModelTierMatrix()(wait, types.ModelTierRequest{})
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+
+		_, err = reg.ModelTierMatrix()(inCall, types.ModelTierRequest{})
+		assert.ErrorContains(t, err, "reenter")
+		require.NoError(t, reg.Close())
+		_, err = reg.ModelTierMatrix()(ctx, types.ModelTierRequest{})
+		assert.ErrorContains(t, err, "registry is closed")
+	})
+}
+
+func BenchmarkRetainedRule(b *testing.B) {
+	b.Run("admission", func(b *testing.B) {
+		ctx := b.Context()
+		rules := &retainedRules{idle: make(chan struct{}, 1)}
+		rules.idle <- struct{}{}
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := rules.enter(ctx); err != nil {
+				b.Fatal(err)
+			}
+			rules.leave()
+		}
+	})
+	b.Run("command", func(b *testing.B) {
+		rule, err := loadCommandRule(b, commandRuleSource("reason"))
+		require.NoError(b, err)
+		ctx := b.Context()
+		req := types.CommandRequest{Command: "ls", Role: types.AgentRoleRoot}
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := rule(ctx, req, hint.Gate{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
 
 func (s *FunctionRuleLoadSuite) TestRunModeLoadStoresNoRule() {
