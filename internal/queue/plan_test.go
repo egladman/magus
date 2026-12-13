@@ -493,6 +493,9 @@ func (s *redBaseSuite) TestAFixListedFirstMerges() {
 
 func (s *redBaseSuite) TestAChangeListedFirstThatLeavesTheBaseRedWaits() {
 	got := s.validatedApart(s.planned(s.fix, s.older, s.old), "")
-	s.Equal(types.DecisionWait, got["9"].Decision)
-	s.Equal(types.CodeWaitBaseRed, got["9"].Code)
+	s.Equal(recordedAs(types.Verdict{
+		Change: s.fix, Onto: base, CandidateCommit: candidateID(base, s.fix.Head), Method: s.fix.Method, Depth: 1,
+		Decision: types.DecisionWait, Code: types.CodeWaitBaseRed,
+		Reason: "the gate failed on it and on `main` at `" + short(base) + "` without it; retried once that is green",
+	}, got["9"]), got["9"])
 }
