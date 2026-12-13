@@ -1,4 +1,4 @@
-package textrank
+package rank
 
 import (
 	"math"

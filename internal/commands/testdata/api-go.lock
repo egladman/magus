@@ -621,6 +621,8 @@ github.com/egladman/magus/std.MagusGraphPrecedents func(ctx context.Context, g g
 github.com/egladman/magus/std.MagusGraphProjectGraph func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.ProjectGraph, error)
 github.com/egladman/magus/std.MagusGraphQuery func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, query string, opts github.com/egladman/magus/types.KnowledgeQueryOptions) (github.com/egladman/magus/types.KnowledgeQueryOutput, error)
 github.com/egladman/magus/std.MagusGraphRefs func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, symbol string, opts github.com/egladman/magus/types.KnowledgeRefsOptions) (github.com/egladman/magus/types.KnowledgeRefsOutput, error)
+github.com/egladman/magus/std.MagusGraphRelated func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, focus string, limit int) (github.com/egladman/magus/types.KnowledgeRelated, error)
+github.com/egladman/magus/std.MagusGraphRouting func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.KnowledgeRouting, error)
 github.com/egladman/magus/std.MagusGraphStats func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, kind string) (github.com/egladman/magus/types.KnowledgeStats, error)
 github.com/egladman/magus/std.MagusGraphSymbols func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.Symbols, error)
 github.com/egladman/magus/std.MagusGraphUnreferenced func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.Unreferenced, error)
@@ -2957,6 +2959,13 @@ github.com/egladman/magus/types.KnowledgeRefsOutput.RefCount field int "json:\"r
 github.com/egladman/magus/types.KnowledgeRefsOutput.Refs field []KnowledgeRefSite "json:\"refs,omitempty\" yaml:\"refs,omitempty\""
 github.com/egladman/magus/types.KnowledgeRefsOutput.Signature field *string "json:\"signature,omitempty\" yaml:\"signature,omitempty\""
 github.com/egladman/magus/types.KnowledgeRefsOutput.Symbol field string "json:\"symbol\"         yaml:\"symbol\""
+github.com/egladman/magus/types.KnowledgeRelated type struct
+github.com/egladman/magus/types.KnowledgeRelated.Focus field string "json:\"focus\" yaml:\"focus\""
+github.com/egladman/magus/types.KnowledgeRelated.Matches field []RelatedNode "json:\"matches\" yaml:\"matches\""
+github.com/egladman/magus/types.KnowledgeRelated.Next field string "json:\"next,omitempty\" yaml:\"next,omitempty\""
+github.com/egladman/magus/types.KnowledgeRelated.NextLimit field int "json:\"next_limit,omitempty\" yaml:\"next_limit,omitempty\""
+github.com/egladman/magus/types.KnowledgeRelated.Truncated field bool "json:\"truncated\" yaml:\"truncated\""
+github.com/egladman/magus/types.KnowledgeRelated.Walked field int "json:\"walked\" yaml:\"walked\""
 github.com/egladman/magus/types.KnowledgeRelation func(id RelationID) (KnowledgeRelationDefinition, bool)
 github.com/egladman/magus/types.KnowledgeRelationAllows func(id RelationID, sourceKind string, targetKind string) bool
 github.com/egladman/magus/types.KnowledgeRelationDefinition type struct
@@ -3863,6 +3872,10 @@ github.com/egladman/magus/types.RegisteredCheckout.LockReason field string
 github.com/egladman/magus/types.RegisteredCheckout.Locked field bool
 github.com/egladman/magus/types.RegisteredCheckout.Primary field bool
 github.com/egladman/magus/types.RegisteredCheckout.Root field string
+github.com/egladman/magus/types.RelatedNode type struct
+github.com/egladman/magus/types.RelatedNode.Hops field int "json:\"hops\" yaml:\"hops\""
+github.com/egladman/magus/types.RelatedNode.ID field string "json:\"id\" yaml:\"id\""
+github.com/egladman/magus/types.RelatedNode.Score field float64 "json:\"score\" yaml:\"score\""
 github.com/egladman/magus/types.RelationAnnotates const RelationID = "annotates"
 github.com/egladman/magus/types.RelationAuthored const RelationID = "authored"
 github.com/egladman/magus/types.RelationCalls const RelationID = "calls"

@@ -522,6 +522,14 @@ export object Graph {
         return magus__Graph__refs(this, symbol: symbol, opts: opts);
     }
 
+    fun related(focus: str, limit: int = 0) > KnowledgeRelated !> any {
+        return magus__Graph__related(this, focus: focus, limit: limit);
+    }
+
+    fun routing() > KnowledgeRouting !> any {
+        return magus__Graph__routing(this);
+    }
+
     fun stats(kind: str = "") > KnowledgeStats !> any {
         return magus__Graph__stats(this, kind: kind);
     }
@@ -1483,6 +1491,43 @@ export object RefsResult {
     refs: [RefSite] = [],
     signature: str? = null,
     answer: KnowledgeAnswer = KnowledgeAnswer{},
+}
+
+export object RelatedNode {
+    id: str = "",
+    score: double = 0.0,
+    hops: int = 0,
+}
+
+export object KnowledgeRelated {
+    focus: str = "",
+    walked: int = 0,
+    truncated: bool = false,
+    matches: [RelatedNode] = [],
+    nextLimit: int = 0,
+    next: str = "",
+}
+
+export object KnowledgeRoutingKind {
+    kind: str = "",
+    count: int = 0,
+    anchors: [str] = [],
+    fromBinary: bool = false,
+}
+
+export object KnowledgeRoutingProject {
+    path: str = "",
+    targetCount: int = 0,
+    keyTargets: [str] = [],
+}
+
+export object KnowledgeRouting {
+    apiVersion: str = "",
+    catalogFingerprint: str = "",
+    nodeCount: int = 0,
+    edgeCount: int = 0,
+    kinds: [KnowledgeRoutingKind] = [],
+    projects: [KnowledgeRoutingProject] = [],
 }
 
 export object KnowledgeGodNode {
@@ -2830,6 +2875,8 @@ extern fun magus__Graph__query(recv: Graph, query: str, opts: QueryOptions? = nu
 extern fun magus__Graph__explain(recv: Graph, node: str) > ExplainResult !> any;
 extern fun magus__Graph__path(recv: Graph, node: str, to: str, opts: PathOptions? = null) > PathResult !> any;
 extern fun magus__Graph__refs(recv: Graph, symbol: str, opts: RefsOptions? = null) > RefsResult !> any;
+extern fun magus__Graph__related(recv: Graph, focus: str, limit: int = 0) > KnowledgeRelated !> any;
+extern fun magus__Graph__routing(recv: Graph) > KnowledgeRouting !> any;
 extern fun magus__Graph__stats(recv: Graph, kind: str = "") > KnowledgeStats !> any;
 extern fun magus__Graph__neighborhood(recv: Graph, focus: str, opts: NeighborhoodOptions? = null) > NeighborhoodResult !> any;
 extern fun magus__Graph__dir(recv: Graph, path: str) > Dir !> any;

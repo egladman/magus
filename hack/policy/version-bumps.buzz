@@ -44,7 +44,7 @@ export final counters = [
     Counter{ name = "cache-key-version", file = "internal/cache/hash.go", declaration = "const KeyVersion = " },
     Counter{ name = "forecast-history-version", file = "internal/ci/forecast/history.go", declaration = "const HistoryVersion apiversion.APIVersion = " },
     Counter{ name = "spell-lock-version", file = "internal/spell/remote/lock.go", declaration = "const lockVersion types.APIVersion = " },
-    Counter{ name = "textrank-weights-version", file = "internal/textrank/weights.go", declaration = "const weightsVersion = " },
+    Counter{ name = "textrank-weights-version", file = "internal/graph/knowledge/rank/weights.go", declaration = "const weightsVersion = " },
     Counter{ name = "lifecycle-cache-version", file = "internal/workspace/lifecycle.go", declaration = "const lifecycleCacheVersion = " },
     Counter{ name = "provider-cache-version", file = "internal/workspace/provider_cache.go", declaration = "const providerCacheVersion = " },
     Counter{ name = "buzz-bytecode-version", file = "libs/gopherbuzz/vm/marshal.go", declaration = "const BytecodeVersion uint16 = " },

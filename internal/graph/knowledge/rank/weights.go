@@ -1,4 +1,4 @@
-package textrank
+package rank
 
 import (
 	"bytes"
@@ -85,7 +85,7 @@ func LoadWeights() (Weights, error) {
 func (w Weights) Digest() string {
 	data, err := json.Marshal(w)
 	if err != nil {
-		panic(fmt.Sprintf("textrank: encode weights: %v", err))
+		panic(fmt.Sprintf("rank: encode weights: %v", err))
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])

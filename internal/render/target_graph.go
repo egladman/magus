@@ -141,34 +141,32 @@ func WriteTargetGraphMarkdown(w io.Writer, out types.TargetGraphOutput, routing 
 		b.Paragraph(fmt.Sprintf("Default charms: %s (local runs write; CI strips them with %s).", strings.Join(defaultCharms, ", "), md.Code("--no-default-charms")))
 	}
 
-	b.Paragraph("A **target** is a named unit of work (build, test, lint, ...) declared as an `export fun` in a " +
-		"project's magusfile. This is a routing index: every target with a one-line summary, plus the " +
-		"commands that expand any one of them. It is extracted statically from the magusfile source, so it " +
-		"stays in lockstep with how the project actually builds.")
+	b.Paragraph("A **target** is a task such as `build` or `test` declared with `export fun` in a project's magusfile.")
+	if len(routing.Projects) > 0 {
+		b.Paragraph("Start with " + md.Link("Projects", "#projects") + " to find your directory and its key targets.")
+	}
 
 	// Route by question, front-loaded as the first section: an agent lands on the
 	// exact command before scrolling any table. Static routing text: none of it is
 	// derived from the graph.
 	b.Heading(2, "Route by question")
-	b.Table([]string{"To find out", "Run"}, []md.Align{md.Left, md.Left}, [][]string{
-		{"what exists / what relates", md.Code(canon(hint.Query, `"<terms>"`))},
-		{"is this file generated", md.Code(canon(hint.DescribeFile, "<path>"))},
-		{"what a target runs", md.Code(canon(hint.DescribeTarget, "<name>"))},
-		{"what my change affected", md.Code(canon(hint.Affected, "ci"))},
-		{"a failing run's output", md.Code(canon(hint.QueryOutput, "<ref>"))},
+	b.Table([]string{"Task", "Command"}, []md.Align{md.Left, md.Left}, [][]string{
+		{"Find entries and their connections", md.Code(canon(hint.Query, `"<terms>"`))},
+		{"Check whether a file is generated", md.Code(canon(hint.DescribeFile, "<path>"))},
+		{"Inspect a target before running it", md.Code(canon(hint.DescribeTarget, "<name>"))},
+		{"Run checks for affected projects", md.Code(canon(hint.Affected, "ci"))},
+		{"Read the log of a failed run", md.Code(canon(hint.QueryOutput, "<ref>"))},
 	})
 
 	b.Heading(2, "Quick start")
+	b.Paragraph("Use " + md.Code(canon(hint.DescribeTarget, "<name>")) +
+		" to inspect a target's sources, outputs, spells, command and policy. Then run it from your project or pass its path.")
 	b.AlignedCodeBlock("sh", []md.CodeLine{
 		{Code: canon(hint.Run, "<target>"), Note: "from inside the project directory"},
 		{Code: canon(hint.Run, "<target>", "<path>"), Note: "from anywhere in the workspace"},
-		{Code: canon(hint.Run, "<target>:<charm>"), Note: "change HOW it runs (e.g. lint:rw)"},
+		{Code: canon(hint.Run, "<target>:<charm>"), Note: "change how it runs, e.g. lint:rw"},
 	})
-	b.Paragraph(fmt.Sprintf("Unfamiliar with a term? See the %s.", md.Link("Glossary", glossaryDocURL)))
-
-	// A target's full evaluated dispatch plan is the bulk this index leaves out. The
-	// agent tooling (MCP, skills) is not listed: hosts discover it themselves.
-	b.Paragraph(fmt.Sprintf("Need the detail this index leaves out? Run %s for a target's fully-evaluated dispatch plan (sources, outputs, spells, command, policy).", md.Code(canon(hint.DescribeTarget, "<name>"))))
+	b.Paragraph("See the " + md.Link("Glossary", glossaryDocURL) + " for terms such as spell and charm.")
 
 	// Prefer a picture: a link to the hosted Graph Explorer preloaded with this
 	// repo's committed graph.json (emitted only when that link resolves).
@@ -290,10 +288,16 @@ func writeRouting(b *md.Builder, r *types.KnowledgeRouting, indexes map[string]s
 	b.Table([]string{"Kind", "List them", "Anchors (most connected)"},
 		[]md.Align{md.Left}, kindRows)
 
+	if len(r.Projects) == 0 {
+		return
+	}
+
+	b.Heading(2, "Projects")
+	b.Paragraph("The workspace root is `.`. Follow a project link for its target list or find its table below.")
 	projectRows := make([][]string, 0, len(r.Projects))
 	for _, p := range r.Projects {
 		cell := p.Path
-		if idx := indexes[p.Path]; idx != "" {
+		if idx := indexes[p.Path]; idx != "" && p.Path != "." {
 			cell = md.Link(p.Path, path.Join(p.Path, idx))
 		}
 		projectRows = append(projectRows, []string{

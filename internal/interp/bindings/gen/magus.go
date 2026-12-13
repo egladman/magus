@@ -495,6 +495,30 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ObjectKnowledgeRefsOutput(ret0, enums), nil
 	}))
+	m.MapSet("magus__Graph__related", vm.DirectValue("magus.magus__Graph__related", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Graph__related", "recv", bzArgs, 0, decode.DecodeSymbolIndexDigest)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		focus := ffi.String(bzArgs, 1)
+		limit := ffi.Int(bzArgs, 2, 0)
+		ret0, err := std.MagusGraphRelated(ctx, recv, focus, limit)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectKnowledgeRelated(ret0), nil
+	}))
+	m.MapSet("magus__Graph__routing", vm.DirectValue("magus.magus__Graph__routing", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Graph__routing", "recv", bzArgs, 0, decode.DecodeSymbolIndexDigest)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.MagusGraphRouting(ctx, recv)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectKnowledgeRouting(ret0), nil
+	}))
 	m.MapSet("magus__Graph__stats", vm.DirectValue("magus.magus__Graph__stats", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		recv, err := ffi.Object("magus\\magus__Graph__stats", "recv", bzArgs, 0, decode.DecodeSymbolIndexDigest)
 		if err != nil {

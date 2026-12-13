@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `2c9d3e1efd66` |
+| `skill-content` | `ccd7cf6782b0` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -183,7 +183,7 @@ Never infer from empty result that nobody worked on file: equally means workspac
 
 - `--global` unions every workspace registered in config (`user.knowledge_workspaces`); IDs namespaced per workspace (`web//spell:go`).
 - `magus affected`, `client` (`magus\history().affinity`), `magus describe` sit beside graph. `magus graph export -o json` dumps whole graph for bulk analysis.
-- PR domain impact: `magus graph diff --rev main -o markdown` for CI comment.
+- PR domain impact: `magus graph diff --rev main -o markdown` for PR comment.
 
 ## Do not render graph yourself
 
@@ -468,7 +468,7 @@ workspace declares no adapter, the common case.
 - `magus affected`, `client` (`magus\history().affinity`), and `magus describe` sit beside the
   graph. `magus graph export -o json` dumps the whole graph for bulk analysis.
 - To show a PR's domain impact, run `magus graph diff --rev main -o markdown` for a
-  CI comment (nodes/edges added, removed, or changed); `--rev` builds the base graph from
+  PR comment (nodes/edges added, removed, or changed); `--rev` builds the base graph from
   that revision's files, or pass a `graph export -o json` baseline file instead.
 
 ## Do not render the graph yourself

@@ -206,6 +206,21 @@ var magusObjects = []Object{
 				Impl:    MagusGraphRefs,
 			},
 			{
+				Name:    "related",
+				Doc:     "Rank neighbors within two hops by personalized PageRank. Give an exact node ID or workspace path. Zero limit adapts to score concentration up to ten. Follow a match by id or repeat with nextLimit for more. Truncated marks a bounded candidate set.",
+				Args:    []Arg{{Name: "focus"}, {Name: "limit", Optional: true}},
+				Returns: []Ret{{Object: "KnowledgeRelated"}},
+				Raises:  true,
+				Impl:    MagusGraphRelated,
+			},
+			{
+				Name:    "routing",
+				Doc:     "The workspace routing tables behind MAGUS.md. Follow a project path with query or a key target with explain on this graph. Returns the live index without reading Markdown.",
+				Returns: []Ret{{Object: "KnowledgeRouting"}},
+				Raises:  true,
+				Impl:    MagusGraphRouting,
+			},
+			{
 				Name:    "stats",
 				Doc:     "The knowledge graph's shape: {definition, nodeCount, edgeCount, gods, orphans, coverage, isolatedCount, componentCount, largestComponentSize}. Annotate the result `> KnowledgeStats`. gods are the most connected nodes, where structural risk concentrates; orphans are docs that document nothing and spells no target uses. kind scopes every section to one node kind (spell, target, doc, ...); omit it for the whole graph. Read in-process from the workspace on the context; raises MGS1022 outside one.",
 				Args:    []Arg{{Name: "kind", Optional: true}},
