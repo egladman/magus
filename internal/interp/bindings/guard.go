@@ -44,10 +44,10 @@ import (
 //
 // builtins() sets compiled rules by name; see registerBuiltins. profile() picks the level
 // those settings start from; see registerProfile.
-func buildGuard(ctx context.Context, sess *buzz.Session, obs buzz.DirectObserver, parseMode bool) vm.Value {
+func buildGuard(ctx context.Context, sess *buzz.Session, obs buzz.DirectObserver, rules *retainedRules) vm.Value {
 	guardMap := vm.NewMap()
 	registerVerdictMembers(ctx, sess, obs, guardMap)
-	registerEventRules(ctx, sess, obs, guardMap, parseMode)
+	registerEventRules(ctx, rules, obs, guardMap)
 	registerBuiltins(ctx, obs, guardMap)
 	registerProfile(ctx, obs, guardMap)
 	guardMap.MapSet("shell", directVal(obs, "magus.guard.shell", func(_ context.Context, args []vm.Value) (vm.Value, error) {
@@ -288,38 +288,38 @@ func parseShellDialect(s string) (string, error) {
 // registerEventRules binds magus\guard.spawn, command, write and stop onto guardMap. Command
 // and write run after the built-in rules; stop runs on each Stop and SubagentStop the
 // built-in stop check lets through.
-func registerEventRules(ctx context.Context, sess *buzz.Session, obs buzz.DirectObserver, guardMap vm.Value, parseMode bool) {
+func registerEventRules(ctx context.Context, rules *retainedRules, obs buzz.DirectObserver, guardMap vm.Value) {
 	for _, r := range []functionRule{
 		{member: "spawn", signature: "fun(req: SpawnRequest) > GuardVerdict", judges: "every agent spawn",
-			set: func(reg *workspace.WorkspaceRegistry, sess *buzz.Session, fn vm.Value) {
-				reg.SetSpawnRule(buzzRule(sess, fn, "spawn", bindgen.ObjectSpawnRequest))
+			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
+				reg.SetSpawnRule(buzzRule(rules, fn, "spawn", bindgen.ObjectSpawnRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.SpawnRule() != nil }},
 		{member: "command", signature: "fun(req: CommandRequest) > GuardVerdict", judges: "every agent shell command",
-			set: func(reg *workspace.WorkspaceRegistry, sess *buzz.Session, fn vm.Value) {
-				reg.SetCommandRule(buzzRule(sess, fn, "command", bindgen.ObjectCommandRequest))
+			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
+				reg.SetCommandRule(buzzRule(rules, fn, "command", bindgen.ObjectCommandRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.CommandRule() != nil }},
 		{member: "write", signature: "fun(req: WriteRequest) > GuardVerdict", judges: "every agent file write",
-			set: func(reg *workspace.WorkspaceRegistry, sess *buzz.Session, fn vm.Value) {
-				reg.SetWriteRule(buzzRule(sess, fn, "write", bindgen.ObjectWriteRequest))
+			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
+				reg.SetWriteRule(buzzRule(rules, fn, "write", bindgen.ObjectWriteRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.WriteRule() != nil }},
 		{member: "stop", signature: "fun(req: StopRequest) > GuardVerdict", judges: "every agent stop",
-			set: func(reg *workspace.WorkspaceRegistry, sess *buzz.Session, fn vm.Value) {
-				reg.SetStopRule(buzzRule(sess, fn, "stop", bindgen.ObjectStopRequest))
+			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
+				reg.SetStopRule(buzzRule(rules, fn, "stop", bindgen.ObjectStopRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.StopRule() != nil }},
 	} {
-		registerFunctionRule(ctx, sess, obs, guardMap, r, parseMode)
+		registerFunctionRule(ctx, rules, obs, guardMap, r)
 	}
-	registerStepRule(ctx, sess, obs, guardMap, parseMode)
+	registerStepRule(ctx, rules, obs, guardMap)
 }
 
 // registerStepRule binds magus\guard.step(kind, fun) onto guardMap. Each kind
 // has one rule, kept on the load's steps.Group rather than its registry.
 // Refusals are MGS1045, and only a parse-mode load stores, as registerFunctionRule's are.
-func registerStepRule(ctx context.Context, sess *buzz.Session, obs buzz.DirectObserver, guardMap vm.Value, parseMode bool) {
+func registerStepRule(ctx context.Context, rules *retainedRules, obs buzz.DirectObserver, guardMap vm.Value) {
 	const name = `magus\guard.step`
 	// Per session, as registerFunctionRule counts.
 	registered := map[string]bool{}
@@ -342,21 +342,18 @@ func registerStepRule(ctx context.Context, sess *buzz.Session, obs buzz.DirectOb
 		}
 		registered[kind] = true
 		group, reg := steps.GroupFromContext(ctx), workspace.WorkspaceRegistryFromContext(ctx)
-		if !parseMode {
+		if rules == nil {
 			if group != nil && group.Rule(kind) == nil {
 				return vm.Null, types.DiagnosticErrorf(types.GuardRuleMisdeclared,
 					`%s: kind %q registered while a target runs and not when the workspace loaded; register it at the top of the root magusfile`, name, kind)
 			}
 			return vm.Null, nil
 		}
-		if group != nil && reg != nil && sess != nil {
-			group.Set(kind, steps.Rule(buzzRule(sess, args[1], "step", func(req step.Request, _ ffi.EnumCases) vm.Value {
+		if group != nil && reg != nil && rules.session != nil {
+			rules.keep(reg, args[1])
+			group.Set(kind, steps.Rule(buzzRule(rules, args[1], "step", func(req step.Request, _ ffi.EnumCases) vm.Value {
 				return bindgen.ObjectStepRequest(req)
 			})))
-			// The rule is called after this call returns, so the session keeps it
-			// for its life. The registry releases the session the rule runs on.
-			sess.Pin(args[1])
-			reg.Keep(sess.Keep())
 		}
 		return vm.Null, nil
 	}))
@@ -364,8 +361,13 @@ func registerStepRule(ctx context.Context, sess *buzz.Session, obs buzz.DirectOb
 
 // buzzRule adapts a registered Buzz function to the guard's rule type over requests of
 // type R; object renders one as the value the function takes.
-func buzzRule[R any](sess *buzz.Session, rule vm.Value, member string, object func(R, ffi.EnumCases) vm.Value) func(context.Context, R, hint.Gate) (verdict.Verdict, error) {
+func buzzRule[R any](rules *retainedRules, rule vm.Value, member string, object func(R, ffi.EnumCases) vm.Value) func(context.Context, R, hint.Gate) (verdict.Verdict, error) {
 	return func(ctx context.Context, req R, facts hint.Gate) (verdict.Verdict, error) {
-		return callFunctionRule(ctx, sess, rule, member, object(req, ffi.SessionEnums(ctx, sess, "magus")), facts)
+		ctx, err := rules.enter(ctx)
+		if err != nil {
+			return verdict.Verdict{}, err
+		}
+		defer rules.leave()
+		return callFunctionRule(ctx, rules.session, rule, member, object(req, ffi.SessionEnums(ctx, rules.session, "magus")), facts)
 	}
 }
