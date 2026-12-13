@@ -3,6 +3,7 @@
 package std
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -78,7 +79,10 @@ func (s *stdSuite) TestContainerLayerRunsThroughTheNamedAPI() {
 	s.T().Setenv("XDG_CONFIG_HOME", xdgHome)
 	s.Require().NoError(os.MkdirAll(filepath.Join(xdgHome, "magus"), 0o755))
 	s.Require().NoError(os.WriteFile(filepath.Join(xdgHome, "magus", "magus.yaml"),
-		[]byte("user:\n  container:\n    socket: unix://"+srv.Socket()+"\n"), 0o644))
+		fmt.Appendf(nil, `user:
+  container:
+    socket: unix://%s
+`, srv.Socket()), 0o644))
 
 	root := s.T().TempDir()
 	s.Require().NoError(os.MkdirAll(filepath.Join(root, "src"), 0o755))

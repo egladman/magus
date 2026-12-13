@@ -76,7 +76,7 @@ func TestParseIndexSignature(t *testing.T) {
 		open  = "scip-go gomod example.com/foo v1 Unclosed#"
 	)
 	def := func(sym string, line int32) *scip.Occurrence {
-		return &scip.Occurrence{Symbol: sym, SymbolRoles: int32(scip.SymbolRole_Definition), Range: []int32{line, 0, 1}}
+		return &scip.Occurrence{Symbol: sym, SymbolRoles: int32(scip.SymbolRole_Definition), TypedRange: scip.NewRangeUnchecked([]int32{line, 0, 1}).AsTypedRange()}
 	}
 	idx := &scip.Index{Documents: []*scip.Document{{
 		RelativePath: "a.go",
@@ -273,7 +273,7 @@ func TestParseIndexSkipsLocalAndUnparsable(t *testing.T) {
 func TestParseIndexRefLineCap(t *testing.T) {
 	occs := make([]*scip.Occurrence, 0, MaxRefLines+5)
 	for i := 0; i < MaxRefLines+5; i++ {
-		occs = append(occs, &scip.Occurrence{Symbol: monikerV1, Range: []int32{int32(i), 0, 1}})
+		occs = append(occs, &scip.Occurrence{Symbol: monikerV1, TypedRange: scip.NewRangeUnchecked([]int32{int32(i), 0, 1}).AsTypedRange()})
 	}
 	idx := &scip.Index{Documents: []*scip.Document{{RelativePath: "big.go", Occurrences: occs}}}
 
@@ -415,8 +415,8 @@ func symbolCalls(t *testing.T, syms []types.KnowledgeSymbol, key string) []types
 // occurrences collapse into one entry with a count.
 func TestParseIndexAttributesCalls(t *testing.T) {
 	idx := &scip.Index{Documents: []*scip.Document{functionDoc(
-		&scip.Occurrence{Symbol: calleeMoniker, Range: []int32{3, 2, 8}},
-		&scip.Occurrence{Symbol: calleeMoniker, Range: []int32{5, 2, 8}},
+		&scip.Occurrence{Symbol: calleeMoniker, TypedRange: scip.NewRangeUnchecked([]int32{3, 2, 8}).AsTypedRange()},
+		&scip.Occurrence{Symbol: calleeMoniker, TypedRange: scip.NewRangeUnchecked([]int32{5, 2, 8}).AsTypedRange()},
 	)}}
 	syms, err := ParseIndex(t.Context(), marshalIndex(t, idx), "", "")
 	require.NoError(t, err)
@@ -431,7 +431,7 @@ func TestParseIndexAttributesCalls(t *testing.T) {
 // nearest.
 func TestParseIndexCallsIgnoresOccurrencesOutsideAnyBody(t *testing.T) {
 	idx := &scip.Index{Documents: []*scip.Document{functionDoc(
-		&scip.Occurrence{Symbol: calleeMoniker, Range: []int32{15, 2, 8}},
+		&scip.Occurrence{Symbol: calleeMoniker, TypedRange: scip.NewRangeUnchecked([]int32{15, 2, 8}).AsTypedRange()},
 	)}}
 	syms, err := ParseIndex(t.Context(), marshalIndex(t, idx), "", "")
 	require.NoError(t, err)
@@ -442,7 +442,7 @@ func TestParseIndexCallsIgnoresOccurrencesOutsideAnyBody(t *testing.T) {
 // inside it are types and fields rather than calls. Only a callable callee earns the edge.
 func TestParseIndexCallsSkipsNonCallableCallee(t *testing.T) {
 	idx := &scip.Index{Documents: []*scip.Document{functionDoc(
-		&scip.Occurrence{Symbol: fieldMoniker, Range: []int32{3, 2, 8}},
+		&scip.Occurrence{Symbol: fieldMoniker, TypedRange: scip.NewRangeUnchecked([]int32{3, 2, 8}).AsTypedRange()},
 	)}}
 	syms, err := ParseIndex(t.Context(), marshalIndex(t, idx), "", "")
 	require.NoError(t, err)
@@ -453,7 +453,7 @@ func TestParseIndexCallsSkipsNonCallableCallee(t *testing.T) {
 // and no reader wants.
 func TestParseIndexCallsDropsSelfEdge(t *testing.T) {
 	idx := &scip.Index{Documents: []*scip.Document{functionDoc(
-		&scip.Occurrence{Symbol: callerMoniker, Range: []int32{3, 2, 8}},
+		&scip.Occurrence{Symbol: callerMoniker, TypedRange: scip.NewRangeUnchecked([]int32{3, 2, 8}).AsTypedRange()},
 	)}}
 	syms, err := ParseIndex(t.Context(), marshalIndex(t, idx), "", "")
 	require.NoError(t, err)
@@ -464,7 +464,7 @@ func TestParseIndexCallsDropsSelfEdge(t *testing.T) {
 // its usage is still recorded by the referencing file's `references` edge.
 func TestParseIndexCallsSkipsCalleeDefinedElsewhere(t *testing.T) {
 	const external = "scip-go gomod example.com/dep v1 Helper()."
-	doc := functionDoc(&scip.Occurrence{Symbol: external, Range: []int32{3, 2, 8}})
+	doc := functionDoc(&scip.Occurrence{Symbol: external, TypedRange: scip.NewRangeUnchecked([]int32{3, 2, 8}).AsTypedRange()})
 	doc.Symbols = append(doc.Symbols, &scip.SymbolInformation{
 		Symbol: external, DisplayName: "Helper", Kind: scip.SymbolInformation_Function,
 	})
@@ -529,7 +529,7 @@ func TestParseIndexReadsImplementsRelationships(t *testing.T) {
 		external    = "scip-go gomod example.com/dep v1 Reader#"
 	)
 	def := func(sym string, line int32) *scip.Occurrence {
-		return &scip.Occurrence{Symbol: sym, SymbolRoles: int32(scip.SymbolRole_Definition), Range: []int32{line, 5, 11}}
+		return &scip.Occurrence{Symbol: sym, SymbolRoles: int32(scip.SymbolRole_Definition), TypedRange: scip.NewRangeUnchecked([]int32{line, 5, 11}).AsTypedRange()}
 	}
 	idx := &scip.Index{Documents: []*scip.Document{{
 		RelativePath: "pkg/foo/foo.go",
@@ -564,7 +564,7 @@ func TestParseIndexReadsImplementsRelationships(t *testing.T) {
 
 // An indexer that emits no enclosing ranges gives no calls rather than a guess.
 func TestParseIndexNoEnclosingRangeYieldsNoCalls(t *testing.T) {
-	doc := functionDoc(&scip.Occurrence{Symbol: calleeMoniker, Range: []int32{3, 2, 8}})
+	doc := functionDoc(&scip.Occurrence{Symbol: calleeMoniker, TypedRange: scip.NewRangeUnchecked([]int32{3, 2, 8}).AsTypedRange()})
 	//nolint:staticcheck // the deprecated packed field is the ONE scip-go emits; clearing
 	// the typed oneof instead would test a shape no real index has.
 	doc.Occurrences[0].EnclosingRange = nil
@@ -606,7 +606,7 @@ func syntheticIndex(tb testing.TB, docs, funcsPerDoc, refsPerFunc int, enclosing
 			doc.Symbols = append(doc.Symbols, &scip.SymbolInformation{
 				Symbol: sym, DisplayName: fmt.Sprintf("Fn%d", f), Kind: scip.SymbolInformation_Function,
 			})
-			def := &scip.Occurrence{Symbol: sym, SymbolRoles: int32(scip.SymbolRole_Definition), Range: []int32{start, 5, 9}}
+			def := &scip.Occurrence{Symbol: sym, SymbolRoles: int32(scip.SymbolRole_Definition), TypedRange: scip.NewRangeUnchecked([]int32{start, 5, 9}).AsTypedRange()}
 			if enclosing {
 				//nolint:staticcheck // see above: real indexes set the packed field, not the oneof.
 				def.EnclosingRange = []int32{start, 0, start + span - 1, 1}
@@ -614,7 +614,7 @@ func syntheticIndex(tb testing.TB, docs, funcsPerDoc, refsPerFunc int, enclosing
 			doc.Occurrences = append(doc.Occurrences, def)
 			for r := range refsPerFunc {
 				doc.Occurrences = append(doc.Occurrences, &scip.Occurrence{
-					Symbol: callee, Range: []int32{start + int32(r) + 1, 2, 8},
+					Symbol: callee, TypedRange: scip.NewRangeUnchecked([]int32{start + int32(r) + 1, 2, 8}).AsTypedRange(),
 				})
 			}
 		}
@@ -622,7 +622,7 @@ func syntheticIndex(tb testing.TB, docs, funcsPerDoc, refsPerFunc int, enclosing
 		tail := int32(funcsPerDoc+1) * span
 		for r := range refsPerFunc {
 			doc.Occurrences = append(doc.Occurrences, &scip.Occurrence{
-				Symbol: callee, Range: []int32{tail + int32(r), 0, 6},
+				Symbol: callee, TypedRange: scip.NewRangeUnchecked([]int32{tail + int32(r), 0, 6}).AsTypedRange(),
 			})
 		}
 		idx.Documents = append(idx.Documents, doc)

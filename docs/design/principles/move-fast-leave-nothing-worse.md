@@ -55,7 +55,7 @@ is cheap to carry after all, reopens this page.
   accepted in a ledger with a reason
   ([ADR 0021](../../decisions/0021-a-change-accepts-the-findings-it-causes.md)).
 - `magus describe job` reports a job's net lines and the symbols it left with
-  no use (`internal/job/plan.go`).
+  no use (`internal/jobs/plan.go`).
 
 Not enforced yet, and so a debt in [Where this is strained](../strained.md):
 the `zones` in `analyzers.yaml` are declared but no rule reads them; limits do

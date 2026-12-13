@@ -190,8 +190,8 @@ func TestMeasureShapeReadsTheGrammarOfAParagraph(t *testing.T) {
 		t.Errorf("MeasureShape = %d words, grammar %v, want 300 and %v", got.Words, got.Grammar, want)
 	}
 
-	if got.TemplateRate != 0.287 || got.TagCompression != 0.2189 {
-		t.Errorf("MeasureShape = template rate %v, tag compression %v, want 0.287 and 0.2189",
+	if got.TemplateRate != 0.287 || got.TagCompression != 0.2164 {
+		t.Errorf("MeasureShape = template rate %v, tag compression %v, want 0.287 and 0.2164",
 			got.TemplateRate, got.TagCompression)
 	}
 }

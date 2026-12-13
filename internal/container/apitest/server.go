@@ -378,7 +378,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []map[string]any{}
-	for _, c := range b.cur.changesFrom(b.orig) {
+	for _, c := range b.cur.changes(b.orig) {
 		out = append(out, map[string]any{"Path": c.Path, "Kind": c.Kind})
 	}
 	reply(w, http.StatusOK, out)

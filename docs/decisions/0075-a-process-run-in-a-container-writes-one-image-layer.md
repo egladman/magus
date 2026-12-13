@@ -589,30 +589,30 @@ magus keeps the words the OCI specs use and does not carry over a container tool
 | the trace log level                   | the log level `-vvv` sets                                            | ADR 0073's phrase, always in full                                                                         |
 | journal, `layer` record               | the record of what ran, and one line of it per layer                 | ADR 0051's, with one more kind                                                                            |
 
-| word omitted                                          | why                                                                                                                                              |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Dockerfile, instruction, `RUN`, `FROM`, `COPY`, `ADD` | refused by ADR 0018, and still refused: magus parses none and maps none                                                                          |
-| stage, multi-stage                                    | a stage is a magus target (ADR 0018). `LayoutTree` names what the copy between stages does                                                       |
-| build context                                         | there is none: a process sees its mounts, and a placement names its source                                                                       |
-| squash, flatten                                       | three tools give "squash" three scopes, and "flatten" is in no spec. The act is a placement from a root filesystem                               |
-| commit                                                | in container tools it saves a container as an image without its steps. `keep` always has the call's arguments. It also reads as a VCS commit    |
-| `exec`                                                | `docker exec` runs a second process in a running container, which this never does. The journal's `exec` kind keeps its own sense                 |
-| runtime                                               | in the runtime-spec it is the program that starts a container, such as runc. magus talks to an API                                               |
-| volume                                                | `image\Config.volumes` is the image config's field (**read**: `types/image/image.go`). A second sense in the next module is one too many         |
-| working copy                                          | a VCS term in magus's own `vcs` module                                                                                                           |
-| layer cache                                           | ADR 0018 refused the layer as a cache metaphor. The cache is magus's, and a kept layer is one entry in it                                        |
-| cache mount, bind mount                               | BuildKit's and Docker's terms. The two things are a persistent directory and a mount                                                             |
-| step, as a noun for a process or a layer              | `--step` pauses before a subprocess and `.step` leaves a stop by one line (ADR 0073). The unit here is a process                                 |
-| line, as a flag                                       | a line stop is `--break FILE:LINE` (ADR 0073). The flag here is `--wrap`                                                                         |
-| trace, alone                                          | [Trace](../glossary/trace.md) is the glossary's. Here it is always "the trace log level"                                                         |
-| breakpoint on a layer, debug mode, build log          | a stop is at a line or a command, tracing is the log level, and the log is the journal                                                           |
-| image REPL, build shell                               | there is one prompt. `.shell` is a shell in a container, and it is never where a layer is made                                                   |
-| run                                                   | a [Run](../glossary/run.md) is one target executing, and `RUN` is the Dockerfile's                                                               |
-| session                                               | a [Session](../glossary/session.md) is an agent host's conversation. The loop's state is the layout                                              |
-| snapshot                                              | a [Snapshot](../glossary/snapshot.md) is one reading of live state                                                                               |
-| engine                                                | the [Engine](../glossary/engine.md) is the Buzz interpreter. "Docker Engine API" appears only as that API's proper name                          |
-| spec, manifest                                        | no new record takes either name: [Spec](../glossary/spec.md) and [Manifest](../glossary/manifest.md) already carry two senses each               |
-| module, pipeline, builder                             | [Module](../glossary/module.md) is a Buzz module; the other two name nothing here                                                                |
+| word omitted                                          | why                                                                                                                                          |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dockerfile, instruction, `RUN`, `FROM`, `COPY`, `ADD` | refused by ADR 0018, and still refused: magus parses none and maps none                                                                      |
+| stage, multi-stage                                    | a stage is a magus target (ADR 0018). `LayoutTree` names what the copy between stages does                                                   |
+| build context                                         | there is none: a process sees its mounts, and a placement names its source                                                                   |
+| squash, flatten                                       | three tools give "squash" three scopes, and "flatten" is in no spec. The act is a placement from a root filesystem                           |
+| commit                                                | in container tools it saves a container as an image without its steps. `keep` always has the call's arguments. It also reads as a VCS commit |
+| `exec`                                                | `docker exec` runs a second process in a running container, which this never does. The journal's `exec` kind keeps its own sense             |
+| runtime                                               | in the runtime-spec it is the program that starts a container, such as runc. magus talks to an API                                           |
+| volume                                                | `image\Config.volumes` is the image config's field (**read**: `types/image/image.go`). A second sense in the next module is one too many     |
+| working copy                                          | a VCS term in magus's own `vcs` module                                                                                                       |
+| layer cache                                           | ADR 0018 refused the layer as a cache metaphor. The cache is magus's, and a kept layer is one entry in it                                    |
+| cache mount, bind mount                               | BuildKit's and Docker's terms. The two things are a persistent directory and a mount                                                         |
+| step, as a noun for a process or a layer              | `--step` pauses before a subprocess and `.step` leaves a stop by one line (ADR 0073). The unit here is a process                             |
+| line, as a flag                                       | a line stop is `--break FILE:LINE` (ADR 0073). The flag here is `--wrap`                                                                     |
+| trace, alone                                          | [Trace](../glossary/trace.md) is the glossary's. Here it is always "the trace log level"                                                     |
+| breakpoint on a layer, debug mode, build log          | a stop is at a line or a command, tracing is the log level, and the log is the journal                                                       |
+| image REPL, build shell                               | there is one prompt. `.shell` is a shell in a container, and it is never where a layer is made                                               |
+| run                                                   | a [Run](../glossary/run.md) is one target executing, and `RUN` is the Dockerfile's                                                           |
+| session                                               | a [Session](../glossary/session.md) is an agent host's conversation. The loop's state is the layout                                          |
+| snapshot                                              | a [Snapshot](../glossary/snapshot.md) is one reading of live state                                                                           |
+| engine                                                | the [Engine](../glossary/engine.md) is the Buzz interpreter. "Docker Engine API" appears only as that API's proper name                      |
+| spec, manifest                                        | no new record takes either name: [Spec](../glossary/spec.md) and [Manifest](../glossary/manifest.md) already carry two senses each           |
+| module, pipeline, builder                             | [Module](../glossary/module.md) is a Buzz module; the other two name nothing here                                                            |
 
 ### What changes in the pages this reopens
 

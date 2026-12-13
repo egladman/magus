@@ -644,7 +644,7 @@ func buzzSignatureIndex(t *testing.T, values ...string) *Graph {
 			SignatureDocumentation: &scip.Signature{Language: "buzz", Text: "fun parse(text: str, strict: bool) > Doc !> ParseError"}},
 	}}
 	def := func(moniker string, line int32) *scip.Occurrence {
-		return &scip.Occurrence{Symbol: moniker, Range: []int32{line, 0, 1}, SymbolRoles: int32(scip.SymbolRole_Definition)}
+		return &scip.Occurrence{Symbol: moniker, TypedRange: scip.NewRangeUnchecked([]int32{line, 0, 1}).AsTypedRange(), SymbolRoles: int32(scip.SymbolRole_Definition)}
 	}
 	doc.Occurrences = append(doc.Occurrences, def(sym("ParseError", "#"), 0), def(sym("parse", "()."), 1))
 	for i, name := range values {
@@ -652,7 +652,7 @@ func buzzSignatureIndex(t *testing.T, values ...string) *Graph {
 		doc.Symbols = append(doc.Symbols, &scip.SymbolInformation{Symbol: sym(name, "."), DisplayName: name,
 			Kind: scip.SymbolInformation_Constant, SignatureDocumentation: &scip.Signature{Language: "buzz", Text: fmt.Sprintf("final %s: ParseError", name)}})
 		doc.Occurrences = append(doc.Occurrences, def(sym(name, "."), line),
-			&scip.Occurrence{Symbol: sym("ParseError", "#"), Range: []int32{line, 20, 30}})
+			&scip.Occurrence{Symbol: sym("ParseError", "#"), TypedRange: scip.NewRangeUnchecked([]int32{line, 20, 30}).AsTypedRange()})
 	}
 	syms := symbols.ParseDecoded(t.Context(), &symbols.Index{Index: &scip.Index{Documents: []*scip.Document{doc}}}, ".", "buzz")
 	return mergeAll([]Shard{assembleSymbols(".", syms, []types.TargetGraphProject{{Path: "."}})})

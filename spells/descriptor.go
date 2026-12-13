@@ -347,6 +347,10 @@ type Descriptor struct {
 	// Scopes prints what a relinked build reads, from mgs_getScopes; nil for a
 	// spell that declares none. Not serialized: no build reads it.
 	Scopes *Command `json:"-"`
+	// SuppliedEnv is each variable magus sets for this spell's ops, keyed by name,
+	// with the command whose output is the value. Serialized, so BuiltinsHash covers
+	// it: the command decides what an op sees.
+	SuppliedEnv map[string]Command `json:"supplied_env,omitempty"`
 	// SlotPolicy locates the policy mgs_getSlotPolicy returns; nil when the spell
 	// declares none.
 	SlotPolicy *SlotPolicySource `json:"-"`

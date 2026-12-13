@@ -45,7 +45,7 @@ skeptic) over the store layer:
   migrations run under the lock, writes append only changed entries, delete is a
   rewrite, and `List` keeps first-appearance order. It also exports `Path()`, which
   `internal/guard/grant.go` uses to place `gate-waivers.jsonl`. Its side ledgers
-  (`internal/job/merge.go`: landing probes, unmerged facts) hand-roll the same read,
+  (`internal/jobs/merge.go`: landing probes, unmerged facts) hand-roll the same read,
   diff and rewrite with no file lock and drop their write errors.
 - The trail and feedback marks are not repositories. `trail.Append`, `ReadRecent`,
   `LastRun`, `Stat`, `Rotate`, `WriteBlob`, `ReadBlob` are free functions taking a
@@ -247,7 +247,7 @@ because each fix lands in the code this record moves: the marks partial-tail fai
 the missing guard class for `Session.mark`, the `Rotate` race, the unlocked side-ledger
 rewrites, `LastRun` and `ReadRecent` answering empty, the silent one-checkout fallback,
 the dry-run `Job.wait` returning null, the archive name that collides within one second
-(`internal/job/store.go:1007`), `Delete` removing the worktree before its write can fail
+(`internal/jobs/store.go:1007`), `Delete` removing the worktree before its write can fail
 (`:1452-1470`), and an empty-id line read as the header (`:1387-1397`).
 
 ### The lint refuses a declared store path, not a `.jsonl` literal

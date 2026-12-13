@@ -947,6 +947,12 @@ const AuthoringWriteUnspliced DiagnosticCode = "MGS3068"
 // AuthoringPathUnexpanded is a write whose destination names a shell variable, such as
 // $TMPDIR, that only the shell expands, so the guard cannot place it.
 const AuthoringPathUnexpanded DiagnosticCode = "MGS3069"
+
+// SuppliedEnvFailed is a command a spell declares for a variable's value that failed or
+// printed nothing. The op does not run: an unset or inherited value is what the
+// declaration exists to rule out.
+const SuppliedEnvFailed DiagnosticCode = "MGS3073"
+
 const RaceDetected DiagnosticCode = "MGS4001"
 const OutputOverlapDetected DiagnosticCode = "MGS4002"
 const NondeterministicOutput DiagnosticCode = "MGS4003"
@@ -1332,6 +1338,7 @@ var allDiagnosticCodes = []DiagnosticCode{
 	AuthoringSpawnUnclassified,
 	AuthoringWriteUnspliced,
 	AuthoringPathUnexpanded,
+	SuppliedEnvFailed,
 	RaceDetected,
 	OutputOverlapDetected,
 	NondeterministicOutput,

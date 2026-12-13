@@ -77,11 +77,11 @@ func adviseRepeatVerify(runsDir string, now time.Time) (full advice, brief strin
 		return advice{}, ""
 	}
 	return advice{
-			Say: fmt.Sprintf("magus workspace: the `%s` gate has run %d times here in the last %s, about %s of wall clock; %s first.",
-				types.TargetCI, runs, verifyRepeatWindow, spent.Round(time.Second), gateCadence),
-			Why: gateCadenceWhy,
-		}, fmt.Sprintf("magus workspace: `%s` has run %d times here, about %s of wall clock; %s.",
-			types.TargetCI, runs, spent.Round(time.Second), gateCadence)
+		Say: fmt.Sprintf("magus workspace: the `%s` gate has run %d times here in the last %s, about %s of wall clock; %s first.",
+			types.TargetCI, runs, verifyRepeatWindow, spent.Round(time.Second), gateCadence),
+		Why: gateCadenceWhy,
+	}, fmt.Sprintf("magus workspace: `%s` has run %d times here, about %s of wall clock; %s.",
+		types.TargetCI, runs, spent.Round(time.Second), gateCadence)
 }
 
 // denyRepeatVerify refuses a gate over a tree unchanged since the newest

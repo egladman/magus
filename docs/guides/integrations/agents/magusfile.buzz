@@ -186,10 +186,14 @@ export fun mod_types_generate(ctx: magus\Context, args: [str]) > void !> any {
 // lint runs the TypeScript type-check of the templates and of the Claude Code mod, Biome,
 // and a Buzz type-check of the templates. The mod checks against its committed types/gen.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    // docs lint runs this target without ci, so the order ci declares does not cover it (MGS4008).
+    if (args.len() == 0) { ctx.needs(format); }
     ctx.needs(proofreadlib\proofread_build);
     ctx.needs(textsearchmod\install);
+    // The excluded pages are linguist-generated, which prose\lint skips.
     ctx.readsFiles(["package.json", "pnpm-lock.yaml", "tsconfig.json", "biome.json", "claude-code/mod/**", "*.tmpl", "codex-hooks.json",
-                    "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml",
+                    "**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md",
+                    "!README.md", "!guard-templates.md", "!MAGUS.md", "analyzers.yaml",
                     "../../../../.gitattributes", "../../../../.markdownlintignore", "../../../../magus.yaml",
                     "../../../../magusfiles/quality/prose-lint.buzz", "../../../../hack/lint/*.buzz", "../../../../hack/lint/*.mjs",
                     "../../../../hack/policy/*.buzz", "../../../../hack/policy/gen/proofread-decisions.json",

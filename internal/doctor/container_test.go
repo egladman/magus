@@ -22,20 +22,16 @@ func (s *containerAPISuite) run(cfg config.Config) check.Check {
 func (s *containerAPISuite) TestDoctorContainerOpensNothing() {
 	s.T().Setenv("DOCKER_HOST", "unix:///nonexistent/never-read.sock")
 	got := s.run(config.Config{})
-	s.Equal(check.Advice, got.Status)
-	s.Equal("user.container.socket is unset", got.Message)
-	want := append([]string{containerTableHeader}, containerSocketTable...)
-	s.Equal(append(want, containerSetHint), got.Details)
+	details := append([]string{containerTableHeader}, containerSocketTable...)
+	s.Equal(check.Check{Name: "container-api", Status: check.Advice, Message: "user.container.socket is unset", Details: append(details, containerSetHint)}, got)
 	for _, d := range got.Details {
 		s.NotContains(d, "never-read")
 	}
 }
 
-func (s *containerAPISuite) TestASetKeyIsReportedAndNotConnectedTo() {
+func (s *containerAPISuite) TestASetKeyIsReportedWithoutConnecting() {
 	var cfg config.Config
 	cfg.User.Container.Socket = "unix:///nonexistent/engine.sock"
 	got := s.run(cfg)
-	s.Equal(check.OK, got.Status)
-	s.Equal("user.container.socket is unix:///nonexistent/engine.sock (not connected to)", got.Message)
-	s.Empty(got.Details)
+	s.Equal(check.Check{Name: "container-api", Status: check.OK, Message: "user.container.socket is unix:///nonexistent/engine.sock (not connected to)"}, got)
 }

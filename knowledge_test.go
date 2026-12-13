@@ -1396,7 +1396,7 @@ func writeSCIPIndex(t *testing.T, root, path, language string, docs map[string][
 			name := strings.TrimSuffix(occ.symbol[strings.LastIndex(occ.symbol, "/")+1:], "().")
 			col := strings.Index(lines[occ.line], name)
 			require.GreaterOrEqual(t, col, 0, "%s is not on line %d of %s", name, occ.line, rel)
-			o := &scip.Occurrence{Symbol: occ.symbol, Range: []int32{int32(occ.line), int32(col), int32(col + len(name))}}
+			o := &scip.Occurrence{Symbol: occ.symbol, TypedRange: scip.NewRangeUnchecked([]int32{int32(occ.line), int32(col), int32(col + len(name))}).AsTypedRange()}
 			if occ.def {
 				o.SymbolRoles = int32(scip.SymbolRole_Definition)
 			}

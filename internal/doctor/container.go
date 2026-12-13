@@ -1,6 +1,8 @@
 package doctor
 
 import (
+	"fmt"
+
 	"github.com/egladman/magus/types/check"
 )
 
@@ -24,7 +26,7 @@ var containerSocketTable = []string{
 func (r *runner) checkContainerAPI() check.Check {
 	const name = "container-api"
 	if api := r.opts.cfg.User.Container.Socket; api != "" {
-		return check.Check{Name: name, Status: check.OK, Message: "user.container.socket is " + api + " (not connected to)"}
+		return check.Check{Name: name, Status: check.OK, Message: fmt.Sprintf("user.container.socket is %s (not connected to)", api)}
 	}
 	details := append([]string{containerTableHeader}, containerSocketTable...)
 	details = append(details, containerSetHint)

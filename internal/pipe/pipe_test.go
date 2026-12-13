@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"github.com/egladman/magus/internal/file/record"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/report"
+	"github.com/egladman/magus/internal/sys/pipepeer"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -59,6 +61,12 @@ func TestHelperPipeStage(t *testing.T) {
 				break
 			}
 		}
+		os.Exit(0)
+	}
+	// PROVE_OUT makes this stage a writer that proves its reader and writes the verdict there.
+	if out := env("PROVE_OUT"); out != "" {
+		_ = os.WriteFile(env("READY"), []byte("1"), 0o644)
+		_ = os.WriteFile(out, []byte(strconv.FormatBool(ReadByMagus(context.Background(), os.Stdout))), 0o644)
 		os.Exit(0)
 	}
 	awaitFork := func() {}
@@ -266,6 +274,81 @@ func TestReadByMagus(t *testing.T) {
 	defer file.Close()
 	if ReadByMagus(ctx, file) || ReadByMagus(ctx, nil) {
 		t.Errorf("ReadByMagus proved a reader of a file")
+	}
+}
+
+// TestReadByMagusWaitsForTheShellToForkTheReader: a shell forks the stages of a pipe one
+// at a time and holds the read end between the forks. A writer proving its reader in that
+// gap waits for the stage the shell forks next. The shell spins until the writer has
+// started proving, so the gap does not depend on how loaded the machine is.
+func TestReadByMagusWaitsForTheShellToForkTheReader(t *testing.T) {
+	dir := t.TempDir()
+	ready, out := filepath.Join(dir, "ready"), filepath.Join(dir, "out")
+	script := `exec 3< <(PIPETEST_READY="$1" PIPETEST_PROVE_OUT="$2" exec "$0" -test.run='^TestHelperPipeStage$')
+while [ ! -e "$1" ]; do :; done
+i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done
+PIPETEST_HOLD_MS=3000 "$0" -test.run='^TestHelperPipeStage$' <&3 3<&- &
+exec 3<&-
+wait`
+	shell := exec.Command("bash", "-c", script, os.Args[0], ready, out)
+	shell.Env = append(os.Environ(), "PIPETEST_HELPER=1", spawn.AncestorsEnvVar+"=")
+	shell.Stderr = os.Stderr
+	startStage(t, shell)
+	waitForFile(t, out, 10*time.Second)
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "true" {
+		t.Fatalf("ReadByMagus = %s; the shell forked a stage of this executable to read the pipe", got)
+	}
+}
+
+// TestPollPeersFollowsAHandover: a shell can fork the reader and rest in wait after a
+// listing names it. A listing taken across the handover names nobody. Neither is a
+// verdict while the next listing names the reader.
+func TestPollPeersFollowsAHandover(t *testing.T) {
+	const reader = -1
+	shell := startSleeper(t).Process.Pid
+	require.Eventually(t, func() bool {
+		a, err := pipepeer.Sample(shell)
+		return err == nil && !a.Runnable
+	}, 10*time.Second, 5*time.Millisecond)
+	for name, first := range map[string][]int{"the shell at rest": {shell}, "nobody": nil} {
+		listings := 0
+		peers := func() ([]int, error) {
+			listings++
+			if listings == 1 {
+				return first, nil
+			}
+			return []int{reader}, nil
+		}
+		exec := ancestorShells(func(pid int) ([]string, pipepeer.ExecState) {
+			if pid == reader {
+				return nil, pipepeer.ExecSame
+			}
+			return nil, pipepeer.ExecOther
+		}, map[int]bool{shell: true}, nil)
+		if !pollPeers(context.Background(), peers, exec, func(int) bool { return false }, func(pid int, _ []string) bool { return pid == reader }) {
+			t.Errorf("the first listing named %s and the next the reader, but pollPeers = false", name)
+		}
+	}
+}
+
+// TestPollPeersWarnsAtItsBound: a peer still working toward its command at execWait is
+// judged without proof, and the verdict says so.
+func TestPollPeersWarnsAtItsBound(t *testing.T) {
+	var logged bytes.Buffer
+	prior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(prior) })
+	peers := func() ([]int, error) { return []int{os.Getpid()}, nil }
+	pending := func(int) ([]string, pipepeer.ExecState) { return nil, pipepeer.ExecPending }
+	if pollPeers(context.Background(), peers, pending, func(int) bool { return false }, func(int, []string) bool { return true }) {
+		t.Errorf("no peer exec'd, but pollPeers = true")
+	}
+	if want := fmt.Sprintf("pids=[%d]", os.Getpid()); !strings.Contains(logged.String(), want) {
+		t.Errorf("logged %q at the bound, want a warning with %s", logged.String(), want)
 	}
 }
 

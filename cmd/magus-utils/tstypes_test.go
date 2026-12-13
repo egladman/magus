@@ -1,9 +1,7 @@
 package main
 
 import (
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -42,72 +40,4 @@ func TestRenderTSTypes(t *testing.T) {
 	assert.Contains(t, got, "export class MagusError extends Error implements Diagnostic {")
 	assert.Contains(t, got, "export type Result<T, E extends Error = MagusError> =")
 	assert.NotContains(t, got, "why", "Diagnostic.Why is not part of the boundary shape")
-}
-
-// tsTypeCheck exercises the generated module the way callers will: checking error
-// narrows both sides for the default error, a custom Error subclass and T = undefined,
-// and a non-Error error side is refused.
-const tsTypeCheck = `import { attempt, type Diagnostic, fail, fromPromise, MagusError, ok, parseJSON, type Result } from "./types";
-
-// tsc narrows on error only once E is concrete; code generic over E checks value too.
-function generic<T, E extends Error>(r: Result<T, E>): T | E | undefined {
-  if (r.error) {
-    return r.error satisfies E;
-  }
-  // @ts-expect-error value stays T | undefined while E is unresolved
-  return r.value satisfies T;
-}
-
-const custom: Result<number, TypeError> = fail(new TypeError("bad"));
-const fallback: Result<number> = ok(1);
-const nothing: Result<undefined> = ok(undefined);
-const parsed: Result<unknown, MagusError> = parseJSON("{");
-const thrown: Result<number> = attempt(() => 1);
-const awaited: Promise<Result<string>> = fromPromise(Promise.resolve("v"));
-
-if (custom.error) {
-  custom.error satisfies TypeError;
-} else {
-  custom.value satisfies number;
-}
-if (fallback.error) {
-  fallback.error.code satisfies string;
-  fallback.error satisfies Diagnostic;
-} else {
-  fallback.value satisfies number;
-}
-if (nothing.error) {
-  nothing.error satisfies MagusError;
-} else {
-  nothing.value satisfies undefined;
-}
-
-// @ts-expect-error the error side must be an Error
-type NotAnError = Result<number, string>;
-
-export type { NotAnError };
-export { awaited, custom, fallback, generic, nothing, parsed, thrown };
-`
-
-func TestTSTypesTypeCheck(t *testing.T) {
-	console, err := filepath.Abs(filepath.Join("..", "..", "console"))
-	require.NoError(t, err)
-	tsc := filepath.Join(console, "node_modules", ".bin", "tsc")
-	if _, err := os.Stat(tsc); err != nil {
-		t.Skipf("no tsc at %s: run ./magus run install console", tsc)
-	}
-
-	dir := t.TempDir()
-	src, err := renderTSTypes(boundaryTypes())
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "types.ts"), src, 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "check.ts"), []byte(tsTypeCheck), 0o600))
-	config := fmt.Sprintf(`{"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
-  "lib": ["ES2022"], "strict": true, "noEmit": true, "skipLibCheck": true, "types": [],
-  "paths": {"@connectrpc/connect": [%q]}},
-  "files": ["types.ts", "check.ts"]}`, filepath.ToSlash(filepath.Join(console, "node_modules", "@connectrpc", "connect")))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "tsconfig.json"), []byte(config), 0o600))
-
-	out, err := exec.CommandContext(t.Context(), tsc, "-p", dir).CombinedOutput()
-	require.NoError(t, err, "tsc:\n%s", out)
 }

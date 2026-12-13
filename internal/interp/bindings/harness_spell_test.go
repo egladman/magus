@@ -260,7 +260,7 @@ func agentHookCheck(d agent.HarnessDescriptor) agent.HarnessCheck {
 	prev := agent.RegisterHarnessSpellLoader(func(_ context.Context, id string) (agent.HarnessDescriptor, string, bool, error) {
 		return d, "spell:" + id, id == d.ID, nil
 	})
-	defer agent.RegisterHarnessSpellLoader(prev)
+	defer func() { agent.RegisterHarnessSpellLoader(prev) }()
 	result, err := agent.VerifyHarness(context.Background(), "/nonexistent-root", d.ID)
 	if err != nil {
 		return agent.HarnessCheck{Status: agent.HarnessInvalid, Reason: err.Error()}

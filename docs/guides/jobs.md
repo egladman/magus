@@ -71,7 +71,7 @@ creating a commit. With no check or postcondition and no unresolved risk, filing
 its result records `pass` immediately; a read-only job with a check remains
 `exited` for its caller to verify. Exiting without a result records `no_return`,
 so send the findings back to the caller as well. These cases are pinned by
-`TestExitPassesAReadOnlyRowNothingElseGrades` in `internal/job/lifecycle_test.go`.
+`TestExitPassesAReadOnlyRowNothingElseGrades` in `internal/jobs/lifecycle_test.go`.
 A prototype that writes repository files needs a writing job even when its goal
 is only to answer a research question.
 
@@ -79,8 +79,8 @@ For a writing job, filing a result refuses uncommitted paths covered by that
 job's write paths. Commit the source, tests or notes you intend to retain before
 filing; merely listing them in `changed_paths` is insufficient. The check is
 scoped to the declared write paths, not every dirty file in a shared checkout.
-`Exit` in `internal/job/lifecycle.go` calls `uncommitted` in
-`internal/job/end.go`; `TestExitCommitted` in `internal/job/end_test.go` checks
+`Exit` in `internal/jobs/lifecycle.go` calls `uncommitted` in
+`internal/jobs/end.go`; `TestExitCommitted` in `internal/jobs/end_test.go` checks
 both the refused edit and its accepted committed form. A clean writing job still
 must return evidence, changed paths or a risk rather than an empty result.
 
@@ -97,8 +97,8 @@ merge. Use ordinary code delivery when the report or prototype belongs in Git.
 Ending a job also does not authorize losing its files. Cleanup checks the whole
 owned checkout and keeps dirty work or commits that no branch, bookmark, remote
 or base names. Adopted checkouts are never removed by magus. See `removeWorktree`
-in `internal/job/worktree.go` and the clean, dirty and stranded checkout cases in
-`internal/job/worktree_test.go`. This retention check has a wider scope than the
+in `internal/jobs/worktree.go` and the clean, dirty and stranded checkout cases in
+`internal/jobs/worktree_test.go`. This retention check has a wider scope than the
 write-path check at exit.
 
 Passing a job selects nothing for integration. The integrator explicitly names
@@ -531,9 +531,9 @@ When removing a code path, flag or test reaches the goal, deleting it is a valid
 give the deletion to the job that owns that declaration rather than adding a parallel path.
 
 A job that already holds a glob may narrow it, and containment is judged by glob
-match. A job holding `internal/job/*.go` may narrow to `internal/job/breadth.go`,
+match. A job holding `internal/jobs/*.go` may narrow to `internal/jobs/breadth.go`,
 because every path the new entry names is one the glob matches. Going the other way,
-from `internal/job/breadth.go` to `internal/job/*.go`, widens the claim: the fork checks
+from `internal/jobs/breadth.go` to `internal/jobs/*.go`, widens the claim: the fork checks
 it as a new claim, with the breadth and overlap checks that a new claim gets.
 
 ### Two jobs in one checkout
@@ -545,7 +545,7 @@ records what it proved in the PROOF column, and `job exec` refuses a second job 
 checkout only when its write paths overlap those of a live job there, because both
 would be graded against one HEAD. `TestDisjointWritersCoWriteOneCheckout` and
 `TestDeclarationsOfOneFileCoWriteButOneDeclarationDoesNot` in
-`internal/job/exec_test.go` pin both halves. Each holder stages and commits only its
+`internal/jobs/exec_test.go` pin both halves. Each holder stages and commits only its
 own paths.
 
 A workspace file is the exception: a magusfile, `magus.yaml` or a spell source in the
