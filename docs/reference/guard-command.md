@@ -191,9 +191,44 @@ The remedy depends on who is asking:
   session builds it in the root and places a copy in the worker's checkout with
   `hack/dev/bootstrap-worktree.buzz`, so the deny tells the worker to ask for that.
 
-A failure that is not a stale binary, such as a typo in a magusfile, still denies only the
-calls a previously loaded policy gated, under the `policy-unloaded` rule, and still names
-the failing line.
+A failure that is not a stale binary, such as a typo in a magusfile, denies the calls that
+change state under the `policy-unloaded` rule, and names the file and line to fix.
+
+### Fixing a tree that does not load
+
+Splice still works while the workspace does not load, from `magus buzz` and from the MCP
+`splice` tool. It writes only the files the failed load read, and the files a missing
+import would have been read from. Every other path is refused, and the refusal names the
+file and line to fix first. The same built-in, lease and committed rules grade the edit as
+while the tree loads.
+
+- Nothing can say which files are declared outputs until the load works. A generated
+  `.buzz` file the load reads can therefore be edited by hand. In a checkout whose own
+  `./magus` matches the tree, a commit stays refused until the tree loads. With no
+  `./magus` there, the commit passes once the committed rules pass it.
+- The hook judges the `magus buzz` line first. It passes when the committed rules load. When
+  they fail too, the line is denied as above, and a person makes the fix.
+- A workspace with no guard rules has no policy to miss. Splice and the `magus buzz` line
+  that runs it pass on the built-in rules when the committed magusfile loads and declares
+  none, and the last policy that loaded here declared none either. With no record of a load
+  here, they stay denied, whether or not the checkout has its own `./magus`. Every other
+  call that changes state waits for the fix, because some built-in rules need the workspace
+  open.
+- When the committed magusfile loads and declares rules but no write rule, nothing committed
+  can judge the edit. Splice refuses the fix, and a person makes it.
+- The record names the workspace that loaded. Another workspace's load does not count, and
+  neither does a record in a cache directory outside the workspace.
+- The hook refuses that `magus buzz` line when its own program starts a process. It reads
+  an inline program, and a script that is untracked or changed. It does not read a script
+  the last commit holds, or the modules a program imports, so either can start one.
+- A script's `fs` writes and splice never write the guard's own records in the cache
+  directory, whether or not the tree loads.
+- With the sandbox on, `magus buzz` refuses the whole script until the tree loads.
+- `magus.yaml` that does not parse stops every magus command before any script runs, so
+  splice cannot fix it.
+- A server that opened the workspace before the break knows its declared outputs. It
+  restricts splice only when the break stops the guard rules themselves from loading. A
+  server started on a broken tree answers every tool with the failure.
 
 Two cases still fail open. A magus too old to run `magus shell` at all never produces a
 verdict, so the host's hook reports its own error and the call goes ahead; `magus doctor`

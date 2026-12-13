@@ -27,7 +27,11 @@ func denyUnloadableCommit(ctx context.Context, asked *rulesAnswer, call judgedCa
 	if verb == "" || !commitsHere(call, at) || unloadCause(ctx, asked.loadFailure, at, call.lease) != unloadNone {
 		return false
 	}
-	asked.answer = verdict.Verdict{Decision: verdict.Deny, Reason: unloadableCommitDenial(verb, asked.loadFailure).full()}
+	fix := loadFix(asked.loadFailure, at.workspace)
+	asked.answer = verdict.Verdict{Decision: verdict.Deny, Reason: denial{
+		Say: fmt.Sprintf("%s waits until this checkout's magusfile loads; fix this with splice, then commit: %s", verb, fix),
+		Why: fmt.Sprintf(unloadableCommitWhy, fix, hint.Affected.With("generate:rw")),
+	}.full()}
 	asked.rule, asked.by = denyRulePolicyUnloaded, decidedByBuiltin
 	return true
 }
@@ -85,17 +89,6 @@ func commitsHere(call judgedCall, at location) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-// unloadableCommitDenial is the deny for verb while the working
-// tree's magusfile fails to load with loadFailure.
-func unloadableCommitDenial(verb string, loadFailure error) denial {
-	first, _, _ := strings.Cut(loadFailure.Error(), "\n")
-	regenerate := hint.Affected.With("generate:rw")
-	return denial{
-		Say: fmt.Sprintf("%s waits until this checkout's magusfile loads; regenerate what the change's sources produce with `%s`, then commit the outputs with the source.", verb, regenerate),
-		Why: fmt.Sprintf(unloadableCommitWhy, first),
-	}
-}
-
 const unloadableCommitWhy = `The working tree's magusfile does not load:
   %s
-A commit carries that failure into the approved sources. Then no side of the guard policy loads, and every write waits for a binary that loads the tree. If the error names a member this build does not provide, rebuild ./magus after regenerating. If it names a magusfile line, fix that line.`
+A commit carries that failure into the approved sources. Then no side of the guard policy loads, and every write waits for a binary that loads the tree. Splice still writes the files the load reads. If the error names a member this build does not provide, regenerate with ` + "`%s`" + `, then rebuild ./magus.`

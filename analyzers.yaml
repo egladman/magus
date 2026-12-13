@@ -1050,7 +1050,7 @@ proofread:
     internal/guard/command_rule_test.go: {code-comment-budget: 2, code-comment-sentence: 12}
     internal/guard/compat.go: {code-comment-budget: 2, code-comment-sentence: 2}
     internal/guard/compat_test.go: {code-comment-sentence: 1}
-    internal/guard/conflict.go: {code-comment-budget: 4, code-comment-sentence: 6}
+    internal/guard/conflict.go: {code-comment-budget: 3, code-comment-sentence: 5}
     internal/guard/conflict_test.go: {code-comment-sentence: 3}
     internal/guard/copy_write.go: {code-comment-budget: 2, code-comment-sentence: 2}
     internal/guard/cost.go: {code-comment-budget: 16, code-comment-sentence: 25}
@@ -1196,9 +1196,9 @@ proofread:
     internal/guard/wiring.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 5}
     internal/guard/wiring_test.go: {code-comment-sentence: 4}
     internal/guard/worker_vcs.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 4, comment-first-person: 2}
-    internal/guard/workspace_rule.go: {code-comment-budget: 10, code-comment-sentence: 13}
+    internal/guard/workspace_rule.go: {code-comment-budget: 9, code-comment-sentence: 12}
     internal/guard/workspace_rule_test.go: {code-comment-sentence: 8, comment-history: 1}
-    internal/guard/workspace_rules.go: {code-comment-budget: 26, code-comment-sentence: 40, doc-path: 2}
+    internal/guard/workspace_rules.go: {code-comment-budget: 25, code-comment-sentence: 39, doc-path: 2}
     internal/guard/workspace_rules_test.go: {code-comment-sentence: 2}
     internal/guard/workspace_shell.go: {code-comment-budget: 2, code-comment-sentence: 4}
     internal/guard/worktree.go: {code-comment-budget: 4, code-comment-sentence: 7}

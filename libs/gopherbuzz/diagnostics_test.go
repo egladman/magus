@@ -55,6 +55,31 @@ func TestDiagnosticOf(t *testing.T) {
 	assert.Positive(t, got.Col)
 	assert.Empty(t, got.Code)
 
+	dir := t.TempDir()
+	module := filepath.Join(dir, "helper.buzz")
+	importing := func(src string) error {
+		t.Helper()
+		require.NoError(t, os.WriteFile(module, []byte(src), 0o600))
+		s := NewSession(context.Background(), WithEmbedded())
+		s.SetIncludeDirs([]string{dir})
+		err := s.Exec(context.Background(), `import "./helper";`)
+		require.Error(t, err)
+		return err
+	}
+	got, ok = DiagnosticFromError(importing("\nfinal x = missing;"))
+	require.True(t, ok)
+	assert.Equal(t, module, got.File, "the module the position is in, not the entry")
+	assert.Equal(t, 2, got.Line)
+
+	missing := importing(`import "./gone";`)
+	got, ok = DiagnosticFromError(missing)
+	assert.False(t, ok, "a missing import has no position")
+	assert.Equal(t, module, got.File)
+	var gone *MissingImportError
+	require.ErrorAs(t, missing, &gone)
+	assert.Equal(t, "./gone", gone.Path)
+	assert.Contains(t, gone.Places, filepath.Join(dir, "gone.buzz"))
+
 	_, ok = DiagnosticFromError(errors.New("magus.yaml: unknown key"))
 	assert.False(t, ok)
 	_, ok = DiagnosticFromError(nil)
