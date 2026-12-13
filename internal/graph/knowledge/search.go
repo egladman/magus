@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egladman/magus/internal/graph/knowledge/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/rank"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/types"
 )
@@ -18,7 +18,7 @@ import (
 // interactive.LeafScore once per term, lowercasing id and doc a third time on the
 // substring fallback, and a longest-prefix scan over every project path to find the
 // node's owner. The index does that once per graph, lazily, and a query keeps only the
-// comparisons that depend on the query. Free text now ranks through textrank, so the
+// comparisons that depend on the query. The rank package scores free text, so the
 // index serves the filters, the id lookup and the in-memory lexical index.
 //
 //	measured: 2000 projects x 8 targets, means of n=6 on 4 cores (benchstat is not
@@ -97,7 +97,7 @@ type searchIndex struct {
 	// lex is the in-memory lexical index, built on the first free-text query that has no
 	// stored index bound.
 	lexOnce sync.Once
-	lex     *textrank.Index
+	lex     *rank.Index
 }
 
 func buildSearchIndex(nodes map[string]types.KnowledgeNode) *searchIndex {
@@ -352,18 +352,18 @@ func (g *Graph) compileQuery(q parsedQuery) *compiledQuery {
 // bodies, building it on first use. Retrieve ranks from it when no stored index is bound.
 // A node with no Source is found by the path its id names, and every node by its kind,
 // so `spell:go` finds the node that id names.
-func (ix *searchIndex) lexicalIndex() *textrank.Index {
+func (ix *searchIndex) lexicalIndex() *rank.Index {
 	ix.lexOnce.Do(func() {
-		docs := make([]textrank.Document, len(ix.entries))
+		docs := make([]rank.Document, len(ix.entries))
 		for i := range ix.entries {
 			n := ix.entries[i].node
 			if n.Source == "" {
 				_, n.Source, _ = strings.Cut(n.ID, ":")
 			}
 			docs[i] = lexicalDocument(n, "")
-			docs[i].Fields[textrank.FieldPath] = append(docs[i].Fields[textrank.FieldPath], embed.Tokens(n.Kind)...)
+			docs[i].Fields[rank.FieldPath] = append(docs[i].Fields[rank.FieldPath], embed.Tokens(n.Kind)...)
 		}
-		ix.lex = textrank.NewIndex(docs)
+		ix.lex = rank.NewIndex(docs)
 	})
 	return ix.lex
 }

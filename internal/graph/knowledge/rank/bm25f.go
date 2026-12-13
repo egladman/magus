@@ -1,4 +1,4 @@
-package textrank
+package rank
 
 import (
 	"bufio"
@@ -287,13 +287,13 @@ func ReadIndex(r io.Reader) (*Index, error) {
 	rd := &indexReader{r: bufio.NewReader(r)}
 	var magic [4]byte
 	if _, err := io.ReadFull(rd.r, magic[:]); err != nil {
-		return nil, fmt.Errorf("textrank: reading index header: %w", err)
+		return nil, fmt.Errorf("rank: reading index header: %w", err)
 	}
 	if magic != indexMagic {
-		return nil, fmt.Errorf("textrank: not a textrank index (header %q)", magic[:])
+		return nil, fmt.Errorf("rank: not a rank index (header %q)", magic[:])
 	}
 	if v := rd.string(); rd.err == nil && v != indexFormat {
-		return nil, fmt.Errorf("textrank: index format version %q, this build reads version %q: rebuild the index", v, indexFormat)
+		return nil, fmt.Errorf("rank: index format version %q, this build reads version %q: rebuild the index", v, indexFormat)
 	}
 
 	ix := &Index{post: map[string][]posting{}}
@@ -331,7 +331,7 @@ func ReadIndex(r io.Reader) (*Index, error) {
 		ix.post[term] = postings
 	}
 	if rd.err != nil {
-		return nil, fmt.Errorf("textrank: reading index: %w", rd.err)
+		return nil, fmt.Errorf("rank: reading index: %w", rd.err)
 	}
 	ix.averageLengths()
 	return ix, nil

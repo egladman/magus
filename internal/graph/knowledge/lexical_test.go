@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/internal/graph/knowledge/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/rank"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/types"
@@ -33,20 +33,20 @@ func lexicalSymbolShard(doc string) Shard {
 		Name: "pkg/a" + symbolsShardSuffix,
 		Nodes: []types.KnowledgeNode{{
 			ID: lexicalSymbolID, Kind: types.KindSymbol, Label: "readLexicalIndex", Source: "store/lexical.go:42",
-			Attrs: map[string]string{AttrDoc: doc, AttrSignature: "func (s *Store) readLexicalIndex(man *manifest) *textrank.Index"},
+			Attrs: map[string]string{AttrDoc: doc, AttrSignature: "func (s *Store) readLexicalIndex(man *manifest) *rank.Index"},
 		}},
 	}
 }
 
-func lexicalWeights(t *testing.T) textrank.BM25F {
+func lexicalWeights(t *testing.T) rank.BM25F {
 	t.Helper()
-	w, err := textrank.LoadWeights()
+	w, err := rank.LoadWeights()
 	require.NoError(t, err)
 	return w.BM25F
 }
 
 // hitIDs ranks query over ix and returns the matching ids in rank order.
-func hitIDs(t *testing.T, ix *textrank.Index, query string) []string {
+func hitIDs(t *testing.T, ix *rank.Index, query string) []string {
 	t.Helper()
 	var ids []string
 	for _, h := range ix.Score(embed.Tokens(query), lexicalWeights(t)) {
@@ -57,7 +57,7 @@ func hitIDs(t *testing.T, ix *textrank.Index, query string) []string {
 
 // syncLexical syncs shards for classes (nil: every class) into store and returns the index
 // the resulting manifest binds.
-func syncLexical(t *testing.T, s *Store, classes []ShardClass, shards ...Shard) *textrank.Index {
+func syncLexical(t *testing.T, s *Store, classes []ShardClass, shards ...Shard) *rank.Index {
 	t.Helper()
 	fps := map[string]string{}
 	for _, sh := range shards {
@@ -70,17 +70,17 @@ func syncLexical(t *testing.T, s *Store, classes []ShardClass, shards ...Shard) 
 func TestLexicalDocumentSplitsIdentifiers(t *testing.T) {
 	doc := lexicalDocument(lexicalSymbolShard("returns the stored index").Nodes[0], "")
 	assert.Equal(t, lexicalSymbolID, doc.ID)
-	assert.Subset(t, doc.Fields[textrank.FieldName], []string{"store", "readlexicalindex", "read", "lexical", "index"},
+	assert.Subset(t, doc.Fields[rank.FieldName], []string{"store", "readlexicalindex", "read", "lexical", "index"},
 		"the id's last segment and the label split into their words")
-	assert.Equal(t, []string{"store", "lexical", "go"}, doc.Fields[textrank.FieldPath], "the path drops its :line")
-	assert.Equal(t, []string{"returns", "the", "stored", "index"}, doc.Fields[textrank.FieldDoc], "a symbol's doc comment is searchable")
-	assert.Contains(t, doc.Fields[textrank.FieldSignature], "manifest")
-	assert.NotContains(t, doc.Fields, textrank.FieldBody, "an empty field is left out")
+	assert.Equal(t, []string{"store", "lexical", "go"}, doc.Fields[rank.FieldPath], "the path drops its :line")
+	assert.Equal(t, []string{"returns", "the", "stored", "index"}, doc.Fields[rank.FieldDoc], "a symbol's doc comment is searchable")
+	assert.Contains(t, doc.Fields[rank.FieldSignature], "manifest")
+	assert.NotContains(t, doc.Fields, rank.FieldBody, "an empty field is left out")
 
 	section := lexicalDocument(lexicalDocsShard("").Nodes[1], "Install the binary")
-	assert.Equal(t, []string{"docs", "guide", "md"}, section.Fields[textrank.FieldPath], "the path drops its #anchor")
-	assert.Equal(t, []string{"install", "the", "binary"}, section.Fields[textrank.FieldBody])
-	assert.Equal(t, []string{"guide", "md", "setup", "setup"}, section.Fields[textrank.FieldName])
+	assert.Equal(t, []string{"docs", "guide", "md"}, section.Fields[rank.FieldPath], "the path drops its #anchor")
+	assert.Equal(t, []string{"install", "the", "binary"}, section.Fields[rank.FieldBody])
+	assert.Equal(t, []string{"guide", "md", "setup", "setup"}, section.Fields[rank.FieldName])
 }
 
 func TestLexicalDocumentKeepsTheBuzzErrorOperator(t *testing.T) {
@@ -90,7 +90,7 @@ func TestLexicalDocumentKeepsTheBuzzErrorOperator(t *testing.T) {
 		Attrs: map[string]string{AttrSignature: "fun readFile(path: str) > str !> any"},
 	}
 	doc := lexicalDocument(n, "")
-	assert.Equal(t, []string{"fun", "readfile", "read", "file", "path", "str", "str", "!>", "any"}, doc.Fields[textrank.FieldSignature])
+	assert.Equal(t, []string{"fun", "readfile", "read", "file", "path", "str", "str", "!>", "any"}, doc.Fields[rank.FieldSignature])
 }
 
 func TestLexicalSourcePath(t *testing.T) {

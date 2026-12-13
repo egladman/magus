@@ -1,4 +1,4 @@
-package textrank
+package rank
 
 import (
 	"fmt"
@@ -29,7 +29,7 @@ func Fuse(lists []RankedList, k float64) ([]Fused, error) {
 	names := make(map[string]bool, len(lists))
 	for _, list := range lists {
 		if names[list.Name] {
-			return nil, fmt.Errorf("textrank: two ranked lists are named %q", list.Name)
+			return nil, fmt.Errorf("rank: two ranked lists are named %q", list.Name)
 		}
 		names[list.Name] = true
 	}

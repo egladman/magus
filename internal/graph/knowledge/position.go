@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"weak"
 
-	"github.com/egladman/magus/internal/graph/knowledge/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/rank"
 	"github.com/egladman/magus/types"
 )
 
@@ -159,13 +159,13 @@ func (g *Graph) rankPosition(ix *searchIndex, cq *compiledQuery, opts RetrieveOp
 	if len(cands) == 0 {
 		return nil, nil
 	}
-	exact := textrank.RankedList{Name: listExact, Weight: listWeight(opts.Weights, listExact), IDs: make([]string, len(cands))}
+	exact := rank.RankedList{Name: listExact, Weight: listWeight(opts.Weights, listExact), IDs: make([]string, len(cands))}
 	byID := make(map[string]*candidate, len(cands))
 	for i := range cands {
 		exact.IDs[i] = cands[i].hit.ID
 		byID[cands[i].hit.ID] = &cands[i]
 	}
-	lists := []textrank.RankedList{exact}
+	lists := []rank.RankedList{exact}
 	seedsOf := map[string][]string{}
 	// As in rankText, the walk runs only when a reader path seeds it.
 	if seeds := g.readerSeeds(opts.Reader, x); len(seeds) > 0 {
@@ -181,7 +181,7 @@ func (g *Graph) rankPosition(ix *searchIndex, cq *compiledQuery, opts RetrieveOp
 	if len(lists) == 1 {
 		return exactMatches(ix, cands, exact.Weight, opts.Weights.Fusion.K), nil
 	}
-	fused, err := textrank.Fuse(lists, opts.Weights.Fusion.K)
+	fused, err := rank.Fuse(lists, opts.Weights.Fusion.K)
 	if err != nil {
 		return nil, err
 	}
@@ -190,8 +190,8 @@ func (g *Graph) rankPosition(ix *searchIndex, cq *compiledQuery, opts RetrieveOp
 		c := byID[f.ID]
 		w := &types.KnowledgeMatchWhy{Prior: c.prior, Seeds: seedsOf[f.ID]}
 		for _, name := range []string{listExact, listGraph} {
-			if rank, ok := f.Ranks[name]; ok {
-				w.Lists = append(w.Lists, types.KnowledgeListRank{List: name, Rank: rank})
+			if position, ok := f.Ranks[name]; ok {
+				w.Lists = append(w.Lists, types.KnowledgeListRank{List: name, Rank: position})
 			}
 		}
 		matches = append(matches, newMatch(&ix.entries[c.pos].node, f.Score, w))
@@ -240,7 +240,7 @@ func (g *Graph) positionCandidates(ix *searchIndex, cq *compiledQuery, opts Retr
 		n := &ix.entries[i].node
 		prior := g.prior(n, opts.Weights)
 		score := weights[n.Label] / float64(perLabel[n.Label]) * prior
-		cands = append(cands, candidate{pos: i, hit: textrank.Hit{ID: n.ID, Score: score}, prior: prior, score: score})
+		cands = append(cands, candidate{pos: i, hit: rank.Hit{ID: n.ID, Score: score}, prior: prior, score: score})
 	}
 	// Every candidate is a symbol, so kindRank cannot break a tie here.
 	slices.SortFunc(cands, func(a, b candidate) int {

@@ -18,14 +18,14 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/internal/graph/knowledge/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/rank"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/types"
 )
 
 // lexicalIndexFile is the one lexical index every free-text query ranks from: a JSON header
-// line naming the shards it was built from, then the textrank binary encoding. It is a pure
+// line naming the shards it was built from, then the rank binary encoding. It is a pure
 // function of the domain and symbol shards and their lexical sidecars, bound to the shards
 // by lexicalShardsKey, and never the source of truth. The encoding is binary, so the name
 // does not claim JSON.
@@ -91,7 +91,7 @@ func lexicalClass(name string) bool {
 // label, path the source file, doc the node doc and a symbol's doc comment, signature a
 // symbol's signature, and body the node's Text entry. Every field goes through
 // embed.Tokens, so an identifier is found by its whole name or any of its words.
-func lexicalDocument(n types.KnowledgeNode, body string) textrank.Document {
+func lexicalDocument(n types.KnowledgeNode, body string) rank.Document {
 	fields := map[string][]string{}
 	add := func(field string, texts ...string) {
 		parts := make([][]string, 0, len(texts))
@@ -104,15 +104,15 @@ func lexicalDocument(n types.KnowledgeNode, body string) textrank.Document {
 	}
 	segment := n.ID[strings.LastIndexAny(n.ID, "/:")+1:]
 	if n.Label != "" && n.Label != segment {
-		add(textrank.FieldName, segment, n.Label)
+		add(rank.FieldName, segment, n.Label)
 	} else {
-		add(textrank.FieldName, segment)
+		add(rank.FieldName, segment)
 	}
-	add(textrank.FieldPath, sourcePath(n.Source))
-	add(textrank.FieldDoc, n.Doc, n.Attrs[AttrDoc])
-	add(textrank.FieldSignature, n.Attrs[AttrSignature])
-	add(textrank.FieldBody, body)
-	return textrank.Document{ID: n.ID, Fields: fields}
+	add(rank.FieldPath, sourcePath(n.Source))
+	add(rank.FieldDoc, n.Doc, n.Attrs[AttrDoc])
+	add(rank.FieldSignature, n.Attrs[AttrSignature])
+	add(rank.FieldBody, body)
+	return rank.Document{ID: n.ID, Fields: fields}
 }
 
 // sourcePath cuts a node source to its file: no "#anchor", no ":line" or ":line:col".
@@ -133,7 +133,7 @@ func sourcePath(source string) string {
 // with its texts entry as its body. A node in several shards is indexed once, from the
 // first shard in the order the graph merges them (domain shards by name, then symbol
 // shards by name), the copy the merged graph keeps.
-func buildLexicalIndex(shards []Shard, texts map[string]string) *textrank.Index {
+func buildLexicalIndex(shards []Shard, texts map[string]string) *rank.Index {
 	picked := make([]Shard, 0, len(shards))
 	for _, sh := range shards {
 		if lexicalClass(sh.Name) {
@@ -150,7 +150,7 @@ func buildLexicalIndex(shards []Shard, texts map[string]string) *textrank.Index 
 		return strings.Compare(a.Name, b.Name)
 	})
 	seen := map[string]bool{}
-	var docs []textrank.Document
+	var docs []rank.Document
 	for _, sh := range picked {
 		for _, n := range sh.Nodes {
 			if !seen[n.ID] {
@@ -159,7 +159,7 @@ func buildLexicalIndex(shards []Shard, texts map[string]string) *textrank.Index 
 			}
 		}
 	}
-	return textrank.NewIndex(docs)
+	return rank.NewIndex(docs)
 }
 
 // lexicalShardsKey hashes the sorted (name, fingerprint) of every domain and symbol shard in
@@ -382,7 +382,7 @@ func readLexicalHeader(r *bufio.Reader) (lexicalIndexHeader, error) {
 // readLexicalIndex returns the lexical index when it is bound to man's domain and symbol
 // shards, else nil: absent, unreadable, or built from other shards. A caller states the
 // nil; it never ranks from a stale index.
-func (s *Store) readLexicalIndex(man *manifest) *textrank.Index {
+func (s *Store) readLexicalIndex(man *manifest) *rank.Index {
 	key := lexicalShardsKey(man)
 	if key == "" {
 		return nil
@@ -397,7 +397,7 @@ func (s *Store) readLexicalIndex(man *manifest) *textrank.Index {
 	if err != nil || h.ShardsKey != key {
 		return nil
 	}
-	ix, err := textrank.ReadIndex(r)
+	ix, err := rank.ReadIndex(r)
 	if err != nil {
 		return nil
 	}

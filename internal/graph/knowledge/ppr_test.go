@@ -6,14 +6,14 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/egladman/magus/internal/graph/knowledge/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/rank"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func pprTestWeights() textrank.PPRWeights {
-	return textrank.PPRWeights{
+func pprTestWeights() rank.PPRWeights {
+	return rank.PPRWeights{
 		Restart:    0.15,
 		Iterations: 50,
 		Tolerance:  1e-9,
@@ -159,20 +159,20 @@ func TestPersonalizedPageRankRefusesBadWeights(t *testing.T) {
 	seeds := map[string]float64{"seed": 1}
 	tests := []struct {
 		name  string
-		edit  func(*textrank.PPRWeights)
+		edit  func(*rank.PPRWeights)
 		seeds map[string]float64
 		want  string
 	}{
-		{name: "restart zero", edit: func(w *textrank.PPRWeights) { w.Restart = 0 }, want: "ppr.restart: must be between 0 and 1 exclusive, got 0"},
-		{name: "restart one", edit: func(w *textrank.PPRWeights) { w.Restart = 1 }, want: "ppr.restart: must be between 0 and 1 exclusive, got 1"},
-		{name: "restart NaN", edit: func(w *textrank.PPRWeights) { w.Restart = math.NaN() }, want: "ppr.restart: must be between 0 and 1 exclusive, got NaN"},
-		{name: "no iterations", edit: func(w *textrank.PPRWeights) { w.Iterations = 0 }, want: "ppr.iterations: must be at least 1, got 0"},
-		{name: "negative tolerance", edit: func(w *textrank.PPRWeights) { w.Tolerance = -1 }, want: "ppr.tolerance: must not be negative, got -1"},
-		{name: "no nodes", edit: func(w *textrank.PPRWeights) { w.MaxNodes = 0 }, want: "ppr.max_nodes: must be at least 1, got 0"},
-		{name: "no edges", edit: func(w *textrank.PPRWeights) { w.Edges = nil }, want: "ppr.edges: names no relation, so nothing can be walked"},
-		{name: "unknown relation", edit: func(w *textrank.PPRWeights) { w.Edges["co_change"] = 1 }, want: "ppr.edges.co_change: no such relation"},
-		{name: "negative edge", edit: func(w *textrank.PPRWeights) { w.Edges["calls"] = -1 }, want: "ppr.edges.calls: must be a finite weight of at least 0, got -1"},
-		{name: "infinite edge", edit: func(w *textrank.PPRWeights) { w.Edges["calls"] = math.Inf(1) }, want: "ppr.edges.calls: must be a finite weight of at least 0, got +Inf"},
+		{name: "restart zero", edit: func(w *rank.PPRWeights) { w.Restart = 0 }, want: "ppr.restart: must be between 0 and 1 exclusive, got 0"},
+		{name: "restart one", edit: func(w *rank.PPRWeights) { w.Restart = 1 }, want: "ppr.restart: must be between 0 and 1 exclusive, got 1"},
+		{name: "restart NaN", edit: func(w *rank.PPRWeights) { w.Restart = math.NaN() }, want: "ppr.restart: must be between 0 and 1 exclusive, got NaN"},
+		{name: "no iterations", edit: func(w *rank.PPRWeights) { w.Iterations = 0 }, want: "ppr.iterations: must be at least 1, got 0"},
+		{name: "negative tolerance", edit: func(w *rank.PPRWeights) { w.Tolerance = -1 }, want: "ppr.tolerance: must not be negative, got -1"},
+		{name: "no nodes", edit: func(w *rank.PPRWeights) { w.MaxNodes = 0 }, want: "ppr.max_nodes: must be at least 1, got 0"},
+		{name: "no edges", edit: func(w *rank.PPRWeights) { w.Edges = nil }, want: "ppr.edges: names no relation, so nothing can be walked"},
+		{name: "unknown relation", edit: func(w *rank.PPRWeights) { w.Edges["co_change"] = 1 }, want: "ppr.edges.co_change: no such relation"},
+		{name: "negative edge", edit: func(w *rank.PPRWeights) { w.Edges["calls"] = -1 }, want: "ppr.edges.calls: must be a finite weight of at least 0, got -1"},
+		{name: "infinite edge", edit: func(w *rank.PPRWeights) { w.Edges["calls"] = math.Inf(1) }, want: "ppr.edges.calls: must be a finite weight of at least 0, got +Inf"},
 		{name: "negative seed", seeds: map[string]float64{"seed": -1}, want: "ppr seed seed: must be a finite weight of at least 0, got -1"},
 		{name: "no seeds", seeds: map[string]float64{}, want: "ppr seeds: none given"},
 		{name: "all seeds unplaced", seeds: map[string]float64{"gone": 1, "new": 1}, want: "ppr seeds: none of the 2 seeds is a node in the graph"},
@@ -236,7 +236,7 @@ func BenchmarkPersonalizedPageRank(b *testing.B) {
 		g.AddEdge(pprEdge(from, fmt.Sprintf("sym:%04d", (i*13+5)%n), types.RelationReferences))
 		g.AddEdge(pprEdge(from, fmt.Sprintf("sym:%04d", (i+1)%n), types.RelationImplements))
 	}
-	weights, err := textrank.LoadWeights()
+	weights, err := rank.LoadWeights()
 	if err != nil {
 		b.Fatal(err)
 	}
