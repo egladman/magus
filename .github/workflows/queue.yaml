@@ -82,17 +82,16 @@ jobs:
         run: echo "$(mise where go)/bin" >> "$GITHUB_PATH"
 
       # Every step's logic is hack/ci/merge-queue.buzz, one subcommand each.
-      # Speculation depth 8: the first eight changes of each partition get a validate job;
-      # the rest wait for the run the next merge starts. Nearly every change here touches
-      # the root project, so the queue is one partition, and at 3 it validated three
-      # changes per run while the rest waited a full run each.
+      # Cap speculation at three changes per partition during recovery to reduce work
+      # discarded when the front fails. This can slow a healthy backlog; reconsider
+      # the cap once runners reliably return verdicts.
       # queue-apply.yaml's dispatch reads this step's start, by its name, as the moment
       # the run read the queue.
       - id: plan
         name: Plan the queue
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: magus buzz hack/ci/merge-queue.buzz -- plan --depth 8
+        run: magus buzz hack/ci/merge-queue.buzz -- plan --depth 3
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
