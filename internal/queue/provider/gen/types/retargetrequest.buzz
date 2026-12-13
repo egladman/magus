@@ -17,6 +17,7 @@ export object QueueRetargetRequest {
     method: str,
     parent: str = "",
     fork: bool,
+    ahead: str = "",
     affected: [str] = [],
     unboundedBy: str = "",
     stackBase: str = "",

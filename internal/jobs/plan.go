@@ -724,6 +724,8 @@ func resultShape(row job.Job) string {
 	if err != nil {
 		return fmt.Sprintf("the shape did not encode: %v", err)
 	}
+	// Result drops an empty follow_ups, so the shape spells it out beside unresolved_risks.
+	encoded = []byte(strings.Replace(string(encoded), "\"unresolved_risks\": []", "\"unresolved_risks\": [],\n  \"follow_ups\": []", 1))
 	if row.Delivery == job.DeliveryFindings {
 		return string(encoded) + "\nDiscard scratch edits and cite the completed check."
 	}

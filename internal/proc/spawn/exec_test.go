@@ -2,6 +2,7 @@ package spawn
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,11 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/sandbox"
 	scissors "github.com/egladman/magus/libs/safetyscissors/sandbox"
 	"github.com/egladman/magus/libs/secrets"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -494,6 +497,68 @@ func (s *BrokerHandDownSuite) TestARunThatResolvedNoneHandsNone() {
 	p := &sandbox.Policy{BaseEnv: []string{"PATH=/usr/bin"}, Mode: types.SandboxModeRequired}
 	env, _ := childEnv(sandbox.WithPolicy(s.T().Context(), p), p, nil, firstExtraFD)
 	s.Empty(envValue(env, brokerEnvVar))
+}
+
+// WithheldStateSuite pins when a child is told that magus's state directory is withheld.
+type WithheldStateSuite struct {
+	suite.Suite
+	home string
+}
+
+func TestWithheldStateSuite(t *testing.T) { suite.Run(t, new(WithheldStateSuite)) }
+
+func (s *WithheldStateSuite) SetupTest() {
+	s.home = s.T().TempDir()
+	s.T().Setenv("HOME", s.home)
+	s.T().Setenv("XDG_STATE_HOME", "")
+	s.T().Setenv(config.StateWithheldEnvVar, "")
+}
+
+type stubConfiner struct{ confines bool }
+
+func (c stubConfiner) Supported(context.Context) (bool, error) {
+	if !c.confines {
+		return false, errors.New("no kernel layer")
+	}
+	return true, nil
+}
+
+func (stubConfiner) Confine(*exec.Cmd, sandbox.Rules) (func(), error) { return func() {}, nil }
+
+func (s *WithheldStateSuite) told(confines bool, granted string, overrides ...string) string {
+	cfg := config.SandboxConfig{Mode: types.SandboxModeBestEffort}
+	if granted != "" {
+		cfg.Allow = []spells.SandboxAllow{{Path: granted, Mode: spells.SandboxAccessRW}}
+	}
+	p, err := sandbox.FromConfig(s.T().TempDir(), s.T().TempDir(), "", cfg, nil, nil, sandbox.WithConfiner(stubConfiner{confines}))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = os.RemoveAll(p.TempDir) })
+	env, _ := childEnv(sandbox.WithPolicy(s.T().Context(), p), p, overrides, firstExtraFD)
+	return envValue(env, config.StateWithheldEnvVar)
+}
+
+func (s *WithheldStateSuite) dir() string { return filepath.Join(s.home, ".local", "state", "magus") }
+
+func (s *WithheldStateSuite) TestAConfinedChildIsTold() {
+	s.Equal(s.dir(), s.told(true, ""))
+}
+
+func (s *WithheldStateSuite) TestAChildThatCanReadItIsNotTold() {
+	s.Empty(s.told(true, s.home), "a merge queue box grants its own home")
+	s.Empty(s.told(false, ""), "no kernel layer holds the child")
+}
+
+func (s *WithheldStateSuite) TestATargetCannotSayOtherwise() {
+	s.Equal(s.dir(), s.told(true, "", config.StateWithheldEnvVar+"=/elsewhere"))
+	s.Empty(s.told(false, "", config.StateWithheldEnvVar+"=/elsewhere"))
+}
+
+func (s *WithheldStateSuite) TestADescendantStaysTold() {
+	s.T().Setenv(config.StateWithheldEnvVar, s.dir())
+	s.Equal(s.dir(), s.told(true, s.home), "this policy's grant cannot lift the outer sandbox")
+	s.Equal(s.dir(), s.told(false, ""))
+	env, _ := childEnv(s.T().Context(), nil, []string{config.StateWithheldEnvVar + "="}, firstExtraFD)
+	s.Equal(s.dir(), envValue(env, config.StateWithheldEnvVar), "no policy of its own")
 }
 
 func TestExecArgsVerbatim(t *testing.T) {

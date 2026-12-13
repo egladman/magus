@@ -46,6 +46,10 @@ fun intentLabels() > [Label] {
     return acc;
 }
 
+// Created, not edited as the method labels are: a repository has none until this runs.
+final FIRST = Label{ name = "merge-queue: first", color = "0E8A16",
+    description = "Puts a queued pull request ahead of older ones; queues nothing itself" };
+
 final ANSWERS = [
     Label{ name = "queue: queued", color = "1d76db", description = "The queue holds it; the merge-queue status says what it waits on" },
     Label{ name = "queue: kicked back", color = "b60205", description = "The queue kicked it back; its newest queue comment says why" },
@@ -72,6 +76,10 @@ fun line(args: [str]) > str {
     return words.join(" ");
 }
 
+fun create(repo: str, l: Label) > str {
+    return line(["gh", "label", "create", "-R", repo, l.name, "--color", l.color, "--description", l.description, "--force"]);
+}
+
 // commands is every `gh label` command, deletes first so a rename never meets its old name.
 export fun commands(repo: str) > [str] {
     final acc = mut [<str>];
@@ -81,8 +89,9 @@ export fun commands(repo: str) > [str] {
     foreach (l in intentLabels()) {
         acc.append(line(["gh", "label", "edit", "-R", repo, l.name, "--color", l.color, "--description", l.description]));
     }
+    acc.append(create(repo, l: FIRST));
     foreach (l in ANSWERS) {
-        acc.append(line(["gh", "label", "create", "-R", repo, l.name, "--color", l.color, "--description", l.description, "--force"]));
+        acc.append(create(repo, l: l));
     }
     return acc;
 }
@@ -130,6 +139,7 @@ export fun main(args: [str]) > void !> any {
 test "every label GitHub would accept: a six-digit color and a description of at most 100 characters" {
     final all = mut [<Label>];
     foreach (l in intentLabels()) { all.append(l); }
+    all.append(FIRST);
     foreach (l in ANSWERS) { all.append(l); }
     foreach (l in all) {
         assert\equal(l.color.len(), want: 6, message: "{l.name}'s color");
@@ -151,9 +161,18 @@ test "a person's labels and the queue's never share a prefix" {
     }
 }
 
+test "the label that goes first names no merge method" {
+    foreach (m in METHODS) {
+        assert\equal(FIRST.name != "merge-queue: {m}", want: true, message: m);
+    }
+}
+
 test "the commands delete, then edit the intent labels, then create the answers" {
     final got = commands("o/r");
-    assert\equal(got.len(), want: RETIRED.len() + METHODS.len() + ANSWERS.len(), message: "one command per label");
+    assert\equal(got.len(), want: RETIRED.len() + METHODS.len() + 1 + ANSWERS.len(), message: "one command per label");
+    assert\equal(got[RETIRED.len() + METHODS.len()],
+        want: `gh label create -R o/r "merge-queue: first" --color 0E8A16 --description "Puts a queued pull request ahead of older ones; queues nothing itself" --force`,
+        message: "the label that goes first is created, ahead of the answers");
     assert\equal(got[0], want: `gh label delete -R o/r "merge-queue: queued" --yes`, message: "an old mark");
     assert\equal(got[3], want: `gh label delete -R o/r bug --yes`, message: "a bare word stays bare");
     assert\equal(got[RETIRED.len()],

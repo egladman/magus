@@ -97,6 +97,25 @@ export fun validatedIDs(plan: str) > result\Result::<[str]> {
     }
 }
 
+// aheadNotices is one annotation per planned change listed ahead of older ones, with the
+// provider's reason. The queue refuses a reason longer than one line.
+export fun aheadNotices(plan: str) > result\Result::<[str]> {
+    try {
+        final notices = mut [<str>];
+        foreach (partition in serialize\jsonDecode(plan).q("partitions").listValue()) {
+            foreach (change in partition.listValue()) {
+                final why = change.q("ahead").stringValue();
+                if (why != "") {
+                    notices.append("::notice title=queue-goes-first::#{change.q("id").stringValue()} goes ahead of older changes: {why}");
+                }
+            }
+        }
+        return result\ok::<[str]>(notices);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "queue: read why changes go first");
+    }
+}
+
 // outputs renders the plan job's $GITHUB_OUTPUT lines: the validation matrix and its size.
 export fun outputs(ids: [str]) > str {
     final include = mut [<{str: str}>];
@@ -399,9 +418,17 @@ fun plan(depth: str) > result\Result::<bool> {
     try {
         fs\writeFile(dir.value! + "/changes.json", content: changes.value! + "\n");
         _ = proc\exec("magus", args: planArgs(dir.value!, depth: depth), opts: proc\ExecOptions{});
-        final ids = validatedIDs(fs\readFile(dir.value! + "/plan.json"));
+        final planned = fs\readFile(dir.value! + "/plan.json");
+        final ids = validatedIDs(planned);
         if (ids.error -> err) {
             return result\Result::<bool>{ error = err };
+        }
+        final notices = aheadNotices(planned);
+        if (notices.error -> err) {
+            return result\Result::<bool>{ error = err };
+        }
+        foreach (notice in notices.value!) {
+            std\print(notice);
         }
         final output = need("GITHUB_OUTPUT");
         if (output.error -> err) {
@@ -1136,6 +1163,23 @@ test "the intent job weighs exactly the actions its workflow triggers on" {
     assert\equal(wf.q(["jobs", "intent", "name"]).stringValue(), want: INTENT_JOB, message: "dispatch reads the job by this name");
 }
 
+test "the label that goes first starts a run only where merge intent already stands" {
+    final name = "merge-queue: first";
+    final cond = serialize\Boxed.init(yaml\parse(fs\readFile(INTENT_WORKFLOW))).q(["jobs", "intent", "if"]).stringValue();
+    final words = mut [<str>];
+    foreach (word in cond.replace("\n", with: " ").split(" ")) {
+        if (word != "") { words.append(word); }
+    }
+    final flat = words.join(" ");
+    final want = "(github.event.action == 'labeled' && github.event.label.name == '{name}')) && "
+        + "((github.event.pull_request.auto_merge != null && github.event.pull_request.base.ref == 'main') || "
+        + "contains(github.event.pull_request.labels.*.name, 'merge-queue: squash') || "
+        + "contains(github.event.pull_request.labels.*.name, 'merge-queue: rebase') || "
+        + "contains(github.event.pull_request.labels.*.name, 'merge-queue: merge'))";
+    assert\equal(flat.indexOf(want) != null, want: true, message: flat);
+    assert\equal(flat.split(name).len(), want: 2, message: "and the label is weighed nowhere else");
+}
+
 test "weighed actions are read from every comparison, each once" {
     assert\equal(weighedActions("github.event.action == 'a' || (github.event.action == 'b' && github.event.action == 'a')"),
         want: ["a", "b"], message: "two actions");
@@ -1193,6 +1237,12 @@ test "each partition gives its first depth changes a validation job" {
 test "a plan with no partitions validates nothing" {
     assert\equal(validatedIDs(`{"depth": 3, "partitions": null}`).value!.len(), want: 0, message: "null partitions");
     assert\equal(validatedIDs(`{"depth": 3}`).value!.len(), want: 0, message: "absent partitions");
+}
+
+test "the plan job says which changes go first and why" {
+    final plan = `{"partitions": [[{"id": "9", "ahead": "labeled \"merge-queue: first\""}, {"id": "1"}], [{"id": "2"}]]}`;
+    assert\equal(aheadNotices(plan).value!, want: [`::notice title=queue-goes-first::#9 goes ahead of older changes: labeled "merge-queue: first"`], message: "one moved");
+    assert\equal(aheadNotices(`{"depth": 3}`).value!.len(), want: 0, message: "nothing planned");
 }
 
 test "outputs render a compact matrix and its count" {

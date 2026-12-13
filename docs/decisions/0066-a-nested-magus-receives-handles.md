@@ -3,7 +3,7 @@ title: "ADR 0066: a nested magus receives handles, never the host's state"
 order: 66
 description: A magus started by another magus receives from its parent a handle to each thing it needs, by environment or inherited descriptor, and is never granted magus's state directory or socket directory. This replaces the grant pull request 1041 proposed, says what the proc socket, the jobserver pipe and the broker each are, and lists each item a nested magus is handed or goes without.
 tags: [adr, decision, sandbox, nesting, broker, jobserver]
-status: accepted (partly implemented)
+status: accepted
 date: 2026-11-29
 ---
 
@@ -124,6 +124,7 @@ through `ApplySandbox`.
 | sandbox mode          | the floor it must run under                 | environment, written after the caller's overrides | `MAGUS_SANDBOX`                                                                        | done  |
 | broker policy         | the policy the parent resolved, flag or not | environment, written after the caller's overrides | `MAGUS_BROKER`                                                                         | done  |
 | cache, history, state | where the parent's cache and history live   | environment, sandboxed children only; locates     | `MAGUS_CACHE_DIR`, `MAGUS_CACHE_WRITE_ENABLED`, `MAGUS_HISTORY_PATH`, `XDG_STATE_HOME` | done  |
+| the withheld state    | that its state directory is out of reach    | environment, written after the caller's overrides | `MAGUS_STATE_WITHHELD`                                                                 | done  |
 
 `spawn.WithBrokerPolicy` carries the resolved policy on the context, and `childEnv`
 writes it (`exec.go:456-458`), as it writes the sandbox mode from the policy. A child
@@ -131,14 +132,21 @@ the kernel confines is handed `off`: it cannot read the broker's handshake file,
 holds no handle to the broker, and its capacity is the seat its parent claimed. A
 merge-queue hook in a candidate's box is handed `off` over the queue's own policy.
 
+`MAGUS_STATE_WITHHELD` is a notice, not a handle. `childEnv` writes it when the kernel
+confines the child and the policy does not let the child read its state directory. A
+child whose own state directory is the one named leaves the sealing key unopened. An
+unreadable state directory with no notice is a fault, and still warns. Confinement
+stacks, so a magus that was told tells every process it starts. A merge-queue hook is
+granted its box's home, so it is not told.
+
 ### 3. What a nested magus goes without
 
-| item                   | decision                                                                                   | State                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------- |
-| broker                 | never starts one (`brokerAtStartup`, one debug line); uses a live one it can reach         | done                                  |
-| session record         | records none (`withInvocationJournal`, one debug line); the top-level run records the step | done                                  |
-| sealing key and chunks | compiles its magusfiles again; is never handed the key                                     | done (the warning is not yet quieted) |
-| guard policy snapshot  | goes without                                                                               | done (the warning is not yet quieted) |
+| item                   | decision                                                                                   | State |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ----- |
+| broker                 | never starts one (`brokerAtStartup`, one debug line); uses a live one it can reach         | done  |
+| session record         | records none (`withInvocationJournal`, one debug line); the top-level run records the step | done  |
+| sealing key and chunks | compiles its magusfiles again (one debug line); is never handed the key                    | done  |
+| guard policy snapshot  | goes without (one debug line)                                                              | done  |
 
 ### 4. The merge-queue gate
 
@@ -191,13 +199,14 @@ magus's own steps are measured to overrun the seat.
 ### Seal chunks with a key pair
 
 The top-level holds a private key and the nested magus gets the public half, so it can
-verify chunks it cannot forge. It lost because it changes the chunk format to save a
-recompile nobody has measured. Reopen when the nested compile cost is measured.
+verify chunks it cannot forge. It lost because it changes the chunk format to save about
+0.2s per nested run. Reopen if a workspace's nested compiles cost it more than that.
 
 ## Consequences
 
-- A nested magus under a confined sandbox compiles every magusfile again. Its cost is
-  not measured.
+- A nested magus under a confined sandbox compiles every magusfile again. A nested
+  `magus ls` in this repository took about 0.98s confined and 0.78s with the sandbox off
+  (**ran**, darwin, 2026-12-12).
 - A nested magus outside a confined sandbox still reaches the host broker when one is
   live, and no longer starts one. A nested `broker: required` run with no live broker
   refuses (MGS3022) where it once started one.
@@ -210,9 +219,6 @@ recompile nobody has measured. Reopen when the nested compile cost is measured.
 
 ## Open questions
 
-- The nested magus's recompile and snapshot warnings still print under a confined
-  sandbox. Their sites, `internal/interp/runtime.go` and `internal/guard/policy.go`,
-  belong to another change; quieting them to one line is folded in after it merges.
 - A nested magus under a lease narrows its sandbox from the job store, which a confined
   child cannot read (`sandbox.NarrowToLease` refuses an unreadable store). Whether the
   parent should hand down the resolved write boundary instead is not decided; the

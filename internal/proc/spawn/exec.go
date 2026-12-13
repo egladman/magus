@@ -2,6 +2,7 @@ package spawn
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
@@ -452,8 +454,22 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string, j
 			}
 		}
 	}
+	// Sandboxes stack, so what this process is denied stays denied below it.
+	stateDir := WithheldStateDir()
+	if confined {
+		stateDir = cmp.Or(policy.WithheldStateDir(env), stateDir)
+	}
+	// After the overrides, so a target cannot say otherwise.
+	env = withoutEnvVars(env, []string{config.StateWithheldEnvVar})
+	if stateDir != "" {
+		env = append(env, fmt.Sprintf("%s=%s", config.StateWithheldEnvVar, stateDir))
+	}
 	return env, withheld
 }
+
+// WithheldStateDir is the magus state directory the process that started this one said its
+// sandbox withholds, or "" when it said nothing.
+func WithheldStateDir() string { return os.Getenv(config.StateWithheldEnvVar) }
 
 // nestedMagusVars are what a magus nested in a sandboxed run needs to act on the same
 // cache and job store, and that the scrubbed BaseEnv drops: a different cache dir is a

@@ -677,7 +677,7 @@ func (m *Magus) freshnessCache(ctx context.Context) *cache.Cache {
 			slog.With(attr.Component("magus")).WarnContext(ctx, "cannot open the cache to probe symbol index freshness", attr.Error(err))
 			return
 		}
-		c, err := cache.Open(ctx, resolveCacheDir(m.Root(), m.cfg), cache.WithStoreDir(storeDir))
+		c, err := cache.Open(ctx, resolveCacheDir(m.Root(), m.cfg), cache.WithStoreDir(storeDir), cache.WithClaims(m.claims()))
 		if err != nil {
 			slog.With(attr.Component("magus")).WarnContext(ctx, "cannot open the cache to probe symbol index freshness", attr.Error(err))
 			return

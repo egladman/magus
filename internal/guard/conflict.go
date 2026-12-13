@@ -3,6 +3,7 @@ package guard
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/interp"
 )
 
 // A script rewriting a file that holds merge conflict markers.
@@ -247,44 +249,18 @@ func rankConflictRewrite(v ShellVerdict, reason string) ShellVerdict {
 	return ShellVerdict{Deny: reason, Rule: denyRule{Name: denyRuleConflictRewrite}}
 }
 
-// importedPathRe finds the imports a magusfile load error names: `import "./hack/policy/guard"`.
-var importedPathRe = regexp.MustCompile(`import "([^"]+)"`)
-
-// conflictedPolicyFiles names the workspace's Buzz sources holding conflict markers when the
-// magusfile failed to load, or nil. It reads the root magusfile, each import the error
-// names, and that import's sibling .buzz files, since a policy directory imports its own
-// files relatively and the error names only the first link of the chain.
+// conflictedPolicyFiles names the files under root that the failed load read and that hold
+// conflict markers, or nil. The load stops at the first file it cannot parse, so a second
+// conflicted file is named once the first is resolved.
 func conflictedPolicyFiles(loadFailure error, root string) []string {
-	if loadFailure == nil || root == "" {
+	var load *interp.LoadError
+	if root == "" || !errors.As(loadFailure, &load) {
 		return nil
 	}
-	seen := map[string]bool{}
 	var out []string
-	check := func(rel string) {
-		rel = filepath.Clean(rel)
-		if seen[rel] || len(seen) > 64 {
-			return
-		}
-		seen[rel] = true
-		if holdsConflictMarkers(filepath.Join(root, rel)) {
-			out = append(out, filepath.ToSlash(rel))
-		}
-	}
-	check("magusfile.buzz")
-	for _, m := range importedPathRe.FindAllStringSubmatch(loadFailure.Error(), -1) {
-		rel := strings.TrimPrefix(m[1], "./")
-		if filepath.IsAbs(rel) || strings.HasPrefix(rel, "..") {
-			continue
-		}
-		if filepath.Ext(rel) == "" {
-			rel += ".buzz"
-		}
-		check(rel)
-		siblings, _ := filepath.Glob(filepath.Join(root, filepath.Dir(rel), "*.buzz"))
-		for _, s := range siblings {
-			if r, err := filepath.Rel(root, s); err == nil {
-				check(r)
-			}
+	for _, file := range load.Files {
+		if rel, ok := workspaceRelativeFile(root, file); ok && !slices.Contains(out, rel) && holdsConflictMarkers(file) {
+			out = append(out, rel)
 		}
 	}
 	return out

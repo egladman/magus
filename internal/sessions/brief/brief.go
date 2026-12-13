@@ -97,6 +97,9 @@ type Payload struct {
 	// Unmerged is what the checkout's branch does not hold, the facts
 	// the stop rule refuses on.
 	Unmerged jobtypes.UnmergedReport `json:"unmerged"`
+	// Dismissed are the follow-ups a job's Deferred set aside with a reason alone. They stop
+	// nothing, and showing them keeps a dismissal from being the end of the work.
+	Dismissed []jobtypes.Unmerged `json:"dismissed,omitempty"`
 	// Attention is the open attention queue, the same count `session ls` prints. Nil means
 	// the brief was not gathered, which prints nothing; a store that could not be read is
 	// Unread on a non-nil value, so the two never read as an empty queue.
@@ -290,6 +293,7 @@ func Gather(ctx context.Context, root string, ws types.WorkspaceRepository, r Re
 	} else {
 		rows, tries := snap.Rows, jobtypes.NewAttempts(snap.Attempts)
 		brief.Unmerged = jobs.Unmerged(ctx, root, rows, tries)
+		brief.Dismissed = jobs.Dismissed(root, rows, tries)
 		acting := r.ActingLease(ctx, root)
 		brief.Leases, brief.OtherLeases = briefLeases(rows, acting, root)
 		brief.Jobs = sessionJobTree(ctx, rows, tries, acting, root, vcsOpts)
@@ -739,6 +743,7 @@ func (b Payload) Text() string {
 	if len(unmerged) > briefUnmergedLines {
 		briefLine(&s, "  and %d more; `%s` lists every one", len(unmerged)-briefUnmergedLines, hint.LsJobs.With())
 	}
+	b.writeDismissed(&s)
 	b.writeJobs(&s)
 	b.writeAttention(&s)
 	b.writeFeedback(&s)
@@ -753,6 +758,21 @@ func (b Payload) Text() string {
 		briefLine(&s, "rules live in %s; re-read them, nothing above restates one", strings.Join(b.Rules, ", "))
 	}
 	return s.String()
+}
+
+// writeDismissed lists the follow-ups a dismissal set aside, each with the reason given,
+// capped like the unmerged lines and saying how many the cap cut.
+func (b Payload) writeDismissed(s *strings.Builder) {
+	if len(b.Dismissed) == 0 {
+		return
+	}
+	briefLine(s, "dismissed follow-ups: %d", len(b.Dismissed))
+	for _, d := range b.Dismissed[:min(len(b.Dismissed), briefUnmergedLines)] {
+		briefLine(s, "  %s: %q: %s", d.Job, d.Item, d.Why)
+	}
+	if cut := len(b.Dismissed) - briefUnmergedLines; cut > 0 {
+		briefLine(s, "  and %d more dismissed, not shown", cut)
+	}
 }
 
 // writeRecent names the earlier sessions and the one command that opens one.

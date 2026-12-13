@@ -236,7 +236,8 @@ the result `magus job exit refactor/pricing --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": []
+  "unresolved_risks": [],
+  "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
 holder: working
@@ -502,7 +503,8 @@ the result `magus job exit currency --stdin` reads
     "command": "magus run test .",
     "output_ref": "<ref its run printed>"
   },
-  "unresolved_risks": []
+  "unresolved_risks": [],
+  "follow_ups": []
 }
 A check the machine would not seat has no ref: set "output_ref": "" and "owed": "no seat" on its validation or verification_evidence entry.
 holder: working
@@ -764,7 +766,7 @@ $ magus job wait release/pricing --integration --stdin < evidence.json
 integration: release/pricing fails in ~/src/shop; its state is unchanged
 release/pricing: 0 of 1 postcondition(s) met
   [unmet] check
-      the run behind output ref "out<hex>" failed, so its check did not pass
+      the run behind output ref "out<hex>" failed, so its check did not pass; what is left goes under follow_ups with output ref "out<hex>"
 ```
 
 Exit 1 is a verdict: the evidence was read and the check did not pass. Exit 2 means

@@ -27,7 +27,8 @@ import (
 // declared outputs yields an empty manifest (a correct cache hit on rerun).
 func (c *Cache) snapshot(ctx context.Context, s Step, hash string, ran time.Duration) (*Manifest, []string, error) {
 	root := s.WorkspaceRoot
-	matches, err := expandOutputGlobs(s.Outputs, root, s.NestedDirs)
+	nested := c.nestedDirs(s.ProjectPath)
+	matches, err := expandOutputGlobs(s.Outputs, root, nested)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -47,7 +48,7 @@ func (c *Cache) snapshot(ctx context.Context, s Step, hash string, ran time.Dura
 		kept[m.rel] = true
 	}
 	for _, g := range s.RequiredOutputs {
-		found, err := expandOutputGlobs([]types.Glob{g}, root, s.NestedDirs)
+		found, err := expandOutputGlobs([]types.Glob{g}, root, nested)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -235,10 +236,11 @@ func expandOutputGlobs(globs []types.Glob, root string, nested []string) ([]relA
 // drops. A record outside a nested project that no glob claims at all is an error: a
 // manifest can come from a remote tier or an imported archive, and replay would
 // otherwise write any workspace path it names.
-func ownedOutputs(m *Manifest, s Step) (*Manifest, error) {
+func (c *Cache) ownedOutputs(m *Manifest, s Step) (*Manifest, error) {
+	nested := c.nestedDirs(s.ProjectPath)
 	kept := make([]OutputRecord, 0, len(m.Outputs))
 	for _, rec := range m.Outputs {
-		switch ownership(s, rec.Path) {
+		switch ownership(s.Outputs, nested, rec.Path) {
 		case ownedRecord:
 			kept = append(kept, rec)
 		case unclaimedRecord:
@@ -262,12 +264,12 @@ const (
 	unclaimedRecord
 )
 
-// ownership classifies the recorded path rel against s's outputs: owned, dropped (excluded
-// or inside a nested project), or unclaimed by every glob outside a nested project.
-func ownership(s Step, rel string) recordOwnership {
+// ownership classifies the recorded path rel against outputs. A path is dropped when it
+// is excluded or inside a project in nested, and unclaimed when no glob matches it.
+func ownership(outputs []types.Glob, nested []string, rel string) recordOwnership {
 	claimed := false
-	for _, g := range s.Outputs {
-		if !(types.Glob{Pattern: g.Pattern}).Match(rel) || !types.GlobClaims(g.Pattern, rel, s.NestedDirs) {
+	for _, g := range outputs {
+		if !(types.Glob{Pattern: g.Pattern}).Match(rel) || !types.GlobClaims(g.Pattern, rel, nested) {
 			continue
 		}
 		if !g.Excludes(rel) {
@@ -275,7 +277,7 @@ func ownership(s Step, rel string) recordOwnership {
 		}
 		claimed = true
 	}
-	if claimed || types.NestedOwner(rel, s.NestedDirs) != "" {
+	if claimed || types.NestedOwner(rel, nested) != "" {
 		return droppedRecord
 	}
 	return unclaimedRecord

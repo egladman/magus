@@ -118,7 +118,12 @@ saying it, delete it here.
 - magus's own repository gets no privilege a consumer couldn't have
   ([design](docs/design/principles/magus-is-its-own-first-consumer.md)). Before writing
   Go under `internal/`, `cmd/`, `libs/` or `std/`, ask whether it holds in a repository
-  that is not magus. If not, it goes in `hack/` or behind a declaration Go reads.
+  that is not magus. If not, it goes in this repository's workspace or behind a
+  declaration Go reads.
+- A file in this repository's workspace sits by what reaches it. A target's file goes
+  under `magusfiles/`. A script a person or an agent runs goes in `hack/`. A workflow's
+  Buzz goes under `.github/actions/`. Directory names are singular. The layout is built
+  in stages ([ADR 0077](docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)).
 - New generated output goes in a `gen/` dir. A method set is written by hand
   (`types/enums.go`).
 - A type a magusfile or script reads lives in `types/`, not behind an alias.

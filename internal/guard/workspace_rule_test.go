@@ -279,7 +279,7 @@ func TestLoadFailureOfATypoRefusesChangesNamingTheError(t *testing.T) {
 	assert.Equal(t, verdictWithRule(verdict.Advise, string(advisoryCommandRuleFailed)), unworded(other))
 	change := Judge(ctx, deps, Request{Input: "touch NOTES.md", Host: "claude-code", Session: "s1"})
 	assert.Equal(t, verdict.Deny, change.Decision)
-	assert.Contains(t, change.Reason, "this workspace's guard policy does not load, so this command waits until it does; fix the error it names: worktree: the magusfile failed to load: magusfile.buzz:3:1: expected expression")
+	assert.Contains(t, change.Reason, "this workspace's guard policy does not load, so this command waits until it does; fix this with splice: magusfile.buzz:3:1: expected expression")
 }
 
 // Every other command, the fix included, passes with the note that the policy judged
@@ -528,7 +528,7 @@ func TestLoadFailureOfATypoRefusesAWriteButThePolicyFix(t *testing.T) {
 	deps := unloadedDependencies(errors.New("magusfile.buzz:3:1: expected expression"))
 	v := Judge(ctx, deps, Request{Input: filepath.Join(root, "CHANGELOG.md"), IsPath: true, Host: "claude-code", Session: "s1"})
 	assert.Equal(t, verdict.Deny, v.Decision)
-	assert.Contains(t, v.Reason, "this file write waits until it does; fix the error it names: worktree: the magusfile failed to load: magusfile.buzz:3:1: expected expression")
+	assert.Contains(t, v.Reason, "this file write waits until it does; fix this with splice: magusfile.buzz:3:1: expected expression")
 
 	fix := Judge(ctx, deps, Request{Input: filepath.Join(root, "magusfile.buzz"), IsPath: true, Host: "claude-code", Session: "s1"})
 	assert.NotEqual(t, verdict.Deny, fix.Decision)

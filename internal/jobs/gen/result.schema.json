@@ -88,14 +88,15 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "UnresolvedRisks are caveats on the work this result files: what the holder could not verify or knows may be wrong. They ask nobody to do anything."
     },
     "follow_ups": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "FollowUps is work the holder explicitly leaves for later. Each item stands until the job's Deferred answers it."
+      "description": "FollowUps is work someone must still do: what a failed run left unfixed, or what the holder deliberately leaves. Each item stands until the job's Deferred answers it."
     },
     "observed_generation": {
       "type": "integer",

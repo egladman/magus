@@ -536,6 +536,9 @@ after the subcommand word. Last-write-wins, matching kubectl conventions.
 **MAGUS_INVOCATION_ANCESTORS**
 : The comma-separated invocations a nested magus runs underneath
 
+**MAGUS_STATE_WITHHELD**
+: The magus state directory the sandbox a process runs in withholds, so a nested magus goes without its sealing key instead of reporting a fault; it grants nothing
+
 **MAGUS_BROKER_SPAWN_TRAP**
 : Set by unit tests to a file: SpawnBroker appends a line to it and fails instead of starting a broker
 

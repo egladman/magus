@@ -6555,6 +6555,12 @@ func decodeQueueChange(v vm.Value, path string) (queuetypes.Change, error) {
 				return out, err
 			}
 			out.Fork = bFork
+		case "ahead":
+			sAhead, err := decodeString(item, path+".ahead")
+			if err != nil {
+				return out, err
+			}
+			out.Ahead = sAhead
 		case "affected":
 			strsAffected, err := decodeStringList(item, path+".affected")
 			if err != nil {

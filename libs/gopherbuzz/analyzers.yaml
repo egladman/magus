@@ -146,7 +146,7 @@ proofread:
     pool.go: {banner: 1, code-comment-budget: 10, code-comment-sentence: 20, comment-caps: 11, comment-first-person: 1, comment-history: 1}
     pool_test.go: {code-comment-budget: 9, code-comment-sentence: 14, comment-caps: 4}
     profile.go: {code-comment-sentence: 1}
-    session.go: {code-comment-budget: 72, code-comment-sentence: 57, comment-caps: 13, comment-first-person: 1, comment-history: 1, provenance: 1}
+    session.go: {code-comment-budget: 71, code-comment-sentence: 56, comment-caps: 13, comment-first-person: 1, comment-history: 1, provenance: 1}
     session_test.go: {code-comment-budget: 64, code-comment-sentence: 60, comment-caps: 31, comment-history: 11}
     std/buffer.go: {code-comment-budget: 14, code-comment-sentence: 15, comment-caps: 11}
     std/buffer_test.go: {code-comment-budget: 2, code-comment-sentence: 4}

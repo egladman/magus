@@ -94,6 +94,8 @@ type Cache struct {
 	evictMu        sync.Mutex   // serializes evictLRU so concurrent Runs don't over-evict each other's fresh manifests
 	failureHinted  sync.Map     // cache key -> struct{}: keys emitUnchangedFailureHint already spoke for
 	writers        writeWindows // running steps, so MGS4011 never blames a peer's write
+	claims         *Claims      // nil when opened without WithClaims, which warnUnclaimed reports
+	unclaimed      sync.Once
 	// annotator folds failure output and raises notices for whichever CI
 	// provider is running the job; Nop off CI, so call sites never branch.
 	// annotateMu serializes a whole failure block (group open, dump, group
@@ -177,11 +179,6 @@ type Step struct {
 	// not own. Ordinary outputs stay lenient: a glob that legitimately matches nothing
 	// is common, and only a total miss is suspicious.
 	RequiredOutputs []types.Glob
-	// NestedDirs are the workspace-relative dirs of the projects nested under this one.
-	// A file inside one belongs to that project, so an output glob stops at its boundary
-	// unless the glob itself is rooted inside it (a declared cross-project output).
-	// Unhashed: it narrows what a snapshot records and a replay writes, never the key.
-	NestedDirs []string
 
 	// OutputsDeclared reports that Outputs came from the TARGET (ctx.writesFiles) rather than
 	// being inherited from the project or a bound spell. Only then does producing nothing mean
@@ -201,7 +198,7 @@ type Step struct {
 	// so no key moves.
 	ForeignOutputs []types.Glob
 
-	// Updates, Ops and OwnedOutputs are unhashed: the key already covers what they name, and
+	// Updates and Ops are unhashed: the key already covers what they name, and
 	// hashing them would change every existing key. They let checkSourceMutation tell a declared
 	// write from an undeclared one (MGS4007). Updates are never snapshotted, so a run records
 	// an entry only when every update file ended it with the bytes the key saw.
@@ -216,14 +213,6 @@ type Step struct {
 	// ClaimErr is a slot policy that failed or answered an invalid claim (MGS1081)
 	// while the step was built. admit fails the step with it. Never hashed.
 	ClaimErr error
-	// OwnedOutputs spans EVERY target in EVERY project, not the running one, because
-	// ctx.needs puts a chained target's writes inside this step's window and a workspace
-	// target does the same across projects.
-	OwnedOutputs []types.Glob
-	// WritePaths are absolute files and dirs a declaration other than
-	// ctx.writesFiles claims: a spell's tool cache (GOCACHE), a relinked
-	// binary. MGS4011 skips them. Unhashed.
-	WritePaths []string
 
 	Deps      []string // upstream project hashes folded into the key
 	DependsOn []string // upstream project paths for scheduling (not hashed)
@@ -836,7 +825,7 @@ func (c *Cache) replayHit(ctx context.Context, rc *runCtx, s Step, hash string, 
 	result := Result{ProjectPath: s.ProjectPath, Hash: hash, Files: rc.files}
 	replayCtx, endReplay := tracerFromContext(ctx).StartSpan(ctx, "magus.cache.replay")
 	var paths []string
-	owned, err := ownedOutputs(e.manifest, s.withoutForeignOutputs())
+	owned, err := c.ownedOutputs(e.manifest, s.withoutForeignOutputs())
 	if err == nil {
 		paths, err = c.replayBlobs(replayCtx, owned, s.WorkspaceRoot, e.root)
 	}
@@ -947,6 +936,7 @@ func (c *Cache) backfill(ctx context.Context, s Step, hash string, i int) {
 
 // runMiss executes fn, then stores the entry in every tier this run may write.
 func (c *Cache) runMiss(ctx context.Context, rc *runCtx, s Step, hash string, fn func(context.Context) error, start time.Time, netRec *httpx.Recorder, result Result) (Result, error) {
+	c.warnUnclaimed(ctx)
 	tracer := tracerFromContext(ctx)
 	preSources := rc.sources
 	var preErr error
@@ -955,7 +945,7 @@ func (c *Cache) runMiss(ctx context.Context, rc *runCtx, s Step, hash string, fn
 	}
 	win := c.writers.open(rc.step, enclosingWriteWindow(ctx))
 	defer c.writers.release(win)
-	preTree, treeErr := stampProjectTree(rc.step)
+	preTree, treeErr := c.stampProjectTree(rc.step)
 	if treeErr != nil {
 		c.log.DebugContext(ctx, "cache.debug", slog.String("msg",
 			fmt.Sprintf("undeclared write check skipped for %s: %v", s.ProjectPath, treeErr)))
@@ -1023,7 +1013,7 @@ func (c *Cache) runMiss(ctx context.Context, rc *runCtx, s Step, hash string, fn
 	// Before the snapshot, never after: an entry whose key no longer describes its
 	// inputs must not reach the local store or the shared remote.
 	postSources, postErr := c.fingerprintSources(ctx, rc.step)
-	if mutErr := checkSourceMutation(rc.step, preSources, postSources); mutErr != nil {
+	if mutErr := c.checkSourceMutation(rc.step, preSources, postSources); mutErr != nil {
 		return fail(mutErr)
 	}
 	if err := c.checkUndeclaredWrites(ctx, rc.step, win, preTree, preSources); err != nil {
