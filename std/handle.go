@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -346,6 +347,37 @@ func MagusGraphPath(ctx context.Context, g types.SymbolIndexDigest, node, to str
 // It raises once the index g holds moved.
 func MagusGraphRefs(ctx context.Context, g types.SymbolIndexDigest, symbol string, opts types.KnowledgeRefsOptions) (types.KnowledgeRefsOutput, error) {
 	return graphMethod(ctx, g, "refs", func() (types.KnowledgeRefsOutput, error) { return MagusRefs(ctx, symbol, opts) })
+}
+
+// MagusGraphRelated holds the index across successive requests for neighbors.
+func MagusGraphRelated(ctx context.Context, g types.SymbolIndexDigest, focus string, limit int) (types.KnowledgeRelated, error) {
+	return graphMethod(ctx, g, "related", func() (types.KnowledgeRelated, error) {
+		graphs, err := graphsFromContext(ctx, "related")
+		if err != nil {
+			return types.KnowledgeRelated{}, err
+		}
+		req := types.GraphRequest{Symbols: knowledge.RelatedSymbols(focus)}
+		kg, err := graphs.KnowledgeGraph(ctx, req)
+		if err != nil {
+			return types.KnowledgeRelated{}, err
+		}
+		return kg.Related(focus, limit)
+	})
+}
+
+// MagusGraphRouting answers Graph.routing from the graph held for this evaluation.
+func MagusGraphRouting(ctx context.Context, g types.SymbolIndexDigest) (types.KnowledgeRouting, error) {
+	return graphMethod(ctx, g, "routing", func() (types.KnowledgeRouting, error) {
+		graphs, err := graphsFromContext(ctx, "routing")
+		if err != nil {
+			return types.KnowledgeRouting{}, err
+		}
+		kg, err := graphs.KnowledgeGraph(ctx, types.GraphRequest{})
+		if err != nil {
+			return types.KnowledgeRouting{}, err
+		}
+		return kg.Routing(), nil
+	})
 }
 
 // MagusGraphStats answers Graph.stats.

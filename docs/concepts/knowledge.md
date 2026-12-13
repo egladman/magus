@@ -1011,9 +1011,35 @@ and [MGS7002](../reference/codes/knowledge/MGS7002.md) (a doc citing an unregist
 The MCP server exposes those verbs through the `client` tool, which runs
 `magus\graph().query`, `magus\graph().explain`, `magus\graph().path`, `magus\graph().stats`, `magus\graph().refs`, and
 `magus\output` (a target's captured output by ref). See
-[MCP](../guides/integrations/mcp.md) for wiring. Prefer these over grep to find
-and relate magus-domain entities; start from the `MAGUS.md` routing table, which
-is already in context in a fresh clone.
+[MCP](../guides/integrations/mcp.md) for wiring.
+
+Use `magus describe graph --routing -o json` or `magus\graph().routing()`
+for the live kinds, anchors, projects and key targets. Read `MAGUS.md`
+directly for the committed snapshot. A whole read of the generated root
+index can prompt a one-time suggestion. The guard leaves the file intact.
+
+To follow a connection, pass a workspace path or exact node ID to
+`magus describe graph --related <id> -o json` or `graph.related(id)` on
+the same Buzz graph. Each match gives its ID, score and hop count. Pass
+that ID to `graph.explain` for evidence or `graph.related` for another
+shortlist. Only an explicit call follows another node.
+
+The ranking uses personalized PageRank within two hops. It considers
+up to 256 nodes by default, admitting direct neighbors first and preferring
+stronger connections within each hop. A build dependency uses the import
+weight and a definition uses the reference weight. Project IDs, Markdown and Buzz paths
+use the base graph. Symbol IDs can select individual shards. Directories
+and other source paths need the full cached symbol index for file nodes
+and package imports. Reuse a Buzz graph for repeated queries. Without an
+index, compiled source files may be absent and directories may only show
+containment.
+
+The default list has at most ten entries. The inverse sum of squared
+normalized neighbor scores estimates how many share the weight. A dominant
+neighbor shortens the list. Equal scores break ties by ID. Use the `next`
+command or repeat with `limit: result.nextLimit` for more. A larger limit
+can grow the candidate set and change the ranking. `truncated` flags
+a candidate cap even if all ranked matches are visible.
 
 For a large result set, `magus\graph().query` and `magus\graph().refs` take `limit` and `offset`
 and still report the full count. Filter in the script before returning: the

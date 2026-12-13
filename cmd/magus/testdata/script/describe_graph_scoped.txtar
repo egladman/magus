@@ -12,6 +12,39 @@ cp stdout scoped-before.md
 exec magus describe graph -o markdown
 cp stdout whole-before.md
 
+# The compact view uses the same workspace-wide rows. Templates can select facts
+# before returning them to a caller without exposing the target dispatch plans.
+exec magus describe graph --routing -o json
+stdout '"key_targets"'
+stdout '"kinds"'
+! stdout '"nodes"'
+exec magus describe graph --routing -o 'template={{range .projects}}{{.path}} {{end}}'
+stdout 'libs/foo'
+stdout 'other'
+! exec magus describe graph --routing libs/foo
+stderr 'workspace-wide'
+! exec magus describe graph --routing -o markdown
+stderr 'does not support'
+exec magus describe graph --routing
+stdout 'project=libs/foo'
+exec magus describe graph --routing -o name
+stdout '^libs/foo$'
+exec magus describe graph --routing -o jsonl
+stdout '"path":"libs/foo"'
+exec magus buzz routes.buzz
+stdout 'more ([2-9]|[1-9][0-9]+)'
+stdout 'libs/foo build'
+exec magus describe graph --related project:libs/foo --limit 1 -o json
+stdout '"focus": "project:libs/foo"'
+stdout '"score"'
+stdout '--limit'
+! exec magus describe graph --related project:libs/foo --routing
+stderr 'cannot combine'
+! exec magus describe graph --limit 2
+stderr 'requires --related'
+exec magus describe graph -o json
+! stdout '"key_targets"'
+
 # The heading is the directory name here: the fixture is not a git checkout, so there
 # is no repo-relative path to label it with.
 # The leaf is exactly: heading, up link, depends-on links, query, its target table.
@@ -47,6 +80,25 @@ cmp scoped-before.md scoped-after.md
 ! exec magus describe graph -o markdown libs/fo
 stderr 'unknown project "libs/fo"; did you mean "libs/foo"'
 
+-- routes.buzz --
+import "magus";
+import "std";
+fun main(args: [str]) > void !> any {
+    final graph = magus\graph();
+    final related = graph.related("project:libs/foo", limit: 1);
+    if (related.nextLimit > 0) {
+        final expanded = graph.related(related.focus, limit: related.nextLimit);
+        std\print("more {expanded.matches.len()}");
+    }
+    foreach (p in graph.routing().projects) {
+        if (p.path == "libs/foo") {
+            final targets = graph.query("kind=target project={p.path}");
+            foreach (node in targets.matches) {
+                std\print("{p.path} {node.label}");
+            }
+        }
+    }
+}
 -- magus.yaml --
 concurrency: 2
 -- magusfile.buzz --
