@@ -496,6 +496,6 @@ func (s *redBaseSuite) TestAChangeListedFirstThatLeavesTheBaseRedWaits() {
 	s.Equal(recordedAs(types.Verdict{
 		Change: s.fix, Onto: base, CandidateCommit: candidateID(base, s.fix.Head), Method: s.fix.Method, Depth: 1,
 		Decision: types.DecisionWait, Code: types.CodeWaitBaseRed,
-		Reason: "the gate failed on it and on `main` at `" + short(base) + "` without it; retried once that is green",
+		Reason: fmt.Sprintf("the gate failed on it and on `main` at `%s` without it; retried once that is green", short(base)),
 	}, got["9"]), got["9"])
 }
