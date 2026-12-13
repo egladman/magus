@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/internal/sys/mem"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -74,6 +76,10 @@ func (e *nativeQueueError) Error() string {
 // except an [unjudgedError], which stops every one. Either way the stream gets no end
 // record, so apply reads none of it and every change waits for the next run.
 func (v *Validator) Run(ctx context.Context, plan types.Plan) error {
+	return v.runPlan(ctx, plan, slog.Default(), mem.Watch)
+}
+
+func (v *Validator) runPlan(ctx context.Context, plan types.Plan, log *slog.Logger, watch func(context.Context, func(mem.Reading))) error {
 	if v.Parallel < 0 {
 		return fmt.Errorf("parallel %d must not be negative", v.Parallel)
 	}
@@ -83,10 +89,31 @@ func (v *Validator) Run(ctx context.Context, plan types.Plan) error {
 	if plan.NativeQueue != "" {
 		return &nativeQueueError{Provider: plan.NativeQueue}
 	}
+	if log.Enabled(ctx, slog.LevelDebug) {
+		defer watchMemoryPressure(ctx, log, watch)()
+	}
 	if err := v.run(ctx, plan); err != nil {
 		return err
 	}
 	return v.out.End(plan.BaseCommit)
+}
+
+// watchMemoryPressure reports host readings from the parent while gates run. Its
+// caller joins the watcher before releasing the validation's log and verdict streams.
+func watchMemoryPressure(ctx context.Context, log *slog.Logger, watch func(context.Context, func(mem.Reading))) func() {
+	watchCtx, cancel := context.WithCancel(ctx)
+	var group sync.WaitGroup
+	group.Go(func() {
+		watch(watchCtx, func(r mem.Reading) {
+			log.WarnContext(watchCtx, "host memory pressure during queue validation",
+				slog.Int64("available_bytes", r.AvailableBytes), slog.Int64("total_bytes", r.TotalBytes),
+				slog.Int64("swap_used_bytes", r.SwapUsedBytes), slog.Int64("swap_growth_bytes", r.SwapGrowthBytes))
+		})
+	})
+	return func() {
+		cancel()
+		group.Wait()
+	}
 }
 
 func (v *Validator) run(ctx context.Context, plan types.Plan) error {

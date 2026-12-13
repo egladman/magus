@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +23,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/internal/sys/mem"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -147,6 +150,58 @@ func TestNewValidatorRefusesAMissingPart(t *testing.T) {
 		_, err := tc.build()
 		require.EqualError(t, err, tc.want, name)
 	}
+}
+
+func TestValidatorReportsHostPressureBeforeTheGateReturns(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var stderr bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	gateStarted, reported, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	d := newDoubles(t)
+	d.builds(building{touched: []string{"a/x.go"}})
+	d.gates(func(id string) types.GateResult {
+		close(gateStarted)
+		select {
+		case <-ctx.Done():
+			t.Error("the gate received no pressure warning")
+		case <-reported:
+			assert.Contains(t, stderr.String(), "level=WARN")
+			assert.Contains(t, stderr.String(), "available_bytes=10 total_bytes=100 swap_used_bytes=7 swap_growth_bytes=5")
+		}
+		return allGreen(id)
+	})
+	watch := func(ctx context.Context, report func(mem.Reading)) {
+		defer close(stopped)
+		select {
+		case <-ctx.Done():
+			return
+		case <-gateStarted:
+		}
+		report(mem.Reading{AvailableBytes: 10, TotalBytes: 100, SwapUsedBytes: 7, SwapGrowthBytes: 5})
+		close(reported)
+		<-ctx.Done()
+	}
+	plan := newPlan([]types.Change{change("1", "a")})
+	v, dir := validating(t, d, plan)
+	require.NoError(t, v.runPlan(ctx, plan, log, watch))
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("the memory watcher outlived validation")
+	}
+	stream, err := readStream(filepath.Join(dir.Path, "verdicts.jsonl"))
+	require.NoError(t, err)
+	require.Len(t, stream.verdicts, 1)
+	assert.Equal(t, types.DecisionMerge, stream.verdicts[0].Decision)
+	assert.Equal(t, &types.VerdictEnd{BaseCommit: base, Count: 1}, stream.end)
+}
+
+func TestValidatorSkipsTheMemoryWatcherAtDefaultVerbosity(t *testing.T) {
+	plan := newPlan()
+	v, _ := validating(t, newDoubles(t), plan)
+	watch := func(context.Context, func(mem.Reading)) { t.Error("default logging started the memory watcher") }
+	require.NoError(t, v.runPlan(t.Context(), plan, slog.New(slog.NewTextHandler(io.Discard, nil)), watch))
 }
 
 // Candidates build onto each other, base+1, base+1+2, base+1+2+3, and gate side by side.
