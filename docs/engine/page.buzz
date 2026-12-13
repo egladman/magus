@@ -1,6 +1,6 @@
 // engine/page.buzz - the page layer: wraps finished HTML content in a complete chrome
 // document and writes it to gen/. renderPage is the shared template every page funnels
-// through (head, nav, footer, TOC, pager, CSP); renderFile/renderRoot drive a Markdown
+// through (head, nav, footer, TOC, pager, CSP); renderFile drives a Markdown
 // source through it; renderPager builds prev/next; substituteVersionTokens swaps
 // __MAGUS_VERSION__; render404/writeOffline are the two standalone pages. Flat-imported by
 // render.buzz and every writer module; it sits below the writers that call it.
@@ -10,7 +10,6 @@ import "markdown";
 import "result";
 import "fs";
 import "io";
-import "std";
 import "serialize";
 import "encoding/url" as urlcodec;
 import "template";
@@ -353,7 +352,7 @@ export fun renderPage(title: str, description: str, content: str, srcRel: str, p
     try {
         final root = rootPrefix(srcRel, site);
         // Which top-nav item to mark current. Docs pages hang off the documentation index,
-        // except the setup section; the home page (README) highlights nothing.
+        // except the setup section; the home page highlights nothing.
         var active = "documentation";
         if (srcRel == LANDING_SRC) { active = "home"; }
         if (srcRel == site.inputs.docs + "/guides/setup.md" or srcRel.startsWith(site.inputs.docs + "/guides/setup/")) { active = "setup"; }
@@ -369,8 +368,7 @@ export fun renderPage(title: str, description: str, content: str, srcRel: str, p
         // The tour page is its own top-nav item.
         if (srcRel == "tour/index.md") { active = "tour"; }
         // /development/ is a contributor page reached from the footer, not the top nav.
-        // README.md renders as that section's landing, so it belongs here too.
-        if (srcRel.startsWith("development/") or srcRel == "README.md") { active = "development"; }
+        if (canonUrl.startsWith("development/")) { active = "development"; }
         // View-model flags for the head's optional blocks. hasDescription gates the
         // description + og:description meta. hasSiteUrl gates the canonical + og:* block
         // (og:url/og:image must be absolute), so the site can ship dark until the host is
@@ -382,16 +380,7 @@ export fun renderPage(title: str, description: str, content: str, srcRel: str, p
         // trip the asset-integrity check.
         final hasReleasesFeed = hasSiteUrl and site.inputs.releases.len() > 0;
         final hasBlogFeed = hasSiteUrl and site.inputs.hasBlogPosts and (srcRel == LANDING_SRC or srcRel.startsWith(site.inputs.blog + "/"));
-        // Preload the LCP hero image on the two pages that open with the gopher - the landing
-        // and the README - so the browser fetches it in parallel with the CSS.
         final isHome = srcRel == LANDING_SRC;
-        final isReadme = srcRel == "README.md";
-        final preloadHero = isHome or isReadme;
-        // The README page is the only one whose CSP img-src reaches past same-origin (its two
-        // status badges); every other page keeps site.csp's tighter default. It follows the
-        // BADGES, not the front door - the badges moved to /development/ with the README.
-        var pageCsp = site.inputs.csp;
-        if (isReadme) { pageCsp = site.inputs.cspBadges; }
         // Reading-time chip, passed in per call (reading; "" for none). Rendered above the
         // <article> card but inside its column, aligned with the card's left edge - not
         // floating far-left above the TOC sidebar.
@@ -544,7 +533,7 @@ export fun renderPage(title: str, description: str, content: str, srcRel: str, p
         final r24 = renderSiteFooter(root, site); if (r24.error -> failed) { return result\Result::<str>{ error = failed }; }
         return result\ok::<str>(template\render(PAGE_TMPL, data: {
             "fullTitle": fullTitle,
-            "csp": pageCsp,
+            "csp": site.inputs.csp,
             "description": description,
             "hasDescription": hasDescription,
             "hasSiteUrl": hasSiteUrl,
@@ -553,7 +542,7 @@ export fun renderPage(title: str, description: str, content: str, srcRel: str, p
             "ogType": ogType,
             "hasReleasesFeed": hasReleasesFeed,
             "hasBlogFeed": hasBlogFeed,
-            "preloadHero": preloadHero,
+            "preloadHero": isHome,
             "bodyClass": bodyClass,
             "root": root,
             "gh": site.inputs.config.repoURL,
@@ -574,102 +563,6 @@ export fun renderPage(title: str, description: str, content: str, srcRel: str, p
         }));
     } catch (err: any) {
         return result\caught::<str>(err);
-    }
-}
-
-
-// Render the repo's top-level README.md as the /development/ landing (README_URL). It is
-// the same document GitHub shows on the repository front page - the full pitch, the
-// architecture, and how to build and test the tree - so it is the contributor section's
-// overview rather than the site's front door; site/landing.buzz owns gen/index.html.
-//
-// Links like href="docs/X" are repo-root-relative, which is what GitHub needs. From
-// gen/development/index.html the docs tree is one level up, so the prefix is rewritten to
-// "../" rather than stripped.
-export fun renderRoot(site: Site) > result\Result::<bool> {
-    try {
-        final f = io\File.open(site.inputs.root + "/README.md", mode: io\FileMode.read);
-        final rawMd = f.readAll();
-        f.close();
-
-        // The committed README carries no frontmatter (GitHub would render a leading YAML block
-        // as an ugly metadata table), so a minimal one is synthesized in memory here. The title
-        // is set rather than derived: the README's H1 is the wordmark ("magus"), which reads as
-        // the site title and not as this page, so the breadcrumb, the tab, the search hit and
-        // the section nav would all say "magus" where they mean "Development".
-        final md = "---\ntitle: Development\ntags: [readme]\n---\n\n" + rawMd;
-
-        final root = rootPrefix("README.md", site);
-        var html = markdown\toHtml(md);
-        // split().join() replaces every occurrence in one pass. The loop form this
-        // replaced copied the whole rendered page once per link, and each copy is a
-        // distinct string the VM interns and never frees - across the whole site that
-        // was a dominant share of the render's peak memory.
-        html = html.split("href=\"./docs/").join("href=\"" + root);
-        html = html.split("href=\"docs/").join("href=\"" + root);
-        // The mascot and the recorded terminal GIF are written "./assets/..." so GitHub
-        // resolves them from the repo root. rewriteLinks below only touches href, so src and
-        // srcset are climbed here. Quote-anchored, so a mention of "./assets/" in prose is not
-        // an attribute and is left alone.
-        html = html.split("\"./assets/").join("\"" + root + "assets/");
-        // The README opens with "# magus" - the wordmark, which is the right heading for a
-        // repository front page and the wrong one for a page whose tab, breadcrumb and section
-        // nav all read "Development".
-        //
-        // This was a client-side patch (src/site/home-heading.ts) for as long as the README was
-        // the site root: it rewrote the heading's textContent after load. That left the heading
-        // wrong with JavaScript off and wrong for anything reading the HTML rather than the DOM
-        // - a crawler, a feed reader, the llms.txt index. renderRoot already synthesizes this
-        // page's frontmatter, so the rename belongs in the same pass, in the bytes.
-        html = html.split("<h1 id=\"magus\">magus</h1>").join("<h1 id=\"development\">Development</h1>");
-        // The page's own clean directory is README_URL minus its trailing slash, which is what
-        // the link rewriter re-relativizes the in-content links against.
-        final pageDir = README_URL.sub(0, len: README_URL.len() - 1);
-        html = renderContentHTML(html, pageDir, pageDir);
-
-        // Same cross-linking every other docs page gets: auto-link the first occurrence of each
-        // glossary term, link inline-code domain references, and hint rendered convention
-        // markers back to their conventions section.
-        html = linkGlossaryTerms(html, terms: site.inputs.glossaryTerms, relToGlossary: relativePath(pageDir, toUrl: "glossary/")).html;
-        html = linkCodeEntities(html, entities: site.inputs.codeEntities, pageDir: pageDir);
-        html = injectConventionHints(html, conventions: site.inputs.conventions, relToConventions: relativePath(pageDir, toUrl: "conventions/"));
-        // The README ships <picture> so GitHub renders the committed pair; inlining swaps it
-        // for an SVG that reads the page's CSS variables and so follows the theme toggle.
-        final r10 = drillHrefs(pageDir, site: site);
-        if (r10.error -> failed) { return result\Result::<bool>{ error = failed }; }
-        final r9 = diagrams\inlinePageDiagrams(html, hrefs: r10.value!);
-        if (r9.error -> failed) { return result\Result::<bool>{ error = failed }; }
-        html = r9.value!;
-
-        final fm = serialize\jsonDecode(markdown\frontmatter(md));
-        var title = fm.q("title").stringValue();
-        if (title == "") { title = deriveTitle(md, rel: "README.md"); }
-        // Description: frontmatter, else first paragraph, else site default - always non-empty
-        // so the meta tag fires.
-        var desc = fm.q("description").stringValue();
-        if (desc == "") { desc = deriveDescription(html); }
-        if (desc == "") { desc = site.inputs.config.description; }
-
-        final r12 = parseTags(md);
-        if (r12.error -> failed) { return result\Result::<bool>{ error = failed }; }
-        final r13 = generatedFrom(md);
-        if (r13.error -> failed) { return result\Result::<bool>{ error = failed }; }
-        final r11 = renderPage(title, description: desc, content: html, srcRel: "README.md", pager: "", canonUrl: README_URL, reading: readingTime(md), tags: r12.value!, generatedFrom: r13.value!, site: site);
-        if (r11.error -> failed) { return result\Result::<bool>{ error = failed }; }
-        final doc = r11.value!;
-        final dir = site.inputs.outDir + "/" + pageDir;
-        fs\mkdirAll(dir);
-        fs\writeFile(dir + "/index.html", doc);
-        // "View source" targets this file directly - write the original, unamended README so it
-        // matches the committed source byte for byte (the synthesized frontmatter is build-only).
-        fs\writeFile(dir + "/index.md", rawMd);
-        final r14 = site.addRecord(README_URL, title, desc, md);
-        if (r14.error -> failed) { return result\Result::<bool>{ error = failed }; }
-        foreach (a in fm.q("aliases").listValue()) { site.collectAlias(a.stringValue(), README_URL); }
-        std\print("  README.md -> " + dir + "/index.html");
-        return result\ok::<bool>(true);
-    } catch (err: any) {
-        return result\caught::<bool>(err);
     }
 }
 

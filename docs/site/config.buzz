@@ -21,13 +21,6 @@ export final CSP_INLINE_SCRIPT_SOURCES = ["playground.html"];
 // run-example.js's "Run" buttons) needs, for which there is no narrower one.
 export final CSP_SCRIPT_SRC = "'wasm-unsafe-eval'";
 
-// CSP_IMG_SRC_BADGES extends CSP_IMG_SRC_DEFAULT with the two hosts the README's status
-// badges load from (github.com Actions badge, pkg.go.dev reference badge). Only the page
-// rendered FROM the README embeds them - /development/, not the site root - so only its
-// CSP (Site.cspBadges) passes this value. Graph and playground, which hold the reader's
-// own graph or source, keep the default.
-export final CSP_IMG_SRC_BADGES = CSP_IMG_SRC_DEFAULT + " https://github.com https://pkg.go.dev";
-
 // Nav links in display order; Console opens blank (new tab) - it is a standalone app,
 // not a docs page.
 export fun magusConfig() > Config {
@@ -87,7 +80,7 @@ test "the site CSP carries one script-src hash per playground.html inline script
     assert\equal(got.split("'sha256-").len() - 1, want: n, message: "one script-src hash per playground.html inline script");
 }
 
-test "only the badge CSP carries the badge hosts" {
-    final withBadges = computeCSP(CSP_IMG_SRC_BADGES, scriptSrc: CSP_SCRIPT_SRC, inlineScriptFiles: []);
-    assert\equal(withBadges.indexOf("img-src 'self' data: https://github.com https://pkg.go.dev;") != null, want: true, message: "badge img-src carries both badge hosts, verbatim");
+test "site images stay on the same origin or use data URIs" {
+    final policy = computeCSP(CSP_IMG_SRC_DEFAULT, scriptSrc: CSP_SCRIPT_SRC, inlineScriptFiles: []);
+    assert\equal(policy.indexOf("img-src 'self' data:;") != null, want: true, message: "no external image hosts");
 }

@@ -1,7 +1,4 @@
-// site/landing.buzz - the front door (gen/index.html). The repository README used to
-// render here, which meant the first thing a visitor read was "Why magus exists" - an
-// argument that only lands once you already know what magus IS. The README now renders as
-// the /development/ contributor landing (see renderRoot); this page eases into the tool.
+// site/landing.buzz - the front door (gen/index.html).
 //
 // Hand-written HTML rather than a Markdown source, for the same reason /tour/ is: the page
 // is a layout (a terminal frame, a card grid, a command table), not prose with headings.
@@ -33,7 +30,7 @@ import "engine/blog" as _;
 // TERMINAL_SESSION is the hero's transcript: `magus run ci` cold, the identical command
 // warm, and `magus affected ci` after one edit. Three commands is the whole pitch - the
 // second proves the cache, the third proves the affected set - and it is the same loop the
-// README's recorded GIF walks through, so the two cannot tell different stories.
+// README's terminal recording walks through, so the two cannot tell different stories.
 //
 // Written out rather than captured from a live run on purpose: a real capture is dated the
 // moment a target is renamed, and its timings would move the rendered bytes every build,
@@ -547,7 +544,7 @@ std&#92;print(yaml);</code></pre>
       <a class="landing-card" href="development/">
         <span class="landing-card-mark" aria-hidden="true">03</span>
         <span class="landing-card-title">Look inside it</span>
-        <span class="landing-card-body">Who magus is for, how it is put together, and how to build and test the repository. Where to start if you want to change something.</span>
+        <span class="landing-card-body">Build magus from source, find the targets for a project, and test a change before opening a pull request.</span>
       </a>
     </div>
     <p class="landing-humans-body">Already working with an agent? <a href="guides/agents/">Pointing an agent at it</a> covers the structured output, the installed skills and the graph queries it can use, and what it deliberately does not get.</p>

@@ -7,10 +7,9 @@ tags: [output refs, diagnostics, error codes, MGS8xxx, query, cache]
 
 # Output-reference diagnostics
 
-Codes in the `MGS8xxx` range flag problems resolving a target-output reference
-id (`out1a2b3c`) with `magus query output <ref>`. Every target that runs is given
-a short reference id for its captured output; these codes fire when that id cannot
-be resolved to stored output.
+Use `magus query output <ref>` to retrieve a run's captured output.
+If lookup fails, check whether the reference is complete, matches more
+than one run, or has expired.
 
 ## Codes
 

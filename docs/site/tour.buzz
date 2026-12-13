@@ -63,11 +63,7 @@ export fun renderPlayground(site: Site) > result\Result::<bool> {
         final r6 = renderSiteNav(root, active: "playground", withRef: true, cfg: site.inputs.config);
         if (r6.error -> failed) { return result\Result::<bool>{ error = failed }; }
         html = html.replace("<!-- site-nav -->", with: r6.value!);
-        // Default CSP meta - site.csp, not site.cspBadges: the playground never
-        // loads an external image and holds the reader's own source, so it takes the
-        // tighter img-src, not the badge hosts. playground.html's own <!-- csp -->
-        // placeholder is also what CSP_INLINE_SCRIPT_SOURCES reads to compute site.csp, so
-        // this file is both the hash's source and its sink.
+        // The playground also supplies the inline scripts hashed by computeCSP.
         html = html.replace("<!-- csp -->", with: "<meta http-equiv=\"Content-Security-Policy\" content=\"" + site.inputs.csp + "\">");
         fs\mkdirAll(fs\join(site.inputs.outDir, outDir));
         fs\writeFile(fs\join(site.inputs.outDir, name: outDir, file: "index.html"), content: html);

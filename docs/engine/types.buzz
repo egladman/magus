@@ -357,20 +357,11 @@ export object Inputs {
     // (findReleasePost, right after loadReleases) rather than read off site.blogPosts inside
     // renderAnnouncementBar: posts are appended during walkBlog, which runs after most pages
     // render, so a bar reading that list would link on late pages and not on early ones and
-    // emit two different chromes for one build. Same reason csp/cspHome are precomputed below.
+    // emit two different chromes for one build.
     releaseBlogURL: str = "",
 
-    // The default CSP meta content, computed once by computeCSP() at the top of
-    // site_render() and threaded verbatim into every page's head EXCEPT home (non-home
-    // pages, render404, writeOffline, playground.html) - none embed the README's status
-    // badges, so none need img-src widened past same-origin.
+    // Content-Security-Policy shared by the site.
     csp: str = "",
-
-    // The home-only CSP: identical to csp but img-src also allows the two hosts the README's
-    // status badges load from. Only renderPage() uses it, only for README.md - every other
-    // page keeps the tighter default so an img-src GET (which connect-src can't restrict)
-    // stays closed on pages holding the reader's own graph or source.
-    cspBadges: str = "",
 }
 
 // newInputs is an empty inputs for the collect pass to fill.
@@ -445,7 +436,7 @@ export object Site {
     writtenPaths: mut {str: bool},
 
     // Blog posts (consumed by the blog index, Atom feed, and pager). hasBlogPosts is
-    // precomputed before the walk so an early page (README) can decide whether to
+    // precomputed before the walk so an early page can decide whether to
     // advertise the blog Atom feed in <head>.
     blogPosts: mut [BlogPost],
 
@@ -661,12 +652,9 @@ export object Site {
                 return result\ok::<str>(template\render(bcTmpl, data: {"li": li}));
             }
 
-            // /development/ contributor page. Home / Development for the landing (which is
-            // README.md - see renderRoot); Home / Development / <page> for a direct child
-            // (Contributing, Projects, or a per-project target catalog). Its own root, not the
-            // documentation index.
-            if (srcRel.startsWith("development/") or srcRel == "README.md") {
-                if (srcRel == "README.md") {
+            // The contributor guide and generated project pages share a flat trail.
+            if (rel.startsWith("development/")) {
+                if (rel == "development/index.md") {
                     li = li + "<li aria-current=\"page\">Development</li>";
                 } else {
                     li = li + "<li><a href=\"" + root + "development/\">Development</a></li>"
@@ -1179,6 +1167,21 @@ export object Site {
 // (`magus buzz -t --embedded render.buzz`), which reaches this module through render.buzz's
 // flat imports, or standalone (`magus buzz -t --embedded engine/types.buzz`). Buzz's == is
 // identity for maps, so assert.equal does the value comparison.
+test "the authored development guide roots the generated project pages" {
+    final s = newSite();
+    s.inputs.root = "..";
+    s.inputs.docs = "docs";
+    s.inputs.blog = "blog";
+    final collected = s.collectDocPage(rel: "development/index.md");
+    assert\equal(collected.value!, want: true, message: "collect the guide from docs");
+    assert\equal(s.docPages[0].url, want: "development/", message: "keep the published URL");
+    assert\equal(s.docPages[0].overview, want: true, message: "list the generated pages");
+    final guide = s.renderBreadcrumb(srcRel: s.docPages[0].srcRel, title: "Development", root: "../");
+    assert\equal(guide.value!.indexOf("Documentation") == null, want: true, message: "independent section");
+    final child = s.renderBreadcrumb(srcRel: "development/projects/_index.md", title: "Projects", root: "../../");
+    assert\equal(child.value!.indexOf("href=\"../../development/\"") != null, want: true, message: "link to guide");
+}
+
 test "Site.collectAlias trims slashes and records every alias" {
     final s = newSite();
     s.collectAlias(alias: "/old-path/", target: "new-path/");

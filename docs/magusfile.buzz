@@ -396,7 +396,7 @@ export fun site_generate(ctx: magus\Context, args: [str]) > void !> any {
         "src/**/*.js", "src/**/*.ts", "src/**/*.css", "playground.html", "tour/*.buzz",
         "package.json", "pnpm-lock.yaml", "tsconfig.json", "biome.json", "retired.urls.lock",
         "assets/gen/diagram-*-page.svg", workspace\file("libs/diagram/diagram.buzz"),
-        workspace\file("README.md"), workspace\file("CONTRIBUTING.md"), workspace\file("blog/**"),
+        workspace\file("CONTRIBUTING.md"), workspace\file("blog/**"),
         workspace\file("assets/**"), workspace\file("releases/*.yaml")]);
     ctx.writesFiles(["gen/**", "active.urls.lock"]);
     final r4 = renderer\site_publish(ROOT, DOCS, BLOG, OUT,

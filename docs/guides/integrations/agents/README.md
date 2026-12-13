@@ -1,6 +1,6 @@
 ---
 title: Hook bindings
-description: Which glue each agent host runs at each hook point, and why a host that runs none says so.
+description: Which script each agent host runs for a hook and which hooks it lacks.
 tags: [agents, hooks, guard]
 ---
 
@@ -9,10 +9,9 @@ tags: [agents, hooks, guard]
 <!-- Generated from each harness spell's mgs_listHooks and mgs_listUnsupportedHooks by
 `magus run generate:rw docs/guides/integrations/agents`. Edit the spells, not this page. -->
 
-Every harness magus ships answers every hook point: a cell names the glue the host runs
-there, or says the host cannot run one. An unsupported point cites the host's docs, or
-says what nobody has verified yet. `magus doctor` fails `harness-hook-bindings` on a point
-a harness leaves unanswered.
+Find the event in the first column, then read across to your host's script.
+For an unsupported event, see [the reasons below](#unsupported-points).
+`magus doctor` flags any event the harness leaves out.
 
 | hook point      | claude-code       | claude-code-mod | codex                            | cursor        | opencode          |
 | --------------- | ----------------- | --------------- | -------------------------------- | ------------- | ----------------- |

@@ -163,7 +163,7 @@ fun bundleAssets(site: Site) > result\Result::<bool> {
     return result\ok::<bool>(true);
 }
 
-// site_render rebuilds gen/ from ../docs and the root README. Pure function of git
+// site_render rebuilds gen/ from the site sources. Pure function of git
 // history (footers) and the source tree - reproducible and gate-stable.
 export fun site_render(root: str, docs: str, blog: str, outDir: str, targets: magus\TargetGraph, graph: magus\ProjectGraph) > result\Result::<Site> {
     try {
@@ -190,10 +190,7 @@ export fun site_render(root: str, docs: str, blog: str, outDir: str, targets: ma
                 }
             }
         }
-        // Computed once so every page threads a stable string instead of recomputing per
-        // page. See Site.csp/Site.cspBadges and computeCSP for which pages get which.
         site.inputs.csp = computeCSP(CSP_IMG_SRC_DEFAULT, scriptSrc: CSP_SCRIPT_SRC, inlineScriptFiles: CSP_INLINE_SCRIPT_SOURCES);
-        site.inputs.cspBadges = computeCSP(CSP_IMG_SRC_BADGES, scriptSrc: CSP_SCRIPT_SRC, inlineScriptFiles: CSP_INLINE_SCRIPT_SOURCES);
         // gen/ is NOT wiped and rebuilt: outDir is created if missing, every render below
         // overwrites in place, and pruneStaleOutputs() (near the end, once every write is
         // known) deletes only the leftovers whose source is gone - a renamed page, a deleted
@@ -203,7 +200,7 @@ export fun site_render(root: str, docs: str, blog: str, outDir: str, targets: ma
         fs\mkdirAll(site.inputs.outDir);
         std\print("generating site from " + site.inputs.root + "/" + site.inputs.docs + "/ -> " + site.inputs.outDir + "/");
 
-        // Copy static assets the root README references (images, badges). Scoped delete-
+        // Copy shared images and other static assets. Scoped delete-
         // then-recopy: cp -r alone wouldn't drop a since-deleted source image, so the copied
         // files are cleared first. Preserve the committed esbuild output (hljs.js),
         // hljs.js) - they live in gen/assets, not site.root/assets, so a blind wipe would
@@ -257,10 +254,7 @@ export fun site_render(root: str, docs: str, blog: str, outDir: str, targets: ma
         // the collect* passes above: those read each page's markdown off disk, and a
         // synthesized page has no file behind its srcRel marker.
         collectSectionIndexes(site);
-        // Same contract for the /development/ section, and it needs its own pass because that
-        // section's navigation points both ways: the landing (README.md) lists its children and
-        // each child links back to the landing, so neither can be registered at render time
-        // without the other having rendered first. See collectDevelopmentPages.
+        // Register generated children before rendering the contributor guide.
         final r16 = collectDevelopmentPages(site); if (r16.error -> failed) { return result\Result::<Site>{ error = failed }; }
         // After the last pass that adds a page, and before any page renders.
         site.collectDocIndex();
@@ -280,10 +274,7 @@ export fun site_render(root: str, docs: str, blog: str, outDir: str, targets: ma
         // run yet.
         final r19 = findReleasePost(site); if (r19.error -> failed) { return result\Result::<Site>{ error = failed }; }
 
-        // The front door, then the README as the /development/ landing. renderLanding writes
-        // gen/index.html; renderRoot writes gen/development/index.html.
         final r20 = renderLanding(site); if (r20.error -> failed) { return result\Result::<Site>{ error = failed }; }
-        final r21 = renderRoot(site); if (r21.error -> failed) { return result\Result::<Site>{ error = failed }; }
         final r22 = renderDocs(site); if (r22.error -> failed) { return result\Result::<Site>{ error = failed }; }
         final r23 = walkBlog(site); if (r23.error -> failed) { return result\Result::<Site>{ error = failed }; }
 

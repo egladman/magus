@@ -527,6 +527,15 @@ tags: [glossary, <group>]
 and `magus run conventions docs` enforces the template as the `glossary-term` rule
 ([`docs/lib/dictionary.buzz`](https://github.com/egladman/magus/blob/main/docs/lib/dictionary.buzz)).
 
+## Library introductions
+
+Open a library README with what a caller uses the library for. Keep the first
+paragraph within 60 words. Follow it with a concrete example or a link to the
+test that shows how to make a change. Leave full API lists in the source.
+
+The Markdown check applies the opening paragraph rule to `libs/*/README.md`.
+Nested examples and benchmark reports keep their own format.
+
 ## Writing rules
 
 Hand-written Markdown, every pull request's title and description, review replies, doc

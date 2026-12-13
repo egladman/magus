@@ -17,12 +17,7 @@ import "../libs/ssg/paths" as _;
 import "engine/types" as _;
 import "engine/page" as _;
 
-// The three fixed /development/ page descriptions. Module-level because BOTH passes need
-// them: collectDevelopmentPages registers the page, renderDevelopment renders it, and a
-// description that differed between the two would put one string in the search index and a
-// different one in the meta tag.
-final DEVELOPMENT_DESC = "magus in full: why it exists, who it is for, how the affected set, "
-    + "the cache and the knowledge graph work, and how to build and test the repository itself.";
+// Navigation and rendering use the same descriptions.
 final PROJECTS_DESC = "Every magus project in this repository: its runnable targets and "
     + "how the projects depend on each other.";
 final CONTRIBUTING_DESC = "How to build, test, and contribute to magus: the performance-evidence "
@@ -38,9 +33,6 @@ fun projectPageDesc(name: str) > str {
 // every navigation helper walks. addRecord alone only feeds the search index, so
 // without this these pages were reachable by search and invisible to Related,
 // the section list, and the subtree.
-//
-// The landing page is the section's overview, so it anchors the others rather
-// than listing itself.
 fun registerDevPage(title: str, desc: str, url: str, srcRel: str, site: Site) > void {
     site.docPages.append(DocPage{
         url = url,
@@ -48,25 +40,13 @@ fun registerDevPage(title: str, desc: str, url: str, srcRel: str, site: Site) > 
         desc = desc,
         srcRel = srcRel,
         section = "development",
-        overview = url == "development/",
+        overview = false,
     });
 }
 
-// collectDevelopmentPages registers EVERY /development/ page in docPages before anything
-// renders, the same pre-walk contract collectDocPages and collectSectionIndexes hold.
-//
-// Registering at render time (which is what renderDevelopmentPage used to do) cannot work
-// here, because the section's two navigation directions point at each other: the landing's
-// "In this section" list is built from its children, and every child's list is built from
-// the landing that governs it. Whichever rendered second was the only one with the complete
-// page set to read. Splitting registration out satisfies both.
-//
-// The landing is README.md - the repository's front door renders at /development/, not at
-// gen's root (see renderRoot). It is the section overview, and it is registered whether or
-// not the workspace reported any projects, because renderRoot writes that page regardless.
+// Register generated children before the guide in docs/development/index.md lists them.
 export fun collectDevelopmentPages(site: Site) > result\Result::<bool> {
     try {
-        registerDevPage("Development", desc: DEVELOPMENT_DESC, url: "development/", srcRel: "README.md", site: site);
         if (fs\isFile(site.inputs.root + "/CONTRIBUTING.md")) {
             registerDevPage("Contributing", desc: CONTRIBUTING_DESC,
                 url: "development/contributing/", srcRel: "development/contributing/_index.md", site: site);
@@ -256,11 +236,6 @@ fun projectCatalog(proj: magus\TargetGraphProject) > str {
 // and a /development/projects/ index linking to the project pages and showing how they
 // depend on each other. Retired /development/projects/<slug> URLs redirect to the
 // flattened locations.
-//
-// The section LANDING is not written here - /development/ is the repository README, which
-// renderRoot writes. That is why this file no longer carries a build-and-test quickstart:
-// the README's "Building from source" is the one copy, and a second set of instructions
-// here could only drift from it.
 //
 // The project set comes from magus itself (magus\describe.project(), annotated
 // `> Projects` for compile-checked field access), NOT from scanning the filesystem for

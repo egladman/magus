@@ -21,12 +21,6 @@ export final LANDING_SRC = "index.md";
 // so it is built by hand and carries the landing's chrome instead.
 export final DOWNLOAD_SRC = "download/index.md";
 
-// README_URL is where the repository's README renders: the /development/ contributor
-// landing, NOT gen's root. Named because it is one routing fact three places must agree
-// on - renderRoot's write path, the canonical URL it reports, and the "../" depth
-// rootPrefix hands the shared chrome.
-export final README_URL = "development/";
-
 export fun outputName(base: str) > str {
     if (base == "README.md") { return "index.html"; }
     return base.sub(0, len: base.len() - 3) + ".html";
@@ -74,19 +68,15 @@ export fun newCleanDirectory(rel: str, site: Site) > str {
 // spells.html, "../../" for codes/sandbox/X.html), so shared nav and theme.js resolve
 // at any page depth and the site works under a project subpath.
 export fun rootPrefix(srcRel: str, site: Site) > str {
-    // README.md is the one source whose path says nothing about where it renders: a
-    // repo-root file that lands at README_URL. Its depth is that URL's segment count -
-    // the same arithmetic cleanDepth does - because there is no path to derive it from.
-    if (srcRel == "README.md") { return climb(README_URL.split("/").len() - 1); }
     var rel = srcRel;
     if (rel.startsWith(site.inputs.docs + "/")) { rel = rel.sub((site.inputs.docs + "/").len()); }
     return climb(cleanDepth(rel, blogDir: site.inputs.blog));
 }
 
-test "rootPrefix climbs out of the README's /development/ home" {
+test "rootPrefix resolves the contributor guide and site landing" {
     final s = newSite();
     s.inputs.docs = "docs";
     s.inputs.blog = "blog";
-    assert\equal(rootPrefix("README.md", site: s), want: "../", message: "README renders one level deep");
+    assert\equal(rootPrefix("docs/development/index.md", site: s), want: "../", message: "development sits one level deep");
     assert\equal(rootPrefix(LANDING_SRC, site: s), want: "", message: "the landing sits at gen's root");
 }

@@ -320,7 +320,7 @@ export fun test(ctx: magus\Context, args: [str]) > void { rb.rspec(ctx, { "cwd":
 export fun lint(ctx: magus\Context, args: [str]) > void { rb.rubocop(ctx, { "cwd": "gems/" }); }
 ```
 
-For cache-correctness rules (declare every input in `needs`, declare `provides` so outputs replay, toolchain-version footguns), see [Spells in the README](../../README.md#custom-spells).
+See the [cache model](cache.md) for how declared inputs, outputs, and tool versions affect cache reuse.
 
 ## What magus bounds, and what it does not
 
@@ -477,5 +477,4 @@ Read these spells under [`spells/`](https://github.com/egladman/magus/tree/HEAD/
 - [Anatomy of a magus Target](targets.md): the unit you _run_, and the CLI grammar for addressing it.
 - [Charms](charms.md): execution modifiers that spell ops and targets both honor.
 - [Engines](engines.md): how a magusfile runs on the embedded Buzz VM and the `mgs_` spell contract.
-- [Spells (README)](../../README.md#spells): built-ins list, extending a built-in, and custom-spell best practices.
 - [`magus` module API](../reference/buzz/magus.md): `magus\project.register`, `magus\cache.remote`.

@@ -7,12 +7,9 @@ tags: [charms, diagnostics, error codes, MGS6xxx, json-patch, describe, argv]
 
 # Charm diagnostics
 
-Codes in the `MGS6xxx` range flag problems with how a [charm](../../../concepts/charms.md)
-interacts with the command it patches: a patch that is valid in shape but does
-not apply to a target's argv, and similar mismatches between a charm's declared
-intent and the command it lands on. Magus raises them as a typed
-`DiagnosticError`, most often from a static preview (`magus describe`) so the gap
-is visible before a run.
+A [charm](../../../concepts/charms.md) changes the arguments a target passes
+to a command. If a patch cannot apply, compare the arguments the charm
+expects with the command the target actually runs.
 
 ## Codes
 
