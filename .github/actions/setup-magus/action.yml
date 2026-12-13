@@ -175,6 +175,18 @@ runs:
         echo "::error::magus: the queue app needs both queue-app-client-id and MAGUS_QUEUE_APP_PRIVATE_KEY in the calling step's env, or neither; exactly one is set" >&2
         exit 1
 
+    # JSON keeps multiline subprocess arguments inside a single diagnostic record.
+    - name: Enable magus debug logging
+      if: runner.debug == '1'
+      shell: bash
+      run: |
+        if [[ -z "${MAGUS_LOG_LEVEL:-}" ]]; then
+          echo 'MAGUS_LOG_LEVEL=debug' >> "$GITHUB_ENV"
+          if [[ -z "${MAGUS_LOG_FORMAT:-}" ]]; then
+            echo 'MAGUS_LOG_FORMAT=json' >> "$GITHUB_ENV"
+          fi
+        fi
+
     # source-path silently losing to a release install would be the worst
     # possible failure here: the job would look green while testing a magus
     # that is not the one on disk.
