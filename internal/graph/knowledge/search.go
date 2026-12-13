@@ -341,7 +341,7 @@ func (g *Graph) compileQuery(q parsedQuery) *compiledQuery {
 	cq.stamp = len(q.fields["stamp"]) > 0 || len(q.negFields["stamp"]) > 0 || len(q.reFields["stamp"]) > 0
 	cq.negTerms, cq.terms = compileTerms(q.negTerms), compileTerms(q.terms)
 	cq.needsOwner = len(cq.projPos) > 0 || len(cq.projNeg) > 0 || len(cq.projRe) > 0
-	if rels, ok := q.fields["relation"]; ok && len(q.terms) == 0 {
+	if rels, ok := q.fields["relation"]; ok && (q.touch || len(q.terms) == 0) {
 		cq.relOnly, cq.relSet = true, toSet(rels)
 		g.ensureAdj() // once per query, not once per node
 	}

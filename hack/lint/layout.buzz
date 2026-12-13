@@ -10,7 +10,7 @@ export final SCRIPT_DIRS = ["hack/dev/", "hack/remote/", "hack/bench/", "hack/ci
 export fun importedModule(p: str) > bool {
     return (p.startsWith("magusfiles/") and p.indexOf("/", from: "magusfiles/".len()) != null)
         or p.startsWith("hack/dev/modules/") or p.startsWith("hack/ci/modules/")
-        or p == "hack/policy/model-tiers.buzz";
+        or p == "hack/policy/models.buzz";
 }
 
 // scriptDir is the SCRIPT_DIRS entry p sits directly inside, or "".

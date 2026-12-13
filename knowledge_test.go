@@ -21,7 +21,8 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/graph/knowledge/warm"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/readlog"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/symbols"
@@ -826,7 +827,7 @@ const unreachableRegistry = "127.0.0.1:1"
 // it would have if the registry were never mentioned.
 func TestPublishedShardsTreatEveryFailureAsAMiss(t *testing.T) {
 	ref := oci.Reference{Registry: unreachableRegistry, Repository: "team/graph", Tag: "latest"}
-	p := workspacegraph.PublishedShards(&oci.Client{HTTP: &http.Client{Timeout: time.Second}}, ref, "application/vnd.magus.test.v1+json", slog.New(slog.DiscardHandler))
+	p := graph.PublishedShards(&oci.Client{HTTP: &http.Client{Timeout: time.Second}}, ref, "application/vnd.magus.test.v1+json", slog.New(slog.DiscardHandler))
 
 	rc, err := p.GetShard(t.Context(), "fp-anything")
 	assert.Nil(t, rc)
@@ -841,7 +842,7 @@ func TestPublishedShardsTreatEveryFailureAsAMiss(t *testing.T) {
 // TestPublishedShardsRefuseToWrite pins the honest half of the read-only adapter: a
 // registry has no per-blob append, so reporting a successful write would be a lie.
 func TestPublishedShardsRefuseToWrite(t *testing.T) {
-	p := workspacegraph.PublishedShards(&oci.Client{}, oci.Reference{Registry: unreachableRegistry, Repository: "team/graph", Tag: "latest"}, "", slog.New(slog.DiscardHandler))
+	p := graph.PublishedShards(&oci.Client{}, oci.Reference{Registry: unreachableRegistry, Repository: "team/graph", Tag: "latest"}, "", slog.New(slog.DiscardHandler))
 	err := p.PutShard(t.Context(), "fp-anything", bytes.NewReader([]byte("{}")))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "graph push")
@@ -1671,7 +1672,7 @@ func (s *evaluationKnowledgeGraphSuite) SetupTest() {
 	s.rebuilds = 0
 	s.m = &Magus{}
 	s.m.warmGraphOnce.Do(func() {})
-	s.m.warmGraph = newWarmGraph(func(context.Context, bool) (*knowledge.Graph, error) {
+	s.m.warmGraph = warm.New(func(context.Context, bool) (*knowledge.Graph, error) {
 		s.rebuilds++
 		return knowledge.NewGraph(), nil
 	}, slog.New(slog.DiscardHandler))

@@ -45,6 +45,15 @@ var lazyLayerKinds = []string{types.KindSymbol, types.KindFile, types.KindDir}
 // agree with scoreNode: a match that reaches those shards without seeding here returns
 // empty. Over-eager is safe: it only loads shards a later filter may discard.
 func SeedsLazyLayer(input string) bool {
+	return seedsLayer(input, parseQuery(input))
+}
+
+// SeedsSymbols reports whether the query needs the code index.
+func (s Selection) SeedsSymbols() bool {
+	return seedsLayer(s.q.raw, s.q) || seedsLayer("", parsedQuery{fields: map[string][]string{"relation": s.edges}})
+}
+
+func seedsLayer(input string, q parsedQuery) bool {
 	if strings.Contains(input, types.KindSymbol+":") { // an explicit symbol: node ID
 		return true
 	}
@@ -58,7 +67,6 @@ func SeedsLazyLayer(input string) bool {
 	if pathShaped(input) {
 		return true
 	}
-	q := parseQuery(input)
 	for _, f := range []string{"language", "layer"} {
 		if len(q.fields[f]) > 0 || len(q.reFields[f]) > 0 {
 			return true
@@ -142,7 +150,71 @@ var knownFields = map[string]bool{
 	"layer": true, "family": true, "stamp": true,
 }
 
+// CompileQuery resolves the typed selectors once, before choosing symbol shards.
+func CompileQuery(in types.KnowledgeQuery, opts types.KnowledgeQueryOptions) (Selection, error) {
+	var s Selection
+	q := parseQuery("")
+	q.terms = strings.Fields(in.Text)
+	display := slices.Clone(q.terms)
+	for _, field := range []struct {
+		name   string
+		values []string
+	}{
+		{"kind", in.Kinds}, {"project", in.Projects}, {"language", in.Languages}, {"family", in.Families},
+	} {
+		for _, value := range field.values {
+			if strings.TrimSpace(value) == "" || hasWildcard(value) {
+				return s, fmt.Errorf("query: expected a literal %s, got %q", field.name, value)
+			}
+			q.fields[field.name] = append(q.fields[field.name], value)
+			display = append(display, fmt.Sprintf("%s=%q", field.name, value))
+		}
+	}
+	if in.IDPattern != "" {
+		re, err := regexp.Compile(in.IDPattern)
+		if err != nil {
+			return s, fmt.Errorf("query ID pattern: %w", err)
+		}
+		q.reFields["id"] = []*regexp.Regexp{re}
+		display = append(display, "id=~"+in.IDPattern)
+	}
+	for _, rel := range in.Touches {
+		if rel == "" {
+			return s, fmt.Errorf("query: empty relation")
+		}
+		q.fields["relation"] = append(q.fields["relation"], string(rel))
+		display = append(display, "touches="+string(rel))
+	}
+	q.touch = len(in.Touches) > 0
+	q.raw = strings.Join(display, " ")
+	if in.Expression != "" {
+		if q.raw != "" {
+			return s, fmt.Errorf("query: expression excludes structured fields")
+		}
+		q = parseQuery(in.Expression)
+		s.edges = q.fields["relation"]
+	}
+	if q.raw == "" {
+		return s, fmt.Errorf("query: needs search terms or filters")
+	}
+	for _, rel := range opts.Relations {
+		if rel == "" || len(q.fields["relation"]) > 0 && in.Expression != "" {
+			return s, fmt.Errorf("query: invalid or duplicate traversal relation")
+		}
+		s.edges = append(s.edges, string(rel))
+	}
+	s.q = q
+	return s, nil
+}
+
+// Selection holds one validated query for layer selection and execution.
+type Selection struct {
+	q     parsedQuery
+	edges []string
+}
+
 type parsedQuery struct {
+	touch     bool
 	terms     []string                    // positive free-text tokens (AND)
 	negTerms  []string                    // negated free-text tokens (must not appear)
 	fields    map[string][]string         // field -> allowed values (OR within, AND across)
@@ -394,7 +466,7 @@ func (g *Graph) citedRank(id, kind string) int {
 		return 0
 	}
 	g.ensureAdj()
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		if e.Relation != types.RelationReferences {
 			continue
 		}
@@ -417,72 +489,54 @@ func (g *Graph) Neighborhood(seeds []string, budget int, relations []string) *Gr
 // neighborhood is Neighborhood that also returns every node the walk visited, sorted:
 // the nodes whose content and adjacency decided the result.
 func (g *Graph) neighborhood(seeds []string, budget int, relations []string) (*Graph, []string) {
-	g.ensureAdj()
+	a := g.Adjacency()
 	relSet := toSet(relations)
-	visited := map[string]bool{}
-	queue := make([]string, 0, len(seeds))
-	// Seeds are ranked (best match first); cap them at the budget so a query that
-	// matches thousands of nodes (e.g. a common term across every project) returns
-	// the top budget matches, not the whole graph. Without this the budget only
-	// bounds neighborhood expansion, not the seed set, so the node count could
-	// exceed the documented "max nodes = budget" contract.
-	for _, s := range seeds {
+	visited := map[ID]bool{}
+	queue := make([]ID, 0, min(len(seeds), max(0, budget)))
+	for _, name := range seeds {
 		if len(visited) >= budget {
 			break
 		}
-		if _, ok := g.node(s); ok && !visited[s] {
-			visited[s] = true
-			queue = append(queue, s)
+		id := a.ids[name]
+		if _, ok := g.node(name); ok && !visited[id] {
+			visited[id] = true
+			queue = append(queue, id)
 		}
 	}
-	visit := func(e types.KnowledgeEdge, cur string) {
-		if len(relSet) > 0 && !relSet[string(e.Relation)] {
-			return
-		}
-		next := e.Target
-		if next == cur {
-			next = e.Source
-		}
-		if !visited[next] && len(visited) < budget {
-			visited[next] = true
-			queue = append(queue, next)
-		}
+	eligible := func(link arc) bool {
+		return len(relSet) == 0 || relSet[string(a.edges[link.edge].Relation)]
 	}
-	for len(queue) > 0 && len(visited) < budget {
-		cur := queue[0]
-		queue = queue[1:]
-		for _, e := range g.out[cur] {
-			visit(e, cur)
-		}
-		for _, e := range g.in[cur] {
-			visit(e, cur)
+	for head := 0; head < len(queue) && len(visited) < budget; head++ {
+		cur := queue[head]
+		for _, links := range [...][]arc{a.out.at(cur), a.in.at(cur)} {
+			for _, link := range links {
+				if len(visited) >= budget {
+					break
+				}
+				if !visited[link.node] && eligible(link) {
+					visited[link.node] = true
+					queue = append(queue, link.node)
+				}
+			}
 		}
 	}
 
 	sub := NewGraph()
-	for id := range visited {
-		if n, ok := g.node(id); ok {
+	names := make([]string, 0, len(queue))
+	for _, id := range queue {
+		name := a.names[id]
+		names = append(names, name)
+		if n, ok := g.node(name); ok {
 			sub.AddNode(n)
 		}
-		// optimization: collect induced edges by walking each visited node's
-		// out-adjacency, not by scanning (and sorting) the whole edge set. Every
-		// induced edge has its source in visited, so this finds all of them once.
-		//   measured: BenchmarkQueryNeighborhood -65.8% sec/op, -51.6% B/op
-		//             (benchstat, n=8, 16k-target fixture) - removes an O(E log E)
-		//             g.Edges() sort per query, replaced by O(visited x out-degree).
-		//             allocs are ~flat: Resolve's node scan dominates them, not this.
-		//   trade-off: none; sub.Output() still sorts the (small) result.
-		for _, e := range g.out[id] {
-			if !visited[e.Target] {
-				continue
+		for _, link := range a.out.at(id) {
+			if visited[link.node] && eligible(link) {
+				sub.AddEdge(a.edges[link.edge])
 			}
-			if len(relSet) > 0 && !relSet[string(e.Relation)] {
-				continue
-			}
-			sub.AddEdge(e)
 		}
 	}
-	return sub, slices.Sorted(maps.Keys(visited))
+	slices.Sort(names)
+	return sub, names
 }
 
 // Query resolves the input to seeds and returns the ranked matches plus their
@@ -554,10 +608,10 @@ func (g *Graph) Explain(ref string) (types.KnowledgeExplainOutput, bool) {
 			out.PublicAPIGap = g.publicAPIGap(dir)
 		}
 	}
-	for _, e := range g.out[id] {
+	for _, e := range g.outgoing(id) {
 		out.Out = append(out.Out, g.edgeRef(e, types.EdgeOut, e.Target))
 	}
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		out.In = append(out.In, g.edgeRef(e, types.EdgeIn, e.Source))
 	}
 	return out, true
@@ -619,7 +673,7 @@ func (g *Graph) Refs(ref string) (types.KnowledgeRefsOutput, bool) {
 	// so an agent can jump straight to the definition and edit it without reading the
 	// whole file, the same file:line refs already gives for references.
 	defFile, defLine, _ := splitPathLine(n.Source)
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		file := strings.TrimPrefix(e.Source, types.KindFile+":")
 		switch e.Relation {
 		case types.RelationDefines:
@@ -656,7 +710,7 @@ func (g *Graph) SymbolsNamed(name string) []string {
 		if n.Kind != types.KindSymbol || n.Label != name {
 			continue
 		}
-		if slices.ContainsFunc(g.in[id], func(e types.KnowledgeEdge) bool { return e.Relation == types.RelationDefines }) {
+		if hasDefinition(g.incoming(id)) {
 			out = append(out, id)
 		}
 	}
@@ -853,12 +907,12 @@ func (g *Graph) FocusNeighborhood(focus string, opts types.KnowledgeNeighborhood
 			}
 		}
 		if opts.Direction != types.EdgeIn {
-			for _, e := range g.out[cur] {
+			for _, e := range g.outgoing(cur) {
 				step(e, e.Target)
 			}
 		}
 		if opts.Direction != types.EdgeOut {
-			for _, e := range g.in[cur] {
+			for _, e := range g.incoming(cur) {
 				step(e, e.Source)
 			}
 		}
@@ -890,7 +944,7 @@ func (g *Graph) FocusNeighborhood(focus string, opts types.KnowledgeNeighborhood
 		sub.AddNode(stand)
 	}
 	for nid := range hops {
-		for _, e := range g.out[nid] {
+		for _, e := range g.outgoing(nid) {
 			if _, in := hops[e.Target]; !in || (rels != nil && !rels[e.Relation]) {
 				continue
 			}
@@ -1098,7 +1152,7 @@ func (g *Graph) dirRecord(n types.KnowledgeNode, tree dirTree, layers map[string
 	// The language attr is folded from the same indexed package the imports are, so a
 	// dir without one was never read for imports.
 	d.ImportsIndexed = d.Language != ""
-	for _, e := range g.out[n.ID] {
+	for _, e := range g.outgoing(n.ID) {
 		if other, ok := strings.CutPrefix(e.Target, types.KindDir+":"); ok {
 			switch e.Relation {
 			case types.RelationImports:
@@ -1109,7 +1163,7 @@ func (g *Graph) dirRecord(n types.KnowledgeNode, tree dirTree, layers map[string
 			}
 		}
 	}
-	for _, e := range g.in[n.ID] {
+	for _, e := range g.incoming(n.ID) {
 		if other, ok := strings.CutPrefix(e.Source, types.KindDir+":"); ok {
 			switch e.Relation {
 			case types.RelationImports:
@@ -1137,7 +1191,7 @@ func (g *Graph) dirRecord(n types.KnowledgeNode, tree dirTree, layers map[string
 func (g *Graph) declaredCalls(e types.KnowledgeEdge, other string) []types.DirCall {
 	caller := trimKind(e.Source)
 	var out []types.DirCall
-	for _, r := range g.in[e.Target] {
+	for _, r := range g.incoming(e.Target) {
 		if r.Relation != types.RelationReferences {
 			continue
 		}
@@ -1248,7 +1302,7 @@ func (g *Graph) Dependents(id string) []string {
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
-		for _, e := range g.in[cur] { // predecessors: e.Source depends_on cur
+		for _, e := range g.incoming(cur) { // predecessors: e.Source depends_on cur
 			if e.Relation != types.RelationDependsOn || seen[e.Source] {
 				continue
 			}
@@ -1273,7 +1327,7 @@ func (g *Graph) blastRadius(id string) int {
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
-		for _, e := range g.in[cur] { // predecessors: e.Source -> cur
+		for _, e := range g.incoming(cur) { // predecessors: e.Source -> cur
 			if !seen[e.Source] {
 				seen[e.Source] = true
 				queue = append(queue, e.Source)
@@ -1305,7 +1359,7 @@ func (g *Graph) shortestPath(from, to string, rels map[types.RelationID]bool) ([
 			break
 		}
 		// Deterministic neighbor order: outgoing (already sorted) then incoming.
-		for _, e := range g.out[cur] {
+		for _, e := range g.outgoing(cur) {
 			if rels != nil && !rels[e.Relation] {
 				continue
 			}
@@ -1314,7 +1368,7 @@ func (g *Graph) shortestPath(from, to string, rels map[types.RelationID]bool) ([
 				queue = append(queue, e.Target)
 			}
 		}
-		for _, e := range g.in[cur] {
+		for _, e := range g.incoming(cur) {
 			if rels != nil && !rels[e.Relation] {
 				continue
 			}
@@ -1354,12 +1408,12 @@ func (g *Graph) edgeRef(e types.KnowledgeEdge, dir types.EdgeDirection, other st
 // relSet. The caller built relSet once and ensured the adjacency once: this runs per node
 // of a relation-only query, where toSet and the adjacency lock per call were the cost.
 func (g *Graph) touchesRelationIn(id string, relSet map[string]bool) bool {
-	for _, e := range g.out[id] {
+	for _, e := range g.outgoing(id) {
 		if relSet[string(e.Relation)] {
 			return true
 		}
 	}
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		if relSet[string(e.Relation)] {
 			return true
 		}

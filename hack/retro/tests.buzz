@@ -686,7 +686,7 @@ fun resolveSymbol(name: str) > result\Result::<str> {
         return result\ok::<str>(name);
     }
     try {
-        final q = magus\graph().query("kind=symbol id=~[/#]{name}\\(\\)\\.$");
+        final q = magus\graph().query(magus\Query{kinds = ["symbol"], idPattern = "[/#]{name}\\(\\)\\.$"});
         final ids = mut [<str>];
         foreach (m in q.nodes) {
             if (m.kind == "symbol" and !isTestFile(m.source) and (m.id.endsWith("/{name}().") or m.id.endsWith("#{name}()."))) {

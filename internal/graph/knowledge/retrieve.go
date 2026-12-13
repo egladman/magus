@@ -102,8 +102,12 @@ var ShippedWeights = sync.OnceValue(func() rank.Weights {
 // input may carry filters only, and the window ranks the symbols the filters admit. An
 // error means opts carries weights the rankers refuse, or a position query free text.
 func (g *Graph) Retrieve(input string, opts RetrieveOptions) ([]types.KnowledgeMatch, types.KnowledgeRanking, error) {
+	return g.retrieve(parseQuery(input), opts)
+}
+
+func (g *Graph) retrieve(parsed parsedQuery, opts RetrieveOptions) ([]types.KnowledgeMatch, types.KnowledgeRanking, error) {
 	ranking := types.KnowledgeRanking{Weights: opts.Weights.Digest(), Reader: opts.Reader}
-	q := g.normalizePaths(parseQuery(input))
+	q := g.normalizePaths(parsed)
 	ix := g.ensureSearchIndex()
 	cq := g.compileQuery(q)
 	tokens, need := queryTokens(cq.terms)
@@ -113,7 +117,7 @@ func (g *Graph) Retrieve(input string, opts RetrieveOptions) ([]types.KnowledgeM
 	switch {
 	case opts.Position != nil:
 		if len(cq.terms) > 0 {
-			return nil, ranking, fmt.Errorf("a position query takes field filters only, not the free text %q: the window is the text", strings.TrimSpace(input))
+			return nil, ranking, fmt.Errorf("a position query takes field filters only, not the free text %q: the window is the text", parsed.raw)
 		}
 		var err error
 		if matches, err = g.rankPosition(ix, cq, opts, x, &ranking); err != nil {
@@ -477,14 +481,25 @@ func (g *Graph) Root() string { return g.root }
 // QueryRanked is QueryPage under opts: the matches in [offset, offset+limit), their
 // neighborhood within budget, and the ranking record.
 func (g *Graph) QueryRanked(input string, budget, offset, limit int, opts RetrieveOptions) (types.KnowledgeQueryOutput, error) {
+	q := parseQuery(input)
+	return g.QuerySelection(Selection{q: q, edges: q.fields["relation"]}, nil, budget, offset, limit, opts)
+}
+
+// QuerySelection ranks and pages a compiled selection.
+func (g *Graph) QuerySelection(sel Selection, order func([]types.KnowledgeMatch) error, budget, offset, limit int, opts RetrieveOptions) (types.KnowledgeQueryOutput, error) {
 	if budget <= 0 {
 		budget = DefaultBudget
 	}
 	offset = max(offset, 0)
 	opts.Limit = 0
-	matches, ranking, err := g.Retrieve(input, opts)
+	matches, ranking, err := g.retrieve(sel.q, opts)
 	if err != nil {
 		return types.KnowledgeQueryOutput{}, err
+	}
+	if order != nil {
+		if err := order(matches); err != nil {
+			return types.KnowledgeQueryOutput{}, err
+		}
 	}
 	var page []types.KnowledgeMatch
 	if offset < len(matches) {
@@ -497,11 +512,11 @@ func (g *Graph) QueryRanked(input string, budget, offset, limit int, opts Retrie
 	for i, m := range page {
 		seeds[i] = m.ID
 	}
-	out := g.Neighborhood(seeds, budget, parseQuery(input).fields["relation"]).Output()
+	out := g.Neighborhood(seeds, budget, sel.edges).Output()
 	return types.KnowledgeQueryOutput{
 		Definition: types.KnowledgeQueryDefinition,
 		APIVersion: types.KnowledgeAPIVersion,
-		Query:      strings.TrimSpace(input),
+		Query:      sel.q.raw,
 		Budget:     budget,
 		MatchCount: len(matches),
 		Offset:     offset,

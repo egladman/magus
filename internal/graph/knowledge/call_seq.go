@@ -132,7 +132,7 @@ func callSequences(g *Graph) map[string][]string {
 			return lines
 		}
 		lines := map[string][]int{}
-		for _, e := range g.out[fileID(file)] {
+		for _, e := range g.outgoing(fileID(file)) {
 			if e.Relation != types.RelationReferences {
 				continue
 			}
@@ -157,7 +157,7 @@ func callSequences(g *Graph) map[string][]string {
 			continue
 		}
 		var callees []string
-		for _, e := range g.out[id] {
+		for _, e := range g.outgoing(id) {
 			if e.Relation == types.RelationCalls && e.Target != id {
 				callees = append(callees, e.Target)
 			}

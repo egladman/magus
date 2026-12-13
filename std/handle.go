@@ -327,7 +327,7 @@ func graphMethod[T any](ctx context.Context, g types.SymbolIndexDigest, member s
 
 // MagusGraphQuery answers Graph.query.
 // It raises once the index g holds moved.
-func MagusGraphQuery(ctx context.Context, g types.SymbolIndexDigest, query string, opts types.KnowledgeQueryOptions) (types.KnowledgeQueryOutput, error) {
+func MagusGraphQuery(ctx context.Context, g types.SymbolIndexDigest, query types.KnowledgeQuery, opts types.KnowledgeQueryOptions) (types.KnowledgeQueryOutput, error) {
 	return graphMethod(ctx, g, "query", func() (types.KnowledgeQueryOutput, error) { return MagusQuery(ctx, query, opts) })
 }
 
@@ -350,34 +350,48 @@ func MagusGraphRefs(ctx context.Context, g types.SymbolIndexDigest, symbol strin
 }
 
 // MagusGraphRelated holds the index across successive requests for neighbors.
-func MagusGraphRelated(ctx context.Context, g types.SymbolIndexDigest, focus string, limit int) (types.KnowledgeRelated, error) {
-	return graphMethod(ctx, g, "related", func() (types.KnowledgeRelated, error) {
-		graphs, err := graphsFromContext(ctx, "related")
-		if err != nil {
-			return types.KnowledgeRelated{}, err
-		}
-		req := types.GraphRequest{Symbols: knowledge.RelatedSymbols(focus)}
-		kg, err := graphs.KnowledgeGraph(ctx, req)
-		if err != nil {
-			return types.KnowledgeRelated{}, err
-		}
-		return kg.Related(focus, limit)
-	})
+func MagusGraphRelated(ctx context.Context, g types.SymbolIndexDigest, ref types.KnowledgeFocus, opts types.KnowledgeRelatedOptions) (types.KnowledgeRelated, error) {
+	return graphMethod(ctx, g, "related", func() (types.KnowledgeRelated, error) { return MagusRelated(ctx, ref, opts) })
+}
+
+// MagusRelated reads just the layers needed by the supplied focus.
+func MagusRelated(ctx context.Context, ref types.KnowledgeFocus, opts types.KnowledgeRelatedOptions) (types.KnowledgeRelated, error) {
+	if (ref.ID == "") == (ref.Path == "") {
+		return types.KnowledgeRelated{}, fmt.Errorf("related: choose one node ID or workspace path")
+	}
+	focus := ref.ID
+	if ref.Path != "" {
+		focus = ref.Path
+	}
+
+	graphs, err := graphsFromContext(ctx, "related")
+	if err != nil {
+		return types.KnowledgeRelated{}, err
+	}
+	req := types.GraphRequest{Symbols: knowledge.RelatedSymbols(focus)}
+	kg, err := graphs.KnowledgeGraph(ctx, req)
+	if err != nil {
+		return types.KnowledgeRelated{}, err
+	}
+	return kg.RelatedFocus(ref, opts.Limit)
 }
 
 // MagusGraphRouting answers Graph.routing from the graph held for this evaluation.
 func MagusGraphRouting(ctx context.Context, g types.SymbolIndexDigest) (types.KnowledgeRouting, error) {
-	return graphMethod(ctx, g, "routing", func() (types.KnowledgeRouting, error) {
-		graphs, err := graphsFromContext(ctx, "routing")
-		if err != nil {
-			return types.KnowledgeRouting{}, err
-		}
-		kg, err := graphs.KnowledgeGraph(ctx, types.GraphRequest{})
-		if err != nil {
-			return types.KnowledgeRouting{}, err
-		}
-		return kg.Routing(), nil
-	})
+	return graphMethod(ctx, g, "routing", func() (types.KnowledgeRouting, error) { return MagusRouting(ctx) })
+}
+
+// MagusRouting reads the workspace map without loading symbol shards.
+func MagusRouting(ctx context.Context) (types.KnowledgeRouting, error) {
+	graphs, err := graphsFromContext(ctx, "routing")
+	if err != nil {
+		return types.KnowledgeRouting{}, err
+	}
+	kg, err := graphs.KnowledgeGraph(ctx, types.GraphRequest{})
+	if err != nil {
+		return types.KnowledgeRouting{}, err
+	}
+	return kg.Routing(), nil
 }
 
 // MagusGraphStats answers Graph.stats.

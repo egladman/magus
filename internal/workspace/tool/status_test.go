@@ -1,4 +1,4 @@
-package magus
+package tool
 
 import (
 	"errors"
@@ -13,9 +13,7 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// A probe can come back six ways and only three of them are a comparison. The other three
-// must stay distinct, because an empty version reads as "not found", which is a claim about
-// a binary that may well be installed.
+// Only three probe outcomes permit a version comparison.
 func TestBuildToolStatusSeparatesEveryProbeOutcome(t *testing.T) {
 	tool := func(sup spells.VersionBounds) spells.Tool {
 		return spells.Tool{Probe: spells.Command{Bin: "node"}, Supported: sup}
@@ -70,17 +68,15 @@ func TestBuildToolStatusSeparatesEveryProbeOutcome(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			want := tc.want
 			want.Project, want.Bin, want.Spell = "console", "node", "typescript"
-			assert.Equal(t, want, buildToolStatus("console", "node", "typescript", tc.t, tc.projBounds, tc.raw, tc.err))
+			assert.Equal(t, want, Status("console", "node", "typescript", tc.t, tc.projBounds, tc.raw, tc.err))
 		})
 	}
 }
 
-// Two spells in one project can declare the same bin. Without the spell as a third key
-// their order is whatever the sort happened to do, and a read-only command's JSON output
-// would differ between runs on identical input.
+// A tie must produce stable JSON across runs.
 func TestSortToolStatusesIsTotalOverTiedProjectAndBin(t *testing.T) {
 	order := func(statuses []types.ToolStatus) []string {
-		sortToolStatuses(statuses)
+		Sort(statuses)
 		out := make([]string, len(statuses))
 		for i, r := range statuses {
 			out[i] = fmt.Sprintf("%s/%s/%s", r.Project, r.Bin, r.Spell)
@@ -128,7 +124,7 @@ func TestJoinLifecycle(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			row := tc.row
-			joinLifecycle(&row, tc.state, tc.lifecycle, now)
+			JoinLifecycle(&row, tc.state, tc.lifecycle, now)
 			// The join fills the three columns and touches nothing else on the row.
 			want := tc.row
 			want.Cycle, want.EOL, want.Support = tc.cycle, tc.eol, tc.support

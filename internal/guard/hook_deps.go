@@ -15,7 +15,7 @@ import (
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/agent/model"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/log/attr"
 
@@ -327,13 +327,7 @@ func (e HookEnv) loadDependenciesAt(ctx context.Context, rootOverride string, au
 	return deps, rules
 }
 
-// targetPolicies answers what the workspace at root, "" for the one found from
-// rootOverride, declares as target policy from the knowledge store's record of it (see
-// workspacegraph.RecordedTargetPolicies). Each call holds a lazy workspace of its own, whose one walk of
-// the tree is taken now: a daemon grading checks keeps these dependencies for hours, and
-// a walk kept from an earlier call would vouch for a record the tree has since moved past.
-// The record is read without opening the workspace; open is there only because a lazy
-// workspace must say how it would be opened.
+// targetPolicies uses a fresh lazy workspace so a daemon cannot reuse an outdated tree walk.
 func (e HookEnv) targetPolicies(rootOverride string, inspect func(context.Context, string) (types.WorkspaceRepository, error)) func(context.Context, string) (types.TargetPolicyIndex, bool) {
 	return func(ctx context.Context, root string) (types.TargetPolicyIndex, bool) {
 		if e.LazyWorkspace == nil {
@@ -350,7 +344,7 @@ func (e HookEnv) targetPolicies(rootOverride string, inspect func(context.Contex
 		lw := e.LazyWorkspace(root, func(ctx context.Context) (types.WorkspaceRepository, error) {
 			return inspect(ctx, ask)
 		})
-		return workspacegraph.RecordedTargetPolicies(ctx, lw, e.Config)
+		return graph.RecordedTargetPolicies(ctx, lw, e.Config)
 	}
 }
 
@@ -371,7 +365,7 @@ func (e HookEnv) recordTargetPolicies(rootOverride string) func(context.Context,
 		lw := e.LazyWorkspace(root, func(context.Context) (types.WorkspaceRepository, error) {
 			return ws, nil
 		})
-		return workspacegraph.RecordTargetPolicies(ctx, lw, e.Config)
+		return graph.RecordTargetPolicies(ctx, lw, e.Config)
 	}
 }
 

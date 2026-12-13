@@ -1,4 +1,4 @@
-package buzzengine
+package buzz
 
 import (
 	"testing"

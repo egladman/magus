@@ -42,7 +42,7 @@ export fun fileLines(paths: [str]) > result\Result::<[str]> {
 // empty list: `unknown` means part of the workspace had no index to search.
 export fun queryLines(terms: str) > result\Result::<[str]> {
     try {
-        final q: magus\QueryResult = magus\graph().query(terms, opts: magus\QueryOptions{ limit = 5 });
+        final q: magus\QueryResult = magus\graph().query(magus\Query{expression = terms}, opts: magus\QueryOptions{ limit = 5 });
         final lines = mut ["{q.matchCount} matches ({q.answer.verdict.value})"];
         foreach (m in q.matches) {
             lines.append("  {m.kind} {m.label}");

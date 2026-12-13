@@ -3,6 +3,7 @@ package knowledge
 import (
 	"cmp"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math"
 	"path"
@@ -83,10 +84,37 @@ func (g *Graph) Related(focus string, limit int) (types.KnowledgeRelated, error)
 	return out, nil
 }
 
+// RelatedFocus resolves a typed focus without crossing from ID to path lookup.
+func (g *Graph) RelatedFocus(ref types.KnowledgeFocus, limit int) (types.KnowledgeRelated, error) {
+	if ref.ID != "" && ref.Path == "" {
+		if _, ok := g.node(ref.ID); ok {
+			return g.Related(ref.ID, limit)
+		}
+		return types.KnowledgeRelated{}, fmt.Errorf("no exact graph node %q", ref.ID)
+	}
+	if ref.ID != "" || !fs.ValidPath(ref.Path) || strings.ContainsAny(ref.Path, "\\:") {
+		return types.KnowledgeRelated{}, fmt.Errorf("invalid workspace focus %q", ref.Path)
+	}
+	var found string
+	for _, id := range []string{fmt.Sprintf("%s:%s", types.KindDoc, ref.Path), dirID(ref.Path), fileID(ref.Path)} {
+		if _, ok := g.node(id); !ok {
+			continue
+		}
+		if found != "" {
+			return types.KnowledgeRelated{}, fmt.Errorf("ambiguous workspace path %q, use a node ID", ref.Path)
+		}
+		found = id
+	}
+	if found == "" {
+		return types.KnowledgeRelated{}, fmt.Errorf("no workspace path %q", ref.Path)
+	}
+	return g.Related(found, limit)
+}
+
 func (g *Graph) relatedID(focus string) (string, error) {
 	if focus != "" {
 		p := path.Clean(focus)
-		for _, id := range []string{focus, types.KindDoc + ":" + p, dirID(p), fileID(p)} {
+		for _, id := range []string{focus, fmt.Sprintf("%s:%s", types.KindDoc, p), dirID(p), fileID(p)} {
 			if _, ok := g.node(id); ok {
 				return id, nil
 			}
@@ -113,37 +141,41 @@ func relatedWindow(rows []types.RelatedNode) int {
 // frontier overflows, prefer stronger and repeated connections, then ID.
 // Never let map iteration decide which candidates get scored.
 func (g *Graph) relatedCandidates(id string, weights map[string]float64, budget int) (map[string]int, bool) {
-	g.ensureAdj()
-	hops := map[string]int{id: 0}
-	frontier := []string{id}
-	for depth := 1; depth <= 2; depth++ {
-		strength := map[string]float64{}
-		add := func(edge types.KnowledgeEdge, next string) {
-			if _, seen := hops[next]; seen {
-				return
-			}
-			if w := weights[string(edge.Relation)]; w > 0 {
-				strength[next] += w
-			}
+	index := g.Adjacency()
+	start := index.ids[id]
+	hops := map[ID]int{start: 0}
+	frontier := []ID{start}
+	result := func() map[string]int {
+		names := make(map[string]int, len(hops))
+		for node, depth := range hops {
+			names[index.names[node]] = depth
 		}
+		return names
+	}
+	for depth := 1; depth <= 2; depth++ {
+		strength := map[ID]float64{}
 		for _, cur := range frontier {
-			for _, e := range g.out[cur] {
-				add(e, e.Target)
-			}
-			for _, e := range g.in[cur] {
-				add(e, e.Source)
+			for _, links := range [...][]arc{index.out.at(cur), index.in.at(cur)} {
+				for _, link := range links {
+					if _, seen := hops[link.node]; seen {
+						continue
+					}
+					if w := weights[string(index.edges[link.edge].Relation)]; w > 0 {
+						strength[link.node] += w
+					}
+				}
 			}
 		}
 		frontier = slices.Collect(maps.Keys(strength))
-		slices.SortFunc(frontier, func(a, b string) int {
-			return cmp.Or(cmp.Compare(strength[b], strength[a]), cmp.Compare(a, b))
+		slices.SortFunc(frontier, func(a, b ID) int {
+			return cmp.Or(cmp.Compare(strength[b], strength[a]), cmp.Compare(index.names[a], index.names[b]))
 		})
 		for _, next := range frontier {
 			if len(hops) == budget {
-				return hops, true
+				return result(), true
 			}
 			hops[next] = depth
 		}
 	}
-	return hops, false
+	return result(), false
 }

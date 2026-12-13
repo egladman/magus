@@ -147,7 +147,7 @@ export fun glossary_usage_generate(ctx: magus\Context, args: [str]) > void !> an
 fun termUsage(title: str) > result\Result::<str> {
     try {
         final candidates = mut [<dictionary\UsageDoc>];
-        foreach (m in magus\graph().query("kind=docsection id=~^docsection:docs/ {title}", opts: magus\QueryOptions{limit = 5000}).matches) {
+        foreach (m in magus\graph().query(magus\Query{kinds = ["docsection"], idPattern = "^docsection:docs/", text = title}, opts: magus\QueryOptions{limit = 5000}).matches) {
             if (dictionary\usefulDoc(m.id, label: m.label) == false) { continue; }
             if (m.label.lower().indexOf(title.lower()) == null) { continue; }
             candidates.append(dictionary\docFromID(m.id, label: m.label));
@@ -166,7 +166,7 @@ fun termUsage(title: str) > result\Result::<str> {
         }
         final symbols = mut [<dictionary\UsageSymbol>];
         final names = mut {<str: bool>};
-        final found = magus\graph().query("kind=symbol {title} id=~(?i)/{dictionary\compact(title)}#$", opts: magus\QueryOptions{limit = 5000});
+        final found = magus\graph().query(magus\Query{kinds = ["symbol"], idPattern = "(?i)/{dictionary\compact(title)}#$", text = title}, opts: magus\QueryOptions{limit = 5000});
         if (found.answer.verdict == magus\KnowledgeVerdict.unknown) {
             var buildable = 0;
             foreach (gap in found.answer.gaps) {

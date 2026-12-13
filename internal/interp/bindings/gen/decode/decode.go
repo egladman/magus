@@ -2077,6 +2077,39 @@ func decodeImageFile(v vm.Value, path string) (imagetypes.File, error) {
 	return out, nil
 }
 
+// DecodeKnowledgeFocus decodes a Buzz Focus, an object instance or a map, into a types.KnowledgeFocus.
+func DecodeKnowledgeFocus(v vm.Value) (types.KnowledgeFocus, error) {
+	return decodeKnowledgeFocus(v, "focus")
+}
+
+func decodeKnowledgeFocus(v vm.Value, path string) (types.KnowledgeFocus, error) {
+	var out types.KnowledgeFocus
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Focus", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "id":
+			sID, err := decodeString(item, path+".id")
+			if err != nil {
+				return out, err
+			}
+			out.ID = sID
+		case "path":
+			sPath, err := decodeString(item, path+".path")
+			if err != nil {
+				return out, err
+			}
+			out.Path = sPath
+		default:
+			return out, unknownMember(path, "Focus", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeForgeCheck decodes a Buzz ForgeCheck, an object instance or a map, into a types.ForgeCheck.
 func DecodeForgeCheck(v vm.Value) (types.ForgeCheck, error) {
 	return decodeForgeCheck(v, "forgeCheck")
@@ -6027,6 +6060,85 @@ func decodePullList(v vm.Value, path string) (types.PullList, error) {
 	return out, nil
 }
 
+// DecodeKnowledgeQuery decodes a Buzz Query, an object instance or a map, into a types.KnowledgeQuery.
+func DecodeKnowledgeQuery(v vm.Value) (types.KnowledgeQuery, error) {
+	return decodeKnowledgeQuery(v, "query")
+}
+
+func decodeKnowledgeQuery(v vm.Value, path string) (types.KnowledgeQuery, error) {
+	var out types.KnowledgeQuery
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "Query", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "text":
+			sText, err := decodeString(item, path+".text")
+			if err != nil {
+				return out, err
+			}
+			out.Text = sText
+		case "kinds":
+			strsKinds, err := decodeStringList(item, path+".kinds")
+			if err != nil {
+				return out, err
+			}
+			out.Kinds = strsKinds
+		case "projects":
+			strsProjects, err := decodeStringList(item, path+".projects")
+			if err != nil {
+				return out, err
+			}
+			out.Projects = strsProjects
+		case "idPattern":
+			sIDPattern, err := decodeString(item, path+".idPattern")
+			if err != nil {
+				return out, err
+			}
+			out.IDPattern = sIDPattern
+		case "languages":
+			strsLanguages, err := decodeStringList(item, path+".languages")
+			if err != nil {
+				return out, err
+			}
+			out.Languages = strsLanguages
+		case "families":
+			strsFamilies, err := decodeStringList(item, path+".families")
+			if err != nil {
+				return out, err
+			}
+			out.Families = strsFamilies
+		case "touches":
+			listTouches, err := decodeList(item, path+".touches", "[RelationID]")
+			if err != nil {
+				return out, err
+			}
+			if len(listTouches) > 0 {
+				itemsTouches := make([]types.RelationID, len(listTouches))
+				for indexTouches, itemTouches := range listTouches {
+					sTouchesItem, err := decodeEnum(itemTouches, fmt.Sprintf("%s[%d]", path+".touches", indexTouches), "RelationID", enumRelationIDValues)
+					if err != nil {
+						return out, err
+					}
+					itemsTouches[indexTouches] = types.RelationID(sTouchesItem)
+				}
+				out.Touches = itemsTouches
+			}
+		case "expression":
+			sExpression, err := decodeString(item, path+".expression")
+			if err != nil {
+				return out, err
+			}
+			out.Expression = sExpression
+		default:
+			return out, unknownMember(path, "Query", key)
+		}
+	}
+	return out, nil
+}
+
 // DecodeKnowledgeQueryOptions decodes a Buzz QueryOptions, an object instance or a map, into a types.KnowledgeQueryOptions.
 func DecodeKnowledgeQueryOptions(v vm.Value) (types.KnowledgeQueryOptions, error) {
 	return decodeKnowledgeQueryOptions(v, "queryOptions")
@@ -6041,6 +6153,34 @@ func decodeKnowledgeQueryOptions(v vm.Value, path string) (types.KnowledgeQueryO
 	for _, key := range fields.MapKeys() {
 		item, _ := fields.MapGet(key)
 		switch key {
+		case "relations":
+			listRelations, err := decodeList(item, path+".relations", "[RelationID]")
+			if err != nil {
+				return out, err
+			}
+			if len(listRelations) > 0 {
+				itemsRelations := make([]types.RelationID, len(listRelations))
+				for indexRelations, itemRelations := range listRelations {
+					sRelationsItem, err := decodeEnum(itemRelations, fmt.Sprintf("%s[%d]", path+".relations", indexRelations), "RelationID", enumRelationIDValues)
+					if err != nil {
+						return out, err
+					}
+					itemsRelations[indexRelations] = types.RelationID(sRelationsItem)
+				}
+				out.Relations = itemsRelations
+			}
+		case "readerPaths":
+			strsReaderPaths, err := decodeStringList(item, path+".readerPaths")
+			if err != nil {
+				return out, err
+			}
+			out.ReaderPaths = strsReaderPaths
+		case "withoutReader":
+			bWithoutReader, err := decodeBool(item, path+".withoutReader")
+			if err != nil {
+				return out, err
+			}
+			out.WithoutReader = bWithoutReader
 		case "budget":
 			nBudget, err := decodeInt(item, path+".budget")
 			if err != nil {
@@ -7814,6 +7954,33 @@ func decodeImageRegistryAuth(v vm.Value, path string) (imagetypes.RegistryAuth, 
 			out.Password = xPassword
 		default:
 			return out, unknownMember(path, "RegistryAuth", key)
+		}
+	}
+	return out, nil
+}
+
+// DecodeKnowledgeRelatedOptions decodes a Buzz RelatedOptions, an object instance or a map, into a types.KnowledgeRelatedOptions.
+func DecodeKnowledgeRelatedOptions(v vm.Value) (types.KnowledgeRelatedOptions, error) {
+	return decodeKnowledgeRelatedOptions(v, "relatedOptions")
+}
+
+func decodeKnowledgeRelatedOptions(v vm.Value, path string) (types.KnowledgeRelatedOptions, error) {
+	var out types.KnowledgeRelatedOptions
+	fields, ok := v.MapView()
+	if !ok {
+		return out, mismatch(path, "RelatedOptions", v)
+	}
+	for _, key := range fields.MapKeys() {
+		item, _ := fields.MapGet(key)
+		switch key {
+		case "limit":
+			nLimit, err := decodeInt(item, path+".limit")
+			if err != nil {
+				return out, err
+			}
+			out.Limit = int(nLimit)
+		default:
+			return out, unknownMember(path, "RelatedOptions", key)
 		}
 	}
 	return out, nil

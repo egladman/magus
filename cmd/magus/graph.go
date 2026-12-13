@@ -20,7 +20,7 @@ import (
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/httpx"
 	"github.com/egladman/magus/internal/interactive"
@@ -261,7 +261,7 @@ func loadBuiltGraph(ctx context.Context, root string, by maintenance.GraphBuildH
 	var gaps []types.KnowledgeSymbolGap
 	probed := false
 	if ws, err := inspectWorkspace(ctx, root); err == nil {
-		gaps, probed = workspacegraph.SymbolGaps(ctx, ws, ws.Root(), globalCfg, slog.Default())
+		gaps, probed = graph.SymbolGaps(ctx, ws, ws.Root(), globalCfg, slog.Default())
 	}
 	if len(gaps) > 0 {
 		left = append(left, types.DescribeGaps(gaps))
@@ -554,7 +554,7 @@ func loadKnowledgeGraph(ctx context.Context, root string, refresh, global, inclu
 // inspectForRead is inspectWorkspace for a graph read: the handle startup already opened
 // when there is one, else a lazy workspace that inspects on the first call needing the
 // model, so a read the stored graph answers never evaluates a magusfile (see openForRead).
-func inspectForRead(_ context.Context, root string) (workspacegraph.ReadWorkspace, error) { //nolint:ireturn // the workspace backing is chosen at runtime
+func inspectForRead(_ context.Context, root string) (graph.ReadWorkspace, error) { //nolint:ireturn // the workspace backing is chosen at runtime
 	if m, ok := loadedMagus(); ok {
 		return m, nil
 	}
@@ -584,11 +584,11 @@ func loadKnowledgeGraphForRefs(ctx context.Context, root string, refresh bool, r
 }
 
 func loadRefsGraph(ctx context.Context, ws types.WorkspaceRepository, cfg config.Config, refresh bool, ref string) (*knowledge.Graph, error) {
-	g, err := workspacegraph.Build(ctx, ws, ws.Root(), cfg, refresh, slog.Default())
+	g, err := graph.Build(ctx, ws, ws.Root(), cfg, refresh, slog.Default())
 	if err != nil {
 		return nil, err
 	}
-	if err := workspacegraph.MergeSymbolsForRef(ctx, ws, ws.Root(), cfg, g, ref, slog.Default()); err != nil {
+	if err := graph.MergeSymbolsForRef(ctx, ws, ws.Root(), cfg, g, ref, slog.Default()); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -1107,7 +1107,7 @@ func baseGraphFromRev(ctx context.Context, root, rev string) (types.KnowledgeGra
 	if err != nil {
 		return types.KnowledgeGraphOutput{}, fmt.Errorf("graph diff: inspect revision %q tree: %w", rev, err)
 	}
-	g, err := workspacegraph.Build(ctx, ws, ws.Root(), cfg, false, slog.Default())
+	g, err := graph.Build(ctx, ws, ws.Root(), cfg, false, slog.Default())
 	if err != nil {
 		return types.KnowledgeGraphOutput{}, fmt.Errorf("graph diff: build graph for revision %q: %w", rev, err)
 	}

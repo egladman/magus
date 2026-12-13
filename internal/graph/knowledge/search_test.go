@@ -112,12 +112,12 @@ func refGlobMatch(pattern, s string) bool {
 func (r *refResolver) touchesRelation(id string, rels []string) bool {
 	r.g.ensureAdj()
 	relSet := toSet(rels)
-	for _, e := range r.g.out[id] {
+	for _, e := range r.g.outgoing(id) {
 		if relSet[string(e.Relation)] {
 			return true
 		}
 	}
-	for _, e := range r.g.in[id] {
+	for _, e := range r.g.incoming(id) {
 		if relSet[string(e.Relation)] {
 			return true
 		}

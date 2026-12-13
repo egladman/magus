@@ -767,7 +767,7 @@ export fun terms(all: [Candidate]) > [str] {
 export fun vocabularyTerm(term: str) > result\Result::<Term> {
     var q: magus\QueryResult? = null;
     try {
-        q = magus\graph().query(term, opts: magus\QueryOptions{ limit = 20 });
+        q = magus\graph().query(magus\Query{expression = term}, opts: magus\QueryOptions{ limit = 20 });
     } catch (err: any) {
         return result\caught::<Term>(err, doing: "query {term}");
     }

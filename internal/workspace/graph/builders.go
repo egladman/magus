@@ -1,4 +1,4 @@
-package workspacegraph
+package graph
 
 import (
 	"context"
@@ -11,12 +11,7 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// Builders are the knowledge-graph builders over a workspace the root magus package
-// evaluates. They live in the root package, which holds the evaluation they read, and
-// take a config.Config, which no caller outside this module can construct; the root
-// package installs them here, in its init, so the CLI can call them without the public
-// API naming an internal type. Each field is documented on the function of the same name
-// below.
+// Builders connects workspace evaluation to graph reads without exposing internal configuration through the Go SDK.
 type Builders struct {
 	BuildGlobal            func(ctx context.Context, ws types.WorkspaceRepository, cfg config.Config, refresh bool, log *slog.Logger) (*knowledge.Graph, error)
 	Build                  func(ctx context.Context, ws types.Inspector, root string, cfg config.Config, refresh bool, log *slog.Logger) (*knowledge.Graph, error)
@@ -40,7 +35,7 @@ var builders *Builders
 // depend on import order.
 func Register(b Builders) {
 	if builders != nil {
-		panic("workspacegraph: Register called twice")
+		panic("graph: Register called twice")
 	}
 	builders = &b
 }
@@ -49,7 +44,7 @@ func Register(b Builders) {
 // linked, which no binary that evaluates a workspace can be.
 func linked() *Builders {
 	if builders == nil {
-		panic("workspacegraph: no root magus package linked to build a knowledge graph")
+		panic("graph: no root magus package linked to build a knowledge graph")
 	}
 	return builders
 }
@@ -62,9 +57,7 @@ func BuildGlobal(ctx context.Context, ws types.WorkspaceRepository, cfg config.C
 	return linked().BuildGlobal(ctx, ws, cfg, refresh, log)
 }
 
-// Build returns the default knowledge graph of the workspace ws evaluates at root, from the
-// store when its inputs are unchanged and rebuilding only the shard classes whose stamps
-// moved; refresh rebuilds every class. It leaves the symbol classes to MergeSymbols.
+// Build reads the workspace graph from cached shards or rebuilds it when necessary.
 func Build(ctx context.Context, ws types.Inspector, root string, cfg config.Config, refresh bool, log *slog.Logger) (*knowledge.Graph, error) {
 	return linked().Build(ctx, ws, root, cfg, refresh, log)
 }
@@ -98,17 +91,12 @@ func SymbolIndexTimes(ctx context.Context, ws types.Inspector, root string, cfg 
 	return linked().SymbolIndexTimes(ctx, ws, root, cfg)
 }
 
-// SymbolOccurrences returns every verified source range where the symbol keyed by key
-// appears, read from the same declared indexes the graph is built from, and false when
-// the probe could not run.
+// SymbolOccurrences returns verified sites and reports any unreadable indexes.
 func SymbolOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (SymbolOccurrenceRead, bool) {
 	return linked().SymbolOccurrences(ctx, ws, root, cfg, log, key)
 }
 
-// RecordedTargetPolicies answers, for a lazy workspace that has not been opened, what it
-// declares as target policy, from what the knowledge store recorded at its last evaluated sync.
-// false means the caller must open the workspace to learn it, which it also means for a
-// ws that is no lazy workspace. It never opens ws and writes nothing.
+// RecordedTargetPolicies checks stored policies before opening a lazy workspace.
 func RecordedTargetPolicies(ctx context.Context, ws types.Inspector, cfg config.Config) (types.TargetPolicyIndex, bool) {
 	return linked().RecordedTargetPolicies(ctx, ws, cfg)
 }
@@ -120,9 +108,7 @@ func RecordTargetPolicies(ctx context.Context, ws types.Inspector, cfg config.Co
 	return linked().RecordTargetPolicies(ctx, ws, cfg)
 }
 
-// RecordedStaleIndexes answers, for a lazy workspace that has not been opened, which
-// declared symbol indexes the last evaluation judged stale, from the verdicts the store
-// recorded. false means the caller must open the workspace and judge afresh.
+// RecordedStaleIndexes reports recorded stale indexes while their inputs remain unchanged.
 func RecordedStaleIndexes(ctx context.Context, ws types.Inspector, cfg config.Config) ([]types.KnowledgeStaleIndex, bool) {
 	return linked().RecordedStaleIndexes(ctx, ws, cfg)
 }
@@ -134,29 +120,14 @@ func UsePublishedShards(ws types.Inspector, r knowledge.RemoteShards) {
 	linked().UsePublishedShards(ws, r)
 }
 
-// ReaderContext returns the workspace paths a reader at root is working on, sorted: the
-// files the working tree changed against the VCS base and, when the process acts for a
-// live lease, that job's write paths, a glob contributing its directory. Free-text
-// retrieval seeds its graph list with them. An error means the VCS or the job store could
-// not be asked, or that no root magus package is linked to ask them, as in a test of a
-// host module over a fake workspace; a caller ranks without the context and says why.
-func ReaderContext(ctx context.Context, ws types.Inspector, root string) ([]string, error) {
+func readerContext(ctx context.Context, ws types.Inspector, root string) ([]string, error) {
 	if builders == nil {
-		return nil, errors.New("workspacegraph: no root magus package linked to read the reader context")
+		return nil, errors.New("graph: no root magus package linked to read the reader context")
 	}
 	return builders.ReaderContext(ctx, ws, root)
 }
 
-// SymbolOccurrenceRead is what SymbolOccurrences could read: the verified sites, the
-// spellings they were checked against, and every declared index that exists but yielded
-// nothing usable.
-//
-// Unreadable is the field that keeps the result honest. The occurrence list claims to be
-// complete, so an index magus could not decode has to travel WITH the sites rather than be
-// dropped on the way: a caller folds it into the coverage gaps, which turns the verdict
-// from "searched everywhere" into "unknown, not absent" and names the project to rebuild.
-// The sites that WERE read are still returned: a partial answer plus an accurate account
-// of what is missing beats discarding both.
+// SymbolOccurrenceRead pairs verified sites with their spellings and unreadable indexes. Missing coverage makes a negative answer inconclusive.
 type SymbolOccurrenceRead struct {
 	Files []types.SymbolOccurrenceFile
 	// Names are the spellings an occurrence may hold; Names[0] is the identifier a rename

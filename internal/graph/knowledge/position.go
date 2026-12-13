@@ -216,7 +216,7 @@ func exactMatches(ix *searchIndex, cands []candidate, weight, k float64) []types
 func (g *Graph) positionCandidates(ix *searchIndex, cq *compiledQuery, opts RetrieveOptions, x exclusion, weights map[string]float64) []candidate {
 	g.ensureAdj()
 	defined := func(id string) bool {
-		return slices.ContainsFunc(g.in[id], func(e types.KnowledgeEdge) bool { return e.Relation == types.RelationDefines })
+		return hasDefinition(g.incoming(id))
 	}
 	byLabel := symbolsByLabel(ix)
 	var admitted []int

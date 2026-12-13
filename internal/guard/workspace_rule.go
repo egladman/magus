@@ -633,8 +633,8 @@ type ruleFailureReport struct {
 	seam     functionSeam
 	failures []recorder.RuleFailure
 	answered []string
-	// TODO: drop with its three callers; the note is always told in full.
 	toldInFull bool
+	host       string
 	// judging builds the line naming the magus that judged the call. It is read only when a
 	// rule failed, since it stats the checkout.
 	judging func() string
@@ -643,10 +643,8 @@ type ruleFailureReport struct {
 	lead string
 }
 
-// ruleFailureNote tells the reader which rules judged this call when any workspace rule
-// could not, "" when none failed. It is told in full on every call, so the
-// reader never takes a call for judged by a rule that was skipped.
-func ruleFailureNote(r ruleFailureReport) string {
+// ruleFailureNote names the rules that ran, even when the full diagnostic is stored separately.
+func ruleFailureNote(ctx context.Context, r ruleFailureReport) string {
 	if len(r.failures) == 0 {
 		return ""
 	}
@@ -661,13 +659,26 @@ func ruleFailureNote(r ruleFailureReport) string {
 	summary := fmt.Sprintf("Only %s applied to this %s.", strings.Join(applied, " and "), string(r.seam))
 	var full strings.Builder
 	full.WriteString(lead)
+	multiline := false
 	for _, f := range r.failures {
+		multiline = multiline || strings.Contains(f.Error, "\n")
 		fmt.Fprintf(&full, "The %s judged nothing: %s\n\n", sideName(r.seam, f.Side), f.Error)
 	}
 	full.WriteString(summary)
 	if r.judging != nil {
 		if judged := r.judging(); judged != "" {
 			full.WriteString("\n\n" + judged)
+		}
+	}
+	if r.host == "codex" && !r.toldInFull && lead == "" && r.gate.CacheDir() != "" && multiline {
+		if ref := storeVerdict(ctx, r.gate.CacheDir(), full.String()); ref != "" {
+			next := hint.NextForDenial(ref)
+			hint.AppendServedNext(r.gate.CacheDir(), []types.NextStep{next})
+			note := summary + "\ndetails: " + next.Run
+			if !r.gate.MarkFired(hint.MarkerKind("policy-" + ref)) {
+				return firstLine(full.String()) + "\n" + note
+			}
+			return note
 		}
 	}
 	return full.String()

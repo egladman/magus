@@ -28,7 +28,8 @@ import (
 	"github.com/egladman/magus/internal/deps"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/graph/knowledge/warm"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/hostmodules"
@@ -51,9 +52,8 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// workspacegraph cannot import this package, so the builders are registered from here.
-func init() { //nolint:gochecknoinits // workspacegraph cannot import this package, so the builders register from here
-	workspacegraph.Register(workspacegraph.Builders{
+func init() { //nolint:gochecknoinits // Workspace graph builders need the root evaluation.
+	graph.Register(graph.Builders{
 		BuildGlobal:            buildGlobalKnowledgeGraph,
 		Build:                  buildKnowledgeGraph,
 		MergeSymbols:           mergeWorkspaceSymbols,
@@ -1846,7 +1846,7 @@ func mergeOccurrenceFiles(in []types.SymbolOccurrenceFile) []types.SymbolOccurre
 // SymbolOccurrenceRead is what [Magus.SymbolOccurrences] could read: the verified sites,
 // the spellings they were checked against, and every declared index that exists but
 // yielded nothing usable, which a caller folds into its coverage gaps.
-type SymbolOccurrenceRead = workspacegraph.SymbolOccurrenceRead
+type SymbolOccurrenceRead = graph.SymbolOccurrenceRead
 
 // symbolGaps is the testable half of SymbolGaps: it takes the same resolved inputs
 // loadKnowledgeSymbols does, so the two cannot disagree about which indexes exist.
@@ -2385,12 +2385,7 @@ func (a remoteShardAdapter) PutShard(ctx context.Context, key string, r io.Reade
 	return a.ns.Put(ctx, key, r)
 }
 
-// usePublishedShards installs a read-only shard source on ws, consulted whenever the
-// knowledge store reaches for a shard it does not hold. Nothing is fetched here. See
-// workspacegraph.PublishedShards.
-//
-// A ws that is not a *Magus is ignored: a caller holding some other Inspector has no
-// store for this to back.
+// usePublishedShards installs a read-only source for missing shards without fetching them.
 func usePublishedShards(ws types.Inspector, r knowledge.RemoteShards) {
 	switch w := ws.(type) {
 	case *Magus:
@@ -2402,12 +2397,7 @@ func usePublishedShards(ws types.Inspector, r knowledge.RemoteShards) {
 	}
 }
 
-// shardChain reads from each backing in order and writes only to the FIRST. The build
-// cache is the writable one; a published artifact is republished whole, so a later link
-// has nothing to accept (see workspacegraph.PublishedShards).
-//
-// Any read error moves to the next link and the last one's error is returned, so one
-// unreachable backing cannot mask a hit from another.
+// shardChain reads in order and writes only to the first store.
 type shardChain []knowledge.RemoteShards
 
 func (c shardChain) GetShard(ctx context.Context, key string) (io.ReadCloser, error) {
@@ -2466,11 +2456,11 @@ func remoteShards(ws types.Inspector) knowledge.RemoteShards { //nolint:ireturn 
 // after knowledgeGraph), so the lazy classes must be current too. The holder adds an
 // in-memory cache that is trusted only while WatchKnowledgeGraph has a watcher
 // invalidating it.
-func (m *Magus) warmKnowledgeGraph() *warmGraph {
+func (m *Magus) warmKnowledgeGraph() *warm.Graph {
 	m.warmGraphOnce.Do(func() {
 		root := m.Root()
 		cfg := m.cfg
-		m.warmGraph = newWarmGraph(func(ctx context.Context, refresh bool) (*knowledge.Graph, error) {
+		m.warmGraph = warm.New(func(ctx context.Context, refresh bool) (*knowledge.Graph, error) {
 			g, err := ensureKnowledgeGraph(ctx, m, root, cfg, refresh, knowledge.AllClasses, slog.Default())
 			if err != nil {
 				return nil, err
@@ -2511,7 +2501,7 @@ func (m *Magus) knowledgeGraph(ctx context.Context, req types.GraphRequest) (*kn
 	if req.Symbols != types.AllSymbols || req.Refresh || !watched || len(memo) == 0 {
 		return cloneWithSymbols(ctx, m, m.Root(), m.cfg, g, req.Symbols, slog.Default())
 	}
-	return m.warmKnowledgeGraph().symbolGraph(g, &memo[0], func() (*knowledge.Graph, error) {
+	return m.warmKnowledgeGraph().SymbolGraph(g, &memo[0], func() (*knowledge.Graph, error) {
 		return cloneWithSymbols(ctx, m, m.Root(), m.cfg, g, req.Symbols, slog.Default())
 	})
 }
@@ -2605,7 +2595,7 @@ func (m *Magus) WriteScriptsIndex(ctx context.Context) error {
 // long-lived server calls it once at startup. A one-shot CLI never calls it and
 // pays the cache-first rebuild per command (equally fresh, just not warm).
 func (m *Magus) WatchKnowledgeGraph(ctx context.Context) (func(), error) {
-	return m.warmKnowledgeGraph().watch(ctx, m.Root())
+	return m.warmKnowledgeGraph().Watch(ctx, m.Root())
 }
 
 // bareTargetNames lists the target names behind a project's history keys, deduplicated

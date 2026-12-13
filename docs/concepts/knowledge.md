@@ -1019,7 +1019,7 @@ directly for the committed snapshot. A whole read of the generated root
 index can prompt a one-time suggestion. The guard leaves the file intact.
 
 To follow a connection, pass a workspace path or exact node ID to
-`magus describe graph --related <id> -o json` or `graph.related(id)` on
+`magus describe graph --related <id> -o json` or `graph.related(magus\Focus{id = id})` on
 the same Buzz graph. Each match gives its ID, score and hop count. Pass
 that ID to `graph.explain` for evidence or `graph.related` for another
 shortlist. Only an explicit call follows another node.

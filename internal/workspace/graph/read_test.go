@@ -1,4 +1,4 @@
-package workspacegraph
+package graph
 
 import (
 	"context"

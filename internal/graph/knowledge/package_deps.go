@@ -74,7 +74,7 @@ func (g *Graph) packageDepsExcept(skip func(file string) bool) packageGraph {
 			if skipped(n.Source) {
 				continue
 			}
-			for _, e := range g.out[id] {
+			for _, e := range g.outgoing(id) {
 				if e.Relation != types.RelationReferences || !g.isNamespace(e.Target) {
 					continue
 				}
@@ -86,7 +86,7 @@ func (g *Graph) packageDepsExcept(skip func(file string) bool) packageGraph {
 			if skipped(n.Source) {
 				continue
 			}
-			for _, e := range g.out[id] {
+			for _, e := range g.outgoing(id) {
 				if e.Relation == types.RelationCalls {
 					add(n.Attrs[attrNamespace], g.nodes[e.Target].Attrs[attrNamespace])
 				}
@@ -105,7 +105,7 @@ func (g *Graph) fileNamespaces() map[string][]string {
 		if !g.isNamespace(id) {
 			continue
 		}
-		for _, e := range g.in[id] {
+		for _, e := range g.incoming(id) {
 			if e.Relation == types.RelationDefines {
 				out[e.Source] = append(out[e.Source], n.ID)
 			}

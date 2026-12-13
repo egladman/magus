@@ -31,6 +31,7 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file/diff"
 	"github.com/egladman/magus/internal/graph/knowledge"
+	"github.com/egladman/magus/internal/graph/knowledge/warm"
 	"github.com/egladman/magus/internal/observability"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/report"
@@ -2929,12 +2930,11 @@ func (s *attemptEvaluationSuite) openGraphReader() *Magus {
 	m, err := Open(context.Background(), repo.Root(), WithSpawnRule(tier.Ceiling))
 	s.Require().NoError(err, "Open")
 	s.T().Cleanup(func() { _ = m.Close() })
-	warm := m.warmKnowledgeGraph()
-	build := warm.rebuild
-	warm.rebuild = func(ctx context.Context, refresh bool) (*knowledge.Graph, error) {
+	build := m.warmKnowledgeGraph().Get
+	m.warmGraph = warm.New(func(ctx context.Context, refresh bool) (*knowledge.Graph, error) {
 		s.recordHolder(ctx)
 		return build(ctx, refresh)
-	}
+	}, nil)
 	return m
 }
 

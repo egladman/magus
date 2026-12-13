@@ -412,11 +412,14 @@ const advisorySpawnRuleFailed hint.MarkerKind = "workspace-spawn-failed"
 
 // spawnFields is what a spawn's tool_input says about the child it asks for.
 type spawnFields struct {
-	AgentType   string
-	Description string
-	Name        string
-	Background  bool
-	Isolated    bool
+	ReasoningEffort string
+	Effort          string
+	Variant         string
+	AgentType       string
+	Description     string
+	Name            string
+	Background      bool
+	Isolated        bool
 }
 
 // spawnedAgentID reads the id a host assigned the child from a finished spawn call's
@@ -563,8 +566,8 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 		denied := asked.denyShort(ctx, func() judgedCall { return call }, at)
 		judged, decided = applyWorkspaceAnswer(judged, decided, asked, workspaceSpawnRule)
 		if !denied {
-			note := ruleFailureNote(ruleFailureReport{
-				gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamSpawn, failures: failures, answered: asked.answered, toldInFull: asked.lapse != nil,
+			note := ruleFailureNote(ctx, ruleFailureReport{
+				gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamSpawn, failures: failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
 				judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, actingLease) },
 				lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 			})
@@ -809,19 +812,22 @@ func spawnIsolated(env hookRequest, titled spawnTitle) bool {
 // read from the envelope or from what magus recorded; none is inferred from the host.
 func spawnRequest(ctx context.Context, env hookRequest, who hookAttribution, at location, facts hint.Gate, explicitLease string, titled spawnTitle) types.SpawnRequest {
 	req := types.SpawnRequest{
-		Kind:        types.SpawnKindSpawn,
-		Host:        who.Host,
-		Session:     who.Session,
-		Model:       env.DeclaredModel,
-		AgentType:   env.Spawn.AgentType,
-		Description: env.Spawn.Description,
-		Name:        env.Spawn.Name,
-		Prompt:      env.Value,
-		Background:  env.Spawn.Background,
-		Isolated:    spawnIsolated(env, titled),
-		Checkout:    at.workspace,
-		Agent:       who.Agent,
-		Parent:      spawnedAs(facts, who.Agent),
+		Kind:            types.SpawnKindSpawn,
+		Host:            who.Host,
+		Session:         who.Session,
+		Model:           env.DeclaredModel,
+		AgentType:       env.Spawn.AgentType,
+		ReasoningEffort: env.Spawn.ReasoningEffort,
+		Effort:          env.Spawn.Effort,
+		Variant:         env.Spawn.Variant,
+		Description:     env.Spawn.Description,
+		Name:            env.Spawn.Name,
+		Prompt:          env.Value,
+		Background:      env.Spawn.Background,
+		Isolated:        spawnIsolated(env, titled),
+		Checkout:        at.workspace,
+		Agent:           who.Agent,
+		Parent:          spawnedAs(facts, who.Agent),
 	}
 	if env.IsContinue {
 		req.Kind = types.SpawnKindContinue

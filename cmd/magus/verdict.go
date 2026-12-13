@@ -6,7 +6,7 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/log/attr"
 )
 
@@ -34,12 +34,12 @@ func symbolCoverage(ctx context.Context, root, input string, seeded bool) knowle
 
 // measureSymbolCoverage is symbolCoverage over a workspace the caller already holds, read under
 // cfg: the form a server answering for one of many workspaces calls.
-func measureSymbolCoverage(ctx context.Context, ws workspacegraph.ReadWorkspace, cfg config.Config, input string, seeded bool) knowledge.Coverage {
+func measureSymbolCoverage(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config, input string, seeded bool) knowledge.Coverage {
 	cov := knowledge.Coverage{Seeded: seeded}
 	if !knowledge.CouldMatchLazyLayer(input) {
 		return cov
 	}
-	cov.Gaps, cov.Probed = workspacegraph.SymbolGaps(ctx, ws, ws.Root(), cfg, slog.Default())
+	cov.Gaps, cov.Probed = graph.SymbolGaps(ctx, ws, ws.Root(), cfg, slog.Default())
 	cov.Stale = findStaleIndexes(ctx, ws)
 	return cov
 }

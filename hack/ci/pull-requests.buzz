@@ -14,7 +14,7 @@ namespace pullrequests;
 import "flags";
 import "fs";
 import "magus";
-import "magus/modeltiers" as modeltiers;
+import "magus/modeltiers";
 import "os";
 import "proc";
 import "result";

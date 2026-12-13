@@ -1,4 +1,4 @@
-package buzzengine
+package buzz
 
 import (
 	_ "github.com/egladman/magus/internal/interp"

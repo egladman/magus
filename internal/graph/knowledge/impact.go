@@ -108,7 +108,7 @@ func (g *Graph) Referrers(relPath, declaration string) map[string]int {
 // caller runs ensureAdj first.
 func (g *Graph) definedSymbols(relPath string) iter.Seq[types.KnowledgeNode] {
 	return func(yield func(types.KnowledgeNode) bool) {
-		for _, e := range g.out[fileID(relPath)] {
+		for _, e := range g.outgoing(fileID(relPath)) {
 			if e.Relation != types.RelationDefines {
 				continue
 			}
@@ -125,7 +125,7 @@ func (g *Graph) definedSymbols(relPath string) iter.Seq[types.KnowledgeNode] {
 // Graph.Refs. The caller runs ensureAdj first.
 func (g *Graph) symbolReferences(id string) iter.Seq2[string, int] {
 	return func(yield func(string, int) bool) {
-		for _, in := range g.in[id] {
+		for _, in := range g.incoming(id) {
 			if in.Relation != types.RelationReferences {
 				continue
 			}
@@ -186,7 +186,7 @@ type SymbolSpan struct {
 func (g *Graph) SymbolAt(relPath string, line int) SymbolSpan {
 	g.ensureAdj()
 	var best SymbolSpan
-	for _, e := range g.out[fileID(relPath)] {
+	for _, e := range g.outgoing(fileID(relPath)) {
 		if e.Relation != types.RelationDefines {
 			continue
 		}

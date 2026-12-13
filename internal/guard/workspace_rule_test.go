@@ -675,6 +675,30 @@ func TestUnnamedWorkspaceDenyIsUntouched(t *testing.T) {
 	}
 }
 
+func TestRuleFailureNoteKeepsLongDiagnosticsRetrievable(t *testing.T) {
+	cache := t.TempDir()
+	trace := strings.Repeat("policy load failed\n", 30)
+	ctx := withSecrets(t.Context())
+	report := ruleFailureReport{
+		host:     "codex",
+		gate:     hint.NewGate(cache, "session"),
+		seam:     seamCommand,
+		failures: []recorder.RuleFailure{{Side: decidedByWorktree, Error: trace}},
+		answered: []string{decidedByApproved},
+	}
+	note := ruleFailureNote(ctx, report)
+	_, ref, ok := strings.Cut(note, "query output ")
+	require.True(t, ok, note)
+	repeat := ruleFailureNote(ctx, report)
+	assert.Equal(t, "Only the built-in rules and the approved magus\\guard.command rule applied to this command.\ndetails: "+hint.NextForDenial(ref).Run, repeat)
+	assert.Equal(t, "The working tree's magus\\guard.command rule judged nothing: policy load failed\n"+repeat, note)
+	report.failures[0].Error = "new failure\nnew trace"
+	assert.Contains(t, ruleFailureNote(ctx, report), "new failure")
+	full, err := loggedPayload(cache, ref)
+	require.NoError(t, err)
+	assert.Contains(t, string(full), trace)
+}
+
 // The judging binary's line stats the checkout, so a call no rule failed on never builds it.
 func TestRuleFailureNoteBuildsTheJudgingLineOnlyForAFailure(t *testing.T) {
 	called := false
@@ -682,11 +706,11 @@ func TestRuleFailureNoteBuildsTheJudgingLineOnlyForAFailure(t *testing.T) {
 		gate: hint.NewGate(t.TempDir(), "s1"), seam: seamCommand,
 		judging: func() string { called = true; return "Judged by x." },
 	}
-	assert.Empty(t, ruleFailureNote(r))
+	assert.Empty(t, ruleFailureNote(t.Context(), r))
 	assert.False(t, called)
 
 	r.failures = []recorder.RuleFailure{{Side: decidedByWorktree, Error: "boom"}}
-	assert.Contains(t, ruleFailureNote(r), "Judged by x.")
+	assert.Contains(t, ruleFailureNote(t.Context(), r), "Judged by x.")
 	assert.True(t, called)
 }
 
