@@ -1,0 +1,13 @@
+An instruction that leaves the Magus target and host checks indistinguishable.
+-- hit/agent-brief --
+Watch CI before merging.
+Read GitHub Actions. Then fix CI.
+-- hit/agent-compact --
+Check ci, then push.
+-- pass/agent-brief --
+Check host CI before merging.
+Run the ci target.
+Read .github/ci.yml on feat/ci-1a.
+Run `npm ci`.
+-- pass/agent-compact --
+Run magus affected ci.

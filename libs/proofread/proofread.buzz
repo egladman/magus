@@ -17,7 +17,7 @@ export final build = "magus run proofread-build libs/proofread";
 
 // PACKAGES are the directories under home whose non-test Go the binary links. A directory
 // that does not exist lists nothing.
-final PACKAGES = [".", "internal/calibrate", "internal/wordclass", "internal/xdg", command];
+final PACKAGES = ["../text/ambiguity", ".", "internal/calibrate", "internal/wordclass", "internal/xdg", command];
 
 // attribution is the CC BY-SA 4.0 notice the embedded tagger model needs, relative to home.
 export final attribution = "internal/wordclass/ATTRIBUTION";

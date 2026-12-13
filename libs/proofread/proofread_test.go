@@ -100,7 +100,7 @@ func TestRulesListsEveryRuleInReportOrder(t *testing.T) {
 		RuleCommentBlock, RuleCommentSentence, RuleFiller, RuleTerms,
 		RuleAside, RuleHistory, RuleDocStub,
 		RuleLeadContext, RuleReplyVoice, RuleTense, RuleHedge, RuleAttribution,
-		RuleTerseSentence, RuleTerseParagraph, RuleWordy, RuleBareRule,
+		RuleTerseSentence, RuleTerseParagraph, RuleWordy, RuleBareRule, RuleAmbiguousCI,
 		RuleSecondPerson, RuleStepVerb, RuleFirstPerson, RuleCondescension,
 		RuleRestates, RuleCommentBudget, RuleBlockBudget, RuleBannedWord,
 		RuleCodeCommentBudget, RuleCodeCommentSentence, RuleBanner, RuleCommentHistory, RuleProvenance,

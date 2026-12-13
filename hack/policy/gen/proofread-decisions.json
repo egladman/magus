@@ -19,6 +19,7 @@
     "tool-description": 100
   },
   "rules": {
+    "ambiguous-ci-word": "deny",
     "approve-blocker": "advise",
     "ascii": "deny",
     "aside": "deny",

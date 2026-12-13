@@ -3,12 +3,12 @@ package guard
 import (
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/libs/text/ambiguity"
 )
 
 // topicAmbiguousCIWord marks a session whose person named the bare word "ci"
@@ -21,58 +21,6 @@ const topicAmbiguousCIWord hint.MarkerKind = "topic-ambiguous-ci-word"
 // they meant, so later calls that pick one no longer assume.
 const topicCIWordResolved hint.MarkerKind = "topic-ci-word-resolved"
 
-// ciWord is the bare token that collides: magus's reserved target name, and the
-// everyday shorthand for a host's continuous-integration run. A name that only holds
-// it (`ci-1a-cache`, `feat/ci-1a`, `ci.yml`) is not the word.
-var ciWord = regexp.MustCompile(`(?i)(?:^|[^\w/.-])ci(?:$|[^\w/.-]|\.(?:\W|$))`)
-
-// ciMeansMagus is phrasing that picks the magus target. Any match clears the
-// ambiguity for the session.
-var ciMeansMagus = regexp.MustCompile(`(?i)\b(?:` +
-	`affected\s+ci` +
-	`|(?:magus\s+)?(?:run|affected)\s+ci` +
-	`|ci\s+target` +
-	`|target\s+(?:named\s+)?ci` +
-	`|magus(?:'s|\s+)?\s*ci` +
-	`|the\s+gate` +
-	`)\b`)
-
-// ciMeansHost is phrasing that picks the host's CI/CD. Any match clears the
-// ambiguity for the session.
-var ciMeansHost = regexp.MustCompile(`(?i)\b(?:` +
-	`github\s+actions?` +
-	`|gha` +
-	`|gitlab\s+ci` +
-	`|circle\s*ci` +
-	`|buildkite` +
-	`|jenkins` +
-	`|travis` +
-	`|azure\s+pipelines?` +
-	`|ci/?cd` +
-	`|continuous\s+integration` +
-	`|workflow\s+run` +
-	`|actions?\s+run` +
-	`|pr\s+checks?` +
-	`|pull[- ]request\s+checks?` +
-	`|(?:github|gitlab|hosted|remote)\s+ci` +
-	`|host\s+ci` +
-	`|platform\s+ci` +
-	`)\b`)
-
-// asksAmbiguousCIWord reports whether a message the person typed names "ci"
-// without picking a meaning. A clarifying phrase in the same message resolves it.
-func asksAmbiguousCIWord(message string) bool {
-	if !ciWord.MatchString(message) {
-		return false
-	}
-	return !clarifiesCIWord(message)
-}
-
-// clarifiesCIWord reports whether a message picks the magus target or the host's CI/CD.
-func clarifiesCIWord(message string) bool {
-	return ciMeansMagus.MatchString(message) || ciMeansHost.MatchString(message)
-}
-
 // recordAmbiguousCIWord marks the session from a message the person typed.
 // A clarifying message resolves an earlier ambiguity; an ambiguous one arms the
 // rule. It judges nothing and returns whether the ambiguous mark is live.
@@ -80,11 +28,11 @@ func recordAmbiguousCIWord(facts hint.Gate, message string) bool {
 	if facts.Session() == "" {
 		return false
 	}
-	if clarifiesCIWord(message) {
+	if ambiguity.ClarifiesCI(message) {
 		facts.MarkFired(topicCIWordResolved)
 		return false
 	}
-	if !asksAmbiguousCIWord(message) {
+	if ambiguity.CI(message) < 0 {
 		return facts.AlreadyFired(topicAmbiguousCIWord) && !facts.AlreadyFired(topicCIWordResolved)
 	}
 	facts.MarkFired(topicAmbiguousCIWord)

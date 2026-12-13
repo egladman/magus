@@ -56,6 +56,7 @@ final RULES: {str: str} = {
     "terse-paragraph": "deny",
     // "rule" names only what magus enforces, so an agent can tell a check from a habit.
     "bare-rule": "deny",
+    "ambiguous-ci-word": "deny",
     // A skill body that does not render cannot be judged, and silence would read as a pass.
     "template": "deny",
     // The Go comment budget and the banned words, carried over to the comments of a

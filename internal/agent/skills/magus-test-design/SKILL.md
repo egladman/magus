@@ -17,7 +17,7 @@ Do not use:
 
 {{if .Full}}This skill observes evidence and recommends. It does not choose the repository's
 test policy, enable a service, create credentials, or decide what runs locally, on a
-commit, or in CI.{{else}}Observes evidence, recommends; does not choose test policy, enable service, create credentials, or decide what runs locally, on commit, in CI.{{end}}
+commit, or in host CI.{{else}}Observes evidence, recommends; does not choose test policy, enable service, create credentials, or decide what runs locally, on commit, in host CI.{{end}}
 
 {{if .Full}}## Gather only the evidence the decision needs{{else}}## Only needed evidence{{end}}
 

@@ -50,6 +50,8 @@ const (
 	// RuleBareRule reports "rule" in a skill with no mechanism named: there a
 	// rule is only what magus enforces, and the rest is an instruction.
 	RuleBareRule Rule = "bare-rule"
+	// RuleAmbiguousCI reports CI without a target or host in skill prose.
+	RuleAmbiguousCI Rule = "ambiguous-ci-word"
 	// RuleTemplate reports a skill body that does not render, so neither of
 	// its forms can be judged.
 	RuleTemplate Rule = "template"
@@ -339,6 +341,7 @@ var coreChecks = []check{
 	{rule: RuleTerseParagraph, reads: proseFormats, judge: terseParagraph},
 	{rule: RuleWordy, reads: proseFormats, judge: wordy},
 	{rule: RuleBareRule, reads: proseFormats, judge: bareRule},
+	{rule: RuleAmbiguousCI, reads: proseFormats, judge: ambiguousCI},
 	{rule: RuleSecondPerson, reads: proseFormats, judge: secondPerson},
 	{rule: RuleStepVerb, reads: proseFormats, judge: stepVerb},
 	{rule: RuleFirstPerson, reads: proseFormats, judge: firstPersonSingular},

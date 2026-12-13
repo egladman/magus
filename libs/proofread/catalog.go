@@ -559,6 +559,13 @@ var coreTexts = map[Rule]ruleText{
 		why: "House style: in this repository's skills a rule is only what magus enforces, and the rest " +
 			"is an instruction.",
 	},
+	RuleAmbiguousCI: {
+		code:      "PRF7005",
+		dimension: DimensionConventions,
+		catches:   "CI in skill prose without a named target or host",
+		why: "The Magus ci target and host checks can require different actions. Name the intended one " +
+			"in the same sentence so the reader can follow the instruction without guessing.",
+	},
 	RuleTemplate: {
 		code:      "PRF7004",
 		dimension: DimensionStructure,

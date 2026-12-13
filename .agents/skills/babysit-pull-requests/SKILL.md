@@ -1,6 +1,6 @@
 ---
 name: babysit-pull-requests
-description: Babysit this repo's PRs. Check status, handle one CI or queue event, or resume a repair.
+description: Babysit this repo's PRs. Check status, handle one check or merge queue event, or resume a repair.
 metadata:
   source: workspace
 ---

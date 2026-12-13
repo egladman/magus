@@ -53,7 +53,7 @@ CORRECT: note that `docs/gen/**` is a declared output of
   an embedded timestamp), not your change. Report the tool or version; never
   revert the working tree to chase it.
   Real drift traces to a source edit; environmental drift traces to the toolchain.
-- Commit regenerated outputs with the source change that produced them. CI typically runs the generate target as a drift gate: a source change
+- Commit regenerated outputs with the source change that produced them. Host CI typically runs the generate target as a drift gate: a source change
   whose outputs were not committed fails there.
 - On merge conflicts, run `{{cmd "vcs resolve"}}`. It settles every conflicted
   generated file at once, regenerates ONCE, and records the result. Only the

@@ -200,7 +200,7 @@ magus run buf::buf-lint
 
 {{if .Full}}List the ops behind a target with `{{cmd "describe target"}} <name>`: it prints the
 fully-evaluated dispatch plan per project (sources, outputs, spells, policy).
-Re-run the top-level target before you call the work done: ci runs the full
+Re-run the top-level target before you call the work done: the ci target runs the full
 composition, so the full composition is what has to pass.{{else}}Ops behind target: `{{cmd "describe target"}} <name>`.
 Re-run top-level target before calling work done.{{end}}
 
