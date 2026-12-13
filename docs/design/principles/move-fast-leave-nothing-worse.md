@@ -34,7 +34,9 @@ is cheap to carry after all, reopens this page.
   (`hack/lint/no-throw.buzz`), the `accessorclone` analyzer
   (`libs/conventions/accessorclone`) and the `closed-switches-name-every-member`
   rule read their `baseline` from `analyzers.yaml`; a count above the real one
-  fails, and a new violation fails at once.
+  fails, and a new violation fails at once. A comment count
+  (`hack/lint/code-comments-follow-proofread-rules.buzz`) above the real one is
+  printed and passes; a file over its count fails.
 - A changed file may not hold more conformance violations than it held at base,
   and an item already past its anchor may not grow
   (`hack/lint/code-stays-within-the-conformance-ceiling.buzz`, anchors under

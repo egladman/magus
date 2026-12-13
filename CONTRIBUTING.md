@@ -442,7 +442,8 @@ that, a change answers only for what it did.
   listing every item already past it. The baseline only shrinks. `magus run format .`
   deletes the items that no longer violate and follows an item through a rename or a
   move when its recorded shape names exactly one candidate, so nobody edits it to keep a
-  passing change passing.
+  passing change passing. `format` leaves the comment counts alone: one that is too high
+  is printed and passes until a person runs `hack/dev/prune-comment-baseline.buzz`.
 - A rule whose fix needs knowledge of the code, or a taste, advises and never fails.
 
 A rule's header comment names its tier, then the reason:

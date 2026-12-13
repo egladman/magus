@@ -140,6 +140,17 @@ func (s *AttemptSuite) TestResultIsWhatTheLiveTryFiled() {
 	s.Equal(filed, tries.Result("a"))
 }
 
+func (s *AttemptSuite) TestRejectionOmitsOnlyAZeroSubmission() {
+	for number, want := range []string{`{"at":12}`, `{"at":12,"submission":1}`} {
+		r := Rejection{At: 12, Submission: number}
+		for _, v := range []any{r, recordRejection(&r)} {
+			data, err := json.Marshal(v)
+			s.Require().NoError(err)
+			s.JSONEq(want, string(data))
+		}
+	}
+}
+
 func (s *AttemptSuite) TestAZeroStatusWritesNoMembers() {
 	out, err := json.Marshal(AttemptStatus{})
 	s.Require().NoError(err)
