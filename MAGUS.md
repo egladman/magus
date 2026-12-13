@@ -67,7 +67,7 @@ magus graph export -o json  # the whole graph
 | spell      | `magus query kind=spell`      | `go`, `typescript`, `buzz`                                                                                                                                                       |
 | op         | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
 | tool       | `magus query kind=tool`       |                                                                                                                                                                                  |
-| charm      | `magus query kind=charm`      | `rw`, `cd`, `mutable`                                                                                                                                                            |
+| charm      | `magus query kind=charm`      | `rw`, `cd`, `gha`                                                                                                                                                                |
 | module     | `magus query kind=module`     | `archive`, `base64`, `buzz`                                                                                                                                                      |
 | method     | `magus query kind=method`     |                                                                                                                                                                                  |
 | diagnostic | `magus query kind=diagnostic` | `MGS3009`, `MGS1021`, `MGS3032`                                                                                                                                                  |
@@ -87,8 +87,9 @@ magus graph export -o json  # the whole graph
 The workspace root is `.`. Follow a project link for its target list or find its table below.
 
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
-| --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
-| .                                                                           |      75 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |                                                         |      76 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+=======
+| .                                                                           |      76 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
 | [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                     |
@@ -162,6 +163,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | `watch`                        | Rebuilds on every debounced change until interrupted.                                                                                                                                                                          |
 | `test`                         | Tests with race detection.                                                                                                                                                                                                     |
 | `cli-test`                     | Tests of the magus CLI, without -race: its TestScripts re-exec the raced binary hundreds of times.                                                                                                                             |
+| `race-test`                    | Runs the race-enabled suite separately from the CLI and Buzz suites.                                                                                                                                                           |
 | `coverage-render`              | Renders the three language coverage badges into gen/site/assets/.                                                                                                                                                              |
 | `coverage-measure`             | Writes the profiles coverage_render merges, except the console's: the console imports this project, so run `magus run test console` beside it.                                                                                 |
 | `buzz-test`                    | Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's embedded engine, and writes their merged line coverage.                                                                                    |
