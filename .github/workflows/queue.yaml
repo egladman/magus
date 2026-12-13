@@ -184,7 +184,76 @@ jobs:
           MAGUS_CACHE_REMOTE_TRUSTED_KEYS: ${{ vars.MAGUS_CACHE_PUBLIC_KEY }}
           TMPDIR: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}:${{ runner.temp }}:/home/runner/.cache/magus/checkouts
-        run: magus buzz hack/ci/merge-queue.buzz -- validate --change "$CHANGE"
+        run: |
+          # Stream while the gate runs: a dead runner cannot upload a final sample.
+          # Each field is numeric. -1 means the kernel did not supply the counter.
+          env -i /usr/bin/python3 -I -S -u - "$TMPDIR" <<'PYTHON' &
+          import json
+          import os
+          from pathlib import Path
+          import sys
+          import time
+
+          def lines(path):
+              try:
+                  return path.read_text().splitlines()
+              except OSError:
+                  return []
+
+          def counters(path):
+              values = {}
+              for line in lines(path):
+                  fields = line.split()
+                  if len(fields) >= 2 and fields[1].isdigit():
+                      values[fields[0].rstrip(":")] = int(fields[1])
+              return values
+
+          # memory.events includes descendants of the runner step's cgroup.
+          cgroup = None
+          for line in lines(Path("/proc/self/cgroup")):
+              if line.startswith("0::/"):
+                  cgroup = Path("/sys/fs/cgroup") / line[4:]
+                  break
+
+          def pressure_totals(path):
+              totals = {}
+              for line in lines(path):
+                  kind, *fields = line.split()
+                  for field in fields:
+                      key, _, value = field.partition("=")
+                      if key == "total" and value.isdigit():
+                          totals[kind] = int(value)
+              return totals
+
+          start = time.monotonic()
+          baseline = counters(cgroup / "memory.events") if cgroup else {}
+          for _ in range(240):  # every 30 seconds through the two-hour job limit
+              mem = counters(Path("/proc/meminfo"))
+              events = counters(cgroup / "memory.events") if cgroup else {}
+              psi = pressure_totals(cgroup / "memory.pressure") if cgroup else {}
+              try:
+                  disk = os.statvfs(sys.argv[1])
+                  disk_free = disk.f_bavail * disk.f_frsize
+              except OSError:
+                  disk_free = -1
+              sample = {
+                  "elapsed_s": int(time.monotonic() - start),
+                  "ram_available_kib": mem.get("MemAvailable", -1),
+                  "swap_free_kib": mem.get("SwapFree", -1),
+                  "swap_total_kib": mem.get("SwapTotal", -1),
+                  "disk_available_bytes": disk_free,
+                  "psi_some_total_us": psi.get("some", -1),
+                  "psi_full_total_us": psi.get("full", -1),
+              }
+              for key in ("oom", "oom_kill"):
+                  sample[key + "_delta"] = (events[key] - baseline[key]
+                                             if key in events and key in baseline else -1)
+              print("runner_sample", json.dumps(sample))
+              time.sleep(30)
+          PYTHON
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true' EXIT
+          magus buzz hack/ci/merge-queue.buzz -- validate --change "$CHANGE"
 
       # The directory's contents become the artifact's root: verdicts.jsonl, and
       # <change>.bundle when the regeneration committed anything. A red candidate still
