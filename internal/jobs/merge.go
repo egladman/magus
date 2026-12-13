@@ -366,6 +366,25 @@ func UnmergedAgainst(ctx context.Context, root string, rows []job.Job, tries job
 	return report
 }
 
+// Dismissed lists the follow-ups of a tree forked from root that a row's Deferred answers
+// with a reason alone. Why is that reason. Listing them keeps set-aside work in view.
+func Dismissed(root string, rows []job.Job, tries job.Attempts) []job.Unmerged {
+	var out []job.Unmerged
+	for _, row := range rows {
+		result := tries.Result(row.ID)
+		if result == nil || row.ServerRun() || !ownTree(rows, root, row) {
+			continue
+		}
+		for _, item := range result.FollowUps {
+			i := slices.IndexFunc(row.Deferred, func(d job.Deferred) bool { return d.Item == item })
+			if i >= 0 && row.Deferred[i].Reason != "" && row.Deferred[i].Job == "" {
+				out = append(out, job.Unmerged{Job: row.ID, Item: item, Why: row.Deferred[i].Reason})
+			}
+		}
+	}
+	return out
+}
+
 // unanswered are the items no answer on row settles. An answer naming a row
 // the store lost settles nothing.
 func unanswered(rows []job.Job, row job.Job, items []string, why string) []job.Unmerged {
