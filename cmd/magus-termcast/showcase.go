@@ -57,20 +57,20 @@ func showcaseScript() []showcaseStep {
 		tab   = "\t"
 	)
 	return []showcaseStep{
-		{keys: "PS1='$ '\n", settle: 300 * time.Millisecond},
+		{keys: "export TERM=xterm-256color PS1='$ '\n", settle: 300 * time.Millisecond},
 		{keys: "clear\n", settle: 300 * time.Millisecond},
 
 		// 1. Cold. Real work, so the band is drawn against a run that is
 		//    actually doing something.
-		{keys: "magus run ci" + enter, settle: 4 * time.Second, frame: true},
+		{keys: "magus run ci" + enter, settle: 9 * time.Second, frame: true},
 
 		// 2. Warm. The same command, and the whole reason the cache exists.
-		{keys: "magus run ci" + enter, settle: 2 * time.Second, frame: true},
+		{keys: "magus run ci" + enter, settle: 4 * time.Second, frame: true},
 
 		// 3. Failures pinned, and the prompt that makes them actionable. This
 		//    is the view a transcript cannot show: the tree grouped by
 		//    project, the selected failure's captured output beside it.
-		{keys: "magus run audit" + enter, settle: 3 * time.Second, frame: true},
+		{keys: "magus run audit" + enter, settle: 5 * time.Second, frame: true},
 
 		// 4. Move the selection: the preview follows it.
 		{keys: down, settle: 900 * time.Millisecond, frame: true},
@@ -99,7 +99,7 @@ func showcaseScript() []showcaseStep {
 		{keys: "auth", settle: 1200 * time.Millisecond, frame: true},
 		{keys: esc, settle: 600 * time.Millisecond},
 
-		{keys: "exit\n", settle: 400 * time.Millisecond},
+		{keys: "\x15exit 0\n", settle: 400 * time.Millisecond},
 	}
 }
 
