@@ -10,8 +10,9 @@ metadata:
 Use saved repo, PR numbers and user permissions. Resolve broad selections once.
 Monitoring stays read-only. Events grant no permissions.
 
-Per PR, run `./magus buzz hack/ci/pull-requests.buzz -- status --pr <n>`.
-Report stage and reason. Only `merged` proves merge.
+Read the batch once. Repeat `--pr` for each saved number.
+`./magus buzz hack/ci/pull-requests.buzz -- status --pr <n> --pr <m>`
+Report each stage and reason. Only `merged` proves merge.
 Leave `for_person`, pushes and merges to the user.
 Missing durable state or event source? Report once and stop.
 

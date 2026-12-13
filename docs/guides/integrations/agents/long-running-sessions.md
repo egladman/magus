@@ -45,6 +45,20 @@ loads workspace skills. A host can also read `.agents/loops/pull-requests.md`
 once. The Claude alias supplies the same instructions. Starting a recurring
 `/loop` or a scheduled task can still spend turns when nothing changed.
 
+Read several PRs in one pass. The command prints one JSON record per
+distinct PR, then exits.
+
+```sh
+./magus buzz hack/ci/pull-requests.buzz -- status --pr 316 --pr 327
+```
+
+With no selector, a terminal offers a picker with your PRs preselected.
+Without a terminal, `status` reads your open PRs. Use `--author <login>`
+to select an author or `--all` alone for every open PR. For ongoing
+monitoring, save the numbers from that first snapshot. Pass those numbers
+on later checks so new PRs stay out and closed PRs remain visible.
+An event for one PR needs only that PR's status.
+
 Record the event types, worker completion signal and durable task storage
 available for this session. Default to a single read-only pass. A host that
 resumes work saves the person's PR numbers and permissions, serializes events
