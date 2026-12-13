@@ -20,10 +20,8 @@ skill bodies anywhere.
 | destination         | read by                                         |
 | ------------------- | ----------------------------------------------- |
 | `.claude/skills/`   | [Claude Code](claude-code.md), and OpenCode too |
-| `.agents/skills/`   | [Codex](codex.md) and other Agent Skills hosts  |
+| `.agents/skills/`   | [Codex](codex.md) and [Cursor](cursor.md)       |
 | `.opencode/skills/` | [OpenCode](opencode.md)                         |
-
-[Cursor](cursor.md) reads none of these; it takes its guidance from `AGENTS.md`.
 
 The catalog itself lives in the [skills reference](../../../reference/skills/index.md),
 generated from the same embedded bodies, so it is never a second description
@@ -72,12 +70,13 @@ has not picked up the changes. For tool discovery, see [MCP](../mcp.md).
 
 ## Choose a skill form deliberately
 
-Each shipped skill has a short and a full rendering. Workspace skills can have one body. `--skill-form` picks
+Each shipped skill has a short and a full rendering. Workspace skills can have
+one body. `--skill-form` picks
 which an install writes: `both` (the default), `short`, or `full`.
 
 |               | what it carries                                                                              | who it is for                                          |
 | ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `<name>`      | the enumeration dropped, the judgment kept                                                   | the usual entry point                             |
+| `<name>`      | the enumeration dropped, the judgment kept                                                   | the usual entry point                                   |
 | `<name>-full` | every mechanical step spelled out, plus the rationale for each and what goes wrong otherwise | a reader who needs the worked steps |
 
 ```text
@@ -165,8 +164,8 @@ doing.
 
 ## Drift
 
-Every installed file, and the `AGENTS.md` block, carries a generated stamp with
-the agent-skill version and the knowledge schema version. `magus doctor`
+Each generated skill and the managed `AGENTS.md` block carry a stamp with
+the format, knowledge API version and content digest. `magus doctor`
 compares those against the running binary for every well-known location it finds
 installed (`.agents/skills`, `.claude/skills`, `.opencode/skills`, and the
 `AGENTS.md` block), so a magus upgrade that changes the tools shows up as
@@ -197,14 +196,13 @@ line in every session.
 Put that last kind in a local skill next to the installed ones, under a name
 magus does not ship, `magus-local-development` by convention. `magus agent
 install` writes only the names it ships and `magus doctor` grades only
-those, so a local skill is neither overwritten nor reported as drift, and no
-configuration is needed to make a host find it. The `magus-workspace-rules`
+those. Put the local skill in a directory the host reads, or link it during setup. The `magus-workspace-rules`
 skill carries the stamp format and the rest of the method. When a local rule
 turns out to be true everywhere, it graduates upstream as a pull request against
 `internal/agent/skills/`, or as an issue quoting the stamped rule.
 
-A skill loads only when a brief names it or a hook demands it, so a rule that must
-hold on every edit belongs in the instruction file despite what that costs. The local
-skill is for guidance one kind of task needs. Contributors to magus itself find the
+A host may select a skill from its description or load it by name. Neither
+proves a check ran. Put a condition that must hold on every edit in a guard,
+validation step or test. Keep judgment and handoff guidance in the local skill. Contributors to magus itself find the
 full set of homes in
 [Where a rule lives](https://github.com/egladman/magus/blob/main/CONTRIBUTING.md#where-a-rule-lives).
