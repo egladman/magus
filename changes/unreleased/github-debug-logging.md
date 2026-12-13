@@ -1,5 +1,5 @@
 ### Changed
 
-- GitHub Actions reruns with debug logging enabled now include magus debug records
-  from setup, workflow steps and merge queue hooks. Diagnostics go to stderr in
-  JSON by default so multi-line arguments stay within one log record.
+- **GitHub Actions debug reruns include magus debug logs.** Setup, workflow steps
+  and merge queue hooks write diagnostics to stderr in JSON by default, so a
+  multiline argument stays in one log record.
