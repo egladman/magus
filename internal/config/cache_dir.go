@@ -22,7 +22,7 @@ func CacheDir(root string, cfg Config) string {
 	return filepath.Join(root, ".magus")
 }
 
-// StoreDir shares <user cache>/magus/builds/<repo>-<hash12> across worktrees
+// StoreDir shares <user cache>/magus/workspaces/<repo>/<hash12> across worktrees
 // and clones. An explicit cache.dir keeps entries beside the checkout journals.
 // A missing user cache is an error because silently falling back would rebuild
 // every key in every worktree.
@@ -34,5 +34,5 @@ func StoreDir(root string, cfg Config) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve the shared cache dir, set XDG_CACHE_HOME to a writable absolute path or cache.dir: %w", err)
 	}
-	return vcs.StateDir(base, "builds", root)
+	return vcs.StateDir(base, "workspaces", root)
 }

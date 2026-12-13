@@ -4605,7 +4605,7 @@ func (s *LeaseBoundarySuite) TestCopyIntoTheUserConfigIsRefused() {
 }
 
 func (s *LeaseBoundarySuite) TestTeeIntoTheSharedCacheIsRefused() {
-	s.Contains(s.deny("echo x | tee "+filepath.Join(os.Getenv("XDG_CACHE_HOME"), "magus", "builds", "k")), "magus's own cache directory")
+	s.Contains(s.deny("echo x | tee "+filepath.Join(os.Getenv("XDG_CACHE_HOME"), "magus", "workspaces", "repo", "k")), "magus's own cache directory")
 }
 
 func (s *LeaseBoundarySuite) TestUnleasedWriteIntoTheJobLedgerIsNotGraded() {

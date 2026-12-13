@@ -945,7 +945,7 @@ by construction. Rendering that committed capture IS pure, so
 ## On disk: just files
 
 The cache's entries live in one store per repository, shared by every worktree and
-clone of it: **`<user cache>/magus/builds/<repo>-<hash>/`**, where the user cache is
+clone of it: **`<user cache>/magus/workspaces/<repo>/<hash>/`**, where the user cache is
 `$XDG_CACHE_HOME` (`~/.cache` when unset) and the repository is named the way
 magus's other per-repository stores name it, by its default remote, or by its main
 checkout when it has none. A key holds no absolute path, so a target one worktree
@@ -955,7 +955,7 @@ checkout, because a store that quietly stopped being shared would rebuild every 
 every worktree. The run header and `magus doctor` name the store:
 
 ```text
-cache: local (read+write) in /home/me/.cache/magus/builds/api-3f2a9c01b7de
+cache: local (read+write) in /home/me/.cache/magus/workspaces/api/3f2a9c01b7de
 ```
 
 Each checkout keeps what is its own in **`.magus/`** in the workspace root: the
@@ -965,7 +965,7 @@ stays there too, since it records absolute paths. `cache.dir` in `magus.yaml` (o
 `MAGUS_CACHE_DIR`) puts the entries back in that one directory with everything else.
 
 ```text
-<user cache>/magus/builds/<repo>-<hash>/
+<user cache>/magus/workspaces/<repo>/<hash>/
 ├── cas/         content-addressed blobs, sharded by the first two hex chars
 │   └── ab/ab34...f0      one file per unique output content (deduplicated)
 ├── manifests/   one JSON manifest per cache entry

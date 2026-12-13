@@ -105,7 +105,7 @@ export fun build(ctx: magus\Context, args: [str]) > void {
 
 	storeA, err := config.StoreDir(repo.Root(), config.Config{})
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(home, "magus", "builds"), filepath.Dir(storeA))
+	assert.Equal(t, filepath.Join(home, "magus", "workspaces"), filepath.Dir(filepath.Dir(storeA)))
 	storeB, err := config.StoreDir(wt.Root(), config.Config{})
 	require.NoError(t, err)
 	assert.Equal(t, storeA, storeB, "every worktree of one repository resolves one store")
