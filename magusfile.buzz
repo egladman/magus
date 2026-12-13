@@ -9,6 +9,8 @@ import "./magusfiles/release/commits" as commits;
 import "./hack/policy/commits" as wording;
 import "./hack/policy/pull_requests" as descriptions;
 import "./magusfiles/release/changelog" as changelog;
+import "./magusfiles/release/blockers" as blockers;
+import "./docs/lib/adr" as adr;
 import "./magusfiles/quality/advisories" as advisories;
 import "./hack/ci/modules/deviations" as deviations;
 import "spells/git/hooks" as githooks;
@@ -307,6 +309,7 @@ magus\project({
         },
         "pr-title": {"skip_cache": "judges the pull request event, which no file input carries"},
         "pr-changelog": {"skip_cache": "judges the pull request event and the base ref, which no file input carries"},
+        "pr-decisions": {"skip_cache": "judges the last stable tag and the base ref, which no file input carries"},
         "pr-description": {"skip_cache": "judges the title and description its flags carry, which no file input holds"},
         "pr-commits": {"skip_cache": "judges the commit messages against the base ref, which no file input carries"},
         "git-hooks-remove": {"skip_cache": "reconciles the git hooks directory, which is outside the tree and no input carries"},
@@ -1053,6 +1056,64 @@ export fun pr_changelog(ctx: magus\Context, args: [str]) > void !> any {
         return;
     }
     magus\log.info("pr-changelog: {added.len()} changelog fragment(s) cover {owed.len()} public API path(s)");
+}
+
+// shownAt is the file at a revision, or null when it did not exist there.
+fun shownAt(rev: str, path: str) > str? {
+    final shown = vcs\cmd(["show", "{rev}:./{path}"], opts: vcs\CommandOptions{ quiet = true, allowFailure = true }).value;
+    if (shown == null or !shown!.ok) { return null; }
+    return shown!.stdout;
+}
+
+// Fails a pull request that edits a decision record a stable release shipped.
+// Amendments and superseding stay open. A new status proposed fails too.
+export fun pr_decisions(ctx: magus\Context, args: [str]) > void !> any {
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final base = baseResult.value!;
+    final changedResult = vcs\changedFiles(base);
+    if (changedResult.error -> failed) { throw failed.message; }
+    final changed = mut [<str>];
+    foreach (f in changedResult.value!) {
+        if (f.value.startsWith("docs/decisions/") and adr\adrNumber(f.value) != "") { changed.append(f.value); }
+    }
+    final problems = mut [<str>];
+    foreach (path in changed) {
+        if (fs\exists(path) == false) { continue; }
+        if (adr\status(fs\readFile(path)).startsWith("proposed") == false) { continue; }
+        final before = shownAt(base, path: path);
+        if (before == null or adr\status(before!).startsWith("proposed") == false) {
+            problems.append("{path} sets status proposed, which is now written draft. Write status: draft.");
+        }
+    }
+    final tag = releases\currentVersion("");
+    if (tag == "") {
+        problems.append("no stable release tag is in this checkout, so no record can be held to what shipped. "
+            + "Run git fetch --tags, then rerun.");
+    } else {
+        final listed = vcs\cmd(["ls-tree", "--name-only", tag, "docs/decisions/"]);
+        if (listed.error -> failed) { throw failed.message; }
+        final shipped = listed.value!.stdout.trim().split("\n");
+        if (shipped.len() == 1 and shipped[0] == "") {
+            magus\log.info("pr-decisions: {tag} ships no decision record, so none is frozen");
+        }
+        foreach (path in changed) {
+            if (shipped.indexOf(path) == null) { continue; }
+            final was = shownAt(tag, path: path);
+            if (was == null) { continue; }
+            final restore = "Restore the text with git checkout {tag} -- {path}, then add the amendment.";
+            if (fs\exists(path) == false) {
+                problems.append("{path} shipped in {tag}, and it is deleted or renamed. A shipped record stays where it is. "
+                    + "Restore it with git checkout {tag} -- {path}.");
+                continue;
+            }
+            foreach (problem in adr\frozenProblems(path, now: fs\readFile(path), was: was!)) {
+                problems.append(problem.replace("a stable release", with: tag) + " " + restore);
+            }
+        }
+    }
+    if (problems.len() > 0) { throw "pr-decisions: " + problems.join("\npr-decisions: "); }
+    magus\log.info("pr-decisions: {changed.len()} changed decision record(s) hold to what shipped in {tag}");
 }
 
 // Fails a pull request whose commits carry an attribution that reaches main.
@@ -1838,7 +1899,13 @@ export fun release_build(ctx: magus\Context, args: [str]) > void !> any {
     // `**`: this target stages into dist/<goos>-<goarch>/, which `*` would miss.
     ctx.writesFiles(["dist/**"]);
     // Every release run builds here first, however its tag was pushed.
-    _ = proc\exec("go", args: ["run", "./cmd/magus-utils", "dev-shims"], dir: ".");
+    final releaseTag = exact_release_tag();
+    if (releaseTag.error -> tagFailed) { throw tagFailed.message; }
+    final held = blockers\blockers(releaseTag.value!);
+    if (held.error -> heldFailed) { throw heldFailed.message; }
+    foreach (blocker in held.value!) {
+        if (blocker.ok == false) { throw "release-build: {blocker.name}: {blocker.detail}"; }
+    }
     var goos = "";
     var goarch = "";
     if (args.len() == 1) {
@@ -2249,12 +2316,14 @@ fun release_checks(wouldBeTags: [str], rootVersion: str, alreadyThere: [str]) > 
         }
 
         // (e) release_build's refusal, asked before a tag burns the version.
-        final shims = proc\exec("go", args: ["run", "./cmd/magus-utils", "dev-shims"], dir: ".",
-            opts: proc\ExecOptions{quiet = true, allowFailure = true});
-        if (shims.ok) {
-            checks.append(passed("development-only shims", shims.stdout.trim()));
-        } else {
-            checks.append(failed("development-only shims", shims.stderr.trim()));
+        final held = blockers\blockers(if (rootVersion == "") "" else "v" + rootVersion);
+        if (held.error -> heldFailed) { return result\Result::<[Verdict]>{ error = heldFailed }; }
+        foreach (blocker in held.value!) {
+            if (blocker.ok) {
+                checks.append(passed(blocker.name, blocker.detail));
+            } else {
+                checks.append(failed(blocker.name, blocker.detail));
+            }
         }
 
         // (b) Simulates version() on the tagged commit. Gated only on a root tag: a

@@ -81,7 +81,7 @@ magus graph export -o json  # the whole graph
 
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
 | --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
-| [.](MAGUS.md)                                                               |      74 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| [.](MAGUS.md)                                                               |      75 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
 | [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                     |
@@ -126,6 +126,7 @@ magus graph export -o json  # the whole graph
 | `pr-title`                     | Fails a pull request title that is not a conventional commit subject, or whose subject is not imperative or carries a selling word.                                                                                            |
 | `pr-description`               | Fails a pull request whose title or description the guard's pull-request-text rule would deny.                                                                                                                                 |
 | `pr-changelog`                 | Fails a breaking pull request, or one that changes a public API lock or page, without a changelog fragment under changes/unreleased/, and any malformed fragment.                                                              |
+| `pr-decisions`                 | Fails a pull request that edits a decision record a stable release shipped.                                                                                                                                                    |
 | `pr-commits`                   | Fails a pull request whose commits carry an attribution that reaches main.                                                                                                                                                     |
 | `pr-deliberate-break`          | Lists the deviation lines a pull request adds and the gate files it edits.                                                                                                                                                     |
 | `git-hooks-remove`             | Deletes the shims once installed from hack/git-hooks, and no other hook.                                                                                                                                                       |
