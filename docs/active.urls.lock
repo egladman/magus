@@ -103,6 +103,7 @@ concepts/concurrency/
 concepts/dependencies/
 concepts/engines/
 concepts/generated-files/
+concepts/image-layers/
 concepts/knowledge/
 concepts/knowledge/historymetrics/
 concepts/knowledge/insight/
@@ -225,6 +226,12 @@ decisions/0068-a-hold-protects-only-what-a-job-owns/
 decisions/0070-a-started-session-is-a-worker-while-it-holds-a-lease/
 decisions/0071-a-spell-decides-its-slots-and-passes-them-as-flags/
 decisions/0072-a-gopherbuzz-session-frees-its-values-while-it-runs/
+decisions/0073-buzz-debugging-is-one-stop-loop/
+decisions/0074-release-branches-run-ci-from-the-default-branch/
+decisions/0075-a-process-run-in-a-container-writes-one-image-layer/
+decisions/0076-a-library-under-libs-is-a-nested-module-that-imports-nothing-of-magus-outside-libs/
+decisions/0077-hack-is-emptied-before-it-is-judged/
+decisions/0080-sized-integers-in-buzz/
 dependencies/
 design/
 design/judgment/
@@ -375,6 +382,8 @@ glossary/command-bar/
 glossary/concurrency/
 glossary/console-app/
 glossary/console/
+glossary/container-api/
+glossary/container/
 glossary/daemon/
 glossary/diagnostic-code/
 glossary/dispose/
@@ -389,6 +398,8 @@ glossary/invocation/
 glossary/job/
 glossary/knowledge-graph/
 glossary/latency/
+glossary/layer/
+glossary/layout/
 glossary/lease-id/
 glossary/lease/
 glossary/live-link/
@@ -404,11 +415,14 @@ glossary/output-reference/
 glossary/ownership/
 glossary/pane/
 glossary/percentile/
+glossary/persistent-directory/
 glossary/pool-mode/
 glossary/pool/
 glossary/project/
 glossary/queued/
 glossary/remote-cache/
+glossary/retained-image/
+glossary/root-filesystem/
 glossary/run/
 glossary/sandbox/
 glossary/scope-test/
@@ -427,6 +441,7 @@ glossary/trace/
 glossary/trend/
 glossary/volatility/
 glossary/ward/
+glossary/whiteout/
 glossary/window/
 glossary/workspace/
 guides/
@@ -496,11 +511,13 @@ guides/reviewing-changes/
 guides/security-scanning/
 guides/setup/
 guides/setup/assemble-oci-image/
+guides/setup/build-an-image-one-layer-at-a-time/
 guides/setup/build-from-source/
 guides/setup/container-image/
 guides/setup/linux/
 guides/setup/macos/
 guides/setup/mise/
+guides/setup/name-a-container-api/
 guides/setup/shell-setup/
 guides/setup/uninstall/
 guides/setup/verify/
@@ -614,6 +631,7 @@ reference/buzz/archive/
 reference/buzz/base64/
 reference/buzz/buzz/
 reference/buzz/charm/
+reference/buzz/container/
 reference/buzz/crypto/
 reference/buzz/csv/
 reference/buzz/diagram/
@@ -636,9 +654,26 @@ reference/buzz/layout/
 reference/buzz/lcov/
 reference/buzz/log/
 reference/buzz/magus/
+reference/buzz/magus/analyzer/
+reference/buzz/magus/analyzer/adapter/
+reference/buzz/magus/analyzer/analyzer/
+reference/buzz/magus/analyzer/finding/
+reference/buzz/magus/analyzer/generated-code-lives-in-gen/
+reference/buzz/magus/analyzer/generated-go-packages-name-their-owner/
+reference/buzz/magus/analyzer/golangci/
+reference/buzz/magus/analyzer/lockfiles-are-sorted/
+reference/buzz/magus/analyzer/magusfiles-hold-no-tests/
+reference/buzz/magus/analyzer/markdown-carries-no-mermaid/
+reference/buzz/magus/analyzer/package-install-targets-never-replay/
+reference/buzz/magus/analyzer/package-manifests-carry-no-scripts/
+reference/buzz/magus/analyzer/policy/
+reference/buzz/magus/analyzer/runner/
+reference/buzz/magus/analyzer/stubs-never-reach-main/
+reference/buzz/magus/analyzer/support/
 reference/buzz/markdown/
 reference/buzz/math/
 reference/buzz/merge/
+reference/buzz/mergequeue/
 reference/buzz/modeltiers/
 reference/buzz/net/
 reference/buzz/notify/
@@ -898,6 +933,7 @@ reference/codes/sandbox/MGS3066/
 reference/codes/sandbox/MGS3067/
 reference/codes/sandbox/MGS3068/
 reference/codes/sandbox/MGS3069/
+reference/codes/sandbox/MGS3073/
 reference/codes/services/
 reference/codes/services/MGS5001/
 reference/codes/services/MGS5002/
@@ -1379,6 +1415,7 @@ tags/comments/
 tags/commit/
 tags/compatibility/
 tags/completion/
+tags/concepts/
 tags/concurrency/
 tags/config/
 tags/configuration/
@@ -1488,6 +1525,7 @@ tags/graphml/
 tags/grpc/
 tags/guard/
 tags/guide/
+tags/hack/
 tags/hang/
 tags/harness/
 tags/history-metrics/
@@ -1498,6 +1536,7 @@ tags/host-modules/
 tags/hotspots/
 tags/http/
 tags/image/
+tags/images/
 tags/impact/
 tags/import/
 tags/imports/
@@ -1519,6 +1558,7 @@ tags/jsonl/
 tags/judgment/
 tags/keep-warm/
 tags/kernel/
+tags/key/
 tags/kind/
 tags/knowledge-graph/
 tags/knowledge-workspaces/
@@ -1526,6 +1566,7 @@ tags/knowledge/
 tags/kubernetes/
 tags/landlock/
 tags/language/
+tags/layer/
 tags/layering/
 tags/layers/
 tags/layout/
@@ -1570,6 +1611,7 @@ tags/memory-mb/
 tags/memory/
 tags/merge-queue/
 tags/merge/
+tags/mergequeue/
 tags/mgs-1010/
 tags/mgs-1051/
 tags/mgs-1052/
@@ -1738,6 +1780,7 @@ tags/stale/
 tags/stall/
 tags/state/
 tags/status/
+tags/std/
 tags/stdin/
 tags/stdio/
 tags/stdlib/
@@ -1769,6 +1812,7 @@ tags/tokens/
 tags/toml/
 tags/toolchain/
 tags/tools/
+tags/trace/
 tags/troubleshooting/
 tags/tty/
 tags/tui/

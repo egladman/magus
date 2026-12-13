@@ -1589,7 +1589,7 @@ proofread:
     internal/parsecache/shared.go: {code-comment-sentence: 2, provenance: 1}
     internal/petname/petname.go: {code-comment-sentence: 3}
     internal/petname/petname_test.go: {code-comment-sentence: 3, comment-history: 1}
-    internal/pipe/pipe.go: {code-comment-budget: 18, code-comment-sentence: 30, comment-history: 1}
+    internal/pipe/pipe.go: {code-comment-budget: 17, code-comment-sentence: 30, comment-history: 1}
     internal/pipe/pipe_test.go: {code-comment-budget: 1, code-comment-sentence: 8, comment-caps: 3}
     internal/pipe/process.go: {code-comment-budget: 3, code-comment-sentence: 8}
     internal/pipe/relay_darwin.go: {code-comment-budget: 2, code-comment-sentence: 1}
@@ -1736,8 +1736,8 @@ proofread:
     internal/render/md/md_test.go: {code-comment-sentence: 2}
     internal/render/output.go: {code-comment-sentence: 2, comment-history: 1}
     internal/render/render_test.go: {code-comment-budget: 5, code-comment-sentence: 5}
-    internal/render/target_graph.go: {code-comment-budget: 11, code-comment-sentence: 17, comment-caps: 5, comment-history: 1, doc-path: 5}
-    internal/render/target_graph_test.go: {code-comment-budget: 6, code-comment-sentence: 14, comment-caps: 5, comment-history: 2, doc-path: 2}
+    internal/render/target_graph.go: {code-comment-budget: 8, code-comment-sentence: 11, comment-caps: 4, comment-history: 1, doc-path: 5}
+    internal/render/target_graph_test.go: {code-comment-budget: 5, code-comment-sentence: 11, comment-caps: 5, comment-history: 2, doc-path: 1}
     internal/report/envelope.go: {code-comment-budget: 1, code-comment-sentence: 1}
     internal/report/history_dedup.go: {code-comment-sentence: 2}
     internal/report/notice.go: {code-comment-budget: 2, code-comment-sentence: 4}
@@ -2174,7 +2174,7 @@ proofread:
     register_test.go: {code-comment-budget: 7, code-comment-sentence: 8, comment-caps: 4}
     risk.go: {code-comment-budget: 1, code-comment-sentence: 2}
     risk_test.go: {code-comment-sentence: 1}
-    run.go: {code-comment-budget: 117, code-comment-sentence: 159, comment-caps: 60, comment-first-person: 2, comment-history: 8, doc-path: 4, provenance: 2}
+    run.go: {code-comment-budget: 117, code-comment-sentence: 159, comment-caps: 59, comment-first-person: 2, comment-history: 8, doc-path: 4, provenance: 2}
     run_test.go: {code-comment-budget: 63, code-comment-sentence: 73, comment-caps: 22, comment-history: 11, doc-path: 5, provenance: 2}
     sandbox.go: {code-comment-budget: 5, code-comment-sentence: 9}
     sandbox_test.go: {code-comment-sentence: 1}
@@ -2205,7 +2205,7 @@ proofread:
     spells/gitlab/ci/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1, doc-path: 1}
     spells/golang/golangci.buzz: {code-comment-sentence: 1}
     spells/golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    spells/golang/spell.buzz: {code-comment-budget: 16, code-comment-sentence: 36, comment-caps: 25, comment-history: 4, provenance: 2}
+    spells/golang/spell.buzz: {code-comment-budget: 15, code-comment-sentence: 33, comment-caps: 22, comment-history: 4, provenance: 2}
     spells/harness/claude-code-mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
     spells/harness/claude-code/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
     spells/harness/codex/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}

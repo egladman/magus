@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"github.com/egladman/magus/internal/file/record"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/report"
+	"github.com/egladman/magus/internal/sys/pipepeer"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
@@ -299,6 +301,54 @@ wait`
 	}
 	if string(got) != "true" {
 		t.Fatalf("ReadByMagus = %s; the shell forked a stage of this executable to read the pipe", got)
+	}
+}
+
+// TestPollPeersFollowsAHandover: a shell can fork the reader and rest in wait after a
+// listing names it. A listing taken across the handover names nobody. Neither is a
+// verdict while the next listing names the reader.
+func TestPollPeersFollowsAHandover(t *testing.T) {
+	const reader = -1
+	shell := startSleeper(t).Process.Pid
+	require.Eventually(t, func() bool {
+		a, err := pipepeer.Sample(shell)
+		return err == nil && !a.Runnable
+	}, 10*time.Second, 5*time.Millisecond)
+	for name, first := range map[string][]int{"the shell at rest": {shell}, "nobody": nil} {
+		listings := 0
+		peers := func() ([]int, error) {
+			listings++
+			if listings == 1 {
+				return first, nil
+			}
+			return []int{reader}, nil
+		}
+		exec := ancestorShells(func(pid int) ([]string, pipepeer.ExecState) {
+			if pid == reader {
+				return nil, pipepeer.ExecSame
+			}
+			return nil, pipepeer.ExecOther
+		}, map[int]bool{shell: true}, nil)
+		if !pollPeers(context.Background(), peers, exec, func(int) bool { return false }, func(pid int, _ []string) bool { return pid == reader }) {
+			t.Errorf("the first listing named %s and the next the reader, but pollPeers = false", name)
+		}
+	}
+}
+
+// TestPollPeersWarnsAtItsBound: a peer still working toward its command at execWait is
+// judged without proof, and the verdict says so.
+func TestPollPeersWarnsAtItsBound(t *testing.T) {
+	var logged bytes.Buffer
+	prior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(prior) })
+	peers := func() ([]int, error) { return []int{os.Getpid()}, nil }
+	pending := func(int) ([]string, pipepeer.ExecState) { return nil, pipepeer.ExecPending }
+	if pollPeers(context.Background(), peers, pending, func(int) bool { return false }, func(int, []string) bool { return true }) {
+		t.Errorf("no peer exec'd, but pollPeers = true")
+	}
+	if want := fmt.Sprintf("pids=[%d]", os.Getpid()); !strings.Contains(logged.String(), want) {
+		t.Errorf("logged %q at the bound, want a warning with %s", logged.String(), want)
 	}
 }
 
