@@ -1,3 +1,3 @@
 ### Changed
 
-- **Queue validation warns about memory pressure.** The GitHub Actions job logs host memory and swap usage when available memory falls below one eighth of the total or swap usage grows by 512 MiB. Run `magus queue validate -v` to see the same warnings locally.
+- **Queue validation reports memory pressure with debug logging.** Rerun the GitHub Actions job with debug logging to see host memory and swap warnings while the gate runs. Locally, set `MAGUS_LOG_LEVEL=debug` or run `magus queue validate -v`.
