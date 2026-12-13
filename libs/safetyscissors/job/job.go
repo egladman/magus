@@ -583,7 +583,7 @@ type Integration struct {
 // Rejection is a grade that refused the live attempt, At unix seconds.
 type Rejection struct {
 	// Submission numbers the results within an attempt from one.
-	Submission         int                  `json:"submission,omitempty" yaml:"submission,omitempty"`
+	Submission         int                  `json:"submission,omitzero"           yaml:"submission,omitempty"`
 	Unmet              []VerificationStatus `json:"unmet,omitempty"               yaml:"unmet,omitempty"`
 	Violations         []string             `json:"violations,omitempty"          yaml:"violations,omitempty"`
 	At                 int64                `json:"at"                            yaml:"at"`
