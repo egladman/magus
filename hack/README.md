@@ -163,5 +163,5 @@ it holds true, except `support.buzz`, which the rules share.
 
 ## docs/
 
-`hack/docs/screenshots.sh` assembles the site, serves it and captures each committed
+`hack/docs/screenshots.sh` builds the console, serves it and captures each committed
 screenshot through `hack/docs/screenshot.mjs`.

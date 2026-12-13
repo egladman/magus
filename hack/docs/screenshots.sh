@@ -1,26 +1,11 @@
 #!/usr/bin/env bash
 # screenshots.sh - regenerate the committed console screenshots.
 #
-# Why a hack and not a magus target: two reasons, both load-bearing.
+# Run directly with a local Chrome or Chromium. The console treats a loopback
+# /console/ URL as a daemon, so mount the static build at the hosted path.
 #
-# It needs a real browser, and a browser is not a dependency magus should acquire to
-# build itself. Chrome is whatever you already have installed; nothing here is fetched
-# and nothing here runs in CI.
-#
-# And a target wrapping this would deadlock. The assembly below runs three magus
-# commands against this same workspace; invoked from inside a target, the outer run is
-# already holding the root project lock those inner runs need, so it hangs until the
-# timeout rather than failing usefully. Run this script directly.
-#
-# The one thing worth knowing before editing: the console MUST be served from the
-# assembled deploy tree (gen/site), where it lives under /console/. Served from
-# console/gen at a server root instead, the shell never matches its own base path, so an
-# app URL like /dashboard/ does not resolve to an app and every capture silently
-# comes out as the launcher. That mistake costs an hour; the assembly step below is what
-# prevents it.
-#
-#   ./hack/docs/screenshots.sh            # assemble, serve, capture everything
-#   ./hack/docs/screenshots.sh dashboard  # just one, by name
+#   ./hack/docs/screenshots.sh
+#   ./hack/docs/screenshots.sh console-dashboard
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -93,30 +78,35 @@ chrome=$(find_chrome)
 magus_bin=magus
 [ -x ./magus ] && magus_bin=./magus
 
-echo "==> assembling the deploy tree (docs at the root, console under /console/)"
-"$magus_bin" run generate docs --silent
+echo "==> building the console"
 "$magus_bin" run build console --silent
-"$magus_bin" run deploy-generate . --silent
 
 mkdir -p "$out_dir"
-
-echo "==> serving gen/site on 127.0.0.1:$port"
-python3 -m http.server "$port" --bind 127.0.0.1 --directory gen/site >/dev/null 2>&1 &
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/magus-shots.XXXXXX")
+cleanup() {
+  if [ -n "${server:-}" ]; then kill "$server" 2>/dev/null || true; fi
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+mkdir -p "$scratch/site/magus"
+ln -s "$repo_root/console/gen" "$scratch/site/magus/console"
+base="http://127.0.0.1:$port/magus"
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$scratch/site" &
 server=$!
-trap 'kill "$server" 2>/dev/null || true' EXIT
-# Wait for it rather than sleeping a guessed interval.
 for _ in $(seq 1 40); do
-  curl -fsS -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null && break
+  kill -0 "$server"
+  curl -fsS -o /dev/null "$base/console/" 2>/dev/null && break
   sleep 0.25
 done
+curl -fsS -o /dev/null "$base/console/"
 
 for shot in "${shots[@]}"; do
   IFS='|' read -r name path w h scale mobile keys <<<"$shot"
   [ -n "$want" ] && [ "$want" != "$name" ] && continue
   label=$([ "$mobile" = 1 ] && echo "mobile" || echo "desktop")
   echo "==> $name  (${w}x${h} @${scale}x, $label${keys:+, keys $keys})"
-  node "$repo_root/hack/docs/screenshot.mjs" \
-    "$chrome" "http://127.0.0.1:$port/$path" "$out_dir/$name.png" "$w" "$h" "$scale" "$mobile" "${keys:-}"
+  MAGUS_SHOT_PROFILE="$scratch/$name" node "$repo_root/hack/docs/screenshot.mjs" \
+    "$chrome" "$base/$path" "$out_dir/$name.png" "$w" "$h" "$scale" "$mobile" "${keys:-}"
   [ -s "$out_dir/$name.png" ] || { echo "screenshots: $name produced nothing" >&2; exit 1; }
 done
 
