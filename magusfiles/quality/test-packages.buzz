@@ -1,0 +1,53 @@
+import "assert";
+import "result";
+
+export enum Group { all, a, b }
+
+// Five GitHub Actions runs put 48–52% of the summed raced package time before
+// internal/interactive. A path boundary also covers new and tag-only packages.
+export fun selectGroup(listing: str, module: str, cli: str, group: Group) > result\Result::<[str]> {
+    final boundary = module + "/internal/interactive";
+    final selected = mut [<str>];
+    foreach (line in listing.split("\n")) {
+        final pkg = line.trim();
+        if (pkg == "" or pkg == cli) { continue; }
+        if (group == Group.all or (pkg < boundary and group == Group.a) or (pkg >= boundary and group == Group.b)) {
+            selected.append(pkg);
+        }
+    }
+    // Without a package argument, go test silently tests only the current directory.
+    if (selected.len() == 0 or (group == Group.all and selected.len() < 2)) {
+        return result\fail::<[str]>("go list named {selected.len()} raced packages for group {group.value}");
+    }
+    return result\ok::<[str]>(selected);
+}
+
+test "the two raced groups and CLI partition each build tag's package list" {
+    final module = "example.org/project";
+    final cli = module + "/cmd/magus";
+    final base = [module, cli, module + "/cmd/magus-docs", module + "/internal/interactive", module + "/types"];
+    final integration = [module + "/internal/graph/fixture"];
+    final e2e = [module + "/internal/runner/fixture"];
+    foreach (extra in [[<str>], integration, e2e, integration + e2e]) {
+        final listed = base + extra;
+        final text = listed.join("\n") + "\n";
+        final a = selectGroup(text, module: module, cli: cli, group: Group.a).value!;
+        final b = selectGroup(text, module: module, cli: cli, group: Group.b).value!;
+        final all = selectGroup(text, module: module, cli: cli, group: Group.all).value!;
+        assert\equal(a.len() + b.len() + 1, want: listed.len(), message: "every package exactly once");
+        assert\equal(all.len() + 1, want: listed.len(), message: "aggregate count");
+        foreach (pkg in listed) {
+            final inA = a.indexOf(pkg) != null;
+            final inB = b.indexOf(pkg) != null;
+            assert\equal(inA != inB, want: pkg != cli, message: pkg);
+            assert\equal(all.indexOf(pkg) != null, want: pkg != cli, message: pkg);
+        }
+        assert\isTrue(a.indexOf(module) != null, message: "root belongs to the first group");
+        assert\isTrue(b.indexOf(module + "/internal/interactive") != null, message: "boundary belongs to the second");
+    }
+}
+
+test "an empty raced group fails before Go can fall back to the current directory" {
+    final missing = selectGroup("example.org/p\n", module: "example.org/p", cli: "example.org/p/cmd/magus", group: Group.b);
+    assert\isTrue(missing.error != null, message: "empty group");
+}

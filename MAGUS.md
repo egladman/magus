@@ -64,7 +64,7 @@ magus graph export -o json  # the whole graph
 | spell      | `magus query kind=spell`      | `go`, `typescript`, `buzz`                                                                                                                                                       |
 | op         | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
 | tool       | `magus query kind=tool`       |                                                                                                                                                                                  |
-| charm      | `magus query kind=charm`      | `rw`, `cd`, `mutable`                                                                                                                                                            |
+| charm      | `magus query kind=charm`      | `rw`, `cd`, `gha`                                                                                                                                                                |
 | module     | `magus query kind=module`     | `archive`, `base64`, `buzz`                                                                                                                                                      |
 | method     | `magus query kind=method`     |                                                                                                                                                                                  |
 | diagnostic | `magus query kind=diagnostic` | `MGS3009`, `MGS1021`, `MGS3032`                                                                                                                                                  |
@@ -81,7 +81,7 @@ magus graph export -o json  # the whole graph
 
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
 | --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
-| [.](MAGUS.md)                                                               |      74 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| [.](MAGUS.md)                                                               |      76 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
 | [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                     |
@@ -95,7 +95,7 @@ magus graph export -o json  # the whole graph
 | [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                             |
 | libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                            |
-| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `custom-gcl`, `lint`, `proofread-build`          |
+| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `custom-gcl`, `lint`          |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                  |
 | [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                    |
 | [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                |
@@ -154,6 +154,8 @@ magus graph export -o json  # the whole graph
 | `watch`                        | Rebuilds on every debounced change until interrupted.                                                                                                                                                                          |
 | `test`                         | Tests with race detection.                                                                                                                                                                                                     |
 | `cli-test`                     | Tests of the magus CLI, without -race: its TestScripts re-exec the raced binary hundreds of times.                                                                                                                             |
+| `go-test-a`                    | Tests root Go packages preceding internal/interactive in import path order.                                                                                                                                                    |
+| `go-test-b`                    | Tests root Go packages from internal/interactive onward in import path order.                                                                                                                                                  |
 | `coverage-render`              | Renders the three language coverage badges into gen/site/assets/.                                                                                                                                                              |
 | `coverage-measure`             | Writes the profiles coverage_render merges, except the console's: the console imports this project, so run `magus run test console` beside it.                                                                                 |
 | `buzz-test`                    | Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's embedded engine, and writes their merged line coverage.                                                                                    |
