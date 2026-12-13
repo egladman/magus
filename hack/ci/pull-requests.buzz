@@ -1196,7 +1196,7 @@ export fun classify(p: Pull, open: [Pull], facts: Facts) > Record {
     final r = decideAction(p, open: open, facts: facts, stage: stage, verdict: verdict);
     var merge = "";
     final mergeable = verdict.state == "green";
-    if (mergeable and MERGE_READY_STAGES.indexOf(stage) != null and p.mergeable == "MERGEABLE") {
+    if (!p.fork and r.action != "for-person" and mergeable and MERGE_READY_STAGES.indexOf(stage) != null and p.mergeable == "MERGEABLE") {
         merge = requeueCommand(p);
     }
     return Record{ pr = r.pr, head = r.head, base = r.base, state = verdict.state, stage = stage, reason = r.reason,
@@ -1289,7 +1289,7 @@ fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdi
     }
     final tops = stackTops(p, open: open, depth: 0);
     if (tops.len() > 1) {
-        return newRecord(p, action: "fix", tier: DESIGN,
+        return newRecord(p, action: "for-person", tier: "",
             reason: "the stack on it branches; a person picks which top carries the queue label", evidence: plain);
     }
     var top: int? = null;
@@ -1298,6 +1298,15 @@ fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdi
     }
     return newRecord(p, action: "queue", tier: "", reason: "green on a current base",
         evidence: newEvidence(p, conflicts: [<str>], parent: null, top: top, rerun: [<str>], sensitive: sensitive, drifted: [<str>]));
+}
+
+// A host can request only the action advertised here. A status record also
+// serves manual workflows, so its action can reach further than a single wake.
+final WAKE_ACTIONS = ["fix", "merge-base", "rerun"];
+
+fun wakeAction(r: Record) > str {
+    if (r.fork or r.oid == "" or WAKE_ACTIONS.indexOf(r.action) == null) { return ""; }
+    return r.action;
 }
 
 // render is the status line: the record with the evidence it holds and nothing empty.
@@ -1358,6 +1367,12 @@ export fun render(r: Record) > str {
     doc["reason"] = r.reason;
     doc["action"] = r.action;
     doc["tier"] = r.tier;
+    final wake = wakeAction(r);
+    if (wake != "") {
+        doc["wake"] = wake;
+    } else if (r.action != "none") {
+        doc["for_person"] = r.reason;
+    }
     if (r.merge != "") {
         doc["merge"] = r.merge;
     }
@@ -1530,7 +1545,7 @@ export fun parseSelector(step: str, argv: [str]) > result\Result::<Selector> {
             final oid = args.values["--oid"] ?? "";
             final action = args.values["--action"] ?? "";
             if (prs.len() != 1 or args.unknown.len() > 0 or args.positionals.len() > 0 or oid == ""
-                or ["fix", "merge-base", "rerun"].indexOf(action) == null) {
+                or WAKE_ACTIONS.indexOf(action) == null) {
                 return result\fail::<Selector>("pull-requests: wake needs one PR, its head and a permitted action\n{usage}");
             }
             return result\ok::<Selector>(Selector{ prs = prs, oid = oid, action = action });
@@ -1994,7 +2009,7 @@ fun wakeRefusal(sel: Selector, rows: [Record]) > str {
     }
     final r = rows[0];
     if (r.fork) { return "a fork needs a person"; }
-    if (r.oid == "" or r.oid != sel.oid or r.action != sel.action) {
+    if (sel.action == "" or r.oid != sel.oid or wakeAction(r) != sel.action) {
         return "head or action changed; read status again";
     }
     return "";
@@ -2032,6 +2047,10 @@ fun apply(sel: Selector) > result\Result::<bool> {
         return result\Result::<bool>{ error = err };
     }
     foreach (r in read.value!) {
+        if (r.action == "for-person") {
+            std\print(encode({"pr": r.pr, "action": r.action, "for_person": r.reason}));
+            continue;
+        }
         foreach (cmd in applyCommands(r, method: sel.method)) {
             final ran = capture(cmd[0], args: cmd.sub(1));
             if (ran.error -> err) {
@@ -3505,7 +3524,9 @@ test "a green pull request is queued, a stack by the label on its top" {
     assert\equal(classify(mid, open: [lone, mid, top], facts: Facts{}).evidence.parent, want: 1, message: "the middle waits on the bottom");
 
     final fork = Pull{ number = 4, head = "d", base = "a" };
-    assert\equal(classify(lone, open: [lone, mid, fork], facts: Facts{}).tier, want: "design", message: "a branching stack");
+    final branch = classify(lone, open: [lone, mid, fork], facts: Facts{});
+    assert\equal([branch.action, branch.tier, branch.merge, wakeAction(branch)], want: ["for-person", "", "", ""], message: "a branching stack needs a person");
+    assert\isTrue(render(branch).indexOf(`"for_person"`) != null, message: "handoff");
     final pending = Pull{ number = 1, checks = [Check{ name = "t", conclusion = "PENDING" }] };
     assert\equal(classify(pending, open: [pending], facts: Facts{}).action, want: "none", message: "checks running");
     final unknown = Pull{ number = 1, mergeable = "UNKNOWN" };
@@ -3594,7 +3615,7 @@ test "no tier goes only with no action or one apply takes" {
     foreach (p in ps) {
         final r = classify(p, open: ps, facts: Facts{});
         if (r.tier == "") {
-            assert\equal(["none", "queue", "rerun"].indexOf(r.action) != null, want: true, message: "#{p.number} {r.action}");
+            assert\equal(["none", "queue", "rerun", "for-person"].indexOf(r.action) != null, want: true, message: "#{p.number} {r.action}");
         } else {
             assert\equal(r.action != "none" and r.action != "queue" and r.action != "rerun", want: true, message: "#{p.number} {r.action}");
         }
@@ -3602,9 +3623,9 @@ test "no tier goes only with no action or one apply takes" {
 }
 
 test "a status line carries the record and only the evidence it has" {
-    final p = Pull{ number = 9, head = "h", mergeable = "CONFLICTING" };
+    final p = Pull{ number = 9, head = "h", oid = "abc", mergeable = "CONFLICTING" };
     final r = classify(p, open: [p], facts: Facts{ conflicts = [Conflict{ path = "a.go" }] });
-    final want = `{"pr":9,"head":"h","oid":"","fork":false,"base":"main","state":"running","stage":"conflicting","reason":"conflicts with main in source","action":"merge-base","tier":"design","evidence":{"conflicts":["a.go"]}}`;
+    final want = `{"pr":9,"head":"h","oid":"abc","fork":false,"base":"main","state":"running","stage":"conflicting","reason":"conflicts with main in source","action":"merge-base","tier":"design","wake":"merge-base","evidence":{"conflicts":["a.go"]}}`;
     assert\equal(render(r), want: want, message: "one line");
 }
 

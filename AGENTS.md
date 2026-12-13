@@ -102,6 +102,11 @@ saying it, delete it here.
 
 ## Binary
 
+Before bootstrap, read tracked workspace skills directly from
+`.agents/skills/<name>/SKILL.md`. If a generated skill is missing, follow
+the fresh checkout steps below. A binary alone does not prove the host
+can load the workspace skills.
+
 - `./magus run go-build .` links the development binary, installs every declared
   harness, and verifies hook wiring. It never requires a provider's optional plugin.
 - A fresh worktree has no `./magus`, and the guard names two lines. The first is
