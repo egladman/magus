@@ -441,10 +441,56 @@ export fun dashColumns(line: str, text: str) > [int] {
     return cols;
 }
 
+// Library overviews introduce the package before the first example or API list.
+// Nested READMEs include benchmark reports and fixtures with different readers.
+fun libraryIntro(file: str, lines: [str]) > Finding? {
+    final parts = file.split("/");
+    if (parts.len() != 3 or parts[0] != "libs" or parts[2] != "README.md") { return null; }
+
+    var words = 0;
+    var n = 0;
+    foreach (line in lines) {
+        n = n + 1;
+        final t = line.trim();
+        if (t == "") {
+            if (words > 0) { break; }
+            continue;
+        }
+        if (t.startsWith("# ") and words == 0) { continue; }
+        if (t.startsWith("#") or t.startsWith("|") or fenceRun(t) != "" or LIST_ITEM.match(t) != null) { break; }
+        foreach (word in t.split(" ")) {
+            if (word != "") { words = words + 1; }
+        }
+        if (words > 60) {
+            return Finding{ path = file, line = n, message = "the library introduction exceeds 60 words",
+                hint = "Keep the purpose and one example here. Move implementation details beside the code." };
+        }
+    }
+    if (words == 0) {
+        return Finding{ path = file, line = 1, message = "the library README opens without an introduction",
+            hint = "Before listing APIs, say what a caller uses this library for." };
+    }
+    return null;
+}
+
+test "library introductions stay short without imposing a template on reference material" {
+    final file = "libs/example/README.md";
+    final table = "# example\n\n| Function | Use |\n";
+    assert\isTrue(libraryIntro(file, lines: table.split("\n")) != null, message: "table alone");
+    assert\isTrue(libraryIntro(file, lines: ["# example", "```go"]) != null, message: "example alone");
+    final intro = "word ".repeat(60);
+    assert\isTrue(libraryIntro(file, lines: ["# example", intro, "", "details"]) == null, message: "one paragraph");
+    assert\isTrue(libraryIntro(file, lines: [intro, "more"]) != null, message: "wrapped paragraph");
+    foreach (other in ["README.md", "libs/example/testdata/README.md", "docs/guides/README.md"]) {
+        assert\isTrue(libraryIntro(other, lines: table.split("\n")) == null, message: other);
+    }
+}
+
 // proseFindings checks one file's lines outside code.
 export fun proseFindings(file: str, md: str) > [Finding] {
     final found = mut [<Finding>];
     final lines = md.split("\n");
+    if (libraryIntro(file, lines: lines) -> problem) { found.append(problem); }
     final texts = proseLines(lines);
     var n = 0;
     while (n < lines.len()) {
