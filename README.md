@@ -11,9 +11,10 @@
 
 <a href="https://github.com/egladman/magus/actions/workflows/ci.yaml?query=branch%3Amain"><img alt="CI" src="https://github.com/egladman/magus/actions/workflows/ci.yaml/badge.svg?branch=main"></a> <a href="https://github.com/egladman/magus/actions/workflows/cd.yaml?query=branch%3Amain"><img alt="CD" src="https://github.com/egladman/magus/actions/workflows/cd.yaml/badge.svg?branch=main"></a> <img alt="Go coverage" src="https://eli.gladman.cc/magus/assets/go-coverage.svg"> <img alt="Buzz coverage" src="https://eli.gladman.cc/magus/assets/buzz-coverage.svg"> <img alt="TypeScript coverage" src="https://eli.gladman.cc/magus/assets/typescript-coverage.svg"> <a href="https://pkg.go.dev/github.com/egladman/magus"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/egladman/magus.svg"></a>
 
-magus is a cross-platform task orchestrator for monorepos. You declare what
-each target reads and writes. magus follows dependencies to find the projects
-a change affects and reuses cached results when the inputs match.
+magus runs builds, tests, and other tasks across projects in a monorepo.
+Each project defines its tasks in a `magusfile.buzz`. magus uses the dependency
+graph to find which projects a change affects and reuses cached results when
+the inputs match.
 
 <!-- README terminal recordings are rendered by `magus run termcast-generate` from
      tapes/core-loop.capture. Re-record that real CLI session with `magus run
@@ -32,8 +33,8 @@ a change affects and reuses cached results when the inputs match.
 ## Getting started
 
 [Install magus](docs/guides/setup.md) and run `magus init` at the
-root of your repository. Each exported function in `magusfile.buzz` defines a
-target. This Go example combines two targets into a CI pipeline.
+root of your repository. Each exported function defines a target. In this Go project,
+the `ci` target runs `build` and `test` in parallel.
 
 <!-- magus-run-recorder -->
 
@@ -67,7 +68,7 @@ The server keeps track of workspaces, runs, and shared services.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/gen/diagram-server-socket-light.svg">
-  <img alt="The magus CLI dispatching over a unix socket into the daemon's pool and registries" src="docs/assets/gen/diagram-server-socket.svg">
+  <img alt="The CLI connects to the server over a Unix socket. The server manages workspaces, runs, and services." src="docs/assets/gen/diagram-server-socket.svg">
 </picture>
 
 The [diagram definition](docs/site/diagrams/server-socket.buzz) names the packages.

@@ -4,7 +4,7 @@ Use [xdg](xdg.go) to find the base directory for user files. Append your
 tool's name to the returned path. For example, proofread keeps its state
 under the `proofread` subdirectory of `StateDir()`.
 
-| Function | Override | Use for |
+| Function | Override | Contents |
 | --- | --- | --- |
 | `ConfigDir` | `XDG_CONFIG_HOME` | User settings |
 | `StateDir` | `XDG_STATE_HOME` | History that should survive cache cleanup |
