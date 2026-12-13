@@ -1005,6 +1005,9 @@ proofread:
     internal/graph/knowledge/symbols_routing.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 4, comment-history: 2}
     internal/graph/knowledge/symbols_routing_test.go: {code-comment-sentence: 4, comment-caps: 2}
     internal/graph/knowledge/symbols_test.go: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 1, doc-path: 1}
+    internal/graph/knowledge/textrank/bm25f.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
+    internal/graph/knowledge/textrank/fuse.go: {code-comment-budget: 1}
+    internal/graph/knowledge/textrank/weights.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/graph/knowledge/unreferenced.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 1, comment-first-person: 1}
     internal/graph/knowledge/unreferenced_test.go: {code-comment-sentence: 4, comment-caps: 4, comment-first-person: 1}
     internal/graph/knowledge/vcs.go: {code-comment-budget: 2, code-comment-sentence: 6, comment-caps: 6, comment-first-person: 1}
@@ -2049,9 +2052,6 @@ proofread:
     internal/textindex/presence.go: {code-comment-budget: 8, code-comment-sentence: 17, comment-caps: 5, comment-history: 2}
     internal/textindex/presence_test.go: {code-comment-sentence: 7, comment-caps: 2}
     internal/textindex/reader.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    internal/textrank/bm25f.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
-    internal/textrank/fuse.go: {code-comment-budget: 1}
-    internal/textrank/weights.go: {code-comment-budget: 1, code-comment-sentence: 3}
     internal/unverified/unverified.go: {code-comment-budget: 6, code-comment-sentence: 7}
     internal/ward/gorun.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
     internal/ward/reason.go: {code-comment-budget: 1, code-comment-sentence: 1}

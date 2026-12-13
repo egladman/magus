@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/egladman/magus/internal/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/textrank"
 	"github.com/egladman/magus/types"
 )
 

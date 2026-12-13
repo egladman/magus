@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/egladman/magus/internal/file"
-	"github.com/egladman/magus/internal/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/textrank"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/types"

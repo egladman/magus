@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/internal/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/textrank"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/types"
 )
