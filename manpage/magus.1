@@ -529,6 +529,9 @@ The magus recursion depth, like make's MAKELEVEL
 \fBMAGUS_INVOCATION_ANCESTORS\fR
 The comma\-separated invocations a nested magus runs underneath
 .TP
+\fBMAGUS_STATE_WITHHELD\fR
+The magus state directory the sandbox a process runs in withholds, so a nested magus goes without its sealing key instead of reporting a fault; it grants nothing
+.TP
 \fBMAGUS_BROKER_SPAWN_TRAP\fR
 Set by unit tests to a file: SpawnBroker appends a line to it and fails instead of starting a broker
 .TP

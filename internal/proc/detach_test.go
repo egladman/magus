@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/libs/testkit"
 )
 
@@ -23,6 +24,7 @@ func TestDetachedChildEnvDropsInheritedInvocationState(t *testing.T) {
 	t.Setenv("MAGUS_INVOCATION_ANCESTORS", "3217:inv-parent")
 	t.Setenv("MAGUS_LEVEL", "1")
 	t.Setenv("MAGUS_KEEP_ME", "yes")
+	t.Setenv(config.StateWithheldEnvVar, "/state/magus")
 
 	got := map[string]string{}
 	for _, kv := range detachedChildEnv() {
@@ -35,6 +37,7 @@ func TestDetachedChildEnvDropsInheritedInvocationState(t *testing.T) {
 	assert.NotContains(t, got, "MAGUS_INVOCATION_ANCESTORS", "a background process is nobody's descendant")
 	assert.NotContains(t, got, "MAGUS_LEVEL", "nor is it nested inside the run that happened to start it")
 	assert.Equal(t, "yes", got["MAGUS_KEEP_ME"], "everything else is inherited as before")
+	assert.Equal(t, "/state/magus", got[config.StateWithheldEnvVar], "a detached process stays in its parent's sandbox")
 }
 
 // TestDetachedCmdReExecsTheGivenPathWithoutResolvingIt pins the fix for the v0.4.1 windows

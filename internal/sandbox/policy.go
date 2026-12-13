@@ -313,6 +313,29 @@ func (p *Policy) CheckExec(ctx context.Context, path string) error {
 	return p.check(ctx, filesystem.Exec, path)
 }
 
+// WithheldStateDir is the magus state directory a child started with env would use,
+// when p does not let it read there, else "". A nil p withholds nothing. Asking is no
+// access, so it records no denial.
+func (p *Policy) WithheldStateDir(env []string) string {
+	if p == nil {
+		return ""
+	}
+	// xdg.StateDir's rules, read from the child's environment instead of this process's.
+	vars := envMap(env)
+	base := vars["XDG_STATE_HOME"]
+	if !filepath.IsAbs(base) {
+		if vars["HOME"] == "" {
+			return ""
+		}
+		base = filepath.Join(vars["HOME"], ".local", "state")
+	}
+	dir := filepath.Join(base, "magus")
+	if p.FS.Check(dir, filesystem.Read) == nil {
+		return ""
+	}
+	return dir
+}
+
 // check runs FS.Check, the check a module policy runs, rather than the module
 // policy's own: a policy assembled by hand may hold a rule no bind mode spells.
 func (p *Policy) check(ctx context.Context, access filesystem.Access, path string) error {
