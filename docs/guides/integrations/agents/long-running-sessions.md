@@ -32,11 +32,33 @@ Pick the wake by the work, then pick the host that fires it.
 
 | Work                                | Each wake runs                                                                                                 | Stop when                                          |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Babysit open pull requests          | on a pull request event: `./magus buzz hack/ci/pull-requests.buzz -- status`, `-- apply`, a spawn per row      | every record reads `merged`                        |
+| Babysit selected pull requests | Run `status --pr <n>` for the saved selection. Grade finished jobs on completion. | Each delivery ends after one pass. Report merged, closed and draft PRs separately. |
 | Let a fanned-out tree finish        | `./magus session attention`, `./magus ls jobs`, then `./magus job wait <job>` for each finished holder         | no job is running and `./magus affected ci` passes |
 | Work a queued plan                  | `./magus session attention`, `./magus ls jobs`, then `./magus job fork` and a spawn for each free declared row | no declared row is free and no job is running      |
 | Report on the workspace (read-only) | `./magus affected ci`, then `./magus describe` on what changed                                                 | the report is written and nothing is pushed        |
 | Read it back later                  | `./magus session --brief`, `./magus session attention`, `./magus ls jobs`                                      | a person has read it                               |
+
+### Pull request delivery
+
+Invoke the `babysit-pull-requests` skill directly in Codex or any host that
+loads workspace skills. A host can also read `.agents/loops/pull-requests.md`
+once. The Claude alias supplies the same instructions. Starting a recurring
+`/loop` or a scheduled task can still spend turns when nothing changed.
+
+Record the event types, worker completion signal and durable task storage
+available for this session. Default to a single read-only pass. A host that
+resumes work saves the person's PR numbers and permissions, serializes events
+per PR and reconciles delivery IDs, head commits and job rows after a restart.
+Include successful CI, queue and base changes, merge and close in the events
+you handle. Report any gaps. A queue workflow does not resume a local chat.
+
+Only for a separately authorized repair or rerun, pass the observed decision
+to `./magus buzz hack/ci/pull-requests.buzz -- wake --pr <n> --oid <oid> --action <action>`.
+It checks the head and action again. It cannot label a stack. Dispatch a new
+row once and yield. On the worker's completion notice, `magus job wait`
+grades its filed result. A missing result needs attention.
+
+### Rules for every wake
 
 Three rules keep a wake cheap and safe:
 
@@ -88,10 +110,10 @@ read the report. They never issue a mandate: only the line you type does.
 | --------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code `/loop` with an interval    | cron through `CronCreate`, one minute floor, jittered; between turns only; expires in 7 days  | your machine, the open session             | The guard reads the `prompt` as a prompt queued for the same session, not a spawn.                                                              |
 | Claude Code `/loop` without an interval | `ScheduleWakeup`, one minute to one hour, chosen per iteration; `stop: true` ends it          | the same session                           | Not restored by `--resume`. Past the prompt-cache window a wake re-pays the prompt; `./magus session ls` prints each window.                    |
-| Bare `/loop` with `.claude/loop.md`     | the file is re-read each iteration                                                            | the same session                           | Bootstrap installs this repository's neutral `.agents/loops/pull-requests.md` here.                                                             |
+| Bare `/loop` with `.claude/loop.md`     | the file is re-read each iteration                                                            | the same session                           | Bootstrap links the shared prompt here for `claude-code-mod`. A prompt does not bind a monitor.                                                             |
 | Claude Code `/goal`                     | a Stop hook; a small model judges a condition after each turn                                 | the same session                           | Write the condition as a magus verdict ("`./magus affected ci` passes and `./magus ls jobs` shows nothing running"), so the judge reads a fact. |
 | Desktop scheduled tasks                 | hourly, daily, weekly or cron, one hour floor; one catch-up run after sleep                   | your machine, a fresh session per run      | Set the task's permission mode to Auto. Manual mode stalls until someone approves.                                                              |
-| Claude desktop pull request monitor     | a CI failure, a merge conflict or a review comment on a bound pull request                    | your machine, the bound session            | Bind pull requests in a routine-tier session. Each event runs `-- apply` and spawns a worker per printed row; the person approves each arm.     |
+| Claude desktop pull request monitor | Events enabled for a bound pull request | The bound session | Check which events are connected. Failure notices alone cannot confirm a merge. |
 | Cloud scheduled tasks                   | a schedule, an API call or a GitHub event, one hour floor                                     | the vendor's cloud, a fresh clone each run | See [the cloud risk](#the-cloud-risk).                                                                                                          |
 | Codex scheduled tasks                   | recurring rules; an in-chat task resumes its chat                                             | your machine or an isolated worktree       | The app must run and the machine be on. Reads the same `AGENTS.md` and skills.                                                                  |
 | Cursor Automations                      | a schedule or an event such as a webhook                                                      | a cloud VM per agent                       | Same cloud risk. Opens a pull request, which a person merges.                                                                                   |

@@ -2,6 +2,7 @@
 //
 //	magus buzz hack/ci/pull-requests.buzz -- status [--all | --author <login>] [--pr <n>]...
 //	magus buzz hack/ci/pull-requests.buzz -- apply [--author <login>] [--pr <n>]... [--method <m>]
+//	magus buzz hack/ci/pull-requests.buzz -- wake --pr <n> --oid <head commit> --action <fix|merge-base|rerun>
 //	magus buzz hack/ci/pull-requests.buzz -- dashboard [--all] [--base <b>] --out <file> (--issue <n> | --preview)
 //
 // status prints one JSON record per pull request. apply queues a green stack, reruns a
@@ -216,6 +217,7 @@ object Record {
     tier: str,
     evidence: Evidence,
     verdict: Verdict? = null,
+    fork: bool = false,
     // The head commit: a fix row starts there.
     oid: str = "",
     files: [str] = [<str>],
@@ -226,6 +228,9 @@ object Record {
 object Selector {
     prs: [int] = [<int>],
     author: str = "",
+    // A wake binds one authorized action to one observed head.
+    oid: str = "",
+    action: str = "",
     // Every open pull request, not the caller's.
     all: bool = false,
     method: str = "squash",
@@ -1195,7 +1200,7 @@ export fun classify(p: Pull, open: [Pull], facts: Facts) > Record {
         merge = requeueCommand(p);
     }
     return Record{ pr = r.pr, head = r.head, base = r.base, state = verdict.state, stage = stage, reason = r.reason,
-        action = r.action, tier = r.tier, evidence = r.evidence, verdict = verdict, merge = merge, oid = p.oid, files = p.files };
+        action = r.action, tier = r.tier, evidence = r.evidence, verdict = verdict, merge = merge, oid = p.oid, fork = p.fork, files = p.files };
 }
 
 fun decideAction(p: Pull, open: [Pull], facts: Facts, stage: str, verdict: Verdict) > Record {
@@ -1345,6 +1350,8 @@ export fun render(r: Record) > str {
     final doc = mut {<str: any>};
     doc["pr"] = r.pr;
     doc["head"] = r.head;
+    doc["oid"] = r.oid;
+    doc["fork"] = r.fork;
     doc["base"] = r.base;
     doc["state"] = r.state;
     doc["stage"] = r.stage;
@@ -1443,11 +1450,8 @@ export fun fixCheck(r: Record, writes: [str], project: str) > {str: any} {
 // change's files, project owns the writes, and live holds the ids of unended rows.
 export fun fixRow(r: Record, paths: [str], checkout: str, project: str, live: [str]) > Fix {
     final id = "pr/{r.pr}/{r.action}-{headShort(r.oid)}";
-    foreach (row in live) {
-        if (row.startsWith("pr/{r.pr}/")) {
-            return Fix{ id = id, live = row };
-        }
-    }
+    final row = activeRow(r.pr, live: live);
+    if (row != "") { return Fix{ id = id, live = row }; }
     final writes = fixWrites(r, paths: paths);
     if (writes.len() == 0) {
         return Fix{ id = id, forPerson = "#{r.pr} needs {r.action}, and nothing names the paths it writes; fork its row by hand: {r.reason}" };
@@ -1459,7 +1463,7 @@ export fun fixRow(r: Record, paths: [str], checkout: str, project: str, live: [s
     worker["reason"] = "a fix for head {headShort(r.oid)} of #{r.pr}";
     final agent = mut {<str: any>};
     agent["instructions"] = "{r.action} #{r.pr} ({r.head}): {r.reason}\nevidence: {render(r)}\n"
-        + "Commit here and stop; never push, queue or rerun.";
+        + "Run the row check, commit here and file the result with ./magus job exit {id} --stdin < result.json. Stop here, never push, queue or rerun.";
     agent["model"] = model;
     agent["worker"] = worker;
     final write = mut {<str: any>};
@@ -1488,6 +1492,7 @@ export fun selected(open: [Pull], prs: [int], author: str) > [Pull] {
 final usage = "usage: magus buzz hack/ci/pull-requests.buzz -- <step> <flags>\n"
     + "  status [--all | --author <login>] [--pr <n>]...\n"
     + "  apply [--author <login>] [--pr <n>]... [--method squash|merge|rebase]\n"
+    + "  wake --pr <n> --oid <head commit> --action <fix|merge-base|rerun>\n"
     + "  dashboard [--all | --author <login>] [--pr <n>]... [--base <branch>] --out <file> (--issue <n> | --preview) [--run-url <url>] [--console-base <url>]";
 
 // parseSelector parses a step's flags. --pr repeats, which flags\parse does not keep, so it
@@ -1519,6 +1524,16 @@ export fun parseSelector(step: str, argv: [str]) > result\Result::<Selector> {
                 prs.append(n);
             }
             i = i + 1;
+        }
+        if (step == "wake") {
+            final args = flags\parse(rest, switches: [<str>], valued: ["--oid", "--action"], required: ["--oid", "--action"]);
+            final oid = args.values["--oid"] ?? "";
+            final action = args.values["--action"] ?? "";
+            if (prs.len() != 1 or args.unknown.len() > 0 or args.positionals.len() > 0 or oid == ""
+                or ["fix", "merge-base", "rerun"].indexOf(action) == null) {
+                return result\fail::<Selector>("pull-requests: wake needs one PR, its head and a permitted action\n{usage}");
+            }
+            return result\ok::<Selector>(Selector{ prs = prs, oid = oid, action = action });
         }
         final valued = mut ["--author"];
         final switches = mut [<str>];
@@ -1971,14 +1986,46 @@ fun status(sel: Selector) > result\Result::<bool> {
     return result\ok::<bool>(true);
 }
 
+// A delivery can be stale even at the same commit: checks finish and stacks move.
+// Compare the decision again before allowing any command or new job.
+fun wakeRefusal(sel: Selector, rows: [Record]) > str {
+    if (rows.len() != 1 or sel.prs.len() != 1 or rows[0].pr != sel.prs[0]) {
+        return "expected exactly the selected pull request";
+    }
+    final r = rows[0];
+    if (r.fork) { return "a fork needs a person"; }
+    if (r.oid == "" or r.oid != sel.oid or r.action != sel.action) {
+        return "head or action changed; read status again";
+    }
+    return "";
+}
+
+fun activeRow(pr: int, live: [str]) > str {
+    foreach (id in live) {
+        if (id.startsWith("pr/{pr}/")) { return id; }
+    }
+    return "";
+}
+
 fun apply(sel: Selector) > result\Result::<bool> {
     final read = records(sel);
     if (read.error -> err) {
         return result\Result::<bool>{ error = err };
     }
+    if (sel.action != "") {
+        final refusal = wakeRefusal(sel, rows: read.value!);
+        if (refusal != "") { return result\fail::<bool>("pull-requests: wake: {refusal}"); }
+    }
     final liveRead = liveRows();
     if (liveRead.error -> err) {
         return result\Result::<bool>{ error = err };
+    }
+    if (sel.action != "") {
+        final id = activeRow(sel.prs[0], live: liveRead.value!);
+        if (id != "") {
+            std\print(encode({"pr": sel.prs[0], "action": sel.action, "live": id}));
+            return result\ok::<bool>(true);
+        }
     }
     final rootRead = vcs\root();
     if (rootRead.error -> err) {
@@ -2074,12 +2121,17 @@ fun forkFix(r: Record, root: str, live: [str]) > result\Result::<bool> {
         if (!fetched.ok) {
             return result\fail::<bool>("pull-requests: git fetch the head of #{r.pr}: exit {fetched.code}: {fetched.stderr}");
         }
+        final tip = vcs\cmd(["rev-parse", "--verify", "FETCH_HEAD"], opts: vcs\CommandOptions{ quiet = true });
+        if (tip.error -> failed) { return result\fail::<bool>(failed.message); }
+        if (tip.value!.stdout.trim() != r.oid) {
+            return result\fail::<bool>("pull-requests: #{r.pr} moved during fetch; read status again");
+        }
         final forked = magus\cmd("job", args: ["fork", "--stdin"],
             opts: magus\CommandOptions{ stdin = encode(fix.decl!), quiet = true, allowFailure = true });
         if (!forked.ok) {
             return result\fail::<bool>("pull-requests: magus job fork {fix.id}: {forked.stderr.trim()}");
         }
-        std\print(encode({"pr": r.pr, "row": fix.id, "tier": fix.tier, "checkout": checkout}));
+        std\print(encode({"pr": r.pr, "head": r.head, "oid": r.oid, "row": fix.id, "tier": fix.tier, "checkout": checkout}));
         return result\ok::<bool>(true);
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "pull-requests: fork the fix row for #{r.pr}");
@@ -3155,7 +3207,7 @@ export fun main(args: [str]) > void !> any {
             if (!sure.value!) { throw "pull-requests: {step}: not confirmed, nothing done"; }
         }
     }
-    if (step != "status" and step != "apply" and step != "dashboard") {
+    if (step != "status" and step != "apply" and step != "wake" and step != "dashboard") {
         throw "pull-requests: unknown step \"{step}\"\n{usage}";
     }
     final selector = parseSelector(step, argv: argv);
@@ -3163,7 +3215,7 @@ export fun main(args: [str]) > void !> any {
     var done = result\ok::<bool>(true);
     if (step == "status") {
         done = status(selector.value!);
-    } else if (step == "apply") {
+    } else if (step == "apply" or step == "wake") {
         done = apply(selector.value!);
     } else {
         done = dashboard(selector.value!);
@@ -3482,7 +3534,7 @@ test "a fix row is named for its pull request, action and head, and asks for a t
     assert\equal([fix.id, fix.tier], want: ["pr/7/fix-0123456", "design"], message: "id and tier");
     final decl = encode(fix.decl!);
     foreach (part in [`"model":{"tier":"design"}`, `"checkpoint":"0123456789abcdef"`, `"checkout":"/w/magus-jobs/pr-7"`,
-        `"paths":{"write":["a.go"]}`, `"type":"new"`, "never push, queue or rerun"]) {
+        `"paths":{"write":["a.go"]}`, `"type":"new"`, "job exit pr/7/fix-0123456 --stdin", "never push, queue or rerun"]) {
         assert\equal(decl.indexOf(part) != null, want: true, message: "{part} in {decl}");
     }
     assert\equal(decl.indexOf("deviations") == null and decl.indexOf("claude") == null, want: true, message: "no deviation and no model name");
@@ -3552,8 +3604,35 @@ test "no tier goes only with no action or one apply takes" {
 test "a status line carries the record and only the evidence it has" {
     final p = Pull{ number = 9, head = "h", mergeable = "CONFLICTING" };
     final r = classify(p, open: [p], facts: Facts{ conflicts = [Conflict{ path = "a.go" }] });
-    final want = `{"pr":9,"head":"h","base":"main","state":"running","stage":"conflicting","reason":"conflicts with main in source","action":"merge-base","tier":"design","evidence":{"conflicts":["a.go"]}}`;
+    final want = `{"pr":9,"head":"h","oid":"","fork":false,"base":"main","state":"running","stage":"conflicting","reason":"conflicts with main in source","action":"merge-base","tier":"design","evidence":{"conflicts":["a.go"]}}`;
     assert\equal(render(r), want: want, message: "one line");
+}
+
+test "wake admits one non-queue action on one observed head" {
+    final r = fixRecord("fix", tier: DESIGN, evidence: Evidence{});
+    final args = ["--pr", "7", "--oid", r.oid, "--action", "fix"];
+    final sel = parseSelector("wake", argv: args).value!;
+    assert\equal(wakeRefusal(sel, rows: [r]), want: "", message: "same decision");
+    foreach (bad in [args + ["--pr", "8"], args + ["--author", "a"], args + ["--all"],
+        ["--pr", "7", "--action", "fix"], ["--oid", r.oid, "--action", "fix"],
+        ["--pr", "7", "--oid", r.oid, "--action", "queue"]]) {
+        assert\isTrue(parseSelector("wake", argv: bad).error != null, message: bad.join(" "));
+    }
+    foreach (stale in [Selector{ prs = [8], oid = r.oid, action = "fix" },
+        Selector{ prs = [7], oid = "old", action = "fix" },
+        Selector{ prs = [7], oid = r.oid, action = "rerun" }]) {
+        assert\isTrue(wakeRefusal(stale, rows: [r]) != "", message: "stale event");
+    }
+    foreach (p in [Pull{ number = 7, head = "b", oid = r.oid, checks = [green("ci")] },
+        Pull{ number = 7, head = "b", oid = r.oid, state = "MERGED" },
+        Pull{ number = 7, head = "b", oid = r.oid, state = "CLOSED" },
+        Pull{ number = 7, head = "b", oid = r.oid, draft = true }]) {
+        final now = classify(p, open: [p], facts: Facts{});
+        assert\isTrue(wakeRefusal(sel, rows: [now]) != "", message: now.stage);
+    }
+    final fork = Pull{ number = 7, head = "b", oid = r.oid, fork = true };
+    assert\equal(wakeRefusal(sel, rows: [classify(fork, open: [fork], facts: Facts{})]), want: "a fork needs a person", message: "fork");
+    assert\equal(activeRow(7, live: ["pr/70/fix-x", "pr/7/fix-y"]), want: "pr/7/fix-y", message: "duplicate delivery");
 }
 
 test "selectors take a repeated --pr, and apply alone takes --method" {

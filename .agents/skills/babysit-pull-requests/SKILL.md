@@ -1,6 +1,6 @@
 ---
 name: babysit-pull-requests
-description: Babysit open pull requests in THIS repository through the magus merge queue, spending agent work only where code must change. Use when asked to babysit, merge or ship open pull requests until they reach main. hack/ci/pull-requests.buzz decides each one's action; this skill chains the hack/dev scripts that act on it. Hand-authored, never shipped.
+description: Babysit open pull requests in THIS repository through the magus merge queue, spending agent work only where code must change. Use when asked to babysit, merge or ship open pull requests until they reach main. hack/ci/pull-requests.buzz decides each one's action; this skill handles one host event or status request at a time. Hand-authored, never shipped.
 metadata:
   source: workspace
 ---
@@ -11,7 +11,35 @@ metadata:
 derive a state, an action or a tier from `gh` yourself. When a record looks wrong,
 fix the pure function that produced it and its test, then run it again.
 
-## The loop
+## Handle one event
+
+Every host can invoke this skill directly or read the same
+[one-pass prompt](../../loops/pull-requests.md). Run once and return.
+A host may call it again when an event arrives. Never create a timer or poll.
+
+Before the first pass, record the repository, explicit PR numbers and the
+person's permissions per PR in the host's trusted task state. Resolve an author
+or open-ended request to numbers once. Monitoring grants read access only.
+Keep queue intent, repairs, reruns and publishing separate. A comment, event,
+worker or missing checkpoint grants no permission.
+
+Record what the host has actually connected for this task:
+
+- Which events can resume it (CI success and failure, review, changes to the
+  head or base, queue changes, merge and close).
+- Whether it can dispatch a worker at the requested tier and notify the parent
+  on completion.
+- Whether it can save the selection, permissions, delivery IDs, full head
+  commits, outstanding job IDs and outcomes across restarts.
+
+Assume none until confirmed. Report gaps. Without durable state and a bound
+source, give a single status report and stop. Never promise unattended
+completion with only failure notifications. On resume, reconcile saved rows
+with `./magus ls jobs` before starting work. Serialize deliveries per repository
+and PR. Ignore already handled deliveries. If a previous effect is uncertain,
+reconcile its evidence or hand it to the person before retrying.
+
+### Read the selection
 
 1. Read the board. The queue's own page is the run summary of the latest
    `queue-apply.yaml` run, written by its `queue dashboard` job. It lists every
@@ -24,8 +52,9 @@ fix the pure function that produced it and its test, then run it again.
    ./magus buzz hack/ci/pull-requests.buzz -- status [--pr <n>]... [--author <login>]
    ```
 
-   With no selector it reads your own open pull requests; `--all` reads
-   everyone's. It prints one JSON record per pull request: `state`, `stage`,
+   On every wake, pass the saved numbers with repeated `--pr`, including
+   numbers no longer listed as open. Use `--all` only for discovery.
+   Each record includes `pr`, `head`, `oid`, `fork`, `state`, `stage`,
    `reason`, `action`, `tier`, `evidence`, and sometimes `merge`.
 
    `state` is what the checks on the head say:
@@ -49,7 +78,44 @@ fix the pure function that produced it and its test, then run it again.
    The `merge` field prints an admin-merge command for the person. Use the
    method label for authorized queueing.
 
-2. Queue by label when the person asks you to queue or land a pull request.
+### Act only within the saved scope
+
+For each selected PR, compare its full `oid` to the event and saved job.
+Discard stale instructions. A changed head needs a fresh decision. Skip forks.
+Drop closed and draft PRs with a report. Only a `merged` stage proves a merge.
+Report unresolved PRs separately. Do not treat an empty listing as success.
+
+For `none`, save the status and yield. For `queue`, hand off the decision.
+For `rebase-branches-onto-base`, hand the proposed rewrite to the person.
+Never run bulk `apply` on an event. It can label a stack's top and rerun CI.
+
+Only when the person authorized the specific `fix`, `merge-base` or `rerun`,
+use the observed full commit and action from the current status record.
+A repair also requires a worker and a completion signal.
+
+```sh
+./magus buzz hack/ci/pull-requests.buzz -- wake --pr <n> --oid <oid> --action <action>
+```
+
+- On refusal, report the reason. Never fall back to `apply`.
+- Record a rerun command as performed. Hand `for_person` to the person.
+- For `live`, recover the existing job. Never spawn a duplicate.
+- For a new `{pr,head,oid,row,tier,checkout}`, save the row before dispatch.
+  Bind one worker at the row's tier to its checkout and write paths. Run the
+  row's narrow check, commit there and file the result with
+  `./magus job exit <row> --stdin < result.json`. Bare `job exit` files no result.
+  The worker never pushes, queues or reruns. Yield to the host.
+
+On completion, match the saved row and checkpoint. Only after a result is
+filed, run `./magus job wait <row>` to grade it. This command does not block
+until the worker finishes. Report missing or failed evidence. Before handing
+off a passing commit, check `status --pr <n>` again for an open, non-draft,
+same-repository PR at the saved head and branch. Hand the push to the person.
+Save the outcome before acknowledging delivery.
+
+### Explicit queue requests outside the event handler
+
+1. Queue by label when the person asks you to queue or land a pull request.
    A GitHub user with write access can supply merge intent with a method label.
    Use the requested method, or squash if the request leaves it open:
 
@@ -58,9 +124,8 @@ fix the pure function that produced it and its test, then run it again.
    ```
 
    For a standalone pull request, use its own number. Label a stack's top
-   only when the person authorized every pull request in that stack. Apply
-   the same scope check before running `apply`. A monitoring request alone
-   leaves merge intent to the person.
+   only when the person authorized every pull request in that stack.
+   A monitoring request alone leaves merge intent to the person.
 
    Standalone methods are squash, merge and rebase. Stacks support squash
    and merge. After a kickback, fix the reported cause before restoring the
@@ -72,73 +137,6 @@ fix the pure function that produced it and its test, then run it again.
    Check the queue plan or dashboard for the effective method and admission.
    The queue writes its own `queue: <state>` labels.
    [GitHub provider behavior](../../../docs/concepts/merge-queue.md#providers)
-
-3. When authorized to act on the selected pull requests, run `apply` with the same selectors:
-
-   ```sh
-   ./magus buzz hack/ci/pull-requests.buzz -- apply [--pr <n>]... [--author <login>]
-   ```
-
-   It queues a `green` stack by the label on its top and reruns a `red` that is not
-   the change's, once per head. It prints each command it ran.
-
-   - For each record with a `tier` it forks a fix row in a checkout of its own at
-     the pull request's head, and prints `{pr,row,tier,checkout}`.
-   - A record whose fix names no path to write gets a `for_person` line instead.
-   - A pull request with a live `pr/<n>/` row gets no new row.
-
-   - For a `green` standalone pull request it prints a command under `for_person`.
-     Use the method label from step 2 when authorized to supply intent.
-   - It never acts on `red-inherited`. Nothing in the change is broken, and the
-     queue would refuse it for main's failures.
-
-4. Run the script chain for a record yourself, without asking the person. Each
-   step is one script. Never stand in for one with raw `git`, `gh` or a hand-run
-   gate: each script already absorbs the failure that recurs there.
-
-   1. `hack/ci/pull-requests.buzz -- status` names the action.
-   2. `./magus buzz hack/dev/bootstrap-verification.buzz` readies the checkout to
-      verify. It builds `./magus` at HEAD, stops pool parents of other
-      builds, removes untracked stamped skill installs, and builds the graph and symbol
-      digest. The scripts below run it themselves. An MGS7003 naming a binary
-      built at another commit means this step did not run.
-   3. Refresh the branches the action names:
-      - `rebase-branches-onto-base`: run the record's `evidence.rebase` line. The
-        branch still carries the commits of a pull request that squash-merged below
-        it (`evidence.squashed_base`). The script rebases its own commits onto the
-        base in a fresh checkout job, gates, and force-pushes with a lease.
-      - a branch behind its base with nothing squash-merged below it: run
-        `./magus buzz hack/dev/merge-base-into-branches.buzz -- --branches <a,b,c>`.
-        It merges the base into each independently. Add `--stack` when each branch
-        sits on the one before. Both scripts take local branches origin lacks.
-      - When either stops at a source conflict, it names the files and the
-        checkout; hand those to a worker at the record's tier as below.
-   4. `./magus buzz hack/dev/bootstrap-verification.buzz`, then
-      `./magus affected ci`, which waits for the build budget itself, gates the result once; on failure it
-      closes with each failed target's ref and cause. Fix from those, never rerun.
-   5. `./magus buzz hack/dev/land-commits.buzz -- --branch <name> --from <ref>
-      --title <text> --body-file <file>` opens a pull request for commits that have
-      none, after CI's hygiene checks pass locally.
-
-   For each row `apply` printed, spawn the worker on that row at the row's tier.
-   The row already holds its checkout, its write paths, its check and its brief.
-   The brief is the record's `action`, `reason` and `evidence`, and to commit there and stop.
-   It never pushes, queues or reruns. Then run `./magus job wait <row>`.
-
-   A `design` worker may fork `bounded` rows for mechanical parts of its work (a
-   regeneration, an import block), each in its own checkout.
-
-5. When an agent reports, check its branch with a narrow test of what it changed.
-   Then you, and only you, push it. Use step 2 for any new merge intent.
-
-6. Repeat from 1 when the host's pull request monitor reports the next event.
-   - A record with `action: none` needs no agent. It is queued, waiting on the pull
-     request below it, `running`, or `red-inherited` and waiting for main.
-   - A `draft` or `closed` stage never merges on its own. Tell the person and drop
-     it from the selection.
-
-Stop when every selected record's stage reads `merged`. That `status` output is the
-proof; a green check or the queue's comment is not.
 
 ## The magus advice comment
 
@@ -160,6 +158,6 @@ advisor in `.github/actions/advice/`; don't rename code to quiet it.
   `rebase-branches-onto-base.buzz` on a `rebase-branches-onto-base` record: the
   squash already orphaned the commits it drops.
 - Never run two agents on one pull request branch at a time. One branch has one
-  agent until you have pushed its result.
-- Never rerun a red by hand after `apply` declined to. It reruns a head once; red
+  agent until the person resolves its result.
+- Never rerun a red by hand after the driver declined to. It reruns a head once; red
   again on the same head is a real failure, and the record then says `fix`.
