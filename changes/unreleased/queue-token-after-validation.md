@@ -1,3 +1,3 @@
 ### Fixed
 
-- Queue apply waits for the validation run to finish before minting its one-hour write token, so later verdicts do not arrive after the token expires. Failed and cancelled runs also reach the terminal barrier; apply inspects available verdicts and refuses candidates with incomplete streams. The earliest merge now waits for the slowest validation in the run instead of happening as each candidate turns green.
+- **Queue apply gets a fresh GitHub App token.** The queue waits for validation to finish before requesting the token. Slow checks no longer use up its one-hour lifetime. Early candidates now wait for the last validation job.
