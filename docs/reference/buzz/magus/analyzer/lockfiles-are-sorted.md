@@ -2,13 +2,13 @@
 title: magus/analyzer/lockfiles-are-sorted module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/lockfiles-are-sorted]
-description: The lockfiles-are-sorted module of the analyzer library.
+description: Sort each block separately so comments stay with their entries.
 tags: [magus/analyzer/lockfiles-are-sorted, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/lockfiles-are-sorted
 
-The lockfiles-are-sorted module of the analyzer library.
+Sort each block separately so comments stay with their entries.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/lockfiles-are-sorted"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/lockfiles-are-sorted\someMethod`.
 

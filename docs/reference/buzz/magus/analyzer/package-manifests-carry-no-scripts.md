@@ -2,13 +2,13 @@
 title: magus/analyzer/package-manifests-carry-no-scripts module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/package-manifests-carry-no-scripts]
-description: The package-manifests-carry-no-scripts module of the analyzer library.
+description: The cache and sandbox can track build steps declared in the magusfile.
 tags: [magus/analyzer/package-manifests-carry-no-scripts, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/package-manifests-carry-no-scripts
 
-The package-manifests-carry-no-scripts module of the analyzer library.
+The cache and sandbox can track build steps declared in the magusfile.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/package-manifests-carry-no-scripts"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/package-manifests-carry-no-scripts\someMethod`.
 

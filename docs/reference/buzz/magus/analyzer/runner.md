@@ -2,13 +2,13 @@
 title: magus/analyzer/runner module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/runner]
-description: The runner module of the analyzer library.
+description: "runner runs a workspace's plan."
 tags: [magus/analyzer/runner, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/runner
 
-The runner module of the analyzer library.
+runner runs a workspace's plan.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/runner"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/runner\someMethod`.
 

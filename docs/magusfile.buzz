@@ -9,7 +9,6 @@ import "../magusfiles/quality/ruledocs" as ruledocs;
 import "../magusfiles/release/changelog" as changelog;
 import "lib/dictionary" as dictionary;
 import "fs";
-import "os";
 import "proc";
 import "vcs";
 import "project/../libs/textsearch";

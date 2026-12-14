@@ -1,6 +1,6 @@
 namespace runner;
 
-// A glob that matches nothing indicates a configuration error.
+// runner runs a workspace's plan. A glob that matches nothing indicates a configuration error.
 
 import "flags";
 import "fs";

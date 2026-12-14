@@ -2,13 +2,13 @@
 title: magus/analyzer/support module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/support]
-description: The support module of the analyzer library.
+description: support holds what analyzers share.
 tags: [magus/analyzer/support, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/support
 
-The support module of the analyzer library.
+support holds what analyzers share.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/support"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/support\someMethod`.
 

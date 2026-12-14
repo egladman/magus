@@ -226,9 +226,7 @@ export fun deleteFunc::<T>(items: [T], remove: fun (p0: T) > bool) > mut [T] {
 }
 
 export fun sorted::<T>(items: [T], less: fun (p0: T, p1: T) > bool) > mut [T] {
-    var result = items.cloneMutable();
-    result.sort(fun (a: T, b: T) > bool => less(a, p1: b));
-    return result;
+    return items.cloneMutable().sort(fun (a: T, b: T) > bool => less(a, p1: b));
 }
 
 export fun atoi(text: str) > int !> any {

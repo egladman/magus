@@ -2,13 +2,13 @@
 title: magus/analyzer/finding module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/finding]
-description: The finding module of the analyzer library.
+description: finding is what an analyzer reports and how the runner prints it.
 tags: [magus/analyzer/finding, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/finding
 
-The finding module of the analyzer library.
+finding is what an analyzer reports and how the runner prints it.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/finding"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/finding\someMethod`.
 
