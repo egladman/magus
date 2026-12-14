@@ -73,8 +73,9 @@ every module. The rest name root-module paths.
 
 `internalalias` follows Go type identities, including renamed imports. A public
 package owns the contract its callers use. If several packages need that
-contract, put it in their shared public domain package. Keep implementation
-details behind the boundary.
+contract, put it in their shared public domain package. For example, Magus
+defines `SymbolOccurrenceRead` in `types`. Both the SDK and the internal
+implementation use `types.SymbolOccurrenceRead` directly.
 
 `filenames` reads beyond its package on purpose: its vocabulary is every Go file
 name the go tool would read under the root of `module`, nested modules included,
