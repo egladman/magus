@@ -1,6 +1,3 @@
-// The rules for one checkout's build tools run against another checkout of magus:
-// foreign-binary and go-into-checkout; worker-builds-magus for a caller holding a worker lease;
-// and worker-bootstrap, any caller but the main session running the bootstrap.
 namespace agentpolicy\binaries;
 
 import "std";

@@ -1,7 +1,6 @@
-// engine/pwa.buzz - PWA wiring that makes the docs installable and offline-capable: the
-// web app manifest (writeManifest) and the service worker (buildServiceWorker, bundling
-// src/site/service-worker.ts). Both gated on a configured base URL, run post-walk.
 namespace pwa;
+
+// Both the manifest and service worker need the configured base URL.
 
 import "fs";
 import "result";

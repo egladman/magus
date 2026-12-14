@@ -1,6 +1,6 @@
 module github.com/egladman/magus/libs/embed
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/egladman/magus/libs/xdg v0.1.0

@@ -1,3 +1,5 @@
+namespace commits;
+
 // The one conventional-commit rule this repository enforces. The pr-title
 // target and the guard's commit rule share it, so they cannot disagree.
 //
@@ -5,7 +7,6 @@
 // so the title is the enforcement point. Branch commits are squashed away
 // and keep the lowercase imperative style with no prefix. The guard checks
 // only commits made directly on the base branch, which land as written.
-namespace commits;
 
 import "std";
 

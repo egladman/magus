@@ -1,5 +1,6 @@
-// finding is what an analyzer reports and how the runner prints it.
 namespace finding;
+
+// finding is what an analyzer reports and how the runner prints it.
 
 // Finding is one thing an analyzer reports. The runner sets analyzer, and sets fix
 // to the analyzer's own when the finding leaves it empty.

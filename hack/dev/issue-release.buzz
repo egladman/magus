@@ -1,3 +1,5 @@
+namespace releasewizard;
+
 // Cost: one dry run of `magus run release`, which builds the release commit in a scratch clone.
 //
 // The interactive front of the `release` target, which takes flags only. It lists the
@@ -11,7 +13,6 @@
 // Every choice has a flag, and with no terminal a missing one fails naming it. Without
 // --yes and without a terminal the run ends after the dry run, with the command that
 // would release. Any failed check ends the run before the question.
-namespace releasewizard;
 
 import "assert";
 import "flags";

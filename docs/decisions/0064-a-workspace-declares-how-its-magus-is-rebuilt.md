@@ -27,15 +27,15 @@ fork under another module path is told to install a release (**read**).
 **Go carries this repository's commands and flags** into every consumer's binary
 (**read**; counts **ran**, tests excluded):
 
-| what Go holds                                                                | where                                                                   | uses              |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------- |
-| `GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .` | `ward.BootstrapCommand`                                                 | 10 in 6 files     |
-| `GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus`                | `ward.RelinkAt`                                                         | 5 in 4 files      |
-| an inline Buzz program importing `./hack/policy/stale`                       | `ward.RelinkAndStampAt`                                                 | 3 in 2 files      |
-| the bootstrap aimed with `go -C`                                             | `config.SourceCommand`                                                  | 3 in 2 files      |
-| matchers for those lines                                                     | `bootstrapsMagus`, `recoversMagus`, `linksMagus`                        | the raw-tool deny |
-| `--here --verify-ready` and `--here`, appended to any declared hook          | `config.ReadyCheckoutCommand`; `buildRemedy` in `internal/job/store.go` | 3                 |
-| four rule texts saying "a checkout of magus"                                 | `internal/guard/catalog.go`                                             | the rule docs     |
+| what Go holds                                                                | where                                                                    | uses              |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------- |
+| `GOEXPERIMENT=jsonv2 go run -trimpath ./cmd/magus run go-build --no-cache .` | `ward.BootstrapCommand`                                                  | 10 in 6 files     |
+| `GOEXPERIMENT=jsonv2 go build -trimpath -o magus ./cmd/magus`                | `ward.RelinkAt`                                                          | 5 in 4 files      |
+| an inline Buzz program importing `./hack/policy/stale`                       | `ward.RelinkAndStampAt`                                                  | 3 in 2 files      |
+| the bootstrap aimed with `go -C`                                             | `config.SourceCommand`                                                   | 3 in 2 files      |
+| matchers for those lines                                                     | `bootstrapsMagus`, `recoversMagus`, `linksMagus`                         | the raw-tool deny |
+| `--here --verify-ready` and `--here`, appended to any declared hook          | `config.ReadyCheckoutCommand`; `buildRemedy` in `internal/jobs/store.go` | 3                 |
+| four rule texts saying "a checkout of magus"                                 | `internal/guard/catalog.go`                                              | the rule docs     |
 
 **The same file states the rule this breaks**: "magus never guesses a workspace's own
 rebuild from its layout; a workspace that has one says so"

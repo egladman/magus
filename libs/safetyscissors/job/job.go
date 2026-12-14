@@ -212,9 +212,11 @@ type Result struct {
 	Validation           ResultValidation       `json:"validation,omitzero" yaml:"validation,omitempty"`
 	VerificationEvidence []VerificationEvidence `json:"verification_evidence,omitempty" yaml:"verification_evidence,omitempty"`
 	Descendants          []string               `json:"descendants,omitempty" yaml:"descendants,omitempty"`
-	UnresolvedRisks      []string               `json:"unresolved_risks" yaml:"unresolved_risks"`
-	// FollowUps is work the holder explicitly leaves for later. Each item
-	// stands until the job's Deferred answers it.
+	// UnresolvedRisks are caveats on the work this result files: what the holder could not
+	// verify or knows may be wrong. They ask nobody to do anything.
+	UnresolvedRisks []string `json:"unresolved_risks" yaml:"unresolved_risks"`
+	// FollowUps is work someone must still do: what a failed run left unfixed, or what the
+	// holder deliberately leaves. Each item stands until the job's Deferred answers it.
 	FollowUps []string `json:"follow_ups,omitempty" yaml:"follow_ups,omitempty"`
 	// ObservedGeneration is the job's Generation when the result was filed, stamped by the
 	// store rather than taken from the holder.
@@ -581,7 +583,7 @@ type Integration struct {
 // Rejection is a grade that refused the live attempt, At unix seconds.
 type Rejection struct {
 	// Submission numbers the results within an attempt from one.
-	Submission         int                  `json:"submission,omitempty" yaml:"submission,omitempty"`
+	Submission         int                  `json:"submission,omitzero"           yaml:"submission,omitempty"`
 	Unmet              []VerificationStatus `json:"unmet,omitempty"               yaml:"unmet,omitempty"`
 	Violations         []string             `json:"violations,omitempty"          yaml:"violations,omitempty"`
 	At                 int64                `json:"at"                            yaml:"at"`

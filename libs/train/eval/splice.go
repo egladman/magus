@@ -107,16 +107,23 @@ var goPosRE = regexp.MustCompile(`\S+\.go:\d+(:\d+)?`)
 // ones the original file has. The standard library resolves from GOROOT source; any
 // other import is an empty stand-in package.
 type GoChecker struct {
-	mu   sync.Mutex
-	fset *token.FileSet
-	imp  types.Importer
-	pkgs map[string]*types.Package
+	mu      sync.Mutex
+	fset    *token.FileSet
+	imp     types.Importer
+	pkgs    map[string]*types.Package
+	rootErr error
 }
 
-// NewGoChecker makes a checker whose import cache lives as long as it does.
+// NewGoChecker makes a checker whose import cache lives as long as it does. It sets the
+// process's default Go root when that is empty. With none to find it says so on stderr,
+// and the checker then passes no file.
 func NewGoChecker() *GoChecker {
 	fset := token.NewFileSet()
-	return &GoChecker{fset: fset, imp: importer.ForCompiler(fset, "source", nil), pkgs: map[string]*types.Package{}}
+	g := &GoChecker{fset: fset, imp: importer.ForCompiler(fset, "source", nil), pkgs: map[string]*types.Package{}}
+	if g.rootErr = findGoRoot(); g.rootErr != nil {
+		fmt.Fprintf(os.Stderr, "train: Go predictions go unchecked: %v\n", g.rootErr)
+	}
+	return g
 }
 
 func (g *GoChecker) Import(path string) (*types.Package, error) {
@@ -137,10 +144,13 @@ func (g *GoChecker) Import(path string) (*types.Package, error) {
 
 // Errors parses and type-checks src and returns each problem's message with positions
 // stripped. A file that does not parse returns its syntax errors and parsed=false, with
-// no type check.
+// no type check. A checker without a Go root returns that failure and parsed=false.
 func (g *GoChecker) Errors(path, src string) (msgs []string, parsed bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.rootErr != nil {
+		return []string{g.rootErr.Error()}, false
+	}
 	f, err := parser.ParseFile(g.fset, path, src, parser.AllErrors|parser.SkipObjectResolution)
 	if err != nil {
 		for _, line := range strings.Split(strings.TrimSpace(err.Error()), "\n") {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -15,7 +16,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/describe"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/handler/mcp"
 	"github.com/egladman/magus/internal/hint"
@@ -27,6 +28,7 @@ import (
 	"github.com/egladman/magus/internal/server"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/termkit"
@@ -154,7 +156,9 @@ func describeGraphUsage(fs *flag.FlagSet) {
 }
 
 func describeGraph(ctx context.Context, root string, args []string) error {
+	var flags *flaggen.DescribeGraphFlags
 	pos, err := commandParse("describe graph", args, func(fs *flag.FlagSet) {
+		flags = flaggen.BindDescribeGraph(fs)
 		fs.Usage = func() { describeGraphUsage(fs) }
 	})
 	if err != nil {
@@ -168,10 +172,56 @@ func describeGraph(ctx context.Context, root string, args []string) error {
 		return err
 	}
 
+	if flags.Related != "" && flags.Routing {
+		return exit.Usagef("cannot combine --routing and --related")
+	}
+	if flags.Limit != 0 && flags.Related == "" {
+		return exit.Usagef("--limit requires --related")
+	}
+	compact := flags.Routing || flags.Related != ""
+	if compact && len(pos) != 0 {
+		return exit.Usagef("the compact view is workspace-wide; omit the project paths")
+	}
+	if compact && (opts.Format == outputMarkdown || opts.Format == outputDot) {
+		return exit.Usagef("the compact view does not support -o %s; use -o json", opts.Format)
+	}
 	ws, err := inspectWorkspace(ctx, root)
 	if err != nil {
 		return err
 	}
+
+	// A scoped Markdown leaf must not change when a different project moves.
+	// Compact views need no second extraction of the target graph.
+	var routing *types.KnowledgeRouting
+	if compact || (opts.Format == outputMarkdown && len(pos) == 0) {
+		g, err := graph.Build(ctx, ws, ws.Root(), globalCfg, false, nil)
+		if err != nil {
+			return fmt.Errorf("build knowledge graph for the routing index: %w", err)
+		}
+		if flags.Related != "" {
+			scope := knowledge.RelatedSymbols(flags.Related)
+			if ref := scope.Ref(); ref != "" {
+				err = graph.MergeSymbolsForRef(ctx, ws, ws.Root(), globalCfg, g, ref, nil)
+			} else if scope.Loaded() {
+				err = graph.MergeSymbols(ctx, ws, ws.Root(), globalCfg, g, nil)
+			}
+			if err != nil {
+				return err
+			}
+			related, err := g.Related(flags.Related, flags.Limit)
+			if err != nil {
+				return err
+			}
+			return emitRelated(opts, related)
+		}
+		r := g.Routing()
+		if flags.Routing {
+			return emitRouting(opts, r)
+		}
+		r.CatalogFingerprint = magus.CatalogFingerprint()
+		routing = &r
+	}
+
 	out, err := ws.TargetGraph(ctx)
 	if err != nil {
 		return err
@@ -208,25 +258,6 @@ func describeGraph(ctx context.Context, root string, args []string) error {
 	case outputDot:
 		return render.WriteTargetGraphDOT(os.Stdout, out)
 	case outputMarkdown:
-		// magus\describe.graphMarkdown() captures this to generate
-		// MAGUS.md, a routing index. It deliberately omits each target's evaluated
-		// dispatch plan (that is `magus describe target <name>` away), so the static
-		// graph is all the renderer needs: no per-target evaluation here.
-		//
-		// The routing tables are workspace-wide, so only an unscoped index carries them:
-		// in a scoped one they would move with changes to projects `magus affected` never
-		// attributes to it. A graph build failure is an error: the project table is the
-		// only route to a project whose targets live in its own index.
-		var routing *types.KnowledgeRouting
-		if len(pos) == 0 {
-			g, err := workspacegraph.Build(ctx, ws, ws.Root(), globalCfg, false, nil)
-			if err != nil {
-				return fmt.Errorf("build knowledge graph for the routing index: %w", err)
-			}
-			r := g.Routing()
-			r.CatalogFingerprint = magus.CatalogFingerprint()
-			routing = &r
-		}
 		return render.WriteTargetGraphMarkdown(os.Stdout, out, routing, indexes, graphExplorerLink(ctx, root), globalCfg.DefaultCharms)
 	case outputText:
 	}
@@ -234,6 +265,30 @@ func describeGraph(ctx context.Context, root string, args []string) error {
 	// text / wide
 	describe.RenderGraph(os.Stdout, out)
 	return nil
+}
+
+func emitRelated(opts output.Options, r types.KnowledgeRelated) error {
+	return emitGraphRows(opts, r, r.Matches, func(n types.RelatedNode) string { return n.ID }, describe.RenderRelated)
+}
+
+func emitRouting(opts output.Options, r types.KnowledgeRouting) error {
+	return emitGraphRows(opts, r, r.Projects, func(p types.KnowledgeRoutingProject) string { return p.Path }, describe.RenderRouting)
+}
+
+// Structured formats keep the whole answer. Row formats preserve the supplied order.
+func emitGraphRows[T, R any](opts output.Options, result T, rows []R, name func(R) string, render func(io.Writer, T)) error {
+	switch opts.Format {
+	case outputText:
+		render(os.Stdout, result)
+		return nil
+	case outputName:
+		return emitNames(os.Stdout, describe.CollectNames(rows, name))
+	case outputJSONL:
+		return emitFormatted(opts, rows)
+	case outputJSON, outputYAML, outputTemplate:
+		return emitFormatted(opts, result)
+	}
+	return fmt.Errorf("unknown output format %q", opts.Format)
 }
 
 func describeSpells(ctx context.Context, root string, args []string) error {

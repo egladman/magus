@@ -1,3 +1,5 @@
+namespace showmemorykills;
+
 // Cost: none; reads the OS log.
 //
 // Reports the processes the OS killed or suspended under memory pressure in a window, one
@@ -13,7 +15,6 @@
 // (idle-exit) is not memory pressure and is left out unless --all. Linux reads the kernel's
 // OOM-killer lines from `journalctl -k`, or from `dmesg` when the journal is unreadable;
 // dmesg keeps no window, so every kill since boot is listed.
-namespace showmemorykills;
 
 import "flags";
 import "os";

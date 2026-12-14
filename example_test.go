@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/egladman/magus"
-	_ "github.com/egladman/magus/buzzengine"
+	_ "github.com/egladman/magus/engine/buzz"
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -297,7 +297,7 @@ func ExampleMagus_Context() {
 	}
 	defer m.Close()
 
-	out, err := std.MagusQuery(m.Context(ctx), "kind=project", types.KnowledgeQueryOptions{})
+	out, err := std.MagusQuery(m.Context(ctx), types.KnowledgeQuery{Kinds: []string{types.KindProject}}, types.KnowledgeQueryOptions{})
 	if err != nil {
 		fmt.Println("query:", err)
 		return

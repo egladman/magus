@@ -16,6 +16,7 @@ import (
 // opts holds the parsed command line.
 type opts struct {
 	dir      string
+	config   string
 	root     string
 	patterns []string
 }
@@ -29,12 +30,13 @@ func buzzgenCommand(run func(context.Context, opts) error) command.Command {
 	return command.Command{
 		Name:  "buzzgen",
 		Short: "buzzgen - lower Go packages to Buzz modules",
-		Usage: "buzzgen [--dir <module>] [--root <folder>] <package>...",
+		Usage: "buzzgen [--config <file>] [--dir <module>] [--root <folder>] <package>...",
 		Long: "Each package becomes gen/<package>.buzz beside its Go source.\n" +
 			"Every declaration left out is one line of gen/refusals.jsonl at the module\n" +
 			"root, with the gap that refused it and who must close it: buzzgen, buzz or\n" +
 			"a library.",
 		Flags: []command.Flag{
+			{Name: "config", Kind: command.String, Doc: "read generation settings from this YAML file", Target: &o.config},
 			{Name: "dir", Kind: command.String, Default: ".", Doc: "the Go module to load packages from", Target: &o.dir},
 			{Name: "root", Kind: command.String, Doc: "write under this `folder` in place of the module root, keeping each package's path", Target: &o.root},
 		},
@@ -53,7 +55,14 @@ func run(ctx context.Context, o opts) error {
 	if err != nil {
 		return err
 	}
-	program, err := buzzgen.Load(o.dir, buzzgen.Config{}, paths...)
+	var cfg buzzgen.Config
+	if o.config != "" {
+		cfg, err = buzzgen.ReadConfig(o.config)
+		if err != nil {
+			return err
+		}
+	}
+	program, err := buzzgen.Load(o.dir, cfg, paths...)
 	if err != nil {
 		return err
 	}

@@ -82,8 +82,8 @@ rules on every pull request.
 - Baselines only shrink, so every fix lowers the floor for the next change.
 - `magus doctor` reports anchors the code now measures tighter than, so a person
   can lower them.
-- The rules are held to rules: each names its tier
-  (`rules-name-their-tier`), and each finding carries a message and a fix.
+- The analyzer registration declares the rollout tier. Each finding carries a
+  message and a fix.
 - A rule's author pays its cost: a mechanical rule lands with its sweep, a
   measured one with a baseline.
 

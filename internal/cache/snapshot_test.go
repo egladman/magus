@@ -521,14 +521,15 @@ func TestOwnedOutputsDropsNestedRecords(t *testing.T) {
 	m := &Manifest{Outputs: []OutputRecord{
 		{Path: "gen/own.go"}, {Path: "leaf/gen/child.go"}, {Path: "leaf/out/x.go"},
 	}}
-	s := Step{Outputs: types.MustParseGlobs("**/gen/*.go", "leaf/out/*.go"), NestedDirs: []string{"leaf"}}
+	s := Step{ProjectPath: ".", Outputs: types.MustParseGlobs("**/gen/*.go", "leaf/out/*.go")}
+	c := &Cache{claims: &Claims{Projects: []string{".", "leaf"}}}
 
-	got, err := ownedOutputs(m, s)
+	got, err := c.ownedOutputs(m, s)
 	require.NoError(t, err)
 	assert.Equal(t, []OutputRecord{{Path: "gen/own.go"}, {Path: "leaf/out/x.go"}}, got.Outputs)
 	assert.Len(t, m.Outputs, 3, "the stored manifest is not mutated")
 
-	same, err := ownedOutputs(m, Step{Outputs: s.Outputs})
+	same, err := (&Cache{}).ownedOutputs(m, s)
 	require.NoError(t, err)
 	assert.Same(t, m, same, "no nested projects, nothing to narrow")
 }
@@ -538,7 +539,7 @@ func TestOwnedOutputsRefusesUnclaimedRecord(t *testing.T) {
 	for _, rel := range []string{".git/hooks/pre-commit", "magusfile.buzz", "magus"} {
 		m := &Manifest{Outputs: []OutputRecord{{Path: "gen/fs.go"}, {Path: rel, Mode: 0o755}}}
 
-		got, err := ownedOutputs(m, s)
+		got, err := (&Cache{}).ownedOutputs(m, s)
 
 		require.Error(t, err, rel)
 		assert.Contains(t, err.Error(), rel)

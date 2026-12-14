@@ -1,3 +1,5 @@
+namespace codepages;
+
 // diagnostic-codes-have-docs-pages reports a BZZ or MGS code a .buzz or .go file names that has no
 // docs page, because a diagnostic's `see:` link would then point nowhere. A BZZ code needs
 // libs/gopherbuzz/docs/codes/<code>.md; an MGS code needs docs/reference/codes/<group>/<code>.md,
@@ -7,9 +9,6 @@
 // and this file, whose tests name codes that have no page on purpose. A comment line is skipped
 // too: the page-less codes in the tree today are retired ones (MGS3015, MGS5004, MGS3020, MGS3021)
 // and made-up examples (MGS9999, BZZ0003) named only in comments, and a retired code keeps no page.
-//
-// Tier 1, mechanical: the fix is a docs page for the code.
-namespace codepages;
 
 import "assert";
 import "fs";

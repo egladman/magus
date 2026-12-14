@@ -106,6 +106,20 @@ A bound spell contributes three things to its project. Only operations are "runn
 
 Binding a spell contributes its `needs`/`provides` to that project's cache key even before you wire any target; it executes nothing until a target calls one of its ops.
 
+### A variable from a command
+
+A spell can supply an environment variable to its own ops, with the command whose output is the value:
+
+```buzz
+export fun mgs_getSuppliedEnv() > {str: Command} {
+    return {"GOROOT": Command{bin = "go", args = ["env", "GOROOT"]}};
+}
+```
+
+When an op of the spell runs, magus removes any inherited value, runs the command in the project's directory under the op's own sandbox, and sets the answer for that op, sandbox on or off. It asks once per project per process, and never to load, graph or describe the workspace. A command that fails or prints nothing fails the op with [MGS3073](../reference/codes/sandbox/MGS3073.md). A project that binds two spells supplying one name does not load.
+
+Only a spell's ops get the value: a target body that runs the tool itself with `proc\exec` does not.
+
 ### An operation is a command or a service
 
 An op is one of two declarative shapes, and the shape it returns is its **kind**:

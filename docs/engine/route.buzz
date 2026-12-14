@@ -1,7 +1,6 @@
-// engine/route.buzz - path/URL routing: source path -> clean output URL, the "../" depth
-// back to site root, and the deploy base path from the configured site URL. Site-aware, so
-// it imports engine/types and stays out of the leaf libs/ssg/paths.buzz.
 namespace route;
+
+// Routing depends on site configuration, so it lives above the standalone path helpers.
 
 import "assert";
 import "../libs/ssg/urls" as _;

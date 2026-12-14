@@ -14,6 +14,7 @@ import (
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/egladman/magus/internal/cache"
+	"github.com/egladman/magus/internal/workspace/lock"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -91,11 +92,11 @@ func (m *Magus) CleanOutputs(ctx context.Context, projects []*types.Project, dry
 	// cannot be regenerating the same outputs mid-delete. A dry run removes nothing
 	// and takes no lock.
 	if !dryRun {
-		hold, err := m.acquireProjectLocks(ctx, projects, nil, nil)
+		hold, err := lock.Acquire(ctx, projects, m.lockOptions())
 		if err != nil {
 			return CleanedOutputs{}, err
 		}
-		defer hold.release()
+		defer hold.Release()
 	}
 
 	type match struct{ project, rel, abs string }

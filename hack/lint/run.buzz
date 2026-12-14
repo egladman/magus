@@ -1,6 +1,7 @@
+namespace lint;
+
 // run holds this repository's footprint check: the conventions target keys exactly the
 // files its analyzers read. analyzers.buzz lists it beside the rules; it is no entry.
-namespace lint;
 
 import "assert";
 import "fs";

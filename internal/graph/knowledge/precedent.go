@@ -293,7 +293,7 @@ func (m precedentMiner) initialized(d *namingDecl, cache map[string]fileRefLines
 	refs, seen := cache[file]
 	if !seen {
 		refs = fileRefLines{at: map[int][]string{}}
-		for _, e := range m.g.out[fileID(file)] {
+		for _, e := range m.g.outgoing(fileID(file)) {
 			if e.Relation != types.RelationReferences {
 				continue
 			}
@@ -392,7 +392,7 @@ func (m precedentMiner) testPackageName(pk precedentPackages) []types.Precedent 
 // directory's, that imports that package back: in-package, the test would close the cycle,
 // so Go allows it only as an external test.
 func (m precedentMiner) cycleForcesOut(id string, own map[string]bool, deps packageGraph) bool {
-	for _, e := range m.g.out[id] {
+	for _, e := range m.g.outgoing(id) {
 		if e.Relation != types.RelationReferences || own[e.Target] || !m.g.isNamespace(e.Target) {
 			continue
 		}
@@ -472,7 +472,7 @@ func (m precedentMiner) needsReach(project, name string) map[string]bool {
 	for len(queue) > 0 {
 		id := queue[0]
 		queue = queue[1:]
-		for _, e := range m.g.out[id] {
+		for _, e := range m.g.outgoing(id) {
 			to, ok := m.g.nodes[e.Target]
 			if e.Relation != types.RelationDependsOn || !ok || to.Kind != types.KindTarget ||
 				to.Source != project || reach[to.Label] {

@@ -1,7 +1,8 @@
+namespace policy;
+
 // policy reads a project's analyzers.yaml: one top-level key per analyzer, each holding
 // settings, baseline and exits, plus zones. A person types the file; the runner only
 // reads it.
-namespace policy;
 
 import "std";
 import "fs";

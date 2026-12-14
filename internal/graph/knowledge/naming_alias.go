@@ -61,7 +61,7 @@ func (aliasCheck) run(x *namingIndex) []finding {
 	}
 	var out []finding
 	for _, file := range slices.Sorted(maps.Keys(byFile)) {
-		for _, e := range x.g.out[fileID(file)] {
+		for _, e := range x.g.outgoing(fileID(file)) {
 			p, ok := pkgs[e.Target]
 			if e.Relation != types.RelationReferences || !ok || e.Attrs[attrImportAlias] == "" {
 				continue

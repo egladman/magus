@@ -366,7 +366,7 @@ title: "ADR NNNN: <lowercase title>"
 order: <NNNN as a number>
 description: <one paragraph>
 tags: [adr, decision, <topics>]
-status: <proposed, accepted, rejected, superseded or deprecated>
+status: <draft, accepted, rejected or superseded (ADR NNNN)>
 date: <YYYY-MM-DD>
 supersedes: <what this replaces, optional>
 ---
@@ -392,9 +392,12 @@ supersedes: <what this replaces, optional>
   `order` is that number, so the pages sort as they were written; `tags` include `adr`.
 - The H1 repeats the title.
 - `status`, `date` and `supersedes` follow `tags`, before `aliases`. `status` is one of
-  _proposed_, _accepted_, _rejected_, _superseded_ and _deprecated_, optionally followed by
-  a parenthetical, such as `accepted (partly implemented)`. `date` is the day the ADR was
-  written, as a real `YYYY-MM-DD`. `supersedes` is there only when the ADR replaces
+  _draft_, _accepted_, _rejected_ and _superseded (ADR NNNN)_, which names the record that
+  replaces it, optionally followed by a parenthetical, such as `accepted (partly
+  implemented)`. A draft is edited in place. A stable release refuses while any record is
+  draft, and once a record ships in one, `pr-decisions` holds its text: it changes only by a
+  dated H3 under Amendments or by a superseded status. A page that already says _proposed_
+  reads as draft. `date` is the day the ADR was written, as a real `YYYY-MM-DD`. `supersedes` is there only when the ADR replaces
   something, and names it the way a sentence would. The site prints all three under the
   title, so the page body carries no Status, Date or Supersedes bullet.
 - The H2 sections are exactly Context, Decision, Alternatives and Consequences, in that

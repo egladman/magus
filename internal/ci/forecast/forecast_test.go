@@ -82,9 +82,9 @@ func (s *ColdSuite) TestAColdPlanStagesNoSharedPrerequisite() {
 			return []types.Unit{u, shared}
 		},
 	}
-	got := f.PlanStages(unitList("base:hammer", "base:anvil"), 8)
-	s.Empty(got.Zero)
-	s.Equal([][]string{{"base:anvil", "base:hammer"}}, names(got.One))
+	got := f.PlanStages(unitList("base:hammer", "base:anvil"), 8, 2)
+	s.Empty(got.Prerequisites)
+	s.Equal([][]string{{"base:anvil", "base:hammer"}}, names(got.Consumers))
 }
 
 func (s *ColdSuite) TestColdConsumersSplitWhenAnotherProjectAlreadyRequiresStageZero() {
@@ -101,9 +101,9 @@ func (s *ColdSuite) TestColdConsumersSplitWhenAnotherProjectAlreadyRequiresStage
 			return []types.Unit{u}
 		},
 	}
-	stages := model.PlanStages(consumers, 2)
-	s.ElementsMatch([]string{"app:generate", "lib:build"}, slices.Concat(names(stages.Zero)...))
-	s.ElementsMatch([][]string{{"app:lint"}, {"app:test"}}, names(stages.One))
+	stages := model.PlanStages(consumers, 2, 2)
+	s.ElementsMatch([]string{"app:generate", "lib:build"}, slices.Concat(names(stages.Prerequisites[0])...))
+	s.ElementsMatch([][]string{{"app:lint"}, {"app:test"}}, names(stages.Consumers))
 }
 
 func (s *ColdSuite) TestAColdFirstStageLeavesAPrerequisiteOneShardSharesWithItsConsumers() {
@@ -120,9 +120,9 @@ func (s *ColdSuite) TestAColdFirstStageLeavesAPrerequisiteOneShardSharesWithItsC
 			return []types.Unit{u}
 		},
 	}
-	stages := model.PlanStages(consumers, 1)
-	s.Equal([][]string{{"lib:build"}}, names(stages.Zero), "one shard repeats nothing, so app:generate stays with its consumers")
-	s.Equal([][]string{{"app:lint", "app:test"}}, names(stages.One))
+	stages := model.PlanStages(consumers, 1, 2)
+	s.Equal([][]string{{"lib:build"}}, names(stages.Prerequisites[0]), "one shard repeats nothing, so app:generate stays with its consumers")
+	s.Equal([][]string{{"app:lint", "app:test"}}, names(stages.Consumers))
 }
 
 func (s *ColdSuite) TestAColdSetHasNoSufficientShardCount() {
@@ -436,53 +436,104 @@ func (s *PlanStagesSuite) SetupTest() {
 	s.needs = closures(map[string][]string{".:lint": {".:build"}, ".:test": {".:build"}})
 }
 
+func (s *PlanStagesSuite) TestWavesRespectProviderDepth() {
+	f := Model{
+		MemoryBudgetBytes: noBudget,
+		History: measured(1_000, map[string]int64{
+			".:seed": 1_000, ".:a": 100_000, ".:b": 100_000,
+			".:c": 500_000, ".:d": 500_000, "app:test": 1_000,
+		}),
+		Needs: closures(map[string][]string{
+			".:a":      {".:seed"},
+			".:b":      {".:seed"},
+			".:c":      {".:a", ".:b", ".:seed"},
+			".:d":      {".:a", ".:b", ".:seed"},
+			"app:test": {".:c", ".:d", ".:a", ".:b", ".:seed"},
+		}),
+	}
+	units := unitList("app:test")
+	plan := f.PlanStages(units, 8, 3)
+	s.Require().Len(plan.Prerequisites, 3)
+	s.Equal([][]string{{".:seed"}}, names(plan.Prerequisites[0]))
+	s.Equal([][]string{{".:a"}, {".:b"}}, names(plan.Prerequisites[1]))
+	s.Equal([][]string{{".:c"}, {".:d"}}, names(plan.Prerequisites[2]))
+	s.Equal([][]string{{"app:test"}}, names(plan.Consumers))
+	bounded := f.PlanStages(units, 8, 2)
+	s.Require().Len(bounded.Prerequisites, 2)
+	s.ElementsMatch([]string{".:a", ".:b", ".:seed"}, slices.Concat(names(bounded.Prerequisites[0])...))
+	s.Equal(plan.Prerequisites[2], bounded.Prerequisites[1])
+}
+
+func BenchmarkPlanStages(b *testing.B) {
+	for _, projects := range []int{100, 500} {
+		f, units := benchModel(projects)
+		b.Run(fmt.Sprintf("units=%d", len(units)), func(b *testing.B) {
+			for b.Loop() {
+				f.PlanStages(units, 256, 2)
+			}
+		})
+	}
+}
+
+func (s *PlanStagesSuite) TestNestedProducers() {
+	f := Model{History: s.h, MemoryBudgetBytes: noBudget, Needs: s.needs}
+	units := unitList(".:build", ".:lint", ".:test")
+	waves := f.prerequisiteWaves(units, 8, 2)
+	s.Require().Len(waves, 2)
+	s.Equal([][]string{{".:build"}}, names(waves[0]))
+	s.Equal([][]string{{".:lint"}, {".:test"}}, names(waves[1]))
+	s.Len(f.prerequisiteWaves(units, 1, 2), 1)
+	f.History = measured(100_000, map[string]int64{".:build": 10_000, ".:lint": 50_000, ".:test": 50_000})
+	s.Len(f.prerequisiteWaves(units, 8, 2), 1)
+}
+
 func (s *PlanStagesSuite) TestPlanStagesComputesTheSharedBuildOnceAhead() {
 	f := Model{History: s.h, MemoryBudgetBytes: noBudget, Needs: s.needs}
-	got := f.PlanStages(unitList(".:lint", ".:test"), 8)
-	s.Equal([][]string{{".:build"}}, names(got.Zero))
-	s.Equal([][]string{{".:lint"}, {".:test"}}, names(got.One))
+	got := f.PlanStages(unitList(".:lint", ".:test"), 8, 2)
+	s.Equal([][]string{{".:build"}}, names(got.Prerequisites[0]))
+	s.Equal([][]string{{".:lint"}, {".:test"}}, names(got.Consumers))
 }
 
 func (s *PlanStagesSuite) TestPlanStagesKeepsUnitsTogetherWhenSplittingDoesNotPay() {
 	h := measured(10_000, map[string]int64{".:build": 200_000, ".:lint": 50_000, ".:test": 50_000})
 	f := Model{History: h, MemoryBudgetBytes: noBudget, Needs: s.needs}
 	us := unitList(".:lint", ".:test")
-	got := f.PlanStages(us, 8)
-	s.Empty(got.Zero)
-	s.Equal(f.Plan(us, 8), got.One)
+	got := f.PlanStages(us, 8, 2)
+	s.Empty(got.Prerequisites)
+	s.Equal(f.Plan(us, 8), got.Consumers)
 }
 
 func (s *PlanStagesSuite) TestPlanStagesWithNoSharedPrerequisiteIsPlan() {
 	f := Model{History: s.h, MemoryBudgetBytes: noBudget}
 	us := unitList(".:lint", ".:test")
-	got := f.PlanStages(us, 8)
-	s.Empty(got.Zero)
-	s.Equal(f.Plan(us, 8), got.One)
+	got := f.PlanStages(us, 8, 2)
+	s.Empty(got.Prerequisites)
+	s.Equal(f.Plan(us, 8), got.Consumers)
 }
 
 func (s *PlanStagesSuite) TestPlanStagesComputesAPrerequisiteTwoProjectsNeedFirstWhenSplittingDoesNotPay() {
 	h := measured(10_000, map[string]int64{".:build": 200_000, "docs:build": 50_000, "console:build": 50_000})
 	needs := closures(map[string][]string{"docs:build": {".:build"}, "console:build": {".:build"}})
 	f := Model{History: h, MemoryBudgetBytes: noBudget, Needs: needs}
-	got := f.PlanStages(unitList("docs:build", "console:build"), 8)
-	s.Equal([][]string{{".:build"}}, names(got.Zero))
-	s.Equal([][]string{{"console:build", "docs:build"}}, names(got.One))
+	got := f.PlanStages(unitList("docs:build", "console:build"), 8, 2)
+	s.Equal([][]string{{".:build"}}, names(got.Prerequisites[0]))
+	s.Equal([][]string{{"console:build", "docs:build"}}, names(got.Consumers))
 }
 
 func (s *PlanStagesSuite) TestPlanStagesComputesAPrerequisiteOneOtherProjectNeedsFirst() {
 	needs := closures(map[string][]string{"docs:build": {".:symbol-digest-generate"}})
 	f := Model{History: s.h, MemoryBudgetBytes: noBudget, Needs: needs}
-	got := f.PlanStages(unitList("docs:build"), 8)
-	s.Equal([][]string{{".:symbol-digest-generate"}}, names(got.Zero))
-	s.Equal([][]string{{"docs:build"}}, names(got.One))
+	got := f.PlanStages(unitList("docs:build"), 8, 2)
+	s.Equal([][]string{{".:symbol-digest-generate"}}, names(got.Prerequisites[0]))
+	s.Equal([][]string{{"docs:build"}}, names(got.Consumers))
 }
 
 func (s *PlanStagesSuite) TestPlanStagesTakesAUnitAnotherProjectNeedsOutOfStageOne() {
 	needs := closures(map[string][]string{"docs:build": {".:build"}})
 	f := Model{History: s.h, MemoryBudgetBytes: noBudget, Needs: needs}
-	got := f.PlanStages(unitList(".:build", ".:lint", "docs:build"), 8)
-	s.Equal([][]string{{".:build"}}, names(got.Zero))
-	s.ElementsMatch([]string{".:lint", "docs:build"}, slices.Concat(names(got.One)...))
+	got := f.PlanStages(unitList(".:build", ".:lint", "docs:build"), 8, 2)
+	s.Equal([][]string{{".:build"}}, names(got.Prerequisites[0]))
+	s.ElementsMatch([]string{".:lint", "docs:build"}, slices.Concat(names(got.Consumers)...))
 }
 
 func (s *PlanStagesSuite) TestCrossingSkipsAPrerequisiteOfTheUnitsOwnProject() {

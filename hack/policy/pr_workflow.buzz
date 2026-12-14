@@ -1,7 +1,6 @@
-// Holds .github/workflows/pr.yaml's hygiene job to pullRequests.HYGIENE_TARGETS, the targets
-// the guard runs before a pull request opens. A step the list omits is a check CI makes that
-// the guard does not; a listed target with no step is one the guard makes that CI does not.
 namespace agentpolicy\prWorkflow;
+
+// The local guard and the pull request workflow must run the same hygiene checks.
 
 import "std";
 import "magus";

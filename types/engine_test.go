@@ -17,5 +17,5 @@ func TestEngineNotLinkedErrorNamesTheLinkPackage(t *testing.T) {
 	assert.Equal(t, "evaluate /repo/magusfile.buzz", got.Op)
 	assert.Contains(t, err.Error(), string(EngineNotLinked))
 	assert.Contains(t, err.Error(), "cannot evaluate /repo/magusfile.buzz")
-	assert.Contains(t, err.Error(), `_ "github.com/egladman/magus/buzzengine"`)
+	assert.Contains(t, err.Error(), `_ "github.com/egladman/magus/engine/buzz"`)
 }

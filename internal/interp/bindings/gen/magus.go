@@ -427,7 +427,10 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}
-		query := ffi.String(bzArgs, 1)
+		query, err := ffi.Object("magus\\magus__Graph__query", "query", bzArgs, 1, decode.DecodeKnowledgeQuery)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
 		var opts types.KnowledgeQueryOptions
 		if ffi.Present(bzArgs, 2) {
 			x, err := ffi.Object("magus\\magus__Graph__query", "opts", bzArgs, 2, decode.DecodeKnowledgeQueryOptions)
@@ -494,6 +497,40 @@ func RegisterMagus(ctx context.Context, sess *buzz.Session) vm.Value {
 			return vm.Null, ffi.Error(err)
 		}
 		return ObjectKnowledgeRefsOutput(ret0, enums), nil
+	}))
+	m.MapSet("magus__Graph__related", vm.DirectValue("magus.magus__Graph__related", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Graph__related", "recv", bzArgs, 0, decode.DecodeSymbolIndexDigest)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		focus, err := ffi.Object("magus\\magus__Graph__related", "focus", bzArgs, 1, decode.DecodeKnowledgeFocus)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		var opts types.KnowledgeRelatedOptions
+		if ffi.Present(bzArgs, 2) {
+			x, err := ffi.Object("magus\\magus__Graph__related", "opts", bzArgs, 2, decode.DecodeKnowledgeRelatedOptions)
+			if err != nil {
+				return vm.Null, ffi.Error(err)
+			}
+			opts = x
+		}
+		ret0, err := std.MagusGraphRelated(ctx, recv, focus, opts)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectKnowledgeRelated(ret0), nil
+	}))
+	m.MapSet("magus__Graph__routing", vm.DirectValue("magus.magus__Graph__routing", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		recv, err := ffi.Object("magus\\magus__Graph__routing", "recv", bzArgs, 0, decode.DecodeSymbolIndexDigest)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		ret0, err := std.MagusGraphRouting(ctx, recv)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectKnowledgeRouting(ret0), nil
 	}))
 	m.MapSet("magus__Graph__stats", vm.DirectValue("magus.magus__Graph__stats", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		recv, err := ffi.Object("magus\\magus__Graph__stats", "recv", bzArgs, 0, decode.DecodeSymbolIndexDigest)

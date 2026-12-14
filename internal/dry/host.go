@@ -487,6 +487,12 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 		"definition": vm.StringValue(""), "symbol": vm.StringValue(""), "file_count": vm.IntValue(0),
 		"ref_count": vm.IntValue(0), "defs": empty, "refs": empty, "answer": vm.NewMap(),
 	}))
+	m.MapSet("magus__Graph__related", function("magus.magus__Graph__related", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
+		return bindgen.ObjectKnowledgeRelated(types.KnowledgeRelated{}), nil
+	}))
+	m.MapSet("magus__Graph__routing", function("magus.magus__Graph__routing", func(_ context.Context, _ []vm.Value) (vm.Value, error) {
+		return bindgen.ObjectKnowledgeRouting(types.KnowledgeRouting{APIVersion: types.KnowledgeAPIVersion}), nil
+	}))
 	m.MapSet("magus__Graph__stats", shaped("magus.stats", map[string]vm.Value{
 		"definition": vm.StringValue(""), "node_count": vm.IntValue(0), "edge_count": vm.IntValue(0),
 		"gods": empty, "orphans": empty, "coverage": empty,

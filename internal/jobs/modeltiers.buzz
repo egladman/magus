@@ -1,3 +1,5 @@
+namespace modeltiers;
+
 /// modeltiers is the model-tier declaration a workspace gets when its
 /// magusfile declares none. Its four tiers run cheapest first, each named
 /// for the work it takes, with the bounds and skill variant its jobs run
@@ -6,7 +8,6 @@
 /// Every mapping is an exhaustive match, so a tier added to the enum fails the check
 /// until each function covers it. No model is named here: each harness spell maps the
 /// tiers to its own models.
-namespace modeltiers;
 
 import "magus/agent";
 

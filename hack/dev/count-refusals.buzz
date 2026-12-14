@@ -1,3 +1,5 @@
+namespace countrefusals;
+
 // Cost: none.
 //
 // Counts guard refusals by rule from this checkout's activity trail, through the reader
@@ -10,7 +12,6 @@
 // That reader keeps only what recurs, a rule refused three times in one session or in two
 // sessions, over the trail's most recent observations: a one-off refusal is a correction
 // in progress, not a pattern. Every refusal of one transcript is summarize-transcript's.
-namespace countrefusals;
 
 import "encoding/json";
 import "flags";
