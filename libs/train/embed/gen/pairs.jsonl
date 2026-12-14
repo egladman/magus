@@ -27620,9 +27620,9 @@
 {"doc_ref":"libs/gopherbuzz/vm/jit.go:67-67","query_ref":"libs/gopherbuzz/vm/jit.go:64-66","source":"go-doc-decl","split":"holdout"}
 {"doc_ref":"libs/gopherbuzz/vm/jit.go:80-80","query_ref":"libs/gopherbuzz/vm/jit.go:76-79","source":"go-doc-decl","split":"holdout"}
 {"doc_ref":"libs/gopherbuzz/vm/jit.go:83-88","query_ref":"libs/gopherbuzz/vm/jit.go:82-82","source":"go-doc-decl","split":"holdout"}
-{"doc_ref":"libs/gopherbuzz/vm/jit_amd64.go:44-44","query_ref":"libs/gopherbuzz/vm/jit_amd64.go:38-43","source":"go-doc-decl","split":"holdout"}
-{"doc_ref":"libs/gopherbuzz/vm/jit_amd64.go:767-799","query_ref":"libs/gopherbuzz/vm/jit_amd64.go:765-766","source":"go-doc-decl","split":"holdout"}
-{"doc_ref":"libs/gopherbuzz/vm/jit_amd64.go:803-820","query_ref":"libs/gopherbuzz/vm/jit_amd64.go:801-802","source":"go-doc-decl","split":"holdout"}
+{"doc_ref":"libs/gopherbuzz/vm/jit_arm64.go:55-55","query_ref":"libs/gopherbuzz/vm/jit_arm64.go:52-54","source":"go-doc-decl","split":"holdout"}
+{"doc_ref":"libs/gopherbuzz/vm/jit_arm64.go:841-873","query_ref":"libs/gopherbuzz/vm/jit_arm64.go:839-840","source":"go-doc-decl","split":"holdout"}
+{"doc_ref":"libs/gopherbuzz/vm/jit_arm64.go:877-894","query_ref":"libs/gopherbuzz/vm/jit_arm64.go:875-876","source":"go-doc-decl","split":"holdout"}
 {"doc_ref":"libs/gopherbuzz/vm/jit_mem_other.go:42-50","query_ref":"libs/gopherbuzz/vm/jit_mem_other.go:33-41","source":"go-doc-decl","split":"holdout"}
 {"doc_ref":"libs/gopherbuzz/vm/jit_mem_other.go:13-31","query_ref":"libs/gopherbuzz/vm/jit_mem_other.go:7-12","source":"go-doc-decl","split":"holdout"}
 {"doc_ref":"libs/gopherbuzz/vm/jit_mem_windows.go:27-64","query_ref":"libs/gopherbuzz/vm/jit_mem_windows.go:19-26","source":"go-doc-decl","split":"holdout"}
