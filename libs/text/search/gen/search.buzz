@@ -492,17 +492,17 @@ fun scoredAlternatives(query: mut Query) > bool {
     return true;
 }
 
-export fun Run(corpus: mut Index, query: mut Query) > mut [mut Match] {
-    final index: mut [mut Document] = corpus.docs;
+export fun Run(documents: mut Index, query: mut Query) > mut [mut Match] {
+    final index: mut [mut Document] = documents.docs;
     final matches: mut [mut Match] = mut [<mut Match>];
     if (query.terms.len() == 0) {
         return matches;
     }
     final stack: mut [bool] = searchShim\makeSlice::<bool>(query.terms.len(), capacity: null, zero: false);
     final f: mut filter = required(query);
-    var blocks: mut [str] = corpus.text;
+    var blocks: mut [str] = documents.text;
     if (f.title) {
-        blocks = corpus.titles;
+        blocks = documents.titles;
     }
     final scored: bool = scoredAlternatives(query);
     final single: bool = (((query.terms.len() == 1) and (query.expression.len() <= 1)) and (query.terms[0].field == "")) and (f.end != 0);

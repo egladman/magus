@@ -154,6 +154,10 @@ naming-conformance:
       symbol: buzzQueueValidate
       check: import-alias
       reason: internal/job and libs/safetyscissors/job share a name, and renaming the package is a separate pick
+    - path: internal/workspace/tool/status.go
+      symbol: JoinLifecycle
+      check: import-alias
+      reason: The workspace tool lifecycle and handler tool packages have distinct owners and share the established tool name.
     - path: cmd/magus/queue.go
       symbol: candidateVerdict
       check: import-alias

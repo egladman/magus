@@ -20,11 +20,11 @@ func BenchmarkSearch(b *testing.B) {
 			Text: strings.Repeat("Workspace documentation and package search ", 10),
 		})
 	}
-	corpus := New(index)
+	documents := New(index)
 	for _, raw := range []string{"project 123", "title:999", "tag:cache title:997", "project", "tag:cache OR tag:graph", "prjct", "(tag:cache OR tag:graph) AND (title:99 OR title:77)"} {
 		b.Run(raw, func(b *testing.B) {
 			for b.Loop() {
-				if len(Run(corpus, Compile(raw))) == 0 {
+				if len(Run(documents, Compile(raw))) == 0 {
 					b.Fatal(raw)
 				}
 			}

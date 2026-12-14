@@ -4,7 +4,6 @@ import "std";
 import "proc";
 import "magus";
 import "encoding/json";
-import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;
 import "./libs/proofread/proofread" as proofread;
 import "./hack/policy/proofread" as decisions;

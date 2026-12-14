@@ -273,17 +273,17 @@ func scoredAlternatives(query Query) bool {
 	return true
 }
 
-func Run(corpus Index, query Query) []Match {
-	index := corpus.docs
+func Run(documents Index, query Query) []Match {
+	index := documents.docs
 	matches := []Match{}
 	if len(query.terms) == 0 {
 		return matches
 	}
 	stack := make([]bool, len(query.terms))
 	f := required(query)
-	blocks := corpus.text
+	blocks := documents.text
 	if f.title {
-		blocks = corpus.titles
+		blocks = documents.titles
 	}
 	scored := scoredAlternatives(query)
 	single := len(query.terms) == 1 && len(query.expression) <= 1 && query.terms[0].field == "" && f.end != 0

@@ -96,12 +96,12 @@ async function relay(): Promise<void> {
     assert.deepEqual(runSearch([{ title: "à©" }], "é"), { value: [] });
     const accent = { title: "été" };
     assert.deepEqual(runSearch([accent], "éé"), { value: [{ entry: accent, score: 2 }] });
-    const corpus = Array.from({ length: 67 }, (_, i) => ({ title: "Project " + i }));
-    const wildcard = runSearch(corpus, "title:1 OR title:2*");
+    const projects = Array.from({ length: 67 }, (_, i) => ({ title: "Project " + i }));
+    const wildcard = runSearch(projects, "title:1 OR title:2*");
     assert.equal(wildcard.error, undefined);
     assert.deepEqual(
       wildcard.value.map((hit) => hit.entry.title).sort(),
-      corpus
+      projects
         .filter((row) => /[12]/.test(row.title))
         .map((row) => row.title)
         .sort(),

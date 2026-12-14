@@ -1,7 +1,6 @@
 import "assert";
 import "encoding/yaml";
 import "result";
-import "magus";
 import "magus/lint";
 import "libs/analyzer/support" as support;
 import "./hack/lint/code-comments-follow-proofread-rules" as _;
