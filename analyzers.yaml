@@ -271,7 +271,6 @@ proofread:
     change_risk_test.go: {comment-history: 1}
     checkouts.go: {code-comment-budget: 6, code-comment-sentence: 6}
     checkouts_test.go: {code-comment-budget: 1, code-comment-sentence: 8}
-    cmd/buzz-playground/main.go: {code-comment-budget: 14, code-comment-sentence: 16, comment-caps: 5, comment-history: 1}
     cmd/langservice-manifest/main.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
     cmd/langservice-manifest/main_test.go: {code-comment-sentence: 1}
     cmd/magus-configdocs/main.go: {code-comment-sentence: 2}

@@ -21,8 +21,8 @@ The `search-generate` target translates both Go packages to Buzz. Import
 
 ### Browser search
 
-The [playground build](../../docs/magusfile.buzz) compiles this Go package
-directly into the existing browser runtime. The [search binding](../../cmd/buzz-playground/search_wasm.go)
+The [browser build](../../magusfile.buzz) compiles this Go package
+directly into the existing browser runtime. The [search binding](../../cmd/buzz-wasm/search_wasm.go)
 exposes `globalThis.buzz.search(rows, query)`. It reuses the index for the
 same array instance. Pass a new array when any entry changes.
 
@@ -30,14 +30,14 @@ Keep the search loop in Go. Running the generated Buzz through the VM for
 each query added interpreter overhead on every matching row. The browser
 build needs neither the generated modules nor a separate search binary.
 
-Run `./magus run build-playground docs` from the repository root to build
-`cmd/buzz-playground` into `docs/gen/playground/buzz.wasm` and copy the
-matching Go loader, `wasm_exec.js`, beside it. The [console build](../../console/magusfile.buzz)
-depends on that target and copies both files into `console/gen/wasm/`.
+Run `./magus run buzz-wasm .` at the repository root to build
+`cmd/buzz-wasm/gen/buzz.wasm` and its matching Go loader, `wasm_exec.js`.
+The docs and console builds copy both files into `docs/gen/playground/`
+and `console/gen/wasm/` respectively.
 
-The docs and console search interfaces still use `@magus/textsearch`.
-The [console integration test](../../console/src/apps/graph/diagrams/wasm-real.test.ts)
-compares the Wasm binding with that TypeScript implementation.
+Both interfaces use `@magus/textsearch` to decode the ranked results and
+render query previews. The [console integration test](../../console/src/apps/graph/diagrams/wasm-real.test.ts)
+exercises the Go binding with the built binary.
 
 ## plural
 

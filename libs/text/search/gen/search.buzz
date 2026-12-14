@@ -214,6 +214,9 @@ fun parseExpression(raw: str) > mut Query {
                 negate = false;
                 continue;
             } else if (tag1 == closeGroup or tag1 == endOfInput) {
+                if ((depth == 0) and (t.kind == closeGroup)) {
+                    continue;
+                }
                 if (stack[depth].pendingOr and stack[depth].hasLeft) {
                     expr.append(matchEither);
                 }

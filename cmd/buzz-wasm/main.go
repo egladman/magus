@@ -16,10 +16,7 @@ import (
 	"github.com/egladman/magus/internal/playground"
 )
 
-// TinyGo's scheduler and the Go release it wraps aren't reachable at runtime
-// (TinyGo ignores -ldflags -X), so these pins track the build-playground TinyGo
-// invocation (-scheduler=asyncify) manually; bump them when you bump TinyGo,
-// which is already a manual rebuild of the committed wasm.
+// TinyGo lacks runtime version metadata for these fields.
 const (
 	builtScheduler = "asyncify"
 	builtWithGo    = "go1.26.4"
@@ -43,10 +40,6 @@ func buildInfo() playground.BuildInfo {
 	return info
 }
 
-// The editor opens on one minimal hello-world magusfile. Curated, guided examples
-// now live on the site's Tour page, which deep-links each into this playground;
-// the editor no longer ships a picker.
-//
 //go:embed hello.buzz
 var helloSrc string // the minimal magusfile the editor opens with
 
@@ -75,11 +68,7 @@ type ui struct {
 // targets to their graph and dry-run trace. Build with TinyGo (-target=wasm)
 // or standard Go (GOOS=js GOARCH=wasm).
 func main() {
-	// Install globalThis.buzz FIRST so consumers that don't need the full UI
-	// (Run buttons on docs pages; console scripting) always have the raw
-	// evaluation API, whether or not the playground's editor markup is on this
-	// page. The UI setup below assumes the playground DOM and would panic on a
-	// bare docs page.
+	// Other pages use the runtime without mounting the editor.
 	exposeDataAPI()
 
 	doc := js.Global().Get("document")
@@ -117,10 +106,7 @@ func main() {
 	// Seed the editor with the minimal example (loadExample parses + highlights),
 	// then show the sandbox banner.
 	u.loadExample(examples[0].id)
-	// A #source= deep link replaces the editor contents with the decoded source.
-	// The hash keeps source client-side (never sent to the server / CDN / referrer
-	// / logs), which is why it's a hash and not a ?code= query. Any load failure
-	// silently falls back to the seeded example.
+	// URL fragments keep shared source out of server logs.
 	u.applyHashSource()
 	u.render(u.shell.Banner())
 
@@ -128,9 +114,7 @@ func main() {
 		loading.Call("remove")
 	}
 	u.in.Set("disabled", false)
-	// preventScroll: the console input sits near the bottom of a viewport-tall panel,
-	// so a plain focus() at boot yanks the page down to it - the reader should land at
-	// the top (title + editor), not scrolled past them.
+	// Preserve the viewport when focusing the console.
 	u.in.Call("focus", map[string]any{"preventScroll": true})
 	showIntroOnce(doc)
 
@@ -154,11 +138,7 @@ func (u *ui) loadExample(id string) {
 	}
 }
 
-// applyHashSource seeds the editor from a `#source=` URL fragment, replacing
-// whatever example was seeded. This is how the docs' "Open in Playground"
-// deep-links and the Share button below pass source into the page: through the
-// URL hash, so the content stays client-side and never rides an HTTP request.
-// Any malformed hash silently no-ops (the seeded example stays put).
+// applyHashSource reads shared source from the URL fragment.
 func (u *ui) applyHashSource() {
 	src, ok := playground.SourceFromFragment(js.Global().Get("location").Get("hash").String())
 	if !ok {
@@ -169,14 +149,7 @@ func (u *ui) applyHashSource() {
 	u.onSourceChanged()
 }
 
-// wireShare turns the file bar's Share button into a link back to whatever is in
-// the editor: it writes the encoded source into the address bar and copies the
-// result. The snippet IS the link, so there is no upload, no paste service, and
-// nothing to expire.
-//
-// Hidden rather than left inert where the Clipboard API is missing, matching the
-// docs site's other copy controls: a button that cannot do its job should not be
-// drawn.
+// wireShare copies the source as a URL fragment when the clipboard is available.
 func (u *ui) wireShare() {
 	btn := u.doc.Call("getElementById", "share-btn")
 	if !btn.Truthy() {
@@ -193,9 +166,7 @@ func (u *ui) wireShare() {
 			u.flashShare(label, "Share failed")
 			return nil
 		}
-		// replaceState rather than assigning location.hash: sharing repeatedly
-		// while editing would otherwise stack a history entry per click, and the
-		// visitor would have to press Back once for each to leave the page.
+		// Preserve the current history entry and scroll position.
 		js.Global().Get("history").Call("replaceState", js.Null(), "", frag)
 		copied, failed := settle(
 			func() { u.flashShare(label, "Copied") },
@@ -207,17 +178,7 @@ func (u *ui) wireShare() {
 	}))
 }
 
-// wireDownload turns the file bar's Download button into a save of whatever is in
-// the editor. Nothing is uploaded and nothing is fetched: the click wraps the
-// textarea's value in a Blob, points a synthetic <a download> at an object URL for
-// it, and clicks that. Like Share, the snippet never leaves the browser.
-//
-// Hidden rather than left inert where object URLs are missing, for wireShare's
-// reason: a button that cannot do its job should not be drawn.
-//
-// No outcome flash, unlike Share. A copy either reached the clipboard or did not,
-// and the promise says which. A save goes to the browser, so "Saved" could not
-// be checked. The browser's own download UI is the report.
+// wireDownload saves the editor contents locally.
 func (u *ui) wireDownload() {
 	btn := u.doc.Call("getElementById", "download-btn")
 	if !btn.Truthy() {
@@ -245,8 +206,7 @@ func (u *ui) wireDownload() {
 		u.doc.Get("body").Call("appendChild", a)
 		a.Call("click")
 		a.Call("remove")
-		// The object URL pins the blob for the life of the page. Revoked on the next
-		// turn rather than in this one, because the click only STARTS the save.
+		// Let the browser start the download before revoking its URL.
 		js.Global().Call("setTimeout", oneShot(func() { urlAPI.Call("revokeObjectURL", href) }), 0)
 		return nil
 	}))
@@ -263,9 +223,7 @@ func (u *ui) flashShare(label js.Value, text string) {
 	js.Global().Call("setTimeout", oneShot(func() { label.Set("textContent", "Share") }), 2000)
 }
 
-// oneShot wraps fn as a JS callback that releases itself once it fires. Every
-// js.FuncOf pins a Go closure for the life of the page, so a callback allocated
-// per click has to hand its slot back or the playground leaks one per Share.
+// oneShot releases its JavaScript callback after the first call.
 func oneShot(fn func()) js.Func {
 	var f js.Func
 	f = js.FuncOf(func(js.Value, []js.Value) any {
@@ -276,9 +234,7 @@ func oneShot(fn func()) js.Func {
 	return f
 }
 
-// settle pairs a promise's two outcomes. Both slots are released as soon as
-// either fires, because exactly one of them ever will: a handler that released
-// only itself would strand the other for the life of the page.
+// settle releases both callbacks when either outcome arrives.
 func settle(onOK, onErr func()) (js.Func, js.Func) {
 	var ok, err js.Func
 	release := func() { ok.Release(); err.Release() }
@@ -447,10 +403,7 @@ func (u *ui) render(lines []playground.Line) {
 	u.out.Set("scrollTop", u.out.Get("scrollHeight"))
 }
 
-// diagJS flattens a *dry.Diag for the JS bridge. syscall/js marshals maps, slices
-// and primitives but NOT arbitrary structs, so the Diag has to be spread by hand;
-// handed over whole it crosses as nothing, leaving every caller with a bare ok:false
-// and no way to say what went wrong. nil (a run that succeeded) crosses as JS null.
+// diagJS converts structs to values syscall/js can marshal.
 func diagJS(d *dry.Diag) any {
 	if d == nil {
 		return nil
@@ -471,12 +424,7 @@ func exposeDataAPI() {
 		r := dry.Eval(context.Background(), args[0].String())
 		return map[string]any{"ok": r.OK, "result": r.Result, "output": r.Output, "diag": diagJS(r.Diag)}
 	}))
-	// evalBuzzWithRecorder is the spell-docs Run path: it dry-runs a magusfile
-	// example under the tracing host and returns the host-op trace its targets
-	// would perform, so `import "magus/spell/go"; go["go-build"]()` reports a
-	// `go build` op instead of failing on a module the bare evalBuzz can't
-	// resolve. Trace entries marshal as plain objects the client renders as
-	// "[target] name detail  kind · would run" lines.
+	// Trace the operations a spell would run without executing them.
 	api.Set("evalBuzzWithRecorder", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 1 {
 			return nil
@@ -506,12 +454,7 @@ func exposeDataAPI() {
 		g := dry.LoadMagusfile(context.Background(), args[0].String())
 		return map[string]any{"ok": g.OK, "targets": targetKeys(g.Targets)}
 	}))
-	// The language-service trio (diagnostics / complete / hover) is the editor's
-	// editor API: the CodeMirror adapters call these to draw squiggles, populate
-	// the completion popup, and show hover tooltips. All three are pure functions of
-	// (source, cursor) - no session state - so the page can call them freely on each
-	// keystroke. offset is a UTF-8 byte offset into source (the adapter converts from
-	// the editor's UTF-16 position); positions in results are 1-based line/col.
+	// The editor converts UTF-16 offsets to UTF-8 bytes. Results use one-based lines and columns.
 	api.Set("diagnostics", dataHandler(func(args []js.Value) any {
 		if len(args) < 1 {
 			return nil
@@ -549,8 +492,7 @@ func exposeDataAPI() {
 		}
 		return map[string]any{"title": h.Title, "doc": h.Doc}
 	}))
-	// signature is call-signature help: given the cursor inside a call's arg list, it
-	// returns the callee's signature and doc for the editor to float above the line.
+	// The cursor identifies the active argument.
 	api.Set("signature", dataHandler(func(args []js.Value) any {
 		off, ok := numberArg(args, 1)
 		if !ok {
@@ -562,9 +504,7 @@ func exposeDataAPI() {
 		}
 		return map[string]any{"label": s.Label, "doc": s.Doc}
 	}))
-	// excludedModules lists the host modules that do NOT run in this build: the ones
-	// needing a process, filesystem, or network the browser can't provide. The page
-	// renders it into a collapsible notice, so that list is never hand-kept in HTML.
+	// List unavailable modules from the runtime so the page stays in sync.
 	api.Set("excludedModules", js.FuncOf(func(js.Value, []js.Value) any {
 		mods := langservice.ExcludedModules(append(dry.PlaygroundHostModules(), dry.PlaygroundSourceModules()...))
 		out := make([]any, len(mods))
@@ -586,10 +526,7 @@ func dataHandler(fn func(args []js.Value) any) js.Func {
 	})
 }
 
-// numberArg reads args[i] as an int, but only when it is actually a JS number.
-// js.Value.Int() panics on a non-number, and these entry points are reachable via
-// globalThis.buzz for console scripting (not just the UI, which always passes a
-// number), so a bad offset must return not-ok rather than crash the module.
+// Check the argument type before calling Int, which panics on non-numbers.
 func numberArg(args []js.Value, i int) (int, bool) {
 	if i >= len(args) || args[i].Type() != js.TypeNumber {
 		return 0, false

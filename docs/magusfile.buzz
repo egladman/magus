@@ -12,7 +12,6 @@ import "fs";
 import "os";
 import "proc";
 import "vcs";
-import "project/../libs/gopherbuzz";
 import "project/../libs/textsearch";
 // Aliased: site/diagrams binds `kustomize` to the library module, and this name would shadow it.
 import "project/../libs/kustomize" as kustomizeproject;
@@ -537,27 +536,13 @@ export fun ci(ctx: magus\Context, args: [str]) > void {
     ctx.needs(diagrams_generate, glossary_usage_generate);
 }
 
-// build-playground compiles the playground's WebAssembly interpreter with stock Go and
-// copies that Go's wasm_exec.js beside it; the two must come from the same toolchain.
-// Stock Go over TinyGo: about 4x larger, but reproducible, so the target stays cached.
 export fun build_playground(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(install);
-    ctx.needs(gopherbuzz\build);
-    ctx.readsFiles(["../libs/text/*.go", "../libs/text/search/*.go",
-                    "../cmd/buzz-playground/*.go", "../mise.toml"]);
+    ctx.needs(workspace\buzz_wasm);
     ctx.writesFiles(["gen/playground/buzz.wasm", "gen/playground/wasm_exec.js"]);
     fs\mkdirAll("gen/playground");
-    // From the module root so go finds go.mod; -trimpath keeps the output reproducible.
-    os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
-        _ = proc\exec("go",
-            ["build", "-trimpath", "-ldflags=-s -w",
-             "-o", "docs/gen/playground/buzz.wasm", "./cmd/buzz-playground"],
-            "..");
-    });
-    _ = proc\exec("wasm-opt", ["-Oz", "--enable-bulk-memory", "--enable-sign-ext",
-        "--enable-nontrapping-float-to-int", "gen/playground/buzz.wasm", "-o", "gen/playground/buzz.wasm"]);
-    final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
-    fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", "gen/playground/wasm_exec.js");
+    foreach (file in ["buzz.wasm", "wasm_exec.js"]) {
+        fs\copyFile("../cmd/buzz-wasm/gen/" + file, "gen/playground/" + file);
+    }
 }
 
 // diagrams-generate lays every diagram out from the knowledge graph and fails when the

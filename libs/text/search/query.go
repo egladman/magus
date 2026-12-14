@@ -181,6 +181,9 @@ func parseExpression(raw string) Query {
 			negate = false
 			continue
 		case closeGroup, endOfInput:
+			if depth == 0 && t.kind == closeGroup {
+				continue
+			}
 			if stack[depth].pendingOr && stack[depth].hasLeft {
 				expr = append(expr, matchEither)
 			}

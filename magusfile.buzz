@@ -3480,7 +3480,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     // Type-checks the playground for wasm, which nothing else in ci does. Stock go, not
     // TinyGo; not ./..., since the server does not build for wasm.
     os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
-        _ = proc\exec("go", ["build", "-o", "/dev/null", "./cmd/buzz-playground"]);
+        _ = proc\exec("go", ["build", "-o", "/dev/null", "./cmd/buzz-wasm"]);
     });
     markdown.markdownlint(ctx);
     // Named rather than walked: markdown.typos walks the project directory, which here is
@@ -3500,6 +3500,23 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
         throw "lint: malformed changelog fragment(s); changes/README.md has the format:\n  "
             + malformed.join("\n  ");
     }
+}
+
+export fun buzz_wasm(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(gopherbuzz\build);
+    ctx.readsFiles(["libs/text/*.go", "libs/text/search/*.go", "cmd/buzz-wasm/*.go",
+                    "cmd/buzz-wasm/hello.buzz", "go.mod", "go.sum", "mise.toml"]);
+    ctx.writesFiles(["cmd/buzz-wasm/gen/buzz.wasm", "cmd/buzz-wasm/gen/wasm_exec.js"]);
+    final dir = "cmd/buzz-wasm/gen";
+    final wasm = fs\join(dir, "buzz.wasm");
+    fs\mkdirAll(dir);
+    os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
+        _ = proc\exec("go", ["build", "-trimpath", "-ldflags=-s -w", "-o", wasm, "./cmd/buzz-wasm"]);
+    });
+    _ = proc\exec("wasm-opt", ["-Oz", "--enable-bulk-memory", "--enable-sign-ext",
+        "--enable-nontrapping-float-to-int", wasm, "-o", wasm]);
+    final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
+    fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", fs\join(dir, "wasm_exec.js"));
 }
 
 // lintFiles is lint over the files among args that exist; only a finding at one of them fails.

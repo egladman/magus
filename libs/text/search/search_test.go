@@ -47,6 +47,7 @@ func TestSearch(t *testing.T) {
 		{"title:\"remote cache\"", []Match{{Index: 0, Score: 18}}},
 		{"NOT (title:graph OR tag:remote) AND tag:build", []Match{{Index: 1, Score: 8}}},
 		{"grxp", []Match{{Index: 2, Score: 2}}},
+		{")))graph", []Match{{Index: 2, Score: 29}}},
 		{"-graph", []Match{}},
 		{"\"cache cache\"", []Match{{Index: 0, Score: 0}}},
 		{"tag:ach", []Match{}},
