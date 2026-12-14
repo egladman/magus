@@ -83,7 +83,7 @@ func pathIdentity(root string) string {
 
 func dirName(id string) string {
 	name, hash := identityParts(id)
-	return name + "-" + hash
+	return fmt.Sprintf("%s-%s", name, hash)
 }
 
 func identityParts(id string) (string, string) {

@@ -1,9 +1,3 @@
-// The pull-request-text rule: the text a forge command posts to a pull request. COMMANDS
-// says which command writes which kind.
-//
-// libs/proofread judges the words. This rule adds the diff's word budget, affected areas
-// and title checks. CI's pr-changelog target checks the same diff: a breaking title, or a
-// public API lock or page, needs a fragment.
 namespace agentpolicy\pullRequests;
 
 import "std";

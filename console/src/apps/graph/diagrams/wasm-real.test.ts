@@ -3,6 +3,7 @@
 // SKIPS when the playground wasm is not built; build it with `magus run build_playground docs`.
 
 import assert from "node:assert/strict";
+import { runSearch } from "@magus/textsearch";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
@@ -44,6 +45,57 @@ async function relay(): Promise<void> {
     );
     assert.ok(!started.error, !started.error ? "" : started.error.message);
     const rt = started.value;
+    const packed = (g.buzz as {
+      search: (rows: { title: string }[], query: string) => { value: Uint8Array; error?: string };
+    }).search;
+    const search = (rows: { title: string }[], query: string) => {
+      const result = packed(rows, query);
+      assert.equal(result.error, undefined);
+      const bytes = result.value;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const value = [];
+      for (let i = 0; i < bytes.byteLength; i += 8) {
+        value.push({ index: view.getUint32(i, true), score: view.getUint32(i + 4, true) });
+      }
+      return { value };
+    };
+    const rows = [{ title: "Remote cache" }, { title: "Graph" }];
+    assert.deepEqual(search(rows, "cache"), { value: [{ index: 0, score: 14 }] });
+    assert.deepEqual(search(rows, "graph"), { value: [{ index: 1, score: 18 }] });
+    assert.deepEqual(search([{ title: "à©" }], "é"), { value: [] });
+    assert.deepEqual(search([{ title: "été" }], "éé"), { value: [{ index: 0, score: 2 }] });
+    const corpus = Array.from({ length: 67 }, (_, i) => ({
+      title: "Project " + (66 - i),
+      tags: ["magus", i % 2 ? "cache" : "graph"],
+      text: "Workspace documentation and package search",
+    }));
+    for (const query of [
+      "project 33",
+      "title:0",
+      "tag:cache title:65",
+      "project",
+      "tag:cache OR tag:graph",
+      "prjct",
+      "tag:missing",
+      "tag:(ca* OR graph) -title:3",
+      "(tag:cache OR tag:graph) AND (title:1 OR title:2)",
+      "title:1 OR title:2 OR title:3",
+      "tag:cache OR title:1",
+      "title:1 OR title:2*",
+      "title:missing OR text:workspace",
+      "NOT (tag:graph OR title:1) AND tag:cache",
+      "title:65 OR title:2 AND tag:graph",
+      '"prjct"',
+      "prjct AND prjct",
+      "-project",
+      "",
+    ]) {
+      const value = runSearch(corpus, query).map((hit) => ({
+        index: corpus.indexOf(hit.entry),
+        score: hit.score,
+      }));
+      assert.deepEqual(search(corpus, query), { value }, query);
+    }
 
     // The runtime resolves magus/diagram as a module, not as source handed to it.
     const evalBuzz = (g.buzz as { evalBuzz: (src: string) => { ok: boolean; result: string } })

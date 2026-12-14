@@ -14,6 +14,7 @@ import "proc";
 import "vcs";
 import "project/../libs/gopherbuzz";
 import "project/../libs/textsearch";
+import "project/../libs/text" as textlib;
 // Aliased: site/diagrams binds `kustomize` to the library module, and this name would shadow it.
 import "project/../libs/kustomize" as kustomizeproject;
 // Imported for proofread_build: the proofread rule pages render from the linked binary's catalog.
@@ -542,7 +543,10 @@ export fun ci(ctx: magus\Context, args: [str]) > void {
 // Stock Go over TinyGo: about 4x larger, but reproducible, so the target stays cached.
 export fun build_playground(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(install);
-    ctx.needs(gopherbuzz\build);
+    ctx.needs(gopherbuzz\build, textlib\search_generate);
+    ctx.readsFiles(["../libs/text/*.go", "../libs/text/gen/*.buzz",
+                    "../libs/text/search/*.go", "../libs/text/search/gen/*.buzz",
+                    "../cmd/buzz-playground/*.go", "../mise.toml"]);
     ctx.writesFiles(["gen/playground/buzz.wasm", "gen/playground/wasm_exec.js"]);
     fs\mkdirAll("gen/playground");
     // From the module root so go finds go.mod; -trimpath keeps the output reproducible.
@@ -552,6 +556,8 @@ export fun build_playground(ctx: magus\Context, args: [str]) > void !> any {
              "-o", "docs/gen/playground/buzz.wasm", "./cmd/buzz-playground"],
             "..");
     });
+    _ = proc\exec("wasm-opt", ["-Oz", "--enable-bulk-memory", "--enable-sign-ext",
+        "--enable-nontrapping-float-to-int", "gen/playground/buzz.wasm", "-o", "gen/playground/buzz.wasm"]);
     final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
     fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", "gen/playground/wasm_exec.js");
 }

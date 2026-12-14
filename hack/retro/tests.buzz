@@ -1,10 +1,7 @@
+namespace tests;
+
 // Cost: one graph neighborhood per symbol, one explain per test found,
 // and a read of the profile and sources; writes nothing.
-//
-// Reports which tests reach each symbol in scope by directed calls, their
-// layer signals, and the statements the profile says never ran. A layer is
-// a signal, not a verdict. A link no record holds prints as not recorded.
-namespace tests;
 
 import "encoding/json";
 import "flags";

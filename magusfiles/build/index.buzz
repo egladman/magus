@@ -1,9 +1,7 @@
-// The caller's index_generate declares writesFiles(["MAGUS.md"]) and its readsFiles
-// literally: the static extractor does not follow calls into an imported module.
-// The output is per target because `magus vcs resolve` matches per-target outputs. The
-// reads are relative paths, not <alias>\file(), which would add a depends_on edge on
-// the root project and pull the caller into every root change.
 namespace index;
+
+// The extractor cannot follow imported calls. Declare reads and writes in the caller.
+// Relative paths avoid a dependency on the root project.
 
 import "magus";
 import "fs";

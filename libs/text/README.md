@@ -1,8 +1,24 @@
 # text
 
-Wording packages shared by magus's Go code and, through the `strings` host
-module, its Buzz scripts. Like the standard library's `text/` tree, the module
-root holds no package; each package under it is named for its job.
+The Go package `github.com/egladman/magus/libs/text` provides
+`text.ContainsSubsequence` for ordered rune matching and `text.UTF16Len` for
+JavaScript string offsets.
+
+## search
+
+Prepare each entry once and reuse the index across queries. Treat the input
+documents as immutable after indexing.
+
+```go
+index := search.New([]search.Document{
+    search.Prepare(search.Entry{Title: "Remote cache"}),
+})
+matches := search.Run(index, search.Compile("title:cache"))
+```
+
+The `search-generate` target translates both Go packages to Buzz. Import
+`gen/text` for the string functions or `search/gen/search` for queries.
+The playground embeds these modules in its WebAssembly build.
 
 ## plural
 

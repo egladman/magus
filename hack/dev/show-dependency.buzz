@@ -1,12 +1,6 @@
-// Cost: one graph read and a go env; --fetch downloads one module or tarball.
-//
-// Shows a dependency's docs, ranked, and its source at the locked version.
-// Writes nothing in the tree. --fetch downloads an absent source and checks it
-// against the lock. Nothing fetched is built, run or indexed.
-//
-//	magus buzz hack/dev/show-dependency.buzz --
-//	    --package <name> [--manager gomod|npm] [--fetch]
 namespace showdependency;
+
+// Cost: one graph read and a go env; --fetch downloads one module or tarball.
 
 import "archive";
 import "crypto";

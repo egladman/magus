@@ -1,3 +1,5 @@
+namespace agentpolicy\branches;
+
 // The rules for publishing a branch: push-authority and branch-name.
 //
 // push-authority: only the main session publishes. A caller a lease binds, or one magus saw
@@ -40,7 +42,6 @@
 // one pushed, or, when nothing of it survives, from the diff's words. A branch the remote
 // already has is an update: it is judged once per session, so the rename is served and the
 // update then goes through.
-namespace agentpolicy\branches;
 
 import "std";
 import "magus";

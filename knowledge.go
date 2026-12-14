@@ -25,17 +25,15 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/deps"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/graph/knowledge/warm"
 	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
-	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/internal/notes"
+	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/readlog"
 	"github.com/egladman/magus/internal/sessions"
@@ -629,13 +627,12 @@ func gatherKnowledgeInputs(ctx context.Context, src knowledgeSources, refresh bo
 		in.Modules = allModuleEntries()
 		in.Diagnostics = append(types.AllDiagnosticCodes(), workspaceDiagnosticCodes(src.root, cfg.Diagnostics)...)
 		in.DiagnosticDocs = cfg.Diagnostics.Resolver()
-		in.Packages = loadKnowledgePackages(ctx, src.projects, src.log)
+		in.Packages = graph.LoadPackages(ctx, src.projects, src.log)
 		in.ManifestFiles = knowledge.ManifestFiles(src.projects)
 		in.VCSAuthorship = cfg.Knowledge.VCS.Authorship == nil || *cfg.Knowledge.VCS.Authorship
 		in.DeclaredSpells = declaredSpellSet(src.projects)
 		in.NotesPath = cfg.Knowledge.Notes.Shared
-		in.Notes = loadKnowledgeNotesAt(src.root, cfg.Knowledge.Notes.Shared, notes.ScopeShared)
-		in.PrivateNotes = loadKnowledgeNotesAt(src.root, cfg.Knowledge.Notes.Private, notes.ScopePrivate)
+		in.Notes, in.PrivateNotes = graph.LoadNotes(src.root, cfg.Knowledge.Notes.Shared, cfg.Knowledge.Notes.Private)
 	}
 	if needs(knowledge.ClassRuntime) {
 		in.Runtime = knowledge.LoadRuntimeEvents(src.cacheDir)
@@ -748,14 +745,7 @@ func knowledgeStamps(ctx context.Context, src knowledgeSources, store *knowledge
 		for _, p := range ignoreSources {
 			h.Path(p)
 		}
-		for _, s := range []struct {
-			scope    notes.Scope
-			declared string
-		}{{notes.ScopeShared, src.cfg.Knowledge.Notes.Shared}, {notes.ScopePrivate, src.cfg.Knowledge.Notes.Private}} {
-			if dir, err := notes.Dir(src.root, s.scope, s.declared); err == nil {
-				h.Path(dir)
-			}
-		}
+		graph.HashNotes(h, src.root, src.cfg.Knowledge.Notes.Shared, src.cfg.Knowledge.Notes.Private)
 		for _, p := range src.projects.Projects {
 			for _, m := range p.Manifests {
 				h.Path(filepath.Join(p.Dir, m))
@@ -950,14 +940,7 @@ func knowledgeFastStamps(ctx context.Context, cfg config.Config, root, cacheDir 
 			}
 			h.Dirs(filepath.Join(cacheDir, "providers"))
 			foldEvaluationReads(h, reads, known)
-			for _, s := range []struct {
-				scope    notes.Scope
-				declared string
-			}{{notes.ScopeShared, cfg.Knowledge.Notes.Shared}, {notes.ScopePrivate, cfg.Knowledge.Notes.Private}} {
-				if dir, err := notes.Dir(root, s.scope, s.declared); err == nil {
-					h.Path(dir)
-				}
-			}
+			graph.HashNotes(h, root, cfg.Knowledge.Notes.Shared, cfg.Knowledge.Notes.Private)
 			out[knowledge.ClassDomain] = h.Sum()
 		}
 	}
@@ -971,67 +954,6 @@ func knowledgeFastStamps(ctx context.Context, cfg config.Config, root, cacheDir 
 			h.Dirs(filepath.Join(cacheDir, "outputs"))
 			out[knowledge.ClassRuntime] = h.Sum()
 		}
-	}
-	return out
-}
-
-// loadKnowledgePackages reads each project's third-party dependencies out of the
-// manifests ProjectEntry already resolved, for the @packages shard.
-//
-// It reads ProjectEntry rather than reaching back into the spell registry because the
-// existence check has already been done: ProjectEntry.Manifests holds the candidates
-// that actually exist in the project's directory, in declared order. There is nothing
-// to re-derive here, only a file to read.
-//
-// deps.Readers says which manifests are read and with which lockfiles. go.mod states
-// exact versions and is read alone; every other manifest holds ranges and is read with
-// the lockfile ProjectEntry.Lockfiles resolved for it, which is workspace-relative
-// because a lock may be hoisted above the project. Best-effort throughout: an
-// unreadable or unparsable file contributes no packages rather than failing the build.
-// A manifest that needs a lock and yields nothing gets one info line per project, so a
-// missing or unread lockfile is visible rather than an empty inventory.
-func loadKnowledgePackages(ctx context.Context, projects types.ProjectsOutput, log *slog.Logger) map[string][]types.KnowledgePackage {
-	out := map[string][]types.KnowledgePackage{}
-	for _, p := range projects.Projects {
-		if p.Dir == "" {
-			continue
-		}
-		var unread []string
-		for _, manifest := range p.Manifests {
-			r, ok := deps.Readers[manifest]
-			if !ok {
-				continue
-			}
-			lock := ""
-			for _, l := range p.Lockfiles {
-				if r.UnderstandsLock(l) {
-					lock = filepath.Join(projects.Workspace, filepath.FromSlash(l))
-					break
-				}
-			}
-			pkgs := r.Read(filepath.Join(p.Dir, manifest), lock)
-			out[p.Path] = append(out[p.Path], pkgs...)
-			if len(r.Locks) == 0 || len(pkgs) > 0 {
-				continue
-			}
-			if lock != "" {
-				unread = append(unread, fmt.Sprintf("%s read, %s pinned none of its dependencies (a format this reader does not understand, or none declared); no %s nodes for %s",
-					manifest, filepath.Base(lock), r.Manager, p.Path))
-			} else {
-				unread = append(unread, fmt.Sprintf("%s read, no lockfile it understands (%s); no %s nodes for %s",
-					manifest, strings.Join(r.Locks, ", "), r.Manager, p.Path))
-			}
-		}
-		if len(out[p.Path]) == 0 {
-			delete(out, p.Path)
-		}
-		if len(unread) > 0 {
-			log.InfoContext(ctx, "a manifest yielded no package versions",
-				slog.String("project", p.Path), slog.String("detail", strings.Join(unread, "; ")))
-		}
-	}
-	if len(out) == 0 {
-		return nil
 	}
 	return out
 }
@@ -1073,64 +995,6 @@ func loadKnowledgeTimings(ctx context.Context, cfg config.Config) []types.Knowle
 		}
 		return cmp.Compare(a.Target, b.Target)
 	})
-	return out
-}
-
-// loadKnowledgeNotesAt resolves one of the two declared notes stores and reads it,
-// yielding nothing when that store is not declared. The scopes differ in exactly one
-// way: whether the location may sit outside the repository.
-func loadKnowledgeNotesAt(root, declared string, scope notes.Scope) []types.KnowledgeNote {
-	dir, err := notes.Dir(root, scope, declared)
-	if err != nil {
-		return nil // not declared, or declared badly: notes verify says so
-	}
-	return loadKnowledgeNotes(root, dir, string(scope))
-}
-
-// loadKnowledgeNotes reads the declared notes store and maps each note's anchors to the
-// node IDs the graph uses, so assembly can drop the ones that do not resolve.
-//
-// Best effort by design: an undeclared store, a missing directory, or an unreadable entry
-// yields no notes rather than an error. A note the reader cannot parse is `magus notes
-// verify`'s to report with a repair hint; failing a graph build over it would take the
-// whole workspace down for one bad markdown file.
-func loadKnowledgeNotes(root, dir, scope string) []types.KnowledgeNote {
-	found, _, err := notes.Inspect(dir)
-	if err != nil || len(found) == 0 {
-		return nil
-	}
-	// A shared store is inside the checkout, so its notes get a workspace-relative path
-	// that @vcs can attribute to an author. A private store may be anywhere, so there is
-	// no relative path and no attribution to be had: the absolute path is the honest
-	// Source, and a blank author is the honest answer rather than a fabricated one.
-	//
-	// Taken from each note's own file rather than rebuilt from its name: a note that
-	// declares an id is identified by that id and not by where the file sits, so a rebuilt
-	// path stops naming a real file the moment someone renames the note, and @vcs then
-	// attributes nothing, because no such path was ever committed.
-	relPath := func(p string) string {
-		r, rerr := filepath.Rel(root, p)
-		if rerr != nil || strings.HasPrefix(r, "..") {
-			return filepath.ToSlash(p)
-		}
-		return filepath.ToSlash(r)
-	}
-	out := make([]types.KnowledgeNote, 0, len(found))
-	for _, n := range found {
-		anchors := make([]string, 0, len(n.Anchors))
-		for _, a := range n.Anchors {
-			if id := knowledge.AnchorNodeID(string(a.Kind), a.Target, scope); id != "" {
-				anchors = append(anchors, id)
-			}
-		}
-		out = append(out, types.KnowledgeNote{
-			Name:    n.Name,
-			Title:   n.Title,
-			Path:    relPath(n.Path),
-			Tags:    n.Tags,
-			Anchors: anchors,
-		})
-	}
 	return out
 }
 

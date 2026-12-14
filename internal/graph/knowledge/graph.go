@@ -29,7 +29,7 @@ type Graph struct {
 	// stable thereafter (queries run after load/merge completes). adjMu guards
 	// the build so concurrent first-queries coalesce instead of racing on out/in.
 	adjMu sync.Mutex
-	adj   *Adjacency
+	adj   *adjacency
 
 	// The search index Resolve scans (see search.go): per node, the lowercased
 	// id/label/doc text and the project that owns it, plus a kind partition. It is built

@@ -1,9 +1,3 @@
-// gate-pages-say-what-they-do-not-measure refuses a docs section on a gate's
-// number that never says what the number misses. Its heading names a score,
-// ceiling, floor or threshold, and its body says it measures, computes or
-// counts. A green gate is not good code.
-//
-// Tier 1, mechanical: the fix is a sentence on what the gate does not measure.
 namespace gatemeasures;
 
 import "assert";

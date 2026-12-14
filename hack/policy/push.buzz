@@ -1,9 +1,6 @@
-// push-unverified refuses a push or `gh pr create` whose commit changed a declared file no
-// passing run read as the commit holds it. It refuses one magus could not judge too.
-//
-// A changed file no target declares does not block; the reply names it. An Unknown push
-// reads as unjudged, whichever rule refuses it first.
 namespace agentpolicy\push;
+
+// A passing run covers only the file contents it read.
 
 import "std";
 import "magus";

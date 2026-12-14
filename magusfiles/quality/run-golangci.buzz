@@ -1,7 +1,6 @@
-// run-golangci.buzz - runs gen/custom-gcl/custom-gcl, the golangci-lint carrying this repo's own linters.
-// .golangci.yml names those linters, so the stock binary on PATH refuses it with
-// `plugin("...") not found`. Nothing here falls back to the stock binary.
 namespace golangci;
+
+// The stock golangci-lint binary lacks the plugins this workspace requires.
 
 import "result";
 import "fs";

@@ -1,3 +1,5 @@
+namespace showreviewcontext;
+
 // Cost: needs the code index; about six graph reads per carded symbol, one query per
 // vocabulary term, and one history walk for the architecture lens.
 //
@@ -15,7 +17,6 @@
 // Every section says found, absent or unknown, and unknown says why. The bundle goes to
 // stdout and progress to stderr. It exits 0 whenever it produced a bundle: it is context,
 // not a verdict.
-namespace showreviewcontext;
 
 import "encoding/json";
 import "flags";

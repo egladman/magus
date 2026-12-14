@@ -143,8 +143,8 @@ func relatedWindow(rows []types.RelatedNode) int {
 func (g *Graph) relatedCandidates(id string, weights map[string]float64, budget int) (map[string]int, bool) {
 	index := g.Adjacency()
 	start := index.ids[id]
-	hops := map[ID]int{start: 0}
-	frontier := []ID{start}
+	hops := map[nodeID]int{start: 0}
+	frontier := []nodeID{start}
 	result := func() map[string]int {
 		names := make(map[string]int, len(hops))
 		for node, depth := range hops {
@@ -153,7 +153,7 @@ func (g *Graph) relatedCandidates(id string, weights map[string]float64, budget 
 		return names
 	}
 	for depth := 1; depth <= 2; depth++ {
-		strength := map[ID]float64{}
+		strength := map[nodeID]float64{}
 		for _, cur := range frontier {
 			for _, links := range [...][]arc{index.out.at(cur), index.in.at(cur)} {
 				for _, link := range links {
@@ -167,7 +167,7 @@ func (g *Graph) relatedCandidates(id string, weights map[string]float64, budget 
 			}
 		}
 		frontier = slices.Collect(maps.Keys(strength))
-		slices.SortFunc(frontier, func(a, b ID) int {
+		slices.SortFunc(frontier, func(a, b nodeID) int {
 			return cmp.Or(cmp.Compare(strength[b], strength[a]), cmp.Compare(index.names[a], index.names[b]))
 		})
 		for _, next := range frontier {

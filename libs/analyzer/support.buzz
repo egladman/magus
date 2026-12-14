@@ -1,6 +1,7 @@
+namespace support;
+
 // support holds what analyzers share. It reads a handed-in file and finds a line in it,
 // makes the workspace reads several analyzers need, and writes fixture trees for tests.
-namespace support;
 
 import "fs";
 import "std";

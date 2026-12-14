@@ -1,8 +1,3 @@
-// decisions-meet-their-evidence refuses a deny in this repository's proofread
-// table for a rule weighing under the evidence gate. A house rule has no weight
-// and encodes the repository's own convention, so it may deny.
-//
-// Tier 1, mechanical: the fix is advise in the table.
 namespace decisionsevidence;
 
 import "assert";

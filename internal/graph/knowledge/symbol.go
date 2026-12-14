@@ -59,7 +59,7 @@ func (g *Graph) SymbolDecls(o SymbolDeclOptions) []types.SymbolDecl {
 
 // definitions reads the per-file definitions a symbol's incoming defines edges carry, empty
 // for a symbol defined in one file, whose node already holds its source and doc.
-func definitions(in iter.Seq2[ID, types.KnowledgeEdge]) []types.KnowledgeSymbolDefinition {
+func definitions(in iter.Seq2[nodeID, types.KnowledgeEdge]) []types.KnowledgeSymbolDefinition {
 	var defs []types.KnowledgeSymbolDefinition
 	for _, e := range in {
 		line := e.Attrs[types.AttrLine]

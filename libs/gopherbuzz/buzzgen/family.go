@@ -102,6 +102,7 @@ func familyList() []family {
 		uuidFamily(),
 		valuesFamily(),
 		variadicFamily(),
+		viewsFamily(),
 	}
 }
 

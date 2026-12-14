@@ -1,3 +1,5 @@
+namespace countsymbols;
+
 // Cost: needs the code index.
 //
 // Counts one project's code symbols by kind (function, method, type, ...) and by the first
@@ -9,7 +11,6 @@
 // The project defaults to the root one (.); --top bounds the name-prefix table (15). A
 // stale or missing index is refused rather than counted: its numbers would be last
 // week's tree.
-namespace countsymbols;
 
 import "flags";
 import "magus";

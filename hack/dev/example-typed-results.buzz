@@ -1,3 +1,5 @@
+namespace exampletypedresults;
+
 // Cost: needs the code index.
 //
 // A worked example to copy: magus's own results read as typed Buzz values, where a shell
@@ -8,7 +10,6 @@
 //	magus buzz hack/dev/example-typed-results.buzz -- [--file <path>] [--query <terms>] [--symbol <name>]
 //
 // `magus describe module magus` lists every member and the type each returns.
-namespace exampletypedresults;
 
 import "flags";
 import "magus";

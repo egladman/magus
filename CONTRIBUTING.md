@@ -470,10 +470,8 @@ that, a change answers only for what it did.
   is printed and passes until a person runs `hack/dev/prune-comment-baseline.buzz`.
 - A rule whose fix needs knowledge of the code, or a taste, advises and never fails.
 
-A rule's header comment names its tier, then the reason:
-`// Tier 1, mechanical`, `// Tier 2, measured shape` or `// Tier 3, judgment`. A rule
-with parts in two tiers names both. `rules-name-their-tier` in `hack/lint/` fails a rule
-that names none.
+Declare the rollout tier once when registering the analyzer. In `analyzers.buzz`,
+pass the `analyzer\Tier` value through the `tier` parameter.
 
 ## Naming
 

@@ -25,8 +25,7 @@ func (s *lowering) generate(files map[string]string, pkgs ...string) map[string]
 }
 
 // generateWith writes files into a module example.com/m, loads pkgs and
-// lowers them, returning the modules by package path under the module. The
-// support module is under "".
+// lowers them. Runtime modules use their own import paths.
 func (s *lowering) generateWith(r Registry, files map[string]string, pkgs ...string) map[string]Module {
 	dir := s.T().TempDir()
 	s.T().Setenv("GOWORK", "off")
@@ -46,7 +45,11 @@ func (s *lowering) generateWith(r Registry, files map[string]string, pkgs ...str
 	s.Require().NoError(err)
 	out := map[string]Module{}
 	for _, m := range modules {
-		out[strings.TrimPrefix(m.Package, "example.com/m/")] = m
+		key := strings.TrimPrefix(m.Package, "example.com/m/")
+		if key == "" {
+			key = m.Path
+		}
+		out[key] = m
 	}
 	return out
 }
@@ -57,8 +60,7 @@ func (s *lowering) run(modules map[string]Module, driver string) string {
 	return s.runBeside(modules, nil, driver)
 }
 
-// runBeside is run with host, the Buzz modules a host already has, by path.
-func (s *lowering) runBeside(modules map[string]Module, host map[string]string, driver string) string {
+func (s *lowering) session(modules map[string]Module, host map[string]string) *buzz.Session {
 	dir := s.T().TempDir()
 	for path, src := range host {
 		s.Require().NoError(os.WriteFile(filepath.Join(dir, path+".buzz"), []byte(src), 0o644))
@@ -72,6 +74,12 @@ func (s *lowering) runBeside(modules map[string]Module, host map[string]string, 
 	s.T().Cleanup(func() { s.Require().NoError(sess.Close()) })
 	buzzstd.Register(sess)
 	sess.SetIncludeDirs([]string{dir})
+	return sess
+}
+
+// runBeside is run with host, the Buzz modules a host already has, by path.
+func (s *lowering) runBeside(modules map[string]Module, host map[string]string, driver string) string {
+	sess := s.session(modules, host)
 	err := sess.Exec(s.T().Context(), driver)
 	if err != nil {
 		var all strings.Builder
@@ -196,12 +204,25 @@ func Cheapest(c *Cart) (best Cents) {
 }
 `
 
+func (s *LowerSuite) TestSameNameInSeparateDirectories() {
+	modules := s.generate(map[string]string{
+		"one/search/a.go": "package search\nfunc Count() int { return len(make([]int, 2)) }",
+		"two/search/b.go": "package search\nfunc Count() int { return len(make([]int, 3)) }",
+	}, "one/search", "two/search")
+	s.Equal("5", s.run(modules, `
+import "one/search/gen/search" as first;
+import "two/search/gen/search" as second;
+
+export final got = "{first\Count() + second\Count()}";
+`))
+}
+
 func (s *LowerSuite) TestShopLowersAndRuns() {
 	modules := s.generate(map[string]string{"shop/shop.go": shopSource}, "shop")
 	shop := modules["shop"]
 	s.Empty(shop.Refusals)
 	s.Contains(shop.Source, `fun joinKinds(kinds: mut [Kind]) > str {
-    final names: mut [str] = mut [<str>];
+    final names: mut [str] = shopShim\makeSlice::<str>(0, capacity: kinds.len(), zero: "");
     foreach (k in kinds) {
         names.append(k.value);
     }
@@ -212,7 +233,7 @@ func (s *LowerSuite) TestShopLowersAndRuns() {
 	s.Contains(shop.Source, "    mut fun Add(it: mut Item) > void {\n        this.items.append(it);\n    }")
 	s.Contains(shop.Source, "fun Get(name: str) > mut Item !> any {", "(T, error) throws")
 	s.Contains(shop.Source, "fun Find(name: str) > mut Item? {", "(T, bool) is T?")
-	s.Contains(shop.Source, `throw buzzgen\wrap("item {name}: {buzzgen\text(ErrMissing)}", wrapped: [ErrMissing]);`)
+	s.Contains(shop.Source, `throw shopShim\wrap("item {name}: {shopShim\text(ErrMissing)}", wrapped: [ErrMissing]);`)
 
 	got := s.run(modules, `
 import "shop/gen/shop";

@@ -1,3 +1,5 @@
+namespace agentpolicy;
+
 // This repository's rules for the coding agents that work on it, registered from the root
 // magusfile with magus\guard.command, magus\guard.spawn and magus\guard.write. They are this
 // repository's preference, not a magus default: nothing here is compiled into or shipped
@@ -95,7 +97,6 @@
 // helpers.buzz holds the argv parsing they share. Imports are root-relative because `magus buzz -t` resolves an entry
 // file's imports against the working directory, not the file. An alias the root magusfile
 // already binds (github, changelog) shadows the one here, so these avoid them.
-namespace agentpolicy;
 
 import "std";
 import "magus";

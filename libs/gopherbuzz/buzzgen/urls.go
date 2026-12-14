@@ -30,7 +30,7 @@ func urlEscape(query bool) stdRule {
 			return callText{}, err
 		}
 		f.u.helper("urls")
-		return callText{code: fmt.Sprintf(`%s\urlEscape(%s, query: %t)`, supportName, v, query), rule: resultRule{Type: "str"}}, nil
+		return callText{code: fmt.Sprintf(`%s\urlEscape(%s, query: %t)`, f.u.shim, v, query), rule: resultRule{Type: "str"}}, nil
 	}
 }
 
@@ -41,7 +41,7 @@ func urlUnescape(query bool) stdRule {
 			return callText{}, err
 		}
 		f.u.helper("urls")
-		return callText{code: fmt.Sprintf(`%s\urlUnescape(%s, query: %t)`, supportName, v, query), rule: resultRule{Type: "str", Raises: true, Zero: `""`}}, nil
+		return callText{code: fmt.Sprintf(`%s\urlUnescape(%s, query: %t)`, f.u.shim, v, query), rule: resultRule{Type: "str", Raises: true, Zero: `""`}}, nil
 	}
 }
 

@@ -25,7 +25,7 @@ func (f *fn) rangeString(s *ast.RangeStmt, key, val, over string) error {
 	f.line("var %s: int = 0;", at)
 	f.line("while (%s < %s.len()) {", at, text)
 	f.depth++
-	f.line("final %s: int = %s\\decodeRune(%s, at: %s);", packed, supportName, text, at)
+	f.line("final %s: int = %s\\decodeRune(%s, at: %s);", packed, f.u.shim, text, at)
 	if key != "" {
 		f.line("%s %s: int = %s;", keyword(s.Key), key, at)
 	}
@@ -44,10 +44,8 @@ func (f *fn) rangeString(s *ast.RangeStmt, key, val, over string) error {
 	return nil
 }
 
+// The low two bits store width minus one. Invalid UTF-8 consumes one byte as the replacement character.
 const runesSupport = `
-// decodeRune reads the rune that starts at byte at of text, as Go's range
-// over a string does. It returns the rune times four, plus its width in
-// bytes less one. Bytes that are not UTF-8 read as U+FFFD, one byte wide.
 export fun decodeRune(text: str, at: int) > int {
     final bad = 65533 * 4;
     final b0 = text.byte(at);

@@ -1,8 +1,7 @@
+namespace magusfilemodules;
+
 // Imported helpers have no main. A script in SCRIPT_DIRS must have one.
 // A file that breaks either sits in the wrong directory.
-//
-// Tier 1, mechanical: the fix moves the file to the directory of its caller.
-namespace magusfilemodules;
 
 import "assert";
 import "std";

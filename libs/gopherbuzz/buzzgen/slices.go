@@ -1,6 +1,10 @@
 package buzzgen
 
-import "go/ast"
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+)
 
 func slicesFamily() family {
 	return family{
@@ -33,7 +37,7 @@ func slicesMin(f *fn, x *ast.CallExpr) (callText, error) {
 	}
 	f.u.helper("slices")
 	return callText{
-		code: supportName + `\min::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a < b)",
+		code: f.u.shim + `\min::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a < b)",
 		rule: resultRule{Type: elem},
 	}, nil
 }
@@ -52,7 +56,7 @@ func slicesMax(f *fn, x *ast.CallExpr) (callText, error) {
 	}
 	f.u.helper("slices")
 	return callText{
-		code: supportName + `\min::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a > b)",
+		code: f.u.shim + `\min::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a > b)",
 		rule: resultRule{Type: elem},
 	}, nil
 }
@@ -78,7 +82,7 @@ func slicesDeleteFunc(f *fn, x *ast.CallExpr) (callText, error) {
 	}
 	f.u.helper("slices")
 	return callText{
-		code: supportName + `\deleteFunc::<` + elem + ">(" + args[0] + ", remove: " + args[1] + ")",
+		code: f.u.shim + `\deleteFunc::<` + elem + ">(" + args[0] + ", remove: " + args[1] + ")",
 		rule: resultRule{Type: "mut [" + elem + "]"},
 	}, nil
 }
@@ -113,9 +117,33 @@ func slicesSorted(f *fn, x *ast.CallExpr) (callText, error) {
 	}
 	f.u.helper("slices")
 	return callText{
-		code: supportName + `\sorted::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a < b)",
+		code: f.u.shim + `\sorted::<` + elem + ">(" + args[0] + ", less: fun (a: " + elem + ", b: " + elem + ") > bool => a < b)",
 		rule: resultRule{Type: "mut " + bt.Name},
 	}, nil
+}
+
+func (f *fn) sameLocal(expr ast.Expr, obj types.Object) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && obj != nil && f.info.Uses[id] == obj
+}
+
+func (f *fn) dropsLast(slice *ast.SliceExpr, obj types.Object) bool {
+	if slice.Low != nil || slice.Slice3 || !f.sameLocal(slice.X, obj) {
+		return false
+	}
+	if _, ok := obj.Type().Underlying().(*types.Slice); !ok {
+		return false
+	}
+	diff, ok := slice.High.(*ast.BinaryExpr)
+	if !ok || diff.Op != token.SUB {
+		return false
+	}
+	one, ok := diff.Y.(*ast.BasicLit)
+	if !ok || one.Kind != token.INT || one.Value != "1" {
+		return false
+	}
+	length, ok := diff.X.(*ast.CallExpr)
+	return ok && isBuiltin(f.info, length, "len") && f.sameLocal(length.Args[0], obj)
 }
 
 // appendValue is an append whose result is used as a value.
@@ -144,9 +172,31 @@ func (f *fn) clearStmt(x *ast.CallExpr) (string, error) {
 	return "", refuseAt(x.Pos(), gapExpression, "builtin clear as a statement")
 }
 
-// makeLen is make([]T, n) with n other than a constant zero.
 func (f *fn) makeLen(x *ast.CallExpr) (string, error) {
-	return "", refuseAt(x.Pos(), gapExpression, "make with a length: Go fills it with zeros, and a Buzz list starts empty")
+	elem, err := f.buzzType(f.exprType(x).Underlying().(*types.Slice).Elem())
+	if err != nil {
+		return "", err
+	}
+	if elem.Zero == "" {
+		return "", refuseAt(x.Pos(), gapExpression, "make: no zero value for %s", elem.Name)
+	}
+	size, err := f.expr(x.Args[1])
+	if err != nil {
+		return "", err
+	}
+	capacity := "null"
+	if len(x.Args) == 3 {
+		capacity, err = f.expr(x.Args[2])
+		if err != nil {
+			return "", err
+		}
+	}
+	f.u.helper("slices")
+	args := "::<" + elem.Name + ">(" + size + ", capacity: " + capacity + ", zero: "
+	if elem.Mutable {
+		return f.u.shim + `\makeFreshSlice` + args + "fun () > " + elem.Name + " => " + elem.Zero + ")", nil
+	}
+	return f.u.shim + `\makeSlice` + args + elem.Zero + ")", nil
 }
 
 // fullSlice is s[low:high:max].
@@ -164,6 +214,35 @@ func (f *fn) arrayEqual(x *ast.BinaryExpr) (string, error) {
 }
 
 const slicesSupport = `
+export fun popSlice::<T>(items: mut [T]) > void {
+    if (items.len() == 0) {
+        std\panic("slice bounds out of range [:-1]");
+    }
+    _ = items.pop();
+}
+
+export fun makeSlice::<T>(size: int, capacity: int?, zero: T) > mut [T] {
+    if (size < 0 or size > (capacity ?? size)) {
+        std\panic("make: invalid slice length or capacity");
+    }
+    var result: mut [T] = mut [];
+    while (result.len() < size) {
+        result.append(zero);
+    }
+    return result;
+}
+
+export fun makeFreshSlice::<T>(size: int, capacity: int?, zero: fun () > T) > mut [T] {
+    if (size < 0 or size > (capacity ?? size)) {
+        std\panic("make: invalid slice length or capacity");
+    }
+    var result: mut [T] = mut [];
+    while (result.len() < size) {
+        result.append(zero());
+    }
+    return result;
+}
+
 export fun min::<T>(items: [T], less: fun (p0: T, p1: T) > bool) > T {
     var minimum = items[0];
     foreach (item in items) {

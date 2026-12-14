@@ -1,8 +1,6 @@
-// The version-bump rule: a branch bumps each schema or format counter once.
-// Every bump restamps what the counter stamps and invalidates every store
-// written at the old value. A second bump on one branch costs every reader
-// again. No one outside the branch read the value in between.
 namespace agentpolicy\versions;
+
+// Each bump invalidates stores written with older versions.
 
 import "std";
 import "fs";

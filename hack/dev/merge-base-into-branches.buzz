@@ -1,12 +1,6 @@
-// Cost: one merge and one regeneration per branch, and a push each.
-//
-// Merges --base into each listed branch in order. It readies each branch with
-// bootstrap-verification.buzz and settles generated conflicts with `magus vcs
-// resolve --against`. --stack merges each into the branch before it. It stops at
-// the first source conflict.
-//
-//	magus buzz hack/dev/merge-base-into-branches.buzz -- --branches <a,b,c> [--base <ref>] [--stack] [--dry-run]
 namespace mergebaseintobranches;
+
+// Cost: one merge and one regeneration per branch, and a push each.
 
 import "flags";
 import "fs";

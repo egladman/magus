@@ -931,7 +931,7 @@ func TestLoadKnowledgePackagesReadsEveryEcosystem(t *testing.T) {
 		{Path: "bun", Dir: bun, Manifests: []string{"package.json", "pyproject.toml"}, Lockfiles: []string{"bun/bun.lockb"}},
 	}}
 	var buf bytes.Buffer
-	got := loadKnowledgePackages(t.Context(), projects, slog.New(slog.NewTextHandler(&buf, nil)))
+	got := graph.LoadPackages(t.Context(), projects, slog.New(slog.NewTextHandler(&buf, nil)))
 
 	pkg := func(manager, name, version string) types.KnowledgePackage {
 		return types.KnowledgePackage{Manager: manager, Name: name, Version: version}

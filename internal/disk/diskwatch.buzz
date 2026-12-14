@@ -1,3 +1,5 @@
+namespace diskwatch;
+
 /// diskwatch is the cheap half of disk reclaiming: the store of free-space
 /// samples, what a sample asks for, and the lines a person reads. It imports no
 /// magus module, so a hook using it never opens the workspace. The tick that
@@ -6,7 +8,6 @@
 /// The store is $XDG_STATE_HOME/magus/disk/space.jsonl, one DiskSample a line, and
 /// `magus doctor`'s disk-trend check reads it. The disk/samples.jsonl beside it is the
 /// store from before its keys went snake_case, which nothing reads.
-namespace diskwatch;
 
 import "std";
 import "fs";

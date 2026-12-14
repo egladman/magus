@@ -495,7 +495,6 @@ proofread:
     hack/lint/provider-io-is-buzz.buzz: {code-comment-budget: 5, code-comment-sentence: 8, doc-path: 2, provenance: 1}
     hack/lint/published-magus-is-built-first-and-verified-by-digest.buzz: {code-comment-sentence: 1}
     hack/lint/root-project-declares-the-configs-its-tools-read.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1, comment-history: 1}
-    hack/lint/rules-name-their-tier.buzz: {doc-path: 1}
     hack/lint/run.buzz: {code-comment-sentence: 1}
     hack/lint/sdk-exports.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
     hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output.buzz: {code-comment-budget: 1, code-comment-sentence: 2}

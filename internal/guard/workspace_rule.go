@@ -674,9 +674,11 @@ func ruleFailureNote(ctx context.Context, r ruleFailureReport) string {
 		if ref := storeVerdict(ctx, r.gate.CacheDir(), full.String()); ref != "" {
 			next := hint.NextForDenial(ref)
 			hint.AppendServedNext(r.gate.CacheDir(), []types.NextStep{next})
-			note := summary + "\ndetails: " + next.Run
+			note := fmt.Sprintf(`%s
+details: %s`, summary, next.Run)
 			if !r.gate.MarkFired(hint.MarkerKind("policy-" + ref)) {
-				return firstLine(full.String()) + "\n" + note
+				return fmt.Sprintf(`%s
+%s`, firstLine(full.String()), note)
 			}
 			return note
 		}

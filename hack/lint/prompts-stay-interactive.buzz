@@ -1,3 +1,5 @@
+namespace promptsstayinteractive;
+
 // prompts-stay-interactive holds every terminal prompt to the one place a person is
 // there to answer it. A call to term\pick, term\pickMany, term\confirm or term\spin
 // comes after a term\isInteractive() guard in the same function, and sits in a script's
@@ -6,10 +8,6 @@
 // comes. hack/lib/prompt.buzz is the one module that may prompt outside a main; its
 // callers are held to main like a direct call, and only a script may import it. The
 // bootstrap scripts (bootstrap-*) run unattended and take no prompt at all.
-//
-// Tier 1, mechanical: the fix moves the call into main behind the guard, or replaces it
-// with the flag it stands for.
-namespace promptsstayinteractive;
 
 import "assert";
 import "std";

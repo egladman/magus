@@ -1,7 +1,8 @@
+namespace release;
+
 // site/release.buzz - pure transforms over releases/*.yaml: newest-first semver
 // ordering and per-artifact descriptions. Self-contained (only lib/text), so it
 // unit-tests here; the Site-coupled loaders/writers stay in render.buzz.
-namespace release;
 
 import "../libs/ssg/text" as _;
 import "assert";

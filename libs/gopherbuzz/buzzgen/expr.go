@@ -208,6 +208,7 @@ func (f *fn) selector(x *ast.SelectorExpr) (string, error) {
 					}
 					if member.Support != "" {
 						f.u.helper(member.Support)
+						return f.u.shim + `\` + member.Expr, nil
 					}
 					return member.Expr, nil
 				}
@@ -340,7 +341,7 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 		return "", err
 	}
 	if name := f.intSupport(x.Op.String(), f.exprType(x), x.Y); name != "" {
-		return supportCall(name, l, r), nil
+		return f.supportCall(name, l, r), nil
 	}
 	op, ok := binaryOps[x.Op]
 	if !ok {
@@ -518,6 +519,9 @@ func (f *fn) element(e ast.Expr, t types.Type) (string, error) {
 }
 
 func (f *fn) index(x *ast.IndexExpr) (string, error) {
+	if f.isView(x.X) {
+		return f.viewIndex(x, false)
+	}
 	switch t := f.exprType(x.X).Underlying().(type) {
 	case *types.Signature:
 		return f.genericInstance(x)
@@ -564,6 +568,9 @@ func (f *fn) index(x *ast.IndexExpr) (string, error) {
 }
 
 func (f *fn) sliceExpr(x *ast.SliceExpr) (string, error) {
+	if f.isView(x.X) {
+		return f.headerValue(x, f.exprType(x))
+	}
 	if x.Slice3 {
 		return f.fullSlice(x)
 	}
@@ -882,7 +889,7 @@ func (f *fn) callMethod(x *ast.CallExpr, recv ast.Expr, m *types.Func, recvT typ
 				return callText{}, err
 			}
 			f.u.helper("errors")
-			return callText{code: supportName + `\text(` + v + ")", rule: resultRule{Type: "str"}}, nil
+			return callText{code: f.u.shim + `\text(` + v + ")", rule: resultRule{Type: "str"}}, nil
 		}
 		return f.interfaceCall(x, m, recvT)
 	}
@@ -979,7 +986,9 @@ func (f *fn) args(x *ast.CallExpr, sig *types.Signature, names []string) (string
 		}
 		var v string
 		var err error
-		if ptr {
+		if f.views[sig.Params().At(i)] {
+			v, err = f.headerValue(arg, pt)
+		} else if ptr {
 			v, err = f.deref(arg)
 		} else {
 			v, err = f.element(arg, pt)
@@ -997,6 +1006,13 @@ func (f *fn) args(x *ast.CallExpr, sig *types.Signature, names []string) (string
 
 func (f *fn) builtinExpr(x *ast.CallExpr) (string, error) {
 	name := calleeObj(f.info, x).Name()
+	if (name == "len" || name == "cap") && f.isView(x.Args[0]) {
+		view, err := f.expr(x.Args[0])
+		if name == "cap" {
+			return view + ".limit", err
+		}
+		return view + ".size", err
+	}
 	switch name {
 	case "len":
 		v, err := f.deref(x.Args[0])
@@ -1010,7 +1026,7 @@ func (f *fn) builtinExpr(x *ast.CallExpr) (string, error) {
 			return "", err
 		}
 		if _, isSlice := f.exprType(x).Underlying().(*types.Slice); isSlice && len(x.Args) > 1 {
-			if tv := f.info.Types[x.Args[1]]; tv.Value == nil || constant.Sign(tv.Value) != 0 {
+			if tv := f.info.Types[x.Args[1]]; len(x.Args) == 3 || tv.Value == nil || constant.Sign(tv.Value) != 0 {
 				return f.makeLen(x)
 			}
 		}
@@ -1091,7 +1107,7 @@ func (f *fn) builtinStmt(x *ast.CallExpr) (string, bool, error) {
 		}
 		if !isString(f.exprType(x.Args[0])) {
 			f.u.helper("errors")
-			v = supportName + `\text(` + v + ")"
+			v = f.u.shim + `\text(` + v + ")"
 		}
 		return `std\panic(` + v + ");", true, nil
 	case "close":

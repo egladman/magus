@@ -491,8 +491,8 @@ func (g *Graph) Neighborhood(seeds []string, budget int, relations []string) *Gr
 func (g *Graph) neighborhood(seeds []string, budget int, relations []string) (*Graph, []string) {
 	a := g.Adjacency()
 	relSet := toSet(relations)
-	visited := map[ID]bool{}
-	queue := make([]ID, 0, min(len(seeds), max(0, budget)))
+	visited := map[nodeID]bool{}
+	queue := make([]nodeID, 0, min(len(seeds), max(0, budget)))
 	for _, name := range seeds {
 		if len(visited) >= budget {
 			break

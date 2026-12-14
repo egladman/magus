@@ -1,3 +1,5 @@
+namespace prosetargets;
+
 // prose-names-targets-that-exist: a fenced `magus run <target> <project>` in a doc must
 // name a target that project defines.
 //
@@ -5,9 +7,6 @@
 // unknown_targets on the doc node.
 // This rule reads that through magus\graph().query. A command
 // naming no project, or a project this workspace does not have, is an illustration.
-//
-// Tier 1, mechanical: the fix names a target the project defines.
-namespace prosetargets;
 
 import "assert";
 import "std";

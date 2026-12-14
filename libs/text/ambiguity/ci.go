@@ -1,4 +1,3 @@
-// Package ambiguity identifies wording with multiple meanings in Magus.
 package ambiguity
 
 import "regexp"

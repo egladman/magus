@@ -1,11 +1,6 @@
-// package-install-targets-never-replay: a target that installs packages must never
-// replay. Its effect is node_modules, which no cache entry records. A hit on a fresh
-// checkout restores nothing, and the next target runs without its packages.
-//
-// A target installs when it calls an install op of its spell.
-//
-// Tier 1, mechanical: the fix is skip_cache on the target.
 namespace installs;
+
+// A cache hit on a fresh checkout leaves node_modules empty.
 
 import "assert";
 import "magus/lint";

@@ -1,3 +1,5 @@
+namespace queue;
+
 // This repository's GitHub Actions steps for the merge queue, here so
 // .github/workflows/queue.yaml and queue-apply.yaml carry no shell of their own. It is
 // this repository's glue, not part of magus. Each step is one invocation of `magus
@@ -41,7 +43,6 @@
 // Applying never runs pull-request code: the apply step runs magus, git and gh from main's
 // checkout, and main's own regeneration on a merge the workspace proved runs none of the
 // change's code; any other regeneration it takes from validation's bundle, checked.
-namespace queue;
 
 import "flags";
 import "fs";

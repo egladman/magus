@@ -10,8 +10,13 @@ buzzgen --dir ~/src/app ./internal/...
 
 Each package's module is written to a `gen` folder beside the package:
 `internal/inventory` becomes `internal/inventory/gen/inventory.buzz`, imported as
-`internal/inventory/gen/inventory`. A module that needs Go's error values or a
-helper imports `gen/buzzgen`, which the command writes at the Go module root.
+`internal/inventory/gen/inventory`. Helpers for that package live in
+`internal/inventory/gen/shim.buzz`. The package declares its Go name as its namespace.
+The shim declares `namespace inventory\shim;`. Calls use the alias
+`inventoryShim` so the checker resolves generic return types. Pass `--config .buzzgen.yaml` with `version: v1alpha1`
+and a top-level `namespace: catalog` to share a namespace across packages.
+The package files keep their paths and import one `gen/shim.buzz`.
+Use explicit aliases for overlapping exports.
 `--root <dir>` writes the same tree under another folder.
 
 buzzgen never emits Buzz it cannot stand behind. A declaration it cannot lower
@@ -159,6 +164,33 @@ lowers to `std\panic`. `x = append(x, v...)` appends in place; any other
 the rune at each byte offset, and bytes that are not UTF-8 read as U+FFFD,
 one byte wide.
 
+For a private stack, `s = s[:len(s)-1]` calls the generated `popSlice` helper.
+It checks for an empty stack before removing the last item in constant time.
+
+Slices that share storage can use a generated header. Each header
+records the offset, length and capacity of its window into a backing list.
+For example, after `b := a[1:3]`, writing `b[0]` changes `a[1]`. Appending
+within capacity writes into that list. Growing past capacity allocates a new
+one. The shim doubles capacity or takes the requested length if larger.
+Go leaves that choice to the implementation. A range loop keeps its starting
+header and reads elements from the backing list as it goes. An append that
+spreads another slice snapshots its source before writing overlapping slots.
+
+Before emitting code, BuzzGen follows assignments, arguments and single
+unnamed slice results across direct calls in the packages generated together.
+If a slice needs a window, every connected parameter and result uses the same
+structural type. For `[]int` that type is
+`obj{data: mut [int], start: int, size: int, limit: int}`. Generate callers
+and callees together so they agree on the signature. A read-only call alone
+does not change a list into a header.
+
+A slice that escapes this analysis, for example through a captured variable
+or an opaque host call, keeps the plain list behavior described below.
+
+A slice made with `make([]T, n)` starts with `n` zero values. Each element
+gets its own initializer. An explicit capacity is checked against the length.
+Buzz lists do not expose spare capacity.
+
 A method on a struct lives inside its object. A pointer receiver lowers to
 `mut fun`.
 
@@ -252,7 +284,7 @@ Each kind of Go the lowering handles as a unit is a family: one file
 | ------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | a key   | an entry in `calls`, `methods`, `multi`, `rewrites`, `members`, `types` or `packages` of its `family` value | the core looks the Go name up; two families claiming one key panic at start              |
 | a hook  | a function or `fn` method in its file, named in the fan-out table                                           | the core calls it at the one place it met the construct                                  |
-| support | Buzz text in `support`, with `needs` for the families that text calls                                       | `f.u.helper("<name>")` puts it in `gen/buzzgen`; a module that uses none imports nothing |
+| support | Buzz text in `support`, with `needs` for the families that text calls                                       | `f.u.helper("<name>")` puts it in `gen/shim`; a module that uses none imports nothing |
 
 A hook that still refuses is an honest stub: it returns the refusal the core
 returned before the seam, word for word. Closing a gap means writing the
@@ -306,7 +338,7 @@ buzzgen but changes something the owner must choose (see Decisions);
 | `integers`    | `int8(n)` and other narrowing conversions                                                                             | `buzzgen\wrap(n, bits, signed)`                                                                                                    | arithmetic per conversion       | gen                                                                                                                 |
 | `integers`    | sized and unsigned arithmetic that overflows                                                                          | the same wrap after each `+`, `-`, `*`, `<<` on a sized type                                                                       | arithmetic per operation        | gen, see Footguns                                                                                                   |
 | `integers`    | a constant or a value past 48 bits                                                                                    | none inside a Buzz int                                                                                                             |                                 | decide (1)                                                                                                          |
-| `slices`      | `make([]T, n)`, `copy`, `clear`, `[]T{5: v}`, array `==`                                                              | support functions that fill, copy, clear and compare                                                                               | linear, as in Go                | gen                                                                                                                 |
+| `slices`      | `copy`, `clear`, `[]T{5: v}`, array `==`                                                              | support functions that fill, copy, clear and compare                                                                               | linear, as in Go                | gen                                                                                                                 |
 | `slices`      | `append` used as a value, `cap`, `s[a:b:c]`, a slice of a slice that is written                                       | needs the slice to share its array as Go's does                                                                                    |                                 | decide (2)                                                                                                          |
 | `nil`         | `xs == nil`, `nil` as a slice or map                                                                                  | Go tells nil from empty; a Buzz list cannot be null without a nullable type                                                        |                                 | decide (5)                                                                                                          |
 | `nil`         | a function compared to nil, a nil function value                                                                      | keep such a variable in a generated nullable box                                                                                   | one object                      | gen                                                                                                                 |

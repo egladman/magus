@@ -1024,13 +1024,7 @@ var appendAllowed = map[string]string{
 	"vcs/hg.go:enableHgShareExtension":                    "an hgrc section Mercurial reads, not JSON Lines",
 }
 
-// TestStoresAreJSONLines holds every append to a file to libs/codec.
-//
-// Tier 1, mechanical: the fix is a call to codeclines.Append (with codeclines.WithoutSync() to skip the sync), which
-// every hand-rolled append so far could make with its behavior unchanged. A store is JSON
-// Lines (docs/design/principles/everything-is-a-file.md), and an append is how one grows, so the
-// one copy of the append decides the line framing, the single write per batch that keeps a
-// reader from meeting half a line, and the sync.
+// A single write per batch keeps readers from seeing a partial JSON line.
 func TestStoresAreJSONLines(t *testing.T) {
 	t.Parallel()
 

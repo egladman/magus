@@ -1,10 +1,6 @@
-// Cost: reads the guard trail, the job store and one git show; writes nothing.
-//
-// Traces one event back through the audit records into one timeline. Each line
-// cites its record and the command that reopens it. A link no record holds
-// prints as `not recorded: <what>`, itself a finding.
-// It reads the trail file because magus\session().trail drops the request ref.
 namespace trace;
+
+// Cost: reads the guard trail, the job store and one git show; writes nothing.
 
 import "encoding/json";
 import "flags";

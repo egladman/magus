@@ -462,6 +462,8 @@ func diagJS(d *dry.Diag) any {
 // the interpreter is scriptable from the browser console independent of the UI.
 func exposeDataAPI() {
 	api := js.Global().Get("Object").New()
+	search := new(searchVM)
+	api.Set("search", dataHandler(search.query))
 	api.Set("evalBuzz", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 1 {
 			return nil
