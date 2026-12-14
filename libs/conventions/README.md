@@ -4,6 +4,10 @@ These Go analyzers check magus source during `magus run lint`. For example,
 [clikitmain](clikitmain/) flags a command that parses arguments by hand
 instead of using the shared command tree.
 
+`internalalias` rejects public aliases of internal types. Define the shared
+contract in a public package so the SDK and implementation can both use it.
+For example, both use `types.SymbolOccurrenceRead` directly.
+
 ## Add a Go analyzer
 
 1. Put the analyzer and its tests in a package named for the rule.

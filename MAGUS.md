@@ -7,13 +7,16 @@
 
 Default charms: rw (local runs write; CI strips them with `--no-default-charms`).
 
-A **target** is a named unit of work (build, test, lint, ...) declared as an `export fun` in a project's magusfile. This is a routing index: every target with a one-line summary, plus the commands that expand any one of them. It is extracted statically from the magusfile source, so it stays in lockstep with how the project actually builds.
+A **target** is a task such as `build` or `test` declared with `export fun` in a project's magusfile.
+
+Start with [Projects](#projects) to find your directory and its key targets.
 
 ## Contents
 
 - Route by question
 - Quick start
 - Query first
+- Projects
 - Project: magus
 - Project: libs/diagram
 - Project: libs/embed
@@ -25,25 +28,25 @@ A **target** is a named unit of work (build, test, lint, ...) declared as an `ex
 
 ## Route by question
 
-| To find out                | Run                            |
-| -------------------------- | ------------------------------ |
-| what exists / what relates | `magus query "<terms>"`        |
-| is this file generated     | `magus describe file <path>`   |
-| what a target runs         | `magus describe target <name>` |
-| what my change affected    | `magus affected ci`            |
-| a failing run's output     | `magus query output <ref>`     |
+| Task                               | Command                        |
+| ---------------------------------- | ------------------------------ |
+| Find entries and their connections | `magus query "<terms>"`        |
+| Check whether a file is generated  | `magus describe file <path>`   |
+| Inspect a target before running it | `magus describe target <name>` |
+| Run checks for affected projects   | `magus affected ci`            |
+| Read the log of a failed run       | `magus query output <ref>`     |
 
 ## Quick start
+
+Use `magus describe target <name>` to inspect a target's sources, outputs, spells, command and policy. Then run it from your project or pass its path.
 
 ```sh
 magus run <target>          # from inside the project directory
 magus run <target> <path>   # from anywhere in the workspace
-magus run <target>:<charm>  # change HOW it runs (e.g. lint:rw)
+magus run <target>:<charm>  # change how it runs, e.g. lint:rw
 ```
 
-Unfamiliar with a term? See the [Glossary](https://eli.gladman.cc/magus/glossary/).
-
-Need the detail this index leaves out? Run `magus describe target <name>` for a target's fully-evaluated dispatch plan (sources, outputs, spells, command, policy).
+See the [Glossary](https://eli.gladman.cc/magus/glossary/) for terms such as spell and charm.
 
 ## Query first
 
@@ -64,14 +67,14 @@ magus graph export -o json  # the whole graph
 | spell      | `magus query kind=spell`      | `go`, `typescript`, `json`                                                                                                                                                       |
 | op         | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
 | tool       | `magus query kind=tool`       |                                                                                                                                                                                  |
-| charm      | `magus query kind=charm`      | `rw`, `cd`, `mutable`                                                                                                                                                            |
+| charm      | `magus query kind=charm`      | `rw`, `cd`, `gha`                                                                                                                                                                |
 | module     | `magus query kind=module`     | `archive`, `base64`, `buzz`                                                                                                                                                      |
 | method     | `magus query kind=method`     |                                                                                                                                                                                  |
 | diagnostic | `magus query kind=diagnostic` | `MGS3009`, `MGS1021`, `MGS3032`                                                                                                                                                  |
 | doc        | `magus query kind=doc`        | `docs/reference/rules/index.md`, `docs/reference/proofread/index.md`, `docs/guides/integrations/agents/guard.md`                                                                 |
 | dir        | `magus query kind=dir`        | `changes/unreleased`, `docs/reference/rules`, `docs/reference/proofread`                                                                                                         |
 | file       | `magus query kind=file`       | `magusfile.buzz`, `libs/diagram/diagram.buzz`, `hack/policy/pull_requests.buzz`                                                                                                  |
-| function   | `magus query kind=function`   | `apiBase`, `main`, `lowered`                                                                                                                                                     |
+| function   | `magus query kind=function`   | `apiBase`, `judgeText`, `main`                                                                                                                                                   |
 | import     | `magus query kind=import`     | `std`, `magus`, `result`                                                                                                                                                         |
 | rationale  | `magus query kind=rationale`  | `TODO`, `TODO`, `TODO`                                                                                                                                                           |
 | package    | `magus query kind=package`    | `github.com/pmezard/go-difflib`, `github.com/stretchr/testify`, `gopkg.in/yaml.v3`                                                                                               |
@@ -79,9 +82,13 @@ magus graph export -o json  # the whole graph
 | marker     | `magus query kind=marker`     | `magus:diagram server-share`, `magus:diagram server-http`, `magus:skills`                                                                                                        |
 | diagram    | `magus query kind=diagram`    | `One library draws every diagram, here and in the console`, `One pipeline, and the modules each host registers`, `One VCS interface answers git, Mercurial, Sapling and Jujutsu` |
 
+## Projects
+
+The workspace root is `.`. Follow a project link for its target list or find its table below.
+
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
 | --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
-| [.](MAGUS.md)                                                               |      75 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| .                                                                           |      77 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
 | [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                     |
@@ -103,7 +110,7 @@ magus graph export -o json  # the whole graph
 | libs/ssg                                                                    |       3 | `magus query project=libs/ssg`                        | `lint`, `test`, `ci`                             |
 | [libs/termkit](libs/termkit/MAGUS.md)                                       |       8 | `magus query project=libs/termkit`                    | `lint`, `golangci-lint`, `format`                |
 | [libs/testpairing](libs/testpairing/MAGUS.md)                               |       8 | `magus query project=libs/testpairing`                | `lint`, `golangci-lint`, `format`                |
-| [libs/text](libs/text/MAGUS.md)                                             |       8 | `magus query project=libs/text`                       | `lint`, `golangci-lint`, `format`                |
+| [libs/text](libs/text/MAGUS.md)                                             |       9 | `magus query project=libs/text`                       | `lint`, `golangci-lint`, `format`                |
 | [libs/textsearch](libs/textsearch/MAGUS.md)                                 |       6 | `magus query project=libs/textsearch`                 | `lint`, `install`, `test`                        |
 | libs/train                                                                  |      30 | `magus query project=libs/train`                      | `lint`, `golangci-lint`, `format`                |
 | [libs/xdg](libs/xdg/MAGUS.md)                                               |       8 | `magus query project=libs/xdg`                        | `lint`, `golangci-lint`, `format`                |
@@ -155,6 +162,7 @@ magus graph export -o json  # the whole graph
 | `watch`                        | Rebuilds on every debounced change until interrupted.                                                                                                                                                                          |
 | `test`                         | Tests with race detection.                                                                                                                                                                                                     |
 | `cli-test`                     | Tests of the magus CLI, without -race: its TestScripts re-exec the raced binary hundreds of times.                                                                                                                             |
+| `race-test`                    | Runs the race-enabled suite separately from the CLI and Buzz suites.                                                                                                                                                           |
 | `coverage-render`              | Renders the three language coverage badges into gen/site/assets/.                                                                                                                                                              |
 | `coverage-measure`             | Writes the profiles coverage_render merges, except the console's: the console imports this project, so run `magus run test console` beside it.                                                                                 |
 | `buzz-test`                    | Runs the in-file `test "..." {}` blocks in this repo's Buzz modules through magus's embedded engine, and writes their merged line coverage.                                                                                    |
@@ -163,6 +171,7 @@ magus graph export -o json  # the whole graph
 | `conventions`                  | Holds the repository's non-Go files to conventions no off-the-shelf linter checks.                                                                                                                                             |
 | `harness-drift`                | Fails when a local host installation lacks what its wired harness spell renders, naming each file and the command that merges it.                                                                                              |
 | `lint`                         | golangci-lint through the binary `install` links, go vet, markdownlint, shellcheck and actionlint.                                                                                                                             |
+| `buzz-wasm`                    |                                                                                                                                                                                                                                |
 | `format`                       | Regenerates, then formats Go, tidies `go.mod` and formats Markdown.                                                                                                                                                            |
 | `ci`                           | Runs the CI gates through their declared dependencies.                                                                                                                                                                         |
 | `completion-test`              | Exercises the generated completions in Bash and PowerShell inside the gate sandbox.                                                                                                                                            |

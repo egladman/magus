@@ -16,6 +16,7 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | Install agent hooks and skills | `hack/dev/bootstrap-harnesses.buzz` |
 | List local changes by project | `hack/dev/ls-uncommitted.buzz` |
 | Find a failing Go test | `hack/dev/ls-test-failures.buzz` |
+| Babysit selected pull requests | `hack/ci/pull-requests.buzz` reads status and handles one authorized action per event. See the [babysitter skill](../.agents/skills/babysit-pull-requests/SKILL.md) for worker checks and handoff. |
 | Compare two directories | `hack/dev/diff-dirs.buzz` |
 | Check a writing rule | `hack/lint/run.buzz` |
 
@@ -42,6 +43,7 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | [`hack/dev/ls-uncommitted.buzz`](dev/ls-uncommitted.buzz) | read-only: uncommitted files by owning project and declared role | grows with tree size |
 | [`hack/dev/ls-worktrees.buzz`](dev/ls-worktrees.buzz) | read-only: every worktree with its uncommitted files, unpushed commits and job; `--dirty` lists only the worktrees with something to lose, `--unaccounted` lists instead what the work ledger says nothing accounts for | grows with the number of worktrees |
 | [`hack/dev/ls-test-failures.buzz`](dev/ls-test-failures.buzz) | read-only: a failed Go test run as `file:line: message` lines | none |
+| [`hack/dev/show-import-meet.buzz`](dev/show-import-meet.buzz) | Show which Go packages import both named packages and whether either depends on the other. | Reads the import graph. |
 | [`hack/dev/show-interrupted-session.buzz`](dev/show-interrupted-session.buzz) | read-only: a session that hit a usage limit or crashed, its checkout's state, and the commands that carry its work here | none |
 | [`hack/dev/show-memory-kills.buzz`](dev/show-memory-kills.buzz) | read-only: the processes the OS killed or suspended under memory pressure in a window, and the swap state around them | none; reads the OS log |
 | [`hack/dev/count-symbols.buzz`](dev/count-symbols.buzz) | read-only: a project's code symbols by kind and by the first word of their names | needs the code index |
@@ -102,7 +104,7 @@ workflow has no terminal and passes every argument as a flag, so nothing asks th
 | script | does | cost |
 | --- | --- | --- |
 | `hack/ci/merge-queue.buzz` | the merge queue's workflow steps, one subcommand each | network |
-| [`hack/ci/pull-requests.buzz`](ci/pull-requests.buzz) | named before the verb rule: each open pull request's state and the action it needs; `apply` queues and reruns; `queue-apply.yaml` renders `dashboard` into its run summary | network |
+| [`hack/ci/pull-requests.buzz`](ci/pull-requests.buzz) | `status` shows the action each pull request needs; `wake` checks a single head and action; `apply` queues and reruns; `queue-apply.yaml` renders `dashboard` into its run summary | network |
 | [`hack/ci/show-failures.buzz`](ci/show-failures.buzz) | read-only: writes the output records of a commit's failed CI targets, from the run's `magus-logs-*` artifacts, to stdout for `magus query output --stdin` to print; exits 3 when the commit has no CI run | network |
 | [`hack/ci/labels.buzz`](ci/labels.buzz) | named before the verb rule: prints the `gh label` commands for this repository's label taxonomy | none |
 
