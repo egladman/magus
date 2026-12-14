@@ -444,8 +444,10 @@ func spawnedAgentID(response any) string {
 	return cmp.Or(envelopeString(m, "agentId"), envelopeString(m, "agent_id"), envelopeString(m, "task_name"))
 }
 
-// startSessionTool is the desktop host's tool that starts a new top-level session.
-const startSessionTool = "mcp__ccd_session__start_session"
+func startsSession(host, tool string) bool {
+	return tool == "mcp__ccd_session__start_session" ||
+		(host == "codex" && tool == "mcp__codex_app__create_thread")
+}
 
 // judgeAgentEvent answers a spawn or a continuation of a subagent.
 //
@@ -475,7 +477,7 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 	}
 	// The main session starting a session of its own is never hindered: it carries no job
 	// row, so no spawn rule has anything to bind it to. A leased caller is judged as usual.
-	if env.IsSpawn && env.Tool == startSessionTool {
+	if env.IsSpawn && who.Agent == "" && !who.conflictingCaller && startsSession(who.Host, env.Tool) {
 		if lease, _ := resolveActingLease(who, at, req.Lease); lease == "" {
 			return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
 		}
@@ -541,7 +543,7 @@ func judgeAgentEvent(ctx context.Context, deps Dependencies, req Request, env ho
 	// Strengthen only, and so asked only when there is something left to strengthen: a
 	// workspace allow can never lift a built-in deny.
 	if judged.Decision != verdict.Deny {
-		spawnReq := spawnRequest(ctx, env, who, at, facts, req.Lease, titled)
+		spawnReq := spawnRequest(ctx, at, facts, env, who, req.Lease, titled)
 		bind := func(rule workspace.SpawnRule) ruleCall {
 			if rule == nil {
 				return nil
@@ -810,7 +812,7 @@ func spawnIsolated(env hookRequest, titled spawnTitle) bool {
 
 // spawnRequest normalizes one spawn or continuation for the workspace rule. Every field is
 // read from the envelope or from what magus recorded; none is inferred from the host.
-func spawnRequest(ctx context.Context, env hookRequest, who hookAttribution, at location, facts hint.Gate, explicitLease string, titled spawnTitle) types.SpawnRequest {
+func spawnRequest(ctx context.Context, at location, facts hint.Gate, env hookRequest, who hookAttribution, explicitLease string, titled spawnTitle) types.SpawnRequest {
 	req := types.SpawnRequest{
 		Kind:            types.SpawnKindSpawn,
 		Host:            who.Host,
