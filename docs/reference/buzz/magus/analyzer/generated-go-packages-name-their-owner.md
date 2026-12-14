@@ -2,13 +2,13 @@
 title: magus/analyzer/generated-go-packages-name-their-owner module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/generated-go-packages-name-their-owner]
-description: generated-go-packages-name-their-owner holds every Go package under a gen/ directory to a clause of its own.
+description: The generated-go-packages-name-their-owner module of the analyzer library.
 tags: [magus/analyzer/generated-go-packages-name-their-owner, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/generated-go-packages-name-their-owner
 
-generated-go-packages-name-their-owner holds every Go package under a gen/ directory to a clause of its own.
+The generated-go-packages-name-their-owner module of the analyzer library.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/generated-go-packages-name-their-owner"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/generated-go-packages-name-their-owner\someMethod`.
 

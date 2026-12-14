@@ -2,13 +2,13 @@
 title: magus/analyzer/analyzer module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/analyzer]
-description: "analyzer is the record every analyzer is declared with, and the plan a workspace's analyzers.buzz hands the runner."
+description: The analyzer module of the analyzer library.
 tags: [magus/analyzer/analyzer, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/analyzer
 
-analyzer is the record every analyzer is declared with, and the plan a workspace's analyzers.buzz hands the runner.
+The analyzer module of the analyzer library.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/analyzer"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/analyzer\someMethod`.
 

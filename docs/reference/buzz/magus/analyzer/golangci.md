@@ -2,13 +2,13 @@
 title: magus/analyzer/golangci module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/golangci]
-description: golangci runs the Go passes through one golangci binary.
+description: The golangci module of the analyzer library.
 tags: [magus/analyzer/golangci, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/golangci
 
-golangci runs the Go passes through one golangci binary.
+The golangci module of the analyzer library.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/golangci"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/golangci\someMethod`.
 

@@ -2,13 +2,13 @@
 title: magus/analyzer/generated-code-lives-in-gen module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/generated-code-lives-in-gen]
-description: generated-code-lives-in-gen holds generated Go and Buzz under a gen/ directory and keeps hand-written code out.
+description: The generated-code-lives-in-gen module of the analyzer library.
 tags: [magus/analyzer/generated-code-lives-in-gen, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/generated-code-lives-in-gen
 
-generated-code-lives-in-gen holds generated Go and Buzz under a gen/ directory and keeps hand-written code out.
+The generated-code-lives-in-gen module of the analyzer library.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/generated-code-lives-in-gen"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/generated-code-lives-in-gen\someMethod`.
 

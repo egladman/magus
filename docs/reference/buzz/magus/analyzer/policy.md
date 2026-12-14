@@ -2,13 +2,13 @@
 title: magus/analyzer/policy module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/policy]
-description: "policy reads a project's analyzers.yaml: one top-level key per analyzer, each holding settings, baseline and exits, plus zones."
+description: The policy module of the analyzer library.
 tags: [magus/analyzer/policy, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/policy
 
-policy reads a project's analyzers.yaml: one top-level key per analyzer, each holding settings, baseline and exits, plus zones.
+The policy module of the analyzer library.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/policy"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/policy\someMethod`.
 
