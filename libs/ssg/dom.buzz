@@ -1,8 +1,6 @@
-// dom.buzz - a typed HTML tree, rendered once. Text and attribute values
-// are escaped on render. Markup another renderer built enters only as a
-// markup node. Attributes render in the order given, so output matches
-// hand-written markup byte for byte.
 namespace dom;
+
+// Escape text and attributes at render time. Preserve attribute order for byte comparisons.
 
 import "assert";
 import "html";

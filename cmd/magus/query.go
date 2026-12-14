@@ -23,7 +23,6 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interactive"
 	"github.com/egladman/magus/internal/interp/replay"
@@ -39,6 +38,7 @@ import (
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/textindex"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	codecjson "github.com/egladman/magus/libs/codec/json"
@@ -528,7 +528,7 @@ const (
 
 // graphReads runs the graph reads on what only this package can hand them: the symbol
 // coverage probe, and the open of a lazy workspace into a whole one.
-var graphReads = workspacegraph.Reads{Measure: measureSymbolCoverage, Full: fullWorkspace}
+var graphReads = graph.Reads{Measure: measureSymbolCoverage, Full: fullWorkspace}
 
 // openForRead opens the workspace for a graph read no server answered, lazily: the read
 // gets a handle that evaluates the workspace on the first call that needs the model, and
@@ -538,7 +538,7 @@ var graphReads = workspacegraph.Reads{Measure: measureSymbolCoverage, Full: full
 //
 // The open, when it comes, is the one openWorkspaceForRead makes: the cache-backed handle
 // whose remote shard backing a rebuild pushes to.
-func openForRead(ctx context.Context, root string) (workspacegraph.ReadWorkspace, error) { //nolint:ireturn // the workspace backing is chosen at runtime
+func openForRead(ctx context.Context, root string) (graph.ReadWorkspace, error) { //nolint:ireturn // the workspace backing is chosen at runtime
 	stop := observability.TraceFromContext(ctx).Phase("read.open")
 	defer stop()
 	if m, ok := loadedMagus(); ok {
@@ -581,7 +581,7 @@ func asMagus(ws types.WorkspaceRepository) (*magus.Magus, error) {
 // fullWorkspace is the whole set of workspace operations behind a graph workspace, opening a lazy
 // one: for the reads that need more than the Inspector (the global graph unions
 // WorkspaceRepository handles).
-func fullWorkspace(ctx context.Context, ws workspacegraph.ReadWorkspace) (types.WorkspaceRepository, error) { //nolint:ireturn // the workspace backing is chosen at runtime
+func fullWorkspace(ctx context.Context, ws graph.ReadWorkspace) (types.WorkspaceRepository, error) { //nolint:ireturn // the workspace backing is chosen at runtime
 	switch w := ws.(type) {
 	case types.WorkspaceRepository:
 		return w, nil
@@ -594,7 +594,7 @@ func fullWorkspace(ctx context.Context, ws workspacegraph.ReadWorkspace) (types.
 // searchStoredIfStale answers read from the stored graph when an index is
 // behind the tree, false otherwise. An edit moves the graph's stamps too, and
 // reassembling it costs a read 10-30 s the background refresh pays.
-func searchStoredIfStale(ctx context.Context, ws workspacegraph.ReadWorkspace, cfg config.Config, read knowledge.GraphRead) (knowledge.QueryResult, bool) {
+func searchStoredIfStale(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config, read knowledge.GraphRead) (knowledge.QueryResult, bool) {
 	if !knowledge.CouldMatchLazyLayer(read.Input) {
 		return knowledge.QueryResult{}, false
 	}
@@ -617,7 +617,7 @@ func searchStoredIfStale(ctx context.Context, ws workspacegraph.ReadWorkspace, c
 			return knowledge.QueryResult{}, false
 		}
 	}
-	return workspacegraph.SearchLoaded(ctx, g, read, embedtable.Cached, knownStaleCoverage(ctx, ws, cfg, stale)), true
+	return graph.SearchLoaded(ctx, g, read, embedtable.Cached, knownStaleCoverage(ctx, ws, cfg, stale)), true
 }
 
 // detachedRefreshEnv marks the process startRefresh detached.

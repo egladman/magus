@@ -64,6 +64,7 @@ var inboundTypes = []inboundType{
 	{Name: "Escape", Zero: spells.Escape{}, Encode: func(v any) vm.Value { return ObjectEscape(v.(spells.Escape)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeEscape(v) }},
 	{Name: "ExecOptions", Zero: types.ExecOptions{}, Encode: func(v any) vm.Value { return ObjectExecOptions(v.(types.ExecOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeExecOptions(v) }},
 	{Name: "File", Zero: imagetypes.File{}, Encode: func(v any) vm.Value { return ObjectImageFile(v.(imagetypes.File)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageFile(v) }},
+	{Name: "Focus", Zero: types.KnowledgeFocus{}, Encode: func(v any) vm.Value { return ObjectKnowledgeFocus(v.(types.KnowledgeFocus)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeFocus(v) }},
 	{Name: "ForgeCheck", Zero: types.ForgeCheck{}, Encode: func(v any) vm.Value { return ObjectForgeCheck(v.(types.ForgeCheck)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeForgeCheck(v) }},
 	{Name: "ForgePull", Zero: types.ForgePull{}, Encode: func(v any) vm.Value { return ObjectForgePull(v.(types.ForgePull)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeForgePull(v) }},
 	{Name: "FunctionGap", Zero: types.FunctionGap{}, Encode: func(v any) vm.Value { return ObjectFunctionGap(v.(types.FunctionGap), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeFunctionGap(v) }},
@@ -131,7 +132,10 @@ var inboundTypes = []inboundType{
 	{Name: "Provenance", Zero: imagetypes.Provenance{}, Encode: func(v any) vm.Value { return ObjectImageProvenance(v.(imagetypes.Provenance), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageProvenance(v) }},
 	{Name: "PruneResult", Zero: types.PruneResult{}, Encode: func(v any) vm.Value { return ObjectPruneResult(v.(types.PruneResult)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodePruneResult(v) }},
 	{Name: "PullList", Zero: types.PullList{}, Encode: func(v any) vm.Value { return ObjectPullList(v.(types.PullList)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodePullList(v) }},
-	{Name: "QueryOptions", Zero: types.KnowledgeQueryOptions{}, Encode: func(v any) vm.Value { return ObjectKnowledgeQueryOptions(v.(types.KnowledgeQueryOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeQueryOptions(v) }},
+	{Name: "Query", Zero: types.KnowledgeQuery{}, Encode: func(v any) vm.Value { return ObjectKnowledgeQuery(v.(types.KnowledgeQuery), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeQuery(v) }},
+	{Name: "QueryOptions", Zero: types.KnowledgeQueryOptions{}, Encode: func(v any) vm.Value {
+		return ObjectKnowledgeQueryOptions(v.(types.KnowledgeQueryOptions), ffi.EnumBacking)
+	}, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeQueryOptions(v) }},
 	{Name: "QueueApp", Zero: queuetypes.App{}, Encode: func(v any) vm.Value { return ObjectQueueApp(v.(queuetypes.App)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeQueueApp(v) }},
 	{Name: "QueueApproval", Zero: queuetypes.Approval{}, Encode: func(v any) vm.Value { return ObjectQueueApproval(v.(queuetypes.Approval)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeQueueApproval(v) }},
 	{Name: "QueueArtifact", Zero: queuetypes.Artifact{}, Encode: func(v any) vm.Value { return ObjectQueueArtifact(v.(queuetypes.Artifact)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeQueueArtifact(v) }},
@@ -161,6 +165,7 @@ var inboundTypes = []inboundType{
 	{Name: "RefsOptions", Zero: types.KnowledgeRefsOptions{}, Encode: func(v any) vm.Value { return ObjectKnowledgeRefsOptions(v.(types.KnowledgeRefsOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeRefsOptions(v) }},
 	{Name: "Refusal", Zero: types.Refusal{}, Encode: func(v any) vm.Value { return ObjectRefusal(v.(types.Refusal)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeRefusal(v) }},
 	{Name: "RegistryAuth", Zero: imagetypes.RegistryAuth{}, Encode: func(v any) vm.Value { return ObjectImageRegistryAuth(v.(imagetypes.RegistryAuth)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeImageRegistryAuth(v) }},
+	{Name: "RelatedOptions", Zero: types.KnowledgeRelatedOptions{}, Encode: func(v any) vm.Value { return ObjectKnowledgeRelatedOptions(v.(types.KnowledgeRelatedOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeKnowledgeRelatedOptions(v) }},
 	{Name: "ReleaseCycle", Zero: spells.ReleaseCycle{}, Encode: func(v any) vm.Value { return ObjectReleaseCycle(v.(spells.ReleaseCycle)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeReleaseCycle(v) }},
 	{Name: "RemoveOptions", Zero: types.RemoveOptions{}, Encode: func(v any) vm.Value { return ObjectRemoveOptions(v.(types.RemoveOptions)) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeRemoveOptions(v) }},
 	{Name: "ReplaceOptions", Zero: types.ReplaceOptions{}, Encode: func(v any) vm.Value { return ObjectReplaceOptions(v.(types.ReplaceOptions), ffi.EnumBacking) }, Decode: func(v vm.Value) (any, error) { return decode.DecodeReplaceOptions(v) }},

@@ -99,7 +99,7 @@ func (g *Graph) godNodes(kind string) []types.KnowledgeGodNode {
 		if kind != "" && n.Kind != kind {
 			continue
 		}
-		in, out := len(g.in[id]), len(g.out[id])
+		in, out := len(g.adj.in.at(g.adj.ids[id])), len(g.adj.out.at(g.adj.ids[id]))
 		if in+out == 0 {
 			continue
 		}
@@ -130,7 +130,7 @@ func (g *Graph) orphanNodes(kind string) (sample []types.KnowledgeOrphan, isolat
 		if kind != "" && n.Kind != kind {
 			continue
 		}
-		if len(g.in[id])+len(g.out[id]) == 0 {
+		if len(g.adj.in.at(g.adj.ids[id]))+len(g.adj.out.at(g.adj.ids[id])) == 0 {
 			// Spells are edge-light by design: a structural spell (provides no ops) and an unused builtin
 			// are EXPECTED to be unlinked, not data-quality gaps; the spell case below governs the one
 			// spell orphan that matters (a declared op-provider nothing runs, which has edges). So a
@@ -167,7 +167,7 @@ func (g *Graph) orphanNodes(kind string) (sample []types.KnowledgeOrphan, isolat
 // (a structural dispatch spell like the magusfile spell, which turns magusfile functions
 // into targets) provides nothing a target could invoke, so it is never an orphan.
 func (g *Graph) spellProvidesOps(spellID string) bool {
-	for _, e := range g.out[spellID] {
+	for _, e := range g.outgoing(spellID) {
 		if e.Relation == types.RelationContains {
 			return true
 		}
@@ -182,7 +182,7 @@ func (g *Graph) spellUsed(spellID string) bool {
 	if g.hasInRel(spellID, types.RelationUses) {
 		return true
 	}
-	for _, e := range g.out[spellID] {
+	for _, e := range g.outgoing(spellID) {
 		if e.Relation == types.RelationContains && g.hasInRel(e.Target, types.RelationUses) {
 			return true
 		}
@@ -234,7 +234,7 @@ func (g *Graph) docCoverage(kind string) []types.KnowledgeDocCoverage {
 }
 
 func (g *Graph) hasInRel(id string, rel types.RelationID) bool {
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		if e.Relation == rel {
 			return true
 		}

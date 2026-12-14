@@ -83,6 +83,9 @@ func (r Resolved) declared() (spells.Descriptor, error) {
 	if err := validateScopes(c.Scopes); err != nil {
 		return spells.Descriptor{}, err
 	}
+	if err := validateSuppliedEnv(c.SuppliedEnv); err != nil {
+		return spells.Descriptor{}, err
+	}
 	var indexer *spells.SymbolIndexer
 	if c.SymbolIndexer != nil {
 		si := *c.SymbolIndexer
@@ -106,6 +109,7 @@ func (r Resolved) declared() (spells.Descriptor, error) {
 		Coverage:           c.Coverage,
 		Sandbox:            c.Sandbox,
 		Scopes:             c.Scopes,
+		SuppliedEnv:        c.SuppliedEnv,
 		Opaque:             c.Opaque,
 		SlotPolicy:         r.SlotPolicy,
 	}, nil
@@ -133,6 +137,23 @@ func validateScopes(c *spells.Command) error {
 	}
 	if err := validateCommand("", "", *c); err != nil {
 		return fmt.Errorf("mgs_getScopes: %w", err)
+	}
+	return nil
+}
+
+// validateSuppliedEnv refuses an mgs_getSuppliedEnv entry that names no variable or no
+// program.
+func validateSuppliedEnv(env map[string]spells.Command) error {
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		if !validEnvName(name) {
+			return fmt.Errorf("mgs_getSuppliedEnv: %q is not an environment variable name (want letters, digits and underscores, not starting with a digit)", name)
+		}
+		if env[name].Bin == "" {
+			return fmt.Errorf("mgs_getSuppliedEnv[%q]: bin is required, since magus runs the command for the value", name)
+		}
+		if err := validateCommand("", "", env[name]); err != nil {
+			return fmt.Errorf("mgs_getSuppliedEnv[%q]: %w", name, err)
+		}
 	}
 	return nil
 }

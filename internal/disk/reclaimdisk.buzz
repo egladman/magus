@@ -1,10 +1,11 @@
+namespace reclaimdisk;
+
 /// reclaimdisk plans and takes back the disk a repository's git worktrees and merged agent
 /// branches hold. It never removes a worktree holding uncommitted files, a commit no remote
 /// or base has, a live job, a working process or a lock.
 ///
 /// It knows no toolchain: it trims only what a spell gives a budget. tick is
 /// the one decider every trigger calls, and chunk is its worktree half.
-namespace reclaimdisk;
 
 import "std";
 import "strings";

@@ -1,9 +1,8 @@
+namespace nomermaid;
+
 // markdown-carries-no-mermaid refuses a mermaid fence in markdown. A workspace that draws
 // its diagrams with magus/diagram renders no mermaid, so a fence would show as a block of
 // source.
-//
-// Tier 1, mechanical: the fix is a diagram, a table or a list.
-namespace nomermaid;
 
 import "assert";
 import "magus/lint";

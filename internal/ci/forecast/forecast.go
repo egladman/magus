@@ -516,24 +516,106 @@ func (f Model) Repeats(shards [][]types.Unit) []types.Unit {
 	return out
 }
 
-// Stages is a plan in two stages: every shard of Zero runs before any of One.
+// Wave is a set of shards that may run concurrently.
+type Wave [][]types.Unit
+
+// prerequisiteWaves factors shared work out of the producers themselves.
+// Needs includes every ancestor, so only the maximal units represent consumers.
+// A chain has one consumer and never pays for another runner.
+func (f Model) prerequisiteWaves(units []types.Unit, limit, depth int) []Wave {
+	together := Wave(f.Plan(units, limit))
+	flat := []Wave{together}
+	if depth <= 1 || limit == 1 || len(units) < 3 || f.Needs == nil || f.Cold(units) {
+		return flat
+	}
+	ancestors := make(map[types.Unit]bool)
+	for _, u := range units {
+		for _, n := range f.Needs(u) {
+			if n != u {
+				ancestors[n] = true
+			}
+		}
+	}
+	roots := slices.DeleteFunc(slices.Clone(units), func(u types.Unit) bool { return ancestors[u] })
+	if len(roots) < 2 {
+		return flat
+	}
+	shared := f.shared(roots)
+	if len(shared) == 0 {
+		return flat
+	}
+	split := f.Replaying(shared).Plan(roots, limit)
+	before := f.Repeats(split)
+	if len(before) == 0 || len(before) >= len(units) {
+		return flat
+	}
+	early := unitSet(before)
+	rest := slices.DeleteFunc(slices.Clone(units), func(u types.Unit) bool { return early[u] })
+	if len(rest)+len(before) != len(units) {
+		return flat
+	}
+	later := f.Replaying(before).Plan(rest, limit)
+	if len(later) < 2 {
+		return flat
+	}
+	prefix := f.prerequisiteWaves(before, limit, depth-1)
+	candidate := append(prefix, Wave(later))
+	if f.elapsed(candidate) >= f.elapsed(flat) {
+		return flat
+	}
+	return candidate
+}
+
+// elapsed charges setup for every barrier and counts a completed ancestor only
+// once. A wave finishes when its slowest shard does.
+func (f Model) elapsed(waves []Wave) int64 {
+	w := weights{setupMs: int64(f.History.effectiveConstants().SetupP50Ms), slots: int64(f.slots())}
+	done := make(map[types.Unit]bool)
+	var total int64
+	for _, wave := range waves {
+		var slowest int64
+		for _, shard := range wave {
+			var sum, longest int64
+			for _, u := range f.nodes(shard) {
+				if done[u] {
+					continue
+				}
+				ms := f.predict(u)
+				sum += ms
+				longest = max(longest, ms)
+			}
+			slowest = max(slowest, w.cost(sum, longest))
+		}
+		total += slowest
+		for _, shard := range wave {
+			for _, u := range shard {
+				done[u] = true
+			}
+		}
+	}
+	return total
+}
+
+func unitSet(units []types.Unit) map[types.Unit]bool {
+	set := make(map[types.Unit]bool, len(units))
+	for _, u := range units {
+		set[u] = true
+	}
+	return set
+}
+
+// Stages runs prerequisite waves in order before the final consumer shards.
 type Stages struct {
-	// Zero computes each prerequisite that two or more shards of One would
-	// otherwise both compute, and each one a unit of another project needs.
-	// Empty when there is neither.
-	Zero [][]types.Unit
-	// One holds the units Zero does not compute. Its shards replay Zero's
-	// units from the cache Zero leaves.
-	One [][]types.Unit
+	Prerequisites []Wave
+	Consumers     [][]types.Unit
 }
 
 // PlanStages is Plan with shared computing work moved to a stage before it.
 // It packs with the shared prerequisites counted as repeatable, so their
 // dependents may split. Each one the split leaves on two shards goes to
-// Zero, and so does each one Crossing names, wherever the split put it. Zero
-// packs under the same maxShards and memory budget. With none, One is
-// Plan(units, maxShards). Needs must answer for prerequisites too.
-func (f Model) PlanStages(units []types.Unit, maxShards int) Stages {
+// the prerequisite set, as does each one Crossing names. The provider can
+// schedule up to maxWaves prerequisite waves before the consumers.
+func (f Model) PlanStages(units []types.Unit, maxShards, maxWaves int) Stages {
 	crossing := f.Crossing(units)
 	shared := f.shared(units)
 	if len(crossing) == 0 && f.Cold(units) {
@@ -544,10 +626,10 @@ func (f Model) PlanStages(units []types.Unit, maxShards int) Stages {
 	if staged := union(shared, crossing); len(staged) > 0 {
 		split := f.Replaying(staged).Plan(units, maxShards)
 		if zero := union(f.Repeats(split), crossing); len(zero) > 0 {
-			return Stages{Zero: f.Plan(zero, maxShards), One: without(split, zero)}
+			return Stages{Prerequisites: f.prerequisiteWaves(zero, maxShards, maxWaves), Consumers: without(split, zero)}
 		}
 	}
-	return Stages{One: f.Plan(units, maxShards)}
+	return Stages{Consumers: f.Plan(units, maxShards)}
 }
 
 // Crossing names each prerequisite Repeatable refuses that a unit of another
@@ -575,8 +657,10 @@ func (f Model) Crossing(units []types.Unit) []types.Unit {
 // union is a and b, each unit once, sorted by project:target.
 func union(a, b []types.Unit) []types.Unit {
 	out := slices.Clone(a)
+	seen := unitSet(a)
 	for _, u := range b {
-		if !slices.Contains(out, u) {
+		if !seen[u] {
+			seen[u] = true
 			out = append(out, u)
 		}
 	}
@@ -622,9 +706,10 @@ func (f Model) shared(units []types.Unit) []types.Unit {
 
 // without is shards less the units in drop, less any shard left empty.
 func without(shards [][]types.Unit, drop []types.Unit) [][]types.Unit {
+	remove := unitSet(drop)
 	var out [][]types.Unit
 	for _, shard := range shards {
-		kept := slices.DeleteFunc(slices.Clone(shard), func(u types.Unit) bool { return slices.Contains(drop, u) })
+		kept := slices.DeleteFunc(slices.Clone(shard), func(u types.Unit) bool { return remove[u] })
 		if len(kept) > 0 {
 			out = append(out, kept)
 		}

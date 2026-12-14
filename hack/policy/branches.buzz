@@ -1,3 +1,5 @@
+namespace agentpolicy\branches;
+
 // The rules for publishing a branch: push-authority and branch-name.
 //
 // push-authority: only the main session publishes. A caller a lease binds, or one magus saw
@@ -40,7 +42,6 @@
 // one pushed, or, when nothing of it survives, from the diff's words. A branch the remote
 // already has is an update: it is judged once per session, so the rename is served and the
 // update then goes through.
-namespace agentpolicy\branches;
 
 import "std";
 import "magus";
@@ -706,17 +707,36 @@ fun judged(name: str, topic: Topic) > Verdict {
     var rest = name;
     final slash = name.indexOf("/");
     if (slash != null) {
-        final head = name.sub(0, len: slash!);
-        rest = name.sub(slash! + 1);
+        final segments = name.split("/");
+        final head = segments[0];
+        rest = segments[segments.len() - 1];
+        var emptyComponent = false;
+        foreach (i, component in segments) {
+            if (component == "") {
+                emptyComponent = true;
+                continue;
+            }
+            if (i < segments.len() - 1) {
+                if (component != component.lower()) {
+                    failures.append(Failure{ rule = "case", why = "uppercase letters in the namespace; git and every filesystem that folds case can disagree about the name" });
+                }
+                if (component.indexOf("_") != null) {
+                    failures.append(Failure{ rule = "underscore", why = "`_` joins words where `-` does in every other branch here" });
+                }
+                final normalized = component.lower().replace("_", with: "-");
+                if ($"[^a-z0-9.-]".match(normalized) != null) {
+                    failures.append(Failure{ rule = "component", why = "a namespace component contains a character outside lowercase letters, digits, `-` and `.`" });
+                }
+            }
+        }
+        if (emptyComponent) {
+            failures.append(Failure{ rule = "component", why = "a branch namespace cannot contain an empty component" });
+        }
         if (head.lower() == "claude") {
             failures.append(Failure{ rule = "host-name", why = "`claude/` is the prefix an agent host gives a branch; name the branch for its topic" });
         } else if (commitTypes.indexOf(head.lower()) != null) {
             failures.append(Failure{ rule = "type-prefix", why = "`{head}/` is a commit type; the commit subjects carry the type and the branch names the topic" });
-        } else {
-            failures.append(Failure{ rule = "namespace", why = "`{head}/` puts the branch in a namespace; branches here are one flat list of topics" });
         }
-        final segments = rest.split("/");
-        rest = segments[segments.len() - 1];
     }
     if (rest != rest.lower()) {
         failures.append(Failure{ rule = "case", why = "uppercase letters; git and every filesystem that folds case can disagree about the name" });
@@ -765,7 +785,7 @@ fun judged(name: str, topic: Topic) > Verdict {
         }
         kept.append(w);
     }
-    if (slash == null and kept.len() > 1 and leadTypes.indexOf(kept[0]) != null) {
+    if (kept.len() > 1 and leadTypes.indexOf(kept[0]) != null) {
         failures.append(Failure{ rule = "type-prefix", why = "`{kept[0]}-` is a commit type spelled with a hyphen; the commit subjects carry the type and the branch names the topic" });
     }
     if (kept.len() > 0 and leadTypes.indexOf(kept[0]) != null) {
@@ -797,6 +817,11 @@ fun judged(name: str, topic: Topic) > Verdict {
     }
     if (failures.len() == 0) {
         return Verdict{ failures = failures, served = "" };
+    }
+    foreach (f in failures) {
+        if (f.rule == "component") {
+            return Verdict{ failures = failures, served = "" };
+        }
     }
     if (uncovered.len() > 0) {
         return Verdict{ failures = failures, served = coverName(topic.subjects) };
@@ -1049,7 +1074,16 @@ test "real branch names get the verdicts and served names in the table" {
         Case{ name = "feat/notes-memory-scope-003e7d", paths = ["internal/notes/notes.go", "cmd/magus/memory_cmd.go"],
             rules = ["type-prefix", "generated-id"], served = "notes-memory-scope" },
         Case{ name = "release-index/67221bd", paths = ["CHANGELOG.md", "docs/changelog.md", "releases/v0.4.3.yaml"],
-            rules = ["namespace", "generated-id", "topic"], served = "changelog-docs" },
+            rules = ["generated-id", "topic"], served = "changelog-docs" },
+        Case{ name = "team/queue-memory", paths = [<str>], rules = [<str>], served = "" },
+        Case{ name = "queue-memory", paths = [<str>], rules = [<str>], served = "" },
+        Case{ name = "team/subteam/queue-memory", paths = [<str>], rules = [<str>], served = "" },
+        Case{ name = "team//queue-memory", paths = [<str>], rules = ["component"], served = "" },
+        Case{ name = "team/queue-memory/", paths = [<str>], rules = ["component"], served = "" },
+        Case{ name = "team/Bad_Name/queue-memory", paths = [<str>], rules = ["case", "underscore"], served = "queue-memory" },
+        Case{ name = "team/feat-queue-memory", paths = [<str>], rules = ["type-prefix"], served = "queue-memory" },
+        Case{ name = "team/other-topic", paths = practicalPaths,
+            rules = ["topic"], served = "comparison-other-topic" },
         Case{ name = "feat/node-version-tracking-ci-309371", paths = [".github/workflows/cd.yaml", "spells/node/node.buzz"],
             rules = ["type-prefix", "generated-id", "length"], served = "node-version-tracking-ci" },
         Case{ name = "fix-main-drift", paths = ["MAGUS.md", "docs/reference/rules/index.md"],
@@ -1087,6 +1121,8 @@ test "every push spelling names the branch it publishes" {
         "git push --set-upstream origin feat/x": "feat/x",
         "git push origin +HEAD:refs/heads/feat/x": "feat/x",
         "git push origin topic:feat/x": "feat/x",
+        "git push -u origin HEAD:team/queue-memory": "team/queue-memory",
+        "gh pr create --head owner:team/queue-memory --title t": "team/queue-memory",
         "git push": "feat/current",
         "git push -u origin": "feat/current",
         "git push origin HEAD": "feat/current",

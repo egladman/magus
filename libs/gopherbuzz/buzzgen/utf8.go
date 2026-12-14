@@ -23,7 +23,7 @@ func utf8FullRune(f *fn, x *ast.CallExpr) (callText, error) {
 		return callText{}, err
 	}
 	f.u.helper("utf8")
-	return callText{code: supportName + `\utf8FullRune(` + bytes + ")", rule: resultRule{Type: "bool"}}, nil
+	return callText{code: f.u.shim + `\utf8FullRune(` + bytes + ")", rule: resultRule{Type: "bool"}}, nil
 }
 
 const utf8Support = `

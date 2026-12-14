@@ -1,7 +1,6 @@
-// The argv parsing the policy's rules share, and the fixtures their tests build requests
-// with. Only functions and objects cross from here: an exported final read by a second
-// importer of this file fails to compile.
 namespace agentpolicy\helpers;
+
+// A second importer cannot read an exported final here. Share functions and objects instead.
 
 import "fs";
 import "magus";

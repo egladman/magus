@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,12 +22,16 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/internal/sys/mem"
 	magustypes "github.com/egladman/magus/types"
 )
 
 func newPlan(groups ...[]types.Change) types.Plan {
 	return types.Plan{Schema: types.SchemaPlan, Base: "main", BaseCommit: base, CommitDate: when, Depth: 3, Partitions: groups}
 }
+
+// everyUnit is what the magus workspace answers, which the client package's tests pin.
+var everyUnit = []string{"--all"}
 
 // validating wires a Validator to d, answering each change's fetch.
 func validating(t *testing.T, d doubles, plan types.Plan) (*Validator, validationOut) {
@@ -37,7 +42,7 @@ func validating(t *testing.T, d doubles, plan types.Plan) (*Validator, validatio
 			d.vcs.EXPECT().FetchCommit(mock.Anything, clone.Root, clone.Remote, c.Head).Return(nil).Maybe()
 		}
 	}
-	d.facts.EXPECT().AllUnits(mock.Anything).Return([]string{"/"}, nil).Maybe()
+	d.facts.EXPECT().AllUnits(mock.Anything).Return(everyUnit, nil).Maybe()
 	path := t.TempDir()
 	out := newStream(t, path, "verdicts.jsonl")
 	v, err := NewValidator(d.vcs, clone, d.gate, out, d.facts, t.TempDir())
@@ -58,6 +63,7 @@ type gated struct {
 	mu    sync.Mutex
 	runs  []string
 	units map[string][]string
+	all   []string // the ids gated on every unit
 }
 
 func (g *gated) count(id string) int {
@@ -88,6 +94,9 @@ func (d doubles) gates(result func(id string) types.GateResult) *gated {
 			g.mu.Lock()
 			g.runs = append(g.runs, run)
 			g.units[run] = units
+			if cand.AllUnits {
+				g.all = append(g.all, id)
+			}
 			g.mu.Unlock()
 			return result(id), nil
 		}).Maybe()
@@ -140,6 +149,58 @@ func TestNewValidatorRefusesAMissingPart(t *testing.T) {
 		_, err := tc.build()
 		require.EqualError(t, err, tc.want, name)
 	}
+}
+
+func TestValidatorReportsHostPressureBeforeTheGateReturns(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var stderr bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	gateStarted, reported, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	d := newDoubles(t)
+	d.builds(building{touched: []string{"a/x.go"}})
+	d.gates(func(id string) types.GateResult {
+		close(gateStarted)
+		select {
+		case <-ctx.Done():
+			t.Error("the gate received no pressure warning")
+		case <-reported:
+			assert.Contains(t, stderr.String(), "level=WARN")
+			assert.Contains(t, stderr.String(), "available_bytes=10 total_bytes=100 swap_used_bytes=7 swap_growth_bytes=5")
+		}
+		return allGreen(id)
+	})
+	watch := func(ctx context.Context, report func(mem.Reading)) {
+		defer close(stopped)
+		select {
+		case <-ctx.Done():
+			return
+		case <-gateStarted:
+		}
+		report(mem.Reading{AvailableBytes: 10, TotalBytes: 100, SwapUsedBytes: 7, SwapGrowthBytes: 5})
+		close(reported)
+		<-ctx.Done()
+	}
+	plan := newPlan([]types.Change{change("1", "a")})
+	v, dir := validating(t, d, plan)
+	require.NoError(t, v.runPlan(ctx, plan, log, watch))
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("the memory watcher outlived validation")
+	}
+	stream, err := readStream(filepath.Join(dir.Path, "verdicts.jsonl"))
+	require.NoError(t, err)
+	require.Len(t, stream.verdicts, 1)
+	assert.Equal(t, types.DecisionMerge, stream.verdicts[0].Decision)
+	assert.Equal(t, &types.VerdictEnd{BaseCommit: base, Count: 1}, stream.end)
+}
+
+func TestValidatorSkipsTheMemoryWatcherAtDefaultVerbosity(t *testing.T) {
+	plan := newPlan()
+	v, _ := validating(t, newDoubles(t), plan)
+	watch := func(context.Context, func(mem.Reading)) { t.Error("default logging started the memory watcher") }
+	require.NoError(t, v.runPlan(t.Context(), plan, slog.New(slog.DiscardHandler), watch))
 }
 
 // Candidates build onto each other, base+1, base+1+2, base+1+2+3, and gate side by side.
@@ -575,18 +636,20 @@ func TestAChangeWhoseSetIsNoProofIsGatedOnEveryUnit(t *testing.T) {
 	unbounded.UnboundedBy = "edits the declarations"
 	none := change("3")
 	none.Affected = []string{}
+	named := change("4", "b")
 	d.builds(building{touched: []string{"a/x.go"}})
-	g := d.gates(allGreen)
-	plan := newPlan([]types.Change{unknown}, []types.Change{unbounded}, []types.Change{none})
+	g := d.gates(failingGates("2", "4"))
+	plan := newPlan([]types.Change{unknown}, []types.Change{unbounded}, []types.Change{none}, []types.Change{named})
 	v, dir := validating(t, d, plan)
 	require.NoError(t, v.Run(t.Context(), plan))
 
-	assert.Equal(t, []string{"/"}, g.gatedUnits("1@"+candidateID(base, unknown.Head)))
-	assert.Equal(t, []string{"/"}, g.gatedUnits("2@"+candidateID(base, unbounded.Head)))
+	assert.Equal(t, everyUnit, g.gatedUnits("1@"+candidateID(base, unknown.Head)))
+	assert.Equal(t, everyUnit, g.gatedUnits("2@"+candidateID(base, unbounded.Head)))
 	assert.Zero(t, g.count("3"), "no unit, nothing to gate")
+	assert.ElementsMatch(t, []string{"1", "2", "base"}, g.all, "the base is gated on every unit for 2 and on b alone for 4")
 	got := recorded(t, dir)
-	for _, id := range []string{"1", "2", "3"} {
-		assert.Equal(t, types.DecisionMerge, got[id].Decision, id)
+	for id, want := range map[string]types.Decision{"1": types.DecisionMerge, "2": types.DecisionKick, "3": types.DecisionMerge, "4": types.DecisionKick} {
+		assert.Equal(t, want, got[id].Decision, id)
 	}
 }
 

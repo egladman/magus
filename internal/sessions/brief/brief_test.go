@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	_ "github.com/egladman/magus/buzzengine" // Inspect fails without the engine linked
+	_ "github.com/egladman/magus/engine/buzz" // Inspect fails without the engine linked
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"
@@ -650,6 +650,41 @@ func TestSessionBriefListsWhatIsNotMerged(t *testing.T) {
 
 	assert.Contains(t, text, "not merged onto feat/x: 1")
 	assert.Contains(t, text, "w at abc123: 2 commit(s) are not on feat/x; merge abc123")
+}
+
+func TestSessionBriefListsADismissedFollowUpWithItsReason(t *testing.T) {
+	testkit.Isolate(t)
+	w := testkit.NewWorkspace(t)
+	w.Magusfile("")
+	root := w.Root()
+	ctx := context.Background()
+
+	store, err := testReaders(t, root).OpenJobs(t.Context(), root)
+	require.NoError(t, err)
+	_, err = store.Update(ctx, "plan", func(cur *jobtypes.Job) {
+		*cur = jobtypes.Job{ID: "plan", State: jobtypes.StatePass,
+			Deferred: []jobtypes.Deferred{{Item: "tidy the docs", Reason: "not worth a row"}}}
+	})
+	require.NoError(t, err)
+	seedFiled(t, store, "plan", &jobtypes.Result{FollowUps: []string{"tidy the docs"}})
+
+	brief := Gather(ctx, root, nil, testReaders(t, root))
+
+	assert.Equal(t, []jobtypes.Unmerged{{Job: "plan", Item: "tidy the docs", Why: "not worth a row"}}, brief.Dismissed)
+	assert.Contains(t, brief.Text(), `plan: "tidy the docs": not worth a row`)
+}
+
+func TestSessionBriefCapsDismissedFollowUpsAndCountsTheCut(t *testing.T) {
+	t.Parallel()
+	var rows []jobtypes.Unmerged
+	for i := range briefUnmergedLines + 3 {
+		rows = append(rows, jobtypes.Unmerged{Job: fmt.Sprintf("w%d", i), Item: "later", Why: "set aside"})
+	}
+
+	text := Payload{Dismissed: rows}.Text()
+
+	assert.Contains(t, text, "and 3 more dismissed")
+	assert.NotContains(t, text, "w12")
 }
 
 func TestSessionBriefSaysAnUnknownBranchIsUnknown(t *testing.T) {

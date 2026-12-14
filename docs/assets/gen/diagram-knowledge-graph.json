@@ -7,6 +7,8 @@
   "diagram": "knowledge-graph",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:f5e6c9990f7bac45b14dbbf74d9d34b869571f37bdc2dd5fa941646d756e307d",
-  "undrilled": []
+  "stamp": "sha256:2742e5ef80a1ae75fe39b64443674d1135397d4a7eb8cd3c8e87fc4d01cf1d10",
+  "undrilled": [
+    "One graph"
+  ]
 }

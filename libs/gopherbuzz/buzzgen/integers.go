@@ -56,8 +56,8 @@ func (f *fn) smallShift(count ast.Expr) bool {
 }
 
 // supportCall calls the integers support function name on x and y.
-func supportCall(name, x, y string) string {
-	return supportName + `\` + name + "(" + x + ", y: " + y + ")"
+func (f *fn) supportCall(name, x, y string) string {
+	return f.u.shim + `\` + name + "(" + x + ", y: " + y + ")"
 }
 
 // integersSupport is Go's `%` and shifts in Buzz. A shift by more than 31

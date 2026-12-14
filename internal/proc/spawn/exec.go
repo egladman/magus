@@ -2,12 +2,14 @@ package spawn
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/sandbox"
@@ -414,7 +417,7 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string, j
 	if policy != nil {
 		root = policy.BaseEnv
 	}
-	root = environ.From(ctx).Apply(root)
+	root = applySuppliedEnv(ctx, environ.From(ctx).Apply(root))
 	for _, name := range ProcForwardVars {
 		if hasEnvVar(root, name) && !hasEnvVar(overrides, name) {
 			withheld = append(withheld, name)
@@ -451,8 +454,22 @@ func childEnv(ctx context.Context, policy *sandbox.Policy, overrides []string, j
 			}
 		}
 	}
+	// Sandboxes stack, so what this process is denied stays denied below it.
+	stateDir := WithheldStateDir()
+	if confined {
+		stateDir = cmp.Or(policy.WithheldStateDir(env), stateDir)
+	}
+	// After the overrides, so a target cannot say otherwise.
+	env = withoutEnvVars(env, []string{config.StateWithheldEnvVar})
+	if stateDir != "" {
+		env = append(env, fmt.Sprintf("%s=%s", config.StateWithheldEnvVar, stateDir))
+	}
 	return env, withheld
 }
+
+// WithheldStateDir is the magus state directory the process that started this one said its
+// sandbox withholds, or "" when it said nothing.
+func WithheldStateDir() string { return os.Getenv(config.StateWithheldEnvVar) }
 
 // nestedMagusVars are what a magus nested in a sandboxed run needs to act on the same
 // cache and job store, and that the scrubbed BaseEnv drops: a different cache dir is a
@@ -485,6 +502,55 @@ func handedBroker(policy types.BrokerPolicy, confined bool) types.BrokerPolicy {
 		return types.BrokerOff
 	}
 	return policy
+}
+
+type suppliedEnvKey struct{}
+
+// WithSuppliedEnv sets vars for every child started under ctx, in place of whatever the
+// child would inherit for those names, sandboxed or not. A name mapped to "" is removed.
+// It replaces what an outer call supplied. A command's own overrides still win.
+func WithSuppliedEnv(ctx context.Context, vars map[string]string) context.Context {
+	return context.WithValue(ctx, suppliedEnvKey{}, vars)
+}
+
+func applySuppliedEnv(ctx context.Context, env []string) []string {
+	vars, _ := ctx.Value(suppliedEnvKey{}).(map[string]string)
+	if len(vars) == 0 {
+		return env
+	}
+	names := slices.Sorted(maps.Keys(vars))
+	env = withoutEnvVars(env, names)
+	for _, name := range names {
+		if vars[name] != "" {
+			env = append(env, fmt.Sprintf("%s=%s", name, vars[name]))
+		}
+	}
+	return env
+}
+
+// SuppliedEnviron is this process's environment with ctx's supplied variables applied,
+// for a tool run in process rather than as a child.
+func SuppliedEnviron(ctx context.Context) []string { return applySuppliedEnv(ctx, os.Environ()) }
+
+type envSupplierKey struct{}
+
+// EnvSupplier returns ctx for a child of an op the named spell declares, carrying the
+// variables that spell supplies.
+type EnvSupplier func(ctx context.Context, spell string) (context.Context, error)
+
+// WithEnvSupplier sets what [SupplyEnv] asks under ctx.
+func WithEnvSupplier(ctx context.Context, supply EnvSupplier) context.Context {
+	return context.WithValue(ctx, envSupplierKey{}, supply)
+}
+
+// SupplyEnv returns ctx for a child of an op spell declares. Outside a target's run, as
+// in a `magus buzz` script, there is no supplier and ctx is returned as it is.
+func SupplyEnv(ctx context.Context, spell string) (context.Context, error) {
+	supply, ok := ctx.Value(envSupplierKey{}).(EnvSupplier)
+	if !ok {
+		return ctx, nil
+	}
+	return supply(ctx, spell)
 }
 
 // WithEnvOverlay gives ctx an environment overlay of its own; see environ.With. It is

@@ -1,8 +1,6 @@
-// pine.buzz - browser interfaces in the Elm shape: a model, an update that
-// answers messages, and a view that returns a tree of nodes. Handlers carry
-// message values, never closures. Primitives render semantic HTML and take
-// no styling.
 namespace pine;
+
+// Handlers carry message values so the view never captures application state.
 
 import "result";
 import "serialize";

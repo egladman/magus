@@ -1,8 +1,6 @@
-// Readies a checkout to verify. It builds ./magus only when it is not at HEAD.
-// Then it stops pool parents, prunes stale skill installs, installs
-// dependencies, and builds the graph, symbol digest and proofread. It runs in
-// the current checkout or -C <dir>.
 namespace readycheckout;
+
+// Verification needs a binary built at HEAD and dependencies for every project.
 
 import "flags";
 import "std";

@@ -1,7 +1,8 @@
+namespace tour;
+
 // site/tour.buzz - the two interactive-demo pages: the guided tour (renderTourPage,
 // with codeTeaser/tourSrc/playgroundLink) and the standalone playground
 // (renderPlayground). Both called once by site_render; both inject the shared nav.
-namespace tour;
 
 import "fs";
 import "result";

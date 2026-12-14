@@ -2,13 +2,13 @@
 title: magus/analyzer/stubs-never-reach-main module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/stubs-never-reach-main]
-description: "stubs-never-reach-main refuses a function whose whole body is its spell's stub body."
+description: The stubs-never-reach-main module of the analyzer library.
 tags: [magus/analyzer/stubs-never-reach-main, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/stubs-never-reach-main
 
-stubs-never-reach-main refuses a function whose whole body is its spell's stub body.
+The stubs-never-reach-main module of the analyzer library.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/stubs-never-reach-main"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/stubs-never-reach-main\someMethod`.
 

@@ -168,6 +168,7 @@ func (m *Magus) installStep(p *types.Project, spellName, target string, choice s
 		IncludeOS:       true,
 		IncludeArch:     true,
 	}
+
 	for _, in := range choice.Install.Inputs {
 		step.Sources = append(step.Sources, types.Glob{Pattern: in}.Root(p.Path))
 	}

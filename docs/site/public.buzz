@@ -1,8 +1,6 @@
-// site/public.buzz - the /public/ page listing the endpoints this site serves for
-// machines, and loadReleases (releases/v*.yaml + tags -> Site). site_render calls
-// loadReleases + renderPublic once each. The self-update index.json is NOT rendered
-// here; see the note above renderPublic for why.
 namespace public;
+
+// The update index has a separate writer. See renderPublic for the reason.
 
 import "fs";
 import "result";

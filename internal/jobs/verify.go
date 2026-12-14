@@ -1155,10 +1155,11 @@ func readElsewhere(changed, ids []string, checkOf map[string]types.LeaseCheck, a
 // other files are not this job's.
 func runFailed(ref string, c types.LeaseCheck, named map[string]bool, selection testSelection) string {
 	failed := fmt.Sprintf("the run behind output ref %q failed, so its check did not pass", ref)
+	left := fmt.Sprintf("what is left goes under follow_ups with output ref %q", ref)
 	if fileScoped(c, named, selection) {
-		return failed + ": a finding in a file this job did not change is not this job's, so run it over the files it changed"
+		return fmt.Sprintf("%s: a finding in a file this job did not change is not this job's, so run it over the files it changed; %s", failed, left)
 	}
-	return failed
+	return fmt.Sprintf("%s; %s", failed, left)
 }
 
 // narrowedFiles reports whether a ran file-scoped c over another list of files.

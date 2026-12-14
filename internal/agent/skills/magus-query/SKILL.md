@@ -277,8 +277,8 @@ Never infer from empty result that nobody worked on file: equally means workspac
 {{if .Full}}- `{{cmd "affected"}}`, `{{tool "client"}}` (`{{buzz "history.affinity"}}`), and `{{cmd "describe"}}` sit beside the
   graph. `{{cmd "graph export"}} -o json` dumps the whole graph for bulk analysis.{{else}}- `{{cmd "affected"}}`, `{{tool "client"}}` (`{{buzz "history.affinity"}}`), `{{cmd "describe"}}` sit beside graph. `{{cmd "graph export"}} -o json` dumps whole graph for bulk analysis.{{end}}
 {{if .Full}}- To show a PR's domain impact, run `{{cmd "graph diff"}} --rev main -o markdown` for a
-  CI comment (nodes/edges added, removed, or changed); `--rev` builds the base graph from
-  that revision's files, or pass a `graph export -o json` baseline file instead.{{else}}- PR domain impact: `{{cmd "graph diff"}} --rev main -o markdown` for CI comment.{{end}}
+  PR comment (nodes/edges added, removed, or changed); `--rev` builds the base graph from
+  that revision's files, or pass a `graph export -o json` baseline file instead.{{else}}- PR domain impact: `{{cmd "graph diff"}} --rev main -o markdown` for PR comment.{{end}}
 
 {{if .Full}}## Do not render the graph yourself{{else}}## Do not render graph yourself{{end}}
 

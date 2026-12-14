@@ -9,6 +9,8 @@ import "./magusfiles/release/commits" as commits;
 import "./hack/policy/commits" as wording;
 import "./hack/policy/pull_requests" as descriptions;
 import "./magusfiles/release/changelog" as changelog;
+import "./magusfiles/release/blockers" as blockers;
+import "./docs/lib/adr" as adr;
 import "./magusfiles/quality/advisories" as advisories;
 import "./hack/ci/modules/deviations" as deviations;
 import "spells/git/hooks" as githooks;
@@ -106,8 +108,8 @@ magus\lifecycle.provider(eol);
 import "spells/github/review" as ghReview;
 magus\review.provider(ghReview);
 
-import "magus/modeltiers" as modeltiers;
-import "./hack/policy/model-tiers" as tierhost;
+import "magus/modeltiers";
+import "./hack/policy/models";
 import "./magusfiles/build/slots" as slots;
 
 magus\slotPolicy(slots\policy);
@@ -122,10 +124,10 @@ final opencodeID = magus\harness.provider(opencode);
 
 magus\modelTiers(modeltiers\ModelTier, default: modeltiers\ModelTier.routine,
     hosts: {
-        cursorID: tierhost\cursor,
-        codexID: tierhost\codex,
-        claudeID: tierhost\claude,
-        opencodeID: tierhost\opencode,
+        cursorID: models\cursor,
+        codexID: models\codex,
+        claudeID: models\claude,
+        opencodeID: models\opencode,
     },
     bounds: modeltiers\bounds, skills: modeltiers\skills);
 
@@ -178,8 +180,8 @@ magus\project({
         "internal/hint/testdata/*",
         "internal/jobs/testdata/*",
         "benchmarks/agent/internal/bench/testdata/*",
-        // Embedded in the textrank package, and no other glob matches it.
-        "internal/textrank/weights.json",
+        // Embedded in the rank package, and no other glob matches it.
+        "internal/graph/knowledge/rank/weights.json",
         // The retrieval eval's judgments and its holdout ledger.
         "testdata/retrieval/*",
         // Embedded in the binary, and no other glob matches it.
@@ -279,6 +281,12 @@ magus\project({
             "slots": 4,
             "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
         },
+        "race-test": {
+            "timeout": "60m",
+            "memory_mb": 10240,
+            "slots": 4,
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
         // cmd/magus alone, so it runs beside test's other needs.
         "cli-test": {
             "timeout": "25m",
@@ -307,6 +315,7 @@ magus\project({
         },
         "pr-title": {"skip_cache": "judges the pull request event, which no file input carries"},
         "pr-changelog": {"skip_cache": "judges the pull request event and the base ref, which no file input carries"},
+        "pr-decisions": {"skip_cache": "judges the last stable tag and the base ref, which no file input carries"},
         "pr-description": {"skip_cache": "judges the title and description its flags carry, which no file input holds"},
         "pr-commits": {"skip_cache": "judges the commit messages against the base ref, which no file input carries"},
         "git-hooks-remove": {"skip_cache": "reconciles the git hooks directory, which is outside the tree and no input carries"},
@@ -1053,6 +1062,64 @@ export fun pr_changelog(ctx: magus\Context, args: [str]) > void !> any {
         return;
     }
     magus\log.info("pr-changelog: {added.len()} changelog fragment(s) cover {owed.len()} public API path(s)");
+}
+
+// shownAt is the file at a revision, or null when it did not exist there.
+fun shownAt(rev: str, path: str) > str? {
+    final shown = vcs\cmd(["show", "{rev}:./{path}"], opts: vcs\CommandOptions{ quiet = true, allowFailure = true }).value;
+    if (shown == null or !shown!.ok) { return null; }
+    return shown!.stdout;
+}
+
+// Fails a pull request that edits a decision record a stable release shipped.
+// Amendments and superseding stay open. A new status proposed fails too.
+export fun pr_decisions(ctx: magus\Context, args: [str]) > void !> any {
+    final baseResult = vcs\base();
+    if (baseResult.error -> failed) { throw failed.message; }
+    final base = baseResult.value!;
+    final changedResult = vcs\changedFiles(base);
+    if (changedResult.error -> failed) { throw failed.message; }
+    final changed = mut [<str>];
+    foreach (f in changedResult.value!) {
+        if (f.value.startsWith("docs/decisions/") and adr\adrNumber(f.value) != "") { changed.append(f.value); }
+    }
+    final problems = mut [<str>];
+    foreach (path in changed) {
+        if (fs\exists(path) == false) { continue; }
+        if (adr\status(fs\readFile(path)).startsWith("proposed") == false) { continue; }
+        final before = shownAt(base, path: path);
+        if (before == null or adr\status(before!).startsWith("proposed") == false) {
+            problems.append("{path} sets status proposed, which is now written draft. Write status: draft.");
+        }
+    }
+    final tag = releases\currentVersion("");
+    if (tag == "") {
+        problems.append("no stable release tag is in this checkout, so no record can be held to what shipped. "
+            + "Run git fetch --tags, then rerun.");
+    } else {
+        final listed = vcs\cmd(["ls-tree", "--name-only", tag, "docs/decisions/"]);
+        if (listed.error -> failed) { throw failed.message; }
+        final shipped = listed.value!.stdout.trim().split("\n");
+        if (shipped.len() == 1 and shipped[0] == "") {
+            magus\log.info("pr-decisions: {tag} ships no decision record, so none is frozen");
+        }
+        foreach (path in changed) {
+            if (shipped.indexOf(path) == null) { continue; }
+            final was = shownAt(tag, path: path);
+            if (was == null) { continue; }
+            final restore = "Restore the text with git checkout {tag} -- {path}, then add the amendment.";
+            if (fs\exists(path) == false) {
+                problems.append("{path} shipped in {tag}, and it is deleted or renamed. A shipped record stays where it is. "
+                    + "Restore it with git checkout {tag} -- {path}.");
+                continue;
+            }
+            foreach (problem in adr\frozenProblems(path, now: fs\readFile(path), was: was!)) {
+                problems.append(problem.replace("a stable release", with: tag) + " " + restore);
+            }
+        }
+    }
+    if (problems.len() > 0) { throw "pr-decisions: " + problems.join("\npr-decisions: "); }
+    magus\log.info("pr-decisions: {changed.len()} changed decision record(s) hold to what shipped in {tag}");
 }
 
 // Fails a pull request whose commits carry an attribution that reaches main.
@@ -1838,7 +1905,13 @@ export fun release_build(ctx: magus\Context, args: [str]) > void !> any {
     // `**`: this target stages into dist/<goos>-<goarch>/, which `*` would miss.
     ctx.writesFiles(["dist/**"]);
     // Every release run builds here first, however its tag was pushed.
-    _ = proc\exec("go", args: ["run", "./cmd/magus-utils", "dev-shims"], dir: ".");
+    final releaseTag = exact_release_tag();
+    if (releaseTag.error -> tagFailed) { throw tagFailed.message; }
+    final held = blockers\blockers(releaseTag.value!);
+    if (held.error -> heldFailed) { throw heldFailed.message; }
+    foreach (blocker in held.value!) {
+        if (blocker.ok == false) { throw "release-build: {blocker.name}: {blocker.detail}"; }
+    }
     var goos = "";
     var goarch = "";
     if (args.len() == 1) {
@@ -2249,12 +2322,14 @@ fun release_checks(wouldBeTags: [str], rootVersion: str, alreadyThere: [str]) > 
         }
 
         // (e) release_build's refusal, asked before a tag burns the version.
-        final shims = proc\exec("go", args: ["run", "./cmd/magus-utils", "dev-shims"], dir: ".",
-            opts: proc\ExecOptions{quiet = true, allowFailure = true});
-        if (shims.ok) {
-            checks.append(passed("development-only shims", shims.stdout.trim()));
-        } else {
-            checks.append(failed("development-only shims", shims.stderr.trim()));
+        final held = blockers\blockers(if (rootVersion == "") "" else "v" + rootVersion);
+        if (held.error -> heldFailed) { return result\Result::<[Verdict]>{ error = heldFailed }; }
+        foreach (blocker in held.value!) {
+            if (blocker.ok) {
+                checks.append(passed(blocker.name, blocker.detail));
+            } else {
+                checks.append(failed(blocker.name, blocker.detail));
+            }
         }
 
         // (b) Simulates version() on the tagged commit. Gated only on a root tag: a
@@ -2906,6 +2981,36 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // Declared so coverage_render finds the profiles after a cache hit.
     // A glob: a narrowed run writes only keyed profiles.
     ctx.writesFiles([".magus/coverage*.out"]);
+    ctx.needs(buzz_test, proofreadlib\proofread_build);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args));
+    if (ran.error -> e) { throw e.message; }
+    final settled = cov\settle(cov\Profiles{ whole = COVERAGE_PROFILE, cmd = CMD_MAGUS_PROFILE, hand = COVERAGE_HAND_PROFILE,
+        every = ".magus/coverage*.out" }, args: args, gomod: fs\readFile("go.mod"));
+    if (settled.error != null) {
+        throw settled.error!.message;
+    }
+    // No percentage floor: removing well-covered code would trip one. The
+    // touched-functions-keep-change-risk-under-10 lint rule holds each changed
+    // file's covered lines against its base instead.
+}
+
+// Tests of the magus CLI, without -race: its TestScripts re-exec the
+// raced binary hundreds of times. test settles its profile.
+export fun cli_test(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, proofreadlib\proofread_build);
+    ctx.writesFiles([".magus/coverage.cmd*.out"]);
+    test_inputs(ctx);
+    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
+        {"args": ["-covermode=atomic", "-coverprofile=" + cov\profilePath(CMD_MAGUS_PROFILE, args: args), CMD_MAGUS_PKG] + args});
+}
+
+final CMD_MAGUS_PKG = "./cmd/magus";
+final CMD_MAGUS_PROFILE = ".magus/coverage.cmd.out";
+
+final COVERAGE_PROFILE = ".magus/coverage.out";
+final COVERAGE_HAND_PROFILE = ".magus/coverage.hand.out";
+
+fun test_inputs(ctx: magus\Context) > void {
     // ctx.readsFiles replaces the target's footprint, so the suite's whole tree is restated.
     // The Markdown and fixtures are enumerated: a test reading a file outside these roots
     // replays a stale pass when that file changes.
@@ -2931,59 +3036,27 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["console/src/styles/base/tokens.css", "console/src/apps/graph/graph.css",
                     "console/src/apps/graph/main.ts", "console/src/apps/graph/shapes.ts"]);
     ctx.readsFiles(["MAGUS.md"]);
-    // The guard's pull-request-text test runs the binary proofread-build links.
-    ctx.needs(buzz_test, proofreadlib\proofread_build);
-    // Explicit args replace go-test's `./...` default and the `-- -run` passthrough, hence
-    // `args`.
-    final raced = raced_packages(ctx);
-    if (raced.error != null) { throw raced.error!.message; }
-    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-race", "-timeout=15m", "-covermode=atomic", "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args)] + raced.value! + args});
-    final settled = cov\settle(cov\Profiles{ whole = COVERAGE_PROFILE, cmd = CMD_MAGUS_PROFILE, hand = COVERAGE_HAND_PROFILE,
-        every = ".magus/coverage*.out" }, args: args, gomod: fs\readFile("go.mod"));
-    if (settled.error != null) {
-        throw settled.error!.message;
+}
+
+// Runs the race-enabled suite separately from the CLI and Buzz suites.
+export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, harness_install, proofreadlib\proofread_build);
+    final ran = raced_test(ctx, args: args, coverage: "-cover");
+    if (ran.error -> e) { throw e.message; }
+}
+
+fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::<bool> {
+    try {
+        test_inputs(ctx);
+        final raced = raced_packages(ctx);
+        if (raced.error -> e) { return result\Result::<bool>{ error = e }; }
+        go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
+            {"args": ["-race", "-timeout=15m", "-covermode=atomic", coverage] + raced.value! + args});
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "run the raced Go packages");
     }
-    // No percentage floor: removing well-covered code would trip one. The
-    // touched-functions-keep-change-risk-under-10 lint rule holds each changed
-    // file's covered lines against its base instead.
 }
-
-// Tests of the magus CLI, without -race: its TestScripts re-exec the
-// raced binary hundreds of times. test settles its profile.
-export fun cli_test(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, proofreadlib\proofread_build);
-    ctx.writesFiles([".magus/coverage.cmd*.out"]);
-    // test's list, copied: each target's own ctx takes a literal list.
-    ctx.readsFiles(["**/*.go", "**/*.txtar", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
-                    "go.mod", "go.sum", "go.work", "go.work.sum",
-                    "**/*.buzz", "mise.toml", "magus.yaml",
-                    "**/*.lock",
-                    "internal/agent/skills/**", "internal/agent/agents-section.md",
-                    "docs/reference/codes/**/*.md",
-                    "docs/guides/jobs.md", "docs/guides/jobs/*.md",
-                    "internal/hint/testdata/*", "internal/jobs/testdata/*",
-                    "internal/queue/testdata/**",
-                    "benchmarks/agent/internal/bench/testdata/*",
-                    "internal/selfupdate/release-keys.json"]);
-    ctx.readsFiles(["benchmarks/agent/internal/pricing/rates.json"]);
-    ctx.readsFiles([".github/actions/setup-magus/action.yml", "docs/gen/install",
-                    ".github/workflows/ci.yaml", ".github/workflows/queue.yaml"]);
-    ctx.readsFiles(["docs/guides/integrations/agents/*.buzz",
-                    "docs/guides/integrations/agents/lib/*.buzz", "docs/guides/integrations/agents/*.json",
-                    "docs/guides/integrations/agents/*.ts", "docs/src/styles/site.css"]);
-    ctx.readsFiles(["console/src/styles/base/tokens.css", "console/src/apps/graph/graph.css",
-                    "console/src/apps/graph/main.ts", "console/src/apps/graph/shapes.ts"]);
-    ctx.readsFiles(["MAGUS.md"]);
-    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-covermode=atomic", "-coverprofile=" + cov\profilePath(CMD_MAGUS_PROFILE, args: args), CMD_MAGUS_PKG] + args});
-}
-
-final CMD_MAGUS_PKG = "./cmd/magus";
-final CMD_MAGUS_PROFILE = ".magus/coverage.cmd.out";
-
-final COVERAGE_PROFILE = ".magus/coverage.out";
-final COVERAGE_HAND_PROFILE = ".magus/coverage.hand.out";
 
 fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
     try {
@@ -3330,6 +3403,8 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
 // Format, generate, harness-drift and the wasm build judge the whole tree, so only bare lint
 // runs them.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    // Every branch runs gen/custom-gcl/custom-gcl, and only custom_gcl links it.
+    ctx.needs(proofreadlib\custom_gcl);
     if (args.len() > 0) {
         // The child's conformance ceiling rule reads the base's measure and never makes one.
         ctx.needs(proofreadlib\proofread_build, conformance_base);
@@ -3405,7 +3480,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     // Type-checks the playground for wasm, which nothing else in ci does. Stock go, not
     // TinyGo; not ./..., since the server does not build for wasm.
     os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
-        _ = proc\exec("go", ["build", "-o", "/dev/null", "./cmd/buzz-playground"]);
+        _ = proc\exec("go", ["build", "-o", "/dev/null", "./cmd/buzz-wasm"]);
     });
     markdown.markdownlint(ctx);
     // Named rather than walked: markdown.typos walks the project directory, which here is
@@ -3425,6 +3500,23 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
         throw "lint: malformed changelog fragment(s); changes/README.md has the format:\n  "
             + malformed.join("\n  ");
     }
+}
+
+export fun buzz_wasm(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(gopherbuzz\build);
+    ctx.readsFiles(["libs/text/*.go", "libs/text/search/*.go", "cmd/buzz-wasm/*.go",
+                    "cmd/buzz-wasm/hello.buzz", "go.mod", "go.sum", "mise.toml"]);
+    ctx.writesFiles(["cmd/buzz-wasm/gen/buzz.wasm", "cmd/buzz-wasm/gen/wasm_exec.js"]);
+    final dir = "cmd/buzz-wasm/gen";
+    final wasm = fs\join(dir, "buzz.wasm");
+    fs\mkdirAll(dir);
+    os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
+        _ = proc\exec("go", ["build", "-trimpath", "-ldflags=-s -w", "-o", wasm, "./cmd/buzz-wasm"]);
+    });
+    _ = proc\exec("wasm-opt", ["-Oz", "--enable-bulk-memory", "--enable-sign-ext",
+        "--enable-nontrapping-float-to-int", wasm, "-o", wasm]);
+    final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
+    fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", fs\join(dir, "wasm_exec.js"));
 }
 
 // lintFiles is lint over the files among args that exist; only a finding at one of them fails.
@@ -3533,11 +3625,17 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     // go-build's harness install writes the hook files harness-drift reads (MGS4008). The
     // order lives here, not in harness-drift, so a worker's bare lint never builds.
     ctx.needs(build);
+    if (ctx.hasCharm("gha")) {
+        // Direct dependencies become separately schedulable units in the saved plan.
+        ctx.needs(lint, race_test, cli_test, advice_test, buzz_test);
+        if (ctx.hasCharm("integration")) { ctx.needs(compress_cgo_test, completion_test); }
+    } else {
+        ctx.needs(lint, test);
+    }
     if (!advisories\inheritedFatal(args)) {
-        ctx.needs(lint, build, test, security);
+        ctx.needs(security);
         return;
     }
-    ctx.needs(lint, build, test);
     security(ctx, args: args);
 }
 

@@ -85,7 +85,7 @@ import (
     "log"
 
     magus "github.com/egladman/magus"
-    _ "github.com/egladman/magus/buzzengine"
+    _ "github.com/egladman/magus/engine/buzz"
 )
 
 func main() {
@@ -371,7 +371,7 @@ A test then passes a function that records the targets it was handed. Keep a
 small number of end-to-end tests for the code that builds those targets.
 
 **A test that opens a magusfile links the engine.** One file of the test
-binary imports `_ "github.com/egladman/magus/buzzengine"`, or `Open` fails as
+binary imports `_ "github.com/egladman/magus/engine/buzz"`, or `Open` fails as
 [linking the Buzz engine](#linking-the-buzz-engine) describes. To exercise a
 run with no magusfile, register a spell in Go and attach it with `WithSpell`;
 see `ExampleWorkspaceRegistry_withSpell`.
@@ -403,7 +403,7 @@ does not link it, so a program that only builds workspaces in Go never pays
 for the VM. A program that loads magusfiles links it with one blank import:
 
 ```go
-import _ "github.com/egladman/magus/buzzengine"
+import _ "github.com/egladman/magus/engine/buzz"
 ```
 
 `cmd/magus` makes the same import. Without it, `Open` and `Inspect` on a

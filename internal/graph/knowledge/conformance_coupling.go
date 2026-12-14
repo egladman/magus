@@ -101,7 +101,7 @@ func (g *Graph) sharedUses(o types.ConformanceOptions, only map[string]bool) []s
 // callerFiles is every measured non-test file that references id, sorted.
 func (x *conformanceIndex) callerFiles(id string) []string {
 	var out []string
-	for _, e := range x.g.in[id] {
+	for _, e := range x.g.incoming(id) {
 		file, ok := strings.CutPrefix(e.Source, types.KindFile+":")
 		if e.Relation != types.RelationReferences || !ok {
 			continue
@@ -199,7 +199,7 @@ func paramOptions(g *Graph, sym types.KnowledgeNode, typ string, callers map[str
 			continue
 		}
 		setters := map[string]bool{}
-		for _, e := range g.in[m] {
+		for _, e := range g.incoming(m) {
 			file, ok := strings.CutPrefix(e.Source, types.KindFile+":")
 			if e.Relation == types.RelationReferences && ok && !types.IsTestPath(file) && callers[path.Dir(file)] {
 				setters[path.Dir(file)] = true
@@ -221,7 +221,7 @@ func typeNamespace(g *Graph, sym types.KnowledgeNode, typ string) (ns, name stri
 		return sym.Attrs[attrNamespace], typ
 	}
 	file, _, _ := splitPathLine(sym.Source)
-	for _, e := range g.out[fileID(file)] {
+	for _, e := range g.outgoing(fileID(file)) {
 		if e.Relation != types.RelationReferences || !g.isNamespace(e.Target) {
 			continue
 		}
@@ -235,11 +235,11 @@ func typeNamespace(g *Graph, sym types.KnowledgeNode, typ string) (ns, name stri
 // namespaceMembers is every symbol a file defining ns defines in ns, sorted.
 func namespaceMembers(g *Graph, ns string) []string {
 	var out []string
-	for _, def := range g.in[ns] {
+	for _, def := range g.incoming(ns) {
 		if def.Relation != types.RelationDefines {
 			continue
 		}
-		for _, e := range g.out[def.Source] {
+		for _, e := range g.outgoing(def.Source) {
 			if e.Relation == types.RelationDefines && e.Target != ns && g.nodes[e.Target].Attrs[attrNamespace] == ns {
 				out = append(out, e.Target)
 			}

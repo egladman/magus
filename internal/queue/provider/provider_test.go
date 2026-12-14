@@ -11,14 +11,17 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/libs/codec/json"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -751,6 +754,167 @@ func TestAListingScopedToOneChangeReadsWhatItsClassificationTakes(t *testing.T) 
 	assert.Equal(t, map[string]int{"GET /repos/acme/widgets/pulls": 1, "POST /graphql merged": 1}, counts, "scoped to #3")
 	assert.Equal(t, full.Changes, scoped.Changes, "the same open changes, queued or not, so stacks read the same")
 	assert.Equal(t, full.Unqueued, scoped.Unqueued)
+}
+
+// firstSuite runs against a fake GitHub that keeps the labels of the pull requests each
+// test opens.
+type firstSuite struct {
+	suite.Suite
+	autos   []bool              // whether each pull request, from 1, has auto-merge on
+	labels  map[string][]string // by pull request number
+	labeler map[string]string   // by pull request number, who applied its labels
+}
+
+func TestFirstSuite(t *testing.T) { suite.Run(t, new(firstSuite)) }
+
+func (s *firstSuite) SetupTest() {
+	s.autos, s.labels, s.labeler = nil, map[string][]string{}, map[string]string{}
+}
+
+// pull opens the next pull request, with auto-merge on when auto, labeled by who.
+func (s *firstSuite) pull(auto bool, who string, labels ...string) {
+	s.autos = append(s.autos, auto)
+	n := fmt.Sprint(len(s.autos))
+	s.labels[n], s.labeler[n] = labels, who
+}
+
+// rendered is pull request n as GitHub answers it, labels as they are now.
+func (s *firstSuite) rendered(n int) string {
+	merge := "null"
+	if s.autos[n-1] {
+		merge = `{"merge_method": "squash"}`
+	}
+	named := []string{}
+	for _, l := range s.labels[fmt.Sprint(n)] {
+		named = append(named, fmt.Sprintf("{\"name\": \"%s\"}", l))
+	}
+	return fmt.Sprintf(`{"number": %d, "draft": false, "title": "t", "user": {"login": "u"}, "labels": [%s],
+		"head": {"sha": "%040d", "ref": "b%d", "repo": {"full_name": "acme/widgets"}}, "base": {"ref": "main"}, "auto_merge": %s}`,
+		n, strings.Join(named, ","), n, n, merge)
+}
+
+func (s *firstSuite) serve(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/repos/acme/widgets/"), "/")
+	switch {
+	case r.URL.Path == "/repos/acme/widgets/pulls":
+		open := []string{}
+		for i := range s.autos {
+			open = append(open, s.rendered(i+1))
+		}
+		_, _ = fmt.Fprintf(w, "[%s]", strings.Join(open, ","))
+	case r.Method == http.MethodGet && (r.URL.Path == "/repos/acme/widgets/pulls/1" || r.URL.Path == "/repos/acme/widgets/issues/1"):
+		_, _ = io.WriteString(w, s.rendered(1))
+	case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/widgets/labels":
+		w.WriteHeader(http.StatusCreated)
+	case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/widgets/issues/1/labels":
+		var body struct {
+			Labels []string `json:"labels"`
+		}
+		sent, err := io.ReadAll(r.Body)
+		s.NoError(err)
+		s.NoError(json.Unmarshal(sent, &body))
+		s.labels["1"] = append(s.labels["1"], body.Labels...)
+	case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/widgets/issues/1/comments":
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"node_id": "c1"}`)
+	case r.Method == http.MethodDelete && len(parts) == 4 && parts[2] == "labels":
+		s.labels[parts[1]] = slices.DeleteFunc(s.labels[parts[1]], func(l string) bool { return l == parts[3] })
+	case r.URL.Path == "/search/issues":
+		_, _ = io.WriteString(w, `{"items": []}`)
+	case r.URL.Path == "/graphql":
+		_, _ = io.WriteString(w, `{"data": {"repository": {"pullRequest": {"commits": {"pageInfo": {"hasNextPage": false}, "nodes": []},
+			"comments": {"pageInfo": {"hasNextPage": false}, "nodes": []}}}}}`)
+	case len(parts) == 3 && parts[2] == "timeline":
+		events := []string{}
+		for _, l := range []string{"merge-queue: squash", "merge-queue: first"} {
+			events = append(events, fmt.Sprintf("{\"event\": \"labeled\", \"label\": {\"name\": \"%s\"}, \"actor\": {\"login\": \"%s\"}}", l, s.labeler[parts[1]]))
+		}
+		_, _ = fmt.Fprintf(w, "[%s]", strings.Join(events, ","))
+	case len(parts) == 3 && parts[2] == "permission":
+		_, _ = fmt.Fprintf(w, "{\"role_name\": \"%s\"}", map[string]string{"maint": "write", "triager": "triage"}[parts[1]])
+	default:
+		s.T().Errorf("unexpected request %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+}
+
+// github opens the provider on the fake, holding token for its writes, and says where the
+// fake is.
+func (s *firstSuite) github(token string) (*Script, string) {
+	srv := httptest.NewServer(http.HandlerFunc(s.serve))
+	s.T().Cleanup(srv.Close)
+	s.T().Setenv("GITHUB_API_URL", srv.URL)
+	s.T().Setenv("GITHUB_TOKEN", "t")
+	s.T().Setenv("MERGEQUEUE_TOKEN", token)
+	p, err := Open(s.T().Context(), "github")
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = p.Close() })
+	return p, strings.TrimPrefix(srv.URL, "http://")
+}
+
+// list is the listing and the ids of its changes, in queue order.
+func (s *firstSuite) list() (types.Changes, []string) {
+	p, host := s.github("")
+	got, err := p.ListChanges(s.T().Context(), types.ListQuery{Base: "main", RemoteURL: fmt.Sprintf("https://%s/acme/widgets", host)})
+	s.Require().NoError(err)
+	order := []string{}
+	for _, c := range got.Changes {
+		order = append(order, c.ID)
+	}
+	return got, order
+}
+
+func (s *firstSuite) TestLabeledChangesGoFirstOldestFirstBetweenThem() {
+	s.pull(true, "")
+	s.pull(true, "maint", "merge-queue: first")
+	s.pull(true, "")
+	s.pull(false, "maint", "merge-queue: first", "merge-queue: squash")
+	got, order := s.list()
+	s.Equal([]string{"2", "4", "1", "3"}, order)
+	for i, c := range got.Changes {
+		s.Equal(types.MethodSquash, c.Method, "the label is never read as a method")
+		s.Equal([]string{`labeled "merge-queue: first"`, `labeled "merge-queue: first"`, "", ""}[i], c.Ahead)
+	}
+}
+
+func (s *firstSuite) TestTheLabelAloneQueuesNothing() {
+	s.pull(true, "")
+	s.pull(false, "maint", "merge-queue: first")
+	got, order := s.list()
+	s.Equal([]string{"1"}, order)
+	s.Require().Len(got.Unqueued, 1)
+	s.Equal("2", got.Unqueued[0].ID)
+}
+
+func (s *firstSuite) TestALabelFromSomeoneWhoCannotQueueMovesNothing() {
+	s.pull(true, "")
+	s.pull(true, "triager", "merge-queue: first")
+	got, order := s.list()
+	s.Equal([]string{"1", "2"}, order)
+	s.Empty(got.Changes[1].Ahead)
+}
+
+// queuedFirst is the one open pull request, queued by label and marked to go first.
+func (s *firstSuite) queuedFirst() types.Change {
+	s.pull(false, "maint", "bug", "merge-queue: squash", "merge-queue: first", "queue: queued")
+	return types.Change{ID: "1", Repo: "acme/widgets", Head: headA, Base: "main", Method: types.MethodSquash}
+}
+
+// An applier marks none what merged, and what it finds gone from the queue.
+func (s *firstSuite) TestTheLabelGoesOnceTheChangeMergesOrLeavesTheQueue() {
+	c := s.queuedFirst()
+	p, _ := s.github("w")
+	s.Require().NoError(p.Mark(s.T().Context(), c, types.MarkNone))
+	s.Equal([]string{"bug"}, s.labels["1"])
+}
+
+// Queued again after its fix, it goes first without being labeled twice.
+func (s *firstSuite) TestTheLabelOutlastsAKickBack() {
+	c := s.queuedFirst()
+	p, _ := s.github("w")
+	s.Require().NoError(p.KickBack(s.T().Context(), c, headA, types.Kick{Code: types.CodeKickConflict, Report: "report", CandidateCommit: "c"}))
+	s.Require().NoError(p.Mark(s.T().Context(), c, types.MarkKickedBack))
+	s.Equal([]string{"bug", "merge-queue: first", "queue: kicked back"}, s.labels["1"])
 }
 
 // Reviews pages to the end: an approval past the first 100 reviews still counts.

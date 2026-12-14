@@ -655,7 +655,7 @@ func verifications(in []verificationRecord) []VerificationStatus {
 }
 
 type rejectionRecord struct {
-	Submission         int                  `json:"submission,omitempty"`
+	Submission         int                  `json:"submission,omitzero"`
 	Unmet              []verificationRecord `json:"unmet,omitempty"`
 	Violations         []string             `json:"violations,omitempty"`
 	At                 int64                `json:"at"`

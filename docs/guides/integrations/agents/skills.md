@@ -20,10 +20,8 @@ skill bodies anywhere.
 | destination         | read by                                         |
 | ------------------- | ----------------------------------------------- |
 | `.claude/skills/`   | [Claude Code](claude-code.md), and OpenCode too |
-| `.agents/skills/`   | [Codex](codex.md) and other Agent Skills hosts  |
+| `.agents/skills/`   | [Codex](codex.md) and [Cursor](cursor.md)       |
 | `.opencode/skills/` | [OpenCode](opencode.md)                         |
-
-[Cursor](cursor.md) reads none of these; it takes its guidance from `AGENTS.md`.
 
 The catalog itself lives in the [skills reference](../../../reference/skills/index.md),
 generated from the same embedded bodies, so it is never a second description
@@ -43,8 +41,11 @@ magus agent starter                         # print a whole starter AGENTS.md
 magus doctor                                # are the installed skills current? (per location)
 ```
 
-Commit what install writes, so every teammate's agent shares the same
-instructions.
+Choose how teammates get the same instructions. A project may commit the
+rendered skills or install them during setup. This repository tracks authored
+skills in `.agents/skills` and ignores installed copies. Its checkout bootstrap
+installs the generated catalog and links the authored skills into other skill
+roots. The binary build alone does not create those links.
 
 Install also removes the skills this binary no longer ships, and prints each
 removal on stdout. Only skills magus wrote are candidates, proven by the stamp
@@ -64,20 +65,19 @@ magus agent install --tar | tar -xf - -C .claude/skills
 magus agent install --tar | tar -xf - -C ~/.config/opencode/skills
 ```
 
-A host discovers skills at session start, so restart the agent session after an
-install or a `--force` refresh. An already-open session keeps the skill set it
-launched with. The same launch-time rule applies to MCP tools; see
-[MCP](../mcp.md).
+Check the host's skill list after installation. Restart the session if it
+has not picked up the changes. For tool discovery, see [MCP](../mcp.md).
 
 ## Choose a skill form deliberately
 
-Every skill has two hand-authored forms, SHORT and FULL. `--skill-form` picks
+Each shipped skill has a short and a full rendering. Workspace skills can have
+one body. `--skill-form` picks
 which an install writes: `both` (the default), `short`, or `full`.
 
-|               | what it carries                                                                              | who it is for                                          |
-| ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `<name>`      | the enumeration dropped, the judgment kept                                                   | the primary, always loaded                             |
-| `<name>-full` | every mechanical step spelled out, plus the rationale for each and what goes wrong otherwise | a delegated or smaller model, loaded by name on demand |
+|               | what it carries                                                                              | who it is for                       |
+| ------------- | -------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `<name>`      | the enumeration dropped, the judgment kept                                                   | the usual entry point               |
+| `<name>-full` | every mechanical step spelled out, plus the rationale for each and what goes wrong otherwise | a reader who needs the worked steps |
 
 ```text
 .claude/skills/magus-vcs-hygiene/SKILL.md        # the primary, short form
@@ -94,8 +94,8 @@ The twin exists because a session that loads the short form can still delegate
 work to a reader that never made that bet. Point a subagent at the `-full` name
 and it gets the long form. The twin announces itself in the host's own skill
 listing, so a subagent browsing for a skill finds it without being told, and
-the primary spends no context pointing at it. Twins are loaded on demand rather
-than always, so they do not count against the context cost install reports.
+the primary spends no context pointing at it. Both names and descriptions can occupy the host's skill list. The host
+decides when to read the bodies. Installed bytes do not measure prompt use.
 
 magus does not infer a model's ability, and it does not maintain a provider or
 model routing table. Where a host can choose which skills an agent receives,
@@ -109,13 +109,11 @@ truthfully infer from a model name.
 something to ask for. It is not an enforcement mechanism. Hosts that can restrict
 skill discovery may expose only the selected form; hosts that cannot should treat
 the choice as guidance rather than claim deterministic selection.
-[Cursor](cursor.md) has no Agent Skills support at all, so it cannot enforce a
-skill-form choice. Its `AGENTS.md` guidance remains user-owned.
+[Cursor](cursor.md) and Codex share the `.agents/skills` destination here.
 
-**Both are curated.** The short form is not a summary and not model-generated.
-There is exactly one hand-written body per skill, and its author marks the spans
-only the full form keeps, so the two cannot come to describe different behavior:
-one source of truth to edit, one to review.
+**Both forms are curated.** One template supplies each shipped skill.
+Review both renderings when a branch changes. Sharing a source does not
+guarantee that both readers see the same instructions.
 
 They also version together. The installed file's stamp names which form you
 have:
@@ -166,8 +164,8 @@ doing.
 
 ## Drift
 
-Every installed file, and the `AGENTS.md` block, carries a generated stamp with
-the agent-skill version and the knowledge schema version. `magus doctor`
+Each generated skill and the managed `AGENTS.md` block carry a stamp with
+the format, knowledge API version and content digest. `magus doctor`
 compares those against the running binary for every well-known location it finds
 installed (`.agents/skills`, `.claude/skills`, `.opencode/skills`, and the
 `AGENTS.md` block), so a magus upgrade that changes the tools shows up as
@@ -198,14 +196,13 @@ line in every session.
 Put that last kind in a local skill next to the installed ones, under a name
 magus does not ship, `magus-local-development` by convention. `magus agent
 install` writes only the names it ships and `magus doctor` grades only
-those, so a local skill is neither overwritten nor reported as drift, and no
-configuration is needed to make a host find it. The `magus-workspace-rules`
+those. Put the local skill in a directory the host reads, or link it during setup. The `magus-workspace-rules`
 skill carries the stamp format and the rest of the method. When a local rule
 turns out to be true everywhere, it graduates upstream as a pull request against
 `internal/agent/skills/`, or as an issue quoting the stamped rule.
 
-A skill loads only when a brief names it or a hook demands it, so a rule that must
-hold on every edit belongs in the instruction file despite what that costs. The local
-skill is for guidance one kind of task needs. Contributors to magus itself find the
+A host may select a skill from its description or load it by name. Neither
+proves a check ran. Put a condition that must hold on every edit in a guard,
+validation step or test. Keep judgment and handoff guidance in the local skill. Contributors to magus itself find the
 full set of homes in
 [Where a rule lives](https://github.com/egladman/magus/blob/main/CONTRIBUTING.md#where-a-rule-lives).

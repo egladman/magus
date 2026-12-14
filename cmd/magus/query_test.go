@@ -30,13 +30,13 @@ import (
 	configgen "github.com/egladman/magus/internal/config/gen"
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/server"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/output"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
@@ -540,7 +540,7 @@ func mergedSearch(tb testing.TB, ws types.WorkspaceRepository, cfg config.Config
 	ctx := context.Background()
 	g, err := graphReads.LoadGraph(ctx, ws, cfg, false, false, true)
 	require.NoError(tb, err)
-	b, err := codecjson.Marshal(workspacegraph.SearchLoaded(ctx, g, read, embedtable.Cached, graphReads.MeasuredCoverage(ctx, ws, cfg)))
+	b, err := codecjson.Marshal(graph.SearchLoaded(ctx, g, read, embedtable.Cached, graphReads.MeasuredCoverage(ctx, ws, cfg)))
 	require.NoError(tb, err)
 	return string(b)
 }
@@ -548,7 +548,7 @@ func mergedSearch(tb testing.TB, ws types.WorkspaceRepository, cfg config.Config
 // memoCoverage measures ws once per kind of read and answers every later read of that
 // kind from it, for many reads of a tree and indexes that do not change between them.
 // measureSymbolCoverage reads its input only through knowledge.CouldMatchLazyLayer.
-func memoCoverage(ctx context.Context, ws workspacegraph.ReadWorkspace, cfg config.Config) workspacegraph.CoverageFunc {
+func memoCoverage(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config) graph.CoverageFunc {
 	type kind struct{ couldMatch, seeded bool }
 	var mu sync.Mutex
 	memo := map[kind]knowledge.Coverage{}
@@ -570,7 +570,7 @@ func memoCoverage(ctx context.Context, ws workspacegraph.ReadWorkspace, cfg conf
 // every judgment from.
 type loadedGraphs struct {
 	domain, symbols *knowledge.Graph
-	coverage        workspacegraph.CoverageFunc
+	coverage        graph.CoverageFunc
 }
 
 func (f graphReadFixture) loadGraphs(tb testing.TB) loadedGraphs {
@@ -593,7 +593,7 @@ func (f graphReadFixture) loadedAnswer(tb testing.TB, gs loadedGraphs, verb stri
 	}
 	switch verb {
 	case readQuery:
-		return workspacegraph.SearchLoaded(ctx, g, read, embedtable.Cached, gs.coverage)
+		return graph.SearchLoaded(ctx, g, read, embedtable.Cached, gs.coverage)
 	case readExplain:
 		return graphReads.ExplainLoaded(ctx, g, read, gs.coverage)
 	case readRefs:

@@ -11,17 +11,11 @@ import (
 	"strings"
 )
 
-// StateDir resolves where per-repository state of the given kind lives:
-// <base>/magus/<kind>/<repo-basename>-<hash12>, adopting on the way past whatever an
-// older magus wrote under the checkout-path key.
-//
-// It is the only entry point, and that is the point. Composing identity, key and
-// adoption at each caller is the same copied rule this package was built to delete,
-// one layer up: a store that forgot to adopt, or swapped the two identities, would
-// split exactly as before and look healthy doing it.
+// StateDir keys each store by repository identity. Workspace caches group
+// same-named repositories under one directory. Other stores use a single
+// name-hash segment. Both layouts adopt older checkout-path keys.
 func StateDir(base, kind, root string) (string, error) {
-	parent := filepath.Join(base, "magus", kind)
-	dir := filepath.Join(parent, dirName(identity(root)))
+	dir := storePath(base, kind, identity(root))
 	if err := Adopt(LegacyDir(base, kind, root), dir); err != nil {
 		return "", err
 	}
@@ -34,7 +28,15 @@ func StateDir(base, kind, root string) (string, error) {
 // Exported so a caller can look for what an older binary left, and so a test can plant
 // it. Nothing should WRITE here.
 func LegacyDir(base, kind, root string) string {
-	return filepath.Join(base, "magus", kind, dirName(pathIdentity(root)))
+	return storePath(base, kind, pathIdentity(root))
+}
+
+func storePath(base, kind, id string) string {
+	if kind == "workspaces" {
+		name, hash := identityParts(id)
+		return filepath.Join(base, "magus", kind, name, hash)
+	}
+	return filepath.Join(base, "magus", kind, dirName(id))
 }
 
 // identity returns the stable identity of the repository behind root: its default
@@ -79,20 +81,18 @@ func pathIdentity(root string) string {
 	return filepath.Clean(gitdir)
 }
 
-// dirName renders an identity as one filesystem-safe directory name: its last segment,
-// which is there so a human can read a state directory listing, joined to 12 hex of the
-// identity's digest, which is what actually keeps two repositories apart.
-//
-// The digest also carries the whole name when the last segment cannot: filepath.Base
-// answers "/" for the root path and "." for an empty identity, neither of which may be
-// joined onto the store directory.
 func dirName(id string) string {
+	name, hash := identityParts(id)
+	return fmt.Sprintf("%s-%s", name, hash)
+}
+
+func identityParts(id string) (string, string) {
 	sum := sha256.Sum256([]byte(id))
 	base := filepath.Base(id)
-	if !fs.ValidPath(base) || base == "." {
+	if !fs.ValidPath(base) || !filepath.IsLocal(base) || base == "." {
 		base = "repo"
 	}
-	return fmt.Sprintf("%s-%s", base, hex.EncodeToString(sum[:])[:12])
+	return base, hex.EncodeToString(sum[:6])
 }
 
 // Adopt moves a legacy store directory onto dir so records written under an older key

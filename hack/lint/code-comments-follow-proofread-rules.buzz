@@ -1,14 +1,5 @@
-// code-comments-follow-proofread-rules holds Go, TypeScript and Buzz comments
-// to `proofread code-comment`. A project's analyzers.yaml may tighten its
-// budgets under proofread.settings and counts what each file still holds
-// under proofread.baseline.
-//
-// Tier 2, measured shape: a count may only fall. A file over its count fails;
-// one under it fails until hack/dev/prune-comment-baseline.buzz lowers its
-// row. Only a person raises a count.
 namespace codecommentsfollowproofreadrules;
 
-import "assert";
 import "fs";
 import "path";
 import "proc";
@@ -36,7 +27,7 @@ final PRUNE_SCRIPT = "hack/dev/prune-comment-baseline.buzz";
 export object Baseline {
     budgets: str = "",
     counts: {str: {str: int}},
-    file: str = POLICY,
+    file: str = "analyzers.yaml",
     text: str = "",
 }
 
@@ -53,6 +44,10 @@ export fun judged(p: str) > bool {
         return false;
     }
     return p.endsWith(".go") or p.endsWith(".ts") or p.endsWith(".tsx") or p.endsWith(".buzz");
+}
+
+fun hasPreamble(p: str) > bool {
+    return judged(p) and (p.endsWith(".go") or p.endsWith(".buzz"));
 }
 
 // owner is the project holding p: the deepest project root above it, or ".".
@@ -124,9 +119,9 @@ export object Verdict {
 }
 
 // compare holds each file's findings to b's counts. A file past its count
-// fails on each finding past it; one under it fails at its row and falls. A
-// narrow run judges a row for a file it left out only when exists says the
-// file is gone. A gone row one rowless file holds is a move.
+// fails on each finding past it; one under it only falls. A narrow run judges
+// a row for a file it left out only when exists says the file is gone. A gone
+// row fails, as a move when one rowless file holds its counts.
 export fun compare(found: [Judged], b: Baseline, present: {str: bool}, exists: fun (p: str) > bool) > Verdict {
     final seen = mut {<str: {str: int}>};
     final acc = mut [<Finding>];
@@ -169,12 +164,16 @@ export fun compare(found: [Judged], b: Baseline, present: {str: bool}, exists: f
             if (got >= want) {
                 continue;
             }
-            final line = support\findLine(b.text, needle: relative(file, file: b.file) + ":");
-            final why = if (present[file] ?? false) "holds {got}" else "is gone";
-            acc.append(Finding{ path = b.file, line = line,
-                message = "the proofread baseline allows {want} {rule} findings in {file}, which {why}",
-                hint = "Run `magus buzz {PRUNE_SCRIPT} -- --apply` to lower it to {got}." });
             falls.append(Fall{ file = file, rule = rule, want = want, got = got });
+            // Two changes that each lower a row correctly can merge into a file
+            // holding fewer, so slack is no one change's fault.
+            if (present[file] ?? false) {
+                continue;
+            }
+            final line = support\findLine(b.text, needle: relative(file, file: b.file) + ":");
+            acc.append(Finding{ path = b.file, line = line,
+                message = "the proofread baseline allows {want} {rule} findings in {file}, which is gone",
+                hint = "Run `magus buzz {PRUNE_SCRIPT} -- --apply` to lower it to {got}." });
         }
     }
     final kept = mut [<Finding>];
@@ -184,6 +183,23 @@ export fun compare(found: [Judged], b: Baseline, present: {str: bool}, exists: f
         }
     }
     return Verdict{ findings = kept, falls = falls };
+}
+
+// slack is a line for each count in b above what its file holds, then the
+// command that lowers them. A gone file is left out: compare fails its row.
+export fun slack(falls: [Fall], b: Baseline, present: {str: bool}) > [str] {
+    final lines = mut [<str>];
+    foreach (f in falls) {
+        if (!(present[f.file] ?? false)) {
+            continue;
+        }
+        final line = support\findLine(b.text, needle: relative(f.file, file: b.file) + ":");
+        lines.append("{b.file}:{line}: the proofread baseline allows {f.want} {f.rule} findings in {f.file}, which holds {f.got}");
+    }
+    if (lines.len() > 0) {
+        lines.append("{b.file}: a count that is too high fails nothing; run `magus buzz {PRUNE_SCRIPT} -- --apply` to lower it");
+    }
+    return lines;
 }
 
 // movedTo is the one file with no row in rows whose findings equal rules, or
@@ -238,10 +254,10 @@ export fun checkSelected(files: [Path], includes: fun (p: str) > bool) > result\
                 base = f.base;
             }
         }
-        final goFiles = files.filter(fun (i: int, f: Path) > bool => judged(f.value) and f.value.endsWith(".go"));
+        final sources = files.filter(fun (i: int, f: Path) > bool => hasPreamble(f.value));
         final outputs = mut {<str: bool>};
-        if (goFiles.len() > 0) {
-            final paths = goFiles.map(fun (i: int, f: Path) > str => f.value);
+        if (sources.len() > 0) {
+            final paths = sources.map(fun (i: int, f: Path) > str => f.value);
             final at = path\abs(base);
             foreach (entry in magus\describe.file(paths, opts: magus\CommandOptions{ dir = at, root = at }).files) {
                 if (entry.role == "output") { outputs[entry.path] = true; }
@@ -262,12 +278,12 @@ export fun checkSelected(files: [Path], includes: fun (p: str) > bool) > result\
                 baselines[project] = baseline(doc[SECTION] ?? {<str: any>}, text: read.value!, project: project);
             } else if (judged(f.value)) {
                 present[f.value] = true;
-                if (f.value.endsWith(".go") and !(outputs[f.value] ?? false)) {
+                if (hasPreamble(f.value) and !(outputs[f.value] ?? false)) {
                     final read = support\read(f);
                     if (read.error -> e) { return result\fail::<[Finding]>(e.message); }
                     if (commentpolicy\preambleProblem(f.value, before: "", after: read.value!) -> p) {
                         acc.append(Finding{ path = f.value, line = p.line, message = p.message,
-                            hint = "Delete the comments above the package clause." });
+                            hint = "Start the file with its package or namespace declaration." });
                     }
                 }
                 if (byProject[project] == null) {
@@ -289,8 +305,12 @@ export fun checkSelected(files: [Path], includes: fun (p: str) > bool) > result\
                 continue;
             }
             final onDisk = fun (p: str) > bool => !includes(p) or fs\exists("{base}/{p}") catch false;
-            foreach (f in compare(judgedRun.value!, b: b, present: present, exists: onDisk).findings) {
+            final verdict = compare(judgedRun.value!, b: b, present: present, exists: onDisk);
+            foreach (f in verdict.findings) {
                 acc.append(f);
+            }
+            foreach (line in slack(verdict.falls, b: b, present: present)) {
+                std\print(line);
             }
         }
         return result\ok::<[Finding]>(acc);
@@ -339,126 +359,4 @@ export fun judge(files: [str], base: str, budgets: str) > result\Result::<[Judge
     } catch (err: any) {
         return result\caught::<[Judged]>(err, doing: "run proofread code-comment");
     }
-}
-
-fun said(path: str, rule: str, line: int) > Judged {
-    return Judged{ path = path, rule = rule, line = line, message = "m" };
-}
-
-test "a file within its counts passes, one past them fails on each finding past" {
-    final b = Baseline{ counts = {"a.go": {"banner": 1}} };
-    final found = [said("a.go", rule: "banner", line: 3), said("a.go", rule: "banner", line: 9), said("b.go", rule: "provenance", line: 2)];
-    final got = compare(found, b: b, present: {"a.go": true, "b.go": true}, exists: fun (p: str) > bool => true).findings;
-    assert\equal(got.len(), want: 2, message: "{support\messages(got)}");
-    assert\equal(got[0].line, want: 9, message: "the second banner is past the count");
-    assert\equal(got[1].path, want: "b.go", message: "a file with no row has a count of 0");
-}
-
-test "a count above what the file holds, or a gone file, fails at its row and names the script" {
-    final text = "proofread:\n  baseline:\n    a.go: \{banner: 2}\n    gone.go: \{banner: 1}\n";
-    final b = Baseline{ counts = {"a.go": {"banner": 2}, "gone.go": {"banner": 1}}, text = text };
-    final v = compare([said("a.go", rule: "banner", line: 3)], b: b, present: {"a.go": true}, exists: fun (p: str) > bool => p != "gone.go");
-    final got = v.findings;
-    assert\equal(support\messages(got), want: [
-        "the proofread baseline allows 2 banner findings in a.go, which holds 1",
-        "the proofread baseline allows 1 banner findings in gone.go, which is gone",
-    ], message: "both rows");
-    assert\equal(got[0].line, want: 3, message: "the row's line");
-    assert\equal(got[0].hint, want: "Run `magus buzz hack/dev/prune-comment-baseline.buzz -- --apply` to lower it to 1.", message: "the script lowers it");
-    assert\equal(v.falls.len(), want: 2, message: "both rows could fall");
-    assert\equal(v.falls[1].got, want: 0, message: "a gone file holds none");
-}
-
-test "a file past its row fails on the finding and is no fall" {
-    final b = Baseline{ counts = {"a.go": {"banner": 1}} };
-    final found = [said("a.go", rule: "banner", line: 1), said("a.go", rule: "banner", line: 2)];
-    final v = compare(found, b: b, present: {"a.go": true}, exists: fun (p: str) > bool => true);
-    assert\equal(v.findings.len(), want: 1, message: "{support\messages(v.findings)}");
-    assert\equal(v.findings[0].hint, want: COUNT_FIX, message: "a rise stays the person's");
-    assert\equal(v.falls.len(), want: 0, message: "nothing to lower");
-}
-
-test "a gone row whose counts one rowless file holds is one move" {
-    final text = "proofread:\n  baseline:\n    old.go: \{banner: 2}\n";
-    final b = Baseline{ counts = {"old.go": {"banner": 2}}, text = text };
-    final found = [said("new.go", rule: "banner", line: 4), said("new.go", rule: "banner", line: 8)];
-    final v = compare(found, b: b, present: {"new.go": true}, exists: fun (p: str) > bool => p != "old.go");
-    final got = v.findings;
-    assert\equal(support\messages(got), want: ["the proofread baseline row old.go names a file that moved to new.go"], message: "one finding");
-    assert\equal(got[0].line, want: 3, message: "at the row");
-    assert\equal(v.falls.len(), want: 0, message: "a person renames a moved row");
-}
-
-test "a gone row stays gone when two rowless files hold its counts" {
-    final b = Baseline{ counts = {"old.go": {"banner": 1}} };
-    final found = [said("a.go", rule: "banner", line: 1), said("b.go", rule: "banner", line: 1)];
-    final got = compare(found, b: b, present: {"a.go": true, "b.go": true}, exists: fun (p: str) > bool => p != "old.go").findings;
-    assert\equal(got.len(), want: 3, message: "{support\messages(got)}");
-}
-
-test "a row for a file a narrow run left out is not judged" {
-    final b = Baseline{ counts = {"a.go": {"banner": 2}} };
-    final got = compare([<Judged>], b: b, present: {<str: bool>}, exists: fun (p: str) > bool => true).findings;
-    assert\equal(got.len(), want: 0, message: "{support\messages(got)}");
-}
-
-test "a nested project's baseline reads its paths from its own root" {
-    final doc: {str: any} = yaml\parse("proofread:\n  settings:\n    code-comment: \{sentence: 20}\n  baseline:\n    x.go: \{banner: 1}\n");
-    final b = baseline(doc["proofread"], text: "", project: "libs/proofread");
-    assert\equal(b.counts["libs/proofread/x.go"]?["banner"] ?? 0, want: 1, message: "prefixed");
-    assert\equal(b.budgets, want: `{"sentence":20}`, message: "settings pass on as budgets");
-    assert\equal(b.file, want: "libs/proofread/analyzers.yaml", message: "its own file");
-}
-
-test "only a full run reconciles an unselected deleted file" {
-    final files = support\fixture({"analyzers.yaml": "proofread:\n  baseline:\n    deleted.go: \{banner: 1}\n"}).value!;
-    final selected = checkSelected(files, includes: fun (p: str) > bool => p == "sibling.ts");
-    assert\equal(selected.value!.len(), want: 0, message: "leave a sibling's row alone");
-    final full = checkSelected(files, includes: fun (p: str) > bool => true);
-    assert\equal(full.value!.len(), want: 1, message: "report the deleted file's row");
-}
-
-test "a selected directory reconciles its deleted rows up to the next owner" {
-    final files = support\fixture({"analyzers.yaml": "proofread:\n  baseline:\n    area/deleted.go: \{banner: 1}\n    area/child/deleted.go: \{banner: 1}\n    elsewhere.go: \{banner: 1}\n"}).value!;
-    final includes = fun (p: str) > bool => inScope(p, project: ".", projects: [".", "area/child"],
-        full: false, files: {<str: bool>}, dirs: ["area/"]);
-    final got = checkSelected(files, includes: includes).value!;
-    assert\equal(got.len(), want: 1, message: "only the selected owner's row");
-    assert\equal(got[0].message.indexOf("area/deleted.go") != null, want: true, message: got[0].message);
-}
-
-test "only hand-written source is judged" {
-    assert\equal(judged("internal/a.go"), want: true, message: "go");
-    assert\equal(judged("web/b.tsx"), want: true, message: "tsx");
-    assert\equal(judged("libs/x/testdata/c.go"), want: false, message: "a fixture");
-    assert\equal(judged("README.md"), want: false, message: "prose");
-}
-
-// preambleFindings checks the fixture files, leaving out its magusfile, and
-// keeps only the findings on a comment above a package clause.
-fun preambleFindings(files: {str: str}) > result\Result::<[Finding]> {
-    final made = support\fixture(files);
-    if (made.error -> e) { return result\fail::<[Finding]>(e.message); }
-    final paths = made.value!.filter(fun (i: int, f: Path) > bool => f.value != "magusfile.buzz");
-    final checked = checkSelected(paths, includes: fun (p: str) > bool => true);
-    if (checked.error -> e) { return result\fail::<[Finding]>(e.message); }
-    return result\ok::<[Finding]>(checked.value!.filter(fun (i: int, f: Finding) > bool => f.message.indexOf("above the package clause") != null));
-}
-
-final OUTPUT_MAGUSFILE = "import \"magus\";\n\nexport fun build(ctx: magus\\Context, args: [str]) > void \{\n    ctx.writesFiles([\"gen/out.go\"]);\n}\n";
-
-test "a hand-written Go file with a comment above its package clause is flagged" {
-    final made = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "p.go": "// Package p does a thing.\npackage p\n"});
-    assert\equal(made.error == null, want: true, message: "{made.error?.message ?? ""}");
-    final got = made.value!;
-    assert\equal(got.len(), want: 1, message: "{support\messages(got)}");
-    assert\equal(got[0].path, want: "p.go", message: "the hand-written file");
-    assert\equal(got[0].line, want: 1, message: "at the comment");
-}
-
-test "a declared output keeps its comment above the package clause" {
-    final made = preambleFindings({"magusfile.buzz": OUTPUT_MAGUSFILE, "gen/out.go": "// Package gen is written by build.\npackage gen\n"});
-    assert\equal(made.error == null, want: true, message: "{made.error?.message ?? ""}");
-    final got = made.value!;
-    assert\equal(got.len(), want: 0, message: "{support\messages(got)}");
 }

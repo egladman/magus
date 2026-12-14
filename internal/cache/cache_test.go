@@ -33,11 +33,11 @@ import (
 // newMutableCache opens a mutable cache at <tmp>/.magus and
 // returns a fresh workspace root, the cache directory, and an open
 // cache. The caller may re-open the same cdir with different options.
-func newMutableCache(t *testing.T) (root, cdir string, c *Cache) {
+func newMutableCache(t *testing.T, opts ...Option) (root, cdir string, c *Cache) {
 	t.Helper()
 	root = t.TempDir()
 	cdir = filepath.Join(t.TempDir(), ".magus")
-	c, err := Open(withResolver(t.Context()), cdir, WithLocalWrite(true))
+	c, err := Open(withResolver(t.Context()), cdir, append([]Option{WithLocalWrite(true)}, opts...)...)
 	require.NoError(t, err, "cache.Open")
 	return root, cdir, c
 }
@@ -1938,9 +1938,9 @@ func (s *FailedNeedsRecordSuite) TestTheHintNamesAMemberWithNoOutput() {
 // A run whose moved inputs are all declared updates is current at the tree it left, so it
 // records that tree's key. Any other moved input, a failure, or no move records none.
 func TestARunRecordsItsSettledKeyOnlyWhenEveryMovedInputIsADeclaredUpdate(t *testing.T) {
-	recorded := func(t *testing.T, step Step, fn func(context.Context) error) (OutputDescriptor, *Cache) {
+	recorded := func(t *testing.T, step Step, fn func(context.Context) error, opts ...Option) (OutputDescriptor, *Cache) {
 		t.Helper()
-		_, _, c := newMutableCache(t)
+		_, _, c := newMutableCache(t, opts...)
 		res, _ := c.Run(withResolver(t.Context()), step, fn)
 		require.NotEmpty(t, res.Ref)
 		d, err := c.outputs.DescriptorByRef(res.Ref)
@@ -1970,10 +1970,8 @@ func TestARunRecordsItsSettledKeyOnlyWhenEveryMovedInputIsADeclaredUpdate(t *tes
 	assert.True(t, d.Failed)
 	assert.Empty(t, d.SettledKey, "a failed run settles nothing")
 
-	owned := makeStep(root)
-	owned.OwnedOutputs = types.MustParseGlobs("test/pkg/*.go")
 	writeMain(t, root, "package main // recieve")
-	d, _ = recorded(t, owned, rewriteMain(t, root, "package main // receive"))
+	d, _ = recorded(t, makeStep(root), rewriteMain(t, root, "package main // receive"), WithClaims(claiming("test/pkg/*.go")))
 	assert.False(t, d.Failed, "a moved declared output passes MGS4007")
 	assert.Empty(t, d.SettledKey, "an input that moved and is no declared update leaves no settled key")
 }

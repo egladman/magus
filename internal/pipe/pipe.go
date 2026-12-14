@@ -268,12 +268,44 @@ func readerArgv(ctx context.Context, out *os.File) (pid int, argv []string, ok b
 	if err != nil {
 		return 0, nil, false
 	}
-	ancestors := ancestorPIDs(ctx, self)
-	ok = pollPeers(ctx, p.Readers, p.ReaderExec, func(peer int) bool { return peer == self || ancestors[peer] }, func(reader int, readerArgv []string) bool {
+	ancestors, minted := ancestorPIDs(ctx, self), mintedPIDs(ctx)
+	shellExec := ancestorShells(p.ReaderExec, ancestors, minted)
+	skip := func(peer int) bool { return peer == self || minted[peer] }
+	ok = pollPeers(ctx, p.Readers, shellExec, skip, func(reader int, readerArgv []string) bool {
 		pid, argv = reader, readerArgv
 		return true
 	})
 	return pid, argv, ok
+}
+
+// ancestorShells counts an ancestor holding the read end as a reader yet to fork. One at
+// rest throughout blockedFor captures the output itself, as a magus does. One sample
+// proves nothing: shells rest inside forks.
+func ancestorShells(exec func(pid int) ([]string, pipepeer.ExecState), ancestors, minted map[int]bool) func(pid int) ([]string, pipepeer.ExecState) {
+	restingSince := map[int]time.Time{}
+	return func(pid int) ([]string, pipepeer.ExecState) {
+		if !ancestors[pid] {
+			return exec(pid)
+		}
+		if minted[pid] || pipepeer.SameExecutable(pid) {
+			return nil, pipepeer.ExecOther
+		}
+		// Steps between samples go uncounted: a capturing program's timers would hold every
+		// run to execWait.
+		if a, err := pipepeer.Sample(pid); err != nil || a.Runnable {
+			delete(restingSince, pid)
+			return nil, pipepeer.ExecPending
+		}
+		since, ok := restingSince[pid]
+		if !ok {
+			since = time.Now()
+			restingSince[pid] = since
+		}
+		if time.Since(since) < blockedFor {
+			return nil, pipepeer.ExecPending
+		}
+		return nil, pipepeer.ExecOther
+	}
 }
 
 // AwaitReaderProof holds this process, a stage writing out, until every magus reading out
@@ -417,12 +449,9 @@ func (b *byteRelay) pump(w io.WriteCloser) {
 	}
 }
 
-// execWait bounds how long a peer proof waits for a shell child to exec its command.
-// The proof waits for the exec itself, however long a loaded machine or a subshell like
-// `(sleep 1; exec magus ...)` takes to reach it: a peer judged before it execs is judged
-// by the shell it still is. A fork that sits blocked instead, like a bash `while read`
-// loop, is let go once seen blocked for blockedFor. The bound only frees a proof
-// whose peer keeps working without ever exec'ing, like `(make; cat out)`.
+// execWait bounds a peer proof, which otherwise ends on an exec or a blocked peer. It
+// frees one whose peer never execs, like `(make; cat out)`. A slower magus looks the
+// same, so the bound warns.
 const execWait = 3 * time.Second
 
 // blockedFor is how long a fork must sit blocked, with no child and not one step
@@ -432,19 +461,21 @@ const execWait = 3 * time.Second
 const blockedFor = 50 * time.Millisecond
 
 // pollPeers asks peers until one running this executable matches, skipping those skip
-// names; exec reports what each has exec'd. It keeps asking only while some peer is a
-// fork that has not exec'd yet and is not sitting blocked.
+// names; exec reports what each has exec'd. It asks again while a peer has yet to exec
+// and is not blocked, and until two listings agree.
 func pollPeers(ctx context.Context, peers func() ([]int, error), exec func(pid int) ([]string, pipepeer.ExecState),
 	skip func(pid int) bool, match func(pid int, argv []string) bool,
 ) bool {
 	deadline := time.Now().Add(execWait)
 	blocked := map[int]blockedFork{}
+	var judged []int
+	settled := false
 	for {
 		pids, err := peers()
 		if err != nil {
 			return false
 		}
-		pending := false
+		var pending []int
 		for _, pid := range pids {
 			if skip(pid) {
 				continue
@@ -452,7 +483,9 @@ func pollPeers(ctx context.Context, peers func() ([]int, error), exec func(pid i
 			argv, state := exec(pid)
 			switch state {
 			case pipepeer.ExecPending:
-				pending = pending || !sitsBlocked(blocked, pid)
+				if !sitsBlocked(blocked, pid) {
+					pending = append(pending, pid)
+				}
 			case pipepeer.ExecSame:
 				if match(pid, argv) {
 					return true
@@ -460,7 +493,15 @@ func pollPeers(ctx context.Context, peers func() ([]int, error), exec func(pid i
 			case pipepeer.ExecOther:
 			}
 		}
-		if !pending || time.Now().After(deadline) {
+		// A peer can hand the pipe to a fork after the listing and before it is judged.
+		// Only the next listing names that fork.
+		if len(pending) == 0 && settled && slices.Equal(pids, judged) {
+			return false
+		}
+		judged, settled = pids, len(pending) == 0
+		if time.Now().After(deadline) {
+			slog.WarnContext(ctx, fmt.Sprintf("gave up after %s waiting for the other end of this pipe to start its command, so this stage trades no records with it", execWait),
+				attr.Component("magus"), slog.Any("pids", pending))
 			return false
 		}
 		select {
@@ -626,6 +667,16 @@ func ancestorPIDs(ctx context.Context, self int) map[int]bool {
 		out[parent] = true
 		p = parent
 	}
+	for n := range mintedPIDs(ctx) {
+		out[n] = true
+	}
+	return out
+}
+
+// mintedPIDs is the processes that minted this invocation's recorded ancestry: magus
+// invocations, never a shell.
+func mintedPIDs(ctx context.Context) map[int]bool {
+	out := map[int]bool{}
 	for _, ref := range types.InvocationAncestorsFromContext(ctx) {
 		head, _, _ := strings.Cut(ref, ":")
 		if n, err := strconv.Atoi(head); err == nil {

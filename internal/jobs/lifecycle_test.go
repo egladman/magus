@@ -252,6 +252,51 @@ func (s *exitEvidenceSuite) TestRefuseOwedReasonAcceptsRemoteCI() {
 	s.ErrorContains(refuseOwedReason(result), owedRemoteCI)
 }
 
+func (s *exitEvidenceSuite) TestAFailedRunCitedWithNoFollowUpIsRefused() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+
+	_, err := s.exit(row, result, job.CapturedRun{Target: "go-test", Failed: true})
+
+	s.ErrorContains(err, "output ref out1")
+	s.ErrorContains(err, "follow_ups")
+}
+
+func (s *exitEvidenceSuite) TestAFailedGateCitedWithNoFollowUpIsRefused() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, Owed: OwedNoSeat}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
+
+	_, err := s.exit(row, result, job.CapturedRun{Target: "lint", Failed: true})
+
+	s.ErrorContains(err, "output ref out2")
+}
+
+func (s *exitEvidenceSuite) TestAFailedRunCitedWithAFollowUpIsFiled() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+	result.FollowUps = []string{"the ledger test still fails, output ref out1"}
+
+	exited, err := s.exit(row, result, job.CapturedRun{Target: "go-test", Failed: true})
+
+	s.Require().NoError(err)
+	s.Equal(job.StateExited, exited.State)
+}
+
+func (s *exitEvidenceSuite) TestAnUnrunPostconditionNeedsNoFollowUp() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", Unrun: "no seat in this environment"}}
+
+	_, err := s.exit(row, result, job.CapturedRun{Target: "go-test"})
+
+	s.NoError(err)
+}
+
 func (s *exitEvidenceSuite) TestOwedCheckCitingARefIsRefused() {
 	row := s.row()
 	result := passingResult()
@@ -1422,9 +1467,21 @@ func exitedWithRuns(t *testing.T, row job.Job, result job.Result, holderRuns map
 	return exitedWithRunsIn(t, t.TempDir(), row, result, holderRuns)
 }
 
+// withFollowUpForFailedRuns gives result a follow-up when one of runs failed, as exit
+// requires of a result citing it.
+func withFollowUpForFailedRuns(result job.Result, runs map[string]job.CapturedRun) job.Result {
+	for _, run := range runs {
+		if run.Failed && len(result.FollowUps) == 0 {
+			result.FollowUps = []string{"what the failed run left"}
+		}
+	}
+	return result
+}
+
 // exitedWithRunsIn is exitedWithRuns with waiter as the waiter's checkout.
 func exitedWithRunsIn(t *testing.T, waiter string, row job.Job, result job.Result, holderRuns map[string]job.CapturedRun) waiterEvidenceJob {
 	t.Helper()
+	result = withFollowUpForFailedRuns(result, holderRuns)
 	holder := t.TempDir()
 	for _, changed := range result.ChangedPaths {
 		for _, dir := range []string{holder, waiter} {

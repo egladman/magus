@@ -18,6 +18,7 @@ import (
 	flaggen "github.com/egladman/magus/cmd/magus/gen"
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/commands"
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/interp/bindings"
@@ -25,11 +26,13 @@ import (
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/observability"
+	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/termkit"
+	"github.com/egladman/magus/std"
 )
 
 // buzzLoadWorkspace opens the workspace a script reads. A variable so a test can count
@@ -190,13 +193,41 @@ func newBuzzRunner(ctx context.Context) *interp.ScriptRunner {
 }
 
 // openScriptWorkspace opens the workspace a script reads, as the three reads the
-// script runner takes.
+// script runner takes. One that does not load still grades the script's edits.
 func openScriptWorkspace(ctx context.Context, root string) (*interp.ScriptWorkspace, error) {
-	m, err := buzzLoadWorkspace(ctx, root)
-	if err != nil || m == nil {
-		return nil, err
+	log := &interp.SourceLog{}
+	m, err := buzzLoadWorkspace(interp.WithSourceLog(ctx, log), root)
+	if err != nil {
+		return openUnloadedWorkspace(root, log, err)
+	}
+	if m == nil {
+		return nil, nil //nolint:nilnil // the opener's answer for no workspace to attach
 	}
 	return &interp.ScriptWorkspace{Repo: viewInternals(m), CacheDir: m.CacheDir(), ApplySandbox: m.ApplySandbox}, nil
+}
+
+// openUnloadedWorkspace is the workspace at root after its load failed with loadErr. It
+// has no repository, only an edit judge for repairs. An enabled sandbox has no policy
+// here, so the script is refused.
+func openUnloadedWorkspace(root string, log *interp.SourceLog, loadErr error) (*interp.ScriptWorkspace, error) {
+	found, err := workspace.FindRoot(root)
+	if err != nil || globalCfg.Sandbox.Mode.Enabled() || errors.Is(loadErr, context.Canceled) || errors.Is(loadErr, context.DeadlineExceeded) {
+		return nil, loadErr
+	}
+	cacheDir, err := magus.ResolveCacheDir(found, cliOptions()...)
+	if err != nil {
+		return nil, errors.Join(loadErr, err)
+	}
+	load := interp.NewLoadError(log, loadErr)
+	// The load reads this too, before any Buzz.
+	load.Files = append(load.Files, filepath.Join(found, config.Filename))
+	judge := guard.EditGrader{
+		Root: found, CacheDir: cacheDir, LoadErr: load,
+		Dependencies: func(ctx context.Context) (guard.Dependencies, error) { return guardDependencies(ctx, found), nil },
+	}.Judge()
+	return &interp.ScriptWorkspace{LoadErr: load, CacheDir: cacheDir, ApplySandbox: func(ctx context.Context) (context.Context, error) {
+		return std.WithEditJudge(ctx, judge), nil
+	}}, nil
 }
 
 // recordBuzzRun keeps what a recorded run printed in the output store and prints its ref

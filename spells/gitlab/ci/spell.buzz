@@ -1,3 +1,5 @@
+namespace ci;
+
 // GitLab CI provider spell for magus. Emits the section markers GitLab folds a
 // job log by. Wire it in a magusfile:
 //
@@ -29,8 +31,6 @@
 //
 //   ESC[0Ksection_start:<unix>:<id>[collapsed=true]\rESC[0K<title>
 //   ESC[0Ksection_end:<unix>:<id>\rESC[0K
-
-namespace ci;
 
 import "os";
 import "std";
