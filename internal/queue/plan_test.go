@@ -2,6 +2,7 @@ package queue
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/queue/types"
 	magustypes "github.com/egladman/magus/types"
@@ -398,4 +400,102 @@ func TestPlanHoldsAChangeBuiltOnAForkBeneathAMergeOfTheBase(t *testing.T) {
 	assert.Equal(t, types.CodeWaitBelowKicked, byID["2"].Code)
 	assert.Equal(t, top, byID["2"].Change.StackBase)
 	assert.Empty(t, plan.Partitions)
+}
+
+// redBaseSuite runs a whole queue on a base whose gate is red. Every change is in one
+// partition and has a validation job of its own.
+type redBaseSuite struct {
+	suite.Suite
+	older, old, fix types.Change
+}
+
+func TestRedBaseSuite(t *testing.T) { suite.Run(t, new(redBaseSuite)) }
+
+func (s *redBaseSuite) SetupTest() {
+	s.older, s.old, s.fix = change("1", "a"), change("2", "a"), change("9", "a")
+}
+
+func (s *redBaseSuite) planned(listed ...types.Change) types.Plan {
+	d := newDoubles(s.T())
+	d.tip(base)
+	d.caps()
+	for _, c := range listed {
+		d.admit(c, admitting{})
+		d.vcs.EXPECT().RangeCommits(mock.Anything, clone.Root, base, c.Head, []string(nil)).
+			Return([]magustypes.Commit{{ID: c.Head, Parents: []string{base}}}, nil)
+	}
+	plan, err := planner(s.T(), d).Run(s.T().Context(), changes(listed...))
+	s.Require().NoError(err)
+	return plan
+}
+
+// validatedApart gates each of plan's changes in its own job. The gate is green only on a
+// candidate holding the change fixing, "" for none.
+func (s *redBaseSuite) validatedApart(plan types.Plan, fixing string) map[string]types.Verdict {
+	s.Require().Len(plan.Partitions, 1)
+	fixed, onto, holds := map[string]bool{}, base, false
+	for _, c := range plan.Partitions[0] {
+		onto, holds = candidateID(onto, c.Head), holds || c.ID == fixing
+		fixed[onto] = holds
+	}
+	got := map[string]types.Verdict{}
+	for _, c := range plan.Partitions[0] {
+		d := newDoubles(s.T())
+		d.builds(building{touched: []string{"a/x.go"}})
+		d.gate.EXPECT().Validate(mock.Anything, mock.Anything, mock.Anything).
+			RunAndReturn(func(_ context.Context, cand types.Candidate, _ []string) (types.GateResult, error) {
+				return types.GateResult{Green: fixed[cand.Commit]}, nil
+			})
+		v, out := validating(s.T(), d, plan)
+		v.Only = c.ID
+		s.Require().NoError(v.Run(s.T().Context(), plan))
+		got[c.ID] = recorded(s.T(), out)[c.ID]
+	}
+	return got
+}
+
+func (s *redBaseSuite) TestAGreenFixBehindOlderChangesCannotMerge() {
+	plan := s.planned(s.older, s.old, s.fix)
+	got := s.validatedApart(plan, s.fix.ID)
+	s.Equal(types.CodeWaitBaseRed, got["1"].Code)
+	s.Equal(types.CodeWaitBehind, got["2"].Code)
+	s.Equal(types.DecisionMerge, got["9"].Decision)
+
+	d := newDoubles(s.T())
+	d.caps()
+	d.waits(s.older, s.older.Head, "the gate failed on it and on `main`")
+	d.waits(s.old, s.old.Head, "the gate failed on top of #1")
+	d.waits(s.fix, s.fix.Head, "validated on top of #2, which did not merge")
+	s.Require().NoError(newApplier(s.T(), d, plan, got["1"], got["2"], got["9"]).Run(s.T().Context(), plan))
+	d.provider.AssertNotCalled(s.T(), "MergeChange", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// Only the fix's verdict has arrived, so it merges without another change's job.
+func (s *redBaseSuite) TestAFixListedFirstMerges() {
+	s.fix.Ahead = "labeled first"
+	plan := s.planned(s.fix, s.older, s.old)
+	s.Equal([][]string{{"9", "1", "2"}}, ids(plan.Partitions), "planning keeps the listed order")
+	s.Equal("labeled first", plan.Partitions[0][0].Ahead, "the plan says why it is first")
+	got := s.validatedApart(plan, s.fix.ID)
+	s.Equal(base, got["9"].Onto)
+	for _, id := range []string{"9", "1", "2"} {
+		s.Equal(types.DecisionMerge, got[id].Decision, "#%s holds the fix", id)
+	}
+
+	d := newDoubles(s.T())
+	d.caps()
+	d.cleanMerge(got["9"], types.MergeResult{})
+	d.waits(s.older, s.older.Head, "not validated in this run")
+	d.waits(s.old, s.old.Head, "not validated in this run")
+	s.Require().NoError(newApplier(s.T(), d, plan, got["9"]).Run(s.T().Context(), plan))
+	d.provider.AssertNumberOfCalls(s.T(), "MergeChange", 1)
+}
+
+func (s *redBaseSuite) TestAChangeListedFirstThatLeavesTheBaseRedWaits() {
+	got := s.validatedApart(s.planned(s.fix, s.older, s.old), "")
+	s.Equal(recordedAs(types.Verdict{
+		Change: s.fix, Onto: base, CandidateCommit: candidateID(base, s.fix.Head), Method: s.fix.Method, Depth: 1,
+		Decision: types.DecisionWait, Code: types.CodeWaitBaseRed,
+		Reason: fmt.Sprintf("the gate failed on it and on `main` at `%s` without it; retried once that is green", short(base)),
+	}, got["9"]), got["9"])
 }

@@ -1,0 +1,63 @@
+namespace models;
+
+import "magus/modeltiers";
+
+export enum<str> Effort {
+    none = "",
+    medium = "medium",
+    high = "high",
+}
+
+export object Model {
+    id: str,
+    effort: Effort = Effort.none,
+}
+
+export fun newClaude(tier: modeltiers\ModelTier) > Model {
+    return match (tier) {
+        .routine -> Model{id = "claude-haiku-5-5"},
+        .bounded -> Model{id = "claude-sonnet-5-5"},
+        .design -> Model{id = "claude-opus-5-5", effort = Effort.medium},
+        .frontier -> Model{id = "claude-fable-5-2", effort = Effort.high},
+    };
+}
+
+export fun newCodex(tier: modeltiers\ModelTier) > Model {
+    return match (tier) {
+        .routine -> Model{id = "gpt-6-luna"},
+        .bounded -> Model{id = "gpt-6.1-sol"},
+        .design -> Model{id = "gpt-6.3-astra", effort = Effort.medium},
+        .frontier -> Model{id = "gpt-6.3-astra", effort = Effort.high},
+    };
+}
+
+export fun newCursor(tier: modeltiers\ModelTier) > Model {
+    return match (tier) {
+        .routine -> Model{id = "composer-2.5"},
+        .bounded -> Model{id = "claude-sonnet-5-5-medium"},
+        .design -> Model{id = "claude-opus-5-5-high"},
+        .frontier -> Model{id = "claude-opus-5-5-high"},
+    };
+}
+
+export fun newOpenCode(tier: modeltiers\ModelTier) > Model {
+    return match (tier) {
+        .routine -> Model{id = "anthropic/claude-haiku-5-5"},
+        .bounded -> Model{id = "anthropic/claude-sonnet-5-5"},
+        .design -> Model{id = "anthropic/claude-opus-5-5", effort = Effort.medium},
+        .frontier -> Model{id = "anthropic/claude-fable-5-1", effort = Effort.high},
+    };
+}
+
+export fun claude(tier: modeltiers\ModelTier) > str { return newClaude(tier).id; }
+export fun codex(tier: modeltiers\ModelTier) > str { return newCodex(tier).id; }
+export fun cursor(tier: modeltiers\ModelTier) > str { return newCursor(tier).id; }
+export fun opencode(tier: modeltiers\ModelTier) > str { return newOpenCode(tier).id; }
+
+export fun tier(name: str) > modeltiers\ModelTier? {
+    if (name == "routine") { return modeltiers\ModelTier.routine; }
+    if (name == "bounded") { return modeltiers\ModelTier.bounded; }
+    if (name == "design") { return modeltiers\ModelTier.design; }
+    if (name == "frontier") { return modeltiers\ModelTier.frontier; }
+    return null;
+}

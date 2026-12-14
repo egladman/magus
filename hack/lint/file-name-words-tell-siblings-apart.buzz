@@ -1,11 +1,10 @@
+namespace filesiblings;
+
 // file-name-words-tell-siblings-apart refuses a file name whose extra words
 // tell it apart from no sibling: model_tier.go beside enums.go is model.go.
 // A rename is reported only when the extra word is a suffix used in three
 // directories and the file declares a type named by the first word.
 // Go names that compress several declared type words also need separators.
-//
-// Tier 1, mechanical: the fix is a rename, and ALLOW keeps a file with why.
-namespace filesiblings;
 
 import "assert";
 import "path";

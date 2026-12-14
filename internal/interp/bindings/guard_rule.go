@@ -26,6 +26,75 @@ import (
 // only place once and count have a session to keep state in.
 type ruleFactsKey struct{}
 
+// retainedRules owns the host callbacks registered by one parse session. It
+// protects argument construction through result decoding. A result is live only until
+// the next call on the session.
+type retainedRules struct {
+	session *buzz.Session
+	idle    chan struct{}
+
+	mu      sync.Mutex // orders returning the session with closing its registry
+	closed  bool
+	release func()
+}
+
+// keep runs during the single-threaded load, before publishing the callback.
+func (r *retainedRules) keep(reg *workspace.WorkspaceRegistry, fn vm.Value) {
+	r.session.Pin(fn)
+	if r.idle == nil {
+		r.idle = make(chan struct{}, 1)
+		r.idle <- struct{}{}
+		r.release = r.session.Keep()
+		reg.Keep(r.close)
+	}
+}
+
+func (r *retainedRules) enter(ctx context.Context) (context.Context, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if ctx.Value(r) != nil {
+		return nil, errors.New("cannot reenter a retained rule from the same Buzz session")
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case _, ok := <-r.idle:
+		if !ok {
+			return nil, errors.New("the retained rule's workspace registry is closed")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		r.leave()
+		return nil, err
+	}
+	return context.WithValue(ctx, r, true), nil
+}
+
+func (r *retainedRules) leave() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		r.release()
+	} else {
+		r.idle <- struct{}{}
+	}
+}
+
+// close wakes waiting callbacks. An active callback releases the session on
+// its way out, so even a close originating inside the callback can finish.
+func (r *retainedRules) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closed = true
+	select {
+	case <-r.idle:
+		r.release()
+	default:
+	}
+	close(r.idle)
+}
+
 // functionRule is one function-valued guard seam: magus\guard.spawn or
 // magus\guard.command. Both register the same way and answer with the same verdict; they
 // differ only in the request they are handed.
@@ -37,7 +106,7 @@ type functionRule struct {
 	// judges names what the rule answers for, for the refusal of a project's call.
 	judges string
 	// set records the registered function on the load's registry.
-	set func(reg *workspace.WorkspaceRegistry, sess *buzz.Session, fn vm.Value)
+	set func(reg *workspace.WorkspaceRegistry, fn vm.Value)
 	// stored reports whether the registry holds the rule the workspace load registered.
 	stored func(reg *workspace.WorkspaceRegistry) bool
 }
@@ -50,7 +119,7 @@ type functionRule struct {
 // Only a parse-mode load stores the rule and keeps its session. A run-mode load checks the
 // call and stores nothing, so its session is released when it closes; a rule the workspace
 // load never registered is refused there, since nothing would read it.
-func registerFunctionRule(ctx context.Context, sess *buzz.Session, obs buzz.DirectObserver, guardMap vm.Value, r functionRule, parseMode bool) {
+func registerFunctionRule(ctx context.Context, rules *retainedRules, obs buzz.DirectObserver, guardMap vm.Value, r functionRule) {
 	// Per session, not per registry: a worker session re-running the same root magusfile
 	// registers again legitimately, while two calls in one load do not.
 	registered := false
@@ -70,19 +139,16 @@ func registerFunctionRule(ctx context.Context, sess *buzz.Session, obs buzz.Dire
 		}
 		registered = true
 		reg := workspace.WorkspaceRegistryFromContext(ctx)
-		if !parseMode {
+		if rules == nil {
 			if reg != nil && !r.stored(reg) {
 				return vm.Null, types.DiagnosticErrorf(types.GuardRuleMisdeclared,
 					`%s: registered while a target runs and not when the workspace loaded; register it at the top of the root magusfile`, name)
 			}
 			return vm.Null, nil
 		}
-		if reg != nil && sess != nil {
-			r.set(reg, sess, args[0])
-			// The rule runs on this session after the load that registered it has
-			// closed. The session keeps it, and the registry releases the session.
-			sess.Pin(args[0])
-			reg.Keep(sess.Keep())
+		if reg != nil && rules.session != nil {
+			rules.keep(reg, args[0])
+			r.set(reg, args[0])
 		}
 		return vm.Null, nil
 	}))

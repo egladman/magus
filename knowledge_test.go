@@ -21,10 +21,11 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/graph/knowledge/warm"
 	"github.com/egladman/magus/internal/readlog"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/symbols"
+	"github.com/egladman/magus/internal/workspace/graph"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/oci"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -826,7 +827,7 @@ const unreachableRegistry = "127.0.0.1:1"
 // it would have if the registry were never mentioned.
 func TestPublishedShardsTreatEveryFailureAsAMiss(t *testing.T) {
 	ref := oci.Reference{Registry: unreachableRegistry, Repository: "team/graph", Tag: "latest"}
-	p := workspacegraph.PublishedShards(&oci.Client{HTTP: &http.Client{Timeout: time.Second}}, ref, "application/vnd.magus.test.v1+json", slog.New(slog.DiscardHandler))
+	p := graph.PublishedShards(&oci.Client{HTTP: &http.Client{Timeout: time.Second}}, ref, "application/vnd.magus.test.v1+json", slog.New(slog.DiscardHandler))
 
 	rc, err := p.GetShard(t.Context(), "fp-anything")
 	assert.Nil(t, rc)
@@ -841,7 +842,7 @@ func TestPublishedShardsTreatEveryFailureAsAMiss(t *testing.T) {
 // TestPublishedShardsRefuseToWrite pins the honest half of the read-only adapter: a
 // registry has no per-blob append, so reporting a successful write would be a lie.
 func TestPublishedShardsRefuseToWrite(t *testing.T) {
-	p := workspacegraph.PublishedShards(&oci.Client{}, oci.Reference{Registry: unreachableRegistry, Repository: "team/graph", Tag: "latest"}, "", slog.New(slog.DiscardHandler))
+	p := graph.PublishedShards(&oci.Client{}, oci.Reference{Registry: unreachableRegistry, Repository: "team/graph", Tag: "latest"}, "", slog.New(slog.DiscardHandler))
 	err := p.PutShard(t.Context(), "fp-anything", bytes.NewReader([]byte("{}")))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "graph push")
@@ -930,7 +931,7 @@ func TestLoadKnowledgePackagesReadsEveryEcosystem(t *testing.T) {
 		{Path: "bun", Dir: bun, Manifests: []string{"package.json", "pyproject.toml"}, Lockfiles: []string{"bun/bun.lockb"}},
 	}}
 	var buf bytes.Buffer
-	got := loadKnowledgePackages(t.Context(), projects, slog.New(slog.NewTextHandler(&buf, nil)))
+	got := graph.LoadPackages(t.Context(), projects, slog.New(slog.NewTextHandler(&buf, nil)))
 
 	pkg := func(manager, name, version string) types.KnowledgePackage {
 		return types.KnowledgePackage{Manager: manager, Name: name, Version: version}
@@ -1396,7 +1397,7 @@ func writeSCIPIndex(t *testing.T, root, path, language string, docs map[string][
 			name := strings.TrimSuffix(occ.symbol[strings.LastIndex(occ.symbol, "/")+1:], "().")
 			col := strings.Index(lines[occ.line], name)
 			require.GreaterOrEqual(t, col, 0, "%s is not on line %d of %s", name, occ.line, rel)
-			o := &scip.Occurrence{Symbol: occ.symbol, Range: []int32{int32(occ.line), int32(col), int32(col + len(name))}}
+			o := &scip.Occurrence{Symbol: occ.symbol, TypedRange: scip.NewRangeUnchecked([]int32{int32(occ.line), int32(col), int32(col + len(name))}).AsTypedRange()}
 			if occ.def {
 				o.SymbolRoles = int32(scip.SymbolRole_Definition)
 			}
@@ -1671,7 +1672,7 @@ func (s *evaluationKnowledgeGraphSuite) SetupTest() {
 	s.rebuilds = 0
 	s.m = &Magus{}
 	s.m.warmGraphOnce.Do(func() {})
-	s.m.warmGraph = newWarmGraph(func(context.Context, bool) (*knowledge.Graph, error) {
+	s.m.warmGraph = warm.New(func(context.Context, bool) (*knowledge.Graph, error) {
 		s.rebuilds++
 		return knowledge.NewGraph(), nil
 	}, slog.New(slog.DiscardHandler))

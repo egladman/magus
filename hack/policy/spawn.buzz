@@ -1,6 +1,7 @@
+namespace agentpolicy\spawn;
+
 // The spawn rules the root magusfile registers: spawn-without-job-row,
 // change-role-spawn-not-isolated and brief-builds-magus.
-namespace agentpolicy\spawn;
 
 import "std";
 import "encoding/json";

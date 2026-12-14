@@ -35,7 +35,7 @@ export fun harnessStackDiagram() > result\Result::<diagram\Diagram> {
     try {
         final store = magus\graph().dir("internal/jobs");
         final guard = magus\graph().dir("internal/guard");
-        final graph = magus\graph().dir("internal/graph/workspacegraph");
+        final graph = magus\graph().dir("internal/workspace/graph");
         final person = diagram\person("Person", sub: "forks, reviews");
         final claude = diagram\external("Claude Code", sub: "inner harness");
         final codex = diagram\external("Codex", sub: "inner harness");

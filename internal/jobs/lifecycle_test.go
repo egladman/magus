@@ -252,6 +252,51 @@ func (s *exitEvidenceSuite) TestRefuseOwedReasonAcceptsRemoteCI() {
 	s.ErrorContains(refuseOwedReason(result), owedRemoteCI)
 }
 
+func (s *exitEvidenceSuite) TestAFailedRunCitedWithNoFollowUpIsRefused() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+
+	_, err := s.exit(row, result, job.CapturedRun{Target: "go-test", Failed: true})
+
+	s.ErrorContains(err, "output ref out1")
+	s.ErrorContains(err, "follow_ups")
+}
+
+func (s *exitEvidenceSuite) TestAFailedGateCitedWithNoFollowUpIsRefused() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, Owed: OwedNoSeat}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out2"}}
+
+	_, err := s.exit(row, result, job.CapturedRun{Target: "lint", Failed: true})
+
+	s.ErrorContains(err, "output ref out2")
+}
+
+func (s *exitEvidenceSuite) TestAFailedRunCitedWithAFollowUpIsFiled() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+	result.FollowUps = []string{"the ledger test still fails, output ref out1"}
+
+	exited, err := s.exit(row, result, job.CapturedRun{Target: "go-test", Failed: true})
+
+	s.Require().NoError(err)
+	s.Equal(job.StateExited, exited.State)
+}
+
+func (s *exitEvidenceSuite) TestAnUnrunPostconditionNeedsNoFollowUp() {
+	row := s.row()
+	result := passingResult()
+	result.Validation = job.ResultValidation{Command: row.Validation, OutputRef: "out1"}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", Unrun: "no seat in this environment"}}
+
+	_, err := s.exit(row, result, job.CapturedRun{Target: "go-test"})
+
+	s.NoError(err)
+}
+
 func (s *exitEvidenceSuite) TestOwedCheckCitingARefIsRefused() {
 	row := s.row()
 	result := passingResult()
@@ -327,6 +372,40 @@ func (s *exitEvidenceSuite) TestCheckRefNamingAnotherCommandIsRefused() {
 	_, err := s.exit(row, result, job.CapturedRun{Target: "build"})
 
 	s.ErrorContains(err, `postcondition "check" cites output ref "out9"`)
+}
+
+// exitOverCreated exits a row whose derived lint postcondition was forked over a.go alone,
+// before the job created web/new.ts, citing a lint run forwarding args.
+func (s *exitEvidenceSuite) exitOverCreated(args ...string) error {
+	row := s.row()
+	row.Paths.Write = []string{"a.go", "web/new.ts"}
+	lint := job.Postcondition{ID: "lint", Derived: true, Check: fixtureCheck(types.LeaseCheck{Target: "lint", Project: ".", Args: []string{"a.go"}})}.Resolve()
+	row.Postconditions = []job.Postcondition{lint}
+	loc := declared(s.T(), row)
+	for _, f := range []string{"a.go", "web/new.ts"} {
+		full := filepath.Join(loc.Root, filepath.FromSlash(f))
+		s.Require().NoError(os.MkdirAll(filepath.Dir(full), 0o755))
+		s.Require().NoError(os.WriteFile(full, []byte("x\n"), 0o644))
+	}
+	result := passingResult()
+	result.ChangedPaths = []string{"a.go", "web/new.ts"}
+	result.Validation = job.ResultValidation{Command: row.Validation, Owed: OwedNoSeat}
+	result.VerificationEvidence = []job.VerificationEvidence{{GateID: "lint", OutputRef: "out1"}}
+	resolve := func(_ context.Context, ref string) (job.CapturedRun, error) {
+		return job.CapturedRun{Found: true, Ref: ref, Project: ".", Target: "lint", ExtraArgs: args, TimestampMs: 9_999_999_999_999}, nil
+	}
+	_, err := Exit(s.T().Context(), boundStore(loc, row.ID).InWorkspace(goCheckWorkspace(".")), row.ID, &result, resolve)
+	return err
+}
+
+func (s *exitEvidenceSuite) TestALintRunLeavingOutACreatedFileNamesTheCommandThatLintsIt() {
+	err := s.exitOverCreated("a.go")
+
+	s.ErrorContains(err, "lint . -- a.go web/new.ts`")
+}
+
+func (s *exitEvidenceSuite) TestALintRunOverACreatedFileIsTheDerivedCheck() {
+	s.NoError(s.exitOverCreated("a.go", "web/new.ts"))
 }
 
 // exitUnderDefaults is exit in a workspace setting default_charms: [rw].
@@ -1388,9 +1467,21 @@ func exitedWithRuns(t *testing.T, row job.Job, result job.Result, holderRuns map
 	return exitedWithRunsIn(t, t.TempDir(), row, result, holderRuns)
 }
 
+// withFollowUpForFailedRuns gives result a follow-up when one of runs failed, as exit
+// requires of a result citing it.
+func withFollowUpForFailedRuns(result job.Result, runs map[string]job.CapturedRun) job.Result {
+	for _, run := range runs {
+		if run.Failed && len(result.FollowUps) == 0 {
+			result.FollowUps = []string{"what the failed run left"}
+		}
+	}
+	return result
+}
+
 // exitedWithRunsIn is exitedWithRuns with waiter as the waiter's checkout.
 func exitedWithRunsIn(t *testing.T, waiter string, row job.Job, result job.Result, holderRuns map[string]job.CapturedRun) waiterEvidenceJob {
 	t.Helper()
+	result = withFollowUpForFailedRuns(result, holderRuns)
 	holder := t.TempDir()
 	for _, changed := range result.ChangedPaths {
 		for _, dir := range []string{holder, waiter} {

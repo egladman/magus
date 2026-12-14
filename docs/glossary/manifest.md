@@ -43,10 +43,10 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `cache.Manifest` (Go)
+- `apitest.manifest` (Go)
 - `knowledge.manifest` (Go)
 - `selfupdate.Manifest` (Go)
 - `image.Manifest` (Go)
-- `spells.Manifest` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

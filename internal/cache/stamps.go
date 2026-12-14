@@ -75,11 +75,11 @@ func (c *Cache) movedOutputs(ctx context.Context, s *Step, m *Manifest) ([]strin
 		return nil, nil
 	}
 	scope := s.withoutForeignOutputs()
-	matches, err := expandOutputGlobs(scope.Outputs, s.WorkspaceRoot, s.NestedDirs)
+	matches, err := expandOutputGlobs(scope.Outputs, s.WorkspaceRoot, c.nestedDirs(s.ProjectPath))
 	if err != nil {
 		return nil, err
 	}
-	owned, err := ownedOutputs(m, scope)
+	owned, err := c.ownedOutputs(m, scope)
 	if err != nil {
 		return nil, err
 	}

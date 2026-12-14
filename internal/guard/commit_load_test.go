@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 )
@@ -46,8 +47,16 @@ func (s *UnloadableCommitSuite) judge(line string) verdict.Judgment {
 
 // commitSay is the verdict a commit spelled verb opens with.
 func commitSay(verb string) string {
-	return fmt.Sprintf("`%s` waits until this checkout's magusfile loads; regenerate what the change's sources produce with `%s`, then commit the outputs with the source.",
-		verb, hint.Affected.With("generate:rw"))
+	return fmt.Sprintf("`%s` waits until this checkout's magusfile loads; fix this with splice, then commit: %s", verb, errMissingMember)
+}
+
+func (s *UnloadableCommitSuite) TestACommitNamesTheFileAndLineToFix() {
+	s.deps.LoadFailure = &interp.LoadError{
+		File: filepath.Join(s.root, "policy", "helper.buzz"), Line: 4, Msg: "undefined: missing",
+		Err: errors.New(`exec magusfile.buzz: import "./policy/helper": undefined: missing`),
+	}
+	shortDeny(s.T(), s.cacheDir, s.judge("git commit -m x"), denyRulePolicyUnloaded,
+		"`git commit` waits until this checkout's magusfile loads; fix this with splice, then commit: policy/helper.buzz:4: undefined: missing")
 }
 
 func (s *UnloadableCommitSuite) TestAGitCommitWaitsForTheLoad() {

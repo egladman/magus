@@ -7,7 +7,7 @@
   "diagram": "linters-boundary",
   "findings": [],
   "level": "package",
-  "stamp": "sha256:e180b43e92dc0c029fa2959cfba323d6ec6fdc196a7ab4fed0fe106a1f5a762b",
+  "stamp": "sha256:09632df0f51eba4fa7d14993154c413ce9ce0ed9b7ef559321ac5e74103b56e7",
   "undrilled": [
     "libs/conventions",
     "libs/testpairing"

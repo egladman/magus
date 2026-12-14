@@ -299,7 +299,7 @@ func TestAssembleSymbolsCarriesImportAliases(t *testing.T) {
 
 	assert.Equal(t, "queuetypes", g.nodes[symbolID(ns)].Attrs[attrPackageName])
 	aliases := map[string]string{}
-	for _, e := range g.in[symbolID(ns)] {
+	for _, e := range g.incoming(symbolID(ns)) {
 		if e.Relation == types.RelationReferences {
 			aliases[e.Source] = e.Attrs[attrImportAlias]
 		}

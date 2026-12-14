@@ -272,6 +272,14 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "KnowledgeNode", Zero: types.KnowledgeNode{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectKnowledgeNode(v.(types.KnowledgeNode)) }},
 	{Name: "KnowledgeOrphan", Zero: types.KnowledgeOrphan{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectKnowledgeOrphan(v.(types.KnowledgeOrphan)) }},
 	{Name: "KnowledgeRanking", Zero: types.KnowledgeRanking{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectKnowledgeRanking(v.(types.KnowledgeRanking)) }},
+	{Name: "KnowledgeRelated", Zero: types.KnowledgeRelated{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectKnowledgeRelated(v.(types.KnowledgeRelated)) }},
+	{Name: "KnowledgeRouting", Zero: types.KnowledgeRouting{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectKnowledgeRouting(v.(types.KnowledgeRouting)) }},
+	{Name: "KnowledgeRoutingKind", Zero: types.KnowledgeRoutingKind{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
+		return ObjectKnowledgeRoutingKind(v.(types.KnowledgeRoutingKind))
+	}},
+	{Name: "KnowledgeRoutingProject", Zero: types.KnowledgeRoutingProject{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
+		return ObjectKnowledgeRoutingProject(v.(types.KnowledgeRoutingProject))
+	}},
 	{Name: "KnowledgeStats", Zero: types.KnowledgeStats{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectKnowledgeStats(v.(types.KnowledgeStats)) }},
 	{Name: "KnowledgeSymbolGap", Zero: types.KnowledgeSymbolGap{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectKnowledgeSymbolGap(v.(types.KnowledgeSymbolGap), enums)
@@ -396,6 +404,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	}},
 	{Name: "Refusal", Zero: types.Refusal{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectRefusal(v.(types.Refusal)) }},
 	{Name: "RegionChange", Zero: job.RegionChange{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectJobRegionChange(v.(job.RegionChange), enums) }},
+	{Name: "RelatedNode", Zero: types.RelatedNode{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectRelatedNode(v.(types.RelatedNode)) }},
 	{Name: "ReplyReviewRequest", Zero: types.ReplyReviewRequest{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectReplyReviewRequest(v.(types.ReplyReviewRequest))
 	}},

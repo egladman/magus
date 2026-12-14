@@ -132,7 +132,7 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
                     "../apiversion/*.go", "../apiversion/go.mod", "../apiversion/go.sum",
                     "../clikit/command/*.go", "../clikit/configuration/*.go", "../clikit/exit/*.go",
                     "../clikit/output/*.go", "../clikit/go.mod", "../clikit/go.sum",
-                    "../diagnostics/*.go", "../diagnostics/go.mod"]);
+                    "../diagnostics/*.go", "../diagnostics/go.mod", "../text/ambiguity/*.go", "../text/go.mod"]);
     // Literal, as magus reads outputs statically: proofread\binary and proofread\inputsFile.
     ctx.writesFiles(["gen/proofread", "gen/proofread.inputs"]);
     go["go-build"](ctx, {"args": ["-trimpath", "-o", proofread\binary, "./" + proofread\command]});
@@ -149,7 +149,7 @@ export fun test(ctx: magus\Context, args: [str]) > void {
     // as well as the sources.
     ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "go.mod", "go.sum", "testdata/**/*",
                     "internal/wordclass/gen/model.gz", "internal/wordclass/testdata/*", "internal/calibrate/cases/*.txtar",
-                    "internal/calibrate/testdata/*"]);
+                    "internal/calibrate/testdata/*", "../text/ambiguity/*.go", "../text/go.mod"]);
     ctx.writesFiles(["coverage.out"]);
     go["go-test"](ctx, {"args": ["-covermode=atomic", "-coverprofile=coverage.out", "./..."] + args});
 }

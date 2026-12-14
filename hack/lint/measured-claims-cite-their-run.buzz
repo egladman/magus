@@ -1,8 +1,3 @@
-// measured-claims-cite-their-run refuses an unreleased change note that claims
-// a measured gain without linking the run behind it. A claim is a paragraph
-// with a figure and a comparison such as "down from" or "faster".
-//
-// Tier 1, mechanical: the fix is an output ref or a link, or no figure.
 namespace measuredclaims;
 
 import "assert";

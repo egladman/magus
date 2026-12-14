@@ -1,10 +1,7 @@
+namespace denials;
+
 // Cost: reads the rule catalog, internal/guard, hack/policy and the trail.
 // It writes nothing.
-//
-// Checks that each denial part sits in its field. A pattern flags what it
-// can; the rest goes to a worklist a model judges. magus calls no model.
-// A text no record holds prints as `not recorded: <what>`.
-namespace denials;
 
 import "encoding/json";
 import "flags";

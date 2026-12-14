@@ -44,6 +44,7 @@ func TestSpellOptionsApplied(t *testing.T) {
 	wantOptions := []string{
 		"WithTools(",
 		"WithVersionProber(",
+		"WithSuppliedEnv(",
 		"WithLanguage(",
 		"WithOpaque(",
 	}

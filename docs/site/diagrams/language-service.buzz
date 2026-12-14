@@ -9,7 +9,7 @@ export fun languageServiceDiagram() > result\Result::<diagram\Diagram> {
         final service = magus\graph().dir("internal/langservice");
         final token = magus\graph().dir("libs/gopherbuzz/token");
         final cli = magus\graph().dir("cmd/magus");
-        final playground = magus\graph().dir("cmd/buzz-playground");
+        final playground = magus\graph().dir("cmd/buzz-wasm");
         final engine = magus\graph().dir("internal/playground");
         final editor = diagram\external("Editor", sub: "completion, hover, signatures", tag: "client");
         return result\ok::<diagram\Diagram>(diagram\of("language-service",

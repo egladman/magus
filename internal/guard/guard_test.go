@@ -1924,6 +1924,44 @@ func TestApprovedReaderReadsCleanFilesFromDiskWithoutABatch(t *testing.T) {
 	assert.Equal(t, "committed\n", string(got), "a batched authority does not trust disk")
 }
 
+// A read that fails for any reason but absence is the error, never "no magusfile".
+func TestApprovedMagusfilesReportsAFailedRead(t *testing.T) {
+	root := t.TempDir()
+	broken := errors.New("object store unreadable")
+	_, err := approvedMagusfiles(root, nil, func(string) ([]byte, error) { return nil, broken }, nil)
+	require.ErrorIs(t, err, broken)
+
+	files, err := approvedMagusfiles(root, nil, func(string) ([]byte, error) { return nil, vcs.ErrObjectMissing }, nil)
+	require.NoError(t, err)
+	assert.Empty(t, files)
+}
+
+// A file the revision lists but cannot read is a failed read, never an absent file.
+func TestAnUnreadableApprovedFileIsNotAbsent(t *testing.T) {
+	root, h, _ := gitPolicy(t, map[string]string{"held.buzz": "held\n"})
+	defer func() { _ = h.Close() }()
+	ctx := withSecrets(t.Context())
+	_, err := h.ReadFile(ctx, filepath.Join(root, "absent.buzz"))
+	require.Error(t, err)
+	assert.True(t, approvedLacks(err))
+
+	h.driver = unreadableDriver{h.driver}
+	_, err = h.ReadFile(ctx, filepath.Join(root, "held.buzz"))
+	require.ErrorContains(t, err, "the approved state holds held.buzz")
+	assert.False(t, approvedLacks(err))
+}
+
+// unreadableDriver lists held.buzz and calls every object missing.
+type unreadableDriver struct{ types.VCSDriver }
+
+func (unreadableDriver) ReadFileAt(context.Context, string, string, string) (string, error) {
+	return "", vcs.ErrObjectMissing
+}
+
+func (unreadableDriver) ListFilesAt(context.Context, string, string, string) ([]string, error) {
+	return []string{"held.buzz"}, nil
+}
+
 // The recorded answer is the guard's own state, private to its owner.
 func TestWritePendingIsOwnerOnly(t *testing.T) {
 	if runtime.GOOS == "windows" {

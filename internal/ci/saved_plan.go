@@ -130,8 +130,15 @@ func SelectPlanShards(p PlanOutput, target, shard string, nShards int) ([]PlanSh
 // PlanStage is the stage holding the shard named id: stage zero when one of
 // its shards has that ID, else the matrix.
 func PlanStage(p PlanOutput, id string) []PlanShard {
-	if slices.ContainsFunc(p.StageZero, func(s PlanShard) bool { return s.Shard == id }) {
-		return p.StageZero
+	if i := slices.IndexFunc(p.StageZero, func(s PlanShard) bool { return s.Shard == id }); i >= 0 {
+		start, end := i, i+1
+		for start > 0 && p.StageZero[start-1].Wave == p.StageZero[i].Wave {
+			start--
+		}
+		for end < len(p.StageZero) && p.StageZero[end].Wave == p.StageZero[i].Wave {
+			end++
+		}
+		return p.StageZero[start:end]
 	}
 	return p.Matrix
 }

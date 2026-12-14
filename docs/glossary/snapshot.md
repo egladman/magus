@@ -36,7 +36,7 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `audit.snapshot` (Go)
-- `job.Snapshot` (Go)
+- `jobs.Snapshot` (Go)
 - `queue.Snapshot` (Go)
 - `race.snapshot` (Go)
 - `textbuf.snapshot` (Go)

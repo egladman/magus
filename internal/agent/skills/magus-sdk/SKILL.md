@@ -45,7 +45,7 @@ the concrete type, not type-assert their way there.{{else}}A caller who later ne
 `Run` switches to `Open`, never type-asserts.{{end}}
 
 Both require `magus.WithSpawnRule(tier.Ceiling)` (it has no default), and
-a workspace with a magusfile needs `import _ "github.com/egladman/magus/buzzengine"`.
+a workspace with a magusfile needs `import _ "github.com/egladman/magus/engine/buzz"`.
 `magus.FindRoot(dir)` walks up from `dir` to the workspace root, the same walk the CLI
 does; an empty `dir` is an error, not the working directory.
 
@@ -173,7 +173,7 @@ before you add a type{{if .Full}}; guess at the pattern instead and you misname 
   `{definition, count, items}` envelope cannot derive{{end}}.
 
 **Evaluating a magusfile needs the Buzz engine linked.** A program that loads
-magusfiles blank-imports `github.com/egladman/magus/buzzengine`, as `cmd/magus` does.
+magusfiles blank-imports `github.com/egladman/magus/engine/buzz`, as `cmd/magus` does.
 Without it, `Open` and `Inspect` fail with `*types.EngineNotLinkedError` (MGS1104) once
 any project has a magusfile, and never return a workspace missing its targets. A
 workspace with no magusfile opens without the engine.{{if .Full}}

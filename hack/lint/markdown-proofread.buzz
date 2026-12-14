@@ -1,3 +1,5 @@
+namespace markdownproofread;
+
 // markdown-proofread holds this repository's hand-written Markdown to the rules below, each an
 // error:
 //
@@ -40,11 +42,6 @@
 //
 // Generated Markdown is skipped: its generator owns the fix. It is what .gitattributes
 // marks linguist-generated, what .markdownlintignore lists, and every MAGUS.md.
-//
-// Tier 1, mechanical: a spaced hyphen, a heading's case and a finding the decisions table
-// denies fail everywhere, and the fix is a rewording.
-// Tier 3, judgment: a finding the table advises is the reader's to weigh, and never fails.
-namespace markdownproofread;
 
 import "assert";
 import "fs";
@@ -62,7 +59,7 @@ import "libs/proofread/proofread" as proofread;
 export fun reads() > [str] {
     return ["**/*.md", "console/**/*.md", "docs/**/*.md", ".gitattributes", ".markdownlintignore",
         "libs/proofread/go.mod", "libs/proofread/go.sum", "libs/proofread/**/*.go",
-        "libs/proofread/proofread.buzz"];
+        "libs/proofread/proofread.buzz", "libs/text/ambiguity/*.go"];
 }
 
 // HAND_WRITTEN are .markdownlintignore entries that are not generated: the changelog

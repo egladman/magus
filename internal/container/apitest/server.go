@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,17 +100,16 @@ type box struct {
 }
 
 // New serves on a fresh socket until t ends. The socket sits in a short
-// directory under os.TempDir: a unix socket path may not pass 104 bytes on macOS,
-// and t.TempDir names the test.
+// directory under os.TempDir. t.TempDir names the test, so it is always too deep.
 func New(t testing.TB) *Server {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "apit")
+	dir, err := newSocketDir(os.TempDir())
 	if err != nil {
-		t.Fatalf("apitest: temp dir: %v", err)
+		t.Fatalf("%v", err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) }) // a leftover temp dir fails no test
+	t.Cleanup(dir.Close)
 	s := &Server{
-		socket:   filepath.Join(dir, "api.sock"),
+		socket:   dir.socket,
 		images:   map[string]*Tree{},
 		imageIDs: map[string]string{},
 		boxes:    map[string]*box{},
@@ -380,7 +378,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []map[string]any{}
-	for _, c := range b.cur.changesFrom(b.orig) {
+	for _, c := range b.cur.changes(b.orig) {
 		out = append(out, map[string]any{"Path": c.Path, "Kind": c.Kind})
 	}
 	reply(w, http.StatusOK, out)

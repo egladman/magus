@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/egladman/magus"
-	_ "github.com/egladman/magus/buzzengine" // Open fails without the engine linked
+	_ "github.com/egladman/magus/engine/buzz" // Open fails without the engine linked
 	"github.com/egladman/magus/internal/graph/knowledge"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/safetyscissors/tier"

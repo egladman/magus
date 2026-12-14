@@ -492,7 +492,7 @@ fun unknownMarkers(diagrams: [diagram\Diagram]) > result\Result::<[str]> {
     foreach (f in diagrams) { known[f.id] = true; }
     final marked: mut [DiagramMarker] = mut [<DiagramMarker>];
     try {
-        final found: QueryResult = magus\graph().query("kind=marker family=diagram", opts: magus\QueryOptions{limit = 10000});
+        final found: QueryResult = magus\graph().query(magus\Query{kinds = ["marker"], families = ["diagram"]}, opts: magus\QueryOptions{limit = 10000});
         foreach (n in found.nodes) {
             marked.append(DiagramMarker{ source = n.source, args = n.attrs["args"] ?? "" });
         }

@@ -55,7 +55,6 @@ import "hack/lint/provider-io-is-buzz" as providerio;
 import "hack/lint/prose-names-targets-that-exist" as prosetargets;
 import "hack/lint/published-magus-is-built-first-and-verified-by-digest" as publishedmagus;
 import "hack/lint/root-project-declares-the-configs-its-tools-read" as rootconfigs;
-import "hack/lint/rules-name-their-tier" as ruletiers;
 import "hack/lint/sdk-exports" as sdkexports;
 import "hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output" as queuetoken;
 import "hack/lint/skill-renders-follow-markdown-and-description-budgets" as skillrenders;
@@ -144,7 +143,6 @@ fun rules() > [analyzer\Analyzer] {
         rule("skill-renders-follow-markdown-and-description-budgets", tier: MECHANICAL, reads: skillrenders\reads(), check: skillrenders\check),
         rule("proofread-case-moves-name-their-origin", tier: MECHANICAL, reads: casemoves\reads(), check: casemoves\check),
         rule("decisions-meet-their-evidence", tier: MECHANICAL, reads: decisionsevidence\reads(), check: decisionsevidence\check),
-        rule("rules-name-their-tier", tier: MECHANICAL, reads: ruletiers\reads(), check: ruletiers\check),
         // Its header names judgment, yet a stale or missing allow-list key fails the run.
         rule("sdk-exports", tier: MEASURED, reads: sdkexports\reads(), check: sdkexports\check),
         rule("closed-switches-name-every-member", tier: MEASURED, reads: closedswitches\reads(), check: closedswitches\check, rootOnly: true),

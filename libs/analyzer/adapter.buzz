@@ -1,6 +1,3 @@
-// adapter declares a rule written to the magus/lint shape, a reads() list and a
-// check(files: [Path]) returning magus/lint findings, as an analyzer. It goes once no
-// rule has that shape left.
 namespace adapter;
 
 import "analyzer" as analyzer;

@@ -1,10 +1,11 @@
+namespace types;
+
 // engine/types.buzz - the docs build's data model: the Site build-state object plus the
 // record types (BlogPost, DocPage, Release) the walk fills in. Site owns the state and
 // per-page navigation logic that needs only the leaf helpers below (search-index, alias
 // collection, relatedness set, breadcrumb/related/section nav). The steps that reach
 // into git metadata or the post-render gates live as free functions in engine/gates.buzz,
 // so this file imports only leaf modules and never forms an import cycle.
-namespace types;
 
 // maxSubtreeRows caps the "Everything here" sidebar list. Past this it stops
 // being a way to find a page and becomes a wall to scroll; such a branch wants

@@ -5,12 +5,11 @@ name: Queue apply
 # author, the moment its candidate and every candidate beneath it in its partition are
 # green.
 #
-# workflow_run on `requested` rather than `completed`: this job starts beside validation
-# and `magus queue apply run:<owner>/<name>/runs/<id>` follows it, downloading each
-# verdict artifact as its validation job uploads it, so a green change merges while
-# slower ones are still validating. `completed` would wait for the slowest job of the
-# whole run. workflow_run always runs this file as main has it, with its own token and
-# secrets.
+# workflow_run on `requested` lets apply start beside validation, but it waits on the
+# run's own token until the validation run ends before minting the one-hour app token.
+# This keeps slower matrix jobs from spending the write token's lifetime. Apply then
+# reads the available verdicts and merges only settled green candidates. workflow_run
+# always runs this file as main has it, with its own token and secrets.
 #
 # That does NOT make the run it follows trusted. workflow_run matches workflows by name,
 # and fires for every run of one: a pull request may add a file named Queue that runs on
@@ -320,8 +319,9 @@ jobs:
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: magus-queue
-    # Validation's own ceiling plus the plan job's.
-    timeout-minutes: 150
+    # Validation jobs cap at 120 minutes. Reserve setup time plus the app
+    # token's one-hour lifetime after validation completes.
+    timeout-minutes: 200
     permissions:
       contents: read # check out main
       actions: read # wait for and download validation's artifacts
@@ -361,15 +361,16 @@ jobs:
             exit 1
           fi
 
-      # The app's token expires an hour after it is minted, and a validation can run
-      # longer. The wait is on the job's own token, which lasts as long as the job.
-      - name: Wait for validation's first verdict
+      # Do not spend the app token's one-hour lifetime waiting for the validation
+      # matrix. This job token remains available through the run, including failure
+      # and cancellation, so apply can inspect the terminal run's available verdicts.
+      - name: Wait for validation to finish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN: ${{ github.event.workflow_run.id }}
         run: magus buzz hack/ci/merge-queue.buzz -- await-verdict --run "$RUN"
 
-      # Again, now to mint the app's token; the build above is in Go's cache.
+      # Mint only after the run completes so the app token's hour is available to apply.
       - id: magus
         uses: ./.github/actions/setup-magus
         with:
@@ -392,9 +393,9 @@ jobs:
       - name: Restore the mise-pinned Go toolchain
         run: echo "$(mise where go)/bin" >> "$GITHUB_PATH"
 
-      # Following the run lists and downloads on the job's token, so it never expires
-      # mid-validation. Every write stays the app's.
-      - name: Merge each change as it goes green
+      # The completed run's artifacts are read with the job token, which lasts for the
+      # whole job. Writes use the app token minted after validation.
+      - name: Merge the settled changes
         env:
           GITHUB_TOKEN: ${{ steps.magus.outputs.queue-token }}
           MERGEQUEUE_TOKEN: ${{ steps.magus.outputs.queue-token }}

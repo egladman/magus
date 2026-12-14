@@ -238,6 +238,15 @@ func TestSpellServiceTargets(t *testing.T) {
 	assert.False(t, NewSpell("go", WithServiceTargets()).IsServiceTarget("build"))
 }
 
+func TestCheckSuppliedEnvRefusesTwoSuppliersOfOneName(t *testing.T) {
+	root := func(name string) *Spell {
+		return NewSpell(name, WithSuppliedEnv(map[string]Command{"GOROOT": {Bin: name}}))
+	}
+	require.NoError(t, CheckSuppliedEnv([]*Spell{root("go"), NewSpell("rust"), root("go")}))
+	assert.EqualError(t, CheckSuppliedEnv([]*Spell{root("go"), root("tinygo")}),
+		`spells "go" and "tinygo" both supply GOROOT, bind only one`)
+}
+
 func TestIsRemoteImport(t *testing.T) {
 	for path, want := range map[string]bool{
 		"ghcr.io/egladman/magus/spells/go": true,

@@ -56,7 +56,7 @@ func importAliases(g *Graph, skip func(file string) bool) []*aliasPackage {
 		}
 		p := &aliasPackage{ns: id, source: n.Source}
 		defines := map[string]bool{}
-		for _, e := range g.in[id] {
+		for _, e := range g.incoming(id) {
 			file, ok := strings.CutPrefix(e.Source, types.KindFile+":")
 			if !ok || e.Relation != types.RelationDefines {
 				continue
@@ -81,7 +81,7 @@ func importAliases(g *Graph, skip func(file string) bool) []*aliasPackage {
 		if p.name == "" {
 			continue
 		}
-		for _, e := range g.in[id] {
+		for _, e := range g.incoming(id) {
 			file, ok := strings.CutPrefix(e.Source, types.KindFile+":")
 			if !ok || e.Relation != types.RelationReferences || skip(file) || defines[file] {
 				continue

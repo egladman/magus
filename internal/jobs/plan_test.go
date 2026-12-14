@@ -155,6 +155,10 @@ func (s *resultShapeSuite) TestTheShapeDecodesAsAResult() {
 	s.Equal("lint", got.VerificationEvidence[0].GateID)
 }
 
+func (s *resultShapeSuite) TestTheShapePrintsAnEmptyFollowUpsBesideTheRisks() {
+	s.Contains(resultShape(s.row()), "\"unresolved_risks\": [],\n  \"follow_ups\": []\n}")
+}
+
 func (s *resultShapeSuite) TestTheShapeNamesTheOwedForm() {
 	s.Contains(resultShape(s.row()), `"owed": "no seat"`)
 }

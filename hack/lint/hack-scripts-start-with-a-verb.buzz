@@ -1,3 +1,5 @@
+namespace hackscriptverbs;
+
 // hack-scripts-start-with-a-verb refuses a hack/ script whose name does not say what
 // running it does, a script outside the directory of whoever runs it, and a hack/README.md
 // that leaves a script or module out.
@@ -13,9 +15,6 @@
 // it to agents. A script in hack/remote is named
 // on-<where> and runs the command there. Imported helpers keep their nouns.
 // The root of hack/ holds no scripts.
-//
-// Tier 1, mechanical: the fix is a rename, a move or a README row.
-namespace hackscriptverbs;
 
 import "assert";
 import "path";

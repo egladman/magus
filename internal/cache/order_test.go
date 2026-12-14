@@ -487,6 +487,29 @@ func TestAComposersOwnNeedsDoNotOrderItsMembers(t *testing.T) {
 	require.Len(t, FindSameStepConflicts(DeclaredNodes(p, "ci", nil), nil), 1)
 }
 
+func TestSameStepOrderIsLocalToEachCaller(t *testing.T) {
+	t.Parallel()
+	nodes := badgeFixture(false)
+	generate, badge := nodes[1].Key(), nodes[3].Key()
+	nodes[0].Needs = Calls{{generate}, {badge}}
+	other := ref("docs", "ci")
+	nodes[3].Steps = append(nodes[3].Steps, other)
+	nodes = append(nodes, TargetNode{
+		Project: "docs", Target: "ci", Steps: []types.TargetRef{other}, Needs: Needs(badge),
+	})
+	steps := []Step{{ProjectPath: ".", Target: "ci"}, {ProjectPath: "docs", Target: "ci"}}
+	order := DeriveTargetOrder(steps, nodes, nil)
+	assert.Empty(t, order.SameStep, "another caller cannot undo the first call sequence")
+	assert.Contains(t, order.RunAfter[other], stepRef(steps[0]), "the writer still precedes the other reader")
+
+	nodes[1].Steps = append(nodes[1].Steps, other)
+	nodes[2].Steps = append(nodes[2].Steps, other)
+	nodes[4].Needs = Needs(generate, badge)
+	got := FindSameStepConflicts(nodes, nil)
+	require.Len(t, got, 1)
+	assert.Equal(t, other, got[0].Step, "only the second caller runs both in parallel")
+}
+
 func TestSameStepRefusalNamesBothFixes(t *testing.T) {
 	t.Parallel()
 	err := FindSameStepConflicts(badgeFixture(false), nil).Refusal()

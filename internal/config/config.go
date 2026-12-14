@@ -1158,6 +1158,10 @@ type Report struct {
 	Filter []string `json:"filter" yaml:"filter"`
 }
 
+// StateWithheldEnvVar carries, to a child whose sandbox withholds magus's state directory,
+// that directory's path. It names what the child goes without and grants nothing.
+const StateWithheldEnvVar = "MAGUS_STATE_WITHHELD"
+
 // Spec is every setting magus reads: each Config field, from the
 // generated table, then the variables no config key carries. Those are
 // secrets kept out of committed files, overrides of build-time values, and
@@ -1192,6 +1196,7 @@ var Spec = configuration.ConfigurationSpec{Settings: slices.Concat(settings.Sett
 	{EnvVar: "MAGUS_S3_ENDPOINT", Default: "https://s3.<region>.amazonaws.com", Doc: "Env-only: the S3-compatible endpoint the aws/s3-cache spell talks to"},
 	{EnvVar: "MAGUS_LEVEL", Internal: true, Doc: "The magus recursion depth, like make's MAKELEVEL"},
 	{EnvVar: "MAGUS_INVOCATION_ANCESTORS", Internal: true, Doc: "The comma-separated invocations a nested magus runs underneath"},
+	{EnvVar: StateWithheldEnvVar, Internal: true, Doc: "The magus state directory the sandbox a process runs in withholds, so a nested magus goes without its sealing key instead of reporting a fault; it grants nothing"},
 	{EnvVar: "MAGUS_BROKER_SPAWN_TRAP", Internal: true, Doc: "Set by unit tests to a file: SpawnBroker appends a line to it and fails instead of starting a broker"},
 	{EnvVar: "MAGUS_BOOTSTRAP_EXEC_DONE", Internal: true, Doc: "Set when magus replaces itself with a workspace-local ./magus, so the replacement never hops again"},
 	{EnvVar: "MAGUS_SYMBOL_INDEX", Internal: true, Doc: "Set for a spell's symbol indexer op: the path the indexer writes its SCIP index to"},

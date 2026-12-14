@@ -26,6 +26,7 @@ import (
 	buzzengine "github.com/egladman/magus/internal/interp/engine/buzz"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/parsecache"
+	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/readlog"
 	"github.com/egladman/magus/internal/sandbox"
 	remotespell "github.com/egladman/magus/internal/spell/remote"
@@ -656,11 +657,10 @@ func warnBytecodeStore(ctx context.Context, said map[string]bool, code types.Dia
 		// Each write names a new temporary file in the same store.
 		key = msg + "\x00permission"
 	}
-	if command, _ := ctx.Value(bytecodeWarningsKey{}).(*sync.Map); command != nil {
-		if _, seen := command.LoadOrStore(key, true); seen {
-			return
-		}
-	} else if said != nil {
+	if saidForCommand(ctx, key) {
+		return
+	}
+	if said != nil && ctx.Value(bytecodeWarningsKey{}) == nil {
 		if said[key] {
 			return
 		}
@@ -674,8 +674,23 @@ func warnBytecodeStore(ctx context.Context, said map[string]bool, code types.Dia
 	log.WarnContext(ctx, msg, append(attrs, attr.Error(cause))...)
 }
 
+// saidForCommand reports whether key was already said under ctx's command, and marks it
+// said. With no command on ctx it is always false.
+func saidForCommand(ctx context.Context, key string) bool {
+	command, _ := ctx.Value(bytecodeWarningsKey{}).(*sync.Map)
+	if command == nil {
+		return false
+	}
+	_, seen := command.LoadOrStore(key, true)
+	return seen
+}
+
 func reportNoBytecodeStore(ctx context.Context, dir string, err error) {
-	if errors.Is(err, errForeignSourceReader) {
+	withheld := errors.Is(err, ErrStateWithheld)
+	if withheld && saidForCommand(ctx, ErrStateWithheld.Error()) {
+		return
+	}
+	if withheld || errors.Is(err, errForeignSourceReader) {
 		slog.With(attr.Component("interp")).DebugContext(ctx, "magusfile compiles on every load: no bytecode store", slog.String("dir", dir), attr.Error(err))
 		return
 	}
@@ -880,6 +895,10 @@ func (s PolicyStore) Verify(body []byte, seal string) bool {
 	return hmac.Equal([]byte(s.Seal(body)), []byte(seal))
 }
 
+// ErrStateWithheld is a process with no sealing key on purpose: the magus that started it
+// confined it away from the state directory and said so.
+var ErrStateWithheld = errors.New("the sandbox this magus runs in withholds the sealing key")
+
 // bytecodeSecret reads the key chunks are sealed with, creating it on first use.
 // It lives in the state dir, apart from the cache it protects.
 func bytecodeSecret() ([]byte, error) {
@@ -888,6 +907,9 @@ func bytecodeSecret() ([]byte, error) {
 		return nil, err
 	}
 	dir := filepath.Join(base, "magus")
+	if spawn.WithheldStateDir() == dir {
+		return nil, ErrStateWithheld
+	}
 	path := filepath.Join(dir, "buzz-bytecode.key")
 	read := func() ([]byte, error) {
 		secret, err := os.ReadFile(path)
@@ -1423,6 +1445,23 @@ type loadedBuzz struct {
 	Choices Choices
 }
 
+func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) *buzz.Session {
+	base := make([]buzz.Option, 0, 4+len(opts))
+	base = append(base,
+		buzz.WithEmbedded(),
+		buzz.WithParseCache(parsecache.Shared()),
+		buzz.WithSearchPaths(magusSearchPaths(ctx, dir)...),
+		buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module),
+	)
+	sess := buzz.NewSession(ctx, append(base, opts...)...)
+	// The process's BUZZ_INCLUDE_PATH must not widen workspace imports.
+	sess.SetIncludeDirs(nil)
+	if confined := confineImportReads(ctx, dir, read); confined != nil {
+		sess.SetSourceReader(confined)
+	}
+	return sess
+}
+
 func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...buzz.Option) (*loadedBuzz, error) {
 	// Carry the magusfile source on the context for the whole load, so the module
 	// resolver registered below (which captures this ctx) can resolve top-level
@@ -1437,19 +1476,7 @@ func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...bu
 	// Run mode re-executes the top level too, so it needs a record of its own even though
 	// only parse mode returns one to a caller that applies it.
 	ctx, choices := withChoiceRecord(ctx)
-	// The buzz path uses the standalone interpreter's concrete API (Exec, Targets,
-	// CallVal) directly; the engine.Session adapter is only for generic registry
-	// consumers, so there's no need to round-trip through engine.Lookup. Confine
-	// imports to the magusfiles layout (see magusSearchPaths); WithSearchPaths
-	// replaces gopherbuzz's upstream default so a magusfile resolves siblings the same
-	// way regardless of the process cwd, and cannot escape via BUZZ_INCLUDE_PATH.
-	buzzSess := buzz.NewSession(ctx, append([]buzz.Option{buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(magusSearchPaths(ctx, src.Dir)...), buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module)}, opts...)...)
-	// NewSession seeds includeDirs from BUZZ_INCLUDE_PATH; clear them so resolution
-	// stays limited to the magusfiles search paths above.
-	buzzSess.SetIncludeDirs(nil)
-	if read := confineImportReads(ctx, src.Dir, loadReader(ctx)); read != nil {
-		buzzSess.SetSourceReader(read)
-	}
+	buzzSess := newWorkspaceSession(ctx, src.Dir, loadReader(ctx), opts...)
 	// Magusfiles run as whole files, not incrementally, so a non-exported,
 	// non-captured top-level var is chunk-private and can use a fast stack slot
 	// instead of an Env binding. The cross-file/cross-target API is `export`ed
@@ -1709,11 +1736,7 @@ func NewBuzzReplSession(ctx context.Context, dir string, autoload bool) (engine.
 	// (Parser.zig gates the same warning on `self.flavor != .Repl`): a REPL evaluates
 	// one statement at a time, so an import "unused so far" may just be used by a
 	// line not typed yet.
-	buzzSess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithREPL(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(magusSearchPaths(ctx, dir)...), buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module))
-	buzzSess.SetIncludeDirs(nil)
-	if read := confineImportReads(ctx, dir, nil); read != nil {
-		buzzSess.SetSourceReader(read)
-	}
+	buzzSess := newWorkspaceSession(ctx, dir, nil, buzz.WithREPL())
 	AttachSessionObservers(ctx, buzzSess, ModeRepl)
 	if autoload {
 		// An autoloaded magusfile is an evaluation, so its magus\cache.remote and

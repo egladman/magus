@@ -358,15 +358,18 @@ The lens form (Diagram, Scope, Center on, Depth) re-requests the diagram and rid
 (`diagram=`, `scope=`, `focus=`, `depth=`). A 422 (over budget), 409 (no symbol index) or 400
 (bad lens) is the server's own sentence in an inline notice, and a toast, from `api.ts`.
 
-**Load interactive runtime** is the only thing that loads the playground's Buzz wasm (4.2MB).
-The build copies `../docs/gen/playground/{buzz.wasm,wasm_exec.js}` into `gen/wasm/` when docs'
-`build_playground` has run, and says so when it has not. Once loaded, a lens change cuts the
+**Load interactive runtime** loads the shared Buzz runtime on demand.
+The console build and tests depend on the root target `buzz-wasm`. The build
+copies `buzz.wasm` and `wasm_exec.js` from `../cmd/buzz-wasm/gen/` to `gen/wasm/`.
+Diagrams and [reference search](../libs/text/README.md#browser-search) share one runtime.
+
+Once loaded, a lens change cuts the
 declaration the server served (its nodes plus the SVG's `data-edge` set), builds the same
 `diagram\Diagram` record `internal/handler/diagram` builds (Dir boxes for the import diagram, actors
 for the others), and hands it to `buzz.drawDiagram`, which calls `diagram\draw` in the wasm's own
 magus/diagram. The page writes no Buzz. It swaps the SVG in place with the zoom kept. The server's
-CSP allows it with `'wasm-unsafe-eval'`. `wasm-real.test.ts` drives that path on the built wasm and
-skips until `magus run build_playground docs` has run.
+CSP allows it with `'wasm-unsafe-eval'`. `wasm-real.test.ts` checks this path
+and reference search against the built binary.
 
 ## Class-vs-ID convention
 

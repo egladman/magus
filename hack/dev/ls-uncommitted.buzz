@@ -1,12 +1,6 @@
-// Cost: grows with tree size.
-//
-// Lists the working tree's uncommitted files grouped by owning project, then by the role
-// the workspace declares for each (source, output, maintained, unclaimed). A changed
-// output belongs with the source that generated it, and an unclaimed file is one no
-// project's globs mention: both read differently from an edited source.
-//
-//	magus buzz hack/dev/ls-uncommitted.buzz
 namespace lsuncommitted;
+
+// Cost: grows with tree size.
 
 import "flags";
 import "magus";

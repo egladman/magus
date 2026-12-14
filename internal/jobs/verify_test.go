@@ -1221,6 +1221,14 @@ func TestIntegratorPostconditionsLeaveADeclaredPostconditionOnTheTarget(t *testi
 	assert.Empty(t, none, "a job that integrates nothing holds only what it declares")
 }
 
+func TestARunFailedViolationNamesFollowUpsAndTheRef(t *testing.T) {
+	t.Parallel()
+
+	got := runFailed("out1", types.LeaseCheck{}, nil, nil)
+
+	assert.Contains(t, got, `what is left goes under follow_ups with output ref "out1"`)
+}
+
 // A check the environment kept from running is filed with its cause and
 // fails, naming it: it is never a pass nobody earned.
 func TestVerifyFailsACheckFiledAsUnrunNamingTheCause(t *testing.T) {

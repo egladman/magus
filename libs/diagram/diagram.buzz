@@ -1,3 +1,5 @@
+namespace diagram;
+
 // magus/diagram: architecture diagrams drawn from the graph's own records.
 //
 //     import "magus";
@@ -34,7 +36,6 @@
 // Attributes hold only concrete values: a var() there is invalid SVG.
 // Theme.page adds a <style> block that repaints role classes
 // from the page's `--magus-diagram-*` properties.
-namespace diagram;
 
 import "result";
 import "std";

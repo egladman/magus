@@ -18,6 +18,25 @@ import (
 // the context round-trip tests only need identity, never a method call.
 type identityOnlyRepo struct{ WorkspaceRepository }
 
+func TestWorkspaceCannotChangeDuringEvaluation(t *testing.T) {
+	parent := t.Context()
+	a, b := &identityOnlyRepo{}, &identityOnlyRepo{}
+	left := WithEvalOnce(WithWorkspace(parent, a))
+	right := WithEvalOnce(WithWorkspace(parent, b))
+	defer EvalOnceFromContext(left).End()
+	defer EvalOnceFromContext(right).End()
+	assert.NotSame(t, EvalOnceFromContext(left), EvalOnceFromContext(right))
+	for range 2 {
+		swapped := WithWorkspace(left, b)
+		require.Error(t, WorkspaceBindingError(swapped))
+		assert.Nil(t, WorkspaceFromContext(swapped))
+		assert.Same(t, a, WorkspaceFromContext(WithWorkspace(left, a)))
+		assert.Same(t, b, WorkspaceFromContext(right))
+		_, err := EvalOnceFromContext(left).Do("graph", func() (any, error) { return a, nil })
+		require.NoError(t, err)
+	}
+}
+
 // TestWorkspaceGraphObserver covers the mutable default observer: unset reads
 // nil, SetGraphObserver installs one, and nil clears it.
 func TestWorkspaceGraphObserver(t *testing.T) {

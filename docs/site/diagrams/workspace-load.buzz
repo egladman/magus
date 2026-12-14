@@ -52,6 +52,8 @@ export fun workspaceLoadDiagram() > result\Result::<diagram\Diagram> {
                 why: "the blast radius of a changeset, which affected reads after the load")
             .except(seam.value!,
                 why: "the engine seam, host bindings, MCP client and transforms an evaluation calls through; the Evaluate box is where an export becomes a target")
+            .except([magus\graph().dir("types/container")],
+                why: "the process, mount and network a container runs with; no part of the project model a magusfile load fills")
             .except(dataTypes.value!,
                 why: "the closed string sets every package checks values against, and data-type packages the diagram does not trace; no part of the project model")
             .except([magus\graph().dir("internal/cache/reflink"), magus\graph().dir("internal/cache/remotetest")],

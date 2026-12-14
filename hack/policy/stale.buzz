@@ -1,5 +1,6 @@
-// The stale-binary rule, and the build stamp go-build links into ./magus for it.
 namespace agentpolicy\stale;
+
+// The stale-binary rule, and the build stamp go-build links into ./magus for it.
 
 import "std";
 import "magus";

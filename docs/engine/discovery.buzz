@@ -1,8 +1,6 @@
-// engine/discovery.buzz - machine-readable content indexes: sitemap.xml + robots.txt for
-// crawlers (writeSEOFiles) and llms.txt for AI agents (writeLLMsIndex, body is the pure,
-// unit-tested llmsIndexBody). Each reads the finished Site and writes one index post-walk,
-// gated on a configured base URL.
 namespace discovery;
+
+// Write discovery indexes after the walk, once the site URL and every page are known.
 
 import "fs";
 import "result";

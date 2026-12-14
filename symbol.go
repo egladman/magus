@@ -29,6 +29,7 @@ import (
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/retry"
 	"github.com/egladman/magus/internal/symbols"
+	"github.com/egladman/magus/internal/workspace/lock"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/spells"
 	"github.com/egladman/magus/types"
@@ -677,7 +678,7 @@ func (m *Magus) freshnessCache(ctx context.Context) *cache.Cache {
 			slog.With(attr.Component("magus")).WarnContext(ctx, "cannot open the cache to probe symbol index freshness", attr.Error(err))
 			return
 		}
-		c, err := cache.Open(ctx, resolveCacheDir(m.Root(), m.cfg), cache.WithStoreDir(storeDir))
+		c, err := cache.Open(ctx, resolveCacheDir(m.Root(), m.cfg), cache.WithStoreDir(storeDir), cache.WithClaims(m.claims()))
 		if err != nil {
 			slog.With(attr.Component("magus")).WarnContext(ctx, "cannot open the cache to probe symbol index freshness", attr.Error(err))
 			return
@@ -914,7 +915,7 @@ func (r symbolRefresher) work(ctx context.Context, report func(refreshed, proble
 // lock or the machine budget, which says nothing about the indexer.
 func lostTheLock(err error) bool {
 	var busy interface{ ExitCode() int }
-	return errors.As(err, &busy) && busy.ExitCode() == lockContendedExit
+	return errors.As(err, &busy) && busy.ExitCode() == lock.ContendedExit
 }
 
 // backedOff is why index is not tried again yet, "" when it may be.
@@ -1328,7 +1329,7 @@ func symbolRunError(project types.ProjectRef, language string, err error) error 
 		return fmt.Errorf("%s: %w", project.Display(), err)
 	}
 	var busy interface{ ExitCode() int }
-	if errors.As(err, &busy) && busy.ExitCode() == lockContendedExit {
+	if errors.As(err, &busy) && busy.ExitCode() == lock.ContendedExit {
 		return fmt.Errorf("%s: the indexer never ran, so rerun once that finishes: %w", project.Display(), err)
 	}
 	if symbols.MissingFile(err) {

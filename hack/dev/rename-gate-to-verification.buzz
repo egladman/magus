@@ -1,12 +1,6 @@
-// Cost: one `magus refs --text` per word, one `magus describe file`.
-// Renames the gate words decided on 2026-11-04 to verification. Run it
-// again on a newer main to rename the sites that main added.
-//
-//	magus buzz hack/dev/rename-gate-to-verification.buzz -- [--apply]
-//
-// The words are strings too (JSON keys, flags, rule names), which a
-// symbol rename cannot reach. Generators carry the rename into outputs.
 namespace renamegatetoverification;
+
+// Cost: one `magus refs --text` per word, one `magus describe file`.
 
 import "flags";
 import "fs";

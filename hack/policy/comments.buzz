@@ -1,14 +1,9 @@
-// The code-comments rule. proofread (libs/proofread) judges the comments a
-// write adds: Go, Buzz or TypeScript by its code-comment kind, a stylesheet by
-// its stylesheet kind. A code finding on an added line is denied. The first
-// write of a session that adds comments to code is advised once.
 namespace agentpolicy\comments;
 
 import "std";
 import "proc";
 import "magus";
 import "encoding/json";
-import "./hack/policy/helpers" as helpers;
 import "./hack/policy/verdict" as verdict;
 import "./libs/proofread/proofread" as proofread;
 import "./hack/policy/proofread" as decisions;
@@ -196,7 +191,7 @@ object PreambleLine {
     text: str,
 }
 
-fun preambleComments(body: str) > [PreambleLine] {
+fun preambleComments(body: str, buzz: bool) > [PreambleLine] {
     final found = mut [<PreambleLine>];
     var block = false;
     foreach (i, line in body.split("\n")) {
@@ -218,31 +213,34 @@ fun preambleComments(body: str) > [PreambleLine] {
             }
         }
         final lineComment = !block and text.startsWith("//");
-        final tooling = lineComment and (text.startsWith("//go:") or text.startsWith("// +build") or text.startsWith("// Code generated "));
+        final tooling = !buzz and lineComment and (text.startsWith("//go:") or text.startsWith("// +build") or text.startsWith("// Code generated "));
         final reachedCode = !block and text != "" and !lineComment;
         prose = prose or (lineComment and !tooling);
         if (prose) {
             final comment = if (tooling or reachedCode) trimmed.sub(0, len: trimmed.len() - text.len()).trim() else trimmed;
             found.append(PreambleLine{ line = i + 1, text = comment });
         }
-        if (reachedCode) { break; }
+        if (reachedCode) {
+            if (buzz and !text.startsWith("namespace ") and !text.startsWith("namespace\t")) { return [<PreambleLine>]; }
+            return found;
+        }
     }
-    return found;
+    return if (buzz) [<PreambleLine>] else found;
 }
 
-// preambleProblem names the comment lines above a Go file's package clause
-// that were absent from before. Use an empty before to judge a persisted file.
+// preambleProblem checks comments added before a Go package or Buzz namespace.
 export fun preambleProblem(path: str, before: str, after: str) > PreambleProblem? {
-    if (language(path) != "go") {
+    final buzz = language(path) == "buzz";
+    if (!buzz and language(path) != "go") {
         return null;
     }
     final had = mut {<str: int>};
-    foreach (line in preambleComments(before)) {
+    foreach (line in preambleComments(before, buzz: buzz)) {
         had[line.text] = (had[line.text] ?? 0) + 1;
     }
     var added = 0;
     var first = 0;
-    foreach (line in preambleComments(after)) {
+    foreach (line in preambleComments(after, buzz: buzz)) {
         final occurrences = had[line.text] ?? 0;
         if (occurrences > 0) {
             had[line.text] = occurrences - 1;
@@ -255,6 +253,9 @@ export fun preambleProblem(path: str, before: str, after: str) > PreambleProblem
     }
     if (added == 0) {
         return null;
+    }
+    if (buzz) {
+        return PreambleProblem{ line = first, message = "Remove comments above the namespace declaration." };
     }
     return PreambleProblem{ line = first, message = "{added} comment lines above the package clause. " + preambleRule };
 }
@@ -430,131 +431,4 @@ export fun decideWrite(path: str, before: str, after: str, once: fun (key: str) 
         return magus\guard.advise(commentAdvice);
     }
     return magus\guard.defer();
-}
-
-fun spent() > fun (key: str) > bool {
-    final once = helpers\counter();
-    _ = once("code-comments");
-    return once;
-}
-
-fun noJudge() > fun (args: [str], text: str) > [Finding] {
-    return fun (args: [str], text: str) > [Finding] => [<Finding>];
-}
-
-// judgeSays reports rule on line, and records the args it was run with.
-fun judgeSays(rule: str, line: int, ran: mut [str]) > fun (args: [str], text: str) > [Finding] {
-    return fun (args: [str], text: str) > [Finding] {
-        ran.append(args.join(" "));
-        return [Finding{ rule = rule, line = line, message = "said" }];
-    };
-}
-
-test "a write that adds a comment to code is advised once per session" {
-    final once = helpers\counter();
-    final v = decideWrite("/w/internal/cache/key.go", before: "", after: "package cache\n\n// keyOf hashes the inputs.\nfunc keyOf() \{}", once: once, judge: noJudge());
-    std\assert(v.decision == magus\GuardDecision.advise, message: "the first");
-    std\assert(v.reason.indexOf("keep only the comments that say what the code cannot") != null, message: "states the rule");
-    std\assert(v.reason.indexOf("Keep a sentence to 25 words") != null, message: "states the limit");
-    std\assert(decideWrite("/w/a.go", before: "", after: "package a\n// again", once: once, judge: noJudge()).decision == magus\GuardDecision.defer, message: "only once");
-}
-
-test "a code finding on an added line is denied, with the language proofread reads" {
-    final ran = mut [<str>];
-    final after = "package p\n\n// f does it on 2026-09-04.\nfunc f() \{}\n";
-    final v = decideWrite("/w/p.go", before: "", after: after, once: spent(), judge: judgeSays("provenance", line: 3, ran: ran));
-    std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");
-    std\assert(v.reason.indexOf("/w/p.go:3: said [provenance]") != null, message: v.reason);
-    std\assert(ran.len() == 1 and ran[0] == "code-comment --language go", message: "{ran}");
-}
-
-test "a finding on a comment the write keeps costs nothing" {
-    final ran = mut [<str>];
-    final before = "package p\n\n// f is old and long.\nfunc f() \{}\n";
-    final after = before + "\n// g is new.\nfunc g() \{}\n";
-    final v = decideWrite("/w/p.go", before: before, after: after, once: spent(), judge: judgeSays("code-comment-budget", line: 3, ran: ran));
-    std\assert(v.decision == magus\GuardDecision.defer, message: "{v.decision}: {v.reason}");
-}
-
-test "a block the write grows is judged at the line it opens on" {
-    final ran = mut [<str>];
-    final before = "package p\n\n// f is old.\nfunc f() \{}\n";
-    final after = "package p\n\n// f is old.\n// It grew a second line.\nfunc f() \{}\n";
-    final v = decideWrite("/w/p.go", before: before, after: after, once: spent(), judge: judgeSays("code-comment-budget", line: 3, ran: ran));
-    std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");
-}
-
-test "a line finding speaks of its own line alone" {
-    final ran = mut [<str>];
-    final before = "package p\n\n// f is old.\nfunc f() \{}\n";
-    final after = "package p\n\n// f is old.\n// It grew a second line.\nfunc f() \{}\n";
-    final v = decideWrite("/w/p.go", before: before, after: after, once: spent(), judge: judgeSays("provenance", line: 3, ran: ran));
-    std\assert(v.decision == magus\GuardDecision.defer, message: "{v.decision}: {v.reason}");
-}
-
-test "a Buzz or TypeScript write is judged in its own language" {
-    final ran = mut [<str>];
-    _ = decideWrite("/w/a.buzz", before: "", after: "// x.\nfun f() > void \{}\n", once: spent(), judge: judgeSays("banner", line: 9, ran: ran));
-    _ = decideWrite("/w/a.tsx", before: "", after: "// x.\nexport const a = 1;\n", once: spent(), judge: judgeSays("banner", line: 9, ran: ran));
-    std\assert(ran.len() == 2 and ran[0] == "code-comment --language buzz" and ran[1] == "code-comment --language ts", message: "{ran}");
-}
-
-test "a judge that cannot run denies a code write that adds a comment" {
-    final failing = fun (args: [str], text: str) > [Finding] => [unrun("proofread cannot run: not built")];
-    final v = decideWrite("/w/p.go", before: "", after: "package p\n\n// f.\nfunc f() \{}\n", once: spent(), judge: failing);
-    std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");
-    std\assert(v.reason.indexOf("could not run") != null, message: v.reason);
-}
-
-test "a comment above the package clause is denied, a directive is not" {
-    final v = decideWrite("/w/p.go", before: "", after: "// Package p does things.\npackage p\n", once: spent(), judge: noJudge());
-    std\assert(v.decision == magus\GuardDecision.deny, message: "{v.decision}");
-    std\assert(v.reason.indexOf("above the package clause") != null, message: v.reason);
-    std\assert(preambleProblems("/w/p.go", before: "", after: "//go:build linux\n\npackage p\n").len() == 0, message: "a build tag is tooling");
-}
-
-test "Go preambles include block comments before the package token" {
-    final single = preambleProblem("p.go", before: "", after: "\n/* Description. */ package p\n// Body.\n");
-    std\assert(single != null and single!.line == 2, message: "one line before package");
-    final same = preambleProblem("p.go", before: "/* Description. */ package p\n", after: "/* Description. */ package q\n");
-    std\assert(same == null, message: "replacing the package name leaves the comment intact");
-    final multi = preambleProblem("p.go", before: "", after: "//go:build linux\n\n/* Description.\npackage in the comment\n*/\npackage\n// Body.\np\n");
-    std\assert(multi != null and multi!.line == 3, message: "block crosses a line beginning with package");
-    std\assert(multi!.message.startsWith("3 comment lines"), message: multi!.message);
-    final tooling = "//go:build linux\n// +build linux\n\n// Code generated by a tool. DO NOT EDIT.\npackage\n// Body.\np\n";
-    std\assert(preambleProblem("p.go", before: "", after: tooling) == null, message: "tooling and the bare package token");
-}
-
-test "Go preamble debt is counted only where it was present" {
-    final moved = preambleProblem("p.go", before: "package p\n// Description.\n", after: "// Description.\npackage p\n");
-    std\assert(moved != null and moved!.line == 1, message: "a comment moved above package");
-    final prior = "/* Description.\n*/\npackage p\n";
-    final repeated = "/* Description.\nDescription.\n*/\npackage p\n";
-    final block = decideWrite("p.go", before: prior, after: repeated, once: spent(), judge: noJudge());
-    std\assert(block.decision == magus\GuardDecision.deny and block.reason.indexOf("p.go:2:") != null, message: block.reason);
-    final duplicate = judgeCode("p.go", before: "// Description.\npackage p\n", after: "// Description.\n// Description.\npackage p\n", judge: noJudge());
-    std\assert(duplicate.len() == 1 and duplicate[0].startsWith("p.go:2:"), message: "{duplicate}");
-}
-
-test "a prose file and a file with no added comment are never judged" {
-    final ran = mut [<str>];
-    final judge = judgeSays("banner", line: 1, ran: ran);
-    std\assert(decideWrite("/w/README.md", before: "", after: "// a\n", once: spent(), judge: judge).decision == magus\GuardDecision.defer, message: "prose");
-    std\assert(decideWrite("/w/p.go", before: "", after: "package p\n", once: spent(), judge: judge).decision == magus\GuardDecision.defer, message: "no comment");
-    std\assert(ran.len() == 0, message: "{ran}");
-}
-
-test "a stylesheet finding on an added line is advised, a judge failure denied" {
-    final ran = mut [<str>];
-    final after = "/* One. */\n.a \{ color: red; }\n";
-    final v = decideWrite("/w/a.css", before: "", after: after, once: spent(), judge: judgeSays("restates", line: 1, ran: ran));
-    std\assert(v.decision == magus\GuardDecision.advise, message: "{v.decision}");
-    std\assert(ran.len() == 1 and ran[0] == "stylesheet", message: "{ran}");
-    final failing = fun (args: [str], text: str) > [Finding] => [unrun("not built")];
-    std\assert(decideWrite("/w/a.css", before: "", after: after, once: spent(), judge: failing).decision == magus\GuardDecision.deny, message: "a failed judge");
-}
-
-test "proofread's findings parse to their source line" {
-    final found = parseFindings(`[{"source":"code-comment:12","rule":"banner","message":"m"}]`);
-    std\assert(found.len() == 1 and found[0].line == 12 and found[0].rule == "banner", message: "{found.len()}");
 }

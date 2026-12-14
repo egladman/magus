@@ -1,3 +1,5 @@
+namespace timestartup;
+
 // Cost: one Go build of a release magus into a temporary directory, then
 // cases x count x runs magus processes; writes nothing in the tree.
 //
@@ -16,7 +18,6 @@
 // carries the cost of spawning it from here, the same on both sides of a comparison.
 // magus warns once that proc\exec runs a magus binary: here that is the point, since
 // magus\cmd runs in-process and would time no start at all.
-namespace timestartup;
 
 import "flags";
 import "fs";

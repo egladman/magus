@@ -5,6 +5,10 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -29,7 +33,39 @@ func (s *ServerSuite) status(srv *Server, method, path string) int {
 }
 
 func (s *ServerSuite) TestSocketPathFitsMacOSLimit() {
-	s.Less(len(New(s.T()).Socket()), 104)
+	s.LessOrEqual(len(New(s.T()).Socket()), socketLimit)
+}
+
+// deepRoot is a directory whose socket path passes socketLimit, like a CI
+// runner's temporary root under its checkout.
+func (s *ServerSuite) deepRoot() string {
+	root := filepath.Join(s.T().TempDir(), strings.Repeat("d", socketLimit))
+	s.Require().NoError(os.Mkdir(root, 0o700))
+	return root
+}
+
+func (s *ServerSuite) TestADeepRootServesThroughAnFdAliasOnLinux() {
+	if runtime.GOOS != "linux" {
+		s.T().Skip("only Linux names a directory through /proc/self/fd")
+	}
+	root := s.deepRoot()
+	dir, err := newSocketDir(root)
+	s.Require().NoError(err)
+	s.T().Cleanup(dir.Close)
+	s.LessOrEqual(len(dir.socket), socketLimit)
+	ln, err := net.Listen("unix", dir.socket)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = ln.Close() })
+	s.FileExists(filepath.Join(dir.dir, "api.sock"))
+	s.True(strings.HasPrefix(dir.dir, root), dir.dir)
+}
+
+func (s *ServerSuite) TestADeepRootFailsNamingTheLimitOffLinux() {
+	if runtime.GOOS == "linux" {
+		s.T().Skip("Linux serves a deep root through an fd alias")
+	}
+	_, err := newSocketDir(s.deepRoot())
+	s.ErrorContains(err, "no unix socket path fits 103 bytes")
 }
 
 func (s *ServerSuite) TestRequestsNeedTheReportedVersion() {
@@ -63,5 +99,5 @@ func (s *ServerSuite) TestLayersApplyWhiteouts() {
 	s.Contains(got.Nodes, "/b/z")
 	s.Contains(base.Nodes, "/a/x", "Clone keeps the image apart from the container")
 	s.Equal([]change{{"/a", changeModified}, {"/a/x", changeDeleted}, {"/b", changeModified}, {"/b/y", changeDeleted}, {"/b/z", changeAdded}},
-		got.changesFrom(base))
+		got.changes(base))
 }

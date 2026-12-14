@@ -27,7 +27,7 @@ func byteComparison(name string) stdRule {
 			return callText{}, err
 		}
 		f.u.helper("bytes")
-		return callText{code: supportName + "\\" + name + "(" + args[0] + ", other: " + args[1] + ")", rule: resultRule{Type: "bool"}}, nil
+		return callText{code: f.u.shim + "\\" + name + "(" + args[0] + ", other: " + args[1] + ")", rule: resultRule{Type: "bool"}}, nil
 	}
 }
 
@@ -54,7 +54,7 @@ func binaryUint16(f *fn, x *ast.CallExpr, name string) (callText, error) {
 		return callText{}, err
 	}
 	f.u.helper("bytes")
-	return callText{code: supportName + `\` + name + "(" + v + ")", rule: resultRule{Type: "int"}}, nil
+	return callText{code: f.u.shim + `\` + name + "(" + v + ")", rule: resultRule{Type: "int"}}, nil
 }
 
 const binarySupport = `
@@ -104,7 +104,7 @@ func (f *fn) otherConversion(x *ast.CallExpr, to, from types.Type) (string, erro
 				return "", err
 			}
 			f.u.helper("bytes")
-			return supportName + "\\bytesString(" + value + ")", nil
+			return f.u.shim + "\\bytesString(" + value + ")", nil
 		}
 	}
 	if slice, ok := to.Underlying().(*types.Slice); ok && types.Identical(slice.Elem(), types.Typ[types.Byte]) {
@@ -114,7 +114,7 @@ func (f *fn) otherConversion(x *ast.CallExpr, to, from types.Type) (string, erro
 				return "", err
 			}
 			f.u.helper("bytes")
-			return supportName + "\\stringBytes(" + value + ")", nil
+			return f.u.shim + "\\stringBytes(" + value + ")", nil
 		}
 	}
 	return "", refuseAt(x.Pos(), gapConversion, "%s to %s: strings and byte slices need a byte buffer type Buzz lacks", from, to)

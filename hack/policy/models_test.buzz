@@ -1,0 +1,10 @@
+import "assert";
+import "magus/modeltiers";
+import "./hack/policy/models";
+
+test "design and frontier share Astra but select different effort" {
+    final design = models\newCodex(modeltiers\ModelTier.design);
+    final frontier = models\newCodex(modeltiers\ModelTier.frontier);
+    assert\equal([frontier.id, design.effort.value, frontier.effort.value],
+        want: [design.id, "medium", "high"], message: "only the requested effort changes");
+}
