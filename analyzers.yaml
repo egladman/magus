@@ -2117,8 +2117,6 @@ proofread:
     lifecycle.go: {code-comment-budget: 1, code-comment-sentence: 1}
     limiter.go: {code-comment-budget: 6, code-comment-sentence: 7}
     limiter_test.go: {code-comment-sentence: 6}
-    lock.go: {code-comment-budget: 39, code-comment-sentence: 50, comment-caps: 30, comment-first-person: 1, comment-history: 2}
-    lock_test.go: {banner: 1, code-comment-budget: 8, code-comment-sentence: 24, comment-caps: 14, comment-first-person: 4, comment-history: 2}
     magus.go: {code-comment-budget: 76, code-comment-sentence: 105, comment-caps: 39, comment-first-person: 1, comment-history: 1}
     magus_test.go: {code-comment-budget: 21, code-comment-sentence: 25, comment-caps: 17, comment-first-person: 1, comment-history: 1}
     magusfile.buzz: {code-comment-budget: 24, code-comment-sentence: 24, comment-caps: 14, comment-history: 1, doc-path: 12}
@@ -2146,8 +2144,6 @@ proofread:
     outputs_test.go: {code-comment-budget: 18, code-comment-sentence: 17, comment-caps: 15, doc-path: 2, provenance: 1}
     payload.go: {code-comment-budget: 1, code-comment-sentence: 1}
     payload_test.go: {code-comment-sentence: 1}
-    pipe.go: {code-comment-budget: 4, code-comment-sentence: 5}
-    pipe_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 5, comment-history: 1}
     plan.go: {code-comment-budget: 3, code-comment-sentence: 2, comment-history: 1}
     plan_test.go: {code-comment-sentence: 2}
     probe.go: {code-comment-budget: 12, code-comment-sentence: 18, comment-caps: 4, comment-history: 1}
@@ -2470,5 +2466,3 @@ proofread:
     vcs/vcs_test.go: {code-comment-budget: 47, code-comment-sentence: 70, comment-caps: 61, comment-history: 2}
     vcs/version.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 1, comment-history: 1, provenance: 1}
     vcs/version_test.go: {code-comment-sentence: 1}
-    watchdog.go: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 4, provenance: 1}
-    watchdog_test.go: {code-comment-sentence: 8, comment-caps: 2, provenance: 1}

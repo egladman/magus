@@ -261,14 +261,14 @@ linters:
             - {file: internal/ward/version.go, reason: staged}
             - {file: internal/ward/ward.go, reason: staged}
             - {file: internal/workspace/provider.go, reason: staged}
-            - {file: lock.go, reason: staged}
+            - {file: internal/workspace/lock/lock.go, reason: staged}
             - {file: magus.go, reason: staged}
-            - {file: pipe.go, reason: staged}
+            - {file: internal/workspace/lock/pipe.go, reason: staged}
             - {file: run.go, reason: staged}
             - {file: std/fs.go, reason: staged}
             - {file: std/magus.go, reason: staged}
             - {file: symbol.go, reason: staged}
-            - {file: watchdog.go, reason: staged}
+            - {file: internal/workspace/lock/watchdog.go, reason: staged}
 
       secretfields:
         type: module

@@ -1,4 +1,4 @@
-package magus
+package lock
 
 import (
 	"context"
@@ -11,16 +11,13 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/cache"
-	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/file/record"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// stalledProgress is a heartbeat that recorded one step and then went quiet, which is the
-// shape of the 2026-09-04 wedge: a target started, its log was opened, and nothing ever
-// beat again while the run held every project lock.
+// Simulate a target that began work and then stopped reporting progress.
 func stalledProgress() *cache.Progress {
 	p := cache.NewProgress()
 	p.Record(cache.Mark{
@@ -30,15 +27,12 @@ func stalledProgress() *cache.Progress {
 	return p
 }
 
-// TestStallWatchdogAbortsAQuietInvocation fabricates a stall and pins what the abort
-// says: the code, the last step that ran, how long it has been quiet, and the log path a
-// reader can open. Without those three fields the diagnostic is just another cancellation.
 func TestStallWatchdogAbortsAQuietInvocation(t *testing.T) {
-	m := &Magus{cfg: config.Config{StallTimeout: 60 * time.Millisecond}}
+	timeout := 60 * time.Millisecond
 	prog := stalledProgress()
 
-	ctx, stall := m.watchForStall(t.Context(), prog, nil)
-	defer stall.close()
+	ctx, stall := WatchForStall(t.Context(), prog, timeout, nil, nil)
+	defer stall.Close()
 
 	select {
 	case <-ctx.Done():
@@ -46,7 +40,7 @@ func TestStallWatchdogAbortsAQuietInvocation(t *testing.T) {
 		t.Fatal("the watchdog never fired on a heartbeat that stopped beating")
 	}
 
-	err := stall.verdict(ctx.Err())
+	err := stall.Verdict(ctx.Err())
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, types.InvocationStalled), "the abort carries MGS3012, got %v", err)
 	assert.Contains(t, err.Error(), "docs:graph-generate (executing)", "it names the last step that ran")
@@ -65,11 +59,11 @@ func TestStallWatchdogAbortsAQuietInvocation(t *testing.T) {
 // windows untouched.
 func TestStallWatchdogLeavesAProgressingRunAlone(t *testing.T) {
 	const window = 500 * time.Millisecond
-	m := &Magus{cfg: config.Config{StallTimeout: window}}
+	timeout := window
 	prog := stalledProgress()
 
-	ctx, stall := m.watchForStall(t.Context(), prog, nil)
-	defer stall.close()
+	ctx, stall := WatchForStall(t.Context(), prog, timeout, nil, nil)
+	defer stall.Close()
 
 	// Three windows of a target that never finishes and never starts another, producing
 	// only output lines. That is the single-long-target shape a naive watchdog kills.
@@ -83,31 +77,27 @@ func TestStallWatchdogLeavesAProgressingRunAlone(t *testing.T) {
 	}
 
 	require.NoError(t, ctx.Err(), "a beating heartbeat is not a stall")
-	require.NoError(t, stall.verdict(nil), "and nothing is reported")
+	require.NoError(t, stall.Verdict(nil), "and nothing is reported")
 }
 
-// TestStallWatchdogOffDoesNotFire is the fails-without-the-fix proof for the test above
-// it: the SAME fabricated stall, with the watchdog turned off, is not caught. Every
-// assertion in TestStallWatchdogAbortsAQuietInvocation depends on the watchdog running,
-// and this is what shows it.
 func TestStallWatchdogOffDoesNotFire(t *testing.T) {
-	m := &Magus{cfg: config.Config{StallTimeout: -1}}
+	timeout := time.Duration(-1)
 	prog := stalledProgress()
 
-	ctx, stall := m.watchForStall(t.Context(), prog, nil)
-	defer stall.close()
+	ctx, stall := WatchForStall(t.Context(), prog, timeout, nil, nil)
+	defer stall.Close()
 
 	time.Sleep(300 * time.Millisecond) // five times the window the armed test trips on
 	require.NoError(t, ctx.Err(), "a disabled watchdog cancels nothing")
-	require.NoError(t, stall.verdict(nil), "and reports nothing")
+	require.NoError(t, stall.Verdict(nil), "and reports nothing")
 }
 
 // TestStallWatchdogDefaultsToOn keeps the net universal: an unset stall_timeout must arm
 // the built-in window, not disable the watchdog the way an unset target_timeout does.
 func TestStallWatchdogDefaultsToOn(t *testing.T) {
-	m := &Magus{}
-	ctx, stall := m.watchForStall(t.Context(), cache.NewProgress(), nil)
-	defer stall.close()
+	timeout := time.Duration(0)
+	ctx, stall := WatchForStall(t.Context(), cache.NewProgress(), timeout, nil, nil)
+	defer stall.Close()
 	require.NoError(t, ctx.Err())
 	assert.NotEqual(t, t.Context(), ctx, "an armed watchdog hands back its own cancellable context")
 	assert.Equal(t, time.Minute, stallPollInterval(defaultStallTimeout), "a long window is polled at the ceiling")
@@ -116,26 +106,24 @@ func TestStallWatchdogDefaultsToOn(t *testing.T) {
 // TestStallVerdictKeepsAnOrdinaryError pins that the swap is not a blanket override: a run
 // that failed on its own account must keep reporting its own failure.
 func TestStallVerdictKeepsAnOrdinaryError(t *testing.T) {
-	m := &Magus{cfg: config.Config{StallTimeout: time.Hour}}
-	_, stall := m.watchForStall(t.Context(), cache.NewProgress(), nil)
-	defer stall.close()
+	timeout := time.Hour
+	_, stall := WatchForStall(t.Context(), cache.NewProgress(), timeout, nil, nil)
+	defer stall.Close()
 
 	own := errors.New("lint failed")
-	assert.Same(t, own, stall.verdict(own))
+	assert.Same(t, own, stall.Verdict(own))
 }
 
-// The abort has to FREE the locks, not merely ask the run to unwind. Cancelling alone
-// returns them when executeStages returns, so a stall that does not answer its context
-// holds every project lock for good while the terminal reports it aborted.
+// Cancellation alone leaves other runs blocked.
 func TestStallWatchdogReleasesTheLocksItAborts(t *testing.T) {
-	m := &Magus{cfg: config.Config{StallTimeout: 60 * time.Millisecond}}
+	timeout := 60 * time.Millisecond
 	released := make(chan struct{})
 	var once sync.Once
 
-	ctx, stall := m.watchForStall(t.Context(), stalledProgress(), func() {
+	ctx, stall := WatchForStall(t.Context(), stalledProgress(), timeout, nil, func() {
 		once.Do(func() { close(released) })
 	})
-	defer stall.close()
+	defer stall.Close()
 
 	select {
 	case <-released:
@@ -145,31 +133,29 @@ func TestStallWatchdogReleasesTheLocksItAborts(t *testing.T) {
 	assert.Error(t, ctx.Err(), "the release happens on the abort path, so the run is already cancelled")
 }
 
-// A run that finished on its own must not have its successor's locks freed by a late
-// tick, which is what a poller acting on a tick that raced its own stop would do.
+// A late tick must not cancel a completed run.
 func TestStallWatchdogDoesNotReleaseAfterClose(t *testing.T) {
-	m := &Magus{cfg: config.Config{StallTimeout: 20 * time.Millisecond}}
+	timeout := 20 * time.Millisecond
 	var releases atomic.Int32
 
-	_, stall := m.watchForStall(t.Context(), cache.NewProgress(), func() { releases.Add(1) })
-	stall.close()
+	_, stall := WatchForStall(t.Context(), cache.NewProgress(), timeout, nil, func() { releases.Add(1) })
+	stall.Close()
 	time.Sleep(80 * time.Millisecond)
 
 	assert.Zero(t, releases.Load(), "a stopped watchdog must never release")
 }
 
 // gateHold builds a hold over one locked project, the shape watchForSupersede polls.
-func gateHold(t *testing.T, project string, opts ...lockerOption) *projectHold {
+func gateHold(t *testing.T, project string, opts ...option) *Hold {
 	t.Helper()
 	l := newProjectLocker(t.TempDir(), testWorkspaceRoot, opts...)
 	l.started = time.Now().Add(-time.Minute)
 	unlock, err := l.acquire(t.Context(), project)
 	require.NoError(t, err)
-	return &projectHold{unlock: unlock, locker: l, paths: []string{project}}
+	return &Hold{unlock: unlock, locker: l, paths: []string{project}}
 }
 
-// deadPID is the pid of a process that has already exited: a real pid the kernel has
-// reaped, which is what a marker left by a killed gate carries.
+// Reap the process before using its PID.
 func deadPID(t *testing.T) int {
 	t.Helper()
 	cmd := exec.Command("true")
@@ -178,23 +164,19 @@ func deadPID(t *testing.T) int {
 }
 
 // requestYield writes the request a later gate on the same tree would leave.
-func requestYield(t *testing.T, hold *projectHold, project string) {
+func requestYield(t *testing.T, hold *Hold, project string) {
 	t.Helper()
 	later := newProjectLocker("", testWorkspaceRoot, asGate())
 	require.NoError(t, record.Write(hold.locker.yieldPath(project), later.selfRecord(t.Context(), time.Now())))
 }
 
-// TestSupersedeWatchCancelsAndKeepsTheLocks pins what the watch does when the request
-// arrives: it cancels with MGS3014 as the cause, and nothing more. The locks stay with
-// the run until its own unwind releases them, since a successor taking them while this
-// run's subprocesses are still being torn down would have two gates on one tree.
 func TestSupersedeWatchCancelsAndKeepsTheLocks(t *testing.T) {
 	quickSupersede(t, 5*time.Second)
 	hold := gateHold(t, "app", asGate())
-	defer hold.release()
+	defer hold.Release()
 
-	ctx, watch := (&Magus{}).watchForSupersede(t.Context(), hold)
-	defer watch.close()
+	ctx, watch := WatchForSupersede(t.Context(), hold)
+	defer watch.Close()
 	requestYield(t, hold, "app")
 
 	select {
@@ -203,9 +185,9 @@ func TestSupersedeWatchCancelsAndKeepsTheLocks(t *testing.T) {
 		t.Fatal("the watch never cancelled the run")
 	}
 	assert.ErrorIs(t, context.Cause(ctx), types.GateSuperseded, "the cause is what tells the run apart from a Ctrl-C")
-	assert.ErrorIs(t, watch.verdict(nil), types.GateSuperseded)
+	assert.ErrorIs(t, watch.Verdict(nil), types.GateSuperseded)
 	var stated interface{ ExitCode() int }
-	require.ErrorAs(t, watch.verdict(nil), &stated)
+	require.ErrorAs(t, watch.Verdict(nil), &stated)
 	assert.Equal(t, supersedeExit, stated.ExitCode())
 
 	assert.True(t, lockIsHeld(hold.locker.lockPath("app")),
@@ -216,10 +198,10 @@ func TestSupersedeWatchCancelsAndKeepsTheLocks(t *testing.T) {
 func TestSupersedeWatchStopsBackgroundWorkForAnyRun(t *testing.T) {
 	quickSupersede(t, 5*time.Second)
 	hold := gateHold(t, "app", asBackground())
-	defer hold.release()
+	defer hold.Release()
 
-	ctx, watch := (&Magus{}).watchForSupersede(t.Context(), hold)
-	defer watch.close()
+	ctx, watch := WatchForSupersede(t.Context(), hold)
+	defer watch.Close()
 	later := newProjectLocker("", testWorkspaceRoot)
 	rec := later.selfRecord(t.Context(), time.Now())
 	rec.Command = "magus run go-test ."
@@ -230,45 +212,40 @@ func TestSupersedeWatchStopsBackgroundWorkForAnyRun(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the refresh never stopped for the run")
 	}
-	verdict := watch.verdict(nil)
+	verdict := watch.Verdict(nil)
 	assert.ErrorIs(t, verdict, types.GateSuperseded)
 	assert.ErrorContains(t, verdict, "magus run go-test .")
 	var stated interface{ ExitCode() int }
 	require.ErrorAs(t, verdict, &stated)
-	assert.Equal(t, lockContendedExit, stated.ExitCode(), "a refresh that gave way is no failed index")
+	assert.Equal(t, ContendedExit, stated.ExitCode(), "a refresh that gave way is no failed index")
 }
 
-// TestSupersedeWatchIgnoresANonGate is the containment: only a gate is superseded, so an
-// ordinary run holding the same lock must never be aborted by a marker beside it.
 func TestSupersedeWatchIgnoresANonGate(t *testing.T) {
 	quickSupersede(t, 5*time.Second)
 	hold := gateHold(t, "app")
-	defer hold.release()
+	defer hold.Release()
 
-	ctx, watch := (&Magus{}).watchForSupersede(t.Context(), hold)
-	defer watch.close()
+	ctx, watch := WatchForSupersede(t.Context(), hold)
+	defer watch.Close()
 	requestYield(t, hold, "app")
 	time.Sleep(100 * time.Millisecond)
 
 	require.NoError(t, ctx.Err(), "a non-gate holder is never aborted by a marker")
-	require.NoError(t, watch.verdict(nil))
+	require.NoError(t, watch.Verdict(nil))
 }
 
-// TestSupersedeWatchIgnoresADeadRequester: a later gate killed while parked leaves its
-// marker behind, and the next gate that started before the marker would otherwise read it
-// as live and stop for a successor that is not there.
 func TestSupersedeWatchIgnoresADeadRequester(t *testing.T) {
 	quickSupersede(t, 5*time.Second)
 	hold := gateHold(t, "app", asGate())
-	defer hold.release()
+	defer hold.Release()
 
 	later := newProjectLocker("", testWorkspaceRoot, asGate())
 	rec := later.selfRecord(t.Context(), time.Now())
 	rec.PID = deadPID(t)
 	require.NoError(t, record.Write(hold.locker.yieldPath("app"), rec))
 
-	ctx, watch := (&Magus{}).watchForSupersede(t.Context(), hold)
-	defer watch.close()
+	ctx, watch := WatchForSupersede(t.Context(), hold)
+	defer watch.Close()
 	time.Sleep(100 * time.Millisecond)
 
 	require.NoError(t, ctx.Err(), "a request nobody is waiting on stops nothing")
@@ -281,13 +258,13 @@ func TestSupersedeWatchIgnoresADeadRequester(t *testing.T) {
 func TestSupersedeWatchDoesNotCancelAfterClose(t *testing.T) {
 	quickSupersede(t, 5*time.Second)
 	hold := gateHold(t, "app", asGate())
-	defer hold.release()
+	defer hold.Release()
 
-	ctx, watch := (&Magus{}).watchForSupersede(t.Context(), hold)
-	watch.close()
+	ctx, watch := WatchForSupersede(t.Context(), hold)
+	watch.Close()
 	requestYield(t, hold, "app")
 	time.Sleep(80 * time.Millisecond)
 
-	require.NoError(t, watch.verdict(nil), "a stopped watch must never trip")
+	require.NoError(t, watch.Verdict(nil), "a stopped watch must never trip")
 	assert.ErrorIs(t, context.Cause(ctx), context.Canceled, "close cancels plainly, never with a verdict")
 }

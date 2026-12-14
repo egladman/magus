@@ -1,9 +1,8 @@
-package magus
+package lock
 
 import (
 	"context"
 	"fmt"
-	"github.com/egladman/magus/libs/safetyscissors/budget"
 	"github.com/egladman/magus/types/daemon"
 	"log/slog"
 	"os"
@@ -16,78 +15,15 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"github.com/egladman/magus/internal/cache"
-	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/file/record"
-	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/pipe"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/report"
 	"github.com/egladman/magus/internal/sys/pid"
-	"github.com/egladman/magus/types"
 )
 
-// MachineClaims is what a run of targets, under charms and with extraArgs forwarded,
-// would ask the machine budget for: one claim per step the run admits, sized as the run
-// sizes it. `magus doctor` reads these.
-//
-// The steps are the selected targets and every ctx.needs member they reach, in
-// any project, transitively. A cacheable composer's members name it as Under.
-func (m *Magus) MachineClaims(ctx context.Context, targets []types.Target, charms, extraArgs []string) []budget.Claim {
-	size := newClaimSizer(m.measuredRuns(m.loadHistory(ctx)), forecast.NewShape(charms, extraArgs), m.chainReadsCharm)
-	capacity := m.limiter().Capacity()
-	out := make([]budget.Claim, 0, len(targets))
-	seen := map[types.TargetRef]bool{}
-	var claim func(p *types.Project, target string, composer *cache.Step)
-	claim = func(p *types.Project, target string, composer *cache.Step) {
-		ref := types.TargetRef{Project: p.Path, Target: target}
-		if seen[ref] {
-			return
-		}
-		seen[ref] = true
-		var step cache.Step
-		var under string
-		if composer != nil && !composer.NoCache {
-			step = m.inlineStep(p, target, size)
-			under = types.TargetRef{Project: composer.ProjectPath, Target: composer.Target}.Ref()
-		} else {
-			step = m.buildStep(p, target)
-			if size != nil {
-				if m.sizeClaim(ctx, &step, p, target, size); step.ClaimErr != nil {
-					slog.WarnContext(ctx, "slot claim unresolved; the run fails this step at admission",
-						slog.String("project", p.Path), slog.String("target", target), attr.Error(step.ClaimErr))
-				}
-			}
-		}
-		slots := max(step.Slots, 1)
-		if capacity > 0 {
-			slots = min(slots, capacity)
-		}
-		out = append(out, budget.Claim{
-			Project: p.Path, Target: target, DeclaredBy: step.MemoryDeclaredBy, Under: under,
-			MemoryMB: step.MemoryMB, Profile: step.MemoryProfile, Sizing: step.MemorySizing, Slots: slots,
-			SlotsFloor: min(step.SlotsFloor, slots),
-		})
-		for _, member := range p.TargetChains[target] {
-			owner := p
-			if member.Project != "" {
-				owner = m.Get(member.Project)
-			}
-			if owner != nil {
-				claim(owner, member.Target, &step)
-			}
-		}
-	}
-	for _, t := range targets {
-		if p := m.Get(t.Path); p != nil {
-			claim(p, t.Name, nil)
-		}
-	}
-	return out
-}
-
 // withStdio hands the locker its invocation's standard streams. See pipe.Stdio.
-func withStdio(s *pipe.Stdio) lockerOption { return func(l *projectLocker) { l.stdio = s } }
+func withStdio(s *pipe.Stdio) option { return func(l *projectLocker) { l.stdio = s } }
 
 const (
 	holdsSuffix    = ".holds"
@@ -97,11 +33,7 @@ const (
 	pipeWaitQuietFor = time.Second
 )
 
-// holdsRecord is a run's complete lock set, published once every lock is taken. The
-// stage downstream of it reads it to learn which projects it will not get.
-//
-// It is paired with a flock the publisher holds for as long as the locks, so a record
-// left by a killed publisher reads as absent rather than as a live claim.
+// Publish only complete sets. The flock distinguishes live stages from stale records.
 type holdsRecord struct {
 	PID      int    `record:"pid"`
 	Inv      string `record:"invocation,omitempty"`
@@ -140,22 +72,20 @@ func (l *projectLocker) publishHolds(ctx context.Context, paths []string) func()
 	}
 	rec := holdsRecord{PID: os.Getpid(), Inv: recorder.InvocationIDFromContext(ctx), Projects: strings.Join(canonicalProjects(paths), "\n")}
 	if record.Write(base, rec) != nil {
-		_ = fl.Unlock()
-		_ = os.Remove(base + ".lock")
+		releaseFlock(fl)
+		_ = os.Remove(base + ".lock") // Readers ignore unlocked markers.
 		return func() {}
 	}
 	// The record goes before the flock, so no reader ever sees a live publisher's record
 	// with its flock free.
 	return func() {
-		_ = record.Remove(base)
-		_ = fl.Unlock()
-		_ = os.Remove(base + ".lock")
+		_ = record.Remove(base) // Readers verify the flock before trusting the record.
+		releaseFlock(fl)
+		_ = os.Remove(base + ".lock") // Readers ignore unlocked markers.
 	}
 }
 
-// settledProjects returns the projects pid has published as its complete lock set, and
-// false when it has published none that is live: it has not finished taking its locks,
-// has released them, or never takes any. A dead publisher's record is swept.
+// An unsettled stage may still claim any project.
 func (l *projectLocker) settledProjects(procID int) ([]string, bool) {
 	matches, _ := filepath.Glob(filepath.Join(l.pipeDir(), fmt.Sprintf("%s-*%s", strconv.Itoa(procID), holdsSuffix)))
 	var out []string
@@ -166,8 +96,8 @@ func (l *projectLocker) settledProjects(procID int) ([]string, bool) {
 			continue
 		}
 		if !lockIsHeld(path + ".lock") {
-			_ = record.Remove(path)
-			_ = os.Remove(path + ".lock")
+			_ = record.Remove(path)       // Unlocked records are already ignored.
+			_ = os.Remove(path + ".lock") // A stale marker cannot claim a project.
 			continue
 		}
 		settled = true
@@ -176,13 +106,7 @@ func (l *projectLocker) settledProjects(procID int) ([]string, bool) {
 	return out, settled
 }
 
-// awaitUpstream holds this run back, before it takes any lock, while a magus upstream of
-// it in a shell pipe holds or may yet take a project in paths. See pipe.Stdio.
-//
-// It returns the relay now feeding stdin, or nil when it did not wait, and every proven
-// upstream stage. It never waits on an unrelated process: every upstream is proven from
-// the kernel to write this run's stdin, directly or through other magus stages, and to
-// run this same executable.
+// Waiting after acquisition could block the stage that must finish first.
 func (l *projectLocker) awaitUpstream(ctx context.Context, paths []string) (*pipe.Spool, []pipe.Stage, error) {
 	if l.stdio == nil || l.stdio.Stdin == nil {
 		return nil, nil, nil
@@ -234,9 +158,7 @@ func (l *projectLocker) waitBlocking(ctx context.Context, ups []pipe.Stage, bloc
 	t := time.NewTicker(lockPollEvery)
 	defer t.Stop()
 	for len(blocking) > 0 {
-		// An upstream that has yet to settle usually does so within a workspace load, and
-		// a line for every streaming pipe would be noise. A real conflict, or a wait that
-		// drags, is said at once.
+		// Give the upstream stage time to publish its lock set.
 		if !announced && (blocking[0].conflict || time.Since(start) >= pipeWaitQuietFor) {
 			l.emitPipeWait(ctx, blocking[0].stage)
 			retract = l.writePipeWait(ctx, blocking[0].stage)
@@ -312,7 +234,7 @@ func canonicalProjects(paths []string) []string {
 // looks hung.
 func (l *projectLocker) emitPipeWait(ctx context.Context, up pipe.Stage) {
 	if l.rw != nil {
-		_ = report.Record(l.rw, report.LockPipeWait{UpstreamPID: up.PID, Command: up.Command()})
+		_ = report.Record(l.rw, report.LockPipeWait{UpstreamPID: up.PID, Command: up.Command()}) // Reporting cannot change the wait decision.
 		return
 	}
 	fmt.Fprintf(l.out, "magus: waiting for pid %d (%s), upstream of this run in a pipe, to finish with the projects this run needs before taking their locks.\n",
@@ -335,16 +257,10 @@ func (l *projectLocker) writePipeWait(ctx context.Context, up pipe.Stage) func()
 	if record.Write(path, rec) != nil {
 		return func() {}
 	}
-	return func() { _ = record.Remove(path) }
+	return func() { _ = record.Remove(path) } // The next reader sweeps abandoned wait records.
 }
 
-// PipeWaits reports every run in this workspace waiting, before taking its locks, on the
-// magus upstream of it in a pipe. A record whose waiter has exited is swept.
-func (m *Magus) PipeWaits() []daemon.PipeWait {
-	return pipeWaits(resolveCacheDir(m.ws.Root, m.cfg), m.ws.Root)
-}
-
-func pipeWaits(cacheDir, workspaceRoot string) []daemon.PipeWait {
+func PipeWaits(cacheDir, workspaceRoot string) []daemon.PipeWait {
 	matches, _ := filepath.Glob(filepath.Join(pipe.Dir(cacheDir, workspaceRoot), "*"+pipeWaitSuffix))
 	var out []daemon.PipeWait
 	for _, path := range matches {
@@ -353,7 +269,7 @@ func pipeWaits(cacheDir, workspaceRoot string) []daemon.PipeWait {
 			continue
 		}
 		if !pid.Alive(rec.PID) {
-			_ = record.Remove(path)
+			_ = record.Remove(path) // Unlocked records are already ignored.
 			continue
 		}
 		out = append(out, daemon.PipeWait{

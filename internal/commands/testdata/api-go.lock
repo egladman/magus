@@ -191,8 +191,8 @@ github.com/egladman/magus.Magus.SymbolFreshnessEnv method(ptr) func() []string
 github.com/egladman/magus.Magus.SymbolGaps method(ptr) func(ctx context.Context) ([]github.com/egladman/magus/types.KnowledgeSymbolGap, bool)
 github.com/egladman/magus.Magus.SymbolIndexStatus method(ptr) func(ctx context.Context) []github.com/egladman/magus/types.SymbolIndexStatus
 github.com/egladman/magus.Magus.SymbolIndexStatusByStamp method(ptr) func(ctx context.Context) []github.com/egladman/magus/types.SymbolIndexStatus
-github.com/egladman/magus.Magus.SymbolOccurrences method(ptr) func(ctx context.Context, key string) (SymbolOccurrenceRead, bool)
-github.com/egladman/magus.Magus.SymbolsOccurrences method(ptr) func(ctx context.Context, keys []string) (map[string]SymbolOccurrenceRead, bool)
+github.com/egladman/magus.Magus.SymbolOccurrences method(ptr) func(ctx context.Context, key string) (github.com/egladman/magus/types.SymbolOccurrenceRead, bool)
+github.com/egladman/magus.Magus.SymbolsOccurrences method(ptr) func(ctx context.Context, keys []string) (map[string]github.com/egladman/magus/types.SymbolOccurrenceRead, bool)
 github.com/egladman/magus.Magus.TailLog method(ptr) func(projectPath string, target string) (logPath string, err error)
 github.com/egladman/magus.Magus.TargetGraph method(ptr) func(ctx context.Context) (github.com/egladman/magus/types.TargetGraphOutput, error)
 github.com/egladman/magus.Magus.TargetSandboxes method(ptr) func() map[string]github.com/egladman/magus/spells.Sandbox
@@ -268,10 +268,6 @@ github.com/egladman/magus.SpellCache.Skipped field int
 github.com/egladman/magus.SpellCache.Spell field string
 github.com/egladman/magus.SpellCache.Transferred field int64
 github.com/egladman/magus.StepRule type func(ctx context.Context, req github.com/egladman/magus/libs/safetyscissors/step.Request) (github.com/egladman/magus/libs/safetyscissors/verdict.Verdict, error)
-github.com/egladman/magus.SymbolOccurrenceRead type = github.com/egladman/magus/internal/workspace/graph.SymbolOccurrenceRead
-github.com/egladman/magus.SymbolOccurrenceRead.Files field []github.com/egladman/magus/types.SymbolOccurrenceFile
-github.com/egladman/magus.SymbolOccurrenceRead.Names field []string
-github.com/egladman/magus.SymbolOccurrenceRead.Unreadable field []github.com/egladman/magus/types.KnowledgeSymbolGap
 github.com/egladman/magus.SymbolRefresh type struct
 github.com/egladman/magus.SymbolRefresh.Indexed field time.Duration
 github.com/egladman/magus.SymbolRefresh.Problems field []string
@@ -4418,6 +4414,10 @@ github.com/egladman/magus/types.SymbolOccurrenceFile.Occurrences field []SymbolO
 github.com/egladman/magus/types.SymbolOccurrenceFile.Stale field bool "json:\"stale,omitempty\" yaml:\"stale,omitempty\""
 github.com/egladman/magus/types.SymbolOccurrenceFile.Test field bool "json:\"test,omitempty\" yaml:\"test,omitempty\""
 github.com/egladman/magus/types.SymbolOccurrenceMismatch const SymbolOccurrenceStatus = "mismatch"
+github.com/egladman/magus/types.SymbolOccurrenceRead type struct
+github.com/egladman/magus/types.SymbolOccurrenceRead.Files field []SymbolOccurrenceFile
+github.com/egladman/magus/types.SymbolOccurrenceRead.Names field []string
+github.com/egladman/magus/types.SymbolOccurrenceRead.Unreadable field []KnowledgeSymbolGap
 github.com/egladman/magus/types.SymbolOccurrenceStatus type string
 github.com/egladman/magus/types.SymbolOccurrenceUnreadable const SymbolOccurrenceStatus = "unreadable"
 github.com/egladman/magus/types.SymbolOccurrenceVerified const SymbolOccurrenceStatus = "verified"

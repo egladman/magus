@@ -1,10 +1,11 @@
-package magus
+package lock
 
 import (
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/egladman/magus/libs/testkit"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,11 +25,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestSameProjectExclusiveFailsFastThenSucceedsAfterRelease proves two exclusive
-// holders of the SAME project's lock cannot overlap: the second is refused immediately
-// while the first holds it (magus never waits on another magus process), and succeeds
-// once the first releases. Uses two OS processes (a subprocess holds the lock) so it
-// exercises the real kernel flock, not an in-process handle.
+func TestMain(m *testing.M) {
+	testkit.Main(m, "LOCKTEST_*", "PIPETEST_*")
+}
+
 func TestSameProjectExclusiveFailsFastThenSucceedsAfterRelease(t *testing.T) {
 	cacheDir := t.TempDir()
 	lockDir := workspace.LocksDir(cacheDir, testWorkspaceRoot)
@@ -40,8 +40,7 @@ func TestSameProjectExclusiveFailsFastThenSucceedsAfterRelease(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 
-	// Wait until the subprocess has actually taken the lock (it signals by
-	// creating a ready file), so we know our acquire genuinely contends.
+	// Wait for acquisition before testing contention.
 	waitForFile(t, filepath.Join(lockDir, "app", "ready"), 3*time.Second)
 
 	locker := newProjectLocker(cacheDir, testWorkspaceRoot)
@@ -50,9 +49,9 @@ func TestSameProjectExclusiveFailsFastThenSucceedsAfterRelease(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("acquire against a held lock took %v; want an immediate refusal", elapsed)
 	}
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) {
-		t.Fatalf("want *lockContendedError while the subprocess holds it, got %v", err)
+		t.Fatalf("want *contendedError while the subprocess holds it, got %v", err)
 	}
 
 	if err := cmd.Wait(); err != nil {
@@ -65,8 +64,6 @@ func TestSameProjectExclusiveFailsFastThenSucceedsAfterRelease(t *testing.T) {
 	release()
 }
 
-// TestDifferentProjectsNoContention proves two DIFFERENT projects' exclusive
-// locks are held concurrently, with no false contention.
 func TestDifferentProjectsNoContention(t *testing.T) {
 	locker := newProjectLocker(t.TempDir(), testWorkspaceRoot)
 
@@ -100,14 +97,11 @@ func TestReleaseFrees(t *testing.T) {
 	rel2()
 }
 
-// TestReleasedOnProcessExit proves the OS releases the lock when the holding
-// process exits (crash-safety), without any explicit unlock: the subprocess is
-// killed while holding the lock, and we then acquire it.
 func TestReleasedOnProcessExit(t *testing.T) {
 	cacheDir := t.TempDir()
 	lockDir := workspace.LocksDir(cacheDir, testWorkspaceRoot)
 
-	// Hold effectively forever; we kill it.
+	// Kill the holder before its timer expires.
 	cmd := helperHold(t, cacheDir, "svc", 60_000)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start holder: %v", err)
@@ -131,7 +125,7 @@ func TestReleasedOnProcessExit(t *testing.T) {
 
 // TestContendedAcquireFailsFast pins the owner decision: magus never waits on another
 // magus process. A project lock held by a different process is refused immediately with
-// *lockContendedError, naming the holder, rather than blocked on.
+// *contendedError, naming the holder, rather than blocked on.
 func TestContendedAcquireFailsFast(t *testing.T) {
 	cacheDir := t.TempDir()
 	lockDir := workspace.LocksDir(cacheDir, testWorkspaceRoot)
@@ -155,16 +149,14 @@ func TestContendedAcquireFailsFast(t *testing.T) {
 	if time.Since(start) > time.Second {
 		t.Fatalf("acquire blocked instead of failing fast")
 	}
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) {
-		t.Fatalf("want *lockContendedError error, got %v", err)
+		t.Fatalf("want *contendedError error, got %v", err)
 	}
 	if c.Project != "p" {
 		t.Fatalf("Contended.Project = %q, want %q", c.Project, "p")
 	}
 
-	// A fail-fast that cannot say who won is not actionable, and pid, command, age and
-	// the held project (above) are what a caller needs to go look.
 	msg := c.Error()
 	for _, want := range []string{
 		fmt.Sprintf("pid %d", cmd.Process.Pid),
@@ -182,9 +174,6 @@ func TestContendedAcquireFailsFast(t *testing.T) {
 	}
 }
 
-// TestAcquireAllSortedNoDeadlock proves multi-project acquisition in sorted order is
-// deadlock-safe where acquires queue: two invocations of one process each lock the same
-// set given in OPPOSING orders and both complete.
 func TestAcquireAllSortedNoDeadlock(t *testing.T) {
 	cacheDir := t.TempDir()
 	sets := [][]string{{"a", "b", "c"}, {"c", "b", "a"}}
@@ -213,9 +202,6 @@ func TestAcquireAllSortedNoDeadlock(t *testing.T) {
 	}
 }
 
-// TestAcquireAllReleasesOnContention proves acquireAll rolls back whatever it already
-// holds when a later lock in the sorted set is held by a different process, rather than
-// leaving a partial acquisition in place.
 func TestAcquireAllReleasesOnContention(t *testing.T) {
 	cacheDir := t.TempDir()
 	lockDir := workspace.LocksDir(cacheDir, testWorkspaceRoot)
@@ -229,9 +215,9 @@ func TestAcquireAllReleasesOnContention(t *testing.T) {
 
 	locker := newProjectLocker(cacheDir, testWorkspaceRoot)
 	_, err := locker.acquireAll(context.Background(), []string{"a", "b", "c"})
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) {
-		t.Fatalf("want *lockContendedError for the held project, got %v", err)
+		t.Fatalf("want *contendedError for the held project, got %v", err)
 	}
 	if c.Project != "b" {
 		t.Fatalf("Contended.Project = %q, want %q", c.Project, "b")
@@ -246,10 +232,6 @@ func TestAcquireAllReleasesOnContention(t *testing.T) {
 	relA()
 }
 
-// TestInProcessContentionQueues pins the server shape: two unrelated invocations in ONE
-// process (two adopted clients, or a client and the symbol indexer) contend for a project.
-// flock conflicts per open file description, so without in-process arbitration the second
-// is refused as "another magus process" naming its own pid.
 func TestInProcessContentionQueues(t *testing.T) {
 	cacheDir := t.TempDir()
 	first := newProjectLocker(cacheDir, testWorkspaceRoot)
@@ -296,10 +278,6 @@ func TestInProcessContentionQueues(t *testing.T) {
 	}
 }
 
-// TestASiblingOfTheSameRunIsAwaited pins cross-process contention inside one root
-// invocation: a ci target whose parallel steps each shell `magus run build libs/shared`
-// runs two child processes under one root. They belong to one run, so the later child
-// waits for its sibling; a holder under any other root is still refused.
 func TestASiblingOfTheSameRunIsAwaited(t *testing.T) {
 	const root = "1:inv-root"
 	cases := []struct {
@@ -330,9 +308,9 @@ func TestASiblingOfTheSameRunIsAwaited(t *testing.T) {
 			l := newProjectLocker(cacheDir, testWorkspaceRoot)
 			rel, err := l.acquire(ctx, "libs/shared")
 			if !tc.wantWait {
-				var c *lockContendedError
+				var c *contendedError
 				if !errors.As(err, &c) {
-					t.Fatalf("want *lockContendedError for a holder under another root, got %v", err)
+					t.Fatalf("want *contendedError for a holder under another root, got %v", err)
 				}
 				return
 			}
@@ -370,11 +348,6 @@ func TestLockPathMirrorsProjectTree(t *testing.T) {
 // the locker only hashes it to keep one workspace's locks out of another's.
 const testWorkspaceRoot = "/ws"
 
-// TestLockNamespaceIsPerWorkspace proves a SHARED cache dir does not merge two
-// workspaces' locks. An absolute cache.dir (or MAGUS_CACHE_DIR) resolves to the same
-// path for every root (that is the point, one cache), but it used to collapse the
-// lock tree too, so an unrelated checkout's project "." blocked on this one's and
-// presented as a hang rather than an error.
 func TestLockNamespaceIsPerWorkspace(t *testing.T) {
 	const shared = "/cache"
 	a := newProjectLocker(shared, "/ws/one")
@@ -391,15 +364,7 @@ func TestLockNamespaceIsPerWorkspace(t *testing.T) {
 	}
 }
 
-// --- test helpers -----------------------------------------------------------
-
-// helperHold builds a command that runs TestHelperHold in a subprocess, which
-// acquires the given project's exclusive lock, signals readiness, and holds for
-// holdMS milliseconds. Running in a separate process exercises the real OS lock.
-//
-// env is appended last, so it can hand the holder an ancestry (LOCKTEST_ANCESTORS), its
-// own invocation id (LOCKTEST_INV), or gate status (LOCKTEST_GATE=1). Every name is a
-// LOCKTEST_* one because TestMain keeps only that prefix.
+// Run the test binary as an independent lock holder.
 func helperHold(t *testing.T, cacheDir, project string, holdMS int, env ...string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=TestHelperHold")
@@ -431,7 +396,7 @@ func TestHelperHold(t *testing.T) {
 	if inv := os.Getenv("LOCKTEST_INV"); inv != "" {
 		ctx = recorder.WithInvocationID(types.AppendInvocationAncestor(ctx, os.Getpid(), inv), inv)
 	}
-	opts := []lockerOption{withCommandLine(os.Args)}
+	opts := []option{withCommandLine(os.Args)}
 	if os.Getenv("LOCKTEST_GATE") == "1" {
 		opts = append(opts, asGate())
 	}
@@ -442,7 +407,6 @@ func TestHelperHold(t *testing.T) {
 	}
 	defer rel()
 
-	// Beside the lock file the locker actually took, so the layout lives in ONE place.
 	if err := os.WriteFile(filepath.Join(filepath.Dir(locker.lockPath(project)), "ready"), []byte("1"), 0o644); err != nil {
 		t.Fatalf("helper write ready: %v", err)
 	}
@@ -461,10 +425,6 @@ func waitForFile(t *testing.T, path string, within time.Duration) {
 	t.Fatalf("timed out waiting for %s", path)
 }
 
-// TestLockOwnerNamesTheHolder pins the observability half of the lock: flock decides
-// exclusion, this decides whether a blocked run can say WHO it is waiting on. A wait
-// message that can only say "another magus process" is what turned a six-day-old
-// orphan into an investigation.
 func TestLockOwnerNamesTheHolder(t *testing.T) {
 	l := newProjectLocker(t.TempDir(), testWorkspaceRoot)
 
@@ -487,29 +447,16 @@ func TestLockOwnerNamesTheHolder(t *testing.T) {
 	}
 }
 
-// ancestryContext builds the context a magus invocation runs under: the ancestry it inherited
-// plus its own id last, exactly as BeginInvocation assembles it. The ids belong to this
-// process, because that is the only pid a test can make the lock's owner record carry.
 func ancestryContext(t *testing.T, ids ...string) context.Context {
 	t.Helper()
 	ctx := context.Background()
 	for _, id := range ids {
 		ctx = types.AppendInvocationAncestor(ctx, os.Getpid(), id)
 	}
-	// The owner record's Inv comes from the journal, never from the ancestry, so a test
-	// that only stamped the ancestry would leave the owner record anonymous and prove nothing.
+	// Use the journal invocation ID in the owner record.
 	return recorder.WithInvocationID(ctx, ids[len(ids)-1])
 }
 
-// TestReentrantLockRefusedNotAwaited is the regression test for the nested-run deadlock:
-// a target that runs magus against a project its own invocation already locked used to
-// wait forever, because the holder cannot release until the waiter exits.
-//
-// Both acquires happen in ONE process, which is not a shortcut: it is the server shape
-// exactly. flock is per open file description, so a second handle in the same process
-// contends like any other, and under a server the holder and the waiter really are one
-// process. The ctx timeout is the regression guard: without the refusal this test hangs
-// until the deadline instead of failing on the first assertion.
 func TestReentrantLockRefusedNotAwaited(t *testing.T) {
 	l := newProjectLocker(t.TempDir(), testWorkspaceRoot)
 
@@ -531,8 +478,7 @@ func TestReentrantLockRefusedNotAwaited(t *testing.T) {
 	if !errors.Is(err, types.ProjectLockHeldByAncestor) {
 		t.Fatalf("nested acquire error = %v, want MGS3007", err)
 	}
-	// The holder is what makes the message actionable: it is the run the author has to
-	// change, and "another magus process" was never enough to find it.
+	// The refusal must identify the holder.
 	if msg := err.Error(); !strings.Contains(msg, "pid "+strconv.Itoa(os.Getpid())) {
 		t.Errorf("error = %q, want it to name the holding pid", msg)
 	}
@@ -577,22 +523,16 @@ func TestUnderAncestorLockStillContendsWithAnUnrelatedHolder(t *testing.T) {
 
 	l := newProjectLocker(cacheDir, testWorkspaceRoot, underAncestorLock())
 	_, err := l.acquire(ancestryContext(t, "inv-unrelated"), "app")
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) {
-		t.Fatalf("want *lockContendedError for an unrelated holder, got %v", err)
+		t.Fatalf("want *contendedError for an unrelated holder, got %v", err)
 	}
 }
 
-// TestUnrelatedContentionFailsFast is the other half, and the one that keeps the
-// reentrant fix honest: contention with a run this one is NOT nested inside is
-// ordinary contention, refused exactly like any other holder (*lockContendedError,
-// exit 75), never as MGS3007 (that diagnosis is reserved for a run's own ancestor).
 func TestUnrelatedContentionFailsFast(t *testing.T) {
 	cacheDir := t.TempDir()
 	lockDir := workspace.LocksDir(cacheDir, testWorkspaceRoot)
 
-	// A separate process, so the holder's owner record carries an invocation id this one has
-	// never heard of: the shape of two developers, or two agents, in one workspace.
 	cmd := helperHold(t, cacheDir, "app", 5_000)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start holder: %v", err)
@@ -603,9 +543,9 @@ func TestUnrelatedContentionFailsFast(t *testing.T) {
 	l := newProjectLocker(cacheDir, testWorkspaceRoot)
 	ctx := ancestryContext(t, "inv-unrelated")
 	_, err := l.acquire(ctx, "app")
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) {
-		t.Fatalf("want *lockContendedError for unrelated contention, got %v", err)
+		t.Fatalf("want *contendedError for unrelated contention, got %v", err)
 	}
 	if errors.Is(err, types.ProjectLockHeldByAncestor) {
 		t.Error("unrelated contention must not be diagnosed as MGS3007; that refusal is reserved for a run's own ancestor")
@@ -637,7 +577,7 @@ func TestHeldLocksReportsHolders(t *testing.T) {
 	cache := t.TempDir()
 	l := newProjectLocker(cache, testWorkspaceRoot)
 
-	if got := heldLocks(cache, testWorkspaceRoot); len(got) != 0 {
+	if got := Held(cache, testWorkspaceRoot); len(got) != 0 {
 		t.Fatalf("HeldLocks on a fresh cache = %v, want none", got)
 	}
 
@@ -650,7 +590,7 @@ func TestHeldLocksReportsHolders(t *testing.T) {
 		t.Fatalf("acquire web/api: %v", err)
 	}
 
-	held := heldLocks(cache, testWorkspaceRoot)
+	held := Held(cache, testWorkspaceRoot)
 	if len(held) != 2 {
 		t.Fatalf("HeldLocks = %d entries, want 2: %+v", len(held), held)
 	}
@@ -671,11 +611,11 @@ func TestHeldLocksReportsHolders(t *testing.T) {
 	}
 
 	relWeb()
-	if held := heldLocks(cache, testWorkspaceRoot); len(held) != 1 || held[0].Project != "." {
+	if held := Held(cache, testWorkspaceRoot); len(held) != 1 || held[0].Project != "." {
 		t.Errorf("after releasing web/api, HeldLocks = %+v; want only the root", held)
 	}
 	relRoot()
-	if held := heldLocks(cache, testWorkspaceRoot); len(held) != 0 {
+	if held := Held(cache, testWorkspaceRoot); len(held) != 0 {
 		t.Errorf("after releasing everything, HeldLocks = %+v; want none", held)
 	}
 }
@@ -730,12 +670,8 @@ func TestWatchWorkspaceRootStops(t *testing.T) {
 	}
 }
 
-// TestWatchWorkspaceRootIgnoresTransientStatErrors pins that only a genuine absence
-// counts. Treating any stat error as "gone" withdraws a live run's exclusivity on a
-// permissions blip or a network-mount hiccup, which is the opposite of the lock's job.
 func TestWatchWorkspaceRootIgnoresTransientStatErrors(t *testing.T) {
-	// A path whose PARENT is not a directory makes Stat fail with ENOTDIR rather
-	// than ENOENT, standing in for the transient-error class.
+	// A non-directory parent causes a stat error without removing the root.
 	base := t.TempDir()
 	notADir := filepath.Join(base, "file")
 	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
@@ -753,9 +689,6 @@ func TestWatchWorkspaceRootIgnoresTransientStatErrors(t *testing.T) {
 	}
 }
 
-// TestWatchWorkspaceRootStopJoins pins that stop() waits for the goroutine. Closing
-// the signal alone leaves a goroutine that can still reach release() afterwards, and
-// in the server that late release lands on whatever the NEXT run holds.
 func TestWatchWorkspaceRootStopJoins(t *testing.T) {
 	root := t.TempDir()
 	var released atomic.Bool
@@ -773,11 +706,7 @@ func TestWatchWorkspaceRootStopJoins(t *testing.T) {
 	}
 }
 
-// captureLockOut is the buffer a test's lockers write their decision lines into, and the
-// option that points them at it. These lines are the whole user-visible half of a
-// supersede, so a test that cannot read the exact bytes proves nothing about what a
-// person sees.
-func captureLockOut() (*bytes.Buffer, lockerOption) {
+func captureLockOut() (*bytes.Buffer, option) {
 	var b bytes.Buffer
 	return &b, withOutput(&b)
 }
@@ -825,14 +754,10 @@ func TestLockRecordRoundTripsTheSupersedeFields(t *testing.T) {
 	}
 }
 
-// TestLockRecordReadsBothDirectionsAcrossVersions is the compat half. A magus that
-// predates supersession and one that does not share a lock directory whenever two
-// checkouts share a cache, and neither may choke on the other's owner record.
 func TestLockRecordReadsBothDirectionsAcrossVersions(t *testing.T) {
 	dir := t.TempDir()
 
-	// An older magus wrote this: no root line, no gate line. It must decode, and decode as
-	// NOT a gate, so the holder keeps today's behavior and is waited on rather than killed.
+	// Older records lack workspace and gate fields.
 	old := filepath.Join(dir, "old.owner")
 	if err := os.WriteFile(old, []byte("command\tmagus run ci .\ndir\t/ws\npid\t4821\n"), 0o644); err != nil {
 		t.Fatalf("write old record: %v", err)
@@ -844,8 +769,7 @@ func TestLockRecordReadsBothDirectionsAcrossVersions(t *testing.T) {
 	assert.Equal(t, processRecord{PID: 4821, Command: "magus run ci .", Dir: "/ws"}, got,
 		"old record: want the known fields and zeroed supersede fields")
 
-	// And the other direction: an older reader knows only its own field names, so the two
-	// lines it has never heard of are lines it ignores rather than lines it rejects.
+	// Older readers must still recognize the holder.
 	type legacyRecord struct {
 		PID     int    `record:"pid"`
 		Command string `record:"command"`
@@ -863,9 +787,6 @@ func TestLockRecordReadsBothDirectionsAcrossVersions(t *testing.T) {
 		"old reader: want the fields it knows intact")
 }
 
-// TestSupersedeQualifier walks every way a contention is NOT a supersede. The positive
-// case is one line; the negatives are the test, because each one is a run that would be
-// killed for no reason if the qualifier widened.
 func TestSupersedeQualifier(t *testing.T) {
 	now := time.Now()
 	holder := func(mut func(*processRecord)) processRecord {
@@ -900,7 +821,7 @@ func TestSupersedeQualifier(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var opts []lockerOption
+			var opts []option
 			if tc.waiterGate {
 				opts = append(opts, asGate())
 			}
@@ -968,7 +889,7 @@ func TestARunIsRefusedWhenARefreshInAnotherProcessDoesNotStop(t *testing.T) {
 
 	_, err := newProjectLocker(cacheDir, testWorkspaceRoot, toOut).acquire(t.Context(), "app")
 
-	var contended *lockContendedError
+	var contended *contendedError
 	if !errors.As(err, &contended) {
 		t.Fatalf("want a refusal past the bound, got %v", err)
 	}
@@ -976,7 +897,7 @@ func TestARunIsRefusedWhenARefreshInAnotherProcessDoesNotStop(t *testing.T) {
 }
 
 func TestALockRefusalNamesTheWayToWait(t *testing.T) {
-	refused := &lockContendedError{Project: "app", Owner: "pid 41221 (magus run test)"}
+	refused := &contendedError{Project: "app", Owner: "pid 41221 (magus run test)"}
 	assert.Contains(t, refused.Error(), "this command succeeds once that run ends")
 	assert.Contains(t, refused.Error(), "a backgrounded run announces its end")
 }
@@ -988,7 +909,7 @@ func TestABackgroundRefreshNeverStopsAnother(t *testing.T) {
 	start := time.Now()
 	_, err := newProjectLocker(cacheDir, testWorkspaceRoot, asBackground()).acquire(t.Context(), "app")
 
-	var contended *lockContendedError
+	var contended *contendedError
 	if !errors.As(err, &contended) {
 		t.Fatalf("want a refusal, got %v", err)
 	}
@@ -1006,13 +927,13 @@ func TestARunTakesTheLockFromABackgroundRefreshInThisProcess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("refresh acquire: %v", err)
 	}
-	hold := &projectHold{unlock: rel, locker: refresh, paths: []string{"app"}}
-	defer hold.release()
-	ctx, watch := (&Magus{}).watchForSupersede(t.Context(), hold)
-	defer watch.close()
+	hold := &Hold{unlock: rel, locker: refresh, paths: []string{"app"}}
+	defer hold.Release()
+	ctx, watch := WatchForSupersede(t.Context(), hold)
+	defer watch.Close()
 	go func() {
 		<-ctx.Done()
-		hold.release()
+		hold.Release()
 	}()
 
 	rel2, err := newProjectLocker(cacheDir, testWorkspaceRoot, toOut).acquire(t.Context(), "app")
@@ -1022,18 +943,9 @@ func TestARunTakesTheLockFromABackgroundRefreshInThisProcess(t *testing.T) {
 	defer rel2()
 
 	assert.Contains(t, out.String(), "waiting at most 5s")
-	assert.ErrorIs(t, watch.verdict(nil), types.GateSuperseded)
+	assert.ErrorIs(t, watch.Verdict(nil), types.GateSuperseded)
 }
 
-// TestALaterGateTakesTheLockAndTheEarlierOneReportsMGS3014 is the whole protocol end to
-// end: the request, the abort, the handover and both messages.
-//
-// Nothing is running in the earlier gate, which is not a simplification. It is the settle
-// tail exactly: a run that has finished its batch still holds every lock, and is
-// superseded like any other gate.
-//
-// Both lockers live in one process, which is the server shape rather than a shortcut:
-// flock is per open file description, so a second handle contends like any other.
 func TestALaterGateTakesTheLockAndTheEarlierOneReportsMGS3014(t *testing.T) {
 	quickSupersede(t, 5*time.Second)
 	out, toOut := captureLockOut()
@@ -1045,16 +957,16 @@ func TestALaterGateTakesTheLockAndTheEarlierOneReportsMGS3014(t *testing.T) {
 	if err != nil {
 		t.Fatalf("earlier acquire: %v", err)
 	}
-	hold := &projectHold{unlock: rel, locker: earlier, paths: []string{"app"}}
-	defer hold.release()
+	hold := &Hold{unlock: rel, locker: earlier, paths: []string{"app"}}
+	defer hold.Release()
 
-	ctx, watch := (&Magus{}).watchForSupersede(t.Context(), hold)
-	defer watch.close()
+	ctx, watch := WatchForSupersede(t.Context(), hold)
+	defer watch.Close()
 	// The run's own unwind is what frees the locks, on its deferred release; the watch
 	// only cancels. Stand in for that unwind here.
 	go func() {
 		<-ctx.Done()
-		hold.release()
+		hold.Release()
 	}()
 
 	later := newProjectLocker(cacheDir, testWorkspaceRoot, asGate(), toOut)
@@ -1074,7 +986,7 @@ func TestALaterGateTakesTheLockAndTheEarlierOneReportsMGS3014(t *testing.T) {
 		t.Fatal("the earlier gate was never cancelled; a yield that does not abort leaves two gates on one tree")
 	}
 
-	verdict := watch.verdict(nil)
+	verdict := watch.Verdict(nil)
 	if !errors.Is(verdict, types.GateSuperseded) {
 		t.Fatalf("verdict = %v, want MGS3014", verdict)
 	}
@@ -1106,9 +1018,6 @@ func TestALaterGateTakesTheLockAndTheEarlierOneReportsMGS3014(t *testing.T) {
 	}
 }
 
-// TestAnAncestorHolderIsRefusedNotSuperseded keeps MGS3007 the more specific answer. A
-// nested gate that superseded its own parent would kill the run that is blocked waiting
-// for it to exit, which turns a diagnosable deadlock into a dead outer run.
 func TestAnAncestorHolderIsRefusedNotSuperseded(t *testing.T) {
 	quickSupersede(t, 200*time.Millisecond)
 	cacheDir := t.TempDir()
@@ -1132,19 +1041,13 @@ func TestAnAncestorHolderIsRefusedNotSuperseded(t *testing.T) {
 	}
 }
 
-// TestAnUnansweredSupersedeFallsBackToRefusing covers the holder that cannot yield: too
-// old to know what a request is, stopped, or wedged in a syscall. The bound is what keeps
-// a supersede from becoming the hang it exists to remove, and past it magus refuses the
-// acquire exactly like any other contention (exit 75) rather than falling back to a wait.
 func TestAnUnansweredSupersedeFallsBackToRefusing(t *testing.T) {
 	quickSupersede(t, 200*time.Millisecond)
 	out, toOut := captureLockOut()
 	cacheDir := t.TempDir()
 	lockDir := workspace.LocksDir(cacheDir, testWorkspaceRoot)
 
-	// Another process, since only another process is ever refused. No watch is armed
-	// over it, so nothing reads the request, and it holds well past the supersede bound,
-	// so a test that blocked for it would prove a wait rather than the refusal.
+	// Use another process to exercise file contention.
 	cmd := helperHold(t, cacheDir, "app", 5_000, "LOCKTEST_GATE=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start holder: %v", err)
@@ -1161,9 +1064,9 @@ func TestAnUnansweredSupersedeFallsBackToRefusing(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("acquire took %v after an unanswered supersede; want a fail-fast refusal, not a wait", elapsed)
 	}
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) {
-		t.Fatalf("want *lockContendedError once the supersede bound expires, got %v", err)
+		t.Fatalf("want *contendedError once the supersede bound expires, got %v", err)
 	}
 
 	got := out.String()
@@ -1178,8 +1081,7 @@ func TestAnUnansweredSupersedeFallsBackToRefusing(t *testing.T) {
 	}
 }
 
-// Under -o jsonl the refused supersede is a record of its own type: a lock.superseded
-// line would tell a reader a gate was stopped when none was.
+// Record mode must include the refusal.
 func TestAnUnansweredSupersedeRecordsItsRefusal(t *testing.T) {
 	quickSupersede(t, 200*time.Millisecond)
 	out, toOut := captureLockOut()
@@ -1198,9 +1100,9 @@ func TestAnUnansweredSupersedeRecordsItsRefusal(t *testing.T) {
 	later := newProjectLocker(cacheDir, testWorkspaceRoot, asGate(), toOut, withReportWriter(w))
 	later.started = time.Now().Add(2 * time.Second)
 	_, err := later.acquire(t.Context(), "app")
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) {
-		t.Fatalf("want *lockContendedError once the supersede bound expires, got %v", err)
+		t.Fatalf("want *contendedError once the supersede bound expires, got %v", err)
 	}
 	if err := w.Close(); err != nil {
 		t.Fatal(err)

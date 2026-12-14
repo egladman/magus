@@ -1532,7 +1532,7 @@ func symbolIndexTimes(decls []resolvedSymbolIndex) map[string]time.Time {
 // names[0] is the identifier a rename targets. An empty set verifies nothing (see
 // symbols.Verify), which is the conservative outcome for an index that names the symbol
 // nowhere.
-func workspaceSymbolOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (read SymbolOccurrenceRead, ok bool) {
+func workspaceSymbolOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (read types.SymbolOccurrenceRead, ok bool) {
 	reads, ok := workspaceSymbolsOccurrences(ctx, ws, root, cfg, log, []string{key})
 	return reads[key], ok
 }
@@ -1542,7 +1542,7 @@ func workspaceSymbolOccurrences(ctx context.Context, ws types.Inspector, root st
 // projects, resolving the declarations and decoding a stale index each happen once, not once
 // per key. Every key has an entry in the result, empty when nothing names it. ok is false when
 // the probe itself could not run.
-func workspaceSymbolsOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, keys []string) (reads map[string]SymbolOccurrenceRead, ok bool) {
+func workspaceSymbolsOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, keys []string) (reads map[string]types.SymbolOccurrenceRead, ok bool) {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -1568,7 +1568,7 @@ func workspaceSymbolsOccurrences(ctx context.Context, ws types.Inspector, root s
 // which indexes exist. The declarations are resolved once, each index is opened once and decoded at most once, and each source file is
 // read once to verify every key's sites. Every key's read carries the same Unreadable gaps,
 // since a hole in an index is a hole for each symbol.
-func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []string) map[string]SymbolOccurrenceRead {
+func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []string) map[string]types.SymbolOccurrenceRead {
 	log := in.log
 	dirByPath := map[string]string{}
 	for _, p := range in.projects.Projects {
@@ -1594,7 +1594,7 @@ func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []strin
 	// Every declared index is read, not just the defining project's: a symbol defined in
 	// one project is referenced from others, and a rewrite that stopped at the definition's
 	// own index would leave every cross-project call site untouched.
-	reads := make(map[string]SymbolOccurrenceRead, len(keys))
+	reads := make(map[string]types.SymbolOccurrenceRead, len(keys))
 	// A platform twin's sites are its base key's: the index names the key, not the file.
 	asked := keys
 	keys = make([]string, 0, len(asked))
@@ -1675,7 +1675,7 @@ func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []strin
 		read.Unreadable = slices.Clone(unreadable)
 		reads[key] = read
 	}
-	out := make(map[string]SymbolOccurrenceRead, len(asked))
+	out := make(map[string]types.SymbolOccurrenceRead, len(asked))
 	for _, key := range asked {
 		out[key] = reads[symbols.TwinBase(key)]
 	}
@@ -1706,11 +1706,6 @@ func mergeOccurrenceFiles(in []types.SymbolOccurrenceFile) []types.SymbolOccurre
 	}
 	return out
 }
-
-// SymbolOccurrenceRead is what [Magus.SymbolOccurrences] could read: the verified sites,
-// the spellings they were checked against, and every declared index that exists but
-// yielded nothing usable, which a caller folds into its coverage gaps.
-type SymbolOccurrenceRead = graph.SymbolOccurrenceRead
 
 // symbolGaps is the testable half of SymbolGaps: it takes the same resolved inputs
 // loadKnowledgeSymbols does, so the two cannot disagree about which indexes exist.
@@ -1777,13 +1772,13 @@ func (m *Magus) SymbolGaps(ctx context.Context) ([]types.KnowledgeSymbolGap, boo
 // appears, read from the same declared indexes the graph is built from, and false when
 // the probe could not run. It pairs with SymbolGaps, since the two answers are read
 // together.
-func (m *Magus) SymbolOccurrences(ctx context.Context, key string) (SymbolOccurrenceRead, bool) {
+func (m *Magus) SymbolOccurrences(ctx context.Context, key string) (types.SymbolOccurrenceRead, bool) {
 	return workspaceSymbolOccurrences(ctx, m, m.Root(), m.cfg, slog.Default(), key)
 }
 
 // SymbolsOccurrences is SymbolOccurrences for several keys in one pass over the declared
 // indexes. Every key has an entry in the result, empty when nothing names it.
-func (m *Magus) SymbolsOccurrences(ctx context.Context, keys []string) (map[string]SymbolOccurrenceRead, bool) {
+func (m *Magus) SymbolsOccurrences(ctx context.Context, keys []string) (map[string]types.SymbolOccurrenceRead, bool) {
 	return workspaceSymbolsOccurrences(ctx, m, m.Root(), m.cfg, slog.Default(), keys)
 }
 

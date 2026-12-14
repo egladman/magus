@@ -246,7 +246,7 @@ func refsEnv(ctx context.Context, root string) knowledge.RefsEnv {
 }
 
 // occurrenceRead is the occurrence read the renderers take, nil when the probe failed.
-func occurrenceRead(r *magus.SymbolOccurrenceRead) *knowledge.OccurrenceRead {
+func occurrenceRead(r *types.SymbolOccurrenceRead) *knowledge.OccurrenceRead {
 	if r == nil {
 		return nil
 	}
@@ -461,7 +461,7 @@ type refsResult struct {
 	Nearest string                `json:"nearest,omitempty"`
 	// Occurrences is the occurrence read when one was asked for, nil when the probe could
 	// not read the symbol indexes at all.
-	Occurrences *magus.SymbolOccurrenceRead `json:"occurrences,omitempty"`
+	Occurrences *types.SymbolOccurrenceRead `json:"occurrences,omitempty"`
 	// coverage is what the verdicts were judged from, for the local-only --definition read.
 	coverage knowledge.Coverage
 }

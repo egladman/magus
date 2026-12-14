@@ -20,7 +20,7 @@ type Builders struct {
 	Query                  func(ctx context.Context, ws types.Inspector, root string, cfg config.Config, refresh bool, input string, budget int, log *slog.Logger) (types.KnowledgeQueryOutput, *knowledge.Graph, error)
 	SymbolGaps             func(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger) ([]types.KnowledgeSymbolGap, bool)
 	SymbolIndexTimes       func(ctx context.Context, ws types.Inspector, root string, cfg config.Config) (map[string]time.Time, bool)
-	SymbolOccurrences      func(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (SymbolOccurrenceRead, bool)
+	SymbolOccurrences      func(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (types.SymbolOccurrenceRead, bool)
 	RecordedTargetPolicies func(ctx context.Context, ws types.Inspector, cfg config.Config) (types.TargetPolicyIndex, bool)
 	RecordTargetPolicies   func(ctx context.Context, ws types.Inspector, cfg config.Config) error
 	RecordedStaleIndexes   func(ctx context.Context, ws types.Inspector, cfg config.Config) ([]types.KnowledgeStaleIndex, bool)
@@ -92,7 +92,7 @@ func SymbolIndexTimes(ctx context.Context, ws types.Inspector, root string, cfg 
 }
 
 // SymbolOccurrences returns verified sites and reports any unreadable indexes.
-func SymbolOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (SymbolOccurrenceRead, bool) {
+func SymbolOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (types.SymbolOccurrenceRead, bool) {
 	return linked().SymbolOccurrences(ctx, ws, root, cfg, log, key)
 }
 
@@ -125,13 +125,4 @@ func readerContext(ctx context.Context, ws types.Inspector, root string) ([]stri
 		return nil, errors.New("graph: no root magus package linked to read the reader context")
 	}
 	return builders.ReaderContext(ctx, ws, root)
-}
-
-// SymbolOccurrenceRead pairs verified sites with their spellings and unreadable indexes. Missing coverage makes a negative answer inconclusive.
-type SymbolOccurrenceRead struct {
-	Files []types.SymbolOccurrenceFile
-	// Names are the spellings an occurrence may hold; Names[0] is the identifier a rename
-	// targets. See symbols.IndexOccurrences.
-	Names      []string
-	Unreadable []types.KnowledgeSymbolGap
 }

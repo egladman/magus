@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package magus
+package lock
 
 import (
 	"bytes"
@@ -30,13 +30,7 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// TestHelperPipeStage is not a test: it is one stage of a shell pipe, re-executed from
-// this binary so it runs the same executable a real magus stage would. PIPETEST_*
-// configures it: sleep PRE_MS, take PROJECTS
-// through takeRunLocks, touch READY. Then write WRITE_HOLDING and
-// WRITE_BYTES while holding, hold HOLD_MS, release, write WRITE_AFTER.
-// RESULT, when set, receives "acquired" or the acquisition's error. EXIT, when set, is
-// the status it records and exits with.
+// The test binary also runs as the upstream pipe stage.
 func TestHelperPipeStage(t *testing.T) {
 	if os.Getenv("PIPETEST_HELPER") != "1" {
 		t.Skip("subprocess helper; not run directly")
@@ -79,7 +73,7 @@ func TestHelperPipeStage(t *testing.T) {
 		pipe.RecordExit(testWorkspaceRoot, cfg, code, "")
 		os.Exit(code)
 	}
-	// os.Exit rather than returning: the test framework would print PASS onto the pipe.
+	// Returning would let the test framework write to the pipe.
 	os.Exit(0)
 }
 
@@ -145,9 +139,9 @@ func shellPipe(t *testing.T) (r, w *os.File) {
 }
 
 // downstream is this test process as the reading stage: its "stdin" is r.
-func downstream(cacheDir string, r *os.File, opts ...lockerOption) *projectLocker {
+func downstream(cacheDir string, r *os.File, opts ...option) *projectLocker {
 	return newProjectLocker(cacheDir, testWorkspaceRoot,
-		append([]lockerOption{withStdio(&pipe.Stdio{Stdin: r}), withOutput(io.Discard)}, opts...)...)
+		append([]option{withStdio(&pipe.Stdio{Stdin: r}), withOutput(io.Discard)}, opts...)...)
 }
 
 // startUpstream starts a helper stage whose stdout is w, and closes this process's copy of
@@ -222,9 +216,6 @@ func TestRecordReaderWaitsWithoutSpooling(t *testing.T) {
 	}
 }
 
-// TestAcquireDefersBeforeThePredecessorLocks is the order a plain fail-fast lost
-// silently: the downstream got to the lock first, blocked reading stdin while holding
-// it, and the upstream was refused.
 func TestAcquireDefersBeforeThePredecessorLocks(t *testing.T) {
 	cacheDir := t.TempDir()
 	r, w := shellPipe(t)
@@ -295,8 +286,8 @@ func TestDeferralEndsWhenThePredecessorIsKilled(t *testing.T) {
 		t.Fatalf("stdin = %q, want what the upstream wrote before it died", got)
 	}
 	release()
-	if locks := heldLocks(cacheDir, testWorkspaceRoot); len(locks) != 0 {
-		t.Fatalf("heldLocks = %+v, want none left by the killed upstream", locks)
+	if locks := Held(cacheDir, testWorkspaceRoot); len(locks) != 0 {
+		t.Fatalf("Held = %+v, want none left by the killed upstream", locks)
 	}
 }
 
@@ -363,7 +354,7 @@ func TestNoDeferralWithoutStdio(t *testing.T) {
 
 	start := time.Now()
 	_, _, err := newProjectLocker(cacheDir, testWorkspaceRoot).takeRunLocks(context.Background(), []string{"p"})
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) || time.Since(start) > time.Second {
 		t.Fatalf("takeRunLocks = %v after %s, want an immediate refusal", err, time.Since(start))
 	}
@@ -383,7 +374,7 @@ func TestNoDeferralForANonMagusWriter(t *testing.T) {
 
 	start := time.Now()
 	_, _, err := downstream(cacheDir, r).takeRunLocks(context.Background(), []string{"p"})
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) || time.Since(start) > time.Second {
 		t.Fatalf("takeRunLocks = %v after %s, want an immediate refusal", err, time.Since(start))
 	}
@@ -462,13 +453,13 @@ func TestPipeWaitRecordIsWrittenAndSwept(t *testing.T) {
 		}
 	}()
 	time.Sleep(250 * time.Millisecond)
-	waits := pipeWaits(cacheDir, testWorkspaceRoot)
+	waits := PipeWaits(cacheDir, testWorkspaceRoot)
 	if len(waits) != 1 || waits[0].PID != os.Getpid() || waits[0].UpstreamPID != up.Process.Pid || waits[0].WaitTime.IsZero() {
-		t.Fatalf("pipeWaits during the wait = %+v, want this pid waiting on %d", waits, up.Process.Pid)
+		t.Fatalf("PipeWaits during the wait = %+v, want this pid waiting on %d", waits, up.Process.Pid)
 	}
 	<-done
-	if waits := pipeWaits(cacheDir, testWorkspaceRoot); len(waits) != 0 {
-		t.Fatalf("pipeWaits after = %+v, want none", waits)
+	if waits := PipeWaits(cacheDir, testWorkspaceRoot); len(waits) != 0 {
+		t.Fatalf("PipeWaits after = %+v, want none", waits)
 	}
 
 	// A waiter that died mid-wait leaves its record; the next reader sweeps it.
@@ -479,8 +470,8 @@ func TestPipeWaitRecordIsWrittenAndSwept(t *testing.T) {
 	l := newProjectLocker(cacheDir, testWorkspaceRoot)
 	stale := filepath.Join(l.pipeDir(), strconv.Itoa(dead.Process.Pid)+pipeWaitSuffix)
 	writeRecord(t, stale, pipeWaitRecord{PID: dead.Process.Pid, Command: "magus run x", UpstreamPID: 1, Started: time.Now()})
-	if waits := pipeWaits(cacheDir, testWorkspaceRoot); len(waits) != 0 {
-		t.Fatalf("pipeWaits = %+v, want the dead waiter dropped", waits)
+	if waits := PipeWaits(cacheDir, testWorkspaceRoot); len(waits) != 0 {
+		t.Fatalf("PipeWaits = %+v, want the dead waiter dropped", waits)
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Fatalf("dead waiter's record not swept: %v", err)
@@ -626,7 +617,7 @@ func TestPredecessorExcludesAncestryRefs(t *testing.T) {
 	ctx := types.WithInvocationAncestors(context.Background(), []string{strconv.Itoa(up.Process.Pid) + ":inv-outer"})
 	start := time.Now()
 	_, _, err := downstream(cacheDir, r).takeRunLocks(ctx, []string{"p"})
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) || time.Since(start) > time.Second {
 		t.Fatalf("takeRunLocks = %v after %s, want no wait on a recorded ancestor", err, time.Since(start))
 	}
@@ -648,13 +639,12 @@ func TestPipeCycleIsRefused(t *testing.T) {
 	if !errors.Is(err, types.PipeCycle) || time.Since(start) > time.Second {
 		t.Fatalf("takeRunLocks = %v after %s, want MGS3023 at once", err, time.Since(start))
 	}
-	if locks := heldLocks(cacheDir, testWorkspaceRoot); len(locks) != 0 {
-		t.Fatalf("heldLocks = %+v after a refused cycle", locks)
+	if locks := Held(cacheDir, testWorkspaceRoot); len(locks) != 0 {
+		t.Fatalf("Held = %+v after a refused cycle", locks)
 	}
 }
 
-// through starts `cat` reading in and writing out, and closes this process's copies of
-// both ends it was handed, so cat is the only process between the two pipes.
+// Pass the stream through an intermediate process.
 func through(t *testing.T, in, out *os.File) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command("cat")
@@ -713,7 +703,7 @@ func TestNonMagusStageNotFedByMagusIsUnchanged(t *testing.T) {
 
 	start := time.Now()
 	_, _, err := downstream(cacheDir, r2).takeRunLocks(context.Background(), []string{"p"})
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) || time.Since(start) > time.Second {
 		t.Fatalf("takeRunLocks = %v after %s, want an immediate refusal", err, time.Since(start))
 	}
@@ -774,7 +764,7 @@ func TestStdioOnAFileKeepsTheFailFast(t *testing.T) {
 	defer f.Close()
 	start := time.Now()
 	_, _, err = downstream(cacheDir, f).takeRunLocks(context.Background(), []string{"p"})
-	var c *lockContendedError
+	var c *contendedError
 	if !errors.As(err, &c) || time.Since(start) > time.Second || c.ExitCode() != 75 {
 		t.Fatalf("takeRunLocks = %v after %s, want the fail-fast unchanged", err, time.Since(start))
 	}
@@ -850,8 +840,8 @@ func TestPipeRedUpstreamRefusesBeforeTheLocks(t *testing.T) {
 
 	_, _, err := downstream(cacheDir, r).takeRunLocks(context.Background(), []string{"p"})
 	wantPipeUpstreamFailed(t, err, 5, up.Process.Pid)
-	if locks := heldLocks(cacheDir, testWorkspaceRoot); len(locks) != 0 {
-		t.Fatalf("heldLocks = %+v, want none taken after a failed upstream", locks)
+	if locks := Held(cacheDir, testWorkspaceRoot); len(locks) != 0 {
+		t.Fatalf("Held = %+v, want none taken after a failed upstream", locks)
 	}
 }
 
@@ -868,9 +858,7 @@ func TestPipeGreenUpstreamIsNoRefusal(t *testing.T) {
 	release()
 }
 
-// TestPipeEarlyProofOutlivesAFastFailingUpstream: the upstream fails and exits before this
-// run reaches its locks, when the kernel no longer shows it writing the pipe. The proof
-// taken at process start still counts it.
+// Keep the upstream failure after its process exits.
 func TestPipeEarlyProofOutlivesAFastFailingUpstream(t *testing.T) {
 	cacheDir := t.TempDir()
 	r, w := shellPipe(t)

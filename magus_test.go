@@ -48,12 +48,10 @@ import (
 	"github.com/egladman/magus/types/diff"
 )
 
-// TestMain keeps the variables helper processes are instructed with: LOCKTEST_* for
-// helperHold's holder and PIPETEST_* for pipeStage's stages.
 func TestMain(m *testing.M) {
 	// A sandboxed run's children start as this binary re-run as their launcher.
 	MaybeLaunchSandbox()
-	testkit.Main(m, "LOCKTEST_*", "PIPETEST_*")
+	testkit.Main(m)
 }
 
 // TestMakeHandlerConventionalTargets asserts that targetHandler returns a
