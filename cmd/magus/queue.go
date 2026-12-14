@@ -812,7 +812,7 @@ func queueApply(ctx context.Context, e *queueEnv, args []string) error {
 		}
 		defer func() { _ = os.RemoveAll(tmp) }()
 		from = &queue.ArtifactFollower{Lister: p, Source: src.Run, Path: tmp, Branch: f.Base, Definition: f.Workflow,
-			Follow: !f.Once, Interval: f.Interval, Client: queueDownloads, Events: events}
+			ExpectedBase: os.Getenv("MERGEQUEUE_BASE_SHA"), Follow: !f.Once, Interval: f.Interval, Client: queueDownloads, Events: events}
 	}
 	pl, planned, err := from.Plan(ctx)
 	if err != nil {

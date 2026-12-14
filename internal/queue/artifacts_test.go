@@ -113,9 +113,143 @@ func verdictFiles(t *testing.T, id string) map[string][]byte {
 	t.Helper()
 	var buf bytes.Buffer
 	s := NewVerdictStream(&buf)
-	require.NoError(t, s.Record(waiting(id), ""))
+	v := waiting(id)
+	v.BaseCommit = base
+	require.NoError(t, s.Record(v, ""))
 	require.NoError(t, s.End(base))
 	return map[string][]byte{"verdicts.jsonl": buf.Bytes()}
+}
+
+func TestArtifactFollowerRejectsAnAmbiguousOrUnpinnedPlan(t *testing.T) {
+	for _, duplicate := range []bool{false, true} {
+		r := newRun(t)
+		f := r.follower()
+		f.ExpectedBase = head("other")
+		plan := r.artifact(PlanArtifact, map[string][]byte{PlanFile: planBytes(t, "1")})
+		if duplicate {
+			r.lists(true, plan, r.artifact(PlanArtifact, map[string][]byte{PlanFile: planBytes(t, "2")}))
+		} else {
+			r.lists(true, plan)
+		}
+		_, ok, err := f.Plan(t.Context())
+		require.False(t, ok)
+		if duplicate {
+			require.ErrorContains(t, err, "conflicting artifacts")
+			assert.Empty(t, r.fetched)
+		} else {
+			require.ErrorContains(t, err, "expected "+f.ExpectedBase)
+		}
+	}
+}
+
+func TestArtifactFollowerChecksThePlanBeforeHandingOutABundle(t *testing.T) {
+	r := newRun(t)
+	f := r.follower()
+	f.ExpectedBase = base
+	_, err := f.Poll(t.Context())
+	require.ErrorContains(t, err, "no verified plan")
+
+	p := planBytes(t, "1")
+	plan := r.artifact(PlanArtifact, map[string][]byte{PlanFile: p})
+	files := verdictFiles(t, "1")
+	files[PlanFile] = p
+	files[faultWaitsFile] = nil
+	files[faultWaitsFile+".lock"] = nil
+	files["1.bundle"] = []byte("regenerated")
+	assigned := r.artifact(VerdictArtifactPrefix+"1", files)
+	other := r.artifact(VerdictArtifactPrefix+"2", verdictFiles(t, "2"))
+	r.lists(false, plan)
+	r.lists(false, plan, other, assigned)
+	_, ok, err := f.Plan(t.Context())
+	require.NoError(t, err)
+	require.True(t, ok)
+	batch, err := f.Poll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"1"}, changeIDs(batch.Verdicts))
+	assert.Equal(t, map[string]string{"1": filepath.Join(f.Path, "1", "1.bundle")}, batch.Bundles)
+	require.Len(t, batch.Rejected, 1)
+	assert.Equal(t, "2", batch.Rejected[0].Change)
+}
+
+func TestArtifactFollowerRejectsOnlyTheAssignedChange(t *testing.T) {
+	one := verdictFiles(t, "1")["verdicts.jsonl"]
+	two := verdictFiles(t, "2")["verdicts.jsonl"]
+	stale := green("1")
+	stale.Change.Head = head("stale")
+	wrongBase := green("1")
+	wrongBase.BaseCommit = head("elsewhere")
+	stream := func(vs ...types.Verdict) []byte {
+		var buf bytes.Buffer
+		s := NewVerdictStream(&buf)
+		for _, v := range vs {
+			require.NoError(t, s.Record(v, ""))
+		}
+		require.NoError(t, s.End(base))
+		return buf.Bytes()
+	}
+	for name, files := range map[string]map[string][]byte{
+		"wrong id":       {"verdicts.jsonl": two},
+		"empty":          {"verdicts.jsonl": stream()},
+		"mixed":          {"verdicts.jsonl": stream(green("1"), green("2"))},
+		"duplicate":      {"verdicts.jsonl": stream(green("1"), waiting("1"))},
+		"second stream":  {"verdicts.jsonl": one, "other.jsonl": two},
+		"other bundle":   {"verdicts.jsonl": one, "2.bundle": []byte("other")},
+		"partial record": {"verdicts.jsonl": append(bytes.Clone(one), '{')},
+		"no end":         {"verdicts.jsonl": one[:bytes.IndexByte(one, '\n')+1]},
+		"wrong head":     {"verdicts.jsonl": stream(stale)},
+		"wrong base":     {"verdicts.jsonl": stream(wrongBase)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRun(t)
+			f := r.follower()
+			f.ExpectedBase = base
+			plan := r.artifact(PlanArtifact, map[string][]byte{PlanFile: planBytes(t, "1", "2")})
+			bad := r.artifact(VerdictArtifactPrefix+"1", files)
+			good := r.artifact(VerdictArtifactPrefix+"2", verdictFiles(t, "2"))
+			r.lists(false, plan, bad, good)
+			r.lists(false, plan, bad, good)
+			_, ok, err := f.Plan(t.Context())
+			require.NoError(t, err)
+			require.True(t, ok)
+			batch, err := f.Poll(t.Context())
+			require.NoError(t, err)
+			assert.False(t, batch.Done)
+			assert.Equal(t, []string{"2"}, changeIDs(batch.Verdicts))
+			assert.Empty(t, batch.Bundles)
+			require.Len(t, batch.Rejected, 1)
+			assert.Equal(t, "1", batch.Rejected[0].Change)
+		})
+	}
+}
+
+func TestArtifactFollowerRejectsDuplicateOrReplacedEvidence(t *testing.T) {
+	for _, replaced := range []bool{false, true} {
+		r := newRun(t)
+		f := r.follower()
+		plan := r.artifact(PlanArtifact, map[string][]byte{PlanFile: planBytes(t, "1")})
+		first := r.artifact(VerdictArtifactPrefix+"1", verdictFiles(t, "1"))
+		second := r.artifact(VerdictArtifactPrefix+"1", verdictFiles(t, "1"))
+		if replaced {
+			r.lists(false, plan, first)
+		} else {
+			r.lists(false, plan, first, second)
+		}
+		r.lists(false, plan, second)
+		r.lists(true, plan, first)
+		_, ok, err := f.Plan(t.Context())
+		require.NoError(t, err)
+		require.True(t, ok)
+		batch, err := f.Poll(t.Context())
+		require.NoError(t, err)
+		assert.Empty(t, batch.Verdicts)
+		require.Len(t, batch.Rejected, 1)
+		assert.Equal(t, "1", batch.Rejected[0].Change)
+		assert.Contains(t, batch.Rejected[0].Reason, "conflicting artifacts")
+		batch, err = f.Poll(t.Context())
+		require.NoError(t, err)
+		assert.Empty(t, batch.Verdicts)
+		assert.Empty(t, batch.Rejected)
+	}
 }
 
 func TestArtifactFollowerUnpacksArtifactsAcrossPollsAndIsDoneOnceTheRunCompletes(t *testing.T) {

@@ -1,18 +1,7 @@
 namespace labels;
 
-// This repository's label taxonomy, printed as the `gh label` commands that bring a
-// repository to it. It never runs them: labels are host state a person changes.
-//
-//	magus buzz hack/ci/labels.buzz -- [--repo <owner/name>]
-//
-// On a terminal, a missing --repo is asked for: the repository gh is in, or the default.
-// Unattended it stays the default.
-//
-// Two families, told apart by prefix and color: a person's intent (`merge-queue:
-// <method>`, `advice: silence[ <advisor>]`) and the queue's answer (`queue: <state>`).
-// The queue's labels mirror MARK_LABELS, MARK_COLORS and MARK_DESCRIPTIONS in
-// internal/queue/provider/github.buzz, which creates a missing one itself; creating them
-// here settles colors on a repository that already has them.
+// Print the commands for a maintainer to run. The GitHub queue spell creates
+// missing labels, but only these commands update existing colors.
 
 import "flags";
 import "proc";

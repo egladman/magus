@@ -1,66 +1,3 @@
-// GitHub provider for the merge queue: `mergequeue --provider github`. It carries the
-// provider contract (see the provider package): describe, list_changes, approval_at,
-// list_green, post_status, retarget, merge_change, kick_back, mark, list_artifacts,
-// required_checks, reviews and dismiss_review.
-// The queue decides what to validate and merge; this file only speaks GitHub's REST and
-// GraphQL APIs.
-//
-// # Merge intent
-//
-// A pull request is queued when its author (or a maintainer) enables GitHub's native
-// auto-merge, and merges with the method chosen there. GitHub offers no auto-merge on a
-// stacked pull request, so a stack is queued by the label "merge-queue: <method>"
-// (squash, merge or rebase, exactly) on its top pull request, applied by someone with
-// write access; that queues every pull request of the stack, bottom first. The same
-// label on a pull request outside any stack queues it alone: GitHub's auto-merge follows
-// GitHub's own mergeability, and whether a conflict or a stale generated file stops a
-// merge is the queue's to decide, which it settles in its candidate or kicks back.
-// Nothing here reads `mergeable`. Kicking a change back disables its auto-merge or
-// removes the label from it or its stack's top, so queuing it again is how a fixed
-// change re-enters.
-//
-// # Marks
-//
-// mark shows the queue's state as one label at most: "queue: queued", "queue: kicked
-// back" or "queue: needs regeneration". A person's intent label reads "merge-queue:" and
-// the queue's answer "queue:", so the listing never reads a mark as intent.
-//
-// # Credentials
-//
-// Three environment variables. Most reads use MERGEQUEUE_TOKEN when the
-// environment carries it, else
-// GITHUB_TOKEN: the validation side runs pull-request code and holds only a read-only
-// Actions token. The writes use MERGEQUEUE_TOKEN and nothing else, so a job that does
-// not hold the write credential cannot write by accident. That credential is the queue's
-// own GitHub App, which describe and merge_change take as app, and nothing else: a run or
-// a merge the job's Actions token makes starts no workflow, so a queue writing with it
-// would validate changes and never merge one. The app needs contents, pull requests,
-// commit statuses, actions and workflows write, and no bypass of any rule.
-// list_artifacts reads with MERGEQUEUE_ARTIFACTS_TOKEN alone, the apply
-// job's own token, which outlives the app's hour.
-//
-// # Who merges
-//
-// The queue posts success on its required status right before a merge. For a pull
-// request with auto-merge on, GitHub then merges it on behalf of whoever enabled
-// auto-merge, which starts the base branch's workflows; merge_change waits for that and
-// reports it (by_provider). Only when GitHub has not merged it in time does
-// merge_change merge it through the API itself, as the app, which starts them too. A
-// stack, queued by label with no auto-merge, is always merged by merge_change, which is
-// not yet verified on a real repository.
-//
-// # Listings
-//
-// Every listing pages to completion or fails: a cut listing would read as fewer pull
-// requests, fewer merged changes or a stale labeler, each a wrong fact the queue would
-// act on.
-//
-// # What is NOT verified here
-//
-// The pure halves are tested in testdata/github_tests.buzz.
-// The provider package's Go tests run them, and drive describe against a fake
-// GitHub. The other HTTP calls are not: verifying them means merging a real
-// pull request.
 
 import "assert";
 import "os";
@@ -70,6 +7,8 @@ import "serialize";
 import "std";
 import "mergequeue";
 import "mergequeue/types";
+
+export fun mgs_getName() > str { return "github-queue"; }
 
 final DEFAULT_API = "https://api.github.com";
 final API_ENV = "GITHUB_API_URL";
@@ -89,10 +28,6 @@ final METHODS = ["merge", "squash", "rebase"];
 // The label that puts a queued pull request ahead of the older ones. Its suffix is no
 // merge method, so it never reads as merge intent.
 final FIRST_LABEL = "merge-queue: first";
-// The label each mark shows as, and what mark creates it with when the repository lacks
-// it; MARKS fixes the order label operations run in. GitHub refuses a label description
-// over 100 characters. A label serves every base of the repository, so its description
-// names none.
 final MARKS = ["queued", "kicked_back", "needs_regeneration"];
 final MARK_LABELS = {"queued": "queue: queued", "kicked_back": "queue: kicked back", "needs_regeneration": "queue: needs regeneration"};
 final MARK_DESCRIPTIONS = {
@@ -109,9 +44,6 @@ final TIMELINE_PAGES = 30;
 // How long merge_change waits for an asynchronous stack merge to finish.
 final ASYNC_POLLS = 60;
 final ASYNC_POLL_MS = 5000.0;
-// How long merge_change waits for GitHub's auto-merge to merge a pull request whose
-// status just went green before merging it itself: 12 reads of the pull request, each
-// one request against the job token's hourly limit.
 final AUTO_MERGE_POLLS = 12;
 final AUTO_MERGE_POLL_MS = 5000.0;
 
@@ -312,8 +244,6 @@ fun expect(res: result\Result::<{str: any}>, status: int, what: str) > result\Re
     return result\ok::<str>("{answer["body"]}");
 }
 
-// graphqlURL derives the GraphQL endpoint from the REST one: github.com serves it beside
-// the REST root, an Enterprise appliance at /api/graphql beside /api/v3.
 fun graphqlURL(base: str) > str {
     if (base.endsWith("/api/v3")) {
         return base.sub(0, len: base.len() - 2) + "graphql";
@@ -338,7 +268,6 @@ fun graphql(query: str, variables: any, hdrs: {str: str}) > result\Result::<str>
     }
 }
 
-// pages reads a paged REST listing to its end: GitHub signals the end with a short page.
 fun pages(url: str, what: str, hdrs: {str: str}) > result\Result::<[str]> {
     try {
         final bodies = mut [<str>];
@@ -361,14 +290,6 @@ fun pages(url: str, what: str, hdrs: {str: str}) > result\Result::<[str]> {
     }
 }
 
-// describeFrom reads the merge methods a repository allows, narrowed by every active
-// ruleset rule the base branch's rules carry: a "pull_request" rule's
-// allowed_merge_methods intersects the settings, and a "required_linear_history" rule
-// rules out "merge". GitHub merges a stack in one call and needs each stacked branch
-// linear on the one below.
-//
-// GitHub sends the allow_* settings only to a token with push access, so a read-only
-// token's describe starts from every method and needs a ruleset to name the allowed ones.
 fun describeFrom(body: str, rules: str, setup: any, committer: any) > result\Result::<any> {
     try {
         final r = serialize\jsonDecode(body);
@@ -531,15 +452,10 @@ export fun describe(req: QueueDescribeRequest) > result\Result::<any> {
     }
 }
 
-// refused is describe declining to describe a setup: reason says what is missing, url
-// where GitHub shows it, and app is the app to ask again with.
 fun refused(reason: str, url: str, app: str) > any {
     return {"refused": {"reason": reason, "url": url, "app": app}};
 }
 
-// parseApp reads the queue's app as a person names it: the GitHub App's slug, followed
-// by ":" and its App ID where GitHub hides the app from the token describe reads with.
-// Empty names none.
 fun parseApp(value: str) > result\Result::<{str: str}> {
     try {
         final cut = value.indexOf(":");
@@ -599,8 +515,6 @@ fun botFrom(slug: str, user: str) > result\Result::<{str: str}> {
 final APP_ENVIRONMENT = "magus-queue";
 final APP_VARIABLE = "MAGUS_QUEUE_APP_CLIENT_ID";
 final APP_SECRET = "MAGUS_QUEUE_APP_PRIVATE_KEY";
-// The queue app's permissions, as the registration URL names them: merge, push update
-// commits, post the status, follow validation runs, and merge changes to workflow files.
 final APP_PERMISSIONS = "contents=write&pull_requests=write&statuses=write&actions=write&workflows=write";
 // The ruleset the printed setup creates. describe updates it in place only while it
 // still holds nothing but the queue's own rule.
@@ -634,11 +548,6 @@ fun appFrom(body: str) > result\Result::<{str: str}> {
     }
 }
 
-// readApp reads the app slug names, or null when neither GitHub nor given says its id.
-// GitHub answers GET /apps/<slug> for a private app with 404 to every token but the
-// app's own installation's, its owner's included; an organization's owner still lists
-// the apps installed there. given is the id the person named, which GitHub's own answer
-// must match. What GitHub hides, the app's name and client id, stays empty.
 fun readApp(slug: str, given: str, owner: str, org: bool, hdrs: {str: str}) > result\Result::<{str: str}?> {
     try {
         final res = get(apiBase() + "/apps/" + escape(slug), hdrs: hdrs);
@@ -677,9 +586,6 @@ fun readApp(slug: str, given: str, owner: str, org: bool, hdrs: {str: str}) > re
     }
 }
 
-// installedAppID is the App ID of the app slug installed on the organization org, or ""
-// when it is not installed there or the token is not an owner's, which GitHub answers
-// with 404.
 fun installedAppID(org: str, slug: str, hdrs: {str: str}) > result\Result::<str> {
     try {
         var found = "";
@@ -713,10 +619,6 @@ fun installedAppID(org: str, slug: str, hdrs: {str: str}) > result\Result::<str>
     }
 }
 
-// requiredChecksFrom reads the checks the base requires from its rulesets (rules, which
-// name the ruleset each came from) and its classic branch protection (branch), once per
-// context, integration and ruleset: each ruleset holding the queue's context needs its
-// own pin. An integration of "" accepts a status from anyone.
 fun requiredChecksFrom(rules: str, branch: str) > result\Result::<[{str: str}]> {
     try {
         final seen = mut {<str: bool>};
@@ -786,13 +688,8 @@ fun reportsFrom(checkRuns: str, runs: str) > result\Result::<[{str: str}]> {
     }
 }
 
-// SAMPLED_HEADS bounds how many recent pull request heads describe reads the checks of
-// before it settles for having seen none: a head pushed a moment ago has no runs yet.
 final SAMPLED_HEADS = 5;
 
-// sampleHeads lists the heads of the most recently updated pull requests from this
-// repository into base, newest first: their checks are the ones a pull request here
-// reports. A fork's runs are the fork's.
 fun sampleHeads(body: str, repo: str) > result\Result::<[str]> {
     try {
         final heads = mut [<str>];
@@ -807,9 +704,6 @@ fun sampleHeads(body: str, repo: str) > result\Result::<[str]> {
     }
 }
 
-// reportsOn reads which events report which checks on the newest pull request head that
-// carries one of the required checks (wanted), else on the newest that carries any: a
-// head whose runs have not finished carries only some of them.
 fun reportsOn(repo: str, base: str, wanted: [{str: str}], hdrs: {str: str}) > result\Result::<[{str: str}]> {
     try {
         final prefix = apiBase() + "/repos/" + repo;
@@ -938,10 +832,6 @@ fun heredoc(command: str, body: any) > str {
     return command + " --input - <<'EOF'\n" + serialize\jsonEncode(body) + "\nEOF";
 }
 
-// pinSteps are the steps that make base require context from credential: a ruleset of
-// its own when nothing requires it yet, a rewrite of that ruleset while it holds only
-// the queue's rule, else a link to where a person edits it. A context required from
-// anyone is pinned too: until it is, anyone with write access can post it.
 fun pinSteps(at: {str: str}, checks: [{str: str}], rulesets: {str: str}, credential: {str: str}) > result\Result::<[any]> {
     try {
         final repo = at["repo"] ?? "";
@@ -998,11 +888,6 @@ fun registrationURL(web: str, repo: str, org: bool) > str {
     return page + "?name=" + escape(owner + "-magus-queue") + "&url=" + escape(web + "/" + repo) + "&public=false&webhook_active=false&" + APP_PERMISSIONS;
 }
 
-// keyCommand stores the newest private key of slug downloaded to ~/Downloads in the
-// environment, then deletes every downloaded key of slug whether or not storing it
-// worked, and lists the environment's secrets. With no key downloaded it stores nothing,
-// so a rerun after it succeeded changes nothing. find rather than a glob: zsh fails a
-// glob that matches nothing.
 fun keyCommand(repo: str, slug: str, appPage: str) > str {
     final keys = "find ~/Downloads -maxdepth 1 -name " + shQuote(slug + ".*.private-key.pem");
     return "(\n"
@@ -1172,11 +1057,6 @@ fun openPulls(repo: str, hdrs: {str: str}) > result\Result::<[str]> {
     return pages(apiBase() + "/repos/" + repo + "/pulls?state=open&sort=created&direction=asc", what: "list pull requests", hdrs: hdrs);
 }
 
-// changesFrom reads the open pull requests into change records: every non-draft one
-// against base with auto-merge enabled or in labeled (number to method), and every
-// member of a stack in stacks (stack id to method), each naming the member below it as
-// its parent. A fork is listed with fork set and no branch, so the queue refuses it by
-// name instead of skipping it silently.
 fun changesFrom(pages: [str], repo: str, base: str, stacks: {str: str}, labeled: {str: str}) > result\Result::<[any]> {
     try {
         // stack id + "/" + position -> number, to name each member's parent
@@ -1331,8 +1211,6 @@ fun markOps(names: [str], want: str) > [{str: str}] {
     return ops;
 }
 
-// closedQuery searches repo for closed pull requests showing any queue label, status or
-// intent, in one query: GitHub reads comma-separated label values as any of them.
 fun closedQuery(repo: str) > str {
     final labels = mut [<str>];
     foreach (m in MARKS) {
@@ -1383,9 +1261,6 @@ fun closedPulls(repo: str, hdrs: {str: str}) > result\Result::<[str]> {
     }
 }
 
-// unqueuedFrom lists every open pull request queued leaves out, drafts and forks
-// included, by id and head: a queued change carrying one of their heads waits. Each
-// carries the mark its labels show, so apply can clear a queued mark left behind.
 fun unqueuedFrom(pages: [str], repo: str, queued: [any]) > result\Result::<[any]> {
     try {
         final listed = mut {<str: bool>};
@@ -1432,10 +1307,6 @@ fun labelerFrom(body: str, label: str) > result\Result::<str> {
     }
 }
 
-// labeledByWriter reports whether the last to apply label to pull request number holds
-// a role that may queue. A label is triage-level, so the label alone proves nothing. A
-// timeline longer than it reads, or a role it cannot look up, proves nothing either, and
-// affects that stack alone.
 fun labeledByWriter(repo: str, number: str, label: str, hdrs: {str: str}) > result\Result::<bool> {
     try {
         var who = "";
@@ -1481,9 +1352,6 @@ fun labeledByWriter(repo: str, number: str, label: str, hdrs: {str: str}) > resu
 
 final MERGED_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { commits(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { commit { oid associatedPullRequests(first: 20) { pageInfo { hasNextPage } nodes { number state baseRefName headRefOid mergeCommit { oid parents { totalCount } } } } } } } } } }`;
 
-// mergedFrom reads one page of a pull request's commits into the pull requests merged
-// into base whose head is one of those commits. A merge commit has two parents; anything
-// else is read as a squash, since a rebase of one commit looks the same from here.
 fun mergedFrom(body: str, base: str) > result\Result::<[any]> {
     try {
         final commits = serialize\jsonDecode(body).q("data").q("repository").q("pullRequest").q("commits");
@@ -1579,8 +1447,6 @@ fun mergedUnder(repo: str, base: str, queued: [any], hdrs: {str: str}) > result\
     }
 }
 
-// onlyIn is the record mergedUnder reads for pull request number in listing pages, so
-// a listing scoped to it reads what it carries alone; none when it is not open.
 fun onlyIn(pages: [str], number: str, repo: str) > result\Result::<[any]> {
     try {
         final found = mut [<any>];
@@ -1690,11 +1556,6 @@ fun requiredFrom(body: str) > result\Result::<int> {
     }
 }
 
-// standingFrom reads each reviewer's latest decisive review from every page of a GraphQL
-// pull request's reviews, oldest first, keyed by login, as {state, commit, at, id}: what
-// counts, as on GitHub. Only a reviewer who can push to the repository counts at all, as
-// GitHub counts toward a required review: anyone can leave an approving review on a
-// public repository.
 fun standingFrom(pages: [str]) > result\Result::<{str: {str: str}}> {
     try {
         final latest = mut {<str: {str: str}>};
@@ -1722,16 +1583,6 @@ fun standingFrom(pages: [str]) > result\Result::<{str: {str: str}}> {
     }
 }
 
-// approvalFrom decides approval AT commit from the pages of a GraphQL pull-request answer.
-//
-// Each reviewer's latest decisive review counts, as standingFrom reads it. An approval counts only when it
-// was given on commit itself: approving an older commit does not approve what the queue
-// tested. When commit lacks them, approved_commit names an older commit that holds enough
-// approvals, the one approved most recently (by commit id when two tie), and the queue
-// decides whether commit is that one rebased with its diff unchanged. reviewDecision
-// covers what rulesets do not show (classic protection, code owners), so any requirement
-// it signals needs at least one approval; its APPROVED alone approves nothing, since it
-// can stand on a review of an older commit.
 fun approvalFrom(pages: [str], commit: str, required: int) > result\Result::<{str: any}> {
     try {
         final pr = serialize\jsonDecode(pages[0]).q("data").q("repository").q("pullRequest");
@@ -1795,10 +1646,6 @@ fun approvalFrom(pages: [str], commit: str, required: int) > result\Result::<{st
     }
 }
 
-// targetFrom reads where a pull request merges and how: a stack member merges on the
-// stack's base, and a pull request with auto-merge with the method chosen there, one
-// outside a stack with its own queue label's method, else with the one it was queued
-// with.
 fun targetFrom(body: str, method: str) > result\Result::<{str: str}> {
     try {
         final pr = serialize\jsonDecode(body);
@@ -1820,9 +1667,6 @@ fun targetFrom(body: str, method: str) > result\Result::<{str: str}> {
     }
 }
 
-// intent reports whether the pull request in body still carries merge intent: its own
-// auto-merge, a queue label on it outside a stack, or, for a stack member, a queue label
-// on its stack's open top.
 fun intent(body: str, repo: str, hdrs: {str: str}) > result\Result::<bool> {
     try {
         final pr = serialize\jsonDecode(body);
@@ -1985,9 +1829,6 @@ export fun approval_at(req: QueueApprovalRequest) > result\Result::<any> {
     }
 }
 
-// reviewsFrom reads the head and the approvals standing on a pull request from the same
-// GraphQL pages approval_at reads, so both count the same reviews: each push-capable
-// reviewer's latest decisive review, kept when it approves.
 fun reviewsFrom(pages: [str]) > result\Result::<{str: any}> {
     try {
         final pr = serialize\jsonDecode(pages[0]).q("data").q("repository").q("pullRequest");
@@ -2028,9 +1869,6 @@ export fun reviews(req: QueueReviewsRequest) > result\Result::<any> {
     }
 }
 
-// dismissal reads GitHub's answer to a dismissal: "done" on 200, "reread" on 422, which
-// GitHub sends for a review that is no longer approving, so the caller reads its state.
-// Anything else is an error naming GitHub's reason.
 fun dismissal(res: {str: any}, review: str) > result\Result::<str> {
     if (res["status"] == 200) {
         return result\ok::<str>("done");
@@ -2079,9 +1917,6 @@ export fun dismiss_review(req: QueueDismissReviewRequest) > result\Result::<Ack>
     }
 }
 
-// latestRuns lists the ids of the newest workflow run of each workflow in an
-// actions/runs listing, newest first: a run started again for the same commit replaces
-// the one before it.
 fun latestRuns(body: str) > result\Result::<[str]> {
     try {
         final seen = mut {<str: bool>};
@@ -2111,9 +1946,6 @@ fun checkState(status: str, conclusion: str) > str {
     return "failure";
 }
 
-// checksFrom states each required context at one commit: an Actions job of that name
-// from jobs (one jobs listing per run, newest run first), else the commit status of that
-// context from status, else pending, since nothing reported it yet.
 fun checksFrom(required: [{str: str}], jobs: [str], status: str) > result\Result::<[{str: str}]> {
     try {
         final states = mut {<str: str>};
@@ -2148,9 +1980,6 @@ fun checksFrom(required: [{str: str}], jobs: [str], status: str) > result\Result
 }
 
 // required_checks reads the checks the change's base requires, from its rulesets and its
-// classic protection, and each one's state at the commit. A job's state comes from the
-// commit's workflow runs rather than its check runs, which need a permission (checks)
-// the queue's app does not hold; actions and statuses it does.
 export fun required_checks(req: QueueRequiredChecksRequest) > result\Result::<any> {
     try {
         final hdrsRead = reading("required_checks");
@@ -2224,9 +2053,6 @@ fun greenNext(body: str) > result\Result::<str> {
     }
 }
 
-// list_green lists every open pull request whose head carries the status at success,
-// whatever it targets: a stacked one is retargeted onto the base once the one beneath it
-// merges, and a success it carried then would count.
 export fun list_green(req: QueueListGreenRequest) > result\Result::<any> {
     try {
         final hdrsRead = reading("list_green");
@@ -2307,13 +2133,6 @@ export fun retarget(req: QueueRetargetRequest) > result\Result::<Ack> {
     }
 }
 
-// mergeBody builds the merge payload: the method the change was queued and validated
-// with, and the title and message its author chose when enabling auto-merge. Pinned to
-// commit, so GitHub refuses when the head moved.
-//
-// A squash always carries an explicit title and message. GitHub's default message lists
-// every commit on the branch, which would include an update commit the queue pushed and
-// credit its committer as a co-author; message is the change's own commits instead.
 fun mergeBody(pr: str, commit: str, method: str, message: str) > result\Result::<any> {
     try {
         if (method == "") {
@@ -2346,9 +2165,7 @@ fun mergeBody(pr: str, commit: str, method: str, message: str) > result\Result::
     }
 }
 
-// merged reports whether the pull request at url merged with commit as its head: a
-// merge whose answer was lost to a retried request, not a refusal.
-fun merged(url: str, commit: str, hdrs: {str: str}) > result\Result::<bool> {
+fun merged(url: str, commit: str, base: str, hdrs: {str: str}) > result\Result::<bool> {
     try {
         final after = get(url, hdrs: hdrs);
         if (after.error -> err) {
@@ -2358,14 +2175,13 @@ fun merged(url: str, commit: str, hdrs: {str: str}) > result\Result::<bool> {
             return result\ok::<bool>(false);
         }
         final now = serialize\jsonDecode("{after.value!["body"]}");
-        return result\ok::<bool>(now.q("merged").booleanValue() and now.q("head").q("sha").stringValue() == commit);
+        return result\ok::<bool>(now.q("merged").booleanValue() and now.q("head").q("sha").stringValue() == commit
+            and now.q("base").q("ref").stringValue() == base);
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "github: merged");
     }
 }
 
-// movedFrom names the first pinned member of a stack whose head is no longer the one
-// it was validated at, "" when none moved.
 fun movedFrom(repo: str, through: [QueuePinnedChange], hdrs: {str: str}) > result\Result::<str> {
     try {
         foreach (p in through) {
@@ -2385,10 +2201,6 @@ fun movedFrom(repo: str, through: [QueuePinnedChange], hdrs: {str: str}) > resul
     }
 }
 
-// awaitFrom decides, from one read of a pull request GitHub's auto-merge should merge at
-// commit, what merge_change does next: {next, reason}, next being "merged" once it
-// merged there, "wait" while it is open at commit with auto-merge on, and "refuse"
-// otherwise, since then neither GitHub nor the queue may merge it.
 fun awaitFrom(body: str, commit: str) > result\Result::<{str: str}> {
     try {
         final pr = serialize\jsonDecode(body);
@@ -2430,18 +2242,6 @@ fun mergeFailure(res: {str: any}) > result\Result::<any> {
     }
 }
 
-// merge_change merges through the API, never by pushing, so branch protection and
-// authorship stay GitHub's: a squash is authored by the pull request's author.
-//
-// A pull request with auto-merge on is GitHub's to merge once the queue's status went
-// green, on behalf of whoever enabled auto-merge, so merge_change first waits for that
-// (by_provider). If GitHub has not merged it in time, it merges it itself, pinned to
-// commit; a merge GitHub made in the meantime still reads as GitHub's.
-//
-// A stack run (through set) goes through merge-async, which merges every pull request of
-// the stack up to this one; GitHub pins only the top's head, so every member's head is
-// read first, and the queue checks what merged afterwards. It is polled until this one
-// merged.
 export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
     try {
         final hdrsRead = writing("merge_change");
@@ -2485,7 +2285,17 @@ export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
                     return result\ok::<any>({"merged": false, "reason": state["reason"] ?? ""});
                 }
             }
-            final res = mergequeue\request("PUT", url: url + "/merge", body: payload, headers: hdrs);
+            var res: {str: any} = {<str: any>};
+            try {
+                res = mergequeue\request("PUT", url: url + "/merge", body: payload, headers: hdrs);
+            } catch (err: any) {
+                final observed = merged(url, commit: commit, base: req.base, hdrs: hdrs);
+                if (observed.error -> failure) { return result\Result::<any>{ error = failure }; }
+                if (observed.value!) {
+                    return result\ok::<any>({"merged": true, "byProvider": false, "reason": ""});
+                }
+                return result\caught::<any>(err, doing: "github: merge outcome unconfirmed");
+            }
             if (res["status"] == 200) {
                 return result\ok::<any>({"merged": true, "byProvider": false, "reason": ""});
             }
@@ -2493,6 +2303,9 @@ export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
             if (now.error -> err) { return result\Result::<any>{ error = err }; }
             final seen = now.value!;
             if (seen["status"] == 200) {
+                if (serialize\jsonDecode("{seen["body"]}").q("base").q("ref").stringValue() != req.base) {
+                    return result\fail::<any>("github: pull request target changed during merge");
+                }
                 final awaited = awaitFrom("{seen["body"]}", commit: commit);
                 if (awaited.error -> err) { return result\Result::<any>{ error = err }; }
                 if ((awaited.value!["next"] ?? "") == "merged") {
@@ -2516,7 +2329,7 @@ export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
         }
         var polls = 0;
         while (polls < ASYNC_POLLS) {
-            final done = merged(url, commit: commit, hdrs: hdrs);
+            final done = merged(url, commit: commit, base: req.base, hdrs: hdrs);
             if (done.error -> err) { return result\Result::<any>{ error = err }; }
             if (done.value!) {
                 return result\ok::<any>({"merged": true, "byProvider": false, "reason": ""});
@@ -2539,9 +2352,6 @@ final KICK_MARKER_END = " -->";
 // thousands cannot make a comment GitHub refuses.
 final MAX_LISTED = 50;
 
-// kickMarker is the marker line carrying facts as JSON. Every character that could end
-// the HTML comment early or mention someone is a JSON escape: only strings in facts
-// hold such characters, and an escape reads back as the character.
 fun kickMarker(facts: any) > result\Result::<str> {
     try {
         var json = serialize\jsonEncode(facts);
@@ -2579,9 +2389,6 @@ fun shQuote(s: str) > str {
     return "'" + s.replace("'", with: "'\\''") + "'";
 }
 
-// requeueLine is how the author queues the change again: auto-merge with its merge
-// method, or, when a label queued it, that label on it or on the stack's top pull
-// request. A fork cannot be queued, so it gets none.
 fun requeueLine(number: str, method: str, fork: bool, label: str, top: str) > str {
     if (fork) {
         return "";
@@ -2595,8 +2402,6 @@ fun requeueLine(number: str, method: str, fork: bool, label: str, top: str) > st
     return "Queue it again once fixed: `gh pr merge {number} --auto --{method}`";
 }
 
-// reproduction is the collapsed block that validates the change again on a person's
-// machine, exactly as the run did: the run's plan and the hook lines it ran.
 fun reproduction(number: str, run: {str: str}, repoArg: str, base: str, gate: str, regenerate: str) > [str] {
     final dir = "mq-{number}";
     final lines = mut [
@@ -2621,12 +2426,6 @@ fun reproduction(number: str, run: {str: str}, repoArg: str, base: str, gate: st
     return lines;
 }
 
-// kickComment renders the kick-back comment from kick_back's record: what failed, why it
-// needs regeneration when that is the code, what the run reported, the validation run,
-// how to reproduce it, the files at issue, requeue (from requeueLine), and
-// last the facts it was rendered from as one JSON line a workflow can read back. web is
-// the provider's web root ("https://github.com"). The claim, the paths and the commits
-// may come from a job that ran the change's code, so each is shown literally.
 fun kickComment(req: QueueKickBackRequest, web: str, requeue: str) > result\Result::<str> {
     try {
         final number = req.id;
@@ -2794,12 +2593,6 @@ fun unlabel(repo: str, number: str, label: str, hdrs: {str: str}) > result\Resul
     }
 }
 
-// kick_back posts a new comment with the queue's report, then removes the change's merge
-// intent where it lives: its own auto-merge, its own queue label, and for a stack member
-// the label on its stack's top, which queues the whole stack. The author re-queues after
-// a fix. Last it minimizes the earlier kick-backs on the pull request; the comment and
-// the removal already happened, so a failure there is printed to stderr (the apply
-// job's log) and the kick-back still succeeds.
 export fun kick_back(req: QueueKickBackRequest) > result\Result::<Ack> {
     try {
         final hdrsRead = writing("kick_back");
@@ -2913,8 +2706,6 @@ fun labelCreated(label: str, status: any, body: str) > result\Result::<bool> {
     }
 }
 
-// mark leaves the pull request showing the label of req's mark and no other mark's, from
-// one read of its labels; a pull request already showing it takes no write.
 export fun mark(req: QueueMarkRequest) > result\Result::<Ack> {
     try {
         final hdrsRead = writing("mark");
@@ -2959,11 +2750,58 @@ fun parseRunSpec(spec: str) > result\Result::<{str: str}> {
 }
 
 // artifactsFrom reads one page of a run's artifact listing into {name, url} records.
-fun artifactsFrom(body: str, base: str, repo: str) > result\Result::<[any]> {
+fun collectReceipts(body: str, attempt: str, receipts: mut {str: str}) > result\Result::<int> {
+    try {
+        final jobs = serialize\jsonDecode(body).q("jobs").listValue();
+        foreach (job in jobs) {
+            if (job.q("status").stringValue() != "completed" or job.q("conclusion").stringValue() != "success") {
+                continue;
+            }
+            final name = job.q("name").stringValue();
+            var expected = "";
+            if (name == "queue plan") {
+                expected = "mergequeue-plan-{attempt}";
+            } else if (name.startsWith("queue validate (") and name.endsWith(")")) {
+                final id = name.sub(16, len: name.len() - 17);
+                if ((std\parseInt(id) ?? 0) <= 0) {
+                    return result\fail::<int>("github: invalid validator {name}");
+                }
+                expected = "mergequeue-verdict-{attempt}-{id}";
+            } else {
+                continue;
+            }
+            foreach (step in job.q("steps").listValue()) {
+                final label = step.q("name").stringValue();
+                if (!label.startsWith("queue receipt ") or step.q("conclusion").stringValue() != "success") {
+                    continue;
+                }
+                final key = label.sub(14);
+                if (receipts[key] != null) {
+                    return result\fail::<int>("github: duplicate queue receipt {key}");
+                }
+                receipts[key] = expected;
+            }
+        }
+        return result\ok::<int>(jobs.len());
+    } catch (err: any) {
+        return result\caught::<int>(err, doing: "github: read job receipts");
+    }
+}
+
+fun artifactsFrom(body: str, base: str, repo: str, attempt: str, receipts: {str: str}) > result\Result::<[any]> {
     try {
         final artifacts = mut [<any>];
         foreach (a in serialize\jsonDecode(body).q("artifacts").listValue()) {
-            artifacts.append({"name": a.q("name").stringValue(), "url": base + "/repos/" + repo + "/actions/artifacts/{a.q("id").integerValue()}/zip"});
+            final key = "{a.q("id").integerValue()}";
+            final name = a.q("name").stringValue();
+            if (name == "" or receipts[key] != name) {
+                continue;
+            }
+            var logical = "mergequeue-plan";
+            if (name != "mergequeue-plan-{attempt}") {
+                logical = name.replace("mergequeue-verdict-{attempt}-", with: "mergequeue-verdict-");
+            }
+            artifacts.append({"name": logical, "url": base + "/repos/" + repo + "/actions/artifacts/{key}/zip"});
         }
         return result\ok::<[any]>(artifacts);
     } catch (err: any) {
@@ -2971,9 +2809,6 @@ fun artifactsFrom(body: str, base: str, repo: str) > result\Result::<[any]> {
     }
 }
 
-// BRANCH_EVENTS are the events whose run executes the workflow file as the branch it
-// ran on holds it. Every pull_request* event runs a file the pull request can change,
-// and a fork's run reaches this repository's workflow_run followers all the same.
 final BRANCH_EVENTS = ["push", "workflow_dispatch"];
 
 // originFrom reads a run's JSON into the run record list_artifacts returns. repo is the
@@ -2999,11 +2834,6 @@ fun originFrom(body: str, repo: str) > result\Result::<{str: any}> {
     }
 }
 
-// list_artifacts reads the run's status BEFORE listing its artifacts, so a listing that
-// says complete holds every artifact the run uploaded. The same read says what started
-// the run and what it ran, which the queue checks before it downloads anything. The
-// headers carry the read credential for the downloads; the queue drops them on a
-// redirect to the storage host.
 export fun list_artifacts(req: QueueListArtifactsRequest) > result\Result::<any> {
     try {
         if (getenv(ARTIFACTS_REF) == "") {
@@ -3021,19 +2851,35 @@ export fun list_artifacts(req: QueueListArtifactsRequest) > result\Result::<any>
         final originRead = originFrom(view, repo: run["repo"] ?? "");
         if (originRead.error -> err) { return result\Result::<any>{ error = err }; }
         final origin = originRead.value!;
-        final status = serialize\jsonDecode(view).q("status").stringValue();
+        final doc = serialize\jsonDecode(view);
+        final status = doc.q("status").stringValue();
+        final attempt = getenv("MERGEQUEUE_RUN_ATTEMPT");
+        final sha = getenv("MERGEQUEUE_BASE_SHA");
+        if (sha == "" or sha != doc.q("head_sha").stringValue() or attempt != "{doc.q("run_attempt").integerValue()}") {
+            return result\fail::<any>("github: MERGEQUEUE_BASE_SHA and MERGEQUEUE_RUN_ATTEMPT must match the validation run");
+        }
+        final receipts = mut {<str: str>};
+        var jobsPage = 1;
+        while (true) {
+            final jobs = expect(get(prefix + "/attempts/{attempt}/jobs?per_page=100&page={jobsPage}", hdrs: hdrs), status: 200, what: "queue jobs");
+            if (jobs.error -> err) { return result\Result::<any>{ error = err }; }
+            final count = collectReceipts(jobs.value!, attempt: attempt, receipts: receipts);
+            if (count.error -> err) { return result\Result::<any>{ error = err }; }
+            if (count.value! < 100) { break; }
+            jobsPage += 1;
+        }
         final artifacts = mut [<any>];
         var page = 1;
         while (true) {
             final bodyRead = expect(get(prefix + "/artifacts?per_page=100&page={page}", hdrs: hdrs), status: 200, what: "artifacts of run {run["id"] ?? ""}");
             if (bodyRead.error -> err) { return result\Result::<any>{ error = err }; }
-            final gotRead = artifactsFrom(bodyRead.value!, base: base, repo: run["repo"] ?? "");
+            final gotRead = artifactsFrom(bodyRead.value!, base: base, repo: run["repo"] ?? "", attempt: attempt, receipts: receipts);
             if (gotRead.error -> err) { return result\Result::<any>{ error = err }; }
             final got = gotRead.value!;
             foreach (a in got) {
                 artifacts.append(a);
             }
-            if (got.len() < 100) {
+            if (serialize\jsonDecode(bodyRead.value!).q("artifacts").listValue().len() < 100) {
                 break;
             }
             page = page + 1;

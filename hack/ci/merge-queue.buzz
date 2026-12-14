@@ -56,6 +56,7 @@ import "term";
 import "time";
 import "encoding/yaml";
 import "hack/lib/prompt";
+import ".github/actions/queue/forecast";
 
 import "assert";
 
@@ -418,8 +419,23 @@ fun plan(depth: str) > result\Result::<bool> {
     }
     try {
         fs\writeFile(dir.value! + "/changes.json", content: changes.value! + "\n");
-        _ = proc\exec("magus", args: planArgs(dir.value!, depth: depth), opts: proc\ExecOptions{});
+        final limit = std\parseInt(depth) ?? 0;
+        if (limit < 1) {
+            return result\fail::<bool>("queue: --depth must be a positive integer");
+        }
+        final estimate = forecast\depth(limit);
+        if (estimate.error -> err) {
+            std\print("::warning::Using one slot per partition. {err.message}");
+        }
+        final slots = estimate.value ?? 1;
+        std\print("Queue validation depth {slots} (limit {limit})");
+        _ = proc\exec("magus", args: planArgs(dir.value!, depth: "{slots}"), opts: proc\ExecOptions{});
         final planned = fs\readFile(dir.value! + "/plan.json");
+        if (os\env("GITHUB_SHA") -> sha) {
+            if (serialize\jsonDecode(planned).q("base_commit").stringValue() != sha) {
+                return result\fail::<bool>("queue: base moved while planning. Run Queue on the current default branch");
+            }
+        }
         final ids = validatedIDs(planned);
         if (ids.error -> err) {
             return result\Result::<bool>{ error = err };
@@ -523,7 +539,34 @@ export fun verdictReady(view: str) > result\Result::<bool> {
     }
 }
 
-// awaitVerdict polls with the job's own token until the validation run ends.
+// Leave forty minutes for outstanding jobs and twenty for writes. An upload
+// cannot open the gate by itself. GitHub must have finished the producer.
+fun canFollow(jobs: [serialize\Boxed], now: double) > result\Result::<bool> {
+    try {
+        var ready = false;
+        foreach (job in jobs) {
+            if (!job.q("name").stringValue().startsWith("queue validate (")) { continue; }
+            if (job.q("status").stringValue() == "completed") {
+                if (job.q("conclusion").stringValue() == "success") {
+                    foreach (step in job.q("steps").listValue()) {
+                        if (step.q("name").stringValue().startsWith("queue receipt ") and step.q("conclusion").stringValue() == "success") {
+                            ready = true;
+                        }
+                    }
+                }
+                continue;
+            }
+            final stamp = job.q("started_at").stringValue();
+            if (job.q("status").stringValue() != "in_progress" or stamp == "") { return result\ok::<bool>(false); }
+            if (now - time\parse(TIMESTAMP, value: stamp) < 4800000.0) { return result\ok::<bool>(false); }
+        }
+        return result\ok::<bool>(ready);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "queue: inspect validation jobs");
+    }
+}
+
+// Await a terminal run or a safe window to follow the rest.
 // Failure and cancellation are terminal too; apply inspects available verdicts and
 // refuses candidates with incomplete streams. The app token is minted afterwards.
 fun awaitVerdict(run: str) > result\Result::<bool> {
@@ -543,6 +586,13 @@ fun awaitVerdict(run: str) > result\Result::<bool> {
                 return result\Result::<bool>{ error = judged.error };
             }
             if (judged.value!) {
+                return result\ok::<bool>(true);
+            }
+            final jobs = listing(path.value! + "/jobs", key: "jobs", cache: cache);
+            if (jobs.error -> err) { return result\Result::<bool>{ error = err }; }
+            final early = canFollow(jobs.value!, now: os\time());
+            if (early.error -> err) { return result\Result::<bool>{ error = err }; }
+            if (early.value!) {
                 return result\ok::<bool>(true);
             }
             os\sleep(POLL_MS);

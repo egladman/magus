@@ -948,13 +948,16 @@ verdicts pass between them one change at a time:
 
 1. `queue.yaml` (read-only), run on main by a push or a dispatch, plans, then fans the
    plan out as a job matrix, one `validate --only <id>` job per change up to the depth of
-   each partition. Each job uploads its verdict as an artifact the moment it finishes.
-2. `queue-apply.yaml` starts when validation is requested (`workflow_run: requested`), from
-   main's definition with the queue app's token, and downloads each verdict
-   artifact as it appears, while validation is still running: `apply` with the run as its
-   source merges each change whose predecessors have merged, and stops once the
-   validation run completes. A first job waits only to see whether validation's plan job
-   runs at all; on a run cancelled before it started it is skipped, and so is apply.
+   each partition. The planner uses recent validation times and runner failures
+   to pick a depth below the configured ceiling. Missing history gives one slot
+   per partition and a warning. History cannot make a validation pass.
+2. `queue-apply.yaml` starts alongside validation. It waits for completion or
+   for a successful upload with at most forty minutes left on every running
+   validator. That leaves twenty minutes of the app token's hour for writes.
+   Queued validators keep the gate closed. A change still waits for its predecessors.
+   The GitHub queue spell checks the triggering commit and run attempt, then matches
+   each artifact ID to the receipt step of the successful job for that change.
+   A rerun needs a fresh plan and verdicts from the same attempt.
 3. A pull request event (merge intent enabled, a queue label, a push, a review) runs the
    pull request's own copy of `queue-intent.yaml`, which apply never follows. That run's
    one job says whether the event carries merge intent, and `queue-apply.yaml`'s dispatch job,

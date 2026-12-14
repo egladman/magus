@@ -264,6 +264,7 @@ func TestABaseThatDoesNotCarryThePredictedTreeStopsApplying(t *testing.T) {
 	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, one.Head).Return(approvedAs(one), nil).Once()
 	d.green(one, one.Head)
 	d.mergesAt(one, one.Head, expectedSquash(v.Change), after, "other", base)
+	d.status(one, one.Head, types.StatePending, "waiting: applying stopped before its merge")
 	a := newApplier(t, d, newPlan([]types.Change{one}, []types.Change{two}), v, validated(two, base, ""))
 	err := a.Run(t.Context(), newPlan([]types.Change{one}, []types.Change{two}))
 	require.ErrorContains(t, err, fmt.Sprintf("#1 merged, but main at %s carries tree other, not the validated validated", after[:12]))
@@ -315,7 +316,7 @@ func TestAnUpdateCommitIsTheValidatedTreeOnTheHeadAndTheTip(t *testing.T) {
 	after := oid("after", "1")
 	update := head("update")
 	d.caps()
-	d.bases(base, base, after)
+	d.bases(base, base, base, after)
 	d.rechecks(c, approvedAs(c))
 	d.rebuilds(c, base, v.CandidateCommit, "a/x.go", "gen/x.go")
 	d.vcs.EXPECT().TreeID(mock.Anything, clone.Root, v.CandidateCommit).Return("validated", nil)
@@ -328,7 +329,8 @@ func TestAnUpdateCommitIsTheValidatedTreeOnTheHeadAndTheTip(t *testing.T) {
 		CommitMeta: magustypes.CommitMeta{Message: "merge main into #1 and regenerate generated files", Author: bot, Committer: bot},
 		Tree:       "validated", Parents: []string{c.Head, base}}).Return(update, nil)
 	push := d.vcs.EXPECT().Push(mock.Anything, clone.Root, magustypes.PushLease{Remote: clone.Remote, Ref: "refs/heads/feature", To: update, Expected: c.Head}).Return(nil).Call
-	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, update).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil)
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil).Once()
 	success := d.green(c, update).NotBefore(push)
 	d.mergesAt(c, update, expectedSquash(v.Change), after, "validated", base).NotBefore(success)
 	a := newApplier(t, d, newPlan([]types.Change{c}), v)
@@ -352,7 +354,7 @@ func TestAnAutoResolvedChangeMergesThroughAnUpdateCommitApplySettledItself(t *te
 	update := head("update")
 	conflicts := []magustypes.Conflict{{Path: "CHANGELOG.md", Kind: magustypes.ConflictKindContent}}
 	d.caps()
-	d.bases(base, base, after)
+	d.bases(base, base, base, after)
 	d.rechecks(c, approvedAs(c))
 	d.vcs.EXPECT().CreateCheckout(mock.Anything, clone.Root, mock.Anything, base, "").RunAndReturn(func(_ context.Context, _, dir, _, _ string) error {
 		require.NoError(t, os.MkdirAll(dir, 0o755))
@@ -380,7 +382,8 @@ func TestAnAutoResolvedChangeMergesThroughAnUpdateCommitApplySettledItself(t *te
 			Author: bot, Committer: bot},
 		Tree: "validated", Parents: []string{c.Head, base}}).Return(update, nil)
 	push := d.vcs.EXPECT().Push(mock.Anything, clone.Root, magustypes.PushLease{Remote: clone.Remote, Ref: "refs/heads/feature", To: update, Expected: c.Head}).Return(nil).Call
-	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, update).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil)
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil).Once()
 	success := d.green(c, update).NotBefore(push)
 	d.mergesAt(c, update, expectedSquash(v.Change), after, "validated", base).NotBefore(success)
 	a := newApplier(t, d, newPlan([]types.Change{c}), v)
@@ -484,6 +487,8 @@ func TestAnUpdateCommitIsCommittedByTheConfiguredCommitterElseTheProviders(t *te
 				d.vcs.EXPECT().CommitTree(mock.Anything, clone.Root, mock.MatchedBy(func(tc2 magustypes.TreeCommit) bool {
 					return tc2.Author == tc.want && tc2.Committer == tc.want
 				})).Return(head("update"), nil)
+				d.bases(base)
+				d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
 				d.vcs.EXPECT().Push(mock.Anything, clone.Root, mock.Anything).Return(fmt.Errorf("push: %w", magustypes.ErrStaleLease))
 				d.waits(c, c.Head, "its branch moved")
 			}
@@ -527,6 +532,8 @@ func TestAnUpdateCommitGoesOnlyWhereItBelongs(t *testing.T) {
 			d.updating(c, v)
 			if tc.pushed {
 				d.vcs.EXPECT().CommitTree(mock.Anything, clone.Root, mock.Anything).Return(head("update"), nil)
+				d.bases(base)
+				d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
 				d.vcs.EXPECT().Push(mock.Anything, clone.Root, mock.Anything).Return(tc.push)
 			}
 			if tc.kick != "" {
@@ -612,7 +619,6 @@ func TestRegenerationOntoAChangeMergedThisRunProvesWhatLiesBeneath(t *testing.T)
 			d.caps()
 			d.cleanMerge(v1, types.MergeResult{})
 			d.bases(oid("after", "1"))
-			d.vcs.EXPECT().IsAncestor(mock.Anything, clone.Root, base, oid("after", "1")).Return(true, nil).Once()
 			d.rechecks(two, approvedAs(two))
 			d.rebuilds(two, cand1, head("rebuilt"), "a/y.go", "gen/x.go")
 			d.facts.EXPECT().Classify(mock.Anything, []string{"a/y.go", "gen/x.go"}).Return(map[string]types.Writes{"gen/x.go": {Output: true}}, nil)
@@ -775,7 +781,7 @@ func TestValidationsCheckedRegenerationLandsThroughAnUpdateCommit(t *testing.T) 
 	d.caps()
 	marks := d.marks(nil)
 	merged := generatorChange(d, c, map[string]entry{"gen/x.go": {mode: 0o644}, "gen/run.sh": {mode: 0o755}})
-	d.bases(base, after)
+	d.bases(base, base, after)
 	d.vcs.EXPECT().Unbundle(mock.Anything, clone.Root, "/v/1/candidate.bundle").Return(nil).Once()
 	d.vcs.EXPECT().FindCommit(mock.Anything, clone.Root, v.CandidateCommit).Return(magustypes.Commit{ID: v.CandidateCommit, Parents: []string{merged}}, nil)
 	d.vcs.EXPECT().DiffTrees(mock.Anything, clone.Root, merged, v.CandidateCommit).Return([]string{"gen/gone.go", "gen/run.sh", "gen/x.go"}, nil)
@@ -793,7 +799,8 @@ func TestValidationsCheckedRegenerationLandsThroughAnUpdateCommit(t *testing.T) 
 		CommitMeta: magustypes.CommitMeta{Message: "merge main into #1 and regenerate generated files", Author: bot, Committer: bot},
 		Tree:       "validated", Parents: []string{c.Head, base}}).Return(update, nil)
 	push := d.vcs.EXPECT().Push(mock.Anything, clone.Root, magustypes.PushLease{Remote: clone.Remote, Ref: "refs/heads/feature", To: update, Expected: c.Head}).Return(nil).Call
-	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, update).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil)
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil).Once()
 	success := d.green(c, update).NotBefore(push)
 	d.mergesAt(c, update, expectedSquash(v.Change), after, "validated", base).NotBefore(success).Run(func(mock.Arguments) { marks.add("merged") })
 	a := newBatchApplier(t, d, types.VerdictBatch{Verdicts: []types.Verdict{v}, Bundles: map[string]string{"1": "/v/1/candidate.bundle"}, Done: true})
@@ -891,7 +898,7 @@ func TestAGatedMergeSettlingAGeneratedConflictMergesWithoutABundle(t *testing.T)
 	touched := []string{"gen/gen.go", "gen/x.go"}
 	d.caps()
 	marks := d.marks(nil)
-	d.bases(base, base, after)
+	d.bases(base, base, base, after)
 	d.rechecks(c, approvedAs(c))
 	d.vcs.EXPECT().CreateCheckout(mock.Anything, clone.Root, mock.Anything, base, "").RunAndReturn(makeCheckout).Once()
 	d.vcs.EXPECT().StartMerge(mock.Anything, mock.Anything, c.Head, candidateIdentity).Return(nil).Once()
@@ -914,7 +921,8 @@ func TestAGatedMergeSettlingAGeneratedConflictMergesWithoutABundle(t *testing.T)
 		CommitMeta: magustypes.CommitMeta{Message: "merge main into #1 and regenerate generated files", Author: bot, Committer: bot},
 		Tree:       "validated", Parents: []string{c.Head, base}}).Return(update, nil)
 	push := d.vcs.EXPECT().Push(mock.Anything, clone.Root, magustypes.PushLease{Remote: clone.Remote, Ref: "refs/heads/feature", To: update, Expected: c.Head}).Return(nil).Call
-	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, update).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil)
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil).Once()
 	success := d.green(c, update).NotBefore(push)
 	d.mergesAt(c, update, expectedSquash(v.Change), after, "validated", base).NotBefore(success).Run(func(mock.Arguments) { marks.add("merged") })
 	a := newApplier(t, d, newPlan([]types.Change{c}), v)
@@ -984,9 +992,10 @@ func TestStaleRedChecksGetOneUpdateCommitThatRunsThemAgain(t *testing.T) {
 	v := validated(c, base, "")
 	update := head("update")
 	d.caps()
-	d.bases(base)
+	d.bases(base, base)
 	d.rechecks(c, approvedAs(c))
-	d.provider.EXPECT().RequiredChecks(mock.Anything, mock.Anything, c.Head).Return(ciGate(types.StateFailure), nil).Once()
+	d.provider.EXPECT().RequiredChecks(mock.Anything, mock.Anything, c.Head).Return(ciGate(types.StateFailure), nil).Twice()
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
 	d.vcs.EXPECT().IsAncestor(mock.Anything, clone.Root, base, c.Head).Return(false, nil).Once()
 	d.rebuilds(c, base, v.CandidateCommit, "a/x.go")
 	d.vcs.EXPECT().TreeID(mock.Anything, clone.Root, v.CandidateCommit).Return("validated", nil)
@@ -1096,6 +1105,125 @@ func TestAChangeWithdrawnRightBeforeItsMergeIsNotMerged(t *testing.T) {
 	d.waits(c, c.Head, "its merge intent was withdrawn before its merge")
 	a := newApplier(t, d, newPlan([]types.Change{c}), v)
 	require.NoError(t, a.Run(t.Context(), newPlan([]types.Change{c})))
+}
+
+func TestAChangeLosingApprovalMethodOrChecksWhileRebuildingWaits(t *testing.T) {
+	c := change("1", "a")
+	for name, tc := range map[string]struct {
+		change func(*types.Approval)
+		state  types.CommitState
+		reason string
+	}{
+		"approval": {change: func(a *types.Approval) { a.Approved = false }, reason: "approval at "},
+		"method":   {change: func(a *types.Approval) { a.Method = types.MethodMerge }, reason: "validated as squash, now merge"},
+		"red":      {state: types.StateFailure, reason: "required check"},
+		"pending":  {state: types.StatePending, reason: "required check"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDoubles(t)
+			d.caps()
+			v := validated(c, base, "")
+			d.bases(base)
+			d.rechecks(c, approvedAs(c))
+			d.rebuilds(c, base, v.CandidateCommit, "a/x.go")
+			d.vcs.EXPECT().TreeID(mock.Anything, clone.Root, v.CandidateCommit).Return("validated", nil)
+			d.vcs.EXPECT().MergeTrees(mock.Anything, clone.Root, magustypes.TreeMerge{Ours: base, Theirs: c.Head}).Return(magustypes.TreeMergeResult{Tree: "validated"}, nil)
+			live := approvedAs(c)
+			if tc.change != nil {
+				tc.change(&live)
+			} else {
+				d.provider.EXPECT().RequiredChecks(mock.Anything, mock.Anything, c.Head).Return(ciGate(types.StateSuccess), nil).Once()
+				d.provider.EXPECT().RequiredChecks(mock.Anything, mock.Anything, c.Head).Return(ciGate(tc.state), nil).Once()
+			}
+			d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(live, nil).Once()
+			d.waits(c, c.Head, tc.reason)
+			plan := newPlan([]types.Change{c})
+			require.NoError(t, newApplier(t, d, plan, v).Run(t.Context(), plan))
+		})
+	}
+}
+
+func TestApplyRefusesABaseThatLostAPredecessor(t *testing.T) {
+	d := newDoubles(t)
+	d.caps()
+	one, two := change("1", "a"), change("2", "a")
+	first := validated(one, base, "")
+	next := validated(two, first.CandidateCommit, one.ID)
+	d.cleanMerge(first, types.MergeResult{})
+	d.bases(base)
+	d.vcs.EXPECT().IsAncestor(mock.Anything, clone.Root, oid("after", one.ID), base).Return(false, nil).Once()
+	plan := newPlan([]types.Change{one, two})
+	a := newApplier(t, d, plan, first, next)
+	requireUnverified(t, a.Run(t.Context(), plan), "last verified merge")
+}
+
+func TestAConfirmedMergeWaitsForTheBaseWithoutAnotherWrite(t *testing.T) {
+	d := newDoubles(t)
+	d.caps()
+	c := change("1", "a")
+	v := validated(c, base, "")
+	d.bases(base)
+	d.cleanMerge(v, types.MergeResult{})
+	plan := newPlan([]types.Change{c})
+	require.NoError(t, newApplier(t, d, plan, v).Run(t.Context(), plan))
+}
+
+func TestApplyRechecksBeforePushingAnUpdate(t *testing.T) {
+	d := newDoubles(t)
+	d.caps()
+	c := change("1", "a")
+	c.Branch = "feature"
+	v := validated(c, base, "")
+	d.updating(c, v)
+	d.vcs.EXPECT().CommitTree(mock.Anything, clone.Root, mock.Anything).Return(head("update"), nil)
+	live := approvedAs(c)
+	live.BranchSharedWith = []string{"9"}
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(live, nil).Once()
+	d.waits(c, c.Head, "its branch is now shared with #9")
+	plan := newPlan([]types.Change{c})
+	a := newApplier(t, d, plan, v)
+	a.Regenerate = func(context.Context, types.Regeneration) error { return nil }
+	require.NoError(t, a.Run(t.Context(), plan))
+}
+
+func TestApplyReconcilesALostUpdateReplyAtTheExactCommit(t *testing.T) {
+	for _, landed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("landed=%t", landed), func(t *testing.T) {
+			d := newDoubles(t)
+			d.caps()
+			c := change("1", "a")
+			c.Branch = "feature"
+			v := validated(c, base, "")
+			d.updating(c, v)
+			update := head("update")
+			d.vcs.EXPECT().CommitTree(mock.Anything, clone.Root, mock.Anything).Return(update, nil).Once()
+			d.bases(base)
+			d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+			lost := errors.New("lost push response")
+			ref := branchRef(c.Branch)
+			push := d.vcs.EXPECT().Push(mock.Anything, clone.Root, magustypes.PushLease{Remote: clone.Remote, Ref: ref, To: update, Expected: c.Head}).Return(lost).Once()
+			seen := head("someone else")
+			if landed {
+				seen = update
+				d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once().NotBefore(push)
+				live := approvedAs(c)
+				live.Head = update
+				d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(live, nil).Once()
+				d.provider.EXPECT().RequiredChecks(mock.Anything, mock.Anything, update).Return(ciGate(types.StatePending), nil).Once()
+				d.waits(c, update, "required check")
+			}
+			d.vcs.EXPECT().FetchRef(mock.Anything, clone.Root, clone.Remote, ref).Return(seen, nil).Once().NotBefore(push)
+			plan := newPlan([]types.Change{c})
+			a := newApplier(t, d, plan, v)
+			a.Regenerate = func(context.Context, types.Regeneration) error { return nil }
+			err := a.Run(t.Context(), plan)
+			if landed {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, lost)
+			}
+		})
+	}
 }
 
 func TestAProviderRefusalWaitsAndHoldsWhatIsValidatedOnIt(t *testing.T) {
@@ -1628,8 +1756,9 @@ Replaces %s and the commits beneath it that main lacks with one commit holding t
 		},
 		Tree: "validated", Parents: []string{base}}).Return(update, nil)
 	d.vcs.EXPECT().Push(mock.Anything, clone.Root, magustypes.PushLease{Remote: clone.Remote, Ref: "refs/heads/feature", To: update, Expected: c.Head}).Return(nil)
-	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, update).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil)
-	d.bases(base, after)
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(types.Approval{Approved: true, Head: update, Base: "main", Method: c.Method, Queued: true}, nil).Once()
+	d.bases(base, base, after)
 	d.green(c, update)
 	d.mergesAt(c, update, expectedSquash(v.Change), after, "validated", base)
 	a := newApplier(t, d, plan, v)
@@ -1672,15 +1801,14 @@ func TestAStackedChangeTargetingTheBranchBeneathIsRetargetedOnceThatMergedAndMer
 	d := newDoubles(t)
 	d.caps()
 	d.cleanMerge(v1, types.MergeResult{})
-	d.bases(after1, after1, after2)
-	d.vcs.EXPECT().IsAncestor(mock.Anything, clone.Root, base, after1).Return(true, nil).Once()
+	d.bases(after1, after1, after1, after2)
 	d.vcs.EXPECT().FetchCommit(mock.Anything, clone.Root, clone.Remote, two.Head).Return(nil)
 	d.plain(two.Head)
 	d.stackChecks(two)
 	d.lists(types.Changes{Base: "main", Changes: []types.Change{one, two}})
 	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, two.Head).
 		Return(types.Approval{Approved: true, Head: two.Head, Base: "feature-1", Method: types.MethodSquash, Queued: true}, nil).Once()
-	retarget := d.provider.EXPECT().Retarget(mock.Anything, mock.MatchedBy(func(c types.Change) bool { return c.ID == "2" }), "main").Return(nil).Call
+	retarget := d.provider.EXPECT().Retarget(mock.Anything, mock.MatchedBy(func(c types.Change) bool { return c.ID == "2" }), "main").Return(errors.New("lost retarget reply")).Once()
 	d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, two.Head).Return(approvedAs(two), nil).Once().NotBefore(retarget)
 	d.rebuilds(two, cand1, cand2, "a/y.go")
 	d.vcs.EXPECT().IsAncestor(mock.Anything, clone.Root, one.Head, cand1).Return(true, nil)
@@ -1745,7 +1873,6 @@ func TestApplyProvesAReviewAcrossAMergeOfTheBaseByRegenerating(t *testing.T) {
 				d.bases(base, base, after)
 				d.vcs.EXPECT().TreeID(mock.Anything, clone.Root, v.CandidateCommit).Return("validated", nil)
 				d.vcs.EXPECT().MergeTrees(mock.Anything, clone.Root, magustypes.TreeMerge{Ours: base, Theirs: c.Head}).Return(magustypes.TreeMergeResult{Tree: "validated"}, nil)
-				d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
 				d.green(c, c.Head)
 				d.mergesAt(c, c.Head, expectedSquash(v.Change), after, "validated", base)
 			} else {
@@ -1807,7 +1934,7 @@ func TestApplyCarriesAnApprovalOverARebaseAgainstThePlansChanges(t *testing.T) {
 				d.rebuilds(c, base, v.CandidateCommit, "a/x.go")
 				d.vcs.EXPECT().TreeID(mock.Anything, clone.Root, v.CandidateCommit).Return("validated", nil)
 				d.vcs.EXPECT().MergeTrees(mock.Anything, clone.Root, magustypes.TreeMerge{Ours: base, Theirs: c.Head}).Return(magustypes.TreeMergeResult{Tree: "validated"}, nil)
-				d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, c.Head).Return(approvedAs(c), nil).Once()
+				d.provider.EXPECT().ApprovalAt(mock.Anything, mock.Anything, old).Return(approvedAs(c), nil).Once()
 				d.green(c, c.Head)
 				d.mergesAt(c, c.Head, expectedSquash(v.Change), after, "validated", base)
 			} else {
@@ -1951,7 +2078,6 @@ func TestApplyRefusesAStackBaseThatIsNotTheReviewedHeadBeneath(t *testing.T) {
 			d.cleanMerge(v1, types.MergeResult{})
 			after := oid("after", "1")
 			d.bases(after)
-			d.vcs.EXPECT().IsAncestor(mock.Anything, clone.Root, base, after).Return(true, nil).Once()
 			d.vcs.EXPECT().FetchCommit(mock.Anything, clone.Root, clone.Remote, two.Head).Return(nil).Once()
 			tc.answer(d, two)
 			a := newApplier(t, d, plan, v1, v2)
@@ -1992,7 +2118,6 @@ func TestAStackTheProviderNowDeclaresDifferentlyWaits(t *testing.T) {
 	d.cleanMerge(v1, types.MergeResult{})
 	after := oid("after", "1")
 	d.bases(after)
-	d.vcs.EXPECT().IsAncestor(mock.Anything, clone.Root, base, after).Return(true, nil).Once()
 	d.vcs.EXPECT().FetchCommit(mock.Anything, clone.Root, clone.Remote, two.Head).Return(nil).Once()
 	d.stackChecks(two)
 	moved := two
