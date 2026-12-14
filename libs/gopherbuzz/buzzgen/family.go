@@ -81,6 +81,7 @@ func familyList() []family {
 		funcvaluesFamily(),
 		genericsFamily(),
 		hostedFamily(),
+		httpFamily(),
 		initFamily(),
 		integersFamily(),
 		interfacesFamily(),

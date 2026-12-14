@@ -164,6 +164,9 @@ func (u *unit) typeOptions() TypeOptions {
 			if ok && bt.Import != "" {
 				u.modules[bt.Import] = true
 			}
+			if !ok {
+				return httpType(u, obj)
+			}
 			return bt, ok
 		},
 		Enum: u.g.enum,

@@ -249,6 +249,24 @@ Each row is refused, never emulated. The last column is what would close it.
 Calls into `sync`, `sync/atomic`, `context`, `runtime`, `unsafe`, `reflect` and
 `os/signal` are language gaps as well.
 
+## HTTP clients
+
+BuzzGen lowers Go client calls to the host's `http` module. A generated package
+imports it through its shim only when it uses HTTP. The host supplies credentials,
+network policy and request limits. Generating code makes no network requests.
+
+Use `http.Get`, `http.Head`, `http.Post` or build a request with
+`http.NewRequest` or `http.NewRequestWithContext` and send it with
+`http.DefaultClient.Do` or a client with a timeout. Pass a nil body or construct
+a string or byte reader at the call. Use `Header.Set`, `Header.Get` and
+`Header.Del` for individual fields. Read `StatusCode` even when the error
+is nil. A server can return an HTTP error status with a useful body.
+
+The host buffers and closes the response. `io.ReadAll(resp.Body)` consumes
+that buffer. Network reads therefore fail at the request, and the host exposes
+one value per header. The host context governs cancellation. Custom transports,
+streaming bodies and HTTP servers need additional host support.
+
 ## Missing libraries
 
 A call into one of these is refused with `lacks: library`. A host that has the
@@ -258,7 +276,7 @@ module maps it through the registry.
 | ----------------------------------- | ----------------------------------------------------------------------------- |
 | `time`                              | system access: the clock, sleep and zones wait on the host-modules design     |
 | `log/slog`                          | a structured log                                                              |
-| `net/http`                          | an HTTP server; magus hosts a client module outside gopherbuzz/std            |
+| `net/http`                          | streaming and server APIs beyond the hosted client                             |
 | `database/sql`                      | a SQL driver reachable from Buzz; sql.ErrNoRows is lowered                    |
 | `net/url`                           | url.Parse and url.Values need a *url.URL; escaping is lowered                 |
 | `io`, `io/fs`, `bufio`              | a Reader and Writer to pass around; a file system interface                   |

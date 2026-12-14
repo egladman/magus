@@ -408,6 +408,9 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) (string, error) {
 		if !ok {
 			return f.anonStructLit(x)
 		}
+		if GoName(named.Obj()) == "net/http.Client" {
+			return f.httpClientLiteral(x)
+		}
 		fields, err := objectFields(named, f.typeOptions())
 		if err != nil {
 			return "", err
