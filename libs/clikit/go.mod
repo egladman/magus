@@ -1,6 +1,6 @@
 module github.com/egladman/magus/libs/clikit
 
-go 1.26
+go 1.27
 
 require (
 	github.com/egladman/magus/libs/apiversion v0.1.0

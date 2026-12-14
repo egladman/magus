@@ -234,7 +234,7 @@ export function ensureBuzz(opts: LoadOptions = {}): Promise<Result<BuzzRuntime>>
             message:
               "could not load " +
               script.src +
-              "; the console build ships it only when docs' build_playground ran first",
+              "; rebuild the console to include the shared browser runtime",
           }),
         ),
       );

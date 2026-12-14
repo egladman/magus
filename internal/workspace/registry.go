@@ -439,6 +439,9 @@ func (r *WorkspaceRegistry) Apply(w types.WorkspaceRepository) error {
 		if projectOK {
 			p.ResolvedSpells = resolved
 			errs = append(errs, unprobedReadiness(p)...)
+			if err := spells.CheckSuppliedEnv(resolved); err != nil {
+				errs = append(errs, fmt.Errorf("registering project %q: %w", p.Path, err))
+			}
 		}
 	}
 	if len(errs) > 0 {

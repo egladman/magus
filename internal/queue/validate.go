@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/internal/sys/mem"
 	magustypes "github.com/egladman/magus/types"
 )
 
@@ -74,6 +76,10 @@ func (e *nativeQueueError) Error() string {
 // except an [unjudgedError], which stops every one. Either way the stream gets no end
 // record, so apply reads none of it and every change waits for the next run.
 func (v *Validator) Run(ctx context.Context, plan types.Plan) error {
+	return v.runPlan(ctx, plan, slog.Default(), mem.Watch)
+}
+
+func (v *Validator) runPlan(ctx context.Context, plan types.Plan, log *slog.Logger, watch func(context.Context, func(mem.Reading))) error {
 	if v.Parallel < 0 {
 		return fmt.Errorf("parallel %d must not be negative", v.Parallel)
 	}
@@ -83,10 +89,31 @@ func (v *Validator) Run(ctx context.Context, plan types.Plan) error {
 	if plan.NativeQueue != "" {
 		return &nativeQueueError{Provider: plan.NativeQueue}
 	}
+	if log.Enabled(ctx, slog.LevelDebug) {
+		defer watchMemoryPressure(ctx, log, watch)()
+	}
 	if err := v.run(ctx, plan); err != nil {
 		return err
 	}
 	return v.out.End(plan.BaseCommit)
+}
+
+// watchMemoryPressure reports host readings from the parent while gates run. Its
+// caller joins the watcher before releasing the validation's log and verdict streams.
+func watchMemoryPressure(ctx context.Context, log *slog.Logger, watch func(context.Context, func(mem.Reading))) func() {
+	watchCtx, cancel := context.WithCancel(ctx)
+	var group sync.WaitGroup
+	group.Go(func() {
+		watch(watchCtx, func(r mem.Reading) {
+			log.WarnContext(watchCtx, "host memory pressure during queue validation",
+				slog.Int64("available_bytes", r.AvailableBytes), slog.Int64("total_bytes", r.TotalBytes),
+				slog.Int64("swap_used_bytes", r.SwapUsedBytes), slog.Int64("swap_growth_bytes", r.SwapGrowthBytes))
+		})
+	})
+	return func() {
+		cancel()
+		group.Wait()
+	}
 }
 
 func (v *Validator) run(ctx context.Context, plan types.Plan) error {
@@ -160,16 +187,16 @@ type baseGate struct {
 }
 
 // units is what the hooks run on c's candidate take: its affected set when that is a
-// proof, else every unit.
-func (r *validation) units(c types.Change) ([]string, error) {
+// proof, else every unit. all reports the second, named by the build tool.
+func (r *validation) units(c types.Change) (units []string, all bool, err error) {
 	if proven(c) {
-		return c.Affected, nil
+		return c.Affected, false, nil
 	}
-	all, err := r.allUnits()
+	units, err = r.allUnits()
 	if err != nil {
-		return nil, fmt.Errorf("every unit: %w", err)
+		return nil, false, fmt.Errorf("every unit: %w", err)
 	}
-	return all, nil
+	return units, true, nil
 }
 
 type flight struct {
@@ -449,11 +476,15 @@ func (r *validation) candidate(ctx context.Context, f *flight) (types.Candidate,
 }
 
 func (r *validation) regenerate(ctx context.Context, s candidateSpec, b built) (string, error) {
-	units, err := r.units(s.change)
+	units, all, err := r.units(s.change)
 	if err != nil {
 		return "", err
 	}
-	return regenerateIn(ctx, r.vcs, s, b, r.Regenerate, units)
+	regenerate := func(ctx context.Context, g types.Regeneration) error {
+		g.AllUnits = all
+		return r.Regenerate(ctx, g)
+	}
+	return regenerateIn(ctx, r.vcs, s, b, regenerate, units)
 }
 
 func (r *validation) acquire(ctx context.Context) error {
@@ -483,21 +514,22 @@ func (r *validation) start(ctx context.Context, group int, f *flight) {
 
 // validate gates c's units in cand. A change that reaches no unit has nothing to gate.
 func (r *validation) validate(ctx context.Context, cand types.Candidate, c types.Change) (types.GateResult, error) {
-	units, err := r.units(c)
+	units, all, err := r.units(c)
 	if err != nil || len(units) == 0 {
 		return types.GateResult{Green: err == nil}, err
 	}
+	cand.AllUnits = all
 	return r.gate.Validate(ctx, cand, units)
 }
 
 // baseRed reports whether the gate is red on onto itself for c: a red there is not c's to
 // fix. Each onto and set of units is gated once a run, however many changes ask.
 func (r *validation) baseRed(ctx context.Context, onto string, c types.Change) (red bool, fault types.Fault, err error) {
-	units, err := r.units(c)
+	units, all, err := r.units(c)
 	if err != nil {
 		return false, types.FaultNone, err
 	}
-	key := fmt.Sprintf("%s\x00%s", onto, strings.Join(units, "\x00"))
+	key := fmt.Sprintf("%s\x00%t\x00%s", onto, all, strings.Join(units, "\x00"))
 	r.mu.Lock()
 	b, ok := r.bases[key]
 	if !ok {
@@ -518,6 +550,7 @@ func (r *validation) baseRed(ctx context.Context, onto string, c types.Change) (
 			return
 		}
 		defer r.discard(ctx, cand)
+		cand.AllUnits = all
 		res, err := r.gate.Validate(ctx, cand, units)
 		b.red, b.fault, b.err = !res.Green, res.Fault, err
 	})

@@ -14,13 +14,7 @@
 // a bonus at each level). If nothing matches exactly, a typo-tolerant subsequence
 // pass on titles rescues near-misses.
 
-// The search grammar - the lexer, parser, and ranker - lives in the shared, DOM-free
-// @magus/textsearch engine, the one source of truth this docs site and the console both
-// consume (no more copy of the parser per app). This module is the docs site's DOM glue
-// around it: the toolbar dropdown, the /search/ page, the token chips, and the tag facets.
-// The docs site injects its OWN index into runSearch (fetched below); buildQuery/Token
-// drive the chip preview (the raw token stream, which describeQuery's AST walk would
-// collapse away); runSearch/getPositiveTerms do the matching and highlighting.
+import { ensureBuzz } from "./buzz-runtime";
 import {
   buildQuery,
   getPositiveTerms,
@@ -46,6 +40,14 @@ export function initSearch(): void {
   // esbuild's --format=esm output (main.js sits at gen/'s root); pre-bundle this
   // used document.currentScript, which is null in ES modules.
   const ROOT = import.meta.url.replace(/main\.js(\?.*)?$/, "");
+  let index: SearchEntry[] | null = null;
+  let loading: Promise<SearchEntry[] | null> | null = null;
+  const HTML_ESCAPES: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+  };
 
   // A dedicated /search/ page carries a #search-page container; when present, run
   // the full-page results mode (its own input + uncapped, URL-synced results) and
@@ -126,30 +128,25 @@ export function initSearch(): void {
   // page. ready() fires once the index is available (immediately if already
   // loaded); fail() fires on a fetch/parse error. Index stays null (not []) on
   // failure so a later focus/input retries rather than wedging until a page reload.
-  let index: SearchEntry[] | null = null,
-    loading = false;
   function fetchIndex(ready: () => void, fail?: () => void): void {
     if (index) {
       ready();
       return;
     }
-    if (loading) return;
-    loading = true;
-    fetch(ROOT + "search-index.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: unknown) => {
-        loading = false;
-        if (!Array.isArray(data)) {
-          if (fail) fail();
-          return;
-        }
+    loading ??= Promise.all([
+      fetch(ROOT + "search-index.json").then((r) => (r.ok ? r.json() : null)),
+      ensureBuzz(),
+    ])
+      .then(([data, runtime]) => {
+        if (runtime.error || !Array.isArray(data)) return null;
         index = data;
-        ready();
+        return index;
       })
-      .catch(() => {
-        loading = false;
-        if (fail) fail();
+      .catch(() => null)
+      .finally(() => {
+        loading = null;
       });
+    void loading.then((rows) => (rows ? ready() : fail?.()));
   }
   function loadIndex(): void {
     fetchIndex(
@@ -164,12 +161,6 @@ export function initSearch(): void {
     );
   }
 
-  const HTML_ESCAPES: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-  };
   function escapeHtml(s: string): string {
     return String(s).replace(/[&<>"]/g, (c) => HTML_ESCAPES[c]);
   }
@@ -250,9 +241,12 @@ export function initSearch(): void {
       setExpanded(false);
       return;
     } // re-renders once loaded
-    // Capture the now-non-null index before any call that could invalidate the narrowing;
-    // runSearch takes the index as its first argument now that it lives in the shared lib.
-    const res = runSearch(index, query);
+    const hits = runSearch(index, query);
+    if (hits.error !== undefined) {
+      showMessage(hits.error);
+      return;
+    }
+    const res = hits.value;
     results.hidden = false;
     setExpanded(true);
 
@@ -479,7 +473,12 @@ export function initSearch(): void {
         });
         return;
       }
-      const res = runSearch(index, query);
+      const hits = runSearch(index, query);
+      if (hits.error !== undefined) {
+        status.textContent = hits.error;
+        return;
+      }
+      const res = hits.value;
       if (!res.length) {
         status.textContent = "No matches for " + query;
         return;

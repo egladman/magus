@@ -1130,6 +1130,11 @@ func hedge(base string, sa searchArgs) string {
 	return base
 }
 
+// RelatedQuery expands a ranked result, quoting the resolved ID as a single argument.
+func RelatedQuery(id string, limit int) string {
+	return DescribeGraph.With("--related", singleQuoted(id), "--limit", fmt.Sprint(limit), "-o", "json")
+}
+
 func singleQuoted(s string) string {
 	return fmt.Sprintf("'%s'", strings.ReplaceAll(s, "'", `'\''`))
 }

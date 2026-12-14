@@ -1,10 +1,11 @@
+namespace regressions;
+
 // Attributes a red check on main to the merged pull request that broke it,
 // and names the open pull request that fixes it. Pure logic only: the
 // board's gh readers feed it, since a magusfile module may not call gh.
 //
 // Main is linear and CI runs once per commit, so a check's runs read newest
 // first as a red streak over the run that last passed.
-namespace regressions;
 
 import "result";
 import "serialize";

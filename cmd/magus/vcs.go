@@ -190,6 +190,15 @@ func vcsResolveUsage(w io.Writer) {
 	fmt.Fprintln(w, "  --dry-run        classify and report; touch nothing (global flag)")
 }
 
+// reportCleanMerge runs what a conflict-free merge still owes before it calls the merge clean.
+func reportCleanMerge(ctx context.Context, root string, rc runConfig, m *magus.Magus, res types.VCSResolution, against string) error {
+	if err := settle.OwedAfterMerge(ctx, os.Stdout, m, res, interactive.DefinesTarget(ctx, m), settleRun(root, rc), globalCfg.DryRun); err != nil {
+		return err
+	}
+	fmt.Printf("vcs resolve: %s merged with no conflicts; %s\n", against, concludeMergeLine(res.VCS))
+	return nil
+}
+
 // vcsResolveCommand classifies every conflicted path, settles the generated ones in bulk,
 // regenerates once, and records the result.
 func vcsResolveCommand(ctx context.Context, root string, rc runConfig, args []string) error {
@@ -256,8 +265,7 @@ func vcsResolveCommand(ctx context.Context, root string, rc runConfig, args []st
 	}
 	if len(conflicts) == 0 {
 		if rf.Against != "" {
-			fmt.Printf("vcs resolve: %s merged with no conflicts; %s\n", rf.Against, concludeMergeLine(res.VCS))
-			return nil
+			return reportCleanMerge(ctx, root, rc, m, res, rf.Against)
 		}
 		if globalCfg.DryRun {
 			fmt.Println("vcs resolve: nothing to resolve; no conflicted paths")

@@ -1,3 +1,5 @@
+namespace diagramcheck;
+
 // diagram-modules-type-check-strictly holds every docs diagram module to `magus buzz --check`
 // in upstream-strict mode, and reports its warnings as well as its errors: --check exits 0
 // on a warning, so a BZZ3002 in a diagram would otherwise ship. The check runs from docs/,
@@ -5,9 +7,6 @@
 //
 // The diagram library itself may name magus record types but never call the host: a diagram
 // hands it Dir, Layer and RefsResult records, so the library reads no workspace of its own.
-//
-// Tier 1, mechanical: the fix is what the checker names.
-namespace diagramcheck;
 
 import "assert";
 import "magus";

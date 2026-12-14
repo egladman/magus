@@ -1,3 +1,5 @@
+namespace showreviewcontext;
+
 // Cost: needs the code index; about six graph reads per carded symbol, one query per
 // vocabulary term, and one history walk for the architecture lens.
 //
@@ -15,7 +17,6 @@
 // Every section says found, absent or unknown, and unknown says why. The bundle goes to
 // stdout and progress to stderr. It exits 0 whenever it produced a bundle: it is context,
 // not a verdict.
-namespace showreviewcontext;
 
 import "encoding/json";
 import "flags";
@@ -767,7 +768,7 @@ export fun terms(all: [Candidate]) > [str] {
 export fun vocabularyTerm(term: str) > result\Result::<Term> {
     var q: magus\QueryResult? = null;
     try {
-        q = magus\graph().query(term, opts: magus\QueryOptions{ limit = 20 });
+        q = magus\graph().query(magus\Query{expression = term}, opts: magus\QueryOptions{ limit = 20 });
     } catch (err: any) {
         return result\caught::<Term>(err, doing: "query {term}");
     }

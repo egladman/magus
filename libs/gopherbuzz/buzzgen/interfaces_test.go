@@ -1,12 +1,8 @@
 package buzzgen
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
-	buzz "github.com/egladman/magus/libs/gopherbuzz"
-	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -276,7 +272,7 @@ func Probe(t *Trace) string {
 	s.Require().NoError(err, "%s", want)
 	s.Equal("before;arg;", want)
 
-	sess := s.session(modules)
+	sess := s.session(modules, nil)
 	driver := "import \"probe/gen/probe\";\nexport final trace = probe\\NewTrace();\nexport final got = probe\\Probe(trace);\n"
 	s.Require().Error(sess.Exec(s.T().Context(), driver))
 	s.Require().NoError(sess.Exec(s.T().Context(), "export final lines = trace!.lines;\n"))
@@ -337,22 +333,7 @@ func Probe() string {
 
 // runErr is run for a driver expected to stop: it returns how it ended.
 func (s *InterfacesSuite) runErr(modules map[string]Module, driver string) error {
-	return s.session(modules).Exec(s.T().Context(), driver)
-}
-
-// session writes modules to a folder and opens a session that imports them.
-func (s *InterfacesSuite) session(modules map[string]Module) *buzz.Session {
-	dir := s.T().TempDir()
-	for _, m := range modules {
-		path := filepath.Join(dir, m.Path+".buzz")
-		s.Require().NoError(os.MkdirAll(filepath.Dir(path), 0o755))
-		s.Require().NoError(os.WriteFile(path, []byte(m.Source), 0o644))
-	}
-	sess := buzz.NewSession(s.T().Context())
-	s.T().Cleanup(func() { s.Require().NoError(sess.Close()) })
-	buzzstd.Register(sess)
-	sess.SetIncludeDirs([]string{dir})
-	return sess
+	return s.session(modules, nil).Exec(s.T().Context(), driver)
 }
 
 func (s *InterfacesSuite) TestEmbeddedInterfaceRefuses() {

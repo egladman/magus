@@ -1,3 +1,5 @@
+namespace agentpolicy\mandate;
+
 // Mandates, this repository's reference policy (ADR 0019). A mandate is what the person
 // issues with `hack/dev/issue-mandate.buzz issue` so a long session carries out the plan they
 // approved while they are away: inside it the guard lets the root and its workers work the
@@ -7,7 +9,6 @@
 //
 // The mandate is one JSON Lines entry per issue or revoke, in the repository's git common
 // directory under magus/mandate.jsonl, so every worktree reads one; the last line wins.
-namespace agentpolicy\mandate;
 
 import "std";
 import "fs";

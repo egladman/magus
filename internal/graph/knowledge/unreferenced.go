@@ -78,7 +78,7 @@ func (g *Graph) Unreferenced() []types.UnreferencedEntry {
 func (g *Graph) UsedInOwnFile(id string) bool {
 	g.ensureAdj()
 	defFiles := g.definingFiles(id)
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		switch e.Relation {
 		case types.RelationCalls:
 			if e.Source != id && g.definedWithin(e.Source, defFiles) {
@@ -97,7 +97,7 @@ func (g *Graph) UsedInOwnFile(id string) bool {
 // definingFiles returns the file node IDs that define the symbol.
 func (g *Graph) definingFiles(id string) map[string]bool {
 	files := map[string]bool{}
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		if e.Relation == types.RelationDefines {
 			files[e.Source] = true
 		}
@@ -108,7 +108,7 @@ func (g *Graph) definingFiles(id string) map[string]bool {
 // referencedElsewhere reports whether anything outside the symbol's own definition files
 // reaches it: a call from a symbol defined elsewhere, or a reference from another file.
 func (g *Graph) referencedElsewhere(id string, defFiles map[string]bool) bool {
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		switch e.Relation {
 		case types.RelationCalls:
 			// The caller is a symbol, so compare where IT is defined against where this

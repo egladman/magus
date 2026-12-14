@@ -548,19 +548,30 @@ func TestMainThreadSpawnsAreJudgedByTheSpawnRules(t *testing.T) {
 // The main session starting a desktop session passes every spawn rule, built-in and
 // workspace alike; a leased caller starting one is still judged.
 func TestRootStartSessionPassesTheSpawnRules(t *testing.T) {
-	ctx, _ := spawnFixture(t)
-	probe := &spawnRuleProbe{answer: verdict.Verdict{Decision: verdict.Deny, Reason: "no"}}
-	deps := strict(Dependencies{SpawnRule: probe.rule()})
-	judge := func(lease string) verdict.Judgment {
-		return Judge(ctx, deps, Request{Host: "claude-code", Lease: lease, ObservesSkillLoads: true, Input: hookJSON(t, map[string]any{
-			"session_id": "s", "hook_event_name": "PreToolUse", "tool_name": startSessionTool,
-			"tool_input": map[string]any{"title": "orchestrator/scout scout", "name": "scout", "prompt": "Read internal/job and report."},
-		})})
-	}
+	for _, tc := range []struct{ host, tool string }{
+		{"claude-code", "mcp__ccd_session__start_session"},
+		{"codex", "mcp__codex_app__create_thread"},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			ctx, _ := spawnFixture(t)
+			probe := &spawnRuleProbe{answer: verdict.Verdict{Decision: verdict.Deny, Reason: "no"}}
+			deps := strict(Dependencies{SpawnRule: probe.rule()})
+			judge := func(tool, lease, agent string) verdict.Judgment {
+				return Judge(ctx, deps, Request{Host: tc.host, Lease: lease, ObservesSkillLoads: true, Input: hookJSON(t, map[string]any{
+					"session_id": "s", "agent_id": agent, "hook_event_name": "PreToolUse", "tool_name": tool,
+					"tool_input": map[string]any{"title": "Review", "prompt": "Read internal/job and report."},
+				})})
+			}
 
-	assert.Equal(t, verdict.Defer, judge("").Decision)
-	assert.Empty(t, probe.asked)
-	assert.Equal(t, verdict.Deny, judge("scout").Decision)
+			assert.Equal(t, verdict.Defer, judge(tc.tool, "", "").Decision)
+			assert.Empty(t, probe.asked)
+			assert.Equal(t, verdict.Deny, judge(tc.tool, "scout", "").Decision)
+			assert.Equal(t, verdict.Deny, judge(tc.tool, "", "child").Decision)
+			if tc.host == "codex" {
+				assert.Equal(t, verdict.Deny, judge("spawn_agent", "", "").Decision)
+			}
+		})
+	}
 }
 
 // At strict a spawn runs at the model tier its row was forked at, compared by rank through

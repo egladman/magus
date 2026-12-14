@@ -1,10 +1,6 @@
-// core-names-nothing-of-this-repository: product Go under internal/, cmd/, libs/
-// or std/ names none of this repository's paths, targets or script flags. Such a
-// line ships this repository's policy to every user. Each file's count is held
-// to the root analyzers.yaml baseline, which only falls.
-//
-// Tier 2, measured shape: no file holds more such lines than its count.
 namespace corenames;
+
+// Repository policy belongs in workspace declarations so consumers can use the same binary.
 
 import "assert";
 import "fs";

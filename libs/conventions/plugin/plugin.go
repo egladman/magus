@@ -21,6 +21,7 @@ import (
 	"github.com/egladman/magus/libs/conventions/hostvocab"
 	"github.com/egladman/magus/libs/conventions/inlineliteral"
 	"github.com/egladman/magus/libs/conventions/internal/source"
+	"github.com/egladman/magus/libs/conventions/internalalias"
 	"github.com/egladman/magus/libs/conventions/jsonlstate"
 	"github.com/egladman/magus/libs/conventions/nameoutput"
 	"github.com/egladman/magus/libs/conventions/namewords"
@@ -54,6 +55,7 @@ func init() { //nolint:gochecknoinits // golangci-lint's plugin-module-register 
 	register.Plugin("hostagnostic", plugin("hostagnostic", hostagnostic.New))
 	register.Plugin("hostvocab", plugin("hostvocab", hostvocab.New))
 	register.Plugin("inlineliteral", plugin("inlineliteral", inlineliteral.New))
+	register.Plugin("internalalias", plugin("internalalias", internalalias.New))
 	register.Plugin("jsonlstate", plugin("jsonlstate", jsonlstate.New))
 	register.Plugin("nameoutput", plugin("nameoutput", nameoutput.New))
 	register.Plugin("namewords", plugin("namewords", namewords.New))

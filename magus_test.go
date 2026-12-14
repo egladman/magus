@@ -27,7 +27,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	_ "github.com/egladman/magus/buzzengine" // Open and Inspect fail without the engine linked
+	_ "github.com/egladman/magus/engine/buzz" // Open and Inspect fail without the engine linked
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
 	configgen "github.com/egladman/magus/internal/config/gen"
@@ -48,12 +48,10 @@ import (
 	"github.com/egladman/magus/types/diff"
 )
 
-// TestMain keeps the variables helper processes are instructed with: LOCKTEST_* for
-// helperHold's holder and PIPETEST_* for pipeStage's stages.
 func TestMain(m *testing.M) {
 	// A sandboxed run's children start as this binary re-run as their launcher.
 	MaybeLaunchSandbox()
-	testkit.Main(m, "LOCKTEST_*", "PIPETEST_*")
+	testkit.Main(m)
 }
 
 // TestMakeHandlerConventionalTargets asserts that targetHandler returns a
@@ -1617,12 +1615,7 @@ func (s *magusSuite) TestSymbolIndexerOptInRefusesAnInProcessIndexer() {
 	s.Contains(err.Error(), `lists "go"`)
 }
 
-// TestInspect_TargetPolicyNamingUnknownTarget exercises the A4 fix end to end,
-// through a real magusfile evaluated by the linked Buzz interpreter (magus_test.go
-// blank-imports buzzengine, unlike the bare library's own checks; see
-// TestListTargets_CustomTargets). A per-target policy naming a target the project declares nowhere
-// (neither a custom export fun nor a spell op) must fail Inspect with an
-// actionable error instead of silently producing a phantom target.
+// Inspect must reject a policy that names a target the evaluated magusfile never declared.
 func TestInspect_TargetPolicyNamingUnknownTarget(t *testing.T) {
 	w := testkit.NewWorkspace(t)
 	w.Magusfile(`import "magus";

@@ -213,7 +213,10 @@ packages:
       KnowledgePathOptions: {config: {name: PathOptions}}
       KnowledgePathOutput: {config: {name: PathResult}}
       KnowledgePathStep: {config: {name: PathStep}}
+      KnowledgeFocus: {config: {name: Focus}}
+      KnowledgeQuery: {config: {name: Query}}
       KnowledgeQueryOptions: {config: {name: QueryOptions}}
+      KnowledgeRelatedOptions: {config: {name: RelatedOptions}}
       KnowledgeQueryOutput: {config: {name: QueryResult}}
       KnowledgeRefSite: {config: {name: RefSite}}
       KnowledgeRefsOptions: {config: {name: RefsOptions}}

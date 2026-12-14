@@ -1,3 +1,5 @@
+namespace buzzcheck;
+
 // buzz-sources-pass-the-static-check holds every tracked .buzz file to `magus buzz --check` and
 // reports its warnings as well as its errors, because --check's exit status says nothing about a
 // warning on every binary. The rule reads the printed diagnostics instead.
@@ -9,9 +11,6 @@
 // A BZZ2001 for an import of magus/spell/*, project/*, mergequeue or opencode is ignored: the host binds
 // those at load, so --check cannot resolve them. Skipped: testdata, the docs diagrams (the diagram
 // rule owns them), internal/spell/gen and the FFI demo.
-//
-// Tier 1, mechanical: the fix is what the checker names.
-namespace buzzcheck;
 
 import "assert";
 import "fs";

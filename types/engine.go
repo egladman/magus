@@ -13,5 +13,5 @@ type EngineNotLinkedError struct {
 func (e *EngineNotLinkedError) Error() string {
 	return FormatDiagnostic(EngineNotLinked, fmt.Sprintf(
 		"cannot %s: this program does not link the Buzz engine; add the blank import "+
-			`_ "github.com/egladman/magus/buzzengine" to its main package`, e.Op))
+			`_ "github.com/egladman/magus/engine/buzz" to its main package`, e.Op))
 }

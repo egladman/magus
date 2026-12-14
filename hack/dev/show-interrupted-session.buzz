@@ -1,3 +1,5 @@
+namespace showinterruptedsession;
+
 // Cost: none.
 //
 // Shows a session that ended abruptly (a usage limit, a crash) from Claude Code, Codex or
@@ -12,7 +14,6 @@
 // repository: this checkout is where the work is going, not where it was left. Every
 // call into the other checkout is a read; git status runs with --no-optional-locks so it
 // never takes that checkout's index lock.
-namespace showinterruptedsession;
 
 import "encoding/json";
 import "flags";

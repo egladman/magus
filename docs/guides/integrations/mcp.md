@@ -241,7 +241,7 @@ The magus module, through `client`:
 Example:
 
 ```json
-{"script": "import \"magus\"; fun main(args: [str]) > any !> str { return magus\\graph().query(\"kind=spell\"); }"}
+{"script": "import \"magus\"; fun main(args: [str]) > any !> str { return magus\\graph().query(magus\\Query{kinds = [\"spell\"]}); }"}
 ```
 
 Operations no member covers:

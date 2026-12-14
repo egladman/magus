@@ -609,6 +609,33 @@ func workflowJob(t *testing.T, path, job string) []workflowStep {
 	return wf.Jobs[job].Steps
 }
 
+// A fresh main push invalidates validation's base. Dispatches and reruns leave
+// validation running, and apply finishes following its existing verdicts.
+func TestQueueCancellationOnlySupersedesValidationOnTheFirstMainPush(t *testing.T) {
+	for _, tc := range []struct {
+		path   string
+		cancel string
+	}{
+		{queueWorkflow, "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' }}"},
+		{".github/workflows/queue-apply.yaml", "false"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			var wf struct {
+				Concurrency map[string]string `yaml:"concurrency"`
+			}
+			raw, err := os.ReadFile(filepath.Join("..", "..", tc.path))
+			require.NoError(t, err)
+			require.NoError(t, yaml.Unmarshal(raw, &wf))
+			group := wf.Concurrency["group"]
+			require.NotEmpty(t, group)
+			if tc.path == queueWorkflow {
+				group = "queue-validate"
+			}
+			assert.Equal(t, map[string]string{"group": group, "cancel-in-progress": tc.cancel}, wf.Concurrency)
+		})
+	}
+}
+
 // ciShardBoxes are the argvs, expressions dropped, and steps of every command ci.yaml's
 // shards run in a `queue gate` box, in step order.
 func ciShardBoxes(t *testing.T) ([][]string, []workflowStep) {

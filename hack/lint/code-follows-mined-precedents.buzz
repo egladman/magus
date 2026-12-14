@@ -1,5 +1,3 @@
-// Tier 1, mechanical: each family in FAMILIES holds everywhere, and SANCTIONED names a
-// departure with why.
 namespace minedprecedents;
 
 import "assert";
@@ -27,6 +25,7 @@ export final SANCTIONED = {
     "symbol:gomod github.com/egladman/magus `github.com/egladman/magus/cmd/magus`/magusErr.": "a lazy singleton's memoized open error beside its value, not a sentinel to compare against",
     "symbol:gomod github.com/egladman/magus `github.com/egladman/magus/cmd/magus`/inspectErr.": "a lazy singleton's memoized open error beside its value, not a sentinel to compare against",
     "file:example_test.go": "package magus_test on purpose (458ef9da7): the examples show the public API as a caller imports it",
+    "file:graph/example_test.go": "package graph_test compiles the SDK example with only public imports",
     "target:testdata/latex/onepage:ci (ci reaches lint)": "a test fixture for the latex spell, not a project this repository lints",
     "target:libs/train:ci (ci reaches generate)": "its generate trains the embedding model, a different job under the common name",
     "target:libs/train:format (format reaches generate)": "its generate trains the embedding model, a different job under the common name",

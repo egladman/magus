@@ -43,7 +43,7 @@ List the commands they ran in a fenced block, and what they saw. Leave it out ot
 it is never a default section.
 
 Next is not a checklist for finishing the current pull request. Do not fill it with
-checking CI, requesting review, waiting for approval or merging. State a material
+monitoring PR checks, requesting review, waiting for approval or merging. State a material
 limitation in the implementation description or Considerations instead.
 
 The lead is the one place for an opinion ("I'd rather pin it now"). Your own words carry

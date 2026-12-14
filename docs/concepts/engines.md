@@ -29,7 +29,6 @@ factory for `engine.Session`:
 ```go
 // internal/interp/engine/engine.go
 type Engine interface {
-    ID() string
     NewSession(ctx context.Context) (Session, error)
 }
 
@@ -38,9 +37,8 @@ type Session interface {
     SetGlobal(name string, v Value)
     GetGlobal(name string) Value
     NewTable() Table
-    LoadString(code string) (Value, error)
-    DoString(code string) error
-    Call(p CallParams, args ...Value) error
+    LoadString(ctx context.Context, code string) (Value, error)
+    DoString(ctx context.Context, code string) error
 }
 ```
 
@@ -56,13 +54,16 @@ func init() { engine.Register("buzz", engineImpl{}) }
 and is found by name through `engine.Lookup(name)`. The registered backend in a
 stock magus binary is `buzz`.
 
-A program embedding magus pulls the backend in by blank-importing the
-`buzzengine` package, whose
-[`buzzengine/buzzengine.go`](../../buzzengine/buzzengine.go) imports it:
+Go programs link Buzz once for the entire process. The import registers the
+backend and its host bindings. Opening a workspace and creating a session
+happen separately.
 
 ```go
-_ ".../internal/interp/engine/buzz"
+import _ "github.com/egladman/magus/engine/buzz"
 ```
+
+The registry is internal to Magus. The Go SDK has no public API for registering
+a custom VM or switching engines during an evaluation.
 
 ## The spell contract
 

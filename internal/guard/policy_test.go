@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/sessions"
@@ -122,6 +124,53 @@ func TestRecordPolicyWritesOneEventPerChange(t *testing.T) {
 	}
 	assert.Equal(t, []string{PolicyLoaded}, policyActions(t, base))
 	assert.Equal(t, 1, calls, "a steady state with nothing pending reads no approved ids")
+}
+
+// A load with no rules is recorded as one, with no lineage event, and only until a rule loads.
+func TestRecordPolicyKeepsARulelessLoad(t *testing.T) {
+	root := t.TempDir()
+	base := filepath.Join(root, ".magus")
+	at := location{cacheDir: base, workspace: root}
+	ctx := withSecrets(t.Context())
+	assert.False(t, recordedRuleless(at), "no record")
+
+	RecordPolicy(ctx, base, root, PolicyState{Ruleless: true, Files: []string{"/w/magusfile.buzz"}}, false)
+	assert.True(t, recordedRuleless(at))
+	assert.Empty(t, policyActions(t, base))
+	m, ok := readPolicyMarker(filepath.Join(base, policyMarkerFile))
+	require.True(t, ok)
+	assert.Empty(t, m.Files)
+
+	RecordPolicy(ctx, base, root, PolicyState{Digest: "d1", CommandRule: true}, false)
+	assert.False(t, recordedRuleless(at))
+	RecordPolicy(ctx, base, root, PolicyState{Ruleless: true}, false)
+	assert.True(t, recordedRuleless(at))
+	RecordPolicy(ctx, base, root, PolicyState{}, false)
+	assert.False(t, recordedRuleless(at), "a load that declares a profile alone")
+
+	RecordPolicy(ctx, base, root, PolicyState{Ruleless: true}, false)
+	RecordPolicy(ctx, base, t.TempDir(), PolicyState{Ruleless: true}, false)
+	assert.False(t, recordedRuleless(at), "another workspace's load")
+}
+
+// A marker an older magus wrote says nothing of a ruleless load.
+func TestAnEmptyDigestAloneIsNotRuleless(t *testing.T) {
+	root := t.TempDir()
+	writePolicyMarker(filepath.Join(root, policyMarkerFile), policyMarker{})
+	assert.False(t, recordedRuleless(location{cacheDir: root, workspace: root}))
+}
+
+// A ruleless record that could not be replaced would outlive the rule that loaded after it.
+func TestARulelessRecordThatCannotBeReplacedIsRemoved(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX modes that bind this user")
+	}
+	root := t.TempDir()
+	path := filepath.Join(root, policyMarkerFile)
+	writePolicyMarker(path, policyMarker{Ruleless: canonicalPath(root)})
+	require.NoError(t, os.Chmod(path, 0o400))
+	writePolicyMarker(path, policyMarker{Digest: "d1", CommandRule: true})
+	assert.False(t, recordedRuleless(location{cacheDir: root, workspace: root}))
 }
 
 // The lineage an uncommitted edit leaves: tightened when it adds, loosen_pending when it
@@ -461,6 +510,34 @@ func (s *PolicySnapshotSuite) TestADegradedJudgmentWithNoBudgetWritesNoRecordAnd
 	s.ErrorContains(finish(ctx, 0), "time budget was spent")
 	s.NoFileExists(filepath.Join(cacheDir, "degraded.jsonl"), "a spent budget writes nothing")
 	s.NoFileExists(filepath.Join(cacheDir, "degraded.jsonl.lock"), "a spent budget waits on no lock")
+}
+
+func (s *PolicySnapshotSuite) captureLog() *bytes.Buffer {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	s.T().Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+func (s *PolicySnapshotSuite) TestAWithheldStateDirectoryIsNotDegraded() {
+	s.T().Setenv(config.StateWithheldEnvVar, filepath.Join(os.Getenv("XDG_STATE_HOME"), "magus"))
+	logs := s.captureLog()
+
+	deps, rules := NewDependencies(s.T().Context(), s.wiring(s.repo))
+	s.NotNil(rules, "the judgment loads the policy")
+	s.Equal(verdict.Verdict{Decision: verdict.Deny, Reason: "committed"}, s.command(deps))
+	s.NotContains(logs.String(), "level=WARN", "a degraded cause always warns")
+	s.Contains(logs.String(), interp.ErrStateWithheld.Error())
+}
+
+func (s *PolicySnapshotSuite) TestAnUnusableStateDirectoryStillWarns() {
+	s.Require().NoError(os.WriteFile(filepath.Join(os.Getenv("XDG_STATE_HOME"), "magus"), nil, 0o600))
+	logs := s.captureLog()
+	ctx, _ := types.WithDegradedRun(s.T().Context())
+
+	NewDependencies(ctx, s.wiring(s.repo))
+	s.Contains(logs.String(), "[MGS3063]")
 }
 
 func (s *PolicySnapshotSuite) TestAnEditedPolicySourceMisses() {

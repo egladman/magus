@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/egladman/magus/internal/textrank"
+	"github.com/egladman/magus/internal/graph/knowledge/rank"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/types"
 )
@@ -118,7 +118,7 @@ func TestRetrieveRanksPartialMatchesByScore(t *testing.T) {
 	assert.Equal(t, &types.KnowledgeMatchWhy{
 		Matched: 1,
 		Of:      2,
-		Terms:   []types.KnowledgeTermScore{{Term: "parse", Field: textrank.FieldName, Score: ms[0].Why.Terms[0].Score}},
+		Terms:   []types.KnowledgeTermScore{{Term: "parse", Field: rank.FieldName, Score: ms[0].Why.Terms[0].Score}},
 		Lists:   []types.KnowledgeListRank{{List: listLexical, Rank: 1}},
 		Prior:   1,
 	}, ms[0].Why)
@@ -145,7 +145,7 @@ func TestRetrieveReachesSymbolsAndBodies(t *testing.T) {
 	assert.Empty(t, ms, "the in-memory index holds no bodies")
 
 	opts := shipped()
-	opts.Lexical = textrank.NewIndex([]textrank.Document{lexicalDocument(sym, ""), lexicalDocument(sec, "Install the zanzibar toolchain first.")})
+	opts.Lexical = rank.NewIndex([]rank.Document{lexicalDocument(sym, ""), lexicalDocument(sec, "Install the zanzibar toolchain first.")})
 	ms, _, err = g.Retrieve("zanzibar", opts)
 	require.NoError(t, err)
 	assert.Equal(t, []string{sec.ID}, retrieveIDs(ms))
@@ -237,7 +237,7 @@ func TestRetrieveWhyNamesEveryList(t *testing.T) {
 	assert.Equal(t, types.KnowledgeMatchWhy{
 		Matched: 1,
 		Of:      1,
-		Terms:   []types.KnowledgeTermScore{{Term: "parse", Field: textrank.FieldName, Score: why.Terms[0].Score}},
+		Terms:   []types.KnowledgeTermScore{{Term: "parse", Field: rank.FieldName, Score: why.Terms[0].Score}},
 		Lists:   []types.KnowledgeListRank{{List: listLexical, Rank: 6}, {List: listExact, Rank: 6}, {List: listGraph, Rank: 1}},
 		Seeds:   []string{fileID("pkg/x.go"), fileID("pkg/y.go"), "symbol:z"},
 		Prior:   1,

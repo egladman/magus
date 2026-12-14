@@ -16,8 +16,8 @@ Every code block on this page is copied from
 [`example_test.go`](https://github.com/egladman/magus/blob/main/example_test.go), with
 tabs shown as four spaces. That file is in package `magus_test`, so it reaches only what
 your program can import. The test suite runs each example and compares what it prints
-against its `// Output:` comment, and `TestGuideBlocksAreExamples` fails when a block
-here no longer matches the file.
+against its `// Output:` comment. The docs conventions check compares the Go blocks
+here with the example file.
 
 ## Setup
 
@@ -36,7 +36,7 @@ import (
     "strings"
 
     "github.com/egladman/magus"
-    _ "github.com/egladman/magus/buzzengine"
+    _ "github.com/egladman/magus/engine/buzz"
     "github.com/egladman/magus/libs/diagnostics"
     "github.com/egladman/magus/libs/safetyscissors/tier"
     "github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -47,7 +47,7 @@ import (
 )
 ```
 
-The blank import of `buzzengine` links the engine that evaluates `magusfile.buzz`. A
+The blank import of `engine/buzz` links the engine that evaluates `magusfile.buzz`. A
 program that opens a workspace holding a magusfile needs it, or `Open` and `Inspect`
 fail with [MGS1104](../reference/codes/capability/MGS1104.md).
 
@@ -382,10 +382,17 @@ func Example_whatADiffAffects() {
 
 ## Query the graph
 
-`std.MagusQuery` is the Go side of `magus query`: ranked matches over the workspace's
-knowledge graph, with a verdict that keeps "verified absent" apart from "not indexed".
-It reads the workspace from its context: `m.Context(ctx)` returns one carrying the
-workspace `Open` returned.
+Open the workspace once with `magus.Open`. Pass it to `graph.Open` from
+`github.com/egladman/magus/graph`. Each reader owns a separate evaluation.
+The first read loads the graph. Close readers before their workspace.
+See the [runnable graph example](https://github.com/egladman/magus/blob/main/graph/example_test.go).
+
+Use `Text` for search data and `Projects` to restrict matches. Use `Expression`
+alone when accepting a CLI expression. `graph.WithRanker` lets a caller reorder
+eligible candidates before pagination. The built-in scores remain visible.
+
+The lower-level host binding below shows how to pass the workspace to Buzz's
+Go implementation. Its verdict distinguishes an empty result from missing indexes.
 
 ```go
 // ExampleMagus_Context asks the knowledge graph for every project, on the
@@ -407,7 +414,7 @@ func ExampleMagus_Context() {
     }
     defer m.Close()
 
-    out, err := std.MagusQuery(m.Context(ctx), "kind=project", types.KnowledgeQueryOptions{})
+    out, err := std.MagusQuery(m.Context(ctx), types.KnowledgeQuery{Kinds: []string{types.KindProject}}, types.KnowledgeQueryOptions{})
     if err != nil {
         fmt.Println("query:", err)
         return

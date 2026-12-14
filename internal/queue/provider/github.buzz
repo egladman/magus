@@ -86,6 +86,9 @@ final CLI_TIMEOUT_MS = 15000.0;
 // METHODS exactly.
 final QUEUE_LABEL = "merge-queue: ";
 final METHODS = ["merge", "squash", "rebase"];
+// The label that puts a queued pull request ahead of the older ones. Its suffix is no
+// merge method, so it never reads as merge intent.
+final FIRST_LABEL = "merge-queue: first";
 // The label each mark shows as, and what mark creates it with when the repository lacks
 // it; MARKS fixes the order label operations run in. GitHub refuses a label description
 // over 100 characters. A label serves every base of the repository, so its description
@@ -1229,6 +1232,59 @@ fun changesFrom(pages: [str], repo: str, base: str, stacks: {str: str}, labeled:
     }
 }
 
+// firstLabeled lists the numbers of the queued pull requests carrying FIRST_LABEL, oldest
+// first. Whoever applied it is checked separately.
+fun firstLabeled(pages: [str], queued: [any]) > result\Result::<[str]> {
+    try {
+        final listed = mut {<str: bool>};
+        foreach (c in queued) {
+            listed[serialize\Boxed.init(c).q("id").stringValue()] = true;
+        }
+        final numbers = mut [<str>];
+        foreach (page in pages) {
+            foreach (pr in serialize\jsonDecode(page).listValue()) {
+                final number = "{pr.q("number").integerValue()}";
+                if (listed[number] != null and labelNames(pr).indexOf(FIRST_LABEL) != null) {
+                    numbers.append(number);
+                }
+            }
+        }
+        return result\ok::<[str]>(numbers);
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "github: firstLabeled");
+    }
+}
+
+// firstAhead is queued with the changes numbered in first ahead of the rest, each group in
+// the order it had. Those moved say why in "ahead".
+fun firstAhead(queued: [any], first: [str]) > result\Result::<[any]> {
+    try {
+        final ahead = mut [<any>];
+        final rest = mut [<any>];
+        foreach (c in queued) {
+            final number = serialize\Boxed.init(c).q("id").stringValue();
+            if (first.indexOf(number) == null) {
+                rest.append(c);
+            } else if (c as? {str: any} -> fields) {
+                final moved = mut {<str: any>};
+                foreach (key, value in fields) {
+                    moved[key] = value;
+                }
+                moved["ahead"] = "labeled \"{FIRST_LABEL}\"";
+                ahead.append(moved);
+            } else {
+                return result\fail::<[any]>("github: firstAhead: #{number} is no record");
+            }
+        }
+        foreach (c in rest) {
+            ahead.append(c);
+        }
+        return result\ok::<[any]>(ahead);
+    } catch (err: any) {
+        return result\caught::<[any]>(err, doing: "github: firstAhead");
+    }
+}
+
 // labelNames reads the names of the labels on a pull request or an issue.
 fun labelNames(item: serialize\Boxed) > [str] {
     final names = mut [<str>];
@@ -1248,9 +1304,9 @@ fun markIn(names: [str]) > str {
     return "";
 }
 
-// markOps is what leaves a pull request labeled names showing want's label and no other
-// mark's, in order: [{op: "add" or "remove", label}]. want "" removes every one, and the
-// intent label too: the queue marks none only a pull request that left it.
+// markOps leaves a pull request labeled names showing want's label and no other mark's, as
+// ordered [{op: "add" or "remove", label}]. want "" means it left the queue, so a person's
+// queue labels go too.
 fun markOps(names: [str], want: str) > [{str: str}] {
     final ops = mut [<{str: str}>];
     foreach (m in MARKS) {
@@ -1267,6 +1323,9 @@ fun markOps(names: [str], want: str) > [{str: str}] {
             if (names.indexOf(QUEUE_LABEL + m) != null) {
                 ops.append({"op": "remove", "label": QUEUE_LABEL + m});
             }
+        }
+        if (names.indexOf(FIRST_LABEL) != null) {
+            ops.append({"op": "remove", "label": FIRST_LABEL});
         }
     }
     return ops;
@@ -1538,12 +1597,10 @@ fun onlyIn(pages: [str], number: str, repo: str) > result\Result::<[any]> {
     }
 }
 
-// list_changes returns the queued pull requests against the base branch, oldest first,
-// the merged ones a queued one carries the head of, every other open pull request, and
-// the closed ones still showing a queue label. With only, a pull request number, it
-// reads the merged ones that one carries instead, and no closed ones: what classifying
-// its approvals takes, at one GraphQL query per 100 of its commits rather than per
-// queued pull request.
+// list_changes lists the queued pull requests oldest first, those carrying FIRST_LABEL
+// ahead of the rest. It also lists the merged ones a queued one carries, the other open
+// ones, and the closed ones still labeled. With only, a pull request number, it reads what
+// that one carries and no closed ones, which costs fewer queries.
 export fun list_changes(req: QueueListChangesRequest) > result\Result::<any> {
     try {
         final hdrsRead = reading("list_changes");
@@ -1579,7 +1636,21 @@ export fun list_changes(req: QueueListChangesRequest) > result\Result::<any> {
         }
         final changesRead = changesFrom(pulls, repo: repo, base: base, stacks: stacks, labeled: labeled);
         if (changesRead.error -> err) { return result\Result::<any>{ error = err }; }
-        final changes = changesRead.value!;
+        final firstRead = firstLabeled(pulls, queued: changesRead.value!);
+        if (firstRead.error -> err) { return result\Result::<any>{ error = err }; }
+        final first = mut [<str>];
+        foreach (number in firstRead.value!) {
+            final writer = labeledByWriter(repo, number: number, label: FIRST_LABEL, hdrs: hdrs);
+            if (writer.error -> err) { return result\Result::<any>{ error = err }; }
+            if (writer.value!) {
+                first.append(number);
+            } else {
+                std\print("github: #{number} keeps its place: nothing proves that whoever labeled it \"{FIRST_LABEL}\" has write access");
+            }
+        }
+        final orderedRead = firstAhead(changesRead.value!, first: first);
+        if (orderedRead.error -> err) { return result\Result::<any>{ error = err }; }
+        final changes = orderedRead.value!;
         final unqueuedRead = unqueuedFrom(pulls, repo: repo, queued: changes);
         if (unqueuedRead.error -> err) { return result\Result::<any>{ error = err }; }
         if (only != "") {

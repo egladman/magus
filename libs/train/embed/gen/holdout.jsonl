@@ -130,6 +130,7 @@
 {"group":"file:changes/unreleased/drift-opaque-untracked-directories.md","path":"changes/unreleased/drift-opaque-untracked-directories.md"}
 {"group":"file:changes/unreleased/drop-parse-api-version.md","path":"changes/unreleased/drop-parse-api-version.md"}
 {"group":"file:changes/unreleased/edit-ungraded-default.md","path":"changes/unreleased/edit-ungraded-default.md"}
+{"group":"file:changes/unreleased/eli-babysitter-skill.md","path":"changes/unreleased/eli-babysitter-skill.md"}
 {"group":"file:changes/unreleased/emit-host-languages.md","path":"changes/unreleased/emit-host-languages.md"}
 {"group":"file:changes/unreleased/every-door-judges-a-step.md","path":"changes/unreleased/every-door-judges-a-step.md"}
 {"group":"file:changes/unreleased/every-tool-reaches-the-guard.md","path":"changes/unreleased/every-tool-reaches-the-guard.md"}
@@ -157,6 +158,7 @@
 {"group":"file:changes/unreleased/gate-could-not-run-here.md","path":"changes/unreleased/gate-could-not-run-here.md"}
 {"group":"file:changes/unreleased/gate-fits-machine.md","path":"changes/unreleased/gate-fits-machine.md"}
 {"group":"file:changes/unreleased/gitattributes-carve-outs.md","path":"changes/unreleased/gitattributes-carve-outs.md"}
+{"group":"file:changes/unreleased/go-1-27-5.md","path":"changes/unreleased/go-1-27-5.md"}
 {"group":"file:changes/unreleased/graph-links-target-workspace-spell-imported.md","path":"changes/unreleased/graph-links-target-workspace-spell-imported.md"}
 {"group":"file:changes/unreleased/graph-read-perf.md","path":"changes/unreleased/graph-read-perf.md"}
 {"group":"file:changes/unreleased/graph-reads-survive-shard-errors.md","path":"changes/unreleased/graph-reads-survive-shard-errors.md"}
@@ -201,6 +203,7 @@
 {"group":"file:changes/unreleased/hooks-judge-with-the-checkout-binary.md","path":"changes/unreleased/hooks-judge-with-the-checkout-binary.md"}
 {"group":"file:changes/unreleased/ignore-unknown-keys.md","path":"changes/unreleased/ignore-unknown-keys.md"}
 {"group":"file:changes/unreleased/image-tree-directory-pattern.md","path":"changes/unreleased/image-tree-directory-pattern.md"}
+{"group":"file:changes/unreleased/install-step-claims-outputs.md","path":"changes/unreleased/install-step-claims-outputs.md"}
 {"group":"file:changes/unreleased/integration-defers-the-settle.md","path":"changes/unreleased/integration-defers-the-settle.md"}
 {"group":"file:changes/unreleased/job-apply-add-write-path.md","path":"changes/unreleased/job-apply-add-write-path.md"}
 {"group":"file:changes/unreleased/job-authority-unpins.md","path":"changes/unreleased/job-authority-unpins.md"}
@@ -232,6 +235,7 @@
 {"group":"file:changes/unreleased/latex-spell.md","path":"changes/unreleased/latex-spell.md"}
 {"group":"file:changes/unreleased/lease-commits-in-another-repo.md","path":"changes/unreleased/lease-commits-in-another-repo.md"}
 {"group":"file:changes/unreleased/lease-row-one-resolver.md","path":"changes/unreleased/lease-row-one-resolver.md"}
+{"group":"file:changes/unreleased/leased-merge-graded-by-lease.md","path":"changes/unreleased/leased-merge-graded-by-lease.md"}
 {"group":"file:changes/unreleased/libs-xdg.md","path":"changes/unreleased/libs-xdg.md"}
 {"group":"file:changes/unreleased/lifecycle-provider-console.md","path":"changes/unreleased/lifecycle-provider-console.md"}
 {"group":"file:changes/unreleased/lint-goal-grades-what-the-row-changed.md","path":"changes/unreleased/lint-goal-grades-what-the-row-changed.md"}
@@ -274,6 +278,7 @@
 {"group":"file:changes/unreleased/no-throw-spell-helpers.md","path":"changes/unreleased/no-throw-spell-helpers.md"}
 {"group":"file:changes/unreleased/normalize-keeps-digits.md","path":"changes/unreleased/normalize-keeps-digits.md"}
 {"group":"file:changes/unreleased/oci-base-name-matches-digest.md","path":"changes/unreleased/oci-base-name-matches-digest.md"}
+{"group":"file:changes/unreleased/omit-zero-submission.md","path":"changes/unreleased/omit-zero-submission.md"}
 {"group":"file:changes/unreleased/once-not-memo.md","path":"changes/unreleased/once-not-memo.md"}
 {"group":"file:changes/unreleased/one-symbol-graph-per-evaluation.md","path":"changes/unreleased/one-symbol-graph-per-evaluation.md"}
 {"group":"file:changes/unreleased/only-a-typed-run-installs.md","path":"changes/unreleased/only-a-typed-run-installs.md"}
@@ -283,6 +288,7 @@
 {"group":"file:changes/unreleased/parity-guard-codex-and-patch-writes.md","path":"changes/unreleased/parity-guard-codex-and-patch-writes.md"}
 {"group":"file:changes/unreleased/parity-guard-opencode-plugin.md","path":"changes/unreleased/parity-guard-opencode-plugin.md"}
 {"group":"file:changes/unreleased/person-waives-the-gate.md","path":"changes/unreleased/person-waives-the-gate.md"}
+{"group":"file:changes/unreleased/pipe-empty-stage.md","path":"changes/unreleased/pipe-empty-stage.md"}
 {"group":"file:changes/unreleased/pr-checks-run-locally.md","path":"changes/unreleased/pr-checks-run-locally.md"}
 {"group":"file:changes/unreleased/probe-failure-quotes-the-error.md","path":"changes/unreleased/probe-failure-quotes-the-error.md"}
 {"group":"file:changes/unreleased/probe-knows-silent-hooks.md","path":"changes/unreleased/probe-knows-silent-hooks.md"}
@@ -299,14 +305,17 @@
 {"group":"file:changes/unreleased/pulls-board-reads-every-check-state-state-dir.md","path":"changes/unreleased/pulls-board-reads-every-check-state-state-dir.md"}
 {"group":"file:changes/unreleased/push-gate-accepts-narrow-evidence.md","path":"changes/unreleased/push-gate-accepts-narrow-evidence.md"}
 {"group":"file:changes/unreleased/query-invocation-shows-refs.md","path":"changes/unreleased/query-invocation-shows-refs.md"}
+{"group":"file:changes/unreleased/queue-accepts-all-units.md","path":"changes/unreleased/queue-accepts-all-units.md"}
 {"group":"file:changes/unreleased/queue-apply-token-waits.md","path":"changes/unreleased/queue-apply-token-waits.md"}
 {"group":"file:changes/unreleased/queue-cache-read.md","path":"changes/unreleased/queue-cache-read.md"}
 {"group":"file:changes/unreleased/queue-generator-label.md","path":"changes/unreleased/queue-generator-label.md"}
 {"group":"file:changes/unreleased/queue-hooks-allowlisted-env.md","path":"changes/unreleased/queue-hooks-allowlisted-env.md"}
 {"group":"file:changes/unreleased/queue-keeps-regenerated-changes.md","path":"changes/unreleased/queue-keeps-regenerated-changes.md"}
 {"group":"file:changes/unreleased/queue-private-app-provider-refusal.md","path":"changes/unreleased/queue-private-app-provider-refusal.md"}
+{"group":"file:changes/unreleased/queue-recovery-depth.md","path":"changes/unreleased/queue-recovery-depth.md"}
 {"group":"file:changes/unreleased/queue-reviews-dismiss.md","path":"changes/unreleased/queue-reviews-dismiss.md"}
 {"group":"file:changes/unreleased/queue-settles-drift-label.md","path":"changes/unreleased/queue-settles-drift-label.md"}
+{"group":"file:changes/unreleased/queue-token-after-validation.md","path":"changes/unreleased/queue-token-after-validation.md"}
 {"group":"file:changes/unreleased/raw-package-manager-installs-advised-not.md","path":"changes/unreleased/raw-package-manager-installs-advised-not.md"}
 {"group":"file:changes/unreleased/read-verbs-write-no-vcs-metadata.md","path":"changes/unreleased/read-verbs-write-no-vcs-metadata.md"}
 {"group":"file:changes/unreleased/refactor-remove-preflight.md","path":"changes/unreleased/refactor-remove-preflight.md"}
@@ -799,6 +808,10 @@
 {"group":"dir:std/encoding/hex","path":"docs/reference/buzz/hex.md"}
 {"group":"file:docs/reference/buzz/index.md","path":"docs/reference/buzz/index.md"}
 {"group":"dir:std/encoding/json","path":"docs/reference/buzz/json.md"}
+{"group":"file:docs/reference/buzz/magus/analyzer/adapter.md","path":"docs/reference/buzz/magus/analyzer/adapter.md"}
+{"group":"file:docs/reference/buzz/magus/analyzer/analyzer.md","path":"docs/reference/buzz/magus/analyzer/analyzer.md"}
+{"group":"file:docs/reference/buzz/magus/analyzer/generated-go-packages-name-their-owner.md","path":"docs/reference/buzz/magus/analyzer/generated-go-packages-name-their-owner.md"}
+{"group":"file:docs/reference/buzz/magus/analyzer/golangci.md","path":"docs/reference/buzz/magus/analyzer/golangci.md"}
 {"group":"dir:std/termkit/gen/progress","path":"docs/reference/buzz/progress.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7001.md"}
 {"group":"dir:docs/reference/codes/knowledge","path":"docs/reference/codes/knowledge/MGS7002.md"}
@@ -1032,6 +1045,7 @@
 {"group":"dir:hack/lint","path":"hack/lint/cli-help-follows-proofread-rules.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/closed-switches-name-every-member.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/code-comments-follow-proofread-rules.buzz"}
+{"group":"dir:hack/lint","path":"hack/lint/code-comments-follow-proofread-rules_test.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/code-follows-mined-precedents.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/code-stays-within-the-conformance-ceiling.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/core-names-nothing-of-this-repository.buzz"}
@@ -1063,7 +1077,6 @@
 {"group":"dir:hack/lint","path":"hack/lint/provider-io-is-buzz.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/published-magus-is-built-first-and-verified-by-digest.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/root-project-declares-the-configs-its-tools-read.buzz"}
-{"group":"dir:hack/lint","path":"hack/lint/rules-name-their-tier.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/run.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/sdk-exports.buzz"}
 {"group":"dir:hack/lint","path":"hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output.buzz"}
@@ -1131,6 +1144,13 @@
 {"group":"dir:internal/file/watch","path":"internal/file/watch/watch_test.go"}
 {"group":"dir:internal/gcpolicy","path":"internal/gcpolicy/policy.go"}
 {"group":"dir:internal/gcpolicy","path":"internal/gcpolicy/policy_test.go"}
+{"group":"dir:internal/graph/knowledge/rank","path":"internal/graph/knowledge/rank/bm25f.go"}
+{"group":"dir:internal/graph/knowledge/rank","path":"internal/graph/knowledge/rank/bm25f_test.go"}
+{"group":"dir:internal/graph/knowledge/rank","path":"internal/graph/knowledge/rank/fuse.go"}
+{"group":"dir:internal/graph/knowledge/rank","path":"internal/graph/knowledge/rank/fuse_test.go"}
+{"group":"dir:internal/graph/knowledge/rank","path":"internal/graph/knowledge/rank/tokens.go"}
+{"group":"dir:internal/graph/knowledge/rank","path":"internal/graph/knowledge/rank/weights.go"}
+{"group":"dir:internal/graph/knowledge/rank","path":"internal/graph/knowledge/rank/weights_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/adoption.go"}
 {"group":"dir:internal/guard","path":"internal/guard/adoption_test.go"}
 {"group":"dir:internal/guard","path":"internal/guard/advisory.go"}
@@ -1741,6 +1761,8 @@
 {"group":"dir:internal/symbols/goindex","path":"internal/symbols/goindex/goindex_test.go"}
 {"group":"dir:internal/work","path":"internal/work/ledger.go"}
 {"group":"dir:internal/work","path":"internal/work/ledger_test.go"}
+{"group":"dir:internal/workspace/tool","path":"internal/workspace/tool/status.go"}
+{"group":"dir:internal/workspace/tool","path":"internal/workspace/tool/status_test.go"}
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/command.go"}
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/command_test.go"}
 {"group":"dir:libs/clikit/command","path":"libs/clikit/command/duration.go"}
@@ -2082,6 +2104,7 @@
 {"group":"dir:libs/train/loop","path":"libs/train/loop/loop_test.go"}
 {"group":"dir:libs/train/loop","path":"libs/train/loop/safetensors.go"}
 {"group":"dir:libs/train/loop","path":"libs/train/loop/safetensors_test.go"}
+{"group":"dir:magusfiles/release","path":"magusfiles/release/blockers.buzz"}
 {"group":"dir:magusfiles/release","path":"magusfiles/release/changelog.buzz"}
 {"group":"dir:magusfiles/release","path":"magusfiles/release/commits.buzz"}
 {"group":"dir:magusfiles/release","path":"magusfiles/release/releases.buzz"}

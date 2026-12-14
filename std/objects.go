@@ -175,8 +175,8 @@ var magusObjects = []Object{
 		Methods: []Method{
 			{
 				Name:    "query",
-				Doc:     "Search the knowledge graph: {definition, schemaVersion, query, budget, matchCount, offset, matches, nodes, links, answer}. Annotate the result `> QueryResult`. query is free text plus field matchers (kind=spell, project=pkg/foo, relation=uses, kind!=op, id=~build$). A query that seeds code symbols (kind=symbol) reads the symbol shards too; every other query reads the domain graph. opts.budget caps the neighborhood (default 50); opts.limit and opts.offset window the matches while matchCount stays the total. Read answer.verdict before trusting zero matches: `unknown` means part of the workspace had no symbol index. An unknown option raises. Read in-process from the workspace on the context; raises MGS1022 outside one.",
-				Args:    []Arg{{Name: "query"}, {Name: "opts", Optional: true, Object: "QueryOptions"}},
+				Doc:     "Search by typed fields. Text is free text. Expression accepts the CLI grammar alone. Options limit the page and neighborhood. Inspect answer.verdict for incomplete coverage.",
+				Args:    []Arg{{Name: "query", Object: "Query"}, {Name: "opts", Optional: true, Object: "QueryOptions"}},
 				Returns: []Ret{{Object: "QueryResult"}},
 				Raises:  true,
 				Impl:    MagusGraphQuery,
@@ -204,6 +204,21 @@ var magusObjects = []Object{
 				Returns: []Ret{{Object: "RefsResult"}},
 				Raises:  true,
 				Impl:    MagusGraphRefs,
+			},
+			{
+				Name:    "related",
+				Doc:     "Rank neighbors within two hops. Supply exactly one node ID or workspace path. A zero limit adapts up to ten. Repeat with nextLimit for more.",
+				Args:    []Arg{{Name: "focus", Object: "Focus"}, {Name: "opts", Optional: true, Object: "RelatedOptions"}},
+				Returns: []Ret{{Object: "KnowledgeRelated"}},
+				Raises:  true,
+				Impl:    MagusGraphRelated,
+			},
+			{
+				Name:    "routing",
+				Doc:     "The workspace routing tables behind MAGUS.md. Follow a project path with query or a key target with explain on this graph. Returns the live index without reading Markdown.",
+				Returns: []Ret{{Object: "KnowledgeRouting"}},
+				Raises:  true,
+				Impl:    MagusGraphRouting,
 			},
 			{
 				Name:    "stats",

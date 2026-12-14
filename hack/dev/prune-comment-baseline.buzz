@@ -1,12 +1,6 @@
-// Cost: one proofread run per project with a baseline.
-//
-// Lowers each proofread baseline row in a project's analyzers.yaml to what its
-// file holds now, and never raises one: only a person raises a count. A rule at
-// zero goes, and so does a row whose rules all reach zero. It writes only with
-// --apply.
-//
-//	magus buzz hack/dev/prune-comment-baseline.buzz -- [--apply]
 namespace prunecommentbaseline;
+
+// Cost: one proofread run per project with a baseline.
 
 import "assert";
 import "flags";

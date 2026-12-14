@@ -181,10 +181,14 @@ func assembleMagus(ctx context.Context, sess *buzz.Session, obs buzz.DirectObser
 	magus.MapSet("lifecycle", lifecycle)
 	magus.MapSet("workspaceProvider", buildWorkspaceProvider(ctx, obs))
 	registerModelTiers(ctx, sess, obs, magus)
-	registerModelTierMatrix(ctx, sess, obs, magus, parseMode)
+	var rules *retainedRules
+	if parseMode {
+		rules = &retainedRules{session: sess}
+	}
+	registerModelTierMatrix(ctx, rules, obs, magus)
 	registerSlotPolicy(ctx, obs, magus, parseMode)
 	magus.MapSet("service", buildService(obs))
-	guard := buildGuard(ctx, sess, obs, parseMode)
+	guard := buildGuard(ctx, sess, obs, rules)
 	guard.MapSet("shape", directVal(obs, "magus.guard.shape", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 		return ffi.StringVal(recorder.CommandShape(ffi.String(args, 0))), nil
 	}))

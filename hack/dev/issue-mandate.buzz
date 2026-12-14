@@ -1,3 +1,5 @@
+namespace mandatescript;
+
 // Issues, revokes and reports on a mandate (ADR 0019), run by the person, never by the root
 // or a worker: the guard denies issue and revoke to every agent.
 //
@@ -8,7 +10,6 @@
 // issue appends the mandate to the repository's mandate file (hack/policy/mandate.buzz says
 // where) and prints its terms back; revoke appends the line that ends it; report prints what
 // was done under it from the job store and the mandate.
-namespace mandatescript;
 
 import "result";
 import "std";

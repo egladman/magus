@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/cache"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -184,4 +185,112 @@ func TestAnInstallGapNamesTheCommandUntilItsTreeAndStampsExist(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "node_modules", ".modules.yaml"), nil, 0o644))
 	assert.Empty(t, m.installGap(dir, "pnpm-install", pnpm))
 	assert.Empty(t, m.installGap(dir, "go-mod-download", spells.Install{Name: "go-mod-download"}), "a global-store install leaves nothing in the tree to miss")
+}
+
+// installUndeclaredWriteSuite pins MGS4011 on a real install step.
+// A file another target declares is that target's. A file no target declares is the install's.
+type installUndeclaredWriteSuite struct {
+	suite.Suite
+	m      *Magus
+	web    *types.Project
+	choice spells.InstallChoice
+}
+
+func TestInstallUndeclaredWriteSuite(t *testing.T) {
+	suite.Run(t, new(installUndeclaredWriteSuite))
+}
+
+func (s *installUndeclaredWriteSuite) SetupTest() {
+	w := testkit.NewWorkspace(s.T())
+	w.Magusfile(`import "magus";
+magus\project({"outputs": ["**/stray.txt"]});
+`)
+	w.Write("web/package.json", "{}\n")
+	w.Write("web/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	w.Write("web/magusfile.buzz", `import "magus";
+magus\project({"targets": {"link": {"relinks": "web/tool"}}});
+export fun gen(ctx: magus\Context, args: [str]) > void { ctx.writesFiles(["restored.txt"]); }
+export fun link(ctx: magus\Context, args: [str]) > void {}
+`)
+	w.Write("web/inner/magusfile.buzz", "")
+	m, err := Open(s.T().Context(), w.Root(), WithSpawnRule(tier.Ceiling))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = m.Close() })
+	s.m = m
+	s.web = m.Get("web")
+	s.Require().NotNil(s.web)
+	s.choice = spells.InstallChoice{
+		Manifest: filepath.Join(s.web.Dir, "package.json"),
+		Lock:     filepath.Join(s.web.Dir, "pnpm-lock.yaml"),
+	}
+}
+
+// install runs one install step whose body writes each of rels, relative to the workspace.
+func (s *installUndeclaredWriteSuite) install(rels ...string) error {
+	runner := s.m.installRunner(installKeying{prober: s.m.newToolProber()})
+	return runner(s.T().Context(), s.web.Dir, "typescript", "install", s.choice, func(context.Context) error {
+		for _, rel := range rels {
+			abs := filepath.Join(s.m.Root(), filepath.FromSlash(rel))
+			s.Require().NoError(os.MkdirAll(filepath.Dir(abs), 0o755))
+			s.Require().NoError(os.WriteFile(abs, []byte("written"), 0o644))
+		}
+		return nil
+	})
+}
+
+func (s *installUndeclaredWriteSuite) TestAnotherTargetsDeclaredOutputIsNotTheInstallsWrite() {
+	s.NoError(s.install("web/restored.txt"))
+}
+
+func (s *installUndeclaredWriteSuite) TestANestedProjectsFileIsNotTheInstallsWrite() {
+	s.NoError(s.install("web/inner/out.txt"))
+}
+
+func (s *installUndeclaredWriteSuite) TestARelinkedBinaryIsNotTheInstallsWrite() {
+	s.NoError(s.install("web/tool"))
+}
+
+// byHand runs a step naming nothing but its project and target, whose body writes rel.
+func (s *installUndeclaredWriteSuite) byHand(project, rel string) error {
+	step := cache.Step{ProjectPath: project, Target: "by-hand", WorkspaceRoot: s.m.Root(), NoCache: true}
+	_, err := s.m.cache.RunAside(s.T().Context(), step, func(context.Context) error {
+		return os.WriteFile(filepath.Join(s.m.Root(), filepath.FromSlash(rel)), []byte("written"), 0o644)
+	})
+	return err
+}
+
+func (s *installUndeclaredWriteSuite) TestAStepBuiltByHandIsNotBlamedForAnotherTargetsOutput() {
+	s.NoError(s.byHand("web", "web/restored.txt"))
+}
+
+func (s *installUndeclaredWriteSuite) TestTheRootsOutputGlobExcusesTheRootAlone() {
+	s.Require().NoError(s.byHand(".", "stray.txt"))
+	s.ErrorIs(s.byHand("web", "web/stray.txt"), types.UndeclaredOutputWritten)
+}
+
+func (s *installUndeclaredWriteSuite) TestAFileNoTargetDeclaresIsStillTheInstallsWrite() {
+	err := s.install("web/restored.txt", "web/stray.txt")
+	s.Require().ErrorIs(err, types.UndeclaredOutputWritten)
+	s.Contains(err.Error(), "web/stray.txt")
+	s.NotContains(err.Error(), "restored.txt", "only the undeclared file is named")
+}
+
+// keysAlikeUnclaimed checks that a cache opened without claims keys step the same.
+func (s *installUndeclaredWriteSuite) keysAlikeUnclaimed(step cache.Step) {
+	ctx := s.T().Context()
+	bare, err := cache.Open(ctx, s.T().TempDir())
+	s.Require().NoError(err)
+	claimed, _, err := s.m.cache.StepKey(ctx, &step)
+	s.Require().NoError(err)
+	unclaimed, _, err := bare.StepKey(ctx, &step)
+	s.Require().NoError(err)
+	s.Equal(unclaimed, claimed)
+}
+
+func (s *installUndeclaredWriteSuite) TestTheClaimsDoNotMoveTheInstallsKey() {
+	s.keysAlikeUnclaimed(s.m.installStep(s.web, "typescript", "install", s.choice, nil, nil))
+}
+
+func (s *installUndeclaredWriteSuite) TestTheClaimsDoNotMoveATargetsKey() {
+	s.keysAlikeUnclaimed(s.m.buildStep(s.web, "gen"))
 }

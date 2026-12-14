@@ -162,6 +162,18 @@ func TestStackOrderMovesAChildListedBeforeItsParentAfterIt(t *testing.T) {
 	assert.Equal(t, [][]string{{"1", "2", "3", "4"}}, ids([][]types.Change{got}))
 }
 
+// A change listed first takes along only what is beneath it. What is stacked above keeps
+// its place.
+func TestAStackedChangeListedFirstTakesWhatIsBeneathItAlong(t *testing.T) {
+	older, bottom := change("1", "a"), change("2", "a")
+	middle := stacked("3", bottom, "a")
+	top := stacked("4", middle, "a")
+	_, partitions := arrange([]types.Change{top, older, bottom, middle}, make([]*types.Verdict, 4))
+	assert.Equal(t, [][]string{{"2", "3", "4", "1"}}, ids(partitions), "the top first")
+	_, partitions = arrange([]types.Change{middle, older, bottom, top}, make([]*types.Verdict, 4))
+	assert.Equal(t, [][]string{{"2", "3", "1", "4"}}, ids(partitions), "the middle first")
+}
+
 // stackWorld is a set of changes branched from each other, as FuzzStacks draws them, and
 // the truth planning has to find.
 type stackWorld struct {

@@ -2,13 +2,13 @@
 title: magus/analyzer/adapter module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/adapter]
-description: "adapter declares a rule written to the magus/lint shape, a reads() list and a check(files: [Path]) returning magus/lint findings, as an analyzer."
+description: The adapter module of the analyzer library.
 tags: [magus/analyzer/adapter, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/adapter
 
-adapter declares a rule written to the magus/lint shape, a reads() list and a check(files: [Path]) returning magus/lint findings, as an analyzer.
+The adapter module of the analyzer library.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/adapter"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/adapter\someMethod`.
 

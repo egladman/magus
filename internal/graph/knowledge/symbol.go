@@ -3,6 +3,7 @@ package knowledge
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -37,7 +38,7 @@ func (g *Graph) SymbolDecls(o SymbolDeclOptions) []types.SymbolDecl {
 		if nd := x.byID[id]; nd != nil {
 			d.Kind, d.Owner = nd.shape.Kind, nd.owner
 		}
-		defs := definitions(g.in[id])
+		defs := definitions(g.incoming(id))
 		if len(defs) == 0 {
 			defs = []types.KnowledgeSymbolDefinition{{Source: n.Source, Doc: d.Doc}}
 		}
@@ -58,7 +59,7 @@ func (g *Graph) SymbolDecls(o SymbolDeclOptions) []types.SymbolDecl {
 
 // definitions reads the per-file definitions a symbol's incoming defines edges carry, empty
 // for a symbol defined in one file, whose node already holds its source and doc.
-func definitions(in []types.KnowledgeEdge) []types.KnowledgeSymbolDefinition {
+func definitions(in iter.Seq2[nodeID, types.KnowledgeEdge]) []types.KnowledgeSymbolDefinition {
 	var defs []types.KnowledgeSymbolDefinition
 	for _, e := range in {
 		line := e.Attrs[types.AttrLine]

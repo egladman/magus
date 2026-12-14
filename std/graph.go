@@ -14,85 +14,24 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/cache"
-	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/workspace/graph"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
 
-// knowledgeGraphs is the slice of the workspace the graph members read. *magus.Magus
-// satisfies it, and it is recovered from the workspace on the context by assertion for
-// the same reason Analyzer is: std cannot import root magus.
-type knowledgeGraphs interface {
-	KnowledgeGraph(ctx context.Context, req types.GraphRequest) (*knowledge.Graph, error)
-	SymbolGaps(ctx context.Context) ([]types.KnowledgeSymbolGap, bool)
-}
-
-func graphsFromContext(ctx context.Context, member string) (knowledgeGraphs, error) { //nolint:ireturn // the workspace backing is chosen at runtime
-	ws := types.WorkspaceFromContext(ctx)
-	if ws == nil {
+func graphsFromContext(ctx context.Context, member string) (graph.Source, error) { //nolint:ireturn // The workspace supplies the graph.
+	if types.WorkspaceFromContext(ctx) == nil {
 		return nil, errorNoWorkspace(member)
 	}
-	g, ok := ws.(knowledgeGraphs)
-	if !ok {
-		return nil, fmt.Errorf("magus\\%s: this workspace has no knowledge graph", member)
-	}
-	if once := types.EvalOnceFromContext(ctx); once != nil && !once.Ended() {
-		return onceGraphs{g: g, once: once}, nil
-	}
-	return g, nil
-}
-
-// onceGraphs answers every graph read of one evaluation from one build.
-// So a diagram calling magus\graph().dir per box builds the graph once.
-type onceGraphs struct {
-	g    knowledgeGraphs
-	once *types.EvalOnce
-}
-
-// KnowledgeGraph builds once per distinct scope; a refresh always rebuilds. A by-reference
-// scope is built as every symbol: N refs calls share one merge, and a lone one pays a full
-// merge instead of the small one.
-func (m onceGraphs) KnowledgeGraph(ctx context.Context, req types.GraphRequest) (*knowledge.Graph, error) {
-	if req.Refresh {
-		return m.g.KnowledgeGraph(ctx, req)
-	}
-	key := "graph"
-	if req.Symbols.Loaded() {
-		req.Symbols = types.AllSymbols
-		key = "graph+symbols:"
-	}
-	return onceGraph(m.once, key, func() (*knowledge.Graph, error) { return m.g.KnowledgeGraph(ctx, req) })
-}
-
-func (m onceGraphs) SymbolGaps(ctx context.Context) ([]types.KnowledgeSymbolGap, bool) {
-	type gaps struct {
-		list   []types.KnowledgeSymbolGap
-		probed bool
-	}
-	v, _ := m.once.Do("symbol-gaps", func() (any, error) {
-		list, probed := m.g.SymbolGaps(ctx)
-		return gaps{list, probed}, nil
-	})
-	got, _ := v.(gaps)
-	return got.list, got.probed
-}
-
-func onceGraph(once *types.EvalOnce, key string, build func() (*knowledge.Graph, error)) (*knowledge.Graph, error) {
-	v, err := once.Do(key, func() (any, error) { return build() })
-	if err != nil {
-		return nil, err
-	}
-	g, _ := v.(*knowledge.Graph)
-	return g, nil
+	return graph.FromContext(ctx, member)
 }
 
 // graphCoverage reports what a lookup could consult, for knowledge.Answer to judge. The
 // gap probe stats one file per declared index, so it runs only when the input could
 // have named a code symbol.
-func graphCoverage(ctx context.Context, g knowledgeGraphs, input string, seeded bool) knowledge.Coverage {
+func graphCoverage(ctx context.Context, g graph.Source, input string, seeded bool) knowledge.Coverage {
 	cov := knowledge.Coverage{Seeded: seeded}
 	if knowledge.CouldMatchLazyLayer(input) {
 		cov.Gaps, cov.Probed = g.SymbolGaps(ctx)
@@ -103,34 +42,11 @@ func graphCoverage(ctx context.Context, g knowledgeGraphs, input string, seeded 
 // MagusQuery backs magus\graph().query: ranked matches plus their neighborhood.
 // It is the record `magus query -o json` prints.
 // A query seeding the symbol layer reads the symbol shards too.
-func MagusQuery(ctx context.Context, query string, opts types.KnowledgeQueryOptions) (types.KnowledgeQueryOutput, error) {
-	if strings.TrimSpace(query) == "" {
-		return types.KnowledgeQueryOutput{}, errors.New("magus\\graph().query: needs search terms, such as \"kind=spell go\"")
+func MagusQuery(ctx context.Context, query types.KnowledgeQuery, opts types.KnowledgeQueryOptions) (types.KnowledgeQueryOutput, error) {
+	if types.WorkspaceFromContext(ctx) == nil {
+		return types.KnowledgeQueryOutput{}, errorNoWorkspace("query")
 	}
-	if err := nonNegative("query", map[string]int{"budget": opts.Budget, "limit": opts.Limit, "offset": opts.Offset}); err != nil {
-		return types.KnowledgeQueryOutput{}, err
-	}
-	g, err := graphsFromContext(ctx, "query")
-	if err != nil {
-		return types.KnowledgeQueryOutput{}, err
-	}
-	seeded := knowledge.SeedsLazyLayer(query)
-	kg, err := loadGraph(ctx, g, seeded)
-	if err != nil {
-		return types.KnowledgeQueryOutput{}, err
-	}
-	reader, readerErr := workspacegraph.ReaderContext(ctx, types.WorkspaceFromContext(ctx), kg.Root())
-	out, err := kg.QueryRanked(query, opts.Budget, opts.Offset, opts.Limit, knowledge.RetrieveOptions{Reader: reader, Weights: knowledge.ShippedWeights(), Table: embedtable.Cached})
-	if err != nil {
-		return types.KnowledgeQueryOutput{}, err
-	}
-	if readerErr != nil {
-		out.Ranking.Skipped = append(out.Ranking.Skipped, "reader: "+readerErr.Error())
-	}
-	// The verdict judges the whole match set, not the page, so every page states the
-	// same coverage.
-	out.Answer = knowledge.Answer(query, out.MatchCount > 0, graphCoverage(ctx, g, query, seeded))
-	return out, nil
+	return graph.QuerySelection(ctx, query, opts, nil)
 }
 
 // MagusExplain backs magus\graph().explain: one node's context card.
@@ -162,7 +78,7 @@ func MagusExplain(ctx context.Context, node string) (types.KnowledgeExplainOutpu
 }
 
 // loadGraph reads the domain graph, with the symbol shards merged when seeded.
-func loadGraph(ctx context.Context, g knowledgeGraphs, seeded bool) (*knowledge.Graph, error) {
+func loadGraph(ctx context.Context, g graph.Source, seeded bool) (*knowledge.Graph, error) {
 	var req types.GraphRequest
 	if seeded {
 		req.Symbols = types.AllSymbols
@@ -204,7 +120,7 @@ func MagusRefs(ctx context.Context, symbol string, opts types.KnowledgeRefsOptio
 	if symbol == "" {
 		return types.KnowledgeRefsOutput{}, errors.New("magus\\graph().refs: needs a symbol ID or a name that resolves to one")
 	}
-	if err := nonNegative("refs", map[string]int{"limit": opts.Limit, "offset": opts.Offset}); err != nil {
+	if err := graph.NonNegative("refs", map[string]int{"limit": opts.Limit, "offset": opts.Offset}); err != nil {
 		return types.KnowledgeRefsOutput{}, err
 	}
 	g, err := graphsFromContext(ctx, "refs")
@@ -468,7 +384,7 @@ func MagusDirs(ctx context.Context, glob string, opts types.DirsOptions) ([]type
 	if strings.TrimSpace(glob) == "" {
 		return nil, errors.New("magus\\graph().dirs: needs a glob over workspace paths, such as \"internal/**\"")
 	}
-	if err := nonNegative("dirs", map[string]int{"depth": opts.Depth}); err != nil {
+	if err := graph.NonNegative("dirs", map[string]int{"depth": opts.Depth}); err != nil {
 		return nil, err
 	}
 	g, err := graphsFromContext(ctx, "dirs")
@@ -514,7 +430,7 @@ func MagusNeighborhood(ctx context.Context, focus string, opts types.KnowledgeNe
 	if strings.TrimSpace(focus) == "" {
 		return types.KnowledgeNeighborhoodOutput{}, errors.New("magus\\graph().neighborhood: needs a focus node ID, path or name")
 	}
-	if err := nonNegative("neighborhood", map[string]int{"depth": opts.Depth}); err != nil {
+	if err := graph.NonNegative("neighborhood", map[string]int{"depth": opts.Depth}); err != nil {
 		return types.KnowledgeNeighborhoodOutput{}, err
 	}
 	no := opts
@@ -661,14 +577,4 @@ func verifiedRowRuns(rows []jobtypes.Job) []rowRun {
 		}
 	}
 	return out
-}
-
-// nonNegative refuses a negative window option, the first in name order.
-func nonNegative(member string, opts map[string]int) error {
-	for _, k := range slices.Sorted(maps.Keys(opts)) {
-		if opts[k] < 0 {
-			return fmt.Errorf("magus\\%s: %s must not be negative, got %d", member, k, opts[k])
-		}
-	}
-	return nil
 }

@@ -373,8 +373,8 @@ func wholeWins(scopes []TestScope) []TestScope {
 }
 
 // lintOverWritten lints each unlinted project over the written files present at fork: a
-// path never created would fail the tool. Exit grades the changed files ([ranOver]), so
-// created files still count. A project with none present keeps all.
+// path never created would fail the tool. Exit adds those created since
+// ([lintOverCreated]). A project with none present keeps all.
 func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace, written []string, grade gradeFunc) (postconditions []types.Postcondition, notes []string) {
 	gates, _ := unrunGates(root, row, ws.Projects, RegeneratedOutside(root, row, ws.Projects, ws.Ignored), grade)
 	var lint []UnrunGate
@@ -413,6 +413,44 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		postconditions = append(postconditions, postcondition)
 	}
 	return postconditions, notes
+}
+
+// lintOverCreated is row with each derived lint postcondition also naming the changed
+// written files under its project that tree now holds. Exit grades against it. The stored
+// args stay, since a changed spec starts a generation.
+func lintOverCreated(tree string, row job.Job, changed []string) job.Job {
+	out := row.Clone()
+	var written []string
+	for i, g := range out.Postconditions {
+		if !g.Derived || g.Kind != job.PostconditionKindCheck {
+			continue
+		}
+		c, err := PostconditionCheck(g)
+		if err != nil || c.Script != "" || c.Target != lintTarget {
+			continue
+		}
+		if written == nil {
+			written = writtenFiles(tree, row)
+		}
+		grown := false
+		for _, f := range filesIn(path.Clean(c.Project), changed) {
+			full := path.Join(c.Project, f)
+			if slices.Contains(c.Args, f) || !slices.Contains(written, full) {
+				continue
+			}
+			if info, err := os.Stat(filepath.Join(tree, filepath.FromSlash(full))); err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			c.Args, grown = append(slices.Clone(c.Args), f), true
+		}
+		if !grown {
+			continue
+		}
+		if raw, err := rawCheck(c); err == nil {
+			out.Postconditions[i].Check = raw
+		}
+	}
+	return out
 }
 
 // withoutIgnored is files less those the VCS ignores, and a note when it left some out or

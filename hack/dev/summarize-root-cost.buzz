@@ -1,3 +1,5 @@
+namespace rootcost;
+
 // Cost: none.
 //
 // Rolls the cost section of `magus session show` up across the sessions this checkout
@@ -11,7 +13,6 @@
 // A section a session could not measure is not counted as zero: each total says how many
 // sessions measured it, and a section no session measured prints as not measured. --all
 // reads every checkout of this repository instead of this one.
-namespace rootcost;
 
 import "encoding/json";
 import "flags";

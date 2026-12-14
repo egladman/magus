@@ -1,9 +1,7 @@
+namespace ruleprecision;
+
 // Cost: reads the firings file, the guard trail of each --trail checkout and
 // the labels and findings files. It writes nothing.
-//
-// Joins what each rule raised with what happened next. magus counts and
-// refuses; a person labels, and every label names its labeler.
-namespace ruleprecision;
 
 import "crypto";
 import "encoding/json";

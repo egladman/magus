@@ -1,3 +1,5 @@
+namespace clihelp;
+
 // cli-help-follows-proofread-rules holds the help text of magus's own commands and flags to
 // libs/proofread's cli-help kind, under this repository's decisions table
 // (hack/policy/proofread.buzz). The text is read from internal/commands/registry.go, where the man
@@ -8,11 +10,6 @@
 // A finding the table decides `deny` fails; `advise` is the reader's to weigh. BASELINE holds
 // the help texts that already broke a rule when the kind arrived, by their first 60 bytes; one
 // that stops breaking its rule is itself a finding, so the list only shrinks.
-//
-// Tier 1, mechanical: a finding the decisions table denies fails everywhere, and the fix
-// is a rewording.
-// Tier 3, judgment: a finding the table advises is the reader's to weigh, and never fails.
-namespace clihelp;
 
 import "assert";
 import "fs";

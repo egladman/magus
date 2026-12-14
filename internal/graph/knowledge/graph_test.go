@@ -70,7 +70,7 @@ func TestDirEdgeAttrsAreSanitizedAndFilledOnMerge(t *testing.T) {
 	want := map[string]string{types.AttrLanguage: "go", types.AttrTransport: "grpc", types.AttrBuildTags: "js,wasm"}
 	assert.Equal(t, want, g.Edges()[0].Attrs)
 	g.ensureAdj()
-	assert.Equal(t, want, g.out["dir:a"][0].Attrs, "the adjacency index sees the filled attrs")
+	assert.Equal(t, want, g.adj.edges[g.adj.out.at(g.adj.ids["dir:a"])[0].edge].Attrs)
 
 	g.AddEdge(types.KnowledgeEdge{Source: "dir:a", Target: "dir:c", Relation: types.RelationImports,
 		Confidence: types.ConfidenceExtracted, Score: 1, Attrs: map[string]string{}})

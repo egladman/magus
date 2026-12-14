@@ -79,7 +79,7 @@ func (renameCheck) run(x *namingIndex) []finding {
 func (x *namingIndex) referencingFiles(subj *namingDecl) []string {
 	x.g.ensureAdj()
 	files := []string{subj.file()}
-	for _, e := range x.g.in[subj.id] {
+	for _, e := range x.g.incoming(subj.id) {
 		if e.Relation != types.RelationReferences {
 			continue
 		}
