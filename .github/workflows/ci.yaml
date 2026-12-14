@@ -121,6 +121,9 @@ jobs:
       # before any of them starts. A count of 0 is a plan with no shared work, and
       # the stage-zero job then skips.
       stage_zero_matrix: ${{ steps.stage-zero.outputs.matrix }}
+      first_count: ${{ steps.stage-zero.outputs.first_count }}
+      next_matrix: ${{ steps.stage-zero.outputs.next_matrix }}
+      next_count: ${{ steps.stage-zero.outputs.next_count }}
       stage_zero_count:  ${{ steps.stage-zero.outputs.count }}
       # The magus every later job runs, and the digest each verifies it against. A job
       # output, never a file in the artifact: the artifact is what is being checked.
@@ -221,7 +224,14 @@ jobs:
         run: |
           {
             echo "count=$(jq '.stage_zero // [] | length' "$RUNNER_TEMP/plan.json")"
-            echo "matrix=$(jq -c '{include: [(.stage_zero // [])[] | del(.units)]}' "$RUNNER_TEMP/plan.json")"
+            jq -er '
+              (.stage_zero // []) as $all |
+              if any($all[]; (.wave // 0) != 0 and .wave != 1) then error("unsupported prerequisite wave") else
+              [$all[] | select((.wave // 0) == 0) | del(.units)] as $first |
+              [$all[] | select(.wave == 1) | del(.units)] as $next |
+              "first_count=\($first | length)", "matrix=\({include:$first} | tojson)",
+              "next_count=\($next | length)", "next_matrix=\({include:$next} | tojson)"
+              end' "$RUNNER_TEMP/plan.json"
           } >> "$GITHUB_OUTPUT"
 
       # Each shard runs its units from this file. It carries what the matrix already
@@ -444,7 +454,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.stage_zero_matrix) }}
     # Each step below is the `stage-1` job's step of the same name; the comments there
     # say why each is shaped as it is.
-    steps:
+    steps: &producer-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -550,7 +560,47 @@ jobs:
           df -h /
 
       # --shard names a stage 0 shard by its ID, as a `stage-1` shard is named.
-      - name: Run stage zero for shard
+      - name: Download the first prerequisite wave stage zero built
+        id: stage-zero-download
+        if: github.job == 'stage-next'
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: magus-stage-zero-0*
+          path: ${{ runner.temp }}/stage-zero
+
+      - name: Import the first prerequisite wave
+        if: github.job == 'stage-next'
+        shell: bash
+        env:
+          WANT: ${{ needs.plan.outputs.first_count }}
+          DOWNLOAD: ${{ steps.stage-zero-download.outcome }}
+        run: &import-prerequisites |
+          shopt -s nullglob
+          declare -A newest
+          for dir in "$RUNNER_TEMP"/stage-zero/magus-stage-zero-*/; do
+            name=$(basename "$dir")
+            attempt=${name##*-}
+            shard=${name%-*}
+            kept=${newest[$shard]:-}
+            if [ -z "$kept" ] || [ "$attempt" -gt "$(basename "$kept" | sed 's/.*-//')" ]; then
+              newest[$shard]=$dir
+            fi
+          done
+          dirs=("${newest[@]}")
+          if [ "$DOWNLOAD" != success ] || [ "${#dirs[@]}" -ne "$WANT" ]; then
+            echo "::warning title=stage zero::found ${#dirs[@]} of $WANT stage-zero cache archive(s) (download: $DOWNLOAD); this shard computes the rest of the shared prerequisites itself"
+          fi
+          for dir in "${dirs[@]}"; do
+            name=$(basename "$dir")
+            if ! (cd "$dir" && sha256sum --check --strict cache.tar.gz.sha256); then
+              echo "::warning title=stage zero::$name does not match its sha256, so it is not imported; this shard computes its prerequisites itself"
+            elif ! magus config cache import "$dir/cache.tar.gz"; then
+              echo "::warning title=stage zero::importing $name failed; this shard computes its prerequisites itself"
+            fi
+          done
+
+      - name: Run prerequisite shard
         uses: ./.github/actions/magus
         env:
           TMPDIR: ${{ runner.temp }}
@@ -562,7 +612,7 @@ jobs:
           # in a queue candidate's box. --stdin-file hands the saved plan to `magus run --stdin`.
           command:  queue gate --sandbox=required --cache .magus --env CI_PROVIDER,MAGUS_LOG_STREAM,MAGUS_SHARD,MAGUS_N_SHARDS,MAGUS_HISTORY_PATH,MAGUS_CACHE_SIZE_MB,MAGUS_CACHE_REMOTE_TRUSTED_KEYS,MAGUS_CACHE_REMOTE_WRITE_ENABLED,MAGUS_CACHE_SIGNING_KEY,ACTIONS_RESULTS_URL,ACTIONS_RUNTIME_TOKEN,TZ --stdin-file ${{ github.workspace }}/.magus/plan.json -- magus run ci:gha,integration --no-default-charms --concurrency-profile aggressive --stdin --shard ${{ matrix.shard }}
           shard:    ${{ matrix.shard }}
-          n-shards: ${{ needs.plan.outputs.stage_zero_count }}
+          n-shards: ${{ github.job == 'stage-next' && needs.plan.outputs.next_count || needs.plan.outputs.first_count }}
 
       # Outside the box: the gate's --cache .magus is the workspace's default cache
       # directory, so this exports exactly the tier the gate built. The digest rides
@@ -596,9 +646,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  stage-1:
+  stage-next:
     name: "${{ matrix.shard }} ${{ matrix.job_name }}"
     needs: [plan, generate, stage-0]
+    if: fromJSON(needs.plan.outputs.next_count) > 0 && needs.plan.outputs.inherit != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      MAGUS_CACHE_SIZE_MB: '256'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.next_matrix) }}
+    steps: *producer-steps
+
+  stage-1:
+    name: "${{ matrix.shard }} ${{ matrix.job_name }}"
+    needs: [plan, generate, stage-0, stage-next]
     # !cancelled() in place of the implied success(): stage zero skips when no shard
     # shares work, and a red stage zero leaves each shard able to compute what it
     # needs, so the run still reports every shard's verdict. The gate fails on it.
@@ -842,30 +907,7 @@ jobs:
         env:
           WANT: ${{ needs.plan.outputs.stage_zero_count }}
           DOWNLOAD: ${{ steps.stage-zero-download.outcome }}
-        run: |
-          shopt -s nullglob
-          declare -A newest
-          for dir in "$RUNNER_TEMP"/stage-zero/magus-stage-zero-*/; do
-            name=$(basename "$dir")
-            attempt=${name##*-}
-            shard=${name%-*}
-            kept=${newest[$shard]:-}
-            if [ -z "$kept" ] || [ "$attempt" -gt "$(basename "$kept" | sed 's/.*-//')" ]; then
-              newest[$shard]=$dir
-            fi
-          done
-          dirs=("${newest[@]}")
-          if [ "$DOWNLOAD" != success ] || [ "${#dirs[@]}" -ne "$WANT" ]; then
-            echo "::warning title=stage zero::found ${#dirs[@]} of $WANT stage-zero cache archive(s) (download: $DOWNLOAD); this shard computes the rest of the shared prerequisites itself"
-          fi
-          for dir in "${dirs[@]}"; do
-            name=$(basename "$dir")
-            if ! (cd "$dir" && sha256sum --check --strict cache.tar.gz.sha256); then
-              echo "::warning title=stage zero::$name does not match its sha256, so it is not imported; this shard computes its prerequisites itself"
-            elif ! magus config cache import "$dir/cache.tar.gz"; then
-              echo "::warning title=stage zero::importing $name failed; this shard computes its prerequisites itself"
-            fi
-          done
+        run: *import-prerequisites
 
       # Run 41956616259 shard 0 hit ENOSPC in scip with 70 MB left. The checkout, the gate's
       # box copy with its own go build cache, test binaries, the OCI layout and .magus/symbols
@@ -1255,7 +1297,7 @@ jobs:
     if: >-
       !cancelled() && needs.plan.result == 'success' && needs.advice-index.result == 'success'
       && github.event_name == 'pull_request' && vars.MAGUS_PR_COMMENTS != 'false' && needs.plan.outputs.inherit != 'true'
-    needs: [plan, advice-index, stage-0, stage-1]
+    needs: [plan, advice-index, stage-0, stage-next, stage-1]
     runs-on: ubuntu-latest
     # Two symbol indexes, this tree's and the merge base's. Measured locally at 30s each on
     # a warm build cache; a cold runner pays the Go compile for both.
@@ -1449,7 +1491,7 @@ jobs:
   # at run time. Requiring "magus shard 1" blocks a PR whose plan needed only one.
   gate:
     name: ci gate
-    needs: [plan, generate, stage-0, stage-1, doctor]
+    needs: [plan, generate, stage-0, stage-next, stage-1, doctor]
     # always(), or a skipped or failed dependency would skip this job too - and a required
     # check that never reports blocks the pull request instead of failing it, which reads
     # as an infrastructure problem rather than a red build.
@@ -1497,6 +1539,7 @@ jobs:
           PLAN_RESULT: ${{ needs.plan.result }}
           GENERATE_RESULT: ${{ needs.generate.result }}
           DOCTOR_RESULT: ${{ needs.doctor.result }}
+          NEXT_RESULT: ${{ needs.stage-next.result }}
           STAGE_ZERO_RESULT: ${{ needs.stage-0.result }}
           CI_RESULT: ${{ needs.stage-1.result }}
         run: |
@@ -1520,6 +1563,10 @@ jobs:
             failed=1
           fi
           # skipped is a pass: a plan with no shared work has no stage zero.
+          case "$NEXT_RESULT" in
+            success|skipped) echo "second prerequisite wave: ${NEXT_RESULT}" ;;
+            *) echo "::error::second prerequisite wave did not pass (${NEXT_RESULT})"; failed=1 ;;
+          esac
           case "$STAGE_ZERO_RESULT" in
             success|skipped) echo "stage 0: ${STAGE_ZERO_RESULT}" ;;
             *) echo "::error::stage 0 did not pass (${STAGE_ZERO_RESULT})"; failed=1 ;;

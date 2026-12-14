@@ -41,6 +41,28 @@ with no `--shard` (MGS3029).
 
 ## Decision
 
+### Nested prerequisites
+
+A project can appear in several jobs because it owns several targets. The unit
+of work is still a project and target pair. In PR #1205, when a producer timed
+out, three consumers ran the same root graph generator after receiving only
+four of five archives. This is recovery from a missing archive. Adding a stage
+cannot prevent that failure.
+
+A different case occurs when two expensive producers need the same small build.
+Packing all three on one runner preserves ownership but serializes the producers.
+The planner recursively factors out their shared ancestors. It keeps a split
+only if the predicted time of the slowest shard in each wave, summed across
+waves including runner setup, beats keeping the group together. A chain stays
+together. A cold forecast keeps the original packing.
+
+The saved plan orders prerequisite shards by wave within `stage_zero`. The
+first wave is zero. GitHub Actions declares two prerequisite matrices and one
+consumer matrix. Deeper dependencies stay together at that limit. Only the
+final matrix carries workspace duties. All waves use the same run-scoped
+archives and verification as before. No pull request gains remote write access.
+
+
 | Item                                                                                              | State                  |
 | ------------------------------------------------------------------------------------------------- | ---------------------- |
 | `forecast.Model.PlanStages` splits a plan into stage zero and stage one                           | done                   |

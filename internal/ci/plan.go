@@ -87,6 +87,7 @@ type PlanOutput struct {
 }
 
 type PlanShard struct {
+	Wave     int    `json:"wave,omitzero" yaml:"wave,omitempty"`
 	Shard    string `json:"shard"    yaml:"shard"`
 	Projects string `json:"projects" yaml:"projects"`
 	// JobName is Projects shortened for a CI job name.
@@ -214,9 +215,8 @@ func PlanSummaryMarkdown(out PlanOutput) string {
 	var b strings.Builder
 	shards := len(out.StageZero) + len(out.Matrix)
 	if len(out.StageZero) > 0 {
-		fmt.Fprintf(&b, "## CI plan: %s in 2 stages\n\n", shardCount(shards))
-		b.WriteString("Stage 0 computes, once, what two or more stage 1 shards share. " +
-			"Each stage 1 shard then replays it from the cache.\n\n")
+		fmt.Fprintf(&b, "## CI plan: %s in %d stages\n\n", shardCount(shards), out.StageZero[len(out.StageZero)-1].Wave+2)
+		b.WriteString("Prerequisite waves run in order. Later shards replay their shared work from the cache.\n\n")
 	} else {
 		fmt.Fprintf(&b, "## CI plan: %s\n\n", shardCount(shards))
 	}
@@ -232,7 +232,7 @@ func PlanSummaryMarkdown(out PlanOutput) string {
 		}
 		fmt.Fprintf(&b, "| `%s` | %s |\n", s.Shard, projects)
 	}
-	fmt.Fprintf(&b, "\nUp to %s of stage 1 run at once. "+
+	fmt.Fprintf(&b, "\nUp to %s of the final stage run at once. "+
 		"Each shard's job starts with its ID, and a red one uploads its logs as `magus-logs-<ID>`.\n",
 		shardCount(out.MaxParallel))
 	if len(out.Fallbacks) > 0 {
@@ -254,6 +254,7 @@ func PlanSummaryMarkdown(out PlanOutput) string {
 func NewPlanShard(s types.Shard) PlanShard {
 	return PlanShard{
 		Shard:    s.ID,
+		Wave:     s.Wave,
 		Projects: strings.Join(s.ProjectPaths, " "),
 		JobName:  shardName(s.ProjectPaths),
 		Digest:   s.Digest,

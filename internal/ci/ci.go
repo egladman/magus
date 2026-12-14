@@ -23,14 +23,15 @@ var ErrInvalidMaxShards = errors.New("ci: max shards must be -1 (unlimited) or a
 // Shard is one runner's worth of work; ID is its stage and letters, e.g. 1a.
 type Shard struct {
 	ID    string
+	Wave  int
 	Units []types.Unit
 }
 
 // Plan is the output of Build: shards for a CI matrix plus source label and concurrency cap.
 type Plan struct {
 	// StageZero runs before Shards and computes the prerequisites Shards
-	// share; see [forecast.Model.PlanStages]. Its IDs start with 0, and
-	// those of Shards with 1. Empty without a model, or when no shard
+	// share; see [forecast.Model.PlanStages]. IDs start with the wave number.
+	// The final matrix follows the last prerequisite wave. Empty without a model, or when no shard
 	// shares one.
 	StageZero   []Shard
 	Shards      []Shard
@@ -92,16 +93,35 @@ func Build(units []types.Unit, source string, opts ...Option) (Plan, error) {
 	}
 	maxShards = min(maxShards, hardCeiling, len(units))
 
-	stages := forecast.Stages{One: ceilDivide(units, maxShards)}
+	stages := forecast.Stages{Consumers: ceilDivide(units, maxShards)}
 	if cfg.model != nil {
-		stages = cfg.model.PlanStages(units, maxShards)
+		// The saved plan feeds two prerequisite matrices before the consumers.
+		const maxWaves = 2
+		stages = cfg.model.PlanStages(units, maxShards, maxWaves)
 	}
-	zero := slices.Concat(stages.Zero...)
-	if err := placedOnce(zero, stages.Zero, maxShards); err != nil {
-		return Plan{}, fmt.Errorf("stage zero: %w", err)
+	var producers []Shard
+	var zero []types.Unit
+	done := make(map[types.Unit]bool)
+	for wave, assignments := range stages.Prerequisites {
+		part := slices.Concat(assignments...)
+		if err := placedOnce(part, assignments, maxShards); err != nil {
+			return Plan{}, fmt.Errorf("prerequisite wave %d: %w", wave, err)
+		}
+		for _, u := range part {
+			if done[u] {
+				return Plan{}, fmt.Errorf("duplicate prerequisite %s in wave %d", u, wave)
+			}
+			done[u] = true
+		}
+		zero = append(zero, part...)
+		shards := numbered(wave, assignments)
+		for i := range shards {
+			shards[i].Wave = wave
+		}
+		producers = append(producers, shards...)
 	}
-	one := slices.DeleteFunc(slices.Clone(units), func(u types.Unit) bool { return slices.Contains(zero, u) })
-	if err := placedOnce(one, stages.One, maxShards); err != nil {
+	one := slices.DeleteFunc(slices.Clone(units), func(u types.Unit) bool { return done[u] })
+	if err := placedOnce(one, stages.Consumers, maxShards); err != nil {
 		return Plan{}, err
 	}
 	if cfg.model != nil {
@@ -110,8 +130,8 @@ func Build(units []types.Unit, source string, opts ...Option) (Plan, error) {
 		}
 	}
 	return Plan{
-		StageZero: numbered(0, stages.Zero),
-		Shards:    numbered(1, stages.One),
+		StageZero: producers,
+		Shards:    numbered(max(1, len(stages.Prerequisites)), stages.Consumers),
 		Source:    source,
 		Fallbacks: fallbacks,
 	}, nil

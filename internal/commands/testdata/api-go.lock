@@ -4114,6 +4114,7 @@ github.com/egladman/magus/types.Shard.Duties field []Duty
 github.com/egladman/magus/types.Shard.ID field string
 github.com/egladman/magus/types.Shard.ProjectPaths field []string
 github.com/egladman/magus/types.Shard.Units field []Unit
+github.com/egladman/magus/types.Shard.Wave field int
 github.com/egladman/magus/types.ShardCrossesProjects const DiagnosticCode = "MGS3054"
 github.com/egladman/magus/types.ShardPlan type struct
 github.com/egladman/magus/types.ShardPlan.Affected field []string
