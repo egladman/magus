@@ -332,11 +332,11 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 			}
 		}
 	}
-	l, err := f.operand(x.X)
+	l, err := f.operand(x.X, x.Op, false)
 	if err != nil {
 		return "", err
 	}
-	r, err := f.operand(x.Y)
+	r, err := f.operand(x.Y, x.Op, true)
 	if err != nil {
 		return "", err
 	}
@@ -350,13 +350,16 @@ func (f *fn) binary(x *ast.BinaryExpr) (string, error) {
 	return l + " " + op + " " + r, nil
 }
 
-func (f *fn) operand(e ast.Expr) (string, error) {
+// Buzz's binary operators associate left. Keep explicit Go parentheses and
+// group the right operand at equal precedence, even for floating-point sums.
+func (f *fn) operand(e ast.Expr, parent token.Token, right bool) (string, error) {
 	s, err := f.expr(e)
 	if err != nil {
 		return "", err
 	}
-	if _, ok := ast.Unparen(e).(*ast.BinaryExpr); ok {
-		if _, already := e.(*ast.ParenExpr); !already {
+	if child, ok := e.(*ast.BinaryExpr); ok {
+		inner, outer := buzzPrecedence(child.Op), buzzPrecedence(parent)
+		if inner < outer || (inner == outer && right) {
 			return "(" + s + ")", nil
 		}
 	}
@@ -377,7 +380,7 @@ func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
 	case token.ARROW:
 		return f.receiveValue(x)
 	}
-	v, err := f.operand(x.X)
+	v, err := f.operand(x.X, token.ILLEGAL, true)
 	if err != nil {
 		return "", err
 	}
@@ -613,7 +616,7 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 	if sig.Variadic() {
 		return f.variadicLit(x)
 	}
-	inner := &fn{u: f.u, info: f.info, recv: f.recv, ptrRecv: f.ptrRecv, nonNull: f.nonNull, assigned: f.assigned, fresh: f.fresh, depth: f.depth + 1, tmp: f.tmp}
+	inner := &fn{u: f.u, info: f.info, recv: f.recv, ptrRecv: f.ptrRecv, nonNull: f.nonNull, assigned: f.assigned, fresh: f.fresh, depth: f.depth + 1, taken: f.taken}
 	res, err := lowerResults(sig.Results(), f.typeOptions())
 	if err != nil {
 		return "", err
@@ -641,11 +644,10 @@ func (f *fn) funcLit(x *ast.FuncLit) (string, error) {
 			return f.namedResultsLit(x)
 		}
 	}
-	inner.scan(x.Body)
+	inner.scan(x)
 	if err := inner.stmts(x.Body.List); err != nil {
 		return "", err
 	}
-	f.tmp = inner.tmp
 	return fmt.Sprintf("fun (%s) > %s%s {\n%s%s}", strings.Join(params, ", "), res.Type, res.raises(), inner.b.String(), strings.Repeat("    ", f.depth)), nil
 }
 

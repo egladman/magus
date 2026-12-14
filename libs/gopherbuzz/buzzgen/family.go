@@ -85,6 +85,7 @@ func familyList() []family {
 		initFamily(),
 		integersFamily(),
 		interfacesFamily(),
+		jsonFamily(),
 		labelsFamily(),
 		localTypesFamily(),
 		loopsFamily(),

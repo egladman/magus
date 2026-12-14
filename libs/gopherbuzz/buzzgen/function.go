@@ -156,7 +156,8 @@ type fn struct {
 	privateSlices map[types.Object]bool
 	views         map[types.Object]bool
 	named         []*types.Var
-	tmp           int
+	// taken includes source identifiers and temporaries in nested functions.
+	taken map[string]bool
 }
 
 func (u *unit) newFunction() *fn {
@@ -166,6 +167,7 @@ func (u *unit) newFunction() *fn {
 		nonNull:  map[types.Object]bool{},
 		assigned: map[types.Object]bool{},
 		fresh:    map[types.Object]bool{},
+		taken:    map[string]bool{},
 	}
 }
 
@@ -176,8 +178,12 @@ func (f *fn) line(format string, args ...any) {
 }
 
 func (f *fn) temp(stem string) string {
-	f.tmp++
-	return fmt.Sprintf("%s%d", stem, f.tmp)
+	name := stem
+	for i := 2; f.taken[name] || f.u.aliases[name] || reservedName(name); i++ {
+		name = fmt.Sprintf("%s%d", stem, i)
+	}
+	f.taken[name] = true
+	return name
 }
 
 func (f *fn) typeOptions() TypeOptions { return f.u.typeOptions() }
@@ -278,13 +284,13 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 		}
 		params = append(params, names[i]+": "+bt.Name)
 	}
-	f.scan(fd.Body)
+	f.scan(fd)
 	if f.recv != nil && !f.ptrRecv {
 		if err := f.refuseValueReceiverWrites(fd.Body); err != nil {
 			return "", err
 		}
 	}
-	f.line("%s %s(%s) > %s%s {", head, name, strings.Join(params, ", "), res.Type, res.raises())
+	signature := fmt.Sprintf("%s %s(%s) > %s%s", head, name, strings.Join(params, ", "), res.Type, res.raises())
 	f.depth++
 	for i := range sig.Results().Len() {
 		v := sig.Results().At(i)
@@ -305,9 +311,7 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	if err := f.stmts(fd.Body.List); err != nil {
 		return "", err
 	}
-	f.depth--
-	f.line("}")
-	return f.b.String(), nil
+	return functionText(signature, f.b.String()), nil
 }
 
 // bareReturn reports whether body returns its named results by a plain
@@ -355,6 +359,8 @@ func (f *fn) scan(body ast.Node) {
 			}
 		}
 		switch s := n.(type) {
+		case *ast.Ident:
+			f.taken[s.Name] = true
 		case *ast.CallExpr:
 			// A strings.Builder write lowers to an assignment of its str.
 			sel, ok := ast.Unparen(s.Fun).(*ast.SelectorExpr)
@@ -949,18 +955,35 @@ func (f *fn) assignMulti(lhs []ast.Expr, rhs ast.Expr, define bool) error {
 
 // optional lowers v, ok := <T? expression>.
 func (f *fn) optional(code, zero string, lhs []ast.Expr, define bool) error {
-	t := f.temp("found")
-	f.line("final %s = %s;", t, code)
-	if err := f.store(lhs[1], t+" != null", define); err != nil {
-		return err
+	value, _ := lhs[0].(*ast.Ident)
+	ok, _ := lhs[1].(*ast.Ident)
+	if value != nil && value.Name == "_" && ok != nil {
+		if ok.Name == "_" {
+			f.line("_ = %s;", code)
+			return nil
+		}
+		return f.store(ok, paren(code)+" != null", define)
 	}
-	if id, ok := lhs[0].(*ast.Ident); ok && id.Name == "_" {
-		return nil
+	// Keep the lookup ahead of any assignment to a field or index, and
+	// evaluate it just once when both results are used.
+	if ok == nil || ok.Name != "_" || value == nil {
+		t := f.temp("found")
+		f.line("final %s = %s;", t, code)
+		if err := f.store(lhs[1], t+" != null", define); err != nil {
+			return err
+		}
+		if value != nil && value.Name == "_" {
+			return nil
+		}
+		code = t
 	}
 	if zero == "" {
 		return refuseAt(lhs[0].Pos(), gapSignature, "the value has no zero to stand for a miss")
 	}
-	return f.store(lhs[0], t+" ?? "+zero, define)
+	if zero != "null" {
+		code = paren(code) + " ?? " + zero
+	}
+	return f.store(lhs[0], code, define)
 }
 
 // spread lowers a, b := f() for an f that returns an object of its values.

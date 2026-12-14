@@ -1275,12 +1275,15 @@ export fun job_generate(ctx: magus\Context, args: [str]) > void !> any {
 // per-module host declarations (internal/spell/gen/decls).
 export fun spells_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate);
-    ctx.writesFiles(["internal/spell/gen/types/*.buzz",
+    ctx.readsFiles(["spells/**/*.go", "spells/**/*.buzz", "!spells/**/gen/**", "libs/gopherbuzz/buzzgen/*.go"]);
+    ctx.writesFiles(["spells/gen/catalog.go", "spells/json/gen/json.buzz", "spells/toml/gen/toml.buzz", "spells/yaml/gen/yaml.buzz",
+                     "internal/spell/gen/types/*.buzz",
                      "internal/spell/gen/decls/**/*.buzz"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "types",
         "-from", "internal/spell/builtins.go",
         "-from", "internal/spell/target.go",
         "-from", "internal/spell/host_types.go"]);
+    _ = proc\exec("go", ["run", "./spells/internal/generate"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "moduledecls", "-outdir", "internal/spell/gen/decls"]);
 }
 

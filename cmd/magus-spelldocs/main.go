@@ -273,7 +273,7 @@ func renderSpell(d spells.Descriptor) string {
 	docs.WriteFrontmatter(&b, docs.Frontmatter{
 		Title:         d.Name + " spell",
 		Description:   meta.description,
-		GeneratedFrom: fmt.Sprintf("spells/%s/spell.buzz", meta.dir),
+		GeneratedFrom: "spells/" + spells.Entry(meta.dir),
 		Tags:          dedupe(tags),
 	})
 
@@ -450,7 +450,7 @@ func injectSpellList(path string, builtins map[string]spells.Descriptor, names [
 // doc is keyed under spells.DefaultSymbolIndexOp, since an indexer that declares no op
 // runs under it; the caller moves it to the op the descriptor declares.
 func parseOpDocs(dir string) map[string]string {
-	src, err := os.ReadFile(filepath.Join(spellsDir, dir, "spell.buzz"))
+	src, err := os.ReadFile(filepath.Join(spellsDir, spells.Entry(dir)))
 	if err != nil {
 		return nil
 	}

@@ -29,7 +29,6 @@ var missingLibrary = map[string]string{
 	"database/sql":  "no SQL driver reachable from Buzz",
 	"net":           "no sockets or interface addresses",
 	"net/netip":     "no address type",
-	"encoding/json": "std serialize decodes to Boxed; nothing decodes into a declared object by field tags",
 	"encoding/csv":  "no csv writer in gopherbuzz/std",
 	"image":         "no image decoding or drawing",
 	"image/jpeg":    "no image decoding or drawing",

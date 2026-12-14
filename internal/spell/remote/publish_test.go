@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/opencontainers/go-digest"
@@ -24,7 +23,7 @@ import (
 func TestListShipped(t *testing.T) {
 	var dirs []string
 	require.NoError(t, fs.WalkDir(spells.Shipped(), ".", func(p string, _ fs.DirEntry, err error) error {
-		if dir, ok := strings.CutSuffix(p, "/spell.buzz"); ok && err == nil {
+		if dir, ok := spells.EntryDir(p); ok && err == nil {
 			dirs = append(dirs, dir)
 		}
 		return err

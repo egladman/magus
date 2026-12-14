@@ -1,6 +1,6 @@
 //go:build !wasm
 
-package bindings_test
+package bindings
 
 import (
 	"fmt"

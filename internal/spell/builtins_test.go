@@ -54,7 +54,7 @@ func TestShippedSpellsLoad(t *testing.T) {
 	require.NoError(t, err)
 	var sourceOnly, nesting []string
 	for _, e := range entries {
-		src, err := fs.ReadFile(spells.Shipped(), e.Name()+"/spell.buzz")
+		src, err := fs.ReadFile(spells.Shipped(), spells.Entry(e.Name()))
 		if errors.Is(err, fs.ErrNotExist) {
 			nesting = append(nesting, e.Name())
 			continue

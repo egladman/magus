@@ -60,7 +60,7 @@ func TestEveryBuiltinHasEditorialMetadata(t *testing.T) {
 		assert.NotEmpty(t, meta.description, "%s has no frontmatter description", name)
 		assert.NotEmpty(t, meta.intro, "%s has no page intro", name)
 
-		_, err := os.Stat(filepath.Join("../../spells", meta.dir, "spell.buzz"))
+		_, err := os.Stat(filepath.Join("../../spells", spells.Entry(meta.dir)))
 		assert.NoError(t, err, "%s points at a source directory that does not exist", name) //nolint:testifylint // reports every gap, not only the first
 	}
 
@@ -86,7 +86,7 @@ func TestRenderSpellReportsTheDescriptor(t *testing.T) {
 			assert.Equal(t, docs.Frontmatter{
 				Title:         name + " spell",
 				Description:   meta.description,
-				GeneratedFrom: fmt.Sprintf("spells/%s/spell.buzz", meta.dir),
+				GeneratedFrom: "spells/" + spells.Entry(meta.dir),
 				Tags:          fm.Tags, // the two assertions below pin them
 			}, fm)
 			assert.Equal(t, fm.Tags[0], name, "the spell's own name leads its tags")

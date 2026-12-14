@@ -255,7 +255,7 @@ func ListShipped() ([]ShippedSpell, error) {
 	}
 	var out []ShippedSpell
 	err := fs.WalkDir(spells.Shipped(), ".", func(p string, d fs.DirEntry, err error) error {
-		dir, ok := strings.CutSuffix(p, "/spell.buzz")
+		dir, ok := spells.EntryDir(p)
 		if err != nil || d.IsDir() || !ok {
 			return err
 		}

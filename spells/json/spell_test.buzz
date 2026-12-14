@@ -1,6 +1,6 @@
 import "std";
 import "magus/spell";
-import "./spell" as json;
+import "./gen/json";
 
 test "json claims .json" {
     final lang = json\mgs_getLanguage();

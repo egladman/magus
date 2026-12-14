@@ -1,6 +1,6 @@
 import "std";
 import "magus/spell";
-import "./spell" as toml;
+import "./gen/toml";
 
 test "toml claims .toml" {
     final lang = toml\mgs_getLanguage();

@@ -161,7 +161,7 @@ export fun mgs_getVersionProbe() > [str] { return ["node", "--version"]; }`
 func TestShippedSpellsMatchTheContract(t *testing.T) {
 	checked := 0
 	err := fs.WalkDir(spells.Shipped(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Name() != "spell.buzz" {
+		if _, ok := spells.EntryDir(p); err != nil || d.IsDir() || !ok {
 			return err
 		}
 		dir := path.Dir(p)

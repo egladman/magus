@@ -535,7 +535,7 @@ func (s *LowerSuite) TestARegistryMapsHostTypesAndCalls() {
 	s.Equal("app/gen/application", app.Path, "the Placer names the file, and it stays in gen")
 	s.Contains(app.Source, "import \"kit\";\n")
 	s.Contains(app.Source, `export fun Greet(c: kit\Clock, name: str) > str {
-    return ((kit\stamp(c) + " ") + name.upper()) + c.zone;
+    return kit\stamp(c) + " " + name.upper() + c.zone;
 }`)
 	s.Contains(app.Source, "export fun appVersion() > str {", "a Declarer's text joins the module")
 
@@ -786,7 +786,7 @@ func Show(net, share int) string {
 	s.Empty(pay.Refusals)
 	s.Contains(pay.Source, `export fun Split(net: int, share: int) > obj{ lister: int, owner: int } {
     var lister: int = 0;
-    lister = (net * share) / 100;
+    lister = net * share / 100;
     return .{ lister = lister, owner = net - lister };
 }`)
 	s.Contains(pay.Source, "export fun Halves(net: int) > obj{ r0: int, r1: int } {", "unnamed results are named by position")

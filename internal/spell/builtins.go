@@ -70,7 +70,7 @@ func ShippedDir(name string) (string, bool) {
 	if slices.Contains(slices.Collect(maps.Values(dirs)), name) {
 		return "", false // golang is the go built-in's directory, not a spell named golang
 	}
-	if _, err := fs.Stat(spells.Shipped(), name+"/spell.buzz"); err != nil {
+	if spells.Entry(name) == "" {
 		return "", false
 	}
 	return name, true
@@ -140,10 +140,11 @@ func loadShipped() shippedSpells {
 	out := shippedSpells{builtins: map[string]spells.Descriptor{}, dirs: map[string]string{}, sourceOnly: map[string]string{}}
 	for _, e := range entries {
 		dir := e.Name()
-		src, err := fs.ReadFile(spells.Shipped(), dir+"/spell.buzz")
-		if errors.Is(err, fs.ErrNotExist) {
+		entry := spells.Entry(dir)
+		if entry == "" {
 			continue
 		}
+		src, err := fs.ReadFile(spells.Shipped(), entry)
 		if err != nil {
 			panic(fmt.Sprintf("magus/spell: read shipped spell %s: %s", dir, err.Error()))
 		}

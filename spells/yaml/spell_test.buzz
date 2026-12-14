@@ -1,6 +1,6 @@
 import "std";
 import "magus/spell";
-import "./spell" as yaml;
+import "./gen/yaml";
 
 test "yaml claims .yaml and .yml" {
     final lang = yaml\mgs_getLanguage();

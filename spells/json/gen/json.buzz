@@ -1,0 +1,35 @@
+namespace json;
+
+import "magus/spell";
+
+export fun mgs_getName() > str { return "json"; }
+
+export fun mgs_getLanguage() > Language {
+    return Language{
+        name = "json",
+        extensions = [".json"],
+        syntax = Syntax{
+            encodings = [
+                Encoding{
+                    name = "ident",
+                    pattern = "^[A-Za-z_][A-Za-z0-9_]*$",
+                    open = "\"",
+                    close = "\"",
+                },
+                Encoding{
+                    name = "string",
+                    open = "\"",
+                    close = "\"",
+                    escapes = [
+                        Escape{text = "\\", to = "\\\\"},
+                        Escape{text = "\"", to = "\\\""},
+                        Escape{text = "\n", to = "\\n"},
+                        Escape{text = "\r", to = "\\r"},
+                        Escape{text = "\t", to = "\\t"},
+                    ],
+                    control = "\\u\{hex4}",
+                },
+            ],
+        },
+    };
+}

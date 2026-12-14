@@ -619,16 +619,25 @@ func Shipped(name, dir string) (oci.Reference, oci.Artifact, error) {
 		if err != nil {
 			return shippedArtifact{}, err
 		}
+		entry := strings.TrimPrefix(spells.Entry(dir), dir+"/")
 		var names []string
 		if err := fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {
+				if p == entry {
+					p = entryFile
+				}
 				names = append(names, p)
 			}
 			return err
 		}); err != nil {
 			return shippedArtifact{}, fmt.Errorf("shipped spell %s: %w", dir, err)
 		}
-		layer, err := packFiles(dir, names, func(file string) ([]byte, error) { return fs.ReadFile(sub, file) })
+		layer, err := packFiles(dir, names, func(file string) ([]byte, error) {
+			if file == entryFile {
+				file = entry
+			}
+			return fs.ReadFile(sub, file)
+		})
 		if err != nil {
 			return shippedArtifact{}, err
 		}

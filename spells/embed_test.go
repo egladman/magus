@@ -40,7 +40,9 @@ func TestShippedMatchesTrackedFiles(t *testing.T) {
 	var tracked []string
 	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		if p = filepath.ToSlash(p); strings.Contains(p, "/") && !strings.HasPrefix(p, "experimental/") {
-			tracked = append(tracked, p)
+			if !strings.HasSuffix(p, ".go") {
+				tracked = append(tracked, p)
+			}
 		}
 	}
 	trackedDirs := spellDirs(tracked)
@@ -72,7 +74,7 @@ func TestShippedMatchesTrackedFiles(t *testing.T) {
 func spellDirs(files []string) []string {
 	var dirs []string
 	for _, p := range files {
-		if dir, ok := strings.CutSuffix(p, "/spell.buzz"); ok {
+		if dir, ok := EntryDir(p); ok {
 			dirs = append(dirs, dir)
 		}
 	}

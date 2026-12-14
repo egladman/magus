@@ -1,0 +1,60 @@
+namespace yaml;
+
+import "magus/spell";
+
+export fun mgs_getName() > str { return "yaml"; }
+
+export fun mgs_getLanguage() > Language {
+    return Language{
+        name = "yaml",
+        extensions = [".yaml", ".yml"],
+        syntax = Syntax{
+            encodings = [
+                Encoding{
+                    name = "ident",
+                    pattern = "^[A-Za-z_][A-Za-z0-9_-]*$",
+                    reserved = [
+                        "null",
+                        "Null",
+                        "NULL",
+                        "true",
+                        "True",
+                        "TRUE",
+                        "false",
+                        "False",
+                        "FALSE",
+                        "y",
+                        "Y",
+                        "n",
+                        "N",
+                        "yes",
+                        "Yes",
+                        "YES",
+                        "no",
+                        "No",
+                        "NO",
+                        "on",
+                        "On",
+                        "ON",
+                        "off",
+                        "Off",
+                        "OFF",
+                    ],
+                },
+                Encoding{
+                    name = "string",
+                    open = "\"",
+                    close = "\"",
+                    escapes = [
+                        Escape{text = "\\", to = "\\\\"},
+                        Escape{text = "\"", to = "\\\""},
+                        Escape{text = "\n", to = "\\n"},
+                        Escape{text = "\r", to = "\\r"},
+                        Escape{text = "\t", to = "\\t"},
+                    ],
+                    control = "\\x\{hex2}",
+                },
+            ],
+        },
+    };
+}

@@ -276,7 +276,7 @@ module maps it through the registry.
 | ----------------------------------- | ----------------------------------------------------------------------------- |
 | `time`                              | system access: the clock, sleep and zones wait on the host-modules design     |
 | `log/slog`                          | a structured log                                                              |
-| `net/http`                          | streaming and server APIs beyond the hosted client                             |
+| `net/http`                          | streaming and server APIs beyond the hosted client                            |
 | `database/sql`                      | a SQL driver reachable from Buzz; sql.ErrNoRows is lowered                    |
 | `net/url`                           | url.Parse and url.Values need a *url.URL; escaping is lowered                 |
 | `io`, `io/fs`, `bufio`              | a Reader and Writer to pass around; a file system interface                   |
