@@ -12,7 +12,7 @@ import (
 func BenchmarkNamespaces(b *testing.B) {
 	dir := b.TempDir()
 	for path, src := range map[string]string{
-		"go.mod": "module example.com/m\n\ngo 1.24\n",
+		"go.mod":   "module example.com/m\n\ngo 1.24\n",
 		"one/a.go": "package one\nfunc Count(n int) int { return len(make([]bool, n)) }",
 		"two/b.go": "package two\nfunc Count(n int) int { return len(make([]int, n)) }",
 	} {

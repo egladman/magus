@@ -454,6 +454,20 @@ func exposeDataAPI() {
 		g := dry.LoadMagusfile(context.Background(), args[0].String())
 		return map[string]any{"ok": g.OK, "targets": targetKeys(g.Targets)}
 	}))
+	exposeLanguageService(api)
+	// List unavailable modules from the runtime so the page stays in sync.
+	api.Set("excludedModules", js.FuncOf(func(js.Value, []js.Value) any {
+		mods := langservice.ExcludedModules(append(dry.PlaygroundHostModules(), dry.PlaygroundSourceModules()...))
+		out := make([]any, len(mods))
+		for i, m := range mods {
+			out[i] = map[string]any{"name": m.Name, "doc": m.Doc}
+		}
+		return out
+	}))
+	js.Global().Set("buzz", api)
+}
+
+func exposeLanguageService(api js.Value) {
 	// The editor converts UTF-16 offsets to UTF-8 bytes. Results use one-based lines and columns.
 	api.Set("diagnostics", dataHandler(func(args []js.Value) any {
 		if len(args) < 1 {
@@ -504,16 +518,6 @@ func exposeDataAPI() {
 		}
 		return map[string]any{"label": s.Label, "doc": s.Doc}
 	}))
-	// List unavailable modules from the runtime so the page stays in sync.
-	api.Set("excludedModules", js.FuncOf(func(js.Value, []js.Value) any {
-		mods := langservice.ExcludedModules(append(dry.PlaygroundHostModules(), dry.PlaygroundSourceModules()...))
-		out := make([]any, len(mods))
-		for i, m := range mods {
-			out[i] = map[string]any{"name": m.Name, "doc": m.Doc}
-		}
-		return out
-	}))
-	js.Global().Set("buzz", api)
 }
 
 // dataHandler wraps a language-service callback so a panic on adversarial or

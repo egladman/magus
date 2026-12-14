@@ -124,9 +124,9 @@ func modulePath(pkg *packages.Package, name string) string {
 }
 
 type generator struct {
-	slices sliceLayout
-	p *Program
-	r Registry
+	slices   sliceLayout
+	p        *Program
+	r        Registry
 	runtimes []Module
 	shared   map[string]bool
 	// refused holds every declaration left out, so a use of one refuses.
@@ -145,7 +145,7 @@ type unit struct {
 	pkg     *packages.Package
 	imports map[*types.Package]string
 	aliases map[string]bool
-	shim string
+	shim    string
 	// helpers are the families whose support this module calls.
 	helpers map[string]bool
 	// modules holds the import path of each module a mapped type or call

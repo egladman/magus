@@ -15,8 +15,8 @@ import (
 
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/workspace/graph"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )

@@ -621,7 +621,7 @@ func readVerdictAt(deps Dependencies, dir, command string, d Dialect) (ShellVerd
 		if rel == "MAGUS.md" && len(calls) == 1 && rc.first == 0 && rc.tail == 0 &&
 			routingHeader(abs) && generatedOutput(deps, rel) {
 			return ShellVerdict{
-				Kind:    hint.MarkerKind(denyRuleReadNavigation),
+				Kind: hint.MarkerKind(denyRuleReadNavigation),
 				Context: fmt.Sprintf("MAGUS.md is a snapshot. For compact live routing, run `%s`. This read returns the file unchanged.",
 					hint.DescribeGraph.With("--routing", "-o", "json")),
 			}, true

@@ -629,10 +629,10 @@ func sideName(seam functionSeam, side string) string {
 // ruleFailureReport is what ruleFailureNote tells: the rules of one seam that could not judge a
 // call, and the ones that did.
 type ruleFailureReport struct {
-	gate     hint.Gate
-	seam     functionSeam
-	failures []recorder.RuleFailure
-	answered []string
+	gate       hint.Gate
+	seam       functionSeam
+	failures   []recorder.RuleFailure
+	answered   []string
 	toldInFull bool
 	host       string
 	// judging builds the line naming the magus that judged the call. It is read only when a

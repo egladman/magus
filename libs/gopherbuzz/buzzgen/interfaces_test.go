@@ -3,7 +3,6 @@ package buzzgen
 import (
 	"testing"
 
-
 	"github.com/stretchr/testify/suite"
 )
 

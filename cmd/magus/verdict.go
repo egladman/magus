@@ -6,8 +6,8 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/internal/log/attr"
+	"github.com/egladman/magus/internal/workspace/graph"
 )
 
 // symbolCoverage reports what a lookup was able to search. input is the query text and

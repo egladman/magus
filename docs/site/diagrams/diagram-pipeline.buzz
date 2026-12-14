@@ -82,6 +82,8 @@ export fun diagramPipelineDiagram() > result\Result::<diagram\Diagram> {
                 why: "the embedded analyzer catalog; no diagram passes through it")
             .except([magus\graph().dir("libs/pine")],
                 why: "browser UIs written in Buzz; no diagram passes through it")
+            .except([magus\graph().dir("libs/text")],
+                why: "shared text and search functions do not render diagrams")
             .except([magus\graph().dir("libs/termkit")],
                 why: "the terminal UI library; no diagram passes through it")
             .except(magus\graph().dirs("std/termkit/**", opts: magus\DirsOptions{ language = "go" }),
