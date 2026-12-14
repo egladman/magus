@@ -1,8 +1,6 @@
-// The conformance ceiling policy the lint target holds a change to, and its verdict. magus
-// measures the base revision and the head; the comparison is this file's. Counts come from
-// the base revision on every run, so nothing here records one, and lowering an anchor edits
-// magus.yaml, never this file.
 namespace conformanceceiling;
+
+// Compare against the base revision on each run so the ceiling follows improvements.
 
 import "assert";
 import "magus";

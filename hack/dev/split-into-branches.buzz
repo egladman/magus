@@ -1,3 +1,5 @@
+namespace splitintobranches;
+
 // Cost: grows with tree size; --by symbols also reads the symbol index once per changed symbol.
 //
 // Splits one large change into a stack of branches from the workspace's own declarations.
@@ -27,7 +29,6 @@
 // Branches are named <prefix>-<n>-<name>, not <prefix>/<n>-<name>: git stores a branch as a
 // file under refs/heads, so a branch named <prefix> leaves no room for a directory of the
 // same name.
-namespace splitintobranches;
 
 import "hack/dev/modules/branch-stack" as branchstack;
 import "flags";

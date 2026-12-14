@@ -1,9 +1,6 @@
-// library-imports-stay-inside refuses a library's Buzz file importing a module by a
-// workspace or relative path. A published library resolves bare names only, so a
-// sibling is imported by its bare name and the rest is a std or magus/ module.
-//
-// Tier 1, mechanical: the fix names the sibling bare.
 namespace libraryimports;
+
+// Published libraries resolve bare module names outside the source checkout.
 
 import "assert";
 import "std";

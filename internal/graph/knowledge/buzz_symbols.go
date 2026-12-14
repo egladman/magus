@@ -95,7 +95,7 @@ func (g *Graph) supersedeBuzzFunctions() {
 	for id := range retired {
 		delete(g.nodes, id)
 	}
-	g.out, g.in, g.search = nil, nil, nil
+	g.adj, g.search = nil, nil
 	for _, e := range moved {
 		g.AddEdge(e)
 	}

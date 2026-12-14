@@ -1,3 +1,5 @@
+namespace closedswitches;
+
 // closed-switches-name-every-member: a switch over a closed set names every member and has
 // no default arm, so a member added later fails at each switch that forgot it instead of
 // taking a quiet path. Go is judged by the closedswitch analyzer in libs/conventions, which
@@ -10,13 +12,6 @@
 // An open set (a key name or path) uses a lookup table or an if chain.
 // Buzz: a `match` that names enum members has no `else` arm; the checker already refuses a
 // match that misses one.
-//
-// Tier 2, measured shape: declared by a person, since the tree is under the 0.8 adoption floor. The baseline
-// (the exhaustive-switch key of the analyzers.yaml at the root of the project that owns the file, paths
-// relative to that project) holds one count per function and may only shrink. The only other exit is a
-// row under its `exits`, typed by a person, for a Go switch. A project with no analyzers.yaml, or one with
-// no exhaustive-switch key, allows none. A new violation fails at once.
-namespace closedswitches;
 
 import "assert";
 import "proc";

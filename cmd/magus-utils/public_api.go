@@ -26,6 +26,7 @@ import (
 // publicGoPackages is the one list of packages whose exported Go API is locked.
 var publicGoPackages = []string{
 	"github.com/egladman/magus",
+	"github.com/egladman/magus/graph",
 	"github.com/egladman/magus/types",
 	"github.com/egladman/magus/libs/testkit",
 	"github.com/egladman/magus/libs/testkit/register",

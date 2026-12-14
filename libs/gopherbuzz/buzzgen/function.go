@@ -152,9 +152,11 @@ type fn struct {
 	assigned map[types.Object]bool
 	// fresh holds struct locals that only ever hold a new value, so a write
 	// through one changes no other variable's object.
-	fresh map[types.Object]bool
-	named []*types.Var
-	tmp   int
+	fresh         map[types.Object]bool
+	privateSlices map[types.Object]bool
+	views         map[types.Object]bool
+	named         []*types.Var
+	tmp           int
 }
 
 func (u *unit) newFunction() *fn {
@@ -236,6 +238,12 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if u.g.slices.views[res.Value] {
+		res.Type, err = f.headerType(res.Value.Type())
+		if err != nil {
+			return "", err
+		}
+	}
 	f.res = res
 	names := paramNames(sig)
 	var params []string
@@ -261,6 +269,12 @@ func (u *unit) lowerFunc(fd *ast.FuncDecl, obj *types.Func) (string, error) {
 		}
 		if _, ptr := types.Unalias(p.Type()).(*types.Pointer); ptr {
 			f.nonNull[p] = true
+		}
+		if u.g.slices.views[p] {
+			bt.Name, err = f.headerType(p.Type())
+			if err != nil {
+				return "", err
+			}
 		}
 		params = append(params, names[i]+": "+bt.Name)
 	}
@@ -329,6 +343,8 @@ func receiverName(recv *types.Var) string {
 // scan records which locals are reassigned and which struct locals are
 // fresh, before any statement is written.
 func (f *fn) scan(body ast.Node) {
+	f.views = f.u.g.slices.views
+	f.privateSlices = f.u.g.slices.private
 	defs := map[types.Object][]ast.Expr{}
 	ast.Inspect(body, func(n ast.Node) bool {
 		for _, lhs := range assignedExprs(n) {
@@ -376,6 +392,9 @@ func (f *fn) scan(body ast.Node) {
 		return true
 	})
 	for obj, rhs := range defs {
+		if f.views[obj] && f.u.g.slices.rebound[obj] {
+			f.assigned[obj] = true
+		}
 		if _, local := obj.(*types.Var); !local || !isStructValue(obj.Type()) {
 			continue
 		}
@@ -571,6 +590,16 @@ func (f *fn) declStmt(s *ast.DeclStmt) error {
 	}
 	for _, spec := range gd.Specs {
 		vs := spec.(*ast.ValueSpec)
+		if len(vs.Names) == 1 && f.isView(vs.Names[0]) {
+			var value ast.Expr
+			if len(vs.Values) == 1 {
+				value = vs.Values[0]
+			}
+			if err := f.assignView(vs.Names[0], value, true); err != nil {
+				return err
+			}
+			continue
+		}
 		if len(vs.Values) != 0 && len(vs.Values) != len(vs.Names) {
 			if err := f.assignMulti(identExprs(vs.Names), vs.Values[0], true); err != nil {
 				return err
@@ -614,7 +643,7 @@ func identExprs(ids []*ast.Ident) []ast.Expr {
 }
 
 func (f *fn) binding(obj types.Object) string {
-	if f.assigned[obj] {
+	if f.assigned[obj] && !f.privateSlices[obj] {
 		return "var"
 	}
 	return "final"
@@ -671,6 +700,20 @@ func (f *fn) assign(s *ast.AssignStmt) error {
 func (f *fn) assignOne(lhs, rhs ast.Expr, define bool) error {
 	if id, ok := lhs.(*ast.Ident); ok && id.Name == "_" {
 		return f.discard(rhs)
+	}
+	if f.isView(lhs) {
+		return f.assignView(lhs.(*ast.Ident), rhs, define)
+	}
+	if id, ok := lhs.(*ast.Ident); ok && f.privateSlices[f.info.Uses[id]] {
+		if slice, ok := rhs.(*ast.SliceExpr); ok && f.dropsLast(slice, f.info.Uses[id]) {
+			elem, err := f.buzzType(f.exprType(slice).Underlying().(*types.Slice).Elem())
+			if err != nil {
+				return err
+			}
+			f.u.helper("slices")
+			f.line(`%s\popSlice::<%s>(%s);`, f.u.shim, elem.Name, ident(id.Name))
+			return nil
+		}
 	}
 	if isContext(f.exprType(lhs)) && f.passesContext(rhs) {
 		return nil
@@ -739,7 +782,7 @@ func (f *fn) compoundCall(lhs ast.Expr, name, rhs string) error {
 	if err != nil {
 		return err
 	}
-	f.line("%s = %s;", target, supportCall(name, cur, rhs))
+	f.line("%s = %s;", target, f.supportCall(name, cur, rhs))
 	return nil
 }
 
@@ -775,6 +818,9 @@ func (f *fn) target(e ast.Expr) (string, error) {
 		}
 		return f.expr(x)
 	case *ast.IndexExpr:
+		if f.isView(x.X) {
+			return f.viewIndex(x, true)
+		}
 		if b, ok := f.exprType(x.X).Underlying().(*types.Basic); ok && b.Info()&types.IsString != 0 {
 			return "", refuseAt(x.Pos(), gapExpression, "assigning into a string: strings are immutable")
 		}
@@ -1063,6 +1109,14 @@ func (f *fn) retTuple(s *ast.ReturnStmt, results []ast.Expr) error {
 
 func (f *fn) ret(s *ast.ReturnStmt) error {
 	results := s.Results
+	if f.views[f.res.Value] && len(results) == 1 {
+		value, err := f.headerValue(results[0], f.res.Value.Type())
+		if err != nil {
+			return err
+		}
+		f.line("return %s;", value)
+		return nil
+	}
 	if len(results) == 0 && len(f.named) > 0 {
 		for _, v := range f.named {
 			id := ast.NewIdent(v.Name())
@@ -1345,7 +1399,7 @@ func (f *fn) forStmt(s *ast.ForStmt) error {
 			if p.Tok == token.ASSIGN {
 				post = fmt.Sprintf("%s = %s", target, rhs)
 			} else if name := f.intSupport(op, f.exprType(p.Lhs[0]), p.Rhs[0]); name != "" {
-				post = fmt.Sprintf("%s = %s", target, supportCall(name, target, rhs))
+				post = fmt.Sprintf("%s = %s", target, f.supportCall(name, target, rhs))
 			} else {
 				post = fmt.Sprintf("%s = %s %s %s", target, target, op, paren(rhs))
 			}
@@ -1387,6 +1441,16 @@ func (f *fn) rangeStmt(s *ast.RangeStmt) error {
 		f.line("for (var %s: int = 0; %s < %s; %s = %s + 1) {", key, key, paren(over), key, key)
 	case *types.Slice, *types.Array, *types.Pointer:
 		switch {
+		case f.isView(s.X):
+			if key == "" {
+				key = f.temp("i")
+			}
+			view := f.temp("view")
+			f.line("final %s = %s;", view, over)
+			f.line("for (var %s: int = 0; %s < %s.size; %s = %s + 1) {", key, key, view, key, key)
+			if val != "" {
+				f.line("    final %s = %s.data[%s.start + %s];", val, view, view, key)
+			}
 		case val == "":
 			if key == "" {
 				key = f.temp("i")

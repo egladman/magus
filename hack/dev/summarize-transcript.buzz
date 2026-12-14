@@ -1,3 +1,5 @@
+namespace summarizetranscript;
+
 // Cost: grows with transcript size.
 //
 // Summarizes one Claude Code session transcript (.jsonl): calls per tool, guard refusals by
@@ -10,7 +12,6 @@
 // A retry is a refused call whose next call of the same tool is refused by the same rule.
 // A refusal suggests a command on the first indented line under its `next:`. Tokens count
 // each assistant message once, however many lines the host wrote for it.
-namespace summarizetranscript;
 
 import "encoding/json";
 import "flags";

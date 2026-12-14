@@ -1456,7 +1456,7 @@ var degradedCauses = []DegradedCause{
 	{
 		Code: PolicySnapshotUnavailable,
 		Lost: "no guard policy snapshot: every guard judgment loaded the policy",
-		Fix:  "give the guard a writable user cache (XDG_CACHE_HOME); the warning's error names what is missing",
+		Fix:  "give the guard a writable user cache and state directory (XDG_CACHE_HOME, XDG_STATE_HOME); the warning's error names what is missing",
 	},
 	{
 		Code: CapacityNotArbitrated,

@@ -13,7 +13,7 @@ func uuidFamily() family {
 		calls: map[string]stdRule{
 			uuidPath + ".NewString": func(f *fn, x *ast.CallExpr) (callText, error) {
 				f.u.helper("uuid")
-				return callText{code: supportName + `\uuidV4()`, rule: resultRule{Type: "str"}}, nil
+				return callText{code: f.u.shim + `\uuidV4()`, rule: resultRule{Type: "str"}}, nil
 			},
 			uuidPath + ".Parse": func(f *fn, x *ast.CallExpr) (callText, error) {
 				v, err := f.expr(x.Args[0])
@@ -21,7 +21,7 @@ func uuidFamily() family {
 					return callText{}, err
 				}
 				f.u.helper("uuid")
-				return callText{code: supportName + `\uuidParse(` + v + ")", rule: resultRule{Type: "str", Raises: true, Zero: zeroUUID}}, nil
+				return callText{code: f.u.shim + `\uuidParse(` + v + ")", rule: resultRule{Type: "str", Raises: true, Zero: zeroUUID}}, nil
 			},
 		},
 		rewrites: CallTable{uuidPath + ".UUID.String": {Expr: "$0"}},

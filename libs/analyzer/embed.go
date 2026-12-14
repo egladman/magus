@@ -58,9 +58,11 @@ func Modules() ([]Module, error) {
 	return modules, nil
 }
 
-// header is the first sentence of src's leading comment, or a line naming stem when src
-// opens with none.
+// header reads the first sentence after the module's namespace.
 func header(src, stem string) string {
+	if first, rest, ok := strings.Cut(src, "\n"); ok && strings.HasPrefix(first, "namespace ") {
+		src = strings.TrimSpace(rest)
+	}
 	var words []string
 	for line := range strings.Lines(src) {
 		text, ok := strings.CutPrefix(strings.TrimRight(line, "\n"), "//")

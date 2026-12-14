@@ -202,7 +202,9 @@ func TestInstallUndeclaredWriteSuite(t *testing.T) {
 
 func (s *installUndeclaredWriteSuite) SetupTest() {
 	w := testkit.NewWorkspace(s.T())
-	w.Magusfile("")
+	w.Magusfile(`import "magus";
+magus\project({"outputs": ["**/stray.txt"]});
+`)
 	w.Write("web/package.json", "{}\n")
 	w.Write("web/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
 	w.Write("web/magusfile.buzz", `import "magus";
@@ -248,6 +250,24 @@ func (s *installUndeclaredWriteSuite) TestARelinkedBinaryIsNotTheInstallsWrite()
 	s.NoError(s.install("web/tool"))
 }
 
+// byHand runs a step naming nothing but its project and target, whose body writes rel.
+func (s *installUndeclaredWriteSuite) byHand(project, rel string) error {
+	step := cache.Step{ProjectPath: project, Target: "by-hand", WorkspaceRoot: s.m.Root(), NoCache: true}
+	_, err := s.m.cache.RunAside(s.T().Context(), step, func(context.Context) error {
+		return os.WriteFile(filepath.Join(s.m.Root(), filepath.FromSlash(rel)), []byte("written"), 0o644)
+	})
+	return err
+}
+
+func (s *installUndeclaredWriteSuite) TestAStepBuiltByHandIsNotBlamedForAnotherTargetsOutput() {
+	s.NoError(s.byHand("web", "web/restored.txt"))
+}
+
+func (s *installUndeclaredWriteSuite) TestTheRootsOutputGlobExcusesTheRootAlone() {
+	s.Require().NoError(s.byHand(".", "stray.txt"))
+	s.ErrorIs(s.byHand("web", "web/stray.txt"), types.UndeclaredOutputWritten)
+}
+
 func (s *installUndeclaredWriteSuite) TestAFileNoTargetDeclaresIsStillTheInstallsWrite() {
 	err := s.install("web/restored.txt", "web/stray.txt")
 	s.Require().ErrorIs(err, types.UndeclaredOutputWritten)
@@ -255,34 +275,22 @@ func (s *installUndeclaredWriteSuite) TestAFileNoTargetDeclaresIsStillTheInstall
 	s.NotContains(err.Error(), "restored.txt", "only the undeclared file is named")
 }
 
-func (s *installUndeclaredWriteSuite) TestTheInstallClaimsWhatAnOrdinaryStepClaims() {
-	install := s.m.installStep(s.web, "typescript", "install", s.choice, nil, nil)
-	ordinary := s.m.buildStep(s.web, "link")
-	s.Require().NotEmpty(ordinary.OwnedOutputs)
-	s.Equal(
-		declaredWrites{owned: ordinary.OwnedOutputs, nested: ordinary.NestedDirs, paths: ordinary.WritePaths},
-		declaredWrites{owned: install.OwnedOutputs, nested: install.NestedDirs, paths: install.WritePaths},
-	)
-}
-
-// declaredWrites is what a step hands the undeclared-write check to skip.
-type declaredWrites struct {
-	owned  []types.Glob
-	nested []string
-	paths  []string
-}
-
-// The claims narrow what MGS4011 skips, never the key: cache.hashStepInputs reads none of them.
-func (s *installUndeclaredWriteSuite) TestTheClaimsDoNotMoveTheInstallsKey() {
-	step := s.m.installStep(s.web, "typescript", "install", s.choice, nil, nil)
-	s.Require().NotEmpty(step.OwnedOutputs, "the install carries the claims")
-	bare := step
-	bare.OwnedOutputs, bare.NestedDirs, bare.WritePaths = nil, nil, nil
-
+// keysAlikeUnclaimed checks that a cache opened without claims keys step the same.
+func (s *installUndeclaredWriteSuite) keysAlikeUnclaimed(step cache.Step) {
 	ctx := s.T().Context()
+	bare, err := cache.Open(ctx, s.T().TempDir())
+	s.Require().NoError(err)
 	claimed, _, err := s.m.cache.StepKey(ctx, &step)
 	s.Require().NoError(err)
-	unclaimed, _, err := s.m.cache.StepKey(ctx, &bare)
+	unclaimed, _, err := bare.StepKey(ctx, &step)
 	s.Require().NoError(err)
 	s.Equal(unclaimed, claimed)
+}
+
+func (s *installUndeclaredWriteSuite) TestTheClaimsDoNotMoveTheInstallsKey() {
+	s.keysAlikeUnclaimed(s.m.installStep(s.web, "typescript", "install", s.choice, nil, nil))
+}
+
+func (s *installUndeclaredWriteSuite) TestTheClaimsDoNotMoveATargetsKey() {
+	s.keysAlikeUnclaimed(s.m.buildStep(s.web, "gen"))
 }

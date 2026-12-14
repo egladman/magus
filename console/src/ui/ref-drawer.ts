@@ -1,3 +1,4 @@
+import { ensureBuzz } from "../apps/graph/diagrams/wasm";
 import { persisted } from "../lib/persist";
 import { createTextSearch, type TextSearchEntry } from "@magus/textsearch";
 import type { PageModule, PageController, SearchProvider } from "../desktop/page";
@@ -257,17 +258,13 @@ export function initRefDrawer(opts: { onBreakOut?: () => void } = {}): void {
   });
 
   // --- Documentation search -----------------------------------------------------------------
-  // A debounced search over the docs site's prebuilt index. The grammar/ranking come from the
-  // shared @magus/textsearch engine; the console supplies its OWN data source (loadRefIndex,
-  // above) via createTextSearch, so the engine stays app-agnostic. Results open in a NEW tab so
-  // the console stays put. The index is fetched lazily on first focus/type; if it is unreachable
-  // (a standalone dev console with no docs sibling), we degrade to a subtle note and never throw.
   const searchInput = document.getElementById("console-refsearch-input") as HTMLInputElement | null;
   const resultsEl = document.getElementById("console-refsearch-results");
   const noteEl = document.getElementById("console-refsearch-note");
   if (searchInput && resultsEl && noteEl) {
     const searcher = createTextSearch<RefEntry>(loadRefIndex);
-    let loaded = false; // the fetch has completed (with or without an index)
+    let loading = false;
+    let failure = "";
     let sel = -1;
 
     // A "how this parsed" preview above the results (teach the grammar as you type), and a PF Spinner
@@ -395,21 +392,16 @@ export function initRefDrawer(opts: { onBreakOut?: () => void } = {}): void {
         return;
       }
       renderPreview(raw); // show how the query parsed as soon as there is a query, even while loading
-      const res = searcher.runSearch(raw);
-      if (res === null) {
-        // The index is not loaded. loaded=false: a fetch is pending -> show the spinner; the input
-        // handler re-renders when it lands. loaded=true with no index: the docs index is unreachable.
-        if (loaded) {
-          spinnerEl.hidden = true;
-          closeResults();
-          renderPreview(raw);
-          showNote("Search needs the docs site.");
-        } else {
-          spinnerEl.hidden = false;
-          resultsEl.hidden = true;
-        }
+      const hits = searcher.isReady() && !loading ? searcher.runSearch(raw) : null;
+      if (failure || hits === null || hits.error !== undefined) {
+        const message = failure || hits?.error;
+        closeResults();
+        spinnerEl.hidden = Boolean(message);
+        renderPreview(raw);
+        if (message) showNote(message);
         return;
       }
+      const res = hits.value;
       spinnerEl.hidden = true;
       clearNote();
       const terms = searcher.getPositiveTerms(raw);
@@ -458,19 +450,20 @@ export function initRefDrawer(opts: { onBreakOut?: () => void } = {}): void {
     const loadAbort = new AbortController();
     window.addEventListener("pagehide", () => loadAbort.abort(), { once: true });
     const ensureIndex = (): void => {
-      if (loaded) return;
-      searcher
-        .load(loadAbort.signal)
-        .then(() => {
-          loaded = true;
-          render();
+      if (loading || (searcher.isReady() && !failure)) return;
+      loading = true;
+      failure = "";
+      void Promise.all([searcher.load(loadAbort.signal), ensureBuzz()])
+        .then(([rows, runtime]) => {
+          if (!rows) failure = "Search needs the docs site.";
+          else if (runtime.error) failure = "Search runtime unavailable.";
         })
-        .catch((err) => {
-          loaded = true;
-          // Degrade to the unreachable-note (render() shows it), but surface the real reason so a
-          // genuine index-pipeline failure (bad JSON, a moved path) is not silently invisible.
-          if (!loadAbort.signal.aborted) console.error("docs search index failed to load", err);
-          render();
+        .catch(() => {
+          failure = "Search unavailable.";
+        })
+        .finally(() => {
+          loading = false;
+          if (!loadAbort.signal.aborted) render();
         });
     };
 

@@ -1,3 +1,5 @@
+namespace landing;
+
 // site/landing.buzz - the front door (gen/index.html). The repository README used to
 // render here, which meant the first thing a visitor read was "Why magus exists" - an
 // argument that only lands once you already know what magus IS. The README now renders as
@@ -7,7 +9,6 @@
 // is a layout (a terminal frame, a card grid, a command table), not prose with headings.
 // It goes through the shared renderPage() pipeline, so it carries the same nav, footer,
 // theme, search record and CSP as every other page.
-namespace landing;
 
 import "fs";
 import "result";

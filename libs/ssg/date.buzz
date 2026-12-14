@@ -1,6 +1,7 @@
+namespace date;
+
 // date.buzz - pure date formatting for bylines, feeds, and the recent-changes
 // footer. Flat-imported by render.buzz (`import "lib/date" as _`).
-namespace date;
 
 import "time";
 import "assert";

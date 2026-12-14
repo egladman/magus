@@ -1,16 +1,3 @@
-// Rules for host tools that answer a question magus already answered.
-//
-// host-capture (deny): cat, sed, rg, grep, head or tail aimed at a run log
-//   (.magus/logs/<hex>.log) or a host task capture (tasks/<id>.output). The
-//   compiled rule only advises a filter of those files, and a range read
-//   (sed -n) is the same filter. The log's ref is what query output reads. A task
-//   capture is read here to name the refs and invocation ids it holds, so the
-//   denial points at the run and not at the file. With no ./magus in the
-//   workspace there is no query output to point at, and the read is allowed.
-// host-terminals (deny): creating or reading a directory named terminals.
-//   A host session folder is not a run. `magus server status` reads the lock.
-// host-cursor-rules (deny, writes only): a .mdc file under a .cursor/rules directory.
-//   This repository delivers Cursor guidance through hooks and skills.
 namespace agentpolicy\host;
 
 import "std";

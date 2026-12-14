@@ -249,16 +249,6 @@ func excludedLiteral(wg, rg types.Glob) bool {
 	return false
 }
 
-// sharedStep returns the first step (in n's order) that runs both nodes.
-func (n TargetNode) sharedStep(other TargetNode) (types.TargetRef, bool) {
-	for _, s := range n.Steps {
-		if slices.Contains(other.Steps, s) {
-			return s, true
-		}
-	}
-	return types.TargetRef{}, false
-}
-
 // identicalSteps reports that the two nodes run in exactly the same steps, so no step
 // runs one without the other.
 func (n TargetNode) identicalSteps(other TargetNode) bool {
@@ -640,18 +630,32 @@ func namedDirWitness(tree fs.FS, write, read string, ignore []string) bool {
 //
 // Deterministic: results are sorted by step, then writer, then reader.
 func FindSameStepConflicts(nodes []TargetNode, witness OverlapWitness) SameStepConflicts {
-	order := newNodeOrder(nodes)
+	// A reader may also run in another step without the writer. Only callers
+	// in the current step can establish or invalidate its sequencing.
+	byStep := make(map[types.TargetRef][]TargetNode)
+	for _, node := range nodes {
+		for _, step := range node.Steps {
+			byStep[step] = append(byStep[step], node)
+		}
+	}
 	var out SameStepConflicts
+	for step, members := range byStep {
+		out = appendStepConflicts(out, step, members, witness)
+	}
+	slices.SortFunc(out, func(a, b SameStepConflict) int {
+		return cmp.Or(a.Step.Compare(b.Step), a.Writer.Compare(b.Writer), a.Reader.Compare(b.Reader))
+	})
+	return out
+}
+
+func appendStepConflicts(out SameStepConflicts, step types.TargetRef, nodes []TargetNode, witness OverlapWitness) SameStepConflicts {
+	order := newNodeOrder(nodes)
 	for w := range nodes {
 		for r := range nodes {
 			if w == r || nodes[w].Key() == nodes[r].Key() {
 				continue
 			}
 			if !nodes[w].DeclaredWrites || !nodes[r].DeclaredReads {
-				continue
-			}
-			step, ok := nodes[w].sharedStep(nodes[r])
-			if !ok {
 				continue
 			}
 			write, read, ok := nodes[w].overlap(nodes[r])
@@ -670,9 +674,6 @@ func FindSameStepConflicts(nodes []TargetNode, witness OverlapWitness) SameStepC
 			})
 		}
 	}
-	slices.SortFunc(out, func(a, b SameStepConflict) int {
-		return cmp.Or(a.Step.Compare(b.Step), a.Writer.Compare(b.Writer), a.Reader.Compare(b.Reader))
-	})
 	return out
 }
 

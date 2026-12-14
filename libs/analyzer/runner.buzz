@@ -1,13 +1,6 @@
-// runner runs a workspace's plan. A workspace's analyzers.buzz calls main:
-//
-//	magus buzz analyzers.buzz                      every analyzer over the whole tree
-//	magus buzz analyzers.buzz -- <path>...         the findings at these files
-//	magus buzz analyzers.buzz -- --only <name>     one analyzer over the whole tree
-//
-// Each analyzer gets the files its globs match and its settings. A finding prints as
-// `path:line:col: message [analyzer]` with the fix under it. A glob matching nothing is
-// a finding: the analyzer is misconfigured, not clean.
 namespace runner;
+
+// runner runs a workspace's plan. A glob that matches nothing indicates a configuration error.
 
 import "flags";
 import "fs";

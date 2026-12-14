@@ -1,7 +1,7 @@
 // Playground editor: upgrades the Go-driven textarea into a CodeMirror 6 editor
 // with IDE affordances - inline diagnostics, semantic autocompletion, and hover -
 // all backed by the WebAssembly interpreter's globalThis.buzz language service
-// (see cmd/buzz-playground: buzz.diagnostics / complete / hover).
+// (see cmd/buzz-wasm: buzz.diagnostics / complete / hover).
 //
 // This is progressive enhancement. The original textarea (#src) plus its Go-owned
 // overlay and console keep working; CodeMirror mounts on top, becomes the visible

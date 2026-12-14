@@ -1,8 +1,6 @@
-// lib/crosscheck.buzz holds the docs checks whose other half lives outside the page: a guide
-// against the templates it embeds and the coverage they declare, the verify guide against
-// the release keyring, and every page against what it must never carry. Pure: each takes
-// text and returns findings; engine/gates.buzz reads the files.
 namespace crosscheck;
+
+// The render gates read the files so each check can run against plain text.
 
 import "std";
 import "assert";

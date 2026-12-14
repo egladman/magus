@@ -18,9 +18,9 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/exit"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
@@ -145,7 +145,7 @@ func ExpandCallers(ctx context.Context, root, name string, env CallersEnv) ([]jo
 	if blind := env.RenameBlindSpots(id, language, env.SymbolCoverage(ctx, root, id, true)); len(blind) > 0 {
 		return nil, callersRefusal(name, blind)
 	}
-	read, probed := workspacegraph.SymbolOccurrences(ctx, ws, ws.Root(), env.Config, slog.Default(), strings.TrimPrefix(id, types.KindSymbol+":"))
+	read, probed := graph.SymbolOccurrences(ctx, ws, ws.Root(), env.Config, slog.Default(), strings.TrimPrefix(id, types.KindSymbol+":"))
 	if !probed {
 		return nil, exit.Usagef("magus job apply: callers of %s: cannot read the symbol indexes", name)
 	}

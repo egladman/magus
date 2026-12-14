@@ -1482,6 +1482,15 @@ type SymbolOccurrence struct {
 	SourceNote string `json:"source_note,omitempty" yaml:"source_note,omitempty"`
 }
 
+// SymbolOccurrenceRead groups verified sites and the indexes that could not be read.
+// A missing index makes a negative answer inconclusive.
+type SymbolOccurrenceRead struct {
+	Files []SymbolOccurrenceFile
+	// The first spelling is the identifier a rename targets.
+	Names      []string
+	Unreadable []KnowledgeSymbolGap
+}
+
 // SymbolOccurrenceFile groups one file's occurrences. Occurrences are sorted by position,
 // which is also the order a caller must NOT apply them in; see KnowledgeOccurrencesOutput.
 type SymbolOccurrenceFile struct {
@@ -2086,4 +2095,22 @@ type SymbolDecl struct {
 type Symbols struct {
 	Symbols []SymbolDecl        `json:"symbols"`
 	Indexes []SymbolIndexStatus `json:"indexes"`
+}
+
+// KnowledgeRelated ranks a bounded set around Focus. Truncated flags a candidate
+// cap, independently of the shorter display window named by NextLimit.
+type KnowledgeRelated struct {
+	Focus     string        `json:"focus" yaml:"focus"`
+	Walked    int           `json:"walked" yaml:"walked"`
+	Truncated bool          `json:"truncated" yaml:"truncated"`
+	Matches   []RelatedNode `json:"matches" yaml:"matches"`
+	NextLimit int           `json:"next_limit,omitempty" yaml:"next_limit,omitempty"`
+	Next      string        `json:"next,omitempty" yaml:"next,omitempty"`
+}
+
+// RelatedNode is a followable graph identity with its personalized PageRank.
+type RelatedNode struct {
+	ID    string  `json:"id" yaml:"id"`
+	Score float64 `json:"score" yaml:"score"`
+	Hops  int     `json:"hops" yaml:"hops"`
 }

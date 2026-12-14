@@ -208,7 +208,7 @@ func TestTextSinkProse(t *testing.T) {
 		{report.RunCharms{Charms: "rw"}, "charms: rw\n"},
 		{report.RunCharms{}, "charms: (none)\n"},
 		{report.RunCache{Tier: "gha + local", Mode: "read-only"}, "cache: gha + local (read-only)\n"},
-		{report.RunCache{Tier: "local", Mode: "read+write", Dir: "/c/magus/cache/repo-1"}, "cache: local (read+write) in /c/magus/cache/repo-1\n"},
+		{report.RunCache{Tier: "local", Mode: "read+write", Dir: "/c/magus/workspaces/repo/123456abcdef"}, "cache: local (read+write) in /c/magus/workspaces/repo/123456abcdef\n"},
 		{report.RunCache{}, ""},
 		{report.RunBase{Base: "git diff vs main"}, "base: git diff vs main\n"},
 		{report.RunBase{}, ""},

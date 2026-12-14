@@ -3,7 +3,7 @@ title: magus-vcs-hygiene
 generated_from: internal/agent/skills/magus-vcs-hygiene/SKILL.md
 description: "Safe version-control operations in a magus workspace (any repo with magusfile.buzz at the root)."
 tags: [agents, skills, magus-vcs-hygiene]
-skill_full_bytes: 10854
+skill_full_bytes: 10859
 skill_short_bytes: 6137
 ---
 
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `58c781522ca6` |
+| `skill-content` | `52476fa5f4a4` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -232,7 +232,7 @@ CORRECT: note that `docs/gen/**` is a declared output of
   an embedded timestamp), not your change. Report the tool or version; never
   revert the working tree to chase it.
   Real drift traces to a source edit; environmental drift traces to the toolchain.
-- Commit regenerated outputs with the source change that produced them. CI typically runs the generate target as a drift gate: a source change
+- Commit regenerated outputs with the source change that produced them. Host CI typically runs the generate target as a drift gate: a source change
   whose outputs were not committed fails there.
 - On merge conflicts, run `magus vcs resolve`. It settles every conflicted
   generated file at once, regenerates ONCE, and records the result. Only the

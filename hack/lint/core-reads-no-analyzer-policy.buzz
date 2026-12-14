@@ -1,9 +1,3 @@
-// core-reads-no-analyzer-policy: analyzer policy lives in each project's own
-// analyzers.yaml, read only by the analyzer that judges it. A root-module Go file
-// naming analyzers.yaml holds policy the magus binary must not. A nested module is
-// its own project.
-//
-// Tier 1, mechanical: a root-module Go file names analyzers.yaml.
 namespace corepolicy;
 
 import "assert";

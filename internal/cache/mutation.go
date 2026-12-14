@@ -37,6 +37,78 @@ func (c *Cache) fingerprintSources(ctx context.Context, s *Step) (sourceFingerpr
 	return fp, nil
 }
 
+// Claims is what a workspace's declarations say about who writes which file. The cache
+// reads it by [Step.ProjectPath], so a step carries no copy.
+type Claims struct {
+	// Projects are the paths of every project, "." for the root.
+	Projects []string
+	// Outputs are the globs every target of every project declares with ctx.writesFiles.
+	// They span projects because ctx.needs, and a workspace target, put another target's
+	// writes inside a step's window.
+	Outputs []types.Glob
+	// Baselines are the output globs each project inherits from its config and its spells,
+	// by project path. One excuses only its own project's steps: merged into Outputs, a
+	// root `**/x` would excuse a nested project's undeclared write.
+	Baselines map[string][]types.Glob
+	// WritePaths returns the absolute files and dirs a declaration other than
+	// ctx.writesFiles claims: a spell's tool cache, a relinked binary. It is required, and
+	// called for each run, since the environment places a tool cache.
+	WritePaths func() []string
+}
+
+// WithClaims gives the cache its workspace's declared writes. Claims with no WritePaths
+// are dropped whole, and a cache with none warns at its first run. It then excuses only
+// what a step itself declares.
+func WithClaims(claims Claims) Option {
+	return func(c *Cache) {
+		if claims.WritePaths != nil {
+			c.claims = &claims
+		}
+	}
+}
+
+// declaredOutputs are the globs a step of project may find written without having
+// written them.
+func (c *Cache) declaredOutputs(project string) []types.Glob {
+	if c.claims == nil {
+		return nil
+	}
+	return slices.Concat(c.claims.Outputs, c.claims.Baselines[project])
+}
+
+// nestedDirs are the dirs of the projects nested under project. A file inside one is that
+// project's, so an output glob stops there unless it is rooted inside.
+func (c *Cache) nestedDirs(project string) []string {
+	if c.claims == nil {
+		return nil
+	}
+	var out []string
+	for _, p := range c.claims.Projects {
+		if p != project && projectUnder(p, project) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (c *Cache) claimedPaths() []string {
+	if c.claims == nil {
+		return nil
+	}
+	return c.claims.WritePaths()
+}
+
+// warnUnclaimed says once that c was opened without [WithClaims].
+func (c *Cache) warnUnclaimed(ctx context.Context) {
+	if c.claims != nil {
+		return
+	}
+	c.unclaimed.Do(func() {
+		c.log.WarnContext(ctx, "cache.warn", slog.String("msg",
+			"this cache was opened without its workspace's claims, so a step is blamed for a file another target declares and records a nested project's files"))
+	})
+}
+
 // mutatedSources returns the changed source files no declared glob claims, sorted.
 //
 // A source that DISAPPEARED counts: deleting an input is a write, and the key then
@@ -71,12 +143,12 @@ func mutatedSources(before, after sourceFingerprint, updates, ownedOutputs []typ
 // checkSourceMutation reports MGS4007 when a target rewrote its own declared sources
 // without declaring them via ctx.writesFiles with editsExistingSource. Callers invoke it only after
 // fn succeeded, so it never stacks on top of a target's own failure.
-func checkSourceMutation(s *Step, before, after sourceFingerprint) error {
+func (c *Cache) checkSourceMutation(s *Step, before, after sourceFingerprint) error {
 	// A missing fingerprint skips the check; runMiss reports it.
 	if before == nil || after == nil {
 		return nil
 	}
-	changed := mutatedSources(before, after, s.Updates, s.OwnedOutputs)
+	changed := mutatedSources(before, after, s.Updates, c.declaredOutputs(s.ProjectPath))
 	if len(changed) == 0 {
 		return nil
 	}
@@ -104,14 +176,14 @@ type treeStamps map[string]fileStamp
 
 // stampProjectTree stamps every regular file under s's project directory, less
 // nested projects, declared tool caches, pruned dirs and nested checkouts.
-func stampProjectTree(s *Step) (treeStamps, error) {
+func (c *Cache) stampProjectTree(s *Step) (treeStamps, error) {
 	root := filepath.Join(s.WorkspaceRoot, filepath.FromSlash(s.ProjectPath))
-	nested := make(map[string]bool, len(s.NestedDirs))
-	for _, d := range s.NestedDirs {
+	nested := map[string]bool{}
+	for _, d := range c.nestedDirs(s.ProjectPath) {
 		nested[d] = true
 	}
-	declared := make(map[string]bool, len(s.WritePaths))
-	for _, d := range s.WritePaths {
+	declared := map[string]bool{}
+	for _, d := range c.claimedPaths() {
 		declared[filepath.Clean(d)] = true
 		// The root may be resolved where the env's path is not (/var on macOS).
 		if real, err := filepath.EvalSymlinks(d); err == nil {
@@ -159,8 +231,8 @@ func isCheckout(dir string) bool {
 // undeclaredWrites returns the created and the modified files no declaration
 // claims, each sorted. A deletion is not a write here. A source that already
 // existed is left to MGS4007, which compares content.
-func undeclaredWrites(before, after treeStamps, sources sourceFingerprint, s *Step) (created, modified []string) {
-	claims := compileGlobs(slices.Concat(s.Outputs, s.OwnedOutputs, s.Updates))
+func (c *Cache) undeclaredWrites(before, after treeStamps, sources sourceFingerprint, s *Step) (created, modified []string) {
+	claims := compileGlobs(slices.Concat(s.Outputs, c.declaredOutputs(s.ProjectPath), s.Updates))
 	for rel, now := range after {
 		was, existed := before[rel]
 		if existed && was == now {
@@ -344,10 +416,13 @@ func (w *writeWindows) peersAt(win *writeWindow, rel string, t time.Time) (claim
 // relatedProjects reports two projects whose directories may hold each
 // other's writes: the same one, or one nested under the other.
 func relatedProjects(a, b string) bool {
-	under := func(child, parent string) bool {
-		return parent == "." || strings.HasPrefix(child, parent+"/")
-	}
-	return a == b || under(a, b) || under(b, a)
+	return a == b || projectUnder(a, b) || projectUnder(b, a)
+}
+
+// projectUnder reports whether the project at child lies in the tree of a different one
+// at parent.
+func projectUnder(child, parent string) bool {
+	return parent == "." || strings.HasPrefix(child, parent+"/")
 }
 
 // checkUndeclaredWrites reports MGS4011 when the run wrote a file in its
@@ -357,13 +432,13 @@ func (c *Cache) checkUndeclaredWrites(ctx context.Context, s *Step, win *writeWi
 	if before == nil {
 		return nil
 	}
-	after, err := stampProjectTree(s)
+	after, err := c.stampProjectTree(s)
 	if err != nil {
 		c.log.DebugContext(ctx, "cache.debug", slog.String("msg",
 			fmt.Sprintf("undeclared write check skipped for %s: %v", s.ProjectPath, err)))
 		return nil
 	}
-	created, modified := undeclaredWrites(before, after, sources, s)
+	created, modified := c.undeclaredWrites(before, after, sources, s)
 	untracked, ok := untrackedPaths(ctx, s.WorkspaceRoot, modified)
 	if !ok {
 		c.log.WarnContext(ctx, types.FormatDiagnostic(types.UndeclaredOutputWritten, fmt.Sprintf(
@@ -424,7 +499,7 @@ func (c *Cache) reportUnrecorded(ctx context.Context, s Step, hash string, moved
 		return slices.ContainsFunc(updates, func(g compiledGlob) bool { return g.Match(rel) })
 	})
 	if len(others) > 0 {
-		c.log.WarnContext(ctx, movedInputsNotice(s, hash, others))
+		c.log.WarnContext(ctx, c.movedInputsNotice(s, hash, others))
 		return
 	}
 	c.log.DebugContext(ctx, "cache.debug", slog.String("msg", fmt.Sprintf(
@@ -435,8 +510,8 @@ func (c *Cache) reportUnrecorded(ctx context.Context, s Step, hash string, moved
 // movedInputsNotice explains why the run was not cached. A moved input matching a declared
 // output was rewritten by this step's own chain after the key was taken, so the step never
 // caches (MGS4010); any other moved input came from outside and the next run caches.
-func movedInputsNotice(s Step, hash string, moved []string) string {
-	declared := compileGlobs(s.OwnedOutputs)
+func (c *Cache) movedInputsNotice(s Step, hash string, moved []string) string {
+	declared := compileGlobs(c.declaredOutputs(s.ProjectPath))
 	var generated []string
 	for _, rel := range moved {
 		for _, g := range declared {

@@ -1,8 +1,6 @@
-// engine/nav.buzz - the persistent chrome that frames every page: top nav bar, footer,
-// settings dropdown, reference drawer, announcement strip, "On this page" list, and the
-// "Last updated" provenance line. These build fragments that renderPage assembles around
-// the article; they never call it, so this module sits below engine/page in the layering.
 namespace nav;
+
+// Navigation cannot call renderPage because the page renderer imports it.
 
 import "assert";
 import "result";

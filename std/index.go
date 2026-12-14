@@ -8,13 +8,14 @@ import (
 	"strings"
 
 	"github.com/egladman/magus/internal/graph/knowledge"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/types"
 )
 
 // symbolIndexWorkspace is the part of *magus.Magus magus\graph reads,
 // recovered by assertion because std cannot import root magus.
 type symbolIndexWorkspace interface {
-	knowledgeGraphs
+	graph.Source
 	FreshenSymbolIndexes(ctx context.Context, languages []string) error
 	CacheDir() string
 }

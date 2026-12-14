@@ -143,10 +143,10 @@ by hand. The marker becomes a calls edge `edgesFromGraph()` draws.{{end}}
 {{if .Full}}`.scope(dirs)` names the directories the diagram answers for. A box or a group must
 draw each one, or `.except(dirs, why:)` leaves it out. `.except` is for a true
 exclusion, not a list of packages the picture did not fit: narrow the scope
-instead. A diagram with no code behind it (a decision process, a CI arrangement) says
+instead. A diagram with no code behind it (a decision process, a hosted pipeline) says
 so with `.unscoped(why:)`.{{else}}`.scope(dirs)`: directories diagram answers for; box or group must draw each one, or `.except(dirs, why:)` leaves it out.
 `.except`: true exclusion only, not packages picture did not fit -> narrow scope instead.
-Diagram with no code behind it (decision process, CI arrangement): `.unscoped(why:)`.{{end}}
+Diagram with no code behind it (decision process, hosted pipeline): `.unscoped(why:)`.{{end}}
 
 {{if .Full}}## Findings name the call to change{{else}}## Findings{{end}}{{if .Full}}
 

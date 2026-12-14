@@ -1,8 +1,3 @@
-// magusfiles-hold-no-tests refuses a `test "..." {` block in a magusfile, or in any file
-// its globs name. A magusfile is glue; tests belong to the modules, spells and policy
-// libraries it imports.
-//
-// Tier 1, mechanical: the fix moves the test into the module it covers.
 namespace magusfiles;
 
 import "assert";
