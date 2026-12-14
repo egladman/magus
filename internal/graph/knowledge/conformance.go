@@ -353,7 +353,7 @@ func (x *conformanceIndex) fileSamples(add conformanceAdd) {
 			continue
 		}
 		decls := 0
-		for _, e := range x.g.out[id] {
+		for _, e := range x.g.outgoing(id) {
 			if e.Relation == types.RelationDefines && len(x.local[e.Target]) == 1 {
 				decls++
 			}
@@ -548,7 +548,7 @@ func (x *conformanceIndex) reachedDigests() map[packageEdge]packageReached {
 			if !ok {
 				continue
 			}
-			for _, e := range x.g.out[id] {
+			for _, e := range x.g.outgoing(id) {
 				local := x.local[e.Target]
 				if e.Relation != types.RelationReferences || len(local) == 0 {
 					continue
@@ -741,7 +741,7 @@ func (x *conformanceIndex) reachedExports(syms []conformanceSymbol, dirs map[str
 // readOutside reports a measured file outside dir referencing id. A test
 // proves no consumer, and a generated binder only follows the declaration.
 func (x *conformanceIndex) readOutside(id, dir string) bool {
-	for _, e := range x.g.in[id] {
+	for _, e := range x.g.incoming(id) {
 		if e.Relation != types.RelationReferences {
 			continue
 		}
@@ -839,9 +839,9 @@ func cloneItem(grp []types.ConformanceItem, digests map[string]string) types.Con
 // in is set, else the symbols id points at. It is how a metric asks whether code crosses
 // out of its package, and to where.
 func (x *conformanceIndex) packageReach(id, own string, rel types.RelationID, in bool, keep func(file string) bool) map[string]int {
-	edges := x.g.out[id]
+	edges := x.g.outgoing(id)
 	if in {
-		edges = x.g.in[id]
+		edges = x.g.incoming(id)
 	}
 	seen := map[string]bool{}
 	out := map[string]int{}
@@ -932,7 +932,7 @@ func (x *conformanceIndex) callsOut(s conformanceSymbol, file string) bool {
 	}
 	_, start, _ := splitPathLine(s.node.Source)
 	end := defEndLine(s.node)
-	for _, e := range x.g.out[fileID(file)] {
+	for _, e := range x.g.outgoing(fileID(file)) {
 		local := x.local[e.Target]
 		if e.Relation != types.RelationReferences || len(local) == 0 || local[len(local)-1].Suffix != '(' {
 			continue
@@ -952,7 +952,7 @@ func (x *conformanceIndex) callsOut(s conformanceSymbol, file string) bool {
 // interfaceNames are the names of the workspace interfaces file defines or references.
 func (x *conformanceIndex) interfaceNames(file string) map[string]bool {
 	out := map[string]bool{}
-	for _, e := range x.g.out[fileID(file)] {
+	for _, e := range x.g.outgoing(fileID(file)) {
 		if n := x.g.nodes[e.Target]; n.Kind == types.KindSymbol && n.Attrs[attrSymbolKind] == "Interface" {
 			out[n.Label] = true
 		}
@@ -1029,7 +1029,7 @@ func (x *conformanceIndex) stateDirs() map[string]bool {
 		if f.Kind != types.KindFile || types.IsTestPath(f.Source) {
 			continue
 		}
-		for _, e := range x.g.out[id] {
+		for _, e := range x.g.outgoing(id) {
 			if e.Relation != types.RelationReferences {
 				continue
 			}
@@ -1056,7 +1056,7 @@ func (x *conformanceIndex) fileSplitSamples(add conformanceAdd) {
 		if !ok || pop == types.ConformancePopTest {
 			continue
 		}
-		for _, e := range x.g.out[id] {
+		for _, e := range x.g.outgoing(id) {
 			if e.Relation != types.RelationSplits || e.Attrs[attrSplitClass] != splitConcept {
 				continue
 			}

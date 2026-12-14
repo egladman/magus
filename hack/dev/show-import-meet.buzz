@@ -1,3 +1,5 @@
+namespace showimportmeet;
+
 // Cost: one graph read from the ingested symbol indexes.
 //
 // Shows, per pair of packages, whether either reaches the other through
@@ -5,7 +7,6 @@
 //
 //	magus buzz hack/dev/show-import-meet.buzz --
 //	    [-o text|json] <package> <package> [<package> <package>...]
-namespace showimportmeet;
 
 import "flags";
 import "magus";

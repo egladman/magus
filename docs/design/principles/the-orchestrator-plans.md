@@ -7,32 +7,24 @@ tags: [design, principle, agents, jobs]
 
 # The orchestrator plans, workers work, the integrator lands
 
-Delegated work has three roles, and each keeps to its own:
+The root decides what to delegate. A worker can return a finding without
+loading a large source tree into the root's context. The root can still
+read a file, test a hypothesis, edit a path it owns or run a build when
+that is the shortest way to finish the work.
 
-- **The orchestrator** (the root) plans and coordinates. It forks job rows,
-  reads the graph, and decides what lands. It does no groundwork.
-- **A worker** does the work its row hands it: it reads and searches source,
-  edits inside its write paths, and runs its one check, at any context size.
-- **The integrator** owns the landing checkout. Spawned
-  `<parent>/integrate <job>` in that checkout, it cherry-picks finished work,
-  builds magus, regenerates outputs and commits. The root coordinates and never
-  builds.
-
-Size and cost never decide whether a session delegates; they only tune the
-advice given to a session that has handed nothing out. magus knows a session
-orchestrates from what it recorded, a job row it forked or a spawn bound to
-one; without that record the guard advises and never refuses.
-
-This prevents the root whose context fills with work a worker would have
-returned as one finding, and which then pays for that work on every call after
-it, and the root that becomes the build bottleneck for every worker waiting on
-it.
+- **The orchestrator** plans, coordinates and decides what lands. Delegating
+  a task leaves its own tools available.
+- **A worker** reads, edits and checks within its job's grants.
+- **The integrator** owns the landing checkout and can combine finished work,
+  regenerate outputs and commit.
 
 ## Enforced by
 
-- The guard's `orchestrator-groundwork` rule refuses a proven orchestrator's
-  searches, source reads, diffs, runs, fetches and edits, and passes its job
-  verbs, graph reads and integration.
+- This repository sets `orchestrator-groundwork` to `advise` in
+  `hack/policy/builtins.buzz`. After delegation the guard advises once per
+  class of work. Explicit safety rules and path ownership still apply.
+- An unleased root can open a new desktop session. A subagent or a caller
+  acting under a lease still goes through the spawn checks.
 - A spawn's description names its row and role (`<parent>/<role> <job>`), so the
   guard binds each worker or integrator to its lease.
 - A person at the keyboard is the [human in the loop](human-in-the-loop.md),
@@ -57,8 +49,8 @@ grep -rn "doctrine" .
 sed -n 1,400p docs/doctrine.md
 ```
 
-The root reads the tree itself. Every line it pulled in rides along on each
-later call, and a worker would have returned the same answer as one paragraph.
+The root loads hundreds of lines for a question a worker could answer in one
+paragraph. Those lines consume context on each later call.
 
 ## See also
 

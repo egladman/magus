@@ -17,6 +17,7 @@ export object QueueMergeRequest {
     method: str,
     parent: str = "",
     fork: bool,
+    ahead: str = "",
     affected: [str] = [],
     unboundedBy: str = "",
     stackBase: str = "",

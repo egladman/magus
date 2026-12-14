@@ -1,9 +1,6 @@
-// csp.buzz - Content-Security-Policy construction and the content hashing it rests
-// on. Self-contained (stdlib crypto/fs/io/encoding only); flat-imported by render.buzz
-// (`import "lib/csp" as _`). Site-wide and redirect-stub policies both live here so they
-// never drift. Inline-<script> hashing makes "add a script, forget to regenerate" fail
-// loudly as a browser CSP violation rather than silently shipping a hole.
 namespace csp;
+
+// Site pages and redirects share a policy builder so script hashes stay in sync.
 
 import "crypto";
 import "fs";

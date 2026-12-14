@@ -16,7 +16,7 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// This binary links nothing from buzzengine on purpose: it is the program the typed error
+// This binary links nothing from engine/buzz on purpose: it is the program the typed error
 // speaks to. Every other test binary that opens a magusfile imports the engine.
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -51,7 +51,7 @@ func TestOpenMagusfileWithoutEngine(t *testing.T) {
 			assert.True(t, strings.HasPrefix(notLinked.Op, "evaluate "), notLinked.Op)
 			assert.True(t, strings.HasSuffix(notLinked.Op, "magusfile.buzz"), notLinked.Op)
 			assert.ErrorContains(t, err, string(types.EngineNotLinked))
-			assert.ErrorContains(t, err, `_ "github.com/egladman/magus/buzzengine"`)
+			assert.ErrorContains(t, err, `_ "github.com/egladman/magus/engine/buzz"`)
 		})
 	}
 }

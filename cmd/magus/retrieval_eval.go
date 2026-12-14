@@ -15,8 +15,8 @@ import (
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/libs/embed/rankeval"
@@ -35,7 +35,7 @@ type replayer struct {
 	m        *magus.Magus
 	cfg      config.Config
 	next     nextGate
-	coverage workspacegraph.CoverageFunc
+	coverage graph.CoverageFunc
 	domain   *knowledge.Graph
 	symbols  *knowledge.Graph
 	known    map[string]string
@@ -63,7 +63,7 @@ func (r replayer) replay(ctx context.Context, j rankeval.Judgment) (rankeval.Run
 	switch j.Verb {
 	case readQuery:
 		read.Nearest = true
-		res := workspacegraph.SearchLoaded(ctx, r.loadedGraph(read.Input), read, r.table, r.coverage)
+		res := graph.SearchLoaded(ctx, r.loadedGraph(read.Input), read, r.table, r.coverage)
 		run.Latency = time.Since(start)
 		for _, n := range res.Out.Nodes {
 			sources[n.ID] = n.Source

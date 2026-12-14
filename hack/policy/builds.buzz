@@ -1,10 +1,11 @@
+namespace agentpolicy\builds;
+
 // The one-binary-per-base rules: brief-builds-magus (spawn) and worker-builds-magus
 // (command). The checkout's integrator builds ./magus once per base commit, in the landing
 // checkout, and hack/dev/bootstrap-worktree.buzz copies it into each worker checkout. A
 // worker builds no ./magus, in a checkout its job owns either: the root's hook runs only a
 // binary a live job row pins, and only the fork, the placement and the integrator pin one.
 // A worker builds magus only at go-build's product path, which no hook runs.
-namespace agentpolicy\builds;
 
 import "std";
 import "fs";

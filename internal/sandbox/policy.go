@@ -176,10 +176,64 @@ func (p *Policy) WithReadOnlyObjects() (*Policy, error) {
 	return &q, nil
 }
 
-// scopedPolicies memoizes the policies Scoped builds from one workspace policy.
+// scopedPolicies memoizes the policies Scoped builds from one workspace policy, and
+// apart from them the ones built once a spell supplied variables.
 type scopedPolicies struct {
 	mu       sync.Mutex
 	policies map[string]*Policy
+	supplied map[string]*scopedPolicies
+}
+
+// forSupplied is the memo for policies built with vars in place of the inherited values.
+func (s *scopedPolicies) forSupplied(vars map[string]string) *scopedPolicies {
+	var key strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		fmt.Fprintf(&key, "%s=%s\x00", name, vars[name])
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	memo, ok := s.supplied[key.String()]
+	if !ok {
+		memo = &scopedPolicies{policies: map[string]*Policy{}}
+		if s.supplied == nil {
+			s.supplied = map[string]*scopedPolicies{}
+		}
+		s.supplied[key.String()] = memo
+	}
+	return memo
+}
+
+// WithSuppliedEnv returns ctx with a policy whose grants read vars in place of the host's
+// values. A name mapped to "" reads as unset. ScopeToSpell builds the policy those grants
+// take effect in. Without a policy BuildPolicy built, ctx is returned as it is.
+func WithSuppliedEnv(ctx context.Context, vars map[string]string) context.Context {
+	p := PolicyFromContext(ctx)
+	if p == nil || p.opts == nil || len(vars) == 0 {
+		return ctx
+	}
+	supply := func(environ []string) []string {
+		out := slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
+			name, _, _ := strings.Cut(kv, "=")
+			_, supplied := vars[name]
+			return supplied
+		})
+		for _, name := range slices.Sorted(maps.Keys(vars)) {
+			if vars[name] != "" {
+				out = append(out, fmt.Sprintf("%s=%s", name, vars[name]))
+			}
+		}
+		return out
+	}
+	o := *p.opts
+	o.Environ = supply(o.Environ)
+	if o.Tools != nil {
+		tools := *o.Tools
+		tools.Environ = supply(tools.Environ)
+		o.Tools = &tools
+	}
+	q := *p
+	q.opts, q.scoped = &o, p.scoped.forSupplied(vars)
+	return WithPolicy(ctx, &q)
 }
 
 // stepScope is what runTarget records for the step it runs: the spells its project
@@ -257,6 +311,29 @@ func (p *Policy) CheckWrite(ctx context.Context, path string) error {
 // resolve the name with exec.LookPath first.
 func (p *Policy) CheckExec(ctx context.Context, path string) error {
 	return p.check(ctx, filesystem.Exec, path)
+}
+
+// WithheldStateDir is the magus state directory a child started with env would use,
+// when p does not let it read there, else "". A nil p withholds nothing. Asking is no
+// access, so it records no denial.
+func (p *Policy) WithheldStateDir(env []string) string {
+	if p == nil {
+		return ""
+	}
+	// xdg.StateDir's rules, read from the child's environment instead of this process's.
+	vars := envMap(env)
+	base := vars["XDG_STATE_HOME"]
+	if !filepath.IsAbs(base) {
+		if vars["HOME"] == "" {
+			return ""
+		}
+		base = filepath.Join(vars["HOME"], ".local", "state")
+	}
+	dir := filepath.Join(base, "magus")
+	if p.FS.Check(dir, filesystem.Read) == nil {
+		return ""
+	}
+	return dir
 }
 
 // check runs FS.Check, the check a module policy runs, rather than the module

@@ -80,3 +80,9 @@ jobs:
       - name: Shipped feat, fix and perf changes carry a changelog entry
         if: ${{ !cancelled() }}
         run: magus run pr-changelog:gha .
+
+      # Needs the release tags the full fetch above brings, to read what each stable
+      # release shipped.
+      - name: A decision record a stable release shipped changes only by amendment
+        if: ${{ !cancelled() }}
+        run: magus run pr-decisions .

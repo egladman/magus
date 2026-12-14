@@ -208,7 +208,6 @@ SinkOption: "option type taken by Open, Run, Plan or a declaration"
 SpawnRule: "helper or hook the CLI, std or a test double needs from the root package"
 SpellCache: value type a Run or query result returns to the caller
 StepRule: "an embedder's own rule over the steps Judge judges (ADR 0046)"
-SymbolOccurrenceRead: value type a Run or query result returns to the caller
 SymbolRefresh: value type a Run or query result returns to the caller
 SymbolRefreshBudget: constant a caller compares against or pins
 TargetHandler: "helper or hook the CLI, std or a test double needs from the root package"

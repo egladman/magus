@@ -21,7 +21,8 @@ const ConfigVersion = "v1alpha1"
 // top level, then a package's config, then a type's config, each
 // overriding the one before.
 type Config struct {
-	Version string `yaml:"version"`
+	Version   string  `yaml:"version"`
+	Namespace *string `yaml:"namespace,omitempty"`
 	// Settings at the top level are every package's defaults.
 	Settings `yaml:",inline"`
 	// Error is the Go type every host error crosses as, as package.Name.

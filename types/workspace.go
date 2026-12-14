@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -137,6 +138,15 @@ func (w *Workspace) Get(path string) *Project {
 }
 
 type workspaceKey struct{}
+type rejectedWorkspace struct{}
+
+// WorkspaceBindingError reports a workspace replacement inside an evaluation.
+func WorkspaceBindingError(ctx context.Context) error {
+	if _, rejected := ctx.Value(workspaceKey{}).(rejectedWorkspace); rejected {
+		return errors.New("cannot replace the workspace during an evaluation")
+	}
+	return nil
+}
 
 // WithWorkspace returns a context carrying ws for downstream code (e.g. audit).
 // The workspace rides on the context rather than a parameter because it must
@@ -144,6 +154,14 @@ type workspaceKey struct{}
 // InvokeRequest), reaching host bindings the run engine cannot thread it to
 // directly. WorkspaceFromContext callers must handle a nil result.
 func WithWorkspace(ctx context.Context, ws WorkspaceRepository) context.Context {
+	if eval := EvalOnceFromContext(ctx); eval != nil {
+		// Workspace membership is fixed when the evaluation begins. Do not
+		// substitute a new provider while reusing another evaluation's cells.
+		if current := WorkspaceFromContext(ctx); current != nil && reflect.ValueOf(current).Comparable() && current == ws {
+			return ctx
+		}
+		return context.WithValue(ctx, workspaceKey{}, rejectedWorkspace{})
+	}
 	return context.WithValue(ctx, workspaceKey{}, ws)
 }
 
@@ -308,6 +326,41 @@ type evalOnceKey struct{}
 func WithEvalOnce(ctx context.Context) context.Context {
 	return context.WithValue(ctx, evalOnceKey{}, &EvalOnce{})
 }
+
+// Evaluation binds one workspace and one snapshot for a sequence of SDK reads.
+type Evaluation struct {
+	workspace WorkspaceRepository
+	once      EvalOnce
+}
+
+// NewEvaluation starts an independent evaluation for an initialized workspace.
+func NewEvaluation(ctx context.Context) (*Evaluation, error) {
+	if EvalOnceFromContext(ctx) != nil {
+		return nil, errors.New("start a new evaluation from the request context")
+	}
+	ws := WorkspaceFromContext(ctx)
+	if ws == nil {
+		return nil, errors.New("an evaluation needs a workspace")
+	}
+	return &Evaluation{workspace: ws}, nil
+}
+
+// Bind carries the caller's deadline into the evaluation.
+func (e *Evaluation) Bind(ctx context.Context) (context.Context, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if e == nil || e.workspace == nil || e.once.Ended() {
+		return nil, errors.New("evaluation is closed")
+	}
+	if EvalOnceFromContext(ctx) != nil || WorkspaceFromContext(ctx) != nil {
+		return nil, errors.New("pass an unbound request context to this evaluation")
+	}
+	return context.WithValue(WithWorkspace(ctx, e.workspace), evalOnceKey{}, &e.once), nil
+}
+
+// End releases cached values. An evaluation cannot be reopened.
+func (e *Evaluation) End() { e.once.End() }
 
 // EvalOnceFromContext returns the evaluation's holder, or nil when none was installed.
 func EvalOnceFromContext(ctx context.Context) *EvalOnce {

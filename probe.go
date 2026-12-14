@@ -58,6 +58,7 @@ var probeInputs = map[string]probeSpec{
 		execs:    "tsc",
 	},
 	"go version":              {goToolchain: true},
+	"go env GOROOT":           {goToolchain: true}, // keys a supplied value, not a version
 	"golangci-lint --version": {},
 	// govulncheck's probe is absent on purpose: it reports a vulnerability database that
 	// moves on a clock, not on any input listed here.

@@ -779,7 +779,7 @@ func TestGraphMembersAreServedInProcess(t *testing.T) {
 	t.Parallel()
 	ctx := graphContext(t)
 
-	q, err := MagusQuery(ctx, "kind=target", types.KnowledgeQueryOptions{Limit: 1})
+	q, err := MagusQuery(ctx, types.KnowledgeQuery{Kinds: []string{types.KindTarget}}, types.KnowledgeQueryOptions{Limit: 1})
 	require.NoError(t, err)
 	assert.Equal(t, 2, q.MatchCount, "the total survives the window")
 	assert.Len(t, q.Matches, 1)
@@ -810,7 +810,7 @@ func TestGraphMembersRaiseOnWhatDoesNotResolve(t *testing.T) {
 	require.Error(t, err)
 	_, err = MagusPath(ctx, "target:pkg/a:build", "target:pkg/z:nope", types.KnowledgePathOptions{})
 	require.Error(t, err)
-	_, err = MagusQuery(ctx, " ", types.KnowledgeQueryOptions{})
+	_, err = MagusQuery(ctx, types.KnowledgeQuery{Text: " "}, types.KnowledgeQueryOptions{})
 	require.Error(t, err)
 }
 
@@ -873,7 +873,7 @@ func TestGraphOptionsAreStrict(t *testing.T) {
 
 	_, err := MagusRefs(ctx, graphSymbol, types.KnowledgeRefsOptions{Offset: -1})
 	require.ErrorContains(t, err, "offset must not be negative")
-	_, err = MagusQuery(ctx, "kind=target", types.KnowledgeQueryOptions{Budget: -1})
+	_, err = MagusQuery(ctx, types.KnowledgeQuery{Kinds: []string{types.KindTarget}}, types.KnowledgeQueryOptions{Budget: -1})
 	require.ErrorContains(t, err, "budget must not be negative")
 }
 
@@ -882,7 +882,10 @@ func TestWorkspaceMembersNeedAWorkspace(t *testing.T) {
 	ctx := t.Context()
 
 	calls := map[string]func() error{
-		"query":        func() error { _, err := MagusQuery(ctx, "x", types.KnowledgeQueryOptions{}); return err },
+		"query": func() error {
+			_, err := MagusQuery(ctx, types.KnowledgeQuery{Text: "x"}, types.KnowledgeQueryOptions{})
+			return err
+		},
 		"explain":      func() error { _, err := MagusExplain(ctx, "x"); return err },
 		"path":         func() error { _, err := MagusPath(ctx, "x", "y", types.KnowledgePathOptions{}); return err },
 		"refs":         func() error { _, err := MagusRefs(ctx, "x", types.KnowledgeRefsOptions{}); return err },
@@ -938,7 +941,7 @@ func TestOutputReadsTheStoreAGuardPinned(t *testing.T) {
 
 	_, err = MagusOutput(ctx, "out0000000000")
 	require.ErrorContains(t, err, "no stored output")
-	_, err = MagusQuery(ctx, "x", types.KnowledgeQueryOptions{})
+	_, err = MagusQuery(ctx, types.KnowledgeQuery{Text: "x"}, types.KnowledgeQueryOptions{})
 	require.ErrorIs(t, err, types.MagusfileOnlyMember, "the pin opens the output store and no other member")
 }
 

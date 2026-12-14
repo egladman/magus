@@ -35,7 +35,7 @@ func (t *queryTool) Invoke(ctx context.Context, req spells.InvokeRequest) (spell
 		}
 		offset = int(n)
 	}
-	result, err := std.MagusQuery(t.workspace.Context(ctx), terms, types.KnowledgeQueryOptions{
+	result, err := std.MagusQuery(t.workspace.Context(ctx), types.KnowledgeQuery{Expression: terms}, types.KnowledgeQueryOptions{
 		Budget: lookupPageSize, Limit: lookupPageSize, Offset: offset,
 	})
 	if err != nil {

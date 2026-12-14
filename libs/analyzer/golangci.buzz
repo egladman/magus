@@ -1,6 +1,7 @@
+namespace golangci;
+
 // golangci runs the Go passes through one golangci binary. Until that engine is wired
 // it refuses any pass rather than report a clean run it did not make.
-namespace golangci;
 
 import "analyzer" as analyzer;
 import "finding" as finding;

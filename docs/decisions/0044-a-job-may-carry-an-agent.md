@@ -24,7 +24,7 @@ Measured on main at 5f0df014d, 2026-11-11, with `magus refs` and reads of
   apart from work a session handed out. Neither kind needs a second record: a server
   run is a Job with no agent.
 - `jobs.jsonl` stores `types.Job` directly (`jobsFile.Jobs []types.Job`,
-  `internal/job/store.go`). `job.Store` already owns a sibling file: `grants.jsonl`
+  `internal/jobs/store.go`). `job.Store` already owns a sibling file: `grants.jsonl`
   through `file.JSONL[types.JobGrant]` (`libs/safetyscissors/job/store.go`).
 - `types/` already has domain packages (`types/trail`, `types/daemon`, `types/diff`,
   `types/events`, `types/image`). `types/daemon` imports `types`.
@@ -107,7 +107,7 @@ maps them. The envelope is an unexported generic in `internal/job` until
 
 | concept | domain type                                                                             | record                                               | file                                 |
 | ------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------ |
-| Job     | `types.Job`, `libs/safetyscissors/job/job.go`                                           | `jobRecord`, `internal/job/store.go`                 | `jobs.jsonl`                         |
+| Job     | `types.Job`, `libs/safetyscissors/job/job.go`                                           | `jobRecord`, `libs/safetyscissors/job/record.go`     | `jobs.jsonl`                         |
 | agent   | `agent.Spec`, `agent.Status` and the model tier types, `types/agent`; `types.Job.Agent` | `jobRecord.spec.agent`, `attemptRecord.status.agent` | none of its own                      |
 | Attempt | `types.Attempt`, a new file in `types/`                                                 | `attemptRecord`, a new file in `internal/job`        | `attempts.jsonl` beside `jobs.jsonl` |
 

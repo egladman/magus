@@ -184,11 +184,10 @@ func TestPlanSummaryMarkdownNamesStagesAndFallbacks(t *testing.T) {
 		}},
 	}
 	want := "## CI plan: 3 shards in 2 stages\n\n" +
-		"Stage 0 computes, once, what two or more stage 1 shards share. " +
-		"Each stage 1 shard then replays it from the cache.\n\n" +
+		"Prerequisite waves run in order. Later shards replay their shared work from the cache.\n\n" +
 		"| Shard | Projects |\n| --- | --- |\n" +
 		"| `0a` | magus |\n| `1a` | cmd/magus |\n| `1b` | console docs |\n\n" +
-		"Up to 2 shards of stage 1 run at once. " +
+		"Up to 2 shards of the final stage run at once. " +
 		"Each shard's job starts with its ID, and a red one uploads its logs as `magus-logs-<ID>`.\n\n" +
 		"### The plan used defaults\n\n" +
 		"An input was missing, so the plan chose for it. Each row says what that costs this run.\n\n" +

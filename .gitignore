@@ -85,7 +85,8 @@ coverage.cmd.out
 /bin/magus
 /coverage-badge
 /langservice-manifest
-/buzz-playground
+/buzz-wasm
+/cmd/buzz-wasm/gen/
 # The pine interpreter and its demo page, built by `magus run build libs/pine`.
 /libs/pine/gen/
 # The standalone Buzz runner, built by `magus run buzz-build libs/gopherbuzz`.

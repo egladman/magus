@@ -71,6 +71,17 @@ step at a time.
 **--[no-]versions** (default: off)
 : Probe each spell's tools and report the versions that would key a run
 
+### describe graph options
+
+**--limit** *int*
+: With --related, return up to this many neighbors (0 chooses up to ten by score)
+
+**--related** *string*
+: Rank the strongest connections within two hops of a node ID or workspace path
+
+**--[no-]routing** (default: off)
+: Show the workspace-wide kinds, anchors, projects and key targets behind MAGUS.md
+
 ## Subcommands
 
 **targets**

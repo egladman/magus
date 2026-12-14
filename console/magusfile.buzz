@@ -10,7 +10,6 @@ import "proc";
 import "std";
 import "project/../libs/textsearch";
 import "project/../libs/proofread" as proofreadlib;
-import "project/../docs";
 import "encoding/json";
 import "project/.." as root;
 
@@ -23,7 +22,7 @@ magus\project({
     "spells": [typescript],
     // proto writes src/gen/; without this edge a .proto change leaves the console unaffected.
     // The root edge is graph-generate's ctx.needs; naming the root is MGS1061.
-    "depends_on": ["../docs", "../libs/proofread", "../libs/textsearch", "../proto"],
+    "depends_on": ["../libs/proofread", "../libs/textsearch", "../proto"],
     // Affected tracks this glob, not the import graph, so it names every input.
     "sources": ["*.buzz",
                 "src/**/*.ts", "src/**/*.css", "src/**/*.html",
@@ -72,7 +71,7 @@ export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
 // it), so the reports merge by DA: record; summing LF/LH double-counts. esbuild's
 // --splitting and --experimental-test-isolation=none keep the figure deterministic.
 export fun test(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(install, textsearch\test);
+    ctx.needs(install, textsearch\test, root\buzz_wasm);
     // Declared so a cache hit restores coverage.txt for the root's coverage-render.
     ctx.writesFiles(["coverage.plain.lcov", "coverage.dom.lcov", "coverage.txt"]);
     fs\removeAll(".testcache");
@@ -172,7 +171,7 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(diffdemo_generate);
     ctx.needs(root\graph_generate);
     // The Graph's Diagrams runtime control loads gen/wasm/.
-    ctx.needs(docs\build_playground);
+    ctx.needs(root\buzz_wasm);
     ctx.writesFiles([
         "gen/console.js", "gen/theme.js",
         "gen/patternfly.css", "gen/console.css",
@@ -217,8 +216,8 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
         final copy4 = copyInto([scaffold.value], dir: fs\join("gen", fs\basename(fs\dirname(scaffold.value))));
         if (copy4.error != null) { throw copy4.error!.message; }
     }
-    final copy5 = copyInto([fs\join("..", "docs", "gen", "playground", "buzz.wasm"),
-            fs\join("..", "docs", "gen", "playground", "wasm_exec.js")],
+    final copy5 = copyInto([fs\join("..", "cmd", "buzz-wasm", "gen", "buzz.wasm"),
+            fs\join("..", "cmd", "buzz-wasm", "gen", "wasm_exec.js")],
            dir: fs\join("gen", "wasm"));
     if (copy5.error != null) { throw copy5.error!.message; }
 

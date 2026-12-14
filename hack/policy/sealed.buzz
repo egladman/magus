@@ -1,7 +1,8 @@
+namespace agentpolicy\sealed;
+
 // sealed-read (deny): a shell line that reads, lists, copies or searches the sealed
 //   proofread sets under $XDG_CACHE_HOME/proofread/calibration/sealed (~/.cache when
 //   XDG_CACHE_HOME is unset or relative). The labels beside it stay open.
-namespace agentpolicy\sealed;
 
 import "std";
 import "env";

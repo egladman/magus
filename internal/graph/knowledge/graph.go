@@ -29,8 +29,7 @@ type Graph struct {
 	// stable thereafter (queries run after load/merge completes). adjMu guards
 	// the build so concurrent first-queries coalesce instead of racing on out/in.
 	adjMu sync.Mutex
-	out   map[string][]types.KnowledgeEdge // by source ID
-	in    map[string][]types.KnowledgeEdge // by target ID
+	adj   *adjacency
 
 	// The search index Resolve scans (see search.go): per node, the lowercased
 	// id/label/doc text and the project that owns it, plus a kind partition. It is built
@@ -92,6 +91,7 @@ func (g *Graph) AddNode(n types.KnowledgeNode) {
 	existing, ok := g.nodes[n.ID]
 	if !ok {
 		g.nodes[n.ID] = n
+		g.adj = nil
 		return
 	}
 	if existing.Doc == "" {
@@ -171,7 +171,7 @@ func (g *Graph) AddEdge(e types.KnowledgeEdge) {
 	g.edges[k] = e
 	// The search index is not dropped here: it holds node-derived data only, and the
 	// edge-reading parts of a query (relation filter, cited rank) go through out/in.
-	g.out, g.in = nil, nil // invalidate lazy indices; rebuilt on next query
+	g.adj = nil
 }
 
 // own readies g for a write: it forgets g's base, and copies the maps a cached graph shares.
@@ -191,7 +191,7 @@ func (g *Graph) own() {
 func (g *Graph) share() *Graph {
 	g.ensureAdj()
 	g.shared = true
-	return &Graph{nodes: g.nodes, edges: g.edges, out: g.out, in: g.in, search: g.searchHolder(), root: g.root, shared: true}
+	return &Graph{nodes: g.nodes, edges: g.edges, adj: g.adj, search: g.searchHolder(), root: g.root, shared: true}
 }
 
 // MarkShared makes the first write to g, or to a Clone of it, copy
@@ -212,10 +212,10 @@ func (g *Graph) MarkShared() { g.shared = true }
 //	assumes: nothing writes a shared graph's maps in place.
 func (g *Graph) Clone() *Graph {
 	g.adjMu.Lock()
-	out, in := g.out, g.in
+	adj := g.adj
 	g.adjMu.Unlock()
 	c := &Graph{
-		nodes: g.nodes, edges: g.edges, out: out, in: in, search: g.searchHolder(),
+		nodes: g.nodes, edges: g.edges, adj: adj, search: g.searchHolder(),
 		root: g.root, base: g.base, shared: g.shared,
 	}
 	if !g.shared {
@@ -228,7 +228,7 @@ func (g *Graph) Clone() *Graph {
 // its own root.
 func (g *Graph) adopt(cached *Graph) {
 	g.adjMu.Lock()
-	g.nodes, g.edges, g.out, g.in = cached.nodes, cached.edges, cached.out, cached.in
+	g.nodes, g.edges, g.adj = cached.nodes, cached.edges, cached.adj
 	g.adjMu.Unlock()
 	holder := cached.searchHolder()
 	g.idxMu.Lock()
@@ -242,28 +242,13 @@ func (g *Graph) node(id string) (types.KnowledgeNode, bool) {
 	return n, ok
 }
 
-// ensureAdj builds the out/in adjacency indices from the (sorted) edge set on
-// first use. Iterating Edges() keeps each adjacency list in deterministic order.
-//
-// Guarded by adjMu rather than a bare nil check: this runs on the query path, and
-// the server's warm graph publishes one *Graph to concurrent requests, so two
-// first-queries after a rebuild can call this at once. A bare nil check let both
-// goroutines write g.out/g.in together, a concurrent map write, which is an
-// unrecoverable Go runtime fatal, not a recoverable panic. The mutex makes the
-// second caller block and then see the already-built index instead of racing.
+// Concurrent first reads share one immutable index.
 func (g *Graph) ensureAdj() {
 	g.adjMu.Lock()
 	defer g.adjMu.Unlock()
-	if g.out != nil {
-		return
+	if g.adj == nil {
+		g.adj = buildAdjacency(g.nodes, g.Edges())
 	}
-	out := map[string][]types.KnowledgeEdge{}
-	in := map[string][]types.KnowledgeEdge{}
-	for _, e := range g.Edges() {
-		out[e.Source] = append(out[e.Source], e)
-		in[e.Target] = append(in[e.Target], e)
-	}
-	g.out, g.in = out, in
 }
 
 // edgeStronger reports whether a should be kept over b (a is at least as strong).

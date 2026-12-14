@@ -1,8 +1,3 @@
-// generated-code-lives-in-gen holds generated Go and Buzz under a gen/ directory and keeps
-// hand-written code out. The path then says whether an edit belongs in the file.
-// Generated means a `Code generated ... DO NOT EDIT.` header or a declared output.
-//
-// Tier 1, mechanical: the fix moves the file, or its generator's output path.
 namespace generatedcode;
 
 import "assert";

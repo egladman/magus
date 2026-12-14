@@ -62,11 +62,11 @@ guessing from its shape:{{end}}
 {{if .Full}}- Strict mode does not apply when it runs by `{{cmd "buzz"}} --embedded <file>`, from
   inside another Buzz program (`magus\cmd("buzz", ...)`), or its header comment names
   the mode.{{else}}- Strict does not apply when run by `{{cmd "buzz"}} --embedded <file>`, from inside another Buzz program (`magus\cmd("buzz", ...)`), or header comment names mode.{{end}}
-{{if .Full}}- Unclear: check the CI workflow or wrapper that calls it before flagging a
+{{if .Full}}- Unclear: check the host workflow or wrapper that calls it before flagging a
   strict-mode violation. A script that happens to have no
   top-level control flow and no unlabeled second argument is ALSO valid
   embedded Buzz, so its contents alone never prove which mode the author
-  wrote it for; only the invocation does.{{else}}- Unclear: check CI workflow or wrapper calling it before flagging strict-mode violation; contents alone never prove mode.{{end}}
+  wrote it for; only the invocation does.{{else}}- Unclear: check host workflow or wrapper calling it before flagging strict-mode violation; contents alone never prove mode.{{end}}
 
 {{if .Full}}Once you know the mode, PROVE the file parses under it; do not read for it. `magus
 buzz --check <file>` checks strict, `--check --embedded` the other. It runs nothing,

@@ -1,13 +1,3 @@
-// buzz-runtime.ts - the one loader for the playground's Buzz WASM.
-//
-// Extracted from run-example.ts once a second consumer appeared (the hero terminal
-// on the landing page). It has to be shared rather than copied: buzz.wasm is 4.2 MB
-// and `go.run()` starts a Go runtime, so two modules each doing their own bootstrap
-// would download it twice and leave two runtimes racing to define window.buzz.
-//
-// The module-level promise is the whole point - whoever calls ensureBuzz() first
-// pays for the load, everyone after that awaits the same promise.
-
 import { MagusError, fail, ok, type Result } from "../gen/magus/types.js";
 
 // The playground WASM exposes window.buzz.* inside its Go main(), and wasm_exec.js

@@ -55,6 +55,9 @@ type Candidate struct {
 	// another candidate's hooks wrote is in either.
 	Home    string
 	TempDir string
+	// AllUnits says the units gated are [BuildFacts.AllUnits]'s answer, the one source
+	// whose words a hook may take as options. Never set for units a change named.
+	AllUnits bool
 }
 
 // GateResult is one gate run's outcome.
@@ -119,7 +122,9 @@ type BuildFacts interface {
 	// run as code.
 	Generation(ctx context.Context, outputs, changed []string) (Generation, error)
 	// AllUnits is how the build tool names every unit (magus: "--all"), which a hook is
-	// handed in place of an affected set that is not a proof.
+	// handed in place of an affected set that is not a proof. It may be an option, which
+	// [CheckUnit] refuses from any other source: whoever hands it to a hook sets AllUnits
+	// on the [Candidate] or [Regeneration].
 	AllUnits(ctx context.Context) ([]string, error)
 	// AutoResolvable reports whether a conflicted source path a three-way merge settled
 	// may merge without a person: base is the merge base's content and merged the
@@ -173,6 +178,8 @@ type Regeneration struct {
 	// arguments: the change's in validation, and in apply only units proven to run none
 	// of the change's code.
 	Units []string
+	// AllUnits says Units is [BuildFacts.AllUnits]'s answer, as on a [Candidate].
+	AllUnits bool
 }
 
 // RegenerateFunc rewrites generated files in a checkout. A *[RefusedError] says the

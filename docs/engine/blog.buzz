@@ -1,9 +1,6 @@
-// engine/blog.buzz - the blog: a single post (renderBlogPost, driven per file by
-// walkBlog), the paginated index (renderBlogIndex), and their shared prev/next
-// pager (renderBlogPager). Each post runs through renderPage like any doc. Two
-// predicates over the post files sit above them: isPublishablePost, which every walk
-// in the render shares, and findReleasePost, which picks the announcement bar's link.
 namespace blog;
+
+// Every walk uses the same publication check so an unpublished post cannot leak through a feed.
 
 import "markdown";
 import "result";

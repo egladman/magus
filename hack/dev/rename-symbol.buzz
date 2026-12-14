@@ -1,3 +1,5 @@
+namespace renamesymbol;
+
 // Cost: needs the code index.
 //
 // Renames a code symbol at every occurrence the code index verifies, through
@@ -9,7 +11,6 @@
 // A regex cannot tell a symbol from a dependency's symbol of the same name, or from the
 // same word in a comment; the index can. A stale or missing index is refused, not rebuilt:
 // the rebuild takes a minute this script was not asked to spend.
-namespace renamesymbol;
 
 import "encoding/json";
 import "flags";

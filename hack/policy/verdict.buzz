@@ -1,7 +1,6 @@
-// The shape every denial a policy file returns has, asserted by the tests of each file that
-// returns one. The guard prints the first line inline and keeps the rest behind the ref, so a
-// reason that opens with prose or crowds its first line costs the reader what the shape saves.
 namespace agentpolicy\verdict;
+
+// The guard displays the first line inline and keeps the rest for inspection.
 
 import "std";
 import "magus";

@@ -148,6 +148,12 @@ const (
 	FlagConfigSetGlobal = "global"
 	// config token generate: --force
 	FlagConfigTokenGenerateForce = "force"
+	// describe graph: --limit
+	FlagDescribeGraphLimit = "limit"
+	// describe graph: --related
+	FlagDescribeGraphRelated = "related"
+	// describe graph: --routing
+	FlagDescribeGraphRouting = "routing"
 	// describe projects: --e
 	FlagDescribeProjectsE = "e"
 	// describe projects: --evaluated
@@ -832,6 +838,23 @@ func BindDescribeSpells(fs *flag.FlagSet) *DescribeSpellsFlags {
 	var f DescribeSpellsFlags
 	fs.BoolVar(&f.Versions, FlagDescribeSpellsVersions, false, "Probe each spell's tools and report the versions that would key a run")
 	command.NegatedBoolVar(fs, &f.Versions, FlagDescribeSpellsVersions)
+	return &f
+}
+
+// DescribeGraphFlags are the flags declared for `magus describe graph`.
+type DescribeGraphFlags struct {
+	Related string // --related
+	Limit   int    // --limit
+	Routing bool   // --[no-]routing
+}
+
+// BindDescribeGraph registers `magus describe graph`'s flags on fs and returns the destination.
+func BindDescribeGraph(fs *flag.FlagSet) *DescribeGraphFlags {
+	var f DescribeGraphFlags
+	fs.StringVar(&f.Related, FlagDescribeGraphRelated, "", "Rank the strongest connections within two hops of a node ID or workspace path")
+	fs.IntVar(&f.Limit, FlagDescribeGraphLimit, 0, "With --related, return up to this many neighbors (0 chooses up to ten by score)")
+	fs.BoolVar(&f.Routing, FlagDescribeGraphRouting, false, "Show the workspace-wide kinds, anchors, projects and key targets behind MAGUS.md")
+	command.NegatedBoolVar(fs, &f.Routing, FlagDescribeGraphRouting)
 	return &f
 }
 

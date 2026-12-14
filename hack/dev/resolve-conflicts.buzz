@@ -1,3 +1,5 @@
+namespace resolveconflicts;
+
 // Cost: none; reads and writes one file.
 //
 // Lists a file's merge conflict hunks, and resolves the ones you choose as ours, theirs,
@@ -11,7 +13,6 @@
 // when the computation raises; that is how a merge once left internal/agent/catalog.go at
 // zero bytes. This computes the whole result first, refuses an empty one or one with
 // markers the choices did not account for, and swaps it in with a same-directory rename.
-namespace resolveconflicts;
 
 import "diff";
 import "flags";

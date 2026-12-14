@@ -1,3 +1,5 @@
+namespace cdruns;
+
 // cd-runs-agree-across-workflows: a cd target run from more than one workflow step gets
 // the same env names at every step. A publication reads its credentials at run time,
 // often from a target it only reaches through ctx.needs, so a copy that lacks one
@@ -7,9 +9,6 @@
 //
 // Names, not values: a step may phrase its REASON differently. Job permissions are left
 // to review, since a job may hold more for its other steps.
-//
-// Tier 1, mechanical: the fix copies the missing env names to the step.
-namespace cdruns;
 
 import "assert";
 import "encoding/yaml";

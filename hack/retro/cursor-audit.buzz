@@ -1,6 +1,7 @@
+namespace cursorAudit;
+
 // One-shot: tally this checkout's guard trail by preview/action/outcome.
 // Cost: reads .magus/activity/events.jsonl; writes nothing.
-namespace cursorAudit;
 
 import "encoding/json";
 import "fs";

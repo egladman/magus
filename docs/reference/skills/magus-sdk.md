@@ -3,8 +3,8 @@ title: magus-sdk
 generated_from: internal/agent/skills/magus-sdk/SKILL.md
 description: "Help a Go developer consume magus as a library (import \"github.com/egladman/magus\") instead of shelling out to the CLI, and audit whether the SDK actually serves them."
 tags: [agents, skills, magus-sdk]
-skill_full_bytes: 14057
-skill_short_bytes: 10152
+skill_full_bytes: 14059
+skill_short_bytes: 10154
 ---
 
 # magus-sdk
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `1488f60cd72c` |
+| `skill-content` | `69abb196fad3` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -85,7 +85,7 @@ A caller who later needs
 `Run` switches to `Open`, never type-asserts.
 
 Both require `magus.WithSpawnRule(tier.Ceiling)` (it has no default), and
-a workspace with a magusfile needs `import _ "github.com/egladman/magus/buzzengine"`.
+a workspace with a magusfile needs `import _ "github.com/egladman/magus/engine/buzz"`.
 `magus.FindRoot(dir)` walks up from `dir` to the workspace root, the same walk the CLI
 does; an empty `dir` is an error, not the working directory.
 
@@ -193,7 +193,7 @@ before you add a type.
   `*Output` type directly.
 
 **Evaluating a magusfile needs the Buzz engine linked.** A program that loads
-magusfiles blank-imports `github.com/egladman/magus/buzzengine`, as `cmd/magus` does.
+magusfiles blank-imports `github.com/egladman/magus/engine/buzz`, as `cmd/magus` does.
 Without it, `Open` and `Inspect` fail with `*types.EngineNotLinkedError` (MGS1104) once
 any project has a magusfile, and never return a workspace missing its targets. A
 workspace with no magusfile opens without the engine.
@@ -312,7 +312,7 @@ interface, and a caller who later needs `Run` should switch to `Open` and get
 the concrete type, not type-assert their way there.
 
 Both require `magus.WithSpawnRule(tier.Ceiling)` (it has no default), and
-a workspace with a magusfile needs `import _ "github.com/egladman/magus/buzzengine"`.
+a workspace with a magusfile needs `import _ "github.com/egladman/magus/engine/buzz"`.
 `magus.FindRoot(dir)` walks up from `dir` to the workspace root, the same walk the CLI
 does; an empty `dir` is an error, not the working directory.
 
@@ -437,7 +437,7 @@ before you add a type; guess at the pattern instead and you misname it.
   `{definition, count, items}` envelope cannot derive.
 
 **Evaluating a magusfile needs the Buzz engine linked.** A program that loads
-magusfiles blank-imports `github.com/egladman/magus/buzzengine`, as `cmd/magus` does.
+magusfiles blank-imports `github.com/egladman/magus/engine/buzz`, as `cmd/magus` does.
 Without it, `Open` and `Inspect` fail with `*types.EngineNotLinkedError` (MGS1104) once
 any project has a magusfile, and never return a workspace missing its targets. A
 workspace with no magusfile opens without the engine.
