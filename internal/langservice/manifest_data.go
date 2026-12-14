@@ -355,7 +355,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/analyzer",
-		Doc:  "The analyzer module of the analyzer library.",
+		Doc:  "analyzer is the record every analyzer is declared with, and the plan a workspace's analyzers.buzz hands the runner.",
 		Methods: []Method{
 			{Name: "check", Doc: "check declares an analyzer whose judge is the Buzz function run.", Sig: "magus/analyzer/analyzer\\check(name: str, tier: Tier, fix: str, source: str, files: [str], run: fun (input: Input) > [finding\\Finding] !> any,\n                 reach: Reach) > Analyzer"},
 			{Name: "declined", Doc: "declined records that a workspace does not run a, for reason.", Sig: "magus/analyzer/analyzer\\declined(a: Analyzer, reason: str) > Declined"},
@@ -364,7 +364,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/finding",
-		Doc:  "The finding module of the analyzer library.",
+		Doc:  "finding is what an analyzer reports and how the runner prints it.",
 		Methods: []Method{
 			{Name: "render", Doc: "render is f as two or more lines: `path:line:col: message [analyzer]`, then the", Sig: "magus/analyzer/finding\\render(f: Finding) > str"},
 		},
@@ -386,7 +386,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/generated-go-packages-name-their-owner",
-		Doc:  "The generated-go-packages-name-their-owner module of the analyzer library.",
+		Doc:  "A generic package name forces importers to invent aliases.",
 		Methods: []Method{
 			{Name: "generatedpackages", Doc: "generatedpackages is the analyzer over globs, by default reads(). The rule asks the", Sig: "magus/analyzer/generated-go-packages-name-their-owner\\generatedpackages(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/generated-go-packages-name-their-owner\\reads() > [str]"},
@@ -398,14 +398,14 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/golangci",
-		Doc:  "The golangci module of the analyzer library.",
+		Doc:  "golangci runs the Go passes through one golangci binary.",
 		Methods: []Method{
 			{Name: "run", Doc: "run is the findings of passes over projects, the roots of the projects whose Go the", Sig: "magus/analyzer/golangci\\run(passes: [analyzer\\Analyzer], projects: [str]) > [finding\\Finding]"},
 		},
 	},
 	{
 		Name: "magus/analyzer/lockfiles-are-sorted",
-		Doc:  "The lockfiles-are-sorted module of the analyzer library.",
+		Doc:  "Sort each block separately so comments stay with their entries.",
 		Methods: []Method{
 			{Name: "lockfiles", Doc: "lockfiles is the analyzer over reads, by default every .lock file.", Sig: "magus/analyzer/lockfiles-are-sorted\\lockfiles(reads: [str] = [\"**/*.lock\"]) > analyzer\\Analyzer"},
 			{Name: "encoderOrdered", Doc: "encoderOrdered is the encoder-ordered setting, lockfile path to reason.", Sig: "magus/analyzer/lockfiles-are-sorted\\encoderOrdered(settings: {str: any}) > {str: str}"},
@@ -423,7 +423,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/markdown-carries-no-mermaid",
-		Doc:  "The markdown-carries-no-mermaid module of the analyzer library.",
+		Doc:  "markdown-carries-no-mermaid refuses a mermaid fence in markdown.",
 		Methods: []Method{
 			{Name: "nomermaid", Doc: "nomermaid is the analyzer over reads, by default every markdown file.", Sig: "magus/analyzer/markdown-carries-no-mermaid\\nomermaid(reads: [str] = [\"**/*.md\"]) > analyzer\\Analyzer"},
 			{Name: "check", Doc: "", Sig: "magus/analyzer/markdown-carries-no-mermaid\\check(files: [Path]) > [Finding] !> any"},
@@ -431,7 +431,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/package-install-targets-never-replay",
-		Doc:  "The package-install-targets-never-replay module of the analyzer library.",
+		Doc:  "A cache hit on a fresh checkout leaves node_modules empty.",
 		Methods: []Method{
 			{Name: "installs", Doc: "installs is the analyzer over globs, by default reads().", Sig: "magus/analyzer/package-install-targets-never-replay\\installs(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/package-install-targets-never-replay\\reads() > [str]"},
@@ -441,7 +441,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/package-manifests-carry-no-scripts",
-		Doc:  "The package-manifests-carry-no-scripts module of the analyzer library.",
+		Doc:  "The cache and sandbox can track build steps declared in the magusfile.",
 		Methods: []Method{
 			{Name: "manifests", Doc: "manifests is the analyzer over globs, by default reads().", Sig: "magus/analyzer/package-manifests-carry-no-scripts\\manifests(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/package-manifests-carry-no-scripts\\reads() > [str]"},
@@ -450,7 +450,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/policy",
-		Doc:  "The policy module of the analyzer library.",
+		Doc:  "policy reads a project's analyzers.yaml: one top-level key per analyzer, each holding settings, baseline and exits, plus zones.",
 		Methods: []Method{
 			{Name: "file", Doc: "file is the workspace path of project's analyzers.yaml.", Sig: "magus/analyzer/policy\\file(project: str) > str"},
 			{Name: "owner", Doc: "owner is the project holding path: the deepest project root path sits under, or \".\"", Sig: "magus/analyzer/policy\\owner(path: str, projects: [str]) > str"},
@@ -461,7 +461,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/runner",
-		Doc:  "The runner module of the analyzer library.",
+		Doc:  "runner runs a workspace's plan.",
 		Methods: []Method{
 			{Name: "walk", Doc: "walk returns every file under root outside the pruned trees and the VCS ignore", Sig: "magus/analyzer/runner\\walk(root: str, w: analyzer\\Walk) > result\\Result::<[str]>"},
 			{Name: "walkDirectories", Doc: "walkDirectories is walk asking the VCS one directory at a time, as on a VCS other", Sig: "magus/analyzer/runner\\walkDirectories(root: str, w: analyzer\\Walk) > result\\Result::<[str]>"},
@@ -496,7 +496,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/support",
-		Doc:  "The support module of the analyzer library.",
+		Doc:  "support holds what analyzers share.",
 		Methods: []Method{
 			{Name: "read", Doc: "read returns the file f names. The runner hands workspace-relative paths with no base;", Sig: "magus/analyzer/support\\read(f: Path) > result\\Result::<str>"},
 			{Name: "named", Doc: "named returns the handed-in file whose workspace path is p, or null.", Sig: "magus/analyzer/support\\named(files: [Path], p: str) > Path?"},
