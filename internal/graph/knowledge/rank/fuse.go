@@ -5,8 +5,8 @@ import (
 	"sort"
 )
 
-// RankedList is one ranker's answer, best first, and the weight its ranks carry in Fuse.
-type RankedList struct {
+// Input is one ranker's answer, best first, and the weight its ranks carry in Fuse.
+type Input struct {
 	Name   string
 	Weight float64
 	IDs    []string
@@ -25,7 +25,7 @@ type Fused struct {
 // descending, ties by ID ascending. An id repeated in one list keeps its first position.
 // Two lists with the same Name are an error: Ranks keys by name, so the second list's
 // ranks would be dropped.
-func Fuse(lists []RankedList, k float64) ([]Fused, error) {
+func Fuse(lists []Input, k float64) ([]Fused, error) {
 	names := make(map[string]bool, len(lists))
 	for _, list := range lists {
 		if names[list.Name] {

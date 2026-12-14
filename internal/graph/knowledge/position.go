@@ -159,13 +159,13 @@ func (g *Graph) rankPosition(ix *searchIndex, cq *compiledQuery, opts RetrieveOp
 	if len(cands) == 0 {
 		return nil, nil
 	}
-	exact := rank.RankedList{Name: listExact, Weight: listWeight(opts.Weights, listExact), IDs: make([]string, len(cands))}
+	exact := rank.Input{Name: listExact, Weight: listWeight(opts.Weights, listExact), IDs: make([]string, len(cands))}
 	byID := make(map[string]*candidate, len(cands))
 	for i := range cands {
 		exact.IDs[i] = cands[i].hit.ID
 		byID[cands[i].hit.ID] = &cands[i]
 	}
-	lists := []rank.RankedList{exact}
+	lists := []rank.Input{exact}
 	seedsOf := map[string][]string{}
 	// As in rankText, the walk runs only when a reader path seeds it.
 	if seeds := g.readerSeeds(opts.Reader, x); len(seeds) > 0 {

@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -201,7 +200,7 @@ func TestValidatorSkipsTheMemoryWatcherAtDefaultVerbosity(t *testing.T) {
 	plan := newPlan()
 	v, _ := validating(t, newDoubles(t), plan)
 	watch := func(context.Context, func(mem.Reading)) { t.Error("default logging started the memory watcher") }
-	require.NoError(t, v.runPlan(t.Context(), plan, slog.New(slog.NewTextHandler(io.Discard, nil)), watch))
+	require.NoError(t, v.runPlan(t.Context(), plan, slog.New(slog.DiscardHandler), watch))
 }
 
 // Candidates build onto each other, base+1, base+1+2, base+1+2+3, and gate side by side.
