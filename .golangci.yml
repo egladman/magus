@@ -37,6 +37,7 @@ linters:
     - benchbeside
     - blankerror
     - inlineliteral
+    - internalalias
     - passthrough
     - jsonlstate
     - stutter
@@ -396,6 +397,11 @@ linters:
         settings:
           base: origin/main
 
+      internalalias:
+        type: module
+        description: rejects public type aliases that expose internal packages
+        original-url: github.com/egladman/magus/libs/conventions
+
       # The tree still holds thin helpers, so both report only one a change
       # touches; the sweep is `magus run golangci-lint:rw` with base set to the
       # root commit. An exit, with its reason, goes in the project's analyzers.yaml.
@@ -689,6 +695,30 @@ linters:
 
   exclusions:
     rules:
+      # These SDK names predate the rule. Remove each entry when its public
+      # owner takes over. A different name, package or target still fails.
+      - path: ^register\.go$
+        linters: [internalalias]
+        text: '^BindingOption aliases github\.com/egladman/magus/internal/workspace\.BindingOption;'
+      - path: ^model_tiers\.go$
+        linters: [internalalias]
+        text: '^CheckGrader aliases github\.com/egladman/magus/internal/jobs\.CheckGrader;'
+      - path: ^magus\.go$
+        linters: [internalalias]
+        text: '^ChoiceConflictError aliases github\.com/egladman/magus/internal/interp\.ChoiceConflictError;'
+      - path: ^model_tiers\.go$
+        linters: [internalalias]
+        text: '^ModelRecord aliases github\.com/egladman/magus/internal/agent/model\.Row;'
+      - path: ^register\.go$
+        linters: [internalalias]
+        text: '^Option aliases github\.com/egladman/magus/internal/workspace\.Option;'
+      - path: ^register\.go$
+        linters: [internalalias]
+        text: '^ProjectOption aliases github\.com/egladman/magus/internal/workspace\.ProjectOption;'
+      - path: ^register\.go$
+        linters: [internalalias]
+        text: '^TargetOption aliases github\.com/egladman/magus/internal/workspace\.TargetOption;'
+
       # Test files: relax naming/comment/wrapping rules, plus security/perf/style
       # checks (gosec, gocritic, prealloc, bodyclose, misspell) that are noise in
       # test fixtures (synthetic responses, deliberate typo fixtures).

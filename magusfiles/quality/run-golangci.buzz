@@ -242,7 +242,7 @@ test "root lint leaves a project's module to the project's lint" {
 // which hack/lint/testpairing-pairing-has-no-exemptions.buzz needs to see testpair.
 fun libArgs(dir: str) > [str] {
     final errorStrings = if (fs\basename(dir) != "gopherbuzz") ",errmsg" else "";
-    return ["--enable-only", "filenames,hostagnostic,namewords,stutter,testifylint,testpairing,testpair,clikitmain,closedswitch" + errorStrings];
+    return ["--enable-only", "filenames,hostagnostic,internalalias,namewords,stutter,testifylint,testpairing,testpair,clikitmain,closedswitch" + errorStrings];
 }
 
 // packagesOf groups the Go files among files by the module holding them, "." or one of

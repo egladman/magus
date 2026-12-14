@@ -26,6 +26,7 @@ and takes a `//nolint:<name> // <reason>` where an exception is deliberate.
 | `diagmsg`       | a diagnostic that runs long, stacks reasons, names two commands or opens with a one- to three-word tag                                                                                      |
 | `errmsg`        | an error joining clauses, misplacing `%w` or naming the wrong origin, or an error's text in a log record                                                                                    |
 | `stderrprint`   | a write to `os.Stderr` outside a usage function and the display, which the verbosity flags never see                                                                                        |
+| `internalalias` | an exported type alias in a public package that exposes an internal type                                                                                                                    |
 | `inlineliteral` | a private function a change touches that returns one literal value (a builder, a literal, a getter) and has few use sites                                                                   |
 | `passthrough`   | a private function a change touches whose body is one call and that has few use sites                                                                                                       |
 
@@ -66,9 +67,14 @@ the order a finding is decided in.
 
 golangci-lint stops at a `go.mod`, so the root `lint` target runs it once more in
 each module under `libs/`, on the same config, with only `filenames`,
-`hostagnostic`, `namewords`, `stutter`, `testifylint`, `testpairing`,
+`hostagnostic`, `internalalias`, `namewords`, `stutter`, `testifylint`, `testpairing`,
 `testpair` and `clikitmain` enabled, plus `errmsg` outside gopherbuzz: the rules that hold in
 every module. The rest name root-module paths.
+
+`internalalias` follows Go type identities, including renamed imports. A public
+package owns the contract its callers use. If several packages need that
+contract, put it in their shared public domain package. Keep implementation
+details behind the boundary.
 
 `filenames` reads beyond its package on purpose: its vocabulary is every Go file
 name the go tool would read under the root of `module`, nested modules included,
