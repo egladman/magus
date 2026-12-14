@@ -1,12 +1,6 @@
-// Cost: one graph read and a go env; --fetch downloads one module or tarball.
-//
-// Shows a dependency's docs, ranked, and its source at the locked version.
-// Writes nothing in the tree. --fetch downloads an absent source and checks it
-// against the lock. Nothing fetched is built, run or indexed.
-//
-//	magus buzz hack/dev/show-dependency.buzz --
-//	    --package <name> [--manager gomod|npm] [--fetch]
 namespace showdependency;
+
+// Cost: one graph read and a go env; --fetch downloads one module or tarball.
 
 import "archive";
 import "crypto";
@@ -292,7 +286,7 @@ export fun npmSource(dep: Dependency, version: str, fetch: bool) > result\Result
 
 fun workspaceSections(name: str) > [str] {
     try {
-        final found: magus\QueryResult = magus\graph().query("kind=docsection {name}", opts: magus\QueryOptions{ limit = 5, budget = 5 });
+        final found: magus\QueryResult = magus\graph().query(magus\Query{kinds = ["docsection"], text = name}, opts: magus\QueryOptions{ limit = 5, budget = 5 });
         final ids = mut [<str>];
         foreach (m in found.matches) {
             ids.append(m.id);

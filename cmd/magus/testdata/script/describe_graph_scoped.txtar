@@ -85,14 +85,14 @@ import "magus";
 import "std";
 fun main(args: [str]) > void !> any {
     final graph = magus\graph();
-    final related = graph.related("project:libs/foo", limit: 1);
+    final related = graph.related(magus\Focus{id = "project:libs/foo"}, opts: magus\RelatedOptions{limit = 1});
     if (related.nextLimit > 0) {
-        final expanded = graph.related(related.focus, limit: related.nextLimit);
+        final expanded = graph.related(magus\Focus{id = related.focus}, opts: magus\RelatedOptions{limit = related.nextLimit});
         std\print("more {expanded.matches.len()}");
     }
     foreach (p in graph.routing().projects) {
         if (p.path == "libs/foo") {
-            final targets = graph.query("kind=target project={p.path}");
+            final targets = graph.query(magus\Query{kinds = ["target"], projects = [p.path]});
             foreach (node in targets.matches) {
                 std\print("{p.path} {node.label}");
             }

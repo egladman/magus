@@ -1,8 +1,6 @@
-// engine/feeds.buzz - the site's Atom 1.0 syndication feeds: the blog feed and the
-// releases feed. Each reads the finished Site and writes an XML feed under
-// gen/public/atom/. Flat-imported by render.buzz; each writer takes a `site: Site`
-// and runs once, post-walk, gated on a configured base URL.
 namespace feeds;
+
+// Build both Atom feeds after the walk, once the site has a base URL.
 
 import "fs";
 import "result";

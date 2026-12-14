@@ -11,12 +11,12 @@ func TestFuse(t *testing.T) {
 	const k = 60
 	tests := []struct {
 		name  string
-		lists []RankedList
+		lists []Input
 		want  []Fused
 	}{
 		{
 			name: "weighted two lists",
-			lists: []RankedList{
+			lists: []Input{
 				{Name: "bm25", Weight: 1.0, IDs: []string{"a", "b", "c"}},
 				{Name: "name", Weight: 0.5, IDs: []string{"c", "a"}},
 			},
@@ -28,7 +28,7 @@ func TestFuse(t *testing.T) {
 		},
 		{
 			name: "weight outweighs rank",
-			lists: []RankedList{
+			lists: []Input{
 				{Name: "heavy", Weight: 2.0, IDs: []string{"x", "y"}},
 				{Name: "light", Weight: 0.1, IDs: []string{"y", "x"}},
 			},
@@ -39,7 +39,7 @@ func TestFuse(t *testing.T) {
 		},
 		{
 			name: "ties sort by id",
-			lists: []RankedList{
+			lists: []Input{
 				{Name: "l1", Weight: 1, IDs: []string{"b", "a"}},
 				{Name: "l2", Weight: 1, IDs: []string{"a", "b"}},
 			},
@@ -50,7 +50,7 @@ func TestFuse(t *testing.T) {
 		},
 		{
 			name: "duplicate in one list keeps its first rank",
-			lists: []RankedList{
+			lists: []Input{
 				{Name: "l", Weight: 1, IDs: []string{"a", "b", "a"}},
 			},
 			want: []Fused{
@@ -60,7 +60,7 @@ func TestFuse(t *testing.T) {
 		},
 		{
 			name: "zero weight list still records ranks",
-			lists: []RankedList{
+			lists: []Input{
 				{Name: "on", Weight: 1, IDs: []string{"a"}},
 				{Name: "off", Weight: 0, IDs: []string{"a"}},
 			},
@@ -71,7 +71,7 @@ func TestFuse(t *testing.T) {
 		{name: "nil lists", lists: nil, want: []Fused{}},
 		{
 			name:  "empty list",
-			lists: []RankedList{{Name: "l", Weight: 1}},
+			lists: []Input{{Name: "l", Weight: 1}},
 			want:  []Fused{},
 		},
 	}
@@ -103,7 +103,7 @@ func TestFuse(t *testing.T) {
 }
 
 func TestFuseK(t *testing.T) {
-	got, err := Fuse([]RankedList{{Name: "l", Weight: 1, IDs: []string{"a"}}}, 0)
+	got, err := Fuse([]Input{{Name: "l", Weight: 1, IDs: []string{"a"}}}, 0)
 	if err != nil {
 		t.Fatalf("Fuse: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestFuseK(t *testing.T) {
 }
 
 func TestFuseRefusesDuplicateNames(t *testing.T) {
-	got, err := Fuse([]RankedList{
+	got, err := Fuse([]Input{
 		{Name: "bm25", Weight: 1, IDs: []string{"a"}},
 		{Name: "bm25", Weight: 1, IDs: []string{"b"}},
 	}, 60)

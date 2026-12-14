@@ -1,6 +1,6 @@
 import "magus";
 import "magus/agent";
-import "magus/modeltiers" as modeltiers;
+import "magus/modeltiers";
 
 object Choice { tier: modeltiers\ModelTier, skills: magus\agent\SkillVariant, reason: str }
 

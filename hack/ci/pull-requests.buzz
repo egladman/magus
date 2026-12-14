@@ -1,3 +1,5 @@
+namespace pullrequests;
+
 // This repository's driver for babysitting pull requests through the magus merge queue.
 //
 //	magus buzz hack/ci/pull-requests.buzz -- status [--all | [--author <login>] [--pr <n>]...]
@@ -9,12 +11,11 @@
 // red outside the change once per head, and forks a fix row per record with a tier.
 // dashboard renders the queue as one markdown page. Nothing here admin-merges,
 // force-pushes or enables auto-merge.
-namespace pullrequests;
 
 import "flags";
 import "fs";
 import "magus";
-import "magus/modeltiers" as modeltiers;
+import "magus/modeltiers";
 import "os";
 import "proc";
 import "result";

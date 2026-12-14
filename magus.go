@@ -31,6 +31,7 @@ import (
 	configgen "github.com/egladman/magus/internal/config/gen"
 	"github.com/egladman/magus/internal/graph/dependency"
 	"github.com/egladman/magus/internal/graph/knowledge"
+	"github.com/egladman/magus/internal/graph/knowledge/warm"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/guard/steps"
 	"github.com/egladman/magus/internal/hint"
@@ -132,7 +133,7 @@ type Magus struct {
 	buzzPoolReg  *buzz.PoolRegistry
 
 	warmGraphOnce sync.Once
-	warmGraph     *warmGraph
+	warmGraph     *warm.Graph
 
 	// publishedShards is the read-only knowledge-shard source UsePublishedShards installs,
 	// which is after Open or Inspect has returned: the destination comes from config a

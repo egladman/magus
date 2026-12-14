@@ -1,11 +1,6 @@
-// generators-declare-what-they-read fails a target that runs Go code on a package
-// whose in-repo dependencies its readsFiles misses.
-//
-// A declared footprint replaces the project's, so types-generate declaring only
-// .buzzgen.yaml replayed stale output after an edit to libs/safetyscissors.
-//
-// Tier 1, mechanical: the fix names the Go tree.
 namespace generatorsread;
+
+// An undeclared Go dependency can leave generated files stale after a cache hit.
 
 import "assert";
 import "fs";

@@ -1,9 +1,6 @@
-// deviations.buzz - a gate's ledger of the findings a person permitted.
-//
-// One file per gate, one job.Deviation per line, written by people. The gate
-// names its own file, so a line reaches no other gate. Only the tree and the
-// base decide: nothing here reads who wrote a line.
 namespace deviations;
+
+// Each ledger entry records a finding a person allowed for one gate.
 
 import "std";
 import "fs";

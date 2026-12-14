@@ -65,9 +65,11 @@ func TestRelatedWindow(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, out.Matches, 10)
 	assert.Equal(t, "dir:p299", out.Matches[0].ID)
-	assert.True(t, out.Truncated)
-	assert.Equal(t, relatedCandidates, out.Walked)
-	assert.Equal(t, 20, out.NextLimit)
+	out.Matches = nil
+	assert.Equal(t, types.KnowledgeRelated{
+		Focus: "dir:root", Walked: relatedCandidates, Truncated: true,
+		NextLimit: 20, Next: "magus describe graph --related 'dir:root' --limit 20 -o json",
+	}, out)
 	more, err := g.Related(out.Focus, 300)
 	require.NoError(t, err)
 	assert.Len(t, more.Matches, 300)

@@ -102,8 +102,12 @@ var ShippedWeights = sync.OnceValue(func() rank.Weights {
 // input may carry filters only, and the window ranks the symbols the filters admit. An
 // error means opts carries weights the rankers refuse, or a position query free text.
 func (g *Graph) Retrieve(input string, opts RetrieveOptions) ([]types.KnowledgeMatch, types.KnowledgeRanking, error) {
+	return g.retrieve(parseQuery(input), opts)
+}
+
+func (g *Graph) retrieve(parsed parsedQuery, opts RetrieveOptions) ([]types.KnowledgeMatch, types.KnowledgeRanking, error) {
 	ranking := types.KnowledgeRanking{Weights: opts.Weights.Digest(), Reader: opts.Reader}
-	q := g.normalizePaths(parseQuery(input))
+	q := g.normalizePaths(parsed)
 	ix := g.ensureSearchIndex()
 	cq := g.compileQuery(q)
 	tokens, need := queryTokens(cq.terms)
@@ -113,7 +117,7 @@ func (g *Graph) Retrieve(input string, opts RetrieveOptions) ([]types.KnowledgeM
 	switch {
 	case opts.Position != nil:
 		if len(cq.terms) > 0 {
-			return nil, ranking, fmt.Errorf("a position query takes field filters only, not the free text %q: the window is the text", strings.TrimSpace(input))
+			return nil, ranking, fmt.Errorf("a position query takes field filters only, not the free text %q: the window is the text", parsed.raw)
 		}
 		var err error
 		if matches, err = g.rankPosition(ix, cq, opts, x, &ranking); err != nil {
@@ -253,7 +257,7 @@ func (g *Graph) rankText(ix *searchIndex, cq *compiledQuery, tokens, need []stri
 		return &types.KnowledgeMatchWhy{Matched: termsHeld(c.hit, need), Of: len(need), Terms: termScores(c.hit.Terms), Prior: c.prior}
 	}
 	seedsOf := map[string][]string{}
-	var graph *rank.RankedList
+	var graph *rank.Input
 	if seeds := g.readerSeeds(opts.Reader, x); len(seeds) > 0 {
 		var err error
 		if graph, err = g.graphList(cands, opts, seeds, seedsOf, x); err != nil {
@@ -286,8 +290,8 @@ func (g *Graph) rankText(ix *searchIndex, cq *compiledQuery, tokens, need []stri
 		lexical[i] = cands[i].hit.ID
 		byID[cands[i].hit.ID] = &cands[i]
 	}
-	lists := []rank.RankedList{{Name: listLexical, Weight: lexWeight, IDs: lexical}}
-	for _, l := range []*rank.RankedList{exact, graph, emb} {
+	lists := []rank.Input{{Name: listLexical, Weight: lexWeight, IDs: lexical}}
+	for _, l := range []*rank.Input{exact, graph, emb} {
 		if l != nil {
 			lists = append(lists, *l)
 		}
@@ -314,7 +318,7 @@ func (g *Graph) rankText(ix *searchIndex, cq *compiledQuery, tokens, need []stri
 // phrase, the query's plain terms as typed: the node a reader names outright. BM25F alone
 // lets a node whose doc repeats a word outrank the one called by it, so `explain build`
 // would name an op that mentions build over the target named build. nil when none is.
-func exactList(ix *searchIndex, cands []candidate, phrase string, w rank.Weights) *rank.RankedList {
+func exactList(ix *searchIndex, cands []candidate, phrase string, w rank.Weights) *rank.Input {
 	if phrase == "" {
 		return nil
 	}
@@ -328,13 +332,13 @@ func exactList(ix *searchIndex, cands []candidate, phrase string, w rank.Weights
 	if len(ids) == 0 {
 		return nil
 	}
-	return &rank.RankedList{Name: listExact, Weight: listWeight(w, listExact), IDs: ids}
+	return &rank.Input{Name: listExact, Weight: listWeight(w, listExact), IDs: ids}
 }
 
 // embedList is the cands with an embedding under opts.Table, by its cosine with the
 // query's embedding of tokens, ties in lexical order. With no list it returns why: the
 // table is nil or did not load, or the query or every cand holds no token of its vocabulary.
-func embedList(ix *searchIndex, cands []candidate, tokens []string, opts RetrieveOptions) (*rank.RankedList, string) {
+func embedList(ix *searchIndex, cands []candidate, tokens []string, opts RetrieveOptions) (*rank.Input, string) {
 	if opts.Table == nil {
 		return nil, "no table loaded: run `" + pullTable + "`"
 	}
@@ -361,7 +365,7 @@ func embedList(ix *searchIndex, cands []candidate, tokens []string, opts Retriev
 	if len(hits) == 0 {
 		return nil, "no match holds a token of the table's vocabulary"
 	}
-	list := &rank.RankedList{Name: listEmbed, Weight: listWeight(opts.Weights, listEmbed), IDs: make([]string, len(hits))}
+	list := &rank.Input{Name: listEmbed, Weight: listWeight(opts.Weights, listEmbed), IDs: make([]string, len(hits))}
 	for i, h := range hits {
 		list.IDs[i] = cands[h.Doc].hit.ID
 	}
@@ -388,7 +392,7 @@ func exactPhrase(terms []compiledTerm) string {
 //
 // seeds holds the reader seeds, which graphList adds the lexical seeds to. The walk never
 // enters a node x drops.
-func (g *Graph) graphList(cands []candidate, opts RetrieveOptions, seeds map[string]float64, seedsOf map[string][]string, x exclusion) (*rank.RankedList, error) {
+func (g *Graph) graphList(cands []candidate, opts RetrieveOptions, seeds map[string]float64, seedsOf map[string][]string, x exclusion) (*rank.Input, error) {
 	if top := cands[0].score; top > 0 {
 		for _, c := range cands[:min(len(cands), max(1, int(opts.Weights.Fusion.K)))] {
 			seeds[c.hit.ID] = c.score / top
@@ -402,7 +406,7 @@ func (g *Graph) graphList(cands []candidate, opts RetrieveOptions, seeds map[str
 	for _, c := range cands {
 		in[c.hit.ID] = true
 	}
-	list := &rank.RankedList{Name: listGraph, Weight: listWeight(opts.Weights, listGraph)}
+	list := &rank.Input{Name: listGraph, Weight: listWeight(opts.Weights, listGraph)}
 	for _, s := range res.Scores {
 		if in[s.ID] {
 			list.IDs = append(list.IDs, s.ID)
@@ -477,14 +481,25 @@ func (g *Graph) Root() string { return g.root }
 // QueryRanked is QueryPage under opts: the matches in [offset, offset+limit), their
 // neighborhood within budget, and the ranking record.
 func (g *Graph) QueryRanked(input string, budget, offset, limit int, opts RetrieveOptions) (types.KnowledgeQueryOutput, error) {
+	q := parseQuery(input)
+	return g.QuerySelection(Selection{q: q, edges: q.fields["relation"]}, nil, budget, offset, limit, opts)
+}
+
+// QuerySelection ranks and pages a compiled selection.
+func (g *Graph) QuerySelection(sel Selection, order func([]types.KnowledgeMatch) error, budget, offset, limit int, opts RetrieveOptions) (types.KnowledgeQueryOutput, error) {
 	if budget <= 0 {
 		budget = DefaultBudget
 	}
 	offset = max(offset, 0)
 	opts.Limit = 0
-	matches, ranking, err := g.Retrieve(input, opts)
+	matches, ranking, err := g.retrieve(sel.q, opts)
 	if err != nil {
 		return types.KnowledgeQueryOutput{}, err
+	}
+	if order != nil {
+		if err := order(matches); err != nil {
+			return types.KnowledgeQueryOutput{}, err
+		}
 	}
 	var page []types.KnowledgeMatch
 	if offset < len(matches) {
@@ -497,11 +512,11 @@ func (g *Graph) QueryRanked(input string, budget, offset, limit int, opts Retrie
 	for i, m := range page {
 		seeds[i] = m.ID
 	}
-	out := g.Neighborhood(seeds, budget, parseQuery(input).fields["relation"]).Output()
+	out := g.Neighborhood(seeds, budget, sel.edges).Output()
 	return types.KnowledgeQueryOutput{
 		Definition: types.KnowledgeQueryDefinition,
 		APIVersion: types.KnowledgeAPIVersion,
-		Query:      strings.TrimSpace(input),
+		Query:      sel.q.raw,
 		Budget:     budget,
 		MatchCount: len(matches),
 		Offset:     offset,

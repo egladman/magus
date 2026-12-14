@@ -1,3 +1,5 @@
+namespace download;
+
 // site/download.buzz - the install page (gen/download/index.html).
 //
 // It was docs/download.md, a Markdown source rendered through the documentation template,
@@ -10,7 +12,6 @@
 // The install snippet is deliberately three lines rather than a `curl | sh` one-liner. A
 // page that tells you to pipe a remote script straight into a shell has taught you the
 // habit, not the tool; `-o install.sh`, read it, then run it is the version worth printing.
-namespace download;
 
 import "fs";
 import "result";

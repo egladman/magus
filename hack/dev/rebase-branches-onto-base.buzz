@@ -1,12 +1,6 @@
-// Cost: a fetch, a gh query, then one rebase and one `magus affected ci` per branch, and with --push a force-push each.
-//
-// Rebases stacked branches whose base pull request squash-merged onto --base,
-// in a fresh job checkout. It takes a conflicted generated file from the
-// replayed commit, verifies, and commits the regeneration. It pushes only with
-// --push.
-//
-//	magus buzz hack/dev/rebase-branches-onto-base.buzz -- --branches <a,b,c> [--base <ref>] [--push] [--dry-run] [--verify-only]
 namespace rebasebranchesontobase;
+
+// Cost: a fetch, a gh query, then one rebase and one `magus affected ci` per branch, and with --push a force-push each.
 
 import "encoding/json";
 import "flags";

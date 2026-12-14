@@ -1,10 +1,11 @@
+namespace conventions;
+
 // lib/conventions.buzz - render-time "convention hint" injector. Adds a subtle "?" link
 // to the documentation-conventions page next to each rendered convention marker (an
 // admonition title, a code-block caption), baking the convention's one-line description
 // into data-def so the shared popover (glossary-terms.ts) can explain it in place. A reader
 // who wonders "what is this?" gets the answer without leaving the page. Pure string
 // transforms, golden-gated like lib/glossary.buzz and lib/html.buzz.
-namespace conventions;
 
 import "assert";
 import "html" as htmlcodec;

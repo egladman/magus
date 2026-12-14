@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -16,7 +17,6 @@ import (
 	"github.com/egladman/magus/internal/commands"
 	"github.com/egladman/magus/internal/describe"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/handler/mcp"
 	"github.com/egladman/magus/internal/hint"
@@ -28,6 +28,7 @@ import (
 	"github.com/egladman/magus/internal/server"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/termkit"
@@ -193,16 +194,16 @@ func describeGraph(ctx context.Context, root string, args []string) error {
 	// Compact views need no second extraction of the target graph.
 	var routing *types.KnowledgeRouting
 	if compact || (opts.Format == outputMarkdown && len(pos) == 0) {
-		g, err := workspacegraph.Build(ctx, ws, ws.Root(), globalCfg, false, nil)
+		g, err := graph.Build(ctx, ws, ws.Root(), globalCfg, false, nil)
 		if err != nil {
 			return fmt.Errorf("build knowledge graph for the routing index: %w", err)
 		}
 		if flags.Related != "" {
 			scope := knowledge.RelatedSymbols(flags.Related)
 			if ref := scope.Ref(); ref != "" {
-				err = workspacegraph.MergeSymbolsForRef(ctx, ws, ws.Root(), globalCfg, g, ref, nil)
+				err = graph.MergeSymbolsForRef(ctx, ws, ws.Root(), globalCfg, g, ref, nil)
 			} else if scope.Loaded() {
-				err = workspacegraph.MergeSymbols(ctx, ws, ws.Root(), globalCfg, g, nil)
+				err = graph.MergeSymbols(ctx, ws, ws.Root(), globalCfg, g, nil)
 			}
 			if err != nil {
 				return err
@@ -266,34 +267,28 @@ func describeGraph(ctx context.Context, root string, args []string) error {
 	return nil
 }
 
-// emitRelated preserves rank order for every output format.
 func emitRelated(opts output.Options, r types.KnowledgeRelated) error {
-	switch opts.Format {
-	case outputText:
-		describe.RenderRelated(os.Stdout, r)
-		return nil
-	case outputName:
-		return emitNames(os.Stdout, describe.CollectNames(r.Matches, func(n types.RelatedNode) string { return n.ID }))
-	case outputJSONL:
-		return emitFormatted(opts, r.Matches)
-	default:
-		return emitFormatted(opts, r)
-	}
+	return emitGraphRows(opts, r, r.Matches, func(n types.RelatedNode) string { return n.ID }, describe.RenderRelated)
 }
 
-// emitRouting keeps both tables in structured output. Row formats list projects.
 func emitRouting(opts output.Options, r types.KnowledgeRouting) error {
+	return emitGraphRows(opts, r, r.Projects, func(p types.KnowledgeRoutingProject) string { return p.Path }, describe.RenderRouting)
+}
+
+// Structured formats keep the whole answer. Row formats preserve the supplied order.
+func emitGraphRows[T, R any](opts output.Options, result T, rows []R, name func(R) string, render func(io.Writer, T)) error {
 	switch opts.Format {
 	case outputText:
-		describe.RenderRouting(os.Stdout, r)
+		render(os.Stdout, result)
 		return nil
 	case outputName:
-		return emitNames(os.Stdout, describe.CollectNames(r.Projects, func(p types.KnowledgeRoutingProject) string { return p.Path }))
+		return emitNames(os.Stdout, describe.CollectNames(rows, name))
 	case outputJSONL:
-		return emitFormatted(opts, r.Projects)
-	default:
-		return emitFormatted(opts, r)
+		return emitFormatted(opts, rows)
+	case outputJSON, outputYAML, outputTemplate:
+		return emitFormatted(opts, result)
 	}
+	return fmt.Errorf("unknown output format %q", opts.Format)
 }
 
 func describeSpells(ctx context.Context, root string, args []string) error {

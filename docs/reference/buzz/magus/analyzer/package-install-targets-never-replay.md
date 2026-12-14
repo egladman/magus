@@ -2,13 +2,13 @@
 title: magus/analyzer/package-install-targets-never-replay module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/package-install-targets-never-replay]
-description: "package-install-targets-never-replay: a target that installs packages must never replay."
+description: A cache hit on a fresh checkout leaves node_modules empty.
 tags: [magus/analyzer/package-install-targets-never-replay, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/package-install-targets-never-replay
 
-package-install-targets-never-replay: a target that installs packages must never replay.
+A cache hit on a fresh checkout leaves node_modules empty.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/package-install-targets-never-replay"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/package-install-targets-never-replay\someMethod`.
 

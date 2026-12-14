@@ -2165,15 +2165,15 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		req.Value = cmp.Or(spawnPrompt, env.Task)
 		req.IsSpawn = true
 		req.Tool = env.ToolName
-		// The caller's own model choice, when it named one. Absent when the spawn
-		// inherits the parent's model, which is a legitimate choice this guard
-		// takes no position on: it is recorded so the question can be asked at
-		// all, not so an answer can be graded.
+		// An omitted model inherits the parent’s choice.
 		req.DeclaredModel = envelopeString(env.ToolInput, "model")
 		req.Spawn = spawnFields{
-			AgentType:   cmp.Or(envelopeString(env.ToolInput, "subagent_type"), env.SubagentType, envelopeString(env.ToolInput, "agent_type")),
-			Description: envelopeSpawnDescription(env.ToolName, env.ToolInput),
-			Name:        cmp.Or(envelopeString(env.ToolInput, "name"), envelopeString(env.ToolInput, "task_name")),
+			ReasoningEffort: envelopeString(env.ToolInput, "reasoning_effort"),
+			Effort:          envelopeString(env.ToolInput, "effort"),
+			Variant:         envelopeString(env.ToolInput, "variant"),
+			AgentType:       cmp.Or(envelopeString(env.ToolInput, "subagent_type"), env.SubagentType, envelopeString(env.ToolInput, "agent_type")),
+			Description:     envelopeSpawnDescription(env.ToolName, env.ToolInput),
+			Name:            cmp.Or(envelopeString(env.ToolInput, "name"), envelopeString(env.ToolInput, "task_name")),
 			// Only an explicit true: a host whose default is to background agents still
 			// reports false here, because a default is not something the caller asked for.
 			Background: env.ToolInput["run_in_background"] == true,

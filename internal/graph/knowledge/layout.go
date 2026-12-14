@@ -236,11 +236,11 @@ func (g *Graph) importingDirs(dir string, files []string) int {
 	g.ensureAdj()
 	seen := map[string]bool{}
 	for _, f := range files {
-		for _, def := range g.out[fileID(f)] {
+		for _, def := range g.outgoing(fileID(f)) {
 			if def.Relation != types.RelationDefines {
 				continue
 			}
-			for _, ref := range g.in[def.Target] {
+			for _, ref := range g.incoming(def.Target) {
 				from, ok := strings.CutPrefix(ref.Source, types.KindFile+":")
 				if ok && ref.Relation == types.RelationReferences && path.Dir(from) != dir {
 					seen[path.Dir(from)] = true

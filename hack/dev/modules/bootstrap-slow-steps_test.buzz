@@ -1,6 +1,7 @@
+namespace bootstrapslowsteps;
+
 // Tests that bootstrap-checkout names every step that runs past its bound, on a clock that
 // moves tick milliseconds per read. It never refuses: the build path still finishes.
-namespace bootstrapslowsteps;
 
 import "assert";
 import "./hack/dev/bootstrap-checkout" as checkout;

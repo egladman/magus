@@ -1482,6 +1482,15 @@ type SymbolOccurrence struct {
 	SourceNote string `json:"source_note,omitempty" yaml:"source_note,omitempty"`
 }
 
+// SymbolOccurrenceRead groups verified sites and the indexes that could not be read.
+// A missing index makes a negative answer inconclusive.
+type SymbolOccurrenceRead struct {
+	Files []SymbolOccurrenceFile
+	// The first spelling is the identifier a rename targets.
+	Names      []string
+	Unreadable []KnowledgeSymbolGap
+}
+
 // SymbolOccurrenceFile groups one file's occurrences. Occurrences are sorted by position,
 // which is also the order a caller must NOT apply them in; see KnowledgeOccurrencesOutput.
 type SymbolOccurrenceFile struct {

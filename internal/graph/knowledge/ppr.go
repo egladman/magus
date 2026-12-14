@@ -192,10 +192,10 @@ func (g *Graph) pprSubgraph(placed []string, walk map[types.RelationID]float64, 
 			arcs = append(arcs, pprArc{to: j, weight: weight})
 			sub.carried[e.Relation] = true
 		}
-		for _, e := range g.out[id] {
+		for _, e := range g.outgoing(id) {
 			add(e, e.Target)
 		}
-		for _, e := range g.in[id] {
+		for _, e := range g.incoming(id) {
 			add(e, e.Source)
 		}
 		slices.SortStableFunc(arcs, func(a, b pprArc) int { return cmp.Compare(a.to, b.to) })
@@ -218,12 +218,12 @@ func (g *Graph) pprSubgraph(placed []string, walk map[types.RelationID]float64, 
 // pprNeighbors returns id's neighbors over the walked relations, either direction, sorted.
 func (g *Graph) pprNeighbors(id string, walk map[types.RelationID]float64) []string {
 	var out []string
-	for _, e := range g.out[id] {
+	for _, e := range g.outgoing(id) {
 		if walk[e.Relation] > 0 && e.Target != id {
 			out = append(out, e.Target)
 		}
 	}
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		if walk[e.Relation] > 0 && e.Source != id {
 			out = append(out, e.Source)
 		}

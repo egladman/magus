@@ -74,7 +74,7 @@ magus graph export -o json  # the whole graph
 | doc        | `magus query kind=doc`        | `docs/reference/rules/index.md`, `docs/reference/proofread/index.md`, `docs/guides/integrations/agents/guard.md`                                                                 |
 | dir        | `magus query kind=dir`        | `changes/unreleased`, `docs/reference/rules`, `docs/reference/proofread`                                                                                                         |
 | file       | `magus query kind=file`       | `magusfile.buzz`, `libs/diagram/diagram.buzz`, `hack/policy/pull_requests.buzz`                                                                                                  |
-| function   | `magus query kind=function`   | `apiBase`, `main`, `lowered`                                                                                                                                                     |
+| function   | `magus query kind=function`   | `apiBase`, `judgeText`, `main`                                                                                                                                                   |
 | import     | `magus query kind=import`     | `std`, `magus`, `result`                                                                                                                                                         |
 | rationale  | `magus query kind=rationale`  | `TODO`, `TODO`, `TODO`                                                                                                                                                           |
 | package    | `magus query kind=package`    | `github.com/pmezard/go-difflib`, `github.com/stretchr/testify`, `gopkg.in/yaml.v3`                                                                                               |
@@ -87,9 +87,8 @@ magus graph export -o json  # the whole graph
 The workspace root is `.`. Follow a project link for its target list or find its table below.
 
 | Project                                                                     | Targets | Scope a query                                         | Key targets                                      |
-| --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |                                                         |      76 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
-=======
-| .                                                                           |      76 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
+| --------------------------------------------------------------------------- | ------: | ----------------------------------------------------- | ------------------------------------------------ |
+| .                                                                           |      77 | `magus query project=.`                               | `conventions`, `lint`, `buzz-test`               |
 | [console](console/MAGUS.md)                                                 |      11 | `magus query project=console`                         | `lint`, `build`, `install`                       |
 | [docs](docs/MAGUS.md)                                                       |      28 | `magus query project=docs`                            | `catalog-docs-generate`, `site-generate`, `lint` |
 | [docs/guides/integrations/agents](docs/guides/integrations/agents/MAGUS.md) |      10 | `magus query project=docs/guides/integrations/agents` | `lint`, `generate`, `format`                     |
@@ -103,7 +102,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                             |
 | libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                            |
-| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `custom-gcl`, `lint`          |
+| [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `lint`, `proofread-build`, `custom-gcl`          |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                  |
 | [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                    |
 | [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                |
@@ -111,7 +110,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | libs/ssg                                                                    |       3 | `magus query project=libs/ssg`                        | `lint`, `test`, `ci`                             |
 | [libs/termkit](libs/termkit/MAGUS.md)                                       |       8 | `magus query project=libs/termkit`                    | `lint`, `golangci-lint`, `format`                |
 | [libs/testpairing](libs/testpairing/MAGUS.md)                               |       8 | `magus query project=libs/testpairing`                | `lint`, `golangci-lint`, `format`                |
-| [libs/text](libs/text/MAGUS.md)                                             |       8 | `magus query project=libs/text`                       | `lint`, `golangci-lint`, `format`                |
+| [libs/text](libs/text/MAGUS.md)                                             |       9 | `magus query project=libs/text`                       | `lint`, `golangci-lint`, `format`                |
 | [libs/textsearch](libs/textsearch/MAGUS.md)                                 |       6 | `magus query project=libs/textsearch`                 | `lint`, `install`, `test`                        |
 | libs/train                                                                  |      30 | `magus query project=libs/train`                      | `lint`, `golangci-lint`, `format`                |
 | [libs/xdg](libs/xdg/MAGUS.md)                                               |       8 | `magus query project=libs/xdg`                        | `lint`, `golangci-lint`, `format`                |
@@ -172,6 +171,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | `conventions`                  | Holds the repository's non-Go files to conventions no off-the-shelf linter checks.                                                                                                                                             |
 | `harness-drift`                | Fails when a local host installation lacks what its wired harness spell renders, naming each file and the command that merges it.                                                                                              |
 | `lint`                         | golangci-lint through the binary `install` links, go vet, markdownlint, shellcheck and actionlint.                                                                                                                             |
+| `buzz-wasm`                    |                                                                                                                                                                                                                                |
 | `format`                       | Regenerates, then formats Go, tidies `go.mod` and formats Markdown.                                                                                                                                                            |
 | `ci`                           | Runs the CI gates through their declared dependencies.                                                                                                                                                                         |
 | `completion-test`              | Exercises the generated completions in Bash and PowerShell inside the gate sandbox.                                                                                                                                            |

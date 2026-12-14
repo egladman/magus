@@ -26,7 +26,7 @@ func TestDeclareModulesResolvesTheResultImport(t *testing.T) {
 }
 
 func TestSourceIsTheDiagramModule(t *testing.T) {
-	assert.True(t, strings.Contains(Source, "\nnamespace diagram;\n"), "diagram.buzz declares the diagram namespace")
+	assert.True(t, strings.HasPrefix(Source, "namespace diagram;\n"), "diagram.buzz declares the diagram namespace")
 	assert.True(t, strings.Contains(Source, "\nexport fun of(id: str,"), "of() is the module's entry point")
 	assert.True(t, strings.Contains(Source, "\nexport fun draw(f: Diagram, theme: Theme,"), "draw() paints a Diagram")
 }

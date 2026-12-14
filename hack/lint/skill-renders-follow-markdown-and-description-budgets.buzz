@@ -1,22 +1,6 @@
-// skill-renders-follow-markdown-and-description-budgets judges the skills magus ships as
-// `magus agent install --skill-form both` writes them. A skill body under
-// internal/agent/skills/ is a template interleaving its two forms, so markdownlint skips the
-// source (.markdownlintignore) and this rule judges the renders instead:
-//
-//   - markdownlint, under .markdownlint.json, over the full renders, the -full twins people
-//     read. The short renders are written for agents alone; markdown-proofread holds them to
-//     proofread's agent-compact kind.
-//   - proofread's description budgets and ambiguous-ci-word check over the
-//     frontmatter both renders carry, one block per skill with its two descriptions as the
-//     template's two arms, under this repository's decisions table (hack/policy/proofread.buzz).
-//     A finding the table decides `deny` fails; `advise` is the reader's to weigh.
-//
-// A render, markdownlint or proofread that does not run is an error, never a pass.
-//
-// Tier 1, mechanical: a markdownlint finding, and a budget finding the decisions table
-// denies, fail everywhere.
-// Tier 3, judgment: a finding the table advises is the reader's to weigh, and never fails.
 namespace skillrenders;
+
+// Measure both installed forms because rendering changes the size of a skill.
 
 import "assert";
 import "fs";

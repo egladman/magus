@@ -43,6 +43,7 @@ import (
 	"github.com/egladman/magus/internal/service"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/internal/sys/mem"
+	"github.com/egladman/magus/internal/workspace/lock"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
@@ -84,17 +85,34 @@ type run struct {
 	failures        func([]cache.TargetFailure)
 }
 
+func (m *Magus) lockOptions() lock.Options {
+	return lock.Options{
+		CacheDir:    resolveCacheDir(m.ws.Root, m.cfg),
+		Root:        m.ws.Root,
+		Output:      m.noticeWriter(),
+		CommandLine: m.commandLine,
+	}
+}
+
+func (o run) projectLocks(m *Magus, stdio *pipe.Stdio) lock.Options {
+	locks := m.lockOptions()
+	locks.Report = o.lockReport
+	locks.Stdio = stdio
+	locks.Role = o.lockRole()
+	return locks
+}
+
 // lockRole is what the run's project locks admit it to.
-func (o run) lockRole() []lockerOption {
+func (o run) lockRole() lock.Role {
 	switch {
 	case o.Gate:
-		return []lockerOption{asGate()}
+		return lock.Gate
 	case o.Background:
-		return []lockerOption{asBackground()}
+		return lock.Background
 	case o.UnderAncestor:
-		return []lockerOption{underAncestorLock()}
+		return lock.UnderAncestor
 	}
-	return nil
+	return lock.Foreground
 }
 
 // typed reports whether somebody asked for this run, as opposed to index work a read or the
@@ -2640,11 +2658,11 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	// The streams are this invocation's own: a run a target starts in this process reads
 	// none of them, so it neither waits on this pipe's upstream nor publishes to its reader.
 	ctx = pipe.WithStdio(ctx, pipe.Stdio{})
-	hold, err := m.acquireProjectLocks(ctx, uniqueProjects, opts.lockReport, stdio, opts.lockRole()...)
+	hold, err := lock.Acquire(ctx, uniqueProjects, opts.projectLocks(m, stdio))
 	if err != nil {
 		return err
 	}
-	defer hold.release()
+	defer hold.Release()
 
 	// Armed once the locks are held, which is the condition that makes a stall costly:
 	// from here a wedged invocation blocks every other magus on these projects. Every
@@ -2653,17 +2671,17 @@ func (m *Magus) executeStages(ctx context.Context, stages []stage, scopeLabel st
 	// it is not a target ceiling.
 	prog := cache.NewProgress()
 	ctx = cache.ContextWithProgress(ctx, prog)
-	ctx, stall := m.watchForStall(ctx, prog, hold.release)
-	defer stall.close()
+	ctx, stall := lock.WatchForStall(ctx, prog, m.cfg.StallTimeout, m.cache, hold.Release)
+	defer stall.Close()
 
 	// Armed alongside it, for a later run waiting on the locks held above.
 	// Inert unless this is the gate or background work. See watchForSupersede.
-	ctx, superseded := m.watchForSupersede(ctx, hold)
-	defer superseded.close()
+	ctx, superseded := lock.WatchForSupersede(ctx, hold)
+	defer superseded.Close()
 	// The supersede verdict is applied last: a superseded gate that goes quiet during a
 	// slow unwind trips the stall watch too, and the answer that says why it stopped is
 	// the one to keep.
-	defer func() { err = superseded.verdict(stall.verdict(err)) }()
+	defer func() { err = superseded.Verdict(stall.Verdict(err)) }()
 	defer func() {
 		<-revisionDone
 		m.recordCoverage(context.WithoutCancel(ctx), revision, dirty)

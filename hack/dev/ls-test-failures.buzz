@@ -1,3 +1,5 @@
+namespace lstestfailures;
+
 // Cost: none.
 //
 // Lists a failed Go test run's failures, one line each as `file:line: message`, from the
@@ -10,7 +12,6 @@
 // go test prints a file's base name; the package line under it supplies the directory, so
 // each path is repository-relative. A failure that names no line (a parent of failed
 // subtests, a panic) is listed by its package and test name.
-namespace lstestfailures;
 
 import "encoding/json";
 import "flags";

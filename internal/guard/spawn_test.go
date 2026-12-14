@@ -208,7 +208,7 @@ func TestDecodeHookEnvelopeSpawnCodex(t *testing.T) {
 			`{"message":"Read internal/guard/spawn.go and report the exported names.","agent_type":"explorer","model":"gpt-5.5","reasoning_effort":"low","fork_context":false}`,
 			hookRequest{
 				Value: "Read internal/guard/spawn.go and report the exported names.", IsSpawn: true, Tool: "spawn_agent",
-				Child: "explorer", DeclaredModel: "gpt-5.5", Spawn: spawnFields{AgentType: "explorer"},
+				Child: "explorer", DeclaredModel: "gpt-5.5", Spawn: spawnFields{AgentType: "explorer", ReasoningEffort: "low"},
 			},
 		},
 		"v1 items": {

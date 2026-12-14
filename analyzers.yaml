@@ -154,6 +154,10 @@ naming-conformance:
       symbol: buzzQueueValidate
       check: import-alias
       reason: internal/job and libs/safetyscissors/job share a name, and renaming the package is a separate pick
+    - path: internal/workspace/tool/status.go
+      symbol: JoinLifecycle
+      check: import-alias
+      reason: The workspace tool lifecycle and handler tool packages have distinct owners and share the established tool name.
     - path: cmd/magus/queue.go
       symbol: candidateVerdict
       check: import-alias
@@ -271,7 +275,6 @@ proofread:
     change_risk_test.go: {comment-history: 1}
     checkouts.go: {code-comment-budget: 6, code-comment-sentence: 6}
     checkouts_test.go: {code-comment-budget: 1, code-comment-sentence: 8}
-    cmd/buzz-playground/main.go: {code-comment-budget: 14, code-comment-sentence: 16, comment-caps: 5, comment-history: 1}
     cmd/langservice-manifest/main.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
     cmd/langservice-manifest/main_test.go: {code-comment-sentence: 1}
     cmd/magus-configdocs/main.go: {code-comment-sentence: 2}
@@ -495,7 +498,6 @@ proofread:
     hack/lint/provider-io-is-buzz.buzz: {code-comment-budget: 5, code-comment-sentence: 8, doc-path: 2, provenance: 1}
     hack/lint/published-magus-is-built-first-and-verified-by-digest.buzz: {code-comment-sentence: 1}
     hack/lint/root-project-declares-the-configs-its-tools-read.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1, comment-history: 1}
-    hack/lint/rules-name-their-tier.buzz: {doc-path: 1}
     hack/lint/run.buzz: {code-comment-sentence: 1}
     hack/lint/sdk-exports.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
     hack/lint/setup-magus-mints-the-queue-app-token-only-as-an-output.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
@@ -519,7 +521,6 @@ proofread:
     hack/policy/helpers.buzz: {code-comment-sentence: 2}
     hack/policy/host.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     hack/policy/mandate.buzz: {code-comment-budget: 2, code-comment-sentence: 9, comment-history: 1, doc-path: 1}
-    hack/policy/model-tiers.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     hack/policy/pr_workflow.buzz: {code-comment-sentence: 1}
     hack/policy/proofread.buzz: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 1, doc-path: 8, provenance: 6}
     hack/policy/pull_requests.buzz: {code-comment-budget: 19, code-comment-sentence: 36, comment-caps: 1, doc-path: 1, provenance: 2}
@@ -1014,9 +1015,6 @@ proofread:
     internal/graph/knowledge/vcs_test.go: {code-comment-sentence: 3}
     internal/graph/knowledge/verdict_text.go: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 4, comment-history: 2}
     internal/graph/knowledge/verdict_text_test.go: {code-comment-sentence: 7, comment-caps: 2, comment-history: 3}
-    internal/graph/workspacegraph/published.go: {code-comment-budget: 4, code-comment-sentence: 6, comment-caps: 1}
-    internal/graph/workspacegraph/read.go: {code-comment-budget: 5, code-comment-sentence: 13, comment-caps: 4}
-    internal/graph/workspacegraph/workspacegraph.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 2}
     internal/guard/adoption.go: {code-comment-budget: 6, code-comment-sentence: 5, comment-caps: 2}
     internal/guard/adoption_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
     internal/guard/advisory.go: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 5, provenance: 1}
@@ -2119,8 +2117,6 @@ proofread:
     lifecycle.go: {code-comment-budget: 1, code-comment-sentence: 1}
     limiter.go: {code-comment-budget: 6, code-comment-sentence: 7}
     limiter_test.go: {code-comment-sentence: 6}
-    lock.go: {code-comment-budget: 39, code-comment-sentence: 50, comment-caps: 30, comment-first-person: 1, comment-history: 2}
-    lock_test.go: {banner: 1, code-comment-budget: 8, code-comment-sentence: 24, comment-caps: 14, comment-first-person: 4, comment-history: 2}
     magus.go: {code-comment-budget: 76, code-comment-sentence: 105, comment-caps: 39, comment-first-person: 1, comment-history: 1}
     magus_test.go: {code-comment-budget: 21, code-comment-sentence: 25, comment-caps: 17, comment-first-person: 1, comment-history: 1}
     magusfile.buzz: {code-comment-budget: 24, code-comment-sentence: 24, comment-caps: 14, comment-history: 1, doc-path: 12}
@@ -2148,8 +2144,6 @@ proofread:
     outputs_test.go: {code-comment-budget: 18, code-comment-sentence: 17, comment-caps: 15, doc-path: 2, provenance: 1}
     payload.go: {code-comment-budget: 1, code-comment-sentence: 1}
     payload_test.go: {code-comment-sentence: 1}
-    pipe.go: {code-comment-budget: 4, code-comment-sentence: 5}
-    pipe_test.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 5, comment-history: 1}
     plan.go: {code-comment-budget: 3, code-comment-sentence: 2, comment-history: 1}
     plan_test.go: {code-comment-sentence: 2}
     probe.go: {code-comment-budget: 12, code-comment-sentence: 18, comment-caps: 4, comment-history: 1}
@@ -2341,7 +2335,6 @@ proofread:
     symbol_stamp_test.go: {code-comment-sentence: 1}
     symbol_test.go: {code-comment-budget: 19, code-comment-sentence: 25, comment-caps: 5, comment-history: 3}
     tools.go: {code-comment-budget: 2, code-comment-sentence: 4}
-    tools_test.go: {code-comment-sentence: 2}
     types/affected.go: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
     types/agent.go: {code-comment-sentence: 2}
     types/ancestry.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
@@ -2473,5 +2466,3 @@ proofread:
     vcs/vcs_test.go: {code-comment-budget: 47, code-comment-sentence: 70, comment-caps: 61, comment-history: 2}
     vcs/version.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 1, comment-history: 1, provenance: 1}
     vcs/version_test.go: {code-comment-sentence: 1}
-    watchdog.go: {code-comment-budget: 10, code-comment-sentence: 16, comment-caps: 4, provenance: 1}
-    watchdog_test.go: {code-comment-sentence: 8, comment-caps: 2, provenance: 1}

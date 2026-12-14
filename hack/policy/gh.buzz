@@ -1,5 +1,6 @@
-// The rules for gh calls: ci-watch, ci-batch-poll, ci-log-read, queue-poll, admin-merge, pr-watch and auto-merge.
 namespace agentpolicy\gh;
+
+// The rules for gh calls: ci-watch, ci-batch-poll, ci-log-read, queue-poll, admin-merge, pr-watch and auto-merge.
 
 import "std";
 import "magus";

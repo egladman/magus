@@ -143,7 +143,7 @@ func WriteTargetGraphMarkdown(w io.Writer, out types.TargetGraphOutput, routing 
 
 	b.Paragraph("A **target** is a task such as `build` or `test` declared with `export fun` in a project's magusfile.")
 	if len(routing.Projects) > 0 {
-		b.Paragraph("Start with " + md.Link("Projects", "#projects") + " to find your directory and its key targets.")
+		b.Paragraph(fmt.Sprintf("Start with %s to find your directory and its key targets.", md.Link("Projects", "#projects")))
 	}
 
 	// Route by question, front-loaded as the first section: an agent lands on the
@@ -159,14 +159,13 @@ func WriteTargetGraphMarkdown(w io.Writer, out types.TargetGraphOutput, routing 
 	})
 
 	b.Heading(2, "Quick start")
-	b.Paragraph("Use " + md.Code(canon(hint.DescribeTarget, "<name>")) +
-		" to inspect a target's sources, outputs, spells, command and policy. Then run it from your project or pass its path.")
+	b.Paragraph(fmt.Sprintf("Use %s to inspect a target's sources, outputs, spells, command and policy. Then run it from your project or pass its path.", md.Code(canon(hint.DescribeTarget, "<name>"))))
 	b.AlignedCodeBlock("sh", []md.CodeLine{
 		{Code: canon(hint.Run, "<target>"), Note: "from inside the project directory"},
 		{Code: canon(hint.Run, "<target>", "<path>"), Note: "from anywhere in the workspace"},
 		{Code: canon(hint.Run, "<target>:<charm>"), Note: "change how it runs, e.g. lint:rw"},
 	})
-	b.Paragraph("See the " + md.Link("Glossary", glossaryDocURL) + " for terms such as spell and charm.")
+	b.Paragraph(fmt.Sprintf("See the %s for terms such as spell and charm.", md.Link("Glossary", glossaryDocURL)))
 
 	// Prefer a picture: a link to the hosted Graph Explorer preloaded with this
 	// repo's committed graph.json (emitted only when that link resolves).

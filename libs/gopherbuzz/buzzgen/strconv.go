@@ -36,7 +36,7 @@ func strconvCalls() map[string]stdRule {
 		"strconv.Atoi": func(f *fn, x *ast.CallExpr) (callText, error) {
 			v, err := f.expr(x.Args[0])
 			f.u.helper("strconv")
-			return callText{code: supportName + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
+			return callText{code: f.u.shim + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
 		},
 		"strconv.ParseInt": func(f *fn, x *ast.CallExpr) (callText, error) {
 			if !constIs(f.info, x.Args[1], 10) && !constIs(f.info, x.Args[1], 0) {
@@ -44,7 +44,7 @@ func strconvCalls() map[string]stdRule {
 			}
 			v, err := f.expr(x.Args[0])
 			f.u.helper("strconv")
-			return callText{code: supportName + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
+			return callText{code: f.u.shim + `\atoi(` + v + ")", rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
 		},
 		"strconv.ParseUint": func(f *fn, x *ast.CallExpr) (callText, error) {
 			bits, ok := constInt(f.info, x.Args[2])
@@ -56,12 +56,12 @@ func strconvCalls() map[string]stdRule {
 			limit := min(int64(1)<<bits-1, int64(1)<<47-1)
 			v, err := f.expr(x.Args[0])
 			f.u.helper("strconv")
-			return callText{code: fmt.Sprintf(`%s\parseUint(%s, limit: %d)`, supportName, v, limit), rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
+			return callText{code: fmt.Sprintf(`%s\parseUint(%s, limit: %d)`, f.u.shim, v, limit), rule: resultRule{Type: "int", Raises: true, Zero: "0"}}, err
 		},
 		"strconv.Quote": func(f *fn, x *ast.CallExpr) (callText, error) {
 			v, err := f.expr(x.Args[0])
 			f.u.helper("strconv")
-			return callText{code: supportName + `\quote(` + v + ")", rule: str}, err
+			return callText{code: f.u.shim + `\quote(` + v + ")", rule: str}, err
 		},
 	}
 }

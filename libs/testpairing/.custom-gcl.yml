@@ -33,3 +33,7 @@ plugins:
   - module: github.com/egladman/magus/libs/proofread
     import: github.com/egladman/magus/libs/proofread
     path: ../proofread
+  # The custom build also needs proofread's local text dependency.
+  - module: github.com/egladman/magus/libs/text
+    import: github.com/egladman/magus/libs/text/ambiguity
+    path: ../text

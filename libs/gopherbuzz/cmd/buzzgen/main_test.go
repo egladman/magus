@@ -36,6 +36,7 @@ func (s *CommandSuite) TestRunWritesGenBesideEachPackage() {
 	module, err := os.ReadFile(filepath.Join(dir, "internal", "money", "gen", "money.buzz"))
 	s.Require().NoError(err)
 	s.Contains(string(module), "export fun Double(n: int) > int {\n    return n * 2;\n}")
+	s.Contains(string(module), "namespace money;")
 	s.NotContains(string(module), "Later")
 	refusals, err := os.ReadFile(filepath.Join(dir, "gen", "refusals.jsonl"))
 	s.Require().NoError(err)
@@ -52,6 +53,37 @@ func (s *CommandSuite) TestRootKeepsEachPackagesPath() {
 	s.FileExists(filepath.Join(root, "internal", "money", "gen", "money.buzz"))
 	s.FileExists(filepath.Join(root, "gen", "refusals.jsonl"))
 	s.NoDirExists(filepath.Join(dir, "internal", "money", "gen"))
+}
+
+func (s *CommandSuite) TestNamespaceKeepsPackagePaths() {
+	dir := s.module()
+	config := filepath.Join(dir, ".buzzgen.yaml")
+	s.Require().NoError(os.WriteFile(config, []byte("version: v1alpha1\nnamespace: ledger\n"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "internal", "money", "slices.go"),
+		[]byte("package money\nfunc Flags(n int) []bool { return make([]bool, n) }"), 0o644))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "totals.go"),
+		[]byte("package totals\nfunc Half(n int) int { return n % 2 }"), 0o644))
+	s.Require().NoError(run(s.T().Context(), opts{dir: dir, config: config, patterns: []string{"./..."}}))
+	module, err := os.ReadFile(filepath.Join(dir, "internal", "money", "gen", "money.buzz"))
+	s.Require().NoError(err)
+	s.Contains(string(module), "namespace ledger;")
+	s.Contains(string(module), `import "gen/shim"`)
+	totals, err := os.ReadFile(filepath.Join(dir, "gen", "totals.buzz"))
+	s.Require().NoError(err)
+	s.Contains(string(totals), `import "gen/shim"`)
+	helpers, err := os.ReadFile(filepath.Join(dir, "gen", "shim.buzz"))
+	s.Require().NoError(err)
+	s.Contains(string(helpers), "namespace ledger\\shim;")
+	s.Contains(string(helpers), "fun makeSlice")
+	s.Contains(string(helpers), "fun rem")
+}
+
+func (s *CommandSuite) TestShimCannotOverwritePackage() {
+	dir := s.module()
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "shim.go"),
+		[]byte("package shim\nfunc Flags(n int) []bool { return make([]bool, n) }"), 0o644))
+	s.ErrorContains(run(s.T().Context(), opts{dir: dir, patterns: []string{"."}}), "multiple modules target gen/shim.buzz")
+	s.NoFileExists(filepath.Join(dir, "gen", "shim.buzz"))
 }
 
 func (s *CommandSuite) TestRunNeedsPackages() {

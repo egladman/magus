@@ -1445,6 +1445,23 @@ type loadedBuzz struct {
 	Choices Choices
 }
 
+func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]byte, error), opts ...buzz.Option) *buzz.Session {
+	base := make([]buzz.Option, 0, 4+len(opts))
+	base = append(base,
+		buzz.WithEmbedded(),
+		buzz.WithParseCache(parsecache.Shared()),
+		buzz.WithSearchPaths(magusSearchPaths(ctx, dir)...),
+		buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module),
+	)
+	sess := buzz.NewSession(ctx, append(base, opts...)...)
+	// The process's BUZZ_INCLUDE_PATH must not widen workspace imports.
+	sess.SetIncludeDirs(nil)
+	if confined := confineImportReads(ctx, dir, read); confined != nil {
+		sess.SetSourceReader(confined)
+	}
+	return sess
+}
+
 func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...buzz.Option) (*loadedBuzz, error) {
 	// Carry the magusfile source on the context for the whole load, so the module
 	// resolver registered below (which captures this ctx) can resolve top-level
@@ -1459,19 +1476,7 @@ func execBuzzSource(ctx context.Context, src *Source, parseMode bool, opts ...bu
 	// Run mode re-executes the top level too, so it needs a record of its own even though
 	// only parse mode returns one to a caller that applies it.
 	ctx, choices := withChoiceRecord(ctx)
-	// The buzz path uses the standalone interpreter's concrete API (Exec, Targets,
-	// CallVal) directly; the engine.Session adapter is only for generic registry
-	// consumers, so there's no need to round-trip through engine.Lookup. Confine
-	// imports to the magusfiles layout (see magusSearchPaths); WithSearchPaths
-	// replaces gopherbuzz's upstream default so a magusfile resolves siblings the same
-	// way regardless of the process cwd, and cannot escape via BUZZ_INCLUDE_PATH.
-	buzzSess := buzz.NewSession(ctx, append([]buzz.Option{buzz.WithEmbedded(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(magusSearchPaths(ctx, src.Dir)...), buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module)}, opts...)...)
-	// NewSession seeds includeDirs from BUZZ_INCLUDE_PATH; clear them so resolution
-	// stays limited to the magusfiles search paths above.
-	buzzSess.SetIncludeDirs(nil)
-	if read := confineImportReads(ctx, src.Dir, loadReader(ctx)); read != nil {
-		buzzSess.SetSourceReader(read)
-	}
+	buzzSess := newWorkspaceSession(ctx, src.Dir, loadReader(ctx), opts...)
 	// Magusfiles run as whole files, not incrementally, so a non-exported,
 	// non-captured top-level var is chunk-private and can use a fast stack slot
 	// instead of an Env binding. The cross-file/cross-target API is `export`ed
@@ -1731,11 +1736,7 @@ func NewBuzzReplSession(ctx context.Context, dir string, autoload bool) (engine.
 	// (Parser.zig gates the same warning on `self.flavor != .Repl`): a REPL evaluates
 	// one statement at a time, so an import "unused so far" may just be used by a
 	// line not typed yet.
-	buzzSess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithREPL(), buzz.WithParseCache(parsecache.Shared()), buzz.WithSearchPaths(magusSearchPaths(ctx, dir)...), buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module))
-	buzzSess.SetIncludeDirs(nil)
-	if read := confineImportReads(ctx, dir, nil); read != nil {
-		buzzSess.SetSourceReader(read)
-	}
+	buzzSess := newWorkspaceSession(ctx, dir, nil, buzz.WithREPL())
 	AttachSessionObservers(ctx, buzzSess, ModeRepl)
 	if autoload {
 		// An autoloaded magusfile is an evaluation, so its magus\cache.remote and

@@ -73,9 +73,9 @@ func TestGraphRouting(t *testing.T) {
 	require.NoError(t, err)
 	r, err := MagusGraphRouting(ctx, g)
 	require.NoError(t, err)
-	require.Len(t, r.Projects, 1)
-	assert.Equal(t, "pkg/a", r.Projects[0].Path)
-	assert.Equal(t, 1, r.Projects[0].TargetCount)
+	assert.Equal(t, []types.KnowledgeRoutingProject{
+		{Path: "pkg/a", TargetCount: 1, KeyTargets: []string{"build"}},
+	}, r.Projects)
 	g.Digest = "different"
 	_, err = MagusGraphRouting(ctx, g)
 	require.ErrorContains(t, err, "index moved")
