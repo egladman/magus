@@ -10,6 +10,7 @@
 env MAGUS_VCS_BASE_REF=main
 mkdir hack/policy
 cp $__MAGUS_TEMPLATES/../../../../hack/policy/push.buzz hack/policy/push.buzz
+cp $__MAGUS_TEMPLATES/../../../../hack/policy/helpers.buzz hack/policy/helpers.buzz
 cp $__MAGUS_TEMPLATES/../../../../hack/policy/verdict.buzz hack/policy/verdict.buzz
 exec git init -q -b main
 exec git config user.email test@example.com
