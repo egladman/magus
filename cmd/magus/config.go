@@ -146,7 +146,7 @@ func runConfigSet(ctx context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, "Examples:")
 		fmt.Fprintln(os.Stderr, "  magus config set key=cache.mode,value=write")
 		fmt.Fprintln(os.Stderr, "  magus config set key=cache.immutable,value=true")
-		fmt.Fprintln(os.Stderr, "  magus config set key=vcs.commands.git.base_ref,value=main")
+		fmt.Fprintf(os.Stderr, "  %s\n", hint.BaseRefExample())
 		fmt.Fprintln(os.Stderr, "  magus config set key=spells,value=go\\,rust")
 		fmt.Fprintln(os.Stderr, "  magus config set key=telemetry.headers,value={X-Tenant: acme}")
 		fmt.Fprintln(os.Stderr, "  magus config set key=sandbox.allow.homebin.path,value=~/.local/bin")
