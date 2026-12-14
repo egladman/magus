@@ -57,7 +57,7 @@ func (g *Graph) Duplicates(opts types.DuplicationOptions) []types.DuplicationGro
 			continue
 		}
 		callees := map[string]bool{}
-		for _, e := range g.out[id] {
+		for _, e := range g.outgoing(id) {
 			if e.Relation == types.RelationCalls && e.Target != id {
 				callees[e.Target] = true
 			}
@@ -222,7 +222,7 @@ func (g *Graph) describeMember(site types.DuplicationSite, callees, shared map[s
 
 	callers := map[string]bool{}
 	foreign := map[string]bool{}
-	for _, e := range g.in[site.ID] {
+	for _, e := range g.incoming(site.ID) {
 		switch e.Relation {
 		case types.RelationCalls:
 			callers[e.Source] = true

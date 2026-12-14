@@ -1,3 +1,5 @@
+namespace drift;
+
 // drift.buzz - what every generated-file gate needs: measure drift by content, and say
 // both things it can mean.
 //
@@ -7,7 +9,6 @@
 // cannot fail is worse than no check, because it looks like coverage. Hashing the gated
 // paths before and after asks the question that actually matters (did the generators
 // change these bytes?) and an unrelated edit no longer hides the answer.
-namespace drift;
 
 import "result";
 import "fs";

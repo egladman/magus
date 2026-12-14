@@ -1,3 +1,5 @@
+namespace diffdirs;
+
 // Cost: grows with tree size.
 //
 // Compares two directory trees file by file: what only one side has, and a line count of
@@ -9,7 +11,6 @@
 // --unified prints each changed file's diff under its summary line. Paths are classified
 // against the workspace this runs in, so compare two checkouts of it, or a checkout and a
 // copy of one.
-namespace diffdirs;
 
 import "diff";
 import "flags";

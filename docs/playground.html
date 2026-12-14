@@ -362,7 +362,7 @@
   <script src="wasm_exec.js"></script>
   <script>
     // Bootstrap only: instantiate the wasm module and hand control to Go, which
-    // owns the editor + console UI (see cmd/buzz-playground). Streaming
+    // owns the editor + console UI (see cmd/buzz-wasm). Streaming
     // instantiation with an ArrayBuffer fallback for browsers that reject the
     // wasm MIME type.
     //
@@ -471,7 +471,7 @@
     })();
   </script>
   <!-- Keep the reader at the top on load. The WASM focuses the console input once it
-       boots (cmd/buzz-playground, with {preventScroll:true}); this is a cross-browser
+       boots (cmd/buzz-wasm, with {preventScroll:true}); this is a cross-browser
        fallback for the few engines that ignore preventScroll - on a viewport-tall page a
        plain focus() would scroll past the title + editor down to that input, so snap back
        to the top once the boot overlay (#loading) is removed. A no-op where preventScroll

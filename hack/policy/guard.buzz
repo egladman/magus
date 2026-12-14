@@ -1,3 +1,5 @@
+namespace agentpolicy;
+
 // This repository's rules for the coding agents that work on it, registered from the root
 // magusfile with magus\guard.command, magus\guard.spawn and magus\guard.write. They are this
 // repository's preference, not a magus default: nothing here is compiled into or shipped
@@ -95,7 +97,6 @@
 // helpers.buzz holds the argv parsing they share. Imports are root-relative because `magus buzz -t` resolves an entry
 // file's imports against the working directory, not the file. An alias the root magusfile
 // already binds (github, changelog) shadows the one here, so these avoid them.
-namespace agentpolicy;
 
 import "std";
 import "magus";
@@ -103,6 +104,7 @@ import "fs";
 import "vcs";
 import "result";
 import "./hack/policy/helpers" as helpers;
+import "./hack/policy/models";
 import "./hack/policy/verdict" as verdict;
 import "./hack/policy/gh" as gh;
 import "./hack/policy/cadence" as cadence;
@@ -585,9 +587,36 @@ export fun judgeSpawn(req: SpawnRequest) > GuardVerdict {
     } catch (e) {
         unreadable = errorText(e);
     }
-    return spawn\decideSpawn(spawnFacts(req), rows: rows, unreadable: unreadable, once: fun (key: str) > bool {
+    final decision = spawn\decideSpawn(spawnFacts(req), rows: rows, unreadable: unreadable, once: fun (key: str) > bool {
         return magus\guard.once(key);
     });
+    if (req.kind != magus\SpawnKind.spawn or req.modelTier == null or decision.decision != magus\GuardDecision.defer) {
+        return decision;
+    }
+    final tier = models\tier(req.modelTier!.name);
+    if (tier == null) { return decision; }
+    var field = "";
+    var expected = "";
+    var supplied = "";
+    if (req.host == "codex") {
+        field = "reasoning_effort";
+        expected = models\newCodex(tier!).effort.value;
+        supplied = req.reasoningEffort;
+    } else if (req.host == "claude-code") {
+        field = "effort";
+        expected = models\newClaude(tier!).effort.value;
+        supplied = req.effort;
+    } else if (req.host == "opencode") {
+        field = "variant";
+        expected = models\newOpenCode(tier!).effort.value;
+        supplied = req.variant;
+    } else if (req.host == "cursor") {
+        field = "model";
+        expected = models\newCursor(tier!).id;
+        supplied = req.model;
+    }
+    if (expected == "" or supplied == expected) { return decision; }
+    return magus\guard.advise("{req.host} {req.modelTier!.name} expects {field}={expected}. The spawn reported '{supplied}'.");
 }
 
 fun spawnFacts(req: SpawnRequest) > spawn\Spawn {

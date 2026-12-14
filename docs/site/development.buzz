@@ -1,7 +1,8 @@
+namespace development;
+
 // site/development.buzz - the /development/ contributor section (renderDevelopment),
 // built from the repo's own docs; pages emit through renderDevelopmentPage (Markdown)
 // or renderDevelopmentPageRaw (pre-rendered HTML).
-namespace development;
 
 import "magus";
 import "result";

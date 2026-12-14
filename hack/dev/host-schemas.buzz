@@ -1,3 +1,5 @@
+namespace hosts;
+
 // host-schemas.buzz refreshes the agent-host schemas vendored under
 // internal/render/testdata/hosts, and says when one has moved upstream.
 //
@@ -22,7 +24,6 @@
 //
 // Run from the workspace root: every path here is relative to it, the way `magus buzz`
 // resolves them.
-namespace hosts;
 
 import "result";
 import "std";

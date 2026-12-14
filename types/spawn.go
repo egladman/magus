@@ -61,7 +61,11 @@ func (k *SpawnKind) UnmarshalText(text []byte) error {
 // Every field is a fact the host reported or magus recorded. A host that does not report
 // a field leaves it empty; nothing here is inferred from a host's name or defaults.
 type SpawnRequest struct {
-	Kind SpawnKind
+	// These are raw child settings. The workspace chooses which field the host uses.
+	ReasoningEffort string
+	Effort          string
+	Variant         string
+	Kind            SpawnKind
 	// Host is the agent host the hook wiring named itself as.
 	Host string
 	// Session is the host's session id for the CALLER, empty when it reported none.

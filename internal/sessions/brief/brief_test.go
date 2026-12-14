@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egladman/magus"
-	_ "github.com/egladman/magus/buzzengine" // Inspect fails without the engine linked
+	_ "github.com/egladman/magus/engine/buzz" // Inspect fails without the engine linked
 	"github.com/egladman/magus/internal/agent"
 	"github.com/egladman/magus/internal/fixture"
 	"github.com/egladman/magus/internal/hint"

@@ -1,8 +1,6 @@
-// site/config.buzz - configuration for THIS site (magus's docs). The single swap
-// point: engine/ reads everything site-specific through the Site's Config, so
-// retargeting this SSG means a different Config here. Nothing under engine/ imports
-// this; render.buzz injects magusConfig() into the Site once at build start.
 namespace config;
+
+// The renderer injects the site configuration once so the engine stays independent of this site.
 
 import "io";
 import "assert";

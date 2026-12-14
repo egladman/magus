@@ -1,3 +1,5 @@
+namespace agentpolicy\commits;
+
 // The commit-subject rule: the message a commit records from the command line, in every
 // version-control tool magus drives: `git commit -m`, `hg commit -m`, `sl commit -m`,
 // `jj commit -m` and `jj describe -m`. A commit made on the base branch lands as written, so
@@ -12,7 +14,6 @@
 // subject, more than one -m, a character outside plain ASCII, a colon (required in a
 // conventional prefix on the base branch, refused elsewhere), the conventional form on
 // the base branch, and no attribution.
-namespace agentpolicy\commits;
 
 import "std";
 import "magus";

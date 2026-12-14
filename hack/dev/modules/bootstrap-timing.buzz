@@ -1,6 +1,6 @@
-// Warm-cache bounds of the bootstrap steps, and the line a step past one prints. A slow step is
-// reported, never refused: slowness is not wrongness, and a refusal would strand the checkout.
 namespace bootstraptiming;
+
+// A slow bootstrap step still leaves a usable checkout.
 
 import "std";
 import "assert";

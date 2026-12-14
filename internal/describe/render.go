@@ -11,6 +11,30 @@ import (
 	"github.com/egladman/magus/types"
 )
 
+// RenderRelated prints the ranking and its explicit continuation.
+func RenderRelated(w io.Writer, r types.KnowledgeRelated) {
+	fmt.Fprintf(w, "%s (weighted, up to two hops)\n", r.Focus)
+	for _, n := range r.Matches {
+		fmt.Fprintf(w, "%.6f\t%s\n", n.Score, n.ID)
+	}
+	if r.Truncated {
+		fmt.Fprintf(w, "Candidate budget reached after %d nodes.\n", r.Walked)
+	}
+	if r.Next != "" {
+		fmt.Fprintln(w, "More:", r.Next)
+	}
+}
+
+// RenderRouting lists query filters followed by their highest-degree entries.
+func RenderRouting(w io.Writer, r types.KnowledgeRouting) {
+	for _, k := range r.Kinds {
+		fmt.Fprintf(w, "kind=%s\t%s\n", k.Kind, strings.Join(k.Anchors, ", "))
+	}
+	for _, p := range r.Projects {
+		fmt.Fprintf(w, "project=%s\t%d targets\t%s\n", p.Path, p.TargetCount, strings.Join(p.KeyTargets, ", "))
+	}
+}
+
 // RenderGraph writes the text form of the target graph: each project's targets and their dependencies.
 func RenderGraph(w io.Writer, out types.TargetGraphOutput) {
 	fmt.Fprintf(w, "definition: %s\n\n", out.Definition)

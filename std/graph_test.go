@@ -231,7 +231,7 @@ func TestRefsReadsTheEvaluationsSymbolGraph(t *testing.T) {
 		_, err := MagusRefs(eval, sym, types.KnowledgeRefsOptions{})
 		require.NoError(t, err)
 	}
-	_, err := MagusQuery(eval, "kind=symbol "+graphSymbol, types.KnowledgeQueryOptions{})
+	_, err := MagusQuery(eval, types.KnowledgeQuery{Kinds: []string{types.KindSymbol}, Text: graphSymbol}, types.KnowledgeQueryOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, []types.GraphRequest{{Symbols: types.AllSymbols}}, ws.reqs)
 }
@@ -581,11 +581,11 @@ func TestConformanceMisconfigurationIsAnError(t *testing.T) {
 // Every query names the weights it ranked under, and a reader context that could not be
 // read is stated beside the answer rather than dropped.
 func TestMagusQueryCarriesItsRanking(t *testing.T) {
-	q, err := MagusQuery(graphContext(t), "kind=target", types.KnowledgeQueryOptions{})
+	q, err := MagusQuery(graphContext(t), types.KnowledgeQuery{Text: "build", Kinds: []string{types.KindTarget}}, types.KnowledgeQueryOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, q.Ranking)
 	assert.Equal(t, knowledge.ShippedWeights().Digest(), q.Ranking.Weights)
-	assert.Contains(t, q.Ranking.Skipped, "reader: workspacegraph: no root magus package linked to read the reader context")
+	assert.Contains(t, q.Ranking.Skipped, "reader: graph: no root magus package linked to read the reader context")
 	require.NotEmpty(t, q.Matches)
 	for _, m := range q.Matches {
 		assert.NotNilf(t, m.Why, "match %s says why it ranked", m.ID)
@@ -634,7 +634,7 @@ func (s *GraphWorkspacesSuite) write(root, rel, body string) {
 
 func (s *GraphWorkspacesSuite) query(q string) types.KnowledgeQueryOutput {
 	ws := &diskGraphWorkspace{root: s.root, cacheDir: s.T().TempDir()}
-	out, err := MagusQuery(types.WithWorkspace(s.T().Context(), ws), q, types.KnowledgeQueryOptions{})
+	out, err := MagusQuery(types.WithWorkspace(s.T().Context(), ws), types.KnowledgeQuery{Expression: q}, types.KnowledgeQueryOptions{})
 	s.Require().NoError(err)
 	return out
 }

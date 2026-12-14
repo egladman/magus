@@ -108,8 +108,8 @@ magus\lifecycle.provider(eol);
 import "spells/github/review" as ghReview;
 magus\review.provider(ghReview);
 
-import "magus/modeltiers" as modeltiers;
-import "./hack/policy/model-tiers" as tierhost;
+import "magus/modeltiers";
+import "./hack/policy/models";
 import "./magusfiles/build/slots" as slots;
 
 magus\slotPolicy(slots\policy);
@@ -124,10 +124,10 @@ final opencodeID = magus\harness.provider(opencode);
 
 magus\modelTiers(modeltiers\ModelTier, default: modeltiers\ModelTier.routine,
     hosts: {
-        cursorID: tierhost\cursor,
-        codexID: tierhost\codex,
-        claudeID: tierhost\claude,
-        opencodeID: tierhost\opencode,
+        cursorID: models\cursor,
+        codexID: models\codex,
+        claudeID: models\claude,
+        opencodeID: models\opencode,
     },
     bounds: modeltiers\bounds, skills: modeltiers\skills);
 
@@ -180,8 +180,8 @@ magus\project({
         "internal/hint/testdata/*",
         "internal/jobs/testdata/*",
         "benchmarks/agent/internal/bench/testdata/*",
-        // Embedded in the textrank package, and no other glob matches it.
-        "internal/textrank/weights.json",
+        // Embedded in the rank package, and no other glob matches it.
+        "internal/graph/knowledge/rank/weights.json",
         // The retrieval eval's judgments and its holdout ledger.
         "testdata/retrieval/*",
         // Embedded in the binary, and no other glob matches it.
@@ -276,6 +276,12 @@ magus\project({
         // 8m1s, advice-test 3m44s in run 44535631777) and a red main never stores entries, so
         // the first run after a red stretch needs the headroom.
         "test": {
+            "timeout": "60m",
+            "memory_mb": 10240,
+            "slots": 4,
+            "sandbox": {"allow": if (os\platform()[0] == "linux") [{"path": "/proc", "mode": "ro"}] else []},
+        },
+        "race-test": {
             "timeout": "60m",
             "memory_mb": 10240,
             "slots": 4,
@@ -2975,6 +2981,36 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     // Declared so coverage_render finds the profiles after a cache hit.
     // A glob: a narrowed run writes only keyed profiles.
     ctx.writesFiles([".magus/coverage*.out"]);
+    ctx.needs(buzz_test, proofreadlib\proofread_build);
+    final ran = raced_test(ctx, args: args, coverage: "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args));
+    if (ran.error -> e) { throw e.message; }
+    final settled = cov\settle(cov\Profiles{ whole = COVERAGE_PROFILE, cmd = CMD_MAGUS_PROFILE, hand = COVERAGE_HAND_PROFILE,
+        every = ".magus/coverage*.out" }, args: args, gomod: fs\readFile("go.mod"));
+    if (settled.error != null) {
+        throw settled.error!.message;
+    }
+    // No percentage floor: removing well-covered code would trip one. The
+    // touched-functions-keep-change-risk-under-10 lint rule holds each changed
+    // file's covered lines against its base instead.
+}
+
+// Tests of the magus CLI, without -race: its TestScripts re-exec the
+// raced binary hundreds of times. test settles its profile.
+export fun cli_test(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, proofreadlib\proofread_build);
+    ctx.writesFiles([".magus/coverage.cmd*.out"]);
+    test_inputs(ctx);
+    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
+        {"args": ["-covermode=atomic", "-coverprofile=" + cov\profilePath(CMD_MAGUS_PROFILE, args: args), CMD_MAGUS_PKG] + args});
+}
+
+final CMD_MAGUS_PKG = "./cmd/magus";
+final CMD_MAGUS_PROFILE = ".magus/coverage.cmd.out";
+
+final COVERAGE_PROFILE = ".magus/coverage.out";
+final COVERAGE_HAND_PROFILE = ".magus/coverage.hand.out";
+
+fun test_inputs(ctx: magus\Context) > void {
     // ctx.readsFiles replaces the target's footprint, so the suite's whole tree is restated.
     // The Markdown and fixtures are enumerated: a test reading a file outside these roots
     // replays a stale pass when that file changes.
@@ -3000,59 +3036,27 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["console/src/styles/base/tokens.css", "console/src/apps/graph/graph.css",
                     "console/src/apps/graph/main.ts", "console/src/apps/graph/shapes.ts"]);
     ctx.readsFiles(["MAGUS.md"]);
-    // The guard's pull-request-text test runs the binary proofread-build links.
-    ctx.needs(buzz_test, proofreadlib\proofread_build);
-    // Explicit args replace go-test's `./...` default and the `-- -run` passthrough, hence
-    // `args`.
-    final raced = raced_packages(ctx);
-    if (raced.error != null) { throw raced.error!.message; }
-    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-race", "-timeout=15m", "-covermode=atomic", "-coverprofile=" + cov\profilePath(COVERAGE_PROFILE, args: args)] + raced.value! + args});
-    final settled = cov\settle(cov\Profiles{ whole = COVERAGE_PROFILE, cmd = CMD_MAGUS_PROFILE, hand = COVERAGE_HAND_PROFILE,
-        every = ".magus/coverage*.out" }, args: args, gomod: fs\readFile("go.mod"));
-    if (settled.error != null) {
-        throw settled.error!.message;
+}
+
+// Runs the race-enabled suite separately from the CLI and Buzz suites.
+export fun race_test(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(generate, harness_install, proofreadlib\proofread_build);
+    final ran = raced_test(ctx, args: args, coverage: "-cover");
+    if (ran.error -> e) { throw e.message; }
+}
+
+fun raced_test(ctx: magus\Context, args: [str], coverage: str) > result\Result::<bool> {
+    try {
+        test_inputs(ctx);
+        final raced = raced_packages(ctx);
+        if (raced.error -> e) { return result\Result::<bool>{ error = e }; }
+        go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
+            {"args": ["-race", "-timeout=15m", "-covermode=atomic", coverage] + raced.value! + args});
+        return result\ok::<bool>(true);
+    } catch (err: any) {
+        return result\caught::<bool>(err, doing: "run the raced Go packages");
     }
-    // No percentage floor: removing well-covered code would trip one. The
-    // touched-functions-keep-change-risk-under-10 lint rule holds each changed
-    // file's covered lines against its base instead.
 }
-
-// Tests of the magus CLI, without -race: its TestScripts re-exec the
-// raced binary hundreds of times. test settles its profile.
-export fun cli_test(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(generate, proofreadlib\proofread_build);
-    ctx.writesFiles([".magus/coverage.cmd*.out"]);
-    // test's list, copied: each target's own ctx takes a literal list.
-    ctx.readsFiles(["**/*.go", "**/*.txtar", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
-                    "go.mod", "go.sum", "go.work", "go.work.sum",
-                    "**/*.buzz", "mise.toml", "magus.yaml",
-                    "**/*.lock",
-                    "internal/agent/skills/**", "internal/agent/agents-section.md",
-                    "docs/reference/codes/**/*.md",
-                    "docs/guides/jobs.md", "docs/guides/jobs/*.md",
-                    "internal/hint/testdata/*", "internal/jobs/testdata/*",
-                    "internal/queue/testdata/**",
-                    "benchmarks/agent/internal/bench/testdata/*",
-                    "internal/selfupdate/release-keys.json"]);
-    ctx.readsFiles(["benchmarks/agent/internal/pricing/rates.json"]);
-    ctx.readsFiles([".github/actions/setup-magus/action.yml", "docs/gen/install",
-                    ".github/workflows/ci.yaml", ".github/workflows/queue.yaml"]);
-    ctx.readsFiles(["docs/guides/integrations/agents/*.buzz",
-                    "docs/guides/integrations/agents/lib/*.buzz", "docs/guides/integrations/agents/*.json",
-                    "docs/guides/integrations/agents/*.ts", "docs/src/styles/site.css"]);
-    ctx.readsFiles(["console/src/styles/base/tokens.css", "console/src/apps/graph/graph.css",
-                    "console/src/apps/graph/main.ts", "console/src/apps/graph/shapes.ts"]);
-    ctx.readsFiles(["MAGUS.md"]);
-    go["go-test"](ctx.withEnv({"GOEXPERIMENT": "jsonv2"}),
-        {"args": ["-covermode=atomic", "-coverprofile=" + cov\profilePath(CMD_MAGUS_PROFILE, args: args), CMD_MAGUS_PKG] + args});
-}
-
-final CMD_MAGUS_PKG = "./cmd/magus";
-final CMD_MAGUS_PROFILE = ".magus/coverage.cmd.out";
-
-final COVERAGE_PROFILE = ".magus/coverage.out";
-final COVERAGE_HAND_PROFILE = ".magus/coverage.hand.out";
 
 fun raced_packages(ctx: magus\Context) > result\Result::<[str]> {
     try {
@@ -3476,7 +3480,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     // Type-checks the playground for wasm, which nothing else in ci does. Stock go, not
     // TinyGo; not ./..., since the server does not build for wasm.
     os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
-        _ = proc\exec("go", ["build", "-o", "/dev/null", "./cmd/buzz-playground"]);
+        _ = proc\exec("go", ["build", "-o", "/dev/null", "./cmd/buzz-wasm"]);
     });
     markdown.markdownlint(ctx);
     // Named rather than walked: markdown.typos walks the project directory, which here is
@@ -3496,6 +3500,23 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
         throw "lint: malformed changelog fragment(s); changes/README.md has the format:\n  "
             + malformed.join("\n  ");
     }
+}
+
+export fun buzz_wasm(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(gopherbuzz\build);
+    ctx.readsFiles(["libs/text/*.go", "libs/text/search/*.go", "cmd/buzz-wasm/*.go",
+                    "cmd/buzz-wasm/hello.buzz", "go.mod", "go.sum", "mise.toml"]);
+    ctx.writesFiles(["cmd/buzz-wasm/gen/buzz.wasm", "cmd/buzz-wasm/gen/wasm_exec.js"]);
+    final dir = "cmd/buzz-wasm/gen";
+    final wasm = fs\join(dir, "buzz.wasm");
+    fs\mkdirAll(dir);
+    os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
+        _ = proc\exec("go", ["build", "-trimpath", "-ldflags=-s -w", "-o", wasm, "./cmd/buzz-wasm"]);
+    });
+    _ = proc\exec("wasm-opt", ["-Oz", "--enable-bulk-memory", "--enable-sign-ext",
+        "--enable-nontrapping-float-to-int", wasm, "-o", wasm]);
+    final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
+    fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", fs\join(dir, "wasm_exec.js"));
 }
 
 // lintFiles is lint over the files among args that exist; only a finding at one of them fails.
@@ -3604,11 +3625,17 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     // go-build's harness install writes the hook files harness-drift reads (MGS4008). The
     // order lives here, not in harness-drift, so a worker's bare lint never builds.
     ctx.needs(build);
+    if (ctx.hasCharm("gha")) {
+        // Direct dependencies become separately schedulable units in the saved plan.
+        ctx.needs(lint, race_test, cli_test, advice_test, buzz_test);
+        if (ctx.hasCharm("integration")) { ctx.needs(compress_cgo_test, completion_test); }
+    } else {
+        ctx.needs(lint, test);
+    }
     if (!advisories\inheritedFatal(args)) {
-        ctx.needs(lint, build, test, security);
+        ctx.needs(security);
         return;
     }
-    ctx.needs(lint, build, test);
     security(ctx, args: args);
 }
 

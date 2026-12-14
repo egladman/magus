@@ -4,7 +4,6 @@
 // is a layout (a terminal frame, a card grid, a command table), not prose with headings.
 // It goes through the shared renderPage() pipeline, so it carries the same nav, footer,
 // theme, search record and CSP as every other page.
-namespace landing;
 
 import "fs";
 import "result";

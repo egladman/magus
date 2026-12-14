@@ -1,3 +1,5 @@
+namespace onactions;
+
 // Runs a magus command on a GitHub-hosted runner the way it would run here: a prefix, like
 // sudo or nice, in front of the command you would type. This repository's glue, not part
 // of magus; docs/decisions/0004-running-a-branch-on-a-hosted-runner.md says what it is for
@@ -13,7 +15,6 @@
 // the second --keep to magus. Every step talks to github.com through `gh`, which holds the
 // laptop's token. The decisions are pure functions tested at the bottom, with gh, git and
 // the clock stubbed.
-namespace onactions;
 
 import "flags";
 import "fs";

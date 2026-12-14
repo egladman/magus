@@ -1,10 +1,11 @@
+namespace page;
+
 // engine/page.buzz - the page layer: wraps finished HTML content in a complete chrome
 // document and writes it to gen/. renderPage is the shared template every page funnels
 // through (head, nav, footer, TOC, pager, CSP); renderFile drives a Markdown
 // source through it; renderPager builds prev/next; substituteVersionTokens swaps
 // __MAGUS_VERSION__; render404/writeOffline are the two standalone pages. Flat-imported by
 // render.buzz and every writer module; it sits below the writers that call it.
-namespace page;
 
 import "markdown";
 import "result";

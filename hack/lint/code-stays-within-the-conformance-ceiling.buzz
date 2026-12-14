@@ -1,8 +1,7 @@
-// Tier 2, measured shape: a file the change touches may not hold more violations of a metric
-// the conformance ceiling policy checks than it held at the base revision, and an item already
-// past its anchor there may not grow; a drop is progress. Tier 3, judgment: every other metric
-// is advice. The imported ceiling module judges the measurements.
 namespace conformanceceilingrule;
+
+// The ceiling policy compares changed files with the base revision. Metrics
+// outside that policy are advisory.
 
 import "assert";
 import "std";

@@ -1,10 +1,11 @@
+namespace render;
+
 // render.buzz - the docs SSG composition root. magusfile.buzz imports it and calls the
 // exported entry points: site_render() (sets the input paths on Site and runs the whole
 // render) and updateUrlLock(). The rendering machinery lives across the engine/ and site/
 // modules flat-imported below; this file wires them and holds the Site-coupled steps that
 // must sit at the root. A flat sibling of magusfile.buzz, resolvable via buzz's
 // project-relative import search paths.
-namespace render;
 
 import "magus";
 import "result";

@@ -1831,6 +1831,73 @@ func ObjectKnowledgeRefsOutput(v types.KnowledgeRefsOutput, enums ffi.EnumCases)
 	return out
 }
 
+func ObjectRelatedNode(v types.RelatedNode) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("id", vm.StringValue(v.ID))
+	out.MapSet("score", vm.FloatValue(float64(v.Score)))
+	out.MapSet("hops", vm.IntValue(int64(v.Hops)))
+	return out
+}
+
+func ObjectKnowledgeRelated(v types.KnowledgeRelated) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("focus", vm.StringValue(v.Focus))
+	out.MapSet("walked", vm.IntValue(int64(v.Walked)))
+	out.MapSet("truncated", vm.BoolValue(v.Truncated))
+	itemsMatches := make([]vm.Value, len(v.Matches))
+	for indexMatches := range v.Matches {
+		itemsMatches[indexMatches] = ObjectRelatedNode(v.Matches[indexMatches])
+	}
+	out.MapSet("matches", vm.ListValue(itemsMatches))
+	out.MapSet("nextLimit", vm.IntValue(int64(v.NextLimit)))
+	out.MapSet("next", vm.StringValue(v.Next))
+	return out
+}
+
+func ObjectKnowledgeRoutingKind(v types.KnowledgeRoutingKind) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("kind", vm.StringValue(v.Kind))
+	out.MapSet("count", vm.IntValue(int64(v.Count)))
+	itemsAnchors := make([]vm.Value, len(v.Anchors))
+	for indexAnchors := range v.Anchors {
+		itemsAnchors[indexAnchors] = vm.StringValue(v.Anchors[indexAnchors])
+	}
+	out.MapSet("anchors", vm.ListValue(itemsAnchors))
+	out.MapSet("fromBinary", vm.BoolValue(v.FromBinary))
+	return out
+}
+
+func ObjectKnowledgeRoutingProject(v types.KnowledgeRoutingProject) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("targetCount", vm.IntValue(int64(v.TargetCount)))
+	itemsKeyTargets := make([]vm.Value, len(v.KeyTargets))
+	for indexKeyTargets := range v.KeyTargets {
+		itemsKeyTargets[indexKeyTargets] = vm.StringValue(v.KeyTargets[indexKeyTargets])
+	}
+	out.MapSet("keyTargets", vm.ListValue(itemsKeyTargets))
+	return out
+}
+
+func ObjectKnowledgeRouting(v types.KnowledgeRouting) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("apiVersion", vm.StringValue(string(v.APIVersion)))
+	out.MapSet("catalogFingerprint", vm.StringValue(v.CatalogFingerprint))
+	out.MapSet("nodeCount", vm.IntValue(int64(v.NodeCount)))
+	out.MapSet("edgeCount", vm.IntValue(int64(v.EdgeCount)))
+	itemsKinds := make([]vm.Value, len(v.Kinds))
+	for indexKinds := range v.Kinds {
+		itemsKinds[indexKinds] = ObjectKnowledgeRoutingKind(v.Kinds[indexKinds])
+	}
+	out.MapSet("kinds", vm.ListValue(itemsKinds))
+	itemsProjects := make([]vm.Value, len(v.Projects))
+	for indexProjects := range v.Projects {
+		itemsProjects[indexProjects] = ObjectKnowledgeRoutingProject(v.Projects[indexProjects])
+	}
+	out.MapSet("projects", vm.ListValue(itemsProjects))
+	return out
+}
+
 func ObjectKnowledgeGodNode(v types.KnowledgeGodNode) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("id", vm.StringValue(v.ID))
@@ -5452,6 +5519,9 @@ func ObjectSpawnTarget(v types.SpawnTarget, enums ffi.EnumCases) vm.Value {
 
 func ObjectSpawnRequest(v types.SpawnRequest, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
+	out.MapSet("reasoningEffort", vm.StringValue(v.ReasoningEffort))
+	out.MapSet("effort", vm.StringValue(v.Effort))
+	out.MapSet("variant", vm.StringValue(v.Variant))
 	out.MapSet("kind", enums.Case("SpawnKind", string(v.Kind)))
 	out.MapSet("host", vm.StringValue(v.Host))
 	out.MapSet("session", vm.StringValue(v.Session))
@@ -6201,6 +6271,13 @@ func ObjectImageFile(v imagetypes.File) vm.Value {
 	return out
 }
 
+func ObjectKnowledgeFocus(v types.KnowledgeFocus) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("id", vm.StringValue(v.ID))
+	out.MapSet("path", vm.StringValue(v.Path))
+	return out
+}
+
 func ObjectForgePull(v types.ForgePull) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("number", vm.IntValue(int64(v.Number)))
@@ -6620,8 +6697,52 @@ func ObjectPullList(v types.PullList) vm.Value {
 	return out
 }
 
-func ObjectKnowledgeQueryOptions(v types.KnowledgeQueryOptions) vm.Value {
+func ObjectKnowledgeQuery(v types.KnowledgeQuery, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
+	out.MapSet("text", vm.StringValue(v.Text))
+	itemsKinds := make([]vm.Value, len(v.Kinds))
+	for indexKinds := range v.Kinds {
+		itemsKinds[indexKinds] = vm.StringValue(v.Kinds[indexKinds])
+	}
+	out.MapSet("kinds", vm.ListValue(itemsKinds))
+	itemsProjects := make([]vm.Value, len(v.Projects))
+	for indexProjects := range v.Projects {
+		itemsProjects[indexProjects] = vm.StringValue(v.Projects[indexProjects])
+	}
+	out.MapSet("projects", vm.ListValue(itemsProjects))
+	out.MapSet("idPattern", vm.StringValue(v.IDPattern))
+	itemsLanguages := make([]vm.Value, len(v.Languages))
+	for indexLanguages := range v.Languages {
+		itemsLanguages[indexLanguages] = vm.StringValue(v.Languages[indexLanguages])
+	}
+	out.MapSet("languages", vm.ListValue(itemsLanguages))
+	itemsFamilies := make([]vm.Value, len(v.Families))
+	for indexFamilies := range v.Families {
+		itemsFamilies[indexFamilies] = vm.StringValue(v.Families[indexFamilies])
+	}
+	out.MapSet("families", vm.ListValue(itemsFamilies))
+	itemsTouches := make([]vm.Value, len(v.Touches))
+	for indexTouches := range v.Touches {
+		itemsTouches[indexTouches] = enums.Case("RelationID", string(v.Touches[indexTouches]))
+	}
+	out.MapSet("touches", vm.ListValue(itemsTouches))
+	out.MapSet("expression", vm.StringValue(v.Expression))
+	return out
+}
+
+func ObjectKnowledgeQueryOptions(v types.KnowledgeQueryOptions, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	itemsRelations := make([]vm.Value, len(v.Relations))
+	for indexRelations := range v.Relations {
+		itemsRelations[indexRelations] = enums.Case("RelationID", string(v.Relations[indexRelations]))
+	}
+	out.MapSet("relations", vm.ListValue(itemsRelations))
+	itemsReaderPaths := make([]vm.Value, len(v.ReaderPaths))
+	for indexReaderPaths := range v.ReaderPaths {
+		itemsReaderPaths[indexReaderPaths] = vm.StringValue(v.ReaderPaths[indexReaderPaths])
+	}
+	out.MapSet("readerPaths", vm.ListValue(itemsReaderPaths))
+	out.MapSet("withoutReader", vm.BoolValue(v.WithoutReader))
 	out.MapSet("budget", vm.IntValue(int64(v.Budget)))
 	out.MapSet("limit", vm.IntValue(int64(v.Limit)))
 	out.MapSet("offset", vm.IntValue(int64(v.Offset)))
@@ -6939,6 +7060,12 @@ func ObjectImageRegistryAuth(v imagetypes.RegistryAuth) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("username", vm.StringValue(v.Username))
 	out.MapSet("password", ObjectSecret(v.Password))
+	return out
+}
+
+func ObjectKnowledgeRelatedOptions(v types.KnowledgeRelatedOptions) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("limit", vm.IntValue(int64(v.Limit)))
 	return out
 }
 

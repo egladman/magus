@@ -25,22 +25,21 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/ci/forecast"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/deps"
 	"github.com/egladman/magus/internal/file"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/graph/knowledge/warm"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/hostmodules"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/internal/notes"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/internal/readlog"
 	"github.com/egladman/magus/internal/sessions"
 	"github.com/egladman/magus/internal/spell"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/internal/ward"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/session"
 	"github.com/egladman/magus/libs/xdg"
@@ -51,9 +50,8 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// workspacegraph cannot import this package, so the builders are registered from here.
-func init() { //nolint:gochecknoinits // workspacegraph cannot import this package, so the builders register from here
-	workspacegraph.Register(workspacegraph.Builders{
+func init() { //nolint:gochecknoinits // Workspace graph builders need the root evaluation.
+	graph.Register(graph.Builders{
 		BuildGlobal:            buildGlobalKnowledgeGraph,
 		Build:                  buildKnowledgeGraph,
 		MergeSymbols:           mergeWorkspaceSymbols,
@@ -629,13 +627,12 @@ func gatherKnowledgeInputs(ctx context.Context, src knowledgeSources, refresh bo
 		in.Modules = allModuleEntries()
 		in.Diagnostics = append(types.AllDiagnosticCodes(), workspaceDiagnosticCodes(src.root, cfg.Diagnostics)...)
 		in.DiagnosticDocs = cfg.Diagnostics.Resolver()
-		in.Packages = loadKnowledgePackages(ctx, src.projects, src.log)
+		in.Packages = graph.LoadPackages(ctx, src.projects, src.log)
 		in.ManifestFiles = knowledge.ManifestFiles(src.projects)
 		in.VCSAuthorship = cfg.Knowledge.VCS.Authorship == nil || *cfg.Knowledge.VCS.Authorship
 		in.DeclaredSpells = declaredSpellSet(src.projects)
 		in.NotesPath = cfg.Knowledge.Notes.Shared
-		in.Notes = loadKnowledgeNotesAt(src.root, cfg.Knowledge.Notes.Shared, notes.ScopeShared)
-		in.PrivateNotes = loadKnowledgeNotesAt(src.root, cfg.Knowledge.Notes.Private, notes.ScopePrivate)
+		in.Notes, in.PrivateNotes = graph.LoadNotes(src.root, cfg.Knowledge.Notes.Shared, cfg.Knowledge.Notes.Private)
 	}
 	if needs(knowledge.ClassRuntime) {
 		in.Runtime = knowledge.LoadRuntimeEvents(src.cacheDir)
@@ -748,14 +745,7 @@ func knowledgeStamps(ctx context.Context, src knowledgeSources, store *knowledge
 		for _, p := range ignoreSources {
 			h.Path(p)
 		}
-		for _, s := range []struct {
-			scope    notes.Scope
-			declared string
-		}{{notes.ScopeShared, src.cfg.Knowledge.Notes.Shared}, {notes.ScopePrivate, src.cfg.Knowledge.Notes.Private}} {
-			if dir, err := notes.Dir(src.root, s.scope, s.declared); err == nil {
-				h.Path(dir)
-			}
-		}
+		graph.HashNotes(h, src.root, src.cfg.Knowledge.Notes.Shared, src.cfg.Knowledge.Notes.Private)
 		for _, p := range src.projects.Projects {
 			for _, m := range p.Manifests {
 				h.Path(filepath.Join(p.Dir, m))
@@ -950,14 +940,7 @@ func knowledgeFastStamps(ctx context.Context, cfg config.Config, root, cacheDir 
 			}
 			h.Dirs(filepath.Join(cacheDir, "providers"))
 			foldEvaluationReads(h, reads, known)
-			for _, s := range []struct {
-				scope    notes.Scope
-				declared string
-			}{{notes.ScopeShared, cfg.Knowledge.Notes.Shared}, {notes.ScopePrivate, cfg.Knowledge.Notes.Private}} {
-				if dir, err := notes.Dir(root, s.scope, s.declared); err == nil {
-					h.Path(dir)
-				}
-			}
+			graph.HashNotes(h, root, cfg.Knowledge.Notes.Shared, cfg.Knowledge.Notes.Private)
 			out[knowledge.ClassDomain] = h.Sum()
 		}
 	}
@@ -971,67 +954,6 @@ func knowledgeFastStamps(ctx context.Context, cfg config.Config, root, cacheDir 
 			h.Dirs(filepath.Join(cacheDir, "outputs"))
 			out[knowledge.ClassRuntime] = h.Sum()
 		}
-	}
-	return out
-}
-
-// loadKnowledgePackages reads each project's third-party dependencies out of the
-// manifests ProjectEntry already resolved, for the @packages shard.
-//
-// It reads ProjectEntry rather than reaching back into the spell registry because the
-// existence check has already been done: ProjectEntry.Manifests holds the candidates
-// that actually exist in the project's directory, in declared order. There is nothing
-// to re-derive here, only a file to read.
-//
-// deps.Readers says which manifests are read and with which lockfiles. go.mod states
-// exact versions and is read alone; every other manifest holds ranges and is read with
-// the lockfile ProjectEntry.Lockfiles resolved for it, which is workspace-relative
-// because a lock may be hoisted above the project. Best-effort throughout: an
-// unreadable or unparsable file contributes no packages rather than failing the build.
-// A manifest that needs a lock and yields nothing gets one info line per project, so a
-// missing or unread lockfile is visible rather than an empty inventory.
-func loadKnowledgePackages(ctx context.Context, projects types.ProjectsOutput, log *slog.Logger) map[string][]types.KnowledgePackage {
-	out := map[string][]types.KnowledgePackage{}
-	for _, p := range projects.Projects {
-		if p.Dir == "" {
-			continue
-		}
-		var unread []string
-		for _, manifest := range p.Manifests {
-			r, ok := deps.Readers[manifest]
-			if !ok {
-				continue
-			}
-			lock := ""
-			for _, l := range p.Lockfiles {
-				if r.UnderstandsLock(l) {
-					lock = filepath.Join(projects.Workspace, filepath.FromSlash(l))
-					break
-				}
-			}
-			pkgs := r.Read(filepath.Join(p.Dir, manifest), lock)
-			out[p.Path] = append(out[p.Path], pkgs...)
-			if len(r.Locks) == 0 || len(pkgs) > 0 {
-				continue
-			}
-			if lock != "" {
-				unread = append(unread, fmt.Sprintf("%s read, %s pinned none of its dependencies (a format this reader does not understand, or none declared); no %s nodes for %s",
-					manifest, filepath.Base(lock), r.Manager, p.Path))
-			} else {
-				unread = append(unread, fmt.Sprintf("%s read, no lockfile it understands (%s); no %s nodes for %s",
-					manifest, strings.Join(r.Locks, ", "), r.Manager, p.Path))
-			}
-		}
-		if len(out[p.Path]) == 0 {
-			delete(out, p.Path)
-		}
-		if len(unread) > 0 {
-			log.InfoContext(ctx, "a manifest yielded no package versions",
-				slog.String("project", p.Path), slog.String("detail", strings.Join(unread, "; ")))
-		}
-	}
-	if len(out) == 0 {
-		return nil
 	}
 	return out
 }
@@ -1073,64 +995,6 @@ func loadKnowledgeTimings(ctx context.Context, cfg config.Config) []types.Knowle
 		}
 		return cmp.Compare(a.Target, b.Target)
 	})
-	return out
-}
-
-// loadKnowledgeNotesAt resolves one of the two declared notes stores and reads it,
-// yielding nothing when that store is not declared. The scopes differ in exactly one
-// way: whether the location may sit outside the repository.
-func loadKnowledgeNotesAt(root, declared string, scope notes.Scope) []types.KnowledgeNote {
-	dir, err := notes.Dir(root, scope, declared)
-	if err != nil {
-		return nil // not declared, or declared badly: notes verify says so
-	}
-	return loadKnowledgeNotes(root, dir, string(scope))
-}
-
-// loadKnowledgeNotes reads the declared notes store and maps each note's anchors to the
-// node IDs the graph uses, so assembly can drop the ones that do not resolve.
-//
-// Best effort by design: an undeclared store, a missing directory, or an unreadable entry
-// yields no notes rather than an error. A note the reader cannot parse is `magus notes
-// verify`'s to report with a repair hint; failing a graph build over it would take the
-// whole workspace down for one bad markdown file.
-func loadKnowledgeNotes(root, dir, scope string) []types.KnowledgeNote {
-	found, _, err := notes.Inspect(dir)
-	if err != nil || len(found) == 0 {
-		return nil
-	}
-	// A shared store is inside the checkout, so its notes get a workspace-relative path
-	// that @vcs can attribute to an author. A private store may be anywhere, so there is
-	// no relative path and no attribution to be had: the absolute path is the honest
-	// Source, and a blank author is the honest answer rather than a fabricated one.
-	//
-	// Taken from each note's own file rather than rebuilt from its name: a note that
-	// declares an id is identified by that id and not by where the file sits, so a rebuilt
-	// path stops naming a real file the moment someone renames the note, and @vcs then
-	// attributes nothing, because no such path was ever committed.
-	relPath := func(p string) string {
-		r, rerr := filepath.Rel(root, p)
-		if rerr != nil || strings.HasPrefix(r, "..") {
-			return filepath.ToSlash(p)
-		}
-		return filepath.ToSlash(r)
-	}
-	out := make([]types.KnowledgeNote, 0, len(found))
-	for _, n := range found {
-		anchors := make([]string, 0, len(n.Anchors))
-		for _, a := range n.Anchors {
-			if id := knowledge.AnchorNodeID(string(a.Kind), a.Target, scope); id != "" {
-				anchors = append(anchors, id)
-			}
-		}
-		out = append(out, types.KnowledgeNote{
-			Name:    n.Name,
-			Title:   n.Title,
-			Path:    relPath(n.Path),
-			Tags:    n.Tags,
-			Anchors: anchors,
-		})
-	}
 	return out
 }
 
@@ -1668,7 +1532,7 @@ func symbolIndexTimes(decls []resolvedSymbolIndex) map[string]time.Time {
 // names[0] is the identifier a rename targets. An empty set verifies nothing (see
 // symbols.Verify), which is the conservative outcome for an index that names the symbol
 // nowhere.
-func workspaceSymbolOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (read SymbolOccurrenceRead, ok bool) {
+func workspaceSymbolOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, key string) (read types.SymbolOccurrenceRead, ok bool) {
 	reads, ok := workspaceSymbolsOccurrences(ctx, ws, root, cfg, log, []string{key})
 	return reads[key], ok
 }
@@ -1678,7 +1542,7 @@ func workspaceSymbolOccurrences(ctx context.Context, ws types.Inspector, root st
 // projects, resolving the declarations and decoding a stale index each happen once, not once
 // per key. Every key has an entry in the result, empty when nothing names it. ok is false when
 // the probe itself could not run.
-func workspaceSymbolsOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, keys []string) (reads map[string]SymbolOccurrenceRead, ok bool) {
+func workspaceSymbolsOccurrences(ctx context.Context, ws types.Inspector, root string, cfg config.Config, log *slog.Logger, keys []string) (reads map[string]types.SymbolOccurrenceRead, ok bool) {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -1704,7 +1568,7 @@ func workspaceSymbolsOccurrences(ctx context.Context, ws types.Inspector, root s
 // which indexes exist. The declarations are resolved once, each index is opened once and decoded at most once, and each source file is
 // read once to verify every key's sites. Every key's read carries the same Unreadable gaps,
 // since a hole in an index is a hole for each symbol.
-func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []string) map[string]SymbolOccurrenceRead {
+func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []string) map[string]types.SymbolOccurrenceRead {
 	log := in.log
 	dirByPath := map[string]string{}
 	for _, p := range in.projects.Projects {
@@ -1730,7 +1594,7 @@ func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []strin
 	// Every declared index is read, not just the defining project's: a symbol defined in
 	// one project is referenced from others, and a rewrite that stopped at the definition's
 	// own index would leave every cross-project call site untouched.
-	reads := make(map[string]SymbolOccurrenceRead, len(keys))
+	reads := make(map[string]types.SymbolOccurrenceRead, len(keys))
 	// A platform twin's sites are its base key's: the index names the key, not the file.
 	asked := keys
 	keys = make([]string, 0, len(asked))
@@ -1811,7 +1675,7 @@ func symbolsOccurrences(ctx context.Context, in symbolIngestInputs, keys []strin
 		read.Unreadable = slices.Clone(unreadable)
 		reads[key] = read
 	}
-	out := make(map[string]SymbolOccurrenceRead, len(asked))
+	out := make(map[string]types.SymbolOccurrenceRead, len(asked))
 	for _, key := range asked {
 		out[key] = reads[symbols.TwinBase(key)]
 	}
@@ -1842,11 +1706,6 @@ func mergeOccurrenceFiles(in []types.SymbolOccurrenceFile) []types.SymbolOccurre
 	}
 	return out
 }
-
-// SymbolOccurrenceRead is what [Magus.SymbolOccurrences] could read: the verified sites,
-// the spellings they were checked against, and every declared index that exists but
-// yielded nothing usable, which a caller folds into its coverage gaps.
-type SymbolOccurrenceRead = workspacegraph.SymbolOccurrenceRead
 
 // symbolGaps is the testable half of SymbolGaps: it takes the same resolved inputs
 // loadKnowledgeSymbols does, so the two cannot disagree about which indexes exist.
@@ -1913,13 +1772,13 @@ func (m *Magus) SymbolGaps(ctx context.Context) ([]types.KnowledgeSymbolGap, boo
 // appears, read from the same declared indexes the graph is built from, and false when
 // the probe could not run. It pairs with SymbolGaps, since the two answers are read
 // together.
-func (m *Magus) SymbolOccurrences(ctx context.Context, key string) (SymbolOccurrenceRead, bool) {
+func (m *Magus) SymbolOccurrences(ctx context.Context, key string) (types.SymbolOccurrenceRead, bool) {
 	return workspaceSymbolOccurrences(ctx, m, m.Root(), m.cfg, slog.Default(), key)
 }
 
 // SymbolsOccurrences is SymbolOccurrences for several keys in one pass over the declared
 // indexes. Every key has an entry in the result, empty when nothing names it.
-func (m *Magus) SymbolsOccurrences(ctx context.Context, keys []string) (map[string]SymbolOccurrenceRead, bool) {
+func (m *Magus) SymbolsOccurrences(ctx context.Context, keys []string) (map[string]types.SymbolOccurrenceRead, bool) {
 	return workspaceSymbolsOccurrences(ctx, m, m.Root(), m.cfg, slog.Default(), keys)
 }
 
@@ -2385,12 +2244,7 @@ func (a remoteShardAdapter) PutShard(ctx context.Context, key string, r io.Reade
 	return a.ns.Put(ctx, key, r)
 }
 
-// usePublishedShards installs a read-only shard source on ws, consulted whenever the
-// knowledge store reaches for a shard it does not hold. Nothing is fetched here. See
-// workspacegraph.PublishedShards.
-//
-// A ws that is not a *Magus is ignored: a caller holding some other Inspector has no
-// store for this to back.
+// usePublishedShards installs a read-only source for missing shards without fetching them.
 func usePublishedShards(ws types.Inspector, r knowledge.RemoteShards) {
 	switch w := ws.(type) {
 	case *Magus:
@@ -2402,12 +2256,7 @@ func usePublishedShards(ws types.Inspector, r knowledge.RemoteShards) {
 	}
 }
 
-// shardChain reads from each backing in order and writes only to the FIRST. The build
-// cache is the writable one; a published artifact is republished whole, so a later link
-// has nothing to accept (see workspacegraph.PublishedShards).
-//
-// Any read error moves to the next link and the last one's error is returned, so one
-// unreachable backing cannot mask a hit from another.
+// shardChain reads in order and writes only to the first store.
 type shardChain []knowledge.RemoteShards
 
 func (c shardChain) GetShard(ctx context.Context, key string) (io.ReadCloser, error) {
@@ -2466,11 +2315,11 @@ func remoteShards(ws types.Inspector) knowledge.RemoteShards { //nolint:ireturn 
 // after knowledgeGraph), so the lazy classes must be current too. The holder adds an
 // in-memory cache that is trusted only while WatchKnowledgeGraph has a watcher
 // invalidating it.
-func (m *Magus) warmKnowledgeGraph() *warmGraph {
+func (m *Magus) warmKnowledgeGraph() *warm.Graph {
 	m.warmGraphOnce.Do(func() {
 		root := m.Root()
 		cfg := m.cfg
-		m.warmGraph = newWarmGraph(func(ctx context.Context, refresh bool) (*knowledge.Graph, error) {
+		m.warmGraph = warm.New(func(ctx context.Context, refresh bool) (*knowledge.Graph, error) {
 			g, err := ensureKnowledgeGraph(ctx, m, root, cfg, refresh, knowledge.AllClasses, slog.Default())
 			if err != nil {
 				return nil, err
@@ -2511,7 +2360,7 @@ func (m *Magus) knowledgeGraph(ctx context.Context, req types.GraphRequest) (*kn
 	if req.Symbols != types.AllSymbols || req.Refresh || !watched || len(memo) == 0 {
 		return cloneWithSymbols(ctx, m, m.Root(), m.cfg, g, req.Symbols, slog.Default())
 	}
-	return m.warmKnowledgeGraph().symbolGraph(g, &memo[0], func() (*knowledge.Graph, error) {
+	return m.warmKnowledgeGraph().SymbolGraph(g, &memo[0], func() (*knowledge.Graph, error) {
 		return cloneWithSymbols(ctx, m, m.Root(), m.cfg, g, req.Symbols, slog.Default())
 	})
 }
@@ -2605,7 +2454,7 @@ func (m *Magus) WriteScriptsIndex(ctx context.Context) error {
 // long-lived server calls it once at startup. A one-shot CLI never calls it and
 // pays the cache-first rebuild per command (equally fresh, just not warm).
 func (m *Magus) WatchKnowledgeGraph(ctx context.Context) (func(), error) {
-	return m.warmKnowledgeGraph().watch(ctx, m.Root())
+	return m.warmKnowledgeGraph().Watch(ctx, m.Root())
 }
 
 // bareTargetNames lists the target names behind a project's history keys, deduplicated

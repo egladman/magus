@@ -1,9 +1,3 @@
-// The pull-request-text rule: the text a forge command posts to a pull request. COMMANDS
-// says which command writes which kind.
-//
-// libs/proofread judges the words. This rule adds the diff's word budget, affected areas
-// and title checks. CI's pr-changelog target checks the same diff: a breaking title, or a
-// public API lock or page, needs a fragment.
 namespace agentpolicy\pullRequests;
 
 import "std";
@@ -1374,6 +1368,54 @@ export object Findings {
     advice: [str],
 }
 
+// A fix can show the failure with a snippet, a regression test or steps in prose.
+// The hint never requires publishing private inputs or a working exploit.
+final fixTitle = $"^fix(\([^)]+\))?!?:";
+final reproduction = $"(reproduc(e|er|tion)[: ]+\S|\[repro(ducer|duction)?\]\(|steps to trigger[: ]+\S|before the fix|regression test|test pins |`[a-z0-9./-]+ -[a-z]|`test[a-z0-9_]+`|`(go test|[.]/magus run|magus run) )";
+final reproduceHint = "When useful, show how to reproduce the bug and what changes after the fix. Put a short, safe example or test command in <details> with a <summary>.";
+
+fun hasReproduction(body: str) > bool {
+    var fence = "";
+    var content = false;
+    foreach (raw in body.split("\n")) {
+        final line = raw.trim();
+        if (fence != "") {
+            if (line.startsWith(fence)) {
+                if (content) { return true; }
+                fence = "";
+            } else if (line != "") {
+                content = true;
+            }
+        } else if (line.startsWith("```") or line.startsWith("~~~")) {
+            fence = line.sub(0, len: 3);
+        } else if (reproduction.match(line.lower()) != null) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Collapsed examples are separate from the visible lead and bullets. Only the
+// shape check skips them. Proofread and the word budget still see the full body.
+fun visibleDescription(body: str) > str {
+    if (body.indexOf("<details>") == null) { return body; }
+    final visible = mut [<str>];
+    var pending = mut [<str>];
+    foreach (raw in body.split("\n")) {
+        final line = raw.trim();
+        if (pending.len() == 0 and line != "<details>") {
+            visible.append(raw);
+        } else if (line == "</details>") {
+            pending = mut [<str>];
+            visible.append("");
+        } else {
+            pending.append(raw);
+        }
+    }
+    foreach (line in pending) { visible.append(line); }
+    return visible.join("\n");
+}
+
 // judgeShape advises on body's shape past the lead: bullets and at most one closing
 // sentence after them, then headed sections, whose prose is free. A fenced code block may
 // sit anywhere after the lead. A missing lead and a stock heading are proofread's
@@ -1500,7 +1542,10 @@ export fun judgeText(t: Text, facts: fun () > Facts, judge: fun (text: str, kind
         problems.append("a spaced hyphen used as a dash: restructure the sentence");
     }
     if (t.kind == descriptionKind and t.body != null) {
-        final shape = judgeShape(t.body!);
+        if (fixTitle.match(t.title ?? "") != null and !hasReproduction(t.body!)) {
+            advice.append(reproduceHint);
+        }
+        final shape = judgeShape(visibleDescription(t.body!));
         foreach (note in shape.advice) {
             advice.append(note);
         }
@@ -2195,7 +2240,7 @@ test "a workflow that cannot be read fails closed" {
     }
 }
 
-final goodTitle = "fix(guard): keep the key stable";
+final goodTitle = "feat(guard): keep the key stable";
 
 fun create(title: str, body: str) > [helpers\Program] {
     return helpers\request([["gh", "pr", "create", "--base", "main", "--title", title, "--body", body]]);
@@ -2733,7 +2778,7 @@ test "a title is judged for the imperative after its prefix" {
         final reason = judgedReason(title, body: "Pins the key.");
         std\assert(reason.indexOf("the title: ") != null and reason.indexOf(want) != null, message: "{title}: {reason}");
     }
-    std\assert(judgedReason("fix(cache): keep the key stable", body: "Pins the key.") == "", message: "imperative title");
+    std\assert(judgedReason("fix(cache): keep the key stable", body: "A regression test pins the key.") == "", message: "imperative title");
     std\assert(judgedReason(goodTitle, body: "Adds the hook.") == "", message: "a body is not held to the imperative");
 }
 
@@ -3002,6 +3047,29 @@ test "statFacts counts fragments, shipped files and lines, generated files aside
     std\assert(f.lines == 64, message: "every line outside generated files: {f.lines}");
     std\assert(f.paths.len() == 6 and f.paths.indexOf("MAGUS.md") == null, message: "the paths outside generated files: {f.paths}");
     std\assert(!statFacts([<FileStat>]).known, message: "an empty diff is unknown");
+}
+
+test "fix descriptions invite a reproducer without requiring one" {
+    final body = "The cache can return a stale value.\n\n- Sort the inputs.";
+    final check = fun (title: str, text: str) > Findings =>
+        judgeText(Text{kind = "change-description", title = title, body = text},
+            facts: fun () > Facts => unknownFacts(), judge: passing(), cited: skipCited);
+    foreach (title in ["fix: sort the inputs", "fix(cache): sort the inputs", "fix(cache)!: sort the inputs"]) {
+        final result = check(title, text: body);
+        std\assert(result.advice.indexOf(reproduceHint) != null, message: title);
+        std\assert(result.denies.indexOf(reproduceHint) == null, message: title);
+    }
+    std\assert(check("docs: explain the cache", text: body).advice.indexOf(reproduceHint) == null, message: "unrelated title");
+    std\assert(check("fix: sort the inputs", text: body).denies.len() == 0, message: "advice must not block a fix");
+    final details = "\n\n<details>\n<summary>Example</summary>\n\nRun twice.\n\n~~~sh\nmagus run build .\n~~~\n\nThe second run hits the cache.\n\n</details>";
+    final shown = check("fix: sort the inputs", text: body + details);
+    std\assert(shown.advice.len() == 0, message: "collapsed example");
+    std\assert(judgeShape(visibleDescription(body + details)).advice.len() == 0, message: "collapsed prose");
+    std\assert(!hasReproduction("<details>\n<summary>Reproduction</summary>\n</details>"), message: "empty summary");
+    std\assert(hasReproduction("[Reproduction](https://example.org/demo)"), message: "linked example");
+    std\assert(!hasReproduction("~~~sh\n\n~~~"), message: "empty code fence");
+    std\assert(hasReproduction("Before the fix, the second run missed."), message: "before and after");
+    std\assert(visibleDescription(body + "\n<details>") == body + "\n<details>", message: "unclosed details");
 }
 
 test "the shape is a lead, bullets, at most one closing sentence, then headed sections" {

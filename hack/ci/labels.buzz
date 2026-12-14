@@ -1,3 +1,5 @@
+namespace labels;
+
 // This repository's label taxonomy, printed as the `gh label` commands that bring a
 // repository to it. It never runs them: labels are host state a person changes.
 //
@@ -11,7 +13,6 @@
 // The queue's labels mirror MARK_LABELS, MARK_COLORS and MARK_DESCRIPTIONS in
 // internal/queue/provider/github.buzz, which creates a missing one itself; creating them
 // here settles colors on a repository that already has them.
-namespace labels;
 
 import "flags";
 import "proc";

@@ -1,8 +1,6 @@
-// The changelog's one grammar and its one renderer. pr-changelog, the release preflight and
-// the docs changelog page all read fragments through here; changes/README.md describes one.
-// `magus-utils cut` still parses them in Go, held to this grammar by the shared cases in
-// changes/testdata/fragments.txtar.
 namespace changelog;
+
+// Shared fixtures keep the Go and Buzz changelog parsers in sync.
 
 import "result";
 import "std";

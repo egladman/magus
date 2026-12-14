@@ -1,12 +1,6 @@
-// Cost: a fetch, the pr-title, pr-description, pr-changelog and pr-decisions targets, a push and a pull request.
-//
-// Lands commits as a pull request on a new branch from origin/main. It
-// cherry-picks them, readies the checkout, runs the hygiene checks, pushes and
-// opens the pull request. It stops at the first failed step and never enables
-// auto-merge.
-//
-//	magus buzz hack/dev/land-commits.buzz -- --branch <name> --from <sha,...|ref> --title <text> --body-file <file> [--dry-run]
 namespace landcommits;
+
+// Cost: a fetch, the pr-title, pr-description, pr-changelog and pr-decisions targets, a push and a pull request.
 
 import "flags";
 import "fs";

@@ -1,8 +1,7 @@
-// Tier 2, measured shape: a function the change touches may not score
-// a change risk above 10 and worse than it scored at base. A function it
-// leaves alone, or only shrinks, is never refused. A changed file may not lose
-// a covered line it keeps, nor add a line no test covers.
 namespace changeRiskRule;
+
+// Compare touched functions with the base revision. A shrinking function may
+// stay above the limit, but a retained line cannot lose coverage.
 
 import "assert";
 import "std";

@@ -115,7 +115,7 @@ Build targets, scripts and guard policies import these modules.
 
 | module | holds |
 | --- | --- |
-| `hack/policy/model-tiers.buzz` | the model IDs each harness selects for a job tier |
+| `hack/policy/models.buzz` | the model IDs each harness selects for a job tier |
 | `magusfiles/quality/advisories.buzz` | advisory scanning that fails only on findings you can act on today |
 | `magusfiles/quality/badges.buzz` | the coverage badge SVG, in the GitHub Actions badge's palette |
 | `hack/dev/modules/bootstrap-slow-steps_test.buzz` | that bootstrap-checkout names every step past its bound and still finishes, checked by `buzz-test` |

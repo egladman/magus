@@ -1,8 +1,7 @@
+namespace diagramimports;
+
 // diagram-imports-are-named refuses a blank import in a diagram source.
 // A module imported as _ runs for its side effects and hides what draws.
-//
-// Tier 1, mechanical: the fix names the import or drops it.
-namespace diagramimports;
 
 import "assert";
 import "std";

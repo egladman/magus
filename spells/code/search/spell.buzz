@@ -310,7 +310,7 @@ fun classify(hits: [mut Hit]) > result\Result::<bool> {
 
 fun graphQuery(q: str, opts: magus\QueryOptions) > result\Result::<magus\QueryResult> {
     try {
-        return result\ok::<magus\QueryResult>(magus\graph().query(q, opts: opts));
+        return result\ok::<magus\QueryResult>(magus\graph().query(magus\Query{expression = q}, opts: opts));
     } catch (err: any) {
         return result\caught::<magus\QueryResult>(err);
     }

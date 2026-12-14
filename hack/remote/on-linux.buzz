@@ -1,3 +1,5 @@
+namespace onlinux;
+
 // Runs a command inside a local Linux container through Podman, the way sudo and nice take
 // a command: the checkout read-only at its own path, the environment crossing only by name
 // (--env NAME), and the command's own output and exit status, or 71 when it never started
@@ -13,7 +15,6 @@
 // host's architecture. The image defaults to DEFAULT_IMAGE, which carries git and a shell and no
 // toolchain; --image swaps in one that has what the command needs. Inside, `magus` and
 // `./magus` are this tree's magus, cross-compiled here by the root's release-build target.
-namespace onlinux;
 
 import "archive";
 import "encoding/toml";

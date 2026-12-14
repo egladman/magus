@@ -65,7 +65,9 @@ const (
 
 // Shard is one runner's worth of work in a CI shard plan.
 type Shard struct {
-	ID string // zero-padded shard index (e.g. "00", "01")
+	ID string // Stage number and shard letters, such as 0a.
+	// Wave orders prerequisite shards. Within a wave shards run in parallel.
+	Wave int
 	// Digest is UnitsDigest(Units). The same units get the same digest on any
 	// plan, so a provider can key a per-shard cache by it.
 	Digest string
@@ -122,7 +124,7 @@ func (f Fallback) String() string {
 
 // ShardPlan is a provider-neutral CI shard plan produced by Magus.Plan.
 type ShardPlan struct {
-	// StageZero is the stage every shard of Shards waits for. Its shards
+	// StageZero holds the prerequisite waves every final shard waits for. They
 	// compute, once, each prerequisite two or more of Shards would
 	// otherwise both compute. Shards then replay them from the cache stage
 	// zero exports, or compute them again when that cache is missing. Empty

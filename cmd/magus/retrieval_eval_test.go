@@ -24,8 +24,8 @@ import (
 	configgen "github.com/egladman/magus/internal/config/gen"
 	"github.com/egladman/magus/internal/embedtable"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/embed"
 	"github.com/egladman/magus/libs/embed/rankeval"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
@@ -329,7 +329,7 @@ func TestDefinitionLookupSeedsTheSymbolLayer(t *testing.T) {
 	probed := func(_ string, seeded bool) knowledge.Coverage {
 		return knowledge.Coverage{Seeded: seeded, Probed: true}
 	}
-	res := workspacegraph.SearchLoaded(context.Background(), r.loadedGraph(lookup[0].Query), knowledge.GraphRead{Input: lookup[0].Query, Nearest: true}, nil, probed)
+	res := graph.SearchLoaded(context.Background(), r.loadedGraph(lookup[0].Query), knowledge.GraphRead{Input: lookup[0].Query, Nearest: true}, nil, probed)
 	require.Equal(t, types.VerdictFound, res.Out.Answer.Verdict)
 	require.Equal(t, "symbol:readIndex", res.Out.Matches[0].ID)
 }

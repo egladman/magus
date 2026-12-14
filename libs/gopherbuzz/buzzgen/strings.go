@@ -11,6 +11,8 @@ func stringsFamily() family {
 		name: "strings",
 		gaps: []Gap{stdGap("strings")},
 		calls: map[string]stdRule{
+			"strings.Index":        stringLookup(false),
+			"strings.Contains":     stringLookup(true),
 			"strings.TrimPrefix":   stringHelper("stringTrimPrefix", "affix", "str"),
 			"strings.TrimSuffix":   stringHelper("stringTrimSuffix", "affix", "str"),
 			"strings.TrimRight":    stringHelper("stringTrimRight", "cutset", "str"),
@@ -47,12 +49,41 @@ var stringsRewrites = CallTable{
 	"strings.HasPrefix":  {Expr: "$1.startsWith($2)"},
 	"strings.HasSuffix":  {Expr: "$1.endsWith($2)"},
 	"strings.Repeat":     {Expr: "$1.repeat($2)"},
-	"strings.Contains":   {Expr: "($1.indexOf($2) != null)"},
-	"strings.Index":      {Expr: "($1.indexOf($2) ?? -1)"},
 	"strings.ReplaceAll": {Expr: "$1.replace($2, with: $3)"},
 	"strings.Split":      {Expr: "$1.split($2).cloneMutable()"},
 	"strings.Join":       {Expr: "$1.join($2)"},
 	"strings.EqualFold":  {Expr: "($1.lower() == $2.lower())"},
+}
+
+func stringLookup(contains bool) stdRule {
+	return func(f *fn, x *ast.CallExpr) (callText, error) {
+		var lookup callText
+		if pure(x.Args[1]) {
+			args, err := f.exprs(x.Args)
+			if err != nil {
+				return callText{}, err
+			}
+			lookup.code = stringIndex(paren(args[0]), args[1])
+		} else {
+			// Evaluate a computed separator exactly once.
+			var err error
+			lookup, err = stringHelper("stringIndex", "sep", "int")(f, x)
+			if err != nil {
+				return callText{}, err
+			}
+		}
+		lookup.rule.Type = "int"
+		if contains {
+			lookup.code = "(" + lookup.code + " >= 0)"
+			lookup.rule.Type = "bool"
+		}
+		return lookup, nil
+	}
+}
+
+// Buzz misses the empty separator on empty input. Go always finds it at zero.
+func stringIndex(text, sep string) string {
+	return fmt.Sprintf(`(%s.indexOf(%s) ?? (if (%s == "") 0 else -1))`, text, sep, sep)
 }
 
 // cut lowers before, after, found := strings.Cut(s, sep). Buzz returns one
@@ -73,14 +104,14 @@ func (f *fn) cut(lhs []ast.Expr, x *ast.CallExpr, define bool) error {
 	}
 	s, sep := paren(args[0]), paren(args[1])
 	at := f.temp("at")
-	f.line("final %s = %s.indexOf(%s);", at, s, sep)
-	if err := f.store(lhs[0], fmt.Sprintf("if (%s != null) %s.sub(0, len: %s!) else %s", at, s, at, s), define); err != nil {
+	f.line("final %s = %s;", at, stringIndex(s, sep))
+	if err := f.store(lhs[0], fmt.Sprintf("if (%s >= 0) %s.sub(0, len: %s) else %s", at, s, at, s), define); err != nil {
 		return err
 	}
-	if err := f.store(lhs[1], fmt.Sprintf(`if (%s != null) %s.sub(%s! + %s.len()) else ""`, at, s, at, sep), define); err != nil {
+	if err := f.store(lhs[1], fmt.Sprintf(`if (%s >= 0) %s.sub(%s + %s.len()) else ""`, at, s, at, sep), define); err != nil {
 		return err
 	}
-	return f.store(lhs[2], at+" != null", define)
+	return f.store(lhs[2], at+" >= 0", define)
 }
 
 func newStringReplacer(f *fn, x *ast.CallExpr) (callText, error) {
@@ -107,7 +138,7 @@ func stringReplacerCall(f *fn, x *ast.CallExpr, recv ast.Expr, method string) (c
 		return callText{}, err
 	}
 	f.u.helper("strings")
-	return callText{code: supportName + `\stringReplace(` + r + ", text: " + arg + ")", rule: resultRule{Type: "str"}}, nil
+	return callText{code: f.u.shim + `\stringReplace(` + r + ", text: " + arg + ")", rule: resultRule{Type: "str"}}, nil
 }
 
 func stringHelper(name, label, result string) stdRule {
@@ -117,7 +148,7 @@ func stringHelper(name, label, result string) stdRule {
 			return callText{}, err
 		}
 		f.u.helper("strings")
-		code := supportName + `\` + name + "(" + args[0]
+		code := f.u.shim + `\` + name + "(" + args[0]
 		if len(args) == 2 {
 			code += ", " + label + ": " + args[1]
 		}
@@ -126,6 +157,10 @@ func stringHelper(name, label, result string) stdRule {
 }
 
 const stringsSupport = `
+export fun stringIndex(text: str, sep: str) > int {
+    return if (sep == "") 0 else (text.indexOf(sep) ?? -1);
+}
+
 export fun stringContainsRune(text: str, needle: int) > bool {
     var at = 0;
     while (at < text.len()) {
@@ -250,10 +285,10 @@ func (f *fn) builderCall(x *ast.CallExpr, recv ast.Expr, method string) (callTex
 		}
 		if method == "WriteByte" {
 			f.u.helper("bytes")
-			return callText{code: b + " = " + b + " + " + supportName + "\\bytesString([" + arg + "])", rule: void}, nil
+			return callText{code: b + " = " + b + " + " + f.u.shim + "\\bytesString([" + arg + "])", rule: void}, nil
 		}
 		f.u.helper("strings")
-		return callText{code: b + " = " + b + " + " + supportName + "\\stringRune(" + arg + ")", rule: void}, nil
+		return callText{code: b + " = " + b + " + " + f.u.shim + "\\stringRune(" + arg + ")", rule: void}, nil
 	case "WriteString":
 		return callText{code: b + " = " + b + " + " + paren(args[0]), rule: void}, nil
 	case "Reset":
