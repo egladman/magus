@@ -12,6 +12,24 @@ type StringsSuite struct{ lowering }
 
 func TestStrings(t *testing.T) { suite.Run(t, new(StringsSuite)) }
 
+func (s *StringsSuite) TestEmptySeparatorAgrees() {
+	s.agree(`package probe
+import "strings"
+func Probe() string {
+    out := ""
+    for _, text := range []string{"", "abc"} {
+        for _, sep := range []string{"", "b", "x"} {
+            before, after, found := strings.Cut(text, sep)
+            out += "[" + before + "|" + after + "]"
+            if found { out += "f" }
+            if strings.Contains(text, strings.TrimSpace(sep)) { out += "c" }
+            if strings.Index(text, sep) == 0 { out += "z" }
+        }
+    }
+    return out
+}`)
+}
+
 func (s *StringsSuite) TestContainsAnyAgrees() {
 	s.agree(`package probe
 import "strings"

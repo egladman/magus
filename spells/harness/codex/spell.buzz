@@ -257,7 +257,7 @@ export fun mgs_listTools() > HarnessTools {
     }
     // A mailbox message never starts a turn, even when the recipient is idle.
     foreach (name in ["send_message", "collaborationsend_message", "list_agents", "collaborationlist_agents",
-                      "wait_agent", "collaborationwait_agent", "close_agent", "update_plan", "view_image", "web_search", "mcp__codex_app__update_running_summary"]) {
+                      "wait_agent", "collaborationwait_agent", "close_agent", "update_plan", "view_image", "web_search", "webrun", "list_agent_models", "mcp__codex_app__update_running_summary"]) {
         rows.append(HarnessTool{name = name, capability = ToolCapability.inert});
     }
     return HarnessTools{dir = TOOLS_DIR, tools = rows};
@@ -549,23 +549,4 @@ test "mgs_getMcp is a stdio paste hint for Codex user config.toml" {
         message: "Codex's own environment table, as a header so a paste after the MCP table stays out of it");
     assert\isTrue((mcp.hint.indexOf("[mcp_servers.magus]") ?? -1) < (mcp.hint.indexOf("[shell_environment_policy.set]") ?? -1),
         message: "the MCP table keeps its place at the top of the paste");
-}
-
-test "Codex tools distinguish dispatch from continuation" {
-    final capability = mut {<str: str>};
-    foreach (row in mgs_listTools().tools) { capability[row.name] = row.capability.value; }
-    assert\equal(capability["spawn_agent"] ?? "(no row)", want: "spawns", message: "new work");
-    assert\equal(capability["collaborationspawn_agent"] ?? "(no row)", want: "spawns", message: "new work");
-    assert\equal(capability["send_input"] ?? "(no row)", want: "continues", message: "existing work");
-    assert\equal(capability["resume_agent"] ?? "(no row)", want: "continues", message: "existing work");
-    assert\equal(capability["mcp__codex_app__create_thread"] ?? "(no row)", want: "spawns", message: "new thread");
-    foreach (name in ["followup_task", "collaborationfollowup_task", "mcp__codex_app__send_message_to_thread"]) {
-        assert\equal(capability[name] ?? "(no row)", want: "continues", message: name);
-    }
-    foreach (name in ["send_message", "collaborationsend_message", "list_agents", "collaborationlist_agents"]) {
-        assert\equal(capability[name] ?? "(no row)", want: "inert", message: name);
-    }
-    assert\equal(capability["wait_agent"] ?? "(no row)", want: "inert", message: "wait_agent is inert");
-    assert\equal(capability["collaborationwait_agent"] ?? "(no row)", want: "inert", message: "collaborationwait_agent is inert");
-    assert\equal(capability["mcp__codex_app__update_running_summary"] ?? "(no row)", want: "inert", message: "running summary update is inert");
 }

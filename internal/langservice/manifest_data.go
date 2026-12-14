@@ -345,7 +345,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/adapter",
-		Doc:  "adapter declares a rule written to the magus/lint shape, a reads() list and a check(files: [Path]) returning magus/lint findings, as an analyzer.",
+		Doc:  "The adapter module of the analyzer library.",
 		Methods: []Method{
 			{Name: "rule", Doc: "rule is the analyzer the magus/lint rule name declares in source. It reaches the", Sig: "magus/analyzer/adapter\\rule(name: str, tier: analyzer\\Tier, fix: str, source: str, reads: [str],\n                check: fun (files: [Path]) > [Finding] !> any) > analyzer\\Analyzer"},
 			{Name: "configured", Doc: "configured is rule for a check that also reads its analyzers.yaml settings block, which", Sig: "magus/analyzer/adapter\\configured(name: str, tier: analyzer\\Tier, fix: str, source: str, reads: [str],\n                      check: fun (files: [Path], settings: {str: any}) > [Finding] !> any) > analyzer\\Analyzer"},
@@ -371,7 +371,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/generated-code-lives-in-gen",
-		Doc:  "generated-code-lives-in-gen holds generated Go and Buzz under a gen/ directory and keeps hand-written code out.",
+		Doc:  "The generated-code-lives-in-gen module of the analyzer library.",
 		Methods: []Method{
 			{Name: "generatedcode", Doc: "generatedcode is the analyzer over globs, by default reads().", Sig: "magus/analyzer/generated-code-lives-in-gen\\generatedcode(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/generated-code-lives-in-gen\\reads() > [str]"},
@@ -386,7 +386,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/generated-go-packages-name-their-owner",
-		Doc:  "generated-go-packages-name-their-owner holds every Go package under a gen/ directory to a clause of its own.",
+		Doc:  "A generic package name forces importers to invent aliases.",
 		Methods: []Method{
 			{Name: "generatedpackages", Doc: "generatedpackages is the analyzer over globs, by default reads(). The rule asks the", Sig: "magus/analyzer/generated-go-packages-name-their-owner\\generatedpackages(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/generated-go-packages-name-their-owner\\reads() > [str]"},
@@ -405,7 +405,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/lockfiles-are-sorted",
-		Doc:  "lockfiles-are-sorted holds every line-per-entry .lock file to byte order.",
+		Doc:  "Sort each block separately so comments stay with their entries.",
 		Methods: []Method{
 			{Name: "lockfiles", Doc: "lockfiles is the analyzer over reads, by default every .lock file.", Sig: "magus/analyzer/lockfiles-are-sorted\\lockfiles(reads: [str] = [\"**/*.lock\"]) > analyzer\\Analyzer"},
 			{Name: "encoderOrdered", Doc: "encoderOrdered is the encoder-ordered setting, lockfile path to reason.", Sig: "magus/analyzer/lockfiles-are-sorted\\encoderOrdered(settings: {str: any}) > {str: str}"},
@@ -414,7 +414,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/magusfiles-hold-no-tests",
-		Doc:  "magusfiles-hold-no-tests refuses a `test \"...\" {` block in a magusfile, or in any file its globs name.",
+		Doc:  "The magusfiles-hold-no-tests module of the analyzer library.",
 		Methods: []Method{
 			{Name: "magusfiles", Doc: "magusfiles is the analyzer over globs, by default reads().", Sig: "magus/analyzer/magusfiles-hold-no-tests\\magusfiles(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/magusfiles-hold-no-tests\\reads() > [str]"},
@@ -431,7 +431,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/package-install-targets-never-replay",
-		Doc:  "package-install-targets-never-replay: a target that installs packages must never replay.",
+		Doc:  "A cache hit on a fresh checkout leaves node_modules empty.",
 		Methods: []Method{
 			{Name: "installs", Doc: "installs is the analyzer over globs, by default reads().", Sig: "magus/analyzer/package-install-targets-never-replay\\installs(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/package-install-targets-never-replay\\reads() > [str]"},
@@ -441,7 +441,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/package-manifests-carry-no-scripts",
-		Doc:  "package-manifests-carry-no-scripts refuses a \"scripts\" key in any package.json.",
+		Doc:  "The cache and sandbox can track build steps declared in the magusfile.",
 		Methods: []Method{
 			{Name: "manifests", Doc: "manifests is the analyzer over globs, by default reads().", Sig: "magus/analyzer/package-manifests-carry-no-scripts\\manifests(globs: [str]? = null) > analyzer\\Analyzer"},
 			{Name: "reads", Doc: "", Sig: "magus/analyzer/package-manifests-carry-no-scripts\\reads() > [str]"},
@@ -485,7 +485,7 @@ var modules = []Module{
 	},
 	{
 		Name: "magus/analyzer/stubs-never-reach-main",
-		Doc:  "stubs-never-reach-main refuses a function whose whole body is its spell's stub body.",
+		Doc:  "The stubs-never-reach-main module of the analyzer library.",
 		Methods: []Method{
 			{Name: "stubs", Doc: "stubs is the analyzer for spells, the workspace's loaded ones. It reads every extension", Sig: "magus/analyzer/stubs-never-reach-main\\stubs(spells: [magus\\Spell]) > analyzer\\Analyzer"},
 			{Name: "suffixes", Doc: "suffixes maps each extension of a spell that declares a stub body to that body's syntax.", Sig: "magus/analyzer/stubs-never-reach-main\\suffixes(spells: [magus\\Spell]) > {str: magus\\StubSyntax}"},

@@ -23,6 +23,7 @@ import (
 	"github.com/egladman/magus/internal/proc/environ"
 	"github.com/egladman/magus/internal/symbols"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/lock"
 	codecjson "github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
@@ -294,7 +295,7 @@ func TestSymbolIndexerExecuteFailureBacksOff(t *testing.T) {
 func TestSymbolIndexerDoesNotBackOffWhenItGaveWayToARun(t *testing.T) {
 	si, _, _ := newTestIndexer(t)
 	si.runIndex = func(ctx context.Context, ref indexRef) error {
-		return types.ExitError{Err: refreshYieldedDiagnostic("pkg/a", processRecord{PID: 1}), Code: supersedeExit}
+		return types.ExitError{Err: types.DiagnosticErrorf(types.GateSuperseded, "gave project pkg/a to pid 1"), Code: lock.ContendedExit}
 	}
 	si.state[goIndexA] = &indexState{dirty: true}
 
@@ -936,7 +937,6 @@ func (s *magusSuite) TestRefreshBringsAStaleIndexCurrentAndNamesIt() {
 }
 
 func (s *magusSuite) TestRefreshGivesTheProjectLockToARun() {
-	quickSupersede(s.T(), 10*time.Second)
 	m, src := newIndexedWorkspace(s.T())
 	s.Require().NoError(os.WriteFile(src, []byte("package main\n\nfunc added() {}\n"), 0o644))
 	root, err := filepath.EvalSymlinks(m.Root())
@@ -952,11 +952,12 @@ func (s *magusSuite) TestRefreshGivesTheProjectLockToARun() {
 		s.FailNow("the refresh never reached its indexer")
 	}
 
-	out, toOut := captureLockOut()
-	runner := newProjectLocker(resolveCacheDir(m.Root(), m.cfg), m.Root(), toOut)
-	release, err := runner.acquire(s.T().Context(), ".")
+	var out bytes.Buffer
+	hold, err := lock.Acquire(s.T().Context(), []*types.Project{{Path: "."}}, lock.Options{
+		CacheDir: resolveCacheDir(m.Root(), m.cfg), Root: m.Root(), Output: &out,
+	})
 	s.Require().NoError(err, "a run must not be refused for a refresh")
-	release()
+	hold.Release()
 
 	got := <-result
 	s.Empty(got.Refreshed)
@@ -1094,7 +1095,7 @@ func (s *magusSuite) TestRefreshStopsWhenARunTakesItsLockAndRecordsNoFailure() {
 	runs := 0
 	r := staleRefresher(dir, func(context.Context, types.SymbolIndexStatus) error {
 		runs++
-		return types.ExitError{Err: refreshYieldedDiagnostic("libs/a", processRecord{PID: 4242, Command: "magus run go-test ."}), Code: supersedeExit}
+		return types.ExitError{Err: types.DiagnosticErrorf(types.GateSuperseded, "gave project libs/a to pid 4242"), Code: lock.ContendedExit}
 	})
 	status := r.status
 	r.status = func(ctx context.Context) []types.SymbolIndexStatus {
@@ -1132,7 +1133,7 @@ func (s *magusSuite) TestRefreshRetriesOnceTheBackoffHasPassed() {
 func (s *magusSuite) TestRefreshSetsNoBackoffWhenAnotherMagusHoldsTheLock() {
 	dir := s.T().TempDir()
 	r := staleRefresher(dir, func(context.Context, types.SymbolIndexStatus) error {
-		return exitCodeError(lockContendedExit)
+		return exitCodeError(lock.ContendedExit)
 	})
 
 	got := r.refresh(s.T().Context())
@@ -1490,7 +1491,7 @@ func TestFreshenIndexesNamesACodedCauseInline(t *testing.T) {
 // with the holder named, rather than reporting a missing indexer or reading the stale index.
 func TestFreshenIndexesNamesTheLockHolderWhenTheRefreshIsRefused(t *testing.T) {
 	idxs := freshenProjects()
-	held := fmt.Errorf("run .:scip: %w", &lockContendedError{Project: ".", Owner: "pid 4242, `magus run test .`"})
+	held := fmt.Errorf("run .:scip: %w", types.ExitError{Code: lock.ContendedExit, Err: errors.New("project . locked by another magus process, pid 4242")})
 	w := &indexWorld{current: map[string]bool{"web:scip": true}, buildErr: held}
 
 	err := freshenIndexes(idxs, w.probe, w.build, true, noSkew)

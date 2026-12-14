@@ -1,9 +1,3 @@
-// lint-findings-carry-a-message-and-a-fix refuses a Finding literal in a
-// hack/lint rule whose message or hint is unset or empty. The message is the
-// reason, and the hint is the next step. Test blocks build findings to compare
-// against, so they are skipped.
-//
-// Tier 1, mechanical: the fix is a field on the literal.
 namespace findingshape;
 
 import "assert";

@@ -3,8 +3,8 @@ title: magus-diagram
 generated_from: internal/agent/skills/magus-diagram/SKILL.md
 description: "Write, check and view an architecture diagram with magus/diagram, the embedded Buzz module."
 tags: [agents, skills, magus-diagram]
-skill_full_bytes: 8301
-skill_short_bytes: 5884
+skill_full_bytes: 8302
+skill_short_bytes: 5885
 ---
 
 # magus-diagram
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `fc8b1404d7e5` |
+| `skill-content` | `63a3f3cd994f` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -138,7 +138,7 @@ Every drawn directory needs symbol index; unindexed one is finding, never empty 
 
 `.scope(dirs)`: directories diagram answers for; box or group must draw each one, or `.except(dirs, why:)` leaves it out.
 `.except`: true exclusion only, not packages picture did not fit -> narrow scope instead.
-Diagram with no code behind it (decision process, CI arrangement): `.unscoped(why:)`.
+Diagram with no code behind it (decision process, hosted pipeline): `.unscoped(why:)`.
 
 ## Findings
 
@@ -310,7 +310,7 @@ by hand. The marker becomes a calls edge `edgesFromGraph()` draws.
 `.scope(dirs)` names the directories the diagram answers for. A box or a group must
 draw each one, or `.except(dirs, why:)` leaves it out. `.except` is for a true
 exclusion, not a list of packages the picture did not fit: narrow the scope
-instead. A diagram with no code behind it (a decision process, a CI arrangement) says
+instead. A diagram with no code behind it (a decision process, a hosted pipeline) says
 so with `.unscoped(why:)`.
 
 ## Findings name the call to change

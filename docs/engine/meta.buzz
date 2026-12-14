@@ -1,8 +1,6 @@
-// engine/meta.buzz - reads a page's own facts from its Markdown: title, tags, page-type
-// marker, reading-time estimate, fallback description, and the optional "Added in vX.Y.Z"
-// badge. Pure (stdlib plus text helpers), so it unit-tests here and render.buzz flat-imports
-// it. One source of truth each for the head, chrome, and search index.
 namespace meta;
+
+// The page head and search index read the same metadata.
 
 import "markdown";
 import "result";

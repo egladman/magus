@@ -347,6 +347,40 @@ func TestScopedPoliciesShareTheWithheldRecord(t *testing.T) {
 	assert.Same(t, p.withheld, PolicyFromContext(ForProvider(WithPolicy(t.Context(), p), "cache")).withheld)
 }
 
+type suppliedEnvSuite struct {
+	suite.Suite
+	inherited, supplied string
+	scoped              func(vars map[string]string) *Policy
+}
+
+func TestSuppliedEnvSuite(t *testing.T) { suite.Run(t, new(suppliedEnvSuite)) }
+
+func (s *suppliedEnvSuite) SetupTest() {
+	s.inherited, s.supplied = s.T().TempDir(), s.T().TempDir()
+	grant := spells.Sandbox{Allow: []spells.SandboxAllow{{Env: "TOOL_ROOT", Mode: spells.SandboxAccessRX}}}
+	p := BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), Environ: []string{"TOOL_ROOT=" + s.inherited}, Spells: map[string]spells.Sandbox{"tool": grant}})
+	step := WithStep(WithPolicy(s.T().Context(), p), []string{"tool"}, nil)
+	s.scoped = func(vars map[string]string) *Policy {
+		return PolicyFromContext(ScopeToSpell(WithSuppliedEnv(step, vars), "tool"))
+	}
+}
+
+func (s *suppliedEnvSuite) TestAGrantFollowsTheSuppliedValue() {
+	p := s.scoped(map[string]string{"TOOL_ROOT": s.supplied})
+	s.Require().NoError(p.CheckRead(s.T().Context(), filepath.Join(s.supplied, "f")))
+	s.Require().Error(p.CheckRead(s.T().Context(), filepath.Join(s.inherited, "f")))
+	s.Require().NoError(s.scoped(nil).CheckRead(s.T().Context(), filepath.Join(s.inherited, "f")), "the step's own policy is untouched")
+}
+
+func (s *suppliedEnvSuite) TestAnEmptyValueGrantsNothing() {
+	s.Error(s.scoped(map[string]string{"TOOL_ROOT": ""}).CheckRead(s.T().Context(), filepath.Join(s.inherited, "f")))
+}
+
+func (s *suppliedEnvSuite) TestOneAnswerBuildsOnePolicy() {
+	vars := map[string]string{"TOOL_ROOT": s.supplied}
+	s.Same(s.scoped(vars), s.scoped(vars))
+}
+
 // A nested magus runs targets; its domain must hold their grants.
 type NestedTargetsSuite struct {
 	suite.Suite
@@ -385,4 +419,40 @@ func (s *NestedTargetsSuite) TestNoTargetsLeavesThePolicyAsItIs() {
 	p := BuildPolicy(PolicyOptions{Workspace: s.T().TempDir()})
 	s.Same(p, p.WithNestedTargets(nil))
 	s.Same(p, p.ForNestedMagus())
+}
+
+type WithheldStateSuite struct {
+	suite.Suite
+	home string
+}
+
+func TestWithheldStateSuite(t *testing.T) { suite.Run(t, new(WithheldStateSuite)) }
+
+func (s *WithheldStateSuite) SetupTest() { s.home = s.T().TempDir() }
+
+func (s *WithheldStateSuite) policy(granted ...string) *Policy {
+	var target spells.Sandbox
+	for _, dir := range granted {
+		target.Allow = append(target.Allow, spells.SandboxAllow{Path: dir, Mode: spells.SandboxAccessRW})
+	}
+	return BuildPolicy(PolicyOptions{Workspace: s.T().TempDir(), Target: &target})
+}
+
+func (s *WithheldStateSuite) TestItFollowsTheChildsOwnEnvironment() {
+	state := s.T().TempDir()
+	p := s.policy()
+	s.Equal(filepath.Join(s.home, ".local", "state", "magus"), p.WithheldStateDir([]string{"HOME=" + s.home}))
+	s.Equal(filepath.Join(state, "magus"), p.WithheldStateDir([]string{"HOME=" + s.home, "XDG_STATE_HOME=" + state}))
+	s.Equal(filepath.Join(s.home, ".local", "state", "magus"),
+		p.WithheldStateDir([]string{"HOME=" + s.home, "XDG_STATE_HOME=relative"}), "xdg ignores a relative value")
+}
+
+func (s *WithheldStateSuite) TestAGrantedHomeWithholdsNothing() {
+	s.Empty(s.policy(s.home).WithheldStateDir([]string{"HOME=" + s.home}))
+}
+
+func (s *WithheldStateSuite) TestNothingIsWithheldWithoutAPolicyOrAHome() {
+	var none *Policy
+	s.Empty(none.WithheldStateDir([]string{"HOME=" + s.home}))
+	s.Empty(s.policy().WithheldStateDir(nil))
 }

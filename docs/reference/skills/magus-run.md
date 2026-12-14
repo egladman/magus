@@ -3,7 +3,7 @@ title: magus-run
 generated_from: internal/agent/skills/magus-run/SKILL.md
 description: "Run builds, tests, lints, and codegen through magus targets."
 tags: [agents, skills, magus-run]
-skill_full_bytes: 13044
+skill_full_bytes: 13055
 skill_short_bytes: 8019
 ---
 
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `7f4a02e4f4c2` |
+| `skill-content` | `ccdc47298eab` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -392,7 +392,7 @@ magus run buf::buf-lint
 
 List the ops behind a target with `magus describe target <name>`: it prints the
 fully-evaluated dispatch plan per project (sources, outputs, spells, policy).
-Re-run the top-level target before you call the work done: ci runs the full
+Re-run the top-level target before you call the work done: the ci target runs the full
 composition, so the full composition is what has to pass.
 
 ## When a target fails

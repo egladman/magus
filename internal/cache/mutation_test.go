@@ -17,6 +17,11 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+// claiming is the claims of a workspace where some target declares outputs.
+func claiming(outputs ...string) Claims {
+	return Claims{Outputs: types.MustParseGlobs(outputs...), WritePaths: func() []string { return nil }}
+}
+
 // rewriteMain replaces the test project's source from inside a running target,
 // standing in for a formatter or an autofix charm writing over its own inputs.
 func rewriteMain(t *testing.T, root, body string) func(context.Context) error {
@@ -263,7 +268,7 @@ func TestFingerprintSourcesSeesWritesBetweenCalls(t *testing.T) {
 // Proven by putting the tree BACK to what it was hashed at and running again. If the entry
 // had been recorded, that second run would hit.
 func TestRunDoesNotRecordAnEntryWhoseInputsMovedWhileItRan(t *testing.T) {
-	root, c := openCache(t)
+	root, c := openCache(t, WithClaims(claiming("pkg/*.go")))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "pkg"), 0o755))
 	src := filepath.Join(root, "pkg", "enum.go")
 	const hashedAt = "package pkg // the bytes the key was computed from\n"
@@ -274,8 +279,6 @@ func TestRunDoesNotRecordAnEntryWhoseInputsMovedWhileItRan(t *testing.T) {
 		WorkspaceRoot: root,
 		Target:        "build",
 		Sources:       types.MustParseGlobs("pkg/*.go"),
-		// Claimed as a declared output, which is what silenced the old check.
-		OwnedOutputs: types.MustParseGlobs("pkg/*.go"),
 	}
 
 	runs := 0
@@ -362,15 +365,15 @@ func TestRunRecordsAnEntryWhoseDeclaredUpdateStayedPut(t *testing.T) {
 
 // The predicate itself, isolated from Run's wiring.
 func TestKeyStillDescribesInputsSeesAClaimedOutputMove(t *testing.T) {
-	root, c := openCache(t)
+	root, c := openCache(t, WithClaims(claiming("pkg/*.go")))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "pkg"), 0o755))
 	src := filepath.Join(root, "pkg", "enum.go")
 	require.NoError(t, os.WriteFile(src, []byte("package pkg // one\n"), 0o644))
 
-	// Declared as an output, which is what the blame check exempts and the store gate
-	// must not. Not under gen/, which the source walk prunes.
+	// The blame check exempts a claimed output and the store gate must not. Not under
+	// gen/, which the source walk prunes.
 	s := Step{ProjectPath: ".", WorkspaceRoot: root, Target: "build",
-		Sources: types.MustParseGlobs("pkg/*.go"), OwnedOutputs: types.MustParseGlobs("pkg/*.go")}
+		Sources: types.MustParseGlobs("pkg/*.go")}
 
 	before, err := c.fingerprintSources(t.Context(), &s)
 	require.NoError(t, err)
@@ -438,20 +441,22 @@ func TestASkippedFreshnessCheckRefusesTheStore(t *testing.T) {
 // A moved input some target generates is the step's own run rewriting its key, which is
 // MGS4010; one nothing declares moved under it from outside and stays a plain notice.
 func TestMovedInputsNoticeCodesOnlyAGeneratedInput(t *testing.T) {
-	s := Step{ProjectPath: ".", Target: "test", OwnedOutputs: types.MustParseGlobs("gen/*.json")}
+	_, c := openCache(t, WithClaims(claiming("gen/*.json")))
+	s := Step{ProjectPath: ".", Target: "test"}
 
-	got := movedInputsNotice(s, "0123456789abcdef", []string{"gen/graph.json", "README.md"})
+	got := c.movedInputsNotice(s, "0123456789abcdef", []string{"gen/graph.json", "README.md"})
 	assert.Contains(t, got, string(types.SelfInvalidatingKey))
 	assert.Contains(t, got, "gen/graph.json")
 	assert.NotContains(t, got, "README.md", "only the generated inputs are the target's own doing")
 
-	got = movedInputsNotice(s, "0123456789abcdef", []string{"README.md"})
+	got = c.movedInputsNotice(s, "0123456789abcdef", []string{"README.md"})
 	assert.NotContains(t, got, string(types.SelfInvalidatingKey))
 	assert.Contains(t, got, "README.md")
 }
 
 // UndeclaredWriteSuite pins MGS4011: a run that writes a file in its project
-// that no target declares fails and names the file.
+// that no target declares fails and names the file. Every step leaves the workspace's
+// claims to the cache.
 type UndeclaredWriteSuite struct {
 	suite.Suite
 	root string
@@ -465,8 +470,65 @@ func TestUndeclaredWriteSuite(t *testing.T) {
 
 func (s *UndeclaredWriteSuite) SetupTest() {
 	s.logs = &recordingHandler{}
-	s.root, s.c = openCache(s.T(), WithLogger(slog.New(s.logs)))
+	s.root, s.c = openCache(s.T(), WithLogger(slog.New(s.logs)), WithClaims(Claims{
+		Projects:  []string{".", "app", "libs/x"},
+		Outputs:   types.MustParseGlobs("app/schema.json"),
+		Baselines: map[string][]types.Glob{".": types.MustParseGlobs("**/baseline.txt")},
+		WritePaths: func() []string {
+			return []string{filepath.Join(s.root, ".gocache"), filepath.Join(s.root, "magus")}
+		},
+	}))
 	s.write("pkg/main.go", "package main")
+}
+
+// reopen replaces the suite's cache with one opened with opts and its log.
+func (s *UndeclaredWriteSuite) reopen(opts ...Option) {
+	_, s.c = openCache(s.T(), append(opts, WithLogger(slog.New(s.logs)))...)
+}
+
+func (s *UndeclaredWriteSuite) TestAProjectsBaselineExcusesItsOwnStep() {
+	_, err := s.c.Run(s.T().Context(), s.step(".", "build"), s.writing("baseline.txt"))
+	s.Require().NoError(err)
+}
+
+func (s *UndeclaredWriteSuite) TestTheRootsBaselineDoesNotExcuseANestedProjectsWrite() {
+	s.write("app/keep", "")
+	_, err := s.c.Run(s.T().Context(), s.step("app", "build"), s.writing("app/baseline.txt"))
+	s.ErrorIs(err, types.UndeclaredOutputWritten)
+}
+
+// unclaimedNotices counts the warnings that the cache was opened without claims.
+func (s *UndeclaredWriteSuite) unclaimedNotices() int {
+	n := 0
+	for _, l := range s.logs.lines() {
+		if strings.Contains(l, "without its workspace's claims") {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *UndeclaredWriteSuite) TestACacheWithoutClaimsWarnsOnceAndStillBlames() {
+	s.reopen()
+	for _, target := range []string{"first", "second"} {
+		_, err := s.c.Run(s.T().Context(), s.step(".", target), s.writing(target+".txt"))
+		s.Require().ErrorIs(err, types.UndeclaredOutputWritten)
+	}
+	s.Equal(1, s.unclaimedNotices())
+}
+
+func (s *UndeclaredWriteSuite) TestClaimsWithNoWritePathsCountAsNone() {
+	s.reopen(WithClaims(Claims{Projects: []string{"."}, Outputs: types.MustParseGlobs("app/schema.json")}))
+	_, err := s.c.Run(s.T().Context(), s.step(".", "lint"), s.writing())
+	s.Require().NoError(err)
+	s.Equal(1, s.unclaimedNotices())
+}
+
+func (s *UndeclaredWriteSuite) TestEmptyClaimsAreNotMissingClaims() {
+	s.reopen(WithClaims(claiming()))
+	_, err := s.c.Run(s.T().Context(), s.step(".", "lint"), s.writing())
+	s.Require().NoError(err)
+	s.Zero(s.unclaimedNotices())
 }
 
 func (s *UndeclaredWriteSuite) noticeNaming(rel string) bool {
@@ -547,17 +609,13 @@ func (s *UndeclaredWriteSuite) TestACacheHitDoesNotRunTheCheck() {
 }
 
 func (s *UndeclaredWriteSuite) TestANestedProjectsWriteIsNotBlamedOnItsParent() {
-	step := s.step(".", "build")
-	step.NestedDirs = []string{"libs/x"}
-	_, err := s.c.Run(s.T().Context(), step, s.writing("libs/x/out.txt"))
+	_, err := s.c.Run(s.T().Context(), s.step(".", "build"), s.writing("libs/x/out.txt"))
 	s.Require().NoError(err)
 }
 
 func (s *UndeclaredWriteSuite) TestAnotherProjectsDeclaredOutputIsClaimed() {
 	s.write("app/keep", "")
-	step := s.step("app", "generate")
-	step.OwnedOutputs = types.MustParseGlobs("app/schema.json")
-	_, err := s.c.Run(s.T().Context(), step, s.writing("app/schema.json"))
+	_, err := s.c.Run(s.T().Context(), s.step("app", "generate"), s.writing("app/schema.json"))
 	s.Require().NoError(err)
 }
 
@@ -641,9 +699,7 @@ func (s *UndeclaredWriteSuite) TestOutputRedirectedIntoTheTreeIsNotBlamed() {
 
 func (s *UndeclaredWriteSuite) TestASpellsDeclaredCacheInsideTheTreeIsClaimed() {
 	s.write(".gocache/README", "")
-	step := s.step(".", "test")
-	step.WritePaths = []string{filepath.Join(s.root, ".gocache")}
-	_, err := s.c.Run(s.T().Context(), step, s.writing(".gocache/00/entry-a"))
+	_, err := s.c.Run(s.T().Context(), s.step(".", "test"), s.writing(".gocache/00/entry-a"))
 	s.Require().NoError(err)
 }
 
@@ -675,9 +731,7 @@ func (s *UndeclaredWriteSuite) TestAModifiedUntrackedFileIsBlamed() {
 }
 
 func (s *UndeclaredWriteSuite) TestARelinkedBinaryIsClaimed() {
-	step := s.step(".", "go-build")
-	step.WritePaths = []string{filepath.Join(s.root, "magus")}
-	_, err := s.c.Run(s.T().Context(), step, s.writing("magus"))
+	_, err := s.c.Run(s.T().Context(), s.step(".", "go-build"), s.writing("magus"))
 	s.Require().NoError(err)
 }
 

@@ -1,25 +1,3 @@
-// textsearch.ts - a small, DOM-free full-text search engine with a Datadog-style query
-// grammar. It is the one source of truth shared by the magus docs site and the console,
-// and it depends on NEITHER app: callers inject their own records (any object carrying the
-// searchable fields below) and, for the factory, their own index source (an array or a
-// loader). Nothing here fetches a fixed URL, touches the DOM, reads a global, or knows a
-// route - the data always comes from the caller.
-//
-// A lexer + recursive-descent parser build a query AST from the Datadog-style grammar:
-// space-separated terms are AND-ed; "quoted phrases" must appear contiguously; a -term
-// excludes; field:value scoping narrows a term (tag: is whole-tag match; title:,
-// description:|desc:, text:|body: are substring; each negatable with a leading -); uppercase
-// AND/OR/NOT + parentheses compose booleans; field:(a b) distributes the field; build* and
-// *cache* are wildcards. runSearch ranks a caller-supplied index (title > tags > description
-// > body, with a word-start bonus and a typo-tolerant title-subsequence fallback). buildQuery
-// exposes the raw token stream (a chip preview) and getPositiveTerms the positive terms; a
-// "how this parsed" preview (describeQuery) and a one-line excerpt (buildSnippet) are reached
-// through the createTextSearch factory, which bundles an injected index/loader with all of the
-// above into a searcher object. Unit-tested in textsearch.test.ts.
-
-// The minimal shape the ranker reads off a record. Callers pass records that satisfy this,
-// typically carrying extra fields of their own (a url, an id) that the engine ignores and
-// hands back untouched on each result. Every searchable field but title is optional.
 export interface TextSearchEntry {
   title: string;
   tags?: readonly string[];
@@ -34,27 +12,6 @@ export interface TextSearchResult<E extends TextSearchEntry> {
   score: number;
 }
 
-// Lowercased fields for one record, computed once and cached in a WeakMap keyed by the
-// record itself (search re-scans every record on every keystroke, so lowercasing per-call
-// was pure waste). The cache lives here, not on the caller's object, so the engine never
-// mutates injected records. tags stays an array (tag: needs whole-tag equality); tagsJoined
-// + hay serve substring matching.
-interface LcFields {
-  title: string;
-  tags: string[];
-  tagsJoined: string;
-  desc: string;
-  text: string;
-  hay: string;
-}
-
-const lcCache = new WeakMap<TextSearchEntry, LcFields>();
-
-// One lexer token, a discriminated union on `t`: structural tokens ("(", ")", operators) carry
-// only `t`, while a term token additionally carries the parsed field/value/phrase/wildcard bits
-// (so `t === "term"` narrows all of them together). Exported so a caller's chip preview can
-// render the raw token stream (fields, phrases, brackets, connectives) that the AST-walking
-// describeQuery collapses away.
 export type Token =
   | { t: "(" | ")" | "and" | "or" | "not" }
   | {
@@ -73,7 +30,6 @@ interface TermNode {
   value: string;
   phrase: boolean;
   wildcard: boolean;
-  re: RegExp | null;
 }
 interface NotNode {
   op: "not";
@@ -85,64 +41,6 @@ interface GroupNode {
 }
 type QueryNode = TermNode | NotNode | GroupNode;
 
-function wordStart(hay: string, i: number): boolean {
-  return i === 0 || /[^a-z0-9]/.test(hay.charAt(i - 1));
-}
-
-// True if needle's chars appear in order within hay (typo-tolerant fallback).
-function subseq(needle: string, hay: string): boolean {
-  let j = 0;
-  for (let i = 0; i < hay.length && j < needle.length; i++) {
-    if (hay.charAt(i) === needle.charAt(j)) j++;
-  }
-  return j === needle.length;
-}
-
-// Lowercased fields for one record, memoized in lcCache.
-function lc(e: TextSearchEntry): LcFields {
-  const hit = lcCache.get(e);
-  if (hit) return hit;
-  const title = (e.title || "").toLowerCase();
-  const tags = (e.tags || []).map((t) => String(t).toLowerCase());
-  const joined = tags.join(" ");
-  const desc = (e.description || "").toLowerCase();
-  const text = (e.text || "").toLowerCase();
-  const fields: LcFields = {
-    title,
-    tags,
-    tagsJoined: joined,
-    desc,
-    text,
-    hay: title + " " + joined + " " + desc + " " + text,
-  };
-  lcCache.set(e, fields);
-  return fields;
-}
-
-// How many wildcards one term may carry. Each unanchored `.*` is a backtracking point, and
-// they compound: `*a*a*a*a*a*a*a*a*z` against a non-matching string is exponential, and this
-// regex is .test()ed per record per keystroke over a multi-hundred-KB index, so the tab locks
-// up while someone is still typing. Past this the extra stars are matched literally - a query
-// that silly cannot mean anything useful, and degrading beats hanging.
-const MAX_WILDCARDS = 4;
-
-// A wildcard value ("build*", "*cache*") compiles to a regex: escape regex specials, turn *
-// into .*, anchor whole-tag matches (^...$) but leave field/free-text loose.
-function buildWild(value: string, field: string | null): RegExp {
-  let stars = 0;
-  const body = value.replace(/[.*+?^${}()|[\]\\]/g, (ch) => {
-    if (ch !== "*") return "\\" + ch;
-    stars += 1;
-    return stars <= MAX_WILDCARDS ? ".*" : "\\*";
-  });
-  const anchored = field === "tag" || field === "tags";
-  return new RegExp(anchored ? "^" + body + "$" : body, "i");
-}
-
-// Tokenize a raw query into (, ), AND, OR, NOT, and term objects. Datadog-style: uppercase
-// AND/OR/NOT are operators, a leading - is NOT, field:value scopes a term, "quoted" is a
-// phrase (or a multi-word field value), and field:(...) distributes the field over the bare
-// terms inside via a field stack. Lenient by construction.
 function tokenize(raw: string): Token[] {
   const toks: Token[] = [];
   const fieldStack: (string | null)[] = [];
@@ -231,7 +129,6 @@ function tokenize(raw: string): Token[] {
 }
 
 // Recursive-descent parse into an AST. Precedence: NOT > AND (implicit or explicit) > OR.
-// Leaves precompile their wildcard regex. Tolerant of stray/unbalanced tokens.
 function parse(toks: Token[]): QueryNode | null {
   let pos = 0;
   const peek = (): Token | undefined => toks[pos];
@@ -295,7 +192,6 @@ function parse(toks: Token[]): QueryNode | null {
           value: tk.value,
           phrase: tk.phrase,
           wildcard: tk.wildcard,
-          re: tk.wildcard ? buildWild(tk.value, tk.field) : null,
         };
       }
       pos++; // stray ) / operator - skip and continue
@@ -310,80 +206,6 @@ function parse(toks: Token[]): QueryNode | null {
 // QueryNode type through the public API.
 export function buildQuery(raw: string): Token[] {
   return tokenize(raw);
-}
-
-// Does one term leaf match a record? tag = whole-tag equality (or regex); other fields are
-// substring on that field; a free-text term matches the combined haystack.
-function matchLeaf(leaf: TermNode, e: TextSearchEntry): boolean {
-  const L = lc(e);
-  if (leaf.field === "tag" || leaf.field === "tags") {
-    for (const tag of L.tags) {
-      if (leaf.wildcard && leaf.re ? leaf.re.test(tag) : tag === leaf.value) return true;
-    }
-    return false;
-  }
-  const hay =
-    leaf.field === "title"
-      ? L.title
-      : leaf.field === "description" || leaf.field === "desc"
-        ? L.desc
-        : leaf.field === "text" || leaf.field === "body"
-          ? L.text
-          : L.hay;
-  return leaf.wildcard && leaf.re ? leaf.re.test(hay) : hay.indexOf(leaf.value) !== -1;
-}
-
-// Boolean inclusion: evaluate the AST against a record. Missing node = matches all.
-function evalNode(node: QueryNode | null, e: TextSearchEntry): boolean {
-  if (!node) return true;
-  if (node.op === "term") return matchLeaf(node, e);
-  if (node.op === "not") return !evalNode(node.kid, e);
-  if (node.op === "and") {
-    for (const kid of node.kids) if (!evalNode(kid, e)) return false;
-    return true;
-  }
-  if (node.op === "or") {
-    for (const kid of node.kids) if (evalNode(kid, e)) return true;
-    return false;
-  }
-  return true;
-}
-
-// Relevance weight of one positive term leaf (field-weighted: title > tags > description >
-// body, with a word-start / title-start bonus).
-function scoreLeaf(leaf: TermNode, e: TextSearchEntry): number {
-  const L = lc(e);
-  const v = leaf.value;
-  const hit = (hay: string, base: number, ws: number): number => {
-    if (leaf.wildcard) return leaf.re && leaf.re.test(hay) ? base : 0;
-    const idx = hay.indexOf(v);
-    return idx === -1 ? 0 : base + (wordStart(hay, idx) ? ws : 0);
-  };
-  if (leaf.field === "tag" || leaf.field === "tags") return matchLeaf(leaf, e) ? 8 : 0;
-  if (leaf.field === "title") {
-    let s = hit(L.title, 10, 4);
-    if (!leaf.wildcard && L.title.indexOf(v) === 0) s += 4;
-    return s;
-  }
-  if (leaf.field === "description" || leaf.field === "desc") return hit(L.desc, 4, 2);
-  if (leaf.field === "text" || leaf.field === "body") return hit(L.text, 2, 1);
-  let free = hit(L.title, 10, 4) + hit(L.tagsJoined, 8, 3) + hit(L.desc, 4, 2) + hit(L.text, 2, 1);
-  if (!leaf.wildcard && L.title.indexOf(v) === 0) free += 4;
-  return free;
-}
-
-// Rank = sum of positively-reachable leaf weights (an even number of NOTs above it), so
-// OR/NOT decide inclusion while the positive hits that landed decide ordering.
-function scoreAst(node: QueryNode | null, e: TextSearchEntry, neg: boolean): number {
-  if (!node) return 0;
-  if (node.op === "term") return neg ? 0 : scoreLeaf(node, e);
-  if (node.op === "not") return scoreAst(node.kid, e, !neg);
-  if (node.op === "and" || node.op === "or") {
-    let s = 0;
-    for (const kid of node.kids) s += scoreAst(kid, e, neg);
-    return s;
-  }
-  return 0;
 }
 
 // Positive (non-negated) leaf values, for snippet/title highlighting.
@@ -441,56 +263,38 @@ function describeQuery(raw: string): QueryPart[] {
   return parts;
 }
 
-// runSearch scores a caller-supplied index against the raw query and returns matches sorted
-// by relevance (ties broken by shorter title). The index is INJECTED by the caller on every
-// call - the engine holds no index of its own. Needs at least one positive term (a bare
-// -exclusion or pure operators match nothing, avoiding a stray "-" dumping the index). The
-// caller's record type flows through the generic, so results carry the full records back.
-export function runSearch<E extends TextSearchEntry>(
-  index: readonly E[],
-  raw: string,
-): TextSearchResult<E>[] {
-  const tokens = tokenize(raw);
-  const ast = parse(tokens);
-  const pos: string[] = [];
-  getPositiveTerms(raw).forEach((p) => pos.push(p));
-  if (!pos.length) return [];
-  const out: TextSearchResult<E>[] = [];
-  for (const entry of index) {
-    if (evalNode(ast, entry)) out.push({ entry, score: scoreAst(ast, entry, false) });
-  }
-  // Typo-tolerant fallback: only when the query is a plain AND of bare words that found
-  // nothing (no fields/operators/parens), rescue near-misses via subsequence on titles.
-  const simple =
-    tokens.length > 0 &&
-    tokens.every((t) => t.t === "term" && t.field === null && !t.phrase && !t.wildcard);
-  if (!out.length && simple) {
-    index.forEach((e) => {
-      let ok = true;
-      let sc = 0;
-      for (const term of pos) {
-        if (subseq(term, lc(e).title)) sc += 2;
-        else {
-          ok = false;
-          break;
-        }
-      }
-      if (ok) out.push({ entry: e, score: sc });
-    });
-  }
-  // Tie-break on shorter title. Guard a missing title (a malformed record) so one bad entry
-  // cannot throw and take down the whole search.
-  out.sort(
-    (a, b) => b.score - a.score || (a.entry.title || "").length - (b.entry.title || "").length,
-  );
-  return out;
+type PackedHits = { value: Uint8Array; error?: undefined } | { error: string; value?: undefined };
+
+interface SearchRuntime {
+  search(rows: readonly TextSearchEntry[], query: string): PackedHits;
 }
 
-// A one-line excerpt centered on the first matched term (or the opening when no term appears,
-// e.g. a pure tag: filter). Callers pass the raw field text and the positive terms; the
-// engine returns plain text (a caller adds its own highlighting). Assumes already-cleaned
-// text (fenced code stripped, whitespace collapsed). Reached through the createTextSearch
-// factory (buildSnippet method), not imported directly by any consumer.
+type SearchResult<E extends TextSearchEntry> =
+  | { value: TextSearchResult<E>[]; error?: undefined }
+  | { error: string; value?: undefined };
+
+export function runSearch<E extends TextSearchEntry>(
+  index: readonly E[],
+  query: string,
+): SearchResult<E> {
+  const runtime = (globalThis as { buzz?: SearchRuntime }).buzz;
+  if (typeof runtime?.search !== "function") return { error: "Search runtime unavailable." };
+  const result = runtime.search(index, query);
+  if (result.error !== undefined) return { error: result.error };
+  const bytes = result.value;
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength % 8 !== 0) {
+    return { error: "Invalid search response." };
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const value: TextSearchResult<E>[] = [];
+  for (let i = 0; i < view.byteLength; i += 8) {
+    const entry = index[view.getUint32(i, true)];
+    if (!entry) return { error: "Invalid search result index." };
+    value.push({ entry, score: view.getUint32(i + 4, true) });
+  }
+  return { value };
+}
+
 function buildSnippet(text: string, terms: string[], windowChars = 150): string {
   if (!text) return "";
   const low = text.toLowerCase();
@@ -511,20 +315,6 @@ function buildSnippet(text: string, terms: string[], windowChars = 150): string 
   );
 }
 
-// --- Injected-source searcher --------------------------------------------------------------
-// createTextSearch bundles a caller-supplied data source with the grammar into a small
-// searcher object, so an app need not thread the index through every call. The source is the
-// injected dependency: either the records themselves (ready immediately) or a loader the app
-// owns (its own retrieval, cache path, and locations - none of which live here). load() resolves
-// the loader once and memoizes it; a FAILED load (null) leaves the searcher
-// not-ready so a later load() retries rather than wedging, while an EMPTY array is a successful
-// load of zero records and caches like any other. runSearch() ranks the loaded records, or
-// returns null before they land (distinct from an empty array, which means "loaded, no matches").
-
-// The data a searcher is built over: a ready array, or a loader the caller owns. The loader
-// may be sync or async, takes an optional AbortSignal (so the caller can cancel a torn-down or
-// superseded load), and returns null when the records are unavailable (the app decides what
-// "unavailable" means - a 404, an offline dev build; the engine only sees null).
 export type TextSearchSource<E extends TextSearchEntry> =
   | readonly E[]
   | ((signal?: AbortSignal) => readonly E[] | null | Promise<readonly E[] | null>);
@@ -533,7 +323,7 @@ export interface TextSearcher<E extends TextSearchEntry> {
   load(signal?: AbortSignal): Promise<readonly E[] | null>;
   isReady(): boolean;
   entries(): readonly E[] | null;
-  runSearch(query: string): TextSearchResult<E>[] | null;
+  runSearch(query: string): SearchResult<E> | null;
   getPositiveTerms(query: string): string[];
   describeQuery(query: string): QueryPart[];
   buildSnippet(text: string, terms: string[], windowChars?: number): string;

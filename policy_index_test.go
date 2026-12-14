@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/tier"
 	"github.com/egladman/magus/libs/testkit"
@@ -49,7 +49,7 @@ func syncedNeedsApprovalWorkspace(tb testing.TB) *testkit.Workspace {
 	ctx := context.Background()
 	ws, err := Inspect(ctx, w.Root(), WithSpawnRule(tier.Ceiling))
 	require.NoError(tb, err)
-	_, err = workspacegraph.Build(ctx, ws, w.Root(), config.Config{}, false, slog.New(slog.DiscardHandler))
+	_, err = graph.Build(ctx, ws, w.Root(), config.Config{}, false, slog.New(slog.DiscardHandler))
 	require.NoError(tb, err)
 	return w
 }
@@ -74,7 +74,7 @@ func TestRecordedNeedsApprovalAnswersOnlyWhileTheSourcesHold(t *testing.T) {
 	cfg := config.Config{}
 	opens := 0
 
-	got, ok := workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
+	got, ok := graph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
 	require.True(t, ok, "the sync recorded the targets and nothing has moved since")
 	assert.Equal(t, types.TargetPolicyIndex{
 		Projects: []string{"."},
@@ -91,10 +91,10 @@ func TestRecordedNeedsApprovalAnswersOnlyWhileTheSourcesHold(t *testing.T) {
 	}, got, "the record is what the evaluation declares")
 
 	w.Magusfile(needsApprovalMagusfile + "\nexport fun extra(ctx: magus\\Context, args: [str]) > void {}\n")
-	_, ok = workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
+	_, ok = graph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
 	assert.False(t, ok, "an edited magusfile moves the domain fast stamp: a stale record is never an answer")
 
-	_, ok = workspacegraph.RecordedTargetPolicies(ctx, unopenable(t.TempDir(), &opens), cfg)
+	_, ok = graph.RecordedTargetPolicies(ctx, unopenable(t.TempDir(), &opens), cfg)
 	assert.False(t, ok, "a workspace with no store has nothing recorded")
 	assert.Zero(t, opens, "RecordedTargetPolicies never opens; the caller decides")
 }
@@ -110,7 +110,7 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 	cfg := config.Config{}
 	opens := 0
 
-	_, ok := workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
+	_, ok := graph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
 	require.False(t, ok, "no sync and no open has recorded anything")
 
 	opened := NewLazyWorkspace(root, func(ctx context.Context) (*Magus, error) {
@@ -122,9 +122,9 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 		require.True(t, ok, "Inspect opens a *Magus")
 		return m, nil
 	})
-	require.NoError(t, workspacegraph.RecordTargetPolicies(ctx, opened, cfg))
+	require.NoError(t, graph.RecordTargetPolicies(ctx, opened, cfg))
 
-	got, ok := workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
+	got, ok := graph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
 	require.True(t, ok, "the open's record answers while nothing has moved")
 	assert.Equal(t, types.TargetPolicyIndex{
 		Projects: []string{"."},
@@ -143,7 +143,7 @@ func TestAnOpenRecordsWhatNoSyncDid(t *testing.T) {
 	}, got)
 
 	w.Magusfile(needsApprovalMagusfile + "\nexport fun extra(ctx: magus\\Context, args: [str]) > void {}\n")
-	_, ok = workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
+	_, ok = graph.RecordedTargetPolicies(ctx, unopenable(root, &opens), cfg)
 	assert.False(t, ok, "an edited magusfile moves the stamp the record was written under")
 	assert.Zero(t, opens)
 }
@@ -168,7 +168,7 @@ func TestRecordedNeedsApprovalIgnoresAManifestThatNeverRecordedIt(t *testing.T) 
 	require.NoError(t, os.WriteFile(path, b, 0o644))
 
 	opens := 0
-	_, ok := workspacegraph.RecordedTargetPolicies(ctx, unopenable(w.Root(), &opens), config.Config{})
+	_, ok := graph.RecordedTargetPolicies(ctx, unopenable(w.Root(), &opens), config.Config{})
 	assert.False(t, ok)
 	assert.Zero(t, opens)
 }
@@ -182,7 +182,7 @@ func BenchmarkNeedsApprovalRead(b *testing.B) {
 	b.Run("recorded", func(b *testing.B) {
 		opens := 0
 		for b.Loop() {
-			if _, ok := workspacegraph.RecordedTargetPolicies(ctx, unopenable(root, &opens), config.Config{}); !ok {
+			if _, ok := graph.RecordedTargetPolicies(ctx, unopenable(root, &opens), config.Config{}); !ok {
 				b.Fatal("the record went stale under the benchmark")
 			}
 		}

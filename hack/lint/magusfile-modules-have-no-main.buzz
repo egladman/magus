@@ -1,8 +1,7 @@
+namespace magusfilemodules;
+
 // Imported helpers have no main. A script in SCRIPT_DIRS must have one.
 // A file that breaks either sits in the wrong directory.
-//
-// Tier 1, mechanical: the fix moves the file to the directory of its caller.
-namespace magusfilemodules;
 
 import "assert";
 import "std";
@@ -14,7 +13,7 @@ import "hack/lint/layout" as layout;
 final MAIN = std\pattern(`^(export\s+)?fun\s+main\s*\(`);
 
 export fun reads() > [str] {
-    return ["hack/policy/model-tiers.buzz", "magusfiles/*/*.buzz", "hack/dev/modules/*.buzz", "hack/ci/modules/*.buzz", "hack/dev/*.buzz", "hack/remote/*.buzz", "hack/bench/*.buzz", "hack/ci/*.buzz"];
+    return ["hack/policy/models.buzz", "magusfiles/*/*.buzz", "hack/dev/modules/*.buzz", "hack/ci/modules/*.buzz", "hack/dev/*.buzz", "hack/remote/*.buzz", "hack/bench/*.buzz", "hack/ci/*.buzz"];
 }
 
 // mainLine is the line declaring main in src, or 0.

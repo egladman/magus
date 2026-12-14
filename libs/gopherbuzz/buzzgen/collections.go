@@ -68,7 +68,7 @@ func helper(name, label string, rule resultRule) stdRule {
 			return callText{}, err
 		}
 		f.u.helper("collections")
-		return callText{code: supportName + `\` + name + "::<" + elem + ">(" + args[0] + ", " + label + ": " + args[1] + ")", rule: rule}, nil
+		return callText{code: f.u.shim + `\` + name + "::<" + elem + ">(" + args[0] + ", " + label + ": " + args[1] + ")", rule: rule}, nil
 	}
 }
 

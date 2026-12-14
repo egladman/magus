@@ -1,3 +1,5 @@
+namespace typescriptthrows;
+
 // typescript-never-throws refuses a `throw`, a `Promise.reject` or a `new Promise` whose
 // executor takes a reject, in every hand-written TypeScript file in the repository. A fallible call there returns a Result (gen/magus/types.ts), so its caller has
 // to read the failure; an exception unwinds past every caller that forgot to catch it. Code
@@ -7,10 +9,6 @@
 // No comment excuses a site. Two files hold the whole allowance:
 // console/src/lib/unreachable.ts and console/src/lib/rejected.ts.
 // A test double takes its rejection from the second.
-//
-// Tier 2, measured shape: the fix returns a Result, a refactor anyone can do. There is no
-// baseline: a file it reads has no violation.
-namespace typescriptthrows;
 
 import "assert";
 import "std";

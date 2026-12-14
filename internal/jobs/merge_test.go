@@ -833,6 +833,16 @@ func (s *unmergedSuite) TestARowWithOnlyUnresolvedRisksHasNothingUnmerged() {
 	s.Equal("a risk", got.Risks[0].Item)
 }
 
+func (s *unmergedSuite) TestAFollowUpDismissedWithAReasonIsListedWithIt() {
+	row := job.Job{ID: "r", State: job.StatePass, ReadOnly: true,
+		Deferred: []job.Deferred{{Item: "later", Reason: "not worth a row"}, {Item: "carried", Job: "next"}}}
+	s.filed("r", &job.Result{FollowUps: []string{"later", "carried", "open"}})
+
+	got := Dismissed(s.repo.Root(), []job.Job{row}, s.tries)
+
+	s.Equal([]job.Unmerged{{Job: "r", Item: "later", Why: "not worth a row"}}, got)
+}
+
 func (s *unmergedSuite) TestAnAnsweredRiskLeavesTheList() {
 	row := job.Job{ID: "r", State: job.StatePass, ReadOnly: true,
 		Deferred: []job.Deferred{{Item: "a risk", Reason: "accepted"}}}

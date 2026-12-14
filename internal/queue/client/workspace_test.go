@@ -2,13 +2,17 @@ package client
 
 import (
 	"maps"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/egladman/magus/internal/queue"
 	"github.com/egladman/magus/internal/queue/types"
+	"github.com/egladman/magus/internal/sandbox"
 	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/spells"
 )
@@ -41,6 +45,49 @@ func TestWorkspaceAnswersFromTheProjectGraph(t *testing.T) {
 	all, err := w.AllUnits(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"--all"}, all, "magus run reads --all as every project")
+}
+
+// A confined hook re-executes this binary, and TestMain would drop the variables its
+// launcher reads.
+func init() { sandbox.MaybeLaunch() }
+
+// A change whose reach is no proof has its regeneration and its gate run on the
+// workspace's own name for every project.
+func TestAChangeReachingEveryProjectIsValidatedOnTheWorkspacesAnswer(t *testing.T) {
+	repo := testkit.NewRepository(t, map[string]string{
+		"magusfile.buzz":     "",
+		"api/magusfile.buzz": "import \"magus\";\nmagus\\project({\"outputs\": [\"gen/**\"]});\n",
+		"api/gen/units.txt":  "stale\n",
+	})
+	root, base := repo.Root(), repo.Head()
+	repo.Git("remote", "add", "origin", root)
+	repo.Git("switch", "-q", "-c", "topic")
+	head := repo.Commit("topic", map[string]string{"magusfile.buzz": "// edited\n", "api/gen/units.txt": "edited\n"})
+	repo.Git("switch", "-q", "main")
+
+	w, err := OpenWorkspace(t.Context(), root, "ci")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = w.Close() })
+	drv, err := OpenVCS(t.Context(), root, "git", "origin")
+	require.NoError(t, err)
+	c := types.Change{ID: "1", Head: head, Ref: "refs/heads/topic", Base: "main", Method: types.MethodSquash}
+	c.Affected, c.UnboundedBy, err = w.Affected(t.Context(), c, []string{"magusfile.buzz", "api/gen/units.txt"})
+	require.NoError(t, err)
+	require.NotEmpty(t, c.UnboundedBy)
+
+	gate := queue.Command{"sh", "-c", "test \"$(cat api/gen/units.txt)\" = \"$*\"", "gate"}
+	out, err := queue.CreateVerdictStream(filepath.Join(t.TempDir(), "verdicts.jsonl"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = out.Close() })
+	v, err := queue.NewValidator(drv, queue.Clone{Root: root, Remote: "origin"}, queue.CommandGate(gate, queue.HookEnv{}, nil), out, w, t.TempDir())
+	require.NoError(t, err)
+	v.Regenerate = queue.CommandRegenerate(queue.Command{"sh", "-c", "echo \"$*\" > api/gen/units.txt", "regenerate"}, queue.HookEnv{}, nil)
+	require.NoError(t, v.Run(t.Context(), types.Plan{Schema: types.SchemaPlan, Base: "main", BaseCommit: base, CommitDate: time.Unix(1, 0).UTC(), Depth: 1, Partitions: [][]types.Change{{c}}}))
+
+	got := out.Verdicts()
+	require.Len(t, got, 1)
+	assert.Equal(t, types.DecisionMerge, got[0].Decision, got[0].Reason)
+	assert.Equal(t, append(slices.Clone(gate), "--all"), queue.Command(got[0].Argv))
 }
 
 // Generated means declared as an output. The generating project's own sources are code

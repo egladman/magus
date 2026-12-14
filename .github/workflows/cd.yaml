@@ -158,7 +158,7 @@ jobs:
       # build docs renders the site: derived Markdown and the catalog through generate, then
       # the esbuild bundles, the render, and the integrity/orphan/abandoned-URL gates.
       # generate alone stops at the committed files and no longer produces gen/. TinyGo is
-      # NOT needed: build-playground compiles the playground wasm from ./cmd/buzz-playground
+      # NOT needed: buzz-wasm builds the browser runtime from ./cmd/buzz-wasm
       # with the stock Go toolchain this job already provisions, straight into gen/.
       - name: Render the docs site
         run: magus run build docs --concurrency-profile aggressive

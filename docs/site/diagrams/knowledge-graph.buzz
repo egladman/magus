@@ -26,7 +26,9 @@ export fun knowledgeGraphDiagram() > result\Result::<diagram\Diagram> {
             .actor(vcs)
             .actor(notes)
             .group(symbols, label: "Symbol index", sub: "SCIP per language, lazy shards", look: diagram\Look.input)
-            .box(graph, label: "One graph", sub: "query, explain, refs, path", focal: true)
+            .group([graph, magus\graph().dir("internal/graph/knowledge/rank"),
+                magus\graph().dir("internal/graph/knowledge/warm")],
+                label: "One graph", sub: "query, explain, refs, path", look: diagram\Look.focal)
             .box(cli, label: "magus CLI", sub: "text or -o json", tag: "reader")
             .box(mcp, label: "MCP client", sub: "magus\\graph().query and kin", tag: "reader")
             .edgesFromGraph()
@@ -40,9 +42,7 @@ export fun knowledgeGraphDiagram() > result\Result::<diagram\Diagram> {
             .legend(diagram\Look.input, label: "built by a SCIP indexer")
             .scope(magus\graph().dirs("internal/graph/**", opts: magus\DirsOptions{ language = "go" }) + symbols)
             .except([magus\graph().dir("internal/graph/dependency")],
-                why: "the project dependency DAG targets run in, a different graph")
-            .except([magus\graph().dir("internal/graph/workspacegraph")],
-                why: "the seam the root package installs its graph builders through; it holds none of the graph itself"));
+                why: "the project dependency DAG targets run in, a different graph"));
     } catch (err: any) {
         return result\caught::<diagram\Diagram>(err);
     }

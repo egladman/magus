@@ -1,10 +1,6 @@
-// Cost: two Go compiles of magus in the checkout, a minute or more on a cold build cache.
-//
-// Builds ./magus at the checkout's own HEAD, in the current checkout or -C <dir>,
-// keeping one already there unless --force. It then installs every harness and
-// dependency and seeds the symbol index. hack/dev/bootstrap-verification.buzz readies a
-// checkout to verify.
 namespace bootstrapcheckout;
+
+// Cost: two Go compiles of magus in the checkout, a minute or more on a cold build cache.
 
 import "encoding/json";
 import "flags";

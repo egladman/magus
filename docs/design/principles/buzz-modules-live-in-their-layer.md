@@ -26,8 +26,15 @@ layers, and the layer decides where its source lives and what it may import.
   modules only, and nothing under `hack/`, `magusfiles/` or another `libs/` path.
   `libs/guardrule` may also import `libs/analyzer`. A workspace imports a library
   by path or pins it by registry path.
-- **magusfile and hack/** hold this repository's policy: what it trusts, what
-  it gates, how it reclaims its own disk.
+- **magusfiles and hack/** hold this repository's policy: what it trusts, what
+  it gates, how it reclaims its own disk. A module a target imports or runs
+  lives under `magusfiles/`: a guard rule in `magusfiles/guard`, an analyzer
+  rule in `magusfiles/analyzer`, any other in `magusfiles/shared`. A script
+  a person or an agent runs lives in `hack/`, and `magusfiles/` imports
+  nothing from it. Buzz a workflow runs lives under `.github/actions/`. This
+  layout is built in stages, so today one root `magusfile.buzz` and `hack/`
+  still hold most of it
+  ([ADR 0077](../../decisions/0077-hack-is-emptied-before-it-is-judged.md)).
 
 A Go host module that reads the run, such as `emit`, which reads the resolved spells and
 the lease, is registered beside the package that owns that state, as `splice` is, and

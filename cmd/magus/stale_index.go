@@ -8,12 +8,12 @@ import (
 
 	"github.com/egladman/magus"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/internal/maintenance"
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/vcs"
 )
@@ -28,19 +28,15 @@ func staleIndexes(ctx context.Context, root string) []types.KnowledgeStaleIndex 
 	return findStaleIndexes(ctx, ws)
 }
 
-func findStaleIndexes(ctx context.Context, ws workspacegraph.ReadWorkspace) []types.KnowledgeStaleIndex {
+func findStaleIndexes(ctx context.Context, ws graph.ReadWorkspace) []types.KnowledgeStaleIndex {
 	var m *magus.Magus
 	switch w := ws.(type) {
 	case *magus.Magus:
 		m = w
 	case *magus.LazyWorkspace:
-		// Freshness is a cache question (see symbol_stamp.go): it keys the scip step, which
-		// needs the evaluated workspace. A read the stored graph answered without opening
-		// one takes the verdicts the last evaluation recorded while they provably still
-		// hold (unchanged sources and index files, see workspacegraph.RecordedStaleIndexes), and
-		// opens the workspace to judge afresh otherwise, as every read did before.
+		// Reuse recorded verdicts only while the source and index files still match.
 		if !w.Opened() {
-			if stale, ok := workspacegraph.RecordedStaleIndexes(ctx, w, globalCfg); ok {
+			if stale, ok := graph.RecordedStaleIndexes(ctx, w, globalCfg); ok {
 				return stale
 			}
 		}

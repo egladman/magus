@@ -1,3 +1,5 @@
+namespace sections;
+
 // site/sections.buzz - synthesized section overview pages. A docs directory that
 // holds pages but has no page of its own is a dead end: /concepts/ was a URL you
 // could not visit, so the only way to learn what a section contained was to
@@ -15,7 +17,6 @@
 //                          every page can link to, rank against, and nest under it.
 //   renderSectionIndexes   runs after the walk, when every child's title and
 //                          description are known.
-namespace sections;
 
 import "fs";
 import "result";

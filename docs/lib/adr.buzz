@@ -14,7 +14,8 @@ export object AdrProblem {
 final SECTIONS = ["Context", "Decision", "Alternatives", "Consequences", "Open questions", "Amendments"];
 final REQUIRED_SECTIONS = 4;
 final STATES = ["done", "in progress", "planned", "proposed", "not built"];
-final STATUSES = ["proposed", "accepted", "rejected", "superseded", "deprecated"];
+// compat(until: no ADR page says status proposed): proposed is the old spelling of draft.
+final STATUSES = ["draft", "accepted", "rejected", "superseded", "proposed"];
 // BODY_BULLETS are the fields that live in front matter; a bullet for one under the H1 is a
 // leftover from the old template.
 final BODY_BULLETS = ["Status", "Date", "Supersedes"];
@@ -29,6 +30,91 @@ fun allDigits(s: str) > bool {
         i = i + 1;
     }
     return true;
+}
+
+// supersededBy returns the four digits in `superseded (ADR 0081)`, or "" for any other shape.
+fun supersededBy(status: str) > str {
+    final head = "superseded (ADR ";
+    if (status.startsWith(head) == false or status.endsWith(")") == false or status.len() != head.len() + 5) { return ""; }
+    final num = status.sub(head.len(), len: 4);
+    if (allDigits(num) == false) { return ""; }
+    return num;
+}
+
+// status is the front matter's status value, or "" when the page has none.
+export fun status(md: str) > str {
+    final lines = md.split("\n");
+    if (lines.len() == 0 or lines[0] != "---") { return ""; }
+    var i = 1;
+    while (i < lines.len() and lines[i] != "---") {
+        if (lines[i].startsWith("status:")) { return lines[i].sub(7).trim(); }
+        i = i + 1;
+    }
+    return "";
+}
+
+// isDraft reports whether a status still awaits a decision; proposed is draft's old spelling.
+export fun isDraft(status: str) > bool {
+    return status == "draft" or status == "proposed" or status.startsWith("draft (") or status.startsWith("proposed (");
+}
+
+// Parts is an ADR split where its freeze applies: the body a shipped record may not change,
+// and the Amendments it may only append to.
+export object Parts {
+    front: str = "",
+    body: str = "",
+    amendments: str = "",
+}
+
+export fun parts(md: str) > Parts {
+    final lines = md.split("\n");
+    final front: mut [str] = mut [<str>];
+    final body: mut [str] = mut [<str>];
+    final amendments: mut [str] = mut [<str>];
+    var i = 0;
+    if (lines.len() > 0 and lines[0] == "---") {
+        i = 1;
+        while (i < lines.len() and lines[i] != "---") { i = i + 1; }
+        if (i < lines.len()) { i = i + 1; } else { i = 0; }
+    }
+    var j = 0;
+    while (j < i) { front.append(lines[j]); j = j + 1; }
+    var inAmendments = false;
+    var marker = "";
+    while (i < lines.len()) {
+        final line = lines[i];
+        final t = line.trim();
+        final run = fenceRun(t);
+        if (marker != "") {
+            if (run != "" and run.byte(0) == marker.byte(0) and run.len() >= marker.len() and run.len() == t.len()) { marker = ""; }
+        } else if (run != "") {
+            marker = run;
+        } else if (line == "## Amendments") {
+            inAmendments = true;
+        }
+        if (inAmendments) { amendments.append(line); } else { body.append(line); }
+        i = i + 1;
+    }
+    return Parts{ front = front.join("\n"), body = body.join("\n"), amendments = amendments.join("\n") };
+}
+
+// frozenProblems holds a record that shipped in a stable release (was) to what it says now.
+// Front matter other than the status stays editable.
+export fun frozenProblems(path: str, now: str, was: str) > [str] {
+    final found: mut [str] = mut [<str>];
+    final a = parts(was);
+    final b = parts(now);
+    final rule = "A shipped record changes only by a dated H3 under ## Amendments, or by status: superseded (ADR NNNN).";
+    if (a.body != b.body) {
+        found.append("{path} shipped in a stable release, and its body changed before ## Amendments. {rule}");
+    }
+    if (b.amendments.startsWith(a.amendments) == false) {
+        found.append("{path} shipped in a stable release, and its shipped amendments changed. {rule}");
+    }
+    if (isDraft(status(now))) {
+        found.append("{path} shipped in a stable release, and its status is now draft. {rule}");
+    }
+    return found;
 }
 
 // startsWithDate reports whether s opens with YYYY-MM-DD.
@@ -150,8 +236,17 @@ fun frontMatterProblems(num: str, lines: [str], close: int, problems: mut [AdrPr
             sawStatus = true;
             final v = line.sub(7).trim();
             if (oneOf(v, set: STATUSES) == false) {
-                problems.append(AdrProblem{ line = n, message = "status is `{v}`; use proposed, accepted, rejected, "
-                    + "superseded or deprecated, optionally followed by a parenthetical" });
+                problems.append(AdrProblem{ line = n, message = "status is `{v}`; use draft, accepted, rejected "
+                    + "or superseded (ADR NNNN), optionally followed by a parenthetical" });
+            } else if (v == "superseded" or v.startsWith("superseded (")) {
+                final by = supersededBy(v);
+                if (by == "") {
+                    problems.append(AdrProblem{ line = n,
+                        message = "status is `{v}`; name the record that replaces this one: `superseded (ADR NNNN)`" });
+                } else if (by == num) {
+                    problems.append(AdrProblem{ line = n,
+                        message = "status is `{v}`, which supersedes the page itself; name another record" });
+                }
             }
         } else if (line.startsWith("date:")) {
             sawDate = true;
@@ -200,7 +295,7 @@ fun frontMatterProblems(num: str, lines: [str], close: int, problems: mut [AdrPr
         problems.append(AdrProblem{ line = at, message = "front matter has no tags; add `tags: [adr, decision, ...]`" });
     }
     if (sawStatus == false) {
-        problems.append(AdrProblem{ line = at, message = "front matter has no status; add `status: proposed`" });
+        problems.append(AdrProblem{ line = at, message = "front matter has no status; add `status: draft`" });
     }
     if (sawDate == false) {
         problems.append(AdrProblem{ line = at, message = "front matter has no date; add `date: YYYY-MM-DD`" });
@@ -390,6 +485,38 @@ test "status takes the allowed values, optionally with a parenthetical" {
     assert\equal(problemsFor(GOOD.replace("status: accepted", with: "status: accepted (partly built)")).len(), want: 0,
         message: "a parenthetical");
     assert\equal(onlyProblem(GOOD.replace("status: accepted", with: "status: Accepted"), line: 6, has: "status is `Accepted`").error?.message ?? "", want: "", message: "one problem, as described");
+}
+
+test "status takes draft, and superseded names the record that replaces it" {
+    assert\equal(problemsFor(GOOD.replace("status: accepted", with: "status: draft")).len(), want: 0, message: "draft");
+    assert\equal(problemsFor(GOOD.replace("status: accepted", with: "status: proposed")).len(), want: 0, message: "proposed, until none says it");
+    assert\equal(problemsFor(GOOD.replace("status: accepted", with: "status: superseded (ADR 0081)")).len(), want: 0, message: "superseded by another");
+    assert\equal(onlyProblem(GOOD.replace("status: accepted", with: "status: deprecated"), line: 6, has: "status is `deprecated`").error?.message ?? "", want: "", message: "one problem, as described");
+    assert\equal(onlyProblem(GOOD.replace("status: accepted", with: "status: superseded"), line: 6, has: "superseded (ADR NNNN)").error?.message ?? "", want: "", message: "one problem, as described");
+    assert\equal(onlyProblem(GOOD.replace("status: accepted", with: "status: superseded (ADR 0007)"), line: 6, has: "supersedes the page itself").error?.message ?? "", want: "", message: "one problem, as described");
+    assert\equal(onlyProblem(GOOD.replace("status: accepted\n", with: ""), line: 7, has: "add `status: draft`").error?.message ?? "", want: "", message: "one problem, as described");
+}
+
+test "status, isDraft and parts read one page the same way" {
+    assert\equal(status(GOOD), want: "accepted", message: "status");
+    assert\equal(status("# no front matter\n"), want: "", message: "absent");
+    assert\equal(isDraft("draft"), want: true, message: "draft");
+    assert\equal(isDraft("proposed (old)"), want: true, message: "proposed");
+    assert\equal(isDraft("accepted"), want: false, message: "accepted");
+    final p = parts(GOOD);
+    assert\equal(p.front.startsWith("---\ntitle:"), want: true, message: "front matter");
+    assert\equal(p.body.endsWith("## Open questions\n\n1. Q.\n"), want: true, message: "body stops before Amendments");
+    assert\equal(p.amendments.startsWith("## Amendments"), want: true, message: "amendments");
+}
+
+test "a shipped record keeps its body and shipped amendments, and is not draft" {
+    assert\equal(frozenProblems(FILE, now: GOOD, was: GOOD).len(), want: 0, message: "unchanged");
+    final more = GOOD + "\n### 2026-11-01: more\n\nText.\n";
+    assert\equal(frozenProblems(FILE, now: more, was: GOOD).len(), want: 0, message: "an appended amendment");
+    assert\equal(frozenProblems(FILE, now: GOOD.replace("## Context\n\nText.", with: "## Context\n\nEdited."), was: GOOD).len(), want: 1, message: "body edit");
+    assert\equal(frozenProblems(FILE, now: GOOD.replace("a change", with: "other"), was: GOOD).len(), want: 1, message: "amendment rewritten");
+    assert\equal(frozenProblems(FILE, now: GOOD.replace("status: accepted", with: "status: draft"), was: GOOD).len(), want: 1, message: "back to draft");
+    assert\equal(frozenProblems(FILE, now: GOOD.replace("status: accepted", with: "status: superseded (ADR 0008)"), was: GOOD).len(), want: 0, message: "superseded");
 }
 
 test "date must be a real YYYY-MM-DD day" {

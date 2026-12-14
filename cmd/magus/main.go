@@ -314,15 +314,8 @@ func isForensicAffected(subArgs []string) bool {
 
 // resolveProfile returns the work profile for a subcommand; defaults to "needs everything".
 func resolveProfile(sub string, subArgs []string) commands.DispatchProfile {
-	// Asking a command what it does must not do anything. Every subcommand's own parser
-	// already prints usage and returns before it loads a workspace, but the preload here
-	// runs FIRST, so `magus diff -h` opened the workspace, and opening one refreshes the
-	// VCS merge-driver registration, which WRITES the tracked .gitattributes and a git
-	// config entry naming the running binary. A persona doing nothing but reading help
-	// found a dangling registration pointing at a throwaway path.
-	//
-	// The config tier stays: usage text reads it (server.address in `server -h`),
-	// and reading magus.yaml writes nothing.
+	// Help must not load a workspace; this preload runs before each parser prints usage.
+	// The config tier stays: usage reads server.address, and reading it writes nothing.
 	if sub == "self" {
 		// self update fixes a stale binary that cannot decode magus.yaml.
 		return commands.DispatchProfile{}
@@ -359,16 +352,8 @@ func resolveProfile(sub string, subArgs []string) commands.DispatchProfile {
 		// workspace open it themselves, on the base's declarations.
 		return commands.DispatchProfile{NeedsConfig: true}
 	case "vcs":
-		// Never forwarded, never preloaded. Every vcs verb writes the CALLER's index and
-		// working tree, so a server serving another workspace must not adopt one.
-		//
-		// The preload matters as much. Opening a workspace refreshes the merge-driver
-		// registration, which writes the tracked .gitattributes, and both merge-facing
-		// verbs run while that file may be unmerged, or while the VCS holds the index.
-		// loadMagus is a sync.Once singleton, so a preload wins the race and performs the
-		// write each verb defers: merge-driver would dirty the tree against what git
-		// staged and stop `git rebase --continue`, resolve would splice a section between
-		// conflict markers. Each verb opens what it needs under its own guard.
+		// Never forwarded, never preloaded: a vcs verb writes the caller's tree, so a
+		// server for another workspace must not adopt one. Opening writes nothing.
 		return commands.DispatchProfile{NeedsConfig: true}
 	case "session":
 		// The whole family reads or writes a file store keyed by repository identity:

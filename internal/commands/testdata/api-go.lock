@@ -191,8 +191,8 @@ github.com/egladman/magus.Magus.SymbolFreshnessEnv method(ptr) func() []string
 github.com/egladman/magus.Magus.SymbolGaps method(ptr) func(ctx context.Context) ([]github.com/egladman/magus/types.KnowledgeSymbolGap, bool)
 github.com/egladman/magus.Magus.SymbolIndexStatus method(ptr) func(ctx context.Context) []github.com/egladman/magus/types.SymbolIndexStatus
 github.com/egladman/magus.Magus.SymbolIndexStatusByStamp method(ptr) func(ctx context.Context) []github.com/egladman/magus/types.SymbolIndexStatus
-github.com/egladman/magus.Magus.SymbolOccurrences method(ptr) func(ctx context.Context, key string) (SymbolOccurrenceRead, bool)
-github.com/egladman/magus.Magus.SymbolsOccurrences method(ptr) func(ctx context.Context, keys []string) (map[string]SymbolOccurrenceRead, bool)
+github.com/egladman/magus.Magus.SymbolOccurrences method(ptr) func(ctx context.Context, key string) (github.com/egladman/magus/types.SymbolOccurrenceRead, bool)
+github.com/egladman/magus.Magus.SymbolsOccurrences method(ptr) func(ctx context.Context, keys []string) (map[string]github.com/egladman/magus/types.SymbolOccurrenceRead, bool)
 github.com/egladman/magus.Magus.TailLog method(ptr) func(projectPath string, target string) (logPath string, err error)
 github.com/egladman/magus.Magus.TargetGraph method(ptr) func(ctx context.Context) (github.com/egladman/magus/types.TargetGraphOutput, error)
 github.com/egladman/magus.Magus.TargetSandboxes method(ptr) func() map[string]github.com/egladman/magus/spells.Sandbox
@@ -268,10 +268,6 @@ github.com/egladman/magus.SpellCache.Skipped field int
 github.com/egladman/magus.SpellCache.Spell field string
 github.com/egladman/magus.SpellCache.Transferred field int64
 github.com/egladman/magus.StepRule type func(ctx context.Context, req github.com/egladman/magus/libs/safetyscissors/step.Request) (github.com/egladman/magus/libs/safetyscissors/verdict.Verdict, error)
-github.com/egladman/magus.SymbolOccurrenceRead type = github.com/egladman/magus/internal/graph/workspacegraph.SymbolOccurrenceRead
-github.com/egladman/magus.SymbolOccurrenceRead.Files field []github.com/egladman/magus/types.SymbolOccurrenceFile
-github.com/egladman/magus.SymbolOccurrenceRead.Names field []string
-github.com/egladman/magus.SymbolOccurrenceRead.Unreadable field []github.com/egladman/magus/types.KnowledgeSymbolGap
 github.com/egladman/magus.SymbolRefresh type struct
 github.com/egladman/magus.SymbolRefresh.Indexed field time.Duration
 github.com/egladman/magus.SymbolRefresh.Problems field []string
@@ -335,6 +331,21 @@ github.com/egladman/magus.WorkspaceRegistry type struct
 github.com/egladman/magus.WorkspaceRegistry.AddProvider method(ptr) func(spellName string)
 github.com/egladman/magus.WorkspaceRegistry.RegisterProject method(ptr) func(path string, opts ...ProjectOption)
 github.com/egladman/magus.WorkspaceRegistryFromContext func(ctx context.Context) *WorkspaceRegistry
+github.com/egladman/magus/graph.Candidate type struct
+github.com/egladman/magus/graph.Candidate.ID field string
+github.com/egladman/magus/graph.Candidate.Kind field string
+github.com/egladman/magus/graph.Candidate.Label field string
+github.com/egladman/magus/graph.Candidate.Score field int
+github.com/egladman/magus/graph.Open func(ctx context.Context, m *github.com/egladman/magus.Magus, opts ...Option) (*Reader, error)
+github.com/egladman/magus/graph.Option type func(*options) error
+github.com/egladman/magus/graph.Ranker type interface
+github.com/egladman/magus/graph.Ranker.Rank imethod func(context.Context, github.com/egladman/magus/types.KnowledgeQuery, []Candidate) ([]int, error)
+github.com/egladman/magus/graph.Reader type struct
+github.com/egladman/magus/graph.Reader.Close method(ptr) func() error
+github.com/egladman/magus/graph.Reader.Query method(ptr) func(ctx context.Context, q github.com/egladman/magus/types.KnowledgeQuery, opts github.com/egladman/magus/types.KnowledgeQueryOptions) (github.com/egladman/magus/types.KnowledgeQueryOutput, error)
+github.com/egladman/magus/graph.Reader.Related method(ptr) func(ctx context.Context, focus github.com/egladman/magus/types.KnowledgeFocus, opts github.com/egladman/magus/types.KnowledgeRelatedOptions) (github.com/egladman/magus/types.KnowledgeRelated, error)
+github.com/egladman/magus/graph.Reader.Routing method(ptr) func(ctx context.Context) (github.com/egladman/magus/types.KnowledgeRouting, error)
+github.com/egladman/magus/graph.WithRanker func(r Ranker) Option
 github.com/egladman/magus/libs/testkit.CaptureLog func(tb TB, level log/slog.Leveler, fn func()) string
 github.com/egladman/magus/libs/testkit.CaptureStderr func(tb TB, fn func()) string
 github.com/egladman/magus/libs/testkit.CaptureStdout func(tb TB, fn func()) string
@@ -619,8 +630,10 @@ github.com/egladman/magus/std.MagusGraphOpen func(ctx context.Context, languages
 github.com/egladman/magus/std.MagusGraphPath func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, node string, to string, opts github.com/egladman/magus/types.KnowledgePathOptions) (github.com/egladman/magus/types.KnowledgePathOutput, error)
 github.com/egladman/magus/std.MagusGraphPrecedents func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.Holds, error)
 github.com/egladman/magus/std.MagusGraphProjectGraph func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.ProjectGraph, error)
-github.com/egladman/magus/std.MagusGraphQuery func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, query string, opts github.com/egladman/magus/types.KnowledgeQueryOptions) (github.com/egladman/magus/types.KnowledgeQueryOutput, error)
+github.com/egladman/magus/std.MagusGraphQuery func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, query github.com/egladman/magus/types.KnowledgeQuery, opts github.com/egladman/magus/types.KnowledgeQueryOptions) (github.com/egladman/magus/types.KnowledgeQueryOutput, error)
 github.com/egladman/magus/std.MagusGraphRefs func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, symbol string, opts github.com/egladman/magus/types.KnowledgeRefsOptions) (github.com/egladman/magus/types.KnowledgeRefsOutput, error)
+github.com/egladman/magus/std.MagusGraphRelated func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, ref github.com/egladman/magus/types.KnowledgeFocus, opts github.com/egladman/magus/types.KnowledgeRelatedOptions) (github.com/egladman/magus/types.KnowledgeRelated, error)
+github.com/egladman/magus/std.MagusGraphRouting func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.KnowledgeRouting, error)
 github.com/egladman/magus/std.MagusGraphStats func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest, kind string) (github.com/egladman/magus/types.KnowledgeStats, error)
 github.com/egladman/magus/std.MagusGraphSymbols func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.Symbols, error)
 github.com/egladman/magus/std.MagusGraphUnreferenced func(ctx context.Context, g github.com/egladman/magus/types.SymbolIndexDigest) (github.com/egladman/magus/types.Unreferenced, error)
@@ -652,11 +665,13 @@ github.com/egladman/magus/std.MagusPath func(ctx context.Context, node string, t
 github.com/egladman/magus/std.MagusPrecedents func(ctx context.Context, languages []string) (github.com/egladman/magus/types.Holds, error)
 github.com/egladman/magus/std.MagusProjectGraph func(ctx context.Context) (github.com/egladman/magus/types.ProjectGraph, error)
 github.com/egladman/magus/std.MagusPutJob func(ctx context.Context, id string, put github.com/egladman/magus/libs/safetyscissors/job.Put) (github.com/egladman/magus/libs/safetyscissors/job.Job, error)
-github.com/egladman/magus/std.MagusQuery func(ctx context.Context, query string, opts github.com/egladman/magus/types.KnowledgeQueryOptions) (github.com/egladman/magus/types.KnowledgeQueryOutput, error)
+github.com/egladman/magus/std.MagusQuery func(ctx context.Context, query github.com/egladman/magus/types.KnowledgeQuery, opts github.com/egladman/magus/types.KnowledgeQueryOptions) (github.com/egladman/magus/types.KnowledgeQueryOutput, error)
 github.com/egladman/magus/std.MagusRaise func(ctx context.Context, code github.com/egladman/magus/types.DiagnosticCodeRef, message string, opts github.com/egladman/magus/types.RaiseOptions) error
 github.com/egladman/magus/std.MagusRefs func(ctx context.Context, symbol string, opts github.com/egladman/magus/types.KnowledgeRefsOptions) (github.com/egladman/magus/types.KnowledgeRefsOutput, error)
 github.com/egladman/magus/std.MagusRegisterJob func(ctx context.Context, id string) (github.com/egladman/magus/libs/safetyscissors/job.Job, string, error)
+github.com/egladman/magus/std.MagusRelated func(ctx context.Context, ref github.com/egladman/magus/types.KnowledgeFocus, opts github.com/egladman/magus/types.KnowledgeRelatedOptions) (github.com/egladman/magus/types.KnowledgeRelated, error)
 github.com/egladman/magus/std.MagusRiskAssess func(ctx context.Context, target string, opts github.com/egladman/magus/types.TierOptions) (github.com/egladman/magus/types.TierReport, error)
+github.com/egladman/magus/std.MagusRouting func(ctx context.Context) (github.com/egladman/magus/types.KnowledgeRouting, error)
 github.com/egladman/magus/std.MagusRun func(ctx context.Context, args []string, opts github.com/egladman/magus/types.MagusCommandOptions) (github.com/egladman/magus/types.ExecResult, error)
 github.com/egladman/magus/std.MagusSessionMark func(ctx context.Context, _ github.com/egladman/magus/types.Session, mark map[string]any) (github.com/egladman/magus/types/feedback.Mark, error)
 github.com/egladman/magus/std.MagusSessionMarks func(ctx context.Context, _ github.com/egladman/magus/types.Session) ([]github.com/egladman/magus/types/feedback.Mark, error)
@@ -2061,6 +2076,9 @@ github.com/egladman/magus/types.EvaluatedTargetReport type struct
 github.com/egladman/magus/types.EvaluatedTargetReport.Count field int "json:\"count\"      yaml:\"count\""
 github.com/egladman/magus/types.EvaluatedTargetReport.Definition field string "json:\"definition\" yaml:\"definition\""
 github.com/egladman/magus/types.EvaluatedTargetReport.Targets field []EvaluatedTarget "json:\"targets\"    yaml:\"targets\""
+github.com/egladman/magus/types.Evaluation type struct
+github.com/egladman/magus/types.Evaluation.Bind method(ptr) func(ctx context.Context) (context.Context, error)
+github.com/egladman/magus/types.Evaluation.End method(ptr) func()
 github.com/egladman/magus/types.Event type struct
 github.com/egladman/magus/types.Event.APIVersion field APIVersion "json:\"api_version\""
 github.com/egladman/magus/types.Event.Message field string "json:\"message\""
@@ -2184,8 +2202,10 @@ github.com/egladman/magus/types.FlagParse.Lists field map[string][]string
 github.com/egladman/magus/types.FlagParse.Positionals field []string
 github.com/egladman/magus/types.FlagParse.Unknown field []string
 github.com/egladman/magus/types.FlagParse.Values field map[string]string
+github.com/egladman/magus/types.FocusID func(id string) KnowledgeFocus
 github.com/egladman/magus/types.FocusIn const untyped string = "in"
 github.com/egladman/magus/types.FocusOut const untyped string = "out"
+github.com/egladman/magus/types.FocusPath func(path string) KnowledgeFocus
 github.com/egladman/magus/types.FoldLegacyNames func(d *github.com/egladman/magus/libs/safetyscissors/job.Declaration, legacy LegacySpellings) error
 github.com/egladman/magus/types.FootprintDeclaredBothWays const DiagnosticCode = "MGS1053"
 github.com/egladman/magus/types.FootprintDropsOpGlobs const DiagnosticCode = "MGS1036"
@@ -2772,6 +2792,9 @@ github.com/egladman/magus/types.KnowledgeExplainOutput.Out field []KnowledgeEdge
 github.com/egladman/magus/types.KnowledgeExplainOutput.PublicAPI field []PublicSymbol "json:\"public_api,omitempty\" yaml:\"public_api,omitempty\""
 github.com/egladman/magus/types.KnowledgeExplainOutput.PublicAPIGap field string "json:\"public_api_gap,omitempty\" yaml:\"public_api_gap,omitempty\""
 github.com/egladman/magus/types.KnowledgeExplainOutput.Resolution field KnowledgeResolution "json:\"resolution,omitempty\" yaml:\"resolution,omitempty\""
+github.com/egladman/magus/types.KnowledgeFocus type struct
+github.com/egladman/magus/types.KnowledgeFocus.ID field string "json:\"id,omitempty\""
+github.com/egladman/magus/types.KnowledgeFocus.Path field string "json:\"path,omitempty\""
 github.com/egladman/magus/types.KnowledgeFold type struct
 github.com/egladman/magus/types.KnowledgeFold.Folded field int "json:\"folded\" yaml:\"folded\""
 github.com/egladman/magus/types.KnowledgeFold.Node field string "json:\"node\" yaml:\"node\""
@@ -2915,11 +2938,23 @@ github.com/egladman/magus/types.KnowledgePathStep.Forward field bool "json:\"for
 github.com/egladman/magus/types.KnowledgePathStep.From field string "json:\"from\"     yaml:\"from\""
 github.com/egladman/magus/types.KnowledgePathStep.Relation field RelationID "json:\"relation\" yaml:\"relation\""
 github.com/egladman/magus/types.KnowledgePathStep.To field string "json:\"to\"       yaml:\"to\""
+github.com/egladman/magus/types.KnowledgeQuery type struct
+github.com/egladman/magus/types.KnowledgeQuery.Expression field string "json:\"expression,omitempty\""
+github.com/egladman/magus/types.KnowledgeQuery.Families field []string "json:\"families,omitempty\""
+github.com/egladman/magus/types.KnowledgeQuery.IDPattern field string "json:\"id_pattern,omitempty\""
+github.com/egladman/magus/types.KnowledgeQuery.Kinds field []string "json:\"kinds,omitempty\""
+github.com/egladman/magus/types.KnowledgeQuery.Languages field []string "json:\"languages,omitempty\""
+github.com/egladman/magus/types.KnowledgeQuery.Projects field []string "json:\"projects,omitempty\""
+github.com/egladman/magus/types.KnowledgeQuery.Text field string "json:\"text,omitempty\""
+github.com/egladman/magus/types.KnowledgeQuery.Touches field []RelationID "json:\"touches,omitempty\""
 github.com/egladman/magus/types.KnowledgeQueryDefinition const untyped string = "query resolves search terms to knowledge-graph nodes and returns the ranked matches plus the surrounding neighborhood (the induced subgraph, collected up to a node budget)."
 github.com/egladman/magus/types.KnowledgeQueryOptions type struct
 github.com/egladman/magus/types.KnowledgeQueryOptions.Budget field int "json:\"budget,omitempty\""
 github.com/egladman/magus/types.KnowledgeQueryOptions.Limit field int "json:\"limit,omitempty\""
 github.com/egladman/magus/types.KnowledgeQueryOptions.Offset field int "json:\"offset,omitempty\""
+github.com/egladman/magus/types.KnowledgeQueryOptions.ReaderPaths field []string "json:\"reader_paths,omitempty\""
+github.com/egladman/magus/types.KnowledgeQueryOptions.Relations field []RelationID "json:\"relations,omitempty\""
+github.com/egladman/magus/types.KnowledgeQueryOptions.WithoutReader field bool "json:\"without_reader,omitempty\""
 github.com/egladman/magus/types.KnowledgeQueryOutput type struct
 github.com/egladman/magus/types.KnowledgeQueryOutput.APIVersion field APIVersion "json:\"api_version\" yaml:\"api_version\""
 github.com/egladman/magus/types.KnowledgeQueryOutput.Answer field KnowledgeAnswer "json:\"answer\" yaml:\"answer\""
@@ -2957,6 +2992,15 @@ github.com/egladman/magus/types.KnowledgeRefsOutput.RefCount field int "json:\"r
 github.com/egladman/magus/types.KnowledgeRefsOutput.Refs field []KnowledgeRefSite "json:\"refs,omitempty\" yaml:\"refs,omitempty\""
 github.com/egladman/magus/types.KnowledgeRefsOutput.Signature field *string "json:\"signature,omitempty\" yaml:\"signature,omitempty\""
 github.com/egladman/magus/types.KnowledgeRefsOutput.Symbol field string "json:\"symbol\"         yaml:\"symbol\""
+github.com/egladman/magus/types.KnowledgeRelated type struct
+github.com/egladman/magus/types.KnowledgeRelated.Focus field string "json:\"focus\" yaml:\"focus\""
+github.com/egladman/magus/types.KnowledgeRelated.Matches field []RelatedNode "json:\"matches\" yaml:\"matches\""
+github.com/egladman/magus/types.KnowledgeRelated.Next field string "json:\"next,omitempty\" yaml:\"next,omitempty\""
+github.com/egladman/magus/types.KnowledgeRelated.NextLimit field int "json:\"next_limit,omitempty\" yaml:\"next_limit,omitempty\""
+github.com/egladman/magus/types.KnowledgeRelated.Truncated field bool "json:\"truncated\" yaml:\"truncated\""
+github.com/egladman/magus/types.KnowledgeRelated.Walked field int "json:\"walked\" yaml:\"walked\""
+github.com/egladman/magus/types.KnowledgeRelatedOptions type struct
+github.com/egladman/magus/types.KnowledgeRelatedOptions.Limit field int "json:\"limit,omitempty\""
 github.com/egladman/magus/types.KnowledgeRelation func(id RelationID) (KnowledgeRelationDefinition, bool)
 github.com/egladman/magus/types.KnowledgeRelationAllows func(id RelationID, sourceKind string, targetKind string) bool
 github.com/egladman/magus/types.KnowledgeRelationDefinition type struct
@@ -3395,6 +3439,7 @@ github.com/egladman/magus/types.NearDuplicateServices const DiagnosticCode = "MG
 github.com/egladman/magus/types.Needs func(refs ...string) Chain
 github.com/egladman/magus/types.NestedOwner func(rel string, nested []string) string
 github.com/egladman/magus/types.NewDeclaration func(d github.com/egladman/magus/libs/safetyscissors/job.Declaration) (Declaration, error)
+github.com/egladman/magus/types.NewEvaluation func(ctx context.Context) (*Evaluation, error)
 github.com/egladman/magus/types.NewFileReport func(files []FileEntry) FileReport
 github.com/egladman/magus/types.NewGraph func(repo DepGraphRepository, projects map[string]*Project) *Graph
 github.com/egladman/magus/types.NewGraphConfig func(initial Observer) *GraphConfig
@@ -3863,6 +3908,10 @@ github.com/egladman/magus/types.RegisteredCheckout.LockReason field string
 github.com/egladman/magus/types.RegisteredCheckout.Locked field bool
 github.com/egladman/magus/types.RegisteredCheckout.Primary field bool
 github.com/egladman/magus/types.RegisteredCheckout.Root field string
+github.com/egladman/magus/types.RelatedNode type struct
+github.com/egladman/magus/types.RelatedNode.Hops field int "json:\"hops\" yaml:\"hops\""
+github.com/egladman/magus/types.RelatedNode.ID field string "json:\"id\" yaml:\"id\""
+github.com/egladman/magus/types.RelatedNode.Score field float64 "json:\"score\" yaml:\"score\""
 github.com/egladman/magus/types.RelationAnnotates const RelationID = "annotates"
 github.com/egladman/magus/types.RelationAuthored const RelationID = "authored"
 github.com/egladman/magus/types.RelationCalls const RelationID = "calls"
@@ -4065,6 +4114,7 @@ github.com/egladman/magus/types.Shard.Duties field []Duty
 github.com/egladman/magus/types.Shard.ID field string
 github.com/egladman/magus/types.Shard.ProjectPaths field []string
 github.com/egladman/magus/types.Shard.Units field []Unit
+github.com/egladman/magus/types.Shard.Wave field int
 github.com/egladman/magus/types.ShardCrossesProjects const DiagnosticCode = "MGS3054"
 github.com/egladman/magus/types.ShardPlan type struct
 github.com/egladman/magus/types.ShardPlan.Affected field []string
@@ -4160,6 +4210,7 @@ github.com/egladman/magus/types.SpawnRequest.AgentType field string
 github.com/egladman/magus/types.SpawnRequest.Background field bool
 github.com/egladman/magus/types.SpawnRequest.Checkout field string
 github.com/egladman/magus/types.SpawnRequest.Description field string
+github.com/egladman/magus/types.SpawnRequest.Effort field string
 github.com/egladman/magus/types.SpawnRequest.Host field string
 github.com/egladman/magus/types.SpawnRequest.Isolated field bool
 github.com/egladman/magus/types.SpawnRequest.Kind field SpawnKind
@@ -4170,11 +4221,13 @@ github.com/egladman/magus/types.SpawnRequest.Name field string
 github.com/egladman/magus/types.SpawnRequest.Orchestration field Orchestration
 github.com/egladman/magus/types.SpawnRequest.Parent field string
 github.com/egladman/magus/types.SpawnRequest.Prompt field string
+github.com/egladman/magus/types.SpawnRequest.ReasoningEffort field string
 github.com/egladman/magus/types.SpawnRequest.Role field AgentRole
 github.com/egladman/magus/types.SpawnRequest.Session field string
 github.com/egladman/magus/types.SpawnRequest.Target field *SpawnTarget
 github.com/egladman/magus/types.SpawnRequest.Thread field AgentThread
 github.com/egladman/magus/types.SpawnRequest.ThreadFrom field ThreadSource
+github.com/egladman/magus/types.SpawnRequest.Variant field string
 github.com/egladman/magus/types.SpawnRequest.Window field *ContextWindow
 github.com/egladman/magus/types.SpawnTarget type struct
 github.com/egladman/magus/types.SpawnTarget.Agent field string
@@ -4311,6 +4364,7 @@ github.com/egladman/magus/types.StreamingUnsupported const DiagnosticCode = "MGS
 github.com/egladman/magus/types.Strings type struct
 github.com/egladman/magus/types.Strings.Items field []string
 github.com/egladman/magus/types.Stubbed func(ctx context.Context, op string) bool
+github.com/egladman/magus/types.SuppliedEnvFailed const DiagnosticCode = "MGS3073"
 github.com/egladman/magus/types.SymbolDecl type struct
 github.com/egladman/magus/types.SymbolDecl.Doc field string "json:\"doc\""
 github.com/egladman/magus/types.SymbolDecl.Kind field string "json:\"kind\""
@@ -4361,6 +4415,10 @@ github.com/egladman/magus/types.SymbolOccurrenceFile.Occurrences field []SymbolO
 github.com/egladman/magus/types.SymbolOccurrenceFile.Stale field bool "json:\"stale,omitempty\" yaml:\"stale,omitempty\""
 github.com/egladman/magus/types.SymbolOccurrenceFile.Test field bool "json:\"test,omitempty\" yaml:\"test,omitempty\""
 github.com/egladman/magus/types.SymbolOccurrenceMismatch const SymbolOccurrenceStatus = "mismatch"
+github.com/egladman/magus/types.SymbolOccurrenceRead type struct
+github.com/egladman/magus/types.SymbolOccurrenceRead.Files field []SymbolOccurrenceFile
+github.com/egladman/magus/types.SymbolOccurrenceRead.Names field []string
+github.com/egladman/magus/types.SymbolOccurrenceRead.Unreadable field []KnowledgeSymbolGap
 github.com/egladman/magus/types.SymbolOccurrenceStatus type string
 github.com/egladman/magus/types.SymbolOccurrenceUnreadable const SymbolOccurrenceStatus = "unreadable"
 github.com/egladman/magus/types.SymbolOccurrenceVerified const SymbolOccurrenceStatus = "verified"
@@ -4884,6 +4942,7 @@ github.com/egladman/magus/types.Workspace.SetGraphObserver method(ptr) func(o Ob
 github.com/egladman/magus/types.Workspace.UnderPath method(ptr) func(prefix string) []*Project
 github.com/egladman/magus/types.Workspace.VCSOptions field VCSOptions
 github.com/egladman/magus/types.Workspace.Workspaces field []ListedWorkspace
+github.com/egladman/magus/types.WorkspaceBindingError func(ctx context.Context) error
 github.com/egladman/magus/types.WorkspaceConfig type struct
 github.com/egladman/magus/types.WorkspaceConfig.CacheDir field string
 github.com/egladman/magus/types.WorkspaceConfig.Concurrency field int

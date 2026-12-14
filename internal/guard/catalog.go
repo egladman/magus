@@ -935,7 +935,8 @@ var ruleDocReadNavigation = types.RuleDoc{
 		"A Go declaration spans its doc comment to its closing brace, each member of a grouped var, const or type is its own entry, and a method is named `Type.Method`. A Buzz entry is a top-level fun, test, object or enum, from its doc comment to the line before the next statement. " +
 		"Every file a `cat` or `nl` prints is judged, so `cat a.go b.go` is refused for whichever mapped file is over the threshold. A host's read tool is restated as the same line (`cat <file>`, or `sed -n` over its offset and limit, a limit over 300 counting as whole) and judged the same way. " +
 		"The size worth flagging is the rule's `lines` setting, which a workspace sets: the binary ships no number for it. " +
-		"Silent on a short file, TypeScript (no parser here), SKILL.md, AGENTS.md and a host's own instruction file (written to be read whole), a generated output, a path outside the workspace, a file that does not parse, and a read feeding a pipe or redirect. " +
+		"A whole read of the generated workspace MAGUS.md alone advises once per session to use the live routing view. The file reaches the reader unchanged. " +
+		"Otherwise silent on a short file, TypeScript (no parser here), SKILL.md, AGENTS.md and a host's own instruction file (written to be read whole), a generated output, a path outside the workspace, a file that does not parse, and a read feeding a pipe or redirect. " +
 		"It refuses each caller once per file: the same caller asking for the same file again has the map in hand and chose the whole read, so that read passes.",
 }
 

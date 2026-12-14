@@ -35,7 +35,7 @@ import (
 // generated holds what buzzgen wrote: one module per workload package, and
 // the support module they import.
 //
-//go:embed workloads gen/buzzgen.buzz
+//go:embed workloads
 var generated embed.FS
 
 const sourceExt = ".buzz"

@@ -1,3 +1,5 @@
+namespace tags;
+
 // site/tags.buzz - one real page per tag, plus a /tags/ hub.
 //
 // Tag chips used to point at the search page carrying a `tag:"x"` query. That serves a reader
@@ -11,7 +13,6 @@
 // members. The pages are NOT registered in docPages - they are an index over docPages, not
 // part of it, and listing them as content would put them in Related cards and the section
 // subtree, where they would crowd out the pages they exist to point at.
-namespace tags;
 
 import "fs";
 import "result";

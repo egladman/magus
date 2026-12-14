@@ -33,9 +33,9 @@ func fmtCalls() map[string]stdRule {
 			}
 			f.u.helper("fmt")
 			if len(wrapped) == 0 {
-				return callText{code: supportName + `\newError(` + text + ")", rule: resultRule{Type: "any?"}}, nil
+				return callText{code: f.u.shim + `\newError(` + text + ")", rule: resultRule{Type: "any?"}}, nil
 			}
-			return callText{code: supportName + `\wrap(` + text + ", wrapped: [" + strings.Join(wrapped, ", ") + "])", rule: resultRule{Type: "any?"}}, nil
+			return callText{code: f.u.shim + `\wrap(` + text + ", wrapped: [" + strings.Join(wrapped, ", ") + "])", rule: resultRule{Type: "any?"}}, nil
 		},
 	}
 }
@@ -98,7 +98,7 @@ func (f *fn) format(x *ast.CallExpr, wrap bool) (string, []string, error) {
 			}
 			wrapped = append(wrapped, v)
 			f.u.helper("fmt")
-			v = supportName + `\text(` + v + ")"
+			v = f.u.shim + `\text(` + v + ")"
 		default:
 			if v, err = f.printed(x, arg, v, verb); err != nil {
 				return "", nil, err
@@ -128,7 +128,7 @@ func (f *fn) printed(x *ast.CallExpr, arg ast.Expr, v, verb string) (string, err
 	switch m := stringer(t); {
 	case isErrorType(t):
 		f.u.helper("fmt")
-		v, text = supportName+`\text(`+v+")", true
+		v, text = f.u.shim+`\text(`+v+")", true
 	case kind != 'd' && m != nil:
 		// fmt calls String for every verb that prints text.
 		c, err := f.callMethod(&ast.CallExpr{Fun: &ast.SelectorExpr{X: arg, Sel: ast.NewIdent("String")}}, arg, m, t)
@@ -148,7 +148,7 @@ func (f *fn) printed(x *ast.CallExpr, arg ast.Expr, v, verb string) (string, err
 			return "", refuseAt(x.Pos(), stdGap("fmt"), "%%q of %s: buzzgen quotes text only", t)
 		}
 		f.u.helper("fmt")
-		v = supportName + `\quote(` + v + ")"
+		v = f.u.shim + `\quote(` + v + ")"
 	}
 	if spec == "" {
 		return v, nil
@@ -159,7 +159,7 @@ func (f *fn) printed(x *ast.CallExpr, arg ast.Expr, v, verb string) (string, err
 		return "", refuseAt(x.Pos(), stdGap("fmt"), "verb %s: buzzgen lowers a width and the - and 0 flags, no precision or other flag", verb)
 	}
 	f.u.helper("fmt")
-	return fmt.Sprintf(`%s\pad("{%s}", width: %d, zero: %t, left: %t)`, supportName, v, width, zero && !left, left), nil
+	return fmt.Sprintf(`%s\pad("{%s}", width: %d, zero: %t, left: %t)`, f.u.shim, v, width, zero && !left, left), nil
 }
 
 // fixed lowers %f of a float: a width, the `-` and `0` flags and a precision.
@@ -193,11 +193,11 @@ func (f *fn) fixed(x *ast.CallExpr, t types.Type, v, verb, spec string) (string,
 		return "", refuseAt(x.Pos(), stdGap("fmt"), "verb %s: buzzgen lowers a width and the - and 0 flags, no other flag", verb)
 	}
 	f.u.helper("fmt")
-	text := fmt.Sprintf(`%s\fixed(%s, digits: %d)`, supportName, v, digits)
+	text := fmt.Sprintf(`%s\fixed(%s, digits: %d)`, f.u.shim, v, digits)
 	if width == 0 {
 		return text, nil
 	}
-	return fmt.Sprintf(`%s\pad("{%s}", width: %d, zero: %t, left: %t)`, supportName, text, width, zero && !left, left), nil
+	return fmt.Sprintf(`%s\pad("{%s}", width: %d, zero: %t, left: %t)`, f.u.shim, text, width, zero && !left, left), nil
 }
 
 // stringer returns t's String method when fmt would call it.

@@ -9,7 +9,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
-func init() { //nolint:gochecknoinits // the engine registry cannot import the Buzz engine; a blank import of buzzengine is the SDK contract
+func init() { //nolint:gochecknoinits // The engine registry cannot import Buzz.
 	engine.Register("buzz", engineImpl{})
 }
 

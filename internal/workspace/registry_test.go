@@ -310,6 +310,20 @@ func TestApply_UnknownSpellErrorsAndLeavesResolvedNil(t *testing.T) {
 	assert.Nil(t, p.ResolvedSpells)
 }
 
+func TestApply_TwoSpellsSupplyingOneVariableIsRefused(t *testing.T) {
+	names := []string{"supplies_root_one", "supplies_root_two"}
+	for _, name := range names {
+		project.DefaultSpellRegistry().RegisterSpell(spells.NewSpell(name,
+			spells.WithSuppliedEnv(map[string]spells.Command{"TOOL_ROOT": {Bin: "true"}})))
+		t.Cleanup(func() { project.DefaultSpellRegistry().UnregisterSpell(name) })
+	}
+	r := NewWorkspaceRegistry()
+	r.RegisterProject("api")
+
+	err := r.Apply(newRootedWorkspace("/repo", &types.Project{Path: "api", Spells: names}))
+	require.EqualError(t, err, `registering project "api": spells "supplies_root_one" and "supplies_root_two" both supply TOOL_ROOT, bind only one`)
+}
+
 func TestApply_EmptyRegistryIsNoop(t *testing.T) {
 	p := &types.Project{Path: "api"}
 	w := newRootedWorkspace("/repo", p)

@@ -1,3 +1,5 @@
+namespace reclaimdiskspace;
+
 // Cost: grows with the number of worktrees: a git status and rev-list per worktree, one
 // lsof, and a du per removable worktree.
 //
@@ -8,7 +10,6 @@
 // --caches trims each cache to the budget its spell declares. --keep-within is
 // the fence, a duration of whole hours, 24h by default; when it alone holds a cache
 // past its budget, the trim tightens it to 1h and says so.
-namespace reclaimdiskspace;
 
 import "flags";
 import "fs";

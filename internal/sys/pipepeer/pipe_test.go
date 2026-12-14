@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -307,6 +308,124 @@ func TestArgsAndParent(t *testing.T) {
 	}
 	if parent != os.Getpid() {
 		t.Fatalf("Parent() = %d, want %d", parent, os.Getpid())
+	}
+}
+
+// A re-exec of this test binary under PIPEPEER_SIDE_THREAD parks its main thread and does
+// the named work on others. It writes a byte to stdout once that has begun.
+func init() {
+	work := os.Getenv("PIPEPEER_SIDE_THREAD")
+	if work == "" {
+		return
+	}
+	// init runs on the main thread, so locking it keeps every other goroutine off it.
+	runtime.LockOSThread()
+	go func() {
+		runtime.LockOSThread()
+		ready := func() { _, _ = os.Stdout.Write([]byte{0}) }
+		switch work {
+		case "spin":
+			ready()
+			for i := 0; ; i++ {
+			}
+		case "tick":
+			ready()
+			for {
+				time.Sleep(time.Millisecond)
+			}
+		case "fork":
+			cmd := exec.Command("sleep", "30")
+			if cmd.Start() == nil {
+				ready()
+			}
+			_ = cmd.Wait()
+		case "churn":
+			ready()
+			for {
+				done := make(chan struct{})
+				go func() {
+					// Returning while locked ends the thread.
+					runtime.LockOSThread()
+					close(done)
+				}()
+				<-done
+			}
+		}
+	}()
+	time.Sleep(30 * time.Second)
+	os.Exit(0)
+}
+
+// sideThread starts a process whose main thread is parked while another does work.
+func sideThread(t *testing.T, work string) (pid int) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, w := blockingPipe(t)
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "PIPEPEER_SIDE_THREAD="+work)
+	cmd.Stdout = w
+	start(t, cmd)
+	_ = w.Close()
+	if _, err := io.ReadFull(r, make([]byte, 1)); err != nil {
+		t.Fatalf("wait for the %s thread: %v", work, err)
+	}
+	// The main thread may still be on its way to park.
+	time.Sleep(100 * time.Millisecond)
+	return cmd.Process.Pid
+}
+
+func sample(t *testing.T, pid int) Activity {
+	t.Helper()
+	a, err := Sample(pid)
+	if err != nil {
+		t.Fatalf("Sample: %v", err)
+	}
+	return a
+}
+
+func TestSampleSeesARunningSideThread(t *testing.T) {
+	pid := sideThread(t, "spin")
+	for range 20 {
+		if a := sample(t, pid); !a.Runnable {
+			t.Fatalf("Sample() = %+v while a thread spins, want Runnable", a)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestSampleCountsASideThreadsSteps(t *testing.T) {
+	pid := sideThread(t, "tick")
+	first := sample(t, pid)
+	time.Sleep(100 * time.Millisecond)
+	if later := sample(t, pid); later.Switches == first.Switches {
+		t.Fatalf("Switches stayed at %d while a thread ticked", first.Switches)
+	}
+}
+
+func TestSampleSeesASideThreadsChild(t *testing.T) {
+	if a := sample(t, sideThread(t, "fork")); !a.Parent {
+		t.Fatalf("Sample() = %+v of a process whose second thread forked a child, want Parent", a)
+	}
+}
+
+// A thread that exits while it is read does not fail the sample.
+func TestSampleSurvivesThreadExitRace(t *testing.T) {
+	pid := sideThread(t, "churn")
+	for range 500 {
+		sample(t, pid)
+	}
+}
+
+func TestSampleFailsForAnExitedProcess(t *testing.T) {
+	cmd := exec.Command("true")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := Sample(cmd.Process.Pid); err == nil {
+		t.Fatalf("Sample(exited) = %+v, want an error", a)
 	}
 }
 

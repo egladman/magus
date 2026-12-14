@@ -1,3 +1,5 @@
+namespace bannedwords;
+
 // banned-words refuses five words the repository does not use: surface as a noun, lane,
 // corpus, recipe and ratchet. Each names nothing; the fix says what the thing is. The verb
 // "surfaces an error" passes.
@@ -16,10 +18,6 @@
 // It names no operation; say what the code touches.
 // Readiness slogans require observed usage or test evidence; literal production
 // environments and deployment instructions pass.
-//
-// Tier 1, mechanical: the fix is a word, and SANCTIONED names a finding kept on purpose
-// with why.
-namespace bannedwords;
 
 import "assert";
 import "path";

@@ -92,4 +92,4 @@ in flight: never fetched; `magus queue ls --provider <provider> --base <branch>`
 integration: release/pricing fails in ~/src/shop; its state is unchanged
 release/pricing: 0 of 1 postcondition(s) met
   [unmet] check
-      the run behind output ref "out<hex>" failed, so its check did not pass
+      the run behind output ref "out<hex>" failed, so its check did not pass; what is left goes under follow_ups with output ref "out<hex>"
