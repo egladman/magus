@@ -74,9 +74,9 @@ Each shipped skill has a short and a full rendering. Workspace skills can have
 one body. `--skill-form` picks
 which an install writes: `both` (the default), `short`, or `full`.
 
-|               | what it carries                                                                              | who it is for                                          |
-| ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `<name>`      | the enumeration dropped, the judgment kept                                                   | the usual entry point                                   |
+|               | what it carries                                                                              | who it is for                       |
+| ------------- | -------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `<name>`      | the enumeration dropped, the judgment kept                                                   | the usual entry point               |
 | `<name>-full` | every mechanical step spelled out, plus the rationale for each and what goes wrong otherwise | a reader who needs the worked steps |
 
 ```text
