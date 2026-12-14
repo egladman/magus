@@ -1,3 +1,5 @@
+namespace prompt;
+
 // prompt is the one rule every hack script that asks a person follows: the
 // flag's value when it was passed, else a prompt on an interactive terminal,
 // else a failure naming the flag. An agent or CI passes flags and never sees a
@@ -8,7 +10,6 @@
 // a bootstrap imports: hack/lint/prompts-stay-interactive.buzz holds every
 // caller to that. Each returns result\Result rather than raising, so a cancel
 // (ESC, Ctrl-C) arrives as the error "<member>: cancelled" for main to throw.
-namespace prompt;
 
 import "assert";
 import "result";

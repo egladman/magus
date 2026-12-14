@@ -314,6 +314,19 @@ test "authored link plan covers shared skills across varied roots and skips gene
     fs\removeAll(root);
 }
 
+test "the babysitter is shared even when the host has no loop alias" {
+    final root = fs\tempDir("harness-plan-babysitter");
+    final skill = ".agents/skills/babysit-pull-requests";
+    fs\mkdirAll(fs\join(root, name: skill));
+    fs\writeFile(fs\join(root, name: "{skill}/SKILL.md"), content: "authored");
+    final hosts = installedSources(`{"harnesses":[{"id":"codex","skills":[".agents/skills/x/SKILL.md"]},{"id":"cursor","skills":[".agents/skills/x/SKILL.md"]},{"id":"claude-code","skills":[".claude/skills/x/SKILL.md"]},{"id":"opencode","skills":[".opencode/skills/x/SKILL.md"]}]}`);
+    assert\equal(authoredLinks(hosts.value!, root: root).value!, want: {
+        ".claude/skills/babysit-pull-requests": skill,
+        ".opencode/skills/babysit-pull-requests": skill,
+    }, message: "native roots need no links and no scheduler is installed");
+    fs\removeAll(root);
+}
+
 test "Claude mod gets the canonical loop source and other harnesses do not" {
     final root = fs\tempDir("harness-plan-loop");
     fs\mkdirAll(fs\join(root, name: ".agents/skills"));

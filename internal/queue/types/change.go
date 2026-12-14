@@ -42,6 +42,9 @@ type Change struct {
 	// Fork marks a change from another repository. The queue refuses those: it cannot
 	// push their update commits, and their authors hold no write access to vouch for them.
 	Fork bool `json:"fork"`
+	// Ahead says, in one line, why the change is listed ahead of older ones. Empty means it
+	// is in its normal turn. The order of the list decides; this only explains it.
+	Ahead string `json:"ahead,omitempty"`
 	// Affected is the set of projects (or any other unit the caller partitions by) the
 	// change can affect. Omitted or null means unknown, which overlaps every change.
 	Affected []string `json:"affected"`
@@ -99,6 +102,10 @@ func (c Change) Check() error {
 		if err := checkBranch(c.Branch); err != nil {
 			return fmt.Errorf("%s: branch: %w", c.Label(), err)
 		}
+	}
+	// CI logs print it, where a second line could read as a runner command.
+	if strings.ContainsAny(c.Ahead, "\r\n") {
+		return fmt.Errorf("%s: ahead %q is more than one line", c.Label(), c.Ahead)
 	}
 	for _, id := range []struct{ name, v string }{{"parent", c.Parent}, {"below", c.Below}} {
 		if id.v == "" {

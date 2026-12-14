@@ -1,3 +1,5 @@
+namespace advisererebuild;
+
 // Cost: one commit lookup.
 //
 // Drafts the advisory that tells every agent session in this repository to bring its
@@ -13,7 +15,6 @@
 // either: `magus session advise` posts only from a person's interactive terminal, and a
 // nested magus never has one, since the script captures its output. A reason that would push
 // the advisory past the message limit is refused, never truncated.
-namespace advisererebuild;
 
 import "flags";
 import "result";

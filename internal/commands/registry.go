@@ -158,7 +158,16 @@ job and never blocks the holder still working on it. It is the same grading
 		{Name: "mcp-tools", Effect: command.EffectRead, Short: "List the tools the MCP server exposes"},
 		{Name: "tools", Effect: command.EffectRead, Short: "List the external tools the workspace's spells require"},
 		{Name: "file", Effect: command.EffectRead, Short: "Classify paths as generated output, declared source, maintained, or unclaimed"},
-		{Name: "graph", Effect: command.EffectRead, Short: "Emit the target catalog and dependency graph"},
+		{
+			Name:   "graph",
+			Effect: command.EffectRead,
+			Short:  "Emit the target catalog and dependency graph",
+			Flags: []command.Flag{
+				{Name: "related", Kind: command.String, Doc: "Rank the strongest connections within two hops of a node ID or workspace path"},
+				{Name: "limit", Kind: command.Int, Doc: "With --related, return up to this many neighbors (0 chooses up to ten by score)"},
+				{Name: "routing", Kind: command.Bool, Default: false, Doc: "Show the workspace-wide kinds, anchors, projects and key targets behind MAGUS.md"},
+			},
+		},
 		{Name: "rules", Effect: command.EffectRead, Short: "List the guard rules this workspace enforces, and what each one catches"},
 		{Name: "rule", Effect: command.EffectRead, Short: "Detail one guard rule, by the name a verdict reported"},
 		{

@@ -98,7 +98,7 @@ func (g *Graph) SymbolLanguage(ref string) string {
 		return n.Attrs[AttrLanguage]
 	}
 	g.ensureAdj()
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		if e.Relation != types.RelationDefines {
 			continue
 		}
@@ -112,7 +112,24 @@ func (g *Graph) SymbolLanguage(ref string) string {
 // Answer classifies a lookup's result against its coverage. input is the query text, used
 // only to ask whether the lazy layer was relevant at all.
 func Answer(input string, matched bool, cov Coverage) types.KnowledgeAnswer {
-	if !CouldMatchLazyLayer(input) {
+	return classifyQuery(CouldMatchLazyLayer(input), matched, cov)
+}
+
+// NeedsCoverage reports whether the symbol layer could affect the answer.
+func (s Selection) NeedsCoverage(seeded bool) bool {
+	return seeded || len(s.q.fields["kind"]) == 0
+}
+
+// HasText reports whether reader ranking applies.
+func (s Selection) HasText() bool { return len(s.q.terms) != 0 }
+
+// Answer classifies the whole result, independently of pagination.
+func (s Selection) Answer(matched bool, cov Coverage) types.KnowledgeAnswer {
+	return classifyQuery(s.NeedsCoverage(cov.Seeded), matched, cov)
+}
+
+func classifyQuery(relevant, matched bool, cov Coverage) types.KnowledgeAnswer {
+	if !relevant {
 		// The layer could not have held the answer, so neither its gaps nor its staleness
 		// bears on this verdict. Caveating here would point the reader at a layer that was
 		// never in scope.

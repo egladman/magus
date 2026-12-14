@@ -1,10 +1,6 @@
-// generated-go-packages-name-their-owner holds every Go package under a gen/ directory to
-// a clause of its own. Never `gen` or `mocks`, which every importer would alias. A mockery
-// double is named `<package>test`, after httptest. No two generated packages share a
-// clause. The walk prunes gen/, so the graph lists the directories.
-//
-// Tier 1, mechanical: the fix is a package clause.
 namespace generatedpackages;
+
+// A generic package name forces importers to invent aliases.
 
 import "assert";
 import "fs";

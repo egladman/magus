@@ -295,6 +295,21 @@ func TestStateDirIsSharedByEveryCloneAndAdoptsTheLegacyKey(t *testing.T) {
 	assert.Contains(t, dirA, filepath.Join(base, "magus", "sessions"))
 }
 
+func TestWorkspaceStoreSeparatesSameNamedRepositories(t *testing.T) {
+	base := t.TempDir()
+	store := func(remote string) string {
+		t.Helper()
+		dir, err := StateDir(base, "workspaces", clone(t, t.TempDir(), remote))
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join(base, "magus", "workspaces", "my-api"), filepath.Dir(dir))
+		assert.Regexp(t, "^[0-9a-f]{12}$", filepath.Base(dir))
+		return dir
+	}
+	a := store("git@github.com:one/my-api.git")
+	assert.Equal(t, a, store("https://github.com/one/my-api"))
+	assert.NotEqual(t, a, store("git@github.com:two/my-api.git"))
+}
+
 // Two kinds of state never share a directory, or one store's listing reads the other's
 // records.
 func TestStateDirSeparatesKinds(t *testing.T) {

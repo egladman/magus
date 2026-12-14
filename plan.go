@@ -99,11 +99,19 @@ func (m *Magus) Plan(ctx context.Context, target string, opts PlanOptions) (type
 	stageOne := f
 	var stageZero []types.Shard
 	var zeroOverBudget []string
-	if len(plan.StageZero) > 0 {
-		stageOne = f.Replaying(shardUnits(plan.StageZero))
-		if stageZero, zeroOverBudget, err = planShards(&f, plan.StageZero); err != nil {
+	for pending := plan.StageZero; len(pending) > 0; {
+		end := 1
+		for end < len(pending) && pending[end].Wave == pending[0].Wave {
+			end++
+		}
+		group, over, err := planShards(&stageOne, pending[:end])
+		if err != nil {
 			return types.ShardPlan{}, err
 		}
+		stageZero = append(stageZero, group...)
+		zeroOverBudget = append(zeroOverBudget, over...)
+		stageOne = stageOne.Replaying(shardUnits(pending[:end]))
+		pending = pending[end:]
 	}
 	shards, oneOverBudget, err := planShards(&stageOne, plan.Shards)
 	if err != nil {
@@ -310,7 +318,7 @@ func planShards(f *forecast.Model, planned []ci.Shard) ([]types.Shard, []string,
 	assignments := make([][]types.Unit, len(planned))
 	for i, s := range planned {
 		shards[i] = types.Shard{
-			ID: s.ID, Digest: types.UnitsDigest(s.Units),
+			ID: s.ID, Wave: s.Wave, Digest: types.UnitsDigest(s.Units),
 			ProjectPaths: types.UnitProjects(s.Units), Units: s.Units,
 		}
 		assignments[i] = s.Units

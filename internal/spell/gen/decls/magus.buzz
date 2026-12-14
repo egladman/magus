@@ -506,7 +506,7 @@ export object Graph {
     gaps: [KnowledgeSymbolGap] = [],
     languages: [str] = [],
 
-    fun query(query: str, opts: QueryOptions? = null) > QueryResult !> any {
+    fun query(query: Query, opts: QueryOptions? = null) > QueryResult !> any {
         return magus__Graph__query(this, query: query, opts: opts);
     }
 
@@ -520,6 +520,14 @@ export object Graph {
 
     fun refs(symbol: str, opts: RefsOptions? = null) > RefsResult !> any {
         return magus__Graph__refs(this, symbol: symbol, opts: opts);
+    }
+
+    fun related(focus: Focus, opts: RelatedOptions? = null) > KnowledgeRelated !> any {
+        return magus__Graph__related(this, focus: focus, opts: opts);
+    }
+
+    fun routing() > KnowledgeRouting !> any {
+        return magus__Graph__routing(this);
     }
 
     fun stats(kind: str = "") > KnowledgeStats !> any {
@@ -1301,7 +1309,21 @@ export object DriftResult {
     files: [Path] = [],
 }
 
+export object Query {
+    text: str = "",
+    kinds: [str] = [],
+    projects: [str] = [],
+    idPattern: str = "",
+    languages: [str] = [],
+    families: [str] = [],
+    touches: [RelationID] = [],
+    expression: str = "",
+}
+
 export object QueryOptions {
+    relations: [RelationID] = [],
+    readerPaths: [str] = [],
+    withoutReader: bool = false,
     budget: int = 0,
     limit: int = 0,
     offset: int = 0,
@@ -1483,6 +1505,52 @@ export object RefsResult {
     refs: [RefSite] = [],
     signature: str? = null,
     answer: KnowledgeAnswer = KnowledgeAnswer{},
+}
+
+export object Focus {
+    id: str = "",
+    path: str = "",
+}
+
+export object RelatedOptions {
+    limit: int = 0,
+}
+
+export object RelatedNode {
+    id: str = "",
+    score: double = 0.0,
+    hops: int = 0,
+}
+
+export object KnowledgeRelated {
+    focus: str = "",
+    walked: int = 0,
+    truncated: bool = false,
+    matches: [RelatedNode] = [],
+    nextLimit: int = 0,
+    next: str = "",
+}
+
+export object KnowledgeRoutingKind {
+    kind: str = "",
+    count: int = 0,
+    anchors: [str] = [],
+    fromBinary: bool = false,
+}
+
+export object KnowledgeRoutingProject {
+    path: str = "",
+    targetCount: int = 0,
+    keyTargets: [str] = [],
+}
+
+export object KnowledgeRouting {
+    apiVersion: str = "",
+    catalogFingerprint: str = "",
+    nodeCount: int = 0,
+    edgeCount: int = 0,
+    kinds: [KnowledgeRoutingKind] = [],
+    projects: [KnowledgeRoutingProject] = [],
 }
 
 export object KnowledgeGodNode {
@@ -2166,6 +2234,9 @@ export object SpawnTarget {
 }
 
 export object SpawnRequest {
+    reasoningEffort: str = "",
+    effort: str = "",
+    variant: str = "",
     kind: SpawnKind = SpawnKind.none,
     host: str = "",
     session: str = "",
@@ -2826,10 +2897,12 @@ extern fun magus__Workspace__fileDiskAttention(recv: Workspace, message: str) > 
 extern fun magus__Workspace__diskReclaim(recv: Workspace) > DiskReclaim !> any;
 extern fun magus__Workspace__bustCache(recv: Workspace, projectPath: str = "") > void !> any;
 extern fun magus__Workspace__diagnoseDrift(recv: Workspace, outputs: [str], inputs: [str] = [<str>]) > DriftResult !> any;
-extern fun magus__Graph__query(recv: Graph, query: str, opts: QueryOptions? = null) > QueryResult !> any;
+extern fun magus__Graph__query(recv: Graph, query: Query, opts: QueryOptions? = null) > QueryResult !> any;
 extern fun magus__Graph__explain(recv: Graph, node: str) > ExplainResult !> any;
 extern fun magus__Graph__path(recv: Graph, node: str, to: str, opts: PathOptions? = null) > PathResult !> any;
 extern fun magus__Graph__refs(recv: Graph, symbol: str, opts: RefsOptions? = null) > RefsResult !> any;
+extern fun magus__Graph__related(recv: Graph, focus: Focus, opts: RelatedOptions? = null) > KnowledgeRelated !> any;
+extern fun magus__Graph__routing(recv: Graph) > KnowledgeRouting !> any;
 extern fun magus__Graph__stats(recv: Graph, kind: str = "") > KnowledgeStats !> any;
 extern fun magus__Graph__neighborhood(recv: Graph, focus: str, opts: NeighborhoodOptions? = null) > NeighborhoodResult !> any;
 extern fun magus__Graph__dir(recv: Graph, path: str) > Dir !> any;

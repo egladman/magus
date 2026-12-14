@@ -24,6 +24,80 @@ func matchIDs(ms []types.KnowledgeMatch) []string {
 	return out
 }
 
+func TestKnowledgeReaderSelection(t *testing.T) {
+	g := sampleGraph()
+	for _, tc := range []struct {
+		input string
+		query types.KnowledgeQuery
+	}{
+		{"kind=target", types.KnowledgeQuery{Kinds: []string{types.KindTarget}}},
+		{"kind=target build", types.KnowledgeQuery{Kinds: []string{types.KindTarget}, Text: "build"}},
+		{"kind=symbol", types.KnowledgeQuery{Kinds: []string{types.KindSymbol}}},
+		{"project=web", types.KnowledgeQuery{Projects: []string{"web"}}},
+		{"id=~build$", types.KnowledgeQuery{IDPattern: "build$"}},
+	} {
+		s, err := CompileQuery(tc.query, types.KnowledgeQueryOptions{})
+		require.NoError(t, err)
+		require.Equal(t, SeedsLazyLayer(tc.input), s.SeedsSymbols())
+		for _, offset := range []int{0, 1, 1000} {
+			want, err := g.QueryRanked(tc.input, 5, offset, 2, shipped())
+			require.NoError(t, err)
+			got, err := g.QuerySelection(s, nil, 5, offset, 2, shipped())
+			require.NoError(t, err)
+			got.Query = want.Query
+			require.Equal(t, want, got)
+		}
+	}
+	for _, q := range []types.KnowledgeQuery{{}, {Expression: "go", Text: "a"}, {IDPattern: "["}, {Kinds: []string{""}}} {
+		_, err := CompileQuery(q, types.KnowledgeQueryOptions{})
+		require.Error(t, err)
+	}
+	s, err := CompileQuery(types.KnowledgeQuery{Text: "project=foo kind=symbol"}, types.KnowledgeQueryOptions{})
+	require.NoError(t, err)
+	require.Empty(t, s.q.fields)
+	s, err = CompileQuery(types.KnowledgeQuery{Kinds: []string{types.KindTarget}}, types.KnowledgeQueryOptions{})
+	require.NoError(t, err)
+	all, err := g.QuerySelection(s, nil, 5, 0, 0, shipped())
+	require.NoError(t, err)
+	require.Greater(t, all.MatchCount, 1)
+	page, err := g.QuerySelection(s, func(m []types.KnowledgeMatch) error { slices.Reverse(m); return nil }, 5, 0, 1, shipped())
+	require.NoError(t, err)
+	require.Equal(t, all.MatchCount, page.MatchCount)
+	require.Equal(t, all.Matches[len(all.Matches)-1], page.Matches[0])
+}
+
+func BenchmarkKnowledgeReader(b *testing.B) {
+	for _, projects := range []int{3, 1000} {
+		b.Run(fmt.Sprintf("%d-projects", projects), func(b *testing.B) {
+			g := mergeAll(AssembleShards(syntheticInputs(projects, 10)))
+			if _, err := g.QueryRanked("kind=target t003", 50, 0, 5, shipped()); err != nil {
+				b.Fatal(err)
+			}
+			for _, typed := range []bool{false, true} {
+				b.Run(fmt.Sprintf("typed=%t", typed), func(b *testing.B) {
+					b.ReportAllocs()
+					for b.Loop() {
+						if !typed {
+							_, err := g.QueryRanked("kind=target t003", 50, 0, 5, shipped())
+							if err != nil {
+								b.Fatal(err)
+							}
+							continue
+						}
+						s, err := CompileQuery(types.KnowledgeQuery{Kinds: []string{types.KindTarget}, Text: "t003"}, types.KnowledgeQueryOptions{})
+						if err != nil {
+							b.Fatal(err)
+						}
+						if _, err = g.QuerySelection(s, nil, 50, 0, 5, shipped()); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestSeedsLazyLayer(t *testing.T) {
 	// A wildcard that reaches symbols must seed too, or the query loads no symbol
 	// shards and silently returns empty (the match side and the load side must agree).

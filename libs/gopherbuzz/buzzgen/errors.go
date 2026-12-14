@@ -9,7 +9,7 @@ func errorsFamily() family {
 		calls: errorCalls(),
 		members: CallTable{
 			// One value in support, so errors.Is finds it by identity.
-			"database/sql.ErrNoRows": {Expr: supportName + `\errNoRows`, Support: "errors"},
+			"database/sql.ErrNoRows": {Expr: "errNoRows", Support: "errors"},
 		},
 		support: errorsSupport,
 	}
@@ -21,7 +21,7 @@ func errorCalls() map[string]stdRule {
 		"errors.New": func(f *fn, x *ast.CallExpr) (callText, error) {
 			msg, err := f.expr(x.Args[0])
 			f.u.helper("errors")
-			return callText{code: supportName + `\newError(` + msg + ")", rule: resultRule{Type: "any?"}}, err
+			return callText{code: f.u.shim + `\newError(` + msg + ")", rule: resultRule{Type: "any?"}}, err
 		},
 		"errors.Is": func(f *fn, x *ast.CallExpr) (callText, error) {
 			args, err := f.exprs(x.Args)
@@ -29,7 +29,7 @@ func errorCalls() map[string]stdRule {
 				return callText{}, err
 			}
 			f.u.helper("errors")
-			return callText{code: supportName + `\matches(` + args[0] + ", target: " + args[1] + ")", rule: boolean}, nil
+			return callText{code: f.u.shim + `\matches(` + args[0] + ", target: " + args[1] + ")", rule: boolean}, nil
 		},
 		"errors.As": func(f *fn, x *ast.CallExpr) (callText, error) {
 			return callText{}, refuseAt(x.Pos(), gapAddress, "errors.As writes its match through a pointer: Buzz has no pointer")

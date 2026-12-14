@@ -450,6 +450,7 @@ Never inline the result fields in a prompt; the row prints them filled in{{if .F
 [reference.md](reference.md) shows a record{{end}}.
 Keep unresolved risks mandatory{{if .Full}}, so a
 mis-scoped worker can say so instead of widening silently{{end}}.
+`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.

@@ -1,13 +1,6 @@
-// Cost: reads every tracked .buzz, .md and Go file once.
-//
-// Rewrites each call site of the magus module's flat members and deleted
-// namespaces into the root-constructor shape: magus\refs(x) becomes
-// magus\graph().refs(x), magus\job.exit(id) becomes magus\job(id).exit().
-// A file already changed since HEAD gets only the rules a rewrite cannot
-// match again, so a second run changes nothing.
-//
-//	magus buzz hack/dev/update-magus-module-calls.buzz -- [--dry-run] [path...]
 namespace rewritemagus;
+
+// Cost: reads every tracked .buzz, .md and Go file once.
 
 import "flags";
 import "result";

@@ -1,10 +1,9 @@
+namespace sdkexports;
+
 // sdk-exports holds the root package, the public SDK, to a committed allow list: every
 // exported name and method in api-go.lock needs a key in hack/lint/sdk-exports.yaml saying
 // why it is exported, and a key naming something no longer exported is stale. The SDK is a
 // substrate that should shrink, so growing it takes a stated reason.
-//
-// Tier 3, judgment: whether a new export belongs in the SDK is a person's call.
-namespace sdkexports;
 
 import "assert";
 import "result";

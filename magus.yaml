@@ -44,6 +44,9 @@ sandbox:
       # secret: one names the CI host, the other lists public keys.
       - CI_PROVIDER
       - MAGUS_CACHE_REMOTE_TRUSTED_KEYS
+      # Keep setup-magus's debug settings in queue hooks and sandboxed subprocesses.
+      - MAGUS_LOG_LEVEL
+      - MAGUS_LOG_FORMAT
 
 spells:
   # scip-typescript is an external indexer, slower than magus's in-process ones, so it

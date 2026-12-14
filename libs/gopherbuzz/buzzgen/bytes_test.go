@@ -61,7 +61,7 @@ import "encoding/binary"
 func Probe() int { return int(binary.BigEndian.Uint16([]byte{1, 2})) }
 `}, "probe")
 	s.Require().Empty(modules["probe"].Refusals)
-	s.Contains(modules["probe"].Source, "buzzgen\\bigEndianUint16(")
+	s.Contains(modules["probe"].Source, "probeShim\\bigEndianUint16(")
 	for _, name := range []string{"bigEndianUint16", "littleEndianUint16"} {
 		for _, input := range []string{"[]", "[1]"} {
 			s.Run(name+input, func() {

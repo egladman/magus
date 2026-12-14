@@ -1,3 +1,5 @@
+namespace lsworktrees;
+
 // Cost: grows with the number of worktrees.
 //
 // Lists every git worktree of this repository, one row each: its path, how many files are
@@ -10,7 +12,6 @@
 //
 // Every git call is a read: status runs with --no-optional-locks, so listing a worktree
 // another session is working in never takes its index lock.
-namespace lsworktrees;
 
 import "flags";
 import "fs";

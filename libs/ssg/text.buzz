@@ -1,6 +1,7 @@
+namespace text;
+
 // text.buzz - pure text/path/URL helpers. No site state; flat-imported by
 // render.buzz (`import "text" as _`).
-namespace text;
 
 import "assert";
 

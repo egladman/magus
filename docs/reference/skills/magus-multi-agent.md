@@ -3,8 +3,8 @@ title: magus-multi-agent
 generated_from: internal/agent/skills/magus-multi-agent/SKILL.md
 description: "Load BEFORE your first subagent spawn in a magus workspace: an Agent or Task tool call, a background worker, parallel workers, fanning out, or delegating part of a task."
 tags: [agents, skills, magus-multi-agent]
-skill_full_bytes: 28313
-skill_short_bytes: 21933
+skill_full_bytes: 28402
+skill_short_bytes: 22022
 ---
 
 # magus-multi-agent
@@ -30,7 +30,7 @@ An installed copy carries a provenance stamp, so `magus doctor` can tell you whe
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `73e13e9088ea` |
+| `skill-content` | `ae5ab132ea18` |
 | `skill-variant` | `full` |
 
 The `skill-content` digest covers this skill alone, and both forms below report it: they go stale together, never one silently, and a change to another skill does not move it.
@@ -395,6 +395,7 @@ one, and a prompt that leaves it out gets a prose report and a row that never
 moves. The step: `magus job exit <job> --stdin`, filing the shape `magus job exec <row>` printed.
 Never inline the result fields in a prompt; the row prints them filled in.
 Keep unresolved risks mandatory.
+`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.
@@ -897,6 +898,7 @@ Never inline the result fields in a prompt; the row prints them filled in, and
 [reference.md](reference.md) shows a record.
 Keep unresolved risks mandatory, so a
 mis-scoped worker can say so instead of widening silently.
+`unresolved_risks` are caveats on the work; `follow_ups` are work someone must still do.
 
 A worker writes only its own row and the children it forks. Every other store write
 is the orchestrator's; a refused worker reports it as an unresolved risk and stops.

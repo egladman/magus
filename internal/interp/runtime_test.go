@@ -15,6 +15,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1035,6 +1036,38 @@ func (s *BytecodeCacheSuite) TestNoBuildIDCompilesEveryLoadAndSaysSo() {
 	s.Contains(logs.String(), "no build id")
 	s.Equal(1, warnings(logs, "[MGS3061]"), "coded, with its fix line: %s", logs)
 	s.Contains(logs.String(), types.DegradedFix(types.BytecodeStoreUnavailable))
+}
+
+func (s *BytecodeCacheSuite) stateDir() string {
+	return filepath.Join(os.Getenv("XDG_STATE_HOME"), "magus")
+}
+
+func (s *BytecodeCacheSuite) TestAWithheldStateDirectoryIsNotAFault() {
+	s.T().Setenv(config.StateWithheldEnvVar, s.stateDir())
+	logs := s.captureLog()
+	command := WithBytecodeWarnings(s.T().Context())
+
+	marker, compiled := s.load(command, s.source(), true)
+	s.Equal([]any{"one", true}, []any{marker, compiled})
+	s.load(command, s.source(), true)
+	s.Zero(warnings(logs, ""), "%s", logs)
+	s.Equal(1, strings.Count(logs.String(), ErrStateWithheld.Error()), "said once per command: %s", logs)
+	s.NoFileExists(filepath.Join(s.stateDir(), "buzz-bytecode.key"), "the key is neither read nor made")
+}
+
+func (s *BytecodeCacheSuite) TestAnUnwritableStateDirectoryStillWarns() {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		s.T().Skip("file modes do not deny this user")
+	}
+	s.Require().NoError(os.Chmod(os.Getenv("XDG_STATE_HOME"), 0o500))
+	s.T().Cleanup(func() { _ = os.Chmod(os.Getenv("XDG_STATE_HOME"), 0o700) })
+	s.T().Setenv(config.StateWithheldEnvVar, "/another/state/magus")
+	logs := s.captureLog()
+
+	_, compiled := s.load(s.T().Context(), s.source(), true)
+	s.True(compiled)
+	s.Equal(1, warnings(logs, "[MGS3061]"), "%s", logs)
+	s.Contains(logs.String(), "permission denied")
 }
 
 func (s *BytecodeCacheSuite) TestDeniedTemporaryChunksWarnOncePerCommand() {

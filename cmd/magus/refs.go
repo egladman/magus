@@ -16,13 +16,13 @@ import (
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/graph/workspacegraph"
 	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/textindex"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -246,7 +246,7 @@ func refsEnv(ctx context.Context, root string) knowledge.RefsEnv {
 }
 
 // occurrenceRead is the occurrence read the renderers take, nil when the probe failed.
-func occurrenceRead(r *magus.SymbolOccurrenceRead) *knowledge.OccurrenceRead {
+func occurrenceRead(r *types.SymbolOccurrenceRead) *knowledge.OccurrenceRead {
 	if r == nil {
 		return nil
 	}
@@ -375,7 +375,7 @@ func refsRenameCommand(ctx context.Context, root string, opts output.Options, g 
 		return err
 	}
 	key := strings.TrimPrefix(id, types.KindSymbol+":")
-	read, probed := workspacegraph.SymbolOccurrences(ctx, ws, ws.Root(), globalCfg, slog.Default(), key)
+	read, probed := graph.SymbolOccurrences(ctx, ws, ws.Root(), globalCfg, slog.Default(), key)
 	if !probed {
 		return refuse(append(blind, types.Refusal{Reason: "cannot read the symbol indexes"})...)
 	}
@@ -461,7 +461,7 @@ type refsResult struct {
 	Nearest string                `json:"nearest,omitempty"`
 	// Occurrences is the occurrence read when one was asked for, nil when the probe could
 	// not read the symbol indexes at all.
-	Occurrences *magus.SymbolOccurrenceRead `json:"occurrences,omitempty"`
+	Occurrences *types.SymbolOccurrenceRead `json:"occurrences,omitempty"`
 	// coverage is what the verdicts were judged from, for the local-only --definition read.
 	coverage knowledge.Coverage
 }
@@ -497,15 +497,15 @@ func loadRefsAnswerGraph(ctx context.Context, ws types.WorkspaceRepository, cfg 
 	return g, nil
 }
 
-// knownStaleCoverage is workspacegraph.Reads.MeasuredCoverage over a staleness verdict the caller
+// knownStaleCoverage is graph.Reads.MeasuredCoverage over a staleness verdict the caller
 // already holds, since the sweep behind it forks the tool probes.
-func knownStaleCoverage(ctx context.Context, ws workspacegraph.ReadWorkspace, cfg config.Config, stale []types.KnowledgeStaleIndex) workspacegraph.CoverageFunc {
+func knownStaleCoverage(ctx context.Context, ws graph.ReadWorkspace, cfg config.Config, stale []types.KnowledgeStaleIndex) graph.CoverageFunc {
 	return func(input string, seeded bool) knowledge.Coverage {
 		cov := knowledge.Coverage{Seeded: seeded}
 		if !knowledge.CouldMatchLazyLayer(input) {
 			return cov
 		}
-		cov.Gaps, cov.Probed = workspacegraph.SymbolGaps(ctx, ws, ws.Root(), cfg, slog.Default())
+		cov.Gaps, cov.Probed = graph.SymbolGaps(ctx, ws, ws.Root(), cfg, slog.Default())
 		cov.Stale = stale
 		return cov
 	}
@@ -524,7 +524,7 @@ func (r *refsResult) noteRefresh(cause *types.KnowledgeIndexCause) {
 
 // lookupRefs looks ref up in g, a graph with ref's symbol shards merged, under cfg,
 // judging the answer by coverage.
-func lookupRefs(ctx context.Context, ws types.WorkspaceRepository, cfg config.Config, g *knowledge.Graph, read knowledge.GraphRead, coverage workspacegraph.CoverageFunc) refsResult {
+func lookupRefs(ctx context.Context, ws types.WorkspaceRepository, cfg config.Config, g *knowledge.Graph, read knowledge.GraphRead, coverage graph.CoverageFunc) refsResult {
 	symbol, ambiguous := knowledge.PickSymbol(g, read.Input)
 	if len(ambiguous) > 0 {
 		return refsResult{Ambiguous: ambiguous}
@@ -553,7 +553,7 @@ func lookupRefs(ctx context.Context, ws types.WorkspaceRepository, cfg config.Co
 	res := refsResult{Found: true, Out: out, coverage: cov}
 	if read.Occurrences {
 		key := strings.TrimPrefix(out.Symbol, types.KindSymbol+":")
-		if occ, probed := workspacegraph.SymbolOccurrences(ctx, ws, ws.Root(), cfg, slog.Default(), key); probed {
+		if occ, probed := graph.SymbolOccurrences(ctx, ws, ws.Root(), cfg, slog.Default(), key); probed {
 			occ.Unreadable = knowledge.NarrowGaps(occ.Unreadable, language)
 			res.Occurrences = &occ
 		}
@@ -563,7 +563,7 @@ func lookupRefs(ctx context.Context, ws types.WorkspaceRepository, cfg config.Co
 
 // symbolIndexTimes returns a func reporting when the SCIP index covering a file was written, over the cached indexes each project declares,
 // or nil when the workspace cannot be read. Files under a knowledge.symbols override check
-// as unverified; see workspacegraph.SymbolIndexTimes.
+// as unverified; see graph.SymbolIndexTimes.
 func symbolIndexTimes(ctx context.Context, root string) func(file string) (time.Time, bool) {
 	ws, err := inspectWorkspace(ctx, root)
 	if err != nil {
@@ -573,7 +573,7 @@ func symbolIndexTimes(ctx context.Context, root string) func(file string) (time.
 	if err != nil {
 		return nil
 	}
-	times, ok := workspacegraph.SymbolIndexTimes(ctx, ws, ws.Root(), globalCfg)
+	times, ok := graph.SymbolIndexTimes(ctx, ws, ws.Root(), globalCfg)
 	if !ok {
 		return nil
 	}

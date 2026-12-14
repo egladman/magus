@@ -1,12 +1,6 @@
-// Cost: a few git reads, plus one status read per worktree.
-//
-// Lists work that no branch names: stashes, refs/magus/preserved/ checkpoints,
-// and checkouts whose directory is gone. With an item id, it keeps that item
-// on a recover/ branch. It only creates branches and never deletes, pops or
-// prunes, so a second run changes nothing.
-//
-//	magus buzz hack/dev/reclaim-lost-work.buzz -- [<item>]
 namespace reclaimlostwork;
+
+// Cost: a few git reads, plus one status read per worktree.
 
 import "assert";
 import "flags";

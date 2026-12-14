@@ -87,7 +87,9 @@ var repeatable = map[string]bool{
 	"magus.symbols": true, "magus.unreferenced": true, "magus.stats": true, "magus.dir": true,
 	"magus.dirs": true, "magus.layer": true, "magus.importGraph": true, "magus.ownership": true,
 	"magus.trend": true, "magus.hotspots": true, "magus.affinity": true, "magus.precedents": true,
-	"magus.workspace.root": true,
+	"magus.workspace.root":        true,
+	"magus.magus__Graph__routing": true,
+	"magus.magus__Graph__related": true,
 }
 
 // mayRepeat reports whether the native name may run a second time after a run died

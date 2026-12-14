@@ -1,9 +1,6 @@
-// lib/glossary.buzz - render-time glossary auto-linker + slug. Links the first
-// linkable occurrence of each glossary term on a page to its term page, so the domain
-// vocabulary self-cross-links without hand-maintained links. Pure string transforms,
-// golden-gated like the content transforms in lib/html.buzz. The link carries the term's
-// definition in data-def so the client popover can show it in place.
 namespace glossary;
+
+// Only the first eligible occurrence gets a link. The popover reads its definition from data-def.
 
 import "assert";
 import "html" as htmlcodec;

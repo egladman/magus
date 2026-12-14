@@ -1,3 +1,5 @@
+namespace nothrow;
+
 // no-throw: errors are values below the entry. A function returns one value
 // carrying its result and its error; only an entry throws. Three constructs
 // count per file against the no-throw baseline in the analyzers.yaml of the
@@ -18,9 +20,6 @@
 // split over lines is joined up to its opening brace. gen/ and testdata/ are
 // not read. No comment waives a site; one that tries is itself a finding.
 // The only exits are a count or an exit typed into analyzers.yaml.
-//
-// Tier 2, measured shape: no file holds more of a construct than its recorded count.
-namespace nothrow;
 
 import "assert";
 import "proc";

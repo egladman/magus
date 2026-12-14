@@ -2,13 +2,13 @@
 title: magus/analyzer/package-manifests-carry-no-scripts module
 generated_from: reference/buzz/
 aliases: [modules/magus/analyzer/package-manifests-carry-no-scripts]
-description: "package-manifests-carry-no-scripts refuses a \"scripts\" key in any package.json."
+description: The cache and sandbox can track build steps declared in the magusfile.
 tags: [magus/analyzer/package-manifests-carry-no-scripts, module, stdlib, magusfile]
 ---
 
 # magus/analyzer/package-manifests-carry-no-scripts
 
-package-manifests-carry-no-scripts refuses a "scripts" key in any package.json.
+The cache and sandbox can track build steps declared in the magusfile.
 
 > **Naming convention:** import the module under its bare name (`import "magus/analyzer/package-manifests-carry-no-scripts"`), reach members with a backslash, and call methods in `camelCase`: `magus/analyzer/package-manifests-carry-no-scripts\someMethod`.
 

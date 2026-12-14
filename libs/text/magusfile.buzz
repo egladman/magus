@@ -1,4 +1,6 @@
 import "magus";
+import "proc";
+import "fs";
 import "../../magusfiles/quality/prose-lint" as prose;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
@@ -22,7 +24,19 @@ export fun generate(ctx: magus\Context, args: [str]) > void !> any {
     if (replaced.error != null) {
         throw replaced.error!.message;
     }
-    ctx.needs(index_generate);
+    ctx.needs(index_generate, search_generate);
+}
+
+export fun search_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["*.go", "search/*.go", "go.mod", "go.sum", "../gopherbuzz/buzzgen/*.go",
+        "../gopherbuzz/cmd/buzzgen/*.go", "../gopherbuzz/go.mod", "../gopherbuzz/go.sum",
+        "../../go.work", "../../go.work.sum", "../../mise.toml"]);
+    ctx.writesFiles(["gen/text.buzz", "gen/shim.buzz", "search/gen/search.buzz", "search/gen/shim.buzz", "gen/refusals.jsonl"]);
+    _ = proc\exec("go", ["-C", "../gopherbuzz", "run", "./cmd/buzzgen", "--dir", "../text", "--root", "../text", ".", "./search"]);
+    final refused = fs\readFile("gen/refusals.jsonl");
+    if (refused.len() > 0) {
+        throw refused;
+    }
 }
 
 // Renders MAGUS.md, this project's target catalog.
@@ -66,7 +80,6 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
                     "../../.golangci.yml", "../testpairing/.custom-gcl.yml", "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go", "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go", "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go", "../proofread/internal/wordclass/gen/model.gz", "../../magusfiles/quality/run-golangci.buzz"]);
     golangci\lintLib("libs/text", ctx.hasCharm("rw"));
 }
-// Compiles every package; the module root holds no Go files.
 export fun build(ctx: magus\Context, args: [str]) > void { go["go-build"](ctx, {"args": ["./..."]}); }
 // Runs the suite; the root merges coverage.out into its coverage badge.
 export fun test(ctx: magus\Context, args: [str]) > void {

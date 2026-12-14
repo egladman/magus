@@ -649,8 +649,9 @@ magus job exit --schema                      # what that result must satisfy
 ```
 
 The result carries `changed_paths`, the `validation` the holder ran as
-`{command, output_ref}`, the `descendants` it forked, and its
-`unresolved_risks`, under a required `api_version`. The run behind the output
+`{command, output_ref}`, the `descendants` it forked, its `unresolved_risks`, which are
+caveats on the work, and its `follow_ups`, which are work someone must still do, under
+a required `api_version`. The run behind the output
 ref is resolved in the holder's OWN checkout and its record is filed alongside,
 because the output store belongs to that checkout and nobody else can reopen it.
 That is what makes the evidence portable when the parent waits from another

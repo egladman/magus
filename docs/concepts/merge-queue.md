@@ -73,6 +73,7 @@ about to see that pull request merged.
 | queue a pull request            | `gh pr merge <n> --auto --squash` (or `--rebase`)       |
 | queue one GitHub says conflicts | label it `merge-queue: squash`                          |
 | queue a stack                   | label its top pull request `merge-queue: squash`        |
+| move a queued one to the front  | label it `merge-queue: first` (see below)               |
 | take it out                     | `gh pr merge <n> --disable-auto`, or remove the label   |
 | list what is queued             | `magus queue ls --provider github --base main`          |
 | see the queue                   | the newest `Queue apply` run's summary (see below)      |
@@ -97,6 +98,21 @@ which lists the closed pull requests still carrying any. The intent label is a p
 and reads `merge-queue:` followed by a merge method, exactly: `merge-queue: squash`,
 `merge-queue: rebase` or `merge-queue: merge`. The status labels are the queue's answer
 and read `queue:`, so none ever reads as intent.
+
+`merge-queue: first` moves a queued pull request ahead of the older ones, for the one that
+fixes a red main. It counts only when someone with write access applied it, and it queues
+nothing by itself. Moving first relaxes no check: the pull request still merges only once
+its own candidate is green.
+
+- Two pull requests carrying it go oldest first. A marked one that isn't the fix can still
+  block a newer marked one that is, so take the label off it.
+- On a stack's top it brings the whole stack forward. Lower down, it brings that pull
+  request and the ones beneath it.
+- Added to a pull request that is already queued, it starts a validation run. A run already
+  going keeps its order. On a stack member queued only by the label on its stack's top, it
+  starts nothing and takes effect at the next run.
+- The queue removes it once the pull request merges or leaves the queue. A kick-back leaves
+  it on, so the fixed pull request goes first when it is queued again.
 
 In this repository a `queue dashboard` job writes one page into the summary of every
 `Queue apply` run that follows a validation. It shows every open pull request: a status
@@ -540,6 +556,8 @@ directory; `head` is a full commit id, and `ref`, `branch` and `base` must be na
 `check-ref-format` accepts. `method` is `merge`, `squash` or `rebase`: a provider's
 default the queue cannot see is no method. `parent` is the change the provider says this
 one is stacked on, a hint the plan checks against ancestry. Changes are in queue order.
+`ahead` is one line saying why the provider listed a change ahead of older ones, and is
+left out in normal order. The plan carries it, and only the list's order decides.
 `affected` is the set of units (projects, packages, anything the caller partitions by)
 the change can reach. Omitted or `null` means unknown, and `unbounded_by` names why a set
 is not a proof; either one puts the change in one partition with everything. An empty
@@ -1258,9 +1276,11 @@ credential wrote whose last line is that marker; a failure there is printed to t
 job's log and does not fail the kick-back. `mark` shows the state as one label at most,
 created with a description the first time a repository needs it: `queue: queued`,
 `queue: kicked back` or `queue: needs regeneration`, removing the other two;
-none removes every one and the `merge-queue: <method>` label. `list_changes` finds the
-closed pull requests still showing any of these labels in one search (`is:pr is:closed`
-with every label as alternatives), paged to its end. A label GitHub refuses to create for
+none removes every one, the `merge-queue: <method>` label and `merge-queue: first`.
+`list_changes` lists the queued pull requests that someone with write access labeled
+`merge-queue: first` ahead of the rest, with `ahead` naming the label. It finds the
+closed pull requests still showing any of these labels but `merge-queue: first` in one
+search (`is:pr is:closed` with each label as an alternative), paged to its end. A label GitHub refuses to create for
 any reason but that the repository already has it is an error naming GitHub's reason.
 Its `describe` reports the label prefix `"merge-queue: "` and, with a setup, the
 committer `<slug>[bot] <<id>+<slug>[bot]@users.noreply.github.com>`, the app's bot, read

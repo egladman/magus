@@ -1,6 +1,7 @@
+namespace analyzer;
+
 // analyzer is the record every analyzer is declared with, and the plan a workspace's
 // analyzers.buzz hands the runner.
-namespace analyzer;
 
 import "finding" as finding;
 

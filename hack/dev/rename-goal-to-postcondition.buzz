@@ -1,3 +1,5 @@
+namespace renamegoaltopostcondition;
+
 // Cost: one `magus refs --text` per word, one `magus describe file`.
 // Renames the job's goal to postcondition, the word decided on 2026-11-18,
 // and the proto's CompletionGate with it. Run it again on a newer main to
@@ -8,7 +10,6 @@
 // The word is a JSON key, a Buzz member and prose too, which a symbol
 // rename cannot reach. Where goal is plain English it stays: KEPT names the
 // files that only use it so, KEPT_PHRASES the plain uses in a renamed file.
-namespace renamegoaltopostcondition;
 
 import "flags";
 import "fs";

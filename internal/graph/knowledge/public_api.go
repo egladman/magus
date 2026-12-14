@@ -21,7 +21,7 @@ func (g *Graph) PublicAPI(dirs []string) []types.PublicSymbol {
 	var out []types.PublicSymbol
 	seen := map[[2]string]bool{}
 	for fid, dir := range g.sourceFilesIn(dirs) {
-		for _, e := range g.out[fid] {
+		for _, e := range g.outgoing(fid) {
 			key := [2]string{dir, e.Target}
 			if e.Relation != types.RelationDefines || seen[key] || !apiKind(e.Target) {
 				continue
@@ -47,7 +47,7 @@ func (g *Graph) PublicAPI(dirs []string) []types.PublicSymbol {
 // edge to id. The caller holds the adjacency index.
 func (g *Graph) usedOutside(id, dir string) int {
 	from := map[string]bool{}
-	for _, e := range g.in[id] {
+	for _, e := range g.incoming(id) {
 		ref := strings.TrimPrefix(e.Source, types.KindFile+":")
 		if e.Relation == types.RelationReferences && !types.IsTestPath(ref) && path.Dir(ref) != dir {
 			from[ref] = true
@@ -93,7 +93,7 @@ func (g *Graph) publicAPIGap(dir string) string {
 		return ""
 	}
 	for fid := range g.sourceFilesIn([]string{dir}) {
-		if slices.ContainsFunc(g.out[fid], func(e types.KnowledgeEdge) bool { return e.Relation == types.RelationDefines }) {
+		if hasDefinition(g.outgoing(fid)) {
 			return ""
 		}
 	}

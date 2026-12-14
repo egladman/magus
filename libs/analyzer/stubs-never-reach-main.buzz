@@ -1,7 +1,3 @@
-// stubs-never-reach-main refuses a function whose whole body is its spell's stub body.
-// Under stub-first a placeholder belongs to an earlier layer, never to main. This rule
-// holds no language's stub text and no extension: it reads StubSyntax.body and the
-// extensions from each spell the workspace loads.
 namespace stubsneverreachmain;
 
 import "assert";

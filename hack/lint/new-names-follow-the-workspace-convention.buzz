@@ -1,8 +1,6 @@
-// Tier 2, measured shape: a symbol the change adds, renames or re-signs follows the naming
-// convention the existing declarations hold. magus\change().diff derives each norm.
-// The only exit is a reasoned row under naming-conformance in the owning project's
-// analyzers.yaml. A project with no such file allows none.
 namespace namingconformance;
+
+// Only the owning project's naming-conformance entries allow exceptions.
 
 import "assert";
 import "std";

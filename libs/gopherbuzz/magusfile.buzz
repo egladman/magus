@@ -338,13 +338,12 @@ export fun bench_baseline(ctx: magus\Context, args: [str]) > void !> any {
 
 // Lowers the Go workloads under benchmarks/buzzgen to Buzz modules, with buzzgen.
 // --root . writes each module beside its Go package, at its import path.
-// The support module and refusals.jsonl land in gen/ and move to benchmarks/buzzgen/gen/.
 export fun buzzgen_bench_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["benchmarks/buzzgen/workloads/**/*.go",
         "buzzgen/*.go", "cmd/buzzgen/*.go", "go.mod", "go.sum",
         "../../go.work", "../../go.work.sum", "../../mise.toml"]);
-    ctx.writesFiles(["benchmarks/buzzgen/workloads/**/gen/*.buzz", "benchmarks/buzzgen/gen/buzzgen.buzz",
-        "benchmarks/buzzgen/gen/refusals.jsonl", "gen/buzzgen.buzz", "gen/refusals.jsonl"]);
+    ctx.writesFiles(["benchmarks/buzzgen/workloads/**/gen/*.buzz",
+        "benchmarks/buzzgen/gen/refusals.jsonl", "gen/refusals.jsonl"]);
     // buzzgen removes no module whose package is gone.
     foreach (stale in fs\glob("benchmarks/buzzgen/workloads/**/gen/*.buzz")) {
         fs\remove(stale.value);
@@ -352,9 +351,7 @@ export fun buzzgen_bench_generate(ctx: magus\Context, args: [str]) > void !> any
     _ = proc\exec("go", ["run", "./cmd/buzzgen", "--root", ".",
         "./benchmarks/buzzgen/workloads/..."]);
     fs\mkdirAll("benchmarks/buzzgen/gen");
-    foreach (name in ["buzzgen.buzz", "refusals.jsonl"]) {
-        fs\copyFile(fs\join("gen", name), fs\join("benchmarks/buzzgen/gen", name));
-    }
+    fs\copyFile("gen/refusals.jsonl", "benchmarks/buzzgen/gen/refusals.jsonl");
     fs\removeAll("gen");
     // buzzgen records each file by its absolute path, which names the machine that ran it.
     final refusals = "benchmarks/buzzgen/gen/refusals.jsonl";

@@ -63,6 +63,18 @@ Print workspace\-rooted globs, effective claims, and per\-target policies
 \fB\-\-[no\-]versions\fR (default: off)
 Probe each spell's tools and report the versions that would key a run
 .RE
+.SS describe graph options
+.RS
+.TP
+\fB\-\-limit\fR \fIint\fR
+With \-\-related, return up to this many neighbors (0 chooses up to ten by score)
+.TP
+\fB\-\-related\fR \fIstring\fR
+Rank the strongest connections within two hops of a node ID or workspace path
+.TP
+\fB\-\-[no\-]routing\fR (default: off)
+Show the workspace\-wide kinds, anchors, projects and key targets behind MAGUS.md
+.RE
 .SH SUBCOMMANDS
 .RS
 .TP

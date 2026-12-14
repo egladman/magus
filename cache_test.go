@@ -93,7 +93,8 @@ func TestCacheDirIsUnderTheWorkspaceRoot(t *testing.T) {
 // while each checkout keeps its own journals and output records. A real input change
 // still misses.
 func TestWorktreesOfOneRepositoryShareTheCache(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", home)
 	const mf = `import "magus";
 export fun build(ctx: magus\Context, args: [str]) > void {
     ctx.readsFiles(["in.txt"]);
@@ -104,6 +105,7 @@ export fun build(ctx: magus\Context, args: [str]) > void {
 
 	storeA, err := config.StoreDir(repo.Root(), config.Config{})
 	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(home, "magus", "workspaces"), filepath.Dir(filepath.Dir(storeA)))
 	storeB, err := config.StoreDir(wt.Root(), config.Config{})
 	require.NoError(t, err)
 	assert.Equal(t, storeA, storeB, "every worktree of one repository resolves one store")

@@ -109,8 +109,8 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 	if denied {
 		return judged, workspaceRuleRecord{decidedBy: decided, failures: asked.failures}
 	}
-	note := ruleFailureNote(ruleFailureReport{
-		gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamWrite, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil,
+	note := ruleFailureNote(ctx, ruleFailureReport{
+		gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamWrite, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
 		judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, lease) },
 		lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 	})

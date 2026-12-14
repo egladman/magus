@@ -1,3 +1,5 @@
+namespace queuetoken;
+
 // setup-magus-mints-the-queue-app-token-only-as-an-output: setup-magus mints the merge
 // queue's app token, and the rules around it are ones no run exercises until a
 // repository adds the app. A key is never an action input (the calling step puts it in
@@ -9,9 +11,6 @@
 // The calling side is held too: queue-apply releases the key to main's runs alone, and
 // every write the queue makes is the app's, since a run or a merge the job's own token
 // makes starts no workflow.
-//
-// Tier 1, mechanical: the fix is the workflow line the finding names.
-namespace queuetoken;
 
 import "assert";
 import "encoding/yaml";

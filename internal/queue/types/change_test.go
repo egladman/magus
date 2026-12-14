@@ -53,6 +53,16 @@ func TestChangeCheckRefusesWhatGitCouldReadAsAnOption(t *testing.T) {
 	require.NoError(t, change("1").Check())
 }
 
+func TestAheadIsOptionalAndOneLine(t *testing.T) {
+	c := change("1")
+	c.Ahead = "labeled first"
+	require.NoError(t, c.Check())
+	for _, bad := range []string{"a\n::error::b", "a\rb"} {
+		c.Ahead = bad
+		require.ErrorContains(t, c.Check(), "is more than one line")
+	}
+}
+
 // The grammar is git's own; before, a leading dot, a ".lock" component in the middle and
 // "HEAD" passed.
 func TestCheckBranchFollowsGitsRules(t *testing.T) {
