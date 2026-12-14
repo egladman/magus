@@ -747,9 +747,9 @@ func (l *projectLocker) emitSupersedeRefused(projectPath string, holder processR
 		p = "."
 	}
 	if l.rw != nil {
-		_ = report.Record(l.rw, report.LockSupersedeRefused{ // The caller still receives the refusal.
+		_ = report.Record(l.rw, report.LockSupersedeRefused{
 			Project: p, HolderPID: holder.PID, Command: holder.Command, BoundMs: supersedeYieldBound.Milliseconds(),
-		})
+		}) // The caller still receives the refusal.
 		return
 	}
 	fmt.Fprintf(l.out, "magus: %s on project %s did not stop within %s; refusing instead of waiting for it.\n", holder.role(), p, supersedeYieldBound)
@@ -787,7 +787,7 @@ func (l *projectLocker) removeOwner(projectPath string) {
 func Held(cacheDir, workspaceRoot string) []daemon.Lock {
 	dir := workspace.LocksDir(cacheDir, workspaceRoot)
 	var out []daemon.Lock
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error { // Report only holders with readable records.
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, lockFileName+ownerSuffix) {
 			return nil //nolint:nilerr // a walk error on one entry must not abort the report
 		}
@@ -814,7 +814,7 @@ func Held(cacheDir, workspaceRoot string) []daemon.Lock {
 		}
 		out = append(out, lock)
 		return nil
-	})
+	}) // Report only holders with readable records.
 	slices.SortFunc(out, func(a, b daemon.Lock) int { return strings.Compare(a.Project, b.Project) })
 	return out
 }
@@ -837,7 +837,7 @@ func readRecord(dir string) processRecord {
 
 func releaseFlock(fl *flock.Flock) {
 	if err := fl.Unlock(); err != nil {
-		slog.Warn("lock.release", attr.Error(err))
+		slog.WarnContext(context.Background(), "lock.release", attr.Error(err))
 	}
 }
 
