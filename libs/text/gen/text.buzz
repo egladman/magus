@@ -35,7 +35,7 @@ export fun ContainsSubsequence(s: str, needle: str) > bool {
         while (end < needle.len() and !((needle.byte(end) & 192) != 128)) {
             end += 1;
         }
-        if (s.sub(i).startsWith((needle.sub(at, len: end - at)))) {
+        if (s.sub(i).startsWith(needle.sub(at, len: end - at))) {
             at = end;
         }
     }

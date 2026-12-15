@@ -30,6 +30,35 @@ func Probe() string {
 }`)
 }
 
+func (s *StringsSuite) TestConstantSeparatorLowersWithoutEmptyGuard() {
+	const src = `package probe
+
+import "strings"
+
+func Probe() string {
+	text := "a*b"
+	out := ""
+	if strings.Contains(text, "*") {
+		out += "c"
+	}
+	if strings.Index(text, "*") == 1 {
+		out += "i"
+	}
+	if strings.Index(text, "x") < 0 {
+		out += "m"
+	}
+	return out
+}
+`
+	modules := s.generate(map[string]string{"probe/probe.go": src}, "probe")
+	s.Require().Empty(modules["probe"].Refusals)
+	source := modules["probe"].Source
+	s.NotContains(source, `== ""`)
+	s.Contains(source, `text.indexOf("*") != null`)
+	s.Contains(source, `text.indexOf("*") ?? -1`)
+	s.Equal(s.goProbe(src), s.run(modules, probeDriver))
+}
+
 func (s *StringsSuite) TestContainsAnyAgrees() {
 	s.agree(`package probe
 import "strings"

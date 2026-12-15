@@ -8,14 +8,12 @@ export object Index {
     text: str = "",
     starts: mut [int],
 
-    mut fun Count() > int {
-        return this.starts.len();
-    }
+    mut fun Count() > int { return this.starts.len(); }
 
     mut fun LineNumber(offset: int) > int {
-        final parallel1 = 0;
+        final parallel = 0;
         final parallel2 = this.starts.len();
-        var low: int = parallel1;
+        var low: int = parallel;
         var high: int = parallel2;
         while (low < high) {
             final mid: int = (low + high) / 2;
@@ -30,7 +28,7 @@ export object Index {
 
     mut fun Line(n: int) > str {
         var end: int = this.text.len();
-        if ((n + 1) < this.starts.len()) {
+        if (n + 1 < this.starts.len()) {
             end = this.starts[n + 1] - 1;
         }
         return this.text.sub(this.starts[n], len: end - this.starts[n]);
@@ -64,7 +62,7 @@ fun words(text: str) > int {
     var n: int = 0;
     var inside: bool = false;
     for (var i: int = 0; i < text.len(); i = i + 1) {
-        final space: bool = (text.byte(i) == 32) or (text.byte(i) == 9);
+        final space: bool = text.byte(i) == 32 or text.byte(i) == 9;
         if (!space and !inside) {
             n += 1;
         }
@@ -75,7 +73,7 @@ fun words(text: str) > int {
 
 fun tabs(line: str) > int {
     var n: int = 0;
-    while ((n < line.len()) and (line.byte(n) == 9)) {
+    while (n < line.len() and line.byte(n) == 9) {
         n += 1;
     }
     return n;
@@ -104,7 +102,7 @@ export fun Prepare() > mut Input? {
     final r: mut synth\Rand? = synth\NewRand(13);
     final offsets: mut [int] = linesShim\makeSlice::<int>(0, capacity: 4000, zero: 0);
     for (var i: int = 0; i < 4000; i = i + 1) {
-        offsets.append(linesShim\rem(((r!.Next(65536) * 31) + r!.Next(4096)), y: text.len()));
+        offsets.append(linesShim\rem((r!.Next(65536) * 31 + r!.Next(4096)), y: text.len()));
     }
     return mut Input{ text = text, offsets = offsets };
 }
@@ -114,8 +112,8 @@ export fun Run(@"in": mut Input) > int {
     var sum: int = ix!.Count();
     foreach (offset in @"in".offsets) {
         final n: int = ix!.LineNumber(offset);
-        sum = linesShim\rem((((sum * 31) + n) + ix!.Line(n).len()), y: 1000000007);
+        sum = linesShim\rem((sum * 31 + n + ix!.Line(n).len()), y: 1000000007);
     }
     final s: mut Stats = Measure(@"in".text);
-    return linesShim\rem((((((sum + (s.lines * 7)) + (s.blank * 11)) + (s.longest * 13)) + (s.words * 17)) + (s.indent * 19)), y: 1000000007);
+    return linesShim\rem((sum + s.lines * 7 + s.blank * 11 + s.longest * 13 + s.words * 17 + s.indent * 19), y: 1000000007);
 }

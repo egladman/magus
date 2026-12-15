@@ -9,9 +9,7 @@ export object Buffer {
     gapStart: int = 0,
     gapEnd: int = 0,
 
-    mut fun Len() > int {
-        return this.data.len() - (this.gapEnd - this.gapStart);
-    }
+    mut fun Len() > int { return this.data.len() - (this.gapEnd - this.gapStart); }
 
     mut fun String() > str {
         return gapbufferShim\bytesString(this.data.sub(0, len: this.gapStart).cloneMutable()) + gapbufferShim\bytesString(this.data.sub(this.gapEnd).cloneMutable());

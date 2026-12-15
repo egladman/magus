@@ -359,13 +359,53 @@ func (f *fn) operand(e ast.Expr, parent token.Token, right bool) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if child, ok := e.(*ast.BinaryExpr); ok {
-		inner, outer := buzzPrecedence(child.Op), buzzPrecedence(parent)
-		if inner < outer || (inner == outer && right) {
+	if inner, ok := f.precedence(e); ok {
+		outer := buzzPrecedence(parent)
+		mixed := parent == token.LOR && inner == buzzPrecedence(token.LAND)
+		if inner < outer || (inner == outer && right) || mixed {
 			return "(" + s + ")", nil
 		}
 	}
 	return s, nil
+}
+
+// precedence reports the Buzz precedence of an expression that lowers to a
+// binary operation.
+func (f *fn) precedence(e ast.Expr) (int, bool) {
+	switch x := e.(type) {
+	case *ast.BinaryExpr:
+		return buzzPrecedence(x.Op), true
+	case *ast.UnaryExpr:
+		if _, ok := f.negatedComparison(x); ok {
+			return buzzPrecedence(token.EQL), true
+		}
+	}
+	return 0, false
+}
+
+// negatedComparison finds the == or != that a ! reads as its opposite. The
+// kinds binary lowers to a helper call keep their ! in front.
+func (f *fn) negatedComparison(x *ast.UnaryExpr) (*ast.BinaryExpr, bool) {
+	if x.Op != token.NOT {
+		return nil, false
+	}
+	b, ok := ast.Unparen(x.X).(*ast.BinaryExpr)
+	if !ok || (b.Op != token.EQL && b.Op != token.NEQ) {
+		return nil, false
+	}
+	for _, side := range []ast.Expr{b.X, b.Y} {
+		switch f.exprType(side).Underlying().(type) {
+		case *types.Struct, *types.Slice, *types.Map, *types.Signature, *types.Array:
+			return nil, false
+		}
+	}
+	return b, true
+}
+
+// nonEmptyConst reports a string constant other than "".
+func (f *fn) nonEmptyConst(e ast.Expr) bool {
+	tv := f.info.Types[e]
+	return tv.Value != nil && tv.Value.Kind() == constant.String && constant.StringVal(tv.Value) != ""
 }
 
 func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
@@ -381,6 +421,21 @@ func (f *fn) unary(x *ast.UnaryExpr) (string, error) {
 		return f.takeAddress(x)
 	case token.ARROW:
 		return f.receiveValue(x)
+	}
+	if b, ok := f.negatedComparison(x); ok {
+		l, err := f.operand(b.X, b.Op, false)
+		if err != nil {
+			return "", err
+		}
+		r, err := f.operand(b.Y, b.Op, true)
+		if err != nil {
+			return "", err
+		}
+		op := "=="
+		if b.Op == token.EQL {
+			op = "!="
+		}
+		return l + " " + op + " " + r, nil
 	}
 	v, err := f.operand(x.X, token.ILLEGAL, true)
 	if err != nil {

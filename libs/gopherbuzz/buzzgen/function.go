@@ -1526,8 +1526,12 @@ func (f *fn) switchStmt(s *ast.SwitchStmt) error {
 	if err := f.refuseBreakIn(s.Body); err != nil {
 		return err
 	}
-	f.line("{")
-	f.depth++
+	bound := s.Tag != nil && !pure(s.Tag)
+	block := s.Init != nil || bound
+	if block {
+		f.line("{")
+		f.depth++
+	}
 	if s.Init != nil {
 		if err := f.stmt(s.Init); err != nil {
 			return err
@@ -1539,21 +1543,25 @@ func (f *fn) switchStmt(s *ast.SwitchStmt) error {
 		if err != nil {
 			return err
 		}
-		tag = f.temp("tag")
-		f.line("final %s = %s;", tag, val)
+		tag = val
+		if bound {
+			tag = f.temp("tag")
+			f.line("final %s = %s;", tag, val)
+		}
 	}
 	var cases []caseArm
 	for _, st := range s.Body.List {
 		cc := st.(*ast.CaseClause)
-		arm := caseArm{clause: cc}
+		arm := caseArm{clause: cc, skippable: true}
 		for _, e := range cc.List {
+			arm.skippable = arm.skippable && pure(e)
 			v, err := f.expr(e)
 			if err != nil {
 				return err
 			}
 			if tag != "" {
 				v = tag + " == " + paren(v)
-			} else if len(cc.List) > 1 {
+			} else if b, ok := ast.Unparen(e).(*ast.BinaryExpr); len(cc.List) > 1 || ok && b.Op == token.LOR {
 				v = paren(v)
 			}
 			arm.conds = append(arm.conds, v)
@@ -1563,20 +1571,26 @@ func (f *fn) switchStmt(s *ast.SwitchStmt) error {
 	if err := f.ifChain(cases, nil); err != nil {
 		return err
 	}
-	f.depth--
-	f.line("}")
+	if block {
+		f.depth--
+		f.line("}")
+	}
 	return nil
 }
 
 type caseArm struct {
 	clause *ast.CaseClause
 	conds  []string
+	// skippable marks an arm whose conditions have no effect, so an empty
+	// body lets the chain drop it.
+	skippable bool
 }
 
 // ifChain writes a switch's arms as if / else if / else; prelude writes
 // what an arm declares before its body.
 func (f *fn) ifChain(arms []caseArm, prelude func(*ast.CaseClause) error) error {
 	var def *caseArm
+	var skipped []string
 	first := true
 	for i := range arms {
 		arm := arms[i]
@@ -1584,20 +1598,36 @@ func (f *fn) ifChain(arms []caseArm, prelude func(*ast.CaseClause) error) error 
 			def = &arms[i]
 			continue
 		}
+		if arm.skippable && len(arm.clause.Body) == 0 {
+			skipped = append(skipped, arm.conds...)
+			continue
+		}
+		cond := strings.Join(arm.conds, " or ")
+		if len(skipped) > 0 {
+			if len(arm.conds) > 1 {
+				cond = "(" + cond + ")"
+			}
+			cond = "!(" + strings.Join(skipped, " or ") + ") and " + cond
+		}
 		kw := "} else if"
 		if first {
 			kw = "if"
 		}
 		first = false
-		f.line("%s (%s) {", kw, strings.Join(arm.conds, " or "))
+		f.line("%s (%s) {", kw, cond)
 		if err := f.armBody(arm.clause, prelude); err != nil {
 			return err
 		}
 	}
 	if def != nil {
-		if first {
+		switch {
+		case len(skipped) > 0 && first:
+			f.line("if (!(%s)) {", strings.Join(skipped, " or "))
+		case len(skipped) > 0:
+			f.line("} else if (!(%s)) {", strings.Join(skipped, " or "))
+		case first:
 			f.line("{")
-		} else {
+		default:
 			f.line("} else {")
 		}
 		if err := f.armBody(def.clause, prelude); err != nil {
@@ -1740,11 +1770,40 @@ func bareType(name string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(name, "mut "), "?")
 }
 
+// paren groups lowered text used as an operand or receiver. A space outside
+// every bracket and string means an operator sits at the top level.
 func paren(s string) string {
-	if strings.ContainsAny(s, " ") && !(strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")")) {
+	if hasTopLevelSpace(s) {
 		return "(" + s + ")"
 	}
 	return s
+}
+
+func hasTopLevelSpace(s string) bool {
+	// A string on the stack holds its interpolations, which reopen code.
+	var stack []byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		inString := len(stack) > 0 && stack[len(stack)-1] == '"'
+		switch {
+		case inString && c == '\\':
+			i++
+		case inString && c == '"':
+			stack = stack[:len(stack)-1]
+		case inString && c == '{':
+			stack = append(stack, c)
+		case inString:
+		case c == '"' || c == '(' || c == '[' || c == '{':
+			stack = append(stack, c)
+		case c == ')' || c == ']' || c == '}':
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+		case c == ' ' && len(stack) == 0:
+			return true
+		}
+	}
+	return false
 }
 
 // lowerValue lowers a package-level constant or variable; "" for an enum's

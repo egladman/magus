@@ -41,9 +41,9 @@ export fun NewBook() > mut Book? {
 }
 
 export fun Post(b: mut Book, e: mut Entry) > void {
-    final found1 = b.accounts[e.account];
-    final ok: bool = found1 != null;
-    var acct: mut Account? = found1 ?? null;
+    final found = b.accounts[e.account];
+    final ok: bool = found != null;
+    var acct: mut Account? = found;
     if (!ok) {
         acct = mut Account{ name = e.account };
         b.accounts[e.account] = acct;
@@ -74,7 +74,7 @@ export fun Dollars(cents: int) > str {
 
 export fun Report(b: mut Book) > str {
     final names: mut [str] = ledgerShim\makeSlice::<str>(0, capacity: b.accounts.len(), zero: "");
-    foreach (name, unused1 in b.accounts) {
+    foreach (name, unused in b.accounts) {
         names.append(name);
     }
     _ = names.sort(fun (a: str, b: str) > bool => a < b);
@@ -83,7 +83,7 @@ export fun Report(b: mut Book) > str {
     foreach (name in names) {
         final acct: mut Account? = b.accounts[name];
         total += acct!.balance;
-        @"out" = @"out" + ("{ledgerShim\pad("{acct!.name}", width: 12, zero: false, left: true)} {ledgerShim\pad("{Dollars(acct!.balance)}", width: 10, zero: false, left: false)} {ledgerShim\pad("{acct!.posted}", width: 4, zero: false, left: false)} {ledgerShim\pad("{Dollars(acct!.largest)}", width: 10, zero: false, left: false)}\n");
+        @"out" = @"out" + "{ledgerShim\pad("{acct!.name}", width: 12, zero: false, left: true)} {ledgerShim\pad("{Dollars(acct!.balance)}", width: 10, zero: false, left: false)} {ledgerShim\pad("{acct!.posted}", width: 4, zero: false, left: false)} {ledgerShim\pad("{Dollars(acct!.largest)}", width: 10, zero: false, left: false)}\n";
     }
     final categories: mut [str] = ledgerShim\makeSlice::<str>(0, capacity: b.byCategory.len(), zero: "");
     foreach (category, unused2 in b.byCategory) {
@@ -91,9 +91,9 @@ export fun Report(b: mut Book) > str {
     }
     _ = categories.sort(fun (a: str, b: str) > bool => a < b);
     foreach (category in categories) {
-        @"out" = @"out" + ("{category}={Dollars((b.byCategory[category] ?? 0))}\n");
+        @"out" = @"out" + "{category}={Dollars((b.byCategory[category] ?? 0))}\n";
     }
-    @"out" = @"out" + (("total " + Dollars(total)) + "\n");
+    @"out" = @"out" + ("total " + Dollars(total) + "\n");
     return @"out";
 }
 

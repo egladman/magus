@@ -9,9 +9,7 @@ export object Buffer {
     gapStart: int = 0,
     gapEnd: int = 0,
 
-    mut fun Len() > int {
-        return this.data.len() - (this.gapEnd - this.gapStart);
-    }
+    mut fun Len() > int { return this.data.len() - (this.gapEnd - this.gapStart); }
 
     mut fun moveGap(pos: int) > void {
         while (this.gapStart > pos) {
@@ -27,16 +25,16 @@ export object Buffer {
     }
 
     mut fun grow(n: int) > void {
-        if ((this.gapEnd - this.gapStart) >= n) {
+        if (this.gapEnd - this.gapStart >= n) {
             return;
         }
         final tail: int = this.data.len() - this.gapEnd;
-        final data: mut [int] = zeros((this.data.len() * 2) + n);
+        final data: mut [int] = zeros(this.data.len() * 2 + n);
         for (var i: int = 0; i < this.gapStart; i = i + 1) {
             data[i] = this.data[i];
         }
         for (var i: int = 0; i < tail; i = i + 1) {
-            data[(data.len() - tail) + i] = this.data[this.gapEnd + i];
+            data[data.len() - tail + i] = this.data[this.gapEnd + i];
         }
         this.gapEnd = data.len() - tail;
         this.data = data;
@@ -59,10 +57,10 @@ export object Buffer {
     mut fun Checksum() > int {
         var h: int = 7;
         for (var i: int = 0; i < this.gapStart; i = i + 1) {
-            h = gapbufferShim\rem(((h * 31) + this.data[i]), y: 1000000007);
+            h = gapbufferShim\rem((h * 31 + this.data[i]), y: 1000000007);
         }
         for (var i: int = this.gapEnd; i < this.data.len(); i = i + 1) {
-            h = gapbufferShim\rem(((h * 31) + this.data[i]), y: 1000000007);
+            h = gapbufferShim\rem((h * 31 + this.data[i]), y: 1000000007);
         }
         return h;
     }
@@ -75,7 +73,7 @@ export object Input {
 
 fun zeros(n: int) > mut [int] {
     final data: mut [int] = mut [<int>];
-    for (var i1: int = 0; i1 < n; i1 = i1 + 1) {
+    for (var i: int = 0; i < n; i = i + 1) {
         data.append(0);
     }
     return data;

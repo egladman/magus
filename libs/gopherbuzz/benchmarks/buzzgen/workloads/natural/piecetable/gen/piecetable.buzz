@@ -15,9 +15,7 @@ export object Table {
     pieces: mut [mut piece],
     length: int = 0,
 
-    mut fun Len() > int {
-        return this.length;
-    }
+    mut fun Len() > int { return this.length; }
 
     mut fun find(pos: int) > obj{ r0: int, r1: int } {
         foreach (i, p in this.pieces) {
@@ -34,9 +32,9 @@ export object Table {
         var @"out": str = "";
         foreach (p in this.pieces) {
             if (p.added) {
-                @"out" = @"out" + (added.sub(p.start, len: (p.start + p.length) - p.start));
+                @"out" = @"out" + added.sub(p.start, len: (p.start + p.length) - p.start);
             } else {
-                @"out" = @"out" + (this.original.sub(p.start, len: (p.start + p.length) - p.start));
+                @"out" = @"out" + this.original.sub(p.start, len: (p.start + p.length) - p.start);
             }
         }
         return @"out";
