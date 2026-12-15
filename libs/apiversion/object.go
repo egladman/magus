@@ -96,15 +96,15 @@ func (m Metadata) Unmet(group string, known []Feature) []Feature {
 }
 
 // Object is a record: the TypeMeta S names, metadata and the spec. It has no
-// MarshalJSON; New stamps APIVersion and Kind.
+// MarshalJSON; NewObject stamps APIVersion and Kind.
 type Object[S Versioned] struct {
 	TypeMeta `yaml:",inline"`
 	Metadata Metadata `json:"metadata" yaml:"metadata" buzz:"metadata"`
 	Spec     S        `json:"spec" yaml:"spec" buzz:"spec"`
 }
 
-// New returns spec as an Object with the TypeMeta S names.
-func New[S Versioned](metadata Metadata, spec S) Object[S] {
+// NewObject returns spec as an Object with the TypeMeta S names.
+func NewObject[S Versioned](metadata Metadata, spec S) Object[S] {
 	return Object[S]{TypeMeta: SpecHeader[S](), Metadata: metadata, Spec: spec}
 }
 

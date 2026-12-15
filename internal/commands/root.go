@@ -11,7 +11,7 @@ import (
 // flags, and its top-level commands in the order `magus help` lists them.
 // The variables it reads are internal/config's Configuration, which this
 // package does not import so the browser terminal compiles it to js/wasm.
-var Root = apiversion.New(apiversion.Metadata{Name: "magus"}, command.CommandSpec{Command: command.Command{
+var Root = apiversion.NewObject(apiversion.Metadata{Name: "magus"}, command.CommandSpec{Command: command.Command{
 	Name:        "magus",
 	Short:       "workspace-aware build orchestrator and content-addressed cache",
 	Usage:       "magus [flags] <subcommand> [args]",

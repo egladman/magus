@@ -19,7 +19,7 @@ type CommandSpec struct { //nolint:stutter // the Kubernetes JobSpec shape: a Ki
 	Command `yaml:",inline"`
 }
 
-// Kind names the record apiversion.New stamps around a CommandSpec.
+// Kind names the record apiversion.NewObject stamps around a CommandSpec.
 func (CommandSpec) Kind() apiversion.Kind { return "Command" }
 
 // APIVersion names the format group clikit owns for a command tree.
