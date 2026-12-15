@@ -1294,8 +1294,6 @@ func TestCommandExplainerAndRendererJoinFlags(t *testing.T) {
 	assert.Equal(t, []string{"uv", "run", "pytest", "-m", "(not integration) and (not e2e)"}, steps[0].Command,
 		"the base step shows the one -m pytest receives")
 	assert.Equal(t, []string{"uv", "run", "pytest", "-m", "(not integration) and (not e2e)", "-v"}, steps[1].Command)
-	command, ok := spells.New("test", spells.Options{Operations: targets}).Command("pytest")
-	require.True(t, ok)
 	args, err := command.PreviewArgs(nil)
 	require.NoError(t, err)
 	assert.Equal(t, steps[0].Command[1:], args, "the preview and the trace's base step agree")

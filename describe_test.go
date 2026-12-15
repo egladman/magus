@@ -243,6 +243,27 @@ func TestListSpells_DescribesTypedSpell(t *testing.T) {
 	}, *got)
 }
 
+type OpCommandsSuite struct{ suite.Suite }
+
+func TestOpCommandsSuite(t *testing.T) { suite.Run(t, new(OpCommandsSuite)) }
+
+func (s *OpCommandsSuite) TestAnOpWithNoBinaryContributesNoEntry() {
+	// Not parallel: mutates the global spell registry.
+	name := register.Spell(s.T(), "zzz-describe-nobin-test",
+		spells.WithTargets("build", "blank"),
+		spells.Options{Operations: map[string]spells.Op{
+			"build": {Command: spells.Command{Bin: "democ", Args: []string{"build"}}},
+			"blank": {Command: spells.Command{Args: []string{"build"}}},
+		}},
+	)
+
+	inventory, err := ListSpells(context.Background())
+	s.Require().NoError(err)
+	idx := slices.IndexFunc(inventory, func(sp types.Spell) bool { return sp.Name == name })
+	s.Require().GreaterOrEqual(idx, 0)
+	s.Equal(map[string][]string{"build": {"democ", "build"}}, inventory[idx].OpCommands)
+}
+
 func TestListTargets_CanonicalCIFirst(t *testing.T) {
 	// Not parallel: mutates global spell registry.
 	spellName := register.Spell(t, "zzz-targets-spell", spells.WithTargets("zzz-target-a", "zzz-target-b"))

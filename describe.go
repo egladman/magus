@@ -86,7 +86,7 @@ func ListSpells(ctx context.Context) ([]types.Spell, error) {
 			// Render the op's base command (empty charms). ok is false for a function-op
 			// (no static renderer), which simply contributes no entry: exactly the ops
 			// whose argv is not statically knowable.
-			if cmd, ok := p.Command(t); ok {
+			if cmd, ok := p.Command(t); ok && cmd.Bin != "" {
 				args, err := cmd.PreviewArgs(nil)
 				if err == nil {
 					if opCommands == nil {

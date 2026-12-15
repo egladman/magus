@@ -1508,7 +1508,7 @@ func rawToolMatch(deps Dependencies, c hint.Invocation) (toolMatch, bool) {
 					continue
 				}
 				args, err := cmd.PreviewArgs(charms)
-				if err != nil || filepath.Base(cmd.Bin) != c.Name {
+				if err != nil || cmd.Bin == "" || filepath.Base(cmd.Bin) != c.Name {
 					continue
 				}
 				program := cmd.Bin
@@ -1809,7 +1809,7 @@ func renderedSubcommands(deps Dependencies, program string) (paths [][]string, r
 					continue
 				}
 				args, err := cmd.PreviewArgs(charms)
-				if err != nil || filepath.Base(cmd.Bin) != program {
+				if err != nil || cmd.Bin == "" || filepath.Base(cmd.Bin) != program {
 					continue
 				}
 				rendered = true
