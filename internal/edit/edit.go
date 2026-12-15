@@ -87,6 +87,7 @@ type Plan struct {
 	opts    options
 	root    string
 	files   []*fileEdit
+	moves   []types.Move
 	kept    []types.Refusal
 	refused []types.Refusal
 }
@@ -147,12 +148,6 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 			creates[rel] = c
 		}
 	}
-	for _, m := range req.Moves {
-		// TODO: not built. A move resolves as a removal of From and a
-		// creation of To holding its bytes and mode.
-		p.refuse(types.Refusal{Path: m.From, Reason: "a move is not resolved yet; " +
-			"create the file at its new path with splice\\create, then remove this one with splice\\remove"})
-	}
 	p.kept = slices.Clone(req.Kept)
 	removes := map[string]bool{}
 	for _, r := range req.Removes {
@@ -167,6 +162,12 @@ func Resolve(root string, req Request, opts ...Option) *Plan {
 		default:
 			removes[rel] = true
 		}
+	}
+	if len(req.Moves) > 0 {
+		p.resolveMoves(req.Moves, func(rel string) bool {
+			_, created := creates[rel]
+			return created || removes[rel] || len(byPath[rel]) > 0
+		})
 	}
 	for _, rel := range slices.Sorted(maps.Keys(byPath)) {
 		if f := p.readFile(rel, byPath[rel]); f != nil {
@@ -281,6 +282,14 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 // createFile plans a new file and the parents it needs, or
 // refuses and returns nil.
 func (p *Plan) createFile(rel string, c Creation) *fileEdit {
+	mode := createdMode
+	if c.Mode == types.FileExecutable {
+		mode = executableMode
+	}
+	return p.newFile(rel, []byte(c.Content), mode, c.Mode)
+}
+
+func (p *Plan) newFile(rel string, after []byte, mode fs.FileMode, as types.FileMode) *fileEdit {
 	refuseFile := func(reason string) {
 		p.refuse(types.Refusal{Path: rel, Reason: reason})
 	}
@@ -319,14 +328,9 @@ func (p *Plan) createFile(rel string, c Creation) *fileEdit {
 		refuseFile(err.Error())
 		return nil
 	}
-	mode := createdMode
-	if c.Mode == types.FileExecutable {
-		mode = executableMode
-	}
-	after := []byte(c.Content)
 	return p.graded(&fileEdit{
 		path: rel, mode: mode, after: after, digestAfter: digest(after),
-		created: true, createdAs: c.Mode, makesDirs: missing,
+		created: true, createdAs: as, makesDirs: missing,
 	})
 }
 
@@ -476,6 +480,12 @@ func (p *Plan) Digest() string {
 	h := sha256.New()
 	for _, f := range p.files {
 		fmt.Fprintf(h, "%s\x00%s\x00%s\n", f.path, f.digestBefore, f.digestAfter)
+		if len(p.moves) > 0 {
+			fmt.Fprintf(h, "%o\n", f.mode)
+		}
+	}
+	for _, m := range p.moves {
+		fmt.Fprintf(h, "move\x00%s\x00%s\n", m.From, m.To)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
@@ -494,12 +504,6 @@ func (p *Plan) MakesDirs() []string {
 	slices.Sort(dirs)
 	return slices.Compact(dirs)
 }
-
-// Moves are the files the plan renames, sorted by source path.
-// Empty for a refused plan.
-//
-// TODO: not built. Resolve refuses every move, so a plan holds none.
-func (p *Plan) Moves() []types.Move { return nil }
 
 // Kept are the files a recursive removal leaves in place, each with
 // why, as the request carried them. Empty for a refused plan.
@@ -628,6 +632,13 @@ func checkUnchanged(root *os.Root, f *fileEdit) error {
 			return errors.New("created on disk since it was planned")
 		}
 		return nil
+	}
+	info, err := root.Lstat(f.path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != f.mode {
+		return errors.New("file type or permissions changed since planning")
 	}
 	now, err := root.ReadFile(f.path)
 	if err != nil {

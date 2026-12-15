@@ -183,6 +183,24 @@ func (s *SpliceModuleSuite) TestAChangeWithNoKindIsThePlansRefusal() {
 	s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
 }
 
+func (s *SpliceModuleSuite) TestMovePreviewAndApply() {
+	ctx := s.inRoot()
+	move, err := SpliceMove(ctx, "a.go", "nested/b.go")
+	s.Require().NoError(err)
+	plan, err := SplicePlan(ctx, []types.SpliceChange{move})
+	s.Require().NoError(err)
+	s.Require().Empty(plan.Refused)
+	preview, err := SpliceDiff(ctx, plan, types.DiffOptions{})
+	s.Require().NoError(err)
+	s.Equal("rename from a.go\nrename to nested/b.go\n", preview.Value)
+	want := s.read("a.go")
+	applied, err := SpliceApply(ctx, plan)
+	s.Require().NoError(err)
+	s.Require().Len(applied.Value.Written, 2)
+	s.Equal(want, s.read("nested/b.go"))
+	s.NoFileExists(filepath.Join(s.root, "a.go"))
+}
+
 func (s *SpliceModuleSuite) TestDiffContextDefaultsToThreeLines() {
 	s.write("a.go", "1\n2\n3\n4\n5\n6\n7\n8\n9\n")
 	p := s.plan(s.inRoot(), types.SpliceChange{Kind: types.ChangeReplace, Path: "a.go", Old: "5", New: "five", Count: types.ReplaceOnce, Syntax: types.MatchLiteral})

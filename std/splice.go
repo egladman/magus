@@ -437,10 +437,16 @@ func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (t
 			return "", ""
 		})}
 	}
-	if run := planEdits(ctx, plan.Changes, capture); len(run.refused) > 0 {
+	run := planEdits(ctx, plan.Changes, capture)
+	if len(run.refused) > 0 {
 		return types.Fail[string](editRefused(run.refused)), nil
 	}
 	var b strings.Builder
+	for _, m := range run.plan.Moves() {
+		fmt.Fprintf(&b, "rename from %s\nrename to %s\n", m.From, m.To)
+		delete(seen, m.From)
+		delete(seen, m.To)
+	}
 	for _, rel := range slices.Sorted(maps.Keys(seen)) {
 		c := seen[rel]
 		patch, err := DiffUnified(ctx, string(c.before), string(c.after), rel, "edited", contextLines)
