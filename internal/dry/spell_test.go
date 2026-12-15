@@ -136,11 +136,6 @@ func TestTourFilesLoadClean(t *testing.T) {
 	require.NotZero(t, seen, "expected at least one tour fixture")
 }
 
-// TestLoadSpell_customCharms loads the custom-charm fixture (15-charms-custom.buzz, a
-// spell whose `lint` op declares `fix` and `verbose` charms as JSON patches over its
-// argv) and asserts a `run lint:charm` dry-run reshapes the command exactly as the
-// engine would, the point of routing the sandbox through spell.ApplyCharms rather
-// than a second charm reader. Covers bare, one charm, and both (order-independent).
 func TestLoadSpell_customCharms(t *testing.T) {
 	ctx := context.Background()
 	src := tourFile(t, "15-charms-custom.buzz")

@@ -203,13 +203,7 @@ func write(outDir string, log io.Writer) error {
 	return nil
 }
 
-// resolvedArgv renders the argv a target forks on a no-args invocation, the one this
-// page documents, as a command a reader can paste into a POSIX shell
-// (`uv run pytest -m '(not integration) and (not e2e)'`). spell.BareArgs assembles it
-// as the runner does. A bare $NAME token stays unquoted: the runner substitutes it,
-// and a shell reads it as the same variable. A NeedsArgs op has no runnable bare form,
-// so it ends in the <args> placeholder for the caller's part. Empty for a marker op
-// with no command (an opaque spell's aggregate target).
+// Keep $NAME unquoted so a pasted command expands it as the runner does.
 func resolvedArgv(op spells.Op) string {
 	if op.Bin == "" {
 		return ""
