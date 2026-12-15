@@ -20,7 +20,6 @@ import (
 
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
-	"github.com/egladman/magus/libs/text/plural"
 	"github.com/egladman/magus/types/diff"
 
 	"github.com/egladman/magus"
@@ -324,8 +323,8 @@ func lsJobs(root string, args []string) error {
 			fmt.Fprintln(os.Stderr, "its fork could prove about its write paths (PROOF) and its check, followed by every")
 			fmt.Fprintln(os.Stderr, "pair that claims the same path.")
 			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "A job that ended (pass, fail or no_return) is left out and counted in a notice;")
-			fmt.Fprintln(os.Stderr, "--all lists it too.")
+			fmt.Fprintln(os.Stderr, "A job that ended (pass, fail or no_return) is not read, and a notice says so;")
+			fmt.Fprintln(os.Stderr, "--all reads the ended jobs and the work they left unmerged too.")
 			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "PROOF is what the checkout looked like when the job was forked: alone (nothing")
 			fmt.Fprintln(os.Stderr, "else live was bound there), disjoint, or overlapping.")
@@ -355,7 +354,11 @@ func lsJobs(root string, args []string) error {
 	}
 	// The store's report: magus\workspace().jobs() and ListJobs build the same.
 	// Its overlaps load the workspace only for a pair across checkouts.
-	list, err := store.Report(ctx, time.Now().Unix(), globalCfg.Jobs.StaleAfter)
+	var ended []jobtypes.ListOption
+	if all {
+		ended = append(ended, jobtypes.IncludingEnded())
+	}
+	list, err := store.Report(ctx, time.Now().Unix(), globalCfg.Jobs.StaleAfter, ended...)
 	if err != nil {
 		return err
 	}
@@ -371,15 +374,12 @@ func lsJobs(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	// Before ended rows drop out: their work is what most often goes missing.
+	// Before the ended rows a live row names drop out: their work is what most often goes missing.
 	joined.Unmerged = unmergedReport(ctx, resolveRootOrEmpty(root), joined.Jobs, jobtypes.NewAttempts(joined.Attempts), opts.Format)
 	if !all {
-		var ended int
-		joined.List, ended = jobs.WithoutEnded(joined.List)
-		if ended > 0 {
-			slog.InfoContext(ctx, fmt.Sprintf("%d ended %s left out; `%s` lists them", ended, plural.Word(ended, "job", "jobs"), hint.LsJobs.With("--all")),
-				attr.Notice("jobs-ended"))
-		}
+		joined.List, _ = jobs.WithoutEnded(joined.List)
+		slog.InfoContext(ctx, fmt.Sprintf("ended jobs were not read, nor the work they left unmerged; `%s` reads them", hint.LsJobs.With("--all")),
+			attr.Notice("jobs-ended"))
 	}
 	// Nothing names a caller with no lease and no login, so none of the changes is theirs
 	// and the list is everyone's.

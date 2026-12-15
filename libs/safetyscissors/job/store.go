@@ -517,7 +517,14 @@ type ListOption func(*listOptions)
 
 type listOptions struct {
 	ended bool
+	named bool
 	swept bool
+}
+
+// IncludingNamed keeps each ended row a live row names as its parent or a dependency.
+// A reader that derives blocks and trees from the live rows needs what they point at.
+func IncludingNamed() ListOption {
+	return func(o *listOptions) { o.named = true }
 }
 
 // IncludingEnded keeps the rows that ended. A reader that looks a row up by id after it
@@ -558,7 +565,17 @@ func (s *Store) List(ctx context.Context, opts ...ListOption) ([]Job, error) {
 	}
 	s.mu.Unlock()
 	if !o.ended {
-		rows = slices.DeleteFunc(rows, func(r Job) bool { return r.State.Terminal() })
+		named := map[string]bool{}
+		for _, r := range rows {
+			if !o.named || r.State.Terminal() {
+				continue
+			}
+			named[r.Parent] = true
+			for _, id := range r.DependsOn {
+				named[id] = true
+			}
+		}
+		rows = slices.DeleteFunc(rows, func(r Job) bool { return r.State.Terminal() && !named[r.ID] })
 	}
 	return rows, nil
 }

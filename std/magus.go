@@ -1632,7 +1632,7 @@ func MagusListJob(ctx context.Context) (jobtypes.List, error) {
 		return jobtypes.List{}, err
 	}
 	ws := types.WorkspaceFromContext(ctx)
-	list, err := store.InWorkspace(contextJobWorkspace(ctx, ws)).Report(ctx, time.Now().Unix(), staleAfter)
+	list, err := store.InWorkspace(contextJobWorkspace(ctx, ws)).Report(ctx, time.Now().Unix(), staleAfter, jobtypes.IncludingEnded())
 	if err != nil {
 		return jobtypes.List{}, err
 	}
