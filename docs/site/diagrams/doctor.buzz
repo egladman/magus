@@ -10,7 +10,6 @@ export fun doctorDiagram() > result\Result::<diagram\Diagram> {
         final config = magus\graph().dir("internal/config");
         final cache = magus\graph().dir("internal/cache");
         final spell = magus\graph().dir("internal/spell");
-        final audit = magus\graph().dir("internal/serviceaudit");
         final agent = magus\graph().dir("internal/agent");
         final records = [
             magus\graph().dir("internal/jobs"),
@@ -25,19 +24,18 @@ export fun doctorDiagram() > result\Result::<diagram\Diagram> {
                     + "service audit, the agent skills and hooks, and the job, session and activity "
                     + "records. A check reports what is wrong and the command that fixes it; it changes "
                     + "nothing.")
-            .box(doctor, label: "Checks", sub: "one verdict each", focal: true)
+            .box(doctor, label: "Checks", sub: "one verdict each, services included", focal: true)
             .box(config, label: "Config", sub: "keys, drift")
             .box(cache, label: "Cache", sub: "local and remote tier")
             .box(spell, label: "Spells", sub: "registry, overrides")
-            .box(audit, label: "Service audit", sub: "kind coherence")
             .box(agent, label: "Agent install", sub: "skills, hooks")
             .group(records, label: "Records", sub: "leases, sessions, activity", look: diagram\Look.store)
             .edgesFromGraph()
-            .hideEdges([cache, spell, config, audit, agent] + records, dst: [cache, spell, config, audit, agent] + records,
+            .hideEdges([cache, spell, config, agent] + records, dst: [cache, spell, config, agent] + records,
                 why: "the checks read each subsystem directly; how the subsystems read each other is not what doctor asks")
             .legend(diagram\Look.focal, label: "the verdicts")
             .legend(diagram\Look.store, label: "append-only")
-            .scope([doctor, config, cache, spell, audit, agent] + records));
+            .scope([doctor, config, cache, spell, agent] + records));
     } catch (err: any) {
         return result\caught::<diagram\Diagram>(err);
     }
