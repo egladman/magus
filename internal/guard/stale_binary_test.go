@@ -1120,7 +1120,7 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 			for _, dirty := range []bool{false, true} {
 				root := t.TempDir()
 				if hasBinary {
-					require.NoError(t, os.WriteFile(filepath.Join(root, "magus"), nil, 0o755))
+					judgeAsOwn(t, root)
 				}
 				declareCheckoutHook(t, root)
 				if dirty {
@@ -1132,8 +1132,12 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 				at.workspace, at.dir = root, root
 				fix := binaryRemedy(t.Context(), true, root, tc.lease, tc.builds)
 				line := replayLine(t, fix.say)
-				if dirty && tc.lease == "" {
+				switch {
+				case dirty && tc.lease == "" && hasBinary:
 					assert.True(t, strings.HasSuffix(line, fmt.Sprintf(" -C %s --recover", root)), line)
+				case dirty && tc.lease == "":
+					// Another binary judges, and it refuses a build of the changes.
+					assert.Contains(t, fix.say, "a person commits or restores any changes first")
 				}
 				// A worker's line is the main session's to run.
 				lease := tc.lease
@@ -1146,8 +1150,17 @@ func TestRecoveryLinePassesEveryCommandTheRemedyNames(t *testing.T) {
 	}
 }
 
+// judgeAsOwn makes root's ./magus the binary judging this test.
+func judgeAsOwn(t *testing.T, root string) {
+	t.Helper()
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(exe, filepath.Join(root, "magus")))
+}
+
 func TestARootHoldingChangesWithNoRecoveryScriptSaysItFellBack(t *testing.T) {
 	root := t.TempDir()
+	judgeAsOwn(t, root)
 	declareCheckoutHook(t, root)
 	out, err := exec.Command("git", "init", "-q", root).CombinedOutput()
 	require.NoError(t, err, string(out))
