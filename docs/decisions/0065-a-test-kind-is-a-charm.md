@@ -163,7 +163,7 @@ per kind, and the flags its tool keeps only the last of.
   more join (`spells/op.go:189-195` at `8bb6faec7`).
 - The runner applies `joins` after the charm patches and the caller's arguments.
   `spell.JoinFlags` replaces the plain append at `internal/interp/bindings/command.go:127`
-  (`internal/spell/patch.go:68-126` at `8bb6faec7`). It folds every occurrence into the
+  (`libs/spell/patch.go:83-127`; read at `8bb6faec7` as `internal/spell/patch.go:68-126`). It folds every occurrence into the
   first one's position and spelling, keeps the order and drops repeats.
 
 | spell op                                                            | `integration`                | `e2e`                | join                                         |
