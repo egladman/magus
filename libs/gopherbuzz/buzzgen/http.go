@@ -71,7 +71,11 @@ func (f *fn) httpClientLiteral(x *ast.CompositeLit) (string, error) {
 	timeout := "0"
 	for _, elt := range x.Elts {
 		kv, ok := elt.(*ast.KeyValueExpr)
-		if !ok || kv.Key.(*ast.Ident).Name != "Timeout" {
+		if !ok {
+			return "", foreign(elt.Pos(), "net/http", "custom client configuration")
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if !ok || key.Name != "Timeout" {
 			return "", foreign(elt.Pos(), "net/http", "custom client configuration")
 		}
 		expr, err := f.expr(kv.Value)
@@ -110,7 +114,7 @@ func httpFetchWithTimeout(method, timeout string) stdRule {
 			if err != nil {
 				return callText{}, err
 			}
-			args += ", headers: {\"Content-Type\": " + ct + "}, body: " + body
+			args += ", headers: {\"Content-Type\": [" + ct + "]}, body: " + body
 		}
 		return httpResponseCall(f, "httpFetch", args+", timeout: "+timeout), nil
 	}
@@ -219,19 +223,19 @@ export object HTTPRequest {
     method: str,
     url: str,
     body: str,
-    header: mut {str: str},
+    header: mut {str: [str]},
 }
 
 export object HTTPResponse {
     statusCode: int,
     body: str,
-    header: mut {str: str},
+    header: mut {str: [str]},
 }
 
 export fun httpNew(method: str, url: str, body: str) > mut HTTPRequest !> any {
     var verb = method;
     if (verb == "") { verb = "GET"; }
-    return mut HTTPRequest{ method = verb, url = url, body = body, header = mut {<str: str>} };
+    return mut HTTPRequest{ method = verb, url = url, body = body, header = mut {<str: [str]>} };
 }
 
 export object HTTPResult {
@@ -244,13 +248,18 @@ export fun httpUnwrap(response: HTTPResult) > mut HTTPResponse !> any {
     return response.value!;
 }
 
-export fun httpFetch(method: str, url: str, headers: {str: str} = {<str: str>}, body: str = "", timeout: int = 0) > HTTPResult {
-    final options = http\Options{ timeoutSeconds = std\toDouble(timeout) / 1000000000.0 };
+// A Go client's zero Timeout means no timeout, which std http spells noTimeout.
+export fun httpFetch(method: str, url: str, headers: {str: [str]} = {<str: [str]>}, body: str = "", timeout: int = 0) > HTTPResult {
+    final options = if (timeout == 0) http\Options{ noTimeout = true } else http\Options{ timeoutSeconds = std\toDouble(timeout) / 1000000000.0 };
+    final sent = mut {<str: str>};
+    foreach (key, values in headers) {
+        sent[key] = values.join(", ");
+    }
     try {
-        final response = http\request(method, url: url, body: body, headers: headers, opts: options);
-        final fields = mut {<str: str>};
-        foreach (key, value in response.headers) {
-            fields[key.upper()] = value;
+        final response = http\request(method, url: url, body: body, headers: sent, opts: options);
+        final fields = mut {<str: [str]>};
+        foreach (key, values in response.headerValues) {
+            fields[key] = values;
         }
         return HTTPResult{ value = mut HTTPResponse{ statusCode = response.status, body = response.body, header = fields } };
     } catch (err: any) {
@@ -268,15 +277,38 @@ export fun httpReadAll(resp: mut HTTPResponse) > mut [int] !> any {
     return data;
 }
 
-export fun httpGet(headers: {str: str}, key: str) > str {
-    return headers[key.upper()] ?? "";
+fun httpTokenByte(c: int) > bool {
+    return (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 96 or "!#$%&'*+-.^_|~".indexOf(std\char(c)) != null;
 }
 
-export fun httpSet(headers: mut {str: str}, key: str, value: str) > void {
-    headers[key.upper()] = value;
+// httpCanonical is textproto.CanonicalMIMEHeaderKey: a key holding a byte outside
+// the HTTP token set is returned unchanged.
+fun httpCanonical(key: str) > str {
+    for (var i = 0; i < key.len(); i = i + 1) {
+        if (!httpTokenByte(key.byte(i))) { return key; }
+    }
+    final parts = mut [<str>];
+    foreach (part in key.split("-")) {
+        if (part.len() == 0) {
+            parts.append(part);
+        } else {
+            parts.append(part.sub(0, len: 1).upper() + part.sub(1, len: part.len() - 1).lower());
+        }
+    }
+    return parts.join("-");
 }
 
-export fun httpDel(headers: mut {str: str}, key: str) > void {
-    _ = headers.remove(key.upper());
+export fun httpGet(headers: {str: [str]}, key: str) > str {
+    final values = headers[httpCanonical(key)] ?? [<str>];
+    if (values.len() == 0) { return ""; }
+    return values[0];
+}
+
+export fun httpSet(headers: mut {str: [str]}, key: str, value: str) > void {
+    headers[httpCanonical(key)] = [value];
+}
+
+export fun httpDel(headers: mut {str: [str]}, key: str) > void {
+    _ = headers.remove(httpCanonical(key));
 }
 `

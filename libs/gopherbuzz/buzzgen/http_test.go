@@ -8,11 +8,25 @@ import (
 )
 
 const stubHTTP = `
-export object Options { timeoutSeconds: double = 0.0, }
-export object Response { status: int, body: str, headers: {str: str}, }
+export object Options { timeoutSeconds: double = 0.0, noTimeout: bool = false, }
+export object Response { status: int, body: str, headers: {str: str}, headerValues: {str: [str]}, }
 export fun request(method: str, url: str, body: str, headers: {str: str}, opts: Options) > Response !> any {
     if (url == "offline" or url == method) { throw "offline"; }
-    return Response{ status = 404, body = "{method}{url}{body}", headers = {"verb": method, "X-Test": headers["X-TEST"] ?? ""} };
+    final test = headers["X-Test"] ?? "";
+    return Response{
+        status = 404,
+        body = "{method}{url}{body}",
+        headers = {"Verb": method, "X-Test": test, "Set-Cookie": "a=1"},
+        headerValues = {"Verb": [method], "X-Test": [test], "Set-Cookie": ["a=1", "b=2"]},
+    };
+}
+`
+
+const stubHTTPOptions = `
+export object Options { timeoutSeconds: double = 0.0, noTimeout: bool = false, }
+export object Response { status: int, body: str, headers: {str: str}, headerValues: {str: [str]}, }
+export fun request(method: str, url: str, body: str, headers: {str: str}, opts: Options) > Response !> any {
+    return Response{ status = 200, body = "{opts.noTimeout}:{opts.timeoutSeconds}", headers = {<str: str>}, headerValues = {<str: [str]>} };
 }
 `
 
@@ -64,4 +78,51 @@ func Probe(url string) string {
 	s.Require().Empty(modules["probe"].Refusals)
 	got := s.runBeside(modules, map[string]string{"http": stubHTTP}, `import "probe/gen/probe"; export final got = probe\Probe("/path") + probe\Probe("offline");`)
 	s.Equal("onePATCH/pathedittransport", got)
+}
+
+func (s *HTTPSuite) TestRepeatedHeadersKeepEveryValue() {
+	modules := s.generate(map[string]string{"probe/client.go": `package probe
+import (
+	"net/http"
+	"strings"
+)
+func Probe(url string) string {
+	resp, err := http.Get(url)
+	if err != nil { return "get" }
+	return strings.Join(resp.Header["Set-Cookie"], ";") + " " + resp.Header.Get("set-cookie")
+}
+`}, "probe")
+	s.Require().Empty(modules["probe"].Refusals)
+	got := s.runBeside(modules, map[string]string{"http": stubHTTP}, `import "probe/gen/probe"; export final got = probe\Probe("/");`)
+	s.Equal("a=1;b=2 a=1", got)
+}
+
+func (s *HTTPSuite) TestAClientWithNoTimeoutLowersToNoTimeout() {
+	modules := s.generate(map[string]string{"probe/client.go": `package probe
+import (
+	"io"
+	"net/http"
+)
+func read(resp *http.Response) string {
+	data, err := io.ReadAll(resp.Body)
+	if err != nil { return "body" }
+	return string(data)
+}
+func Probe(url string) string {
+	resp, err := http.Get(url)
+	if err != nil { return "get" }
+	plain := read(resp)
+	client := http.Client{}
+	resp, err = client.Get(url)
+	if err != nil { return "client" }
+	bare := read(resp)
+	timed := http.Client{Timeout: 2500000000}
+	resp, err = timed.Get(url)
+	if err != nil { return "timed" }
+	return plain + " " + bare + " " + read(resp)
+}
+`}, "probe")
+	s.Require().Empty(modules["probe"].Refusals)
+	got := s.runBeside(modules, map[string]string{"http": stubHTTPOptions}, `import "probe/gen/probe"; export final got = probe\Probe("/");`)
+	s.Equal("true:0 true:0 false:2.5", got)
 }
