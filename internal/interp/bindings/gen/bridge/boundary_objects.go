@@ -311,6 +311,15 @@ func ObjectHTTPResponse(v types.HTTPResponse) vm.Value {
 		mappedHeaders.MapSet(keyHeaders, vm.StringValue(itemHeaders))
 	}
 	out.MapSet("headers", mappedHeaders)
+	mappedHeaderValues := vm.NewMap()
+	for keyHeaderValues, itemHeaderValues := range v.HeaderValues {
+		itemsHeaderValuesValue := make([]vm.Value, len(itemHeaderValues))
+		for indexHeaderValuesValue := range itemHeaderValues {
+			itemsHeaderValuesValue[indexHeaderValuesValue] = vm.StringValue(itemHeaderValues[indexHeaderValuesValue])
+		}
+		mappedHeaderValues.MapSet(keyHeaderValues, vm.ListValue(itemsHeaderValuesValue))
+	}
+	out.MapSet("headerValues", mappedHeaderValues)
 	return out
 }
 
@@ -5978,6 +5987,7 @@ func ObjectWriteRequest(v types.WriteRequest, enums ffi.EnumCases) vm.Value {
 	out.MapSet("content", vm.StringValue(v.Content))
 	out.MapSet("oldText", vm.StringValue(v.OldText))
 	out.MapSet("newText", vm.StringValue(v.NewText))
+	out.MapSet("movedFrom", vm.StringValue(v.MovedFrom))
 	return out
 }
 
@@ -7355,6 +7365,7 @@ func ObjectHTTPOptions(v types.HTTPOptions) vm.Value {
 	out.MapSet("failWithBody", vm.BoolValue(v.FailWithBody))
 	out.MapSet("failEarly", vm.BoolValue(v.FailEarly))
 	out.MapSet("timeoutSeconds", vm.FloatValue(float64(v.TimeoutSeconds)))
+	out.MapSet("noTimeout", vm.BoolValue(v.NoTimeout))
 	out.MapSet("revalidate", vm.BoolValue(v.Revalidate))
 	return out
 }
