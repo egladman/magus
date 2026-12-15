@@ -467,7 +467,7 @@ func builtinZdef(_ context.Context, args []Value) (Value, error) {
 	}
 	if ffiProvider == nil {
 		return Null, fmt.Errorf("buzz: zdef() FFI is not supported on this platform " +
-			"(no FFI provider registered); see buzz.RegisterFFIProvider")
+			"(no FFI provider registered); see vm.RegisterFFIProvider")
 	}
 	libName := args[0].asString().V
 	cdecl := args[1].asString().V

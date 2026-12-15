@@ -68,7 +68,7 @@ func TestBytecodeRoundTrip(t *testing.T) {
 
 			data, err := chunk.Marshal()
 			require.NoError(t, err, "marshal")
-			got, err := UnmarshalChunk(data)
+			got, err := vmpackage.UnmarshalChunk(data)
 			require.NoError(t, err, "unmarshal")
 			require.NoError(t, sess.ExecChunk(ctx, got), "exec recovered chunk")
 			if strings.Contains(string(src), "fun main(") {
@@ -103,7 +103,7 @@ final __r = c.describe() + " " + c.tags[0];
 	require.NoError(t, base.Exec(ctx, src), "baseline exec")
 	want := base.GetGlobal("__r").String()
 
-	// Round-trip via ExecBytecode (exercises UnmarshalChunk + ExecChunk).
+	// Round-trip via ExecBytecode (exercises vmpackage.UnmarshalChunk + ExecChunk).
 	sess := newSession(ctx)
 	chunk, err := sess.Compile(src)
 	require.NoError(t, err, "compile")
@@ -180,10 +180,10 @@ final __r = add(2, 3);
 
 	bo, err := chunk.Marshal()
 	require.NoError(t, err, "marshal")
-	bdb, err := chunk.Marshal(DebugOnly())
+	bdb, err := chunk.Marshal(vmpackage.DebugOnly())
 	require.NoError(t, err, "marshal debug")
 
-	got, err := UnmarshalChunk(bo)
+	got, err := vmpackage.UnmarshalChunk(bo)
 	require.NoError(t, err, "unmarshal")
 	require.Nil(t, got.Lines, "bytecode-only chunk should carry no debug lines before AttachDebug")
 	require.NoError(t, got.AttachDebug(bdb), "attach debug")
@@ -194,7 +194,7 @@ final __r = add(2, 3);
 	}
 
 	// A .bdb with the wrong magic must be rejected, not silently ignored.
-	fresh, err := UnmarshalChunk(bo)
+	fresh, err := vmpackage.UnmarshalChunk(bo)
 	require.NoError(t, err, "unmarshal")
 	bad := append([]byte(nil), bdb...)
 	bad[0] ^= 0xFF
@@ -211,7 +211,7 @@ func TestBytecodeVersionGuard(t *testing.T) {
 	t.Run("bad magic", func(t *testing.T) {
 		bad := append([]byte(nil), data...)
 		bad[0] ^= 0xFF
-		_, err := UnmarshalChunk(bad)
+		_, err := vmpackage.UnmarshalChunk(bad)
 		assert.Error(t, err, "expected error for corrupted magic")
 	})
 
@@ -219,12 +219,12 @@ func TestBytecodeVersionGuard(t *testing.T) {
 		bad := append([]byte(nil), data...)
 		// Version is the 2 bytes immediately after the 4-byte magic.
 		bad[4] ^= 0xFF
-		_, err := UnmarshalChunk(bad)
+		_, err := vmpackage.UnmarshalChunk(bad)
 		assert.Error(t, err, "expected error for version mismatch")
 	})
 
 	t.Run("truncated", func(t *testing.T) {
-		_, err := UnmarshalChunk(data[:3])
+		_, err := vmpackage.UnmarshalChunk(data[:3])
 		assert.Error(t, err, "expected error for truncated data")
 	})
 
@@ -236,7 +236,7 @@ func TestBytecodeVersionGuard(t *testing.T) {
 		buf = append(buf, byte(vmpackage.BytecodeVersion), byte(vmpackage.BytecodeVersion>>8)) // version LE
 		buf = append(buf, 0, 0, 0, 0)                                                          // Name: u32(0) = ""
 		buf = append(buf, 0xFF, 0xFF, 0xFF, 0xFF)                                              // Params count = 0xFFFFFFFF
-		_, err := UnmarshalChunk(buf)
+		_, err := vmpackage.UnmarshalChunk(buf)
 		assert.Error(t, err, "expected error for huge count")
 	})
 }
