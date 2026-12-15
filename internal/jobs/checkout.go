@@ -1086,17 +1086,32 @@ type FullTest struct {
 	Revision string
 }
 
+// forkReadLimit is the most time [ForkObservations] spends placing rows. A
+// fork waits on it, so it stays under a hook's deadline however many rows ended.
+const forkReadLimit = 20 * time.Second
+
+// forkReadBudget is forkReadLimit, or half of what ctx has left when that is
+// less, so the caller keeps time to act on the answer.
+func forkReadBudget(ctx context.Context) time.Duration {
+	if deadline, ok := ctx.Deadline(); ok {
+		return min(forkReadLimit, time.Until(deadline)/2)
+	}
+	return forkReadLimit
+}
+
 // ForkObservations reads what a fork leaves waiting at root, from rows and the
 // change list open. It refuses nothing, and a side it cannot read says why
 // rather than reading as zero. FinishedBranches holds one entry per row
 // whose work waits. UnreadRows names the unread rows, which count toward no
-// place. It times itself on ctx's [CallClock].
+// place: [forkReadBudget] bounds the read. It times itself on [CallClock].
 func ForkObservations(ctx context.Context, root string, rows []job.Job, last FullTest, open OpenChanges) job.ForkObservations {
 	defer TimeCall(ctx, forkObservationsCall)()
 	now := time.Now()
 	observations := job.ForkObservations{LastTestRef: last.Ref, LastTestRevision: last.Revision}
 	observations.ChangesUnread, observations.ChangesRefresh = changeListUnread(open, now)
-	placed, note, err := placements(ctx, root, rows, open, now)
+	read, cancel := context.WithTimeout(ctx, forkReadBudget(ctx))
+	defer cancel()
+	placed, note, err := placements(read, root, rows, open, now)
 	if err != nil {
 		observations.BranchesUnknown = err.Error()
 	}

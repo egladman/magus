@@ -1235,6 +1235,91 @@ func (s *IntegratedByContentSuite) TestUnrelatedHeadsCarryNothing() {
 	}
 }
 
+// pairReads counts the pairwise ancestry reads a placement asks of its driver.
+type pairReads struct {
+	types.VCSDriver
+	asked atomic.Int64
+}
+
+func (d *pairReads) IsAncestor(ctx context.Context, dir, ancestor, descendant string) (bool, error) {
+	d.asked.Add(1)
+	return d.VCSDriver.IsAncestor(ctx, dir, ancestor, descendant)
+}
+
+func (s *IntegratedByContentSuite) TestCarriedHeadsAreReadPerHeadNeverPerPair() {
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+	counted := &pairReads{VCSDriver: driver}
+
+	rows := s.stackedWork()
+	for _, name := range []string{"one", "two", "three"} {
+		s.branch(name, map[string]string{name + ".txt": name + "\n"})
+	}
+	rows = append(rows, headed(s.repo, "one", "two", "three")...)
+
+	placed, _, err := placeWith(s.T().Context(), counted, s.repo.Root(), rows, fresh(), time.Now())
+
+	s.Require().NoError(err)
+	s.Equal(tip(s.repo, "child"), placed[0].CarriedBy)
+	s.LessOrEqual(counted.asked.Load(), int64(len(rows)), "five waiting heads make twenty ordered pairs")
+}
+
+func (s *IntegratedByContentSuite) TestARowTheReadRanOutOfTimeForIsUnreadAndSaysSo() {
+	rows := s.stackedWork()
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+	read, _, err := newPlaceRead(s.T().Context(), driver, s.repo.Root(), fresh(), time.Now())
+	s.Require().NoError(err)
+	ended, cancel := context.WithCancel(s.T().Context())
+	cancel()
+
+	placed := read.rows(ended, rows)
+
+	s.Require().Len(placed, len(rows))
+	for _, p := range placed {
+		s.Equal(placeUnread, p.Place)
+		s.Contains(p.Why, "ran out of time")
+		s.Contains(p.Fix, "read again")
+	}
+}
+
+func (s *IntegratedByContentSuite) TestAHeadKnownOnABaseStaysPlacedWhenTheReadRunsOut() {
+	s.branch("kept", map[string]string{"kept.txt": "k\n"})
+	rows := headed(s.repo, "kept")
+	s.Require().NoError(recordPlacedMain(s.repo.Root(), []workPlace{{Job: "kept", Head: rows[0].Head, Place: placeMain}}))
+	driver, why := resolveDriver(s.T().Context(), s.repo.Root())
+	s.Require().NotNil(driver, why)
+	read, _, err := newPlaceRead(s.T().Context(), driver, s.repo.Root(), fresh(), time.Now())
+	s.Require().NoError(err)
+	ended, cancel := context.WithCancel(s.T().Context())
+	cancel()
+
+	placed := read.rows(ended, rows)
+
+	s.Equal(placeUnread, placed[0].Place, "a read that never started places nothing")
+	s.Equal(placeMain, read.place(s.T().Context(), rows[0]).Place)
+}
+
+func (s *IntegratedByContentSuite) TestForkObservationsCutShortSayWhatTheyDidNotRead() {
+	rows := s.stackedWork()
+	ended, cancel := context.WithCancel(s.T().Context())
+	cancel()
+
+	got := ForkObservations(ended, s.repo.Root(), rows, FullTest{}, OpenChanges{})
+
+	s.Empty(got.FinishedBranches)
+	s.NotEmpty(got.BranchesUnknown+strings.Join(got.UnreadRows, ""), "an unfinished read never answers empty")
+}
+
+func TestForkReadBudgetLeavesHalfOfTheCallersTime(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, forkReadLimit, forkReadBudget(t.Context()))
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	assert.LessOrEqual(t, forkReadBudget(ctx), 5*time.Second)
+}
+
 func (s *IntegratedByContentSuite) TestARecordedPlacedMainPairStaysReached() {
 	s.branch("kept", map[string]string{"kept.txt": "k\n"})
 	rows := headed(s.repo, "kept")

@@ -1093,6 +1093,30 @@ func TestMeasureOverlaps(t *testing.T) {
 // leaves one with a stale row unmeasured, saying why, in the order the overlaps were
 // derived: each footprint reads its holders' diffs, and on a store of abandoned rows
 // measuring them all held `magus ls jobs` for minutes.
+func TestReportReadsEndedRowsOnlyWhenAsked(t *testing.T) {
+	const now = int64(100_000)
+	s, _ := sweepStore(t, now, 2*time.Hour)
+	plant(t, s,
+		job.Job{ID: "live", State: job.StateRunning, Registered: now, Created: now, Updated: now, DependsOn: []string{"dep"}},
+		job.Job{ID: "dep", State: job.StatePass, Created: now, Updated: now},
+		job.Job{ID: "done", State: job.StateNoReturn, Created: now, Updated: now})
+	ids := func(list job.List) []string {
+		out := make([]string, len(list.Jobs))
+		for i, row := range list.Jobs {
+			out[i] = row.ID
+		}
+		return out
+	}
+
+	live, err := s.Report(t.Context(), now, 2*time.Hour)
+	require.NoError(t, err)
+	all, err := s.Report(t.Context(), now, 2*time.Hour, job.IncludingEnded())
+	require.NoError(t, err)
+
+	assert.ElementsMatch(t, []string{"live", "dep"}, ids(live), "an ended row stays only while a live row names it")
+	assert.ElementsMatch(t, []string{"live", "dep", "done"}, ids(all))
+}
+
 func TestReportSkipsFootprintsOfStaleRows(t *testing.T) {
 	t.Parallel()
 
