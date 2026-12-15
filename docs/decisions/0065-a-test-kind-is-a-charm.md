@@ -242,7 +242,7 @@ Pull request 1048 implements the spell, runner and workspace changes together:
 | item                                                                     | enforcement                                                      | State               |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------------------- |
 | the `integration` build tag on Go integration tests                      | 1043's tagged files and its `testpairing` check                  | in progress (#1043) |
-| `joins` and `groups` on a Command, applied by the runner after both args | `internal/spell/patch_test.go`                                   | in progress (#1048) |
+| `joins` and `groups` on a Command, applied by the runner after both args | `internal/spell/builtins_test.go`                                | in progress (#1048) |
 | `go-test` and `pytest` declare `integration`, `e2e` and their joins      | `spells/golang/spell_test.buzz`, `spells/python/spell_test.buzz` | in progress (#1048) |
 | `integration` and `e2e` reserved                                         | `types/charm_test.go`                                            | in progress (#1048) |
 | `e2e` is its own canonical name                                          | the normalizer tests                                             | in progress (#1047) |
