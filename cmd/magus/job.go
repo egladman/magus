@@ -287,6 +287,21 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*jobs.Store, error) 
 	return jobs.NewStore(loc), nil
 }
 
+// endedRows is the option that reads the ended rows too, when all asks for them.
+func endedRows(all bool) []jobtypes.ListOption {
+	if all {
+		return []jobtypes.ListOption{jobtypes.IncludingEnded()}
+	}
+	return nil
+}
+
+// beforeTopLevelFork prunes, then reports what the fork leaves waiting, so the
+// report counts the rows the prune just ended.
+func beforeTopLevelFork(ctx context.Context, store *jobs.Store, root string) {
+	pruneBeforeFork(ctx, store)
+	reportForkObservations(ctx, store, root)
+}
+
 // pruneBeforeFork ends the rows nobody is working before a top-level fork adds one.
 // It never stops the fork: a prune that refuses says why. A bound worker prunes
 // nothing: the plan is not its to end.
@@ -380,11 +395,7 @@ func lsJobs(root string, args []string) error {
 	}
 	// The store's report: magus\workspace().jobs() and ListJobs build the same.
 	// Its overlaps load the workspace only for a pair across checkouts.
-	var ended []jobtypes.ListOption
-	if all {
-		ended = append(ended, jobtypes.IncludingEnded())
-	}
-	list, err := store.Report(ctx, time.Now().Unix(), globalCfg.Jobs.StaleAfter, ended...)
+	list, err := store.Report(ctx, time.Now().Unix(), globalCfg.Jobs.StaleAfter, endedRows(all)...)
 	if err != nil {
 		return err
 	}
@@ -861,8 +872,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	releaseSeat()
 	judgedLive := jobs.NoteForkJudgedAsUpdate(ctx, store, row.ID)
 	if row.Parent == "" && len(row.Integrates) == 0 && len(validation.Problems) == 0 {
-		pruneBeforeFork(ctx, store)
-		reportForkObservations(ctx, store, root)
+		beforeTopLevelFork(ctx, store, root)
 	}
 	if globalCfg.DryRun {
 		return forkDryRun(opts, validation)
