@@ -287,6 +287,32 @@ func openJobs(ctx context.Context, root string, o jobOpen) (*jobs.Store, error) 
 	return jobs.NewStore(loc), nil
 }
 
+// pruneBeforeFork ends the rows nobody is working before a top-level fork adds one.
+// It never stops the fork: a prune that refuses says why. A bound worker prunes
+// nothing: the plan is not its to end.
+func pruneBeforeFork(ctx context.Context, store *jobs.Store) {
+	if store.Actor().Bound() {
+		return
+	}
+	ended, err := store.Prune(ctx, jobs.PruneOptions{DryRun: globalCfg.DryRun})
+	if err != nil {
+		slog.InfoContext(ctx, fmt.Sprintf("the jobs nobody is working were not ended before this fork: %v; `%s` names each",
+			err, hint.JobPrune.With("--dry-run")), attr.Notice("note"))
+		return
+	}
+	if len(ended) == 0 {
+		return
+	}
+	jobs.PrintPruned(os.Stderr, ended, globalCfg.DryRun)
+	ids := make([]string, len(ended))
+	for i, e := range ended {
+		ids[i] = e.ID
+	}
+	if err := endWorktrees(ctx, os.Stderr, store, ids...); err != nil {
+		slog.InfoContext(ctx, fmt.Sprintf("an ended job's checkout was not removed: %v", err), attr.Notice("note"))
+	}
+}
+
 // reportForkObservations prints what a top-level fork leaves waiting. It never stops
 // the fork: policy decides that, on magus\workspace().forkObservations().
 func reportForkObservations(ctx context.Context, store *jobs.Store, root string) {
@@ -835,6 +861,7 @@ func jobFork(ctx context.Context, root string, args []string) error {
 	releaseSeat()
 	judgedLive := jobs.NoteForkJudgedAsUpdate(ctx, store, row.ID)
 	if row.Parent == "" && len(row.Integrates) == 0 && len(validation.Problems) == 0 {
+		pruneBeforeFork(ctx, store)
 		reportForkObservations(ctx, store, root)
 	}
 	if globalCfg.DryRun {
