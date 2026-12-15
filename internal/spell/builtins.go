@@ -70,7 +70,7 @@ func ShippedDir(name string) (string, bool) {
 	if slices.Contains(slices.Collect(maps.Values(dirs)), name) {
 		return "", false // golang is the go built-in's directory, not a spell named golang
 	}
-	if spells.EntryPath(name) == "" {
+	if _, ok := spells.EntryPath(name); !ok {
 		return "", false
 	}
 	return name, true
@@ -140,8 +140,8 @@ func loadShipped() shippedSpells {
 	out := shippedSpells{builtins: map[string]spells.Descriptor{}, dirs: map[string]string{}, sourceOnly: map[string]string{}}
 	for _, e := range entries {
 		dir := e.Name()
-		entry := spells.EntryPath(dir)
-		if entry == "" {
+		entry, ok := spells.EntryPath(dir)
+		if !ok {
 			continue
 		}
 		src, err := fs.ReadFile(spells.Shipped(), entry)

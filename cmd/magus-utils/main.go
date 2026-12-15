@@ -33,6 +33,7 @@ func root() command.Command {
 			moduleDeclsCommand(),
 			moduleSetCommand(),
 			releaseIndexCommand(),
+			spellsCommand(),
 			tsTypesCommand(),
 			typesCommand(),
 		},

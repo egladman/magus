@@ -619,7 +619,11 @@ func Shipped(name, dir string) (oci.Reference, oci.Artifact, error) {
 		if err != nil {
 			return shippedArtifact{}, err
 		}
-		entry := strings.TrimPrefix(spell.EntryPath(dir), dir+"/")
+		entryPath, ok := spell.EntryPath(dir)
+		if !ok {
+			return shippedArtifact{}, fmt.Errorf("shipped spell %s: the catalog has no entry for it", dir)
+		}
+		entry := strings.TrimPrefix(entryPath, dir+"/")
 		var names []string
 		if err := fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {

@@ -1225,14 +1225,13 @@ export fun termkit_bindings_generate(ctx: magus\Context, args: [str]) > void !> 
 }
 
 // Regenerates the Go host bindings from std.Module declarations.
-// The exclusions leave tests and types_generate's outputs with their owners.
+// The exclusions leave types_generate's outputs with their owner.
 export fun buzz_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate, spells_generate, job_generate, langservice_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum",
         "internal/spell/gen/types/*.buzz",
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
     ctx.writesFiles(["internal/interp/bindings/gen/bridge/*.go",
-        "!internal/interp/bindings/gen/bridge/*_test.go",
         "!internal/interp/bindings/gen/bridge/boundary_*.go",
         "internal/queue/provider/gen/requests/requests.go"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "bindings", "-module", "mergequeue",
@@ -1276,8 +1275,9 @@ export fun job_generate(ctx: magus\Context, args: [str]) > void !> any {
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "jobschema", "-out", "internal/jobs/gen"]);
 }
 
-// Regenerates the Buzz value-type mirrors (internal/spell/gen/types) and the
-// per-module host declarations (internal/spell/gen/decls).
+// Regenerates the Buzz value-type mirrors (internal/spell/gen/types), the language
+// spells and spell catalog (libs/spell), and the per-module host declarations
+// (internal/spell/gen/decls).
 export fun spells_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(types_generate);
     ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", "libs/spell/**/*.buzz"]);
@@ -1288,7 +1288,7 @@ export fun spells_generate(ctx: magus\Context, args: [str]) > void !> any {
         "-from", "internal/spell/builtins.go",
         "-from", "internal/spell/target.go",
         "-from", "internal/spell/host_types.go"]);
-    _ = proc\exec("go", ["run", "./cmd/magus-spellgen"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-utils", "spells", "-root", "."]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "moduledecls", "-outdir", "internal/spell/gen/decls"]);
 }
 

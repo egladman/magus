@@ -54,11 +54,12 @@ func TestShippedSpellsLoad(t *testing.T) {
 	require.NoError(t, err)
 	var sourceOnly, nesting []string
 	for _, e := range entries {
-		src, err := fs.ReadFile(spells.Shipped(), spells.EntryPath(e.Name()))
-		if errors.Is(err, fs.ErrNotExist) {
+		entry, ok := spells.EntryPath(e.Name())
+		if !ok {
 			nesting = append(nesting, e.Name())
 			continue
 		}
+		src, err := fs.ReadFile(spells.Shipped(), entry)
 		require.NoError(t, err)
 		local, err := shippedLocalModules(e.Name())
 		require.NoError(t, err)

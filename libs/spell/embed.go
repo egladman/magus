@@ -17,8 +17,8 @@ var shipped embed.FS
 func Shipped() fs.FS { return shipped }
 
 // EntryPath returns the embedded path exporting the spell contract in dir.
-// An empty path identifies a directory without a spell.
-func EntryPath(dir string) string { return catalog.Entry(dir) }
+// The bool is false for a directory without a spell.
+func EntryPath(dir string) (string, bool) { return catalog.Entry(dir) }
 
 // EntryDir identifies an entry during an asset walk, ignoring helpers.
 func EntryDir(file string) (string, bool) {
@@ -26,5 +26,6 @@ func EntryDir(file string) (string, bool) {
 	if path.Base(dir) == "gen" {
 		dir = path.Dir(dir)
 	}
-	return dir, file != "" && EntryPath(dir) == file
+	entry, ok := EntryPath(dir)
+	return dir, ok && file != "" && entry == file
 }
