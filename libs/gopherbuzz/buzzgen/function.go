@@ -1072,6 +1072,21 @@ func (f *fn) capture(c callText, value, errExpr ast.Expr, define bool) error {
 	if err != nil {
 		return err
 	}
+	if c.pair != "" {
+		if valTarget == "" && errTarget == "" {
+			f.line("_ = %s;", c.pair)
+			return nil
+		}
+		pair := f.temp("pair")
+		f.line("final %s = %s;", pair, c.pair)
+		if valTarget != "" {
+			f.line("%s = %s.value;", valTarget, pair)
+		}
+		if errTarget != "" {
+			f.line("%s = %s.error;", errTarget, pair)
+		}
+		return nil
+	}
 	f.line("try {")
 	f.depth++
 	if valTarget != "" {

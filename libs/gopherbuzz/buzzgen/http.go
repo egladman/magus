@@ -83,6 +83,13 @@ func (f *fn) httpClientLiteral(x *ast.CompositeLit) (string, error) {
 	return "mut " + f.u.shim + "\\HTTPClient{ timeout = " + timeout + " }", nil
 }
 
+func httpResponseCall(f *fn, name, args string) callText {
+	c := httpCall(f, name, args)
+	c.pair = c.code
+	c.code = f.u.shim + "\\httpUnwrap(" + c.pair + ")"
+	return c
+}
+
 func httpFetch(method string) stdRule {
 	return httpFetchWithTimeout(method, "0")
 }
@@ -105,7 +112,7 @@ func httpFetchWithTimeout(method, timeout string) stdRule {
 			}
 			args += ", headers: {\"Content-Type\": " + ct + "}, body: " + body
 		}
-		return httpCall(f, "httpFetch", args+", timeout: "+timeout), nil
+		return httpResponseCall(f, "httpFetch", args+", timeout: "+timeout), nil
 	}
 }
 
@@ -148,7 +155,7 @@ func httpClient(f *fn, x *ast.CallExpr, recv ast.Expr, method string) (callText,
 		if err != nil {
 			return callText{}, err
 		}
-		return httpCall(f, "httpDo", r+", timeout: "+timeout), nil
+		return httpResponseCall(f, "httpDo", r+", timeout: "+timeout), nil
 	case "Get", "Head", "Post":
 		return httpFetchWithTimeout(strings.ToUpper(method), timeout)(f, x)
 	}
@@ -227,17 +234,31 @@ export fun httpNew(method: str, url: str, body: str) > mut HTTPRequest !> any {
     return mut HTTPRequest{ method = verb, url = url, body = body, header = mut {<str: str>} };
 }
 
-export fun httpFetch(method: str, url: str, headers: {str: str} = {<str: str>}, body: str = "", timeout: int = 0) > mut HTTPResponse !> any {
-    final options = http\Options{ timeoutSeconds = std\toDouble(timeout) / 1000000000.0 };
-    final response = http\request(method, url: url, body: body, headers: headers, opts: options);
-    final fields = mut {<str: str>};
-    foreach (key, value in response.headers) {
-        fields[key.upper()] = value;
-    }
-    return mut HTTPResponse{ statusCode = response.status, body = response.body, header = fields };
+export object HTTPResult {
+    value: mut HTTPResponse?,
+    error: any? = null,
 }
 
-export fun httpDo(req: HTTPRequest, timeout: int) > mut HTTPResponse !> any {
+export fun httpUnwrap(response: HTTPResult) > mut HTTPResponse !> any {
+    if (response.error -> err) { throw err; }
+    return response.value!;
+}
+
+export fun httpFetch(method: str, url: str, headers: {str: str} = {<str: str>}, body: str = "", timeout: int = 0) > HTTPResult {
+    final options = http\Options{ timeoutSeconds = std\toDouble(timeout) / 1000000000.0 };
+    try {
+        final response = http\request(method, url: url, body: body, headers: headers, opts: options);
+        final fields = mut {<str: str>};
+        foreach (key, value in response.headers) {
+            fields[key.upper()] = value;
+        }
+        return HTTPResult{ value = mut HTTPResponse{ statusCode = response.status, body = response.body, header = fields } };
+    } catch (err: any) {
+        return HTTPResult{ value = null, error = err };
+    }
+}
+
+export fun httpDo(req: HTTPRequest, timeout: int) > HTTPResult {
     return httpFetch(req.method, url: req.url, headers: req.header, body: req.body, timeout: timeout);
 }
 

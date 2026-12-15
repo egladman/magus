@@ -16,6 +16,8 @@ import (
 type callText struct {
 	code string
 	rule resultRule
+	// pair evaluates the call once and exposes value and error without throwing.
+	pair string
 }
 
 // maxInt is the widest integer a Buzz value holds: 48 bits, signed.
