@@ -2,6 +2,7 @@ package spell
 
 import (
 	"fmt"
+	"io/fs"
 	"path"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
@@ -16,32 +17,43 @@ type Entry struct {
 
 type Registry map[string]Entry
 
-func (r Registry) register(file string, namespace string, decl *ast.FunDecl) error {
-	dir := path.Dir(file)
+// NewRegistry indexes Go declarations by their source directory.
+func NewRegistry(entries ...Entry) (Registry, error) {
+	r := make(Registry, len(entries))
+	for _, entry := range entries {
+		if err := r.Register(entry); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// Register adds a declaration without running the spell or replacing an existing entry.
+func (r Registry) Register(entry Entry) error {
+	if r == nil {
+		return fmt.Errorf("register %q: nil spell registry", entry.Name)
+	}
+	if entry.Name == "" || entry.File == "." || !fs.ValidPath(entry.File) {
+		return fmt.Errorf("spell registration requires a name and a relative source file, got %q at %q", entry.Name, entry.File)
+	}
+	dir := path.Dir(entry.File)
 	if path.Base(dir) == "gen" {
 		dir = path.Dir(dir)
-		if namespace == "" || path.Base(file) != namespace+".buzz" {
-			return fmt.Errorf("%s: generated name must match namespace %q", file, namespace)
+		if entry.Namespace == "" || path.Base(entry.File) != entry.Namespace+".buzz" {
+			return fmt.Errorf("%s: generated name must match namespace %q", entry.File, entry.Namespace)
 		}
 	}
 	if prior, ok := r[dir]; ok {
-		return fmt.Errorf("%s and %s both declare the spell in %s", prior.File, file, dir)
+		return fmt.Errorf("%s and %s both declare the spell in %s", prior.File, entry.File, dir)
 	}
-	if decl.Body != nil && len(decl.Body.Stmts) == 1 {
-		if ret, ok := decl.Body.Stmts[0].(*ast.ReturnStmt); ok {
-			if name, ok := ret.Value.(*ast.StringLit); ok && name.Val != "" {
-				r[dir] = Entry{File: file, Name: name.Val, Namespace: namespace}
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("%s: shipped mgs_getName must return a nonempty string literal", file)
+	r[dir] = entry
+	return nil
 }
 
 type symbol struct{ dir, namespace, name string }
 
-// Register builds a fresh index without evaluating any of the supplied files.
-func Register(files []buzz.SourceFile) (Registry, error) {
+// FromBuzz reads declarations from parsed files without evaluating their bodies.
+func FromBuzz(files []buzz.SourceFile) (Registry, error) {
 	r := make(Registry)
 	exports := make(map[symbol]string)
 	for _, file := range files {
@@ -78,8 +90,15 @@ func (r Registry) addExport(key symbol, file string, decl *ast.FunDecl, exports 
 		}
 		exports[key] = file
 	}
-	if key.name == "mgs_getName" {
-		return r.register(file, key.namespace, decl)
+	if key.name != "mgs_getName" {
+		return nil
 	}
-	return nil
+	if decl.Body != nil && len(decl.Body.Stmts) == 1 {
+		if ret, ok := decl.Body.Stmts[0].(*ast.ReturnStmt); ok {
+			if name, ok := ret.Value.(*ast.StringLit); ok {
+				return r.Register(Entry{File: file, Name: name.Val, Namespace: key.namespace})
+			}
+		}
+	}
+	return fmt.Errorf("%s: shipped mgs_getName must return a string literal", file)
 }

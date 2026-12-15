@@ -22,6 +22,12 @@ func TestDiscover(t *testing.T) {
 		"a": {File: "a/custom.buzz", Name: "tool", Namespace: "tool"},
 		"b": {File: "b/custom.buzz", Name: "tool", Namespace: "tool"},
 	}, got)
+	native := spell.Entry{File: "c/register.go", Name: "native", Namespace: "c"}
+	registry, err := spell.NewRegistry(native)
+	require.NoError(t, err)
+	require.NoError(t, got.Register(registry["c"]))
+	require.Error(t, got.Register(spell.Entry{File: "a/register.go", Name: "duplicate"}))
+	require.Equal(t, "a/custom.buzz", got["a"].File)
 	root["a/helper.buzz"].Data = entry
 	_, err = discover(root)
 	require.ErrorContains(t, err, "a/custom.buzz and a/helper.buzz")

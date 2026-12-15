@@ -445,9 +445,10 @@ func TestNewCommandRenderer(t *testing.T) {
 		assert.Nil(t, args)
 	})
 	t.Run("explainer traces base then each charm with the bin prefixed", func(t *testing.T) {
-		steps, ok, err := spells.New("test", spells.Options{Operations: targets}).ExplainCommand("lint", []string{"write", "debug"})
+		command, ok := spells.New("test", spells.Options{Operations: targets}).Command("lint")
+		require.True(t, ok)
+		steps, err := command.Explain([]string{"write", "debug"})
 		require.NoError(t, err)
-		assert.True(t, ok)
 		require.Len(t, steps, 3) // base + write + debug
 		assert.Empty(t, steps[0].Charm)
 		assert.Equal(t, []string{"go", "tool", "golangci-lint", "run", "./..."}, steps[0].Command)
@@ -458,9 +459,10 @@ func TestNewCommandRenderer(t *testing.T) {
 		}, steps[2])
 	})
 	t.Run("explainer: no active charms → base-only, still ok", func(t *testing.T) {
-		steps, ok, err := spells.New("test", spells.Options{Operations: targets}).ExplainCommand("lint", nil)
+		command, ok := spells.New("test", spells.Options{Operations: targets}).Command("lint")
+		require.True(t, ok)
+		steps, err := command.Explain(nil)
 		require.NoError(t, err)
-		assert.True(t, ok)
 		require.Len(t, steps, 1)
 		assert.Empty(t, steps[0].Charm)
 	})

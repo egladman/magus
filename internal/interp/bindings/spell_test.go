@@ -1286,9 +1286,10 @@ func TestCommandExplainerAndRendererJoinFlags(t *testing.T) {
 			"debug": {Ops: []spells.PatchOp{{Op: "add", Path: "/-", Value: "-v"}}},
 		}}}
 	targets := map[string]spells.Op{"pytest": pytest}
-	steps, ok, err := spells.New("test", spells.Options{Operations: targets}).ExplainCommand("pytest", []string{"debug"})
-	require.NoError(t, err)
+	command, ok := spells.New("test", spells.Options{Operations: targets}).Command("pytest")
 	require.True(t, ok)
+	steps, err := command.Explain([]string{"debug"})
+	require.NoError(t, err)
 	require.Len(t, steps, 2)
 	assert.Equal(t, []string{"uv", "run", "pytest", "-m", "(not integration) and (not e2e)"}, steps[0].Command,
 		"the base step shows the one -m pytest receives")

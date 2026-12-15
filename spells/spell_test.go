@@ -154,15 +154,8 @@ func TestSpellCommandPreview(t *testing.T) {
 	assert.False(t, ok)
 	require.NoError(t, err)
 
-	steps, ok, err := bare.ExplainCommand("build", nil)
-	assert.Nil(t, steps)
+	_, ok = bare.Command("build")
 	assert.False(t, ok)
-	require.NoError(t, err)
-
-	conflicts, ok, err := bare.ConflictingCharms("build", nil)
-	assert.Nil(t, conflicts)
-	assert.False(t, ok)
-	require.NoError(t, err)
 
 	view, ok := bare.ServiceView("serve")
 	assert.Nil(t, view)
@@ -191,16 +184,16 @@ func TestSpellCommandPreview(t *testing.T) {
 	assert.True(t, ok)
 	require.NoError(t, err)
 
-	steps, ok, err = s.ExplainCommand("build", nil)
+	command, ok := s.Command("build")
+	require.True(t, ok)
+	steps, err := command.Explain(nil)
 	assert.Equal(t, wantSteps, steps)
-	assert.True(t, ok)
 	require.NoError(t, err)
 
-	conflicts, ok, err = s.ConflictingCharms("build", nil)
+	conflicts, err := command.Conflicts(nil)
 	assert.Empty(t, conflicts)
 	assert.Equal(t, "old", base["build"].Bin)
 	assert.Equal(t, "go", s.ops["test"].Bin)
-	assert.True(t, ok)
 	require.NoError(t, err)
 
 	view, ok = s.ServiceView("serve")

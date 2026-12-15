@@ -206,35 +206,35 @@ func (s *Spell) RenderCommand(target string, charms []string) (cmd string, args 
 	return op.Bin, args, true, nil
 }
 
-// ExplainCommand shows the base command followed by each active charm's edits.
-func (s *Spell) ExplainCommand(target string, charms []string) ([]CharmTraceStep, bool, error) {
+// Command returns an independent copy of a target's static command.
+func (s *Spell) Command(target string) (Command, bool) {
 	op := s.ops[target]
 	if op.Bin == "" {
-		return nil, false, nil
+		return Command{}, false
 	}
-	steps, err := ExplainCharms(op.Args, op.Charms, op.activeCharms(charms))
+	return op.Command.clone(), true
+}
+
+// Explain shows the base command followed by each active charm's edits.
+func (cmd Command) Explain(charms []string) ([]CharmTraceStep, error) {
+	steps, err := ExplainCharms(cmd.Args, cmd.Charms, cmd.activeCharms(charms))
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	full := func(args []string) []string {
-		return append(append([]string{op.Bin}, op.BareArgs(args)...), op.SourcesPlaceholder()...)
+		return append(append([]string{cmd.Bin}, cmd.BareArgs(args)...), cmd.SourcesPlaceholder()...)
 	}
 	trace := make([]CharmTraceStep, 1, len(steps)+1)
-	trace[0].Command = full(op.Args)
+	trace[0].Command = full(cmd.Args)
 	for _, step := range steps {
 		trace = append(trace, CharmTraceStep{Charm: step.Charm, Command: full(step.Command)})
 	}
-	return trace, true, nil
+	return trace, nil
 }
 
-// ConflictingCharms reports active charms whose changes another charm overrides.
-func (s *Spell) ConflictingCharms(target string, charms []string) ([]CharmConflict, bool, error) {
-	op := s.ops[target]
-	if op.Bin == "" {
-		return nil, false, nil
-	}
-	conflicts, err := CharmConflicts(op.Args, op.Charms, op.activeCharms(charms))
-	return conflicts, err == nil, err
+// Conflicts reports active charms whose changes another charm overrides.
+func (cmd Command) Conflicts(charms []string) ([]CharmConflict, error) {
+	return CharmConflicts(cmd.Args, cmd.Charms, cmd.activeCharms(charms))
 }
 
 // ServiceView returns the static, pre-run description of a service target (its

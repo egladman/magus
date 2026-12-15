@@ -62,7 +62,7 @@ func discover(root fs.FS) (spell.Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return spell.Register(files)
+	return spell.FromBuzz(files)
 }
 
 func Catalog(root fs.FS) ([]byte, error) {

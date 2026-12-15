@@ -28,9 +28,9 @@ import (
 func TestRegisterFromFlagsAndFromStdinAgree(t *testing.T) {
 	t.Parallel()
 
-	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flags.BindJobFork(flags)
-	require.NoError(t, flags.Parse([]string{
+	set := flag.NewFlagSet("job fork", flag.ContinueOnError)
+	spec := flags.BindJobFork(set)
+	require.NoError(t, set.Parse([]string{
 		"--instructions", "the store is the enforcement point",
 		"--parent", "adjacency",
 		"--checkpoint", "cf5509d09",
@@ -101,9 +101,9 @@ func TestForkAgentFlags(t *testing.T) {
 }
 
 func (s *forkAgentFlagsSuite) fork(args ...string) job.Declaration {
-	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flags.BindJobFork(flags)
-	s.Require().NoError(flags.Parse(args))
+	set := flag.NewFlagSet("job fork", flag.ContinueOnError)
+	spec := flags.BindJobFork(set)
+	s.Require().NoError(set.Parse(args))
 	d, err := FlagDeclaration("adj/store", *spec, tierWords("design"))
 	s.Require().NoError(err)
 	s.Require().NoError(ValidateDeclaration(d))
@@ -149,9 +149,9 @@ func TestForkListFlags(t *testing.T) {
 }
 
 func (s *forkListFlagsSuite) declare(args ...string) (job.Declaration, error) {
-	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flags.BindJobFork(flags)
-	s.Require().NoError(flags.Parse(args))
+	set := flag.NewFlagSet("job fork", flag.ContinueOnError)
+	spec := flags.BindJobFork(set)
+	s.Require().NoError(set.Parse(args))
 	return FlagDeclaration("adj/store", *spec, tierWords())
 }
 
@@ -224,9 +224,9 @@ type forkDeliverySuite struct {
 func TestForkDelivery(t *testing.T) { suite.Run(t, new(forkDeliverySuite)) }
 
 func (s *forkDeliverySuite) TestTheFlagReachesTheRecord() {
-	flags := flag.NewFlagSet("job fork", flag.ContinueOnError)
-	spec := flags.BindJobFork(flags)
-	s.Require().NoError(flags.Parse([]string{"--instructions", "c", "--delivery", job.DeliveryFold}))
+	set := flag.NewFlagSet("job fork", flag.ContinueOnError)
+	spec := flags.BindJobFork(set)
+	s.Require().NoError(set.Parse([]string{"--instructions", "c", "--delivery", job.DeliveryFold}))
 	row, err := FlagDeclaration("adj/store", *spec, tierWords())
 	s.Require().NoError(err)
 	s.Require().NoError(ValidateDeclaration(row))
