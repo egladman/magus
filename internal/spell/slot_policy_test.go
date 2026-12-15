@@ -146,9 +146,9 @@ func (s *SlotPolicySuite) TestEveryBuiltinPolicyLoads() {
 	}
 }
 
-// experimental/nx is not embedded, so Builtins never reaches its policy.
-func (s *SlotPolicySuite) TestTheExperimentalNxPolicyLoads() {
-	data, err := os.ReadFile("../../spells/experimental/nx/slots.buzz")
+// x/nx is not embedded, so Builtins never reaches its policy.
+func (s *SlotPolicySuite) TestNxSlotPolicyLoads() {
+	data, err := os.ReadFile("../../spells/x/nx/slots.buzz")
 	s.Require().NoError(err)
 	policy, err := LoadSlotPolicy(s.T().Context(), "spell nx", string(data), "slotPolicy")
 	s.Require().NoError(err)

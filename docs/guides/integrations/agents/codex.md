@@ -1,6 +1,6 @@
 ---
 title: Codex
-description: Wiring magus into Codex (skills in .agents/skills, the AGENTS.md block you paste, MCP in the user-level config, and the hooks that carry the guard, the spawn check, the message record, the checkpoint, the opt-in reply check and the post-compaction brief).
+description: Wiring magus into Codex (skills in .agents/skills, the AGENTS.md block you paste, MCP in the user-level config, and the hooks that carry the guard, the spawn check, the message record, the checkpoint, the opt-in reply check and the session brief).
 tags: [agents, codex, skills, AGENTS.md, guard, hooks, MCP]
 ---
 
@@ -29,7 +29,7 @@ contract.
 | checkpoint      | `Stop`                                                          |
 | reply check     | opt-in: `Stop`, a `block` that continues the turn once          |
 | scout agent     | `.codex/agents/magus-scout.toml`, read-only by its lease        |
-| rehydration     | `SessionStart` (`compact`)                                      |
+| session brief   | `SessionStart` on startup, resume, clear and compaction         |
 | MCP             | `~/.codex/config.toml`, see [MCP](../mcp.md)                    |
 | quiet output    | `[shell_environment_policy.set]` in `~/.codex/config.toml`      |
 
@@ -472,9 +472,8 @@ among them, and hands a failure back as the reason to fix it:
 
 ## Handing a compacted session its state back
 
-The `SessionStart` entry matches `compact`, the moment Codex replaces a long
-session's history with a summary, and runs
-[`magus-rehydrate.buzz`](guard-templates.md#magus-rehydratebuzz). What it prints is
+Codex runs [`magus-rehydrate.buzz`](guard-templates.md#magus-rehydratebuzz)
+on startup, resume, clear and compaction. What it prints is
 this checkout: branch and revision, commits not yet on the base ref, the dirty
 tree split into sources, generated outputs and unclaimed paths, the live leases,
 the last recorded run's failures, and where the rules live.
@@ -488,14 +487,9 @@ Codex reads a `SessionStart` hook's stdout as a JSON reply and adds
 arrives nowhere. `--rules AGENTS.md` names the instruction file Codex
 reads, since the template's default is another host's.
 
-`compact` is the matcher wired here, matching what this repository dogfoods on
-[Claude Code](claude-code.md#handing-a-compacted-session-its-state-back): it is
-the moment state was LOST. Codex offers `startup` and `resume` as well; `resume`
-answers the related question, since a session resumed after a break did not watch
-the tree move while it was away.
-
-Run `magus session --brief` yourself to read exactly what a compacted session
-is handed.
+Run `magus session --brief` to read the brief. The hook reads an existing
+checkout. [Prepare a fresh worktree](../../../development/index.md#preparing-a-worktree)
+before starting Codex there.
 
 ## Notifications
 
@@ -554,7 +548,7 @@ Codex supports twelve hook events. This harness wires eight:
 | `PostToolUse`               | yes   | the finished spawn, which names the child by `task_name` (v2) or `agent_id` (v1)                     |
 | `SubagentStart`             | yes   | hands the child the checkout's brief as `additionalContext`, and joins its id to the spawn before it |
 | `SubagentStop`              | yes   | files the child's context size from the last `token_count` record of its rollout                     |
-| `SessionStart`              | yes   | `compact` only, the post-compaction brief                                                            |
+| `SessionStart`              | yes   | startup, resume, clear and compaction                                                                |
 | `Stop`                      | yes   | the checkpoint; the reply check is a second entry you add on purpose                                 |
 | `UserPromptSubmit`          | yes   | records your message                                                                                 |
 | `PreCompact`, `PostCompact` | no    | their output schema carries no `hookSpecificOutput`, so nothing can steer compaction                 |

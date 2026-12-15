@@ -30,7 +30,7 @@ Keep the search loop in Go. Running the generated Buzz through the VM for
 each query added interpreter overhead on every matching row. The browser
 build needs neither the generated modules nor a separate search binary.
 
-Run `./magus run buzz-wasm .` at the repository root to build
+Run `MISE_TRUSTED_CONFIG_PATHS=/Users/eli.gladman/.codex/worktrees/queue-1199/magus ./magus run buzz-wasm .` at the repository root to build
 `cmd/buzz-wasm/gen/buzz.wasm` and its matching Go loader, `wasm_exec.js`.
 The docs and console builds copy both files into `docs/gen/playground/`
 and `console/gen/wasm/` respectively.
@@ -41,11 +41,12 @@ exercises the Go binding with the built binary.
 
 ## plural
 
-| Function       | Answers                                                       |
-| -------------- | ------------------------------------------------------------- |
-| `plural.Word`  | `one` when the count is 1, else `many`; 0 is plural           |
-| `plural.Count` | the count, a space, then `plural.Word`: `1 target`, `3 targets` |
+Use [plural](plural/plural.go) when a count changes the wording of a message.
 
-The caller spells both forms. No rule derives `es` or `ies` from a noun, so
-`branch` and `branches` are written out at each call site. Buzz reaches them as
-`strings\plural` and `strings\pluralCount`.
+```go
+plural.Count(1, "target", "targets") // "1 target"
+plural.Count(0, "target", "targets") // "0 targets"
+```
+
+Use `plural.Word` when the message already includes the number.
+Supply both forms so irregular plurals work too.

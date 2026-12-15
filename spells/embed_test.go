@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 // The embed takes the files on disk, less any whose name starts with . or _, while a
 // release packs the files git tracks. The two must be one set, or the digest a binary
 // computes for a shipped spell names an artifact no release published. Every
-// directory under spells/ holding a spell.buzz ships, experimental/ aside, so a new
+// directory under spells/ holding a spell.buzz ships, x/ aside, so a new
 // top-level spell or nesting directory is added to the go:embed line.
 func TestShippedMatchesTrackedFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -39,7 +39,7 @@ func TestShippedMatchesTrackedFiles(t *testing.T) {
 	require.NoError(t, err)
 	var tracked []string
 	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p = filepath.ToSlash(p); strings.Contains(p, "/") && !strings.HasPrefix(p, "experimental/") {
+		if p = filepath.ToSlash(p); strings.Contains(p, "/") && !strings.HasPrefix(p, "x/") {
 			tracked = append(tracked, p)
 		}
 	}

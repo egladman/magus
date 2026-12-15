@@ -17,7 +17,7 @@ aliases: [concepts/remote-cache]
 
 # Remote caching
 
-magus's [build cache](../../../README.md#build-model) is content-addressed: a target's
+magus's [build cache](../cache.md) is content-addressed: a target's
 output is keyed by the SHA-256 of its inputs, so an unchanged target replays its
 previous output instead of rebuilding. That cache lives on disk, in one store every
 checkout of the repository shares, and is **local** to one machine.
