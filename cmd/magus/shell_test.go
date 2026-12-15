@@ -690,8 +690,14 @@ func (s *staleConfigSuite) TestABadValueStillRefusesWithTheEnvironmentSet() {
 }
 
 func (s *staleConfigSuite) TestTheBootstrapItServesRuns() {
-	v := s.judge(fmt.Sprintf("GOEXPERIMENT=jsonv2 go -C %s run -trimpath ./cmd/magus run go-build --no-cache .", s.root))
-	s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+	for _, line := range []string{
+		fmt.Sprintf("./magus buzz hack/dev/bootstrap-checkout.buzz -- -C %s", s.root),
+		"./magus buzz hack/dev/bootstrap-checkout.buzz",
+	} {
+		s.Contains(s.judge("touch notes.txt").Reason, fmt.Sprintf("`%s`", line), "the guard serves it")
+		v := s.judge(line)
+		s.NotEqual(verdict.Deny, v.Decision, v.Reason)
+	}
 }
 
 // touchedProjects reads the marker recording which projects this session has written

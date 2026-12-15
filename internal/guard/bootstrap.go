@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -167,46 +168,130 @@ func freshBootstrap(command string, d Dialect) bool {
 	return ok && g.bootstrapsMagus()
 }
 
-// declaredFallback is the checkout a line builds when it equals one of the checkout.fallback
-// lines workspace declares, and that checkout holds no magus yet. A workspace that declares
-// none exempts nothing; an unknown key leaves the lines readable.
+// declaredFallback is the checkout a line builds when it matches a checkout.fallback line
+// of workspace, after quote removal, and that checkout holds no magus yet. One leading
+// `cd <that checkout> &&` may precede it, and nothing else.
 func declaredFallback(workspace, command, cwd string) (string, bool) {
 	if workspace == "" {
 		return "", false
 	}
-	got := strings.Join(strings.Fields(command), " ")
+	cd, got, ok := fallbackWords(command)
+	if !ok {
+		return "", false
+	}
+	if cd != "" {
+		cwd = resolvedDir(cd, cwd)
+	}
 	for _, line := range config.CheckoutFallbackAt(workspace) {
-		checkout, ok := fallbackCheckout(strings.Join(strings.Fields(line), " "), got, cwd)
-		if ok && !hasMagusBinary(checkout) {
+		lineCd, declared, ok := fallbackWords(line)
+		if !ok || lineCd != "" {
+			continue
+		}
+		checkout, ok := fallbackCheckout(declared, got, cwd)
+		if ok && (cd == "" || checkout == cwd) && !hasMagusBinary(checkout) {
 			return checkout, true
 		}
 	}
 	return "", false
 }
 
-// fallbackCheckout matches got against declared, every {checkout} read as one path, and
-// returns that path. A declared line with no {checkout} builds in cwd.
-func fallbackCheckout(declared, got, cwd string) (string, bool) {
-	parts := strings.Split(declared, "{checkout}")
-	if len(parts) == 1 {
-		return filepath.Clean(cwd), cwd != "" && got == declared
+// fallbackWords is the dir of a leading `cd <dir> &&`, "" for none, and the words of
+// the call after it. ok is false for a pipe, a redirect, another command or an expansion.
+func fallbackWords(line string) (cd string, words []string, ok bool) {
+	f, err := parseFile(line, DialectBash)
+	if err != nil || len(f.Stmts) != 1 {
+		return "", nil, false
 	}
-	quoted := make([]string, len(parts))
-	for i, p := range parts {
-		quoted[i] = regexp.QuoteMeta(p)
+	st := f.Stmts[0]
+	if bin, chained := st.Cmd.(*syntax.BinaryCmd); chained && plainStmt(st) {
+		if bin.Op != syntax.AndStmt {
+			return "", nil, false
+		}
+		cdWords, ok := callWords(bin.X)
+		if !ok || len(cdWords) != 2 || cdWords[0] != "cd" {
+			return "", nil, false
+		}
+		cd, st = cdWords[1], bin.Y
 	}
-	re, err := regexp.Compile(fmt.Sprintf("^%s$", strings.Join(quoted, `(\S+)`)))
-	if err != nil {
+	words, ok = callWords(st)
+	return cd, words, ok
+}
+
+// plainStmt reports a statement with no redirect, negation or job control around it.
+func plainStmt(st *syntax.Stmt) bool {
+	return !st.Negated && !st.Background && !st.Coprocess && len(st.Redirs) == 0
+}
+
+// callWords is st's call as literal words, each assignment ahead of it as one word.
+func callWords(st *syntax.Stmt) ([]string, bool) {
+	call, ok := st.Cmd.(*syntax.CallExpr)
+	if !ok || !plainStmt(st) || len(call.Args) == 0 {
+		return nil, false
+	}
+	words := make([]string, 0, len(call.Assigns)+len(call.Args))
+	for _, a := range call.Assigns {
+		if a.Name == nil || a.Append || a.Naked || a.Array != nil || a.Index != nil {
+			return nil, false
+		}
+		value := ""
+		if a.Value != nil {
+			if !literalOnly(a.Value.Parts) {
+				return nil, false
+			}
+			value = literalWord(a.Value.Parts)
+		}
+		words = append(words, fmt.Sprintf("%s=%s", a.Name.Value, value))
+	}
+	for _, w := range call.Args {
+		if !literalOnly(w.Parts) {
+			return nil, false
+		}
+		words = append(words, literalWord(w.Parts))
+	}
+	return words, true
+}
+
+// resolvedDir is dir read from cwd.
+func resolvedDir(dir, cwd string) string {
+	if filepath.IsAbs(dir) {
+		return filepath.Clean(dir)
+	}
+	return filepath.Join(cwd, dir)
+}
+
+// fallbackCheckout matches got against declared word for word, every {checkout} read as
+// one path, and returns that path. A declared line with no {checkout} builds in cwd.
+func fallbackCheckout(declared, got []string, cwd string) (string, bool) {
+	if len(declared) != len(got) {
 		return "", false
 	}
-	m := re.FindStringSubmatch(got)
-	if len(m) < 2 || slices.ContainsFunc(m[2:], func(c string) bool { return c != m[1] }) {
-		return "", false
+	var checkout string
+	for i, d := range declared {
+		parts := strings.Split(d, "{checkout}")
+		if len(parts) == 1 {
+			if got[i] != d {
+				return "", false
+			}
+			continue
+		}
+		quoted := make([]string, len(parts))
+		for j, p := range parts {
+			quoted[j] = regexp.QuoteMeta(p)
+		}
+		re, err := regexp.Compile(fmt.Sprintf("^%s$", strings.Join(quoted, `(.+)`)))
+		if err != nil {
+			return "", false
+		}
+		m := re.FindStringSubmatch(got[i])
+		if len(m) < 2 || slices.ContainsFunc(m[1:], func(c string) bool { return c != cmp.Or(checkout, m[1]) }) {
+			return "", false
+		}
+		checkout = m[1]
 	}
-	if filepath.IsAbs(m[1]) {
-		return filepath.Clean(m[1]), true
+	if checkout == "" {
+		return filepath.Clean(cwd), cwd != ""
 	}
-	return filepath.Join(cwd, m[1]), cwd != ""
+	return resolvedDir(checkout, cwd), filepath.IsAbs(checkout) || cwd != ""
 }
 
 // ownSourceRoot reports whether dir is the root of a checkout of this guard's module.
@@ -418,7 +503,8 @@ func ownBuildVerdict(ctx context.Context, deps Dependencies, cwd, command string
 		return nil
 	}
 	if checkout, declared := declaredFallback(hookLocation(ctx, deps).workspace, command, cwd); declared {
-		oc := newOwnBuildOutcome(ctx, deps, command, d, cmds[i], call, checkout, len(cmds) > 1, cwd)
+		// The match leaves room beside the call only for a cd into checkout.
+		oc := newOwnBuildOutcome(ctx, deps, command, d, cmds[i], call, checkout, false, cwd)
 		oc.bootstrap, oc.prefixed = true, true
 		return oc
 	}
