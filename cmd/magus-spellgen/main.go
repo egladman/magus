@@ -64,7 +64,7 @@ func discover(root fs.FS) (map[string]string, error) {
 		}
 		if d.IsDir() {
 			switch name {
-			case "examples", "experimental", "internal", "gen", "testdata":
+			case "examples", "x", "internal", "gen", "testdata":
 				return fs.SkipDir
 			}
 		} else if d.Type().IsRegular() && strings.HasSuffix(name, ".buzz") {
