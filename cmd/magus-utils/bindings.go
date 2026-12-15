@@ -15,6 +15,7 @@ import (
 
 	"github.com/egladman/magus/internal/generate/emit"
 	"github.com/egladman/magus/internal/hostmodules"
+	"github.com/egladman/magus/internal/queue/transport"
 	"github.com/egladman/magus/libs/clikit/command"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/gopherbuzz/buzzgen"
@@ -50,6 +51,9 @@ func bindingsCommand() command.Command {
 			}
 
 			m, ok := hostmodules.Get(moduleName)
+			if moduleName == transport.Module.Name {
+				m, ok = transport.Module, true
+			}
 			if !ok {
 				return fmt.Errorf("unknown module %q", moduleName)
 			}
@@ -67,6 +71,13 @@ func bindingsCommand() command.Command {
 			out, err := emitBuzz(m, pkg)
 			if err != nil {
 				return fmt.Errorf("render buzz declarations: %w", err)
+			}
+			if moduleName == transport.Module.Name {
+				decls, err := renderModuleDecls(m)
+				if err != nil {
+					return err
+				}
+				out = fmt.Appendf(out, "\nconst Declarations = %q\n", namespaceImports(m.Name, decls)+decls)
 			}
 			if err := emit.File(outPath, out); err != nil {
 				return fmt.Errorf("write %s: %w", outPath, err)
@@ -830,7 +841,7 @@ func buzzValConv(t std.TypeTag, src string) string {
 	case std.TypeStringMap:
 		return fmt.Sprintf("ffi.StringMapVal(%s)", src)
 	case std.TypeAnyMap:
-		return fmt.Sprintf("ffi.AnyMapVal(%s)", src)
+		return fmt.Sprintf("ffi.AnyVal(%s)", src)
 	case std.TypeAny:
 		return fmt.Sprintf("ffi.AnyVal(%s)", src)
 	case std.TypeInvalid:

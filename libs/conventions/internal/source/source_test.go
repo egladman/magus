@@ -88,7 +88,7 @@ func TestRequireDirNames(t *testing.T) {
 }
 
 func TestRequireDirs(t *testing.T) {
-	files := []string{"internal/queue/provider/host.go", "cmd/app/main.go"}
+	files := []string{"internal/queue/provider/bindings.go", "cmd/app/main.go"}
 	if err := RequireDirs("lint", "dirs", "/r", []string{"internal/queue", "cmd/app"}, files); err != nil {
 		t.Fatal(err)
 	}

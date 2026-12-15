@@ -22,9 +22,7 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-// retargetCalling is script with retarget replaced by body, which calls the mergequeue
-// host module. It fails the test when script no longer holds the retarget it replaces,
-// so a test can never pass against the unpatched script.
+// Check the replacement points so the original script cannot pass by accident.
 func retargetCalling(t *testing.T, body string) string {
 	t.Helper()
 	const retarget = `export fun retarget(req: QueueRetargetRequest) > Ack {
@@ -41,7 +39,7 @@ func retargetCalling(t *testing.T, body string) string {
 	).Replace(script)
 }
 
-func TestHostRequestSendsHeadersAndReturnsStatusAndBody(t *testing.T) {
+func TestRequestSendsHeadersAndReturnsStatusAndBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		w.WriteHeader(http.StatusCreated)
@@ -49,19 +47,21 @@ func TestHostRequestSendsHeadersAndReturnsStatusAndBody(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	src := retargetCalling(t, fmt.Sprintf(`    final res = mergequeue\request("POST", url: "%s", body: "hi", headers: {"Authorization": "Bearer t"});
-    return Ack{ ok = res["status"] == 201 and res["body"] == "POST Bearer t hi" };`, srv.URL))
+    if (res.error -> err) { throw err.message; }
+    return Ack{ ok = res.value!["status"] == 201 and res.value!["body"] == "POST Bearer t hi" };`, srv.URL))
 	require.NoError(t, open(t, src).Retarget(context.Background(), change, "main"))
 }
 
 // A body past the bound would read as a shorter answer: fewer pull requests, fewer
-// reviews. Before, it was cut there silently.
-func TestHostRequestRefusesAResponseLargerThanItsBound(t *testing.T) {
+// reviews.
+func TestRequestRefusesAResponseLargerThanItsBound(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(bytes.Repeat([]byte("x"), maxBody+1))
+		_, _ = w.Write(bytes.Repeat([]byte("x"), (32<<20)+1))
 	}))
 	t.Cleanup(srv.Close)
 	src := retargetCalling(t, fmt.Sprintf(`    final res = mergequeue\request("GET", url: "%s");
-    return Ack{ ok = res["status"] == 200 };`, srv.URL))
+    if (res.error -> err) { throw err.message; }
+    return Ack{ ok = res.value!["status"] == 200 };`, srv.URL))
 	require.ErrorContains(t, open(t, src).Retarget(context.Background(), change, "main"), "response larger than 33554432 bytes")
 }
 
@@ -493,15 +493,15 @@ type githubReadTransport func(*http.Request) (*http.Response, error)
 func (f githubReadTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func (s *githubCLISuite) checkRead(want string) {
-	old := client
-	s.T().Cleanup(func() { client = old })
+	old := http.DefaultTransport
+	s.T().Cleanup(func() { http.DefaultTransport = old })
 	requests := 0
-	client = &http.Client{Transport: githubReadTransport(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = githubReadTransport(func(req *http.Request) (*http.Response, error) {
 		requests++
 		s.Equal("api.github.com", req.URL.Host)
 		s.Equal("Bearer "+want, req.Header.Get("Authorization"))
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]")), Header: make(http.Header)}, nil
-	})}
+	})
 	_, err := s.p.ListChanges(s.ctx(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
 	s.Require().NoError(err)
 	s.Positive(requests)
@@ -541,12 +541,12 @@ func (s *githubCLISuite) TestNoImplicitCLI() {
 // listWithoutCredential lists changes with every request failing the test, since none
 // may go out without a credential, and returns the error the listing ends with.
 func (s *githubCLISuite) listWithoutCredential() error {
-	old := client
-	s.T().Cleanup(func() { client = old })
-	client = &http.Client{Transport: githubReadTransport(func(*http.Request) (*http.Response, error) {
+	old := http.DefaultTransport
+	s.T().Cleanup(func() { http.DefaultTransport = old })
+	http.DefaultTransport = githubReadTransport(func(*http.Request) (*http.Response, error) {
 		s.Fail("no request may go out without a credential")
 		return nil, http.ErrHandlerTimeout
-	})}
+	})
 	_, err := s.p.ListChanges(s.ctx(), types.ListQuery{Base: "main", RemoteURL: "https://github.com/acme/widgets"})
 	return err
 }

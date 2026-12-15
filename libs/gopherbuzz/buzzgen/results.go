@@ -6,8 +6,19 @@ import (
 )
 
 func resultsFamily() family {
-	return family{name: "results", gaps: []Gap{gapMultiResult}}
+	return family{name: "results", gaps: []Gap{gapMultiResult}, support: resultSupport}
 }
+
+const resultSupport = `
+export fun capture(run: fun () > void !> any) > any? {
+    try {
+        run();
+        return null;
+    } catch (err: any) {
+        return err;
+    }
+}
+`
 
 // optionalOfNullable is a (T, bool) result whose T lowered to bt, which is
 // already nullable.

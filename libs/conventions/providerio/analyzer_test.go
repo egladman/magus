@@ -54,7 +54,7 @@ func TestNewChecksAllowFileExists(t *testing.T) {
 // TestNewRejectsMovedDir fails at construction when a governed directory holds
 // no Go files: the code moved, and the rule would govern nothing there.
 func TestNewRejectsMovedDir(t *testing.T) {
-	sourcetest.Module(t, "example.com/m", "internal/queue/provider/host.go")
+	sourcetest.Module(t, "example.com/m", "internal/queue/transport/http.go")
 	opts := Options{Module: "example.com/m", Dirs: []string{"internal/queue", "internal/job"}}
 	if _, err := New(opts); err == nil || !strings.Contains(err.Error(), `providerio: dirs entry "internal/job" holds no Go files`) {
 		t.Fatalf("want an error naming the dead dir, got %v", err)

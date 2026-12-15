@@ -1,6 +1,6 @@
 ---
 title: yaml spell
-generated_from: spells/yaml/spell.buzz
+generated_from: spells/yaml/gen/yaml.buzz
 description: "YAML spell: the .yaml and .yml language and the ident and string encodings splice writes it with."
 tags: [yaml, spell, language, splice, tools]
 ---

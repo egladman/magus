@@ -1200,7 +1200,7 @@ export fun types_generate(ctx: magus\Context, args: [str]) > void !> any {
     _ = proc\exec("go", ["generate", "./cmd/magus-utils"]);
     // One process renders every mirror the file's go:generate lines name; a
     // go generate pass ran one process per line, serially.
-    _ = proc\exec("go", ["run", "./cmd/magus-utils", "types", "-from", "internal/queue/provider/host.go"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-utils", "types", "-from", "internal/queue/provider/bindings.go"]);
 }
 
 export fun emit_template_generate(ctx: magus\Context, args: [str]) > void !> any {
@@ -1231,7 +1231,10 @@ export fun buzz_generate(ctx: magus\Context, args: [str]) > void !> any {
         "internal/spell/gen/decls/**/*.buzz", "internal/jobs/gen/*.json"]);
     ctx.writesFiles(["internal/interp/bindings/gen/bridge/*.go",
         "!internal/interp/bindings/gen/bridge/*_test.go",
-        "!internal/interp/bindings/gen/bridge/boundary_*.go"]);
+        "!internal/interp/bindings/gen/bridge/boundary_*.go",
+        "internal/queue/provider/gen/requests/requests.go"]);
+    _ = proc\exec("go", ["run", "./cmd/magus-utils", "bindings", "-module", "mergequeue",
+        "-out", "internal/queue/provider/gen/requests/requests.go", "-pkg", "requests"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "bindings", "-all",
         "-outdir", "internal/interp/bindings/gen/bridge", "-pkg", "bridge"]);
     _ = proc\exec("go", ["run", "./cmd/magus-utils", "moduleset",

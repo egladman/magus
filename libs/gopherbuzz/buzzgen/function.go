@@ -555,11 +555,13 @@ func (f *fn) exprStmt(s *ast.ExprStmt) error {
 	}
 	if c.rule.Raises {
 		// Go drops an error nobody reads; Buzz would raise it.
-		f.line("try {")
-		f.depth++
-		f.line("%s;", c.code)
-		f.depth--
-		f.line("} catch (ignored: any) {}")
+		if c.pair != "" {
+			f.line("_ = %s;", c.pair)
+		} else {
+			f.beginCapture("")
+			f.line("%s;", c.code)
+			f.endCapture()
+		}
 		return nil
 	}
 	f.line("%s;", c.code)
@@ -1014,16 +1016,14 @@ func (f *fn) spread(c callText, lhs []ast.Expr, define bool) error {
 	if err != nil {
 		return err
 	}
-	f.line("try {")
-	f.depth++
+	f.beginCapture(errTarget)
 	f.line("final %s = %s;", got, c.code)
 	for i, field := range c.rule.Tuple {
 		if targets[i] != "" {
 			f.line("%s = %s.%s;", targets[i], got, field.Name)
 		}
 	}
-	f.depth--
-	f.catch(errTarget)
+	f.endCapture()
 	return nil
 }
 
@@ -1041,18 +1041,20 @@ func (f *fn) declare(e ast.Expr, typ, zero string, define bool) (string, error) 
 	return f.target(e)
 }
 
-// catch closes a try block, storing what was thrown in errTarget.
-func (f *fn) catch(errTarget string) {
-	if errTarget == "" {
-		f.line("} catch (ignored: any) {}")
-		return
+// A Go error can hold the original host value. Converting it to a diagnostic
+// here would lose its identity before the caller can inspect it.
+func (f *fn) beginCapture(target string) {
+	f.u.helper("results")
+	if target == "" {
+		target = "_"
 	}
-	caught := f.temp("caught")
-	f.line("} catch (%s: any) {", caught)
+	f.line("%s = %s\\capture(fun () > void !> any {", target, f.u.shim)
 	f.depth++
-	f.line("%s = %s;", errTarget, caught)
+}
+
+func (f *fn) endCapture() {
 	f.depth--
-	f.line("}")
+	f.line("});")
 }
 
 // capture lowers v, err := f() for an f declared !> any: Go's error value
@@ -1087,15 +1089,13 @@ func (f *fn) capture(c callText, value, errExpr ast.Expr, define bool) error {
 		}
 		return nil
 	}
-	f.line("try {")
-	f.depth++
+	f.beginCapture(errTarget)
 	if valTarget != "" {
 		f.line("%s = %s;", valTarget, c.code)
 	} else {
 		f.line("%s;", c.code)
 	}
-	f.depth--
-	f.catch(errTarget)
+	f.endCapture()
 	return nil
 }
 

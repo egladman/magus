@@ -36,7 +36,7 @@ What exists to do the same work without the round:
 - A provider is a Buzz script exporting thirteen functions
   ([Providers](../concepts/merge-queue.md#providers)). `--provider github` is built in;
   `--provider path/to/provider.buzz` loads any other. The provider's host module
-  (`internal/queue/provider/host.go`) binds `request` (HTTP), `codeSpan` and `codeBlock` beside
+  (`internal/queue/provider/bindings.go`) binds `request` (HTTP), `codeSpan` and `codeBlock` beside
   gopherbuzz's standard library. It has no version-control or job-store call.
 - `apply <dir>` reads the plan and verdicts from the directory `validate --verdicts` writes, so a
   local run needs no `list_artifacts` and no workflow run.

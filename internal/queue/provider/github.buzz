@@ -285,22 +285,6 @@ fun writing(op: str) > result\Result::<{str: str}> {
     }
 }
 
-fun get(url: str, hdrs: {str: str}) > result\Result::<{str: any}> {
-    try {
-        return result\ok::<{str: any}>(mergequeue\request("GET", url: url, body: "", headers: hdrs));
-    } catch (err: any) {
-        return result\caught::<{str: any}>(err, doing: "github: get");
-    }
-}
-
-fun post(url: str, body: str, hdrs: {str: str}) > result\Result::<{str: any}> {
-    try {
-        return result\ok::<{str: any}>(mergequeue\request("POST", url: url, body: body, headers: hdrs));
-    } catch (err: any) {
-        return result\caught::<{str: any}>(err, doing: "github: post");
-    }
-}
-
 fun expect(res: result\Result::<{str: any}>, status: int, what: str) > result\Result::<str> {
     if (res.error -> err) {
         return result\Result::<str>{ error = err };
@@ -323,7 +307,7 @@ fun graphqlURL(base: str) > str {
 
 fun graphql(query: str, variables: any, hdrs: {str: str}) > result\Result::<str> {
     try {
-        final posted = expect(post(graphqlURL(apiBase()), body: serialize\jsonEncode({"query": query, "variables": variables}), hdrs: hdrs), status: 200, what: "GraphQL");
+        final posted = expect(mergequeue\request("POST", url: graphqlURL(apiBase()), body: serialize\jsonEncode({"query": query, "variables": variables}), headers: hdrs), status: 200, what: "GraphQL");
         if (posted.error -> err) {
             return result\Result::<str>{ error = err };
         }
@@ -344,7 +328,7 @@ fun pages(url: str, what: str, hdrs: {str: str}) > result\Result::<[str]> {
         final bodies = mut [<str>];
         var page = 1;
         while (true) {
-            final read = expect(get(url + "&per_page=100&page={page}", hdrs: hdrs), status: 200, what: what);
+            final read = expect(mergequeue\request("GET", url: url + "&per_page=100&page={page}", headers: hdrs), status: 200, what: what);
             if (read.error -> err) {
                 return result\Result::<[str]>{ error = err };
             }
@@ -455,7 +439,7 @@ export fun describe(req: QueueDescribeRequest) > result\Result::<any> {
         final repoRead = remoteRepo(req.remoteURL);
         if (repoRead.error -> err) { return result\Result::<any>{ error = err }; }
         final repo = repoRead.value!;
-        final bodyRead = expect(get(apiBase() + "/repos/" + repo, hdrs: hdrs), status: 200, what: "describe {repo}");
+        final bodyRead = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo, headers: hdrs), status: 200, what: "describe {repo}");
         if (bodyRead.error -> err) { return result\Result::<any>{ error = err }; }
         final body = bodyRead.value!;
         final base = req.base;
@@ -481,7 +465,7 @@ export fun describe(req: QueueDescribeRequest) > result\Result::<any> {
             return result\ok::<any>(refused("github: the merge queue writes only as its own GitHub App, and none is named; register one",
                 url: registrationURL(web, repo: repo, org: org), app: "<slug>"));
         }
-        final user = get(apiBase() + "/users/" + escape(slug + "[bot]"), hdrs: hdrs);
+        final user = mergequeue\request("GET", url: apiBase() + "/users/" + escape(slug + "[bot]"), headers: hdrs);
         if (user.error -> err) { return result\Result::<any>{ error = err }; }
         if (user.value!["status"] == 404) {
             return result\ok::<any>(refused("github: no GitHub App is named {slug}, since GitHub has no user {slug}[bot]; an app's slug ends the address of its settings page, and the apps are listed",
@@ -609,7 +593,7 @@ final RULESET_NAME = "magus merge queue";
 // fetchSetup reads url for describe's setup. A 403 or 404 names the permission the read
 // needs: a token without it reads the same as a missing resource.
 fun fetchSetup(url: str, what: str, needs: str, hdrs: {str: str}) > result\Result::<str> {
-    return checkRead(get(url, hdrs: hdrs), what: what, needs: needs);
+    return checkRead(mergequeue\request("GET", url: url, headers: hdrs), what: what, needs: needs);
 }
 
 // checkRead is fetchSetup on an answer already read.
@@ -641,7 +625,7 @@ fun appFrom(body: str) > result\Result::<{str: str}> {
 // must match. What GitHub hides, the app's name and client id, stays empty.
 fun readApp(slug: str, given: str, owner: str, org: bool, hdrs: {str: str}) > result\Result::<{str: str}?> {
     try {
-        final res = get(apiBase() + "/apps/" + escape(slug), hdrs: hdrs);
+        final res = mergequeue\request("GET", url: apiBase() + "/apps/" + escape(slug), headers: hdrs);
         if (res.error -> err) {
             return result\Result::<{str: str}?>{ error = err };
         }
@@ -685,7 +669,7 @@ fun installedAppID(org: str, slug: str, hdrs: {str: str}) > result\Result::<str>
         var found = "";
         var page = 1;
         while (found == "") {
-            final res = get(apiBase() + "/orgs/" + escape(org) + "/installations?per_page=100&page={page}", hdrs: hdrs);
+            final res = mergequeue\request("GET", url: apiBase() + "/orgs/" + escape(org) + "/installations?per_page=100&page={page}", headers: hdrs);
             if (res.error -> err) {
                 return result\Result::<str>{ error = err };
             }
@@ -1366,7 +1350,7 @@ fun closedPulls(repo: str, hdrs: {str: str}) > result\Result::<[str]> {
         final bodies = mut [<str>];
         var page = 1;
         while (true) {
-            final read = expect(get(url + "&per_page=100&page={page}", hdrs: hdrs), status: 200, what: "search closed pull requests with queue labels");
+            final read = expect(mergequeue\request("GET", url: url + "&per_page=100&page={page}", headers: hdrs), status: 200, what: "search closed pull requests with queue labels");
             if (read.error -> err) {
                 return result\Result::<[str]>{ error = err };
             }
@@ -1444,7 +1428,7 @@ fun labeledByWriter(repo: str, number: str, label: str, hdrs: {str: str}) > resu
             if (page > TIMELINE_PAGES) {
                 return result\ok::<bool>(false);
             }
-            final read = expect(get(apiBase() + "/repos/" + repo + "/issues/" + number + "/timeline?per_page=100&page={page}", hdrs: hdrs), status: 200, what: "timeline of #{number}");
+            final read = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/issues/" + number + "/timeline?per_page=100&page={page}", headers: hdrs), status: 200, what: "timeline of #{number}");
             if (read.error -> err) {
                 return result\Result::<bool>{ error = err };
             }
@@ -1465,7 +1449,7 @@ fun labeledByWriter(repo: str, number: str, label: str, hdrs: {str: str}) > resu
         if (who == "") {
             return result\ok::<bool>(false);
         }
-        final res = get(apiBase() + "/repos/" + repo + "/collaborators/" + escape(who) + "/permission", hdrs: hdrs);
+        final res = mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/collaborators/" + escape(who) + "/permission", headers: hdrs);
         if (res.error -> err) {
             return result\Result::<bool>{ error = err };
         }
@@ -1948,13 +1932,13 @@ export fun approval_at(req: QueueApprovalRequest) > result\Result::<any> {
         if (partsRead.error -> err) { return result\Result::<any>{ error = err }; }
         final parts = partsRead.value!;
         final number = req.id;
-        final prRead = expect(get(apiBase() + "/repos/" + repo + "/pulls/" + number, hdrs: hdrs), status: 200, what: "read #{number}");
+        final prRead = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/pulls/" + number, headers: hdrs), status: 200, what: "read #{number}");
         if (prRead.error -> err) { return result\Result::<any>{ error = err }; }
         final prBody = prRead.value!;
         final targetRead = targetFrom(prBody, method: req.method);
         if (targetRead.error -> err) { return result\Result::<any>{ error = err }; }
         final target = targetRead.value!;
-        final rulesRead = expect(get(apiBase() + "/repos/" + repo + "/rules/branches/" + escape(target["base"] ?? ""), hdrs: hdrs), status: 200, what: "read the rules on {target["base"] ?? ""}");
+        final rulesRead = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/rules/branches/" + escape(target["base"] ?? ""), headers: hdrs), status: 200, what: "read the rules on {target["base"] ?? ""}");
         if (rulesRead.error -> err) { return result\Result::<any>{ error = err }; }
         final pagesRead = reviewPages(parts, number: number, hdrs: hdrs);
         if (pagesRead.error -> err) { return result\Result::<any>{ error = err }; }
@@ -2063,13 +2047,15 @@ export fun dismiss_review(req: QueueDismissReviewRequest) > result\Result::<Ack>
         final review = req.review.id;
         final url = apiBase() + "/repos/{req.repo}/pulls/{req.id}/reviews/{escape(review)}";
         final payload = serialize\jsonEncode({"message": req.message, "event": "DISMISS"});
-        final res = mergequeue\request("PUT", url: url + "/dismissals", body: payload, headers: hdrs);
+        final response = mergequeue\request("PUT", url: url + "/dismissals", body: payload, headers: hdrs);
+        if (response.error -> err) { return result\Result::<Ack>{ error = err }; }
+        final res = response.value!;
         final verdict = dismissal(res, review: review);
         if (verdict.error -> err) { return result\Result::<Ack>{ error = err }; }
         if (verdict.value! == "done") {
             return result\ok::<Ack>(Ack{ ok = true });
         }
-        final reread = expect(get(url, hdrs: hdrs), status: 200, what: "read review {review}");
+        final reread = expect(mergequeue\request("GET", url: url, headers: hdrs), status: 200, what: "read review {review}");
         if (reread.error -> err) { return result\Result::<Ack>{ error = err }; }
         final dismissed = dismissedFrom(reread.value!, review: review);
         if (dismissed.error -> err) { return result\Result::<Ack>{ error = err }; }
@@ -2160,22 +2146,22 @@ export fun required_checks(req: QueueRequiredChecksRequest) > result\Result::<an
         final base = req.base;
         final commit = req.commit;
         final prefix = apiBase() + "/repos/" + repo;
-        final rulesRead = expect(get(prefix + "/rules/branches/" + escape(base), hdrs: hdrs), status: 200, what: "read the rules on {base}");
+        final rulesRead = expect(mergequeue\request("GET", url: prefix + "/rules/branches/" + escape(base), headers: hdrs), status: 200, what: "read the rules on {base}");
         if (rulesRead.error -> err) { return result\Result::<any>{ error = err }; }
-        final branchRead = expect(get(prefix + "/branches/" + escape(base), hdrs: hdrs), status: 200, what: "read the protection of {base}");
+        final branchRead = expect(mergequeue\request("GET", url: prefix + "/branches/" + escape(base), headers: hdrs), status: 200, what: "read the protection of {base}");
         if (branchRead.error -> err) { return result\Result::<any>{ error = err }; }
-        final runsRead = expect(get(prefix + "/actions/runs?head_sha=" + escape(commit) + "&per_page=100", hdrs: hdrs), status: 200,
+        final runsRead = expect(mergequeue\request("GET", url: prefix + "/actions/runs?head_sha=" + escape(commit) + "&per_page=100", headers: hdrs), status: 200,
             what: "list the workflow runs on {commit}");
         if (runsRead.error -> err) { return result\Result::<any>{ error = err }; }
         final latest = latestRuns(runsRead.value!);
         if (latest.error -> err) { return result\Result::<any>{ error = err }; }
         final jobs = mut [<str>];
         foreach (run in latest.value!) {
-            final jobsRead = expect(get(prefix + "/actions/runs/" + run + "/jobs?per_page=100", hdrs: hdrs), status: 200, what: "list the jobs of run {run}");
+            final jobsRead = expect(mergequeue\request("GET", url: prefix + "/actions/runs/" + run + "/jobs?per_page=100", headers: hdrs), status: 200, what: "list the jobs of run {run}");
             if (jobsRead.error -> err) { return result\Result::<any>{ error = err }; }
             jobs.append(jobsRead.value!);
         }
-        final statusRead = expect(get(prefix + "/commits/" + escape(commit) + "/status?per_page=100", hdrs: hdrs), status: 200,
+        final statusRead = expect(mergequeue\request("GET", url: prefix + "/commits/" + escape(commit) + "/status?per_page=100", headers: hdrs), status: 200,
             what: "read the statuses on {commit}");
         if (statusRead.error -> err) { return result\Result::<any>{ error = err }; }
         final required = requiredChecksFrom(rulesRead.value!, branch: branchRead.value!);
@@ -2284,7 +2270,7 @@ export fun post_status(req: QueueStatusRequest) > result\Result::<Ack> {
         final hdrs = hdrsRead.value!;
         final url = apiBase() + "/repos/{req.repo}/statuses/{req.commit}";
         final payload = statusBody(req.state, context: req.context, description: req.description);
-        final posted = expect(post(url, body: serialize\jsonEncode(payload), hdrs: hdrs), status: 201, what: "post_status");
+        final posted = expect(mergequeue\request("POST", url: url, body: serialize\jsonEncode(payload), headers: hdrs), status: 201, what: "post_status");
         if (posted.error -> err) { return result\Result::<Ack>{ error = err }; }
         return result\ok::<Ack>(Ack{ ok = true });
     } catch (err: any) {
@@ -2299,7 +2285,7 @@ export fun retarget(req: QueueRetargetRequest) > result\Result::<Ack> {
         final hdrs = hdrsRead.value!;
         final url = apiBase() + "/repos/{req.repo}/pulls/{req.id}";
         final res = mergequeue\request("PATCH", url: url, body: serialize\jsonEncode({"base": req.to}), headers: hdrs);
-        final checked = expect(result\ok::<{str: any}>(res), status: 200, what: "retarget");
+        final checked = expect(res, status: 200, what: "retarget");
         if (checked.error -> err) { return result\Result::<Ack>{ error = err }; }
         return result\ok::<Ack>(Ack{ ok = true });
     } catch (err: any) {
@@ -2350,7 +2336,7 @@ fun mergeBody(pr: str, commit: str, method: str, message: str) > result\Result::
 // merge whose answer was lost to a retried request, not a refusal.
 fun merged(url: str, commit: str, hdrs: {str: str}) > result\Result::<bool> {
     try {
-        final after = get(url, hdrs: hdrs);
+        final after = mergequeue\request("GET", url: url, headers: hdrs);
         if (after.error -> err) {
             return result\Result::<bool>{ error = err };
         }
@@ -2370,7 +2356,7 @@ fun movedFrom(repo: str, through: [QueuePinnedChange], hdrs: {str: str}) > resul
     try {
         foreach (p in through) {
             final number = p.id;
-            final read = expect(get(apiBase() + "/repos/" + repo + "/pulls/" + number, hdrs: hdrs), status: 200, what: "read #{number}");
+            final read = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/pulls/" + number, headers: hdrs), status: 200, what: "read #{number}");
             if (read.error -> err) {
                 return result\Result::<str>{ error = err };
             }
@@ -2456,7 +2442,7 @@ export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
         final repo = req.repo;
         final url = apiBase() + "/repos/" + repo + "/pulls/{req.id}";
         final commit = req.commit;
-        final prRead = expect(get(url, hdrs: hdrs), status: 200, what: "merge_change: read the pull request");
+        final prRead = expect(mergequeue\request("GET", url: url, headers: hdrs), status: 200, what: "merge_change: read the pull request");
         if (prRead.error -> err) { return result\Result::<any>{ error = err }; }
         final pr = prRead.value!;
         final built = mergeBody(pr, commit: commit, method: req.method, message: req.message);
@@ -2472,7 +2458,7 @@ export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
                 while (state["next"] == "wait" and polls < AUTO_MERGE_POLLS) {
                     os\sleep(AUTO_MERGE_POLL_MS);
                     polls = polls + 1;
-                    final reread = expect(get(url, hdrs: hdrs), status: 200, what: "merge_change: read the pull request");
+                    final reread = expect(mergequeue\request("GET", url: url, headers: hdrs), status: 200, what: "merge_change: read the pull request");
                     if (reread.error -> err) { return result\Result::<any>{ error = err }; }
                     final next = awaitFrom(reread.value!, commit: commit);
                     if (next.error -> err) { return result\Result::<any>{ error = err }; }
@@ -2485,11 +2471,13 @@ export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
                     return result\ok::<any>({"merged": false, "reason": state["reason"] ?? ""});
                 }
             }
-            final res = mergequeue\request("PUT", url: url + "/merge", body: payload, headers: hdrs);
+            final response = mergequeue\request("PUT", url: url + "/merge", body: payload, headers: hdrs);
+            if (response.error -> err) { return result\Result::<any>{ error = err }; }
+            final res = response.value!;
             if (res["status"] == 200) {
                 return result\ok::<any>({"merged": true, "byProvider": false, "reason": ""});
             }
-            final now = get(url, hdrs: hdrs);
+            final now = mergequeue\request("GET", url: url, headers: hdrs);
             if (now.error -> err) { return result\Result::<any>{ error = err }; }
             final seen = now.value!;
             if (seen["status"] == 200) {
@@ -2509,7 +2497,9 @@ export fun merge_change(req: QueueMergeRequest) > result\Result::<any> {
         if (moved != "") {
             return result\ok::<any>({"merged": false, "reason": "#{moved} moved past the head it was validated at"});
         }
-        final res = mergequeue\request("PUT", url: url + "/merge-async", body: payload, headers: hdrs);
+        final response = mergequeue\request("PUT", url: url + "/merge-async", body: payload, headers: hdrs);
+        if (response.error -> err) { return result\Result::<any>{ error = err }; }
+        final res = response.value!;
         // 409 is a merge of this stack already enqueued, which the polls below follow.
         if (res["status"] != 200 and res["status"] != 202 and res["status"] != 409) {
             return mergeFailure(res);
@@ -2784,7 +2774,9 @@ final DISABLE_AUTO_MERGE = `mutation($id: ID!) { disablePullRequestAutoMerge(inp
 
 fun unlabel(repo: str, number: str, label: str, hdrs: {str: str}) > result\Result::<bool> {
     try {
-        final res = mergequeue\request("DELETE", url: apiBase() + "/repos/" + repo + "/issues/" + number + "/labels/" + escape(label), body: "", headers: hdrs);
+        final response = mergequeue\request("DELETE", url: apiBase() + "/repos/" + repo + "/issues/" + number + "/labels/" + escape(label), body: "", headers: hdrs);
+        if (response.error -> err) { return result\Result::<bool>{ error = err }; }
+        final res = response.value!;
         if (res["status"] != 200 and res["status"] != 404) {
             return result\fail::<bool>("github: remove the label '{label}' from #{number}: HTTP {res["status"]}: {res["body"]}");
         }
@@ -2807,7 +2799,7 @@ export fun kick_back(req: QueueKickBackRequest) > result\Result::<Ack> {
         final hdrs = hdrsRead.value!;
         final repo = req.repo;
         final number = req.id;
-        final prRead = expect(get(apiBase() + "/repos/" + repo + "/pulls/" + number, hdrs: hdrs), status: 200, what: "kick_back: read the pull request");
+        final prRead = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/pulls/" + number, headers: hdrs), status: 200, what: "kick_back: read the pull request");
         if (prRead.error -> err) { return result\Result::<Ack>{ error = err }; }
         final decoded = serialize\jsonDecode(prRead.value!);
         final own = queueLabel(decoded);
@@ -2829,8 +2821,8 @@ export fun kick_back(req: QueueKickBackRequest) > result\Result::<Ack> {
         final requeue = requeueLine(number, method: req.method, fork: req.fork, label: label, top: labeled);
         final comment = kickComment(req, web: "https://" + apiHost(apiBase()), requeue: requeue);
         if (comment.error -> err) { return result\Result::<Ack>{ error = err }; }
-        final posted = expect(post(apiBase() + "/repos/" + repo + "/issues/" + number + "/comments",
-            body: serialize\jsonEncode({"body": comment.value!}), hdrs: hdrs),
+        final posted = expect(mergequeue\request("POST", url: apiBase() + "/repos/" + repo + "/issues/" + number + "/comments",
+            body: serialize\jsonEncode({"body": comment.value!}), headers: hdrs),
             status: 201, what: "kick_back: comment");
         if (posted.error -> err) { return result\Result::<Ack>{ error = err }; }
         if (decoded.q("auto_merge").q("merge_method").stringValue() != "") {
@@ -2860,7 +2852,7 @@ export fun kick_back(req: QueueKickBackRequest) > result\Result::<Ack> {
 fun createLabel(repo: str, label: str, description: str, color: str, hdrs: {str: str}) > result\Result::<bool> {
     try {
         final body = serialize\jsonEncode({"name": label, "description": description, "color": color});
-        final res = post(apiBase() + "/repos/" + repo + "/labels", body: body, hdrs: hdrs);
+        final res = mergequeue\request("POST", url: apiBase() + "/repos/" + repo + "/labels", body: body, headers: hdrs);
         if (res.error -> err) { return result\Result::<bool>{ error = err }; }
         return labelCreated(label, status: res.value!["status"], body: "{res.value!["body"]}");
     } catch (err: any) {
@@ -2923,7 +2915,7 @@ export fun mark(req: QueueMarkRequest) > result\Result::<Ack> {
         final repo = req.repo;
         final number = req.id;
         final want = req.mark;
-        final issueRead = expect(get(apiBase() + "/repos/" + repo + "/issues/" + number, hdrs: hdrs), status: 200, what: "mark: read #{number}");
+        final issueRead = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/issues/" + number, headers: hdrs), status: 200, what: "mark: read #{number}");
         if (issueRead.error -> err) { return result\Result::<Ack>{ error = err }; }
         final issue = serialize\jsonDecode(issueRead.value!);
         foreach (step in markOps(labelNames(issue), want: want)) {
@@ -2934,7 +2926,7 @@ export fun mark(req: QueueMarkRequest) > result\Result::<Ack> {
             } else {
                 final created = createLabel(repo, label: label, description: MARK_DESCRIPTIONS[want] ?? "", color: MARK_COLORS[want] ?? "", hdrs: hdrs);
                 if (created.error -> err) { return result\Result::<Ack>{ error = err }; }
-                final added = expect(post(apiBase() + "/repos/" + repo + "/issues/" + number + "/labels", body: serialize\jsonEncode({"labels": [label]}), hdrs: hdrs),
+                final added = expect(mergequeue\request("POST", url: apiBase() + "/repos/" + repo + "/issues/" + number + "/labels", body: serialize\jsonEncode({"labels": [label]}), headers: hdrs),
                     status: 200, what: "mark: label #{number} '{label}'");
                 if (added.error -> err) { return result\Result::<Ack>{ error = err }; }
             }
@@ -3015,7 +3007,7 @@ export fun list_artifacts(req: QueueListArtifactsRequest) > result\Result::<any>
         final run = runRead.value!;
         final base = apiBase();
         final prefix = base + "/repos/" + (run["repo"] ?? "") + "/actions/runs/" + (run["id"] ?? "");
-        final viewRead = expect(get(prefix, hdrs: hdrs), status: 200, what: "run {run["id"] ?? ""}");
+        final viewRead = expect(mergequeue\request("GET", url: prefix, headers: hdrs), status: 200, what: "run {run["id"] ?? ""}");
         if (viewRead.error -> err) { return result\Result::<any>{ error = err }; }
         final view = viewRead.value!;
         final originRead = originFrom(view, repo: run["repo"] ?? "");
@@ -3025,7 +3017,7 @@ export fun list_artifacts(req: QueueListArtifactsRequest) > result\Result::<any>
         final artifacts = mut [<any>];
         var page = 1;
         while (true) {
-            final bodyRead = expect(get(prefix + "/artifacts?per_page=100&page={page}", hdrs: hdrs), status: 200, what: "artifacts of run {run["id"] ?? ""}");
+            final bodyRead = expect(mergequeue\request("GET", url: prefix + "/artifacts?per_page=100&page={page}", headers: hdrs), status: 200, what: "artifacts of run {run["id"] ?? ""}");
             if (bodyRead.error -> err) { return result\Result::<any>{ error = err }; }
             final gotRead = artifactsFrom(bodyRead.value!, base: base, repo: run["repo"] ?? "");
             if (gotRead.error -> err) { return result\Result::<any>{ error = err }; }

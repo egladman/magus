@@ -1,6 +1,6 @@
 ---
 title: toml spell
-generated_from: spells/toml/spell.buzz
+generated_from: spells/toml/gen/toml.buzz
 description: "TOML spell: the .toml language and the ident and string encodings splice writes it with."
 tags: [toml, spell, language, splice, tools]
 ---

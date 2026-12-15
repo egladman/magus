@@ -1,6 +1,6 @@
 ---
 title: json spell
-generated_from: spells/json/spell.buzz
+generated_from: spells/json/gen/json.buzz
 description: "JSON spell: the .json language and the ident and string encodings splice writes it with."
 tags: [json, spell, language, splice, tools]
 ---

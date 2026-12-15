@@ -609,11 +609,8 @@ linters:
               reason: the OCI registry a spell pulls from
             - file: cmd/magus/self_update.go
               reason: downloads magus's own release artifacts from GitHub Releases; distribution, not provider I/O
-            # internal/queue/provider/host.go implements mergequeue\request, the Go
-            # binding a provider spell's Buzz calls to reach a host - the same shape as
-            # std/http.go, not an exception to the rule the rule is checking.
-            - file: internal/queue/provider/host.go
-              reason: the Go binding behind the mergequeue Buzz host module, the queue provider script's own primitive
+            - file: internal/queue/transport/http.go
+              reason: implements the HTTP transport for the queue provider's generated request binding
             # The next two are genuine exceptions, not the intended pattern, kept here
             # with the plan (inflight-view-2026-09-27.md sec 3) named rather than moved
             # silently: report them, do not pretend they are clean.
