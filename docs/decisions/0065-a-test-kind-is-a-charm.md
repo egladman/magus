@@ -208,8 +208,8 @@ place in `reservedCharms`, so their names mean one thing in every workspace.
 
 Pull request 1048 implements the spell, runner and workspace changes together:
 
-1. `spells/op.go`, `internal/spell/patch.go`, `internal/interp/bindings/command.go`: the
-   `joins` and `groups` fields and `spell.JoinFlags` in the runner.
+1. The spell runner and command bindings gained the `joins` and `groups` fields and
+   `spell.JoinFlags`.
 2. `spells/golang/spell.buzz` and `spells/python/spell.buzz`: the two charms and their
    `joins`, with spell tests.
 3. `types/charm.go`: `integration` and `e2e` are reserved and described.
