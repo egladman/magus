@@ -232,6 +232,15 @@ A suggestion that follows the workspace's own conventions costs less than
 an imported ideal. State the observed convention in the proposal, with the
 command that shows it.{{end}}
 
+## Placing or renaming a package
+
+1. {{if .Full}}Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", it may be two packages. The name can mislead; the code cannot.{{else}}Say in one sentence what the package does, from its code, not its name. Sentence needs "and" -> may be two packages.{{end}}
+2. {{if .Full}}Count its users with `{{cmd "explain"}} dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.{{else}}Count users: `{{cmd "explain"}} dir:<path>`, `imported by` edges. Never guess.{{end}}
+3. {{if .Full}}One consumer: fold the package into that consumer, and stop. Unless the workspace is trying to shrink that consumer, or folding would create an import cycle, go to step 4. Check each import of the package with `{{cmd "buzz"}} cycles.buzz <consumer> <import>`; `true` means a cycle.{{else}}One consumer: fold into it, then stop. Unless workspace is shrinking that consumer or fold closes a cycle: go to step 4. Per import: `{{cmd "buzz"}} cycles.buzz <consumer> <import>`; `true` -> cycle.{{end}}
+4. {{if .Full}}Otherwise give it a home under a parent that already carries its meaning. Prefer an existing parent, so the path reads as a phrase.{{else}}Else: home under existing parent that already carries its meaning. Path reads as a phrase.{{end}}
+5. {{if .Full}}Name it for what it builds or does. Reject a name that joins two words, a name that already means something else in the repository, and a category such as `utils`, `common` or `core`. Check existing names with `{{cmd "query"}} "kind=dir <word>"`.{{else}}Name for what it builds or does. Reject: name joining two words; name already meaning something else (check `{{cmd "query"}} "kind=dir <word>"`); category (`utils`, `common`, `core`).{{end}}
+6. {{if .Full}}Bring candidates, not a decision. For each, give its call site, one line for it and one line against it. Name each option ruled out and why. The person picks, because placement changes the import graph and the public API.{{else}}Bring candidates, not decision. Each: call site, one line for, one against. Name each option ruled out, and why. Person picks.{{end}}
+
 {{if .Full}}## Audit the domain model itself{{else}}## Audit domain model{{end}}
 
 {{if .Full}}The graph is also a lens on its OWN abstractions: use it to scrutinize kinds,
