@@ -396,6 +396,25 @@ func guardLoad(t *testing.T, ctx context.Context, root string) []string {
 	return slices.Sorted(maps.Keys(load.Session.Exports()))
 }
 
+func TestGuardImportsFromApprovedTreeAfterMove(t *testing.T) {
+	root := t.TempDir()
+	entry := filepath.Join(root, "magusfile.buzz")
+	require.NoError(t, os.WriteFile(entry, []byte("export final pending = 1;"), 0o600))
+	read := func(path string) ([]byte, error) {
+		switch filepath.Base(path) {
+		case "magusfile.buzz":
+			return []byte(`import "old" as old; export final approved = old\answer;`), nil
+		case "old.buzz":
+			return []byte("export final answer = 42;"), nil
+		}
+		return nil, fs.ErrNotExist
+	}
+	ctx := WithApprovedSourceReader(t.Context(), read)
+	assert.Equal(t, []string{"approved"}, guardLoad(t, ctx, root))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "old.buzz"), []byte("invalid"), 0o600))
+	assert.Equal(t, []string{"approved"}, guardLoad(t, ctx, root))
+}
+
 // A guard load of the working tree keeps its chunks in the user's cache, never
 // the workspace, where the agents it judges can write.
 func TestGuardBytecodeStoreIsOutsideTheWorkspace(t *testing.T) {

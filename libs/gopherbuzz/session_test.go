@@ -258,6 +258,17 @@ func TestSession_ImportFileDeclined(t *testing.T) {
 
 // The file search still picks the path; the reader only supplies its bytes, so a host can
 // evaluate a revision's copy of a file that also exists on disk.
+func TestSession_ImportProbe(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "local.buzz"), []byte("invalid"), 0o600))
+	s := NewSession(t.Context(), WithEmbedded(), WithSearchPaths(filepath.Join(dir, "?.buzz")),
+		WithImportExists(func(path string) bool { return filepath.Base(path) == "snapshot.buzz" }))
+	defer s.Close()
+	s.SetSourceReader(func(string) ([]byte, error) { return []byte("export final answer = 2;"), nil })
+	require.NoError(t, s.Exec(t.Context(), `import "snapshot";`))
+	require.Error(t, s.Exec(t.Context(), `import "local";`))
+}
+
 func TestSession_SourceReader(t *testing.T) {
 	dir := t.TempDir()
 	onDisk := filepath.Join(dir, "widget.buzz")

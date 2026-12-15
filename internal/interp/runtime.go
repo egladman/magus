@@ -1453,6 +1453,14 @@ func newWorkspaceSession(ctx context.Context, dir string, read func(string) ([]b
 		buzz.WithSearchPaths(magusSearchPaths(ctx, dir)...),
 		buzz.WithImportFile(remotespell.ImportsFromContext(ctx).Module),
 	)
+	if approvedSources(ctx) && read != nil {
+		probe := confineImportReads(ctx, dir, read)
+		base = append(base, buzz.WithImportExists(func(path string) bool {
+			_, err := probe(path)
+			// An unreadable file must fail the import, never fall through to another module.
+			return !errors.Is(err, fs.ErrNotExist)
+		}))
+	}
 	sess := buzz.NewSession(ctx, append(base, opts...)...)
 	// The process's BUZZ_INCLUDE_PATH must not widen workspace imports.
 	sess.SetIncludeDirs(nil)

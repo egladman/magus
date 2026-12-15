@@ -729,6 +729,9 @@ func approvedReader(ctx context.Context, approved headPolicy, pending []string) 
 			}
 		}
 		data, err := approved.ReadFile(ctx, path)
+		if errors.Is(err, vcs.ErrObjectMissing) {
+			return nil, errors.Join(fs.ErrNotExist, err)
+		}
 		if err != nil {
 			return nil, err
 		}

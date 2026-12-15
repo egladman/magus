@@ -182,6 +182,7 @@ type Session struct {
 	// The file search still decides WHICH path an import names; this decides only
 	// what bytes that path holds. Set via SetSourceReader.
 	sourceReader func(path string) ([]byte, error)
+	importExists func(string) bool
 	// parseCache is shared with other sessions by the host; nil lexes every source
 	// afresh. Set via WithParseCache.
 	parseCache *ParseCache
@@ -871,6 +872,11 @@ func WithScanner(sc *token.Scanner) Option {
 // sub-sessions inherit fn.
 func WithImportFile(fn func(importPath string) (path string, ok bool)) Option {
 	return func(s *Session) { s.importFile = fn }
+}
+
+// WithImportExists probes candidate files in the same tree as the source reader.
+func WithImportExists(exists func(path string) bool) Option {
+	return func(s *Session) { s.importExists = exists }
 }
 
 // WithCallInterceptor routes each call Buzz makes into a Go native through
@@ -3316,6 +3322,7 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 		sub.disableFFI()
 	}
 	sub.sourceReader = s.sourceReader
+	sub.importExists = s.importExists
 	sub.importSums = s.importSums
 	sub.parseCache = s.parseCache
 	sub.scanner = s.scanner
@@ -3405,8 +3412,12 @@ func (s *Session) loadIsolated(ctx context.Context, src, dir string) (*cachedImp
 // name), then falls back to the plain includeDirs (-L / BUZZ_INCLUDE_PATH),
 // searching importPath.buzz (flat). This matches upstream resolution exactly.
 func (s *Session) findIncludeFile(importPath string) string {
+	exists := s.importExists
+	if exists == nil {
+		exists = bzzExists
+	}
 	for p := range s.importPlaces(importPath) {
-		if bzzExists(p) {
+		if exists(p) {
 			return p
 		}
 	}
