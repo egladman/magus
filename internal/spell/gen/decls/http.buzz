@@ -12,6 +12,7 @@ export object Options {
     failWithBody: bool = false,
     failEarly: bool = false,
     timeoutSeconds: double = 0.0,
+    noTimeout: bool = false,
     revalidate: bool = false,
 }
 
@@ -29,6 +30,7 @@ export object Response {
     status: int = 0,
     body: str = "",
     headers: {str: str} = {},
+    headerValues: {str: [str]} = {},
 }
 
 export object ServerOptions {
@@ -39,13 +41,13 @@ export object ServerOptions {
 
 /// Byte length of the file at path. The companion to uploadChunked: the size a Content-Range needs, which len() on a Buzz string cannot give for binary data.
 export extern fun byteSize(path: str) > int !> any;
-/// GET url and stream the response body straight to dest, returning the HTTP status. The body never becomes a Buzz string, so arbitrary binary (a release tarball, an image layer) survives intact and a large file costs no proportional memory. A non-2xx status writes nothing. Pair it with crypto.sha256_file to verify what you fetched before using it. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
+/// GET url and stream the response body straight to dest, returning the HTTP status. The body never becomes a Buzz string, so arbitrary binary (a release tarball, an image layer) survives intact and a large file costs no proportional memory. A non-2xx status writes nothing. Pair it with crypto.sha256_file to verify what you fetched before using it. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); noTimeout (no overall bound; refused beside a positive timeoutSeconds); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
 export extern fun download(url: str, dest: str, headers: {str: str} = {<str: str>}, opts: Options? = null, retry: Retry? = null) > int !> any;
-/// Send a GET request; returns {status, body, headers}. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
+/// Send a GET request; returns {status, body, headers, headerValues}; headers keeps each name's first value, headerValues every value, both keyed as Go canonicalizes names. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); noTimeout (no overall bound; refused beside a positive timeoutSeconds); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
 export extern fun get(url: str, headers: {str: str} = {<str: str>}, opts: Options? = null, retry: Retry? = null) > Response !> any;
-/// Send a POST request with body; returns {status, body, headers}. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
+/// Send a POST request with body; returns {status, body, headers, headerValues}. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); noTimeout (no overall bound; refused beside a positive timeoutSeconds); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
 export extern fun post(url: str, body: str, headers: {str: str} = {<str: str>}, opts: Options? = null, retry: Retry? = null) > Response !> any;
-/// Send an HTTP request; returns {status, body, headers}. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
+/// Send an HTTP request; returns {status, body, headers, headerValues}. opts is an Options (curl-style): fail, failWithBody, failEarly; timeoutSeconds (default 30); noTimeout (no overall bound; refused beside a positive timeoutSeconds); revalidate (GET only; send If-None-Match from the last ETag seen for the same URL and Authorization; a 304 returns status 304 with the cached body). Retrying is NOT configured here - pass a typed Retry as the retry argument; without one the request runs exactly once.
 export extern fun request(method: str, url: str, body: str = "", headers: {str: str} = {<str: str>}, opts: Options? = null, retry: Retry? = null) > Response !> any;
 /// Start a static file server in the background from an options map and return the bound port. opts keys: dir (string) serves a single directory; OR mounts (a map of URL-prefix -> dir, e.g. {"/": "docs/gen", "/console/": "console/gen"}) serves multiple roots where a request routes to the LONGEST matching prefix, so "/console/" wins over "/" for a /console/ path and the matched prefix is stripped before the file lookup. Exactly one of dir or mounts is required. port (int, optional) binds that port; 0 (the default) scans upward from 8080 and binds the first available one. Unknown keys are rejected. Serves localhost only, refusing a request whose Host or Origin names another host (DNS rebinding), and runs until the process exits, so pair it with a blocking call like fs.watch.
 export extern fun server(opts: ServerOptions) > int !> any;
