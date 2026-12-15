@@ -400,16 +400,12 @@ func MeasureOverlaps(ctx context.Context, root string, rows []job.Job, overlaps 
 	return OverlapFootprints(ctx, driver, rows, overlaps)
 }
 
-// Report is the job list every read door serves: the rows, swept as [Store.List] sweeps
-// them; the overlaps, blocked and read-only rows [job.NewList] derives; the rows
-// flagged overdue, orphaned or stale as of now (unix seconds) against staleAfter; and each
-// overlap's footprint measured at the store's checkout. `magus ls jobs`, magus\job.list and
-// JobService's ListJobs all build it here, so no two doors disagree about a row.
-//
-// It never joins the queue snapshot: in-flight changes are the queue's, and a door that
-// wants them joins them itself.
-func (s *Store) Report(ctx context.Context, now int64, staleAfter time.Duration) (job.List, error) {
-	rows, err := s.List(ctx, job.Swept(), job.IncludingEnded())
+// Report is the job list every read door serves, so no two doors disagree about a row.
+// It holds the live rows and the ended rows they name, swept; [job.IncludingEnded] reads
+// every row. Rows are flagged as of now (unix seconds) against staleAfter. It never
+// joins the queue snapshot: a door that wants in-flight changes joins them itself.
+func (s *Store) Report(ctx context.Context, now int64, staleAfter time.Duration, opts ...job.ListOption) (job.List, error) {
+	rows, err := s.List(ctx, append([]job.ListOption{job.Swept(), job.IncludingNamed()}, opts...)...)
 	if err != nil {
 		return job.List{}, err
 	}

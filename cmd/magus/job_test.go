@@ -1353,6 +1353,33 @@ func (s *forkObservationsReportSuite) TestAConfigThatWillNotLoadIsNamedInsteadOf
 	s.NotContains(s.logged.String(), "holds no passed full test")
 }
 
+func (s *forkObservationsReportSuite) TestATopLevelForkEndsTheRowsNobodyIsWorking() {
+	root := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "jobs:\n  stale_after: 2h\n"}).Root()
+	loc := jobs.Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: root}
+	_, err := jobs.NewStore(loc).Update(s.T().Context(), "abandoned", func(j *jobtypes.Job) { j.State = jobtypes.StateDeclared })
+	s.Require().NoError(err)
+	loc.Clock = func() time.Time { return time.Now().Add(3 * time.Hour) }
+	later := jobs.NewStore(loc)
+
+	pruneBeforeFork(s.T().Context(), later)
+
+	rows, err := later.List(s.T().Context(), jobtypes.IncludingEnded())
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	s.Equal(jobtypes.StateNoReturn, rows[0].State, "a row declared and never taken past jobs.stale_after ends")
+	s.Contains(rows[0].EndReason, "never taken")
+}
+
+func (s *forkObservationsReportSuite) TestAPruneThatRefusesSaysWhyAndLeavesTheForkToRun() {
+	root := testkit.NewRepository(s.T(), map[string]string{"magus.yaml": "{ not yaml\n"}).Root()
+	store := jobs.NewStore(jobs.Location{StateBase: s.T().TempDir(), CacheDir: s.T().TempDir(), Root: root})
+
+	pruneBeforeFork(s.T().Context(), store)
+
+	s.Contains(s.logged.String(), "were not ended before this fork")
+	s.Contains(s.logged.String(), "job prune --dry-run")
+}
+
 type jobApplyContractSuite struct{ suite.Suite }
 
 func TestJobApplyContract(t *testing.T) { suite.Run(t, new(jobApplyContractSuite)) }

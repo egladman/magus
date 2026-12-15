@@ -88,6 +88,28 @@ func (s *StoreSuite) TestARewriteLeavingTwoRowsUnderOneIDIsRefused() {
 	s.Len(rows, 1)
 }
 
+func (s *StoreSuite) TestListKeepsOnlyTheEndedRowsALiveRowNames() {
+	st := s.open()
+	ctx := s.T().Context()
+	for id, state := range map[string]State{"root": StatePass, "dep": StatePass, "stray": StateNoReturn} {
+		_, err := st.Update(ctx, id, func(j *Job) { j.State = state })
+		s.Require().NoError(err)
+	}
+	_, err := st.Update(ctx, "live", func(j *Job) {
+		j.State, j.Parent, j.DependsOn = StateRunning, "root", []string{"dep"}
+	})
+	s.Require().NoError(err)
+
+	rows, err := st.List(ctx, IncludingNamed())
+
+	s.Require().NoError(err)
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	s.ElementsMatch([]string{"root", "dep", "live"}, ids, "an ended row nothing live names is not listed")
+}
+
 func (s *StoreSuite) TestListSkipsEndedRowsAndTheSweepByDefault() {
 	swept := 0
 	st := s.open(WithSweep(func(_ context.Context, rows Rows) (Rows, error) { swept++; return rows, nil }))

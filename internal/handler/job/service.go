@@ -135,7 +135,7 @@ func (s *Service) report(ctx context.Context) job.List {
 		slog.WarnContext(ctx, "reading jobs.stale_after failed; no row is flagged stale", attr.Unchecked(),
 			attr.Error(err))
 	}
-	list, err := s.store.InWorkspace(s.jobWorkspace(ctx)).Report(ctx, time.Now().Unix(), staleAfter)
+	list, err := s.store.InWorkspace(s.jobWorkspace(ctx)).Report(ctx, time.Now().Unix(), staleAfter, job.IncludingEnded())
 	if err != nil {
 		return job.NewList(nil)
 	}
