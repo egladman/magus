@@ -4,6 +4,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/egladman/magus/libs/spell"
 	"github.com/egladman/magus/spells"
 	"github.com/stretchr/testify/require"
 )
@@ -17,7 +18,10 @@ func TestDiscover(t *testing.T) {
 	}
 	got, err := discover(root)
 	require.NoError(t, err)
-	require.Equal(t, registry{"a": {file: "a/custom.buzz", name: "tool"}, "b": {file: "b/custom.buzz", name: "tool"}}, got)
+	require.Equal(t, spell.Registry{
+		"a": {File: "a/custom.buzz", Name: "tool", Namespace: "tool"},
+		"b": {File: "b/custom.buzz", Name: "tool", Namespace: "tool"},
+	}, got)
 	root["a/helper.buzz"].Data = entry
 	_, err = discover(root)
 	require.ErrorContains(t, err, "a/custom.buzz and a/helper.buzz")

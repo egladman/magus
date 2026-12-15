@@ -64,7 +64,7 @@ magus graph export -o json  # the whole graph
 | ---------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | project    | `magus query kind=project`    | `magus`, `docs`, `libs/train`                                                                                                                                                    |
 | target     | `magus query kind=target`     | `conventions`, `lint`, `catalog-docs-generate`                                                                                                                                   |
-| spell      | `magus query kind=spell`      | `go`, `typescript`, `buzz`                                                                                                                                                       |
+| spell      | `magus query kind=spell`      | `go`, `typescript`, `json`                                                                                                                                                       |
 | op         | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
 | tool       | `magus query kind=tool`       |                                                                                                                                                                                  |
 | charm      | `magus query kind=charm`      | `rw`, `cd`, `gha`                                                                                                                                                                |
@@ -78,7 +78,7 @@ magus graph export -o json  # the whole graph
 | import     | `magus query kind=import`     | `std`, `magus`, `result`                                                                                                                                                         |
 | rationale  | `magus query kind=rationale`  | `TODO`, `TODO`, `TODO`                                                                                                                                                           |
 | package    | `magus query kind=package`    | `github.com/pmezard/go-difflib`, `github.com/stretchr/testify`, `gopkg.in/yaml.v3`                                                                                               |
-| link       | `magus query kind=link`       | `https://buzz-lang.dev/`, `https://eli.gladman.cc/magus/`, `https://cursor.com/docs/agent/hooks`                                                                                 |
+| link       | `magus query kind=link`       | `https://buzz-lang.dev/`, `https://cursor.com/docs/agent/hooks`, `https://eli.gladman.cc/magus/`                                                                                 |
 | marker     | `magus query kind=marker`     | `magus:diagram server-share`, `magus:diagram server-http`, `magus:skills`                                                                                                        |
 | diagram    | `magus query kind=diagram`    | `One library draws every diagram, here and in the console`, `One pipeline, and the modules each host registers`, `One VCS interface answers git, Mercurial, Sapling and Jujutsu` |
 
