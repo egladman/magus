@@ -2478,7 +2478,7 @@ them and magus describe job prints one job's terms.`,
 				{Name: "brief-format", Kind: command.String, Doc: "The format a brief to this job's worker takes, markdown or buzz; unset, magus.yaml's agents.brief_format decides"},
 				{Name: "delivery", Kind: command.String, Doc: "Deliver findings with recorded evidence, fold changes into the parent's pull request, or open a separate or stacked pull request"},
 				{Name: "read-only", Kind: command.Bool, Default: false, Doc: "A job that gathers evidence and writes nothing"},
-				{Name: "checkout", Kind: command.String, Doc: "Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once the job ends unless it holds work"},
+				{Name: "checkout", Kind: command.String, Doc: "Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once no live job uses it unless it holds work"},
 			},
 		},
 		{

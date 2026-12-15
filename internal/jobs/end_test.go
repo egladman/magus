@@ -331,8 +331,77 @@ func TestEndCheckoutsKeepsACheckoutALiveJobIsHeldIn(t *testing.T) {
 	changed, err := s.EndCheckouts(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, changed, 1)
-	assert.Equal(t, "job w2 (running) is held in it", changed[0].Worktree.Kept)
+	assert.Equal(t, "job w2 (running) still uses it; it is removed once no live job does", changed[0].Worktree.Kept)
 	assert.DirExists(t, row.Worktree.Root)
+}
+
+// sharedCheckoutSuite has job maker's fork make a checkout and job adopter's fork adopt it.
+type sharedCheckoutSuite struct {
+	suite.Suite
+	store *Store
+	root  string
+}
+
+func TestSharedCheckout(t *testing.T) { suite.Run(t, new(sharedCheckoutSuite)) }
+
+func (s *sharedCheckoutSuite) SetupTest() {
+	s.store, _ = gitRepository(s.T(), map[string]string{"a.txt": "a\n"})
+	s.root = forkInto(s.T(), s.store, "maker", "").Worktree.Root
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "adopter", s.root, "", "")
+	s.Require().NoError(err)
+	s.Require().False(made)
+	seed(s.T(), s.store, job.Job{ID: "adopter", State: job.StateDeclared, ReadOnly: true})
+	_, err = s.store.RecordWorktree(s.T().Context(), "adopter", wt)
+	s.Require().NoError(err)
+}
+
+// end exits job id and gives back its checkout, as `magus job exit` does.
+func (s *sharedCheckoutSuite) end(id string) map[string]job.Job {
+	_, err := Exit(s.T().Context(), s.store, id, nil, nil)
+	s.Require().NoError(err)
+	changed, err := s.store.EndNamedCheckouts(s.T().Context(), nil, id)
+	s.Require().NoError(err)
+	rows := map[string]job.Job{}
+	for _, row := range changed {
+		rows[row.ID] = row
+	}
+	return rows
+}
+
+func (s *sharedCheckoutSuite) TestTheMakerEndingFirstKeepsItUntilTheAdopterEnds() {
+	changed := s.end("maker")
+	s.Equal("job adopter (declared) still uses it; it is removed once no live job does", changed["maker"].Worktree.Kept)
+	s.DirExists(s.root)
+
+	changed = s.end("adopter")
+	s.NotZero(changed["maker"].Worktree.Removed, "the last job using it ended")
+	s.NoDirExists(s.root)
+}
+
+func (s *sharedCheckoutSuite) TestTheAdopterEndingFirstKeepsItUntilTheMakerEnds() {
+	changed := s.end("adopter")
+	s.Equal("job maker's fork made it, so magus removes it once no live job uses it", changed["adopter"].Worktree.Kept)
+	s.DirExists(s.root)
+
+	changed = s.end("maker")
+	s.NotZero(changed["maker"].Worktree.Removed)
+	s.NoDirExists(s.root)
+}
+
+func (s *sharedCheckoutSuite) TestAForkIntoAMadeCheckoutAdoptsIt() {
+	wt, made, err := s.store.ForkWorktree(s.T().Context(), "third", s.root, "", "")
+	s.Require().NoError(err)
+	s.False(made, "a directory one fork made is adopted by every later fork, so it has one maker")
+	s.False(wt.Made)
+}
+
+func (s *sharedCheckoutSuite) TestADirtyCheckoutStaysWithItsReasonAfterTheLastJobEnds() {
+	s.Require().NoError(os.WriteFile(filepath.Join(s.root, "notes.txt"), []byte("notes\n"), 0o644))
+	s.end("adopter")
+	changed := s.end("maker")
+	s.Contains(changed["maker"].Worktree.Kept, "hold uncommitted work (notes.txt)")
+	s.Zero(changed["maker"].Worktree.Removed)
+	s.DirExists(s.root)
 }
 
 // A host-made checkout a job was only taken in, and one a row records with Made unset (adopted,

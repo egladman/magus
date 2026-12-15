@@ -1658,7 +1658,7 @@ func BindJobFork(fs *flag.FlagSet) *JobForkFlags {
 	fs.StringVar(&f.Delivery, FlagJobForkDelivery, "", "Deliver findings with recorded evidence, fold changes into the parent's pull request, or open a separate or stacked pull request")
 	fs.BoolVar(&f.ReadOnly, FlagJobForkReadOnly, false, "A job that gathers evidence and writes nothing")
 	command.NegatedBoolVar(fs, &f.ReadOnly, FlagJobForkReadOnly)
-	fs.StringVar(&f.Checkout, FlagJobForkCheckout, "", "Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once the job ends unless it holds work")
+	fs.StringVar(&f.Checkout, FlagJobForkCheckout, "", "Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once no live job uses it unless it holds work")
 	return &f
 }
 

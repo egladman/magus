@@ -424,17 +424,17 @@ func endingRoot(rows []job.Job, out []Ending, row job.Job) string {
 	return root
 }
 
-// EndCheckouts removes the checkout each ended job's fork made once removing it loses
-// nothing, as [Store.EndWorktrees] does. A checkout the fork adopted, or one a job was only
-// taken in, is never removed: its row records [adoptedKept]. With written, the paths in a
-// checkout that magus wrote, and Go files whose only change is gofmt's, are restored first,
-// so they neither keep the checkout nor count as work. It returns the rows whose record changed.
+// EndCheckouts removes the checkout each ended job's fork made once no live job uses it
+// and removing it loses nothing. One no fork made is never removed: its row records
+// [adoptedKept]. With written, what magus wrote in a checkout, and gofmt-only Go changes,
+// are restored first, so they count as no work. It returns the rows whose record changed.
 func (s *Store) EndCheckouts(ctx context.Context, written WrittenPaths, ended ...string) ([]job.Job, error) {
 	return s.endCheckouts(ctx, written, ended, false)
 }
 
 // EndNamedCheckouts is [Store.EndCheckouts] for the jobs in ended alone: ending some jobs
 // restores and removes their checkouts and leaves every other ended row's as it stands.
+// An ended maker's checkout one of them used is the exception: it goes once none is live.
 func (s *Store) EndNamedCheckouts(ctx context.Context, written WrittenPaths, ended ...string) ([]job.Job, error) {
 	return s.endCheckouts(ctx, written, ended, true)
 }
@@ -448,7 +448,7 @@ func (s *Store) endCheckouts(ctx context.Context, written WrittenPaths, ended []
 	here, _ := filepath.Abs(s.root)
 	var changed []job.Job
 	for _, row := range rows {
-		if !row.State.Terminal() || (onlyNamed && !slices.Contains(ended, row.ID)) {
+		if !row.State.Terminal() || (onlyNamed && !slices.Contains(ended, row.ID) && !usedByAny(rows, ended, row)) {
 			continue
 		}
 		wt := row.Worktree
@@ -458,6 +458,8 @@ func (s *Store) endCheckouts(ctx context.Context, written WrittenPaths, ended []
 		kept := adoptedKept
 		if wt.Made {
 			kept = endCheckout(ctx, rows, here, row, *wt, written)
+		} else if maker, ok := checkoutMaker(rows, wt.Root); ok {
+			kept = fmt.Sprintf("job %s's fork made it, so magus removes it once no live job uses it", maker.ID)
 		}
 		if kept != "" && kept == wt.Kept {
 			continue
@@ -505,17 +507,43 @@ func (s *Store) releaseEnded(rows []job.Job) {
 }
 
 // endCheckout removes wt, the checkout ended job row worked in, and returns "", or returns
-// why it stays: this call runs in it, a live job is held in it, or it holds work.
+// why it stays: this call runs in it, a live job uses it, or it holds work.
 func endCheckout(ctx context.Context, rows []job.Job, here string, row job.Job, wt job.Worktree, written WrittenPaths) string {
 	if here != "" && within(here, wt.Root) {
 		return fmt.Sprintf("this call runs in it; `%s` from another checkout removes it", hint.JobWait.With(row.ID))
 	}
 	for _, other := range rows {
 		if other.State.Live() && samePath(heldCheckout(other), wt.Root) {
-			return fmt.Sprintf("job %s (%s) is held in it", other.ID, other.State)
+			return fmt.Sprintf("job %s (%s) still uses it; it is removed once no live job does", other.ID, other.State)
 		}
 	}
 	return removeWorktree(ctx, row.ID, wt, written)
+}
+
+// usedByAny reports whether row's fork made a standing checkout that a job in ended used.
+// Their ending may free a checkout the maker kept for them.
+func usedByAny(rows []job.Job, ended []string, row job.Job) bool {
+	if !row.Worktree.Standing() || !row.Worktree.Made {
+		return false
+	}
+	return slices.ContainsFunc(rows, func(other job.Job) bool {
+		if other.ID == row.ID || !slices.Contains(ended, other.ID) {
+			return false
+		}
+		return other.Worktree != nil && samePath(other.Worktree.Root, row.Worktree.Root) ||
+			samePath(other.CheckoutRoot, row.Worktree.Root)
+	})
+}
+
+// checkoutMaker is the row whose fork made the standing checkout at root, false for none.
+func checkoutMaker(rows []job.Job, root string) (job.Job, bool) {
+	i := slices.IndexFunc(rows, func(r job.Job) bool {
+		return r.Worktree.Standing() && r.Worktree.Made && samePath(r.Worktree.Root, root)
+	})
+	if i < 0 {
+		return job.Job{}, false
+	}
+	return rows[i], true
 }
 
 // adoptedKept is why a checkout the fork adopted stands after its job ends: whoever made
