@@ -44,16 +44,16 @@ var buzzModules = []string{
 	"os", "vcs", "fs", "archive", "env", "json", "http", "charm", "splice",
 }
 
-// TestBuzzFilesUpToDate verifies that the checked-in bindings/gen/<module>.go files
+// TestBuzzFilesUpToDate verifies that the checked-in bindings/gen/bridge/<module>.go files
 // are byte-for-byte identical to what `magus-utils bindings -lang buzz` would emit today.
 func TestBuzzFilesUpToDate(t *testing.T) {
-	genBuzzDir := filepath.Join("..", "..", "internal", "interp", "bindings", "gen")
+	genBuzzDir := filepath.Join("..", "..", "internal", "interp", "bindings", "gen", "bridge")
 
 	for _, name := range buzzModules {
 		t.Run(name, func(t *testing.T) {
 			m, ok := hostmodules.Get(name)
 			require.True(t, ok, "hostmodules.Get(%q): module not registered", name)
-			want, err := emitBuzz(m, "bindgen")
+			want, err := emitBuzz(m, "bridge")
 			require.NoError(t, err, "emitBuzz(%q)", name)
 			outPath := filepath.Join(genBuzzDir, name+".go")
 			got, err := os.ReadFile(outPath)

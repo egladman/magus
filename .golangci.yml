@@ -82,6 +82,7 @@ linters:
           allow:
             - github.com/egladman/magus/spells$
             - github.com/egladman/magus/libs/diagnostics$
+            - github.com/egladman/magus/libs/text/identifier$
             # The version header every record leads with; a leaf library itself.
             - github.com/egladman/magus/libs/apiversion$
             # The claim and memory types a target's sizing and the broker share.
@@ -112,7 +113,7 @@ linters:
             - pkg: os/user$
               desc: types is the near-leaf domain package and may not reach the world
             - pkg: github.com/egladman/magus/
-              desc: types may depend on spells, libs/diagnostics, libs/apiversion, libs/safetyscissors/budget, verdict, tier and job, libs/codec/json and its own domain packages, nothing else in magus
+              desc: types may depend on spells, libs/text/identifier, libs/diagnostics, libs/apiversion, libs/safetyscissors/budget, verdict, tier and job, libs/codec/json and its own domain packages, nothing else in magus
 
         # libs/conventions, libs/proofread and libs/testpairing are magus-repo policy, never shipped.
         root-imports-no-repo-policy:

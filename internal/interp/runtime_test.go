@@ -654,13 +654,13 @@ func TestBinaryAnswersCoverEveryForkingMember(t *testing.T) {
 	require.Contains(t, forks, "MagusCommand", "the fork walk must see runMagusSub")
 
 	bindingPrefix := map[string][]string{
-		filepath.Join("bindings", "gen", "magus.go"): nil,
-		filepath.Join("bindings", "describe.go"):     {"describe"},
-		filepath.Join("bindings", "harness.go"):      {"harness"},
-		filepath.Join("bindings", "job.go"):          {"job"},
-		filepath.Join("bindings", "magus_risk.go"):   {"risk"},
-		filepath.Join("bindings", "magus_trail.go"):  {"trail"},
-		filepath.Join("bindings", "magus_vcs.go"):    {"vcs"},
+		filepath.Join("bindings", "gen", "bridge", "magus.go"): nil,
+		filepath.Join("bindings", "describe.go"):               {"describe"},
+		filepath.Join("bindings", "harness.go"):                {"harness"},
+		filepath.Join("bindings", "job.go"):                    {"job"},
+		filepath.Join("bindings", "magus_risk.go"):             {"risk"},
+		filepath.Join("bindings", "magus_trail.go"):            {"trail"},
+		filepath.Join("bindings", "magus_vcs.go"):              {"vcs"},
 	}
 	covered := func(path []string) bool {
 		return slices.ContainsFunc(binaryAnswers(), func(entry []string) bool {
