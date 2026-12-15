@@ -34,7 +34,7 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `dry.Op` (Go)
-- `spells.Op` (Go)
+- `spell.Op` (Go)
 - `patch.Op` (Go)
 - `fsnotify.Op` (Go)
 

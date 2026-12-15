@@ -12,13 +12,8 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// The symbol index is a build artifact, never a source file: it lives under the magus
-// cache dir, not among the sources. A spell declares its indexer with
-// mgs_getSymbolIndexer (see spells.SymbolIndexer); when magus runs it, it hands the
-// indexer the destination via the IndexEnvVar environment variable, so the command
-// writes straight into the cache dir. The knowledge graph reads the same path back. The
-// run and ingestion agree by both calling IndexPath with the same (cacheDir,
-// projectPath, op).
+// The indexer writes to IndexEnvVar. The knowledge graph reads the same pack
+// by calling IndexPath with the same cache directory, project and operation.
 const (
 	// IndexEnvVar names the environment variable magus sets to the index's cache
 	// destination when running a declared symbol indexer, which writes its index there.
@@ -30,13 +25,8 @@ const (
 	WorkspaceRootEnvVar = "MAGUS_WORKSPACE_ROOT"
 )
 
-// IndexPath returns the path of the symbol pack (see ReadIndex) op writes for a project:
-// <cacheDir>/symbols/<hash>/<op>.pack, where <hash> is derived from projectPath, the
-// project's workspace-relative directory ("." for the root), and op is the indexer op
-// (spells.SymbolIndexer.OpName), so each indexing op bound to one project has a file of
-// its own. Nothing in it names the checkout, so under a cache dir inside the workspace
-// the path relative to the root is the same in every checkout, and the cache entry that
-// records the index as an output replays it into any of them.
+// IndexPath returns the symbol pack for one project and indexing operation.
+// Hashing the workspace-relative path keeps the cache key stable across checkouts.
 func IndexPath(cacheDir, projectPath, op string) string {
 	sum := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(projectPath))))
 	return filepath.Join(cacheDir, "symbols", hex.EncodeToString(sum[:8]), op+".pack")

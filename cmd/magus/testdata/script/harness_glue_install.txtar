@@ -7,7 +7,7 @@
 [windows] skip 'the wiring is POSIX sh'
 
 mkdir spells/harness/claude-code
-cp $__MAGUS_TEMPLATES/../../../../spells/harness/claude-code/spell.buzz spells/harness/claude-code/spell.buzz
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/harness/claude-code/spell.buzz spells/harness/claude-code/spell.buzz
 env CLAUDE_PROJECT_DIR=$WORK
 
 # Install copies every script a hook runs, and the module they import, stamped.

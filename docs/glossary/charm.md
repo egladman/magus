@@ -34,7 +34,7 @@ In the docs:
 
 In the code (`magus refs <name>` lists every site):
 
-- `spells.Charm` (Go)
+- `spell.Charm` (Go)
 
 <!-- END GLOSSARY USAGE -->
 

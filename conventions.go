@@ -118,27 +118,30 @@ func (ix symbolIndex) score(pkg, sym string) (int, string) {
 	return 0, ""
 }
 
-// externalImports names the packages a file binds from outside this module.
-//
-// A comment in that file citing one of those names means THAT package: yaml.Decoder in a
-// file importing gopkg.in/yaml.v3 is yaml.v3's, however loudly a local package called
-// yaml disagrees. Nothing here can check another module's symbols, so those references
-// are not judged at all.
-func externalImports(f *ast.File) map[string]bool {
-	out := map[string]bool{}
+// A local import alias identifies a package only in the file that imports it.
+// The symbol index also records packages by directory name.
+func commentImports(f *ast.File) (external map[string]bool, aliases map[string]string) {
+	external = make(map[string]bool)
+	aliases = make(map[string]string)
 	for _, imp := range f.Imports {
 		path, err := strconv.Unquote(imp.Path.Value)
-		if err != nil || strings.HasPrefix(path, "github.com/egladman/magus") {
+		if err != nil {
 			continue
 		}
-		name := path[strings.LastIndex(path, "/")+1:]
-		name, _, _ = strings.Cut(name, ".") // gopkg.in/yaml.v3 imports as yaml
+		base := path[strings.LastIndex(path, "/")+1:]
+		if path == "github.com/egladman/magus" || strings.HasPrefix(path, "github.com/egladman/magus/") {
+			if imp.Name != nil {
+				aliases[imp.Name.Name] = base
+			}
+			continue
+		}
+		name, _, _ := strings.Cut(base, ".")
 		if imp.Name != nil {
 			name = imp.Name.Name
 		}
-		out[name] = true
+		external[name] = true
 	}
-	return out
+	return external, aliases
 }
 
 // isMultiwordExported reports whether sym can only be a Go identifier: exported, and

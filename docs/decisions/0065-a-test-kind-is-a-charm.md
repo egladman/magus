@@ -239,18 +239,18 @@ Pull request 1048 implements the spell, runner and workspace changes together:
 
 ### State
 
-| item                                                                     | enforcement                                                      | State               |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------------------- |
-| the `integration` build tag on Go integration tests                      | 1043's tagged files and its `testpairing` check                  | in progress (#1043) |
-| `joins` and `groups` on a Command, applied by the runner after both args | `internal/spell/builtins_test.go`                                | in progress (#1048) |
+| item                                                                     | enforcement                                                              | State               |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------- |
+| the `integration` build tag on Go integration tests                      | 1043's tagged files and its `testpairing` check                          | in progress (#1043) |
+| `joins` and `groups` on a Command, applied by the runner after both args | `internal/spell/builtins_test.go`                                        | in progress (#1048) |
 | `go-test` and `pytest` declare `integration`, `e2e` and their joins      | `libs/spell/golang/spell_test.buzz`, `libs/spell/python/spell_test.buzz` | in progress (#1048) |
-| `integration` and `e2e` reserved                                         | `types/charm_test.go`                                            | in progress (#1048) |
-| `e2e` is its own canonical name                                          | the normalizer tests                                             | in progress (#1047) |
-| `extended` removed                                                       | `types/charm_test.go`                                            | in progress (#1048) |
-| `test` needs the codec and shell tests under `integration`               | `magus describe target test:integration`                         | in progress (#1048) |
-| the pull request workflow runs `ci:gha,integration`                      | `.github/workflows/ci.yaml`                                      | in progress (#1048) |
-| `bench` is a target                                                      | `magus describe target bench`                                    | done                |
-| the break is recorded                                                    | the `changes/unreleased/` note                                   | in progress (#1048) |
+| `integration` and `e2e` reserved                                         | `types/charm_test.go`                                                    | in progress (#1048) |
+| `e2e` is its own canonical name                                          | the normalizer tests                                                     | in progress (#1047) |
+| `extended` removed                                                       | `types/charm_test.go`                                                    | in progress (#1048) |
+| `test` needs the codec and shell tests under `integration`               | `magus describe target test:integration`                                 | in progress (#1048) |
+| the pull request workflow runs `ci:gha,integration`                      | `.github/workflows/ci.yaml`                                              | in progress (#1048) |
+| `bench` is a target                                                      | `magus describe target bench`                                            | done                |
+| the break is recorded                                                    | the `changes/unreleased/` note                                           | in progress (#1048) |
 
 ### Principles checked
 
