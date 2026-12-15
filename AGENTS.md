@@ -134,6 +134,9 @@ can load the workspace skills.
   under `magusfiles/`. A script a person or an agent runs goes in `hack/`. A workflow's
   Buzz goes under `.github/actions/`. Directory names are singular. The layout is built
   in stages ([ADR 0077](docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)).
+- Core holds no agent host or model provider format. A host's transcript is read
+  by its adapter. The agent record joins to the job, never the other way
+  ([design](docs/design/principles/a-session-belongs-to-no-agent.md)).
 - New generated output goes in a `gen/` dir. A method set is written by hand
   (`types/enums.go`).
 - A type a magusfile or script reads lives in `types/`, not behind an alias.
