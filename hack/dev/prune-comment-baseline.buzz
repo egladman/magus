@@ -62,6 +62,36 @@ export fun lowerText(text: str, now: {str: {str: int}}, prefix: str) > str {
     return lines.join("\n");
 }
 
+// rekeyText renames each moved row's key in place. moves maps the workspace
+// path of a gone row to the path it moved to; prefix is the project's path and a
+// slash, or "". Counts, comments and other analyzers' keys stay as written.
+export fun rekeyText(text: str, moves: {str: str}, prefix: str) > str {
+    final lines = mut [<str>];
+    var inProofread = false;
+    var inBaseline = false;
+    foreach (line in text.split("\n")) {
+        if (!line.startsWith(" ") and line != "") {
+            inProofread = line == "proofread:";
+            inBaseline = false;
+        } else if (inProofread and line.startsWith("  ") and !line.startsWith("   ")) {
+            inBaseline = line.trim() == "baseline:";
+        }
+        final cut = line.indexOf(": \{");
+        if (!inBaseline or !line.startsWith("    ") or cut == null) {
+            lines.append(line);
+            continue;
+        }
+        final key = line.sub(4, len: cut! - 4);
+        final to = moves[prefix + key];
+        if (to == null or !to!.startsWith(prefix)) {
+            lines.append(line);
+            continue;
+        }
+        lines.append("    " + to!.sub(prefix.len()) + line.sub(cut!));
+    }
+    return lines.join("\n");
+}
+
 // held is each falling row's counts after the fall, keyed by workspace path;
 // a rule that did not fall keeps its count from b.
 export fun held(falls: [rule\Fall], b: rule\Baseline) > {str: {str: int}} {
@@ -129,16 +159,20 @@ export fun main(args: [str]) > void !> any {
             throw "prune-comment-baseline: proofread did not judge {project}: {run.error!.message}";
         }
         final onDisk = fun (p: str) > bool => fs\exists(p) catch false;
-        final falls = rule\compare(run.value!, b: b, present: present, exists: onDisk).falls;
-        if (falls.len() == 0) {
+        final verdict = rule\compare(run.value!, b: b, present: present, exists: onDisk);
+        final falls = verdict.falls;
+        if (falls.len() == 0 and verdict.moves.len() == 0) {
             continue;
         }
         total += falls.len();
         foreach (f in falls) {
             std\print("{file}: {f.file} {f.rule} {f.want} -> {f.got}");
         }
+        foreach (gone, to in verdict.moves) {
+            std\print("{file}: {gone} -> {to}");
+        }
         final prefix = if (project == ".") "" else project + "/";
-        final next = lowerText(text, now: held(falls, b: b), prefix: prefix);
+        final next = lowerText(rekeyText(text, moves: verdict.moves, prefix: prefix), now: held(falls, b: b), prefix: prefix);
         if (!dry and next != text) {
             fs\writeFile(file, content: next);
         }
@@ -162,6 +196,18 @@ test "a nested project's rows match by their prefixed path and other keys stay" 
     final text = "other:\n  baseline:\n    x.go: \{banner: 4}\nproofread:\n  baseline:\n    x.go: \{banner: 4}\n";
     final got = lowerText(text, now: {"libs/p/x.go": {"banner": 2}}, prefix: "libs/p/");
     assert\equal(got, want: "other:\n  baseline:\n    x.go: \{banner: 4}\nproofread:\n  baseline:\n    x.go: \{banner: 2}\n", message: "only proofread rows");
+}
+
+test "a moved row takes its file's new key and keeps its counts" {
+    final text = "# note\nproofread:\n  baseline:\n    old.go: \{banner: 2, provenance: 1}\n    b.go: \{banner: 1}\n";
+    final got = rekeyText(text, moves: {"old.go": "pkg/new.go"}, prefix: "");
+    assert\equal(got, want: "# note\nproofread:\n  baseline:\n    pkg/new.go: \{banner: 2, provenance: 1}\n    b.go: \{banner: 1}\n", message: "only the key changes");
+}
+
+test "a nested project's moved row is re-keyed relative to its root" {
+    final text = "other:\n  baseline:\n    x.go: \{banner: 4}\nproofread:\n  baseline:\n    x.go: \{banner: 4}\n";
+    final got = rekeyText(text, moves: {"libs/p/x.go": "libs/p/sub/y.go"}, prefix: "libs/p/");
+    assert\equal(got, want: "other:\n  baseline:\n    x.go: \{banner: 4}\nproofread:\n  baseline:\n    sub/y.go: \{banner: 4}\n", message: "only proofread rows, relative to the project");
 }
 
 test "held lowers a falling rule and keeps the row's others" {
