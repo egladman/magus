@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -495,6 +496,9 @@ func gitReadOnly(c hint.Invocation) bool {
 
 // ghReadOnly reports a GitHub CLI command that views or lists.
 func ghReadOnly(args []string) bool {
+	if len(args) > 0 && args[0] == "api" {
+		return ghAPIJobLogRead(args[1:])
+	}
 	var words []string
 	for _, a := range args {
 		if !strings.HasPrefix(a, "-") {
@@ -512,6 +516,38 @@ func ghReadOnly(args []string) bool {
 	}
 	return false
 }
+
+// ghAPIJobLogRead reports a gh api GET of one CI job's log or a run's job list. GitHub serves
+// a job's log only through the API while its run goes, so refusing the read hides a red build.
+func ghAPIJobLogRead(args []string) bool {
+	var endpoint string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-X" || a == "--method":
+			i++
+			if i >= len(args) || args[i] != "GET" {
+				return false
+			}
+		case a == "-XGET" || a == "--method=GET":
+		case strings.HasPrefix(a, "-X") || strings.HasPrefix(a, "--method"):
+			return false
+		case strings.HasPrefix(a, "-f") || strings.HasPrefix(a, "-F") || strings.HasPrefix(a, "--field") ||
+			strings.HasPrefix(a, "--raw-field") || strings.HasPrefix(a, "--input"):
+			return false
+		case a == "-H" || a == "--header" || a == "-q" || a == "--jq" || a == "-t" || a == "--template":
+			i++
+		case strings.HasPrefix(a, "-"):
+		case endpoint != "":
+			return false
+		default:
+			endpoint = a
+		}
+	}
+	return ghJobLogEndpoint.MatchString(endpoint)
+}
+
+var ghJobLogEndpoint = regexp.MustCompile(`^/?repos/[^/?#]+/[^/?#]+/actions/(jobs/\d+/logs|runs/\d+/jobs)(\?[^#]*)?$`)
 
 // magusReadOnly reports a magus invocation that reads: a help request, the global
 // --dry-run, or an argv whose declared Effect is EffectRead.
