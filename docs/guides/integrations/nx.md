@@ -1,6 +1,6 @@
 ---
 title: Nx
-description: An experiment that maps an existing Nx workspace into magus with a workspace provider (nx keeps running the work, magus gets the project graph, the affected set, and the knowledge graph), without committing anything to the repo.
+description: Use the Nx project graph to select affected projects in magus and run their targets with Nx.
 tags:
   [
     nx,
@@ -9,17 +9,15 @@ tags:
     typescript,
     adoption,
     integration,
-    experimental,
+    spells/x,
   ]
 ---
 
 # Nx
 
 > [!WARNING]
-> This integration is an experiment, not a supported feature. It exists to find
-> out whether driving an Nx workspace through magus is useful at all. It ships
-> in no magus release, setup is entirely manual, and it may change or be removed
-> without notice. Expect rough edges.
+> The Nx provider lives in `spells/x`. Install it manually. It may change or
+> disappear between releases.
 
 An Nx repo already has a project model: `nx.json`, a `project.json` (or an
 inferred target set) per project, and a dependency graph Nx computes from the
@@ -66,7 +64,7 @@ Buzz spell you copy into your own repo and import from a local magusfile.
 Updating it means copying the files again.
 
 The canonical source is
-[`spells/experimental/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/experimental/nx/spell.buzz)
+[`spells/x/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/x/nx/spell.buzz)
 in the magus repository, with its slot policy beside it in `slots.buzz`, which
 the spell imports as `./slots`. Every step below runs at the root of your Nx
 workspace.
@@ -76,16 +74,16 @@ workspace.
 ```sh
 mkdir -p spells
 curl -fsSL -o spells/nx.buzz \
-  https://raw.githubusercontent.com/egladman/magus/main/spells/experimental/nx/spell.buzz
+  https://raw.githubusercontent.com/egladman/magus/main/spells/x/nx/spell.buzz
 curl -fsSL -o spells/slots.buzz \
-  https://raw.githubusercontent.com/egladman/magus/main/spells/experimental/nx/slots.buzz
+  https://raw.githubusercontent.com/egladman/magus/main/spells/x/nx/slots.buzz
 ```
 
 From a clone of the magus repository instead:
 
 ```sh
-cp <magus-checkout>/spells/experimental/nx/spell.buzz spells/nx.buzz
-cp <magus-checkout>/spells/experimental/nx/slots.buzz spells/slots.buzz
+cp <magus-checkout>/spells/x/nx/spell.buzz spells/nx.buzz
+cp <magus-checkout>/spells/x/nx/slots.buzz spells/slots.buzz
 ```
 
 **2. Write the magusfile that wires it.**
@@ -255,7 +253,7 @@ the redaction guarantee covers.
 
 ## See also
 
-- [`spells/experimental/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/experimental/nx/spell.buzz):
+- [`spells/x/nx/spell.buzz`](https://github.com/egladman/magus/blob/main/spells/x/nx/spell.buzz):
   the spell this guide copies, and the only source of truth for it
 - [Workspace providers](../../concepts/workspace/providers.md): the mechanism
 - [Secrets](../../concepts/secrets.md): how a provided project reaches a

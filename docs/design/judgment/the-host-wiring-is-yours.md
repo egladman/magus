@@ -19,7 +19,9 @@ The contract is small enough to hold in your head. `magus shell` takes
 the thing to judge on stdin, either plain text or a payload keyed by FIELD
 (`tool_input.command`, `file_path`, `prompt`), never by a host name or a tool
 name. `-o template=` renders the verdict into whatever shape the host's reply
-takes.
+takes. A host's transcript is host wiring in the same way, beside its hook
+payloads and its tool names: an adapter reads it and core never does
+([A session belongs to no agent](../principles/a-session-belongs-to-no-agent.md)).
 
 A layer that made every host work with no friction is what is being traded away
 here, and it is worth being plain about the trade. Agent hosts change their
@@ -109,4 +111,5 @@ something else is silently unjudged.
 ## See also
 
 - [The outer harness stays outside](the-outer-harness-stays-outside.md)
+- [A session belongs to no agent](../principles/a-session-belongs-to-no-agent.md)
 - [Agents guide](../../guides/integrations/agents/session-load.md)

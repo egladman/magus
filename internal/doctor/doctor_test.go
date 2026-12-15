@@ -791,6 +791,13 @@ func TestCheckVCSBaseRef(t *testing.T) {
 		t.Setenv("MAGUS_VCS_BASE_REF", "refs/does/not/exist")
 		got := checkVCSBaseRef(context.Background(), root, types.VCSOptions{})
 		assert.Equal(t, check.Fail, got.Status)
+		assert.Contains(t, got.Message, "refs/does/not/exist")
+		_, arg, ok := strings.Cut(strings.Join(got.Details, "\n"), " config set ")
+		require.True(t, ok)
+		key, value, err := config.ParseSetArg(arg)
+		require.NoError(t, err)
+		assert.Contains(t, config.KnownKeys(), key)
+		assert.Equal(t, "main", value)
 	})
 
 	t.Run("detached HEAD ok when base_ref resolves", func(t *testing.T) {

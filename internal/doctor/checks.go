@@ -553,8 +553,12 @@ func checkVCSBaseRef(ctx context.Context, root string, opts types.VCSOptions) ch
 		return check.Check{
 			Name:    "vcs-base-ref",
 			Status:  check.Fail,
-			Message: fmt.Sprintf("base_ref %q not reachable (set MAGUS_VCS_BASE_REF to a reachable ref)", res.Base),
-			Details: []string{fmt.Sprintf("%s: %v", res.Name, err)},
+			Message: fmt.Sprintf("base_ref %q not reachable", res.Base),
+			Details: []string{
+				fmt.Sprintf("%s: %v", res.Name, err),
+				"Fetch the missing history or choose a reachable ref. If main is your base, run this from the workspace root.",
+				hint.BaseRefExample(),
+			},
 		}
 	}
 

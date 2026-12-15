@@ -359,9 +359,19 @@ func (s *githubErrorSuite) TestDismissReviewAcceptsAReviewAlreadyDismissed() {
 	s.NoError(s.open().DismissReview(s.T().Context(), widgets, types.Review{ID: "12", Reviewer: "ann", Commit: headD}, "a.go changed"))
 }
 
+func (s *githubErrorSuite) TestLateMarkPreservesRenewedIntent() {
+	s.remote(
+		on("GET /repos/acme/widgets/pulls/7", 200, `{"state":"open","labels":[{"name":"merge-queue: squash"},{"name":"queue: queued"}]}`),
+		on("GET /repos/acme/widgets/pulls/7", 200, `{"state":"open","auto_merge":{"merge_method":"merge"},"labels":[{"name":"queue: queued"}]}`),
+	)
+	p := s.open()
+	s.NoError(p.Mark(s.T().Context(), widgets, types.MarkNone))
+	s.NoError(p.Mark(s.T().Context(), widgets, types.MarkKickedBack))
+}
+
 func (s *githubErrorSuite) TestMarkNamesAnInvalidLabelGitHubRefuses() {
 	s.remote(
-		on("GET /repos/acme/widgets/issues/7", 200, `{"labels": []}`),
+		on("GET /repos/acme/widgets/pulls/7", 200, `{"labels": []}`),
 		on("POST /repos/acme/widgets/labels", http.StatusUnprocessableEntity, `{"message": "Validation Failed", "errors": [{"code": "invalid", "field": "description"}]}`),
 	)
 	err := s.open().Mark(s.T().Context(), widgets, types.MarkQueued)
@@ -370,7 +380,7 @@ func (s *githubErrorSuite) TestMarkNamesAnInvalidLabelGitHubRefuses() {
 
 func (s *githubErrorSuite) TestMarkAcceptsALabelTheRepositoryAlreadyHas() {
 	s.remote(
-		on("GET /repos/acme/widgets/issues/7", 200, `{"labels": []}`),
+		on("GET /repos/acme/widgets/pulls/7", 200, `{"labels": []}`),
 		on("POST /repos/acme/widgets/labels", http.StatusUnprocessableEntity, `{"message": "Validation Failed", "errors": [{"code": "already_exists", "field": "name"}]}`),
 		on("POST /repos/acme/widgets/issues/7/labels", 200, `[]`),
 	)
@@ -379,7 +389,7 @@ func (s *githubErrorSuite) TestMarkAcceptsALabelTheRepositoryAlreadyHas() {
 
 func (s *githubErrorSuite) TestMarkNamesALabelItCannotRemove() {
 	s.remote(
-		on("GET /repos/acme/widgets/issues/7", 200, `{"labels": [{"name": "queue: kicked back"}]}`),
+		on("GET /repos/acme/widgets/pulls/7", 200, `{"labels": [{"name": "queue: kicked back"}]}`),
 		on("DELETE /repos/acme/widgets/issues/7/labels/queue: kicked back", http.StatusInternalServerError, "down"),
 	)
 	err := s.open().Mark(s.T().Context(), widgets, types.MarkNone)

@@ -2914,10 +2914,15 @@ export fun mark(req: QueueMarkRequest) > result\Result::<Ack> {
         final hdrs = hdrsRead.value!;
         final repo = req.repo;
         final number = req.id;
-        final want = req.mark;
-        final issueRead = expect(mergequeue\request("GET", url: apiBase() + "/repos/" + repo + "/issues/" + number, headers: hdrs), status: 200, what: "mark: read #{number}");
-        if (issueRead.error -> err) { return result\Result::<Ack>{ error = err }; }
-        final issue = serialize\jsonDecode(issueRead.value!);
+        final read = expect(get(apiBase() + "/repos/" + repo + "/pulls/" + number, hdrs: hdrs), status: 200, what: "mark: read #{number}");
+        if (read.error -> err) { return result\Result::<Ack>{ error = err }; }
+        final issue = serialize\jsonDecode(read.value!);
+        // A plan may predate a requeue. Never clear renewed intent or put a
+        // rejection back after the author has already requested another try.
+        var want = req.mark;
+        if (issue.q("state").stringValue() == "open" and (queueLabel(issue) != "" or issue.q("auto_merge").q("merge_method").stringValue() != "")) {
+            want = "queued";
+        }
         foreach (step in markOps(labelNames(issue), want: want)) {
             final label = step["label"] ?? "";
             if (step["op"] == "remove") {

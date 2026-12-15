@@ -451,10 +451,10 @@ func TestJudgeWithinAnswersAStuckJudgmentByTheDeadline(t *testing.T) {
 		dryRun string
 		tool   string
 	}{
-		"a command that changes state": {req: Request{Input: "touch notes.txt"}, dryRun: "magus shell --dry-run 'touch notes.txt'", tool: hookToolCommand},
-		"a file write":                 {req: Request{Input: "notes.txt", IsPath: true}, dryRun: "magus shell --dry-run --path notes.txt", tool: hookToolWrite},
-		"a command that reads":         {req: Request{Input: "ls -la"}, dryRun: "magus shell --dry-run 'ls -la'", tool: hookToolCommand},
-		"a host's read":                {req: Request{Input: read}, dryRun: "magus shell --dry-run", tool: hookToolCommand},
+		"a command that changes state": {req: Request{Input: "touch notes.txt"}, dryRun: "magus --dry-run shell 'touch notes.txt'", tool: hookToolCommand},
+		"a file write":                 {req: Request{Input: "notes.txt", IsPath: true}, dryRun: "magus --dry-run shell --path notes.txt", tool: hookToolWrite},
+		"a command that reads":         {req: Request{Input: "ls -la"}, dryRun: "magus --dry-run shell 'ls -la'", tool: hookToolCommand},
+		"a host's read":                {req: Request{Input: read}, dryRun: "magus --dry-run shell", tool: hookToolCommand},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -579,23 +579,23 @@ func (s *LapseReasonSuite) TestACommandNamesItsDryRun() {
 		"stopping its inspect phase; its slowest host call, job.forkObservations, took 300ms. "+
 		"Nothing ran, and this is no verdict on the call. "+
 		"Finish the same judgment off the hook, bounded at 2m0s, then retry the call:\n"+
-		`  magus shell --dry-run "git push origin it's"`, reason)
+		`  magus --dry-run shell "git push origin it's"`, reason)
 }
 
 func (s *LapseReasonSuite) TestAWriteNamesItsPath() {
 	reason := lapseReason(judgedCall{what: "this file write", path: "/tmp/a b.go"}, s.lapse(), false)
-	s.True(strings.HasSuffix(reason, "\n  magus shell --dry-run --path '/tmp/a b.go'"), reason)
+	s.True(strings.HasSuffix(reason, "\n  magus --dry-run shell --path '/tmp/a b.go'"), reason)
 }
 
 func (s *LapseReasonSuite) TestACallWithNoLineSaysToPipeIt() {
 	reason := lapseReason(judgedCall{what: "a subagent spawn"}, s.lapse(), false)
-	s.True(strings.HasSuffix(reason, "magus shell --dry-run, with the same call on stdin"), reason)
+	s.True(strings.HasSuffix(reason, "magus --dry-run shell, with the same call on stdin"), reason)
 }
 
 func (s *LapseReasonSuite) TestADryRunSaysToReportIt() {
 	reason := lapseReason(judgedCall{what: "this command", command: "ls"}, s.lapse(), true)
 	s.Contains(reason, "A dry run is bounded at 2m0s, and a rule that outlasts it is a rule that hangs: report it.")
-	s.NotContains(reason, "magus shell --dry-run")
+	s.NotContains(reason, "magus --dry-run shell")
 }
 
 // A workspace rule's lapse names the host call that held the judgment, as the whole
@@ -654,7 +654,7 @@ func TestLapsedRuleLoadRefusesAWriteAndARead(t *testing.T) {
 	read := Judge(ctx, deps, Request{Host: "claude-code", Session: "s1", Input: "ls"})
 	assert.Equal(t, verdict.Deny, read.Decision)
 	assert.Contains(t, read.Reason, "Not judged: magus did not finish judging this command: ")
-	assert.Contains(t, read.Reason, "magus shell --dry-run ls")
+	assert.Contains(t, read.Reason, "magus --dry-run shell ls")
 }
 
 // A dry run grades for a person at a terminal, a fork or a verb's own edit, so its rules

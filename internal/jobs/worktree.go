@@ -1047,8 +1047,12 @@ func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
 			return !Editing(r) || !samePath(r.CheckoutRoot, checkout) && (!r.Worktree.Standing() || !samePath(r.Worktree.Root, checkout))
 		})
 		if len(holders) > 0 {
-			why := fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary until the root or an unleased caller runs `%s`",
-				holders[0].ID, PinCommand(holders[0].ID))
+			why := fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary", holders[0].ID)
+			// PinBinary pins only a row that owns a standing worktree there.
+			if i := slices.IndexFunc(holders, func(r job.Job) bool { return r.Worktree.Standing() && samePath(r.Worktree.Root, checkout) }); i >= 0 {
+				why = fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary until the root or an unleased caller runs `%s`",
+					holders[i].ID, PinCommand(holders[i].ID))
+			}
 			return Unpinned{Why: why, Holders: holders}, nil
 		}
 		return Unpinned{Why: "no live job row records it as its checkout's binary", Unheld: true}, nil

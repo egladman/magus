@@ -99,6 +99,10 @@ saying it, delete it here.
   instructions in `.agents/loops/`.
 - Before a push, run one passing narrow run over each changed file and nothing wider.
   GitHub Actions runs `ci` on the pull request.
+- Merging the base into a branch reruns no test locally: GitHub Actions runs them on
+  that commit. `magus job wait` decides this from parents and trees, never the message.
+  A derived check owes no run when the job changed no source in its project.
+  A declared check stays owed, and so does a file edited in the merge.
 - Never run `magus run ci <project>` or `magus affected ci` locally. The one exception
   is `magus affected ci` when a change moves packages, renames, or edits a magusfile.
   A job's check is a narrow target over what it writes, never `ci`.
@@ -134,6 +138,9 @@ can load the workspace skills.
   under `magusfiles/`. A script a person or an agent runs goes in `hack/`. A workflow's
   Buzz goes under `.github/actions/`. Directory names are singular. The layout is built
   in stages ([ADR 0077](docs/decisions/0077-hack-is-emptied-before-it-is-judged.md)).
+- Core holds no agent host or model provider format. A host's transcript is read
+  by its adapter. The agent record joins to the job, never the other way
+  ([design](docs/design/principles/a-session-belongs-to-no-agent.md)).
 - New generated output goes in a `gen/` dir. A method set is written by hand
   (`types/enums.go`).
 - A type a magusfile or script reads lives in `types/`, not behind an alias.

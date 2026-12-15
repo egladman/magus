@@ -202,6 +202,9 @@ func TestCheckNoiseSeparatesTheTwoRecordings(t *testing.T) {
 
 	warning := "$ magus run ci\n\x1b[33m[warn]\x1b[0m probe failed\n"
 	for _, allowFailures := range []bool{false, true} {
+		if err := checkNoise("[error] [MGS1062] missing dependency", allowFailures); err == nil {
+			t.Errorf("a configuration error must be refused with allowFailures=%v", allowFailures)
+		}
 		if err := checkNoise(warning, allowFailures); err == nil {
 			t.Errorf("a [warn] must be refused with allowFailures=%v", allowFailures)
 		}

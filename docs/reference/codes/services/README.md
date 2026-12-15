@@ -7,11 +7,9 @@ tags: [services, diagnostics, error codes, MGS5xxx, service op, doctor, sharing]
 
 # Services diagnostics
 
-Codes in the `MGS5xxx` range flag problems with long-running [service ops](../../../concepts/operations.md): services that will run as separate processes when they
-look like they should be one shared instance, and (later) op invocations that
-contradict their declared kind. Magus raises them at run time (as a typed
-`DiagnosticError`) and, where applicable, as a `magus doctor` health check so the
-gap is visible before the work runs.
+Check how the target starts and stops the process. A command must finish
+on its own. A [service](../../../concepts/operations.md) must remain in
+the foreground so magus can supervise it.
 
 ## Codes
 

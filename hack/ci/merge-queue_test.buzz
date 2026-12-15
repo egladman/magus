@@ -1,0 +1,12 @@
+import "assert";
+import "./hack/ci/merge-queue" as queue;
+
+test "a new intent supersedes a rejection only on the live queued head" {
+    final pull = `{"state":"open","head":{"sha":"new","repo":{"full_name":"o/r"}},"base":{"ref":"main"},"labels":[{"name":"merge-queue: squash"},{"name":"queue: kicked back"}]}`;
+    final edit = queue\intentLabels(pull, head: "new", base: "main", repo: "o/r").value!;
+    assert\equal(edit, want: ["--remove-label", "queue: kicked back", "--add-label", "queue: queued"], message: "replace only the queue mark");
+    assert\equal(queue\intentLabels(pull, head: "old", base: "main", repo: "o/r").value!.len(), want: 0, message: "late event");
+    assert\equal(queue\intentLabels(pull, head: "new", base: "main", repo: "other/r").value!.len(), want: 0, message: "fork");
+    final rejected = `{"state":"open","head":{"sha":"new","repo":{"full_name":"o/r"}},"base":{"ref":"main"},"labels":[{"name":"queue: kicked back"}]}`;
+    assert\equal(queue\intentLabels(rejected, head: "new", base: "main", repo: "o/r").value!.len(), want: 0, message: "withdrawn intent");
+}

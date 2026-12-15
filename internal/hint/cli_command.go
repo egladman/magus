@@ -44,6 +44,11 @@ func (c Command) String() string { return c.StringAs(BinaryName()) }
 // QueryOutput.With(ref, "--open") => "magus query output <ref> --open".
 func (c Command) With(args ...string) string { return c.WithAs(BinaryName(), args...) }
 
+// BaseRefExample shows how to persist a comparison ref in the workspace.
+func BaseRefExample() string {
+	return ConfigSet.With("key=vcs.base_ref,value=main")
+}
+
 // StringAs renders the bare invocation spelled with bin instead of this process's
 // own invocation. For a renderer whose reader is not this process (a doc committed
 // to the repo, generated once and read by whoever checks it out), the live

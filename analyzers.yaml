@@ -2184,7 +2184,7 @@ proofread:
     spells/endoflife-date/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, doc-path: 2}
     spells/enums.go: {code-comment-budget: 1}
     spells/examples/typescript/dev-server.buzz: {code-comment-sentence: 1}
-    spells/experimental/nx/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 2, comment-caps: 6, doc-path: 2}
+    spells/x/nx/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 2, comment-caps: 6, doc-path: 2}
     spells/git/hooks.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-history: 4}
     spells/github/actions/spell.buzz: {banner: 2, code-comment-budget: 20, code-comment-sentence: 39, comment-caps: 29, doc-path: 4}
     spells/github/review/spell.buzz: {code-comment-budget: 23, code-comment-sentence: 30, comment-caps: 28, comment-history: 1}
