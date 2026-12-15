@@ -311,20 +311,25 @@ func pruneBeforeFork(ctx context.Context, store *jobs.Store) {
 	}
 	ended, err := store.Prune(ctx, jobs.PruneOptions{DryRun: globalCfg.DryRun})
 	if err != nil {
-		slog.InfoContext(ctx, fmt.Sprintf("the jobs nobody is working were not ended before this fork: %v; `%s` names each",
-			err, hint.JobPrune.With("--dry-run")), attr.Notice("note"))
+		slog.InfoContext(ctx, fmt.Sprintf("the jobs nobody is working were not ended before this fork; `%s` names each",
+			hint.JobPrune.With("--dry-run")), attr.Error(err), attr.Notice("note"))
 		return
 	}
 	if len(ended) == 0 {
 		return
 	}
-	jobs.PrintPruned(os.Stderr, ended, globalCfg.DryRun)
+	var printed strings.Builder
+	jobs.PrintPruned(&printed, ended, globalCfg.DryRun)
 	ids := make([]string, len(ended))
 	for i, e := range ended {
 		ids[i] = e.ID
 	}
-	if err := endWorktrees(ctx, os.Stderr, store, ids...); err != nil {
-		slog.InfoContext(ctx, fmt.Sprintf("an ended job's checkout was not removed: %v", err), attr.Notice("note"))
+	err = endWorktrees(ctx, &printed, store, ids...)
+	for _, line := range strings.Split(strings.TrimSpace(printed.String()), "\n") {
+		slog.InfoContext(ctx, line, attr.Notice("note"))
+	}
+	if err != nil {
+		slog.InfoContext(ctx, "an ended job's checkout was not removed", attr.Error(err), attr.Notice("note"))
 	}
 }
 
