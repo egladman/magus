@@ -115,20 +115,37 @@ func placedRows(rows []job.Job, root string) []job.Job {
 	return out
 }
 
-// placeWith places work against every integration base. A head already read
-// against a base or a change head is answered from missingCommitsFile.
+// placeWith places work against every integration base. A row the read ran
+// out of time for is placeUnread and says so, so ctx's deadline never costs
+// the rows already placed.
 func placeWith(ctx context.Context, driver types.VCSDriver, root string, work []job.Job, open OpenChanges, now time.Time) ([]workPlace, string, error) {
-	bases, note, err := integrationBases(ctx, driver, root)
+	r, note, err := newPlaceRead(ctx, driver, root, open, now)
 	if err != nil {
 		return nil, "", err
 	}
+	out := r.rows(ctx, work)
+	carriedNote := markCarried(ctx, driver, root, r.bases, out)
+	if err := recordPlacedMain(root, out); err != nil {
+		slog.WarnContext(ctx, "heads on a base not stored, so retention keeps their rows", attr.Component("magus"), attr.Error(err))
+	}
+	return out, joinNotes(note, carriedNote), nil
+}
+
+// newPlaceRead reads what every row is placed against: the bases, the branch
+// tips and upstreams, and open's usable changes. The note names what the
+// remote or the change list left unread.
+func newPlaceRead(ctx context.Context, driver types.VCSDriver, root string, open OpenChanges, now time.Time) (placeRead, string, error) {
+	bases, note, err := integrationBases(ctx, driver, root)
+	if err != nil {
+		return placeRead{}, "", err
+	}
 	tips, err := driver.BranchHeads(ctx, root)
 	if err != nil {
-		return nil, "", fmt.Errorf("the branch heads: %w", err)
+		return placeRead{}, "", fmt.Errorf("the branch heads: %w", err)
 	}
 	upstreams, err := branchUpstreams(ctx, driver, root)
 	if err != nil {
-		return nil, "", fmt.Errorf("the branch upstreams: %w", err)
+		return placeRead{}, "", fmt.Errorf("the branch upstreams: %w", err)
 	}
 	// A list too old to trust is ForkFacts' ChangesUnread, never a note.
 	var changes []qtypes.Change
@@ -136,63 +153,50 @@ func placeWith(ctx context.Context, driver types.VCSDriver, root string, work []
 	if why, _ := changeListUnread(open, now); why == "" {
 		changes, changeNote = fetchedChanges(ctx, driver, root, open)
 	}
-	r := placeRead{driver: driver, root: root, bases: bases, tips: tips, upstreams: upstreams, changes: changes,
-		answers: readMissingCache(root), mu: &sync.Mutex{}, onBase: readPlacedMain(root)}
+	return placeRead{driver: driver, root: root, bases: bases, tips: tips, upstreams: upstreams, changes: changes,
+		answers: readMissingCache(root), mu: &sync.Mutex{}, onBase: readPlacedMain(root)}, joinNotes(note, changeNote), nil
+}
+
+// rows places each of work, in order. Once ctx ends, a row not yet proved on
+// a base is [placeRead.skipped]: a read ctx cut short would otherwise place it
+// as local.
+func (r placeRead) rows(ctx context.Context, work []job.Job) []workPlace {
 	out := make([]workPlace, len(work))
 	var g errgroup.Group
 	g.SetLimit(branchReadWorkers)
 	for i, row := range work {
 		g.Go(func() error {
-			if err := ctx.Err(); err != nil {
-				return err
+			if ctx.Err() == nil {
+				out[i] = r.place(ctx, row)
 			}
-			out[i] = r.place(ctx, row)
+			if ctx.Err() != nil && out[i].Place != placeMain && row.Head != "" {
+				out[i] = r.skipped(row)
+			}
 			return nil
 		})
 	}
-	// A row skipped because the deadline passed would read as placed.
-	waitErr := g.Wait()
-	if err := r.answers.write(append(slices.Clone(bases), changeHeads(changes)...)...); err != nil {
+	_ = g.Wait()
+	if err := r.answers.write(append(slices.Clone(r.bases), changeHeads(r.changes)...)...); err != nil {
 		slog.WarnContext(ctx, "missing-commit answers not stored", attr.Component("magus"), attr.Error(err))
 	}
-	if waitErr != nil {
-		return nil, "", fmt.Errorf("the finished rows: %w", waitErr)
-	}
-	carriedNote := markCarried(ctx, driver, root, out)
-	if err := recordPlacedMain(root, out); err != nil {
-		slog.WarnContext(ctx, "heads on a base not stored, so retention keeps their rows", attr.Component("magus"), attr.Error(err))
-	}
-	return out, joinNotes(note, changeNote, carriedNote), nil
+	return out
 }
 
 // markCarried sets CarriedBy on each waiting place whose head is an ancestor
-// of another waiting place's head, naming the outermost such head. A pair
-// whose ancestry cannot be read stays two places, and the note says so.
-func markCarried(ctx context.Context, driver types.VCSDriver, root string, placed []workPlace) string {
+// of another waiting place's head, naming the outermost such head. The note
+// names each head whose commits did not read: it carries nothing.
+func markCarried(ctx context.Context, driver types.VCSDriver, root string, bases []string, placed []workPlace) string {
 	var heads []string
 	for _, p := range placed {
 		if p.Waiting() && !slices.Contains(heads, p.Head) {
 			heads = append(heads, p.Head)
 		}
 	}
-	slices.Sort(heads)
-	above := map[string][]string{}
-	var unread []string
-	for _, a := range heads {
-		for _, b := range heads {
-			if a == b {
-				continue
-			}
-			carried, err := driver.IsAncestor(ctx, root, a, b)
-			if err != nil {
-				unread = append(unread, fmt.Sprintf("%s in %s", a[:min(len(a), 12)], b[:min(len(b), 12)]))
-				continue
-			}
-			if carried {
-				above[a] = append(above[a], b)
-			}
-		}
+	if len(heads) < 2 {
+		return ""
 	}
+	slices.Sort(heads)
+	above, unread := headsAbove(ctx, driver, root, bases, heads)
 	tipOf := map[string]string{}
 	for a, bs := range above {
 		for _, b := range bs {
@@ -207,9 +211,42 @@ func markCarried(ctx context.Context, driver types.VCSDriver, root string, place
 		}
 	}
 	if len(unread) > 0 {
-		return fmt.Sprintf("whether a head is an ancestor of another did not read, so these stay separate places: %s", strings.Join(unread, ", "))
+		return fmt.Sprintf("the commits of %d waiting head(s) did not read, so no head is folded into them: %s", len(unread), strings.Join(unread, ", "))
 	}
 	return ""
+}
+
+// headsAbove maps each head to the heads it is an ancestor of, and names the
+// heads that did not read. No base holds a waiting head, so its descendants
+// list it among their commits off a base.
+func headsAbove(ctx context.Context, driver types.VCSDriver, root string, bases, heads []string) (above map[string][]string, unread []string) {
+	above = map[string][]string{}
+	if len(bases) == 0 {
+		return above, []string{"no base to measure from"}
+	}
+	var mu sync.Mutex
+	var g errgroup.Group
+	g.SetLimit(branchReadWorkers)
+	for _, tip := range heads {
+		g.Go(func() error {
+			commits, err := driver.RangeCommits(ctx, root, bases[0], tip, nil)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				unread = append(unread, tip[:min(len(tip), 12)])
+				return nil
+			}
+			for _, c := range commits {
+				if c.ID != tip && slices.Contains(heads, c.ID) {
+					above[c.ID] = append(above[c.ID], tip)
+				}
+			}
+			return nil
+		})
+	}
+	_ = g.Wait()
+	slices.Sort(unread)
+	return above, unread
 }
 
 // changeListUnread says why open places no row on an open change, and the
@@ -296,13 +333,13 @@ func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
 		}
 		return r.unread(p, "no head is recorded: "+why)
 	}
-	if _, err := r.driver.FindCommit(ctx, r.root, row.Head); err != nil {
-		return r.unread(p, fmt.Sprintf("its head %s is not in this repository: %v", p.Name(), err))
-	}
 	p.Branch = r.branchAt(row)
 	if r.onBase[placedMain{ID: row.ID, Head: row.Head}] {
 		p.Place = placeMain
 		return p
+	}
+	if _, err := r.driver.FindCommit(ctx, r.root, row.Head); err != nil {
+		return r.unread(p, fmt.Sprintf("its head %s is not in this repository: %v", row.Head[:min(len(row.Head), 12)], err))
 	}
 	checkpoint := checkpointRevision(row.Checkpoint)
 	missing, err := r.lacking(ctx, row.Head, checkpoint)
@@ -334,6 +371,13 @@ func (r placeRead) unread(p workPlace, why string) workPlace {
 	p.Fix = fmt.Sprintf("restore the commit, or have a person set it aside: `%s` with {\"api_version\":%q,\"id\":%q,\"left_unmerged\":\"<why>\"}",
 		hint.JobApply.With("--stdin"), job.APIVersion, p.Job)
 	return p
+}
+
+// skipped is row as placeUnread because the read's time ran out first.
+func (r placeRead) skipped(row job.Job) workPlace {
+	return workPlace{Job: row.ID, Head: row.Head, Place: placeUnread,
+		Why: "the read ran out of time before it placed this row",
+		Fix: "read again: each answer is stored, so the next read places more"}
 }
 
 // branchAt is the local branch standing at row's head: the one named for the
