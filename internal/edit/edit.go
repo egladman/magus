@@ -480,9 +480,7 @@ func (p *Plan) Digest() string {
 	h := sha256.New()
 	for _, f := range p.files {
 		fmt.Fprintf(h, "%s\x00%s\x00%s\n", f.path, f.digestBefore, f.digestAfter)
-		if len(p.moves) > 0 {
-			fmt.Fprintf(h, "%o\n", f.mode)
-		}
+		fmt.Fprintf(h, "%o\n", f.mode)
 	}
 	for _, m := range p.moves {
 		fmt.Fprintf(h, "move\x00%s\x00%s\n", m.From, m.To)

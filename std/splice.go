@@ -305,22 +305,31 @@ func committedFiles(ctx context.Context, root string) edit.CommittedFile {
 func leaseGrade(ctx context.Context) func(string, []types.Move) []edit.Option {
 	preview := context.WithValue(ctx, editPreviewKey{}, true)
 	return func(root string, moves []types.Move) []edit.Option {
-		renamed := make(map[string]bool, 2*len(moves))
+		sources := make(map[string]bool, len(moves))
+		dests := make(map[string]bool, len(moves))
 		for _, m := range moves {
-			renamed[m.From], renamed[m.To] = true, true
+			sources[m.From], dests[m.To] = true, true
 		}
-		grade := func(ctx context.Context) func(rel string, _, after []byte) (string, string) {
-			return func(rel string, _, after []byte) (string, string) {
+		grade := func(ctx context.Context) func(rel string, before, after []byte) (string, string) {
+			return func(rel string, before, after []byte) (string, string) {
 				abs := filepath.Join(root, filepath.FromSlash(rel))
 				if err := checkWrite(ctx, abs); err != nil {
 					return "", err.Error()
 				}
-				// Resolve rejects edits sharing either endpoint of a move.
-				if _, ok := EditJudgeFromContext(ctx); renamed[rel] && ok && types.ActiveDispatchFromContext(ctx) == nil {
+				// A moved source is removed, so only its name is graded. The destination
+				// takes the source's bytes, so its content is graded too.
+				_, judged := EditJudgeFromContext(ctx)
+				moving := judged && types.ActiveDispatchFromContext(ctx) == nil
+				if moving && sources[rel] && after == nil {
 					if err := checkNamespaceEdit(ctx, abs); err != nil {
 						return "", err.Error()
 					}
 					return "", ""
+				}
+				if moving && dests[rel] && before == nil {
+					if err := checkNamespaceEdit(ctx, abs); err != nil {
+						return "", err.Error()
+					}
 				}
 				if err := checkEdit(ctx, abs, replacing(after)); err != nil {
 					return "", err.Error()

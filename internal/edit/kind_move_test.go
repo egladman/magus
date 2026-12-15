@@ -37,23 +37,43 @@ func (s *MoveSuite) TestMoveKeepsBytesAndMode() {
 	s.Equal(os.FileMode(0o750), info.Mode().Perm())
 }
 
-func (s *MoveSuite) TestRefusesConflictingEndpoints() {
+func (s *MoveSuite) refusesMove(req Request) {
 	root := writeFiles(s.T(), map[string]string{"a": "one", "b": "two"})
-	move := types.Move{From: "a", To: "new"}
-	for _, req := range []Request{
-		{Moves: []types.Move{{From: "../outside", To: "new"}}},
-		{Moves: []types.Move{{From: "a", To: "../outside"}}},
-		{Moves: []types.Move{{From: "a", To: "./a"}}},
-		{Moves: []types.Move{{From: "missing", To: "new"}}},
-		{Moves: []types.Move{{From: "a", To: "b"}}},
-		{Moves: []types.Move{move, {From: "b", To: "./new"}}},
-		{Moves: []types.Move{move}, Removes: []string{"a"}},
-		{Moves: []types.Move{move}, Creates: []Creation{{Path: "new"}}},
-	} {
-		p := Resolve(root, req)
-		s.Empty(p.Moves())
-		s.ErrorIs(p.Apply(), ErrRefused, "%+v", req)
-	}
+	p := Resolve(root, req)
+	s.Empty(p.Moves())
+	s.ErrorIs(p.Apply(), ErrRefused, "%+v", req)
+}
+
+func (s *MoveSuite) TestRefusesSourceOutsideTheWorkspace() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "../outside", To: "new"}}})
+}
+
+func (s *MoveSuite) TestRefusesDestinationOutsideTheWorkspace() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "a", To: "../outside"}}})
+}
+
+func (s *MoveSuite) TestRefusesMoveOntoItself() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "a", To: "./a"}}})
+}
+
+func (s *MoveSuite) TestRefusesMissingSource() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "missing", To: "new"}}})
+}
+
+func (s *MoveSuite) TestRefusesExistingDestination() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "a", To: "b"}}})
+}
+
+func (s *MoveSuite) TestRefusesTwoMovesToOneDestination() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "a", To: "new"}, {From: "b", To: "./new"}}})
+}
+
+func (s *MoveSuite) TestRefusesMoveOfARemovedSource() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "a", To: "new"}}, Removes: []string{"a"}})
+}
+
+func (s *MoveSuite) TestRefusesMoveOntoACreatedFile() {
+	s.refusesMove(Request{Moves: []types.Move{{From: "a", To: "new"}}, Creates: []Creation{{Path: "new"}}})
 }
 
 func (s *MoveSuite) TestLateDestinationRestoresSource() {
@@ -62,25 +82,24 @@ func (s *MoveSuite) TestLateDestinationRestoresSource() {
 	s.Require().Empty(p.Refused())
 	s.Require().NoError(os.WriteFile(filepath.Join(root, "b"), []byte("other"), 0o600))
 	s.Error(p.Apply())
-	for name, want := range map[string]string{"a": "original", "b": "other"} {
-		got, err := os.ReadFile(filepath.Join(root, name))
-		s.Require().NoError(err)
-		s.Equal(want, string(got))
-	}
+	s.Equal("original", readFile(s.T(), root, "a"))
+	s.Equal("other", readFile(s.T(), root, "b"))
 }
 
-func (s *MoveSuite) TestBothEndpointsMustPassPolicy() {
+func (s *MoveSuite) denyEndpoint(denied string) {
 	root := writeFiles(s.T(), map[string]string{"a": "original"})
-	for _, denied := range []string{"a", "b"} {
-		grade := func(rel string, _, _ []byte) (string, string) {
-			if rel == denied {
-				return "ownership", "outside lease"
-			}
-			return "", ""
+	grade := func(rel string, _, _ []byte) (string, string) {
+		if rel == denied {
+			return "ownership", "outside lease"
 		}
-		p := Resolve(root, Request{Moves: []types.Move{{From: "a", To: "b"}}}, WithGrade(grade))
-		s.ErrorIs(p.Apply(), ErrRefused)
-		s.FileExists(filepath.Join(root, "a"))
-		s.NoFileExists(filepath.Join(root, "b"))
+		return "", ""
 	}
+	p := Resolve(root, Request{Moves: []types.Move{{From: "a", To: "b"}}}, WithGrade(grade))
+	s.ErrorIs(p.Apply(), ErrRefused)
+	s.FileExists(filepath.Join(root, "a"))
+	s.NoFileExists(filepath.Join(root, "b"))
 }
+
+func (s *MoveSuite) TestSourceMustPassPolicy() { s.denyEndpoint("a") }
+
+func (s *MoveSuite) TestDestinationMustPassPolicy() { s.denyEndpoint("b") }

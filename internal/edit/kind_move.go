@@ -67,6 +67,8 @@ func (p *Plan) resolveMoves(moves []types.Move, busy func(string) bool) {
 	slices.SortFunc(p.moves, func(a, b types.Move) int { return cmp.Compare(a.From, b.From) })
 }
 
+// Moves are the moves [Resolve] accepted, sorted by source. Empty for a
+// refused plan.
 func (p *Plan) Moves() []types.Move {
 	if len(p.refused) > 0 {
 		return nil

@@ -183,34 +183,76 @@ func (s *SpliceModuleSuite) TestAChangeWithNoKindIsThePlansRefusal() {
 	s.Equal("package a\n\nvar x = 1\n", s.read("a.go"))
 }
 
-func (s *SpliceModuleSuite) TestMoveGradesBothNamesAndKeepsContentChecks() {
-	s.write("allowed/input.go", "original")
-	for _, m := range []types.Move{
-		{From: "a.go", To: "allowed/output.go"},
-		{From: "allowed/input.go", To: "outside.go"},
-		{From: "allowed/input.go", To: "allowed/claimed.go"},
-	} {
-		p := s.plan(s.leased(), types.SpliceChange{Kind: types.ChangeMove, Path: m.From, To: m.To})
-		s.NotEmpty(p.Refused, "%+v", m)
-	}
+func (s *SpliceModuleSuite) refusesLeasedMove(from, to string) {
+	p := s.plan(s.leased(), types.SpliceChange{Kind: types.ChangeMove, Path: from, To: to})
+	s.NotEmpty(p.Refused, "%s to %s", from, to)
+}
 
-	var names []string
+func (s *SpliceModuleSuite) TestMoveRefusesADestinationOutsideTheLease() {
+	s.write("allowed/input.go", "original")
+	s.refusesLeasedMove("a.go", "allowed/output.go")
+}
+
+func (s *SpliceModuleSuite) TestMoveRefusesADestinationOutsideTheLeaseFromInside() {
+	s.write("allowed/input.go", "original")
+	s.refusesLeasedMove("allowed/input.go", "outside.go")
+}
+
+func (s *SpliceModuleSuite) TestMoveRefusesAClaimedDestination() {
+	s.write("allowed/input.go", "original")
+	s.refusesLeasedMove("allowed/input.go", "allowed/claimed.go")
+}
+
+func (s *SpliceModuleSuite) TestMoveGradesTheSourceByNameAndTheDestinationByContent() {
+	want := s.read("a.go")
+	type graded struct{ before, after string }
+	seen := map[string]graded{}
 	ctx := WithEditJudge(s.inRoot(), EditJudge{
 		Covers: func(context.Context, string) bool { return true },
 		Grade: func(_ context.Context, name string, before, after []byte) error {
-			if before != nil || after != nil {
-				return errors.New("content edit")
-			}
-			names = append(names, filepath.Base(name))
+			seen[filepath.Base(name)] = graded{string(before), string(after)}
 			return nil
 		},
 	})
 	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+
 	s.Empty(s.plan(ctx, move).Refused)
-	s.ElementsMatch([]string{"a.go", "b.go"}, names)
+
+	s.Equal(graded{}, seen["a.go"])
+	s.Equal(graded{after: want}, seen["b.go"])
+}
+
+func (s *SpliceModuleSuite) TestMoveRefusesDestinationContentTheJudgeDenies() {
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, _ string, _, after []byte) error {
+			if len(after) > 0 {
+				return errors.New("content denied")
+			}
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
+
+	s.NotEmpty(s.plan(ctx, move).Refused)
+}
+
+func (s *SpliceModuleSuite) TestMoveBesideAContentEditStillGradesTheEdit() {
+	ctx := WithEditJudge(s.inRoot(), EditJudge{
+		Covers: func(context.Context, string) bool { return true },
+		Grade: func(_ context.Context, name string, _, _ []byte) error {
+			if filepath.Base(name) == "c.go" {
+				return errors.New("content edit")
+			}
+			return nil
+		},
+	})
+	move := types.SpliceChange{Kind: types.ChangeMove, Path: "a.go", To: "b.go"}
 	create := types.SpliceChange{Kind: types.ChangeCreate, Path: "c.go", New: "content"}
+
 	s.NotEmpty(s.plan(ctx, move, create).Refused)
 }
+
 
 func (s *SpliceModuleSuite) TestMovePreviewAndApply() {
 	ctx := s.inRoot()
