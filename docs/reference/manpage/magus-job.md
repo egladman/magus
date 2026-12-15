@@ -95,7 +95,7 @@ them and magus describe job prints one job's terms.
 : The one check this job runs, as \<target\> \<project\> [-- args] (the \`magus run\` is implied)
 
 **--checkout** *string*
-: Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once the job ends unless it holds work
+: Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once no live job uses it unless it holds work
 
 **--checkpoint** *magus vcs checkpoint -o name*
 : The working state this job is handed, as magus vcs checkpoint -o name prints it

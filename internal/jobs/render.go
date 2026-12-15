@@ -388,7 +388,7 @@ func PrintWorktree(out io.Writer, row job.Job, built bool) {
 		fmt.Fprintf(out, "checkout %s: adopted for job %s at %.12s; its holder takes it there with `%s`, and magus never removes it\n",
 			wt.Root, row.ID, wt.Base, hint.JobExec.With(row.ID))
 	default:
-		fmt.Fprintf(out, "checkout %s: made for job %s at %.12s; its holder takes it there with `%s`, and magus removes it once the job ends unless it holds work\n",
+		fmt.Fprintf(out, "checkout %s: made for job %s at %.12s; its holder takes it there with `%s`, and magus removes it once no live job uses it unless it holds work\n",
 			wt.Root, row.ID, wt.Base, hint.JobExec.With(row.ID))
 		switch {
 		case built:

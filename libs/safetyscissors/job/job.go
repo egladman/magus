@@ -540,7 +540,8 @@ type Job struct {
 }
 
 // Worktree is the checkout a fork made or adopted for one job. One the fork made (Made)
-// is removed once the job ends unless that would lose work.
+// is removed once no live job uses it, unless that would lose work. Every live job whose
+// Worktree names the directory holds it, made or adopted.
 type Worktree struct {
 	// Root is the checkout's top level, absolute.
 	Root string `json:"root" yaml:"root"`
@@ -562,7 +563,7 @@ type Worktree struct {
 	// removed.
 	Kept string `json:"kept,omitempty" yaml:"kept,omitempty"`
 	// Made is true when the job's fork created the checkout, the one kind the caller
-	// removes once the job ends. An adopted checkout reads false.
+	// removes, once no live job uses it. An adopted checkout reads false.
 	Made bool `json:"made" yaml:"made,omitempty"`
 }
 
