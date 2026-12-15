@@ -176,7 +176,11 @@ func write(outDir string, log io.Writer) error {
 
 	for _, name := range names {
 		d := builtins[name]
-		if err := os.WriteFile(filepath.Join(outDir, name+".md"), []byte(renderSpell(d)), 0o644); err != nil {
+		page, err := renderSpell(d)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(outDir, name+".md"), []byte(page), 0o644); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
@@ -258,18 +262,44 @@ func pruneUnregistered(dir string, keep []string) error {
 	return nil
 }
 
-func renderSpell(d spells.Descriptor) string {
+func spellFrontmatter(d spells.Descriptor) (docs.Frontmatter, error) {
 	meta := spellMeta[d.Name]
-	var b strings.Builder
-
+	entry, ok := spells.EntryPath(meta.dir)
+	if !ok {
+		return docs.Frontmatter{}, fmt.Errorf("spell %s: %q holds no spell", d.Name, meta.dir)
+	}
 	tags := append([]string{d.Name, "spell"}, meta.tags...)
 	tags = append(tags, "tools")
-	docs.WriteFrontmatter(&b, docs.Frontmatter{
+	return docs.Frontmatter{
 		Title:         d.Name + " spell",
 		Description:   meta.description,
-		GeneratedFrom: "libs/spell/" + spells.EntryPath(meta.dir),
+		GeneratedFrom: "libs/spell/" + entry,
 		Tags:          dedupe(tags),
-	})
+	}, nil
+}
+
+func sourceOpDocs(d spells.Descriptor) (map[string]string, error) {
+	opDocs, err := parseOpDocs(spellMeta[d.Name].dir)
+	if err != nil {
+		return nil, err
+	}
+	if op := d.SymbolIndexer.OpName(); op != "" && op != spells.DefaultSymbolIndexOp {
+		if doc, ok := opDocs[spells.DefaultSymbolIndexOp]; ok {
+			opDocs[op] = doc
+			delete(opDocs, spells.DefaultSymbolIndexOp)
+		}
+	}
+	return opDocs, nil
+}
+
+func renderSpell(d spells.Descriptor) (string, error) {
+	meta := spellMeta[d.Name]
+	front, err := spellFrontmatter(d)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	docs.WriteFrontmatter(&b, front)
 
 	fmt.Fprintf(&b, "# %s\n\n", d.Name)
 	fmt.Fprintf(&b, "%s\n\n", meta.intro)
@@ -297,12 +327,9 @@ func renderSpell(d spells.Descriptor) string {
 		fmt.Fprintf(&b, "**Opaque:** yes (its outputs are not enumerable, so magus treats the whole workspace as the cache input).\n\n")
 	}
 
-	opDocs := parseOpDocs(meta.dir)
-	if op := d.SymbolIndexer.OpName(); op != "" && op != spells.DefaultSymbolIndexOp {
-		if doc, ok := opDocs[spells.DefaultSymbolIndexOp]; ok {
-			opDocs[op] = doc
-			delete(opDocs, spells.DefaultSymbolIndexOp)
-		}
+	opDocs, err := sourceOpDocs(d)
+	if err != nil {
+		return "", err
 	}
 	ops := d.OpNames()
 
@@ -355,7 +382,7 @@ func renderSpell(d spells.Descriptor) string {
 		}
 	}
 
-	return b.String()
+	return b.String(), nil
 }
 
 // writeArgsSection emits the "Passing arguments to ops" reference: the options
@@ -435,22 +462,21 @@ func injectSpellList(path string, builtins map[string]spells.Descriptor, names [
 	return os.WriteFile(path, []byte(rebuilt), 0o644)
 }
 
-// parseOpDocs reads spells/<dir>/spell.buzz and returns op-name -> doc-comment,
-// recovered from the source AST. Built-in Descriptors carry no per-op Doc (the
-// bytecode strips it), so the source is the only place the handler comments
-// survive. It maps each op key to its handler via the mgs_listTargets and
-// mgs_listServices return maps, then reads that handler's FunDecl.Doc. Any read/parse miss yields an empty map,
-// so a spell with no source-side docs renders no op descriptions. The symbol indexer's
-// doc is keyed under spells.DefaultSymbolIndexOp, since an indexer that declares no op
-// runs under it; the caller moves it to the op the descriptor declares.
-func parseOpDocs(dir string) map[string]string {
-	src, err := os.ReadFile(filepath.Join(spellsDir, spells.EntryPath(dir)))
+// parseOpDocs returns op name -> handler doc comment from the spell's source, since
+// built-in Descriptors strip per-op docs. An unknown directory or unreadable source is
+// an error. The symbol indexer's doc is keyed under spells.DefaultSymbolIndexOp.
+func parseOpDocs(dir string) (map[string]string, error) {
+	entry, ok := spells.EntryPath(dir)
+	if !ok {
+		return nil, fmt.Errorf("op docs for %q: the directory holds no spell", dir)
+	}
+	src, err := os.ReadFile(filepath.Join(spellsDir, entry))
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("op docs for %q: %w", dir, err)
 	}
 	prog, err := buzz.ParseEmbedded(string(src))
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("op docs for %q: %w", dir, err)
 	}
 
 	funcDoc := map[string]string{}     // handler function name -> its doc comment
@@ -480,7 +506,7 @@ func parseOpDocs(dir string) map[string]string {
 	if doc := funcDoc["mgs_getSymbolIndexer"]; doc != "" {
 		out[spells.DefaultSymbolIndexOp] = doc
 	}
-	return out
+	return out, nil
 }
 
 // collectOpHandlers walks a list export's body for its `return {"op": handler}`

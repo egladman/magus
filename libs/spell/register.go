@@ -9,27 +9,23 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 )
 
+// Entry is one spell found without running it.
 type Entry struct {
-	File      string
-	Name      string
+	// File is the slash-separated path of the Buzz file exporting mgs_getName.
+	File string
+	// Name is the string mgs_getName returns.
+	Name string
+	// Namespace is the file's namespace, empty when it declares none. A generated
+	// file's name must equal it.
 	Namespace string
 }
 
+// Registry maps a spell's directory to its entry. A generated entry under gen/
+// registers for the directory above gen.
 type Registry map[string]Entry
 
-// NewRegistry indexes Go declarations by their source directory.
-func NewRegistry(entries ...Entry) (Registry, error) {
-	r := make(Registry, len(entries))
-	for _, entry := range entries {
-		if err := r.Register(entry); err != nil {
-			return nil, err
-		}
-	}
-	return r, nil
-}
-
-// Register adds a declaration without running the spell or replacing an existing entry.
-func (r Registry) Register(entry Entry) error {
+// register adds a declaration without running the spell or replacing an existing entry.
+func (r Registry) register(entry Entry) error {
 	if r == nil {
 		return fmt.Errorf("register %q: nil spell registry", entry.Name)
 	}
@@ -96,7 +92,7 @@ func (r Registry) addExport(key symbol, file string, decl *ast.FunDecl, exports 
 	if decl.Body != nil && len(decl.Body.Stmts) == 1 {
 		if ret, ok := decl.Body.Stmts[0].(*ast.ReturnStmt); ok {
 			if name, ok := ret.Value.(*ast.StringLit); ok {
-				return r.Register(Entry{File: file, Name: name.Val, Namespace: key.namespace})
+				return r.register(Entry{File: file, Name: name.Val, Namespace: key.namespace})
 			}
 		}
 	}
