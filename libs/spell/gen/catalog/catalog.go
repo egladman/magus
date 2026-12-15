@@ -12,6 +12,7 @@ const (
 	Docker               = "docker"
 	EndOfLifeDate        = "endoflife-date"
 	GitHubActions        = "github-actions"
+	GitHubQueue          = "github-queue"
 	GitHubReview         = "github-review"
 	GitLabCI             = "gitlab-ci"
 	Go                   = "go"
@@ -53,6 +54,8 @@ func Entry(dir string) string {
 		return "endoflife-date/spell.buzz"
 	case "github/actions":
 		return "github/actions/spell.buzz"
+	case "github/queue":
+		return "github/queue/spell.buzz"
 	case "github/review":
 		return "github/review/spell.buzz"
 	case "gitlab/ci":

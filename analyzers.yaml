@@ -1678,7 +1678,6 @@ proofread:
     internal/queue/partition_test.go: {code-comment-sentence: 1}
     internal/queue/plan.go: {code-comment-budget: 3, code-comment-sentence: 4}
     internal/queue/plan_test.go: {code-comment-sentence: 5}
-    internal/queue/provider/github.buzz: {code-comment-budget: 23, code-comment-sentence: 51, comment-caps: 8, comment-history: 3}
     internal/queue/provider/provider.go: {code-comment-sentence: 5, doc-path: 1}
     internal/queue/provider/provider_test.go: {code-comment-budget: 6, code-comment-sentence: 8, provenance: 3}
     internal/queue/reviews.go: {code-comment-budget: 4, code-comment-sentence: 6}

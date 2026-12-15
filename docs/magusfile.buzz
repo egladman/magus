@@ -224,7 +224,6 @@ export fun catalog_docs_generate(ctx: magus\Context, args: [str]) > void !> any 
         workspace\file("go.mod"), workspace\file("go.sum"), workspace\file("go.work"), workspace\file("go.work.sum"),
         workspace\file("libs/spell/**"),
         workspace\file("std/lib/*.buzz"), workspace\file("internal/**/*.buzz"),
-        workspace\file("internal/queue/provider/*.buzz"),
         workspace\file("internal/selfupdate/release-keys.json"), workspace\file("internal/graph/knowledge/rank/weights.json"),
         workspace\file("libs/embed/testdata/probe.txt"), workspace\file("internal/agent/agents/**"),
         workspace\file("internal/agent/agents-section.md"), workspace\file("internal/agent/skills/**"),

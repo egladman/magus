@@ -530,6 +530,7 @@ spell cosign
 spell docker
 spell endoflife-date
 spell github/actions
+spell github/queue
 spell github/review
 spell gitlab/ci
 spell golang

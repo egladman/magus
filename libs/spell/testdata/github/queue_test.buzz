@@ -34,8 +34,7 @@ test "a fork is listed as one, with no branch to push to" {
     assert\equal(one.q("fork").booleanValue(), want: true, message: "so the queue can refuse it by name");
 }
 
-// GitHub will not take auto-merge on a pull request it says conflicts; the label queues
-// it anyway, and the queue settles the conflict or kicks it back.
+// GitHub refuses auto-merge on conflicts, so a label can queue them.
 final SINGLES = `[
     {"number": 40, "draft": false, "auto_merge": null, "title": "conflicting", "mergeable": false, "mergeable_state": "dirty",
      "base": {"ref": "main"}, "labels": [{"name": "merge-queue: rebase"}],
@@ -675,7 +674,13 @@ test "a run names its repository and id, and its artifacts download from the API
     final run = parseRunSpec("acme/widgets/runs/7").value!;
     assert\equal(run["repo"], want: "acme/widgets", message: "repository");
     assert\equal(run["id"], want: "7", message: "run id");
-    final got = artifactsFrom(`{"artifacts": [{"id": 100, "name": "mergequeue-plan"}]}`, base: "https://api.github.com", repo: "acme/widgets").value!;
+    final receipts = mut {<str: str>};
+    final jobs = `{"jobs":[{"name":"queue plan","status":"completed","conclusion":"success","steps":[{"name":"queue receipt 100","conclusion":"success"}]},{"name":"queue validate (42)","status":"completed","conclusion":"success","steps":[{"name":"queue receipt 101","conclusion":"success"}]}]}`;
+    assert\equal(collectReceipts(jobs, attempt: "2", receipts: receipts).value!, want: 2, message: "both producers");
+    final page = `{"artifacts":[{"id":100,"name":"mergequeue-plan-2"},{"id":101,"name":"mergequeue-verdict-2-42"},{"id":102,"name":"mergequeue-plan-2"},{"id":101,"name":"mergequeue-verdict-2-43"},{"id":100,"name":"mergequeue-plan-1"}]}`;
+    final got = artifactsFrom(page, base: "https://api.github.com", repo: "acme/widgets", attempt: "2", receipts: receipts).value!;
+    assert\equal(got.len(), want: 2, message: "reject foreign ids, swapped validators and previous attempts");
+    assert\equal(serialize\Boxed.init(got[1]).q("name").stringValue(), want: "mergequeue-verdict-42", message: "validator");
     assert\equal(serialize\Boxed.init(got[0]).q("url").stringValue(), want: "https://api.github.com/repos/acme/widgets/actions/artifacts/100/zip", message: "zip url");
 }
 

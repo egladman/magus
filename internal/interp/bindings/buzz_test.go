@@ -540,10 +540,9 @@ var auditBundles = map[string]string{
 // or through the host that embeds them.
 var auditBundled = []string{
 	filepath.Join("internal", "spell", "gen", "types"),
-	// The merge-queue provider and its record mirrors load in internal/queue/provider's
-	// own session, whose host module this package cannot build; that package's tests
-	// load github.buzz through it.
-	filepath.Join("internal", "queue", "provider"),
+	// TestGitHubProviderBuzzTests loads the queue spell and its record types together.
+	filepath.Join("internal", "queue", "provider", "gen", "types"),
+	filepath.Join("libs", "spell", "github", "queue"),
 	// plugin.buzz imports a module only the opencode runtime session
 	// provides; that package's tests check it there.
 	filepath.Join("internal", "interp", "bindings", "opencode"),

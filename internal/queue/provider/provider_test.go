@@ -3,9 +3,9 @@ package provider
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -22,11 +22,9 @@ import (
 
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/libs/spell"
 	magustypes "github.com/egladman/magus/types"
 )
-
-//go:embed testdata/github_tests.buzz
-var githubTests string
 
 // The GitHub provider's own `test` blocks, run on the same VM modules the queue gives it.
 // They sit in testdata, after the provider's source, in the one session.
@@ -35,7 +33,11 @@ func TestGitHubProviderBuzzTests(t *testing.T) {
 	sess, err := newSession(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sess.Close() })
-	require.NoError(t, sess.Exec(ctx, strings.Join([]string{githubSource, githubTests}, "\n")))
+	suiteSource, err := os.ReadFile("../../../libs/spell/testdata/github/queue_test.buzz")
+	require.NoError(t, err)
+	source, err := fs.ReadFile(spell.Shipped(), builtin["github"])
+	require.NoError(t, err)
+	require.NoError(t, sess.Exec(ctx, strings.Join([]string{string(source), string(suiteSource)}, "\n")))
 	tests := sess.Tests()
 	require.NotEmpty(t, tests)
 	for _, tc := range tests {

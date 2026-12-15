@@ -3270,7 +3270,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     // Reads the host files that harness-install writes.
     ctx.needs(harness_install);
     ctx.readsFiles(["hack/lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz",
-                    "libs/spell/**/*.buzz", "internal/queue/provider/*.buzz", "hack/**/*.buzz",
+                    "libs/spell/**/*.buzz", "hack/**/*.buzz",
                     "hack/README.md",
                     ".github/**/*.buzz",
                     "**/*.lock", "docs/**/*.lock", "proto/buf.lock",

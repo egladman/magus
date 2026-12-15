@@ -2,9 +2,9 @@ package provider
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -21,14 +21,11 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/queue/types"
 	"github.com/egladman/magus/libs/result"
+	"github.com/egladman/magus/libs/spell"
 	magustypes "github.com/egladman/magus/types"
 )
 
-//go:embed github.buzz
-var githubSource string
-
-// builtin maps each provider compiled into this package to its source.
-var builtin = map[string]string{"github": githubSource}
+var builtin = map[string]string{"github": "github/queue/spell.buzz"}
 
 // Script is a [types.Provider] backed by a Buzz script, a [types.ArtifactLister] when
 // it exports list_artifacts, and a [types.ReviewDismisser] when it exports reviews and
@@ -57,8 +54,12 @@ func IsBuiltin(spec string) bool {
 // Open opens a built-in provider by name ("github") or a script by path. The caller
 // owns Close.
 func Open(ctx context.Context, spec string) (*Script, error) {
-	if src, ok := builtin[spec]; ok {
-		return newScript(ctx, spec, src)
+	if path, ok := builtin[spec]; ok {
+		src, err := fs.ReadFile(spell.Shipped(), path)
+		if err != nil {
+			return nil, fmt.Errorf("queue spell %q: %w", path, err)
+		}
+		return newScript(ctx, spec, string(src))
 	}
 	src, err := os.ReadFile(spec)
 	if err != nil {

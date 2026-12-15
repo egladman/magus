@@ -125,7 +125,7 @@ func (a *Applier) Run(ctx context.Context, plan types.Plan) error {
 		return fmt.Errorf("committer %q <%s> needs a name and an email", a.Committer.Name, a.Committer.Email)
 	}
 	r := &applyRun{Applier: a, plan: plan, committer: a.Committer, merged: map[string]bool{}, got: map[string]types.Verdict{},
-		rebuilt: map[string]string{}, confirmed: map[string]string{}, onBase: map[string]bool{plan.BaseCommit: true},
+		rebuilt: map[string]string{}, confirmed: map[string]string{}, anchor: plan.BaseCommit,
 		bundles: map[string]string{}, taken: map[string]bool{}}
 	if !a.DryRun {
 		caps, err := a.provider.Describe(ctx, types.ListQuery{Base: a.Base, RemoteURL: a.RemoteURL, StatusContext: a.statusContext(), App: a.App})
@@ -245,7 +245,7 @@ type applyRun struct {
 	got       map[string]types.Verdict
 	rebuilt   map[string]string // change -> the candidate this run rebuilt and checked it against
 	confirmed map[string]string // change -> the head the provider reported for it this run
-	onBase    map[string]bool   // base tips found to carry the plan's base commit
+	anchor    string            // latest verified merge, initially the plan's base
 	listing   *types.Changes    // the provider's own listing, read once a stack needs it
 	bundles   map[string]string // change -> the bundle of validation's regenerated candidate
 	taken     map[string]bool   // change -> its outputs are what validation's gate ran on: a checked bundle, or its own merge
@@ -447,23 +447,25 @@ func (r *applyRun) onto(v types.Verdict) (string, bool) {
 	return cand, ok
 }
 
-// tip reads the base's tip to merge onto, and stops applying unless it carries the
-// plan's base commit: every candidate was built on that commit, so a base without it is
-// not the one the plan was made for.
+// Each verified merge depends on the last. A reset can keep the plan's base
+// while dropping a predecessor that later candidates still depend on.
 func (r *applyRun) tip(ctx context.Context) (string, error) {
 	tip, err := fetchBase(ctx, r.vcs, r.clone, r.plan.Base)
-	if err != nil || r.onBase[tip] {
+	if err != nil || tip == r.anchor {
 		return tip, err
 	}
-	on, err := r.vcs.IsAncestor(ctx, r.clone.Root, r.plan.BaseCommit, tip)
+	on, err := r.vcs.IsAncestor(ctx, r.clone.Root, r.anchor, tip)
 	if err != nil {
-		return "", fmt.Errorf("is the plan's base commit on %s: %w", r.plan.Base, err)
+		return "", fmt.Errorf("is %s on %s: %w", short(r.anchor), r.plan.Base, err)
 	}
 	if !on {
+		what := "the plan's base commit"
+		if r.anchor != r.plan.BaseCommit {
+			what = "the last verified merge"
+		}
 		return "", magustypes.DiagnosticErrorf(magustypes.QueuePlanUnverified,
-			"the plan's base commit %s is not on %s at %s", short(r.plan.BaseCommit), r.plan.Base, short(tip))
+			"%s %s is not on %s at %s", what, short(r.anchor), r.plan.Base, short(tip))
 	}
-	r.onBase[tip] = true
 	return tip, nil
 }
 
@@ -975,10 +977,21 @@ func (r *applyRun) retarget(ctx context.Context, c types.Change, a approvalResul
 	if !ok || !retargetable(c, r.plan.Partitions[gi][pos], r.merged[c.Below], a.Base) {
 		return skip()
 	}
-	if err := r.provider.Retarget(ctx, c, r.plan.Base); err != nil {
-		return nil, fmt.Errorf("retarget %s at %s: %w", c.Label(), r.plan.Base, err)
+	if a.Method != c.Method || !r.caps.Allows(a.Method) {
+		return skip()
 	}
+	now, err := fetchBase(ctx, r.vcs, r.clone, r.plan.Base)
+	if err != nil {
+		return nil, err
+	}
+	if now != tip {
+		return nil, r.wait(ctx, c, c.Head, types.CodeWaitRevalidate, baseMoved(r.plan.Base, now))
+	}
+	retargetErr := r.provider.Retarget(ctx, c, r.plan.Base)
 	again, err := approval(ctx, r.provider, r.vcs, r.facts, r.clone, tip, c, stackBase, stackRefs(r.plan), r.CarryPolicy)
+	if retargetErr != nil && (err != nil || again.Base != r.plan.Base) {
+		return nil, fmt.Errorf("retarget %s at %s: %w", c.Label(), r.plan.Base, errors.Join(retargetErr, err))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -992,6 +1005,19 @@ func (r *applyRun) retarget(ctx context.Context, c types.Change, a approvalResul
 func (r *applyRun) hand(ctx context.Context, rd *ready) (bool, error) {
 	v, c, tip := rd.v, rd.v.Change, rd.tip
 	commit, err := r.handOver(ctx, rd)
+	if err == nil && commit != c.Head {
+		if ok, err := r.stillQueued(ctx, rd, c.Head, true); !ok || err != nil {
+			return false, err
+		}
+		now, readErr := fetchBase(ctx, r.vcs, r.clone, r.plan.Base)
+		if readErr != nil {
+			return false, readErr
+		}
+		if now != tip {
+			return false, r.wait(ctx, c, c.Head, types.CodeWaitRevalidate, baseMoved(r.plan.Base, now))
+		}
+		err = r.pushUpdate(ctx, c, commit)
+	}
 	var refusedErr *types.RefusedError
 	var held *waitError
 	switch {
@@ -1009,7 +1035,7 @@ func (r *applyRun) hand(ctx context.Context, rd *ready) (bool, error) {
 	case len(rd.stale) > 0:
 		return false, r.wait(ctx, c, commit, types.CodeWaitChecks, fmt.Sprintf("its required checks %s failed on an older %s; pushed %s, which carries %s, to run them again", joinPaths(rd.stale), r.plan.Base, short(commit), short(tip)))
 	}
-	if ok, err := r.stillQueued(ctx, c, commit); !ok || err != nil {
+	if ok, err := r.stillQueued(ctx, rd, commit, false); !ok || err != nil {
 		return false, err
 	}
 	now, err := fetchBase(ctx, r.vcs, r.clone, r.plan.Base)
@@ -1033,12 +1059,43 @@ func (r *applyRun) hand(ctx context.Context, rd *ready) (bool, error) {
 	if err != nil {
 		return false, r.wait(context.WithoutCancel(ctx), c, commit, types.CodeWaitProviderRefused, "the provider refused the merge: "+err.Error())
 	}
-	after, err := fetchBase(ctx, r.vcs, r.clone, r.plan.Base)
-	if err != nil {
-		return true, err
+	after, err := r.baseAfter(ctx, tip, true)
+	if err == nil {
+		err = r.mergedAs(ctx, c, tip, after, commit, rd.tree, v.Method)
 	}
+	if err != nil {
+		r.revokeOne(ctx, c, commit, err)
+		return false, err
+	}
+	r.anchor = after
 	r.mergedEvent(ctx, c, Event{Kind: EventMerged, Change: c.ID, Commit: commit, ByProvider: res.ByProvider})
-	return true, r.mergedAs(ctx, c, tip, after, commit, rd.tree, v.Method)
+	return true, nil
+}
+
+// A provider can acknowledge a merge before the remote advertises the new
+// tip. Retry only a stale read, never the merge or a different tip.
+func (r *applyRun) baseAfter(ctx context.Context, tip string, acknowledged bool) (string, error) {
+	for attempt := 0; ; attempt++ {
+		after, err := fetchBase(ctx, r.vcs, r.clone, r.plan.Base)
+		if err != nil || after != tip || !acknowledged {
+			return after, err
+		}
+		if attempt == 3 {
+			return "", fmt.Errorf("provider reported a merge but %s is still at %s", r.plan.Base, short(tip))
+		}
+		if err := waitForPropagation(ctx, attempt); err != nil {
+			return "", err
+		}
+	}
+}
+
+func waitForPropagation(ctx context.Context, attempt int) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(250 * time.Millisecond << attempt):
+		return nil
+	}
 }
 
 // squashMessage is the conventional squash body for c's own commits: one "* subject"
@@ -1062,14 +1119,27 @@ func squashMessage(ctx context.Context, v types.ReadVCS, root, baseCommit string
 	return strings.Join(parts, "\n\n"), nil
 }
 
-// stillQueued reads c's merge intent, base and head again right before its merge, and
-// waits it when any of them changed.
-func (r *applyRun) stillQueued(ctx context.Context, c types.Change, commit string) (bool, error) {
-	a, err := r.provider.ApprovalAt(ctx, c, commit)
+// stillQueued checks approval at the reviewed commit, even after an update.
+// Checks apply to the exact commit the provider will merge.
+func (r *applyRun) stillQueued(ctx context.Context, rd *ready, commit string, pushing bool) (bool, error) {
+	c := rd.v.Change
+	reviewed := rd.approval.reviewed
+	if carry := rd.approval.carry; carry != nil && carry.Carry {
+		reviewed = rd.approval.ApprovedCommit
+	}
+	a, err := r.provider.ApprovalAt(ctx, c, reviewed)
+	for attempt := 0; err == nil && commit != c.Head && a.Head == c.Head && attempt < 3; attempt++ {
+		if err := waitForPropagation(ctx, attempt); err != nil {
+			return false, err
+		}
+		a, err = r.provider.ApprovalAt(ctx, c, reviewed)
+	}
 	if err != nil {
 		return false, fmt.Errorf("approval of %s: %w", c.Label(), err)
 	}
 	switch {
+	case a.Head == "":
+		return false, fmt.Errorf("approval of %s: provider reported no head", c.Label())
 	case a.Head != commit:
 		moved := c
 		moved.Head = a.Head
@@ -1078,6 +1148,26 @@ func (r *applyRun) stillQueued(ctx context.Context, c types.Change, commit strin
 		return false, r.wait(ctx, c, commit, types.CodeWaitWithdrawn, "its merge intent was withdrawn before its merge")
 	case a.Base != r.plan.Base:
 		return false, r.wait(ctx, c, commit, types.CodeWaitRetarget, fmt.Sprintf("targets %s, not %s; skipped", a.Base, r.plan.Base))
+	case a.Method != rd.v.Method:
+		return false, r.wait(ctx, c, commit, types.CodeWaitMethodChanged, fmt.Sprintf("validated as %s, now %s; validated again next run", rd.v.Method, a.Method))
+	case !a.Approved:
+		return false, r.wait(ctx, c, commit, types.CodeWaitNotApproved, fmt.Sprintf("approval at %s was withdrawn%s", short(reviewed), reasonSuffix(a.Reason)))
+	case pushing && len(a.BranchSharedWith) > 0:
+		return false, r.wait(ctx, c, commit, types.CodeWaitBranchMoved, "its branch is now shared with "+joinIDs(a.BranchSharedWith))
+	}
+	checks, err := r.provider.RequiredChecks(ctx, c, commit)
+	if err != nil {
+		return false, fmt.Errorf("required checks of %s: %w", c.Label(), err)
+	}
+	for _, check := range checks {
+		if check.Name == r.statusContext() || check.State == types.StateSuccess {
+			continue
+		}
+		// The update itself is what runs these checks again. It cannot merge this run.
+		if pushing && check.State == types.StateFailure && slices.Contains(rd.stale, check.Name) {
+			continue
+		}
+		return false, r.wait(ctx, c, commit, types.CodeWaitChecks, fmt.Sprintf("required check %s is %s at %s", check.Name, check.State, short(commit)))
 	}
 	return true, nil
 }
@@ -1133,19 +1223,9 @@ func (r *applyRun) linearOn(ctx context.Context, tip, after string) (bool, error
 	return true, nil
 }
 
-// handOver returns the commit to hand the provider so that its merge gives exactly
-// rd.tree: the head when the provider's own merge already does and no required check is
-// stale, else an update commit pushed to the change's branch under a lease on the head.
-//
-// The update commit may differ from the provider's own merge only where no reviewer's
-// view changes: in declared outputs, which only the base's own regeneration may have
-// written, and for a change stacked on one that merged as a squash, in exactly what that
-// change merged. The second is proven, not assumed: merging the head onto tip from its
-// stack base must give rd.tree, so the update commit is tip plus the change's own
-// delta, the diff its reviewers approved. It may also differ in a conflicted source file
-// the workspace opts into auto-resolution, where this job's own resolution, from the
-// base's and the change's versions, is exactly what the rebuild holds; the provider's
-// merge would stop on that conflict.
+// handOver builds an update only to rerun stale checks or reproduce the
+// validated tree. An update may restack the reviewed delta, regenerate outputs
+// or resolve conflicts exactly as the rebuild did.
 func (r *applyRun) handOver(ctx context.Context, rd *ready) (string, error) {
 	c, root := rd.v.Change, r.clone.Root
 	plain, err := r.vcs.MergeTrees(ctx, root, magustypes.TreeMerge{Ours: rd.tip, Theirs: c.Head})
@@ -1260,16 +1340,27 @@ Replaces %s and the commits beneath it that %s lacks with one commit holding the
 	if err != nil {
 		return "", err
 	}
-	err = r.vcs.Push(ctx, root, magustypes.PushLease{Remote: r.clone.Remote, Ref: branchRef(c.Branch), To: update, Expected: c.Head})
+	return update, nil
+}
+
+func (r *applyRun) pushUpdate(ctx context.Context, c types.Change, update string) error {
+	err := r.vcs.Push(ctx, r.clone.Root, magustypes.PushLease{Remote: r.clone.Remote, Ref: branchRef(c.Branch), To: update, Expected: c.Head})
 	var rejected *magustypes.PushRejectedError
 	switch {
 	case errors.Is(err, magustypes.ErrStaleLease):
-		return "", &waitError{code: types.CodeWaitBranchMoved, reason: "its branch moved or was deleted since validation"}
+		return &waitError{code: types.CodeWaitBranchMoved, reason: "its branch moved or was deleted since validation"}
 	case errors.As(err, &rejected):
-		return "", &types.RefusedError{Reason: fmt.Sprintf("its merge onto `%s` needs an update commit, and its branch refused it: %s", r.plan.Base, types.CodeSpan(rejected.Reason)),
+		return &types.RefusedError{Reason: fmt.Sprintf("its merge onto `%s` needs an update commit, and its branch refused it: %s", r.plan.Base, types.CodeSpan(rejected.Reason)),
 			Remedy: r.mergeBaseIn()}
+	case err != nil:
+		// The push may have landed before its reply was lost. Never push twice.
+		seen, readErr := r.vcs.FetchRef(ctx, r.clone.Root, r.clone.Remote, branchRef(c.Branch))
+		if readErr != nil || seen != update {
+			return errors.Join(err, readErr)
+		}
+		r.Events.Emit(Event{Kind: EventNotice, Change: c.ID, Commit: update, Reason: "confirmed the update on its branch after the push returned: " + err.Error()})
 	}
-	return update, err
+	return nil
 }
 
 // carrying names an open change of the plan whose head carries c's head, or "".
@@ -1404,7 +1495,7 @@ func (r *applyRun) mergeRun(ctx context.Context, run []types.Change) (int, error
 		buildOnto = rd.cand
 	}
 	for i, st := range steps {
-		ok, err := r.stillQueued(ctx, st.v.Change, st.v.Change.Head)
+		ok, err := r.stillQueued(ctx, st, st.v.Change.Head, false)
 		if err != nil {
 			return 0, err
 		}
@@ -1462,7 +1553,7 @@ func (r *applyRun) mergeRun(ctx context.Context, run []types.Change) (int, error
 		}
 	}
 	res, mergeErr := r.provider.MergeChange(ctx, top.v.Change, types.MergeOptions{Commit: top.v.Change.Head, Message: msg, App: r.App, Through: pins(members)})
-	after, err := fetchBase(ctx, r.vcs, r.clone, r.plan.Base)
+	after, err := r.baseAfter(ctx, tip, mergeErr == nil)
 	if err != nil {
 		r.revoke(ctx, steps, err)
 		return 0, err
@@ -1489,6 +1580,7 @@ func (r *applyRun) mergeRun(ctx context.Context, run []types.Change) (int, error
 		r.revoke(ctx, steps[merged:], err)
 		return 0, err
 	}
+	r.anchor = after
 	return len(run), nil
 }
 

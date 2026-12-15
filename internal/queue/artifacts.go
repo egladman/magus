@@ -57,6 +57,8 @@ type ArtifactFollower struct {
 	// have run (github: the workflow file's path). Both are required.
 	Branch     string
 	Definition string
+	// ExpectedBase, when set, pins the plan to the triggering commit.
+	ExpectedBase string
 	// Follow keeps reading until the run completes. Without it, one listing is taken as
 	// everything the run will upload.
 	Follow bool
@@ -70,9 +72,11 @@ type ArtifactFollower struct {
 	Client *http.Client
 	Events *Events
 
-	dir      VerdictDir
-	rejected []types.RejectedVerdict // not yet handed out by Poll
-	failed   map[string]bool         // artifact names that could not be unpacked
+	plan     types.Plan
+	seen     map[string]string // artifact name to immutable download URL
+	pending  []string          // unpacked changes not yet handed out by Poll
+	rejected []types.RejectedVerdict
+	failed   map[string]bool // changes refused for the rest of the run
 }
 
 var _ types.VerdictSource = (*ArtifactFollower)(nil)
@@ -85,7 +89,11 @@ var defaultClient = &http.Client{Timeout: 60 * time.Second}
 func (f *ArtifactFollower) Plan(ctx context.Context) (types.Plan, bool, error) {
 	p, ok, err := awaitPlan(ctx, filepath.Join(f.Path, PlanFile), f.Interval, f.sync)
 	if ok {
-		f.dir.base = p.BaseCommit
+		if f.ExpectedBase != "" && p.BaseCommit != f.ExpectedBase {
+			return types.Plan{}, false, magustypes.DiagnosticErrorf(magustypes.QueuePlanUnverified,
+				"run %s planned on %s, expected %s", f.Source, p.BaseCommit, f.ExpectedBase)
+		}
+		f.plan = p
 	}
 	return p, ok, err
 }
@@ -93,18 +101,66 @@ func (f *ArtifactFollower) Plan(ctx context.Context) (types.Plan, bool, error) {
 // Poll unpacks what the run uploaded since the last call and returns the verdicts among
 // it; done once the run is complete, or at once without Follow.
 func (f *ArtifactFollower) Poll(ctx context.Context) (types.VerdictBatch, error) {
+	if f.ExpectedBase != "" && f.plan.BaseCommit != f.ExpectedBase {
+		return types.VerdictBatch{}, magustypes.DiagnosticErrorf(magustypes.QueuePlanUnverified,
+			"run %s has no verified plan for %s", f.Source, f.ExpectedBase)
+	}
 	complete, err := f.sync(ctx)
 	if err != nil {
 		return types.VerdictBatch{}, err
 	}
-	f.dir.closed = complete
-	batch, err := f.dir.Poll(ctx)
-	if err != nil {
-		return types.VerdictBatch{}, err
+	batch := types.VerdictBatch{Done: complete}
+	for _, id := range f.pending {
+		if f.failed[id] {
+			continue
+		}
+		v, bundle, err := f.readArtifact(id)
+		if err != nil {
+			f.reject(id, err)
+			continue
+		}
+		batch.Verdicts = append(batch.Verdicts, v)
+		if bundle != "" {
+			if batch.Bundles == nil {
+				batch.Bundles = map[string]string{}
+			}
+			batch.Bundles[id] = bundle
+		}
 	}
-	batch.Rejected = append(f.rejected, batch.Rejected...)
-	f.rejected = nil
+	batch.Rejected = f.rejected
+	f.pending, f.rejected = nil, nil
 	return batch, nil
+}
+
+func (f *ArtifactFollower) reject(id string, err error) {
+	f.failed[id] = true
+	f.rejected = append(f.rejected, types.RejectedVerdict{Change: id, Reason: err.Error()})
+	f.notice(fmt.Sprintf("rejected %s%s: %s", VerdictArtifactPrefix, id, err))
+}
+
+// A remote shard answers exactly one assignment. Never discover assignments by
+// globbing downloaded files or attribute a rejection to an ID supplied by the stream.
+func (f *ArtifactFollower) readArtifact(id string) (types.Verdict, string, error) {
+	file := filepath.Join(f.Path, id, "verdicts.jsonl")
+	s, err := readStream(file)
+	if err != nil {
+		return types.Verdict{}, "", err
+	}
+	if err := s.checkEnd(file, f.plan.BaseCommit); err != nil {
+		return types.Verdict{}, "", err
+	}
+	if len(s.verdicts) != 1 || s.verdicts[0].Change.ID != id {
+		return types.Verdict{}, "", fmt.Errorf("%s must hold exactly one verdict for #%s", file, id)
+	}
+	v := s.verdicts[0]
+	if f.plan.BaseCommit != "" {
+		group, pos, ok := find(f.plan, id)
+		if !ok || v.Change.Head != f.plan.Partitions[group][pos].Head || v.BaseCommit != f.plan.BaseCommit {
+			return types.Verdict{}, "", fmt.Errorf("%s does not match a planned change at its head and base", file)
+		}
+	}
+	bundle, err := bundleBeside(file, id)
+	return v, bundle, err
 }
 
 // sync unpacks every artifact not yet on disk and reports whether the listing is the
@@ -113,7 +169,6 @@ func (f *ArtifactFollower) sync(ctx context.Context) (bool, error) {
 	if f.Lister == nil || f.Source == "" || f.Path == "" || f.Branch == "" || f.Definition == "" {
 		return false, errors.New("artifact follower needs a lister, a source, a path, a branch and a definition")
 	}
-	f.dir.Path, f.dir.Follow, f.dir.run = f.Path, true, true
 	list, err := f.Lister.ListArtifacts(ctx, f.Source)
 	if err != nil {
 		return false, fmt.Errorf("run %s: %w", f.Source, err)
@@ -121,27 +176,47 @@ func (f *ArtifactFollower) sync(ctx context.Context) (bool, error) {
 	if err := f.trust(list.Run); err != nil {
 		return false, err
 	}
-	if err := os.MkdirAll(f.Path, 0o755); err != nil {
-		return false, err
+	if f.seen == nil {
+		if err := os.MkdirAll(f.Path, 0o755); err != nil {
+			return false, err
+		}
+		if exists(filepath.Join(f.Path, PlanFile)) {
+			return false, fmt.Errorf("%s already holds a plan", f.Path)
+		}
+		f.seen = map[string]string{}
+		f.failed = map[string]bool{}
+	}
+	count := map[string]int{}
+	for _, a := range list.Artifacts {
+		count[a.Name]++
 	}
 	for _, a := range list.Artifacts {
-		switch {
-		case a.Name == PlanArtifact:
+		id, verdict := strings.CutPrefix(a.Name, VerdictArtifactPrefix)
+		if a.Name != PlanArtifact && (!verdict || f.failed[id]) {
+			continue
+		}
+		prior, seen := f.seen[a.Name]
+		if count[a.Name] > 1 || (seen && prior != a.URL) {
+			err := fmt.Errorf("run %s has conflicting artifacts named %q", f.Source, a.Name)
+			if !verdict {
+				return false, err
+			}
+			f.reject(id, err)
+			continue
+		}
+		if seen {
+			continue
+		}
+		if !verdict {
 			if err := f.unpackPlan(ctx, a, list.Headers); err != nil {
 				return false, err
 			}
-		case strings.HasPrefix(a.Name, VerdictArtifactPrefix) && !f.failed[a.Name]:
-			change := strings.TrimPrefix(a.Name, VerdictArtifactPrefix)
-			if err := f.unpackVerdict(ctx, a, list.Headers, change); err != nil {
-				// Not tried again: its change already waits.
-				if f.failed == nil {
-					f.failed = map[string]bool{}
-				}
-				f.failed[a.Name] = true
-				f.rejected = append(f.rejected, types.RejectedVerdict{Change: change, Reason: err.Error()})
-				f.notice(fmt.Sprintf("rejected %s: %s", a.Name, err.Error()))
-			}
+		} else if err := f.unpackVerdict(ctx, a, list.Headers, id); err != nil {
+			f.reject(id, err)
+		} else {
+			f.pending = append(f.pending, id)
 		}
+		f.seen[a.Name] = a.URL
 	}
 	return list.Complete || !f.Follow, nil
 }
@@ -169,9 +244,6 @@ func (f *ArtifactFollower) trust(o types.RunOrigin) error {
 
 func (f *ArtifactFollower) unpackPlan(ctx context.Context, a types.Artifact, headers map[string]string) error {
 	final := filepath.Join(f.Path, PlanFile)
-	if exists(final) {
-		return nil
-	}
 	tmp, err := f.download(ctx, a, headers)
 	if err != nil {
 		return err
@@ -190,13 +262,26 @@ func (f *ArtifactFollower) unpackVerdict(ctx context.Context, a types.Artifact, 
 	}
 	final := filepath.Join(f.Path, change)
 	if exists(final) {
-		return nil
+		return fmt.Errorf("artifact %s: %s already exists", a.Name, final)
 	}
 	tmp, err := f.download(ctx, a, headers)
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp) // a no-op once renamed into place
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		switch entry.Name() {
+		case "verdicts.jsonl", PlanFile, faultWaitsFile, faultWaitsFile + ".lock", change + bundleSuffix:
+			if entry.Type().IsRegular() {
+				continue
+			}
+		}
+		return fmt.Errorf("artifact %s: unexpected entry %q", a.Name, entry.Name())
+	}
 	if err := os.Rename(tmp, final); err != nil {
 		return fmt.Errorf("artifact %s: %w", a.Name, err)
 	}
@@ -204,8 +289,7 @@ func (f *ArtifactFollower) unpackVerdict(ctx context.Context, a types.Artifact, 
 	return nil
 }
 
-// download extracts a into a new directory under Path whose name starts with ".", which
-// [VerdictDir.Poll] skips until it is renamed into place. The caller owns it.
+// download extracts a into a temporary directory under Path. The caller owns it.
 func (f *ArtifactFollower) download(ctx context.Context, a types.Artifact, headers map[string]string) (string, error) {
 	archive, err := os.CreateTemp(f.Path, ".zip-")
 	if err != nil {
