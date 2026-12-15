@@ -103,8 +103,11 @@ type HTTPOptions struct {
 	// FailEarly never retries an HTTP error status.
 	FailEarly bool
 	// TimeoutSeconds bounds the request including retries, like curl --max-time.
-	// Zero is the 30 second default.
+	// Zero is the 30 second default unless NoTimeout is set.
 	TimeoutSeconds float64
+	// NoTimeout leaves the request unbounded, as a Go http.Client with no Timeout is.
+	// It is refused beside a positive TimeoutSeconds.
+	NoTimeout bool
 	// Revalidate sends If-None-Match from the last ETag this process saw for the same method,
 	// URL and Authorization. A 304 answers with status 304, the cached body and its own headers.
 	Revalidate bool
