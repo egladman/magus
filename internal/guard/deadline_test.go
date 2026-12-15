@@ -592,6 +592,18 @@ func (s *LapseReasonSuite) TestACallWithNoLineSaysToPipeIt() {
 	s.True(strings.HasSuffix(reason, "magus --dry-run shell, with the same call on stdin"), reason)
 }
 
+func (s *LapseReasonSuite) TestEveryDryRunLineIsACallThisBinaryAccepts() {
+	command := strings.Fields(dryRunLine(judgedCall{command: "ls"}))
+	write := strings.Fields(dryRunLine(judgedCall{path: "notes.txt"}))
+	push := strings.Fields(dryRunShell("push"))
+
+	for _, argv := range [][]string{command, write, push} {
+		s.Equal(hint.BinaryName(), argv[0])
+		cause, ok := unacceptedArgv(argv[1:])
+		s.True(ok, "%v: %s", argv, cause)
+	}
+}
+
 func (s *LapseReasonSuite) TestADryRunSaysToReportIt() {
 	reason := lapseReason(judgedCall{what: "this command", command: "ls"}, s.lapse(), true)
 	s.Contains(reason, "A dry run is bounded at 2m0s, and a rule that outlasts it is a rule that hangs: report it.")

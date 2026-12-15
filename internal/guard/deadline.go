@@ -19,6 +19,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/agent"
+	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/safetyscissors/journal"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
@@ -860,11 +861,17 @@ func lapseReason(call judgedCall, l ruleLapse, dryRun bool) string {
 func dryRunLine(call judgedCall) string {
 	switch {
 	case call.path != "":
-		return "magus --dry-run shell --path " + shellQuoted(call.path)
+		return dryRunShell("--path", shellQuoted(call.path))
 	case call.command != "":
-		return "magus --dry-run shell " + shellQuoted(call.command)
+		return dryRunShell(shellQuoted(call.command))
 	}
-	return "magus --dry-run shell, with the same call on stdin"
+	return dryRunShell() + ", with the same call on stdin"
+}
+
+// dryRunShell is the dry-run judgment of args, spelled as this binary was invoked so
+// the line runs the binary that printed it. --dry-run is global: it precedes the command.
+func dryRunShell(args ...string) string {
+	return strings.Join(append([]string{hint.BinaryName(), "--dry-run", hint.Shell.Leaf()}, args...), " ")
 }
 
 // shellQuoted is s as one POSIX shell word. Only a NUL byte fails syntax.Quote, and that
