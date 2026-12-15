@@ -373,27 +373,27 @@ type Option interface {
 	apply(*Spell)
 }
 
-type optionFunc func(*Spell)
+type OptionFunc func(*Spell)
 
-func (f optionFunc) apply(s *Spell) { f(s) }
+func (f OptionFunc) apply(s *Spell) { f(s) }
 
-func WithIgnoreDirs(dirs ...string) Option {
-	return optionFunc(func(s *Spell) { s.ignoreDirs = append(s.ignoreDirs, dirs...) })
+func WithIgnoreDirs(dirs ...string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.ignoreDirs = append(s.ignoreDirs, dirs...) })
 }
 
-func WithOutputs(outputs ...string) Option {
-	return optionFunc(func(s *Spell) { s.outputs = append(s.outputs, outputs...) })
+func WithOutputs(outputs ...string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.outputs = append(s.outputs, outputs...) })
 }
 
-func WithTargets(targets ...string) Option {
-	return optionFunc(func(s *Spell) { s.targets = append(s.targets, targets...) })
+func WithTargets(targets ...string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.targets = append(s.targets, targets...) })
 }
 
 // WithServiceTargets records which of the spell's targets are backed by a service
 // op (long-running). The runner forces such targets uncacheable so a re-run
 // restarts the process instead of replaying a completed-target result.
-func WithServiceTargets(names ...string) Option {
-	return optionFunc(func(s *Spell) {
+func WithServiceTargets(names ...string) OptionFunc {
+	return OptionFunc(func(s *Spell) {
 		if len(names) == 0 {
 			return
 		}
@@ -408,59 +408,59 @@ func WithServiceTargets(names ...string) Option {
 
 // WithLanguage sets the canonical source language the spell adapts, used to tag the
 // spell node so a `language:` query reaches the adapter alongside that language's code.
-func WithLanguage(language string) Option {
-	return optionFunc(func(s *Spell) { s.language = language })
+func WithLanguage(language string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.language = language })
 }
 
 // WithLanguageExtensions sets the file extensions that are the spell's
 // language, from the Language record.
-func WithLanguageExtensions(exts []string) Option {
-	return optionFunc(func(s *Spell) { s.languageExtensions = exts })
+func WithLanguageExtensions(exts []string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.languageExtensions = exts })
 }
 
 // WithSymbolIndexer sets the spell's declared symbol-indexing capability. A spell
 // registered without it is not symbol-capable.
-func WithSymbolIndexer(si *SymbolIndexer) Option {
-	return optionFunc(func(s *Spell) { s.symbolIndexer = si })
+func WithSymbolIndexer(si *SymbolIndexer) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.symbolIndexer = si })
 }
 
 // WithCoverage sets where the spell's projects leave a coverage profile.
-func WithCoverage(c *Coverage) Option {
-	return optionFunc(func(s *Spell) { s.coverage = c })
+func WithCoverage(c *Coverage) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.coverage = c })
 }
 
 // WithSandbox sets the host grants the spell's tools need under the sandbox.
-func WithSandbox(sb *Sandbox) Option {
-	return optionFunc(func(s *Spell) { s.sandbox = sb })
+func WithSandbox(sb *Sandbox) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.sandbox = sb })
 }
 
 // WithScopes sets the command that prints what a relinked build reads.
-func WithScopes(c *Command) Option {
-	return optionFunc(func(s *Spell) { s.scopes = c })
+func WithScopes(c *Command) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.scopes = c })
 }
 
 // WithSuppliedEnv sets the variables magus supplies to the spell's ops.
-func WithSuppliedEnv(env map[string]Command) Option {
-	return optionFunc(func(s *Spell) { s.suppliedEnv = env })
+func WithSuppliedEnv(env map[string]Command) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.suppliedEnv = env })
 }
 
 // WithSlotPolicy sets where the spell's slot policy is defined.
-func WithSlotPolicy(p *SlotPolicySource) Option {
-	return optionFunc(func(s *Spell) { s.slotPolicy = p })
+func WithSlotPolicy(p *SlotPolicySource) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.slotPolicy = p })
 }
 
 // WithSyntax sets the comment and stub syntax the spell declares for its
 // language, read by the risk classifier's comment-only check and by the
 // branch splitter.
-func WithSyntax(syn *Syntax) Option {
-	return optionFunc(func(s *Spell) { s.syntax = syn })
+func WithSyntax(syn *Syntax) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.syntax = syn })
 }
 
 // WithOpaque marks the spell as opaque: it delegates to a foreign process that
 // manages its own dependency graph, so magus treats the project as a black box
 // rather than tracking per-file inputs. Informational only.
-func WithOpaque() Option {
-	return optionFunc(func(s *Spell) { s.opaque = true })
+func WithOpaque() OptionFunc {
+	return OptionFunc(func(s *Spell) { s.opaque = true })
 }
 
 // WithInternal marks a registration as dispatch plumbing rather than a spell a
@@ -476,75 +476,75 @@ func WithOpaque() Option {
 // project is DISCOVERED by having a magusfile, `magus ls` stamped
 // "spell: magusfile" on all of them, a field that told a reader nothing, since it
 // was true by construction.
-func WithInternal() Option {
-	return optionFunc(func(s *Spell) { s.internal = true })
+func WithInternal() OptionFunc {
+	return OptionFunc(func(s *Spell) { s.internal = true })
 }
 
 // WithInvoker sets the function that runs a target; a spell with none is a no-op.
 // The invoker receives the full request (so function-ops can read Params) and
 // returns structured Data (nil for fork targets), surfaced via InvokeResponse.
-func WithInvoker(fn func(ctx context.Context, req InvokeRequest) (any, error)) Option {
-	return optionFunc(func(s *Spell) { s.invoke = fn })
+func WithInvoker(fn func(ctx context.Context, req InvokeRequest) (any, error)) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.invoke = fn })
 }
 
 // WithFuncSource sets the Buzz source a provider op runs. See [FuncSource].
-func WithFuncSource(src string) Option {
-	return optionFunc(func(s *Spell) { s.funcSource = src })
+func WithFuncSource(src string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.funcSource = src })
 }
 
 // WithServiceView sets the static service-facts accessor used by `magus describe
 // target` to describe a service op before it runs.
-func WithServiceView(fn func(target string) (view *ServiceView, ok bool)) Option {
-	return optionFunc(func(s *Spell) { s.serviceView = fn })
+func WithServiceView(fn func(target string) (view *ServiceView, ok bool)) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.serviceView = fn })
 }
 
-func WithDependsOn(fn func(dir string) []string) Option {
-	return optionFunc(func(s *Spell) { s.dependsOn = fn })
+func WithDependsOn(fn func(dir string) []string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.dependsOn = fn })
 }
 
-func WithDeclarationFiles(files ...string) Option {
-	return optionFunc(func(s *Spell) { s.declarationFiles = append(s.declarationFiles, files...) })
+func WithDeclarationFiles(files ...string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.declarationFiles = append(s.declarationFiles, files...) })
 }
 
-func WithDeclarationDirGlobs(globs ...string) Option {
-	return optionFunc(func(s *Spell) { s.declarationDirGlobs = append(s.declarationDirGlobs, globs...) })
+func WithDeclarationDirGlobs(globs ...string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.declarationDirGlobs = append(s.declarationDirGlobs, globs...) })
 }
 
 // WithManifests sets the ordered candidate manifests this spell's ecosystem
 // declares. See Spell.Manifests for the ordering contract and how this differs from
 // WithSources, WithDeclarationFiles, and WithVersionProbe.
-func WithManifests(manifests ...Manifest) Option {
-	return optionFunc(func(s *Spell) { s.manifests = append(s.manifests, manifests...) })
+func WithManifests(manifests ...Manifest) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.manifests = append(s.manifests, manifests...) })
 }
 
 // WithScriptRunners sets the argv prefixes that run a manifest-defined script. See
 // Spell.ScriptRunners.
-func WithScriptRunners(runners ...Command) Option {
-	return optionFunc(func(s *Spell) { s.scriptRunners = append(s.scriptRunners, runners...) })
+func WithScriptRunners(runners ...Command) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.scriptRunners = append(s.scriptRunners, runners...) })
 }
 
 // WithTargetSources attaches workspace-root globs for the cache key per target.
 // The map is cloned to prevent caller mutation.
-func WithTargetSources(sources map[string][]string) Option {
-	return optionFunc(func(s *Spell) { s.targetSources = maps.Clone(sources) })
+func WithTargetSources(sources map[string][]string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.targetSources = maps.Clone(sources) })
 }
 
 // WithTargetCharms records the charm names each target declares, for discovery
 // (e.g. `magus describe`). The map is cloned to prevent caller mutation.
-func WithTargetCharms(charms map[string][]string) Option {
-	return optionFunc(func(s *Spell) { s.targetCharms = maps.Clone(charms) })
+func WithTargetCharms(charms map[string][]string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.targetCharms = maps.Clone(charms) })
 }
 
 // WithTargetDocs records each target handler's doc comment, surfaced by
 // `magus describe`. The map is cloned to prevent caller mutation.
-func WithTargetDocs(docs map[string]string) Option {
-	return optionFunc(func(s *Spell) { s.targetDocs = maps.Clone(docs) })
+func WithTargetDocs(docs map[string]string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.targetDocs = maps.Clone(docs) })
 }
 
 // WithDocRequiredTargets records the function-handler targets `magus doctor`
 // requires a doc comment on (workspace-local Buzz spells).
-func WithDocRequiredTargets(targets ...string) Option {
-	return optionFunc(func(s *Spell) { s.docRequiredTargets = append(s.docRequiredTargets, targets...) })
+func WithDocRequiredTargets(targets ...string) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.docRequiredTargets = append(s.docRequiredTargets, targets...) })
 }
 
 // New constructs a spell. Later options replace operations with the same name.
@@ -596,19 +596,19 @@ func IsEmbeddedImport(importPath string) bool {
 func ModulePath(name string) string { return ModulePrefix + name }
 
 // WithTools declares every binary this spell drives, keyed by bin name.
-func WithTools(tools map[string]Tool) Option {
-	return optionFunc(func(s *Spell) { s.tools = tools })
+func WithTools(tools map[string]Tool) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.tools = tools })
 }
 
 // WithVersionProber injects how a tool's version argv is run. The engine owns process
 // execution, so this package never spawns anything itself.
-func WithVersionProber(fn func(ctx context.Context, cmd Command, dir string) (string, error)) Option {
-	return optionFunc(func(s *Spell) { s.probe = fn })
+func WithVersionProber(fn func(ctx context.Context, cmd Command, dir string) (string, error)) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.probe = fn })
 }
 
 // WithReadyChecker injects how a tool's readiness probe is run.
-func WithReadyChecker(fn func(ctx context.Context, tool string, t Tool, dir string) error) Option {
-	return optionFunc(func(s *Spell) { s.ready = fn })
+func WithReadyChecker(fn func(ctx context.Context, tool string, t Tool, dir string) error) OptionFunc {
+	return OptionFunc(func(s *Spell) { s.ready = fn })
 }
 
 // ProbesReady reports whether this spell declares a readiness probe for tool.
@@ -627,7 +627,7 @@ func (s *Spell) CheckReady(ctx context.Context, tool, dir string) error {
 }
 
 // WithAssets associates spell-relative runtime assets with a registered spell.
-func WithAssets(files fs.FS) Option { return optionFunc(func(s *Spell) { s.assetFS = files }) }
+func WithAssets(files fs.FS) OptionFunc { return OptionFunc(func(s *Spell) { s.assetFS = files }) }
 
 // ReadAsset reads one runtime file beside the spell's source.
 func (s *Spell) ReadAsset(name string) ([]byte, error) {
