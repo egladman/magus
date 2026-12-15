@@ -85,7 +85,7 @@ The format a brief to this job's worker takes, markdown or buzz; unset, magus.ya
 The one check this job runs, as <target> <project> [\-\- args] (the `magus run` is implied)
 .TP
 \fB\-\-checkout\fR \fIstring\fR
-Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once the job ends unless it holds work
+Make a new checkout of this repository for the job at this directory, outside the workspace; the job owns it, and magus removes it once no live job uses it unless it holds work
 .TP
 \fB\-\-checkpoint\fR \fImagus vcs checkpoint -o name\fR
 The working state this job is handed, as magus vcs checkpoint \-o name prints it
